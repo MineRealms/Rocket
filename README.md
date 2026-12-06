@@ -14,6 +14,8 @@ Forge 1.20.1 火箭升空与太空维度项目。
 
 | 文档 | 内容 |
 | --- | --- |
+| [多级火箭与载人近地任务](docs/10-crewed-orbital-mission.md) | 新任务方案、Y8000、分级、舱内活动、离轨与回收；尚未实现 |
+| [航天器与发射场建模规格](docs/11-spacecraft-asset-spec.md) | 128 方块三级箭、指令舱、发射架、分件/材质/喷流与 Blender 导出 |
 | [P0/P1 实现与验收](docs/05-p0-p1-acceptance.md) | 当前实现、运行证据、返回保护和后续边界 |
 | [鞘翅验证版](docs/04-elytra-debug.md) | 当前配置、试玩命令、调试桥与运行证据 |
 | [当前基线](docs/00-project-baseline.md) | 已实现能力、历史运行证据、待验证事项 |
