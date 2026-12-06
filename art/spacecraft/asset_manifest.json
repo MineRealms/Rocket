@@ -1,0 +1,1594 @@
+{
+  "rocket_boxes": 316,
+  "rocket_meshes": 355,
+  "triangles": 106606,
+  "pad_boxes": 634,
+  "hardpoints": [
+    {
+      "name": "adapter_petal_0_hinge",
+      "part": "adapter",
+      "position": [
+        4.7,
+        -18,
+        -0.0
+      ],
+      "animation": "outward",
+      "max_degrees": 72,
+      "direction": [
+        -0.0,
+        0,
+        -1.0
+      ]
+    },
+    {
+      "name": "adapter_petal_1_hinge",
+      "part": "adapter",
+      "position": [
+        0.0,
+        -18,
+        -4.7
+      ],
+      "animation": "outward",
+      "max_degrees": 72,
+      "direction": [
+        -1.0,
+        0,
+        -0.0
+      ]
+    },
+    {
+      "name": "adapter_petal_2_hinge",
+      "part": "adapter",
+      "position": [
+        -4.7,
+        -18,
+        -0.0
+      ],
+      "animation": "outward",
+      "max_degrees": 72,
+      "direction": [
+        -0.0,
+        0,
+        1.0
+      ]
+    },
+    {
+      "name": "adapter_petal_3_hinge",
+      "part": "adapter",
+      "position": [
+        -0.0,
+        -18,
+        4.7
+      ],
+      "animation": "outward",
+      "max_degrees": 72,
+      "direction": [
+        1.0,
+        0,
+        0.0
+      ]
+    },
+    {
+      "name": "S1_ENGINE_0_exit",
+      "part": "s1",
+      "position": [
+        0,
+        -113,
+        0
+      ],
+      "radius": 1.36,
+      "engine": "f1",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S1_ENGINE_0_gimbal",
+      "part": "s1",
+      "position": [
+        0,
+        -109.6,
+        0
+      ],
+      "limit_degrees": 6,
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S1_ENGINE_1_exit",
+      "part": "s1",
+      "position": [
+        -3.35,
+        -113,
+        3.35
+      ],
+      "radius": 1.36,
+      "engine": "f1",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S1_ENGINE_1_gimbal",
+      "part": "s1",
+      "position": [
+        -3.35,
+        -109.6,
+        3.35
+      ],
+      "limit_degrees": 6,
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S1_ENGINE_2_exit",
+      "part": "s1",
+      "position": [
+        -3.35,
+        -113,
+        -3.35
+      ],
+      "radius": 1.36,
+      "engine": "f1",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S1_ENGINE_2_gimbal",
+      "part": "s1",
+      "position": [
+        -3.35,
+        -109.6,
+        -3.35
+      ],
+      "limit_degrees": 6,
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S1_ENGINE_3_exit",
+      "part": "s1",
+      "position": [
+        3.35,
+        -113,
+        3.35
+      ],
+      "radius": 1.36,
+      "engine": "f1",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S1_ENGINE_3_gimbal",
+      "part": "s1",
+      "position": [
+        3.35,
+        -109.6,
+        3.35
+      ],
+      "limit_degrees": 6,
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S1_ENGINE_4_exit",
+      "part": "s1",
+      "position": [
+        3.35,
+        -113,
+        -3.35
+      ],
+      "radius": 1.36,
+      "engine": "f1",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S1_ENGINE_4_gimbal",
+      "part": "s1",
+      "position": [
+        3.35,
+        -109.6,
+        -3.35
+      ],
+      "limit_degrees": 6,
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S2_ENGINE_0_exit",
+      "part": "s2",
+      "position": [
+        0,
+        -66.8,
+        0
+      ],
+      "radius": 1.0625,
+      "engine": "j2",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S2_ENGINE_0_gimbal",
+      "part": "s2",
+      "position": [
+        0,
+        -63.8,
+        0
+      ],
+      "limit_degrees": 6,
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S2_ENGINE_1_exit",
+      "part": "s2",
+      "position": [
+        -3.1,
+        -66.8,
+        3.1
+      ],
+      "radius": 1.0625,
+      "engine": "j2",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S2_ENGINE_1_gimbal",
+      "part": "s2",
+      "position": [
+        -3.1,
+        -63.8,
+        3.1
+      ],
+      "limit_degrees": 6,
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S2_ENGINE_2_exit",
+      "part": "s2",
+      "position": [
+        -3.1,
+        -66.8,
+        -3.1
+      ],
+      "radius": 1.0625,
+      "engine": "j2",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S2_ENGINE_2_gimbal",
+      "part": "s2",
+      "position": [
+        -3.1,
+        -63.8,
+        -3.1
+      ],
+      "limit_degrees": 6,
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S2_ENGINE_3_exit",
+      "part": "s2",
+      "position": [
+        3.1,
+        -66.8,
+        3.1
+      ],
+      "radius": 1.0625,
+      "engine": "j2",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S2_ENGINE_3_gimbal",
+      "part": "s2",
+      "position": [
+        3.1,
+        -63.8,
+        3.1
+      ],
+      "limit_degrees": 6,
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S2_ENGINE_4_exit",
+      "part": "s2",
+      "position": [
+        3.1,
+        -66.8,
+        -3.1
+      ],
+      "radius": 1.0625,
+      "engine": "j2",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S2_ENGINE_4_gimbal",
+      "part": "s2",
+      "position": [
+        3.1,
+        -63.8,
+        -3.1
+      ],
+      "limit_degrees": 6,
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S3_ENGINE_exit",
+      "part": "s3",
+      "position": [
+        0,
+        -35.9,
+        0
+      ],
+      "radius": 1.615,
+      "engine": "j2",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "S3_ENGINE_gimbal",
+      "part": "s3",
+      "position": [
+        0,
+        -32.4,
+        0
+      ],
+      "limit_degrees": 6,
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "SPS_exit",
+      "part": "sm",
+      "position": [
+        0,
+        -10.95,
+        0
+      ],
+      "radius": 1.4449999999999998,
+      "engine": "sps",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "SPS_gimbal",
+      "part": "sm",
+      "position": [
+        0,
+        -8.75,
+        0
+      ],
+      "limit_degrees": 6,
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q1_jet0",
+      "part": "sm",
+      "position": [
+        3.83268,
+        -5.5,
+        -3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q1_jet1",
+      "part": "sm",
+      "position": [
+        2.39268,
+        -5.5,
+        -3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q1_jet2",
+      "part": "sm",
+      "position": [
+        3.11268,
+        -4.78,
+        -3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q1_jet3",
+      "part": "sm",
+      "position": [
+        3.11268,
+        -6.22,
+        -3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q2_jet0",
+      "part": "sm",
+      "position": [
+        -2.39268,
+        -5.5,
+        -3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q2_jet1",
+      "part": "sm",
+      "position": [
+        -3.83268,
+        -5.5,
+        -3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q2_jet2",
+      "part": "sm",
+      "position": [
+        -3.11268,
+        -4.78,
+        -3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q2_jet3",
+      "part": "sm",
+      "position": [
+        -3.11268,
+        -6.22,
+        -3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q3_jet0",
+      "part": "sm",
+      "position": [
+        -2.39268,
+        -5.5,
+        3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q3_jet1",
+      "part": "sm",
+      "position": [
+        -3.83268,
+        -5.5,
+        3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q3_jet2",
+      "part": "sm",
+      "position": [
+        -3.11268,
+        -4.78,
+        3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q3_jet3",
+      "part": "sm",
+      "position": [
+        -3.11268,
+        -6.22,
+        3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q4_jet0",
+      "part": "sm",
+      "position": [
+        3.83268,
+        -5.5,
+        3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q4_jet1",
+      "part": "sm",
+      "position": [
+        2.39268,
+        -5.5,
+        3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q4_jet2",
+      "part": "sm",
+      "position": [
+        3.11268,
+        -4.78,
+        3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "SM_RCS_Q4_jet3",
+      "part": "sm",
+      "position": [
+        3.11268,
+        -6.22,
+        3.11268
+      ],
+      "radius": 0.1125,
+      "engine": "sm_rcs",
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "SM_antenna_hinge",
+      "part": "sm",
+      "position": [
+        -4,
+        -7.8,
+        0
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "name": "s1_separation",
+      "part": "s1",
+      "position": [
+        0,
+        -73,
+        0
+      ],
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "interstage12_separation",
+      "part": "interstage12",
+      "position": [
+        0,
+        -67,
+        0
+      ],
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "s2_separation",
+      "part": "s2",
+      "position": [
+        0,
+        -41,
+        0
+      ],
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "interstage23_separation",
+      "part": "interstage23",
+      "position": [
+        0,
+        -36,
+        0
+      ],
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "s3_separation",
+      "part": "s3",
+      "position": [
+        0,
+        -19,
+        0
+      ],
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "adapter_separation",
+      "part": "adapter",
+      "position": [
+        0,
+        -11,
+        0
+      ],
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "sm_separation",
+      "part": "sm",
+      "position": [
+        0,
+        -3,
+        0
+      ],
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "les_separation",
+      "part": "les",
+      "position": [
+        0,
+        3,
+        0
+      ],
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "window_0",
+      "part": "cm",
+      "position": [
+        -1.65,
+        0.5,
+        -3.13961
+      ],
+      "opening": [
+        1.35,
+        1.5
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "name": "window_1",
+      "part": "cm",
+      "position": [
+        0,
+        0.5,
+        -3.54
+      ],
+      "opening": [
+        1.35,
+        1.5
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "name": "window_2",
+      "part": "cm",
+      "position": [
+        1.65,
+        0.5,
+        -3.13961
+      ],
+      "opening": [
+        1.35,
+        1.5
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "name": "window_side-1",
+      "part": "cm",
+      "position": [
+        -3.47,
+        0.5,
+        -0.7
+      ],
+      "opening": [
+        1.2,
+        1.5
+      ],
+      "direction": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "window_side1",
+      "part": "cm",
+      "position": [
+        3.47,
+        0.5,
+        -0.7
+      ],
+      "opening": [
+        1.2,
+        1.5
+      ],
+      "direction": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "seat_0",
+      "part": "cabin",
+      "position": [
+        -1.55,
+        -1.17,
+        0.9
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "name": "eye_0",
+      "part": "cabin",
+      "position": [
+        -1.55,
+        0.45,
+        0.9
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "name": "seat_1",
+      "part": "cabin",
+      "position": [
+        0,
+        -1.17,
+        0.9
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "name": "eye_1",
+      "part": "cabin",
+      "position": [
+        0,
+        0.45,
+        0.9
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "name": "seat_2",
+      "part": "cabin",
+      "position": [
+        1.55,
+        -1.17,
+        0.9
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "name": "eye_2",
+      "part": "cabin",
+      "position": [
+        1.55,
+        0.45,
+        0.9
+      ],
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "name": "panel_0",
+      "part": "cabin",
+      "position": [
+        -1.55,
+        -0.3,
+        -1.075
+      ],
+      "width": 1.2,
+      "height": 0.66,
+      "u_axis": [
+        1,
+        0,
+        0
+      ],
+      "v_axis": [
+        0,
+        1,
+        0
+      ],
+      "controls": "attitude",
+      "texture": "panel_labels.png",
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "name": "panel_1",
+      "part": "cabin",
+      "position": [
+        0,
+        -0.3,
+        -1.075
+      ],
+      "width": 1.2,
+      "height": 0.66,
+      "u_axis": [
+        1,
+        0,
+        0
+      ],
+      "v_axis": [
+        0,
+        1,
+        0
+      ],
+      "controls": "navigation",
+      "texture": "panel_labels.png",
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "name": "panel_2",
+      "part": "cabin",
+      "position": [
+        1.55,
+        -0.3,
+        -1.075
+      ],
+      "width": 1.2,
+      "height": 0.66,
+      "u_axis": [
+        1,
+        0,
+        0
+      ],
+      "v_axis": [
+        0,
+        1,
+        0
+      ],
+      "controls": "systems",
+      "texture": "panel_labels.png",
+      "direction": [
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "name": "hatch_hinge",
+      "part": "hatch",
+      "position": [
+        3.75,
+        -0.35,
+        1.65
+      ],
+      "max_degrees": 105,
+      "direction": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "hatch_interact",
+      "part": "hatch",
+      "position": [
+        3.15,
+        -0.35,
+        0.85
+      ],
+      "direction": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "hatch_exit",
+      "part": "hatch",
+      "position": [
+        4.7,
+        -1.95,
+        0.85
+      ],
+      "direction": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "cabin_entry",
+      "part": "cabin",
+      "position": [
+        2.6,
+        -1.95,
+        0.85
+      ],
+      "direction": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "CM_RCS_Q1_jet0",
+      "part": "cm",
+      "position": [
+        2.4279,
+        1.8,
+        -1.9799
+      ],
+      "radius": 0.07,
+      "engine": "cm_rcs",
+      "direction": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "CM_RCS_Q1_jet1",
+      "part": "cm",
+      "position": [
+        1.5319,
+        1.8,
+        -1.9799
+      ],
+      "radius": 0.07,
+      "engine": "cm_rcs",
+      "direction": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "CM_RCS_Q1_jet2",
+      "part": "cm",
+      "position": [
+        1.9799,
+        1.8,
+        -2.4279
+      ],
+      "radius": 0.07,
+      "engine": "cm_rcs",
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "name": "CM_RCS_Q2_jet0",
+      "part": "cm",
+      "position": [
+        -1.5319,
+        1.8,
+        -1.9799
+      ],
+      "radius": 0.07,
+      "engine": "cm_rcs",
+      "direction": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "CM_RCS_Q2_jet1",
+      "part": "cm",
+      "position": [
+        -2.4279,
+        1.8,
+        -1.9799
+      ],
+      "radius": 0.07,
+      "engine": "cm_rcs",
+      "direction": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "CM_RCS_Q2_jet2",
+      "part": "cm",
+      "position": [
+        -1.9799,
+        1.8,
+        -2.4279
+      ],
+      "radius": 0.07,
+      "engine": "cm_rcs",
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "name": "CM_RCS_Q3_jet0",
+      "part": "cm",
+      "position": [
+        -1.5319,
+        1.8,
+        1.9799
+      ],
+      "radius": 0.07,
+      "engine": "cm_rcs",
+      "direction": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "CM_RCS_Q3_jet1",
+      "part": "cm",
+      "position": [
+        -2.4279,
+        1.8,
+        1.9799
+      ],
+      "radius": 0.07,
+      "engine": "cm_rcs",
+      "direction": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "CM_RCS_Q3_jet2",
+      "part": "cm",
+      "position": [
+        -1.9799,
+        1.8,
+        1.5319
+      ],
+      "radius": 0.07,
+      "engine": "cm_rcs",
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "name": "CM_RCS_Q4_jet0",
+      "part": "cm",
+      "position": [
+        2.4279,
+        1.8,
+        1.9799
+      ],
+      "radius": 0.07,
+      "engine": "cm_rcs",
+      "direction": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "CM_RCS_Q4_jet1",
+      "part": "cm",
+      "position": [
+        1.5319,
+        1.8,
+        1.9799
+      ],
+      "radius": 0.07,
+      "engine": "cm_rcs",
+      "direction": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "CM_RCS_Q4_jet2",
+      "part": "cm",
+      "position": [
+        1.9799,
+        1.8,
+        1.5319
+      ],
+      "radius": 0.07,
+      "engine": "cm_rcs",
+      "direction": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "name": "CM_nose_jettison",
+      "part": "cm",
+      "position": [
+        0,
+        2.9,
+        0
+      ],
+      "direction": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "LES_jet0",
+      "part": "les",
+      "position": [
+        1.0,
+        8.8,
+        -0.0
+      ],
+      "engine": "les",
+      "radius": 0.2,
+      "direction": [
+        0.3,
+        -0.95,
+        -0.0
+      ]
+    },
+    {
+      "name": "LES_jet1",
+      "part": "les",
+      "position": [
+        0.0,
+        8.8,
+        -1.0
+      ],
+      "engine": "les",
+      "radius": 0.2,
+      "direction": [
+        0.0,
+        -0.95,
+        -0.3
+      ]
+    },
+    {
+      "name": "LES_jet2",
+      "part": "les",
+      "position": [
+        -1.0,
+        8.8,
+        -0.0
+      ],
+      "engine": "les",
+      "radius": 0.2,
+      "direction": [
+        -0.3,
+        -0.95,
+        -0.0
+      ]
+    },
+    {
+      "name": "LES_jet3",
+      "part": "les",
+      "position": [
+        -0.0,
+        8.8,
+        1.0
+      ],
+      "engine": "les",
+      "radius": 0.2,
+      "direction": [
+        -0.0,
+        -0.95,
+        0.3
+      ]
+    },
+    {
+      "name": "chute_drogue_0_riser",
+      "part": "chute_drogue",
+      "position": [
+        0.5,
+        2.5,
+        0
+      ],
+      "canopy": [
+        -2.64,
+        11,
+        -4
+      ],
+      "reefed_scale": 0.25,
+      "direction": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "chute_drogue_1_riser",
+      "part": "chute_drogue",
+      "position": [
+        0.5,
+        2.5,
+        0
+      ],
+      "canopy": [
+        2.64,
+        11,
+        -4
+      ],
+      "reefed_scale": 0.25,
+      "direction": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "chute_pilot_0_riser",
+      "part": "chute_pilot",
+      "position": [
+        0.5,
+        2.5,
+        0
+      ],
+      "canopy": [
+        -3.6,
+        18,
+        -4
+      ],
+      "reefed_scale": 0.25,
+      "direction": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "chute_pilot_1_riser",
+      "part": "chute_pilot",
+      "position": [
+        0.5,
+        2.5,
+        0
+      ],
+      "canopy": [
+        0.0,
+        18,
+        -4
+      ],
+      "reefed_scale": 0.25,
+      "direction": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "chute_pilot_2_riser",
+      "part": "chute_pilot",
+      "position": [
+        0.5,
+        2.5,
+        0
+      ],
+      "canopy": [
+        3.6,
+        18,
+        -4
+      ],
+      "reefed_scale": 0.25,
+      "direction": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "chute_main_0_riser",
+      "part": "chute_main",
+      "position": [
+        0.5,
+        2.5,
+        0
+      ],
+      "canopy": [
+        -14.4,
+        28,
+        0
+      ],
+      "reefed_scale": 0.25,
+      "direction": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "chute_main_1_riser",
+      "part": "chute_main",
+      "position": [
+        0.5,
+        2.5,
+        0
+      ],
+      "canopy": [
+        0.0,
+        28,
+        0
+      ],
+      "reefed_scale": 0.25,
+      "direction": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "chute_main_2_riser",
+      "part": "chute_main",
+      "position": [
+        0.5,
+        2.5,
+        0
+      ],
+      "canopy": [
+        14.4,
+        28,
+        0
+      ],
+      "reefed_scale": 0.25,
+      "direction": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "recovery_lift",
+      "part": "recovery",
+      "position": [
+        0,
+        3,
+        0
+      ],
+      "direction": [
+        0,
+        1,
+        0
+      ]
+    }
+  ],
+  "coordinate_transform": "Blender (x,y,z) -> Minecraft (x,z-113,-y); pad anchor z=0",
+  "assets": [
+    "saturn.json",
+    "launch_pad.json",
+    "voxel_atlas.png",
+    "panel_labels.png"
+  ],
+  "regeneration": "python tools/build_spacecraft_assets.py; run the same file in Blender bpy for source scene and previews",
+  "runtime_verification": "Pending Minecraft camera, material, animation and collision validation"
+}
