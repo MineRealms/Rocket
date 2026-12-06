@@ -25,6 +25,7 @@ minecraft {
     // Declare which mappings to use
     mappings channel: mapping_channel, version: minecraft_version
 
+
     // Access Transformer files may now be automatically detected, or explicitly declared.
     // Setting the below flag will cause ForgeGradle to look for META-INF/accesstransformer.cfg
     // Alternatively, provide it a file(<path>) or files(<paths>) for explicitly declared files. If you use any
@@ -87,12 +88,18 @@ repositories {
     minecraft.mavenizer(it)
     maven fg.forgeMaven
     maven fg.minecraftLibsMaven
+    mavenCentral()
     maven {
         name = 'Modrinth'
         url = 'https://api.modrinth.com/maven'
     }
     // Needed for JEI
     // maven { url = 'https://maven.blamejared.com/' }
+}
+
+configurations {
+    spaceDynamics
+    implementation.extendsFrom(spaceDynamics)
 }
 
 dependencies {
@@ -105,7 +112,32 @@ dependencies {
     // implementation renamer.dependency('mezz.jei:jei-1.20.1-forge:15.20.0.129')
     implementation renamer.dependency('maven.modrinth:zf4Szzx2:Q6Z7eOLL') // Immersive Portals 3.0.7 for Forge 1.20.1
     implementation renamer.dependency('maven.modrinth:9s6osm5g:t8TXrZvZ') // Cloth Config 11.1.136 for Forge
+    spaceDynamics 'org.orekit:orekit:12.2.1'
     // annotationProcessor 'org.spongepowered:mixin:0.8.7:processor'
+}
+
+abstract class DynamicsMetadata extends DefaultTask {
+    @Input abstract Property<String> getMetadata()
+    @OutputFile abstract RegularFileProperty getOutputFile()
+
+    @TaskAction void writeMetadata() {
+        def destination = outputFile.get().asFile
+        destination.parentFile.mkdirs()
+        destination.setText(metadata.get(), 'UTF-8')
+    }
+}
+
+def dynamicsMetadata = tasks.register('dynamicsMetadata', DynamicsMetadata) {
+    metadata = providers.provider {
+        def entries = configurations.spaceDynamics.resolvedConfiguration.resolvedArtifacts.collect { artifact ->
+            def id = artifact.moduleVersion.id
+            [identifier: [group: id.group, artifact: id.name],
+             version: [range: "[${id.version}]", artifactVersion: id.version],
+             path: "META-INF/jarjar/${artifact.file.name}", isObfuscated: false]
+        }.sort { it.path }
+        groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([jars: entries]))
+    }
+    outputFile = layout.buildDirectory.file('generated/dynamics/metadata.json')
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.
@@ -113,6 +145,8 @@ dependencies {
 // When "copyIdeResources" is enabled, this will also run before the game launches in IDE environments.
 // See https://docs.gradle.org/current/dsl/org.gradle.language.jvm.tasks.ProcessResources.html
 tasks.named('processResources', ProcessResources) {
+    from(configurations.spaceDynamics) { into 'META-INF/jarjar' }
+    from(dynamicsMetadata.flatMap { it.outputFile }) { into 'META-INF/jarjar' }
     var replaceProperties = [
             minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
             forge_version: forge_version, forge_version_range: forge_version_range,
@@ -138,7 +172,7 @@ tasks.named('jar', Jar) {
                 'Implementation-Version'  : project.jar.archiveVersion,
                 'Implementation-Vendor'   : mod_authors
         ])
-        attributes['MixinConfigs'] = 'rocketmod.client.mixins.json'
+        attributes['MixinConfigs'] = 'rocketmod.client.mixins.json,rocketmod.vehicle.mixins.json,rocketmod.immptl_vehicle.mixins.json'
     }
     // This artifact will not be renamed. While this will not launch in production
     // the artifact may be helpful for other developers if your mod is used as a library.

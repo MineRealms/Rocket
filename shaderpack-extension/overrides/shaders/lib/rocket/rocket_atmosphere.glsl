@@ -1,5 +1,7 @@
 // ROCKET extension, composited in scene-linear space before the pack's tonemapper.
 uniform float rocketTransitionAltitude;
+uniform float rocketReferenceAltitude;
+uniform float rocketTerrainHeight;
 uniform vec3 rocketMapInfo;
 uniform vec3 rocketMapOrigin;
 uniform vec3 rocketWorldMapInfo;
@@ -54,12 +56,12 @@ vec3 rocketClockSunVector() {
 
 vec3 rocketSunVector() {
     vec3 orbitalDaylight = normalize(vec3(-0.22, 0.88, 0.42));
-    float orbitalBlend = smoothstep(1240.0, 1400.0, rocketAltitude);
+    float orbitalBlend = smoothstep(1240.0, 1400.0, rocketReferenceAltitude);
     return normalize(mix(rocketClockSunVector(), orbitalDaylight, orbitalBlend));
 }
 
 float rocketSceneHeight() {
-    float progress = clamp((rocketAltitude - 64.0) / max(rocketTransitionAltitude - 64.0, 1.0), 0.0, 1.0);
+    float progress = clamp((rocketReferenceAltitude - 64.0) / 1536.0, 0.0, 1.0);
     return 1536.0 * pow(progress, 2.05);
 }
 
@@ -140,7 +142,7 @@ vec3 rocketAtmosphere(vec3 original, vec3 ray, vec3 sun) {
         return original;
     #endif
     if (rocketSpacePass == 0) return original;
-    float height = rocketAltitude;
+    float height = rocketReferenceAltitude;
     float ascent = smoothstep(180.0, 1250.0, height);
     if (ascent <= 0.0 || isEyeInWater != 0) return original;
     vec3 transmission;
@@ -163,7 +165,7 @@ vec3 rocketAtmosphere(vec3 original, vec3 ray, vec3 sun) {
 
     if (hitsGround) {
         // Both resolutions share this hit. Terrain height never moves either map.
-        float worldHeight = max(min(height, rocketTransitionAltitude) - 64.0, 1.0);
+        float worldHeight = max(rocketTerrainHeight, 1.0);
         vec2 surfaceOffset = ray.xz * groundShell.x * worldHeight / max(sceneHeight, 0.01);
         vec2 local = rocketMapInfo.xy + surfaceOffset;
         vec2 wideLocal = rocketWorldMapInfo.xy + surfaceOffset;

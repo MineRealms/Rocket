@@ -3,6 +3,7 @@ package com.example.examplemod.transition;
 import com.example.examplemod.Config;
 import com.example.examplemod.compat.immptl.ImmersivePortalsBackend;
 import com.example.examplemod.flight.FlightMath;
+import com.example.examplemod.flight.AscentProfile;
 import com.example.examplemod.flight.FlightPhase;
 import com.example.examplemod.network.FlightNetwork;
 import com.mojang.logging.LogUtils;
@@ -12,6 +13,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import qouteall.imm_ptl.core.api.PortalAPI;
@@ -37,7 +39,7 @@ public final class FlightTransferCoordinator {
     private static long configLoadRevision = -1;
     private static boolean configurationDirty = true;
     private static boolean enabled;
-    private static double threshold = 1600;
+    private static double threshold = AscentProfile.DEFAULT_TRANSITION_ALTITUDE;
 
     private FlightTransferCoordinator() {}
 
@@ -72,7 +74,7 @@ public final class FlightTransferCoordinator {
                         session.crossedTick = now;
                         ARRIVAL_GRACE.put(player.getUUID(), now + 20);
                         LOGGER.info("Flight transfer crossed id={} player={} H={} velocity={}", session.id,
-                                player.getGameProfile().getName(), altitude(player), player.getDeltaMovement());
+                                player.getGameProfile().getName(), altitude(player), flightEntity(player).getDeltaMovement());
                     }
                     if (session.confirmed || now - session.crossedTick > CONFIRM_TIMEOUT) {
                         complete(session, session.confirmed ? "confirmed" : "recovered at authoritative destination");
@@ -100,9 +102,10 @@ public final class FlightTransferCoordinator {
                         if (session.holding) {
                             Vec3 velocity = session.heldVelocity;
                             restoreGravity(session);
-                            player.setDeltaMovement(velocity);
-                            player.hurtMarked = true;
-                            player.connection.send(new ClientboundSetEntityMotionPacket(player));
+                            Entity subject = flightEntity(player);
+                            subject.setDeltaMovement(velocity);
+                            subject.hurtMarked = true;
+                            player.connection.send(new ClientboundSetEntityMotionPacket(subject));
                         }
                     } else holdBeforeBoundary(player, session);
                 }
@@ -140,7 +143,8 @@ public final class FlightTransferCoordinator {
         Session session = SESSIONS.get(player.getUUID());
         if (session == null || !session.id.equals(reply.id()) || reply.revision() != revision
                 || reply.sequence() < 1 || reply.sequence() > FlightNetwork.MAX_REPLY_SEQUENCE
-                || reply.sequence() <= session.lastReplySequence || !enabled) return;
+                || reply.sequence() <= session.lastReplySequence
+                || reply.sequence() - session.lastReplySequence > 64 || !enabled) return;
         long now = player.getServer().getTickCount();
         if (session.replyTick != now) {
             session.replyTick = now;
@@ -162,21 +166,43 @@ public final class FlightTransferCoordinator {
 
     public static boolean canCross(ServerPlayer player, ResourceKey<Level> destination) {
         Session session = SESSIONS.get(player.getUUID());
-        return enabled && Config.debugElytraSpaceFlight && eligible(player) && session != null
+        return enabled && eligible(player) && session != null
                 && session.armed && session.clientReady && session.source.equals(player.level().dimension())
                 && session.target.equals(destination) && insideEnvelope(player, session)
                 && destinationLoaded(player.getServer(), session);
     }
 
     private static boolean eligible(ServerPlayer player) {
-        return player.isAlive() && !player.isRemoved() && !player.isPassenger() && !player.isSpectator()
-                && (player.level().dimension().equals(ImmersivePortalsBackend.SPACE_DIMENSION)
-                || player.isFallFlying() && player.level().dimension().equals(Level.OVERWORLD));
+        if (!player.isAlive() || player.isRemoved() || player.isSpectator()) return false;
+        if (player.getVehicle() instanceof FlightVehicle vehicle) {
+            return Config.rocketSpaceFlight && vehicle.isPrimaryCraft() && vehicle.canCrossBoundary()
+                    && player.getVehicle().getFirstPassenger() == player;
+        }
+        return !player.isPassenger() && (player.level().dimension().equals(ImmersivePortalsBackend.SPACE_DIMENSION)
+                || Config.debugElytraSpaceFlight && player.isFallFlying() && player.level().dimension().equals(Level.OVERWORLD));
+    }
+
+    private static Entity flightEntity(ServerPlayer player) {
+        return player.getVehicle() instanceof FlightVehicle ? player.getVehicle() : player;
+    }
+
+    private static Entity sessionEntity(Session session) {
+        if (session.vehicleId == null) return session.player;
+        Entity subject = flightEntity(session.player);
+        if (subject.getUUID().equals(session.vehicleId)) return subject;
+        for (ServerLevel level : session.player.getServer().getAllLevels()) {
+            Entity candidate = level.getEntity(session.vehicleId);
+            if (candidate instanceof FlightVehicle vehicle && vehicle.flightId().equals(session.flightId)) return candidate;
+        }
+        return null;
     }
 
     private static boolean insideEnvelope(ServerPlayer player, Session session) {
         return Math.abs(player.chunkPosition().x - session.loader.center.x) < RADIUS
-                && Math.abs(player.chunkPosition().z - session.loader.center.z) < RADIUS;
+                && Math.abs(player.chunkPosition().z - session.loader.center.z) < RADIUS
+                && (session.vehicleId == null ? !player.isPassenger()
+                : player.getVehicle() instanceof FlightVehicle vehicle && vehicle.flightId().equals(session.flightId)
+                    && player.getVehicle().getUUID().equals(session.vehicleId));
     }
 
     private static boolean destinationLoaded(MinecraftServer server, Session session) {
@@ -197,26 +223,31 @@ public final class FlightTransferCoordinator {
     }
 
     private static boolean approachingBoundary(ServerPlayer player) {
-        return player.getDeltaMovement().y * (player.level().dimension().equals(Level.OVERWORLD) ? 1 : -1) > 0.05;
+        return flightEntity(player).getDeltaMovement().y * (player.level().dimension().equals(Level.OVERWORLD) ? 1 : -1) > 0.05;
     }
 
     private static void holdBeforeBoundary(ServerPlayer player, Session session) {
         double sign = session.source.equals(Level.OVERWORLD) ? 1 : -1;
-        double towardSpeed = Math.max(0, player.getDeltaMovement().y * sign);
-        if (!session.holding && towardSpeed > 0.05) session.heldVelocity = player.getDeltaMovement();
+        Entity subject = flightEntity(player);
+        double towardSpeed = Math.max(0, subject.getDeltaMovement().y * sign);
+        if (!session.holding && towardSpeed > 0.05) session.heldVelocity = subject.getDeltaMovement();
         double brakingDistance = Math.max(12, towardSpeed * towardSpeed / 0.3 + towardSpeed * 6);
         if (session.holding || distanceToBoundary(player) <= brakingDistance) {
             if (!session.holding) {
-                session.oldNoGravity = player.isNoGravity();
+                session.oldNoGravity = subject.isNoGravity();
                 session.holding = true;
                 double boundary = sign > 0 ? threshold : FlightMath.SPACE_ENTRY_HEIGHT;
                 double safeY = boundary - sign * 12 - player.getEyeHeight();
-                player.connection.teleport(player.getX(), safeY, player.getZ(), player.getYRot(), player.getXRot());
+                if (subject instanceof FlightVehicle vehicle) {
+                    subject.setPos(subject.getX(), subject.getY() + safeY - player.getY(), subject.getZ());
+                    vehicle.setTransferHeld(true);
+                } else player.connection.teleport(player.getX(), safeY, player.getZ(), player.getYRot(), player.getXRot());
                 if (session.wasGliding) player.startFallFlying();
             }
-            player.setNoGravity(true);
-            player.setDeltaMovement(Vec3.ZERO);
-            player.hurtMarked = true;
+            subject.setNoGravity(true);
+            subject.setDeltaMovement(Vec3.ZERO);
+            subject.hurtMarked = true;
+            player.connection.send(new ClientboundSetEntityMotionPacket(subject));
             player.fallDistance = 0;
         }
     }
@@ -225,14 +256,20 @@ public final class FlightTransferCoordinator {
         if (distanceToBoundary(player) > 12) return;
         boolean source = player.level().dimension().equals(Level.OVERWORLD);
         double safeY = (source ? threshold - 16 : FlightMath.SPACE_ENTRY_HEIGHT + 16) - player.getEyeHeight();
-        player.connection.teleport(player.getX(), safeY, player.getZ(), player.getYRot(), player.getXRot());
-        player.setDeltaMovement(new Vec3(0, source ? -0.1 : 0.1, 0));
-        player.hurtMarked = true;
+        Entity subject = flightEntity(player);
+        if (subject instanceof FlightVehicle) subject.setPos(subject.getX(), subject.getY() + safeY - player.getY(), subject.getZ());
+        else player.connection.teleport(player.getX(), safeY, player.getZ(), player.getYRot(), player.getXRot());
+        subject.setDeltaMovement(new Vec3(0, source ? -0.1 : 0.1, 0));
+        subject.hurtMarked = true;
     }
 
     private static void restoreGravity(Session session) {
         if (session.holding) {
-            session.player.setNoGravity(session.oldNoGravity);
+            Entity subject = sessionEntity(session);
+            if (subject != null) {
+                subject.setNoGravity(session.oldNoGravity);
+                if (subject instanceof FlightVehicle vehicle) vehicle.setTransferHeld(false);
+            }
             session.holding = false;
         }
     }
@@ -283,7 +320,8 @@ public final class FlightTransferCoordinator {
 
     private static void send(ServerPlayer player, FlightNetwork.Kind kind, Session session, String detail) {
         boolean space = player.level().dimension().equals(ImmersivePortalsBackend.SPACE_DIMENSION);
-        FlightPhase phase = FlightMath.phase(altitude(player), player.getDeltaMovement().y, space, player.isFallFlying(), threshold);
+        FlightPhase phase = FlightMath.phase(altitude(player), flightEntity(player).getDeltaMovement().y,
+                space, player.isFallFlying() || player.getVehicle() instanceof FlightVehicle, threshold);
         FlightNetwork.send(player, new FlightNetwork.ServerMessage(kind,
                 session == null ? FlightNetwork.NONE : session.id, session == null ? ++nextSequence : session.sequence,
                 revision, enabled, threshold, session == null ? player.level().dimension() : session.source,
@@ -303,6 +341,8 @@ public final class FlightTransferCoordinator {
         final long started;
         final long sequence;
         final boolean wasGliding;
+        final UUID vehicleId;
+        final UUID flightId;
         long lastReplySequence;
         long replyTick = -1;
         int repliesThisTick;
@@ -325,6 +365,9 @@ public final class FlightTransferCoordinator {
             this.started = started;
             this.sequence = sequence;
             this.wasGliding = player.isFallFlying();
+            Entity subject = flightEntity(player);
+            this.vehicleId = subject == player ? null : subject.getUUID();
+            this.flightId = subject instanceof FlightVehicle vehicle ? vehicle.flightId() : null;
         }
     }
 }

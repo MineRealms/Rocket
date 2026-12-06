@@ -4,6 +4,7 @@ import com.example.examplemod.ExampleMod;
 import com.example.examplemod.client.flight.ClientFlightState;
 import com.example.examplemod.compat.immptl.ImmersivePortalsBackend;
 import com.example.examplemod.flight.FlightMath;
+import com.example.examplemod.flight.AscentProfile;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
@@ -79,8 +80,8 @@ public final class AltitudeVisuals {
         @SubscribeEvent
         public static void fogDistance(ViewportEvent.RenderFog event) {
             if (!supportedPass() || ShaderpackBridge.isActive() || event.getType() != FogType.NONE) return;
-            float weight = FlightMath.smoothRange(height(event.getCamera()), 180,
-                    ClientFlightState.transitionAltitude() * 0.7);
+            float weight = FlightMath.smoothRange(AscentProfile.referenceHeight(height(event.getCamera()),
+                    ClientFlightState.transitionAltitude()), 180, 1120);
             if (weight <= 0) return;
             float far = Mth.lerp(weight, event.getFarPlaneDistance(), Math.max(1024, event.getFarPlaneDistance()));
             event.setNearPlaneDistance(Math.max(0.25f, Mth.lerp(weight, event.getNearPlaneDistance(), far * 0.35f)));
@@ -107,7 +108,8 @@ public final class AltitudeVisuals {
             if (camera.getEntity() == null) return;
             double h = height(camera);
             if (!Double.isFinite(h)) return;
-            float skyWeight = spacePass() ? 1 : FlightMath.smoothRange(h, 180, 800);
+            double reference = AscentProfile.referenceHeight(h, ClientFlightState.transitionAltitude());
+            float skyWeight = spacePass() ? 1 : FlightMath.smoothRange(reference, 180, 800);
             if (skyWeight > 0 && camera.getFluidInCamera() == FogType.NONE) {
                 try (RenderState ignored = new RenderState()) {
                     AtmosphereRenderer.render(event.getPoseStack(), h, event.getPartialTick(), skyWeight);
@@ -118,7 +120,7 @@ public final class AltitudeVisuals {
                 anchorZ = camera.getPosition().z;
                 anchored = true;
             }
-            float alpha = FlightMath.smoothRange(h, 240, 640);
+            float alpha = FlightMath.smoothRange(reference, 240, 640);
             if (alpha <= 0.005f) return;
             try (RenderState ignored = new RenderState()) {
                 OrbitalTerrainRenderer.render(event.getPoseStack(), camera.getPosition(), h, anchorX, anchorZ, alpha,
@@ -138,7 +140,7 @@ public final class AltitudeVisuals {
         @Override
         public boolean renderClouds(ClientLevel level, int ticks, float partialTick, PoseStack pose,
                                     double camX, double camY, double camZ, Matrix4f projection) {
-            return fusedPass() || spacePass() || camY > ClientFlightState.transitionAltitude() * 0.4;
+            return fusedPass() || spacePass() || AscentProfile.clouds(camY) <= 0.001f;
         }
 
         @Override

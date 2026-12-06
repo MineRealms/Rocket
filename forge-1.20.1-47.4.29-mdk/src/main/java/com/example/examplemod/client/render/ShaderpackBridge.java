@@ -3,6 +3,7 @@ package com.example.examplemod.client.render;
 import com.example.examplemod.client.flight.ClientFlightState;
 import com.example.examplemod.compat.immptl.ImmersivePortalsBackend;
 import com.example.examplemod.flight.FlightMath;
+import com.example.examplemod.flight.AscentProfile;
 import net.minecraft.client.Minecraft;
 import org.joml.Vector3f;
 
@@ -49,9 +50,17 @@ public final class ShaderpackBridge {
             Method vector = type.getMethod("uniform3f", frequency, String.class, Supplier.class);
             scalar.invoke(holder, perFrame, "rocketAltitude", (DoubleSupplier) ShaderpackBridge::altitude);
             scalar.invoke(holder, perFrame, "rocketTransitionAltitude", (DoubleSupplier) ClientFlightState::transitionAltitude);
+            scalar.invoke(holder, perFrame, "rocketReferenceAltitude", (DoubleSupplier) () ->
+                    AscentProfile.referenceHeight(altitude(), ClientFlightState.transitionAltitude()));
+            scalar.invoke(holder, perFrame, "rocketTerrainHeight", (DoubleSupplier) () ->
+                    AscentProfile.terrainHeight(altitude(), ClientFlightState.transitionAltitude()));
+            scalar.invoke(holder, perFrame, "rocketCloudWeight", (DoubleSupplier) () -> AscentProfile.clouds(altitude()));
             integer.invoke(holder, perFrame, "rocketWorldTime", (IntSupplier) () -> {
                 var clock = AtmosphereRenderer.visualLevel();
-                return clock == null ? 6000 : (int) Math.floorMod(clock.getDayTime(), 24000L);
+                int actual = clock == null ? 6000 : (int) Math.floorMod(clock.getDayTime(), 24000L);
+                int offset = Math.floorMod(6000 - actual + 12000, 24000) - 12000;
+                float weight = AscentProfile.orbitalLight(altitude(), ClientFlightState.transitionAltitude());
+                return Math.floorMod(actual + Math.round(offset * weight), 24000);
             });
             integer.invoke(holder, perFrame, "rocketMoonPhase", (IntSupplier) () -> {
                 var clock = AtmosphereRenderer.visualLevel();

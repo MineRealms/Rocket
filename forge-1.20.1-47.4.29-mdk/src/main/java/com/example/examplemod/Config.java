@@ -1,6 +1,7 @@
 package com.example.examplemod;
 
 import net.minecraft.resources.ResourceLocation;
+import com.example.examplemod.flight.AscentProfile;
 import net.minecraft.world.item.Item;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -29,12 +30,16 @@ public class Config
             .defineInRange("magicNumber", 42, 0, Integer.MAX_VALUE);
 
     private static final ForgeConfigSpec.DoubleValue FLIGHT_TRANSITION_ALTITUDE = BUILDER
-            .comment("Overworld portal plane for debug Elytra flight to space Y=64.")
-            .defineInRange("flightTransitionAltitude", 1600.0, 384.0, 2048.0);
+            .comment("Overworld flight boundary to space Y=64. Atmosphere uses the same server-synced height.")
+            .defineInRange("flightTransitionAltitude", AscentProfile.DEFAULT_TRANSITION_ALTITUDE, 384.0, 16384.0);
+
+    private static final ForgeConfigSpec.BooleanValue ROCKET_SPACE_FLIGHT = BUILDER
+            .comment("Allow registered crewed spacecraft with an authorized pilot to cross the space boundary.")
+            .define("rocketSpaceFlight", true);
 
     private static final ForgeConfigSpec.BooleanValue DEBUG_ELYTRA_SPACE_FLIGHT = BUILDER
             .comment("Development only: allow unmounted Elytra gliding through the Overworld/space boundary.",
-                    "False removes the debug connection. Production flight requires a future registered rocket vehicle.")
+                    "False denies unmounted ascent; registered spacecraft and safe return remain available.")
             .define("debugElytraSpaceFlight", true);
 
     private static final ForgeConfigSpec.BooleanValue GENERATE_ORBITAL_TERRAIN = BUILDER
@@ -55,7 +60,8 @@ public class Config
 
     public static boolean logDirtBlock;
     public static int magicNumber;
-    public static volatile double flightTransitionAltitude = 1600.0;
+    public static volatile double flightTransitionAltitude = AscentProfile.DEFAULT_TRANSITION_ALTITUDE;
+    public static volatile boolean rocketSpaceFlight = true;
     public static volatile boolean debugElytraSpaceFlight = true;
     public static volatile boolean generateOrbitalTerrain = true;
     public static String magicNumberIntroduction;
@@ -76,6 +82,7 @@ public class Config
         logDirtBlock = LOG_DIRT_BLOCK.get();
         magicNumber = MAGIC_NUMBER.get();
         flightTransitionAltitude = FLIGHT_TRANSITION_ALTITUDE.get();
+        rocketSpaceFlight = ROCKET_SPACE_FLIGHT.get();
         debugElytraSpaceFlight = DEBUG_ELYTRA_SPACE_FLIGHT.get();
         generateOrbitalTerrain = GENERATE_ORBITAL_TERRAIN.get();
         magicNumberIntroduction = MAGIC_NUMBER_INTRODUCTION.get();

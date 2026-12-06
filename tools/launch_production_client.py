@@ -120,15 +120,24 @@ def stage_mods(game):
     previous = read_json(record) if record.exists() else {}
     staged = {}
     for source in sources:
-        if not source.is_file():
-            raise RuntimeError(f"Build required mod first: {source}")
         target = mods / source.name
+        if not source.is_file():
+            if (source.name == "rosetta_remote_debug_bridge-1.0.0.jar" and target.is_file()
+                    and previous.get(target.name) == digest(target)):
+                staged[target.name] = previous[target.name]
+                print(f"Using verified installed debug bridge: {target.name}", flush=True)
+                continue
+            raise RuntimeError(f"Build required mod first: {source}")
         checksum = digest(source)
         if target.exists() and digest(target) != checksum:
             if previous.get(target.name) != digest(target):
                 raise RuntimeError(f"Refusing to overwrite unmanaged mod: {target}")
         if not target.exists() or digest(target) != checksum:
-            shutil.copy2(source, target)
+            temporary = target.with_suffix(".jar.rocket-stage")
+            shutil.copy2(source, temporary)
+            temporary.replace(target)
+            previous[target.name] = checksum
+            record.write_text(json.dumps(previous, indent=2) + "\n", encoding="utf-8")
         staged[target.name] = checksum
     record.write_text(json.dumps(staged, indent=2) + "\n", encoding="utf-8")
     return staged

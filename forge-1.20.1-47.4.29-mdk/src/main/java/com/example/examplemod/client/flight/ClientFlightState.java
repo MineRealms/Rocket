@@ -3,8 +3,10 @@ package com.example.examplemod.client.flight;
 import com.example.examplemod.ExampleMod;
 import com.example.examplemod.compat.immptl.ImmersivePortalsBackend;
 import com.example.examplemod.flight.FlightMath;
+import com.example.examplemod.flight.AscentProfile;
 import com.example.examplemod.flight.FlightPhase;
 import com.example.examplemod.network.FlightNetwork;
+import com.example.examplemod.transition.FlightVehicle;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -14,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -36,7 +39,7 @@ import java.util.Map;
 public final class ClientFlightState {
     private static boolean configured;
     private static boolean enabled;
-    private static double threshold = 1600;
+    private static double threshold = AscentProfile.DEFAULT_TRANSITION_ALTITUDE;
     private static long revision;
     private static FlightNetwork.ServerMessage preparation;
     private static long latestPreparationSequence;
@@ -55,6 +58,7 @@ public final class ClientFlightState {
     private static double serverAltitude;
     private static FlightPhase serverPhase = FlightPhase.GROUND;
     private static Vec3 heldPosition;
+    private static Entity heldEntity;
     private static Vec3 heldVelocity = Vec3.ZERO;
     private static boolean oldNoGravity;
 
@@ -87,8 +91,8 @@ public final class ClientFlightState {
     public static FlightPhase phase(float partialTick) {
         Player player = Minecraft.getInstance().player;
         if (player == null) return FlightPhase.GROUND;
-        return FlightMath.phase(altitude(partialTick), player.getDeltaMovement().y,
-                player.level().dimension().equals(ImmersivePortalsBackend.SPACE_DIMENSION), player.isFallFlying(), threshold);
+        return FlightMath.phase(altitude(partialTick), flightEntity(player).getDeltaMovement().y,
+                player.level().dimension().equals(ImmersivePortalsBackend.SPACE_DIMENSION), flightEligible(player), threshold);
     }
 
     /** Debug injection delays real readiness checks; it never authorizes a crossing. */
@@ -160,11 +164,11 @@ public final class ClientFlightState {
             Player player = Minecraft.getInstance().player;
             if (player != null && heldPosition != null) {
                 if (preparation == null || !player.level().dimension().equals(preparation.source())
-                        || !player.isFallFlying() && preparation.source().equals(Level.OVERWORLD)) {
+                        || !flightEligible(player) || flightEntity(player) != heldEntity) {
                     releaseHold(false);
                 } else {
-                    player.setPos(heldPosition.x, heldPosition.y, heldPosition.z);
-                    player.setDeltaMovement(Vec3.ZERO);
+                    heldEntity.setPos(heldPosition.x, heldPosition.y, heldPosition.z);
+                    heldEntity.setDeltaMovement(Vec3.ZERO);
                 }
             }
             return;
@@ -174,21 +178,23 @@ public final class ClientFlightState {
         if (!enabled() || player == null || preparation == null) return;
         if (player.level().dimension().equals(preparation.target())) return;
         if (!player.level().dimension().equals(preparation.source())
-                || !player.isFallFlying() && preparation.source().equals(Level.OVERWORLD)) return;
+                || !flightEligible(player)) return;
         if (!canCross(player, preparation.target())) {
             boolean upward = preparation.source().equals(Level.OVERWORLD);
             double distance = upward ? threshold - player.getEyeY() : player.getEyeY() - FlightMath.SPACE_ENTRY_HEIGHT;
-            double toward = Math.max(0, player.getDeltaMovement().y * (upward ? 1 : -1));
+            Entity subject = flightEntity(player);
+            double toward = Math.max(0, subject.getDeltaMovement().y * (upward ? 1 : -1));
             if (heldPosition != null || distance <= Math.max(12, toward * toward / 0.3 + toward * 6)) {
                 if (heldPosition == null) {
-                    heldVelocity = player.getDeltaMovement();
-                    oldNoGravity = player.isNoGravity();
+                    heldEntity = subject;
+                    heldVelocity = subject.getDeltaMovement();
+                    oldNoGravity = subject.isNoGravity();
                     double safeY = (upward ? threshold - 12 : FlightMath.SPACE_ENTRY_HEIGHT + 12) - player.getEyeHeight();
-                    heldPosition = new Vec3(player.getX(), safeY, player.getZ());
+                    heldPosition = new Vec3(subject.getX(), subject.getY() + safeY - player.getY(), subject.getZ());
                 }
-                player.setNoGravity(true);
-                player.setDeltaMovement(Vec3.ZERO);
-                player.setPos(heldPosition.x, heldPosition.y, heldPosition.z);
+                subject.setNoGravity(true);
+                subject.setDeltaMovement(Vec3.ZERO);
+                subject.setPos(heldPosition.x, heldPosition.y, heldPosition.z);
             }
         } else releaseHold(true);
     }
@@ -300,12 +306,21 @@ public final class ClientFlightState {
 
     private static void releaseHold(boolean resume) {
         if (heldPosition == null) return;
-        Player player = Minecraft.getInstance().player;
-        if (player != null) {
-            player.setNoGravity(oldNoGravity);
-            if (resume) player.setDeltaMovement(heldVelocity);
+        if (heldEntity != null) {
+            heldEntity.setNoGravity(oldNoGravity);
+            if (resume) heldEntity.setDeltaMovement(heldVelocity);
         }
         heldPosition = null;
+        heldEntity = null;
         heldVelocity = Vec3.ZERO;
+    }
+
+    private static Entity flightEntity(Player player) {
+        return player.getVehicle() instanceof FlightVehicle ? player.getVehicle() : player;
+    }
+
+    private static boolean flightEligible(Player player) {
+        if (player.getVehicle() instanceof FlightVehicle vehicle) return vehicle.canCrossBoundary();
+        return !player.isPassenger() && (player.level().dimension().equals(ImmersivePortalsBackend.SPACE_DIMENSION) || player.isFallFlying());
     }
 }

@@ -3,6 +3,8 @@ package com.example.examplemod;
 import com.example.examplemod.compat.immptl.DebugFlightPortalRegistry;
 import com.example.examplemod.network.FlightNetwork;
 import com.example.examplemod.network.TerrainNetwork;
+import com.example.examplemod.network.RocketNetwork;
+import com.example.examplemod.rocket.RocketRegistry;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
@@ -68,8 +70,10 @@ public class ExampleMod
     {
         IEventBus modEventBus = context.getModEventBus();
         DebugFlightPortalRegistry.register(modEventBus);
+        RocketRegistry.register(modEventBus);
         FlightNetwork.register();
         TerrainNetwork.register();
+        RocketNetwork.register();
 
         // Register the commonSetup method for modloading
         modEventBus.addListener(this::commonSetup);

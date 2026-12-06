@@ -57,6 +57,10 @@ def patches(pack):
     if "uniform int rocketSpacePass;" not in common:
         common = replace_once(common, "    uniform int rocketMoonPhase;",
                               "    uniform int rocketMoonPhase;\n    uniform int rocketSpacePass;", "space-pass uniform")
+    if "uniform float rocketCloudWeight;" not in common:
+        common = replace_once(common, "    uniform float rocketAltitude;",
+                              "    uniform float rocketAltitude;\n    uniform float rocketCloudWeight;", "cloud uniform")
+    deferred = deferred.replace("1.0 - smoothstep(180.0, 800.0, rocketAltitude)", "rocketCloudWeight")
     deferred = deferred.replace('#ifdef OVERWORLD\n#include "/lib/rocket/rocket_atmosphere.glsl"\n#endif\n\n', "")
     for ray, sun in [("normalize(mat3(gbufferModelViewInverse) * nViewPos)",
                       "normalize(mat3(gbufferModelViewInverse) * sunVec)"),

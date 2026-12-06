@@ -3,6 +3,8 @@ package com.example.examplemod.compat.immptl;
 import com.example.examplemod.Config;
 import com.example.examplemod.ExampleMod;
 import com.example.examplemod.transition.FlightTransferCoordinator;
+import com.example.examplemod.transition.FlightVehicle;
+import com.example.examplemod.flight.FlightMath;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.BlockPos;
@@ -70,7 +72,7 @@ public final class ImmersivePortalsBackend {
                     || now > entry.getValue();
         });
         recoverLowSpacePlayers(server);
-        boolean configChanged = installedEnabled != Config.debugElytraSpaceFlight
+        boolean configChanged = installedEnabled != (Config.debugElytraSpaceFlight || Config.rocketSpaceFlight)
                 || Double.compare(installedAltitude, Config.flightTransitionAltitude) != 0;
         if (configChanged || server.getTickCount() % 20 == 0) {
             reconcile(server);
@@ -84,6 +86,19 @@ public final class ImmersivePortalsBackend {
             if (!player.isAlive() || !player.level().dimension().equals(SPACE_DIMENSION)
                     || player.getY() >= SPACE_ENTRY_HEIGHT - 24) continue;
             FlightTransferCoordinator.logout(player);
+            if (player.getVehicle() instanceof FlightVehicle) {
+                Vec3 velocity = player.getVehicle().getDeltaMovement();
+                PortalAPI.teleportEntity(player, overworld, new Vec3(player.getX(),
+                        FlightMath.mappedY(player.getY(), false, Config.flightTransitionAltitude), player.getZ()));
+                if (player.getVehicle() instanceof FlightVehicle vehicle) {
+                    vehicle.setTransferHeld(false);
+                    player.getVehicle().setDeltaMovement(velocity);
+                    player.getVehicle().hurtMarked = true;
+                }
+                player.fallDistance = 0;
+                LOGGER.warn("Recovered spacecraft pilot {} below space return boundary", player.getGameProfile().getName());
+                continue;
+            }
             player.stopRiding();
             BlockPos spawn = overworld.getSharedSpawnPos();
             int safeY = overworld.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
@@ -114,7 +129,7 @@ public final class ImmersivePortalsBackend {
     }
 
     public static void reconcile(MinecraftServer server) {
-        boolean enabled = Config.debugElytraSpaceFlight;
+        boolean enabled = Config.debugElytraSpaceFlight || Config.rocketSpaceFlight;
         double altitude = Config.flightTransitionAltitude;
         int expectedCount = enabled ? 2 : 0;
         if (installedEnabled == enabled && Double.compare(installedAltitude, altitude) == 0
@@ -129,7 +144,7 @@ public final class ImmersivePortalsBackend {
             FlightTransferCoordinator.configure(server, false, altitude);
             installedEnabled = false;
             installedAltitude = altitude;
-            LOGGER.info("Debug elytra flight disabled; removed ROCKET flight boundaries.");
+            LOGGER.info("Space flight disabled; removed ROCKET flight boundaries.");
             return;
         }
 
@@ -153,7 +168,7 @@ public final class ImmersivePortalsBackend {
         installedAltitude = altitude;
         nextInstallAttempt = 0;
         FlightTransferCoordinator.configure(server, true, altitude);
-        LOGGER.info("Debug elytra boundaries ready: Overworld Y={} <-> rocketmod:space Y={}; scale=1, rotation=0",
+        LOGGER.info("Flight boundaries ready: Overworld Y={} <-> rocketmod:space Y={}; scale=1, rotation=0",
                 altitude, SPACE_ENTRY_HEIGHT);
     }
 

@@ -3,6 +3,7 @@ package com.example.examplemod.client.render;
 import com.example.examplemod.ExampleMod;
 import com.example.examplemod.client.flight.ClientFlightState;
 import com.example.examplemod.flight.FlightMath;
+import com.example.examplemod.flight.AscentProfile;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -86,8 +87,9 @@ public final class OrbitalTerrainRenderer {
         shader.getUniform("MapWidth").set((float) MAP_SIZE * CELL_SIZE);
         shader.getUniform("MapTexel").set(1.0f / MAP_SIZE);
         shader.getUniform("MapOffset").set((float) (camera.x - anchorX), (float) (camera.z - anchorZ));
-        shader.getUniform("NearAltitude").set((float) Math.max(1, height - 64));
-        shader.getUniform("TerrainBlend").set(FlightMath.smoothRange(height, 240, 640));
+        shader.getUniform("NearAltitude").set((float) AscentProfile.terrainHeight(height, ClientFlightState.transitionAltitude()));
+        shader.getUniform("TerrainBlend").set(FlightMath.smoothRange(
+                AscentProfile.referenceHeight(height, ClientFlightState.transitionAltitude()), 240, 640));
     }
 
     public static void render(PoseStack pose, Vec3 camera, double height, double centerX, double centerZ, float alpha,

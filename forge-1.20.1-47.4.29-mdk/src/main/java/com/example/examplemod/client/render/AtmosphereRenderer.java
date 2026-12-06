@@ -2,6 +2,7 @@ package com.example.examplemod.client.render;
 
 import com.example.examplemod.client.flight.ClientFlightState;
 import com.example.examplemod.flight.FlightMath;
+import com.example.examplemod.flight.AscentProfile;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -41,7 +42,7 @@ public final class AtmosphereRenderer {
         if (level != null) lastSunAngle = level.getSunAngle(partialTick);
         Vector3f daylight = new Vector3f(-0.22f, 0.88f, 0.42f).normalize();
         return new Vector3f(-Mth.sin(lastSunAngle), Mth.cos(lastSunAngle), 0)
-                .lerp(daylight, FlightMath.smoothRange(height, 1240, 1400)).normalize();
+                .lerp(daylight, AscentProfile.orbitalLight(height, ClientFlightState.transitionAltitude())).normalize();
     }
 
     public static float airHeight(double height) {
