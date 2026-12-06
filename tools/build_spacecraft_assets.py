@@ -27,6 +27,7 @@ PALETTE = {
     "panel_flight": (.06, .1, .1, 1), "panel_nav": (.06, .1, .1, 1), "panel_systems": (.06, .1, .1, 1),
 }
 BOXES, PAD, POINTS, MESHES = [], [], [], []
+SLA_PANELS = {}
 
 
 def mc(p, anchor=113):
@@ -59,7 +60,8 @@ def point(name, part, p, direction=None, **extra):
     POINTS.append(data)
 
 
-def surface(name, part, profile, mat, inner=False, cuts=False, center=(0, 0), segments=64):
+def surface(name, part, profile, mat, inner=False, cuts=False, center=(0, 0), segments=64,
+            angle_start=0, angle_end=math.tau):
     positions, normals, uv, indices = [], [], [], []
     for j, ((r0, z0), (r1, z1)) in enumerate(zip(profile, profile[1:])):
         horizontal = abs(z1-z0) < .00001
@@ -67,7 +69,8 @@ def surface(name, part, profile, mat, inner=False, cuts=False, center=(0, 0), se
             lo, hi = max(0, index-1), min(len(profile)-1, index+1)
             return (profile[hi][0]-profile[lo][0]) / (profile[hi][1]-profile[lo][1]) if abs(profile[hi][1]-profile[lo][1]) > .00001 else 0
         for i in range(segments):
-            a, b = math.tau * i / segments, math.tau * (i + 1) / segments
+            a = angle_start + (angle_end-angle_start)*i/segments
+            b = angle_start + (angle_end-angle_start)*(i+1)/segments
             mid = (a + b) / 2
             x, y = math.cos(mid) * (r0 + r1) / 2, math.sin(mid) * (r0 + r1) / 2
             if cuts:
@@ -102,6 +105,53 @@ def ring(name, part, z0, z1, radius, wall=.32, mat="ivory", step=1, cuts=False):
 def frustum(name, part, z0, z1, r0, r1, mat="ivory", wall=.2, cuts=False):
     surface(name + "_outer", part, [(r0, z0), (r1, z1)], mat, cuts=cuts)
     surface(name + "_inner", part, [(max(.02, r0-wall), z0), (max(.02, r1-wall), z1)], mat, inner=True, cuts=cuts)
+
+
+def flat_quad(name, part, vertices, normal, material):
+    positions = [mc(p) for p in vertices]
+    n = vec(normal)
+    u = [positions[1][i]-positions[0][i] for i in range(3)]
+    v = [positions[2][i]-positions[0][i] for i in range(3)]
+    cross = [u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]]
+    indices = [0,1,2,0,2,3] if sum(cross[i]*n[i] for i in range(3)) > 0 else [0,2,1,0,3,2]
+    MESHES.append(dict(name=name,part=part,material=material,positions=positions,normals=[n]*4,
+                       uv=[[0,0],[1,0],[1,1],[0,1]],indices=indices))
+
+
+def sla_geometry():
+    # Four continuous, solid-edged panels enclose the unchanged SPS bell up to the SM skin.
+    z0, z1, r0, r1, wall = 95.15, 104.3, 5, 4.05, .22
+    ring("SLA_lower_attachment_collar", "adapter", 94.9, 95.4, 5.08, .42, "structure")
+    ring("SLA_lower_retaining_ring", "adapter", 95.25, 95.43, 5.13, .25, "metal")
+    for i in range(4):
+        part = f"adapter{i+1}"
+        t = i*math.pi/2
+        start, end = t-math.pi/4, t+math.pi/4
+        args = dict(segments=16,angle_start=start,angle_end=end)
+        surface(part+"_outer",part,[(r0,z0),(r1,z1)],"white",**args)
+        surface(part+"_inner",part,[(r0-wall,z0),(r1-wall,z1)],"cabin",inner=True,**args)
+        surface(part+"_top_edge",part,[(r1,z1),(r1-wall,z1)],"metal",**args)
+        surface(part+"_bottom_edge",part,[(r0-wall,z0),(r0,z0)],"metal",**args)
+        for edge, a in [("left",start),("right",end)]:
+            vertices = [(r0*math.cos(a),r0*math.sin(a),z0),
+                        (r1*math.cos(a),r1*math.sin(a),z1),
+                        ((r1-wall)*math.cos(a),(r1-wall)*math.sin(a),z1),
+                        ((r0-wall)*math.cos(a),(r0-wall)*math.sin(a),z0)]
+            sign = -1 if edge == "left" else 1
+            flat_quad(part+"_"+edge+"_edge",part,vertices,
+                      (-sign*math.sin(a),sign*math.cos(a),0),"structure")
+        hinge = (5.05*math.cos(t),5.05*math.sin(t),z0)
+        axis = (-math.sin(t),math.cos(t),0)
+        outward = (math.cos(t),math.sin(t),0)
+        SLA_PANELS[part] = dict(pivot=mc(hinge),axis=vec(axis),open_degrees=65,
+                                deploy_seconds=4,release_direction=vec(outward),
+                                thickness=wall,blender_angle_degrees=i*90)
+        point(part+"_hinge",part,hinge,axis,animation="outward",max_degrees=65,
+              release_direction=vec(outward),deploy_seconds=4)
+        centered(part+"_hinge_housing", "adapter", hinge, (.36,.36,.45), "metal")
+    # This ring belongs to the SM and remains after the SLA panels are discarded.
+    ring("SM_SLA_upper_interface", "sm", 104.17, 104.43, 4.13, .32, "metal")
+    point("CSM_SLA_separation", "sm", (0,0,104.2),(0,0,1))
 
 
 def engine(prefix, part, x, y, bottom, radius, height, kind):
@@ -157,13 +207,14 @@ def flight_geometry():
             t = j * math.tau / 16
             centered(f"{part}_stringer{j}", part, ((r + .04) * math.cos(t), (r + .04) * math.sin(t), (a + b) / 2), (.22, .22, b - a), "ivory")
     frustum("interstage23", "interstage23", 72, 77, 7, 5, "ivory")
+    for name,part,z,r in [("S1_INTER12_joint","interstage12",40,7),
+                           ("INTER12_S2_joint","s2",46,7),
+                           ("S2_INTER23_joint","interstage23",72,7),
+                           ("INTER23_S3_joint","s3",77,5)]:
+        ring(name,part,z-.12,z+.16,r+.1,.34,"metal")
     ring("s3_skirt", "s3", 77, 80, 5, .35, "structure")
     ring("instrument_ring", "iu", 94, 95, 5, .35, "black")
-    frustum("payload_adapter", "adapter", 95, 102, 5, 4, "white")
-    for i in range(4):
-        t = i * math.pi / 2
-        point(f"adapter_petal_{i}_hinge", "adapter", (4.7 * math.cos(t), 4.7 * math.sin(t), 95),
-              (-math.sin(t), math.cos(t), 0), animation="outward", max_degrees=72)
+    sla_geometry()
     for i, (x, y) in enumerate([(0, 0), (-3.35, -3.35), (-3.35, 3.35), (3.35, -3.35), (3.35, 3.35)]):
         engine(f"S1_ENGINE_{i}", "s1", x, y, 0, 1.6, 3.4, "f1")
     for i, (x, y) in enumerate([(0, 0), (-3.1, -3.1), (-3.1, 3.1), (3.1, -3.1), (3.1, 3.1)]):
@@ -187,7 +238,7 @@ def flight_geometry():
     for x in [-5.2, -4.7]:
         centered("SM_antenna_element" + str(x), "sm", (x, 0, 105.2), (.16, 1.6, 1.2), "structure")
     point("SM_antenna_hinge", "sm", (-4, 0, 105.2), (0, 1, 0))
-    for part, z in [("s1", 40), ("interstage12", 46), ("s2", 72), ("interstage23", 77), ("s3", 94), ("adapter", 102), ("sm", 110), ("les", 116)]:
+    for part, z in [("s1", 40), ("interstage12", 46), ("s2", 72), ("interstage23", 77), ("s3", 94), ("adapter", 104.2), ("sm", 110), ("les", 116)]:
         point(part + "_separation", part, (0, 0, z), (0, 0, -1))
     capsule()
     escape_recovery()
@@ -456,7 +507,10 @@ def export():
                            eye=[0, .45, .9], seat=[0, -1.17, .9], hatch_side="+X",
                            exit=[4.7, -1.95, .85], safe_corridor=[[-2.7, -1.9, -.7], [2.7, .4, .4]]),
                 animations=dict(hatch=dict(pivot=[3.75, -.35, 1.65], axis=[0, 1, 0], open_degrees=105),
-                                adapter=dict(petals=4), parachutes=dict(reefed_scale=.25, main_count=3, drogue_count=2, pilot_count=3)))
+                                adapter=dict(petals=4,panel_parts=list(SLA_PANELS),lower_collar_part="adapter",
+                                             sequence=["s3_cutoff","ullage_coast","panels_open","panels_release","csm_separate"]),
+                                **SLA_PANELS,
+                                parachutes=dict(reefed_scale=.25, main_count=3, drogue_count=2, pilot_count=3)))
     pad.update(dimensions=dict(platform=[64, 8, 56], tower_height=136),
                rocket_offset=[0, 8.1, 0], crew_walkway=dict(deck_y=119.15, hatch_side="+X"),
                animations={f"arm{i}": dict(pivot=[16, z, .85], axis=[0, 1, 0], open_degrees=-85)
@@ -472,7 +526,7 @@ def export():
     for name, data in [("saturn.json", ship), ("launch_pad.json", pad)]:
         (OUT / name).write_text(json.dumps(data, separators=(',',':')) + "\n", encoding="utf-8")
     textures()
-    (ART / "asset_manifest.json").write_text(json.dumps(dict(rocket_boxes=len(BOXES), rocket_meshes=len(MESHES), triangles=sum(len(m['indices'])//3 for m in MESHES), pad_boxes=len(PAD), hardpoints=POINTS,
+    (ART / "asset_manifest.json").write_text(json.dumps(dict(rocket_boxes=len(BOXES), rocket_meshes=len(MESHES), triangles=sum(len(m['indices'])//3 for m in MESHES), pad_boxes=len(PAD), hardpoints=POINTS, sla_panels=SLA_PANELS,
         coordinate_transform="Blender (x,y,z) -> Minecraft (x,z-113,-y); pad anchor z=0",
         assets=["saturn.json", "launch_pad.json", "voxel_atlas.png", "panel_labels.png"],
         regeneration="python tools/build_spacecraft_assets.py; run the same file in Blender bpy for source scene and previews",
@@ -483,7 +537,7 @@ def export():
 
 def blender_source(ship, pad):
     import bpy
-    from mathutils import Vector
+    from mathutils import Vector, Quaternion
     name = "ROCKET_MASTER"
     old = bpy.data.scenes.get(name)
     if old and old.get("rocket_generator"):
@@ -611,7 +665,11 @@ def blender_source(ship, pad):
         children = [o for o in collection.objects if o.parent == pivot]
         world_matrices = [(o,o.matrix_world.copy()) for o in children]
         if parent_name == flight.name:
-            pivot.location = (3.75,-1.65,120.75) if part == "hatch" else (0,0,stage_z.get(part,113)+8.1)
+            if part in SLA_PANELS:
+                p = SLA_PANELS[part]["pivot"]
+                pivot.location = (p[0],-p[2],p[1]+121.1)
+            else:
+                pivot.location = (3.75,-1.65,120.75) if part == "hatch" else (0,0,stage_z.get(part,113)+8.1)
         elif part.startswith("arm"):
             p = pad["animations"][part]["pivot"]
             pivot.location = (p[0],-p[2],p[1])
@@ -621,7 +679,19 @@ def blender_source(ship, pad):
         pivot.keyframe_insert(data_path="location", frame=1)
         pivot.keyframe_insert(data_path="location", frame=100)
         pivot.keyframe_insert(data_path="rotation_euler", frame=1)
-        if part.startswith("arm"):
+        if part in SLA_PANELS:
+            animation = SLA_PANELS[part]
+            axis = animation["axis"]
+            pivot.rotation_mode = "QUATERNION"
+            pivot.rotation_quaternion = Quaternion()
+            pivot.keyframe_insert(data_path="rotation_quaternion",frame=1)
+            pivot.rotation_quaternion = Quaternion(Vector((axis[0],-axis[2],axis[1])),math.radians(animation["open_degrees"]))
+            pivot.keyframe_insert(data_path="rotation_quaternion",frame=97)
+            outward = animation["release_direction"]
+            pivot.location += Vector((9+outward[0]*5,-outward[2]*5,outward[1]*5))
+            pivot.keyframe_insert(data_path="location",frame=180)
+            pivot["runtime_animation"] = json.dumps(animation)
+        elif part.startswith("arm"):
             pivot.rotation_euler.z = math.radians(-85)
             pivot.keyframe_insert(data_path="rotation_euler", frame=80)
             pivot.rotation_euler.z = 0
@@ -699,6 +769,11 @@ def blender_source(ship, pad):
     camera("cabin_overview", (0, -2.8, 122.2), (0, 1, 120.8))
     camera("hatch_walkway", (8.5, -7, 122.4), (3.5, 0, 120.7))
     camera("exploded", (180, 230, 135), (2, 0, 70), 176)
+    camera("sla_closed", (32, 40, 124), (0, 0, 112), 34)
+    camera("sla_open", (32, 40, 124), (0, 0, 112), 34)
+    camera("sla_exploded", (95, 110, 145), (17, 0, 114), 75)
+    camera("interstage12_closed", (24, 30, 58), (0, 0, 54), 20)
+    camera("interstage23_closed", (24, 30, 89), (0, 0, 84), 21)
     scene.camera = cameras["assembly"]
     scene.render.resolution_x, scene.render.resolution_y = 1200, 1200
     scene.render.resolution_percentage = 100
@@ -712,6 +787,34 @@ def blender_source(ship, pad):
     scene.view_settings.view_transform = "AgX"
     scene["asset_metadata"] = json.dumps(ship["cabin"])
     scene["gameplay_validation"] = "Minecraft runtime unverified"
+    checks = []
+    for label,z,allowed in [
+        ("SLA_lower",95.3,["adapter",*SLA_PANELS]),
+        ("SLA_middle",99,list(SLA_PANELS)),
+        ("SPS_enclosure",102.2,list(SLA_PANELS)),
+        ("SLA_SM_joint",104.25,["sm",*SLA_PANELS]),
+        ("INTER12",43,["interstage12"]),("S2_nozzles",47.5,["s2"]),
+        ("INTER23",75,["interstage23"]),("S3_nozzle",78.3,["s3"])]:
+        count = 0
+        for i in range(16):
+            a = math.tau*(i+.25)/16
+            hit = scene.ray_cast(bpy.context.evaluated_depsgraph_get(),
+                                 Vector((8*math.cos(a),8*math.sin(a),z+8.1)),
+                                 Vector((-math.cos(a),-math.sin(a),0)),distance=8)
+            count += int(hit[0] and hit[4].get("part_id") in allowed)
+        checks.append(dict(section=label,enclosed_rays=count,total=16))
+    scene.frame_set(97)
+    bpy.context.view_layer.update()
+    hit = scene.ray_cast(bpy.context.evaluated_depsgraph_get(),Vector((8,0,110.3)),Vector((-1,0,0)),distance=8)
+    visible_sps = hit[4].name if hit[0] else None
+    scene.frame_set(1)
+    (ART / "enclosure_validation.json").write_text(json.dumps(dict(
+        method="Blender scene ray casts, 16 azimuths per closed section",
+        closed_checks=checks,opened_sps_first_hit=visible_sps,
+        cabin_and_engine_coordinates="Unchanged from previous asset version",
+        runtime_verification="Minecraft mission timing remains runtime-owned"),indent=2)+"\n",encoding="utf-8")
+    if any(check["enclosed_rays"] != check["total"] for check in checks) or visible_sps != "SPS_bell":
+        raise RuntimeError("SLA/interstage enclosure verification failed")
     for area in (bpy.context.screen.areas if bpy.context.screen else []):
         if area.type == "VIEW_3D":
             area.spaces.active.clip_end = 2000
@@ -719,10 +822,12 @@ def blender_source(ship, pad):
             area.spaces.active.region_3d.view_location = (4, 0, 70)
     save_source()
     if "--render-previews" in sys.argv:
-        for name in ["assembly","front","engine_cluster","cabin_eye","cabin_overview","hatch_walkway","exploded"]:
-            scene.frame_set(180 if name == "exploded" else 1)
+        for name in ["assembly","front","engine_cluster","cabin_eye","cabin_overview","hatch_walkway","exploded",
+                     "sla_closed","sla_open","sla_exploded","interstage12_closed","interstage23_closed"]:
+            scene.frame_set(97 if name == "sla_open" else 180 if name in ["exploded","sla_exploded"] else 1)
             scene.camera = cameras[name]
-            ground.hide_render = name in ["engine_cluster", "exploded"]
+            ground.hide_render = name in ["engine_cluster", "exploded","sla_closed","sla_open","sla_exploded",
+                                          "interstage12_closed","interstage23_closed"]
             scene.render.filepath = str(ART / (name+".png"))
             bpy.ops.render.render(write_still=True)
         scene.frame_set(1)

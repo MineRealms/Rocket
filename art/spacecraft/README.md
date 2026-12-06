@@ -23,6 +23,23 @@ unrelated scenes and objects are retained. Timeline frame 1 is assembled,
 frame 80 demonstrates hatch/arm movement, and frame 180 shows stage separation.
 The timeline is an art review, not a baked gameplay mission.
 
+SLA frame 1 is closed; frame 97 has all four panels opened 65 degrees. The panels
+enclose the SPS bell continuously from design Z95.15 to Z104.3, overlapping the
+SM skin at Z104.2. Each panel has a 0.22-block wall, closed seam edges, and upper
+and lower edges. `adapter` now contains only the lower collar and hinge housings;
+`adapter1` through `adapter4` are the four independent panels. The upper interface
+ring belongs to `sm` and remains with the spacecraft. Lower interstages retain
+continuous shells around the upper-stage engines and reinforced joint collars.
+
+`animations.adapter1` through `animations.adapter4` provide pivots, right-handed
+local axes, 65-degree opening angles, four-second deployment and radial release
+directions, all in Minecraft coordinates. Runtime order is third-stage cutoff,
+ullage coast, panel opening, four independent panel releases, then CSM separation.
+Panel hinge pivots are `[5.05,-17.85,0]`, `[0,-17.85,-5.05]`,
+`[-5.05,-17.85,0]`, `[0,-17.85,5.05]`; axes respectively `[0,0,-1]`,
+`[-1,0,0]`, `[0,0,1]`, `[1,0,0]`. Positive rotation opens outward.
+`sla_closed.png`, `sla_open.png` and `sla_exploded.png` show these states.
+
 ## Runtime Contract
 
 `saturn.json` and `launch_pad.json` use schema version 1. `boxes` and `meshes`

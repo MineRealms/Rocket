@@ -1,0 +1,48 @@
+{
+  "method": "Blender scene ray casts, 16 azimuths per closed section",
+  "closed_checks": [
+    {
+      "section": "SLA_lower",
+      "enclosed_rays": 16,
+      "total": 16
+    },
+    {
+      "section": "SLA_middle",
+      "enclosed_rays": 16,
+      "total": 16
+    },
+    {
+      "section": "SPS_enclosure",
+      "enclosed_rays": 16,
+      "total": 16
+    },
+    {
+      "section": "SLA_SM_joint",
+      "enclosed_rays": 16,
+      "total": 16
+    },
+    {
+      "section": "INTER12",
+      "enclosed_rays": 16,
+      "total": 16
+    },
+    {
+      "section": "S2_nozzles",
+      "enclosed_rays": 16,
+      "total": 16
+    },
+    {
+      "section": "INTER23",
+      "enclosed_rays": 16,
+      "total": 16
+    },
+    {
+      "section": "S3_nozzle",
+      "enclosed_rays": 16,
+      "total": 16
+    }
+  ],
+  "opened_sps_first_hit": "SPS_bell",
+  "cabin_and_engine_coordinates": "Unchanged from previous asset version",
+  "runtime_verification": "Minecraft mission timing remains runtime-owned"
+}

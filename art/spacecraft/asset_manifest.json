@@ -1,19 +1,25 @@
 {
-  "rocket_boxes": 316,
-  "rocket_meshes": 355,
-  "triangles": 106606,
+  "rocket_boxes": 320,
+  "rocket_meshes": 405,
+  "triangles": 110462,
   "pad_boxes": 634,
   "hardpoints": [
     {
-      "name": "adapter_petal_0_hinge",
-      "part": "adapter",
+      "name": "adapter1_hinge",
+      "part": "adapter1",
       "position": [
-        4.7,
-        -18,
+        5.05,
+        -17.85,
         -0.0
       ],
       "animation": "outward",
-      "max_degrees": 72,
+      "max_degrees": 65,
+      "release_direction": [
+        1.0,
+        0,
+        -0.0
+      ],
+      "deploy_seconds": 4,
       "direction": [
         -0.0,
         0,
@@ -21,15 +27,21 @@
       ]
     },
     {
-      "name": "adapter_petal_1_hinge",
-      "part": "adapter",
+      "name": "adapter2_hinge",
+      "part": "adapter2",
       "position": [
         0.0,
-        -18,
-        -4.7
+        -17.85,
+        -5.05
       ],
       "animation": "outward",
-      "max_degrees": 72,
+      "max_degrees": 65,
+      "release_direction": [
+        0.0,
+        0,
+        -1.0
+      ],
+      "deploy_seconds": 4,
       "direction": [
         -1.0,
         0,
@@ -37,15 +49,21 @@
       ]
     },
     {
-      "name": "adapter_petal_2_hinge",
-      "part": "adapter",
+      "name": "adapter3_hinge",
+      "part": "adapter3",
       "position": [
-        -4.7,
-        -18,
+        -5.05,
+        -17.85,
         -0.0
       ],
       "animation": "outward",
-      "max_degrees": 72,
+      "max_degrees": 65,
+      "release_direction": [
+        -1.0,
+        0,
+        -0.0
+      ],
+      "deploy_seconds": 4,
       "direction": [
         -0.0,
         0,
@@ -53,19 +71,39 @@
       ]
     },
     {
-      "name": "adapter_petal_3_hinge",
-      "part": "adapter",
+      "name": "adapter4_hinge",
+      "part": "adapter4",
       "position": [
         -0.0,
-        -18,
-        4.7
+        -17.85,
+        5.05
       ],
       "animation": "outward",
-      "max_degrees": 72,
+      "max_degrees": 65,
+      "release_direction": [
+        -0.0,
+        0,
+        1.0
+      ],
+      "deploy_seconds": 4,
       "direction": [
         1.0,
         0,
         0.0
+      ]
+    },
+    {
+      "name": "CSM_SLA_separation",
+      "part": "sm",
+      "position": [
+        0,
+        -8.8,
+        0
+      ],
+      "direction": [
+        0,
+        1,
+        0
       ]
     },
     {
@@ -785,7 +823,7 @@
       "part": "adapter",
       "position": [
         0,
-        -11,
+        -8.8,
         0
       ],
       "direction": [
@@ -1582,6 +1620,92 @@
       ]
     }
   ],
+  "sla_panels": {
+    "adapter1": {
+      "pivot": [
+        5.05,
+        -17.85,
+        -0.0
+      ],
+      "axis": [
+        -0.0,
+        0,
+        -1.0
+      ],
+      "open_degrees": 65,
+      "deploy_seconds": 4,
+      "release_direction": [
+        1.0,
+        0,
+        -0.0
+      ],
+      "thickness": 0.22,
+      "blender_angle_degrees": 0
+    },
+    "adapter2": {
+      "pivot": [
+        0.0,
+        -17.85,
+        -5.05
+      ],
+      "axis": [
+        -1.0,
+        0,
+        -0.0
+      ],
+      "open_degrees": 65,
+      "deploy_seconds": 4,
+      "release_direction": [
+        0.0,
+        0,
+        -1.0
+      ],
+      "thickness": 0.22,
+      "blender_angle_degrees": 90
+    },
+    "adapter3": {
+      "pivot": [
+        -5.05,
+        -17.85,
+        -0.0
+      ],
+      "axis": [
+        -0.0,
+        0,
+        1.0
+      ],
+      "open_degrees": 65,
+      "deploy_seconds": 4,
+      "release_direction": [
+        -1.0,
+        0,
+        -0.0
+      ],
+      "thickness": 0.22,
+      "blender_angle_degrees": 180
+    },
+    "adapter4": {
+      "pivot": [
+        -0.0,
+        -17.85,
+        5.05
+      ],
+      "axis": [
+        1.0,
+        0,
+        0.0
+      ],
+      "open_degrees": 65,
+      "deploy_seconds": 4,
+      "release_direction": [
+        -0.0,
+        0,
+        1.0
+      ],
+      "thickness": 0.22,
+      "blender_angle_degrees": 270
+    }
+  },
   "coordinate_transform": "Blender (x,y,z) -> Minecraft (x,z-113,-y); pad anchor z=0",
   "assets": [
     "saturn.json",
