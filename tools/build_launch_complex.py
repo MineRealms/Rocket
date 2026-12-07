@@ -135,18 +135,18 @@ def rocket():
 
 def obj(path, pieces, offset=(0,0,0), materials=False):
     path.parent.mkdir(parents=True,exist_ok=True)
-    lines=['# Immersive Astra original mesh. Y up, metres.']
+    lines=['# Immersive Astra mesh. OpenGL right-handed OBJ; Assimp converts Z to Minecraft.']
     if materials: lines.append('mtllib launch.mtl')
     count=0
     for name,mat,points,faces,uv in pieces:
         lines.extend(['o '+name,'usemtl '+mat])
-        for p in points: lines.append('v '+' '.join(f'{p[i]-offset[i]:.6f}' for i in range(3)))
+        for p in points: lines.append('v '+' '.join(f'{(p[i]-offset[i])*(-1 if i==2 else 1):.6f}' for i in range(3)))
         # Atlas boxes use a material tile. Authored polygon meshes retain their UVs.
         coords=uv if uv and isinstance(uv[0],list) else (
             [(uv[0],uv[1]),(uv[2],uv[1]),(uv[2],uv[3]),(uv[0],uv[3])]*2 if uv else [(0,0)]*len(points))
         coords=(coords*((len(points)+len(coords)-1)//len(coords)))[:len(points)]
         for p in coords: lines.append(f'vt {p[0]:.6f} {1-p[1]:.6f}')
-        for face in faces: lines.append('f '+' '.join(f'{count+i+1}/{count+i+1}' for i in face))
+        for face in faces: lines.append('f '+' '.join(f'{count+i+1}/{count+i+1}' for i in reversed(face)))
         count+=len(points)
     path.write_text('\n'.join(lines)+'\n',encoding='ascii')
 

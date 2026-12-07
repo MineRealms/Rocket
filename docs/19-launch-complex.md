@@ -53,6 +53,8 @@ Blender 源文件：`art/spacecraft/launch_complex/asterion_launch_complex.blend
 
 运行时有 32 个独立 native OBJ 部件、MTL 和共享图集；服务器碰撞源重新居中。服务塔分四段；每级火箭、返回舱、服务舱、逃逸塔、适配器面板、舱门分别维护姿态。分离残骸复用资产，碰撞跟随分离、开门、转动和桥梁伸缩。
 
+生成器以 Minecraft 坐标设计，导出 OBJ 时转换成 Assimp 期望的 OpenGL 坐标并反转面绕序；导入后恢复原坐标与外向法线。native 资源和服务器拟合源使用同一转换，避免塔、栈桥、舱门在 Z 轴上与碰撞镜像错位；资产测试逐顶点核对两者导入后的对应关系。
+
 碰撞使用 **AssimpLoader 拟合盒体 + 世界空间 OBB + 连续 SAT 扫掠**。封闭实心部件 solid fitting；井道、轿厢、返回舱和通道 surface fitting，保留内部空间。没有整座塔或整枚火箭的巨型立方体碰撞。
 
 拟合缓存复用，姿态不变跳过重建，组件/盒体范围筛选后才窄相检测。站立接触携带乘员；移动部件通过相对扫掠和有限角度子步推离实体。电梯检查整个轿厢的方块障碍，门口有人不启动，桥上有人不收桥。
@@ -81,7 +83,9 @@ Blender 源文件：`art/spacecraft/launch_complex/asterion_launch_complex.blend
 
 朝向/卸载证据为 `.local-cache/launch-orientations.json`、`launch-unload.json`、`launch-reload.json`。首轮批量搭建并改向时记录过一次 GT 异步组装数组越界，之后四朝向与重载复测均成型；该日志的触发点未确认，未将其列为已修复项。
 
-构建通过，15 项 Python 资产/启动器检查、独立 Java 底座布局与扫掠碰撞检查通过。截图见 [验证画面](validation/launch-complex-20261208/)。
+构建通过，16 项 Python 资产/启动器检查、独立 Java 底座布局与扫掠碰撞检查通过。截图见 [验证画面](validation/launch-complex-20261208/)。
+
+最后一轮修正了 native OBJ 与拟合源的 Z 轴坐标约定。客户端实际加载 jar SHA-1 `e4be94a08576c6e933c005ee883aae0a76ae7aad`；通过真实鼠标右键乘电梯和登舱，实际按键走过模型栈桥。随后 21 个地面回归检查点、EAST/SOUTH/WEST 三个附加朝向全部再次通过；总览与栈桥截图已更新为修正后的版本。完整轨道往返记录来自本次修正前，未重复整段任务。
 
 未覆盖多人高延迟、所有行星完整任务和旧 GCYR 火箭存档迁移。GCYR 维度保留其自身天空，RocketFlow 尚未提供与本 mod space 一致的 GCYR 视觉效果。舱内保护只处理 GCYR 氧气/温度，不覆盖 GT 医疗等其他生存规则。
 

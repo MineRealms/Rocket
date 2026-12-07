@@ -26,6 +26,19 @@ def profile(part):
     return json.loads(path.read_text('utf-8'))
 
 class LaunchAssetContracts(unittest.TestCase):
+    def test_imported_native_bounds_match_authored_minecraft_coordinates(self):
+        for entry in manifest():
+            vs = [(x, y, -z) for x, y, z in vertices(ASSETS / (entry['part'] + '.obj'))]
+            for axis in range(3):
+                self.assertAlmostEqual(min(v[axis] for v in vs), entry['min'][axis], delta=1e-5)
+                self.assertAlmostEqual(max(v[axis] for v in vs), entry['max'][axis], delta=1e-5)
+            if entry['collision']:
+                fitted = [(x, y, -z) for x, y, z in vertices(COLL / (entry['part'] + '.obj'))]
+                self.assertEqual(len(vs), len(fitted))
+                for authored, local in zip(vs, fitted):
+                    for axis in range(3):
+                        self.assertAlmostEqual(authored[axis] - entry['center'][axis], local[axis], delta=2e-6)
+
     def test_native_meshes_exist_for_every_manifest_part(self):
         parts = manifest()
         self.assertTrue(parts, 'native manifest is empty')
