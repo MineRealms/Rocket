@@ -32,7 +32,7 @@ def build():
     image = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width,
              frame_height * frames, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(pixels, 9))
              + chunk(b"IEND", b""))
-    target = Path(__file__).resolve().parents[1] / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/rocketmod/textures/effect/exhaust.png"
+    target = Path(__file__).resolve().parents[1] / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/textures/effect/exhaust.png"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(image)
     print(f"Generated {target} ({len(image)} bytes)")

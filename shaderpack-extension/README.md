@@ -20,7 +20,7 @@ The patch uses the optional Java Oculus bridge's `rocketAltitude`,
 `rocketTransitionAltitude`, `rocketWorldTime`, `rocketMoonPhase`,
 `rocketSpacePass`, `rocketAnimationTime`, camera basis and the
 `rocketTerrain`/`rocketWorldTerrain` samplers.
-The world-pass gate limits the effect to the Overworld and `rocketmod:space`,
+The world-pass gate limits the effect to the Overworld and `immersiveastra:space`,
 including shaderpack `world0` variants. It leaves underwater views alone. The
 pack keeps responsibility for surface materials, water, shadows, low-altitude
 clouds and postprocessing.

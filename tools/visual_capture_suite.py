@@ -5,10 +5,10 @@ import time
 from flight_runtime_suite import BASE, ROOT, execute
 
 VIEW = BASE + """
-p.stopFallFlying(); com.example.examplemod.transition.FlightTransferCoordinator.logout(p);
-boolean space = @H@ >= com.example.examplemod.Config.flightTransitionAltitude;
-net.minecraft.server.level.ServerLevel target = space ? s.getLevel(com.example.examplemod.dimension.SpaceDimension.SPACE_DIMENSION) : s.overworld();
-double y = @H@ - (space ? com.example.examplemod.Config.flightTransitionAltitude-64 : 0);
+p.stopFallFlying(); cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.logout(p);
+boolean space = @H@ >= cn.minerealms.ImmersiveAstra.Config.flightTransitionAltitude;
+net.minecraft.server.level.ServerLevel target = space ? s.getLevel(cn.minerealms.ImmersiveAstra.dimension.SpaceDimension.SPACE_DIMENSION) : s.overworld();
+double y = @H@ - (space ? cn.minerealms.ImmersiveAstra.Config.flightTransitionAltitude-64 : 0);
 if (!p.level().dimension().equals(target.dimension()))
     p.teleportTo(target, p.getX(), y, p.getZ(), p.getYRot(), p.getXRot());
 p.connection.teleport(p.getX(), y, p.getZ(), 0, @PITCH@);

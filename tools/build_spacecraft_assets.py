@@ -13,7 +13,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "art/spacecraft"
-OUT = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/rocketmod/spacecraft"
+OUT = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/spacecraft"
 PALETTE = {
     "ivory": (.83, .85, .84, 1), "white": (.94, .95, .93, 1),
     "black": (.035, .045, .045, 1), "structure": (.13, .16, .17, 1),
@@ -562,8 +562,8 @@ def document(boxes, ground=False):
     return dict(schema_version=1, name="Asterion Launch Complex" if ground else "Asterion 128",
                 units="blocks", coordinates="Minecraft local X,Y,Z; Blender X,Z,-Y",
                 anchor_blender=[0, 0, 0 if ground else 113],
-                materials={k: dict(color=list(v), **({"texture":"rocketmod:spacecraft/panel_labels.png"} if k.startswith("panel_") else {})) for k, v in PALETTE.items()},
-                texture="rocketmod:spacecraft/voxel_atlas.png", boxes=boxes,
+                materials={k: dict(color=list(v), **({"texture":"immersiveastra:spacecraft/panel_labels.png"} if k.startswith("panel_") else {})) for k, v in PALETTE.items()},
+                texture="immersiveastra:spacecraft/voxel_atlas.png", boxes=boxes,
                 meshes=[] if ground else MESHES)
 
 

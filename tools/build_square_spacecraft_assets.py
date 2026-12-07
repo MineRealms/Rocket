@@ -12,7 +12,7 @@ from collections import Counter
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / 'art/spacecraft/square'
-OUT = ROOT / 'forge-1.20.1-47.4.29-mdk/src/main/resources/assets/rocketmod/spacecraft'
+OUT = ROOT / 'forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/spacecraft'
 spec = importlib.util.spec_from_file_location('curved_contract', ROOT / 'tools/build_spacecraft_assets.py')
 legacy = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(legacy)
@@ -378,13 +378,13 @@ def textures():
 def export():
     ART.mkdir(parents=True,exist_ok=True);OUT.mkdir(parents=True,exist_ok=True)
     structure();cabin();escape_recovery();textures()
-    materials={key:dict(color=[1,1,1,col[3]],texture='rocketmod:spacecraft/square_atlas.png') for key,col in COLORS.items()}
-    materials['screen']['texture']='rocketmod:spacecraft/square_panels.png'
+    materials={key:dict(color=[1,1,1,col[3]],texture='immersiveastra:spacecraft/square_atlas.png') for key,col in COLORS.items()}
+    materials['screen']['texture']='immersiveastra:spacecraft/square_panels.png'
     for b in BOXES:
         if b['material']=='screen':b['uv']=[0,0,1,1]
     ship=dict(schema_version=1,name='Asterion Square 128',units='blocks',
         coordinates='Minecraft local X,Y,Z; Blender X,Z,-Y',anchor_blender=[0,0,113],
-        materials=materials,texture='rocketmod:spacecraft/square_atlas.png',boxes=BOXES,meshes=MESHES,
+        materials=materials,texture='immersiveastra:spacecraft/square_atlas.png',boxes=BOXES,meshes=MESHES,
         hardpoints=POINTS,default_hidden=['chute_drogue','chute_pilot','chute_main','recovery'],
         dimensions=dict(height=128,base_width=14,base_depth=14,command_module_width=8),
         cabin=dict(bounds=[[-2.7,-1.9,-2.7],[2.7,1.3,2.7]],floor_y=-1.95,eye=[0,.45,.9],seat=[0,-1.17,.9],

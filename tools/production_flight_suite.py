@@ -16,17 +16,17 @@ com.google.gson.JsonObject j = new com.google.gson.JsonObject();
 j.addProperty("dimension", p.level().dimension().location().toString());
 j.addProperty("uuid", p.getUUID().toString());
 j.addProperty("x", p.getX()); j.addProperty("y", p.getY()); j.addProperty("z", p.getZ());
-j.addProperty("h", com.example.examplemod.transition.FlightTransferCoordinator.altitude(p));
+j.addProperty("h", cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.altitude(p));
 j.addProperty("vy", p.getDeltaMovement().y); j.addProperty("gliding", p.isFallFlying());
 j.addProperty("latency", p.latency);
 j.addProperty("players", s.getPlayerList().getPlayerCount());
-j.addProperty("leases", com.example.examplemod.transition.FlightTransferCoordinator.leaseCount());
+j.addProperty("leases", cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.leaseCount());
 j.addProperty("backend", "independent");
-j.addProperty("status", com.example.examplemod.transition.FlightTransferCoordinator.status(p));
+j.addProperty("status", cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.status(p));
 return j.toString();
 """
 SETUP = BASE + """
-p.stopFallFlying(); com.example.examplemod.transition.FlightTransferCoordinator.logout(p);
+p.stopFallFlying(); cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.logout(p);
 p.setNoGravity(false); p.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
 net.minecraft.world.item.ItemStack elytra = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ELYTRA);
 elytra.getOrCreateTag().putBoolean("Unbreakable", true);
@@ -34,19 +34,19 @@ p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, elytra);
 boolean up = p.level().dimension().equals(net.minecraft.world.level.Level.OVERWORLD);
 net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> source = p.level().dimension();
 java.util.UUID playerId = p.getUUID();
-Object previous = System.getProperties().remove("rocketmod.production.arrivalListener");
+Object previous = System.getProperties().remove("immersiveastra.production.arrivalListener");
 if (previous != null) net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(previous);
-System.getProperties().remove("rocketmod.production.arrival");
+System.getProperties().remove("immersiveastra.production.arrival");
 java.util.function.Consumer<net.minecraftforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent> arrival = event -> {
     if (!event.getEntity().m_20148_().equals(playerId) || !event.getFrom().equals(source)
             || event.getTo().equals(source)) return;
     com.google.gson.JsonObject j = new com.google.gson.JsonObject();
     j.addProperty("dimension", p.level().dimension().location().toString());
     j.addProperty("uuid", p.getUUID().toString());
-    j.addProperty("h", com.example.examplemod.transition.FlightTransferCoordinator.altitude(p));
+    j.addProperty("h", cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.altitude(p));
     j.addProperty("vy", p.getDeltaMovement().y); j.addProperty("gliding", p.isFallFlying());
     j.addProperty("latency", p.latency);
-    System.getProperties().put("rocketmod.production.arrival", j.toString());
+    System.getProperties().put("immersiveastra.production.arrival", j.toString());
     // Hold only after the natural crossing is recorded; bridge compilation can otherwise
     // outlast the boost and allow an unobserved second crossing before the next leg.
     p.stopFallFlying(); p.getAbilities().flying = true; p.onUpdateAbilities();
@@ -55,8 +55,8 @@ java.util.function.Consumer<net.minecraftforge.event.entity.player.PlayerEvent.P
 };
 net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST,
     false, net.minecraftforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent.class, arrival);
-System.getProperties().put("rocketmod.production.arrivalListener", arrival);
-double boundary = up ? com.example.examplemod.Config.flightTransitionAltitude : 64;
+System.getProperties().put("immersiveastra.production.arrivalListener", arrival);
+double boundary = up ? cn.minerealms.ImmersiveAstra.Config.flightTransitionAltitude : 64;
 p.connection.m_9774_(@X@.0, boundary + (up ? -40 : 40), 4096.0, 0.0F, up ? -85.0F : 85.0F);
 p.getAbilities().flying = true; p.onUpdateAbilities();
 p.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO); p.hurtMarked = true;
@@ -94,7 +94,7 @@ def main():
                 "c.execute(() -> { c.options.pauseOnLostFocus = false; c.setScreen(null); "
                 "c.options.framerateLimit().set(60); }); return \"client ready\";", client=True)
         for leg in range(4):
-            expected_source = "minecraft:overworld" if leg % 2 == 0 else "rocketmod:space"
+            expected_source = "minecraft:overworld" if leg % 2 == 0 else "immersiveastra:space"
             source = execute(STATE)
             if source["dimension"] != expected_source:
                 raise RuntimeError(f"Release leg {leg} started in {source['dimension']}, expected {expected_source}")
@@ -102,7 +102,7 @@ def main():
             time.sleep(1.5)
             execute(BOOST)
             began = time.monotonic()
-            target = "rocketmod:space" if leg % 2 == 0 else "minecraft:overworld"
+            target = "immersiveastra:space" if leg % 2 == 0 else "minecraft:overworld"
             boosted = False
             while time.monotonic() - began < 30:
                 state = execute(STATE)
@@ -110,7 +110,7 @@ def main():
                 if state["uuid"] != origin["uuid"] or state["backend"] != "independent" or state["players"] != 1:
                     raise RuntimeError("Identity or player count changed")
                 if state["dimension"] == target:
-                    arrival = execute('Object arrival = System.getProperties().get("rocketmod.production.arrival"); '
+                    arrival = execute('Object arrival = System.getProperties().get("immersiveastra.production.arrival"); '
                                       'if (arrival == null) throw new IllegalStateException("Missing natural arrival event"); '
                                       'return arrival.toString();')
                     if arrival["dimension"] != target or arrival["uuid"] != origin["uuid"]:
@@ -135,10 +135,10 @@ def main():
         raise
     finally:
         execute(BASE + """
-Object listener = System.getProperties().remove("rocketmod.production.arrivalListener");
+Object listener = System.getProperties().remove("immersiveastra.production.arrivalListener");
 if (listener != null) net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(listener);
-System.getProperties().remove("rocketmod.production.arrival");
-p.stopFallFlying(); com.example.examplemod.transition.FlightTransferCoordinator.logout(p);
+System.getProperties().remove("immersiveastra.production.arrival");
+p.stopFallFlying(); cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.logout(p);
 p.setNoGravity(false); p.getAbilities().flying = true; p.onUpdateAbilities();
 p.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO); p.hurtMarked = true;
 return "production fixture cleanup";

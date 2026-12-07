@@ -9,7 +9,7 @@ Environment
   running when building or launching the development client.
 - Immersive Portals 3.0.7 and Cloth Config 11.1.136 are resolved automatically
   for development runs. For a manually installed mod, install both dependencies
-  alongside rocketmod-1.0.0.jar.
+  alongside immersiveastra-1.0.0.jar.
 
 Build and launch
 ----------------
@@ -18,16 +18,16 @@ Build and launch
 
 Automatic altitude transition
 -----------------------------
-- The common config file is run/config/rocketmod-common.toml. The default
+- The common config file is run/config/immersiveastra-common.toml. The default
   flightTransitionAltitude is 512.0.
-- Fly to actual player Y >= 512 in the Overworld to enter rocketmod:space
+- Fly to actual player Y >= 512 in the Overworld to enter immersiveastra:space
   automatically. The server checks at the end of each tick. No command or
   operator permission is needed for the automatic trigger. Block placement
   height does not limit how high a player can fly.
 - The arrival position keeps X/Z and maps Y to 64 + (departure Y - threshold).
   Creative flight is recommended when trying the empty space dimension.
-- /rocketmod flight altitude 512 still simulates crossing the threshold.
-  /rocketmod flight return returns to the Overworld spawn. Both commands need
+- /immersiveastra flight altitude 512 still simulates crossing the threshold.
+  /immersiveastra flight return returns to the Overworld spawn. Both commands need
   commands enabled or operator permission.
 - Future rocket flight code should call
   FlightDimensionTransition.onVirtualAltitudeChanged(pilot, virtualY) with the

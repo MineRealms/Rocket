@@ -22,15 +22,15 @@ def snapshot():
 Class<?> iris = Class.forName("net.irisshaders.iris.Iris");
 com.google.gson.JsonObject j = new com.google.gson.JsonObject();
 j.addProperty("pack", iris.getMethod("getCurrentPackName").invoke(null).toString());
-j.addProperty("active", com.example.examplemod.client.render.ShaderpackBridge.isActive());
-j.addProperty("uniformRegistrations", com.example.examplemod.client.render.ShaderpackBridge.uniformRegistrations());
-j.addProperty("altitude", com.example.examplemod.client.render.ShaderpackBridge.altitude());
+j.addProperty("active", cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge.isActive());
+j.addProperty("uniformRegistrations", cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge.uniformRegistrations());
+j.addProperty("altitude", cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge.altitude());
 j.addProperty("dimension", c.level.dimension().location().toString());
 j.addProperty("dayTime", c.level.getDayTime());
 j.addProperty("shaderError", iris.getMethod("getStoredError").invoke(null).toString());
 j.addProperty("screen", c.screen == null ? "none" : c.screen.getClass().getName());
-j.addProperty("terrainCells", com.example.examplemod.client.render.WorldTerrainAtlas.sampledCells());
-j.addProperty("terrainStatus", com.example.examplemod.client.render.WorldTerrainAtlas.status());
+j.addProperty("terrainCells", cn.minerealms.ImmersiveAstra.client.render.WorldTerrainAtlas.sampledCells());
+j.addProperty("terrainStatus", cn.minerealms.ImmersiveAstra.client.render.WorldTerrainAtlas.status());
 reply.complete(j.toString());
 """)
 
@@ -45,16 +45,16 @@ c.execute(() -> {
         config.getClass().getMethod("setShadersEnabled", boolean.class).invoke(config, @ENABLED@);
         config.getClass().getMethod("save").invoke(config);
         iris.getMethod("reload").invoke(null);
-        System.setProperty("rocketmod.test.shaderReload", "done");
-    } catch(Exception error) { System.setProperty("rocketmod.test.shaderReload", error.toString()); }
+        System.setProperty("immersiveastra.test.shaderReload", "done");
+    } catch(Exception error) { System.setProperty("immersiveastra.test.shaderReload", error.toString()); }
 });
 return "reload queued";
 """.replace("@ENABLED@", str(enabled).lower()))
     began = time.monotonic()
     while time.monotonic() - began < 90:
-        result = execute('return System.getProperty("rocketmod.test.shaderReload", "pending");')
+        result = execute('return System.getProperty("immersiveastra.test.shaderReload", "pending");')
         if result == "done":
-            execute('System.clearProperty("rocketmod.test.shaderReload"); return "cleared";')
+            execute('System.clearProperty("immersiveastra.test.shaderReload"); return "cleared";')
             break
         if result != "pending":
             raise RuntimeError(result)

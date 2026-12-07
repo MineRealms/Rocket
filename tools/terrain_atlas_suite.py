@@ -19,7 +19,7 @@ def main():
     try:
         if args.x is not None:
             execute(BASE + f'''
-com.example.examplemod.terrain.WorldTerrainAtlasService.logout(
+cn.minerealms.ImmersiveAstra.terrain.WorldTerrainAtlasService.logout(
     new net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent(p));
 p.connection.m_9774_({args.x}, p.getY(), {args.z}, 0, 65);
 return "selected terrain validation region";
@@ -38,16 +38,16 @@ return "selected terrain validation region";
         report["coarseReadySeconds"] = time.monotonic() - started
         capture("actual-atlas-32x32-down", report, ROOT / ".local-cache/production/client")
         report["textureRebuild"] = client('''
-int before=com.example.examplemod.client.render.WorldTerrainAtlas.sampledCells();
-com.example.examplemod.client.render.WorldTerrainAtlas.invalidate();
-com.example.examplemod.client.render.WorldTerrainAtlas.textureId();
-int after=com.example.examplemod.client.render.WorldTerrainAtlas.sampledCells();
+int before=cn.minerealms.ImmersiveAstra.client.render.WorldTerrainAtlas.sampledCells();
+cn.minerealms.ImmersiveAstra.client.render.WorldTerrainAtlas.invalidate();
+cn.minerealms.ImmersiveAstra.client.render.WorldTerrainAtlas.textureId();
+int after=cn.minerealms.ImmersiveAstra.client.render.WorldTerrainAtlas.sampledCells();
 if(before!=after) throw new IllegalStateException("GPU rebuild lost the CPU atlas");
 reply.complete("CPU atlas preserved: "+after);
 ''')
         report["save"] = execute(BASE + '''
 s.overworld().getDataStorage().save();
-return com.example.examplemod.terrain.WorldTerrainAtlasService.status(p);
+return cn.minerealms.ImmersiveAstra.terrain.WorldTerrainAtlasService.status(p);
 ''')
         report["result"] = "PASS"
     except Exception as error:

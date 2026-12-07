@@ -22,18 +22,18 @@ def snapshot():
 com.google.gson.JsonObject j=new com.google.gson.JsonObject();
 j.addProperty("dimension",c.level.dimension().location().toString());
 j.addProperty("screen",c.screen==null?"none":c.screen.getClass().getName());
-j.addProperty("completed",com.example.examplemod.client.flight.ClientFlightHandoff.completedTransfers());
-j.addProperty("installMs",com.example.examplemod.client.flight.ClientFlightHandoff.lastInstallMillis());
-j.addProperty("preparedAdoptions",com.example.examplemod.client.flight.ClientFlightHandoff.preparedAdoptions());
-j.addProperty("frameHandoffs",com.example.examplemod.client.flight.FlightPacketBarrier.frameHandoffs());
-j.addProperty("fallbackFlushes",com.example.examplemod.client.flight.FlightPacketBarrier.fallbackFlushes());
-j.addProperty("peakPacketTasks",com.example.examplemod.client.flight.FlightPacketBarrier.peakTasks());
-j.addProperty("cameraHistoryRebases",com.example.examplemod.client.render.ShaderpackBridge.cameraHistoryRebases());
-j.addProperty("visualDayTime",com.example.examplemod.client.render.AtmosphereRenderer.visualDayTime());
-j.addProperty("preparedScene",com.example.examplemod.client.flight.PreparedFlightScene.status());
-j.addProperty("h",com.example.examplemod.client.flight.ClientFlightState.altitude(1));
-j.addProperty("cameraH",com.example.examplemod.client.render.ShaderpackBridge.altitude());
-j.addProperty("terrainPatchReuses",com.example.examplemod.client.render.ShaderpackBridge.terrainPatchReuses());
+j.addProperty("completed",cn.minerealms.ImmersiveAstra.client.flight.ClientFlightHandoff.completedTransfers());
+j.addProperty("installMs",cn.minerealms.ImmersiveAstra.client.flight.ClientFlightHandoff.lastInstallMillis());
+j.addProperty("preparedAdoptions",cn.minerealms.ImmersiveAstra.client.flight.ClientFlightHandoff.preparedAdoptions());
+j.addProperty("frameHandoffs",cn.minerealms.ImmersiveAstra.client.flight.FlightPacketBarrier.frameHandoffs());
+j.addProperty("fallbackFlushes",cn.minerealms.ImmersiveAstra.client.flight.FlightPacketBarrier.fallbackFlushes());
+j.addProperty("peakPacketTasks",cn.minerealms.ImmersiveAstra.client.flight.FlightPacketBarrier.peakTasks());
+j.addProperty("cameraHistoryRebases",cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge.cameraHistoryRebases());
+j.addProperty("visualDayTime",cn.minerealms.ImmersiveAstra.client.render.AtmosphereRenderer.visualDayTime());
+j.addProperty("preparedScene",cn.minerealms.ImmersiveAstra.client.flight.PreparedFlightScene.status());
+j.addProperty("h",cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.altitude(1));
+j.addProperty("cameraH",cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge.altitude());
+j.addProperty("terrainPatchReuses",cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge.terrainPatchReuses());
 j.addProperty("fps",c.getFps());
 j.addProperty("pauseOnLostFocus",c.options.pauseOnLostFocus);
 try{
@@ -46,7 +46,7 @@ try{
     j.addProperty("sharedPipelineDimension",dimension==shared);
 }catch(ReflectiveOperationException absent){j.addProperty("pipeline",0);}
 if(c.player.getVehicle()!=null)j.addProperty("vehicle",c.player.getVehicle().getUUID().toString());
-j.addProperty("readiness",com.example.examplemod.client.flight.ClientFlightState.readinessStatus());
+j.addProperty("readiness",cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.readinessStatus());
 reply.complete(j.toString());
 ''')
 
@@ -54,7 +54,7 @@ reply.complete(j.toString());
 def observe():
     return client('''
 c.options.pauseOnLostFocus=false;c.setScreen(null);
-for(String key:new String[]{"rocketmod.independent.framesListener","rocketmod.independent.screenListener"}){
+for(String key:new String[]{"immersiveastra.independent.framesListener","immersiveastra.independent.screenListener"}){
     Object previous=System.getProperties().remove(key);
     if(previous!=null)net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(previous);
 }
@@ -68,16 +68,16 @@ java.util.function.Consumer<net.minecraftforge.event.TickEvent.RenderTickEvent> 
     if(event.phase!=net.minecraftforge.event.TickEvent.Phase.END||c.player==null||c.level==null)return;
     int n=index.getAndIncrement();com.google.gson.JsonObject frame=new com.google.gson.JsonObject();
     frame.addProperty("tick",n);frame.addProperty("dimension",c.level.dimension().location().toString());
-    frame.addProperty("h",com.example.examplemod.client.flight.ClientFlightState.altitude(1));
-    frame.addProperty("cameraH",com.example.examplemod.client.render.ShaderpackBridge.altitude());
+    frame.addProperty("h",cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.altitude(1));
+    frame.addProperty("cameraH",cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge.altitude());
     frame.addProperty("nanos",System.nanoTime());
     frame.addProperty("fps",c.getFps());frame.addProperty("mounted",c.player.getVehicle()!=null);
     frame.addProperty("screen",c.screen==null?"none":c.screen.getClass().getName());frames[n%4096]=frame;
 };
 net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.NORMAL,false,net.minecraftforge.client.event.ScreenEvent.Opening.class,screen);
 net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.NORMAL,false,net.minecraftforge.event.TickEvent.RenderTickEvent.class,tick);
-System.getProperties().put("rocketmod.independent.framesListener",tick);System.getProperties().put("rocketmod.independent.screenListener",screen);
-System.getProperties().put("rocketmod.independent.frames",frames);System.getProperties().put("rocketmod.independent.loading",loading);
+System.getProperties().put("immersiveastra.independent.framesListener",tick);System.getProperties().put("immersiveastra.independent.screenListener",screen);
+System.getProperties().put("immersiveastra.independent.frames",frames);System.getProperties().put("immersiveastra.independent.loading",loading);
 reply.complete("observing bounded 4096 rendered frames");
 ''')
 
@@ -85,7 +85,7 @@ reply.complete("observing bounded 4096 rendered frames");
 def observations():
     return client('''
 com.google.gson.JsonObject j=new com.google.gson.JsonObject();com.google.gson.JsonArray a=new com.google.gson.JsonArray();
-Object stored=System.getProperties().get("rocketmod.independent.frames");
+Object stored=System.getProperties().get("immersiveastra.independent.frames");
 if(stored!=null){
     java.util.List<com.google.gson.JsonObject> ordered=new java.util.ArrayList<>();
     for(com.google.gson.JsonObject frame:(com.google.gson.JsonObject[])stored)if(frame!=null)ordered.add(frame);
@@ -102,18 +102,18 @@ if(stored!=null){
     for(int n=keep.nextSetBit(0);n>=0;n=keep.nextSetBit(n+1))a.add(frames[n]);
     j.addProperty("frameCount",frames.length);j.addProperty("maxFrameMs",maximum);
 }
-j.add("frames",a);Object loading=System.getProperties().get("rocketmod.independent.loading");
+j.add("frames",a);Object loading=System.getProperties().get("immersiveastra.independent.loading");
 j.addProperty("loadingScreens",loading==null?-1:((java.util.concurrent.atomic.AtomicInteger)loading).get());reply.complete(j.toString());
 ''')
 
 
 def stop_observing():
     return client('''
-for(String key:new String[]{"rocketmod.independent.framesListener","rocketmod.independent.screenListener"}){
+for(String key:new String[]{"immersiveastra.independent.framesListener","immersiveastra.independent.screenListener"}){
     Object listener=System.getProperties().remove(key);
     if(listener!=null)net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(listener);
 }
-System.getProperties().remove("rocketmod.independent.frames");System.getProperties().remove("rocketmod.independent.loading");
+System.getProperties().remove("immersiveastra.independent.frames");System.getProperties().remove("immersiveastra.independent.loading");
 reply.complete("observation stopped");
 ''')
 
@@ -156,7 +156,7 @@ def main():
     if args.action=="cancel":
         report={"fixturePhases":True}
         try:
-            client("com.example.examplemod.client.flight.ClientFlightState.setDebugReadyDelayTicks(1200);reply.complete(Boolean.TRUE.toString());")
+            client("cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.setDebugReadyDelayTicks(1200);reply.complete(Boolean.TRUE.toString());")
             probe("rocket-fixture");time.sleep(2)
             report["prepared"]=snapshot()
             assert report["prepared"]["preparedScene"]=="destination chunks=25/25", "Destination never prepared"
@@ -166,7 +166,7 @@ def main():
             assert report["server"]["leases"]==0 and not report["server"]["noGravity"]
             report["result"]="PASS"
         finally:
-            client("com.example.examplemod.client.flight.ClientFlightState.setDebugReadyDelayTicks(0);reply.complete(Boolean.TRUE.toString());")
+            client("cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.setDebugReadyDelayTicks(0);reply.complete(Boolean.TRUE.toString());")
             probe("restore-pad")
             (ROOT/".local-cache/validation/independent-preparation-cancel.json").write_text(json.dumps(report,indent=2)+"\n")
         print(json.dumps(report,indent=2));return
@@ -209,7 +209,7 @@ def main():
         observe()
         if uncached: forget_terrain_patch()
         probe("rocket-fixture");camera("orbit")
-        report["ascent"]=wait_for("rocketmod:space")
+        report["ascent"]=wait_for("immersiveastra:space")
         report["ascentScreenshot"]=str(capture("independent-rocket-space"))
         origin=report["ascent"]["samples"][-1]
         if uncached: forget_terrain_patch()

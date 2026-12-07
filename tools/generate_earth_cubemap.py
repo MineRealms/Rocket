@@ -18,7 +18,7 @@ def main():
     parser.add_argument("source", type=Path)
     args = parser.parse_args()
     source = Image.open(args.source).convert("RGB")
-    output = Path(__file__).resolve().parents[1] / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/rocketmod/textures/environment"
+    output = Path(__file__).resolve().parents[1] / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/textures/environment"
     output.mkdir(parents=True, exist_ok=True)
     size = 128
     for face in ("top", "bottom", "north", "south", "east", "west"):

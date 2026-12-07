@@ -56,14 +56,14 @@ reply.complete("cabin camera");
 """)
     if mode == "panel":
         return client("""
-if(c.player.getVehicle() instanceof com.example.examplemod.rocket.RocketEntity)c.setScreen(new com.example.examplemod.client.rocket.RocketScreen((com.example.examplemod.rocket.RocketEntity)c.player.getVehicle()));
+if(c.player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.rocket.RocketEntity)c.setScreen(new cn.minerealms.ImmersiveAstra.client.rocket.RocketScreen((cn.minerealms.ImmersiveAstra.rocket.RocketEntity)c.player.getVehicle()));
 reply.complete("panel opened");
 """)
     distance, pitch = {"assembly": (180, 12), "sla": (60, 12), "engine": (100, -55), "orbit": (32, 12), "recovery": (70, -12)}[mode]
     return client('''
 c.setCameraEntity(c.player);c.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
 c.player.setYRot(135);c.player.setXRot(@PITCH@);c.setScreen(null);c.options.hideGui=true;
-var field=com.example.examplemod.client.rocket.RocketClient.class.getDeclaredField("zoomDistance");field.setAccessible(true);field.setDouble(null,@DISTANCE@);
+var field=cn.minerealms.ImmersiveAstra.client.rocket.RocketClient.class.getDeclaredField("zoomDistance");field.setAccessible(true);field.setDouble(null,@DISTANCE@);
 reply.complete("tracking camera");
 '''.replace("@PITCH@", str(pitch)).replace("@DISTANCE@", str(distance)))
 
@@ -73,7 +73,7 @@ def client_state():
 net.minecraft.world.entity.Entity v=c.getCameraEntity();
 net.minecraft.world.entity.Entity r=c.player.getVehicle();
 var cam=c.gameRenderer.getMainCamera();
-reply.complete("entity="+v.position()+" yaw="+v.getYRot()+" pitch="+v.getXRot()+" rocket="+(r==null?"none":r.position())+" fps="+c.getFps()+" view="+c.options.getCameraType()+" camera="+cam.m_90583_()+" orientation="+cam.rotation()+" cameraDistance="+(r instanceof com.example.examplemod.rocket.RocketEntity?com.example.examplemod.client.rocket.RocketClient.cameraDistance((com.example.examplemod.rocket.RocketEntity)r):0));
+reply.complete("entity="+v.position()+" yaw="+v.getYRot()+" pitch="+v.getXRot()+" rocket="+(r==null?"none":r.position())+" fps="+c.getFps()+" view="+c.options.getCameraType()+" camera="+cam.m_90583_()+" orientation="+cam.rotation()+" cameraDistance="+(r instanceof cn.minerealms.ImmersiveAstra.rocket.RocketEntity?cn.minerealms.ImmersiveAstra.client.rocket.RocketClient.cameraDistance((cn.minerealms.ImmersiveAstra.rocket.RocketEntity)r):0));
 ''')
 
 

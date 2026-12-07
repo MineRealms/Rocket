@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 import urllib.request
 import urllib.parse
 import uuid
@@ -31,6 +32,38 @@ RENDERER_MODS = (
     ("GchcoXML", "iQ1SwGc3", "oculus-mc1.20.1-1.8.0.jar",
      "1bb4ac77400d6684347988ed298a692c2cb15cf7923693607eb8739b171a20fef7412259e9e157111d9ce21779badab386029956f7d2283a9e611722a373e9d5"),
 )
+DEFAULT_GAME_DIR = ROOT / ".local-cache/production/client"
+ASSETS = ROOT / ".local-cache/minecraft-assets"
+
+
+def resolve_game_dir(value):
+    path = Path(value)
+    return path if path.is_absolute() else ROOT / path
+
+
+def profile_paths(game):
+    game = resolve_game_dir(game)
+    versions = game / "versions"
+    return SimpleNamespace(
+        game=game,
+        libraries=game / "libraries",
+        natives=game / "natives",
+        mods=game / "mods",
+        versions=versions,
+        profile=versions / f"{PROFILE}/{PROFILE}.json",
+        client=versions / "1.20.1/1.20.1.jar",
+        quick_play=game / "quickPlay.json",
+        argument_file=game / "production-client.args",
+        bootstrap=game / "RosettaRemoteDebugBridge/client/RocketValidationBridge.java",
+        config=game / "config/oculus.properties",
+        shaderpack=game / "shaderpacks/RocketFlow_ROCKET",
+        record=game / "production-launch.json",
+        log=game / "production-client-console.log",
+    )
+
+
+def quote_argfile_value(value):
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def read_json(path):
@@ -155,7 +188,7 @@ def quarantine_detached_mods(game):
 
 
 def stage_mods(game):
-    sources = [ROOT / "forge-1.20.1-47.4.29-mdk/build/libs/rocketmod-1.0.0.jar",
+    sources = [ROOT / "forge-1.20.1-47.4.29-mdk/build/libs/immersiveastra-1.0.0.jar",
                ROOT.parent / "RainJava-work/RosettaRemoteDebugBridge/build/libs/rosetta_remote_debug_bridge-1.0.0.jar"]
     mods = game / "mods"
     mods.mkdir(exist_ok=True)
@@ -187,8 +220,9 @@ def stage_mods(game):
 
 
 def stage_oculus(game, opener):
-    from install_rocket_shader import DEFAULT_SOURCE, DEFAULT_DEST
+    from install_rocket_shader import DEFAULT_SOURCE
 
+    paths = profile_paths(game)
     if not (DEFAULT_SOURCE / "shaders/lib/common.glsl").is_file():
         original = ROOT.parent / "AssimpLoader/build/character-sync-owner2/shaderpacks/RocketFlow_Local"
         if not (original / "shaders/lib/common.glsl").is_file():
@@ -196,7 +230,7 @@ def stage_oculus(game, opener):
         if DEFAULT_SOURCE.exists():
             raise RuntimeError(f"Incomplete local RocketFlow copy: {DEFAULT_SOURCE}")
         shutil.copytree(original, DEFAULT_SOURCE)
-    mods = game / "mods"
+    mods = paths.mods
     mods.mkdir(parents=True, exist_ok=True)
     expected_names = {entry[2] for entry in RENDERER_MODS}
     conflicts = [path.name for path in mods.glob("*.jar")
@@ -215,8 +249,8 @@ def stage_oculus(game, opener):
         ensure(artifact, target, opener, [cached])
         staged[filename] = checksum
     subprocess.run([sys.executable, str(ROOT / "tools/install_rocket_shader.py"),
-                    "--source", str(DEFAULT_SOURCE), "--destination", str(DEFAULT_DEST)], check=True)
-    config = game / "config/oculus.properties"
+                    "--source", str(DEFAULT_SOURCE), "--destination", str(paths.shaderpack)], check=True)
+    config = paths.config
     config.parent.mkdir(parents=True, exist_ok=True)
     lines = config.read_text(encoding="utf-8").splitlines() if config.exists() else []
     settings = {"shaderPack": "RocketFlow_ROCKET", "enableShaders": "true"}
@@ -234,6 +268,8 @@ def main():
                         help="Install pinned Oculus 1.8.0/Embeddium 0.3.31 and enable local RocketFlow_ROCKET")
     parser.add_argument("--validation-bridge", action="store_true", help="Enable a loopback Rosetta client probe on port 48792")
     parser.add_argument("--java", type=Path, default=Path(r"C:\Program Files\Eclipse Adoptium\jdk-17.0.18.8-hotspot\bin\java.exe"))
+    parser.add_argument("--game-dir", type=Path, default=DEFAULT_GAME_DIR,
+                        help="Isolated game profile directory; relative paths resolve against the repository root")
     parser.add_argument("--proxy", help="Optional HTTP proxy, e.g. http://127.0.0.1:7890")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--server", help="Quick-play multiplayer address, e.g. 127.0.0.1:25572")
@@ -245,14 +281,15 @@ def main():
     java_version = subprocess.run([str(args.java), "-version"], capture_output=True, text=True, check=True)
     if not re.search(r'version "17[.]', java_version.stderr):
         parser.error("Forge 1.20.1 requires Java 17.")
-    game = ROOT / ".local-cache/production/client"
+    game = resolve_game_dir(args.game_dir)
+    paths = profile_paths(game)
     quarantined = quarantine_detached_mods(game)
-    libraries = game / "libraries"
-    natives = game / "natives"
+    libraries = paths.libraries
+    natives = paths.natives
     natives.mkdir(exist_ok=True)
     vanilla_cache = ROOT / ".local-cache/forge-tool-cache/minecraft_tasks/1.20.1"
     parent = read_json(vanilla_cache / "version.json")
-    profile = read_json(game / f"versions/{PROFILE}/{PROFILE}.json")
+    profile = read_json(paths.profile)
     if profile.get("inheritsFrom") != parent["id"]:
         raise RuntimeError("Forge profile does not inherit the cached vanilla version")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler(
@@ -297,9 +334,8 @@ def main():
             future.result()
     for archive, excluded in native_archives:
         extract_natives(archive, natives, excluded)
-    client = game / "versions/1.20.1/1.20.1.jar"
-    ensure(parent["downloads"]["client"], client, opener, [vanilla_cache / "client.jar"])
-    assets = ROOT / ".local-cache/minecraft-assets"
+    ensure(parent["downloads"]["client"], paths.client, opener, [vanilla_cache / "client.jar"])
+    assets = ASSETS
     index = assets / f'indexes/{parent["assetIndex"]["id"]}.json'
     ensure(parent["assetIndex"], index, opener)
     with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
@@ -315,9 +351,8 @@ def main():
     if args.oculus:
         staged.update(stage_oculus(game, opener))
     if args.validation_bridge:
-        bootstrap = game / "RosettaRemoteDebugBridge/client/RocketValidationBridge.java"
-        bootstrap.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / "tools/probes/RocketValidationBridge.java", bootstrap)
+        paths.bootstrap.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / "tools/probes/RocketValidationBridge.java", paths.bootstrap)
         args.jvm_arg.extend(["-Drocket.validation.bridge=true", "-Drosetta.remote.port=48792"])
     username = "RocketTest"
     offline_uuid = uuid.UUID(bytes=hashlib.md5(f"OfflinePlayer:{username}".encode()).digest(), version=3)
@@ -334,7 +369,7 @@ def main():
                  # Adding them here creates a second automatic module named client.
                  "classpath": ";".join(str(path) for _, path in artifacts),
                  "resolution_width": "1280", "resolution_height": "720",
-                 "quickPlayPath": str(game / "quickPlay.json"),
+                 "quickPlayPath": str(paths.quick_play),
                  "quickPlayMultiplayer": args.server or "", "quickPlaySingleplayer": args.world or ""}
 
     def expand(value):
@@ -354,21 +389,19 @@ def main():
     game_args = arguments("game")
     all_args = jvm_args + [profile["mainClass"]] + game_args
     # Java argument files avoid Windows' command-line length limit.
-    argument_file = game / "production-client.args"
-    argument_file.write_text("\n".join('"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
-                                       for value in all_args) + "\n", encoding="utf-8")
+    argument_file = paths.argument_file
+    argument_file.write_text("\n".join(quote_argfile_value(value) for value in all_args) + "\n", encoding="utf-8")
     command = [str(args.java), "@" + str(argument_file)]
     record = {"command": command, "cwd": str(game), "profile": PROFILE,
               "mainClass": profile["mainClass"], "jvmArgs": jvm_args,
               "gameArgs": game_args, "stagedMods": staged, "quarantinedMods": quarantined,
               "libraryCount": len(artifacts), "nativeArchives": len(native_archives)}
     if not args.prepare_only:
-        log = game / "production-client-console.log"
-        with log.open("ab", buffering=0) as output:
+        with paths.log.open("ab", buffering=0) as output:
             process = subprocess.Popen(command, cwd=game, stdout=output, stderr=subprocess.STDOUT,
                                        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
-        record.update(pid=process.pid, consoleLog=str(log))
-    (game / "production-launch.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        record.update(pid=process.pid, consoleLog=str(paths.log))
+    paths.record.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({key: value for key, value in record.items() if key not in ("jvmArgs", "gameArgs")}, indent=2))
 
 

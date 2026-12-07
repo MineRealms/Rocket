@@ -77,7 +77,7 @@ def migrate(world, apply=False):
                             for path, _, removed in plans]}
         if not apply or not plans:
             return report
-        backup = world / "rocketmod-ip-migration-backups" / (datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:8])
+        backup = world / "immersiveastra-ip-migration-backups" / (datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:8])
         backup.mkdir(parents=True)
         report["backup"] = str(backup)
         # Back up both generations before replacing either metadata file.

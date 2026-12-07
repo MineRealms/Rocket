@@ -16,32 +16,32 @@ STATE = BASE + """
 com.google.gson.JsonObject j = new com.google.gson.JsonObject();
 j.addProperty("dimension", p.level().dimension().location().toString());
 j.addProperty("y", p.getY()); j.addProperty("x", p.getX()); j.addProperty("z", p.getZ());
-j.addProperty("h", com.example.examplemod.transition.FlightTransferCoordinator.altitude(p));
+j.addProperty("h", cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.altitude(p));
 j.addProperty("velocityY", p.getDeltaMovement().y);
 j.addProperty("gliding", p.isFallFlying()); j.addProperty("noGravity", p.isNoGravity());
 j.addProperty("uuid", p.getUUID().toString());
-j.addProperty("leases", com.example.examplemod.transition.FlightTransferCoordinator.leaseCount());
+j.addProperty("leases", cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.leaseCount());
 j.addProperty("backend", "independent");
-j.addProperty("status", com.example.examplemod.transition.FlightTransferCoordinator.status(p));
-j.addProperty("clientArmed", com.example.examplemod.client.flight.ClientFlightState.isArmed());
-j.addProperty("clientReady", com.example.examplemod.client.flight.ClientFlightState.readinessStatus());
+j.addProperty("status", cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.status(p));
+j.addProperty("clientArmed", cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.isArmed());
+j.addProperty("clientReady", cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.readinessStatus());
 return j.toString();
 """
 START = BASE + """
 p.stopFallFlying();
-com.example.examplemod.transition.FlightTransferCoordinator.logout(p);
+cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.logout(p);
 p.setNoGravity(false);
 for (net.minecraft.world.entity.projectile.FireworkRocketEntity old : p.serverLevel().getEntitiesOfClass(
         net.minecraft.world.entity.projectile.FireworkRocketEntity.class, p.getBoundingBox().inflate(64))) old.discard();
 boolean up = p.level().dimension().equals(net.minecraft.world.level.Level.OVERWORLD);
-double boundary = up ? com.example.examplemod.Config.flightTransitionAltitude : 64.0;
+double boundary = up ? cn.minerealms.ImmersiveAstra.Config.flightTransitionAltitude : 64.0;
 p.teleportTo(p.serverLevel(), @X@, boundary + (up ? -90 : 90), @Z@, 0, up ? -85 : 85);
 p.getAbilities().flying = true; p.onUpdateAbilities();
 p.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO); p.hurtMarked = true;
 net.minecraft.client.Minecraft c = net.minecraft.client.Minecraft.getInstance();
 c.execute(() -> {
     c.options.pauseOnLostFocus = false; c.options.framerateLimit().set(@FPS@); c.setScreen(null);
-    Object old = System.getProperties().remove("rocketmod.test.driver");
+    Object old = System.getProperties().remove("immersiveastra.test.driver");
     if (old != null) net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(old);
     final net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> source = c.player.level().dimension();
     java.util.function.Consumer<net.minecraftforge.event.TickEvent.ClientTickEvent> driver = event -> {
@@ -50,13 +50,13 @@ c.execute(() -> {
         // Keep the controlled speed just after crossing, until the next fixture replaces this
         // driver. Otherwise bridge compilation can outlast the natural ascent's remaining lift.
         if (!c.player.level().dimension().equals(source)
-                || com.example.examplemod.client.flight.ClientFlightState.isArmed()) {
+                || cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.isArmed()) {
             c.player.setDeltaMovement(new net.minecraft.world.phys.Vec3(0, up ? @SPEED@ : -@SPEED@, 0));
         }
     };
     net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST,
         false, net.minecraftforge.event.TickEvent.ClientTickEvent.class, driver);
-    System.getProperties().put("rocketmod.test.driver", driver);
+    System.getProperties().put("immersiveastra.test.driver", driver);
 });
 return "same-dimension flight setup";
 """
@@ -70,7 +70,7 @@ p.serverLevel().addFreshEntity(new net.minecraft.world.entity.projectile.Firewor
 return "natural Elytra propulsion started after position acknowledgment";
 """
 KICK = BASE + """
-if (com.example.examplemod.transition.FlightTransferCoordinator.status(p).startsWith("READY")) {
+if (cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.status(p).startsWith("READY")) {
     boolean up = p.level().dimension().equals(net.minecraft.world.level.Level.OVERWORLD);
     p.setDeltaMovement(new net.minecraft.world.phys.Vec3(0, up ? @SPEED@ : -@SPEED@, 0)); p.hurtMarked = true;
 }
@@ -78,11 +78,11 @@ return "velocity pulse; no dimension teleport";
 """
 RESTORE = BASE + """
 net.minecraft.client.Minecraft c = net.minecraft.client.Minecraft.getInstance();
-c.execute(() -> { Object driver = System.getProperties().remove("rocketmod.test.driver");
+c.execute(() -> { Object driver = System.getProperties().remove("immersiveastra.test.driver");
     if (driver != null) net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(driver);
-    com.example.examplemod.client.flight.ClientFlightState.setDebugReadyDelayTicks(0);
+    cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.setDebugReadyDelayTicks(0);
     c.options.framerateLimit().set(120); });
-p.stopFallFlying(); com.example.examplemod.transition.FlightTransferCoordinator.logout(p);
+p.stopFallFlying(); cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.logout(p);
 p.setNoGravity(false); p.getAbilities().flying = true; p.onUpdateAbilities();
 p.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO); p.hurtMarked = true;
 return "suite cleanup";
@@ -109,7 +109,7 @@ def main():
         raise RuntimeError("Start the suite in the Overworld of a disposable test world")
     try:
         for leg in range(args.rounds * 2):
-            expected_source = "minecraft:overworld" if leg % 2 == 0 else "rocketmod:space"
+            expected_source = "minecraft:overworld" if leg % 2 == 0 else "immersiveastra:space"
             before = execute(STATE)
             if before["dimension"] != expected_source:
                 raise RuntimeError(f"Wrong source for leg {leg}: {before}")
@@ -124,7 +124,7 @@ def main():
             source = execute(STATE)
             if source["dimension"] != expected_source:
                 raise RuntimeError(f"Crossing occurred before sampling source for leg {leg}: {source}")
-            target = "rocketmod:space" if leg % 2 == 0 else "minecraft:overworld"
+            target = "immersiveastra:space" if leg % 2 == 0 else "minecraft:overworld"
             began = time.monotonic()
             while time.monotonic() - began < 35:
                 state = execute(STATE)

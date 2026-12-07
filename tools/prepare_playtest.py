@@ -28,7 +28,7 @@ return "respawn requested if needed";
     print(execute(BASE + """
 p.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
 p.stopFallFlying();
-com.example.examplemod.transition.FlightTransferCoordinator.logout(p);
+cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.logout(p);
 p.setNoGravity(false);
 p.getAbilities().flying = true; p.onUpdateAbilities();
 net.minecraft.core.BlockPos spawn = s.overworld().m_220360_();
@@ -48,26 +48,26 @@ net.minecraft.world.item.ItemStack rockets = new net.minecraft.world.item.ItemSt
 rockets.getOrCreateTagElement("Fireworks").putByte("Flight", (byte) 3);
 net.minecraft.world.entity.player.Inventory inventory = p.m_150109_();
 inventory.m_6836_(0, rockets); inventory.f_35977_ = 0;
-com.example.examplemod.Config.debugElytraSpaceFlight = true;
-com.example.examplemod.transition.FlightTransferCoordinator.configure(s, true, com.example.examplemod.Config.flightTransitionAltitude);
+cn.minerealms.ImmersiveAstra.Config.debugElytraSpaceFlight = true;
+cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.configure(s, true, cn.minerealms.ImmersiveAstra.Config.flightTransitionAltitude);
 net.minecraft.client.Minecraft c = net.minecraft.client.Minecraft.getInstance();
 c.execute(() -> {
-    for (String key : new String[]{"rocketmod.test.driver", "rocketmod.test.trace", "rocketmod.test.motion.camera",
-            "rocketmod.test.motion.capture"}) {
+    for (String key : new String[]{"immersiveastra.test.driver", "immersiveastra.test.trace", "immersiveastra.test.motion.camera",
+            "immersiveastra.test.motion.capture"}) {
         Object listener = System.getProperties().remove(key);
         if (listener != null) net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(listener);
     }
-    Object writer = System.getProperties().remove("rocketmod.test.trace.writer");
+    Object writer = System.getProperties().remove("immersiveastra.test.trace.writer");
     if (writer instanceof java.io.Closeable) {
         try { ((java.io.Closeable) writer).close(); }
         catch (java.io.IOException error) { throw new RuntimeException(error); }
     }
-    System.getProperties().remove("rocketmod.test.motion.frames");
-    com.example.examplemod.client.flight.ClientFlightState.setDebugReadyDelayTicks(0);
+    System.getProperties().remove("immersiveastra.test.motion.frames");
+    cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.setDebugReadyDelayTicks(0);
     c.options.framerateLimit().set(120); c.options.hideGui = false; c.setScreen(null);
 });
 return "playtest ready: Overworld, creative, Elytra, 64 rockets, boundary Y="
-    + com.example.examplemod.Config.flightTransitionAltitude;
+    + cn.minerealms.ImmersiveAstra.Config.flightTransitionAltitude;
 """))
     if args.show:
         print(execute("""

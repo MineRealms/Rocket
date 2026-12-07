@@ -16,12 +16,12 @@ for (net.minecraft.server.level.ServerPlayer p : server.getPlayerList().getPlaye
     states.add(p.getGameProfile().getName() + " dimension=" + p.level().dimension().location()
         + " position=" + p.position() + " velocity=" + p.getDeltaMovement()
         + " gliding=" + p.isFallFlying() + " yaw=" + p.getYRot() + " pitch=" + p.getXRot()
-        + " altitude=" + com.example.examplemod.transition.FlightTransferCoordinator.altitude(p)
-        + " transfer=" + com.example.examplemod.transition.FlightTransferCoordinator.status(p));
+        + " altitude=" + cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.altitude(p)
+        + " transfer=" + cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.status(p));
 }
-return "debug=" + com.example.examplemod.Config.debugElytraSpaceFlight
+return "debug=" + cn.minerealms.ImmersiveAstra.Config.debugElytraSpaceFlight
     + " backend=independent"
-    + " leases=" + com.example.examplemod.transition.FlightTransferCoordinator.leaseCount()
+    + " leases=" + cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.leaseCount()
     + " players=" + states;
 """
 

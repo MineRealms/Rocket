@@ -6,11 +6,11 @@ import time
 from flight_runtime_suite import ARM, BASE, RESTORE, ROOT, START, STATE, execute
 
 RESET = BASE + """
-p.stopFallFlying(); com.example.examplemod.transition.FlightTransferCoordinator.logout(p);
+p.stopFallFlying(); cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.logout(p);
 p.setNoGravity(false); p.getAbilities().flying = true; p.onUpdateAbilities();
 net.minecraft.server.level.ServerLevel ow = s.overworld();
 if (!p.level().dimension().equals(net.minecraft.world.level.Level.OVERWORLD))
-    p.teleportTo(ow, p.getX(), com.example.examplemod.Config.flightTransitionAltitude - 90, p.getZ(), p.getYRot(), p.getXRot());
+    p.teleportTo(ow, p.getX(), cn.minerealms.ImmersiveAstra.Config.flightTransitionAltitude - 90, p.getZ(), p.getYRot(), p.getXRot());
 p.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO); p.hurtMarked = true;
 return "fixture reset, excluded from natural crossing count";
 """
@@ -18,7 +18,7 @@ return "fixture reset, excluded from natural crossing count";
 
 def delay(ticks):
     execute("net.minecraft.client.Minecraft.getInstance().execute(() -> "
-            f"com.example.examplemod.client.flight.ClientFlightState.setDebugReadyDelayTicks({ticks})); return \"delay set\";")
+            f"cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.setDebugReadyDelayTicks({ticks})); return \"delay set\";")
 
 
 def setup(ticks):
@@ -29,7 +29,7 @@ def setup(ticks):
             .replace("@X@", str(origin["x"])).replace("@Z@", str(origin["z"]))
             .replace("@FPS@", "30").replace("@SPEED@", "1.5"))
     execute("net.minecraft.client.Minecraft.getInstance().execute(() -> { "
-            "Object driver = System.getProperties().remove(\"rocketmod.test.driver\"); "
+            "Object driver = System.getProperties().remove(\"immersiveastra.test.driver\"); "
             "if (driver != null) net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(driver); "
             "}); return \"natural recovery, no velocity driver\";")
     time.sleep(1)
@@ -38,7 +38,7 @@ def setup(ticks):
 
 def wait_case(name, ticks, target, report):
     setup(ticks)
-    threshold = float(execute(BASE + "return Double.toString(com.example.examplemod.Config.flightTransitionAltitude);"))
+    threshold = float(execute(BASE + "return Double.toString(cn.minerealms.ImmersiveAstra.Config.flightTransitionAltitude);"))
     began = time.monotonic()
     samples = []
     report[name] = {"result": "RUNNING", "samples": samples}
@@ -56,7 +56,7 @@ p.serverLevel().addFreshEntity(new net.minecraft.world.entity.projectile.Firewor
 return "fresh vanilla firework after readiness wait exhausted the original boost";
 """)
             boosted = True
-        if state["dimension"] == "rocketmod:space":
+        if state["dimension"] == "immersiveastra:space":
             if target != "cross" or not held:
                 raise RuntimeError(f"Unexpected crossing or no safety wait: {name}")
             held_samples = [sample["y"] for sample in samples if sample["status"].startswith("HOLDING")]
@@ -86,27 +86,27 @@ def main():
         setup(600)
         time.sleep(1)
         code = BASE + """
-String status = com.example.examplemod.transition.FlightTransferCoordinator.status(p);
+String status = cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.status(p);
 java.util.UUID id = java.util.UUID.fromString(status.split("id=")[1].split(";")[0]);
-java.lang.reflect.Field rev = com.example.examplemod.transition.FlightTransferCoordinator.class.getDeclaredField("revision");
+java.lang.reflect.Field rev = cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.class.getDeclaredField("revision");
 rev.setAccessible(true); long revision = rev.getLong(null);
-java.lang.reflect.Field sessions = com.example.examplemod.transition.FlightTransferCoordinator.class.getDeclaredField("SESSIONS");
+java.lang.reflect.Field sessions = cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.class.getDeclaredField("SESSIONS");
 sessions.setAccessible(true); Object session = ((java.util.Map<?,?>) sessions.get(null)).get(p.getUUID());
 java.lang.reflect.Field last = session.getClass().getDeclaredField("lastReplySequence"); last.setAccessible(true);
 long next = last.getLong(session) + 1;
-com.example.examplemod.network.FlightNetwork.ClientReply first = new com.example.examplemod.network.FlightNetwork.ClientReply(
+cn.minerealms.ImmersiveAstra.network.FlightNetwork.ClientReply first = new cn.minerealms.ImmersiveAstra.network.FlightNetwork.ClientReply(
     id, next, revision, false, false, "first ordered reply");
-com.example.examplemod.transition.FlightTransferCoordinator.onReply(p, first);
-com.example.examplemod.transition.FlightTransferCoordinator.onReply(p, new com.example.examplemod.network.FlightNetwork.ClientReply(
+cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.onReply(p, first);
+cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.onReply(p, new cn.minerealms.ImmersiveAstra.network.FlightNetwork.ClientReply(
     id, next, revision, true, false, "duplicate must be rejected"));
-if (!com.example.examplemod.transition.FlightTransferCoordinator.status(p).contains("first ordered reply"))
+if (!cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.status(p).contains("first ordered reply"))
     throw new IllegalStateException("Duplicate sequence changed the session");
-com.example.examplemod.transition.FlightTransferCoordinator.logout(p);
+cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.logout(p);
 p.setDeltaMovement(new net.minecraft.world.phys.Vec3(0, 1, 0));
-com.example.examplemod.transition.FlightTransferCoordinator.tick(s);
-com.example.examplemod.transition.FlightTransferCoordinator.onReply(p, new com.example.examplemod.network.FlightNetwork.ClientReply(
+cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.tick(s);
+cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.onReply(p, new cn.minerealms.ImmersiveAstra.network.FlightNetwork.ClientReply(
     id, next + 1, revision, true, true, "old session must be rejected"));
-if (com.example.examplemod.transition.FlightTransferCoordinator.canCross(p, com.example.examplemod.dimension.SpaceDimension.SPACE_DIMENSION))
+if (cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.canCross(p, cn.minerealms.ImmersiveAstra.dimension.SpaceDimension.SPACE_DIMENSION))
     throw new IllegalStateException("Old session opened the gate");
 return "PASS: duplicate sequence and old session rejected by real reply handler";
 """
@@ -119,8 +119,8 @@ return "PASS: duplicate sequence and old session rejected by real reply handler"
         while time.monotonic() - began < 20:
             state = execute(STATE)
             samples.append(state)
-            if state["dimension"] == "rocketmod:space" and state["leases"] == 0 and not state["clientArmed"]:
-                dropped = execute("return ((java.util.concurrent.atomic.AtomicInteger) System.getProperties().get(\"rocketmod.test.confirmDropped\")).get();")
+            if state["dimension"] == "immersiveastra:space" and state["leases"] == 0 and not state["clientArmed"]:
+                dropped = execute("return ((java.util.concurrent.atomic.AtomicInteger) System.getProperties().get(\"immersiveastra.test.confirmDropped\")).get();")
                 if int(dropped) < 1:
                     raise RuntimeError("Confirmation drop injection did not observe any messages")
                 report["confirmationLoss"] = {"result": "PASS", "dropped": int(dropped), "samples": samples}

@@ -16,7 +16,7 @@ def main():
     try:
         fixture(114, 6000, 75)
         execute(BASE + '''
-com.example.examplemod.terrain.WorldTerrainAtlasService.logout(
+cn.minerealms.ImmersiveAstra.terrain.WorldTerrainAtlasService.logout(
     new net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent(p));
 p.connection.m_9774_(554.758, 114, 275.291, 35, 75);
 return "same sampled region";

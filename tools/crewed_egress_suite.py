@@ -9,7 +9,7 @@ from spacecraft_probe import ROOT, operate, client
 
 
 def exit_key(held):
-    client("com.example.examplemod.client.rocket.RocketClient.EXIT.setDown("
+    client("cn.minerealms.ImmersiveAstra.client.rocket.RocketClient.EXIT.setDown("
            + str(held).lower() + ");reply.complete(\"exit key updated\");")
 
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RESOURCES = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/rocketmod"
+RESOURCES = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra"
 ASSET = RESOURCES / "spacecraft/saturn_square.json"
 PARTS = set("s1 interstage12 s2 interstage23 s3 iu adapter sm cm cabin les hatch "
             "chute_drogue chute_pilot chute_main recovery adapter1 adapter2 adapter3 adapter4".split())
@@ -31,7 +31,7 @@ def main():
     for material, spec in data["materials"].items():
         require(finite_vector(spec["color"], 4), f"Invalid material: {material}")
         texture = spec["texture"]
-        require(texture.startswith("rocketmod:"), f"Unexpected texture namespace: {texture}")
+        require(texture.startswith("immersiveastra:"), f"Unexpected texture namespace: {texture}")
         path = RESOURCES / texture.split(":", 1)[1]
         require(path.is_file(), f"Missing texture: {path}")
         require(path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", f"Invalid PNG: {path}")

@@ -8,7 +8,7 @@ from shaderpack_capture_suite import capture, client, fixture, snapshot, toggle
 
 def set_space_time(day_time):
     execute(BASE + f'''\
-net.minecraft.server.level.ServerLevel space=s.getLevel(com.example.examplemod.dimension.SpaceDimension.SPACE_DIMENSION);
+net.minecraft.server.level.ServerLevel space=s.getLevel(cn.minerealms.ImmersiveAstra.dimension.SpaceDimension.SPACE_DIMENSION);
 s.overworld().setDayTime({day_time}L);
 space.setDayTime({day_time}L);
 return "space time="+space.getDayTime()+"; overworld time="+s.overworld().getDayTime();

@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "immersiveastra:block/machine/launch_complex" },
+    "facing=east": { "model": "immersiveastra:block/machine/launch_complex", "y": 90 },
+    "facing=south": { "model": "immersiveastra:block/machine/launch_complex", "y": 180 },
+    "facing=west": { "model": "immersiveastra:block/machine/launch_complex", "y": 270 }
+  }
+}

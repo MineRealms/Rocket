@@ -30,13 +30,13 @@ j.addProperty("framebufferHeight", c.getWindow().getHeight());
 j.addProperty("renderDistance", c.options.renderDistance().get());
 j.addProperty("hideGui", c.options.hideGui);
 j.addProperty("fullscreen", c.getWindow().isFullscreen());
-j.addProperty("h", com.example.examplemod.client.flight.ClientFlightState.altitude(1));
+j.addProperty("h", cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.altitude(1));
 try {
-    Class<?> type = Class.forName("com.example.examplemod.client.render.OrbitalTerrainRenderer");
+    Class<?> type = Class.forName("cn.minerealms.ImmersiveAstra.client.render.OrbitalTerrainRenderer");
     j.addProperty("sampledCells", ((Number) type.getMethod("sampledCells").invoke(null)).intValue());
 } catch (ReflectiveOperationException error) { j.addProperty("sampledCellsUnavailable", error.toString()); }
 try {
-    Class<?> type = Class.forName("com.example.examplemod.client.render.OrbitShaders");
+    Class<?> type = Class.forName("cn.minerealms.ImmersiveAstra.client.render.OrbitShaders");
     Object shader = type.getMethod("surface").invoke(null);
     j.addProperty("shaderPresent", shader != null);
     j.addProperty("skyShaderPresent", type.getMethod("sky").invoke(null) != null);
@@ -73,7 +73,7 @@ def reload_resources():
     execute("""
 net.minecraft.client.Minecraft c = net.minecraft.client.Minecraft.getInstance();
 java.util.concurrent.CompletableFuture<String> completion = new java.util.concurrent.CompletableFuture<>();
-System.getProperties().put("rocketmod.test.visualReload", completion);
+System.getProperties().put("immersiveastra.test.visualReload", completion);
 c.execute(() -> {
     try {
         c.reloadResourcePacks().whenComplete((ignored, error) -> {
@@ -88,7 +88,7 @@ return "resource reload queued";
     while time.monotonic() - began < 90:
         status = execute("""
 java.util.concurrent.CompletableFuture<?> completion = (java.util.concurrent.CompletableFuture<?>)
-    System.getProperties().get("rocketmod.test.visualReload");
+    System.getProperties().get("immersiveastra.test.visualReload");
 if (completion == null) throw new IllegalStateException("Missing reload future");
 if (!completion.isDone()) return "pending";
 return completion.join().toString();
@@ -122,7 +122,7 @@ def main():
             raise RuntimeError("Run this suite in a window so original dimensions can be restored")
         execute(BASE + "p.setGameMode(net.minecraft.world.level.GameType.CREATIVE); "
                 'return "safe creative visual fixture";')
-        threshold = float(execute(BASE + "return Double.toString(com.example.examplemod.Config.flightTransitionAltitude);"))
+        threshold = float(execute(BASE + "return Double.toString(cn.minerealms.ImmersiveAstra.Config.flightTransitionAltitude);"))
         for altitude in (900, int(threshold + 1872)):
             fixture = {"h": altitude, "captures": []}
             report["fixtures"].append(fixture)

@@ -10,17 +10,17 @@ j.addProperty("dimension", p.level().dimension().location().toString());
 j.addProperty("y", p.getY()); j.addProperty("health", p.getHealth()); j.addProperty("alive", p.isAlive());
 j.addProperty("gliding", p.isFallFlying());
 j.addProperty("onGround", p.onGround());
-j.addProperty("leases", com.example.examplemod.transition.FlightTransferCoordinator.leaseCount());
-j.addProperty("status", com.example.examplemod.transition.FlightTransferCoordinator.status(p));
+j.addProperty("leases", cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.leaseCount());
+j.addProperty("status", cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.status(p));
 return j.toString();
 """
 SETUP = BASE + """
-p.stopFallFlying(); com.example.examplemod.transition.FlightTransferCoordinator.logout(p);
+p.stopFallFlying(); cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.logout(p);
 p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
 p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.item.ItemStack.EMPTY);
 p.setHealth(p.getMaxHealth()); p.invulnerableTime = 0; p.setNoGravity(false);
 p.getAbilities().flying = false; p.onUpdateAbilities();
-net.minecraft.server.level.ServerLevel space = s.getLevel(com.example.examplemod.dimension.SpaceDimension.SPACE_DIMENSION);
+net.minecraft.server.level.ServerLevel space = s.getLevel(cn.minerealms.ImmersiveAstra.dimension.SpaceDimension.SPACE_DIMENSION);
 p.teleportTo(space, p.getX(), @Y@, p.getZ(), p.getYRot(), p.getXRot());
 p.setDeltaMovement(new net.minecraft.world.phys.Vec3(0, -0.8, 0)); p.hurtMarked = true;
 @EXTRA@
@@ -30,7 +30,7 @@ return "return fixture without Elytra, no command return";
 
 def main():
     report = {}
-    original_altitude = execute(BASE + "return Double.toString(com.example.examplemod.Config.flightTransitionAltitude);")
+    original_altitude = execute(BASE + "return Double.toString(cn.minerealms.ImmersiveAstra.Config.flightTransitionAltitude);")
     try:
         execute("net.minecraft.client.Minecraft c = net.minecraft.client.Minecraft.getInstance(); "
                 "c.execute(() -> { c.options.pauseOnLostFocus=false; c.setScreen(null); }); return \"unpaused test world\";")
@@ -39,9 +39,9 @@ def main():
                                           ("missedPortal", 32, True, 512),
                                           ("debugDisabled", 32, False, 512),
                                           ("voidDamage", -80, False, 512)]:
-            execute(BASE + f"com.example.examplemod.Config.debugElytraSpaceFlight = {str(enabled).lower()}; "
-                    f"com.example.examplemod.Config.flightTransitionAltitude = {altitude}; "
-                    "com.example.examplemod.transition.FlightTransferCoordinator.configure(s, true, com.example.examplemod.Config.flightTransitionAltitude); return \"config fixture\";")
+            execute(BASE + f"cn.minerealms.ImmersiveAstra.Config.debugElytraSpaceFlight = {str(enabled).lower()}; "
+                    f"cn.minerealms.ImmersiveAstra.Config.flightTransitionAltitude = {altitude}; "
+                    "cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.configure(s, true, cn.minerealms.ImmersiveAstra.Config.flightTransitionAltitude); return \"config fixture\";")
             extra = ""
             if name == "voidDamage":
                 extra = "if (p.hurt(p.damageSources().fellOutOfWorld(), 100f)) throw new IllegalStateException(\"Space void damage was not cancelled\");"
@@ -71,9 +71,9 @@ def main():
         report["error"] = str(error)
         raise
     finally:
-        execute(BASE + f"com.example.examplemod.Config.flightTransitionAltitude = {original_altitude};" + """
-com.example.examplemod.Config.debugElytraSpaceFlight = true;
-com.example.examplemod.transition.FlightTransferCoordinator.configure(s, true, com.example.examplemod.Config.flightTransitionAltitude);
+        execute(BASE + f"cn.minerealms.ImmersiveAstra.Config.flightTransitionAltitude = {original_altitude};" + """
+cn.minerealms.ImmersiveAstra.Config.debugElytraSpaceFlight = true;
+cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.configure(s, true, cn.minerealms.ImmersiveAstra.Config.flightTransitionAltitude);
 p.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
 p.setNoGravity(false); p.getAbilities().flying=true; p.onUpdateAbilities();
 net.minecraft.world.item.ItemStack elytra = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ELYTRA);

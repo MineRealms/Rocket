@@ -19,9 +19,9 @@ def main():
     capture("flight-night-before", report, game)
     try:
         for leg in range(4):
-            target = "rocketmod:space" if leg % 2 == 0 else "minecraft:overworld"
+            target = "immersiveastra:space" if leg % 2 == 0 else "minecraft:overworld"
             source = execute(STATE)
-            expected_source = "minecraft:overworld" if leg % 2 == 0 else "rocketmod:space"
+            expected_source = "minecraft:overworld" if leg % 2 == 0 else "immersiveastra:space"
             if source["dimension"] != expected_source:
                 raise RuntimeError(f"Leg {leg} starts in the wrong dimension: {source}")
             client('net.minecraft.client.player.LocalPlayer local=c.player; '
@@ -36,7 +36,7 @@ def main():
                 if state["uuid"] != origin["uuid"] or state["backend"] != "independent" or state["players"] != 1:
                     raise RuntimeError(f"Crossing identity or boundary count changed: {state}")
                 if state["dimension"] == target:
-                    arrival = execute('Object a=System.getProperties().get("rocketmod.production.arrival"); '
+                    arrival = execute('Object a=System.getProperties().get("immersiveastra.production.arrival"); '
                                       'if(a==null) throw new IllegalStateException("Missing natural crossing"); '
                                       'return a.toString();')
                     if not arrival["gliding"] or arrival["dimension"] != target:
@@ -74,10 +74,10 @@ return "server held after recorded crossing";
         raise
     finally:
         execute(BASE + '''
-Object listener=System.getProperties().remove("rocketmod.production.arrivalListener");
+Object listener=System.getProperties().remove("immersiveastra.production.arrivalListener");
 if(listener!=null) net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(listener);
-System.getProperties().remove("rocketmod.production.arrival");
-p.stopFallFlying(); com.example.examplemod.transition.FlightTransferCoordinator.logout(p);
+System.getProperties().remove("immersiveastra.production.arrival");
+p.stopFallFlying(); cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.logout(p);
 p.setNoGravity(false); p.getAbilities().flying=true; p.onUpdateAbilities();
 p.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO); p.hurtMarked=true;
 return "flight fixture released";

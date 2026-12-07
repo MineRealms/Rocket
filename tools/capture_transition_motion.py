@@ -11,15 +11,15 @@ c.execute(() -> {
     folder.mkdirs();
     c.options.hideGui=true; c.options.framerateLimit().set(30);
     com.google.gson.JsonArray frames = new com.google.gson.JsonArray();
-    System.getProperties().put("rocketmod.test.motion.frames", frames);
+    System.getProperties().put("immersiveastra.test.motion.frames", frames);
     java.util.function.Consumer<net.minecraftforge.client.event.ViewportEvent.ComputeCameraAngles> camera = event -> event.setPitch(70);
     net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST,
         false, net.minecraftforge.client.event.ViewportEvent.ComputeCameraAngles.class, camera);
-    System.getProperties().put("rocketmod.test.motion.camera", camera);
+    System.getProperties().put("immersiveastra.test.motion.camera", camera);
     java.util.function.Consumer<net.minecraftforge.event.TickEvent.RenderTickEvent> capture = event -> {
         if (event.phase != net.minecraftforge.event.TickEvent.Phase.END || c.player == null || frames.size() >= 120) return;
-        double h = com.example.examplemod.client.flight.ClientFlightState.altitude(event.renderTickTime);
-        if (frames.size() == 0 && h < com.example.examplemod.client.flight.ClientFlightState.transitionAltitude() - 42) return;
+        double h = cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.altitude(event.renderTickTime);
+        if (frames.size() == 0 && h < cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.transitionAltitude() - 42) return;
         com.google.gson.JsonObject frame = new com.google.gson.JsonObject();
         frame.addProperty("index", frames.size()); frame.addProperty("h", h);
         frame.addProperty("dimension", c.player.level().dimension().location().toString());
@@ -30,7 +30,7 @@ c.execute(() -> {
     };
     net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST,
         false, net.minecraftforge.event.TickEvent.RenderTickEvent.class, capture);
-    System.getProperties().put("rocketmod.test.motion.capture", capture);
+    System.getProperties().put("immersiveastra.test.motion.capture", capture);
 });
 return "motion capture installed";
 """
@@ -39,7 +39,7 @@ net.minecraft.client.Minecraft c = net.minecraft.client.Minecraft.getInstance();
 java.util.concurrent.CompletableFuture<String> result = new java.util.concurrent.CompletableFuture<>();
 c.execute(() -> {
     com.google.gson.JsonObject j = new com.google.gson.JsonObject();
-    j.add("frames", (com.google.gson.JsonArray) System.getProperties().get("rocketmod.test.motion.frames"));
+    j.add("frames", (com.google.gson.JsonArray) System.getProperties().get("immersiveastra.test.motion.frames"));
     result.complete(j.toString());
 });
 return result.get(10, java.util.concurrent.TimeUnit.SECONDS);
@@ -47,11 +47,11 @@ return result.get(10, java.util.concurrent.TimeUnit.SECONDS);
 CLEANUP = """
 net.minecraft.client.Minecraft c = net.minecraft.client.Minecraft.getInstance();
 c.execute(() -> {
-    for (String key : new String[]{"rocketmod.test.motion.camera", "rocketmod.test.motion.capture"}) {
+    for (String key : new String[]{"immersiveastra.test.motion.camera", "immersiveastra.test.motion.capture"}) {
         Object listener = System.getProperties().remove(key);
         if (listener != null) net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(listener);
     }
-    System.getProperties().remove("rocketmod.test.motion.frames");
+    System.getProperties().remove("immersiveastra.test.motion.frames");
     c.options.hideGui=false;
 });
 return "motion capture removed";
@@ -68,7 +68,7 @@ def main():
                 .replace("@X@", str(state["x"])).replace("@Z@", str(state["z"]))
                 .replace("@SPEED@", "1.5").replace("@FPS@", "30"))
         execute("net.minecraft.client.Minecraft.getInstance().execute(() -> { "
-                "Object driver = System.getProperties().remove(\"rocketmod.test.driver\"); "
+                "Object driver = System.getProperties().remove(\"immersiveastra.test.driver\"); "
                 "if (driver != null) net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(driver); "
                 "}); return \"motion capture uses vanilla Elytra and fireworks, no velocity driver\";")
         time.sleep(1)
@@ -83,7 +83,7 @@ def main():
         else:
             raise RuntimeError("Motion capture did not complete")
         dimensions = {frame["dimension"] for frame in report["frames"]}
-        if dimensions != {"minecraft:overworld", "rocketmod:space"}:
+        if dimensions != {"minecraft:overworld", "immersiveastra:space"}:
             raise RuntimeError(f"Capture missed natural boundary: {dimensions}")
         if any(frame["screen"] != "none" for frame in report["frames"]):
             raise RuntimeError("A screen interrupted the flight")
