@@ -146,6 +146,7 @@ public final class ClientFlightHandoff {
         Entity entity = client.level.getEntity(commit.vehicleEntityId());
         if (!(entity instanceof RocketEntity rocket) || !rocket.getUUID().equals(commit.vehicleData().getUUID("UUID"))) return;
         if (client.player.getVehicle() == rocket) return;
+        rocket.initializeClientHandoff(commit.vehicleData().getCompound("Mission"));
         Runnable mount = () -> client.player.startRiding(rocket, true);
         if (client.player.getVehicle() instanceof RocketEntity old) RocketEvents.withAuthorizedDismount(old, mount);
         else mount.run();

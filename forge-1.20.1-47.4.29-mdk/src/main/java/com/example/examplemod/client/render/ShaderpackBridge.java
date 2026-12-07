@@ -15,6 +15,8 @@ import java.util.function.Supplier;
 /** Oculus remains optional. Its public uniform interfaces are resolved only when its mixins run. */
 public final class ShaderpackBridge {
     private static final Method PACK_ACTIVE = findActiveMethod();
+    private static final Method PACK_NAME = findPackNameMethod();
+    private static final Object OVERWORLD_PIPELINE = findOverworldPipeline();
     private static int uniformRegistrations;
 
     private ShaderpackBridge() {}
@@ -22,6 +24,26 @@ public final class ShaderpackBridge {
     private static Method findActiveMethod() {
         try { return Class.forName("net.irisshaders.iris.Iris").getMethod("isPackInUseQuick"); }
         catch (ReflectiveOperationException | LinkageError absent) { return null; }
+    }
+
+    private static Method findPackNameMethod() {
+        try { return Class.forName("net.irisshaders.iris.Iris").getMethod("getCurrentPackName"); }
+        catch (ReflectiveOperationException | LinkageError absent) { return null; }
+    }
+
+    private static Object findOverworldPipeline() {
+        try { return Class.forName("net.irisshaders.iris.shaderpack.DimensionId").getField("OVERWORLD").get(null); }
+        catch (ReflectiveOperationException | LinkageError absent) { return null; }
+    }
+
+    /** This pack uses ROCKET uniforms for both physical dimensions and has one shader program set. */
+    public static Object sharedPipelineDimension() {
+        Minecraft client = Minecraft.getInstance();
+        if (PACK_NAME == null || OVERWORLD_PIPELINE == null || client.level == null
+                || !(client.level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
+                    || client.level.dimension().equals(SpaceDimension.SPACE_DIMENSION))) return null;
+        try { return "RocketFlow_ROCKET".equals(PACK_NAME.invoke(null)) ? OVERWORLD_PIPELINE : null; }
+        catch (ReflectiveOperationException error) { return null; }
     }
 
     public static boolean isActive() {

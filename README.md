@@ -1,5 +1,7 @@
 # ROCKET
 
+> 当前跨维度实现已独立于 IP/Cloth。架构、fixture 往返实测与待验收项见 [独立飞行实现](docs/17-independent-flight.md)，构建及旧存档迁移见 [独立构建](docs/16-independent-build.md)。下方 IP 选型与鞘翅介绍为历史背景。
+
 > 2026-12-07：载人三级火箭已进入集成测试。当前是未完成的开发快照，存在舱壳缺口、性能和喷流问题。最新实现、实测结果、复现命令与下一步 TODO 见 [载人版本当前状态](docs/12-crewed-runtime-status.md)。下方鞘翅介绍保留为历史背景。
 
 Forge 1.20.1 火箭升空与太空维度项目。
@@ -16,6 +18,8 @@ Forge 1.20.1 火箭升空与太空维度项目。
 
 | 文档 | 内容 |
 | --- | --- |
+| [独立飞行实现](docs/17-independent-flight.md) | 有界异步预载、Forge 跨维度交接、实测范围和剩余验收 |
+| [独立构建与迁移](docs/16-independent-build.md) | 无 IP/Cloth 构建、旧依赖隔离和指定存档 NBT 迁移 |
 | [多级火箭与载人近地任务](docs/10-crewed-orbital-mission.md) | 新任务方案、Y8000、分级、舱内活动、离轨与回收；尚未实现 |
 | [航天器与发射场建模规格](docs/11-spacecraft-asset-spec.md) | 128 方块三级箭、指令舱、发射架、分件/材质/喷流与 Blender 导出 |
 | [P0/P1 实现与验收](docs/05-p0-p1-acceptance.md) | 当前实现、运行证据、返回保护和后续边界 |

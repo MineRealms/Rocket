@@ -34,5 +34,36 @@ Python 3.10 environment).
 A temporary-profile launcher check covers renamed IP/Cloth jars, unchanged
 Oculus/Embeddium/Rosetta/ROCKET jars, quarantine hashes/manifests, repeated runs,
 and rejection of a profile outside the workspace. This check does not launch a
-game. A successful build establishes dependency and packaging independence;
-gameplay and rendering still require separate runtime verification.
+game. The production client has separately completed an independent rocket
+COAST/REENTRY fixture round trip, and a dedicated server containing only ROCKET
+and Rosetta has started, answered a Space-dimension query, and stopped cleanly.
+Evidence and remaining runtime limits are recorded in
+[Independent flight](17-independent-flight.md).
+
+## Existing world metadata
+
+An older IP world can retain alternate-dimension definitions in
+`Data.WorldGenSettings.dimensions` even after the mod jars are removed. Jar
+quarantine does not edit saved worlds. For a specific stopped world, use the
+structured NBT migration tool:
+
+```powershell
+python -m pip install nbtlib
+python tools/migrate_ip_world.py "H:\path\to\world"
+python tools/migrate_ip_world.py "H:\path\to\world" --apply
+```
+
+The first migration command is a dry run. The tool acquires `session.lock` and
+refuses a running world. It checks both `level.dat` and `level.dat_old`, removing
+only the five known `immersive_portals:alternate1` through `alternate5`
+definitions when their dimension and generator types match the recognized IP
+values. An unknown IP definition stops migration for inspection. A local or
+saved multiplayer player in an IP dimension also stops migration; move that
+player to a retained dimension using the old installation first.
+
+`--apply` backs up each affected metadata file under the selected world's
+`rocketmod-ip-migration-backups/`, verifies the backup SHA256, and records original
+and migrated hashes in `manifest.json`. It round-trips the modified NBT before
+replacing the original metadata. It does not delete dimension region files,
+rewrite player data, or scan and modify other user worlds. Preserve the backups
+for recovery while the world is stopped.

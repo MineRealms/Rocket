@@ -19,6 +19,9 @@ def members():
         "net/minecraft/client/Minecraft", "net/minecraft/client/Options", "net/minecraft/client/KeyMapping",
         "net/minecraft/client/OptionInstance", "net/minecraft/client/gui/screens/Screen",
         "net/minecraft/world/phys/Vec3",
+        "net/minecraft/world/phys/AABB", "net/minecraft/world/entity/LivingEntity",
+        "net/minecraft/world/entity/player/Player",
+        "net/minecraft/world/entity/player/Abilities",
         "net/minecraft/resources/ResourceKey",
         "net/minecraft/client/renderer/GameRenderer", "net/minecraft/client/Camera",
     }
@@ -36,20 +39,26 @@ def members():
                     methods.setdefault(row[0], set()).add(row[2])
                     if owner == "net/minecraft/world/entity/Entity" and row[0] in {"getX", "getY", "getZ", "getUUID", "createCommandSourceStack"} and row[1].startswith("()"):
                         preferred[row[0]] = row[2]
+                    if owner == "net/minecraft/world/entity/Entity" and ((row[0] == "setPos" and row[1] == "(DDD)V")
+                            or (row[0] == "setDeltaMovement" and row[1] == "(Lnet/minecraft/world/phys/Vec3;)V")
+                            or (row[0] == "restoreFrom" and row[1] == "(Lnet/minecraft/world/entity/Entity;)V")):
+                        preferred[row[0]] = row[2]
                     if owner == "net/minecraft/server/players/PlayerList" and row[0] == "getPlayers":
                         preferred[row[0]] = row[2]
                     if owner == "net/minecraft/client/Minecraft" and row[0] == "getInstance":
                         preferred[row[0]] = row[2]
                     if owner == "net/minecraft/world/phys/Vec3" and row[0] == "subtract" and row[1].startswith("(Lnet/minecraft/world/phys/Vec3;"):
                         preferred[row[0]] = row[2]
+                    if owner == "net/minecraft/world/phys/AABB" and row[0] == "inflate" and row[1] == "(D)Lnet/minecraft/world/phys/AABB;":
+                        preferred[row[0]] = row[2]
                 elif len(row) == 2:
                     fields[(owner, row[0])] = row[1]
     unique = {name: next(iter(values)) for name, values in methods.items() if len(values) == 1}
     unique.update(preferred)
-    for name in ("name", "run", "toString", "equals", "hashCode", "getClass", "getCurrentServer"):
+    for name in ("name", "run", "toString", "equals", "hashCode", "getClass", "getCurrentServer", "isLoaded", "put", "getLong"):
         unique.pop(name, None)
     # These probes use precisely the UUID and cross-world overloads.
-    unique.update(getEntity="m_8791_", teleportTo="m_8999_")
+    unique.update(getEntity="m_8791_", teleportTo="m_8999_", getEntitiesOfClass="m_45976_")
     return unique, fields
 
 
@@ -62,4 +71,5 @@ def srg(source):
     for name in ("xo", "yo", "zo", "xRotO", "yRotO"):
         source = source.replace(f"view.{name}", "view." + fields[("net/minecraft/world/entity/Entity", name)])
     source = source.replace(").y", ")." + fields[("net/minecraft/world/phys/Vec3", "y")])
+    source = source.replace(").flying", ")." + fields[("net/minecraft/world/entity/player/Abilities", "flying")])
     return source

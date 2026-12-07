@@ -118,6 +118,17 @@ public class RocketEntity extends Entity implements com.example.examplemod.trans
         Vec3 cabin=level().isClientSide && renderInitialized ? previousCabin.lerp(clientCabin,partialTick) : cabinPosition();
         return renderLocalToWorld(cabin.add(0,1.62,0),partialTick);
     }
+    public void initializeClientHandoff(CompoundTag mission) {
+        if (!level().isClientSide) return;
+        // The tracked spawn can replace the provisional craft before metadata or its first tick.
+        if (telemetry().isEmpty()) entityData.set(TELEMETRY, mission.copy());
+        setOldPosAndRot();
+        interpolationSteps = 0;
+        clientAttitude.set(attitude()); previousAttitude.set(clientAttitude);
+        clientCabin = cabinPosition(); previousCabin = clientCabin;
+        clientPhase = phase(); clientPhaseAge = lastPhaseSnapshot = telemetry().getInt("PhaseTicks");
+        renderInitialized = true;
+    }
     @Override public void lerpTo(double x,double y,double z,float yaw,float pitch,int steps,boolean teleport) {
         if(!level().isClientSide){super.lerpTo(x,y,z,yaw,pitch,steps,teleport);return;}
         interpolationTarget=new Vec3(x,y,z);
