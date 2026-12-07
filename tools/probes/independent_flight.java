@@ -5,6 +5,36 @@ Runnable operation = () -> {
     try {
         net.minecraft.server.level.ServerPlayer player = server.getPlayerList().getPlayers().get(0);
         com.example.examplemod.rocket.RocketEntity rocket = player.getVehicle() instanceof com.example.examplemod.rocket.RocketEntity ? (com.example.examplemod.rocket.RocketEntity) player.getVehicle() : null;
+        if (action.equals("bundle-on") || action.equals("bundle-off")) {
+            java.lang.reflect.Field connectionField = java.util.Arrays.stream(player.f_8906_.getClass().getDeclaredFields())
+                    .filter(field -> field.getType() == net.minecraft.network.Connection.class).findFirst().orElseThrow();
+            connectionField.setAccessible(true);
+            Object connection = connectionField.get(player.f_8906_);
+            java.lang.reflect.Field channelField = java.util.Arrays.stream(connection.getClass().getDeclaredFields())
+                    .filter(field -> field.getType() == io.netty.channel.Channel.class).findFirst().orElseThrow();
+            channelField.setAccessible(true);
+            io.netty.channel.Channel channel = (io.netty.channel.Channel) channelField.get(connection);
+            if (action.equals("bundle-on")) {
+                java.util.concurrent.atomic.AtomicInteger count = new java.util.concurrent.atomic.AtomicInteger();
+                System.getProperties().put("rocketmod.independent.bundledRespawns", count);
+                channel.eventLoop().submit(() -> channel.pipeline().addLast("rocket_validation_bundle", new io.netty.channel.ChannelOutboundHandlerAdapter() {
+                    @Override public void write(io.netty.channel.ChannelHandlerContext context, Object message, io.netty.channel.ChannelPromise promise) {
+                        if (message instanceof net.minecraft.network.protocol.game.ClientboundRespawnPacket) {
+                            count.incrementAndGet();
+                            context.write(new net.minecraft.network.protocol.game.ClientboundBundlePacket(java.util.Collections.singletonList((net.minecraft.network.protocol.game.ClientboundRespawnPacket) message)), promise);
+                        } else context.write(message, promise);
+                    }
+                })).syncUninterruptibly();
+                result.complete("bundle fixture installed");
+            } else {
+                channel.eventLoop().submit(() -> {
+                    if (channel.pipeline().get("rocket_validation_bundle") != null) channel.pipeline().remove("rocket_validation_bundle");
+                }).syncUninterruptibly();
+                var count = (java.util.concurrent.atomic.AtomicInteger) System.getProperties().remove("rocketmod.independent.bundledRespawns");
+                result.complete("{\"bundledRespawns\":" + (count == null ? 0 : count.get()) + "}");
+            }
+            return;
+        }
         if (action.equals("safety-setup")) {
             if (rocket != null) throw new IllegalStateException("Leave the owned fixture first");
             System.setProperty("rocketmod.independent.debugFlag", Boolean.toString(com.example.examplemod.Config.debugElytraSpaceFlight));

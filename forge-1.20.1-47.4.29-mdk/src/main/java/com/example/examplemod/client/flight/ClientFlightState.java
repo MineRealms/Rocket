@@ -6,6 +6,7 @@ import com.example.examplemod.flight.FlightMath;
 import com.example.examplemod.flight.AscentProfile;
 import com.example.examplemod.flight.FlightPhase;
 import com.example.examplemod.network.FlightNetwork;
+import com.example.examplemod.client.render.ShaderpackBridge;
 import com.example.examplemod.transition.FlightVehicle;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceKey;
@@ -54,8 +55,10 @@ public final class ClientFlightState {
     public static final class Setup {
         @SubscribeEvent
         public static void setup(FMLClientSetupEvent event) {
-            FlightNetwork.setClientHandlers(ClientFlightState::receive, ClientFlightState::canCross);
-            FlightNetwork.setArrivalHandlers(ClientFlightHandoff::receiveChunk, ClientFlightHandoff::receiveCommit);
+            FlightNetwork.setClientHandlers(message -> FlightPacketBarrier.dispatchControl(() -> receive(message)), ClientFlightState::canCross);
+            FlightNetwork.setArrivalHandlers(message -> FlightPacketBarrier.dispatchControl(() -> ClientFlightHandoff.receiveChunk(message)),
+                    message -> FlightPacketBarrier.dispatchControl(() -> ClientFlightHandoff.receiveCommit(message)));
+            FlightNetwork.setSceneHandler(message -> FlightPacketBarrier.dispatchControl(() -> PreparedFlightScene.receiveDescription(message)));
         }
     }
 
@@ -89,6 +92,7 @@ public final class ClientFlightState {
         if (message.revision() < revision) return;
         if (!configured || message.revision() > revision) {
             clearPreparation();
+            ShaderpackBridge.resetContinuity();
             latestPreparationSequence = 0;
             revision = message.revision();
             configured = true;
@@ -113,6 +117,7 @@ public final class ClientFlightState {
                     latestPreparationSequence = message.sequence();
                 }
                 preparation = message;
+                FlightPacketBarrier.setPreparing(true);
                 armed = false;
             }
             case ARMED -> {
@@ -126,6 +131,7 @@ public final class ClientFlightState {
                     armed = false;
                     readiness = "destination confirmed";
                     preparation = null;
+                    FlightPacketBarrier.setPreparing(false);
                 }
             }
             case ABORT -> {
@@ -191,6 +197,11 @@ public final class ClientFlightState {
 
     @SubscribeEvent
     public static void onRenderTick(TickEvent.RenderTickEvent event) {
+        if (event.phase == TickEvent.Phase.START) {
+            PreparedFlightScene.prepareFrame();
+            FlightPacketBarrier.beforeRender();
+            return;
+        }
         if (event.phase != TickEvent.Phase.END || preparation == null || !enabled()) return;
         Player player = Minecraft.getInstance().player;
         if (player == null || !player.level().dimension().equals(preparation.source())) return;
@@ -216,12 +227,13 @@ public final class ClientFlightState {
     private static String checkReadiness(Player player) {
         if (ticks - preparedAt < debugReadyDelayTicks) return "debug readiness delay";
         if (!inArrivalRegion(player)) return "outside arrival region";
-        return ClientFlightHandoff.hasAllChunks() ? "ready: arrival chunks=25" : "awaiting target chunks";
+        return ClientFlightHandoff.hasAllChunks() ? "ready: prepared destination chunks=25" : PreparedFlightScene.status();
     }
 
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         clearPreparation();
+        ShaderpackBridge.resetContinuity();
         configured = false;
         enabled = false;
         revision = 0;
@@ -231,6 +243,7 @@ public final class ClientFlightState {
 
     private static void clearPreparation() {
         ClientFlightHandoff.clear();
+        FlightPacketBarrier.setPreparing(false);
         releaseHold(false);
         preparation = null;
         armed = false;

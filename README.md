@@ -2,7 +2,7 @@
 
 > 当前跨维度实现已独立于 IP/Cloth。架构、fixture 往返实测与待验收项见 [独立飞行实现](docs/17-independent-flight.md)，构建及旧存档迁移见 [独立构建](docs/16-independent-build.md)。较早文档中的 IP 选型和实现记录为历史背景。
 
-> 2026-12-07：载人三级火箭已进入集成测试。当前是未完成的开发快照，模型光影、性能和完整任务验收仍有待办。最新实现、实测结果、复现命令与下一步 TODO 见 [载人版本当前状态](docs/12-crewed-runtime-status.md)。
+> 2026-12-07：载人三级火箭支持本地试玩。目标世界准备、按帧交接和相机/光影连续性已接入，完整任务、性能和多人验收仍有待办。最新实现、实测结果、复现命令与下一步 TODO 见 [载人版本当前状态](docs/12-crewed-runtime-status.md)。
 
 Forge 1.20.1 火箭升空与太空维度项目。
 
@@ -10,7 +10,7 @@ Forge 1.20.1 火箭升空与太空维度项目。
 
 ## 技术决策
 
-当前采用 **ROCKET 自研预载与握手 + Forge `ITeleporter` + 单活动客户端世界 + 全景大气 Shader**。运行和构建均不依赖 Immersive Portals 或 Cloth Config，不创建门户实体或双世界递归渲染。决策、性能预算与验证边界以 [独立飞行实现](docs/17-independent-flight.md) 为准。
+当前采用 **ROCKET 自研预载与握手 + Forge `ITeleporter` + 单活动渲染世界与有界目标世界准备 + 全景大气 Shader**。提前准备 5×5 到达区块及光照，在渲染帧开始时接管，并延续相机和光影历史。运行和构建均不依赖 Immersive Portals 或 Cloth Config，不创建门户实体或双世界递归渲染。决策、性能预算与验证边界以 [独立飞行实现](docs/17-independent-flight.md) 为准。
 
 早期 P0/P1 的 IP 选型、实验与验收文档保留为历史记录，不代表当前独立后端已经通过其中全部测试。载人版本待验收项见 [当前状态](docs/12-crewed-runtime-status.md)。
 

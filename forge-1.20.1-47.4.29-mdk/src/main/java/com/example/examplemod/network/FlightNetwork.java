@@ -7,6 +7,7 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,7 +27,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 
 public final class FlightNetwork {
-    private static final String VERSION = "3";
+    private static final String VERSION = "4";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "flight"), () -> VERSION, VERSION::equals, VERSION::equals);
     public static final UUID NONE = new UUID(0, 0);
@@ -39,6 +40,7 @@ public final class FlightNetwork {
     private static volatile BiPredicate<Player, ResourceKey<Level>> clientGate = (player, destination) -> false;
     private static volatile Consumer<ArrivalChunk> arrivalReceiver = message -> {};
     private static volatile Consumer<TransferCommit> commitReceiver = message -> {};
+    private static volatile Consumer<SceneDescription> sceneReceiver = message -> {};
 
     private FlightNetwork() {}
 
@@ -64,6 +66,9 @@ public final class FlightNetwork {
         CHANNEL.messageBuilder(TransferCommit.class, 3, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(TransferCommit::encode).decoder(TransferCommit::decode)
                 .consumerMainThread((message, context) -> commitReceiver.accept(message)).add();
+        CHANNEL.messageBuilder(SceneDescription.class, 4, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(SceneDescription::encode).decoder(SceneDescription::decode)
+                .consumerMainThread((message, context) -> sceneReceiver.accept(message)).add();
     }
 
     public static void setClientHandlers(Consumer<ServerMessage> receiver,
@@ -79,6 +84,12 @@ public final class FlightNetwork {
     public static void setArrivalHandlers(Consumer<ArrivalChunk> chunks, Consumer<TransferCommit> commits) {
         arrivalReceiver = chunks;
         commitReceiver = commits;
+    }
+
+    public static void setSceneHandler(Consumer<SceneDescription> scenes) { sceneReceiver = scenes; }
+
+    public static void sendScene(ServerPlayer player, SceneDescription message) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
     }
 
     public static void send(ServerPlayer player, ServerMessage message) {
@@ -116,6 +127,18 @@ public final class FlightNetwork {
     }
 
     public enum Kind { CONFIG, PREPARE, ARMED, CONFIRM, ABORT, SNAPSHOT }
+
+    public record SceneDescription(UUID id, long revision, ClientboundRespawnPacket packet) {
+        void encode(FriendlyByteBuf buffer) {
+            buffer.writeUUID(id);
+            buffer.writeVarLong(revision);
+            packet.write(buffer);
+        }
+
+        static SceneDescription decode(FriendlyByteBuf buffer) {
+            return new SceneDescription(buffer.readUUID(), buffer.readVarLong(), new ClientboundRespawnPacket(buffer));
+        }
+    }
 
     public record ArrivalChunk(UUID id, long revision, ClientboundLevelChunkWithLightPacket packet) {
         void encode(FriendlyByteBuf buffer) {

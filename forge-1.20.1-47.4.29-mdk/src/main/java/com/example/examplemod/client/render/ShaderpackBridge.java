@@ -5,6 +5,9 @@ import com.example.examplemod.dimension.SpaceDimension;
 import com.example.examplemod.flight.FlightMath;
 import com.example.examplemod.flight.AscentProfile;
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 import java.lang.reflect.Method;
@@ -19,8 +22,58 @@ public final class ShaderpackBridge {
     private static final Object OVERWORLD_PIPELINE = findOverworldPipeline();
     private static int uniformRegistrations;
     private static int terrainPatchReuses;
+    private static ResourceKey<Level> handoffTarget;
+    private static Vec3 handoffTranslation = Vec3.ZERO;
+    private static Vec3 historyTranslation = Vec3.ZERO;
+    private static long historyEpoch;
+    private static long cameraHistoryRebases;
 
     private ShaderpackBridge() {}
+
+    /** Call immediately before adopting the validated target world, never during preparation. */
+    public static void beginFlightHandoff(ResourceKey<Level> target, Vec3 translation) {
+        abortFlightHandoff();
+        var level = Minecraft.getInstance().level;
+        if (level == null || target == null || translation == null || !Double.isFinite(translation.x)
+                || !Double.isFinite(translation.y) || !Double.isFinite(translation.z)
+                || !((level.dimension().equals(Level.OVERWORLD) && target.equals(SpaceDimension.SPACE_DIMENSION))
+                    || (level.dimension().equals(SpaceDimension.SPACE_DIMENSION) && target.equals(Level.OVERWORLD)))) return;
+        handoffTarget = target;
+        handoffTranslation = translation;
+        AtmosphereRenderer.beginFlightHandoff();
+    }
+
+    /** Translation is destination minus source coordinates, excluding the intervening flight motion. */
+    public static void finishFlightHandoff() {
+        var level = Minecraft.getInstance().level;
+        if (handoffTarget == null || level == null || !handoffTarget.equals(level.dimension())) {
+            abortFlightHandoff();
+            return;
+        }
+        if (sharedPipelineDimension() != null && isActive()) historyTranslation = historyTranslation.add(handoffTranslation);
+        AtmosphereRenderer.finishFlightHandoff();
+        handoffTarget = null;
+        handoffTranslation = Vec3.ZERO;
+    }
+
+    public static void abortFlightHandoff() {
+        handoffTarget = null;
+        handoffTranslation = Vec3.ZERO;
+        AtmosphereRenderer.abortFlightHandoff();
+    }
+
+    /** Ordinary respawn, disconnect and configuration reset must invalidate retained frame history. */
+    public static void resetContinuity() {
+        abortFlightHandoff();
+        historyTranslation = Vec3.ZERO;
+        historyEpoch++;
+        AtmosphereRenderer.resetClock();
+    }
+
+    public static long cameraHistoryEpoch() { return historyEpoch; }
+    public static Vec3 cameraHistoryTranslation() { return historyTranslation; }
+    public static long cameraHistoryRebases() { return cameraHistoryRebases; }
+    public static void recordCameraHistoryRebase() { cameraHistoryRebases++; }
 
     private static Method findActiveMethod() {
         try { return Class.forName("net.irisshaders.iris.Iris").getMethod("isPackInUseQuick"); }
@@ -81,16 +134,16 @@ public final class ShaderpackBridge {
                     AscentProfile.terrainHeight(altitude(), ClientFlightState.transitionAltitude()));
             scalar.invoke(holder, perFrame, "rocketCloudWeight", (DoubleSupplier) () -> AscentProfile.clouds(altitude()));
             integer.invoke(holder, perFrame, "rocketWorldTime", (IntSupplier) () -> {
-                var clock = AtmosphereRenderer.visualLevel();
-                int actual = clock == null ? 6000 : (int) Math.floorMod(clock.getDayTime(), 24000L);
+                int actual = (int) Math.floorMod(AtmosphereRenderer.visualDayTime(), 24000L);
                 int offset = Math.floorMod(6000 - actual + 12000, 24000) - 12000;
                 float weight = AscentProfile.orbitalLight(altitude(), ClientFlightState.transitionAltitude());
                 return Math.floorMod(actual + Math.round(offset * weight), 24000);
             });
             integer.invoke(holder, perFrame, "rocketMoonPhase", (IntSupplier) () -> {
-                var clock = AtmosphereRenderer.visualLevel();
-                return clock == null ? 0 : clock.getMoonPhase();
+                return AtmosphereRenderer.visualMoonPhase();
             });
+            scalar.invoke(holder, perFrame, "rocketAnimationTime", (DoubleSupplier) () ->
+                    (Math.floorMod(AtmosphereRenderer.visualDayTime(), 2400000L) + 120000L) * 0.05);
             integer.invoke(holder, perFrame, "rocketSpacePass", (IntSupplier) () -> {
                 Minecraft client = Minecraft.getInstance();
                 return client.level != null && (client.level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)

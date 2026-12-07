@@ -13,10 +13,12 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
+import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.nbt.CompoundTag;
@@ -140,6 +142,11 @@ public final class FlightTransferCoordinator {
         Session session = new Session(player, source, target, destination, now, ++nextSequence);
         SESSIONS.put(player.getUUID(), session);
         send(player, FlightNetwork.Kind.PREPARE, session, "waiting for destination");
+        FlightNetwork.sendScene(player, new FlightNetwork.SceneDescription(session.id, revision,
+                new ClientboundRespawnPacket(destination.dimensionTypeId(), destination.dimension(),
+                        BiomeManager.obfuscateSeed(destination.getSeed()), player.gameMode.getGameModeForPlayer(),
+                        player.gameMode.getPreviousGameModeForPlayer(), destination.isDebug(), destination.isFlat(),
+                        ClientboundRespawnPacket.KEEP_ALL_DATA, player.getLastDeathLocation(), player.getPortalCooldown())));
         LOGGER.info("Flight transfer preparing id={} seq={} player={} target={} chunks={}", session.id,
                 session.sequence, player.getGameProfile().getName(), target.location(), session.loader.chunkCount());
         holdBeforeBoundary(player, session);

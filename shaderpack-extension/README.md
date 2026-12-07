@@ -18,7 +18,8 @@ GLSL helper changes are copied on every invocation.
 
 The patch uses the optional Java Oculus bridge's `rocketAltitude`,
 `rocketTransitionAltitude`, `rocketWorldTime`, `rocketMoonPhase`,
-`rocketSpacePass`, camera basis and the `rocketTerrain`/`rocketWorldTerrain` samplers.
+`rocketSpacePass`, `rocketAnimationTime`, camera basis and the
+`rocketTerrain`/`rocketWorldTerrain` samplers.
 The world-pass gate limits the effect to the Overworld and `rocketmod:space`,
 including shaderpack `world0` variants. It leaves underwater views alone. The
 pack keeps responsibility for surface materials, water, shadows, low-altitude
@@ -33,6 +34,26 @@ surface LOD, not full block geometry, and does not draw detached cloud fields.
 Unknown atlas cells stay neutral until actual samples arrive. The Overworld clock
 supplies the ground-stage sky. H=1240 through H=1400 blends into a fixed orbital
 sun direction; changing Space time cannot darken the orbital terrain or atmosphere.
+
+Validated flight handoffs snapshot the source sky clock without retaining its
+ClientLevel. While in Space, that clock advances with simulation ticks; the
+Overworld's live clock is used again on return. The animation clock uses this
+same timeline, so swapping to Space's fixed midnight does not restart animated
+cloud/noise phases. Direct teleports and ordinary respawns do not create a
+flight clock. A disconnect, configuration reset or shader reload clears it.
+Atmospheric and cave fog evaluate height in the same altitude coordinate as the
+orbital sky, avoiding a reset to sea-level fog at Space Y=64. Material positions
+and current camera coordinates retain their physical world coordinates.
+
+The optional Oculus camera-history mixin translates each retained camera tracker
+once by the validated destination-minus-source origin translation. The next
+frame therefore reprojects using actual flight motion rather than a 7936-block
+coordinate jump. It does not change current camera/world coordinates or copy a
+screen image. Keeping the exact RocketFlow pipeline also retains its TAA color
+history, frame counter, matrices and custom-uniform smoothing state. This pack's
+tonemapper uses the constant `T_EXPOSURE`, so it has no separate automatic
+exposure history to migrate. Reloading shaders intentionally discards pipeline
+history and starts a fresh camera-history epoch.
 
 Run the production client for actual GPU compilation and visual validation.
 Successful installation alone does not verify GLSL runtime compatibility.

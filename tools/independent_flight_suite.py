@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import time
+import sys
 
 from spacecraft_probe import ROOT, client, camera, capture, request
 from srg_probe import srg
@@ -23,6 +24,13 @@ j.addProperty("dimension",c.level.dimension().location().toString());
 j.addProperty("screen",c.screen==null?"none":c.screen.getClass().getName());
 j.addProperty("completed",com.example.examplemod.client.flight.ClientFlightHandoff.completedTransfers());
 j.addProperty("installMs",com.example.examplemod.client.flight.ClientFlightHandoff.lastInstallMillis());
+j.addProperty("preparedAdoptions",com.example.examplemod.client.flight.ClientFlightHandoff.preparedAdoptions());
+j.addProperty("frameHandoffs",com.example.examplemod.client.flight.FlightPacketBarrier.frameHandoffs());
+j.addProperty("fallbackFlushes",com.example.examplemod.client.flight.FlightPacketBarrier.fallbackFlushes());
+j.addProperty("peakPacketTasks",com.example.examplemod.client.flight.FlightPacketBarrier.peakTasks());
+j.addProperty("cameraHistoryRebases",com.example.examplemod.client.render.ShaderpackBridge.cameraHistoryRebases());
+j.addProperty("visualDayTime",com.example.examplemod.client.render.AtmosphereRenderer.visualDayTime());
+j.addProperty("preparedScene",com.example.examplemod.client.flight.PreparedFlightScene.status());
 j.addProperty("h",com.example.examplemod.client.flight.ClientFlightState.altitude(1));
 j.addProperty("cameraH",com.example.examplemod.client.render.ShaderpackBridge.altitude());
 j.addProperty("terrainPatchReuses",com.example.examplemod.client.render.ShaderpackBridge.terrainPatchReuses());
@@ -137,8 +145,38 @@ def wait_for(target, seconds=35):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action",choices=["state","observe","observations","rocket-fixture","return-fixture","unboard-fixture","restore-pad","safety","rocket","uncached-rocket"])
+    parser.add_argument("action",choices=["state","observe","observations","rocket-fixture","return-fixture","unboard-fixture","restore-pad","safety","rocket","uncached-rocket","bundle-rocket","payload","elytra","cancel"])
     args=parser.parse_args()
+    if args.action=="elytra":
+        import flight_runtime_suite as runtime
+        execute=runtime.execute
+        runtime.execute=lambda code: execute(srg(code))
+        sys.argv=["flight_runtime_suite.py","--rounds","1","--output",str(ROOT/".local-cache/validation/independent-elytra.json")]
+        runtime.main();return
+    if args.action=="cancel":
+        report={"fixturePhases":True}
+        try:
+            client("com.example.examplemod.client.flight.ClientFlightState.setDebugReadyDelayTicks(1200);reply.complete(Boolean.TRUE.toString());")
+            probe("rocket-fixture");time.sleep(2)
+            report["prepared"]=snapshot()
+            assert report["prepared"]["preparedScene"]=="destination chunks=25/25", "Destination never prepared"
+            probe("unboard-fixture");time.sleep(.5)
+            report["cancelled"]=snapshot();report["server"]=probe()
+            assert report["cancelled"]["preparedScene"]=="awaiting destination description"
+            assert report["server"]["leases"]==0 and not report["server"]["noGravity"]
+            report["result"]="PASS"
+        finally:
+            client("com.example.examplemod.client.flight.ClientFlightState.setDebugReadyDelayTicks(0);reply.complete(Boolean.TRUE.toString());")
+            probe("restore-pad")
+            (ROOT/".local-cache/validation/independent-preparation-cancel.json").write_text(json.dumps(report,indent=2)+"\n")
+        print(json.dumps(report,indent=2));return
+    if args.action=="payload":
+        response=request("exec",{"code":srg((ROOT/"tools/probes/flight_payload_lifetime.java").read_text())})
+        if not response.get("ok"): raise RuntimeError(json.dumps(response))
+        result=response["result"]["result"].rsplit("  [",1)[0]
+        report=json.loads(result)
+        (ROOT/".local-cache/validation/independent-payload-lifetime.json").write_text(json.dumps(report,indent=2)+"\n")
+        print(json.dumps(report,indent=2));return
     if args.action=="state":
         print(json.dumps({"server":probe(),"client":snapshot()},indent=2));return
     if args.action=="observe": print(observe());return
@@ -162,10 +200,12 @@ def main():
             output.write_text(json.dumps(report,indent=2)+"\n")
             print(json.dumps({"result":report.get("result","FAIL"),"report":str(output),"arrival":report.get("arrival",{}).get("samples",[None])[-1]},indent=2))
         return
-    if args.action not in ("rocket","uncached-rocket"): print(probe(args.action));return
+    if args.action not in ("rocket","uncached-rocket","bundle-rocket"): print(probe(args.action));return
     uncached=args.action=="uncached-rocket"
-    report={"fixturePhases":True,"terrainPatchCacheDisabled":uncached,"initial":probe(),"initialClient":snapshot()}
+    bundled=args.action=="bundle-rocket"
+    report={"fixturePhases":True,"terrainPatchCacheDisabled":uncached,"bundledRespawnFixture":bundled,"initial":probe(),"initialClient":snapshot()}
     try:
+        if bundled: probe("bundle-on")
         observe()
         if uncached: forget_terrain_patch()
         probe("rocket-fixture");camera("orbit")
@@ -179,11 +219,15 @@ def main():
         assert (origin["player"],origin["vehicle"],origin["flight"])==(returned["player"],returned["vehicle"],returned["flight"])
         assert report["return"]["client"]["vehicle"]==returned["vehicle"]
         assert report["return"]["client"]["completed"]==report["initialClient"]["completed"]+2
+        assert report["return"]["client"]["preparedAdoptions"]==report["initialClient"]["preparedAdoptions"]+2, "Prepared destination was not adopted"
+        assert report["return"]["client"]["frameHandoffs"]==report["initialClient"]["frameHandoffs"]+2, "World handoff did not run at the render boundary"
+        assert report["return"]["client"]["fallbackFlushes"]==report["initialClient"]["fallbackFlushes"], "Packet barrier fell back outside the render boundary"
         pipeline=report["initialClient"].get("pipeline",0)
         if pipeline and report["initialClient"].get("sharedPipelineDimension"):
             assert all(report[leg]["client"]["pipeline"]==pipeline for leg in ("ascent","return")), "Shader pipeline rebuilt during flight"
             if not uncached:
                 assert report["return"]["client"]["terrainPatchReuses"]>=report["initialClient"]["terrainPatchReuses"]+2, "Terrain shader sources were repatched during flight"
+            assert report["return"]["client"]["cameraHistoryRebases"]>=report["initialClient"]["cameraHistoryRebases"]+2, "Oculus camera history was not rebased"
         report["observations"]=observations()
         assert report["observations"]["loadingScreens"]==0, "ReceivingLevelScreen opened"
         frames=sorted(report["observations"]["frames"],key=lambda frame:frame["tick"])
@@ -195,10 +239,14 @@ def main():
         assert len(report["crossings"])==2, "Missing rendered crossing"
         assert all(crossing["mounted"] and abs(crossing["cameraDelta"]-crossing["altitudeDelta"])<16
                    for crossing in report["crossings"]), "First-frame camera interpolation discontinuity"
+        if bundled:
+            report["bundleCleanup"]=probe("bundle-off")
+            assert report["bundleCleanup"]["bundledRespawns"]==2, "Respawns were not actually bundled"
         report["result"]="PASS"
     finally:
         stop_observing()
-        output=ROOT/".local-cache/validation"/("independent-rocket-uncached.json" if uncached else "independent-rocket.json")
+        if bundled and "bundleCleanup" not in report: report["bundleCleanup"]=probe("bundle-off")
+        output=ROOT/".local-cache/validation"/("independent-rocket-bundled.json" if bundled else "independent-rocket-uncached.json" if uncached else "independent-rocket.json")
         output.parent.mkdir(parents=True,exist_ok=True)
         output.write_text(json.dumps(report,indent=2)+"\n")
         print(json.dumps({"result":report.get("result","FAIL"),"report":str(output),

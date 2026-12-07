@@ -39,25 +39,45 @@ chunks already made available by normal server tick propagation. It uses
 
 The payload budgets bound packet construction and delivery in this path; they
 are not a total server tick or terrain-generation time guarantee. The client
-caches the 25 arrival payloads for the pending destination rather than keeping
-an unrestricted second world active. Sessions release their tickets and cached
-state on completion or abort; logout, configuration reload, and server stop
-also reset the corresponding state.
+builds one short-lived destination `ClientLevel` while the source remains active.
+`PreparedFlightScene` installs at most one of its 25 arrival chunks per rendered
+frame, including block/light data and Embeddium's per-level readiness tracker.
+The 2 ms preparation budget is soft: vanilla's whole lighting engine drain and a
+single chunk cannot be preempted. This destination does not tick or render as a
+second world. Sessions release tickets and preparation state on completion or
+abort; disconnect and resource reload also dispose the prepared world and
+invalidate its generation. Connection, source-world identity, session, revision
+and destination metadata must still match before adoption.
 
 ## Prepare and handoff
 
 1. `PREPARE` identifies the destination, session and configuration revision.
-   The server starts the arrival lease and sends available chunk/light payloads
-   within the budgets above. Movement is held before an unprepared boundary.
-2. The client reports readiness after receiving the arrival window. The server
+   A separate `SceneDescription` carries vanilla destination metadata without
+   executing a respawn. The server sends available chunk/light payloads within
+   the budgets above. Movement is held before an unprepared boundary.
+2. The client reports readiness after installing the arrival window and draining
+   its lighting. Receiving packets alone is no longer sufficient. The server
    arms the session only after validating that reply, delivering all payloads,
    and confirming the destination is loaded.
 3. `COMMIT` precedes Forge dimension transfer. ROCKET preserves the player,
    rocket UUID and flight identity and transfers the rocket state and rider.
-4. The client replays the cached arrival packets into the destination level,
-   installs a temporary rocket with the same UUID to maintain the rider/camera,
-   then replaces it with the server-tracked entity and restores the mount.
-   Destination confirmation completes the session and releases its lease.
+4. `FlightPacketBarrier` defers a matching respawn, including an enclosing vanilla
+   bundle, until the next render start. Later vanilla and ROCKET control packets
+   retain their order. During preparation, a narrow custom-payload hook also
+   orders Forge work before its early network hook; it owns a copy of a decoded
+   payload until the deferred handler finishes because Forge releases the original
+   when `Packet.handle` returns. The queue is bounded to 1,024 tasks, with an
+   ordered fallback on overflow or a 250 ms wait. Those fallbacks sacrifice frame
+   alignment rather than drop world updates.
+5. Vanilla's `handleRespawn` adopts the prepared world through a constructor
+   redirect. Its normal player creation, scoreboard/maps, renderer lifecycle and
+   Forge respawn event remain active. ROCKET installs a provisional rocket with
+   the same UUID, then reattaches to the server-tracked entity. Ordinary respawns
+   retain ordinary world construction. Destination confirmation releases the lease.
+
+Network protocol version 4 requires matching client/server builds. The client
+waits for an authoritative `COMMIT`; it does not change dimension ahead of server
+authorization or implement IP's general client-first portal position protocol.
 
 The default boundary is Overworld Y=8000 to Space Y=64. The translation is 7936
 blocks: `spaceY = overworldY - 7936`, with the reverse mapping on return. This
@@ -79,6 +99,34 @@ patches normally; the cache does not grow with the number of worlds. An earlier
 experiment that skipped the whole terrain initialization method caused incorrect
 materials and was rejected.
 
+`OculusCameraHistoryMixin` also rebases retained previous camera samples by the
+exact coordinate translation before Oculus advances them. This avoids interpreting
+the 7,936-block coordinate-origin change as motion in TAA, SSR or motion blur.
+ROCKET snapshots the source clock without retaining the old world and keeps
+animation, moon phase, atmospheric fog and cave-fog altitude continuous. The
+installed pack has constant exposure; no automatic exposure history is claimed.
+Shader reload, disconnect and ordinary respawn invalidate the retained history.
+
+## IP concepts and rendering scope
+
+The pinned Forge research version remains `f60c277f8971d64a580faa5a110e410742b489e9`.
+The relevant references are IP's
+[ClientWorldLoader](https://github.com/iPortalTeam/ImmersivePortalsModForForge/blob/f60c277f8971d64a580faa5a110e410742b489e9/imm_ptl_core/src/main/java/qouteall/imm_ptl/core/ClientWorldLoader.java),
+[ClientTeleportationManager](https://github.com/iPortalTeam/ImmersivePortalsModForForge/blob/f60c277f8971d64a580faa5a110e410742b489e9/imm_ptl_core/src/main/java/qouteall/imm_ptl/core/teleportation/ClientTeleportationManager.java),
+and its Iris world/pipeline context integration. ROCKET implements the bounded
+destination lifetime, correct packet context, camera-history translation and
+frame-boundary handoff independently; no IP classes or dependency are restored.
+
+This prepares CPU world/chunk/light state, not a second terrain GPU renderer.
+At the Y=8000 flight boundary, the nearby Overworld sections are above its build
+height and Space is empty. The visible planet and craft reuse existing ROCKET
+GPU resources. Creating a second vanilla/Embeddium renderer would mutate shared
+dispatchers, render buffers and Oculus state and needs additional context isolation.
+Arbitrary destinations with visible voxel terrain would need that work and mesh
+readiness checks. Simultaneous remote-world rendering, recursive portal masks,
+cross-portal collision and arbitrary vehicle/passenger trees remain outside this
+altitude-flight implementation.
+
 ## Verified results
 
 The local evidence files are generated validation artifacts:
@@ -88,14 +136,27 @@ The local evidence files are generated validation artifacts:
   REENTRY return retain player UUID, vehicle UUID, flight identity and mounting.
   The observation reports zero `ReceivingLevelScreen`/`ProgressScreen` openings,
   with sampled screens all `none`. Both legs retain the same Oculus pipeline
-  object. Render-end observations cover 1,211 frames; mapped camera movement is
-  +2.57/-2.51 blocks across the two crossings, compared with +2.38/-1.95 blocks
-  of player altitude movement. The difference is at most 0.57 blocks; camera
+  object. Both legs adopt the prepared world at render start and rebase Oculus
+  camera history, with no packet-barrier fallback. Render-end observations cover
+  1,153 frames; mapped camera movement is +2.38/-2.70 blocks across the crossings,
+  compared with +1.88/-2.60 blocks of player altitude movement. The difference
+  is at most 0.51 blocks; camera
   partial-tick rendering and tick-end player sampling are not identical clocks.
   Both frames remain mounted. The tracked entity's initial
   telemetry and interpolation history are seeded from the validated commit so
   replacing the provisional craft cannot interpolate from zero coordinates.
   The terrain source reuse counter increases during each leg.
+- `.local-cache/validation/independent-rocket-bundled.json`: the same round trip
+  with an outbound test hook enclosing each actual respawn in a vanilla bundle.
+  Both respawns were wrapped; both prepared-world adoptions and frame-boundary
+  handoffs passed, with no fallback and a peak queue of 44 tasks. The temporary
+  hook was removed after the run. Crossing intervals were 120/137 ms; the maximum
+  interval over 1,218 observed frames was 253 ms.
+- `.local-cache/validation/independent-payload-lifetime.json`: a decoded Forge
+  payload returns from its original network handler and releases its buffer
+  before the deferred copy executes. The client then processes the copied brand
+  payload and restores the original brand. This checks buffer lifetime and actual
+  handler execution, rather than merely queueing a synthetic task.
 - `.local-cache/validation/independent-elytra.json`: one round trip using real
   Elytra/firework state and a controlled client velocity driver; both arrivals
   retain player identity and gliding. This is a boundary fixture, not a natural
@@ -112,16 +173,26 @@ The local evidence files are generated validation artifacts:
 - `.local-cache/validation/independent-server.json`: dedicated server with only
   ROCKET and Rosetta starts, answers a Space-dimension query and exits through
   `stop` with exit code 0. This is a startup test, not multiplayer flight testing.
+  Its tested jar SHA-1 is `1e5c68e43dad4a3bd213998c0d9ee2dae286b5f9`.
+- Manual feedback on 2026-12-07: the user independently tried the current client
+  and reported that it felt acceptable. This supports local playability, without
+  extending the automated coverage to every mission or network condition.
 
-The client records chunk/entity installation at approximately 2.9 ms outbound
-and 6.8 ms on return. These measure the handoff installation work, not total
+The client records prepared-world adoption/entity installation at approximately
+1.5 ms outbound and 0.4 ms on return. These measure the handoff installation work,
+not total
 frame duration, renderer rebuilds, shader compilation, network delay, or the
 end-to-end time spent preparing the destination. Zero loading screens likewise
 does not prove there were no dropped frames or visible pauses. In this local
-fixture the render-end intervals spanning world replacement are **94/161 ms**;
-the maximum interval across the complete fixture is 178 ms. The report retains
+fixture the render-end intervals spanning world replacement are **118/133 ms**;
+the maximum interval across the complete fixture is 193 ms. The report retains
 only the first/last frames and the frames surrounding each crossing; frame count
 and maximum interval are calculated over all observed frames.
+The previous pipeline/source-cache implementation recorded 2.9/6.8 ms of install
+work and 94/161 ms crossing intervals, preserved separately in
+`independent-rocket-packet-cache-baseline.json`. Destination preparation reduced
+the measured adoption work; these runs do not establish a general improvement
+in complete frame times.
 Before terrain source reuse, a run with main-pipeline reuse recorded 360/466 ms
 (`independent-rocket-unprofiled.json`); an earlier warm run recorded 267/328 ms.
 JFR samples around the crossing include Oculus `TransformPatcher.patchSodium`
@@ -144,8 +215,11 @@ On the isolated `ROCKET-Crewed-Test` profile with Rosetta and a seated PAD craft
 
 ```powershell
 python tools/independent_flight_suite.py rocket
+python tools/independent_flight_suite.py bundle-rocket
+python tools/independent_flight_suite.py payload
 python tools/independent_flight_suite.py unboard-fixture
 python tools/independent_flight_suite.py safety
+python tools/independent_flight_suite.py elytra
 python tools/independent_flight_suite.py restore-pad
 python tools/validate_independent_server.py
 ```
@@ -168,3 +242,4 @@ their bounded frame observers after collecting the report.
   limit and global payload budget under load.
 - Exercise abort, disconnect/reconnect, configuration reload and server shutdown
   during each handoff stage; source cleanup paths are not runtime fault coverage.
+  A dedicated `cancel` fixture is available but has not been run on this build.

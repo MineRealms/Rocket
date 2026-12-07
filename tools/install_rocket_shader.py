@@ -19,9 +19,26 @@ def patches(pack):
     common_path = pack / "shaders/lib/common.glsl"
     deferred_path = pack / "shaders/program/deferred1.glsl"
     composite_path = pack / "shaders/program/composite5.glsl"
+    fog_path = pack / "shaders/lib/atmospherics/fog/mainFog.glsl"
+    cave_path = pack / "shaders/lib/atmospherics/fog/caveFactor.glsl"
     common = common_path.read_text(encoding="utf-8")
     deferred = deferred_path.read_text(encoding="utf-8")
     composite = composite_path.read_text(encoding="utf-8")
+    fog = fog_path.read_text(encoding="utf-8")
+    cave = cave_path.read_text(encoding="utf-8")
+    if "// ROCKET_CONTINUOUS_FOG_ALTITUDE" not in fog:
+        fog = replace_once(fog, "    float GetAtmFogAltitudeFactor(float altitude) {",
+            "    float GetAtmFogAltitudeFactor(float altitude) {\n"
+            "        // ROCKET_CONTINUOUS_FOG_ALTITUDE\n"
+            "        if (rocketSpacePass == 1) altitude += rocketAltitude - cameraPosition.y;",
+            "continuous atmospheric fog altitude")
+    if "// ROCKET_CONTINUOUS_CAVE_ALTITUDE" not in cave:
+        cave = replace_once(cave,
+            "        return clamp(1.0 - cameraPosition.y / oceanAltitude, 0.0, 1.0 - eyeBrightnessM);",
+            "        // ROCKET_CONTINUOUS_CAVE_ALTITUDE\n"
+            "        float altitude = rocketSpacePass == 1 ? rocketAltitude : cameraPosition.y;\n"
+            "        return clamp(1.0 - altitude / oceanAltitude, 0.0, 1.0 - eyeBrightnessM);",
+            "continuous cave fog altitude")
     if MARKER not in common:
         anchor = '    #include "/lib/uniforms.glsl"'
         common = replace_once(common, anchor, anchor + "\n" + MARKER + "\n"
@@ -60,6 +77,13 @@ def patches(pack):
     if "uniform float rocketCloudWeight;" not in common:
         common = replace_once(common, "    uniform float rocketAltitude;",
                               "    uniform float rocketAltitude;\n    uniform float rocketCloudWeight;", "cloud uniform")
+    if "uniform float rocketAnimationTime;" not in common:
+        common = replace_once(common, "    uniform float rocketCloudWeight;",
+                              "    uniform float rocketCloudWeight;\n    uniform float rocketAnimationTime;", "animation clock uniform")
+        common = replace_once(common,
+            "    float syncedTime = (worldTime + modifiedWorldDay * 24000) * 0.05;",
+            "    float syncedTime = rocketSpacePass == 1 ? rocketAnimationTime\n"
+            "        : (worldTime + modifiedWorldDay * 24000) * 0.05;", "continuous animation clock")
     deferred = deferred.replace("1.0 - smoothstep(180.0, 800.0, rocketAltitude)", "rocketCloudWeight")
     deferred = deferred.replace('#ifdef OVERWORLD\n#include "/lib/rocket/rocket_atmosphere.glsl"\n#endif\n\n', "")
     for ray, sun in [("normalize(mat3(gbufferModelViewInverse) * nViewPos)",
@@ -88,7 +112,8 @@ def patches(pack):
         "    if (texture2D(depthtex0, texCoord).r >= 0.999999 && isEyeInWater == 0) {\n"
         "        color = rocketAtmosphere(color, rocketViewRay(texCoord), rocketSunVector());\n"
         "    }\n\n    DoBSLTonemap(color);")
-    return {common_path: common, deferred_path: deferred, composite_path: composite}
+    return {common_path: common, deferred_path: deferred, composite_path: composite,
+            fog_path: fog, cave_path: cave}
 
 
 def main():

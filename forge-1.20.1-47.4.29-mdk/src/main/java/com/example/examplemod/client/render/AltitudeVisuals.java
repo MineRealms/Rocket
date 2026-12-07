@@ -26,6 +26,7 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.event.TickEvent;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
@@ -92,7 +93,12 @@ public final class AltitudeVisuals {
         @SubscribeEvent
         public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
             anchored = false;
-            AtmosphereRenderer.resetClock();
+            ShaderpackBridge.resetContinuity();
+        }
+
+        @SubscribeEvent
+        public static void tick(TickEvent.ClientTickEvent event) {
+            if (event.phase == TickEvent.Phase.END) AtmosphereRenderer.tickClock();
         }
 
         @SubscribeEvent

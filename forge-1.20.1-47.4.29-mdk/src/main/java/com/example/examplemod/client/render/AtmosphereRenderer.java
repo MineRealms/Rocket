@@ -1,6 +1,7 @@
 package com.example.examplemod.client.render;
 
 import com.example.examplemod.client.flight.ClientFlightState;
+import com.example.examplemod.dimension.SpaceDimension;
 import com.example.examplemod.flight.FlightMath;
 import com.example.examplemod.flight.AscentProfile;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -15,14 +16,72 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 public final class AtmosphereRenderer {
     private static float lastSunAngle;
+    private record FlightClock(long dayTime, long gameTime, long tick, boolean daylight,
+                               DimensionType type, float rain) {}
+    private static FlightClock pendingClock;
+    private static FlightClock orbitalClock;
+    private static long visualTicks;
     private AtmosphereRenderer() {}
 
-    public static void resetClock() { lastSunAngle = 0; }
+    public static void resetClock() {
+        lastSunAngle = 0;
+        pendingClock = orbitalClock = null;
+        visualTicks = 0;
+    }
+
+    public static void tickClock() {
+        Minecraft client = Minecraft.getInstance();
+        if (client.level != null && !client.isPaused()) visualTicks++;
+    }
+
+    public static void beginFlightHandoff() {
+        ClientLevel level = visualLevel();
+        pendingClock = level == null ? orbitalClock
+                : new FlightClock(level.getDayTime(), level.getGameTime(), visualTicks,
+                    level.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT), level.dimensionType(), level.getRainLevel(1));
+        if (level != null) lastSunAngle = level.getSunAngle(1);
+    }
+
+    public static void finishFlightHandoff() {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level != null && level.dimension().equals(SpaceDimension.SPACE_DIMENSION) && pendingClock != null) {
+            orbitalClock = pendingClock;
+        } else orbitalClock = null;
+        pendingClock = null;
+    }
+
+    public static void abortFlightHandoff() { pendingClock = null; }
+
+    /** Space's fixed midnight is physical dimension metadata, not the flight's sky clock. */
+    public static long visualDayTime() {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) return 6000;
+        if (level.dimension().equals(SpaceDimension.SPACE_DIMENSION) && orbitalClock != null)
+            return orbitalClock.dayTime + (orbitalClock.daylight ? Math.max(0, visualTicks - orbitalClock.tick) : 0);
+        return level.getDayTime();
+    }
+
+    private static long visualGameTime() {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) return 0;
+        if (level.dimension().equals(SpaceDimension.SPACE_DIMENSION) && orbitalClock != null)
+            return orbitalClock.gameTime + Math.max(0, visualTicks - orbitalClock.tick);
+        return level.getGameTime();
+    }
+
+    public static int visualMoonPhase() {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level != null && level.dimension().equals(SpaceDimension.SPACE_DIMENSION) && orbitalClock != null)
+            return orbitalClock.type.moonPhase(visualDayTime());
+        return level == null ? 0 : level.getMoonPhase();
+    }
 
     public static ClientLevel visualLevel() {
         ClientLevel level = Minecraft.getInstance().level;
@@ -35,8 +94,10 @@ public final class AtmosphereRenderer {
 
     public static Vector3f sunDirection(float partialTick, double height) {
         ClientLevel level = visualLevel();
-        // Space has a fixed midnight; retain the last Overworld angle if its world is unavailable.
         if (level != null) lastSunAngle = level.getSunAngle(partialTick);
+        else if (Minecraft.getInstance().level != null
+                && Minecraft.getInstance().level.dimension().equals(SpaceDimension.SPACE_DIMENSION) && orbitalClock != null)
+            lastSunAngle = orbitalClock.type.timeOfDay(visualDayTime()) * Mth.TWO_PI;
         Vector3f daylight = new Vector3f(-0.22f, 0.88f, 0.42f).normalize();
         return new Vector3f(-Mth.sin(lastSunAngle), Mth.cos(lastSunAngle), 0)
                 .lerp(daylight, AscentProfile.orbitalLight(height, ClientFlightState.transitionAltitude())).normalize();
@@ -63,11 +124,12 @@ public final class AtmosphereRenderer {
         shader.getUniform("AirHeight").set(airHeight(height));
         shader.getUniform("SunDirection").set(sun.x, sun.y, sun.z);
         shader.getUniform("SkyOpacity").set(opacity);
-        shader.getUniform("MoonPhase").set(clock != null ? (float) clock.getMoonPhase() : 0);
+        shader.getUniform("MoonPhase").set((float) visualMoonPhase());
         shader.getUniform("OrbitFade").set(FlightMath.orbitBlend(height, ClientFlightState.transitionAltitude()));
-        shader.getUniform("RainWeight").set(clock != null ? clock.getRainLevel(partialTick) : 0);
+        shader.getUniform("RainWeight").set(clock != null ? clock.getRainLevel(partialTick)
+                : orbitalClock != null ? orbitalClock.rain : 0);
         Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
-        float wind = (client.level.getGameTime() % 240000 + partialTick) * 0.035f;
+        float wind = (visualGameTime() % 240000 + partialTick) * 0.035f;
         shader.getUniform("CloudOffset").set((float) (camera.x % 1000000) + wind, (float) (camera.z % 1000000));
         OrbitalTerrainRenderer.prepareSky(shader, client.gameRenderer.getMainCamera().getPosition(), height);
         RenderSystem.setShader(OrbitShaders::sky);
