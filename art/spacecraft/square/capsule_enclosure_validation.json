@@ -1,0 +1,8 @@
+{
+  "method": "Welded exterior triangle boundary with collinear edge subdivision; closed hatch and five real glass apertures included",
+  "triangles": 252,
+  "edges": 398,
+  "open_or_nonmanifold_edges": 0,
+  "glass_panes": 5,
+  "runtime_collision_and_camera": "Unverified; authored corridor and seat/eye/panel interfaces preserved"
+}

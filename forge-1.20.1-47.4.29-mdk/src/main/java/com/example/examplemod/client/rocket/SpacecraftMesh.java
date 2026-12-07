@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.LinkedHashMap;
 
 final class SpacecraftMesh {
+    static final String CRAFT="saturn_square";
     record Box(String part,float x0,float y0,float z0,float x1,float y1,float z1,float r,float g,float b,float a,ResourceLocation texture,float[] uv) {
         Box(String part,float x0,float y0,float z0,float x1,float y1,float z1,float r,float g,float b,float a){this(part,x0,y0,z0,x1,y1,z1,r,g,b,a,RocketRenderer.WHITE,new float[]{0,0,1,1});}
     }
@@ -124,8 +125,8 @@ final class SpacecraftMesh {
     }
     static List<Box> load(String file){return CACHE.computeIfAbsent(file,SpacecraftMesh::read);}
     static List<Mesh> meshes(String file){load(file);return MESHES.getOrDefault(file,List.of());}
-    static List<Hardpoint> hardpoints(){load("saturn");return HARDPOINTS.getOrDefault("saturn",List.of());}
-    static Hinge hinge(String part){load("saturn");return HINGES.get(part);}
+    static List<Hardpoint> hardpoints(){load(CRAFT);return HARDPOINTS.getOrDefault(CRAFT,List.of());}
+    static Hinge hinge(String part){load(CRAFT);return HINGES.get(part);}
     private static List<Box> read(String file){
         List<Box> boxes=new ArrayList<>();
         try(var input=Minecraft.getInstance().getResourceManager().open(ResourceLocation.fromNamespaceAndPath("rocketmod","spacecraft/"+file+".json"));var reader=new InputStreamReader(input,StandardCharsets.UTF_8)){
@@ -159,7 +160,7 @@ final class SpacecraftMesh {
             }
         }catch(Exception exception){
             LogUtils.getLogger().error("Cannot load spacecraft asset {}",file,exception);
-            if(file.equals("saturn")){
+            if(file.equals(CRAFT)){
                 boxes.add(new Box("cm",-4,-3,-4,4,3,4,.85f,.85f,.85f,1));
                 boxes.add(new Box("sm",-4,-11,-4,4,-3,4,.6f,.6f,.65f,1));
                 boxes.add(new Box("s1",-7,-113,-7,7,-73,7,.9f,.9f,.9f,1));

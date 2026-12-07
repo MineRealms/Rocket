@@ -40,8 +40,11 @@ public final class RocketClient {
         if(event.phase!=TickEvent.Phase.END)return;
         Minecraft mc=Minecraft.getInstance();
         if(mc.player==null){previousFlight=null;sequence=0;zoomDistance=0;return;}
-        if(!(mc.player.getVehicle() instanceof RocketEntity rocket))return;
-        if(!rocket.flightId().equals(previousFlight)){previousFlight=rocket.flightId();zoomDistance=0;}
+        if(!(mc.player.getVehicle() instanceof RocketEntity rocket)){previousFlight=null;return;}
+        if(!rocket.flightId().equals(previousFlight)){
+            previousFlight=rocket.flightId();zoomDistance=0;
+            mc.gui.setOverlayMessage(Component.translatable("rocketmod.seated"),false);
+        }
         while(PANEL.consumeClick())mc.setScreen(new RocketScreen(rocket));
         // Vanilla sneak sends a dismount request before movement input reaches the vehicle.
         mc.player.input.shiftKeyDown=false;
@@ -63,8 +66,16 @@ public final class RocketClient {
         if(Minecraft.getInstance().options.getCameraType().isFirstPerson())return 0;
         return zoomDistance>0?zoomDistance:defaultDistance(rocket);
     }
-    private static double defaultDistance(RocketEntity rocket){return (rocket.parts()&RocketParts.S1)!=0?180:(rocket.parts()&RocketParts.S2)!=0?110:(rocket.parts()&RocketParts.S3)!=0?70:24;}
-    public static double cameraCenter(RocketEntity rocket){return (rocket.parts()&RocketParts.S1)!=0?-49:(rocket.parts()&RocketParts.S2)!=0?-30:(rocket.parts()&RocketParts.S3)!=0?-15:0;}
+    private static double defaultDistance(RocketEntity rocket){
+        int parts=rocket.parts();
+        return (parts&RocketParts.S1)!=0?180:(parts&RocketParts.S2)!=0?110:(parts&RocketParts.S3)!=0?70:
+                (parts&RocketParts.MAIN)!=0?70:(parts&(RocketParts.DROGUE|RocketParts.PILOT))!=0?40:24;
+    }
+    public static double cameraCenter(RocketEntity rocket){
+        int parts=rocket.parts();
+        return (parts&RocketParts.S1)!=0?-49:(parts&RocketParts.S2)!=0?-30:(parts&RocketParts.S3)!=0?-15:
+                (parts&RocketParts.MAIN)!=0?14:(parts&(RocketParts.DROGUE|RocketParts.PILOT))!=0?8:0;
+    }
     public static double farPlane(){
         var mc=Minecraft.getInstance();
         return mc.player!=null && mc.getCameraEntity()==mc.player && mc.player.getVehicle() instanceof RocketEntity rocket ? cameraDistance(rocket)*2+512 : 0;

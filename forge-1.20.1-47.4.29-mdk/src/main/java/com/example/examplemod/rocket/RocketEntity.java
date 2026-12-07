@@ -54,6 +54,7 @@ public class RocketEntity extends Entity implements com.example.examplemod.trans
     private ServerLevel surfaceLevel;
     private int surfaceTick=-1;
     private double surfaceX,surfaceZ;
+    private Vec3 surfaceExtent=Vec3.ZERO;
 
     public RocketEntity(EntityType<? extends RocketEntity> type, Level level) { super(type, level); noCulling = true; }
     @Override protected void defineSynchedData() { entityData.define(TELEMETRY, new CompoundTag()); }
@@ -229,18 +230,23 @@ public class RocketEntity extends Entity implements com.example.examplemod.trans
 
     private OptionalDouble terrainSurface(){
         if(!(level() instanceof ServerLevel server)||!level().dimension().equals(Level.OVERWORLD)||!isPrimaryCraft())return OptionalDouble.empty();
-        if(surfaceLevel!=server||surfaceTick!=tickCount||surfaceX!=getX()||surfaceZ!=getZ()){
-            cachedSurface=CapsuleSafety.landingSurface(server,getX(),getZ());
+        Vec3 extent=capsuleExtents();
+        if(surfaceLevel!=server||surfaceTick!=tickCount||surfaceX!=getX()||surfaceZ!=getZ()||!surfaceExtent.equals(extent)){
+            cachedSurface=CapsuleSafety.landingSurface(server,getX(),getZ(),extent.x,extent.z);
             surfaceLevel=server;surfaceTick=tickCount;surfaceX=getX();surfaceZ=getZ();
+            surfaceExtent=extent;
         }
         return cachedSurface;
     }
 
-    private double shieldDepth(){
-        // Conservative vertical extent of the rotated capsule box, not a rigid-body solver.
+    private double shieldDepth(){return capsuleExtents().y;}
+
+    private Vec3 capsuleExtents(){
+        // The square hull's rotated box includes its corners in the landing footprint.
         Quaternionf rotation=attitude();
         Vector3f x=rotation.transform(new Vector3f(1,0,0)),y=rotation.transform(new Vector3f(0,1,0)),z=rotation.transform(new Vector3f(0,0,1));
-        return 4*Math.abs(x.y)+3*Math.abs(y.y)+4*Math.abs(z.y);
+        return new Vec3(4*Math.abs(x.x)+3*Math.abs(y.x)+4*Math.abs(z.x),
+                4*Math.abs(x.y)+3*Math.abs(y.y)+4*Math.abs(z.y),4*Math.abs(x.z)+3*Math.abs(y.z)+4*Math.abs(z.z));
     }
 
     @Override public void tick() {

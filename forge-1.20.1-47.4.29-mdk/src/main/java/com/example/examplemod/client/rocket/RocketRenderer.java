@@ -19,7 +19,7 @@ public class RocketRenderer extends EntityRenderer<RocketEntity> {
     @Override public void render(RocketEntity rocket,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
         pose.pushPose();pose.mulPose(rocket.renderAttitude(partial));
         var offset=rocket.renderOffset();pose.translate(-offset.x,-offset.y,-offset.z);
-        for(boolean translucent:new boolean[]{false,true})for(SpacecraftMesh.Batch batch:SpacecraftMesh.batches("saturn")){
+        for(boolean translucent:new boolean[]{false,true})for(SpacecraftMesh.Batch batch:SpacecraftMesh.batches(SpacecraftMesh.CRAFT)){
             if(batch.translucent()!=translucent||(rocket.parts()&RocketParts.bit(batch.part()))==0)continue;
             pose.pushPose();animate(rocket,batch.part(),pose,partial);
             batch.draw(pose.last(),buffers,batch.part().equals("cabin")&&rocket.telemetry().getBoolean("Lights")?15728880:light);

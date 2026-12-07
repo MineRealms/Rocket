@@ -1,0 +1,49 @@
+{
+  "design": "Original four-wall square architecture; planar transitions and triangular fins",
+  "runtime_json": "saturn_square.json",
+  "blender_source": "asterion_square.blend",
+  "textures": [
+    "square_atlas.png",
+    "square_panels.png"
+  ],
+  "boxes": 332,
+  "meshes": 1113,
+  "triangles_by_part": {
+    "s1": 1254,
+    "interstage12": 108,
+    "s2": 1222,
+    "s3": 678,
+    "iu": 108,
+    "sm": 532,
+    "adapter": 48,
+    "cabin": 432,
+    "hatch": 32,
+    "cm": 724,
+    "les": 264,
+    "recovery": 36,
+    "interstage23": 12,
+    "adapter1": 12,
+    "adapter2": 12,
+    "adapter3": 12,
+    "adapter4": 12,
+    "chute_drogue": 128,
+    "chute_pilot": 192,
+    "chute_main": 192
+  },
+  "mesh_triangles": 2026,
+  "box_triangles": 3984,
+  "assembled_flight_triangles": 5462,
+  "all_exported_triangles": 6010,
+  "hidden_recovery_triangles": 548,
+  "hardpoint_count": 98,
+  "transform": "Blender (x,y,z) -> runtime (x,z-113,-y)",
+  "capsule_enclosure": {
+    "method": "Welded exterior triangle boundary with collinear edge subdivision; closed hatch and five real glass apertures included",
+    "triangles": 252,
+    "edges": 398,
+    "open_or_nonmanifold_edges": 0,
+    "glass_panes": 5,
+    "runtime_collision_and_camera": "Unverified; authored corridor and seat/eye/panel interfaces preserved"
+  },
+  "verification": "Geometry and interface checks only; no game performance or runtime claims"
+}

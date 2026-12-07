@@ -18,20 +18,19 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import java.util.OptionalDouble;
 
 final class CapsuleSafety {
-    private static final double RADIUS=4;
     private static final double MAX_EXIT_DROP=1.5;
     private static final double EPSILON=1.0e-5;
 
     private CapsuleSafety() {}
 
-    static OptionalDouble landingSurface(ServerLevel level,double x,double z){
-        AABB footprint=new AABB(x-RADIUS,level.getMinBuildHeight(),z-RADIUS,x+RADIUS,level.getMaxBuildHeight(),z+RADIUS);
+    static OptionalDouble landingSurface(ServerLevel level,double x,double z,double halfX,double halfZ){
+        if(!Double.isFinite(halfX)||!Double.isFinite(halfZ)||halfX<=0||halfZ<=0)return OptionalDouble.empty();
+        AABB footprint=new AABB(x-halfX,level.getMinBuildHeight(),z-halfZ,x+halfX,level.getMaxBuildHeight(),z+halfZ);
         if(!insideWorld(level,footprint)||!loaded(level,footprint))return OptionalDouble.empty();
         BlockPos.MutableBlockPos pos=new BlockPos.MutableBlockPos();
         double highest=Double.NEGATIVE_INFINITY;
         for(int bx=Mth.floor(footprint.minX);bx<=Mth.floor(footprint.maxX-EPSILON);bx++){
             for(int bz=Mth.floor(footprint.minZ);bz<=Mth.floor(footprint.maxZ-EPSILON);bz++){
-                if(!intersectsDisk(bx,bz,bx+1,bz+1,x,z))continue;
                 LevelChunk chunk=level.getChunkSource().getChunkNow(bx>>4,bz>>4);
                 int top=chunk.getHeight(Heightmap.Types.MOTION_BLOCKING,bx,bz);
                 double column=Double.NEGATIVE_INFINITY;
@@ -39,7 +38,8 @@ final class CapsuleSafety {
                     pos.set(bx,by,bz);
                     BlockState state=chunk.getBlockState(pos);
                     for(AABB shape:state.getCollisionShape(level,pos,CollisionContext.empty()).toAabbs()){
-                        if(intersectsDisk(bx+shape.minX,bz+shape.minZ,bx+shape.maxX,bz+shape.maxZ,x,z))column=Math.max(column,by+shape.maxY);
+                        if(bx+shape.maxX>footprint.minX+EPSILON&&bx+shape.minX<footprint.maxX-EPSILON
+                                &&bz+shape.maxZ>footprint.minZ+EPSILON&&bz+shape.minZ<footprint.maxZ-EPSILON)column=Math.max(column,by+shape.maxY);
                     }
                     var fluid=state.getFluidState();
                     if(!fluid.isEmpty())column=Math.max(column,by+fluid.getHeight(level,pos));
@@ -117,11 +117,6 @@ final class CapsuleSafety {
                 &&Double.isFinite(box.minZ)&&Double.isFinite(box.maxZ)&&box.minY>=level.getMinBuildHeight()&&box.maxY<=level.getMaxBuildHeight()
                 &&box.minX>=Math.max(-29_999_984,border.getMinX())&&box.maxX<=Math.min(29_999_984,border.getMaxX())
                 &&box.minZ>=Math.max(-29_999_984,border.getMinZ())&&box.maxZ<=Math.min(29_999_984,border.getMaxZ());
-    }
-
-    private static boolean intersectsDisk(double minX,double minZ,double maxX,double maxZ,double x,double z){
-        double dx=Math.max(minX,Math.min(x,maxX))-x,dz=Math.max(minZ,Math.min(z,maxZ))-z;
-        return dx*dx+dz*dz<RADIUS*RADIUS-EPSILON;
     }
 
     private static boolean finite(Vec3 point){return Double.isFinite(point.x)&&Double.isFinite(point.y)&&Double.isFinite(point.z);}
