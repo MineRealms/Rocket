@@ -17,7 +17,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
-import qouteall.imm_ptl.core.ClientWorldLoader;
 
 public final class AtmosphereRenderer {
     private static float lastSunAngle;
@@ -27,9 +26,7 @@ public final class AtmosphereRenderer {
 
     public static ClientLevel visualLevel() {
         ClientLevel level = Minecraft.getInstance().level;
-        if (level == null || level.dimension().equals(Level.OVERWORLD)) return level;
-        return ClientWorldLoader.getIsInitialized() ? ClientWorldLoader.getClientWorlds().stream()
-                .filter(candidate -> candidate.dimension().equals(Level.OVERWORLD)).findFirst().orElse(null) : null;
+        return level != null && level.dimension().equals(Level.OVERWORLD) ? level : null;
     }
 
     public static Vector3f sunDirection(float partialTick) {

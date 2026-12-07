@@ -7,10 +7,10 @@ from flight_runtime_suite import BASE, ROOT, execute
 VIEW = BASE + """
 p.stopFallFlying(); com.example.examplemod.transition.FlightTransferCoordinator.logout(p);
 boolean space = @H@ >= com.example.examplemod.Config.flightTransitionAltitude;
-net.minecraft.server.level.ServerLevel target = space ? s.getLevel(com.example.examplemod.compat.immptl.ImmersivePortalsBackend.SPACE_DIMENSION) : s.overworld();
+net.minecraft.server.level.ServerLevel target = space ? s.getLevel(com.example.examplemod.dimension.SpaceDimension.SPACE_DIMENSION) : s.overworld();
 double y = @H@ - (space ? com.example.examplemod.Config.flightTransitionAltitude-64 : 0);
 if (!p.level().dimension().equals(target.dimension()))
-    qouteall.imm_ptl.core.api.PortalAPI.teleportEntity(p, target, new net.minecraft.world.phys.Vec3(p.getX(),y,p.getZ()));
+    p.teleportTo(target, p.getX(), y, p.getZ(), p.getYRot(), p.getXRot());
 p.connection.teleport(p.getX(), y, p.getZ(), 0, @PITCH@);
 p.setNoGravity(true); p.getAbilities().flying=true; p.onUpdateAbilities();
 p.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO); p.hurtMarked=true;

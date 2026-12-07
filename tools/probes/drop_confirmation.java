@@ -19,7 +19,7 @@ c.execute(() -> {
         }, originalGate);
         java.util.function.Consumer<net.minecraftforge.event.TickEvent.ClientTickEvent> hover = event -> {
             if (event.phase == net.minecraftforge.event.TickEvent.Phase.END && c.player != null && c.player.isFallFlying()
-                    && c.player.level().dimension().equals(com.example.examplemod.compat.immptl.ImmersivePortalsBackend.SPACE_DIMENSION))
+                    && c.player.level().dimension().equals(com.example.examplemod.dimension.SpaceDimension.SPACE_DIMENSION))
                 c.player.setDeltaMovement(new net.minecraft.world.phys.Vec3(0, 0.25, 0));
         };
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST,

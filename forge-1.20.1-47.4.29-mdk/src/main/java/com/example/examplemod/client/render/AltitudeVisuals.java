@@ -2,7 +2,7 @@ package com.example.examplemod.client.render;
 
 import com.example.examplemod.ExampleMod;
 import com.example.examplemod.client.flight.ClientFlightState;
-import com.example.examplemod.compat.immptl.ImmersivePortalsBackend;
+import com.example.examplemod.dimension.SpaceDimension;
 import com.example.examplemod.flight.FlightMath;
 import com.example.examplemod.flight.AscentProfile;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -29,7 +29,6 @@ import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
-import qouteall.imm_ptl.core.render.context_management.PortalRendering;
 
 @Mod.EventBusSubscriber(modid = ExampleMod.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class AltitudeVisuals {
@@ -45,19 +44,15 @@ public final class AltitudeVisuals {
         event.register(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "space_type"), new RocketEffects());
     }
 
-    private static boolean fusedPass() {
-        return PortalRendering.isRendering() && PortalRendering.getRenderingPortal().isFuseView();
-    }
-
     private static boolean spacePass() {
         return Minecraft.getInstance().level != null
-                && Minecraft.getInstance().level.dimension().equals(ImmersivePortalsBackend.SPACE_DIMENSION);
+                && Minecraft.getInstance().level.dimension().equals(SpaceDimension.SPACE_DIMENSION);
     }
 
     private static boolean supportedPass() {
         var level = Minecraft.getInstance().level;
         return level != null && (level.dimension().equals(Level.OVERWORLD)
-                || level.dimension().equals(ImmersivePortalsBackend.SPACE_DIMENSION));
+                || level.dimension().equals(SpaceDimension.SPACE_DIMENSION));
     }
 
     private static double height(Camera camera) {
@@ -102,7 +97,7 @@ public final class AltitudeVisuals {
 
         @SubscribeEvent
         public static void planet(RenderLevelStageEvent event) {
-            if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY || !supportedPass() || fusedPass()
+            if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY || !supportedPass()
                     || ShaderpackBridge.isActive()) return;
             Camera camera = event.getCamera();
             if (camera.getEntity() == null) return;
@@ -134,13 +129,13 @@ public final class AltitudeVisuals {
         @Override
         public boolean renderSky(ClientLevel level, int ticks, float partialTick, PoseStack pose, Camera camera,
                                  Matrix4f projection, boolean foggy, Runnable setupFog) {
-            return fusedPass();
+            return false;
         }
 
         @Override
         public boolean renderClouds(ClientLevel level, int ticks, float partialTick, PoseStack pose,
                                     double camX, double camY, double camZ, Matrix4f projection) {
-            return fusedPass() || spacePass() || AscentProfile.clouds(camY) <= 0.001f;
+            return spacePass() || AscentProfile.clouds(camY) <= 0.001f;
         }
 
         @Override

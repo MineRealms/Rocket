@@ -34,7 +34,6 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-import qouteall.imm_ptl.core.ClientWorldLoader;
 
 import java.util.Arrays;
 import java.util.Comparator;
@@ -180,9 +179,7 @@ public final class OrbitalTerrainRenderer {
     @SubscribeEvent
     public static void sample(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END || terrain == null || terrainInvalid || Minecraft.getInstance().level == null) return;
-        ClientLevel level = Minecraft.getInstance().level.dimension().equals(Level.OVERWORLD) ? Minecraft.getInstance().level
-                : ClientWorldLoader.getIsInitialized() ? ClientWorldLoader.getClientWorlds().stream()
-                .filter(candidate -> candidate.dimension().equals(Level.OVERWORLD)).findFirst().orElse(null) : null;
+        ClientLevel level = Minecraft.getInstance().level.dimension().equals(Level.OVERWORLD) ? Minecraft.getInstance().level : null;
         if (level == null) return;
         NativeImage image = terrain.getPixels();
         boolean dirty = false;

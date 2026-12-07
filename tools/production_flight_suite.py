@@ -21,7 +21,7 @@ j.addProperty("vy", p.getDeltaMovement().y); j.addProperty("gliding", p.isFallFl
 j.addProperty("latency", p.latency);
 j.addProperty("players", s.getPlayerList().getPlayerCount());
 j.addProperty("leases", com.example.examplemod.transition.FlightTransferCoordinator.leaseCount());
-j.addProperty("portals", com.example.examplemod.compat.immptl.ImmersivePortalsBackend.getOwnedPortalCount(s));
+j.addProperty("backend", "independent");
 j.addProperty("status", com.example.examplemod.transition.FlightTransferCoordinator.status(p));
 return j.toString();
 """
@@ -107,8 +107,8 @@ def main():
             while time.monotonic() - began < 30:
                 state = execute(STATE)
                 report["samples"].append({"leg": leg, "elapsed": time.monotonic() - began, **state})
-                if state["uuid"] != origin["uuid"] or state["portals"] != 2 or state["players"] != 1:
-                    raise RuntimeError("Identity, player count, or portal count changed")
+                if state["uuid"] != origin["uuid"] or state["backend"] != "independent" or state["players"] != 1:
+                    raise RuntimeError("Identity or player count changed")
                 if state["dimension"] == target:
                     arrival = execute('Object arrival = System.getProperties().get("rocketmod.production.arrival"); '
                                       'if (arrival == null) throw new IllegalStateException("Missing natural arrival event"); '

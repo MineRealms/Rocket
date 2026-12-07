@@ -33,7 +33,7 @@ def main():
             boosted = False
             while time.monotonic() - began < 40:
                 state = execute(STATE)
-                if state["uuid"] != origin["uuid"] or state["portals"] != 2 or state["players"] != 1:
+                if state["uuid"] != origin["uuid"] or state["backend"] != "independent" or state["players"] != 1:
                     raise RuntimeError(f"Crossing identity or boundary count changed: {state}")
                 if state["dimension"] == target:
                     arrival = execute('Object a=System.getProperties().get("rocketmod.production.arrival"); '

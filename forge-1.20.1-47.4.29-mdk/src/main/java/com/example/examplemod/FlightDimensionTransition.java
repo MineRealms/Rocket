@@ -1,6 +1,6 @@
 package com.example.examplemod;
 
-import com.example.examplemod.compat.immptl.ImmersivePortalsBackend;
+import com.example.examplemod.dimension.SpaceDimension;
 import com.mojang.logging.LogUtils;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -19,7 +19,6 @@ import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.slf4j.Logger;
-import qouteall.imm_ptl.core.api.PortalAPI;
 
 @Mod.EventBusSubscriber(modid = ExampleMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class FlightDimensionTransition {
@@ -30,8 +29,8 @@ public final class FlightDimensionTransition {
     @SubscribeEvent
     public static void onDimensionChanged(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer player
-                && (event.getFrom().equals(ImmersivePortalsBackend.SPACE_DIMENSION)
-                || event.getTo().equals(ImmersivePortalsBackend.SPACE_DIMENSION))) {
+                && (event.getFrom().equals(SpaceDimension.SPACE_DIMENSION)
+                || event.getTo().equals(SpaceDimension.SPACE_DIMENSION))) {
             LOGGER.info("Flight crossing: player={} from={} to={} position={} velocity={} gliding={}",
                     player.getGameProfile().getName(), event.getFrom().location(), event.getTo().location(),
                     player.position(), player.getDeltaMovement(), player.isFallFlying());
@@ -45,12 +44,11 @@ public final class FlightDimensionTransition {
                 .then(Commands.literal("flight")
                         .then(Commands.literal("status").executes(context -> {
                             ServerPlayer player = context.getSource().getPlayerOrException();
-                            ImmersivePortalsBackend.reconcile(player.getServer());
                             context.getSource().sendSuccess(() -> Component.literal(String.format(
-                                    "debugElytraSpaceFlight=%s; boundary=%.1f <-> 64; dimension=%s; Y=%.2f; gliding=%s; portals=%d; H=%.2f; %s",
+                                    "backend=independent; debugElytraSpaceFlight=%s; boundary=%.1f <-> 64; dimension=%s; Y=%.2f; gliding=%s; leases=%d; H=%.2f; %s",
                                     Config.debugElytraSpaceFlight, Config.flightTransitionAltitude,
                                     player.level().dimension().location(), player.getY(), player.isFallFlying(),
-                                    ImmersivePortalsBackend.getOwnedPortalCount(player.getServer()),
+                                    com.example.examplemod.transition.FlightTransferCoordinator.leaseCount(),
                                     com.example.examplemod.transition.FlightTransferCoordinator.altitude(player),
                                     com.example.examplemod.transition.FlightTransferCoordinator.status(player))), false);
                             return 1;
@@ -62,7 +60,7 @@ public final class FlightDimensionTransition {
 
     private static boolean requireDebug(ServerPlayer player) {
         if (!Config.debugElytraSpaceFlight) {
-            player.sendSystemMessage(Component.literal("Debug Elytra flight is disabled in rocketmod-common.toml. Rocket flight is not implemented yet."));
+            player.sendSystemMessage(Component.literal("Debug Elytra flight is disabled in rocketmod-common.toml. Use an authorized spacecraft."));
             return false;
         }
         return true;
@@ -113,12 +111,13 @@ public final class FlightDimensionTransition {
     }
 
     private static int returnToOverworld(ServerPlayer player) {
-        if (!player.level().dimension().equals(ImmersivePortalsBackend.SPACE_DIMENSION)) return 0;
+        if (!player.level().dimension().equals(SpaceDimension.SPACE_DIMENSION) || player.isPassenger()) return 0;
         ServerLevel overworld = player.getServer().getLevel(Level.OVERWORLD);
         if (overworld == null) return 0;
         BlockPos spawn = overworld.getSharedSpawnPos();
         int groundY = overworld.getHeight(Heightmap.Types.MOTION_BLOCKING, spawn.getX(), spawn.getZ());
-        PortalAPI.teleportEntity(player, overworld, new Vec3(spawn.getX() + 0.5, groundY + 1, spawn.getZ() + 0.5));
+        com.example.examplemod.transition.FlightTransferCoordinator.abort(player.getUUID(), "emergency return", player.getServer().getTickCount());
+        player.teleportTo(overworld, spawn.getX() + 0.5, groundY + 1, spawn.getZ() + 0.5, player.getYRot(), player.getXRot());
         player.setDeltaMovement(Vec3.ZERO);
         player.hurtMarked = true;
         player.fallDistance = 0;

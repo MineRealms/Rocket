@@ -2,7 +2,7 @@ package com.example.examplemod.terrain;
 
 import com.example.examplemod.ExampleMod;
 import com.example.examplemod.Config;
-import com.example.examplemod.compat.immptl.ImmersivePortalsBackend;
+import com.example.examplemod.dimension.SpaceDimension;
 import com.example.examplemod.network.TerrainNetwork;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -117,7 +117,7 @@ public final class WorldTerrainAtlasService {
 
     private static boolean eligible(ServerPlayer player) {
         return Config.generateOrbitalTerrain && player.isAlive() && (player.level().dimension().equals(Level.OVERWORLD) && player.getY() >= 300
-                || player.level().dimension().equals(ImmersivePortalsBackend.SPACE_DIMENSION));
+                || player.level().dimension().equals(SpaceDimension.SPACE_DIMENSION));
     }
 
     private static void completePending(MinecraftServer server, LevelChunk chunk) {

@@ -17,7 +17,7 @@ try {
             new com.example.examplemod.network.FlightNetwork.ClientReply(java.util.UUID.randomUUID(),
                 Long.MAX_VALUE, Long.MAX_VALUE, true, true, "stale/invalid reply"));
         if (com.example.examplemod.transition.FlightTransferCoordinator.canCross(player,
-                com.example.examplemod.compat.immptl.ImmersivePortalsBackend.SPACE_DIMENSION))
+                com.example.examplemod.dimension.SpaceDimension.SPACE_DIMENSION))
             throw new IllegalStateException("Invalid reply opened server gate");
         com.example.examplemod.transition.FlightTransferCoordinator.logout(player);
         if (com.example.examplemod.transition.FlightTransferCoordinator.leaseCount() != 0 || player.isNoGravity())

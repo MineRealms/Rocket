@@ -10,7 +10,7 @@ p.stopFallFlying(); com.example.examplemod.transition.FlightTransferCoordinator.
 p.setNoGravity(false); p.getAbilities().flying = true; p.onUpdateAbilities();
 net.minecraft.server.level.ServerLevel ow = s.overworld();
 if (!p.level().dimension().equals(net.minecraft.world.level.Level.OVERWORLD))
-    qouteall.imm_ptl.core.api.PortalAPI.teleportEntity(p, ow, new net.minecraft.world.phys.Vec3(p.getX(), com.example.examplemod.Config.flightTransitionAltitude - 90, p.getZ()));
+    p.teleportTo(ow, p.getX(), com.example.examplemod.Config.flightTransitionAltitude - 90, p.getZ(), p.getYRot(), p.getXRot());
 p.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO); p.hurtMarked = true;
 return "fixture reset, excluded from natural crossing count";
 """
@@ -106,7 +106,7 @@ p.setDeltaMovement(new net.minecraft.world.phys.Vec3(0, 1, 0));
 com.example.examplemod.transition.FlightTransferCoordinator.tick(s);
 com.example.examplemod.transition.FlightTransferCoordinator.onReply(p, new com.example.examplemod.network.FlightNetwork.ClientReply(
     id, next + 1, revision, true, true, "old session must be rejected"));
-if (com.example.examplemod.transition.FlightTransferCoordinator.canCross(p, com.example.examplemod.compat.immptl.ImmersivePortalsBackend.SPACE_DIMENSION))
+if (com.example.examplemod.transition.FlightTransferCoordinator.canCross(p, com.example.examplemod.dimension.SpaceDimension.SPACE_DIMENSION))
     throw new IllegalStateException("Old session opened the gate");
 return "PASS: duplicate sequence and old session rejected by real reply handler";
 """

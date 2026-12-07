@@ -20,8 +20,8 @@ for (net.minecraft.server.level.ServerPlayer p : server.getPlayerList().getPlaye
         + " transfer=" + com.example.examplemod.transition.FlightTransferCoordinator.status(p));
 }
 return "debug=" + com.example.examplemod.Config.debugElytraSpaceFlight
-    + " portals=" + com.example.examplemod.compat.immptl.ImmersivePortalsBackend.getOwnedPortalCount(server)
-    + " leases=" + com.example.examplemod.compat.immptl.ImmersivePortalsBackend.getChunkLeaseCount()
+    + " backend=independent"
+    + " leases=" + com.example.examplemod.transition.FlightTransferCoordinator.leaseCount()
     + " players=" + states;
 """
 

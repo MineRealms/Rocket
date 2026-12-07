@@ -1,7 +1,7 @@
 package com.example.examplemod.client.render;
 
 import com.example.examplemod.client.flight.ClientFlightState;
-import com.example.examplemod.compat.immptl.ImmersivePortalsBackend;
+import com.example.examplemod.dimension.SpaceDimension;
 import com.example.examplemod.flight.FlightMath;
 import com.example.examplemod.flight.AscentProfile;
 import net.minecraft.client.Minecraft;
@@ -36,7 +36,7 @@ public final class ShaderpackBridge {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null) return 0;
         return FlightMath.altitude(client.gameRenderer.getMainCamera().getPosition().y,
-                client.level.dimension().equals(ImmersivePortalsBackend.SPACE_DIMENSION),
+                client.level.dimension().equals(SpaceDimension.SPACE_DIMENSION),
                 ClientFlightState.transitionAltitude());
     }
 
@@ -69,7 +69,7 @@ public final class ShaderpackBridge {
             integer.invoke(holder, perFrame, "rocketSpacePass", (IntSupplier) () -> {
                 Minecraft client = Minecraft.getInstance();
                 return client.level != null && (client.level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
-                        || client.level.dimension().equals(ImmersivePortalsBackend.SPACE_DIMENSION)) ? 1 : 0;
+                        || client.level.dimension().equals(SpaceDimension.SPACE_DIMENSION)) ? 1 : 0;
             });
             vector.invoke(holder, perFrame, "rocketMapInfo", (Supplier<Vector3f>) OrbitalTerrainRenderer::mapInfo);
             vector.invoke(holder, perFrame, "rocketMapOrigin", (Supplier<Vector3f>) OrbitalTerrainRenderer::mapOrigin);

@@ -34,8 +34,7 @@ p.getAbilities().flying = true; p.onUpdateAbilities();
 net.minecraft.core.BlockPos spawn = s.overworld().m_220360_();
 int y = s.overworld().m_6924_(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
     spawn.m_123341_(), spawn.m_123343_());
-qouteall.imm_ptl.core.api.PortalAPI.teleportEntity(p, s.overworld(),
-    new net.minecraft.world.phys.Vec3(spawn.m_123341_() + 0.5, y + 5, spawn.m_123343_() + 0.5));
+p.teleportTo(s.overworld(), spawn.m_123341_() + 0.5, y + 5, spawn.m_123343_() + 0.5, 0, -10);
 net.minecraft.server.network.ServerGamePacketListenerImpl connection = p.f_8906_;
 connection.m_9774_(spawn.m_123341_() + 0.5, y + 5, spawn.m_123343_() + 0.5, 0, -10);
 s.overworld().setDayTime(6000);
@@ -50,7 +49,7 @@ rockets.getOrCreateTagElement("Fireworks").putByte("Flight", (byte) 3);
 net.minecraft.world.entity.player.Inventory inventory = p.m_150109_();
 inventory.m_6836_(0, rockets); inventory.f_35977_ = 0;
 com.example.examplemod.Config.debugElytraSpaceFlight = true;
-com.example.examplemod.compat.immptl.ImmersivePortalsBackend.reconcile(s);
+com.example.examplemod.transition.FlightTransferCoordinator.configure(s, true, com.example.examplemod.Config.flightTransitionAltitude);
 net.minecraft.client.Minecraft c = net.minecraft.client.Minecraft.getInstance();
 c.execute(() -> {
     for (String key : new String[]{"rocketmod.test.driver", "rocketmod.test.trace", "rocketmod.test.motion.camera",

@@ -1,6 +1,5 @@
 package com.example.examplemod;
 
-import com.example.examplemod.compat.immptl.DebugFlightPortalRegistry;
 import com.example.examplemod.network.FlightNetwork;
 import com.example.examplemod.network.TerrainNetwork;
 import com.example.examplemod.network.RocketNetwork;
@@ -69,7 +68,6 @@ public class ExampleMod
     public ExampleMod(FMLJavaModLoadingContext context)
     {
         IEventBus modEventBus = context.getModEventBus();
-        DebugFlightPortalRegistry.register(modEventBus);
         RocketRegistry.register(modEventBus);
         FlightNetwork.register();
         TerrainNetwork.register();

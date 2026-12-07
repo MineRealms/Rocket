@@ -5,11 +5,14 @@ import com.example.examplemod.transition.FlightTransferCoordinator;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.Connection;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.PacketDistributor;
@@ -23,7 +26,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 
 public final class FlightNetwork {
-    private static final String VERSION = "2";
+    private static final String VERSION = "3";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "flight"), () -> VERSION, VERSION::equals, VERSION::equals);
     public static final UUID NONE = new UUID(0, 0);
@@ -34,6 +37,8 @@ public final class FlightNetwork {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile Consumer<ServerMessage> clientReceiver = message -> {};
     private static volatile BiPredicate<Player, ResourceKey<Level>> clientGate = (player, destination) -> false;
+    private static volatile Consumer<ArrivalChunk> arrivalReceiver = message -> {};
+    private static volatile Consumer<TransferCommit> commitReceiver = message -> {};
 
     private FlightNetwork() {}
 
@@ -53,6 +58,12 @@ public final class FlightNetwork {
                     }
                     networkContext.setPacketHandled(true);
                 }).add();
+        CHANNEL.messageBuilder(ArrivalChunk.class, 2, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(ArrivalChunk::encode).decoder(ArrivalChunk::decode)
+                .consumerMainThread((message, context) -> arrivalReceiver.accept(message)).add();
+        CHANNEL.messageBuilder(TransferCommit.class, 3, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(TransferCommit::encode).decoder(TransferCommit::decode)
+                .consumerMainThread((message, context) -> commitReceiver.accept(message)).add();
     }
 
     public static void setClientHandlers(Consumer<ServerMessage> receiver,
@@ -65,11 +76,24 @@ public final class FlightNetwork {
         return clientGate.test(player, destination);
     }
 
+    public static void setArrivalHandlers(Consumer<ArrivalChunk> chunks, Consumer<TransferCommit> commits) {
+        arrivalReceiver = chunks;
+        commitReceiver = commits;
+    }
+
     public static void send(ServerPlayer player, ServerMessage message) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
     }
 
     public static void reply(ClientReply message) { CHANNEL.sendToServer(message); }
+
+    public static void sendArrival(ServerPlayer player, ArrivalChunk message) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
+    }
+
+    public static void sendCommit(ServerPlayer player, TransferCommit message) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
+    }
 
     private static boolean allowReply(Connection connection) {
         long now = System.nanoTime();
@@ -92,6 +116,47 @@ public final class FlightNetwork {
     }
 
     public enum Kind { CONFIG, PREPARE, ARMED, CONFIRM, ABORT, SNAPSHOT }
+
+    public record ArrivalChunk(UUID id, long revision, ClientboundLevelChunkWithLightPacket packet) {
+        void encode(FriendlyByteBuf buffer) {
+            buffer.writeUUID(id);
+            buffer.writeVarLong(revision);
+            packet.write(buffer);
+        }
+
+        static ArrivalChunk decode(FriendlyByteBuf buffer) {
+            return new ArrivalChunk(buffer.readUUID(), buffer.readVarLong(), new ClientboundLevelChunkWithLightPacket(buffer));
+        }
+    }
+
+    public record TransferCommit(UUID id, long revision, ResourceKey<Level> target, Vec3 playerPosition,
+                                 Vec3 velocity, float yaw, float pitch, boolean fallFlying,
+                                 int vehicleEntityId, CompoundTag vehicleData) {
+        void encode(FriendlyByteBuf buffer) {
+            buffer.writeUUID(id);
+            buffer.writeVarLong(revision);
+            buffer.writeResourceLocation(target.location());
+            buffer.writeDouble(playerPosition.x);
+            buffer.writeDouble(playerPosition.y);
+            buffer.writeDouble(playerPosition.z);
+            buffer.writeDouble(velocity.x);
+            buffer.writeDouble(velocity.y);
+            buffer.writeDouble(velocity.z);
+            buffer.writeFloat(yaw);
+            buffer.writeFloat(pitch);
+            buffer.writeBoolean(fallFlying);
+            buffer.writeInt(vehicleEntityId);
+            buffer.writeNbt(vehicleData);
+        }
+
+        static TransferCommit decode(FriendlyByteBuf buffer) {
+            return new TransferCommit(buffer.readUUID(), buffer.readVarLong(),
+                    ResourceKey.create(Registries.DIMENSION, buffer.readResourceLocation()),
+                    new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble()),
+                    new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble()),
+                    buffer.readFloat(), buffer.readFloat(), buffer.readBoolean(), buffer.readInt(), buffer.readNbt());
+        }
+    }
 
     public record ServerMessage(Kind kind, UUID id, long sequence, long revision, boolean enabled,
                                 double threshold, ResourceKey<Level> source, ResourceKey<Level> target,

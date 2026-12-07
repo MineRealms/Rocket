@@ -15,15 +15,15 @@ for(int i=0;i<100;i++)if((boolean)budget.invoke(null,testConnection))allowed++;
 if(allowed!=16)throw new IllegalStateException("Unexpected ingress burst allowance: "+allowed);
 if(com.example.examplemod.flight.FlightMath.smoothRange(Double.NaN,0,1)!=0
     || com.example.examplemod.flight.FlightMath.smoothRange(1,1,0)!=0)throw new IllegalStateException("Invalid visual range not safe");
-java.lang.reflect.Field landings=com.example.examplemod.compat.immptl.ImmersivePortalsBackend.class.getDeclaredField("RETURN_LANDINGS");
+java.lang.reflect.Field landings=com.example.examplemod.transition.SpaceFlightService.class.getDeclaredField("RETURN_LANDINGS");
 landings.setAccessible(true);
 java.util.Map<java.util.UUID,Long> protections=(java.util.Map<java.util.UUID,Long>)landings.get(null);
 protections.put(p.getUUID(),(long)s.getTickCount()+1200L);
 net.minecraftforge.event.entity.living.LivingFallEvent zeroFall=new net.minecraftforge.event.entity.living.LivingFallEvent(p,0,1);
-com.example.examplemod.compat.immptl.ImmersivePortalsBackend.protectReturnLanding(zeroFall);
+com.example.examplemod.transition.SpaceFlightService.returnLanding(zeroFall);
 if(!protections.containsKey(p.getUUID()))throw new IllegalStateException("Zero-distance fall consumed landing protection");
 net.minecraftforge.event.entity.living.LivingFallEvent landing=new net.minecraftforge.event.entity.living.LivingFallEvent(p,20,1);
-com.example.examplemod.compat.immptl.ImmersivePortalsBackend.protectReturnLanding(landing);
+com.example.examplemod.transition.SpaceFlightService.returnLanding(landing);
 if(protections.containsKey(p.getUUID()) || landing.getDamageMultiplier()!=0)throw new IllegalStateException("First landing was not protected");
 com.example.examplemod.transition.FlightTransferCoordinator.logout(p);
 p.setNoGravity(false); p.getAbilities().flying=false; p.onUpdateAbilities(); p.setOnGround(false);

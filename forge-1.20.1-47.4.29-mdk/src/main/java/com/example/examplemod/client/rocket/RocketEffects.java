@@ -3,7 +3,7 @@ package com.example.examplemod.client.rocket;
 import com.example.examplemod.client.flight.ClientFlightState;
 import com.example.examplemod.client.render.OrbitShaders;
 import com.example.examplemod.client.render.ShaderpackBridge;
-import com.example.examplemod.compat.immptl.ImmersivePortalsBackend;
+import com.example.examplemod.dimension.SpaceDimension;
 import com.example.examplemod.flight.AscentProfile;
 import com.example.examplemod.flight.FlightMath;
 import com.example.examplemod.rocket.MissionPhase;
@@ -48,7 +48,7 @@ final class RocketEffects extends RenderType {
             default -> "";
         };
         float throttle = rocket.engineThrottle(partial);
-        double altitude = FlightMath.altitude(rocket.getY(), rocket.level().dimension().equals(ImmersivePortalsBackend.SPACE_DIMENSION), ClientFlightState.transitionAltitude());
+        double altitude = FlightMath.altitude(rocket.getY(), rocket.level().dimension().equals(SpaceDimension.SPACE_DIMENSION), ClientFlightState.transitionAltitude());
         float vacuum = (float) AscentProfile.progress(altitude, ClientFlightState.transitionAltitude());
         Vec3 torque = rocket.rcsDemand();
         for (SpacecraftMesh.Hardpoint point : SpacecraftMesh.hardpoints()) {

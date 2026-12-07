@@ -20,8 +20,8 @@ p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
 p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.item.ItemStack.EMPTY);
 p.setHealth(p.getMaxHealth()); p.invulnerableTime = 0; p.setNoGravity(false);
 p.getAbilities().flying = false; p.onUpdateAbilities();
-net.minecraft.server.level.ServerLevel space = s.getLevel(com.example.examplemod.compat.immptl.ImmersivePortalsBackend.SPACE_DIMENSION);
-qouteall.imm_ptl.core.api.PortalAPI.teleportEntity(p, space, new net.minecraft.world.phys.Vec3(p.getX(), @Y@, p.getZ()));
+net.minecraft.server.level.ServerLevel space = s.getLevel(com.example.examplemod.dimension.SpaceDimension.SPACE_DIMENSION);
+p.teleportTo(space, p.getX(), @Y@, p.getZ(), p.getYRot(), p.getXRot());
 p.setDeltaMovement(new net.minecraft.world.phys.Vec3(0, -0.8, 0)); p.hurtMarked = true;
 @EXTRA@
 return "return fixture without Elytra, no command return";
@@ -41,7 +41,7 @@ def main():
                                           ("voidDamage", -80, False, 512)]:
             execute(BASE + f"com.example.examplemod.Config.debugElytraSpaceFlight = {str(enabled).lower()}; "
                     f"com.example.examplemod.Config.flightTransitionAltitude = {altitude}; "
-                    "com.example.examplemod.compat.immptl.ImmersivePortalsBackend.reconcile(s); return \"config fixture\";")
+                    "com.example.examplemod.transition.FlightTransferCoordinator.configure(s, true, com.example.examplemod.Config.flightTransitionAltitude); return \"config fixture\";")
             extra = ""
             if name == "voidDamage":
                 extra = "if (p.hurt(p.damageSources().fellOutOfWorld(), 100f)) throw new IllegalStateException(\"Space void damage was not cancelled\");"
@@ -73,7 +73,7 @@ def main():
     finally:
         execute(BASE + f"com.example.examplemod.Config.flightTransitionAltitude = {original_altitude};" + """
 com.example.examplemod.Config.debugElytraSpaceFlight = true;
-com.example.examplemod.compat.immptl.ImmersivePortalsBackend.reconcile(s);
+com.example.examplemod.transition.FlightTransferCoordinator.configure(s, true, com.example.examplemod.Config.flightTransitionAltitude);
 p.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
 p.setNoGravity(false); p.getAbilities().flying=true; p.onUpdateAbilities();
 net.minecraft.world.item.ItemStack elytra = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ELYTRA);

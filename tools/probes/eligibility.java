@@ -3,30 +3,28 @@ net.minecraft.server.level.ServerPlayer player = server.getPlayerList().getPlaye
 boolean originalDebug = com.example.examplemod.Config.debugElytraSpaceFlight;
 boolean originalGliding = player.isFallFlying();
 try {
+    if (net.minecraftforge.fml.ModList.get().isLoaded("imm_ptl_core"))
+        throw new IllegalStateException("This independence check requires a client without Immersive Portals");
+    com.example.examplemod.transition.FlightTransferCoordinator.reset("eligibility fixture");
+    com.example.examplemod.transition.FlightTransferCoordinator.configure(server, true, com.example.examplemod.Config.flightTransitionAltitude);
     com.example.examplemod.Config.debugElytraSpaceFlight = true;
-    com.example.examplemod.compat.immptl.ImmersivePortalsBackend.reconcile(server);
-    com.example.examplemod.compat.immptl.ImmersivePortalsBackend.reconcile(server);
-    if (com.example.examplemod.compat.immptl.ImmersivePortalsBackend.getOwnedPortalCount(server) != 2)
-        throw new IllegalStateException("Expected exactly two portals after repeated reconciliation");
-    qouteall.imm_ptl.core.portal.Portal portal = qouteall.imm_ptl.core.portal.global_portals.GlobalPortalStorage.get(server.overworld()).data.stream()
-        .filter(p -> p instanceof com.example.examplemod.compat.immptl.DebugFlightPortal).findFirst().orElseThrow();
     player.stopFallFlying();
-    if (portal.canTeleportEntity(player)) throw new IllegalStateException("Non-gliding player accepted");
+    if (com.example.examplemod.transition.FlightTransferCoordinator.canCross(player, com.example.examplemod.dimension.SpaceDimension.SPACE_DIMENSION))
+        throw new IllegalStateException("Unprepared non-gliding player accepted");
     player.startFallFlying();
-    if (portal.canTeleportEntity(player)) throw new IllegalStateException("Unprepared gliding player accepted");
-    net.minecraft.world.phys.Vec3 position = new net.minecraft.world.phys.Vec3(125, com.example.examplemod.Config.flightTransitionAltitude + 3, -250);
-    net.minecraft.world.phys.Vec3 mapped = portal.transformPoint(position);
-    if (mapped.distanceTo(new net.minecraft.world.phys.Vec3(125, 67, -250)) > 0.000001)
-        throw new IllegalStateException("Incorrect coordinate mapping: " + mapped);
-    com.example.examplemod.Config.debugElytraSpaceFlight = false;
-    if (portal.canTeleportEntity(player)) throw new IllegalStateException("Disabled flag accepted gliding player");
-    com.example.examplemod.compat.immptl.ImmersivePortalsBackend.reconcile(server);
-    if (com.example.examplemod.compat.immptl.ImmersivePortalsBackend.getOwnedPortalCount(server) != 0
-            || com.example.examplemod.compat.immptl.ImmersivePortalsBackend.getChunkLeaseCount() != 0)
-        throw new IllegalStateException("Disable failed to clean portals and leases");
-    return "PASS: idempotent pair, non-gliding denied, unprepared gliding denied, mapping, flag denial, cleanup";
+    if (com.example.examplemod.transition.FlightTransferCoordinator.canCross(player, com.example.examplemod.dimension.SpaceDimension.SPACE_DIMENSION))
+        throw new IllegalStateException("Unprepared gliding player accepted");
+    double height = com.example.examplemod.Config.flightTransitionAltitude;
+    double mapped = com.example.examplemod.flight.FlightMath.mappedY(height + 3, true, height);
+    if (Math.abs(mapped - 67) > 0.000001 || Math.abs(com.example.examplemod.flight.FlightMath.mappedY(mapped, false, height) - height - 3) > 0.000001)
+        throw new IllegalStateException("Incorrect reversible altitude mapping");
+    com.example.examplemod.transition.FlightTransferCoordinator.configure(server, false, height);
+    if (com.example.examplemod.transition.FlightTransferCoordinator.leaseCount() != 0
+            || com.example.examplemod.transition.FlightTransferCoordinator.canCross(player, com.example.examplemod.dimension.SpaceDimension.SPACE_DIMENSION))
+        throw new IllegalStateException("Disable failed to release leases and deny crossing");
+    return "PASS: IP absent, unprepared players denied, reversible mapping, disable cleanup";
 } finally {
     com.example.examplemod.Config.debugElytraSpaceFlight = originalDebug;
     if (originalGliding) player.startFallFlying(); else player.stopFallFlying();
-    com.example.examplemod.compat.immptl.ImmersivePortalsBackend.reconcile(server);
+    com.example.examplemod.transition.FlightTransferCoordinator.configure(server, true, com.example.examplemod.Config.flightTransitionAltitude);
 }

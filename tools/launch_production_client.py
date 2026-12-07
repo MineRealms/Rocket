@@ -16,6 +16,11 @@ import urllib.parse
 import uuid
 import zipfile
 
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib
+
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = "1.20.1-forge-47.4.29"
@@ -105,15 +110,53 @@ def extract_natives(archive, destination, excluded=()):
                 shutil.copyfileobj(source, output)
 
 
+def quarantine_detached_mods(game):
+    """Move obsolete dependency jars out of this workspace's production profile."""
+    game = game.resolve()
+    workspace = ROOT.resolve()
+    mods = (game / "mods").resolve()
+    quarantine = (workspace / ".local-cache/quarantine/detached-dependencies").resolve()
+    if (not game.is_relative_to(workspace) or not mods.is_relative_to(game)
+            or not quarantine.is_relative_to(workspace)):
+        raise RuntimeError("Mod quarantine paths must stay inside the ROCKET workspace")
+    removed_ids = {"imm_ptl_core", "immersive_portals", "cloth_config"}
+    matches = []
+    for jar in sorted(mods.glob("*.jar")):
+        if jar.is_symlink() or not jar.resolve().is_relative_to(mods):
+            raise RuntimeError(f"Refusing linked mod jar: {jar}")
+        filename_match = re.match(r"^(immersive[-_]portals|cloth[-_]config)[-_]", jar.name, re.I)
+        mod_ids = set()
+        try:
+            with zipfile.ZipFile(jar) as archive:
+                if "META-INF/mods.toml" in archive.namelist():
+                    metadata = tomllib.loads(archive.read("META-INF/mods.toml").decode("utf-8-sig"))
+                    mod_ids = {entry.get("modId") for entry in metadata.get("mods", [])}
+        except (OSError, zipfile.BadZipFile, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+            if filename_match:
+                raise RuntimeError(f"Cannot verify obsolete dependency jar: {jar}") from error
+        if mod_ids & removed_ids or filename_match:
+            matches.append(jar)
+    if not matches:
+        return []
+    destination = quarantine / uuid.uuid4().hex
+    destination.mkdir(parents=True)
+    moved = []
+    for jar in matches:
+        checksum = digest(jar, "sha256")
+        target = destination / jar.name
+        jar.rename(target)
+        entry = {"source": str(jar), "quarantined": str(target), "sha256": checksum}
+        moved.append(entry)
+        (destination / "manifest.json").write_text(json.dumps(moved, indent=2) + "\n", encoding="utf-8")
+        if digest(target, "sha256") != checksum:
+            raise RuntimeError(f"Quarantined jar checksum changed: {target}")
+        print(f"Quarantined obsolete dependency: {jar.name} -> {target}", flush=True)
+    return moved
+
+
 def stage_mods(game):
-    cache = Path(os.environ.get("GRADLE_USER_HOME", Path.home() / ".gradle"))
     sources = [ROOT / "forge-1.20.1-47.4.29-mdk/build/libs/rocketmod-1.0.0.jar",
                ROOT.parent / "RainJava-work/RosettaRemoteDebugBridge/build/libs/rosetta_remote_debug_bridge-1.0.0.jar"]
-    for project, version in [("zf4Szzx2", "Q6Z7eOLL"), ("9s6osm5g", "t8TXrZvZ")]:
-        matches = sorted((cache / "caches/modules-2/files-2.1/maven.modrinth" / project / version).glob("*/*.jar"))
-        if len(matches) != 1:
-            raise RuntimeError(f"Expected one original dependency jar for {project}:{version}: {matches}")
-        sources.extend(matches)
     mods = game / "mods"
     mods.mkdir(exist_ok=True)
     record = game / "staged-mods.json"
@@ -203,6 +246,7 @@ def main():
     if not re.search(r'version "17[.]', java_version.stderr):
         parser.error("Forge 1.20.1 requires Java 17.")
     game = ROOT / ".local-cache/production/client"
+    quarantined = quarantine_detached_mods(game)
     libraries = game / "libraries"
     natives = game / "natives"
     natives.mkdir(exist_ok=True)
@@ -316,7 +360,7 @@ def main():
     command = [str(args.java), "@" + str(argument_file)]
     record = {"command": command, "cwd": str(game), "profile": PROFILE,
               "mainClass": profile["mainClass"], "jvmArgs": jvm_args,
-              "gameArgs": game_args, "stagedMods": staged,
+              "gameArgs": game_args, "stagedMods": staged, "quarantinedMods": quarantined,
               "libraryCount": len(artifacts), "nativeArchives": len(native_archives)}
     if not args.prepare_only:
         log = game / "production-client-console.log"

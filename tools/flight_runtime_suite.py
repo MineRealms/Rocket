@@ -1,4 +1,4 @@
-"""Exercise real IP crossings on a disposable integrated-server world through Rosetta."""
+"""Exercise independent crossings on a disposable integrated-server world through Rosetta."""
 import argparse
 from datetime import datetime
 import json
@@ -20,8 +20,8 @@ j.addProperty("h", com.example.examplemod.transition.FlightTransferCoordinator.a
 j.addProperty("velocityY", p.getDeltaMovement().y);
 j.addProperty("gliding", p.isFallFlying()); j.addProperty("noGravity", p.isNoGravity());
 j.addProperty("uuid", p.getUUID().toString());
-j.addProperty("leases", com.example.examplemod.compat.immptl.ImmersivePortalsBackend.getChunkLeaseCount());
-j.addProperty("portals", com.example.examplemod.compat.immptl.ImmersivePortalsBackend.getOwnedPortalCount(s));
+j.addProperty("leases", com.example.examplemod.transition.FlightTransferCoordinator.leaseCount());
+j.addProperty("backend", "independent");
 j.addProperty("status", com.example.examplemod.transition.FlightTransferCoordinator.status(p));
 j.addProperty("clientArmed", com.example.examplemod.client.flight.ClientFlightState.isArmed());
 j.addProperty("clientReady", com.example.examplemod.client.flight.ClientFlightState.readinessStatus());
@@ -129,7 +129,7 @@ def main():
             while time.monotonic() - began < 35:
                 state = execute(STATE)
                 report["samples"].append({"leg": leg, "elapsed": time.monotonic() - began, **state})
-                if state["uuid"] != origin["uuid"] or state["portals"] != 2:
+                if state["uuid"] != origin["uuid"] or state["backend"] != "independent":
                     raise RuntimeError("Player identity or portal pair changed")
                 if state["dimension"] == target:
                     if not state["gliding"]:
