@@ -4,10 +4,8 @@ import com.example.examplemod.rocket.MissionPhase;
 import com.example.examplemod.rocket.RocketEntity;
 import com.example.examplemod.rocket.RocketParts;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
@@ -21,30 +19,26 @@ public class RocketRenderer extends EntityRenderer<RocketEntity> {
     @Override public void render(RocketEntity rocket,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
         pose.pushPose();pose.mulPose(rocket.renderAttitude(partial));
         var offset=rocket.renderOffset();pose.translate(-offset.x,-offset.y,-offset.z);
-        for(SpacecraftMesh.Box box:SpacecraftMesh.load("saturn")){
-            if((rocket.parts()&RocketParts.bit(box.part()))==0)continue;
-            pose.pushPose();
-            animate(rocket,box.part(),pose,partial);
-            SpacecraftMesh.box(pose.last(),buffers.getBuffer(box.a()<.99?RenderType.entityTranslucent(box.texture()):RenderType.entitySolid(box.texture())),box,box.part().equals("cabin")&&rocket.telemetry().getBoolean("Lights")?15728880:light);pose.popPose();
-        }
-        for(SpacecraftMesh.Mesh mesh:SpacecraftMesh.meshes("saturn")){
-            if((rocket.parts()&RocketParts.bit(mesh.part()))==0)continue;
-            pose.pushPose();
-            animate(rocket,mesh.part(),pose,partial);
-            SpacecraftMesh.mesh(pose.last(),buffers.getBuffer(mesh.a()<.99?RenderType.entityTranslucent(mesh.texture()):RenderType.entitySolid(mesh.texture())),mesh,mesh.part().equals("cabin")&&rocket.telemetry().getBoolean("Lights")?15728880:light);pose.popPose();
+        for(boolean translucent:new boolean[]{false,true})for(SpacecraftMesh.Batch batch:SpacecraftMesh.batches("saturn")){
+            if(batch.translucent()!=translucent||(rocket.parts()&RocketParts.bit(batch.part()))==0)continue;
+            pose.pushPose();animate(rocket,batch.part(),pose,partial);
+            batch.draw(pose.last(),buffers,batch.part().equals("cabin")&&rocket.telemetry().getBoolean("Lights")?15728880:light);
+            pose.popPose();
         }
         RocketEffects.render(rocket,pose,buffers,partial);
+        RocketEffects.flush(buffers);
         if(rocket.isPrimaryCraft())instruments(rocket,pose,buffers);
         pose.popPose();super.render(rocket,yaw,partial,pose,buffers,light);
     }
     private static void animate(RocketEntity rocket,String part,PoseStack pose,float partial){
-        if(part.equals("hatch") && rocket.isCabinFree() && (rocket.phase()==MissionPhase.PAD||rocket.phase()==MissionPhase.LANDED))pose.translate(0,0,1.8);
-        if(part.length()!=8 || !part.startsWith("adapter") || part.charAt(7)<'1' || part.charAt(7)>'4')return;
+        boolean hatch=part.equals("hatch");
+        if(!hatch&&(part.length()!=8 || !part.startsWith("adapter") || part.charAt(7)<'1' || part.charAt(7)>'4'))return;
+        float opening=hatch?(rocket.isCabinFree() && (rocket.phase()==MissionPhase.PAD||rocket.phase()==MissionPhase.LANDED)?1:0):rocket.adapterOpening(partial);
         var hinge=SpacecraftMesh.hinge(part);
         if(hinge==null)return;
         var p=hinge.pivot();var a=hinge.axis();
         pose.translate(p.x,p.y,p.z);
-        pose.mulPose(new org.joml.Quaternionf().rotationAxis((float)Math.toRadians(hinge.degrees()*rocket.adapterOpening(partial)),(float)a.x,(float)a.y,(float)a.z));
+        pose.mulPose(new org.joml.Quaternionf().rotationAxis((float)Math.toRadians(hinge.degrees()*opening),(float)a.x,(float)a.y,(float)a.z));
         pose.translate(-p.x,-p.y,-p.z);
     }
     private void instruments(RocketEntity rocket,PoseStack pose,MultiBufferSource buffers){

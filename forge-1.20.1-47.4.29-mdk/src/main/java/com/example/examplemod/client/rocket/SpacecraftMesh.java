@@ -6,7 +6,15 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexBuffer;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.example.examplemod.client.render.ShaderpackBridge;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -17,6 +25,9 @@ import net.minecraft.world.phys.Vec3;
 import com.mojang.logging.LogUtils;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +35,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashMap;
 
 final class SpacecraftMesh {
     record Box(String part,float x0,float y0,float z0,float x1,float y1,float z1,float r,float g,float b,float a,ResourceLocation texture,float[] uv) {
@@ -38,8 +50,78 @@ final class SpacecraftMesh {
     private static final Map<String,Hinge> HINGES=new HashMap<>();
     private static final Map<Mesh,List<BakedQuad>> BAKED_MESHES=new HashMap<>();
     private static final Map<Box,List<BakedQuad>> BAKED_BOXES=new HashMap<>();
+    private static final Map<String,List<Batch>> BATCHES=new HashMap<>();
     private SpacecraftMesh() {}
-    static void clear(){CACHE.clear();MESHES.clear();HARDPOINTS.clear();HINGES.clear();BAKED_MESHES.clear();BAKED_BOXES.clear();}
+    static void clear(){
+        if(!RenderSystem.isOnRenderThread()){RenderSystem.recordRenderCall(SpacecraftMesh::clear);return;}
+        BATCHES.values().stream().flatMap(List::stream).forEach(Batch::close);BATCHES.clear();
+        CACHE.clear();MESHES.clear();HARDPOINTS.clear();HINGES.clear();BAKED_MESHES.clear();BAKED_BOXES.clear();
+    }
+    private record BatchKey(String part,ResourceLocation texture,boolean translucent) {}
+    static List<Batch> batches(String file){return BATCHES.computeIfAbsent(file,SpacecraftMesh::batch);}
+    private static List<Batch> batch(String file){
+        Map<BatchKey,Batch> groups=new LinkedHashMap<>();
+        for(Box box:load(file))groups.computeIfAbsent(new BatchKey(box.part,box.texture,box.a<.99f),Batch::new).boxes.add(box);
+        for(Mesh mesh:meshes(file))groups.computeIfAbsent(new BatchKey(mesh.part,mesh.texture,mesh.a<.99f),Batch::new).meshes.add(mesh);
+        return List.copyOf(groups.values());
+    }
+    static final class Batch {
+        private final BatchKey key;
+        private final List<Box> boxes=new ArrayList<>();
+        private final List<Mesh> meshes=new ArrayList<>();
+        private VertexBuffer buffer;
+        private boolean shaderpack;
+        Batch(BatchKey key){this.key=key;}
+        String part(){return key.part;}
+        boolean translucent(){return key.translucent;}
+        void draw(PoseStack.Pose pose,MultiBufferSource source,int light){
+            RenderType type=key.translucent?RenderType.entityTranslucent(key.texture):RenderType.entitySolid(key.texture);
+            if(key.translucent){
+                VertexConsumer vertices=source.getBuffer(type);
+                for(Box box:boxes)box(pose,vertices,box,light);
+                for(Mesh mesh:meshes)mesh(pose,vertices,mesh,light);
+                return;
+            }
+            // Immutable geometry is uploaded once; only its transform changes during flight.
+            boolean active=ShaderpackBridge.isActive();
+            if(buffer==null||shaderpack!=active){
+                close();
+                BufferBuilder builder=new BufferBuilder(256*1024);
+                builder.begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.NEW_ENTITY);
+                PoseStack.Pose identity=new PoseStack().last();
+                for(Box box:boxes)box(identity,builder,box,0);
+                for(Mesh mesh:meshes)mesh(identity,builder,mesh,0);
+                buffer=new VertexBuffer(VertexBuffer.Usage.STATIC);
+                try{buffer.bind();buffer.upload(builder.end());}finally{VertexBuffer.unbind();}
+                shaderpack=active;
+            }
+            type.setupRenderState();
+            Vector3f light0=null,light1=null;
+            try{
+                var shader=RenderSystem.getShader();
+                if(shader!=null){
+                    if(!active){
+                        RenderSystem.setupShaderLights(shader);
+                        var first=shader.getUniform("Light0_Direction");var second=shader.getUniform("Light1_Direction");
+                        if(first!=null&&second!=null){
+                            light0=new Vector3f(first.getFloatBuffer());light1=new Vector3f(second.getFloatBuffer());
+                            Matrix3f inverseNormal=new Matrix3f(RenderSystem.getModelViewMatrix()).mul(pose.normal()).transpose();
+                            RenderSystem.setShaderLights(inverseNormal.transform(new Vector3f(light0)).normalize(),inverseNormal.transform(new Vector3f(light1)).normalize());
+                        }
+                    }
+                    buffer.bind();
+                    // NEW_ENTITY keeps UV2 at attribute 4, including Oculus's extended format.
+                    // A constant light attribute lets differently lit craft share the static VBO.
+                    GL20.glDisableVertexAttribArray(4);GL30.glVertexAttribI2i(4,light&65535,light>>>16);
+                    buffer.drawWithShader(new Matrix4f(RenderSystem.getModelViewMatrix()).mul(pose.pose()),RenderSystem.getProjectionMatrix(),shader);
+                }
+            }finally{
+                if(light0!=null)RenderSystem.setShaderLights(light0,light1);
+                GL30.glVertexAttribI2i(4,0,0);VertexBuffer.unbind();type.clearRenderState();
+            }
+        }
+        void close(){if(buffer!=null){buffer.close();buffer=null;}}
+    }
     static List<Box> load(String file){return CACHE.computeIfAbsent(file,SpacecraftMesh::read);}
     static List<Mesh> meshes(String file){load(file);return MESHES.getOrDefault(file,List.of());}
     static List<Hardpoint> hardpoints(){load("saturn");return HARDPOINTS.getOrDefault("saturn",List.of());}

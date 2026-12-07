@@ -26,6 +26,11 @@ public final class RocketCommands {
     }
     private static int site(CommandSourceStack source) {
         Vec3 p=source.getPosition();
+        Vec3 center=p.add(24,0,0);
+        var occupied=new net.minecraft.world.phys.AABB(center,center).inflate(64,160,64);
+        if(!source.getLevel().getEntitiesOfClass(LaunchPadEntity.class,occupied).isEmpty()){
+            source.sendFailure(Component.literal("A launch site already occupies this area. Move at least 128 blocks before building another."));return 0;
+        }
         LaunchPadEntity pad=RocketRegistry.PAD.get().create(source.getLevel()); RocketEntity rocket=RocketRegistry.ROCKET.get().create(source.getLevel());
         if(pad==null||rocket==null)return 0;
         pad.setPos(p.x+24,p.y,p.z); rocket.setPos(p.x+24,p.y+121.1,p.z); rocket.initializePad(p.y+121.1); pad.attach(rocket);
@@ -39,7 +44,9 @@ public final class RocketCommands {
         return source.getLevel().getEntitiesOfClass(RocketEntity.class,new net.minecraft.world.phys.AABB(source.getPosition(),source.getPosition()).inflate(200),RocketEntity::isPrimaryCraft).stream().min(java.util.Comparator.comparingDouble(e->e.distanceToSqr(source.getPosition()))).orElse(null);
     }
     private static int board(CommandSourceStack source) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        RocketEntity rocket=nearest(source);
+        RocketEntity rocket=source.getLevel().getEntitiesOfClass(RocketEntity.class,new net.minecraft.world.phys.AABB(source.getPosition(),source.getPosition()).inflate(200),
+                e->e.isPrimaryCraft()&&e.getPassengers().isEmpty()&&(e.phase()==MissionPhase.PAD||e.phase()==MissionPhase.LANDED)).stream()
+                .min(java.util.Comparator.<RocketEntity>comparingInt(e->e.phase()==MissionPhase.PAD?0:1).thenComparingDouble(e->e.distanceToSqr(source.getPosition()))).orElse(null);
         boolean success=rocket!=null&&rocket.board(source.getPlayerOrException());
         source.sendSuccess(()->Component.literal(success?"Boarded command module":"No available capsule within 200 blocks"),false);return success?1:0;
     }

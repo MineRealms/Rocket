@@ -101,7 +101,7 @@ public class RocketEntity extends Entity implements com.example.examplemod.trans
     private float phaseAge(float partialTick) { return (level().isClientSide && renderInitialized ? clientPhaseAge : level().isClientSide ? telemetry().getInt("PhaseTicks") : phaseTicks)+partialTick; }
     public Quaternionf renderAttitude(float partialTick) { return level().isClientSide && renderInitialized ? new Quaternionf(previousAttitude).slerp(clientAttitude,partialTick) : attitude(); }
     public Vec3 renderPosition(float partialTick) {
-        return new Vec3(net.minecraft.util.Mth.lerp(partialTick,xo,getX()),net.minecraft.util.Mth.lerp(partialTick,yo,getY()),net.minecraft.util.Mth.lerp(partialTick,zo,getZ()));
+        return new Vec3(net.minecraft.util.Mth.lerp(partialTick,xOld,getX()),net.minecraft.util.Mth.lerp(partialTick,yOld,getY()),net.minecraft.util.Mth.lerp(partialTick,zOld,getZ()));
     }
     public Vec3 renderLocalToWorld(Vec3 local,float partialTick) {
         Vector3f v=renderAttitude(partialTick).transform(new Vector3f((float)local.x,(float)local.y,(float)local.z));
@@ -115,7 +115,7 @@ public class RocketEntity extends Entity implements com.example.examplemod.trans
         if(!level().isClientSide){super.lerpTo(x,y,z,yaw,pitch,steps,teleport);return;}
         interpolationTarget=new Vec3(x,y,z);
         if(teleport || position().distanceToSqr(interpolationTarget)>256*256){
-            setPos(x,y,z);xo=x;yo=y;zo=z;interpolationSteps=0;
+            setPos(x,y,z);setOldPosAndRot();interpolationSteps=0;
         }else interpolationSteps=Math.max(1,steps);
     }
     private void clientTick() {
@@ -169,7 +169,7 @@ public class RocketEntity extends Entity implements com.example.examplemod.trans
     public String launch() {
         if (phase != MissionPhase.PAD) return "Launch is only available on the pad";
         if (getPassengers().isEmpty()) return "Board the capsule first";
-        seat(); phase(MissionPhase.COUNTDOWN); return "Countdown started";
+        seat(); missionTicks=0; phase(MissionPhase.COUNTDOWN); return "Countdown started";
     }
     public String deorbit() {
         if (phase != MissionPhase.ORBIT || !navigation.safeOrbit()) return "A safe orbit is required";
@@ -221,7 +221,8 @@ public class RocketEntity extends Entity implements com.example.examplemod.trans
         if (level().isClientSide) { clientTick(); return; }
         if (phase == MissionPhase.DEBRIS) { debrisTick(); return; }
         if (transferFrozen) { sync(); return; }
-        missionTicks++; phaseTicks++;
+        if(phase!=MissionPhase.PAD&&phase!=MissionPhase.LANDED)missionTicks++;
+        phaseTicks++;
         if (tickCount - lastInputTick > 5) { input = Vec3.ZERO; pitchInput = yawInput = rollInput = 0; }
         tickCabin();
         power = Math.max(0, power - (lights ? 0.000003 : 0.000001)); oxygen = Math.max(0, oxygen - 0.000001);
@@ -342,7 +343,7 @@ public class RocketEntity extends Entity implements com.example.examplemod.trans
         if (phaseTicks > 140) { parts &= ~(RocketParts.DROGUE|RocketParts.PILOT); parts |= RocketParts.MAIN; }
         double descent = (parts & RocketParts.MAIN) != 0 ? 0.18 : 0.65;
         setDeltaMovement(new Vec3(0, -descent, 0));
-        if (distance < 3.2) { setPos(getX(), ground+3.1, getZ()); setDeltaMovement(Vec3.ZERO); parts &= ~(RocketParts.DROGUE|RocketParts.PILOT|RocketParts.MAIN); parts |= RocketParts.RECOVERY; phase(MissionPhase.LANDED); }
+        if (distance < 3.2) { setPos(getX(), ground+3.1, getZ()); setDeltaMovement(Vec3.ZERO); navigation.ascent(0,0,0); parts &= ~(RocketParts.DROGUE|RocketParts.PILOT|RocketParts.MAIN); parts |= RocketParts.RECOVERY; phase(MissionPhase.LANDED); }
     }
     private void tickCabin() {
         if (cabinFree) {
@@ -409,7 +410,8 @@ public class RocketEntity extends Entity implements com.example.examplemod.trans
         CompoundTag t = new CompoundTag(); t.putUUID("FlightId",flightId);if(driver!=null)t.putUUID("Driver",driver);t.putInt("Phase",phase.ordinal()); t.putInt("Parts",parts); t.putInt("PhaseTicks",phaseTicks); t.putInt("MissionTicks",missionTicks);
         t.putBoolean("CabinFree",cabinFree); t.putBoolean("Hold",attitudeHold); t.putBoolean("Lights",lights); t.putInt("ExitTicks",exitHeldTicks);
         t.putDouble("Fuel",fuel); t.putDouble("Power",power); t.putDouble("Pressure",pressure); t.putDouble("Oxygen",oxygen); t.putDouble("Heat",heat); t.putDouble("Rcs",rcs); t.putDouble("DeltaV",deorbitDeltaV);
-        t.putDouble("Altitude",navigation.altitude()); t.putDouble("Speed",navigation.speed()); t.putDouble("VerticalSpeed",navigation.verticalSpeed()); t.putDouble("Periapsis",navigation.periapsis()); t.putDouble("Apoapsis",navigation.apoapsis()); t.putBoolean("SafeOrbit",navigation.safeOrbit());
+        boolean surface=phase==MissionPhase.PAD||phase==MissionPhase.COUNTDOWN||phase==MissionPhase.LANDED;
+        t.putDouble("Altitude",surface?0:navigation.altitude()); t.putDouble("Speed",surface?0:navigation.speed()); t.putDouble("VerticalSpeed",surface?0:navigation.verticalSpeed()); t.putDouble("Periapsis",surface?0:navigation.periapsis()); t.putDouble("Apoapsis",surface?0:navigation.apoapsis()); t.putBoolean("SafeOrbit",!surface&&navigation.safeOrbit());
         t.putDouble("CabinX",cabinPosition.x); t.putDouble("CabinY",cabinPosition.y); t.putDouble("CabinZ",cabinPosition.z); t.putFloat("Roll",roll); t.putFloat("Pitch",pitch); t.putFloat("Yaw",yaw);
         t.putDouble("RenderX",renderOffset.x);t.putDouble("RenderY",renderOffset.y);t.putDouble("RenderZ",renderOffset.z);t.putDouble("OmegaX",angularVelocity.x);t.putDouble("OmegaY",angularVelocity.y);t.putDouble("OmegaZ",angularVelocity.z);
         Vec3 demand=rcsDemand();t.putDouble("RcsDemandX",demand.x);t.putDouble("RcsDemandY",demand.y);t.putDouble("RcsDemandZ",demand.z);
