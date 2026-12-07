@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "model": "immersiveastra:assimp_collision_models/launch/site_base.obj",
+  "cubeSize": 0.5,
+  "mergeBoxes": true,
+  "maxBoxes": 4096,
+  "maxVoxels": 4000000,
+  "fill": "solid"
+}

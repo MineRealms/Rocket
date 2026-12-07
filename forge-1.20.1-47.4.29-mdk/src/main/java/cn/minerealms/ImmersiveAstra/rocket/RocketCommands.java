@@ -17,7 +17,7 @@ public final class RocketCommands {
     @SubscribeEvent public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("rocket")
             .then(Commands.literal("site").requires(s->s.hasPermission(2)).executes(c->site(c.getSource())))
-            .then(Commands.literal("board").executes(c->board(c.getSource())))
+            .then(Commands.literal("board").requires(s->s.hasPermission(2)).executes(c->board(c.getSource())))
             .then(Commands.literal("launch").executes(c->command(c.getSource(),"launch")))
             .then(Commands.literal("return").executes(c->command(c.getSource(),"return")))
             .then(Commands.literal("cabin").executes(c->command(c.getSource(),"cabin")))
@@ -34,8 +34,6 @@ public final class RocketCommands {
         LaunchPadEntity pad=RocketRegistry.PAD.get().create(source.getLevel()); RocketEntity rocket=RocketRegistry.ROCKET.get().create(source.getLevel());
         if(pad==null||rocket==null)return 0;
         pad.setPos(p.x+24,p.y,p.z); rocket.setPos(p.x+24,p.y+121.1,p.z); rocket.initializePad(p.y+121.1); pad.attach(rocket);
-        int deckY=(int)Math.floor(p.y+118.1);
-        for(int x=4;x<=23;x++)for(int z=0;z<=3;z++)source.getLevel().setBlock(new net.minecraft.core.BlockPos((int)Math.floor(p.x+24)+x,deckY,(int)Math.floor(p.z)+z),net.minecraft.world.level.block.Blocks.BARRIER.defaultBlockState(),3);
         source.getLevel().addFreshEntity(pad);source.getLevel().addFreshEntity(rocket);
         source.sendSuccess(()->Component.literal("Launch site ready. /rocket board"),false);return 1;
     }

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "model": "immersiveastra:assimp_collision_models/launch/landing.obj",
+  "cubeSize": 0.125,
+  "mergeBoxes": true,
+  "maxBoxes": 4096,
+  "maxVoxels": 4000000,
+  "fill": "surface"
+}

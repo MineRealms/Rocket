@@ -1,0 +1,102 @@
+newmtl concrete
+Kd 0.31 0.34 0.35
+d 1
+illum 2
+newmtl steel
+Kd 0.52 0.57 0.58
+d 1
+illum 2
+newmtl tower
+Kd 0.58 0.21 0.12
+d 1
+illum 2
+newmtl dark
+Kd 0.065 0.08 0.085
+d 1
+illum 2
+newmtl safety
+Kd 0.92 0.63 0.16
+d 1
+illum 2
+newmtl white
+Kd 0.84 0.86 0.83
+d 1
+illum 2
+newmtl glass
+Kd 0.35 0.63 0.67
+d 0.3
+illum 2
+newmtl panel
+Kd 0.12 0.22 0.24
+d 1
+illum 2
+newmtl rocket_white
+Kd 1 1 1
+d 1
+illum 2
+map_Kd square_atlas.png
+newmtl rocket_graphite
+Kd 1 1 1
+d 1
+illum 2
+map_Kd square_atlas.png
+newmtl rocket_steel
+Kd 1 1 1
+d 1
+illum 2
+map_Kd square_atlas.png
+newmtl rocket_cabin
+Kd 1 1 1
+d 1
+illum 2
+map_Kd square_atlas.png
+newmtl rocket_seat
+Kd 1 1 1
+d 1
+illum 2
+map_Kd square_atlas.png
+newmtl rocket_glass
+Kd 1 1 1
+d 0.22
+illum 2
+map_Kd square_atlas.png
+newmtl rocket_amber
+Kd 1 1 1
+d 1
+illum 2
+map_Kd square_atlas.png
+newmtl rocket_screen
+Kd 1 1 1
+d 1
+illum 2
+map_Kd square_panels.png
+newmtl rocket_heatshield
+Kd 1 1 1
+d 1
+illum 2
+map_Kd square_atlas.png
+newmtl rocket_cloth
+Kd 1 1 1
+d 1
+illum 2
+map_Kd square_atlas.png
+newmtl rocket_stage1
+Kd 1 1 1
+d 1
+illum 2
+map_Kd square_atlas.png
+newmtl rocket_stage2
+Kd 1 1 1
+d 1
+illum 2
+map_Kd square_atlas.png
+newmtl rocket_stage3
+Kd 1 1 1
+d 1
+illum 2
+map_Kd square_atlas.png
+newmtl rocket_caution
+Kd 1 1 1
+d 1
+illum 2
+map_Kd square_atlas.png

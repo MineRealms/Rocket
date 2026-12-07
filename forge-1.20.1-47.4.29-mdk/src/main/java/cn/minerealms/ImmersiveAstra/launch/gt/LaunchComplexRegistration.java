@@ -11,6 +11,7 @@ import com.gregtechceu.gtceu.api.pattern.FactoryBlockPattern;
 import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
 import com.gregtechceu.gtceu.api.registry.registrate.GTRegistrate;
 import com.gregtechceu.gtceu.common.data.GTBlocks;
+import com.gregtechceu.gtceu.common.data.GTMachines;
 import com.gregtechceu.gtceu.api.data.RotationState;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -41,11 +42,11 @@ public final class LaunchComplexRegistration {
                     return pattern
                             .where('S', controller(blocks(definition.getBlock())))
                             .where('C', blocks(GTBlocks.CASING_STEEL_SOLID.get()))
-                            .where('E', abilities(PartAbility.INPUT_ENERGY))
-                            .where('I', abilities(PartAbility.IMPORT_ITEMS))
-                            .where('F', abilities(PartAbility.IMPORT_FLUIDS))
-                            .where('O', abilities(PartAbility.EXPORT_ITEMS))
-                            .where('D', abilities(PartAbility.EXPORT_FLUIDS))
+                            .where('E', blocks(GTMachines.ENERGY_INPUT_HATCH[GTValues.EV].getBlock()))
+                            .where('I', blocks(GTMachines.ITEM_IMPORT_BUS[GTValues.EV].getBlock()))
+                            .where('F', blocks(GTMachines.FLUID_IMPORT_HATCH[GTValues.EV].getBlock()))
+                            .where('O', blocks(GTMachines.ITEM_EXPORT_BUS[GTValues.EV].getBlock()))
+                            .where('D', blocks(GTMachines.FLUID_EXPORT_HATCH[GTValues.EV].getBlock()))
                             .where(' ', any()).build();
                 })
                 .workableCasingModel(ResourceLocation.fromNamespaceAndPath("gtceu",

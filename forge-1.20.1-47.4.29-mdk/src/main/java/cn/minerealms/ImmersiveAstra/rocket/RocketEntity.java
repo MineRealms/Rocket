@@ -65,6 +65,14 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     private double surfaceX,surfaceZ;
     private Vec3 surfaceExtent=Vec3.ZERO;
     private ResourceKey<Level> destinationOverride;
+    public static final int GROUND_FUEL=10_000,GROUND_OXIDIZER=16_000;
+    public static final long GROUND_ENERGY=2_000_000;
+    private BlockPos groundController;
+    private UUID groundSite;
+    private int loadedFuel,loadedOxidizer;
+    private long loadedEnergy;
+    private final net.minecraftforge.items.ItemStackHandler cargo=new net.minecraftforge.items.ItemStackHandler(27);
+    private ResourceKey<Level> missionDestination;
 
     public RocketEntity(EntityType<? extends RocketEntity> type, Level level) { super(type, level); noCulling = true; }
     @Override protected void defineSynchedData() { entityData.define(TELEMETRY, new CompoundTag()); }
@@ -183,9 +191,10 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
 
     public boolean board(Player player) {
         if (!getPassengers().isEmpty() || !(phase == MissionPhase.PAD || phase == MissionPhase.LANDED)) return false;
+        if(groundController!=null&&player.position().distanceToSqr(localToWorld(HATCH))>25&&!player.hasPermissions(2))return false;
         if(player.isPassenger()&&!(player.getVehicle() instanceof LaunchPadEntity))return false;
         if(!player.startRiding(this,true))return false;
-        driver = player.getUUID(); seat(); player.setYRot(180); player.setXRot(0);
+        driver = player.getUUID(); seat(); player.setYRot(yaw+180); player.setXRot(0);
         refreshDestination(); sync(); return true;
     }
 
@@ -194,14 +203,14 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     private void refreshDestination() {
         if (level().isClientSide) return;
         Entity passenger = getFirstPassenger();
-        if (!(passenger instanceof Player player)) { destinationOverride = null; return; }
+        if (!(passenger instanceof Player player)) { destinationOverride = missionDestination; return; }
         ResourceKey<Level> found = null;
         for (ItemStack stack : player.getInventory().items) {
             found = GcyrPlanets.destinationFrom(stack);
             if (found != null) break;
         }
         if (found == null) found = GcyrPlanets.destinationFrom(player.getOffhandItem());
-        destinationOverride = found;
+        destinationOverride = found!=null?found:missionDestination;
     }
 
     @Override protected void positionRider(Entity passenger, MoveFunction move) {
@@ -214,9 +223,40 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     public String launch() {
         if (phase != MissionPhase.PAD) return "Launch is only available on the pad";
         if (getPassengers().isEmpty()) return "Board the capsule first";
+        if(groundController!=null) {
+            var site=cn.minerealms.ImmersiveAstra.launch.GroundOperations.get(level(),groundController);
+            return site!=null&&site.siteId().equals(groundSite)&&site.requestLaunch(this)?"Ground launch sequence requested":"Ground launch interlocks are not satisfied";
+        }
+        return beginCountdown();
+    }
+    private String beginCountdown() {
         refreshDestination();
         seat(); missionTicks=0; phase(MissionPhase.COUNTDOWN); return "Countdown started";
     }
+    public boolean beginGroundCountdown(UUID siteId) {
+        if(!siteId.equals(groundSite)||phase!=MissionPhase.PAD||getPassengers().isEmpty()||!groundLoaded())return false;
+        var site=cn.minerealms.ImmersiveAstra.launch.GroundOperations.get(level(),groundController);
+        if(site==null||!site.commissioned()||site.pad()==null||!site.pad().parked()||!site.pad().bridgeStowed())return false;
+        fuel=1;power=1;rcs=1;beginCountdown();return true;
+    }
+    public void holdGround() { if(phase==MissionPhase.COUNTDOWN)phase(MissionPhase.PAD); }
+    public void configureGround(BlockPos pos,UUID site) { groundController=pos.immutable();groundSite=site;fuel=0;power=0; }
+    public void setGroundFacing(Quaternionf rotation) {
+        var forward=rotation.transform(new Vector3f(0,0,1));yaw=(float)Math.toDegrees(Math.atan2(forward.x,forward.z));pitch=roll=0;sync();
+    }
+    public UUID groundSite() { return groundSite; }
+    public int loadedFuel() { return loadedFuel; }
+    public int loadedOxidizer() { return loadedOxidizer; }
+    public long loadedEnergy() { return loadedEnergy; }
+    public boolean groundLoaded() { return loadedFuel>=GROUND_FUEL&&loadedOxidizer>=GROUND_OXIDIZER&&loadedEnergy>=GROUND_ENERGY; }
+    public void addGroundResources(int fuelMb,int oxygenMb,long energy) {
+        if(phase!=MissionPhase.PAD)return;
+        loadedFuel=Math.max(0,Math.min(GROUND_FUEL,loadedFuel+fuelMb));loadedOxidizer=Math.max(0,Math.min(GROUND_OXIDIZER,loadedOxidizer+oxygenMb));loadedEnergy=Math.max(0,Math.min(GROUND_ENERGY,loadedEnergy+energy));
+        fuel=Math.min(loadedFuel/(double)GROUND_FUEL,loadedOxidizer/(double)GROUND_OXIDIZER);power=loadedEnergy/(double)GROUND_ENERGY;
+        sync();
+    }
+    public net.minecraftforge.items.ItemStackHandler cargo() { return cargo; }
+    public void missionDestination(ResourceKey<Level> target) { missionDestination=target;destinationOverride=target; }
     public String deorbit() {
         if (phase != MissionPhase.ORBIT || (!navigation.safeOrbit() && !arrivedFromNonLegacyRoute()))
             return "A safe orbit is required";
@@ -243,7 +283,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
             case 4 -> { attitudeHold = !attitudeHold; result = attitudeHold ? "Attitude hold enabled" : "Manual RCS enabled"; }
             case 5 -> { lights = !lights; }
             case 6 -> { seat(); result = "Restraints secured"; }
-            case 7 -> { if (phase == MissionPhase.COUNTDOWN) { phase(MissionPhase.PAD); result = "Countdown held"; } }
+            case 7 -> { holdGround();if(groundController!=null){var site=cn.minerealms.ImmersiveAstra.launch.GroundOperations.get(level(),groundController);if(site!=null)site.action(3);}result="Ground operations held"; }
             default -> {}
         }
         if (result != null) sender.displayClientMessage(net.minecraft.network.chat.Component.literal(result), true);
@@ -306,10 +346,15 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     }
 
     @Override public void tick() {
+        try {
         super.tick();
         if (level().isClientSide) { clientTick(); return; }
         if (phase == MissionPhase.DEBRIS) { debrisTick(); return; }
         if (transferFrozen) { sync(); return; }
+        if(phase==MissionPhase.COUNTDOWN&&groundController!=null) {
+            var site=cn.minerealms.ImmersiveAstra.launch.GroundOperations.get(level(),groundController);
+            if(site==null||!site.siteId().equals(groundSite)||!site.commissioned()||site.pad()==null||!site.pad().bridgeStowed()||!site.pad().parked()||getPassengers().isEmpty()||!groundLoaded())holdGround();
+        }
         if(phase!=MissionPhase.PAD&&phase!=MissionPhase.LANDED)missionTicks++;
         phaseTicks++;
         if (tickCount - lastInputTick > 5) { input = Vec3.ZERO; pitchInput = yawInput = rollInput = 0; }
@@ -392,6 +437,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
             Vec3 motion = getDeltaMovement(); setPos(getX()+motion.x, getY()+motion.y, getZ()+motion.z); hasImpulse = true;
         }
         if (tickCount % 4 == 0) sync();
+        } finally { cn.minerealms.ImmersiveAstra.launch.physics.RocketSolids.update(this); }
     }
 
     private void ascent(double targetRelativeY, int duration, double consumption, MissionPhase next) {
@@ -547,11 +593,18 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         entityData.set(TELEMETRY,t);
     }
     @Override protected void addAdditionalSaveData(CompoundTag t) {
+        if(groundController!=null&&groundSite!=null){t.putLong("GroundController",groundController.asLong());t.putUUID("GroundSite",groundSite);}
+        t.putInt("LoadedFuel",loadedFuel);t.putInt("LoadedOxidizer",loadedOxidizer);t.putLong("LoadedEnergy",loadedEnergy);t.put("MissionCargo",cargo.serializeNBT());
+        if(missionDestination!=null)t.putString("MissionDestination",missionDestination.location().toString());
         sync(); t.put("Mission",telemetry().copy()); t.putUUID("FlightId",flightId); if(driver!=null)t.putUUID("Driver",driver); t.putDouble("PadY",padY); t.putDouble("PhaseStartY",phaseStartY); t.put("Navigation",navigation.save()); t.putInt("DebrisAge",debrisAge);
         t.putDouble("CabinVX",cabinVelocity.x); t.putDouble("CabinVY",cabinVelocity.y); t.putDouble("CabinVZ",cabinVelocity.z);
         if (destinationOverride != null) t.putString("Destination", destinationOverride.location().toString());
     }
     @Override protected void readAdditionalSaveData(CompoundTag t) {
+        groundController=t.contains("GroundController")?BlockPos.of(t.getLong("GroundController")):null;groundSite=t.hasUUID("GroundSite")?t.getUUID("GroundSite"):null;
+        loadedFuel=Math.max(0,Math.min(GROUND_FUEL,t.getInt("LoadedFuel")));loadedOxidizer=Math.max(0,Math.min(GROUND_OXIDIZER,t.getInt("LoadedOxidizer")));loadedEnergy=Math.max(0,Math.min(GROUND_ENERGY,t.getLong("LoadedEnergy")));
+        if(t.contains("MissionCargo"))cargo.deserializeNBT(t.getCompound("MissionCargo"));
+        ResourceLocation mission=ResourceLocation.tryParse(t.getString("MissionDestination"));if(mission!=null)missionDestination=ResourceKey.create(Registries.DIMENSION,mission);
         CompoundTag s=t.getCompound("Mission"); phase=MissionPhase.values()[Math.max(0,Math.min(MissionPhase.values().length-1,s.getInt("Phase")))]; parts=s.contains("Parts")?s.getInt("Parts"):RocketParts.STACK;
         phaseTicks=s.getInt("PhaseTicks"); missionTicks=s.getInt("MissionTicks"); cabinFree=s.getBoolean("CabinFree"); attitudeHold=s.getBoolean("Hold"); lights=s.getBoolean("Lights");
         fuel=s.getDouble("Fuel"); power=s.getDouble("Power"); pressure=s.getDouble("Pressure"); oxygen=s.getDouble("Oxygen"); heat=s.getDouble("Heat"); rcs=s.getDouble("Rcs"); deorbitDeltaV=s.getDouble("DeltaV");

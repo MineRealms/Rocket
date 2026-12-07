@@ -1,56 +1,134 @@
 package cn.minerealms.ImmersiveAstra.rocket;
 
+import cn.minerealms.ImmersiveAstra.launch.*;
+import cn.minerealms.ImmersiveAstra.launch.physics.LaunchCollisions;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
-import net.minecraft.network.syncher.EntityDataAccessor;
-import net.minecraft.network.syncher.EntityDataSerializers;
-import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.network.syncher.*;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.*;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.*;
 import net.minecraftforge.network.NetworkHooks;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import java.util.*;
 
-import java.util.UUID;
-
+/** Presentation anchor with separately transformed lift and telescopic access bridge. */
 public class LaunchPadEntity extends Entity {
-    private static final EntityDataAccessor<Boolean> RELEASED = SynchedEntityData.defineId(LaunchPadEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Float> ELEVATOR = SynchedEntityData.defineId(LaunchPadEntity.class, EntityDataSerializers.FLOAT);
+    public static final float LOWER=8.25f,UPPER=119.15f;
+    private static final EntityDataAccessor<CompoundTag> STATE=SynchedEntityData.defineId(LaunchPadEntity.class,EntityDataSerializers.COMPOUND_TAG);
     private UUID rocketId;
-    public LaunchPadEntity(EntityType<? extends LaunchPadEntity> type, Level level) { super(type, level); noCulling=true; }
-    @Override protected void defineSynchedData() { entityData.define(RELEASED,false);entityData.define(ELEVATOR,8.1f); }
+    private float previousLift=LOWER,previousBridge;
+    private boolean mask;
+    public LaunchPadEntity(EntityType<? extends LaunchPadEntity> type,Level level) { super(type,level);noCulling=true; }
+    @Override protected void defineSynchedData() {
+        CompoundTag t=new CompoundTag();t.putFloat("Lift",LOWER);t.putFloat("LiftTarget",LOWER);entityData.define(STATE,t);
+    }
+    public CompoundTag state() { return entityData.get(STATE); }
+    private void change(java.util.function.Consumer<CompoundTag> edit) { var t=state().copy();edit.accept(t);entityData.set(STATE,t); }
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket() { return NetworkHooks.getEntitySpawningPacket(this); }
-    @Override public boolean isPickable() { return true; }
+    @Override public boolean isPickable() { return false; }
     @Override public boolean isNoGravity() { return true; }
-    @Override public AABB getBoundingBoxForCulling() { return new AABB(getX()-40,getY(),getZ()-40,getX()+40,getY()+140,getZ()+40); }
-    public boolean released() { return entityData.get(RELEASED); }
-    public float elevatorY(){return entityData.get(ELEVATOR);}
-    @Override protected boolean canAddPassenger(Entity entity){return !released()&&entity instanceof Player&&getPassengers().isEmpty();}
-    @Override protected void positionRider(Entity passenger,MoveFunction move){if(hasPassenger(passenger)){move.accept(passenger,getX()+22,getY()+elevatorY()+.15,getZ()+2);passenger.fallDistance=0;}}
+    @Override public AABB getBoundingBoxForCulling() { return new AABB(getX()-46,getY(),getZ()-46,getX()+46,getY()+140,getZ()+46); }
+    public boolean managed() { return state().contains("Controller"); }
+    public boolean active() { return !managed()||state().getBoolean("Active"); }
+    public BlockPos controller() { return BlockPos.of(state().getLong("Controller")); }
+    public Direction front() { return Direction.from2DDataValue(state().getInt("Facing")); }
+    public UUID siteId() { return state().hasUUID("Site")?state().getUUID("Site"):getUUID(); }
+    public boolean released() { return state().getBoolean("Released"); }
+    public float elevatorY() { return state().getFloat("Lift"); }
+    public float bridge() { return state().getFloat("Bridge"); }
+    public float liftRender(float partial) { return previousLift+(elevatorY()-previousLift)*partial; }
+    public float bridgeRender(float partial) { return previousBridge+(bridge()-previousBridge)*partial; }
+    public boolean parked() { return elevatorY()<=LOWER+.01f; }
+    public boolean bridgeStowed() { return bridge()>=.999f; }
+    public boolean moving() { return Math.abs(elevatorY()-state().getFloat("LiftTarget"))>.01f; }
+    public Quaternionf orientation() { return new Quaternionf().rotationY((float)Math.toRadians(managed()?180-front().toYRot():0)); }
+    public Vec3 local(Vec3 p) { var v=orientation().transform(new Vector3f((float)p.x,(float)p.y,(float)p.z));return position().add(v.x,v.y,v.z); }
+    public AABB localBounds(AABB box) {
+        Vec3 a=local(new Vec3(box.minX,box.minY,box.minZ)),b=local(new Vec3(box.maxX,box.maxY,box.maxZ));
+        return new AABB(a,b);
+    }
+    public void configure(BlockPos controller,Direction facing,UUID site) {
+        change(t->{t.putLong("Controller",controller.asLong());t.putInt("Facing",facing.get2DDataValue());t.putUUID("Site",site);t.putBoolean("Active",true);});
+    }
     public void attach(RocketEntity rocket) { rocketId=rocket.getUUID(); }
+    public RocketEntity rocket() { return rocketId!=null&&level() instanceof ServerLevel server&&server.getEntity(rocketId) instanceof RocketEntity r?r:null; }
+    public void activate(boolean enabled) { if(managed())change(t->t.putBoolean("Active",enabled));if(!enabled)clearPresentation(); }
+    public boolean callLift(boolean upper) {
+        if(!active()||released())return false;
+        change(t->t.putFloat("LiftTarget",upper?UPPER:LOWER));return true;
+    }
+    public boolean setBridge(boolean stowed) {
+        if(!active()||(released()&&!stowed)||stowed&&bridgeOccupied()) return false;
+        change(t->t.putBoolean("BridgeTarget",stowed));return true;
+    }
+    public boolean bridgeOccupied() {
+        return !level().getEntitiesOfClass(LivingEntity.class,localBounds(new AABB(4.4,118.7,.1,20.5,122,3.9)),e->!e.isPassenger()).isEmpty();
+    }
+    public void prepareLaunch() { setBridge(true);callLift(false); }
     @Override public void tick() {
-        super.tick();
-        if (!level().isClientSide && rocketId!=null) {
-            Entity entity=((net.minecraft.server.level.ServerLevel)level()).getEntity(rocketId);
-            if(entity instanceof RocketEntity rocket){
-                entityData.set(RELEASED,rocket.phase()!=MissionPhase.PAD && rocket.phase()!=MissionPhase.COUNTDOWN);
-                if(getFirstPassenger() instanceof Player player){
-                    entityData.set(ELEVATOR,Math.min(119.15f,elevatorY()+.35f));
-                    if(elevatorY()>=119.15f)rocket.board(player);
-                }else entityData.set(ELEVATOR,Math.max(8.1f,elevatorY()-.5f));
+        super.tick();previousLift=elevatorY();previousBridge=bridge();
+        if(!level().isClientSide) {
+            if(managed()) {
+                var host=GroundOperations.get(level(),controller());
+                boolean valid=host!=null&&host.siteId().equals(siteId())&&host.commissioned();
+                if(valid!=active())activate(valid);
+            }
+            RocketEntity rocket=rocket();
+            boolean flight=rocket!=null&&rocket.phase()!=MissionPhase.PAD&&rocket.phase()!=MissionPhase.COUNTDOWN;
+            if(flight!=released())change(t->t.putBoolean("Released",flight));
+            if(active()) {
+                float target=state().getFloat("LiftTarget"),next=elevatorY()+Math.max(-.35f,Math.min(.35f,target-elevatorY()));
+                AABB swept=localBounds(new AABB(20.25,Math.min(elevatorY(),next)+.15,.25,23.4,Math.max(elevatorY(),next)+2.65,3.6));
+                if(level().noCollision(this,swept)) change(t->t.putFloat("Lift",next));
+                boolean stow=state().getBoolean("BridgeTarget");
+                if(!stow||!bridgeOccupied())change(t->t.putFloat("Bridge",Math.max(0,Math.min(1,bridge()+(stow?.025f:-.025f)))));
             }
         }
+        if(active()&&LaunchMeshes.available()) {
+            if(managed()&&!mask) {
+                SiteMasks.activate(level(),getUUID(),SiteMasks.corner(controller(),front()),front());mask=true;dirtyFoundation();
+            }
+            updateCollision();
+        } else clearPresentation();
     }
-    @Override public InteractionResult interact(Player player, InteractionHand hand) {
-        if(!level().isClientSide && rocketId!=null) {
-            player.startRiding(this,true);
+    private void updateCollision() {
+        Set<String> activeParts=new HashSet<>();Quaternionf q=orientation();
+        for(var mesh:LaunchMeshes.all()) {
+            String part=mesh.part();if(part.startsWith("rocket_")||!mesh.collision())continue;
+            Vec3 center=mesh.origin(),scale=new Vec3(1,1,1);
+            if(part.equals("lift_door")&&!moving())continue;
+            if(part.startsWith("lift"))center=center.add(0,elevatorY(),0);
+            if(part.equals("bridge")) {
+                double sx=1-bridge()*.96;
+                center=new Vec3(20.2+(center.x-20.2)*sx,center.y,center.z);scale=new Vec3(sx,1,1);
+            }
+            activeParts.add(part);LaunchCollisions.update(this,part,local(center),q,scale);
         }
-        return InteractionResult.sidedSuccess(level().isClientSide);
+        LaunchCollisions.retain(this,activeParts);
     }
-    @Override protected void addAdditionalSaveData(CompoundTag t) { if(rocketId!=null)t.putUUID("Rocket",rocketId); t.putBoolean("Released",released());t.putFloat("ElevatorY",elevatorY()); }
-    @Override protected void readAdditionalSaveData(CompoundTag t) { rocketId=t.hasUUID("Rocket")?t.getUUID("Rocket"):null; entityData.set(RELEASED,t.getBoolean("Released"));entityData.set(ELEVATOR,t.contains("ElevatorY")?t.getFloat("ElevatorY"):8.1f); }
+    private void clearPresentation() {
+        LaunchCollisions.remove(this);
+        if(mask) { SiteMasks.remove(level(),getUUID());mask=false;dirtyFoundation(); }
+    }
+    private void dirtyFoundation() {
+        if(!level().isClientSide||!managed())return;
+        BlockPos corner=SiteMasks.corner(controller(),front());
+        for(int x=0;x<64;x+=8)for(int z=0;z<56;z+=8) {
+            BlockPos p=corner.relative(front().getClockWise(),x).relative(front().getOpposite(),z);
+            for(int y=0;y<8;y+=4) { BlockPos at=p.above(y);var state=level().getBlockState(at);level().sendBlockUpdated(at,state,state,8); }
+        }
+    }
+    @Override public void onRemovedFromWorld() { clearPresentation();super.onRemovedFromWorld(); }
+    @Override protected void addAdditionalSaveData(CompoundTag t) { t.put("Ground",state().copy());if(rocketId!=null)t.putUUID("Rocket",rocketId); }
+    @Override protected void readAdditionalSaveData(CompoundTag t) {
+        if(t.contains("Ground"))entityData.set(STATE,t.getCompound("Ground").copy());
+        else change(s->{s.putFloat("Lift",LOWER);s.putFloat("LiftTarget",LOWER);});
+        rocketId=t.hasUUID("Rocket")?t.getUUID("Rocket"):null;previousLift=elevatorY();previousBridge=bridge();
+    }
 }

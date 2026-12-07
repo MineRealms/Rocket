@@ -120,8 +120,8 @@ public final class RocketClient {
             var player=Minecraft.getInstance().player;
             if(player!=null&&player.getVehicle() instanceof RocketEntity rocket&&rocket.flightId().equals(flight))cn.minerealms.ImmersiveAstra.rocket.RocketEvents.withAuthorizedDismount(rocket,player::stopRiding);
         });}
-        @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event){event.registerEntityRenderer(RocketRegistry.ROCKET.get(),RocketRenderer::new);event.registerEntityRenderer(RocketRegistry.PAD.get(),LaunchPadRenderer::new);}
+        @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event){event.registerEntityRenderer(RocketRegistry.ROCKET.get(),RocketRenderer::new);event.registerEntityRenderer(RocketRegistry.PAD.get(),LaunchPadRenderer::new);event.registerEntityRenderer(RocketRegistry.CONTROL.get(),SiteControlRenderer::new);}
         @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event){event.register(PANEL);event.register(EXIT);event.register(ROLL_LEFT);event.register(ROLL_RIGHT);}
-        @SubscribeEvent public static void reload(RegisterClientReloadListenersEvent event){event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)manager->SpacecraftMesh.clear());}
+        @SubscribeEvent public static void reload(RegisterClientReloadListenersEvent event){event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)manager->{SpacecraftMesh.clear();if(cn.minerealms.ImmersiveAstra.launch.LaunchMeshes.available())NativeLaunchRenderer.clear();});}
     }
 }

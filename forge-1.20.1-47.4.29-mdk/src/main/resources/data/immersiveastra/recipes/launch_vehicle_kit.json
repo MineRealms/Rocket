@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["PSP", "CDC", "PSP"],
+  "key": {
+    "P": {"tag": "forge:plates/stainless_steel"},
+    "S": {"tag": "forge:rods/steel"},
+    "C": {"tag": "forge:circuits/ev"},
+    "D": {"item": "minecraft:diamond_block"}
+  },
+  "result": {"item": "immersiveastra:launch_vehicle_kit", "count": 1}
+}
