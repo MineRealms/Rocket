@@ -1,6 +1,6 @@
 # GCYR 深度融合任务书与改造计划
 
-状态：M1/M2 与 GT 发射场底座代码构建通过；GCYR 共存启动、底座成型/拆除/重载已实测，行星飞行待测。
+状态：M1/M2 与 GT 发射场完整流程已实现；GCYR 地球轨道往返、分级、返回着陆、货物回收已实测。其他行星完整任务与多人仍待验证。
 更新日期：2026-12-08。
 
 ---
@@ -91,12 +91,15 @@ ROCKET / Immersive Astra 拥有自研的沉浸式火箭管线：128 格方形三
 - 着陆/再入：`solidSurfaceDimension()`、`visualAltitude()`、上升剖面跨度参数化；非 legacy 轨道到达放宽 `safeOrbit`。
 - 渲染：确认 GCYR 维度自动走 GCYR 天空，我们的效果不介入。
 
-### M3 实测（进行中）
+### M3 实测（地球轨道任务通过，逐行星验证待续）
 
 - 用生产客户端库 + GTM 7.5.3 + LDLib + Registrate + Configuration 3.1.0 + ModularUI 3.3.1 + GCYR 快照 + 本 mod 组装测试 profile。
 - 已修复启动目录：启动器增加 `--game-dir`，从结构化参数生成 argfile，目录中不再残留生产 profile 路径。
 - 已进入独立存档：GCYR `2c5f875`、GTM 7.5.3 与 `immersiveastra` 同时加载，两个 GCYR 接管 Mixin 实际应用；发射场底座完成成型、拆除失效、物品保留与重启恢复检查。
-- 尚需验证：GCYR 目的地选择和完整行星往返，不能用共存启动或底座测试代替。
+- 已完成未加速地球任务：GT 装填与登船、收桥/停车、分级点火、Y8000 跨界进入 `gcyr:overworld_orbit`、轨道机动、服务舱分离、主世界开伞着陆和货物卸回。根 UUID、任务 UUID、乘员与货物保留。
+- 修正表面目标先进入该行星轨道的路线，以及非主世界 COAST 提前停止的问题。协议 v5 同步源/目标高度和方向，解决客户端默认路线与芯片路线不一致。
+- 密封舱通过 GCYR 氧气/温度检查；无保护对照实体受伤。开门/出舱后退出保护。
+- 尚需验证 Luna/Mars 等其他行星完整往返、多人和旧存档迁移，不能用地球任务替代。
 
 ### M4 行星物理与环境细化
 
@@ -116,10 +119,10 @@ ROCKET / Immersive Astra 拥有自研的沉浸式火箭管线：128 格方形三
 ## 4. 当前状态
 
 - 代码：M1/M2 完成，`gradlew build --offline` 成功；jar 内含集成类、mixin 配置与可选依赖。
-- 实测：独立 GCYR profile 已正确启动并进入世界，GT 底座测试通过；详见 [第一批结果](19-launch-complex.md#stage-1-result-2026-12-08)。
+- 实测：独立 GCYR profile 已完成 GT 发射场登船到地球轨道再返回的任务；详见 [发射场实现与验证](19-launch-complex.md)。
 - 无 GT/GCYR 的独立专服启动通过，太空维度时间查询成功并正常存盘关闭；这只验证服务端启动，不代表完整飞行回归或无 GT 客户端已测。
 - 已知环境限制：GCYR 源码构建与缓存依赖版本漂移；部分 Gradle 离线/在线解析受阻，因此采用“复制生产客户端 + 手放 jar”的实测路径。
-- 未验证：GCYR 维度往返、ID 芯片目的地、行星着陆、多人、无 GT/GCYR 的客户端启动。
+- 未验证：其他行星完整任务、多人、旧 GCYR 火箭迁移、无 GT/GCYR 客户端启动。本轮专服无依赖验证仅覆盖启动。
 
 ---
 
@@ -127,7 +130,7 @@ ROCKET / Immersive Astra 拥有自研的沉浸式火箭管线：128 格方形三
 
 1. **依赖版本漂移**：GCYR 快照面向 GTM 7.5.1 / LDLib 1.0.40，实测使用 7.5.3 / 1.0.52，可能存在 mixin/API 差异。
 2. **行星物理近似**：当前路线用 Earth 半径/MU 与统一轨道到达高度，着陆精度与重力差异仅为粗粒度。
-3. **客户端行星数据时序**：客户端 `PlanetData` 同步前路线查询可能为空，需要 fallback 与同步完成后的重算。
+3. **客户端行星数据时序**：跨界包 v5 已携带权威源/目标高度和方向；行星资料 UI 等其他功能仍依赖 GCYR 数据同步。
 4. **渲染边界**：RocketFlow 不支持 GCYR 维度，跨维度时 TAA/相机历史连续性会退化为普通重生；需要评估是否扩展光影或接受。
 5. **存档兼容**：GCYR 旧火箭 NBT 与 `gcyr:*` 维度存档的迁移/报废策略未定。
 6. **分发复杂度**：运行需要 GTM 全家桶，用户安装门槛高。
@@ -142,7 +145,7 @@ ROCKET / Immersive Astra 拥有自研的沉浸式火箭管线：128 格方形三
 
 # 独立测试 profile，保留原生产 profile
 python tools/launch_production_client.py --game-dir .local-cache/gcyr-client --stage-mods --validation-bridge --world "New World"
-python tools/launch_foundation_suite.py --resume
+python tools/launch_complex_suite.py status
 
 # 旧 legacy 回归
 python tools/launch_production_client.py --stage-mods --oculus --validation-bridge --world ROCKET-Crewed-Test

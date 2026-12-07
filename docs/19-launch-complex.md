@@ -1,152 +1,109 @@
-# GT launch complex implementation plan
+# GT 发射场：实现与验证
 
-Updated 2026-12-08. This is the implementation plan, not a completion report.
+更新：2026-12-08。底座、原生模型、部件碰撞、电梯、登船、任务装填与回收已实现；在独立 GCYR 存档完成了一次未加速的地球轨道往返。
 
-## Contract
+## 结构与成型
 
-- Players build a broad GT foundation matching the model footprint. The required
-  block structure stays below 20 blocks; the 136-block service tower is a model.
-- Formation keeps every real block, block entity, inventory and GT connection.
-  Only the formed site's visual and collision representation changes.
-- Item/fluid/energy interfaces remain usable and identifiable in the model.
-- Breaking a required block immediately invalidates the site, cancels ground
-  operations, removes its model/collision contribution and restores block visuals.
-- Collision follows individual structural surfaces. Open passages stay open.
-  A structure's enclosing bounding box is only a spatial lookup bound.
-- Closed solid components use solid fitting; cabins, shafts and intended air
-  volumes must not be filled. Asset fitting occurs outside tick/render hot paths.
+- GT 底座 **64 × 56 × 8**，8,073 个钢制坚固机械方块、一个控制器、六个 EV 接口。中央排焰开口、内部支柱和顶板的精确布局由 `FoundationLayout` 与 GT 结构预览给出。
+- 不需要搭 136 格高的方块塔。成型后由 AssimpLoader 绘制底座、服务塔、电梯、栈桥和火箭。
+- 真实方块、GT 结构、库存和能力保留。隐藏成型钢壳的外观，以模型部件碰撞替代钢壳碰撞；控制器与接口仍显示原来的 GT 方块。
+- 拆任一必需方块立即取消地面操作、停止倒计时、撤销发射场模型与碰撞，原方块恢复显示。修复后重新启用。
+- 缺失底座区块或控制器卸载时撤销展示；持久化 UUID，重载等待原实体，避免重复生成。成型、发射前检查火箭与服务塔净空。
 
-## Short Delivery Stages
+局部坐标原点为底座前左下角，`+Z` 指向控制器后方。支持四个水平朝向。
 
-1. Register a guarded GT launch controller and foundation pattern; preserve port
-   capabilities and establish authoritative formation/invalidation lifecycle.
-   Review the real GT 7.5.3 API and verify GCYR/Immersive Astra actually load.
-2. Replace formed-block rendering with the launch model, preserving port access;
-   install spatially indexed AssimpLoader-fitted static collisions. Validate
-   walking on the deck and through the tower's open spaces, four orientations,
-   block removal, chunk unload and reconnect.
-3. Remodel the tower in Blender: bottom entrance, actual lift cabin, upper landing,
-   boarding bridge and capsule doorway. Add lift calls, moving support/collision,
-   safe stops and bridge/launch interlocks. Validate the complete walking route.
-4. Fit rocket components independently. Share immutable assets; transfer component
-   ownership and transform history on separation. Add moving/rotating contact and
-   cabin/hatch collision before claiming a walkable flying spacecraft.
-5. Connect energy, fuel and cargo to one authoritative mission panel, then verify
-   a complete launch, staging, GCYR destination, reentry and landing mission.
-
-Each stage is a separate reviewable change. Avoid a single long coding task.
-
-## Ownership
-
-Core GT lifecycle, rendering, model transforms, collision and movement are owned
-by the primary agent. Small tools/data tasks can be assigned to OpenCode using
-`opencode/hy4-flash-free`, falling back to `longcat/LongCat-2.5` on quota failure.
-Generated code must be reviewed and verified before integration. At most two
-delegated workers may run at once; they must not edit overlapping files.
-
-## Immediate Tool Task
-
-The GCYR profile currently points to production paths inside its Java argfile.
-Add an explicit profile-directory option to the existing launcher and generate
-arguments from structured values, preserving Java argfile escaping. Keep the
-existing production default. Profile-specific natives, libraries, quick-play,
-bootstrap, shader destination and launch records must all use the selected path.
-Use the shared immutable asset cache. Add focused path/escaping regression checks.
-
-## AssimpLoader Findings
-
-The inspected source is `b1c24e7`. Existing profiles provide cached, server-owned
-mesh-fitted player boxes. `physicsMode: MESH` exports triangles for a separate
-physics bridge; it does not install triangle-level player contacts. Static
-instances currently have a BlockPos but no moving entity transform API.
-Large structures therefore need spatially partitioned collision lookup; dynamic
-craft and lifts need additional support/transform handling. No whole-site AABB
-or per-tick native mesh import is an acceptable substitute.
-
-## Evidence Required
-
-- Exact loaded mod versions and selected game directory, not just main-menu arrival.
-- GCYR-present and GCYR-absent startup; actual mixin application.
-- Form/unform with inventories intact and visible ports reachable.
-- No ghost meshes or collision after invalidation/unload.
-- Screenshot and movement checks for each delivered model/physics stage.
-
-Pending stages remain documented until their own runtime evidence exists.
-
-## Stage 1 Result (2026-12-08)
-
-Implemented `immersiveastra:launch_complex`, a GT multiblock controller registered
-only when GT is installed. The foundation is 64 x 56 x 8 blocks: 8,073 steel solid
-casings, one controller and six ports. No blocks or inventories are consumed.
-The central deck opening and intermediate support piers keep the block structure
-limited to the foundation; no 136-block GT tower is required.
-
-Coordinates below use the front-left-bottom corner as (0, 0, 0), with local +Z
-pointing behind the controller. GT supports four horizontal orientations.
-
-| Component | Local Position | Ability |
+| 部件 | 局部坐标 | 用途 |
 | --- | --- | --- |
-| Controller | (31, 6, 0) | Ground operations |
-| Item bus | (25, 6, 0) | Import items |
-| Fuel hatch | (27, 6, 0) | Import fluid |
-| Oxidizer hatch | (29, 6, 0) | Import fluid |
-| Energy hatch | (33, 6, 0) | Input energy |
-| Item bus | (35, 6, 0) | Export items |
-| Recovery hatch | (37, 6, 0) | Export fluid |
+| 控制器 | `(31,6,0)` | 组装、装填、保持、发射、电梯、栈桥、回收 |
+| EV 输入总线 | `(25,6,0)` | 火箭套件、货物、GCYR ID 芯片 |
+| EV 流体输入仓 | `(27,6,0)` | `gtceu:rocket_fuel` |
+| EV 流体输入仓 | `(29,6,0)` | `gtceu:liquid_oxygen` |
+| EV 能源输入仓 | `(33,6,0)` | 地面供电 |
+| EV 输出总线 | `(35,6,0)` | 返回货物 |
+| EV 流体输出仓 | `(37,6,0)` | 保留回收接口，目前无流体副产物 |
 
-The two import hatches currently accept GT fluids normally; fuel identity,
-capacity and mission consumption are stage 5 work. Formation does not yet spawn a
-rocket or enable the giant model. Ground commissioning is shown as pending.
+Pattern 仅接受实现已支持的普通 EV 仓室，避免成型后无法装填的接口。
 
-Verified in `.local-cache/gcyr-client`, save `New World`:
+## 操作流程
 
-- Forge 47.4.29, GT 7.5.3, GCYR snapshot `2c5f875`, LDLib 1.0.52.a,
-  Registrate 1.3.11, Configuration 3.1.0 and ModularUI 3.3.1-SNAPSHOT loaded.
-- Both GCYR takeover mixins applied, with the actual new mod jar loaded.
-- GT formation: six ports, ready=true, revision 1.
-- Removing a required casing invalidated in the same operation: ready=false,
-  revision 2. Restoring it formed again at revision 3.
-- Seven test diamonds in the input bus survived both operations.
-- Clean client restart restored all six ports and all seven items, revision 4.
-- Controller model resources render correctly after restart; no missing
-  `launch_complex` model warnings remain.
-- Right-clicking the controller opens its GT panel, showing foundation size,
-  assembled state and pending ground commissioning; screenshot inspected.
-- Offline Gradle build, foundation layout contract checks and ten launcher
-  path/escaping checks passed.
-- Dedicated Forge startup without GT, GCYR or renderer mods passed in
-  `.local-cache/standalone-server`: the new space dimension answered a time
-  query, then the server saved and exited with code 0. This is startup-only
-  evidence, not a flight regression or a GT-absent client rendering test.
+1. 按 GT 预览搭建底座，确认控制器就绪、上方无障碍。
+2. 输入总线放一个 `immersiveastra:launch_vehicle_kit`，点击“组装”。实体成功生成后才扣套件。
+3. 接入 **10,000 mB 火箭燃料、16,000 mB 液氧、2,000,000 EU**，放入货物及写好的 GCYR ID 芯片，点击“装填”。上限为每种流体 200 mB/t、能源 16,000 EU/t，接口电压/容量遵守 GT 规则。
+4. 从塔底进电梯。上下呼叫面板右键呼叫对应楼层，轿厢面板右键切换目的楼层。等待两秒关门后移动。
+5. 到上层平台，走过栈桥，右键舱门登船。控制器切换栈桥，外部呼叫面板潜行右键也可切换。
+6. `R` 打开飞行任务面板，确认目标并发射。先收桥、停电梯，再倒计时。无乘员、资源不足、桥上有人、净空受阻或结构失效都会阻止发射。
+7. 状态机执行上升、多级分离与下一级点火。跨界约 **Y8000**，GCYR 轨道到达基准 **Y600**。入轨可解除约束舱内活动、使用 RCS/姿态保持。
+8. 返回按钮启动逆行定向、制动、服务舱分离、再入、开伞和着陆。
+9. 着陆后解除座椅约束，走到舱门，**连续按 G 三秒**出舱；Shift 不直接脱离。需要低速、直立、舱压正常、出口无障碍且有落脚面，模型栈桥也可支撑。水面着陆允许入水，出舱后需自行游泳。
+10. 无乘员、同维度且距场地 256 格以内的返回舱可点击“回收”。先卸货，输出满则保留未卸货物并拒绝回收；完成后投入新套件继续任务。
 
-Evidence: `.local-cache/launch-foundation-runtime.json`,
-`.local-cache/launch-foundation-reload.json`, `.local-cache/launch-foundation-build.log`
-and the selected client's `logs/debug.log`. These local artifacts are ignored by Git.
-Dedicated startup evidence is `.local-cache/validation/independent-server.json`.
-This does not verify GCYR planet flight, GT-absent client startup, other orientations,
-unloaded foundation chunks or any stage 2-5 behavior.
+货舱 27 格。装填前检查整组货物能否容纳，再从输入总线提取。芯片随货物往返。确认销毁的火箭使用持久化退役记录释放任务，仅卸载的实体不会被当作销毁。
 
-## Build And Reproduce
+### 目的地
 
-Compile-only GT libraries come from `.local-cache/gcyr-client/mods` by default.
-On another installation, pass `-PlaunchIntegrationLibs=<directory>` containing
-`gtceu-1.20.1-7.5.3.jar`, `ldlib-forge-1.20.1-1.0.52.a.jar` and
-`Registrate-MC1.20-1.3.11.jar`. They are not bundled in the mod.
+- 无 GCYR 使用原有主世界与 `immersiveastra:space`。
+- GCYR 表面/轨道由 datapack 提供。芯片可放输入总线，驾驶员背包/副手也可提供目标。选择行星表面时先到该行星轨道，返回程序再降落至表面。
+- 主世界无芯片保留原 space 路线；显式地球芯片可选择 GCYR 地球轨道。
+- 协议 v5 同步服务端源高度、目标高度与方向，不依赖客户端猜测边界。客户端、服务器须用同版 jar。
+- 密封舱为乘员隔离 GCYR 氧气/温度伤害，开门或出舱后不继续保护。
+
+## 模型与碰撞
+
+Blender 源文件：`art/spacecraft/launch_complex/asterion_launch_complex.blend`；预览 `launch_complex.png`；生成器 `tools/build_launch_complex.py`。
+
+运行时有 32 个独立 native OBJ 部件、MTL 和共享图集；服务器碰撞源重新居中。服务塔分四段；每级火箭、返回舱、服务舱、逃逸塔、适配器面板、舱门分别维护姿态。分离残骸复用资产，碰撞跟随分离、开门、转动和桥梁伸缩。
+
+碰撞使用 **AssimpLoader 拟合盒体 + 世界空间 OBB + 连续 SAT 扫掠**。封闭实心部件 solid fitting；井道、轿厢、返回舱和通道 surface fitting，保留内部空间。没有整座塔或整枚火箭的巨型立方体碰撞。
+
+拟合缓存复用，姿态不变跳过重建，组件/盒体范围筛选后才窄相检测。站立接触携带乘员；移动部件通过相对扫掠和有限角度子步推离实体。电梯检查整个轿厢的方块障碍，门口有人不启动，桥上有人不收桥。
+这是拟合 OBB 碰撞，**不是逐三角形刚体引擎**；细杆与曲面的精度取决于拟合分辨率，旋转接触采用有界子步近似。
+
+核心、渲染与物理由主代理实现和审核。OpenCode `opencode/hy4-flash-free` 编写资产契约测试初稿，审核修正预算断言后通过；未触发额度回退。
+
+## 实测
+
+独立目录 `.local-cache/gcyr-client`，存档 `New World`，原生产存档未改。加载 Forge 47.4.29、GT 7.5.3、GCYR `2c5f875`、LDLib 1.0.52.a、Registrate 1.3.11、Configuration 3.1.0、ModularUI 3.3.1-SNAPSHOT、AssimpLoader 1.0.0、Oculus 1.8.0、Embeddium 0.3.31。
+
+已验证：
+
+- 六接口成型、拆除立即失效、库存保留、修复重成型、干净客户端重启恢复。
+- native 模型加载、钢壳隐藏、28 份碰撞配置加载；查看并截图核对全场、塔、电梯、桥、舱内、轨道、开伞和着陆。
+- 实际站乘电梯上下行，客户端/服务端位置一致；实际按 W 走过上层栈桥，右键舱门登船。
+- 四朝向各自成型六接口，模型地板有支撑、井道保持开放、钢壳隐藏而控制器可见。远处场地实际区块卸载后没有隐藏状态或模型支撑残留，重新加载恢复成型与碰撞。
+- Shift 无法直接离船，短按 G 不出舱，三秒长按后站上模型栈桥；销毁、回收和重新组装可继续下一次任务。
+- GT 接口装填到上限，收桥/停车/倒计时，随后分级点火。
+- 未加速地球轨道往返，根 UUID、任务 UUID、乘员关系和货物跨界保留；进入 `gcyr:overworld_orbit` 后返回主世界开伞着陆。
+- 轨道生存模式中，密封舱乘员通过 GCYR 氧气/温度检查，同环境无保护对照实体受伤。
+- 返回货舱清空，输出总线收到原来的 **7 个钻石和 1 张芯片**；旧舱回收后组装第二枚火箭。
+- 无 GT/GCYR/AssimpLoader 的独立专服启动、太空时间查询、正常存盘退出。
+
+原始证据：`.local-cache/launch-complex-mission.json`、`launch-complex-mission.log`、`launch-ground-recovery.json`、`launch-ground-regression.json`、`validation/independent-server.json`，以及客户端 `screenshots/launch-complex-*.png`。原始运行产物不入 Git。
+
+朝向/卸载证据为 `.local-cache/launch-orientations.json`、`launch-unload.json`、`launch-reload.json`。首轮批量搭建并改向时记录过一次 GT 异步组装数组越界，之后四朝向与重载复测均成型；该日志的触发点未确认，未将其列为已修复项。
+
+构建通过，15 项 Python 资产/启动器检查、独立 Java 底座布局与扫掠碰撞检查通过。截图见 [验证画面](validation/launch-complex-20261208/)。
+
+未覆盖多人高延迟、所有行星完整任务和旧 GCYR 火箭存档迁移。GCYR 维度保留其自身天空，RocketFlow 尚未提供与本 mod space 一致的 GCYR 视觉效果。舱内保护只处理 GCYR 氧气/温度，不覆盖 GT 医疗等其他生存规则。
+
+## 构建与复现
+
+GT 编译库默认取 `.local-cache/gcyr-client/mods`。其他目录通过 `-PlaunchIntegrationLibs=<目录>` 提供 GT 7.5.3、LDLib 1.0.52.a、Registrate 1.3.11。GCYR、AssimpLoader 是 compileOnly，不打入本 mod。
+
+AssimpLoader 客户端构建用 `-PbundleLwjglCore=false`，避免与 Minecraft 已带 Core 重复。独立服务端默认包保留 Core。
 
 ```powershell
-# From forge-1.20.1-47.4.29-mdk
+# MDK 目录
 .\gradlew.bat build --offline --no-configuration-cache
 
-# From repository root, using the installed isolated profile
+# ROCKET 根目录
+python -m unittest discover -s tools/tests -v
+python tools/build_launch_complex.py
 python tools/launch_production_client.py --game-dir .local-cache/gcyr-client --stage-mods --validation-bridge --world "New World"
-python tools/launch_foundation_suite.py --resume
 
-# With the prepared isolated server profile, no GT/GCYR installed
-python -c "import sys; sys.path.insert(0,'tools'); import validate_independent_server as v; v.PROFILE=v.ROOT/'.local-cache/standalone-server'; v.main()"
+# 已准备的独立测试场，以下操作会修改该测试场
+python tools/launch_ground_regression.py
+python tools/launch_complex_mission.py
 ```
 
-For a fresh isolated world, `python tools/launch_foundation_suite.py` builds at
-Y200-207 after checking every required destination is empty. It refuses an
-occupied site and any client outside the selected validation directory.
-The pre-existing production profile and its old `rocketmod` saves are not a
-namespace migration test. Do not install both old and renamed mod jars together.
+初始底座由 `tools/launch_foundation_suite.py` 在 Y200 检查空地后搭建，仅限独立测试目录。
+`launch_complex_mission.py` 观察已登船发射的任务，入轨后启动返回并记录阶段，不是从空存档自动建造的脚本。
