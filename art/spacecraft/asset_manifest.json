@@ -1,7 +1,7 @@
 {
-  "rocket_boxes": 320,
-  "rocket_meshes": 405,
-  "triangles": 110462,
+  "rocket_boxes": 294,
+  "rocket_meshes": 378,
+  "triangles": 69696,
   "pad_boxes": 634,
   "hardpoints": [
     {
@@ -864,90 +864,90 @@
       "name": "window_0",
       "part": "cm",
       "position": [
-        -1.65,
+        -1.6583,
         0.5,
-        -3.13961
+        -3.1853
       ],
       "opening": [
-        1.35,
-        1.5
+        1.3,
+        1.46
       ],
       "direction": [
+        -0.46178,
         0,
-        0,
-        -1
+        -0.88699
       ]
     },
     {
       "name": "window_1",
       "part": "cm",
       "position": [
-        0,
+        0.0,
         0.5,
-        -3.54
+        -3.59111
       ],
       "opening": [
-        1.35,
-        1.5
+        1.3,
+        1.46
       ],
       "direction": [
+        0.0,
         0,
-        0,
-        -1
+        -1.0
       ]
     },
     {
       "name": "window_2",
       "part": "cm",
       "position": [
-        1.65,
+        1.6583,
         0.5,
-        -3.13961
+        -3.1853
       ],
       "opening": [
-        1.35,
-        1.5
+        1.3,
+        1.46
       ],
       "direction": [
+        0.46178,
         0,
-        0,
-        -1
+        -0.88699
       ]
     },
     {
       "name": "window_side-1",
       "part": "cm",
       "position": [
-        -3.47,
+        -3.50456,
         0.5,
-        -0.7
+        -0.78369
       ],
       "opening": [
-        1.2,
-        1.5
+        1.3,
+        1.46
       ],
       "direction": [
-        -1,
+        -0.9759,
         0,
-        0
+        -0.21823
       ]
     },
     {
       "name": "window_side1",
       "part": "cm",
       "position": [
-        3.47,
+        3.50456,
         0.5,
-        -0.7
+        -0.78369
       ],
       "opening": [
-        1.2,
-        1.5
+        1.3,
+        1.46
       ],
       "direction": [
-        1,
+        0.9759,
         0,
-        0
+        -0.21823
       ]
     },
     {
@@ -1122,7 +1122,7 @@
       "name": "hatch_hinge",
       "part": "hatch",
       "position": [
-        3.75,
+        3.32,
         -0.35,
         1.65
       ],

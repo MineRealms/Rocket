@@ -2,8 +2,9 @@
 
 Original Saturn-inspired three-stage launch vehicle, independent launch complex,
 and playable command-capsule interior. Authoring scale is one Blender unit per
-Minecraft block. Exterior shells use 64-sided smooth meshes; engine bells use
-16 longitudinal profile sections and smooth vertex normals. Seats, instruments,
+Minecraft block. Exterior shells use 48-sided smooth meshes; engine bells use
+32 sides and 16 longitudinal profile sections with smooth vertex normals. The
+pressure capsule uses 64 angular divisions plus exact aperture boundaries. Seats, instruments,
 structural frames and ground equipment retain deliberately simple industrial shapes.
 
 ## Regenerate
@@ -12,11 +13,13 @@ From the repository root:
 
 ```text
 python tools/build_spacecraft_assets.py
-blender --background --python tools/build_spacecraft_assets.py -- --render-previews
+blender --background --python tools/build_spacecraft_assets.py -- --render-previews --preview-cameras capsule_front,capsule_starboard,capsule_rear,capsule_hatch_open,cabin_eye
 ```
 
 The first command exports the two JSON assets and PNG textures. The Blender
-command also creates `asterion_spacecraft.blend` and camera previews. In a live
+command also creates `asterion_spacecraft_sealed.blend` and selected camera previews.
+The original `asterion_spacecraft.blend` is preserved; `--source-output NAME.blend`
+selects a different output. In a live
 Blender MCP session, execute the generator with `runpy.run_path(...,
 run_name='__main__')`. The generator owns only its tagged `ROCKET_MASTER` scene;
 unrelated scenes and objects are retained. Timeline frame 1 is assembled,
@@ -60,8 +63,16 @@ Additional seats use X -1.55 and +1.55. Cabin floor is Y -1.95. The starboard
 `+X` hatch has an exterior exit at `[4.7,-1.95,0.85]`. Full simplified cabin bounds,
 panel planes, hatch pivot, 5+5+1 launch engines, SPS, 16 SM RCS jets, 12 CM RCS
 jets, separation planes, chute suspension points and recovery points are in
-JSON metadata and `asset_manifest.json`. Glass is deliberately not an opaque
-surface: five geometric window apertures retain a direct exterior sightline.
+JSON metadata and `asset_manifest.json`. Five exact geometric window apertures
+contain single transparent glass panes with sealed wall reveals. The shoulder
+and roof share an exact radius. The starboard hatch is a curved portion of the
+same shell, rotating outward -105 degrees about its vertical hinge at
+`[3.32,-0.35,1.65]`. Its closed position completes the exterior pressure boundary.
+`capsule_enclosure_validation.json` records welded exterior edge counts: every
+edge must have two incident triangles, including the panes and closed hatch.
+This verifies enclosure geometry; runtime transparency and cabin clearance still
+need Minecraft validation. Internal nose and parachute lining surfaces have
+physical offsets to avoid coincident faces.
 
 Initial hidden groups are the drogue/pilot/main parachutes and recovery equipment.
 The pad has nine separate service arms, a crew white room, elevator, flame hole,

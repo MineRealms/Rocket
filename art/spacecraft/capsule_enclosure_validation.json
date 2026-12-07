@@ -1,0 +1,7 @@
+{
+  "method": "Welded exterior triangle edges including closed hatch and five glass panes",
+  "triangles": 1800,
+  "edges": 2700,
+  "open_or_nonmanifold_edges": 0,
+  "glass_panes": 5
+}

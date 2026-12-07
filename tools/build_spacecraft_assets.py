@@ -25,9 +25,11 @@ PALETTE = {
     "concrete": (.35, .38, .37, 1), "cloth": (.91, .92, .85, 1),
     "orange": (.86, .28, .12, 1), "rope": (.67, .67, .58, 1),
     "panel_flight": (.06, .1, .1, 1), "panel_nav": (.06, .1, .1, 1), "panel_systems": (.06, .1, .1, 1),
+    "glass": (.35, .65, .72, .23),
 }
 BOXES, PAD, POINTS, MESHES = [], [], [], []
 SLA_PANELS = {}
+CAPSULE_VALIDATION = {}
 
 
 def mc(p, anchor=113):
@@ -60,7 +62,7 @@ def point(name, part, p, direction=None, **extra):
     POINTS.append(data)
 
 
-def surface(name, part, profile, mat, inner=False, cuts=False, center=(0, 0), segments=64,
+def surface(name, part, profile, mat, inner=False, cuts=False, center=(0, 0), segments=48,
             angle_start=0, angle_end=math.tau):
     positions, normals, uv, indices = [], [], [], []
     for j, ((r0, z0), (r1, z1)) in enumerate(zip(profile, profile[1:])):
@@ -94,12 +96,14 @@ def surface(name, part, profile, mat, inner=False, cuts=False, center=(0, 0), se
     MESHES.append(dict(name=name, part=part, material=mat, positions=positions, normals=normals, uv=uv, indices=indices))
 
 
-def ring(name, part, z0, z1, radius, wall=.32, mat="ivory", step=1, cuts=False):
+def ring(name, part, z0, z1, radius, wall=.32, mat="ivory", step=1, cuts=False, caps=(True,True)):
     surface(name + "_outer", part, [(radius, z0), (radius, z1)], mat, cuts=cuts)
     surface(name + "_inner", part, [(max(.02, radius-wall), z0), (max(.02, radius-wall), z1)], mat, inner=True, cuts=cuts)
     if not cuts:
-        surface(name + "_top", part, [(radius, z1), (max(.02, radius-wall), z1)], mat)
-        surface(name + "_bottom", part, [(max(.02, radius-wall), z0), (radius, z0)], mat)
+        if caps[1]:
+            surface(name + "_top", part, [(radius, z1), (max(.02, radius-wall), z1)], mat)
+        if caps[0]:
+            surface(name + "_bottom", part, [(max(.02, radius-wall), z0), (radius, z0)], mat)
 
 
 def frustum(name, part, z0, z1, r0, r1, mat="ivory", wall=.2, cuts=False):
@@ -157,8 +161,8 @@ def sla_geometry():
 def engine(prefix, part, x, y, bottom, radius, height, kind):
     # Lathed Rao-inspired bell profile, continuous 64-sided surface and open exit.
     profile = [(radius * (.24 + .76 * (1 - t / 16) ** 1.55), bottom + height * t / 16) for t in range(17)]
-    surface(prefix + "_bell", part, profile, "structure", center=(x, y))
-    surface(prefix + "_bell_inside", part, [(r - .09, z) for r, z in profile], "black", inner=True, center=(x, y))
+    surface(prefix + "_bell", part, profile, "structure", center=(x, y),segments=32)
+    surface(prefix + "_bell_inside", part, [(r - .09, z) for r, z in profile], "black", inner=True, center=(x, y),segments=32)
     # Separate silver lip and three structural cooling bands.
     before = len(MESHES)
     for i in [0, 4, 9]:
@@ -190,7 +194,7 @@ def flight_geometry():
     for part, z0, z1, radius in [("s1", 6, 40, 7), ("s2", 50, 72, 7), ("s3", 80, 94, 5)]:
         for i in range(math.ceil((z1 - z0) / 4)):
             a, b = z0 + 4 * i, min(z1, z0 + 4 * (i + 1))
-            ring(f"{part}_tank{i}", part, a, b, radius, .35, "white" if i % 3 else "ivory")
+            ring(f"{part}_tank{i}", part, a, b, radius, .35, "white" if i % 3 else "ivory",caps=(a==z0,b==z1))
         for z in [z0, z0 + 2, z1 - 1, z1 - .25]:
             ring(f"{part}_reinforcement{z}", part, z, z + .22, radius + .08, .25, "metal")
         for x in [-1, 1]:
@@ -244,29 +248,103 @@ def flight_geometry():
     escape_recovery()
 
 
+def pressure_hull():
+    # Every aperture boundary participates in the same surface grid, avoiding
+    # T-junctions, oversized cutouts and disconnected shoulder/roof radii.
+    apertures = [(name, a-.18, a+.18, 112.72, 114.18, "cm", "glass")
+                 for name,a in [("window_0",math.pi/2+.48),("window_1",math.pi/2),("window_2",math.pi/2-.48),
+                                ("window_side-1",math.pi-.22),("window_side1",.22)]]
+    apertures.append(("hatch", math.tau-.46, math.tau, 111.2, 114.1, "hatch", "ivory"))
+    angles = sorted(set([math.tau*i/64 for i in range(65)] + [a for item in apertures for a in item[1:3]]))
+    profile = [(0,110), (2.4,110.01), (3.2,110.04), (3.7,110.10), (3.95,110.25),
+               (4,110.4), (3.9,111.2), (3.9-(114.55-111.2)*.1343,114.55), (1,115.9), (.85,116), (0,116)]
+    zs = sorted(set([z for r,z in profile] + [z for item in apertures for z in item[3:5]]))
+    def radius(z):
+        for (r0,z0),(r1,z1) in zip(profile,profile[1:]):
+            if z0 <= z <= z1 and z0 != z1:
+                return r0+(r1-r0)*(z-z0)/(z1-z0)
+        return .85
+    batches = {}
+    envelope = []
+    def quad(label, part, mat, coords, inward=False, exterior=False):
+        key = (label,part,mat)
+        item = batches.setdefault(key, dict(name=label,part=part,material=mat,positions=[],normals=[],uv=[],indices=[]))
+        p = [mc(c) for c in coords]
+        for tri in [(0,1,2),(0,2,3)]:
+            t = list(reversed(tri)) if inward else list(tri)
+            v = [[p[t[j]][k]-p[t[0]][k] for k in range(3)] for j in [1,2]]
+            n = [v[0][1]*v[1][2]-v[0][2]*v[1][1],v[0][2]*v[1][0]-v[0][0]*v[1][2],v[0][0]*v[1][1]-v[0][1]*v[1][0]]
+            length = math.sqrt(sum(x*x for x in n))
+            if length < 1e-10:
+                continue
+            start = len(item["positions"])
+            item["positions"].extend(p[i] for i in t)
+            for i in t:
+                normal = [x/length for x in n]
+                if label.endswith(("_outer","_inner")) and abs(normal[1]) < .9999:
+                    radial=math.hypot(p[i][0],p[i][2])
+                    if radial > .001:
+                        sign=-1 if inward else 1
+                        horizontal=math.sqrt(1-normal[1]*normal[1])
+                        normal=[sign*horizontal*p[i][0]/radial,normal[1],sign*horizontal*p[i][2]/radial]
+                item["normals"].append([round(x,6) for x in normal])
+            item["uv"].extend([[0,0],[1,0],[1,1]])
+            item["indices"].extend([start,start+1,start+2])
+            if exterior:
+                envelope.append([tuple(p[i]) for i in t])
+    def coords(a,b,z0,z1,offset=0):
+        return [(max(0,radius(z)-offset)*math.cos(t),max(0,radius(z)-offset)*math.sin(t),
+                 z-offset*.2 if z>=115.9 else z+offset*.2 if z<=110.4 else z)
+                for t,z in [(a,z0),(b,z0),(b,z1),(a,z1)]]
+    for z0,z1 in zip(zs,zs[1:]):
+        for a,b in zip(angles,angles[1:]):
+            aperture = next((p for p in apertures if p[1] <= (a+b)/2 <= p[2] and p[3] <= (z0+z1)/2 <= p[4]), None)
+            label,part,mat = (aperture[0],aperture[5],aperture[6]) if aperture else ("CM_pressure_shell","cm","heatshield" if z1<=110.4 else "silver")
+            outer = coords(a,b,z0,z1)
+            quad(label+"_outer",part,mat,outer,exterior=True)
+            inner = coords(a,b,z0,z1,.20)
+            if part == "hatch":
+                # Bevel the moving leaf slightly inside the fixed jamb so its
+                # perimeter has thickness without coincident closed faces.
+                middle=math.tau-.23
+                inner=[(math.hypot(x,y)*math.cos(middle+(math.atan2(y,x)%math.tau-middle)*.99),
+                        math.hypot(x,y)*math.sin(middle+(math.atan2(y,x)%math.tau-middle)*.99),
+                        112.65+(z-112.65)*.995) for x,y,z in inner]
+            # A single glass pane closes the pressure boundary. Opaque regions
+            # retain the habitable cavity and a separate inner skin.
+            if mat != "glass":
+                quad(label+"_inner",part,"cabin",inner,inward=True)
+            if aperture:
+                fixed_inner = coords(a,b,z0,z1,.20)
+                for edge, at_boundary in [(0,abs(z0-aperture[3])<1e-8),(1,abs(b-aperture[2])<1e-8),
+                                          (2,abs(z1-aperture[4])<1e-8),(3,abs(a-aperture[1])<1e-8)]:
+                    if at_boundary:
+                        j=(edge+1)%4
+                        quad(label+"_reveal", "cm", "structure", [outer[edge],fixed_inner[edge],fixed_inner[j],outer[j]])
+                        if part == "hatch":
+                            quad("hatch_leaf_edge", "hatch", "ivory", [outer[edge],outer[j],inner[j],inner[edge]])
+    for a,b in zip(angles,angles[1:]):
+        rim=[(.85*math.cos(a),.85*math.sin(a),116),(.85*math.cos(b),.85*math.sin(b),116),(0,0,116),(0,0,116)]
+        quad("CM_nose_cap","cm","ivory",rim,exterior=True)
+        inner=[(.65*math.cos(a),.65*math.sin(a),115.96),(.65*math.cos(b),.65*math.sin(b),115.96),(0,0,115.96),(0,0,115.96)]
+        quad("CM_nose_cap_inner","cm","cabin",inner,inward=True)
+    MESHES.extend(batches.values())
+    edges = {}
+    for triangle in envelope:
+        for a,b in zip(triangle,triangle[1:]+triangle[:1]):
+            key=tuple(sorted((a,b)))
+            edges[key]=edges.get(key,0)+1
+    bad=sum(count!=2 for count in edges.values())
+    CAPSULE_VALIDATION.update(method="Welded exterior triangle edges including closed hatch and five glass panes",triangles=len(envelope),edges=len(edges),open_or_nonmanifold_edges=bad,glass_panes=5)
+    if bad:
+        raise RuntimeError(f"Capsule exterior has {bad} unsealed edges")
+    for name,a,b,z0,z1,part,mat in apertures[:5]:
+        t=(a+b)/2
+        point(name,"cm",(radius(113.5)*math.cos(t),radius(113.5)*math.sin(t),113.5),(math.cos(t),math.sin(t),0),opening=[1.3,1.46])
+
+
 def capsule():
-    surface("CM_rounded_heatshield", "cm", [(4,110.4),(3.95,110.25),(3.7,110.10),(3.2,110.04),(2.4,110.01),(.01,110)], "heatshield")
-    frustum("pressure_base", "cm", 110.4, 111.2, 4, 3.9, "silver")
-    # Enlarged habitable shoulder, then a stepped conical roof.
-    for a, b in [(111.2, 112.6), (112.6, 113.2), (113.2, 114.3), (114.3, 114.55)]:
-        r0, r1 = 3.9 - (a-111.2)*.1343, 3.9 - (b-111.2)*.1343
-        frustum(f"CM_pressure_shell{a}", "cm", a, b, r0, r1, "silver", cuts=True)
-    frustum("CM_conical_roof", "cm", 114.55, 115.9, 3.45, 1, "silver")
-    surface("CM_nose_cover", "cm", [(1,115.9),(.85,116),(.01,116)], "ivory")
-    # Front three windows share a structural sill; two side windows remain open.
-    for i, x in enumerate([-1.65, 0, 1.65]):
-        y = math.sqrt(3.6 ** 2 - x * x) - .06
-        for z in [112.65, 114.32]:
-            centered(f"window{i}_horizontal{z}", "cm", (x, y, z), (1.6, .25, .15), "structure")
-        for dx in [-.76, .76]:
-            centered(f"window{i}_vertical{dx}", "cm", (x + dx, y, 113.48), (.13, .25, 1.8), "structure")
-        point(f"window_{i}", "cm", (x, y, 113.5), (0, 1, 0), opening=[1.35, 1.5])
-    for side in [-1, 1]:
-        for z in [112.65, 114.32]:
-            centered(f"side_window{side}_{z}", "cm", (side * 3.47, .7, z), (.25, 1.4, .15), "structure")
-        for y in [0, 1.4]:
-            centered(f"side_window{side}_v{y}", "cm", (side * 3.47, y, 113.48), (.25, .14, 1.8), "structure")
-        point(f"window_side{side}", "cm", (side * 3.47, .7, 113.5), (side, 0, 0), opening=[1.2, 1.5])
+    pressure_hull()
     centered("cabin_floor", "cabin", (0, 0, 110.95), (5.4, 5.4, .2), "cabin")
     for i, x in enumerate([-1.55, 0, 1.55]):
         y = -1.35
@@ -299,14 +377,8 @@ def capsule():
         centered("controller" + str(x), "cabin", (x, -.2, 112.15), (.12, .12, .35), "black")
         centered("controller_grip" + str(x), "cabin", (x, -.2, 112.35), (.21, .16, .15), "red" if x < 0 else "metal")
     # Hatch is starboard, behind the instrument row. Width 1.5, clear height 2.8.
-    centered("hatch_leaf", "hatch", (3.73, -.85, 112.65), (.22, 1.5, 2.8), "ivory")
-    centered("hatch_inner", "hatch", (3.59, -.85, 112.65), (.08, 1.3, 2.55), "cabin")
-    for z in [111.19, 114.12]:
-        centered("hatch_seal" + str(z), "cm", (3.72, -.85, z), (.32, 1.8, .12), "structure")
-    for y in [-1.7, 0]:
-        centered("hatch_frame" + str(y), "cm", (3.72, y, 112.65), (.32, .12, 3), "structure")
     centered("hatch_handle", "hatch", (3.48, -.85, 112.7), (.13, .65, .12), "amber")
-    point("hatch_hinge", "hatch", (3.75, -1.65, 112.65), (0, 0, 1), max_degrees=105)
+    point("hatch_hinge", "hatch", (3.32, -1.65, 112.65), (0, 0, 1), max_degrees=105)
     point("hatch_interact", "hatch", (3.15, -.85, 112.65), (1, 0, 0))
     point("hatch_exit", "hatch", (4.7, -.85, 111.05), (1, 0, 0))
     point("cabin_entry", "cabin", (2.6, -.85, 111.05), (-1, 0, 0))
@@ -341,7 +413,7 @@ def escape_recovery():
             # Inflated domed canopy, separate from the runtime's reefing transform.
             profile = [(max(.01,rad*math.cos(j*math.pi/16)), height+rad*.45*math.sin(j*math.pi/16)) for j in range(9)]
             surface(f"{part}_{i}_canopy",part,profile,"cloth",center=(x,y))
-            surface(f"{part}_{i}_lining",part,profile,"orange",inner=True,center=(x,y))
+            surface(f"{part}_{i}_lining",part,[(r,z-.035) for r,z in profile],"orange",inner=True,center=(x,y))
             for side in [-1, 1]:
                 centered(f"{part}_{i}_line{side}", part, (x + side * rad * .5, y, height - 3), (.055, .055, 6), "rope")
             point(f"{part}_{i}_riser", part, (side * .5, 0, 115.5), (0, 0, 1), canopy=mc((x, y, height)), reefed_scale=.25)
@@ -506,7 +578,7 @@ def export():
                 cabin=dict(bounds=[[-2.7, -1.9, -2.7], [2.7, 1.3, 2.7]], floor_y=-1.95,
                            eye=[0, .45, .9], seat=[0, -1.17, .9], hatch_side="+X",
                            exit=[4.7, -1.95, .85], safe_corridor=[[-2.7, -1.9, -.7], [2.7, .4, .4]]),
-                animations=dict(hatch=dict(pivot=[3.75, -.35, 1.65], axis=[0, 1, 0], open_degrees=105),
+                animations=dict(hatch=dict(pivot=[3.32, -.35, 1.65], axis=[0, 1, 0], open_degrees=-105),
                                 adapter=dict(petals=4,panel_parts=list(SLA_PANELS),lower_collar_part="adapter",
                                              sequence=["s3_cutoff","ullage_coast","panels_open","panels_release","csm_separate"]),
                                 **SLA_PANELS,
@@ -526,6 +598,7 @@ def export():
     for name, data in [("saturn.json", ship), ("launch_pad.json", pad)]:
         (OUT / name).write_text(json.dumps(data, separators=(',',':')) + "\n", encoding="utf-8")
     textures()
+    (ART / "capsule_enclosure_validation.json").write_text(json.dumps(CAPSULE_VALIDATION,indent=2)+"\n",encoding="utf-8")
     (ART / "asset_manifest.json").write_text(json.dumps(dict(rocket_boxes=len(BOXES), rocket_meshes=len(MESHES), triangles=sum(len(m['indices'])//3 for m in MESHES), pad_boxes=len(PAD), hardpoints=POINTS, sla_panels=SLA_PANELS,
         coordinate_transform="Blender (x,y,z) -> Minecraft (x,z-113,-y); pad anchor z=0",
         assets=["saturn.json", "launch_pad.json", "voxel_atlas.png", "panel_labels.png"],
@@ -554,7 +627,8 @@ def blender_source(ship, pad):
         versions = bpy.context.preferences.filepaths.save_version
         bpy.context.preferences.filepaths.save_version = 0
         try:
-            bpy.ops.wm.save_as_mainfile(filepath=str(ART / "asterion_spacecraft.blend"))
+            source = sys.argv[sys.argv.index("--source-output")+1] if "--source-output" in sys.argv else "asterion_spacecraft_sealed.blend"
+            bpy.ops.wm.save_as_mainfile(filepath=str(ART / source))
         finally:
             bpy.context.preferences.filepaths.save_version = versions
     # Save before construction so this named file owns the work from the first edit.
@@ -580,6 +654,7 @@ def blender_source(ship, pad):
         node.inputs["Base Color"].default_value = color
         node.inputs["Roughness"].default_value = .64 if key not in ["metal", "silver"] else .4
         node.inputs["Metallic"].default_value = .65 if key in ["metal", "silver"] else .05
+        node.inputs["Alpha"].default_value = color[3]
         tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
         tex.image = instruments if key.startswith("panel_") else atlas
         tex.interpolation = "Closest"
@@ -669,7 +744,7 @@ def blender_source(ship, pad):
                 p = SLA_PANELS[part]["pivot"]
                 pivot.location = (p[0],-p[2],p[1]+121.1)
             else:
-                pivot.location = (3.75,-1.65,120.75) if part == "hatch" else (0,0,stage_z.get(part,113)+8.1)
+                pivot.location = (3.32,-1.65,120.75) if part == "hatch" else (0,0,stage_z.get(part,113)+8.1)
         elif part.startswith("arm"):
             p = pad["animations"][part]["pivot"]
             pivot.location = (p[0],-p[2],p[1])
@@ -700,7 +775,7 @@ def blender_source(ship, pad):
             pivot.keyframe_insert(data_path="location", frame=180)
             pivot.location.x -= exploded_x[part]
         if part == "hatch":
-            pivot.rotation_euler.z = math.radians(105)
+            pivot.rotation_euler.z = math.radians(-105)
             pivot.keyframe_insert(data_path="rotation_euler", frame=80)
             pivot.rotation_euler.z = 0
     scene.frame_end = 180
@@ -774,6 +849,10 @@ def blender_source(ship, pad):
     camera("sla_exploded", (95, 110, 145), (17, 0, 114), 75)
     camera("interstage12_closed", (24, 30, 58), (0, 0, 54), 20)
     camera("interstage23_closed", (24, 30, 89), (0, 0, 84), 21)
+    camera("capsule_front", (0,19,125), (0,0,121), 12)
+    camera("capsule_starboard", (18,-9,125), (0,0,121), 12)
+    camera("capsule_rear", (-15,-16,127), (0,0,121), 12)
+    camera("capsule_hatch_open", (18,-9,125), (0,0,121), 12)
     scene.camera = cameras["assembly"]
     scene.render.resolution_x, scene.render.resolution_y = 1200, 1200
     scene.render.resolution_percentage = 100
@@ -822,11 +901,11 @@ def blender_source(ship, pad):
             area.spaces.active.region_3d.view_location = (4, 0, 70)
     save_source()
     if "--render-previews" in sys.argv:
-        for name in ["assembly","front","engine_cluster","cabin_eye","cabin_overview","hatch_walkway","exploded",
-                     "sla_closed","sla_open","sla_exploded","interstage12_closed","interstage23_closed"]:
-            scene.frame_set(97 if name == "sla_open" else 180 if name in ["exploded","sla_exploded"] else 1)
+        selected = sys.argv[sys.argv.index("--preview-cameras")+1].split(",") if "--preview-cameras" in sys.argv else list(cameras)
+        for name in selected:
+            scene.frame_set(80 if name == "capsule_hatch_open" else 97 if name == "sla_open" else 180 if name in ["exploded","sla_exploded"] else 1)
             scene.camera = cameras[name]
-            ground.hide_render = name in ["engine_cluster", "exploded","sla_closed","sla_open","sla_exploded",
+            ground.hide_render = name.startswith("capsule_") or name in ["engine_cluster", "exploded","sla_closed","sla_open","sla_exploded",
                                           "interstage12_closed","interstage23_closed"]
             scene.render.filepath = str(ART / (name+".png"))
             bpy.ops.render.render(write_still=True)
