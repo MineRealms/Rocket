@@ -27,7 +27,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 
 public final class FlightNetwork {
-    private static final String VERSION = "4";
+    private static final String VERSION = "5";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "flight"), () -> VERSION, VERSION::equals, VERSION::equals);
     public static final UUID NONE = new UUID(0, 0);
@@ -183,7 +183,7 @@ public final class FlightNetwork {
 
     public record ServerMessage(Kind kind, UUID id, long sequence, long revision, boolean enabled,
                                 double threshold, ResourceKey<Level> source, ResourceKey<Level> target,
-                                int chunkX, int chunkZ, int radius, double targetY, double altitude,
+                                int chunkX, int chunkZ, int radius, double sourceY, boolean ascending, double targetY, double altitude,
                                 int phase, String detail) {
         void encode(FriendlyByteBuf buffer) {
             buffer.writeEnum(kind);
@@ -197,6 +197,8 @@ public final class FlightNetwork {
             buffer.writeInt(chunkX);
             buffer.writeInt(chunkZ);
             buffer.writeVarInt(radius);
+            buffer.writeDouble(sourceY);
+            buffer.writeBoolean(ascending);
             buffer.writeDouble(targetY);
             buffer.writeDouble(altitude);
             buffer.writeVarInt(phase);
@@ -208,7 +210,7 @@ public final class FlightNetwork {
                     buffer.readVarLong(), buffer.readBoolean(), buffer.readDouble(),
                     ResourceKey.create(Registries.DIMENSION, buffer.readResourceLocation()),
                     ResourceKey.create(Registries.DIMENSION, buffer.readResourceLocation()), buffer.readInt(),
-                    buffer.readInt(), buffer.readVarInt(), buffer.readDouble(), buffer.readDouble(),
+                    buffer.readInt(), buffer.readVarInt(), buffer.readDouble(), buffer.readBoolean(), buffer.readDouble(), buffer.readDouble(),
                     buffer.readVarInt(), buffer.readUtf(256));
         }
     }

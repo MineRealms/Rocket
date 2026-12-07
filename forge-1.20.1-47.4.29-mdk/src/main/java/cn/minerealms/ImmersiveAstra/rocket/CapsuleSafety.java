@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.rocket;
 
+import cn.minerealms.ImmersiveAstra.launch.physics.LaunchCollisions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
@@ -61,7 +62,7 @@ final class CapsuleSafety {
         AABB body=new AABB(exit.x-width*.5,exit.y,exit.z-width*.5,exit.x+width*.5,exit.y+height,exit.z+width*.5);
         AABB area=body.expandTowards(0,-MAX_EXIT_DROP,0).inflate(EPSILON);
         if(!insideWorld(level,area)||!loaded(level,area.inflate(1,0,1)))return false;
-        if(!level.noCollision(player,body))return false;
+        if(!level.noCollision(player,body)||!LaunchCollisions.clearSpace(level,player,body))return false;
         if(!level.getFluidState(BlockPos.containing(exit.x,body.maxY-.1,exit.z)).isEmpty())return false;
         for(BlockPos pos:BlockPos.betweenClosed(Mth.floor(area.minX),Mth.floor(area.minY),Mth.floor(area.minZ),Mth.floor(area.maxX),Mth.floor(area.maxY),Mth.floor(area.maxZ))){
             if(hazard(level.getBlockState(pos)))return false;
@@ -75,6 +76,7 @@ final class CapsuleSafety {
     }
 
     private static boolean supported(ServerLevel level,Player player,double x,double z,double feet){
+        if(LaunchCollisions.supported(level,player,new Vec3(x,feet,z),MAX_EXIT_DROP))return true;
         BlockPos.MutableBlockPos pos=new BlockPos.MutableBlockPos();
         int bx=Mth.floor(x),bz=Mth.floor(z);
         for(int y=Mth.floor(feet-EPSILON);y>=Mth.floor(feet-MAX_EXIT_DROP);y--){
@@ -114,7 +116,8 @@ final class CapsuleSafety {
     private static boolean insideWorld(ServerLevel level,AABB box){
         var border=level.getWorldBorder();
         return Double.isFinite(box.minX)&&Double.isFinite(box.maxX)&&Double.isFinite(box.minY)&&Double.isFinite(box.maxY)
-                &&Double.isFinite(box.minZ)&&Double.isFinite(box.maxZ)&&box.minY>=level.getMinBuildHeight()&&box.maxY<=level.getMaxBuildHeight()
+                // Build height limits blocks, not players standing on a model above them.
+                &&Double.isFinite(box.minZ)&&Double.isFinite(box.maxZ)&&box.minY>=level.getMinBuildHeight()&&box.maxY<=30_000_000
                 &&box.minX>=Math.max(-29_999_984,border.getMinX())&&box.maxX<=Math.min(29_999_984,border.getMaxX())
                 &&box.minZ>=Math.max(-29_999_984,border.getMinZ())&&box.maxZ<=Math.min(29_999_984,border.getMaxZ());
     }

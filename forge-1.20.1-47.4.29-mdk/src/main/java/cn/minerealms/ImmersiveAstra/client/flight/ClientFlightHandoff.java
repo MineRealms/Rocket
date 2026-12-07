@@ -44,12 +44,13 @@ public final class ClientFlightHandoff {
     }
 
     static boolean validEnvelope(FlightNetwork.ServerMessage message) {
-        return message.radius() == 2 && Double.isFinite(message.targetY());
+        return message.radius() == 2 && Double.isFinite(message.sourceY())&&Double.isFinite(message.targetY());
     }
 
     static boolean sameEnvelope(FlightNetwork.ServerMessage a, FlightNetwork.ServerMessage b) {
         return a.id().equals(b.id()) && a.source().equals(b.source()) && a.target().equals(b.target())
-                && a.chunkX() == b.chunkX() && a.chunkZ() == b.chunkZ() && a.radius() == b.radius() && a.targetY() == b.targetY();
+                && a.chunkX() == b.chunkX() && a.chunkZ() == b.chunkZ() && a.radius() == b.radius()
+                && a.sourceY()==b.sourceY()&&a.ascending()==b.ascending()&&a.targetY() == b.targetY();
     }
 
     private static boolean matches(java.util.UUID id, long revision) {
@@ -111,11 +112,8 @@ public final class ClientFlightHandoff {
             clear();
             ShaderpackBridge.resetContinuity();
         } else {
-            FlightRoute route = PlanetRegistry.route(ClientFlightState.preparation().source());
-            double offset = route != null ? route.offset()
-                    : (packet.getDimension().equals(SpaceDimension.SPACE_DIMENSION)
-                        ? FlightMath.SPACE_ENTRY_HEIGHT - ClientFlightState.transitionAltitude()
-                        : ClientFlightState.transitionAltitude() - FlightMath.SPACE_ENTRY_HEIGHT);
+            var prepared=ClientFlightState.preparation();
+            double offset = prepared.targetY()-prepared.sourceY();
             ShaderpackBridge.beginFlightHandoff(packet.getDimension(), new Vec3(0, offset, 0));
         }
     }

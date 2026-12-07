@@ -21,10 +21,14 @@ public final class SiteControlEntity extends Entity {
     public SiteControlEntity(EntityType<? extends SiteControlEntity> type,Level level) { super(type,level); }
     @Override protected void defineSynchedData() { entityData.define(DATA,new CompoundTag()); }
     public void configure(BlockPos controller,UUID site,boolean upper) {
-        CompoundTag t=new CompoundTag();t.putLong("Controller",controller.asLong());t.putUUID("Site",site);t.putBoolean("Upper",upper);entityData.set(DATA,t);
+        configure(controller,site,upper?1:0);
+    }
+    public void configure(BlockPos controller,UUID site,int station) {
+        CompoundTag t=new CompoundTag();t.putLong("Controller",controller.asLong());t.putUUID("Site",site);t.putInt("Station",station);entityData.set(DATA,t);
     }
     public UUID siteId() { var t=entityData.get(DATA);return t.hasUUID("Site")?t.getUUID("Site"):getUUID(); }
-    public boolean upper() { return entityData.get(DATA).getBoolean("Upper"); }
+    public int station() { var t=entityData.get(DATA);return t.contains("Station")?t.getInt("Station"):t.getBoolean("Upper")?1:0; }
+    public boolean upper() { return station()==1; }
     @Override public boolean isPickable() { return true; }
     @Override public boolean isNoGravity() { return true; }
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket() { return NetworkHooks.getEntitySpawningPacket(this); }
@@ -33,6 +37,7 @@ public final class SiteControlEntity extends Entity {
         if(!level().isClientSide&&tickCount>40) {
             var site=GroundOperations.get(level(),BlockPos.of(entityData.get(DATA).getLong("Controller")));
             if(site==null||!site.commissioned()||!site.siteId().equals(siteId()))discard();
+            else if(station()==2&&site.pad()!=null)setPos(site.pad().local(new net.minecraft.world.phys.Vec3(23.05,site.pad().elevatorY()+.7,1.5)));
         }
     }
     @Override public InteractionResult interact(Player player,InteractionHand hand) {
@@ -40,8 +45,10 @@ public final class SiteControlEntity extends Entity {
         if(!level().isClientSide) {
             var site=GroundOperations.get(level(),BlockPos.of(entityData.get(DATA).getLong("Controller")));
             if(site!=null&&site.commissioned()&&site.siteId().equals(siteId())) {
-                site.action(player.isShiftKeyDown()?7:upper()?6:5);
-                player.displayClientMessage(Component.translatable(player.isShiftKeyDown()?"immersiveastra.ground.bridge":upper()?"immersiveastra.ground.lift_down":"immersiveastra.ground.lift_up"),true);
+                var pad=site.pad();
+                boolean up=pad!=null&&(station()==2?pad.elevatorY()<(LaunchPadEntity.UPPER+LaunchPadEntity.LOWER)/2:upper());
+                site.action(player.isShiftKeyDown()&&station()!=2?7:up?5:6);
+                player.displayClientMessage(Component.translatable(player.isShiftKeyDown()&&station()!=2?"immersiveastra.ground.bridge":up?"immersiveastra.ground.lift_up":"immersiveastra.ground.lift_down"),true);
             }
         }
         return InteractionResult.sidedSuccess(level().isClientSide);

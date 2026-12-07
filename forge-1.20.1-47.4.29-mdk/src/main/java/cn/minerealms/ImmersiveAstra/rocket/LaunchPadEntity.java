@@ -46,7 +46,7 @@ public class LaunchPadEntity extends Entity {
     public float bridgeRender(float partial) { return previousBridge+(bridge()-previousBridge)*partial; }
     public boolean parked() { return elevatorY()<=LOWER+.01f; }
     public boolean bridgeStowed() { return bridge()>=.999f; }
-    public boolean moving() { return Math.abs(elevatorY()-state().getFloat("LiftTarget"))>.01f; }
+    public boolean moving() { return state().getInt("LiftDelay")==0&&Math.abs(elevatorY()-state().getFloat("LiftTarget"))>.01f; }
     public Quaternionf orientation() { return new Quaternionf().rotationY((float)Math.toRadians(managed()?180-front().toYRot():0)); }
     public Vec3 local(Vec3 p) { var v=orientation().transform(new Vector3f((float)p.x,(float)p.y,(float)p.z));return position().add(v.x,v.y,v.z); }
     public AABB localBounds(AABB box) {
@@ -61,7 +61,13 @@ public class LaunchPadEntity extends Entity {
     public void activate(boolean enabled) { if(managed())change(t->t.putBoolean("Active",enabled));if(!enabled)clearPresentation(); }
     public boolean callLift(boolean upper) {
         if(!active()||released())return false;
-        change(t->t.putFloat("LiftTarget",upper?UPPER:LOWER));return true;
+        float target=upper?UPPER:LOWER;
+        if(Math.abs(target-state().getFloat("LiftTarget"))<.01f)return true;
+        if(gateOccupied())return false;
+        change(t->{t.putFloat("LiftTarget",target);t.putInt("LiftDelay",40);});return true;
+    }
+    private boolean gateOccupied() {
+        return !level().getEntitiesOfClass(LivingEntity.class,localBounds(new AABB(19.95,elevatorY(),.1,20.5,elevatorY()+2.8,3.9)),e->!e.isPassenger()&&!e.isSpectator()).isEmpty();
     }
     public boolean setBridge(boolean stowed) {
         if(!active()||(released()&&!stowed)||stowed&&bridgeOccupied()) return false;
@@ -84,8 +90,14 @@ public class LaunchPadEntity extends Entity {
             if(flight!=released())change(t->t.putBoolean("Released",flight));
             if(active()) {
                 float target=state().getFloat("LiftTarget"),next=elevatorY()+Math.max(-.35f,Math.min(.35f,target-elevatorY()));
-                AABB swept=localBounds(new AABB(20.25,Math.min(elevatorY(),next)+.15,.25,23.4,Math.max(elevatorY(),next)+2.65,3.6));
-                if(level().noCollision(this,swept)) change(t->t.putFloat("Lift",next));
+                int delay=state().getInt("LiftDelay");
+                if(delay>0)change(t->t.putInt("LiftDelay",delay-1));
+                else if(!gateOccupied()) {
+                    AABB swept=localBounds(new AABB(20.15,Math.min(elevatorY(),next)-.3,.15,23.7,Math.max(elevatorY(),next)+2.95,3.85));
+                    boolean blocked=false;
+                    for(var shape:level().getBlockCollisions(this,swept))if(!shape.isEmpty()){blocked=true;break;}
+                    if(!blocked)change(t->t.putFloat("Lift",next));
+                }
                 boolean stow=state().getBoolean("BridgeTarget");
                 if(!stow||!bridgeOccupied())change(t->t.putFloat("Bridge",Math.max(0,Math.min(1,bridge()+(stow?.025f:-.025f)))));
             }

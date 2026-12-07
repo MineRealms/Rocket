@@ -298,7 +298,9 @@ public final class FlightTransferCoordinator {
     }
 
     private static FlightRoute route(ServerPlayer player) {
-        return PlanetRegistry.route(player.level().dimension());
+        Session active=SESSIONS.get(player.getUUID());
+        if(active!=null)return active.route;
+        return PlanetRegistry.route(player.level().dimension(),requestedTarget(player));
     }
 
     private static ResourceKey<Level> requestedTarget(ServerPlayer player) {
@@ -370,8 +372,7 @@ public final class FlightTransferCoordinator {
             if (!session.holding) {
                 session.oldNoGravity = subject.isNoGravity();
                 session.holding = true;
-                double boundary = session.route.ascending()
-                        ? session.route.sourceBoundaryY() : session.route.targetBoundaryY();
+                double boundary = session.route.sourceBoundaryY();
                 double safeY = boundary - sign * 12 - player.getEyeHeight();
                 if (subject instanceof FlightVehicle vehicle) {
                     subject.setPos(subject.getX(), subject.getY() + safeY - player.getY(), subject.getZ());
@@ -392,7 +393,7 @@ public final class FlightTransferCoordinator {
         FlightRoute route = route(player);
         if (route == null) return;
         boolean ascending = route.ascending();
-        double boundary = ascending ? route.sourceBoundaryY() : route.targetBoundaryY();
+        double boundary = route.sourceBoundaryY();
         double safeY = (ascending ? boundary - 16 : boundary + 16) - player.getEyeHeight();
         Entity subject = flightEntity(player);
         if (subject instanceof FlightVehicle) subject.setPos(subject.getX(), subject.getY() + safeY - player.getY(), subject.getZ());
@@ -480,6 +481,8 @@ public final class FlightTransferCoordinator {
                 session == null ? player.level().dimension() : session.target,
                 session == null ? player.chunkPosition().x : session.loader.center.x,
                 session == null ? player.chunkPosition().z : session.loader.center.z, RADIUS,
+                session == null ? player.getY() : session.route.sourceBoundaryY(),
+                session == null || session.route.ascending(),
                 session == null ? player.getY() : session.route.targetBoundaryY(),
                 altitude(player), phase.ordinal(), detail.length() > 256 ? detail.substring(0, 256) : detail));
     }

@@ -4,6 +4,7 @@ import cn.minerealms.ImmersiveAstra.launch.FoundationLayout;
 import cn.minerealms.ImmersiveAstra.launch.GroundOperations;
 import cn.minerealms.ImmersiveAstra.launch.LaunchMeshes;
 import cn.minerealms.ImmersiveAstra.launch.SiteMasks;
+import cn.minerealms.ImmersiveAstra.launch.RetiredVehicles;
 import cn.minerealms.ImmersiveAstra.rocket.*;
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.gcyr.GcyrPlanets;
@@ -118,6 +119,10 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         for(ServerLevel level:server.getServer().getAllLevels())if(level.getEntity(rocketId) instanceof RocketEntity r)return r;
         return null;
     }
+    private boolean cargoEmpty(RocketEntity craft) {
+        for(int slot=0;slot<craft.cargo().getSlots();slot++)if(!craft.cargo().getStackInSlot(slot).isEmpty())return false;
+        return true;
+    }
     private BlockPos port(int x) { return worldPosition(new FoundationLayout.Cell(x,6,0,' ')); }
     private boolean chunksLoaded() {
         for(int x:new int[]{0,15,31,47,63})for(int z:new int[]{0,15,31,47,55})
@@ -141,6 +146,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
     }
     private void decommission() {
         commissioned=false;pendingLaunch=false;loading=false;status="invalid";
+        onChanged();
         RocketEntity craft=rocket();if(craft!=null)craft.holdGround();
         LaunchPadEntity pad=pad();if(pad!=null)pad.activate(false);
         if(getLevel() instanceof ServerLevel server) {
@@ -187,10 +193,12 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
     }
     private void spawnControls(LaunchPadEntity pad) {
         if(!(getLevel() instanceof ServerLevel server))return;
-        for(boolean upper:new boolean[]{false,true}) {
-            if(!server.getEntitiesOfClass(SiteControlEntity.class,new AABB(getPos()).inflate(160),c->c.siteId().equals(siteId)&&c.upper()==upper).isEmpty())continue;
+        for(int station=0;station<3;station++) {
+            final int index=station;
+            if(!server.getEntitiesOfClass(SiteControlEntity.class,new AABB(getPos()).inflate(160),c->c.siteId().equals(siteId)&&c.station()==index).isEmpty())continue;
             SiteControlEntity control=RocketRegistry.CONTROL.get().create(server);if(control==null)continue;
-            control.configure(getPos(),siteId,upper);control.setPos(pad.local(new Vec3(19.4,upper?LaunchPadEntity.UPPER:LaunchPadEntity.LOWER,4.35)));server.addFreshEntity(control);
+            control.configure(getPos(),siteId,station);
+            control.setPos(pad.local(station==2?new Vec3(23.05,pad.elevatorY()+.7,1.5):new Vec3(19.4,station==1?LaunchPadEntity.UPPER:LaunchPadEntity.LOWER,4.35)));server.addFreshEntity(control);
         }
     }
     @Override public boolean requestLaunch(RocketEntity craft) {
@@ -203,16 +211,30 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
     @Override public void action(int action) {
         if(getLevel().isClientSide||!commissioned())return;
         RocketEntity craft=rocket();LaunchPadEntity pad=pad();if(pad==null)return;
-        boolean ground=craft==null||craft.phase()==MissionPhase.PAD||craft.phase()==MissionPhase.LANDED;
+        boolean ground=!pendingLaunch&&(craft==null||craft.phase()==MissionPhase.PAD||craft.phase()==MissionPhase.LANDED);
         if(!ground&&action!=3){status="locked";return;}
         switch(action) {
             case 1 -> assemble(pad);
             case 2 -> { if(craft==null)status="no_vehicle";else if(craft.phase()==MissionPhase.PAD){loadCargo(craft);loading=true;status="loading";onChanged();} }
             case 3 -> { pendingLaunch=false;loading=false;if(craft!=null)craft.holdGround();status="holding";onChanged(); }
             case 4 -> { if(craft==null)status="no_vehicle";else requestLaunch(craft); }
-            case 5 -> { if(!pendingLaunch)pad.callLift(true); }
-            case 6 -> { if(!pendingLaunch)pad.callLift(false); }
+            case 5 -> { if(!pad.callLift(true))status="lift_blocked"; }
+            case 6 -> { if(!pad.callLift(false))status="lift_blocked"; }
             case 7 -> { if(!pendingLaunch&&!pad.setBridge(!pad.state().getBoolean("BridgeTarget")))status="bridge_occupied"; }
+            case 8 -> {
+                if(craft==null) {
+                    if(rocketId!=null&&getLevel() instanceof ServerLevel server&&RetiredVehicles.get(server).contains(rocketId)) {
+                        RetiredVehicles.get(server).forget(rocketId);rocketId=null;status="ready";onChanged();
+                    }else status=rocketId==null?"no_vehicle":"vehicle_unloaded";
+                }
+                else if(craft.phase()==MissionPhase.LANDED&&craft.getPassengers().isEmpty()&&craft.level()==getLevel()&&craft.position().distanceToSqr(origin())<256*256) {
+                    recoverCargo(craft);
+                    if(cargoEmpty(craft)) {
+                        craft.discard();RetiredVehicles.get((ServerLevel)getLevel()).forget(rocketId);rocketId=null;status="ready";onChanged();
+                    }else status="output_full";
+                }
+                else status=craft.getPassengers().isEmpty()?"vehicle_away":"crew_aboard";
+            }
             default -> {}
         }
     }
@@ -297,7 +319,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         screen.addWidget(new ComponentPanelWidget(6,21,this::addDisplayText)
                 .textSupplier(getLevel().isClientSide?null:this::addDisplayText).setMaxWidthLimit(276));
         ModularUI ui=new ModularUI(304,225,this,player).background(GuiTextures.BACKGROUND).widget(screen);
-        String[] keys={"assemble","fuel","hold","launch","lift_up","lift_down","bridge"};
+        String[] keys={"assemble","fuel","hold","launch","lift_up","lift_down","bridge","recover"};
         for(int i=0;i<keys.length;i++) {
             int action=i+1;
             ui.widget(new ButtonWidget(8+(i%4)*73,151+(i/4)*32,69,27,click->{

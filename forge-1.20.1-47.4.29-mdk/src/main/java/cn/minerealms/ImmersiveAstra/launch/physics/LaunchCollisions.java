@@ -9,7 +9,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
-import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -35,10 +34,8 @@ public final class LaunchCollisions {
         }
     }
     private record Body(Entity entity,Pose pose,List<SweptBox.Box> boxes,AABB bounds) {}
-    private record Support(Key key,Vec3 local,Vec3 world) {}
     private static final Map<Level,Map<Key,Body>> WORLDS=Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Entity,Support> SUPPORT=Collections.synchronizedMap(new WeakHashMap<>());
-    private static final ThreadLocal<UUID> IGNORED=new ThreadLocal<>();
+    private static final ThreadLocal<Key> IGNORED_BODY=new ThreadLocal<>();
     private LaunchCollisions() {}
 
     private static Map<Key,Body> world(Level level) {
@@ -64,7 +61,9 @@ public final class LaunchCollisions {
             minX=Math.min(minX,c.x-rx);minY=Math.min(minY,c.y-ry);minZ=Math.min(minZ,c.z-rz);
             maxX=Math.max(maxX,c.x+rx);maxY=Math.max(maxY,c.y+ry);maxZ=Math.max(maxZ,c.z+rz);
         }
-        index.put(key,new Body(entity,pose,List.copyOf(boxes),new AABB(minX,minY,minZ,maxX,maxY,maxZ)));
+        Body next=new Body(entity,pose,List.copyOf(boxes),new AABB(minX,minY,minZ,maxX,maxY,maxZ));
+        index.put(key,next);
+        if(prior!=null&&entity.tickCount>1)moveContacts(key,prior,next);
     }
     public static void retain(Entity entity,Set<String> active) {
         world(entity.level()).keySet().removeIf(k->k.entity.equals(entity.getUUID())&&!active.contains(k.part));
@@ -77,12 +76,31 @@ public final class LaunchCollisions {
         var result=motion(entity,desired,bounds,level);
         return result==null?desired:vec(result.delta());
     }
+    public static boolean clearSpace(Level level,Entity entity,AABB bounds) {
+        var half=new SweptBox.V(bounds.getXsize()/2,bounds.getYsize()/2,bounds.getZsize()/2);
+        for(Body body:world(level).values()) {
+            if(body.entity==entity||body.entity.isRemoved()||!body.bounds.intersects(bounds))continue;
+            for(var box:body.boxes)if(SweptBox.penetration(v(bounds.getCenter()),half,box)!=null)return false;
+        }
+        return true;
+    }
+    public static boolean supported(Level level,Entity entity,Vec3 feet,double drop) {
+        AABB area=new AABB(feet,feet.add(0,-drop,0)).inflate(.01);
+        for(Body body:world(level).values()) {
+            if(body.entity==entity||body.entity.isRemoved()||!body.bounds.intersects(area))continue;
+            for(var box:body.boxes) {
+                var hit=SweptBox.sweep(v(feet.add(0,.001,0)),new SweptBox.V(.001,.001,.001),new SweptBox.V(0,-drop-.001,0),box);
+                if(hit!=null&&hit.normal().y()>.55)return true;
+            }
+        }
+        return false;
+    }
     private static SweptBox.Motion motion(Entity entity,Vec3 desired,AABB bounds,Level level) {
         AABB swept=bounds.expandTowards(desired).inflate(.001);
         List<SweptBox.Box> candidates=new ArrayList<>();
         for(var entry:world(level).entrySet()) {
             Body body=entry.getValue();
-            if(body.entity==entity||body.entity.isRemoved()||entry.getKey().entity.equals(IGNORED.get())
+            if(body.entity==entity||body.entity.isRemoved()||entry.getKey().equals(IGNORED_BODY.get())
                     ||!body.bounds.intersects(swept)) continue;
             for(var box:body.boxes) {
                 double rx=box.radius(new SweptBox.V(1,0,0)),ry=box.radius(new SweptBox.V(0,1,0)),rz=box.radius(new SweptBox.V(0,0,1));
@@ -94,35 +112,71 @@ public final class LaunchCollisions {
         if(candidates.isEmpty()) return null;
         return SweptBox.clip(v(bounds.getCenter()),new SweptBox.V(bounds.getXsize()/2,bounds.getYsize()/2,bounds.getZsize()/2),v(desired),candidates);
     }
-    public static void trackSupport(Entity entity) {
-        SUPPORT.remove(entity);
-        if(!(entity instanceof LivingEntity)||entity.isPassenger()||!entity.onGround())return;
-        var result=motion(entity,new Vec3(0,-.04,0),entity.getBoundingBox(),entity.level());
-        if(result!=null&&result.support()!=null) {
-            Key key=(Key)result.support().owner();
-            Body body=world(entity.level()).get(key);
-            if(body!=null) {
-                Vec3 foot=entity.position();
-                SUPPORT.put(entity,new Support(key,body.pose.local(foot),foot));
+    private static void moveContacts(Key key,Body previous,Body next) {
+        AABB area=previous.bounds.minmax(next.bounds).inflate(.4);
+        if(previous.pose.position.distanceToSqr(next.pose.position)>64*64)return;
+        double angle=2*Math.acos(Math.min(1,Math.abs(previous.pose.rotation.dot(next.pose.rotation))));
+        int steps=Math.max(1,Math.min(32,(int)Math.ceil(angle*previous.bounds.getSize()/.2)));
+        for(LivingEntity rider:next.entity.level().getEntitiesOfClass(LivingEntity.class,area,e->!e.isPassenger()&&!e.isSpectator())) {
+            AABB bounds=rider.getBoundingBox();
+            var half=new SweptBox.V(bounds.getXsize()/2,bounds.getYsize()/2,bounds.getZsize()/2);
+            boolean standing=false;
+            if(rider.getDeltaMovement().y<=.12)for(var box:previous.boxes) {
+                var hit=SweptBox.sweep(v(bounds.getCenter()),half,new SweptBox.V(0,-.12,0),box);
+                if(hit!=null&&hit.normal().y()>.55){standing=true;break;}
+            }
+            if(standing) {
+                Vec3 target=next.pose.world(previous.pose.local(rider.position()));
+                Vec3 delta=target.subtract(rider.position());
+                if(delta.lengthSqr()<=64*64) {
+                    moveContact(key,rider,delta);rider.fallDistance=0;rider.setOnGround(true);
+                    if(delta.y>0)rider.setDeltaMovement(rider.getDeltaMovement().multiply(1,0,1));
+                }
+                continue;
+            }
+            // Only resolve penetration introduced by this component's motion. Teleported
+            // players already inside an existing hull can still move toward an exit.
+            boolean alreadyInside=false;
+            for(var old:previous.boxes)if(SweptBox.penetration(v(bounds.getCenter()),half,old)!=null){alreadyInside=true;break;}
+            if(alreadyInside)continue;
+            // Relative sweeps catch a thin component crossing a stationary player
+            // completely within a tick. Substeps bound the angular approximation.
+            for(int step=0;step<steps;step++) {
+                float from=(float)step/steps,to=(float)(step+1)/steps;
+                Quaternionf before=new Quaternionf(previous.pose.rotation).slerp(next.pose.rotation,from);
+                Quaternionf after=new Quaternionf(previous.pose.rotation).slerp(next.pose.rotation,to);
+                for(int i=0;i<previous.boxes.size();i++) {
+                    SweptBox.Box a=between(previous.boxes.get(i),next.boxes.get(i),from,before,key);
+                    SweptBox.Box b=between(previous.boxes.get(i),next.boxes.get(i),to,after,key);
+                    SweptBox.V travel=b.center().sub(a.center());
+                    var hit=SweptBox.sweep(v(rider.getBoundingBox().getCenter()),half,travel.mul(-1),a);
+                    if(hit!=null) {
+                        double amount=travel.dot(hit.normal())*(1-hit.time());
+                        if(amount>0)moveContact(key,rider,vec(hit.normal().mul(amount+1e-5)));
+                    }
+                    var overlap=SweptBox.penetration(v(rider.getBoundingBox().getCenter()),half,b);
+                    if(overlap!=null&&overlap.lengthSquared()<16)moveContact(key,rider,vec(overlap));
+                }
+            }
+            for(int iteration=0;iteration<3;iteration++) {
+                Vec3 push=null;bounds=rider.getBoundingBox();
+                for(var box:next.boxes) {
+                    var correction=SweptBox.penetration(v(bounds.getCenter()),half,box);
+                    if(correction!=null){push=vec(correction);break;}
+                }
+                if(push==null||push.lengthSqr()>16)break;
+                moveContact(key,rider,push);
             }
         }
     }
-    public static void without(UUID owner,Runnable operation) {
-        UUID prior=IGNORED.get();IGNORED.set(owner);
-        try { operation.run(); } finally { if(prior==null)IGNORED.remove();else IGNORED.set(prior); }
+    private static SweptBox.Box between(SweptBox.Box a,SweptBox.Box b,float t,Quaternionf q,Key owner) {
+        return new SweptBox.Box(a.center().mul(1-t).add(b.center().mul(t)),a.half().mul(1-t).add(b.half().mul(t)),axis(q,1,0,0),axis(q,0,1,0),axis(q,0,0,1),owner);
     }
-    @SubscribeEvent public static void carry(LivingEvent.LivingTickEvent event) {
-        LivingEntity entity=event.getEntity();
-        Support support=SUPPORT.remove(entity);
-        if(support==null||entity.isPassenger()||entity.getDeltaMovement().y>.12) return;
-        Body body=world(entity.level()).get(support.key);
-        if(body==null||body.entity.isRemoved()||entity.position().distanceToSqr(support.world)>.16) return;
-        Vec3 next=body.pose.world(support.local),delta=next.subtract(support.world);
-        if(!finite(delta)||delta.lengthSqr()>16) return;
-        if(delta.lengthSqr()>1e-12) without(body.entity.getUUID(),()->entity.move(MoverType.SELF,delta));
-        entity.fallDistance=0;
+    private static void moveContact(Key key,LivingEntity rider,Vec3 delta) {
+        Key old=IGNORED_BODY.get();IGNORED_BODY.set(key);
+        try { rider.move(MoverType.SELF,delta); } finally { if(old==null)IGNORED_BODY.remove();else IGNORED_BODY.set(old); }
     }
-    @SubscribeEvent public static void leave(EntityLeaveLevelEvent event) { remove(event.getEntity()); SUPPORT.remove(event.getEntity()); }
+    @SubscribeEvent public static void leave(EntityLeaveLevelEvent event) { remove(event.getEntity()); }
     @SubscribeEvent public static void unload(LevelEvent.Unload event) { synchronized(WORLDS) { WORLDS.remove(event.getLevel()); } }
     private static boolean finite(Vec3 v) { return Double.isFinite(v.x)&&Double.isFinite(v.y)&&Double.isFinite(v.z); }
     private static SweptBox.V axis(Quaternionf q,float x,float y,float z) { var v=q.transform(new Vector3f(x,y,z));return new SweptBox.V(v.x,v.y,v.z); }

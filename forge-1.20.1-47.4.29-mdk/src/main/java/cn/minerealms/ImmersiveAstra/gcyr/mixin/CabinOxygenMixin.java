@@ -1,0 +1,19 @@
+package cn.minerealms.ImmersiveAstra.gcyr.mixin;
+
+import cn.minerealms.ImmersiveAstra.rocket.RocketEntity;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Pseudo
+@Mixin(targets="argent_matter.gcyr.common.entity.data.EntityOxygenSystem",remap=false)
+public abstract class CabinOxygenMixin {
+    @Inject(method="oxygenTick",at=@At("HEAD"),cancellable=true,remap=false)
+    private static void astra$cabin(LivingEntity entity,ServerLevel level,CallbackInfo callback) {
+        if(entity.getVehicle() instanceof RocketEntity rocket&&rocket.habitableCabin())callback.cancel();
+    }
+}

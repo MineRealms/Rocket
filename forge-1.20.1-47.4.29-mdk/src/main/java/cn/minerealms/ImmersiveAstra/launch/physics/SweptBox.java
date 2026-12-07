@@ -62,6 +62,24 @@ public final class SweptBox {
         return new Hit(Math.max(0,enter),normal,obstacle.owner);
     }
 
+    public static V penetration(V center,V half,Box obstacle) {
+        V relative=center.sub(obstacle.center);
+        V[] axes={X,Y,Z,obstacle.x,obstacle.y,obstacle.z,
+                X.cross(obstacle.x),X.cross(obstacle.y),X.cross(obstacle.z),
+                Y.cross(obstacle.x),Y.cross(obstacle.y),Y.cross(obstacle.z),
+                Z.cross(obstacle.x),Z.cross(obstacle.y),Z.cross(obstacle.z)};
+        V push=null;double smallest=Double.POSITIVE_INFINITY;
+        for(V candidate:axes) {
+            double length=candidate.lengthSquared();if(length<1e-12)continue;
+            V axis=candidate.mul(1/Math.sqrt(length));
+            double radius=Math.abs(axis.x)*half.x+Math.abs(axis.y)*half.y+Math.abs(axis.z)*half.z+obstacle.radius(axis);
+            double distance=relative.dot(axis),depth=radius-Math.abs(distance);
+            if(depth<=1e-6)return null;
+            if(depth<smallest){smallest=depth;push=axis.mul((distance<0?-1:1)*(depth+1e-5));}
+        }
+        return push;
+    }
+
     public static Motion clip(V center,V half,V desired,List<Box> obstacles) {
         if (!desired.finite()) return new Motion(new V(0,0,0),null);
         V moved=new V(0,0,0),remaining=desired;

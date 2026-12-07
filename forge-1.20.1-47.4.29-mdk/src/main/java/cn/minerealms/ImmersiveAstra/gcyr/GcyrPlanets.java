@@ -41,9 +41,16 @@ public final class GcyrPlanets {
         FlightEnvironment sourceEnv = environment(source);
         FlightEnvironment targetEnv = environment(target);
         if (sourceEnv == null || targetEnv == null) return null;
-
-        double sourceBoundary = Math.max(ORBIT_ARRIVAL_Y, Config.flightTransitionAltitude);
-        boolean ascending = targetEnv.orbitLike();
+        // A planetary launch first arrives in the selected planet's orbit. Its
+        // own orbit-to-surface route then handles the deliberate return burn.
+        if(sourceEnv.solidSurface()&&targetEnv.solidSurface()) {
+            Planet planet=PlanetData.getPlanetFromLevel(target).orElse(null);
+            if(planet==null)return null;
+            target=planet.orbitDimension();targetEnv=orbit(target);
+        }
+        double sourceBoundary = sourceEnv.solidSurface()
+                ? Math.max(ORBIT_ARRIVAL_Y, Config.flightTransitionAltitude) : ORBIT_ARRIVAL_Y;
+        boolean ascending = sourceEnv.solidSurface()||targetEnv.orbitLike();
         return new FlightRoute(source, target, sourceBoundary, ORBIT_ARRIVAL_Y,
                 sourceEnv, targetEnv, ascending, false);
     }

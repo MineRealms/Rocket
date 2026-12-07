@@ -93,5 +93,10 @@
   "immersiveastra.ground.bridge_occupied": "Clear the boarding bridge first",
   "immersiveastra.ground.returned": "Vehicle recovered",
   "immersiveastra.ground.lift_floor": "Ground floor",
-  "immersiveastra.ground.lift_deck": "Crew deck"
+  "immersiveastra.ground.lift_deck": "Crew deck",
+  "immersiveastra.ground.recover": "Recover vehicle",
+  "immersiveastra.ground.vehicle_unloaded": "Vehicle is unloaded; mission remains reserved",
+  "immersiveastra.ground.vehicle_away": "Return the capsule within 256 blocks of this site",
+  "immersiveastra.ground.crew_aboard": "Crew must leave the capsule before recovery",
+  "immersiveastra.ground.output_full": "Clear space in the output bus before recovery"
 }

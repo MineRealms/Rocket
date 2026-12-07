@@ -28,6 +28,11 @@ public class SweptBoxChecks {
         near(shaft.delta().y(),7);
         Motion invalid=SweptBox.clip(v(0,0,0),half,v(Double.NaN,0,0),List.of(deck));
         near(invalid.delta().lengthSquared(),0);
+        V push=SweptBox.penetration(v(0,.7,0),half,deck);
+        if(push==null||push.y()<.199)throw new AssertionError("moving floor did not push upward");
+        if(SweptBox.penetration(v(0,.9,0),half,deck)!=null)throw new AssertionError("touching floor is not penetration");
+        V wallPush=SweptBox.penetration(v(0,0,0),half,diagonal);
+        if(wallPush==null||SweptBox.penetration(wallPush,half,diagonal)!=null)throw new AssertionError("rotated depenetration failed");
         System.out.println("Swept mesh collision checks passed");
     }
 }

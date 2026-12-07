@@ -190,9 +190,8 @@ public final class ClientFlightState {
         if (!player.level().dimension().equals(preparation.source())
                 || !flightEligible(player)) return;
         if (!canCross(player, preparation.target())) {
-            FlightRoute route = PlanetRegistry.route(preparation.source());
-            boolean upward = route == null || route.ascending();
-            double sourceBoundary = route != null ? route.sourceBoundaryY() : threshold;
+            boolean upward = preparation.ascending();
+            double sourceBoundary = preparation.sourceY();
             double eye = player.getEyeY();
             double distance = upward ? sourceBoundary - eye : eye - sourceBoundary;
             Entity subject = flightEntity(player);

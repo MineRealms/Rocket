@@ -93,5 +93,10 @@
   "immersiveastra.ground.bridge_occupied": "\u8bf7\u5148\u6e05\u7a7a\u767b\u8239\u6865",
   "immersiveastra.ground.returned": "\u8f7d\u5177\u5df2\u56de\u6536",
   "immersiveastra.ground.lift_floor": "\u5730\u9762\u5c42",
-  "immersiveastra.ground.lift_deck": "\u4e58\u5458\u8231\u5c42"
+  "immersiveastra.ground.lift_deck": "\u4e58\u5458\u8231\u5c42",
+  "immersiveastra.ground.recover": "\u56de\u6536\u8f7d\u5177",
+  "immersiveastra.ground.vehicle_unloaded": "\u8f7d\u5177\u6240\u5728\u533a\u5757\u672a\u52a0\u8f7d\uff0c\u4efb\u52a1\u4ecd\u88ab\u4fdd\u7559",
+  "immersiveastra.ground.vehicle_away": "\u8bf7\u5c06\u8fd4\u56de\u8231\u5e26\u56de\u53d1\u5c04\u573a\u5468\u56f4 256 \u683c\u5185",
+  "immersiveastra.ground.crew_aboard": "\u56de\u6536\u524d\u8bf7\u8ba9\u4e58\u5458\u79bb\u5f00\u8231\u5ba4",
+  "immersiveastra.ground.output_full": "\u8bf7\u5148\u6e05\u7406\u8f93\u51fa\u603b\u7ebf\u7684\u7a7a\u95f4"
 }

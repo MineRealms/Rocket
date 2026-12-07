@@ -13,6 +13,7 @@ public final class RocketRegistry {
     public static final RegistryObject<EntityType<RocketEntity>> ROCKET = ENTITIES.register("crewed_rocket", () -> EntityType.Builder.<RocketEntity>of(RocketEntity::new, MobCategory.MISC).sized(8, 6).clientTrackingRange(32).updateInterval(1).fireImmune().build("crewed_rocket"));
     public static final RegistryObject<EntityType<LaunchPadEntity>> PAD = ENTITIES.register("launch_pad", () -> EntityType.Builder.<LaunchPadEntity>of(LaunchPadEntity::new, MobCategory.MISC).sized(64, 8).clientTrackingRange(32).updateInterval(1).fireImmune().build("launch_pad"));
     public static final RegistryObject<EntityType<SiteControlEntity>> CONTROL = ENTITIES.register("site_control", () -> EntityType.Builder.<SiteControlEntity>of(SiteControlEntity::new,MobCategory.MISC).sized(.8f,1.2f).clientTrackingRange(32).updateInterval(1).fireImmune().build("site_control"));
+    public static final RegistryObject<EntityType<RocketHatchEntity>> HATCH = ENTITIES.register("rocket_hatch", () -> EntityType.Builder.<RocketHatchEntity>of(RocketHatchEntity::new,MobCategory.MISC).sized(.9f,2.1f).clientTrackingRange(32).updateInterval(1).noSave().fireImmune().build("rocket_hatch"));
     private RocketRegistry() {}
     public static void register(IEventBus bus) { ENTITIES.register(bus); }
 }

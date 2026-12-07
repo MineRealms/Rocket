@@ -434,7 +434,7 @@
       15,
       1.2
     ],
-    "collision": false
+    "collision": true
   },
   {
     "part": "rocket_recovery",

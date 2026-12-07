@@ -101,6 +101,8 @@ def site():
     box('lift','floor',(20.2,-.25,.2),(23.65,0,3.8),'steel')
     box('lift','roof',(20.2,2.7,.2),(23.65,2.88,3.8),'white')
     box('lift','back',(23.45,0,.2),(23.65,2.7,3.8),'white')
+    box('lift','control_panel',(23.25,.8,1.2),(23.48,1.5,1.8),'steel')
+    box('lift','control_light',(23.23,1.25,1.4),(23.26,1.4,1.6),'safety')
     box('lift_door','safety_gate',(20.15,0,.2),(20.3,2.7,3.8),'safety')
     for z in (.2,3.65):
         box('lift',f'wall_{z}',(20.2,0,z),(23.45,1.05,z+.15),'steel')
@@ -160,7 +162,7 @@ def generate():
         high=[max(p[i] for p in points) for i in range(3)]
         center=[round((low[i]+high[i])/2,6) for i in range(3)]
         obj(ASSETS/(part+'.obj'),pieces,materials=True)
-        collidable=not part.startswith(('rocket_chute','rocket_recovery','rocket_les'))
+        collidable=not part.startswith(('rocket_chute','rocket_recovery'))
         if collidable:
             obj(DATA/'assimp_collision_models/launch'/(part+'.obj'),pieces,center)
             cell=.5 if part=='site_base' else .25 if part.startswith('tower') else .125 if part in ('lift','landing','bridge') else .25
@@ -184,6 +186,8 @@ def generate():
     (ASSETS/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='ascii')
     # Collision manifests are server resources and cannot be overridden by a client pack.
     (DATA/'assimp_collision_models/launch/manifest.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='ascii')
+    if '--blend' in sys.argv:
+        return manifest
     from PIL import Image,ImageDraw
     image=Image.new('RGBA',(32,32))
     draw=ImageDraw.Draw(image)
@@ -249,6 +253,7 @@ def blender():
     scene.camera=camera
     target=ROOT/'art/spacecraft/launch_complex'
     target.mkdir(parents=True,exist_ok=True)
+    bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(target/'asterion_launch_complex.blend'))
     scene.render.filepath=str(target/'launch_complex.png')
     bpy.ops.render.render(write_still=True)

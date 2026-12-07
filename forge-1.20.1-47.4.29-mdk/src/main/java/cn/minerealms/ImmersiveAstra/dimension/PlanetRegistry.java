@@ -16,7 +16,9 @@ public final class PlanetRegistry {
     }
 
     public static FlightRoute route(ResourceKey<Level> source, ResourceKey<Level> requestedTarget) {
-        if (requestedTarget != null && !requestedTarget.equals(source)) {
+        if(requestedTarget!=null&&((source.equals(Level.OVERWORLD)&&requestedTarget.equals(SpaceDimension.SPACE_DIMENSION))
+                ||(source.equals(SpaceDimension.SPACE_DIMENSION)&&requestedTarget.equals(Level.OVERWORLD))))return route(source);
+        if (requestedTarget != null) {
             return GcyrPlanets.routeTo(source, requestedTarget);
         }
         return route(source);

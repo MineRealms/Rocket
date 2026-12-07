@@ -73,8 +73,17 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     private long loadedEnergy;
     private final net.minecraftforge.items.ItemStackHandler cargo=new net.minecraftforge.items.ItemStackHandler(27);
     private ResourceKey<Level> missionDestination;
+    private RocketHatchEntity hatchInteraction;
 
     public RocketEntity(EntityType<? extends RocketEntity> type, Level level) { super(type, level); noCulling = true; }
+    @Override public void remove(RemovalReason reason) {
+        // A transaction's provisional transfer copy has never ticked; its rollback
+        // must not retire the original vessel with the same UUID.
+        if(reason.shouldDestroy()&&tickCount>0&&isPrimaryCraft()&&groundSite!=null&&level() instanceof ServerLevel server)
+            cn.minerealms.ImmersiveAstra.launch.RetiredVehicles.get(server).retire(getUUID());
+        if(hatchInteraction!=null){hatchInteraction.discard();hatchInteraction=null;}
+        super.remove(reason);
+    }
     @Override protected void defineSynchedData() { entityData.define(TELEMETRY, new CompoundTag()); }
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket() { return NetworkHooks.getEntitySpawningPacket(this); }
     @Override public boolean isPickable() { return true; }
@@ -87,6 +96,12 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     @Override public AABB getBoundingBoxForCulling() { return new AABB(getX()-24, getY()-120, getZ()-24, getX()+24, getY()+42, getZ()+24); }
 
     public boolean isPrimaryCraft() { return phase() != MissionPhase.DEBRIS; }
+    public boolean habitableCabin() {
+        return isPrimaryCraft()&&!isRemoved()&&Double.isFinite(pressure)&&pressure>=70
+                &&Double.isFinite(oxygen)&&oxygen>0&&Double.isFinite(power)&&power>0
+                &&!(cabinFree&&(phase==MissionPhase.PAD||phase==MissionPhase.LANDED))
+                &&(parts&RocketParts.CM)!=0;
+    }
     public UUID flightId() { return level().isClientSide && telemetry().hasUUID("FlightId") ? telemetry().getUUID("FlightId") : flightId; }
     public UUID driverId() { return level().isClientSide ? telemetry().hasUUID("Driver")?telemetry().getUUID("Driver"):null : driver; }
     public MissionPhase phase() {
@@ -303,7 +318,11 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         if(!Float.isFinite(pitch)||!Float.isFinite(roll)||Math.abs(net.minecraft.util.Mth.wrapDegrees(pitch))>5||Math.abs(net.minecraft.util.Mth.wrapDegrees(roll))>5)return "moving";
         if(!Double.isFinite(cabinPosition.x)||!Double.isFinite(cabinPosition.y)||!Double.isFinite(cabinPosition.z)
                 ||cabinPosition.x<2.1||Math.abs(cabinPosition.z-HATCH.z)>.9||Math.abs(cabinPosition.y-HATCH.y)>.3)return "hatch";
-        return CapsuleSafety.safeExit(server,player,localToWorld(HATCH))?"ready":"blocked";
+        return CapsuleSafety.safeExit(server,player,egressPosition())?"ready":"blocked";
+    }
+
+    private Vec3 egressPosition() {
+        return localToWorld(HATCH.add(.45,0,0)).add(0,.15,0);
     }
 
     private boolean arrivedFromNonLegacyRoute() {
@@ -350,6 +369,13 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         super.tick();
         if (level().isClientSide) { clientTick(); return; }
         if (phase == MissionPhase.DEBRIS) { debrisTick(); return; }
+        if(phase==MissionPhase.PAD||phase==MissionPhase.LANDED) {
+            if(hatchInteraction==null||hatchInteraction.isRemoved()) {
+                hatchInteraction=RocketRegistry.HATCH.get().create(level());
+                if(hatchInteraction!=null){hatchInteraction.follow(this);level().addFreshEntity(hatchInteraction);}
+            }
+            if(hatchInteraction!=null)hatchInteraction.follow(this);
+        } else if(hatchInteraction!=null){hatchInteraction.discard();hatchInteraction=null;}
         if (transferFrozen) { sync(); return; }
         if(phase==MissionPhase.COUNTDOWN&&groundController!=null) {
             var site=cn.minerealms.ImmersiveAstra.launch.GroundOperations.get(level(),groundController);
@@ -406,7 +432,8 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
                 pitch=approach(pitch,90,.5f);
                 navigation.coast(0.05);
                 setDeltaMovement(new Vec3(0, 0.6, 0));
-                if (!level().dimension().equals(Level.OVERWORLD) && getY() >= 500
+                FlightEnvironment environment=PlanetRegistry.environment(level().dimension());
+                if (environment!=null&&environment.orbitLike() && getY() >= 500
                         && (navigation.safeOrbit() || arrivedFromNonLegacyRoute())) phase(MissionPhase.ORBIT);
             }
             case ORBIT -> { navigation.coast(0.05); setDeltaMovement(cabinFree ? Vec3.ZERO : new Vec3(input.x * 0.015, input.y * 0.015, input.z * 0.015)); }
@@ -510,7 +537,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         }
         if (tickCount-lastExitTick <= 4 && getFirstPassenger() instanceof ServerPlayer player && safeEgress(player)) {
             if (++exitHeldTicks >= 60) {
-                Vec3 exit = localToWorld(HATCH);
+                Vec3 exit = egressPosition();
                 cn.minerealms.ImmersiveAstra.network.RocketNetwork.confirmEgress(player,flightId);
                 RocketEvents.withAuthorizedDismount(this,player::stopRiding); player.teleportTo(exit.x, exit.y, exit.z); player.setDeltaMovement(Vec3.ZERO);
                 driver = null; exitHeldTicks = 0; lastExitTick = -100; seat();
