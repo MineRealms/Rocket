@@ -33,6 +33,9 @@ public final class ClientFlightHandoff {
 
     public static long completedTransfers() { return completedTransfers; }
     public static double lastInstallMillis() { return lastInstallMillis; }
+    public static boolean hasActiveCommit() {
+        return commit != null && ClientFlightState.ticks() - committedAt <= 100;
+    }
 
     static boolean validEnvelope(FlightNetwork.ServerMessage message) {
         return message.radius() == 2 && Double.isFinite(message.targetY())

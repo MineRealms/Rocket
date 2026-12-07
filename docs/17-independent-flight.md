@@ -70,6 +70,14 @@ Oculus pipeline key. This pack has one program set and uses ROCKET's altitude
 uniforms for the transition. Other shader packs and dimensions keep their normal
 pipeline selection. This avoids destroying and compiling the RocketFlow pipeline
 on every flight handoff; it does not eliminate Minecraft's world replacement.
+The reused `SodiumTerrainPipeline` also retains at most 8 GLSL conversion results
+keyed by every `patchSodium` argument: program name, all stage sources, alpha
+test, attribute inputs, and a snapshot of texture remappings. A cache hit is
+allowed only during an active RocketFlow flight commit. The rest of terrain
+shader initialization always runs. A new pipeline or changed conversion input
+patches normally; the cache does not grow with the number of worlds. An earlier
+experiment that skipped the whole terrain initialization method caused incorrect
+materials and was rejected.
 
 ## Verified results
 
@@ -80,11 +88,14 @@ The local evidence files are generated validation artifacts:
   REENTRY return retain player UUID, vehicle UUID, flight identity and mounting.
   The observation reports zero `ReceivingLevelScreen`/`ProgressScreen` openings,
   with sampled screens all `none`. Both legs retain the same Oculus pipeline
-  object. Render-end observations cover 1,144 frames; mapped camera movement is
-  +2.65/-2.40 blocks across the two crossings, within 0.46 blocks of player
-  altitude movement. Both frames remain mounted. The tracked entity's initial
+  object. Render-end observations cover 1,211 frames; mapped camera movement is
+  +2.57/-2.51 blocks across the two crossings, compared with +2.38/-1.95 blocks
+  of player altitude movement. The difference is at most 0.57 blocks; camera
+  partial-tick rendering and tick-end player sampling are not identical clocks.
+  Both frames remain mounted. The tracked entity's initial
   telemetry and interpolation history are seeded from the validated commit so
   replacing the provisional craft cannot interpolate from zero coordinates.
+  The terrain source reuse counter increases during each leg.
 - `.local-cache/validation/independent-elytra.json`: one round trip using real
   Elytra/firework state and a controlled client velocity driver; both arrivals
   retain player identity and gliding. This is a boundary fixture, not a natural
@@ -102,17 +113,30 @@ The local evidence files are generated validation artifacts:
   ROCKET and Rosetta starts, answers a Space-dimension query and exits through
   `stop` with exit code 0. This is a startup test, not multiplayer flight testing.
 
-The client records chunk/entity installation at approximately 6.8 ms outbound
-and 7.2 ms on return. These measure the handoff installation work, not total
+The client records chunk/entity installation at approximately 2.9 ms outbound
+and 6.8 ms on return. These measure the handoff installation work, not total
 frame duration, renderer rebuilds, shader compilation, network delay, or the
 end-to-end time spent preparing the destination. Zero loading screens likewise
 does not prove there were no dropped frames or visible pauses. In this local
-fixture the render-end intervals spanning world replacement are **360/466 ms**.
-An earlier warm run recorded 267/328 ms. The test leaves an 8-second interval
-without bridge polling around each expected crossing, but these are observed
-single-player timings, not an isolated benchmark or latency guarantee. The
+fixture the render-end intervals spanning world replacement are **94/161 ms**;
+the maximum interval across the complete fixture is 178 ms. The report retains
+only the first/last frames and the frames surrounding each crossing; frame count
+and maximum interval are calculated over all observed frames.
+Before terrain source reuse, a run with main-pipeline reuse recorded 360/466 ms
+(`independent-rocket-unprofiled.json`); an earlier warm run recorded 267/328 ms.
+JFR samples around the crossing include Oculus `TransformPatcher.patchSodium`
+and GLSL AST conversion, motivating the additional terrain-source reuse.
+These sequential observations are not an isolated A/B benchmark. The test leaves
+an 8-second interval without bridge polling around each expected crossing.
+These are observed single-player timings, not a latency guarantee. The
 machine uses a Xeon E5-2697 v2, RTX 4060, Java 17, Oculus 1.8.0 and Embeddium
-0.3.31. Residual world-switch stalls still need profiling and reduction.
+0.3.31. Residual world-switch stalls still need profiling and reduction. The
+pre-optimization recording is `independent-flight-profile.jfr`; inspect it
+without expanding repeated class-loader metadata to JSON:
+
+```powershell
+java tools/FlightProfileSummary.java .local-cache/validation/independent-flight-profile.jfr
+```
 
 ## Reproduction
 
@@ -136,7 +160,7 @@ their bounded frame observers after collecting the report.
 
 - Complete a natural PAD-to-orbit-to-LANDED mission on the independent backend;
   earlier natural-mission results used the previous backend.
-- Profile and reduce the remaining 0.3-0.5-second world replacement stall;
+- Profile and reduce the remaining approximately 0.1-0.2-second world replacement stall;
   pipeline reuse is verified, but frame-time continuity is not yet achieved.
 - Verify optional Oculus absence in the client, other shader packs, and ordinary
   Nether/End/death transitions; these paths retain vanilla behavior by design.

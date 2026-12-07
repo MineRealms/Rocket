@@ -18,6 +18,7 @@ public final class ShaderpackBridge {
     private static final Method PACK_NAME = findPackNameMethod();
     private static final Object OVERWORLD_PIPELINE = findOverworldPipeline();
     private static int uniformRegistrations;
+    private static int terrainPatchReuses;
 
     private ShaderpackBridge() {}
 
@@ -53,6 +54,8 @@ public final class ShaderpackBridge {
     }
 
     public static int uniformRegistrations() { return uniformRegistrations; }
+    public static int terrainPatchReuses() { return terrainPatchReuses; }
+    public static void recordTerrainPatchReuse() { terrainPatchReuses++; }
 
     public static double altitude() {
         Minecraft client = Minecraft.getInstance();

@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "com.example.examplemod.mixin.client",
   "compatibilityLevel": "JAVA_17",
-  "client": ["OculusUniformsMixin", "OculusSamplersMixin", "OculusFlightPipelineMixin", "FlightHandoffMixin", "FlightVehicleHandoffMixin", "FlightLevelHandoffMixin"],
+  "client": ["OculusUniformsMixin", "OculusSamplersMixin", "OculusFlightPipelineMixin", "OculusTerrainPatchMixin", "FlightHandoffMixin", "FlightVehicleHandoffMixin", "FlightLevelHandoffMixin"],
   "injectors": {"defaultRequire": 1}
 }

@@ -25,6 +25,7 @@ j.addProperty("completed",com.example.examplemod.client.flight.ClientFlightHando
 j.addProperty("installMs",com.example.examplemod.client.flight.ClientFlightHandoff.lastInstallMillis());
 j.addProperty("h",com.example.examplemod.client.flight.ClientFlightState.altitude(1));
 j.addProperty("cameraH",com.example.examplemod.client.render.ShaderpackBridge.altitude());
+j.addProperty("terrainPatchReuses",com.example.examplemod.client.render.ShaderpackBridge.terrainPatchReuses());
 j.addProperty("fps",c.getFps());
 j.addProperty("pauseOnLostFocus",c.options.pauseOnLostFocus);
 try{
@@ -77,7 +78,22 @@ def observations():
     return client('''
 com.google.gson.JsonObject j=new com.google.gson.JsonObject();com.google.gson.JsonArray a=new com.google.gson.JsonArray();
 Object stored=System.getProperties().get("rocketmod.independent.frames");
-if(stored!=null)for(com.google.gson.JsonObject frame:(com.google.gson.JsonObject[])stored)if(frame!=null)a.add(frame);
+if(stored!=null){
+    java.util.List<com.google.gson.JsonObject> ordered=new java.util.ArrayList<>();
+    for(com.google.gson.JsonObject frame:(com.google.gson.JsonObject[])stored)if(frame!=null)ordered.add(frame);
+    com.google.gson.JsonObject[] frames=ordered.toArray(new com.google.gson.JsonObject[0]);
+    java.util.Arrays.sort(frames,java.util.Comparator.comparingInt(frame->frame.get("tick").getAsInt()));
+    java.util.BitSet keep=new java.util.BitSet();double maximum=0;
+    for(int n=0;n<frames.length;n++){
+        if(n<4||n>=frames.length-4)keep.set(n);
+        if(n>0){
+            maximum=Math.max(maximum,(frames[n].get("nanos").getAsLong()-frames[n-1].get("nanos").getAsLong())/1e6);
+            if(!frames[n].get("dimension").getAsString().equals(frames[n-1].get("dimension").getAsString()))keep.set(Math.max(0,n-4),Math.min(frames.length,n+5));
+        }
+    }
+    for(int n=keep.nextSetBit(0);n>=0;n=keep.nextSetBit(n+1))a.add(frames[n]);
+    j.addProperty("frameCount",frames.length);j.addProperty("maxFrameMs",maximum);
+}
 j.add("frames",a);Object loading=System.getProperties().get("rocketmod.independent.loading");
 j.addProperty("loadingScreens",loading==null?-1:((java.util.concurrent.atomic.AtomicInteger)loading).get());reply.complete(j.toString());
 ''')
@@ -91,6 +107,17 @@ for(String key:new String[]{"rocketmod.independent.framesListener","rocketmod.in
 }
 System.getProperties().remove("rocketmod.independent.frames");System.getProperties().remove("rocketmod.independent.loading");
 reply.complete("observation stopped");
+''')
+
+
+def forget_terrain_patch():
+    return client('''
+Class iris=Class.forName("net.irisshaders.iris.Iris");
+Object manager=iris.getMethod("getPipelineManager").invoke(null);
+Object pipeline=manager.getClass().getMethod("getPipelineNullable").invoke(manager);
+Object terrain=pipeline.getClass().getMethod("getSodiumTerrainPipeline").invoke(pipeline);
+var field=terrain.getClass().getDeclaredField("rocket$patchedSources");field.setAccessible(true);((java.util.Map)field.get(terrain)).clear();
+reply.complete("next terrain source patch will run normally");
 ''')
 
 
@@ -110,7 +137,7 @@ def wait_for(target, seconds=35):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action",choices=["state","observe","observations","rocket-fixture","return-fixture","unboard-fixture","restore-pad","safety","rocket"])
+    parser.add_argument("action",choices=["state","observe","observations","rocket-fixture","return-fixture","unboard-fixture","restore-pad","safety","rocket","uncached-rocket"])
     args=parser.parse_args()
     if args.action=="state":
         print(json.dumps({"server":probe(),"client":snapshot()},indent=2));return
@@ -135,13 +162,17 @@ def main():
             output.write_text(json.dumps(report,indent=2)+"\n")
             print(json.dumps({"result":report.get("result","FAIL"),"report":str(output),"arrival":report.get("arrival",{}).get("samples",[None])[-1]},indent=2))
         return
-    if args.action!="rocket": print(probe(args.action));return
-    report={"fixturePhases":True,"initial":probe(),"initialClient":snapshot()}
+    if args.action not in ("rocket","uncached-rocket"): print(probe(args.action));return
+    uncached=args.action=="uncached-rocket"
+    report={"fixturePhases":True,"terrainPatchCacheDisabled":uncached,"initial":probe(),"initialClient":snapshot()}
     try:
-        observe();probe("rocket-fixture");camera("orbit")
+        observe()
+        if uncached: forget_terrain_patch()
+        probe("rocket-fixture");camera("orbit")
         report["ascent"]=wait_for("rocketmod:space")
         report["ascentScreenshot"]=str(capture("independent-rocket-space"))
         origin=report["ascent"]["samples"][-1]
+        if uncached: forget_terrain_patch()
         probe("return-fixture")
         report["return"]=wait_for("minecraft:overworld")
         returned=report["return"]["samples"][-1]
@@ -151,6 +182,8 @@ def main():
         pipeline=report["initialClient"].get("pipeline",0)
         if pipeline and report["initialClient"].get("sharedPipelineDimension"):
             assert all(report[leg]["client"]["pipeline"]==pipeline for leg in ("ascent","return")), "Shader pipeline rebuilt during flight"
+            if not uncached:
+                assert report["return"]["client"]["terrainPatchReuses"]>=report["initialClient"]["terrainPatchReuses"]+2, "Terrain shader sources were repatched during flight"
         report["observations"]=observations()
         assert report["observations"]["loadingScreens"]==0, "ReceivingLevelScreen opened"
         frames=sorted(report["observations"]["frames"],key=lambda frame:frame["tick"])
@@ -165,7 +198,7 @@ def main():
         report["result"]="PASS"
     finally:
         stop_observing()
-        output=ROOT/".local-cache/validation/independent-rocket.json"
+        output=ROOT/".local-cache/validation"/("independent-rocket-uncached.json" if uncached else "independent-rocket.json")
         output.parent.mkdir(parents=True,exist_ok=True)
         output.write_text(json.dumps(report,indent=2)+"\n")
         print(json.dumps({"result":report.get("result","FAIL"),"report":str(output),

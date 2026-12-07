@@ -1,18 +1,18 @@
 # ROCKET
 
-> 当前跨维度实现已独立于 IP/Cloth。架构、fixture 往返实测与待验收项见 [独立飞行实现](docs/17-independent-flight.md)，构建及旧存档迁移见 [独立构建](docs/16-independent-build.md)。下方 IP 选型与鞘翅介绍为历史背景。
+> 当前跨维度实现已独立于 IP/Cloth。架构、fixture 往返实测与待验收项见 [独立飞行实现](docs/17-independent-flight.md)，构建及旧存档迁移见 [独立构建](docs/16-independent-build.md)。较早文档中的 IP 选型和实现记录为历史背景。
 
-> 2026-12-07：载人三级火箭已进入集成测试。当前是未完成的开发快照，存在舱壳缺口、性能和喷流问题。最新实现、实测结果、复现命令与下一步 TODO 见 [载人版本当前状态](docs/12-crewed-runtime-status.md)。下方鞘翅介绍保留为历史背景。
+> 2026-12-07：载人三级火箭已进入集成测试。当前是未完成的开发快照，模型光影、性能和完整任务验收仍有待办。最新实现、实测结果、复现命令与下一步 TODO 见 [载人版本当前状态](docs/12-crewed-runtime-status.md)。
 
 Forge 1.20.1 火箭升空与太空维度项目。
 
-当前为鞘翅飞行验证版：使用真实 IP 水平门户、目标预热与 Ready 握手往返太空。轨道地形从主世界真实 FULL 区块采样、持久缓存为低分辨率地图，Oculus shader 将其投影到大范围曲面并计算大气。Y=1400 至 Space 任意高度保持同一近地轨道视图，不启用同步轨道。首次生成需要时间；当前是稀疏地表 LOD，不是逐方块完整几何。下降返回不要求鞘翅，另有防虚空兜底。火箭实体待后续实现。
+当前使用独立 Forge 跨维度后端：有界目标区块预载、Ready 握手与实体交接，默认在主世界 Y=8000 跨入 Space。已有方形多级火箭、分离、舱内仪表和返回流程原型，也保留可配置的鞘翅调试飞行。轨道地形从主世界真实区块采样并缓存为低分辨率地图，由 Oculus/RocketFlow 绘制近地轨道和大气，不启用同步轨道。首次生成需要时间；地表代理仍不是逐方块完整几何。
 
 ## 技术决策
 
-第一版采用 **Immersive Portals Forge 3.0.7 作为跨维度后端 + ROCKET 自研飞行、行星代理、大气渲染**。先验证跨维度往返与载具状态，再扩展视觉效果。该决策允许首版继续依赖 IP；移除依赖需要另立架构决策。
+当前采用 **ROCKET 自研预载与握手 + Forge `ITeleporter` + 单活动客户端世界 + 全景大气 Shader**。运行和构建均不依赖 Immersive Portals 或 Cloth Config，不创建门户实体或双世界递归渲染。决策、性能预算与验证边界以 [独立飞行实现](docs/17-independent-flight.md) 为准。
 
-当前 P0/P1 优先验证玩家跨界、失败恢复和高度视觉；火箭模型与载具物理属于 P2。版本边界和实测结果见 [P0/P1 验收](docs/05-p0-p1-acceptance.md)。
+早期 P0/P1 的 IP 选型、实验与验收文档保留为历史记录，不代表当前独立后端已经通过其中全部测试。载人版本待验收项见 [当前状态](docs/12-crewed-runtime-status.md)。
 
 ## 文档入口
 
@@ -20,11 +20,11 @@ Forge 1.20.1 火箭升空与太空维度项目。
 | --- | --- |
 | [独立飞行实现](docs/17-independent-flight.md) | 有界异步预载、Forge 跨维度交接、实测范围和剩余验收 |
 | [独立构建与迁移](docs/16-independent-build.md) | 无 IP/Cloth 构建、旧依赖隔离和指定存档 NBT 迁移 |
-| [多级火箭与载人近地任务](docs/10-crewed-orbital-mission.md) | 新任务方案、Y8000、分级、舱内活动、离轨与回收；尚未实现 |
+| [多级火箭与载人近地任务](docs/10-crewed-orbital-mission.md) | 任务设计规格：Y8000、分级、舱内活动、离轨与回收 |
 | [航天器与发射场建模规格](docs/11-spacecraft-asset-spec.md) | 128 方块三级箭、指令舱、发射架、分件/材质/喷流与 Blender 导出 |
-| [P0/P1 实现与验收](docs/05-p0-p1-acceptance.md) | 当前实现、运行证据、返回保护和后续边界 |
-| [鞘翅验证版](docs/04-elytra-debug.md) | 当前配置、试玩命令、调试桥与运行证据 |
-| [当前基线](docs/00-project-baseline.md) | 已实现能力、历史运行证据、待验证事项 |
+| [P0/P1 实现与验收](docs/05-p0-p1-acceptance.md) | 历史 IP 实现、运行证据和返回保护 |
+| [鞘翅验证版](docs/04-elytra-debug.md) | 早期配置、试玩命令、调试桥与运行证据 |
+| [初始基线](docs/00-project-baseline.md) | 初始能力、历史运行证据和当时的待验证事项 |
 | [架构决策](docs/01-technical-direction.md) | 选型、坐标、状态机、网络与渲染边界 |
 | [IP 核心技术研究](docs/02-immersive-portals-research.md) | 固定版本源码、可复用机制、限制与实验 |
 | [开发路线与验收](docs/03-development-roadmap.md) | 阶段依赖、首批任务、测试与停止条件 |
@@ -41,4 +41,4 @@ Forge 1.20.1 火箭升空与太空维度项目。
 - 脚本使用 `JAVA_HOME` 或 `ROCKET_JAVA_HOME`，代理使用本机外部配置。
 - 调试命令：`/rocketmod flight kit`、`launch`、`status`、`return`，均需权限等级 2。
 
-更新：2026-11-25。00 文档是实施前快照，当前实现与验收以 05 文档为准。详细操作见 [试玩说明](docs/04-elytra-debug.md)。
+更新：2026-12-07。当前实现与验收以 12、16、17 文档为准；早期试玩命令可参考 [鞘翅说明](docs/04-elytra-debug.md)，其中 IP 后端说明已过时。
