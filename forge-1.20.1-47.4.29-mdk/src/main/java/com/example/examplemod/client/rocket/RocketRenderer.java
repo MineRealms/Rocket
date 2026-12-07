@@ -43,9 +43,13 @@ public class RocketRenderer extends EntityRenderer<RocketEntity> {
     }
     private void instruments(RocketEntity rocket,PoseStack pose,MultiBufferSource buffers){
         var t=rocket.telemetry();
+        boolean nav=t.getBoolean("NavigationValid"),orbit=t.getBoolean("OrbitAvailable"),radar=t.getBoolean("RadarValid");
         String[][] panels={
-            {"FLIGHT / "+rocket.phase().name(),String.format(Locale.ROOT,"ALT %.1f km",t.getDouble("Altitude")/1000),String.format(Locale.ROOT,"V %.0f m/s",t.getDouble("Speed")),String.format(Locale.ROOT,"VERT %.0f m/s",t.getDouble("VerticalSpeed")),String.format(Locale.ROOT,"MET %d s",t.getInt("MissionTicks")/20)},
-            {"NAVIGATION",String.format(Locale.ROOT,"PE %.1f km",t.getDouble("Periapsis")/1000),String.format(Locale.ROOT,"AP %.1f km",t.getDouble("Apoapsis")/1000),t.getBoolean("SafeOrbit")?"SAFE ORBIT":"NOT IN ORBIT",String.format(Locale.ROOT,"SPS DV %.1f m/s",t.getDouble("DeltaV"))},
+            {"FLIGHT / "+rocket.phase().name(),nav?String.format(Locale.ROOT,"ALT %.1f km",t.getDouble("Altitude")/1000):radar?String.format(Locale.ROOT,"RADAR %.1f m",t.getDouble("RadarAltitude")):"RADAR --",
+                    String.format(Locale.ROOT,nav?"V %.0f m/s":"BODY V %.1f m/s",t.getDouble(nav?"Speed":"WorldSpeed")),
+                    String.format(Locale.ROOT,"VERT %.1f m/s",t.getDouble(nav?"VerticalSpeed":"WorldVerticalSpeed")),String.format(Locale.ROOT,"MET %d s",t.getInt("MissionTicks")/20)},
+            {"NAVIGATION",orbit?String.format(Locale.ROOT,"PE %.1f km",t.getDouble("Periapsis")/1000):"PE --",orbit?String.format(Locale.ROOT,"AP %.1f km",t.getDouble("Apoapsis")/1000):"AP --",
+                    t.getString("TelemetryMode").equals("RETURN")?"RETURN / RADAR":t.getString("TelemetryMode").equals("SURFACE")?"ON SURFACE":t.getBoolean("SafeOrbit")?"SAFE ORBIT":nav?"ORBIT PENDING":"NAV UNAVAILABLE",String.format(Locale.ROOT,"SPS DV %.1f m/s",t.getDouble("DeltaV"))},
             {"SYSTEMS",String.format(Locale.ROOT,"FUEL %.0f%% RCS %.0f%%",t.getDouble("Fuel")*100,t.getDouble("Rcs")*100),String.format(Locale.ROOT,"PWR %.0f%% O2 %.0f%%",t.getDouble("Power")*100,t.getDouble("Oxygen")*100),String.format(Locale.ROOT,"CABIN %.1f kPa",t.getDouble("Pressure")),rocket.isCabinFree()?"CABIN FREE":"RESTRAINTS SECURED"}
         };
         for(int panel=0;panel<3;panel++){

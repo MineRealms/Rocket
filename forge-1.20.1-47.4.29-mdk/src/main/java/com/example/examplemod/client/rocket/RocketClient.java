@@ -52,7 +52,12 @@ public final class RocketClient {
         boolean exit=!blocked&&EXIT.isDown();
         float roll=blocked?0:(ROLL_RIGHT.isDown()?1:0)-(ROLL_LEFT.isDown()?1:0);
         RocketNetwork.send(new RocketNetwork.Control(sequence++,action,x,y,z,rocket.isCabinFree()?0:z,rocket.isCabinFree()?0:x,roll,exit));action=0;
-        if(exit)mc.player.displayClientMessage(Component.translatable("rocketmod.egress",Math.min(100,rocket.telemetry().getInt("ExitTicks")*100/60)),true);
+        if(exit){
+            String status=rocket.telemetry().getString("ExitStatus");
+            Component message=status.equals("ready")?Component.translatable("rocketmod.egress",Math.min(100,rocket.telemetry().getInt("ExitTicks")*100/60)):
+                    Component.translatable("rocketmod.egress."+switch(status){case "seated","moving","pressure","hatch","blocked"->status;default->"locked";});
+            mc.player.displayClientMessage(message,true);
+        }
     }
     public static double cameraDistance(RocketEntity rocket){
         if(Minecraft.getInstance().options.getCameraType().isFirstPerson())return 0;
