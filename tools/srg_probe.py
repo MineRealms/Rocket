@@ -12,7 +12,7 @@ def members():
     mapping = ROOT / "forge-1.20.1-47.4.29-mdk/.gradle/mavenizer/repo/net/minecraft/mappings_official/1.20.1-20230612.114412/mappings_official-1.20.1-20230612.114412-map2srg.tsrg.gz"
     selected = {
         "net/minecraft/server/MinecraftServer", "net/minecraft/server/level/ServerPlayer",
-        "net/minecraft/server/level/ServerLevel", "net/minecraft/world/entity/Entity",
+        "net/minecraft/server/level/ServerLevel", "net/minecraft/server/level/ServerChunkCache", "net/minecraft/world/entity/Entity",
         "net/minecraft/world/level/Level", "net/minecraft/server/players/PlayerList",
         "net/minecraft/nbt/CompoundTag", "net/minecraft/commands/Commands",
         "net/minecraft/commands/CommandSourceStack", "net/minecraft/util/thread/BlockableEventLoop",
@@ -37,6 +37,8 @@ def members():
                     if owner == "net/minecraft/world/entity/Entity" and row[0] in {"getX", "getY", "getZ", "getUUID", "createCommandSourceStack"} and row[1].startswith("()"):
                         preferred[row[0]] = row[2]
                     if owner == "net/minecraft/server/players/PlayerList" and row[0] == "getPlayers":
+                        preferred[row[0]] = row[2]
+                    if owner == "net/minecraft/client/Minecraft" and row[0] == "getInstance":
                         preferred[row[0]] = row[2]
                     if owner == "net/minecraft/world/phys/Vec3" and row[0] == "subtract" and row[1].startswith("(Lnet/minecraft/world/phys/Vec3;"):
                         preferred[row[0]] = row[2]

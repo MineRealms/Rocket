@@ -48,19 +48,21 @@ public final class RocketScreen extends Screen {
         graphics.drawString(font,phase,left+12,top+31,0xFFE7C27C,false);
         String[] values={
             text("rocketmod.time",t.getInt("MissionTicks")/20),
-            nav?text("rocketmod.navigation",t.getDouble("Altitude")/1000,t.getDouble("Speed")):
+            nav?text("rocketmod.navigation",fixed(t.getDouble("Altitude")/1000,1),fixed(t.getDouble("Speed"),0)):
                     "ORBIT".equals(mode)?text("rocketmod.nav_unavailable"):
-                    radar?text("rocketmod.radar",t.getDouble("RadarAltitude"),t.getDouble("WorldVerticalSpeed")):
-                            text("rocketmod.radar_unavailable",t.getDouble("WorldVerticalSpeed")),
-            orbit?text("rocketmod.orbit",t.getDouble("Periapsis")/1000,t.getDouble("Apoapsis")/1000):
-                    nav?text("rocketmod.orbit_unavailable"):text("rocketmod.world_motion",t.getDouble("WorldSpeed")),
-            text("rocketmod.resources",t.getDouble("Fuel")*100,t.getDouble("Rcs")*100,t.getDouble("Power")*100),
-            text("rocketmod.environment",t.getDouble("Pressure"),t.getDouble("Oxygen")*100,t.getDouble("Heat")*100),
+                    radar?text("rocketmod.radar",fixed(t.getDouble("RadarAltitude"),1),signed(t.getDouble("WorldVerticalSpeed"))):
+                            text("rocketmod.radar_unavailable",signed(t.getDouble("WorldVerticalSpeed"))),
+            orbit?text("rocketmod.orbit",fixed(t.getDouble("Periapsis")/1000,1),fixed(t.getDouble("Apoapsis")/1000,1)):
+                    nav?text("rocketmod.orbit_unavailable"):text("rocketmod.world_motion",fixed(t.getDouble("WorldSpeed"),1)),
+            text("rocketmod.resources",fixed(t.getDouble("Fuel")*100,0),fixed(t.getDouble("Rcs")*100,0),fixed(t.getDouble("Power")*100,0)),
+            text("rocketmod.environment",fixed(t.getDouble("Pressure"),1),fixed(t.getDouble("Oxygen")*100,0),fixed(t.getDouble("Heat")*100,0)),
             Component.translatable(rocket.isCabinFree()?"rocketmod.free":"rocketmod.seated").getString(),
             Component.translatable("RETURN".equals(mode)?"rocketmod.return_status":"SURFACE".equals(mode)?"rocketmod.surface_status":t.getBoolean("SafeOrbit")?"rocketmod.orbit_safe":"rocketmod.orbit_pending").getString()
         };
         for(int i=0;i<values.length;i++)graphics.drawString(font,values[i],left+12,top+45+i*11,i==6?0xFF6BD6AC:0xFFD1D7DA,false);
         super.render(graphics,mouseX,mouseY,partial);
     }
-    private static String text(String key,Object...values){return String.format(Locale.ROOT,Component.translatable(key).getString(),values);}
+    private static String text(String key,Object...values){return Component.translatable(key,values).getString();}
+    private static String fixed(double value,int precision){return Double.isFinite(value)?String.format(Locale.ROOT,"%."+precision+"f",value):"--";}
+    private static String signed(double value){return Double.isFinite(value)?String.format(Locale.ROOT,"%+.1f",value):"--";}
 }

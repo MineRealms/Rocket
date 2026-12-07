@@ -28,6 +28,25 @@ def operate(action="state"):
     return json.loads(result) if result.startswith("{") else result
 
 
+def setup():
+    for site in range(32):
+        operate(f"prepare-setup:{site}")
+        # Chunk entities finish loading on subsequent server ticks after a teleport.
+        time.sleep(2)
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline:
+            state = operate("setup")
+            if state.get("siteOccupied"):
+                break
+            if state.get("siteReady") is False:
+                time.sleep(.5)
+                continue
+            return state
+        else:
+            raise RuntimeError(f"Validation site {site} did not finish loading")
+    raise RuntimeError("No unoccupied validation site")
+
+
 def camera(mode):
     if mode == "cabin":
         return client("""
@@ -37,10 +56,10 @@ reply.complete("cabin camera");
 """)
     if mode == "panel":
         return client("""
-if(c.player.getVehicle() instanceof com.example.examplemod.rocket.RocketEntity rocket)c.setScreen(new com.example.examplemod.client.rocket.RocketScreen(rocket));
+if(c.player.getVehicle() instanceof com.example.examplemod.rocket.RocketEntity)c.setScreen(new com.example.examplemod.client.rocket.RocketScreen((com.example.examplemod.rocket.RocketEntity)c.player.getVehicle()));
 reply.complete("panel opened");
 """)
-    distance, pitch = {"assembly": (180, 12), "sla": (60, 12), "engine": (100, -55), "orbit": (32, 12)}[mode]
+    distance, pitch = {"assembly": (180, 12), "sla": (60, 12), "engine": (100, -55), "orbit": (32, 12), "recovery": (70, -12)}[mode]
     return client('''
 c.setCameraEntity(c.player);c.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
 c.player.setYRot(135);c.player.setXRot(@PITCH@);c.setScreen(null);c.options.hideGui=true;
@@ -54,7 +73,7 @@ def client_state():
 net.minecraft.world.entity.Entity v=c.getCameraEntity();
 net.minecraft.world.entity.Entity r=c.player.getVehicle();
 var cam=c.gameRenderer.getMainCamera();
-reply.complete("entity="+v.position()+" yaw="+v.getYRot()+" pitch="+v.getXRot()+" rocket="+(r==null?"none":r.position())+" fps="+c.getFps()+" view="+c.options.getCameraType()+" camera="+cam.m_90583_()+" orientation="+cam.rotation());
+reply.complete("entity="+v.position()+" yaw="+v.getYRot()+" pitch="+v.getXRot()+" rocket="+(r==null?"none":r.position())+" fps="+c.getFps()+" view="+c.options.getCameraType()+" camera="+cam.m_90583_()+" orientation="+cam.rotation()+" cameraDistance="+(r instanceof com.example.examplemod.rocket.RocketEntity?com.example.examplemod.client.rocket.RocketClient.cameraDistance((com.example.examplemod.rocket.RocketEntity)r):0));
 ''')
 
 
@@ -76,13 +95,13 @@ reply.complete("capture queued");
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", nargs="?", default="state")
-    parser.add_argument("--camera", choices=["cabin", "panel", "assembly", "sla", "engine", "orbit"])
+    parser.add_argument("--camera", choices=["cabin", "panel", "assembly", "sla", "engine", "orbit", "recovery"])
     parser.add_argument("--capture")
     args = parser.parse_args()
     if args.action == "client-state":
         print(client_state())
     elif args.action != "none":
-        print(json.dumps(operate(args.action), ensure_ascii=False, indent=2))
+        print(json.dumps(setup() if args.action == "setup" else operate(args.action), ensure_ascii=False, indent=2))
     if args.camera:
         print(camera(args.camera))
     if args.capture:
