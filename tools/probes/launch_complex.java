@@ -84,8 +84,8 @@ Runnable operation=()->{
    if(pad==null)throw new IllegalStateException("No pad");
    boolean lower=!action.equals("upper");
    var position=pad.local(new net.minecraft.world.phys.Vec3(lower?21.6:19.2,lower?pad.elevatorY()+.2:119.5,2));
-   player.teleportTo(level,position.x,position.y,position.z,90,0);player.getAbilities().flying=false;player.onUpdateAbilities();player.setNoGravity(false);player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
-   if(action.equals("ready")){player.setYRot(-90);player.setXRot(18);}
+   player.teleportTo(level,position.x,position.y,position.z,action.equals("ready")?-106:90,action.equals("ready")?19:0);player.getAbilities().flying=false;player.onUpdateAbilities();player.setNoGravity(false);player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+   if(action.equals("ready")){level.setDayTime(6000);level.setWeatherParameters(24000,0,false,false);}
   }
   if(action.equals("board")||action.equals("at-hatch")) {
    if(rocket==null)throw new IllegalStateException("No rocket");
