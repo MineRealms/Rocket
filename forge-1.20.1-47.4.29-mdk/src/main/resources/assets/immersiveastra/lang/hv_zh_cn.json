@@ -1,0 +1,20 @@
+{
+  "item.immersiveastra.hv_p01_engine": "P01 引擎模块",
+  "item.immersiveastra.hv_p01_tank": "P01 推进剂贮箱",
+  "item.immersiveastra.hv_p01_avionics": "P01 航电单元",
+  "item.immersiveastra.hv_p01_recovery": "P01 回收模块",
+  "item.immersiveastra.hv_p01_kit": "P01 运载火箭套件",
+  "item.immersiveastra.hv_l10_stage1": "L10 一级箭体",
+  "item.immersiveastra.hv_l10_stage2": "L10 二级箭体",
+  "item.immersiveastra.hv_l10_payload": "L10 无人卫星载荷",
+  "item.immersiveastra.hv_l10_kit": "L10 轨道载具套件",
+  "item.immersiveastra.hv_ground_article": "地面试验件",
+  "item.immersiveastra.hv_ground_certificate": "地面认证证书",
+  "item.immersiveastra.hv_flight_data": "飞行数据模块",
+  "item.immersiveastra.hv_guidance_data": "制导数据模块",
+  "item.immersiveastra.hv_orbital_data": "轨道数据模块",
+  "item.immersiveastra.hv_thermal_sample": "热样本",
+  "item.immersiveastra.hv_seal": "压力密封圈",
+  "item.immersiveastra.hv_tank_panel": "贮箱壁板",
+  "item.immersiveastra.hv_pv_cell": "光伏电池片"
+}

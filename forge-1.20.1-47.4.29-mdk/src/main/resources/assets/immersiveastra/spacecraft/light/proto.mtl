@@ -1,0 +1,83 @@
+newmtl ceramic
+Kd 1 1 1
+Ks .15 .15 .15
+Ns 32
+illum 2
+map_Kd ceramic.png
+
+newmtl carbon
+Kd 1 1 1
+Ks .15 .15 .15
+Ns 32
+illum 2
+map_Kd carbon.png
+
+newmtl alloy
+Kd 1 1 1
+Ks .15 .15 .15
+Ns 32
+illum 2
+map_Kd alloy.png
+
+newmtl orange
+Kd 1 1 1
+Ks .15 .15 .15
+Ns 32
+illum 2
+map_Kd orange.png
+
+newmtl glass
+Kd 1 1 1
+Ks .15 .15 .15
+Ns 32
+illum 2
+map_Kd glass.png
+
+newmtl concrete
+Kd 1 1 1
+Ks .15 .15 .15
+Ns 32
+illum 2
+map_Kd concrete.png
+
+newmtl yellow
+Kd 1 1 1
+Ks .15 .15 .15
+Ns 32
+illum 2
+map_Kd yellow.png
+
+newmtl fuel
+Kd 1 1 1
+Ks .15 .15 .15
+Ns 32
+illum 2
+map_Kd fuel.png
+
+newmtl oxygen
+Kd 1 1 1
+Ks .15 .15 .15
+Ns 32
+illum 2
+map_Kd oxygen.png
+
+newmtl screen
+Kd 1 1 1
+Ks .15 .15 .15
+Ns 32
+illum 2
+map_Kd screen.png
+
+newmtl cloth
+Kd 1 1 1
+Ks .15 .15 .15
+Ns 32
+illum 2
+map_Kd cloth.png
+
+newmtl refractory
+Kd 1 1 1
+Ks .15 .15 .15
+Ns 32
+illum 2
+map_Kd refractory.png

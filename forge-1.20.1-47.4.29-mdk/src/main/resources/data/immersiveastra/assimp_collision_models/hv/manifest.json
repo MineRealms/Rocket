@@ -1,0 +1,173 @@
+[
+  {
+    "part": "p01_propulsion",
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "p01_tank",
+    "center": [
+      0,
+      3.0,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "p01_interstage",
+    "center": [
+      0,
+      13.6,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "p01_instrument_return",
+    "center": [
+      0,
+      14.2,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "p01_parachute_cover",
+    "center": [
+      0,
+      16.4,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lp0_base",
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lp0_support_left",
+    "center": [
+      -1.8,
+      3.2,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lp0_support_right",
+    "center": [
+      1.8,
+      3.2,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lp0_guide",
+    "center": [
+      2.35,
+      3,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lp0_services",
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lp0_umbilical",
+    "center": [
+      3.5,
+      4.5,
+      -0.8
+    ],
+    "collision": true
+  },
+  {
+    "part": "l10_stage1",
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "l10_stage2",
+    "center": [
+      0,
+      19.22,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "l10_fairing_left",
+    "center": [
+      0,
+      29.02,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "l10_fairing_right",
+    "center": [
+      0,
+      29.02,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "l10_payload",
+    "center": [
+      0,
+      29.05,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lp1_base",
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lp1_mast",
+    "center": [
+      5.7,
+      4,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lp1_umbilical",
+    "center": [
+      5.7,
+      18.3,
+      0
+    ],
+    "collision": true
+  }
+]

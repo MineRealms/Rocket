@@ -1,0 +1,1603 @@
+{
+  "schema": 1,
+  "technology_tier": "HV",
+  "units": "metres / Minecraft blocks",
+  "parts": [
+    {
+      "id": "l10_stage1",
+      "obj": "l10_stage1.obj",
+      "origin_blender": [
+        0,
+        0,
+        0
+      ],
+      "origin_minecraft": [
+        0,
+        0,
+        0
+      ],
+      "parent": "l10",
+      "triangles": 780,
+      "bounds_blender": [
+        [
+          -2.5359999999999996,
+          -2.55,
+          0
+        ],
+        [
+          2.62,
+          2.55,
+          21.810000000000002
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "bell_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.317646,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "thrust_chamber_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.442794,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "engine_mount_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 3.390912,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pump_feed_(0, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.044544,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "thrust_strut_(0, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.03735,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pump_feed_(0, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.044544,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "thrust_strut_(0, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.03735,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_aft_deck",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 8.744943,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_fuel_vessel",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 176.897694,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_oxygen_vessel",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 184.393359,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "sealed_stage1_forward_adapter",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 23.380794,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interstage_skirt_x_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.0619,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interstage_skirt_y_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.1137,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interstage_skirt_x_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.0619,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interstage_skirt_y_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.1137,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(3.8, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.027878,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(3.8, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.027878,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(3.8, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.027878,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(3.8, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.027878,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(10.7, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.027878,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(10.7, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.027878,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(10.7, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.027878,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(10.7, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.027878,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(17.8, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.027878,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(17.8, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.027878,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(17.8, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.027878,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(17.8, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.027878,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "roll_reference_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0352,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "roll_reference_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0352,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "vehicle_identifier_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.05,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "vehicle_identifier_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.05,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "stage_release_lock_(-1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01452,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "stage_release_lock_(-1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01452,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "stage_release_lock_(1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01452,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "stage_release_lock_(1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01452,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fill_port_6.2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.018496,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fill_port_13.8",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.018496,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "l10_stage2",
+      "obj": "l10_stage2.obj",
+      "origin_blender": [
+        0,
+        0,
+        19.22
+      ],
+      "origin_minecraft": [
+        0,
+        19.22,
+        0
+      ],
+      "parent": "l10",
+      "triangles": 660,
+      "bounds_blender": [
+        [
+          -2.1859999999999995,
+          -2.1999999999999997,
+          19.22
+        ],
+        [
+          2.1859999999999995,
+          2.1999999999999997,
+          29
+        ]
+      ],
+      "hidden": false,
+      "collision": "solid",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "bell_19.22",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.632155,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "thrust_chamber_19.22",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.223429,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "engine_mount_19.22",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.71102,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pump_feed_(19.22, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.037888,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "thrust_strut_(19.22, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.031124,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pump_feed_(19.22, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.037888,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "thrust_strut_(19.22, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.031124,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_upper_aft_deck",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 4.618888,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "upper_fuel_vessel",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 58.752249,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "upper_oxygen_vessel",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 63.371137,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "sealed_payload_deck",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 4.249376,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(22.4, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023846,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(22.4, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023846,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(22.4, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023846,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(22.4, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023846,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(25.3, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023846,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(25.3, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023846,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(25.3, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023846,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(25.3, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023846,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(28.5, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023846,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(28.5, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023846,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(28.5, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023846,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(28.5, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023846,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "roll_reference_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0352,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "roll_reference_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0352,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "vehicle_identifier_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.05,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "vehicle_identifier_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.05,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "l10_fairing_left",
+      "obj": "l10_fairing_left.obj",
+      "origin_blender": [
+        0,
+        0,
+        29.02
+      ],
+      "origin_minecraft": [
+        0,
+        29.02,
+        0
+      ],
+      "parent": "l10",
+      "triangles": 68,
+      "bounds_blender": [
+        [
+          -2.162,
+          -2.23,
+          29.02
+        ],
+        [
+          -0.012,
+          2.15,
+          33.96
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "closed_fairing_half_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 3.155604,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "separation_latch_29.25",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.004224,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "separation_latch_31.3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.004224,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "l10_fairing_right",
+      "obj": "l10_fairing_right.obj",
+      "origin_blender": [
+        0,
+        0,
+        29.02
+      ],
+      "origin_minecraft": [
+        0,
+        29.02,
+        0
+      ],
+      "parent": "l10",
+      "triangles": 68,
+      "bounds_blender": [
+        [
+          0.012,
+          -2.23,
+          29.02
+        ],
+        [
+          2.162,
+          2.15,
+          33.96
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "closed_fairing_half_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 3.155604,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "separation_latch_29.25",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.004224,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "separation_latch_31.3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.004224,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "l10_payload",
+      "obj": "l10_payload.obj",
+      "origin_blender": [
+        0,
+        0,
+        29.05
+      ],
+      "origin_minecraft": [
+        0,
+        29.05,
+        0
+      ],
+      "parent": "l10",
+      "triangles": 108,
+      "bounds_blender": [
+        [
+          -1.1,
+          -1.1400000000000001,
+          29.05
+        ],
+        [
+          1.1400000000000001,
+          1.1,
+          31.7
+        ]
+      ],
+      "hidden": false,
+      "collision": "solid",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "unmanned_return_heatshield",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.96511,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "sealed_instrument_unit",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 7.581374,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "parachute_compartment",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 2.023385,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "optical_sensor",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0208,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "telemetry_patch",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0216,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "l10_parachute",
+      "obj": "l10_parachute.obj",
+      "origin_blender": [
+        0,
+        0,
+        33
+      ],
+      "origin_minecraft": [
+        0,
+        33,
+        0
+      ],
+      "parent": "l10",
+      "triangles": 212,
+      "bounds_blender": [
+        [
+          -3.8077670401910866,
+          -3.8077670401910866,
+          31.687167498814727
+        ],
+        [
+          3.8077670401910866,
+          3.8077670401910866,
+          36
+        ]
+      ],
+      "hidden": true,
+      "collision": "none",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "recovery_canopy",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 55.561256,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.003998,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.003998,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.003998,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.003998,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_4",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.003998,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_5",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.003998,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_6",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.003998,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_7",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.003998,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lp1_base",
+      "obj": "lp1_base.obj",
+      "origin_blender": [
+        0,
+        0,
+        0
+      ],
+      "origin_minecraft": [
+        0,
+        0,
+        0
+      ],
+      "parent": "lp1",
+      "triangles": 384,
+      "bounds_blender": [
+        [
+          -8.5,
+          -8.629999999999999,
+          0.0
+        ],
+        [
+          8.5,
+          8.5,
+          7.8100000000000005
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "west_closed_foundation",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 360.4,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "east_closed_foundation",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 360.4,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "front_closed_foundation",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 97.28,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "solid_flame_deflector",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 162.624,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "channel_safety_edge_-3.35",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.3168,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "channel_safety_edge_3.35",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.3168,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_panel_(-5.8, -5.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.594,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_panel_(-5.8, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.594,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_panel_(-5.8, 2.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.594,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_panel_(-5.8, 6.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.594,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_panel_(5.8, -5.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.594,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_panel_(5.8, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.594,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_panel_(5.8, 2.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.594,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_panel_(5.8, 6.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.594,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hold_down_pedestal_(-1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.813,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "release_jaw_(-1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02178,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hold_down_pedestal_(-1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.813,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "release_jaw_(-1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02178,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hold_down_pedestal_(1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.813,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "release_jaw_(1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02178,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hold_down_pedestal_(1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.813,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "release_jaw_(1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02178,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "wall_interface_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.1045,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "wall_interface_indicator_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00858,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "wall_interface_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.1045,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "wall_interface_indicator_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00858,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "wall_interface_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.1045,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "wall_interface_indicator_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00858,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "wall_interface_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.1045,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "wall_interface_indicator_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00858,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "ground_telemetry_cabinet",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 2.08,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "telemetry_display",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0209,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lp1_mast",
+      "obj": "lp1_mast.obj",
+      "origin_blender": [
+        5.7,
+        0,
+        4
+      ],
+      "origin_minecraft": [
+        5.7,
+        4,
+        0
+      ],
+      "parent": "lp1",
+      "triangles": 288,
+      "bounds_blender": [
+        [
+          5.300000000000001,
+          -0.75,
+          3.92
+        ],
+        [
+          8.0,
+          0.89,
+          20.08
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "mast_column_(5.4, -0.65)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.64,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_column_(5.4, 0.65)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.64,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_column_(6.5, -0.65)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.64,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_column_(6.5, 0.65)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.64,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_crossbar_(4, -0.65)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02816,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_crossbar_(4, 0.65)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02816,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_brace_4",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.060566,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_crossbar_(8, -0.65)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02816,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_crossbar_(8, 0.65)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02816,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_brace_8",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.060566,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_crossbar_(12, -0.65)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02816,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_crossbar_(12, 0.65)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02816,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_brace_12",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.060566,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_crossbar_(16, -0.65)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02816,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_crossbar_(16, 0.65)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02816,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_brace_16",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.060566,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_crossbar_(20, -0.65)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02816,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "mast_crossbar_(20, 0.65)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02816,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fuel_ground_pipe",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.06156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fuel_mast_pipe",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.20412,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fuel_pipe_elbow",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01449,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_ground_pipe",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.06156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_mast_pipe",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.45036,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_pipe_elbow",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01449,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lp1_umbilical",
+      "obj": "lp1_umbilical.obj",
+      "origin_blender": [
+        5.7,
+        0,
+        18.3
+      ],
+      "origin_minecraft": [
+        5.7,
+        18.3,
+        0
+      ],
+      "parent": "lp1",
+      "triangles": 96,
+      "bounds_blender": [
+        [
+          2.5300000000000002,
+          -0.12,
+          10.33
+        ],
+        [
+          5.7,
+          0.77,
+          18.42
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "single_supply_arm",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.14976,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fuel_arm_sleeve",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.10944,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fuel_telescopic_line",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023128,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fuel_quick_disconnect",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.020808,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_arm_sleeve",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.10944,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_telescopic_line",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023128,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_quick_disconnect",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.020808,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "vertical_arm_frame",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.19968,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    }
+  ],
+  "coordinates": "Blender (x,y,z) -> OBJ (x,z,y), reversed winding; existing Assimp Z reflection -> MC (x,z,-y)",
+  "obj_coordinates": "Each part rebased to listed origin; assembled origin is stage1 engine exit / pad base",
+  "dimensions": {
+    "l10_height": 34,
+    "l10_core_width": 5,
+    "lp1_base": [
+      17,
+      17,
+      4
+    ]
+  },
+  "assembly": {
+    "rocket_foot_minecraft": [
+      0,
+      4.3,
+      0
+    ],
+    "pad_base_minecraft": [
+      0,
+      0,
+      0
+    ]
+  },
+  "seams": [
+    {
+      "lower": "l10_stage1",
+      "upper": "l10_stage2",
+      "height": 19.21,
+      "gap": 0.02
+    },
+    {
+      "lower": "l10_stage2",
+      "upper": "l10_payload",
+      "height": 29.025,
+      "gap": 0.05
+    }
+  ],
+  "hardpoints": {
+    "stage1_engine_exit": {
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "direction": [
+        0,
+        -1,
+        0
+      ],
+      "radius": 1.35
+    },
+    "stage2_engine_exit": {
+      "position": [
+        0,
+        19.22,
+        0
+      ],
+      "direction": [
+        0,
+        -1,
+        0
+      ],
+      "radius": 0.93
+    },
+    "payload_attach": [
+      0,
+      29.05,
+      0
+    ],
+    "chute_attach": [
+      0,
+      31.7,
+      0
+    ],
+    "fuel_port": [
+      2.62,
+      6.2,
+      -0.6
+    ],
+    "oxygen_port": [
+      2.62,
+      13.8,
+      -0.6
+    ]
+  },
+  "animation": {
+    "l10_fairing_left": {
+      "release_direction_minecraft": [
+        -1,
+        0,
+        0
+      ]
+    },
+    "l10_fairing_right": {
+      "release_direction_minecraft": [
+        1,
+        0,
+        0
+      ]
+    },
+    "lp1_umbilical": {
+      "translation_minecraft": [
+        2.2,
+        0,
+        0
+      ]
+    }
+  },
+  "collision_note": "Closed child meshes validated; stage1 skirt, complete pad/mast/umbilical and fairing halves require surface fitting to preserve nozzle clearance, exhaust channel and payload cavity. Runtime fitting unverified.",
+  "triangles": {
+    "l10_flight": 1684,
+    "l10_recovery": 212,
+    "lp1": 768
+  },
+  "lod": "LOD0"
+}

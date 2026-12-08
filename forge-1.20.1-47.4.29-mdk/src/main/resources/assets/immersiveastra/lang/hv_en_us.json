@@ -1,0 +1,20 @@
+{
+  "item.immersiveastra.hv_p01_engine": "P01 Engine Module",
+  "item.immersiveastra.hv_p01_tank": "P01 Propellant Tank",
+  "item.immersiveastra.hv_p01_avionics": "P01 Avionics Unit",
+  "item.immersiveastra.hv_p01_recovery": "P01 Recovery Module",
+  "item.immersiveastra.hv_p01_kit": "P01 Launch Vehicle Kit",
+  "item.immersiveastra.hv_l10_stage1": "L10 First Stage",
+  "item.immersiveastra.hv_l10_stage2": "L10 Second Stage",
+  "item.immersiveastra.hv_l10_payload": "L10 Unmanned Satellite",
+  "item.immersiveastra.hv_l10_kit": "L10 Orbital Vehicle Kit",
+  "item.immersiveastra.hv_ground_article": "Ground Test Article",
+  "item.immersiveastra.hv_ground_certificate": "Ground Certification",
+  "item.immersiveastra.hv_flight_data": "Flight Data Module",
+  "item.immersiveastra.hv_guidance_data": "Guidance Data Module",
+  "item.immersiveastra.hv_orbital_data": "Orbital Data Module",
+  "item.immersiveastra.hv_thermal_sample": "Thermal Sample",
+  "item.immersiveastra.hv_seal": "Pressure Seal",
+  "item.immersiveastra.hv_tank_panel": "Tank Panel",
+  "item.immersiveastra.hv_pv_cell": "Photovoltaic Cell"
+}
