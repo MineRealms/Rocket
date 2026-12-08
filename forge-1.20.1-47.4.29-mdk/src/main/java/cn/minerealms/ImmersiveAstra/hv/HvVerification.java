@@ -116,7 +116,7 @@ public final class HvVerification extends SavedData {
                     var boxes=cn.minerealms.ImmersiveAstra.launch.LaunchMeshes.boxes(server.overworld(),part.id());
                     check("native fit "+part.id(),!boxes.isEmpty()&&boxes.size()<=4096,boxes.size());collisionParts++;
                 }
-                check("all 19 HV collision parts fitted",collisionParts==19,collisionParts);
+                check("all 31 HV collision parts fitted",collisionParts==31,collisionParts);
                 for(int i=0;i<5;i++){var m=machine(server,i);if(!m.isFormed())m.checkPatternWithLock();check("GT structure "+i+" formed",m.isFormed(),m.status());}
                 var catalog=cn.minerealms.ImmersiveAstra.core.progression.ProgressionCatalog.STANDARD;
                 check("LV no aerospace",catalog.families().stream().noneMatch(f->catalog.isVoltageEligible(f.id(),cn.minerealms.ImmersiveAstra.core.progression.Tier.LV)),"catalog");
