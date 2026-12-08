@@ -1,0 +1,1469 @@
+{
+  "schema": 1,
+  "technology_tier": "HV",
+  "units": "metres / Minecraft blocks",
+  "parts": [
+    {
+      "id": "p01_propulsion",
+      "obj": "p01_propulsion.obj",
+      "origin_blender": [
+        0,
+        0,
+        0
+      ],
+      "origin_minecraft": [
+        0,
+        0,
+        0
+      ],
+      "parent": "p01",
+      "triangles": 496,
+      "bounds_blender": [
+        [
+          -2.12,
+          -1.5,
+          0
+        ],
+        [
+          2.12,
+          1.5,
+          5.5
+        ]
+      ],
+      "collision": "solid",
+      "closed_mesh_edge_errors": 0,
+      "signed_volume": 8.510833,
+      "hidden": false,
+      "objects": [
+        "nozzle_double_wall",
+        "closed_thrust_chamber",
+        "thrust_mount",
+        "engine_strut_-1",
+        "feed_riser_-1",
+        "feed_elbow_-1",
+        "engine_strut_1",
+        "feed_riser_1",
+        "feed_elbow_1",
+        "aft_engine_housing",
+        "launch_shoe_-1",
+        "solid_fin_-1",
+        "launch_shoe_1",
+        "solid_fin_1"
+      ],
+      "mesh_validation": [
+        {
+          "name": "nozzle_double_wall",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.3004565,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_thrust_chamber",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.29440806,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "thrust_mount",
+          "boundary_errors": 0,
+          "positive_signed_volume": 2.0412,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "engine_strut_-1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.03480021,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "feed_riser_-1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.017914,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "feed_elbow_-1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.01159714,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "engine_strut_1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.03480021,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "feed_riser_1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.017914,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "feed_elbow_1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.01159714,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "aft_engine_housing",
+          "boundary_errors": 0,
+          "positive_signed_volume": 5.39133,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "launch_shoe_-1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.027648,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "solid_fin_-1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.14976,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "launch_shoe_1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.027648,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "solid_fin_1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.14976,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "p01_tank",
+      "obj": "p01_tank.obj",
+      "origin_blender": [
+        0,
+        0,
+        3.0
+      ],
+      "origin_minecraft": [
+        0,
+        3.0,
+        0
+      ],
+      "parent": "p01",
+      "triangles": 272,
+      "bounds_blender": [
+        [
+          -1.5255,
+          -1.532,
+          3.02
+        ],
+        [
+          1.59,
+          1.532,
+          13.58
+        ]
+      ],
+      "collision": "solid",
+      "closed_mesh_edge_errors": 0,
+      "signed_volume": 94.977005,
+      "hidden": false,
+      "objects": [
+        "fuel_pressure_vessel",
+        "oxidizer_pressure_vessel",
+        "collar_x_(3.2, -1)",
+        "collar_y_(3.2, -1)",
+        "collar_x_(3.2, 1)",
+        "collar_y_(3.2, 1)",
+        "collar_x_(8.2, -1)",
+        "collar_y_(8.2, -1)",
+        "collar_x_(8.2, 1)",
+        "collar_y_(8.2, 1)",
+        "collar_x_(13.35, -1)",
+        "collar_y_(13.35, -1)",
+        "collar_x_(13.35, 1)",
+        "collar_y_(13.35, 1)",
+        "roll_reference_-1",
+        "orange_identifier_-1",
+        "roll_reference_1",
+        "orange_identifier_1",
+        "fill_socket_3.8",
+        "fill_socket_8.6"
+      ],
+      "mesh_validation": [
+        {
+          "name": "fuel_pressure_vessel",
+          "boundary_errors": 0,
+          "positive_signed_volume": 46.545149,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxidizer_pressure_vessel",
+          "boundary_errors": 0,
+          "positive_signed_volume": 48.162548,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(3.2, -1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.011844,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(3.2, -1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.011844,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(3.2, 1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.011844,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(3.2, 1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.011844,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(8.2, -1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.011844,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(8.2, -1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.011844,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(8.2, 1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.011844,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(8.2, 1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.011844,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(13.35, -1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.011844,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(13.35, -1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.011844,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_x_(13.35, 1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.011844,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "collar_y_(13.35, 1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.011844,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "roll_reference_-1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.02849,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "orange_identifier_-1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.0243,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "roll_reference_1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.02849,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "orange_identifier_1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.0243,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fill_socket_3.8",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.0108,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fill_socket_8.6",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.0108,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "p01_interstage",
+      "obj": "p01_interstage.obj",
+      "origin_blender": [
+        0,
+        0,
+        13.6
+      ],
+      "origin_minecraft": [
+        0,
+        13.6,
+        0
+      ],
+      "parent": "p01",
+      "triangles": 76,
+      "bounds_blender": [
+        [
+          -1.5,
+          -1.5,
+          13.6
+        ],
+        [
+          1.5,
+          1.5,
+          14.18
+        ]
+      ],
+      "collision": "solid",
+      "closed_mesh_edge_errors": 0,
+      "signed_volume": 4.402416,
+      "hidden": false,
+      "objects": [
+        "closed_separation_adapter",
+        "release_lock_(-1, -1)",
+        "release_lock_(-1, 1)",
+        "release_lock_(1, -1)",
+        "release_lock_(1, 1)"
+      ],
+      "mesh_validation": [
+        {
+          "name": "closed_separation_adapter",
+          "boundary_errors": 0,
+          "positive_signed_volume": 4.35909633,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "release_lock_(-1, -1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.01083,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "release_lock_(-1, 1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.01083,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "release_lock_(1, -1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.01083,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "release_lock_(1, 1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.01083,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "p01_instrument_return",
+      "obj": "p01_instrument_return.obj",
+      "origin_blender": [
+        0,
+        0,
+        14.2
+      ],
+      "origin_minecraft": [
+        0,
+        14.2,
+        0
+      ],
+      "parent": "p01",
+      "triangles": 156,
+      "bounds_blender": [
+        [
+          -1.24,
+          -1.24,
+          14.2
+        ],
+        [
+          1.24,
+          1.24,
+          16.38
+        ]
+      ],
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "signed_volume": 5.803795,
+      "hidden": false,
+      "objects": [
+        "closed_recovery_heatshield",
+        "rear_wall",
+        "side_wall_-1",
+        "side_wall_1",
+        "window_sill",
+        "window_header",
+        "window_jamb_-1",
+        "window_jamb_1",
+        "sealed_telemetry_window",
+        "closed_parachute_bulkhead",
+        "instrument_deck",
+        "flight_computer",
+        "telemetry_display"
+      ],
+      "mesh_validation": [
+        {
+          "name": "closed_recovery_heatshield",
+          "boundary_errors": 0,
+          "positive_signed_volume": 1.107072,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rear_wall",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.839232,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "side_wall_-1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.717408,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "side_wall_1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.717408,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "window_sill",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.339264,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "window_header",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.2232,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "window_jamb_-1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.052452,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "window_jamb_1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.052452,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "sealed_telemetry_window",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.171864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_parachute_bulkhead",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.738048,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "instrument_deck",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.5184,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "flight_computer",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.3225,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "telemetry_display",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.004495,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "p01_parachute_cover",
+      "obj": "p01_parachute_cover.obj",
+      "origin_blender": [
+        0,
+        0,
+        16.4
+      ],
+      "origin_minecraft": [
+        0,
+        16.4,
+        0
+      ],
+      "parent": "p01",
+      "triangles": 56,
+      "bounds_blender": [
+        [
+          -1.24,
+          -1.24,
+          16.4
+        ],
+        [
+          1.24,
+          1.24,
+          18
+        ]
+      ],
+      "collision": "solid",
+      "closed_mesh_edge_errors": 0,
+      "signed_volume": 3.280991,
+      "hidden": false,
+      "objects": [
+        "sealed_pyramidal_nose",
+        "nose_terminal"
+      ],
+      "mesh_validation": [
+        {
+          "name": "sealed_pyramidal_nose",
+          "boundary_errors": 0,
+          "positive_signed_volume": 3.27701837,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "nose_terminal",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.0039728,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "p01_recovery_parachute",
+      "obj": "p01_recovery_parachute.obj",
+      "origin_blender": [
+        0,
+        0,
+        18.5
+      ],
+      "origin_minecraft": [
+        0,
+        18.5,
+        0
+      ],
+      "parent": "p01",
+      "triangles": 188,
+      "bounds_blender": [
+        [
+          -2.8074999999999997,
+          -2.8074999999999997,
+          16.389999999999997
+        ],
+        [
+          2.8074999999999997,
+          2.8074999999999997,
+          20
+        ]
+      ],
+      "collision": "none",
+      "closed_mesh_edge_errors": 0,
+      "signed_volume": 22.40193,
+      "hidden": true,
+      "objects": [
+        "packed_main_canopy",
+        "suspension_0",
+        "suspension_1",
+        "suspension_2",
+        "suspension_3",
+        "suspension_4",
+        "suspension_5",
+        "suspension_6",
+        "suspension_7"
+      ],
+      "mesh_validation": [
+        {
+          "name": "packed_main_canopy",
+          "boundary_errors": 0,
+          "positive_signed_volume": 22.38442957,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_0",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.0021875,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.0021875,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_2",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.0021875,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_3",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.0021875,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_4",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.0021875,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_5",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.0021875,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_6",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.0021875,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_7",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.0021875,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lp0_base",
+      "obj": "lp0_base.obj",
+      "origin_blender": [
+        0,
+        0,
+        0
+      ],
+      "origin_minecraft": [
+        0,
+        0,
+        0
+      ],
+      "parent": "lp0",
+      "triangles": 120,
+      "bounds_blender": [
+        [
+          -4.5,
+          -4.5,
+          0.0
+        ],
+        [
+          4.5,
+          4.5,
+          3.0300000000000002
+        ]
+      ],
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "signed_volume": 210.4632,
+      "hidden": false,
+      "objects": [
+        "west_closed_mass",
+        "east_closed_mass",
+        "front_closed_mass",
+        "solid_sloped_flame_deflector",
+        "trench_edge_-1.7",
+        "trench_edge_1.7",
+        "deck_plate_(-3.2, -3.1)",
+        "deck_plate_(-3.2, 3.1)",
+        "deck_plate_(3.2, -3.1)",
+        "deck_plate_(3.2, 3.1)"
+      ],
+      "mesh_validation": [
+        {
+          "name": "west_closed_mass",
+          "boundary_errors": 0,
+          "positive_signed_volume": 78.3,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "east_closed_mass",
+          "boundary_errors": 0,
+          "positive_signed_volume": 78.3,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "front_closed_mass",
+          "boundary_errors": 0,
+          "positive_signed_volume": 25.92,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "solid_sloped_flame_deflector",
+          "boundary_errors": 0,
+          "positive_signed_volume": 26.712,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "trench_edge_-1.7",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.378,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "trench_edge_1.7",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.378,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_plate_(-3.2, -3.1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.1188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_plate_(-3.2, 3.1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.1188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_plate_(3.2, -3.1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.1188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_plate_(3.2, 3.1)",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.1188,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lp0_support_left",
+      "obj": "lp0_support_left.obj",
+      "origin_blender": [
+        -1.8,
+        0,
+        3.2
+      ],
+      "origin_minecraft": [
+        -1.8,
+        3.2,
+        0
+      ],
+      "parent": "lp0",
+      "triangles": 48,
+      "bounds_blender": [
+        [
+          -2.26,
+          -0.43,
+          3.0
+        ],
+        [
+          -1.4700000000000002,
+          0.43,
+          6.11
+        ]
+      ],
+      "collision": "solid",
+      "closed_mesh_edge_errors": 0,
+      "signed_volume": 0.921792,
+      "hidden": false,
+      "objects": [
+        "hold_down_pedestal",
+        "retracting_clamp",
+        "support_stem",
+        "clamp_slide"
+      ],
+      "mesh_validation": [
+        {
+          "name": "hold_down_pedestal",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.77056,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "retracting_clamp",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.048,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "support_stem",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.09504,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "clamp_slide",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.008192,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lp0_support_right",
+      "obj": "lp0_support_right.obj",
+      "origin_blender": [
+        1.8,
+        0,
+        3.2
+      ],
+      "origin_minecraft": [
+        1.8,
+        3.2,
+        0
+      ],
+      "parent": "lp0",
+      "triangles": 48,
+      "bounds_blender": [
+        [
+          1.4700000000000002,
+          -0.43,
+          3.0
+        ],
+        [
+          2.26,
+          0.43,
+          6.11
+        ]
+      ],
+      "collision": "solid",
+      "closed_mesh_edge_errors": 0,
+      "signed_volume": 0.921792,
+      "hidden": false,
+      "objects": [
+        "hold_down_pedestal",
+        "retracting_clamp",
+        "support_stem",
+        "clamp_slide"
+      ],
+      "mesh_validation": [
+        {
+          "name": "hold_down_pedestal",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.77056,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "retracting_clamp",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.048,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "support_stem",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.09504,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "clamp_slide",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.008192,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lp0_guide",
+      "obj": "lp0_guide.obj",
+      "origin_blender": [
+        2.35,
+        0,
+        3
+      ],
+      "origin_minecraft": [
+        2.35,
+        3,
+        0
+      ],
+      "parent": "lp0",
+      "triangles": 108,
+      "bounds_blender": [
+        [
+          2.025,
+          -0.5,
+          2.973946647491886
+        ],
+        [
+          3.9756387653461367,
+          0.5,
+          10.9
+        ]
+      ],
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "signed_volume": 0.759082,
+      "hidden": false,
+      "objects": [
+        "tilt_guide_-0.35",
+        "tilt_guide_0.35",
+        "guide_tie_3.5",
+        "guide_tie_5.4",
+        "guide_tie_7.3",
+        "guide_tie_9.2",
+        "guide_tie_10.8",
+        "rail_brace",
+        "pitch_pivot"
+      ],
+      "mesh_validation": [
+        {
+          "name": "tilt_guide_-0.35",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.19712,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tilt_guide_0.35",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.19712,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "guide_tie_3.5",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.007,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "guide_tie_5.4",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.007,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "guide_tie_7.3",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.007,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "guide_tie_9.2",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.007,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "guide_tie_10.8",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.007,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rail_brace",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.12184228,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pitch_pivot",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.208,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lp0_services",
+      "obj": "lp0_services.obj",
+      "origin_blender": [
+        0,
+        0,
+        0
+      ],
+      "origin_minecraft": [
+        0,
+        0,
+        0
+      ],
+      "parent": "lp0",
+      "triangles": 216,
+      "bounds_blender": [
+        [
+          -4.025,
+          -4.569999999999999,
+          1.2000000000000002
+        ],
+        [
+          4.1,
+          1.1500000000000001,
+          11.92
+        ]
+      ],
+      "collision": "solid",
+      "closed_mesh_edge_errors": 0,
+      "signed_volume": 1.472287,
+      "hidden": false,
+      "objects": [
+        "fuel_ground_feed",
+        "fuel_riser",
+        "fuel_elbow",
+        "oxygen_ground_feed",
+        "oxygen_riser",
+        "oxygen_elbow",
+        "ground_telemetry_cabinet",
+        "telemetry_screen",
+        "sidewall_interface_0",
+        "interface_indicator_0",
+        "sidewall_interface_1",
+        "interface_indicator_1",
+        "sidewall_interface_2",
+        "interface_indicator_2",
+        "sidewall_interface_3",
+        "interface_indicator_3",
+        "telemetry_conduit",
+        "telemetry_to_rail"
+      ],
+      "mesh_validation": [
+        {
+          "name": "fuel_ground_feed",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.01176,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fuel_riser",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.075852,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fuel_elbow",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.005488,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_ground_feed",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.01176,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_riser",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.169932,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_elbow",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.005488,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "ground_telemetry_cabinet",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.9555,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "telemetry_screen",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.0074592,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "sidewall_interface_0",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.028272,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interface_indicator_0",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.00224,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "sidewall_interface_1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.028272,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interface_indicator_1",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.00224,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "sidewall_interface_2",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.028272,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interface_indicator_2",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.00224,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "sidewall_interface_3",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.028272,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interface_indicator_3",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.00224,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "telemetry_conduit",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.037,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "telemetry_to_rail",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.07,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lp0_umbilical",
+      "obj": "lp0_umbilical.obj",
+      "origin_blender": [
+        3.5,
+        0.8,
+        4.5
+      ],
+      "origin_minecraft": [
+        3.5,
+        4.5,
+        -0.8
+      ],
+      "parent": "lp0",
+      "triangles": 72,
+      "bounds_blender": [
+        [
+          1.51,
+          0.655,
+          6.905
+        ],
+        [
+          3.5,
+          0.9450000000000001,
+          11.995
+        ]
+      ],
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "signed_volume": 0.12749,
+      "hidden": false,
+      "objects": [
+        "fuel_outer_sleeve",
+        "fuel_inner_pipe",
+        "fuel_coupler",
+        "oxygen_outer_sleeve",
+        "oxygen_inner_pipe",
+        "oxygen_coupler"
+      ],
+      "mesh_validation": [
+        {
+          "name": "fuel_outer_sleeve",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.037905,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fuel_inner_pipe",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.012384,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fuel_coupler",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.013456,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_outer_sleeve",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.037905,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_inner_pipe",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.012384,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_coupler",
+          "boundary_errors": 0,
+          "positive_signed_volume": 0.013456,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    }
+  ],
+  "coordinates": "Blender (x,y,z) -> OBJ (x,z,y), reversed winding; existing Assimp Z reflection -> MC (x,z,-y)",
+  "obj_coordinates": "Each part is rebased by its listed origin; assembled OBJ uses rocket foot / pad base origin",
+  "assembly": {
+    "rocket_foot_minecraft": [
+      0,
+      3.25,
+      0
+    ],
+    "pad_base_minecraft": [
+      0,
+      0,
+      0
+    ]
+  },
+  "seams": [
+    {
+      "lower": "p01_propulsion",
+      "upper": "p01_tank",
+      "height": 3.01,
+      "gap": 0.02
+    },
+    {
+      "lower": "p01_tank",
+      "upper": "p01_interstage",
+      "height": 13.59,
+      "gap": 0.02
+    },
+    {
+      "lower": "p01_interstage",
+      "upper": "p01_instrument_return",
+      "height": 14.19,
+      "gap": 0.02
+    },
+    {
+      "lower": "p01_instrument_return",
+      "upper": "p01_parachute_cover",
+      "height": 16.39,
+      "gap": 0.02
+    }
+  ],
+  "hardpoints": {
+    "engine_exit": {
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "direction": [
+        0,
+        -1,
+        0
+      ],
+      "radius": 0.76
+    },
+    "return_attach": [
+      0,
+      14.2,
+      0
+    ],
+    "main_chute_attach": [
+      0,
+      16.4,
+      0
+    ],
+    "fuel_port": [
+      1.59,
+      3.8,
+      -0.8
+    ],
+    "oxygen_port": [
+      1.59,
+      8.6,
+      -0.8
+    ]
+  },
+  "animation": {
+    "lp0_umbilical": {
+      "translation_minecraft": [
+        1.3,
+        0,
+        0
+      ]
+    },
+    "lp0_support_left": {
+      "translation_minecraft": [
+        -0.45,
+        0,
+        0
+      ]
+    },
+    "lp0_support_right": {
+      "translation_minecraft": [
+        0.45,
+        0,
+        0
+      ]
+    },
+    "lp0_guide": {
+      "pivot_minecraft": [
+        2.35,
+        3.2,
+        0
+      ],
+      "axis_minecraft": [
+        0,
+        0,
+        1
+      ],
+      "pitch_degrees": 8
+    }
+  },
+  "collision_note": "Closed primitives validated individually. Use surface for the complete LP0 channel and return cavity; fit closed solid children separately. Runtime fitting remains unverified.",
+  "lod": "LOD0 only; no runtime loader integration in this asset batch",
+  "triangles": {
+    "p01_flight": 1056,
+    "p01_recovery": 188,
+    "lp0": 612
+  }
+}
