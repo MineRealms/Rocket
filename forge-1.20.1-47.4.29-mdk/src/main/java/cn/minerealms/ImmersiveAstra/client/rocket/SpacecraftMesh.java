@@ -57,6 +57,7 @@ final class SpacecraftMesh {
         if(!RenderSystem.isOnRenderThread()){RenderSystem.recordRenderCall(SpacecraftMesh::clear);return;}
         BATCHES.values().stream().flatMap(List::stream).forEach(Batch::close);BATCHES.clear();
         CACHE.clear();MESHES.clear();HARDPOINTS.clear();HINGES.clear();BAKED_MESHES.clear();BAKED_BOXES.clear();
+        HvRenderers.clear();
     }
     private record BatchKey(String part,ResourceLocation texture,boolean translucent) {}
     static List<Batch> batches(String file){return BATCHES.computeIfAbsent(file,SpacecraftMesh::batch);}

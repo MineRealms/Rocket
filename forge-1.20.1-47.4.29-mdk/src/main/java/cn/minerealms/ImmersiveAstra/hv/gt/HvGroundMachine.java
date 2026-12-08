@@ -1,0 +1,227 @@
+package cn.minerealms.ImmersiveAstra.hv.gt;
+
+import cn.minerealms.ImmersiveAstra.hv.*;
+import cn.minerealms.ImmersiveAstra.platform.forge.CelestialService;
+import com.gregtechceu.gtceu.api.gui.GuiTextures;
+import com.gregtechceu.gtceu.api.machine.*;
+import com.gregtechceu.gtceu.api.machine.feature.multiblock.IDisplayUIMachine;
+import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
+import com.gregtechceu.gtceu.common.machine.multiblock.part.*;
+import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
+import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
+import com.lowdragmc.lowdraglib.gui.widget.*;
+import com.lowdragmc.lowdraglib.syncdata.annotation.*;
+import com.lowdragmc.lowdraglib.syncdata.field.ManagedFieldHolder;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.capability.IFluidHandler;
+import net.minecraftforge.items.ItemStackHandler;
+import net.minecraftforge.registries.ForgeRegistries;
+import java.util.*;
+
+/** Actual GT structures own inventories/power; mission state is not an assembler recipe. */
+public final class HvGroundMachine extends MultiblockControllerMachine implements IDisplayUIMachine {
+    public enum Kind { LP0, LP1, TEST, TELEMETRY, SOLAR }
+    private static final ManagedFieldHolder FIELDS=new ManagedFieldHolder(HvGroundMachine.class,MultiblockControllerMachine.MANAGED_FIELD_HOLDER);
+    private final Kind kind;
+    private TickableSubscription subscription;
+    @Persisted private UUID actor,craftId,padId;
+    @Persisted @DescSynced private String status="unformed";
+    @Persisted private boolean loading,pendingLaunch,running;
+    @Persisted @DescSynced private int workTicks;
+    @Persisted private CompoundTag analysisStack=new CompoundTag();
+    @Persisted private long generatedEu,spentEu;
+    @Persisted private int spentFuel,spentOxygen;
+    @DescSynced private long currentPower;
+
+    public HvGroundMachine(IMachineBlockEntity holder,Kind kind){super(holder);this.kind=kind;}
+    @Override public ManagedFieldHolder getFieldHolder(){return FIELDS;}
+    public Kind kind(){return kind;}
+    public HvVehicle vehicle(){return kind==Kind.LP1?HvVehicle.L10:HvVehicle.P01;}
+    public HvLayout layout(){return switch(kind){case LP0,LP1->HvLayout.pad(vehicle());case TEST->HvLayout.testStand();case TELEMETRY->HvLayout.telemetry();case SOLAR->HvLayout.photovoltaic();};}
+    public String status(){return status;}
+    public long generatedEu(){return generatedEu;}
+    public long currentPower(){return currentPower;}
+    public long spentEu(){return spentEu;}
+    public int spentFuel(){return spentFuel;}
+    public int spentOxygen(){return spentOxygen;}
+    public boolean busy(){return running||loading||pendingLaunch;}
+    public BlockPos world(int x,int y,int z){Direction front=getFrontFacing();return getPos().relative(front.getClockWise(),x-layout().controllerX()).above(y-1).relative(front.getOpposite(),z);}
+    public Vec3 padOrigin(){BlockPos middle=world(layout().width()/2,0,layout().depth()/2);return new Vec3(middle.getX()+.5,middle.getY(),middle.getZ()+.5);}
+    private BlockPos port(char symbol,int index){for(var cell:layout().cells())if(cell.symbol()==symbol&&index--==0)return world(cell.x(),cell.y(),cell.z());return getPos();}
+    public ItemBusPartMachine input(){return MetaMachine.getMachine(getLevel(),port('I',0)) instanceof ItemBusPartMachine p?p:null;}
+    public ItemBusPartMachine output(){return MetaMachine.getMachine(getLevel(),port('O',0)) instanceof ItemBusPartMachine p?p:null;}
+    public EnergyHatchPartMachine energy(){return MetaMachine.getMachine(getLevel(),port('E',0)) instanceof EnergyHatchPartMachine p?p:null;}
+    public FluidHatchPartMachine fluid(int index){return MetaMachine.getMachine(getLevel(),port('F',index)) instanceof FluidHatchPartMachine p?p:null;}
+    public HvRocketEntity craft(){
+        if(craftId==null||!(getLevel() instanceof ServerLevel level))return null;
+        for(ServerLevel world:level.getServer().getAllLevels())if(world.getEntity(craftId) instanceof HvRocketEntity r)return r;
+        return null;
+    }
+    private HvPadEntity pad(){return padId!=null&&getLevel() instanceof ServerLevel server&&server.getEntity(padId) instanceof HvPadEntity p?p:null;}
+    @Override public void onLoad(){super.onLoad();if(!getLevel().isClientSide&&subscription==null)subscription=subscribeServerTick(this::tickMachine);}
+    @Override public void onUnload(){if(subscription!=null){subscription.unsubscribe();subscription=null;}if(pad()!=null)pad().activate(false);super.onUnload();}
+    @Override public void onStructureFormed(){super.onStructureFormed();status="ready";onChanged();}
+    @Override public void onStructureInvalid(){
+        loading=false;pendingLaunch=false;if(craft()!=null)craft().hold();if(pad()!=null)pad().activate(false);status="unformed";onChanged();super.onStructureInvalid();
+    }
+    @Override public void onPartUnload(){if(isFormed())onStructureInvalid();super.onPartUnload();}
+    private void tickMachine(){
+        if(!isFormed())return;
+        if(kind==Kind.LP0||kind==Kind.LP1){
+            ensurePad();HvRocketEntity craft=craft();
+            if(craft!=null){
+                if(loading&&craft.computer().phase()==HvFlightComputer.Phase.PAD)load(craft);
+                if(pendingLaunch&&craft.computer().phase()==HvFlightComputer.Phase.PAD){
+                    workTicks++;if(pad()!=null)pad().retract(true);
+                    if(workTicks>=60){pendingLaunch=false;if(clearAirspace()&&craft.launch(actor))status="flying";else status="launch_rejected";onChanged();}
+                }
+                if(craft.computer().terminal())recover(craft);
+            } else if(craftId!=null){
+                var ledger=HvProgramData.get(((ServerLevel)getLevel()).getServer());
+                boolean failed=ledger.missions().stream().anyMatch(m->craftId.equals(m.entity)&&!m.active&&!m.landed);
+                if(failed){clearVehicle("flight_failed");}
+                else status="vehicle_away";
+            }
+        } else if(kind==Kind.TEST)tickTest();
+        else if(kind==Kind.TELEMETRY)tickAnalysis();
+        else tickSolar();
+    }
+    private void ensurePad(){
+        HvPadEntity pad=pad();if(pad!=null){pad.activate(true);return;}
+        if(padId!=null&&getLevel().getGameTime()%100!=0)return;
+        pad=HvEntities.PAD.get().create(getLevel());if(pad==null)return;pad.setPos(padOrigin());pad.configure(vehicle(),getPos(),getFrontFacing().toYRot());
+        if(getLevel().addFreshEntity(pad)){padId=pad.getUUID();onChanged();}
+    }
+    private boolean clearAirspace(){
+        Vec3 origin=padOrigin();int half=vehicle()==HvVehicle.P01?3:4;
+        for(BlockPos p:BlockPos.betweenClosed(BlockPos.containing(origin.x-half,origin.y+vehicle().padHeight+.3,origin.z-half),BlockPos.containing(origin.x+half,origin.y+vehicle().padHeight+vehicle().height+3,origin.z+half)))
+            if(!getLevel().hasChunkAt(p)||!getLevel().getBlockState(p).isAir())return false;
+        return true;
+    }
+    public boolean action(String command,UUID actor){
+        if(!(getLevel() instanceof ServerLevel server)||!isFormed()||actor==null)return false;
+        if(command.equals("hold")){HvRocketEntity rocket=craft();if(rocket!=null&&!actor.equals(rocket.owner()))return false;loading=false;pendingLaunch=false;if(rocket!=null)rocket.hold();status="held";onChanged();return true;}
+        if(busy())return false;
+        switch(command){
+            case "assemble": {
+                if(kind!=Kind.LP0&&kind!=Kind.LP1)return false;
+                if(!getLevel().dimension().equals(net.minecraft.world.level.Level.OVERWORLD)){status="earth_only";return false;}
+                if(craftId!=null||!clearAirspace()||!HvProgramData.get(server.getServer()).mayLaunch(actor,vehicle())){status="need_research_or_clearance";return false;}
+                Item kit=vehicle()==HvVehicle.P01?HvContent.P01_KIT.get():HvContent.L10_KIT.get();int slot=find(kit);if(slot<0){status="need_kit";return false;}
+                HvRocketEntity rocket=HvEntities.ROCKET.get().create(server);if(rocket==null)return false;
+                rocket.initialize(vehicle(),actor,getPos(),padOrigin().add(0,vehicle().padHeight,0),getFrontFacing().toYRot());
+                if(!server.addFreshEntity(rocket))return false;
+                input().getInventory().extractItemInternal(slot,1,false);this.actor=actor;craftId=rocket.getUUID();status="assembled";if(pad()!=null)pad().retract(false);onChanged();return true;
+            }
+            case "load": {HvRocketEntity craft=craft();if(craft==null||!actor.equals(craft.owner())||craft.computer().phase()!=HvFlightComputer.Phase.PAD)return false;loading=true;status="loading";onChanged();return true;}
+            case "launch": {HvRocketEntity craft=craft();if(craft==null||!actor.equals(craft.owner())||!craft.loaded()||craft.computer().phase()!=HvFlightComputer.Phase.PAD)return false;this.actor=actor;pendingLaunch=true;workTicks=0;status="retracting";onChanged();return true;}
+            case "test": {
+                if(kind!=Kind.TEST||find(HvContent.GROUND_ARTICLE.get())<0)return false;
+                this.actor=actor;input().getInventory().extractItemInternal(find(HvContent.GROUND_ARTICLE.get()),1,false);workTicks=0;running=true;status="pressure_test";onChanged();return true;
+            }
+            case "analyze": {
+                if(kind!=Kind.TELEMETRY||input()==null)return false;
+                for(int slot=0;slot<input().getInventory().getSlots();slot++){
+                    ItemStack data=input().getInventory().getStackInSlot(slot);var m=HvProgramData.get(server.getServer()).validProof(data);
+                    if(m==null||m.analyzed)continue;
+                    this.actor=actor;analysisStack=input().getInventory().extractItemInternal(slot,1,false).save(new CompoundTag());workTicks=0;running=true;status="analyzing";onChanged();return true;
+                }return false;
+            }
+            case "recover": {HvRocketEntity craft=craft();return craft!=null&&recover(craft);}
+            default:return false;
+        }
+    }
+    private int find(Item item){if(input()==null)return -1;for(int slot=0;slot<input().getInventory().getSlots();slot++)if(input().getInventory().getStackInSlot(slot).is(item))return slot;return -1;}
+    private long takeEnergy(long requested){var hatch=energy();if(hatch==null)return 0;long got=hatch.energyContainer.removeEnergy(requested);spentEu+=got;if(got>0)onChanged();return got;}
+    private int drain(int index,String id,int amount,boolean simulate){var hatch=fluid(index);var f=ForgeRegistries.FLUIDS.getValue(ResourceLocation.parse(id));if(hatch==null||f==null||amount<=0)return 0;return hatch.tank.drainInternal(new FluidStack(f,amount),simulate?IFluidHandler.FluidAction.SIMULATE:IFluidHandler.FluidAction.EXECUTE).getAmount();}
+    public String selectedFuel(){
+        // GTNN registers these fluids in gtceu. Pure fuels use the same explicit LOX budget;
+        // mixed fuel is deliberately excluded to avoid charging its oxidizer twice.
+        for(String id:List.of("gtceu:rp_1_rocket_fuel","gtceu:kerosene","gtceu:light_fuel"))if(drain(0,id,1,true)>0)return id;
+        return "gtceu:light_fuel";
+    }
+    private void load(HvRocketEntity craft){
+        String fuel=craft.fuelLoaded()>0?craft.fuelId():selectedFuel();
+        int f=drain(0,fuel,Math.min(200,vehicle().fuelMb-craft.fuelLoaded()),false);
+        int o=drain(1,"gtceu:liquid_oxygen",Math.min(400,vehicle().oxygenMb-craft.oxygenLoaded()),false);
+        long e=takeEnergy(Math.min(7680,vehicle().batteryEu-craft.batteryLoaded()));
+        if(!craft.addResources(f,o,e,fuel))throw new IllegalStateException("Ground loading transaction rejected");
+        spentFuel+=f;spentOxygen+=o;if(craft.loaded()){loading=false;status="loaded";}onChanged();
+    }
+    private void tickTest(){
+        if(!running)return;
+        if(workTicks<400){
+            boolean hot=workTicks>=200;
+            if(energy()==null||energy().energyContainer.getEnergyStored()<250||(hot&&(drain(0,selectedFuel(),1,true)<1||drain(1,"gtceu:liquid_oxygen",2,true)<2))){status="test_wait_resources";return;}
+            takeEnergy(250);if(hot){spentFuel+=drain(0,selectedFuel(),1,false);spentOxygen+=drain(1,"gtceu:liquid_oxygen",2,false);}workTicks++;status=hot?"static_fire":"pressure_test";onChanged();return;
+        }
+        ItemStack certificate=new ItemStack(HvContent.GROUND_CERTIFICATE.get());
+        if(!fitsOutput(List.of(certificate))) {status="output_full";return;}
+        UUID proof=HvProgramData.get(((ServerLevel)getLevel()).getServer()).certifyGround(actor);certificate.getOrCreateTag().putUUID("AstraGround",proof);
+        putOutput(List.of(certificate));running=false;status="ground_certified";onChanged();
+    }
+    private void tickAnalysis(){
+        if(!running)return;
+        ItemStack proof=ItemStack.of(analysisStack);var data=HvProgramData.get(((ServerLevel)getLevel()).getServer());var mission=data.validProof(proof);
+        if(mission==null||mission.analyzed){running=false;status="invalid_data";onChanged();return;}
+        if(workTicks<200){if(energy()==null||energy().energyContainer.getEnergyStored()<480){status="analysis_wait_power";return;}takeEnergy(480);workTicks++;onChanged();return;}
+        ItemStack manufacturing=new ItemStack(mission.vehicle==HvVehicle.P01?HvContent.GUIDANCE_DATA.get():HvContent.ORBITAL_DATA.get());
+        manufacturing.getOrCreateTag().putUUID("AstraAnalyzedMission",mission.id);
+        if(!fitsOutput(List.of(manufacturing))){status="output_full";return;}
+        if(!data.analyze(proof,actor))return;
+        putOutput(List.of(manufacturing));analysisStack=new CompoundTag();running=false;status="analysis_complete";onChanged();
+    }
+    private boolean recover(HvRocketEntity craft){
+        if(!craft.computer().terminal())return false;
+        if(craft.computer().phase()==HvFlightComputer.Phase.FAILED){craft.discard();clearVehicle("flight_failed");return true;}
+        if(!craft.level().dimension().equals(getLevel().dimension())||craft.position().distanceToSqr(padOrigin())>4096)return false;
+        var data=HvProgramData.get(((ServerLevel)getLevel()).getServer());var mission=data.mission(craft.missionId());
+        if(mission==null)return false;
+        if(mission.landed&&mission.flight&&!mission.collected){
+            List<ItemStack> results=List.of(data.flightProof(mission),new ItemStack(HvContent.THERMAL_SAMPLE.get()));
+            if(!fitsOutput(results)){status="output_full";return false;}
+            putOutput(results);data.collected(mission);
+        }
+        craft.discard();clearVehicle(mission.landed?"recovered":"flight_failed");return true;
+    }
+    private void clearVehicle(String result){craftId=null;loading=false;pendingLaunch=false;status=result;if(pad()!=null)pad().retract(false);onChanged();}
+    private boolean fitsOutput(List<ItemStack> stacks){
+        var bus=output();if(bus==null)return false;var plan=new ItemStackHandler(bus.getInventory().getSlots());
+        for(int slot=0;slot<plan.getSlots();slot++)plan.setStackInSlot(slot,bus.getInventory().getStackInSlot(slot).copy());
+        for(ItemStack stack:stacks){ItemStack left=stack.copy();for(int slot=0;slot<plan.getSlots()&&!left.isEmpty();slot++)left=plan.insertItem(slot,left,false);if(!left.isEmpty())return false;}return true;
+    }
+    private void putOutput(List<ItemStack> stacks){for(ItemStack stack:stacks){ItemStack left=stack.copy();for(int slot=0;slot<output().getInventory().getSlots()&&!left.isEmpty();slot++)left=output().getInventory().insertItemInternal(slot,left,false);if(!left.isEmpty())throw new IllegalStateException("HV output changed during transaction");}}
+    private void tickSolar(){
+        if(getLevel().getGameTime()%20!=0||energy()==null)return;
+        double power=CelestialService.photovoltaicPower(getLevel().dimension().location(),49,.2);
+        if(!Double.isFinite(power)||power<0)power=0;
+        // The game conversion is explicit: 1 EU per joule, 20 ticks per second.
+        boolean clear=true;for(int x=1;x<8;x+=2)for(int z=1;z<8;z+=2)if(!getLevel().canSeeSky(world(x,layout().height(),z)))clear=false;
+        currentPower=clear?Math.min(480,Math.round(power/20)):0;
+        long accepted=energy().energyContainer.addEnergy(currentPower*20);generatedEu+=Math.max(0,accepted);status=!clear?"solar_obstructed":currentPower==0?"solar_dark":"generating";onChanged();
+    }
+    @Override public void addDisplayText(List<Component> text){
+        text.add(Component.translatable("immersiveastra.hv.machine."+kind.name().toLowerCase(Locale.ROOT)));
+        text.add(Component.translatable(isFormed()?"immersiveastra.hv.formed":"gtceu.multiblock.invalid_structure"));
+        text.add(Component.translatable("immersiveastra.hv.status",Component.translatable("immersiveastra.hv.state."+status)));
+        HvRocketEntity craft=craft();if(craft!=null){text.add(Component.literal(craft.vehicle().display+" / "+craft.computer().phase()));text.add(Component.translatable("immersiveastra.hv.resources",craft.fuelLoaded(),craft.oxygenLoaded(),craft.batteryLoaded()));text.add(Component.translatable("immersiveastra.hv.altitude",Math.round(craft.computer().altitude()),Math.round(craft.computer().speed())));}
+        if(running)text.add(Component.translatable("immersiveastra.hv.progress",workTicks,kind==Kind.TEST?400:200));
+        if(kind==Kind.SOLAR)text.add(Component.translatable("immersiveastra.hv.power",currentPower,generatedEu));
+    }
+    @Override public ModularUI createUI(Player player){
+        var screen=new WidgetGroup(8,8,306,136);screen.setBackground(GuiTextures.DISPLAY);screen.addWidget(new ComponentPanelWidget(6,6,this::addDisplayText).textSupplier(getLevel().isClientSide?null:this::addDisplayText).setMaxWidthLimit(294));
+        ModularUI ui=new ModularUI(322,216,this,player).background(GuiTextures.BACKGROUND).widget(screen);
+        String[] commands=switch(kind){case LP0,LP1->new String[]{"assemble","load","launch","hold","recover"};case TEST->new String[]{"test"};case TELEMETRY->new String[]{"analyze"};case SOLAR->new String[0];};
+        for(int i=0;i<commands.length;i++){String command=commands[i];ui.widget(new ButtonWidget(8+(i%3)*103,151+(i/3)*30,99,26,click->{if(!click.isRemote&&player.isAlive()&&player.distanceToSqr(Vec3.atCenterOf(getPos()))<=64)action(command,player.getUUID());}).setButtonTexture(GuiTextures.BUTTON,new TextTexture("immersiveastra.hv.action."+command).setWidth(93)));}return ui;
+    }
+}

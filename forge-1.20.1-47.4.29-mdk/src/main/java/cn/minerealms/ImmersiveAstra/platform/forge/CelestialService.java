@@ -38,6 +38,18 @@ public final class CelestialService {
     private CelestialService() {}
     public static Map<ResourceLocation, CelestialObservation> referenceObservations() { return referenceObservations; }
     public static String diagnostic() { return diagnostic; }
+    public static double photovoltaicPower(ResourceLocation dimension,double area,double efficiency) {
+        if(!active||engine==null||saved==null)return 0;
+        var binding=IntegrationService.serverCatalog().bindings().stream().filter(b->b.dimension().location().equals(dimension)).findFirst().orElse(null);
+        if(binding==null)return 0;
+        try {
+            double seconds=saved.clock().seconds();
+            var observer=binding.surface()?engine.surfaceObserver(binding.body().id().toString(),seconds,0,0,1)
+                    :engine.referenceOrbit(binding.body().id().toString(),seconds,400_000,Math.toRadians(51.6));
+            var observation=engine.observe(seconds,observer);
+            return cn.minerealms.ImmersiveAstra.core.celestial.SolarPower.watts(observation,new org.hipparchus.geometry.euclidean.threed.Vector3D(0,1,0),area,efficiency,1);
+        }catch(IllegalArgumentException unsupported){return 0;}
+    }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void started(ServerStartedEvent event) {

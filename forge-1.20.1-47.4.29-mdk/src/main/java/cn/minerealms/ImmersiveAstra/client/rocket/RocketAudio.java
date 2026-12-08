@@ -22,10 +22,11 @@ public final class RocketAudio {
     private static Level world;
     private static int starts,separations,rcsPulses;
     private RocketAudio(){}
-    public static void reload(){LOOPS.values().forEach(EngineLoop::finish);LOOPS.clear();PARTS.clear();}
+    public static void reload(){LOOPS.values().forEach(EngineLoop::finish);LOOPS.clear();PARTS.clear();HvAudio.reload();}
     static void tick(Minecraft mc){
         if(world!=mc.level||mc.player==null){reload();world=mc.level;}
         if(mc.level==null||mc.player==null)return;
+        HvAudio.tick(mc);
         Set<Integer> visible=new HashSet<>();
         for(RocketEntity rocket:mc.level.getEntitiesOfClass(RocketEntity.class,mc.player.getBoundingBox().inflate(320))){
             visible.add(rocket.getId());RocketEffects.tick(rocket);

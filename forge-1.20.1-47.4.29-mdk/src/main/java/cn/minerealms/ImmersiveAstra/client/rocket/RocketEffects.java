@@ -42,6 +42,10 @@ final class RocketEffects extends RenderType {
                           boolean crumbling, boolean sorted, Runnable setup, Runnable clear) {
         super(name, format, mode, size, crumbling, sorted, setup, clear);
     }
+    static void renderHv(PoseStack pose,MultiBufferSource buffers,float radius,float throttle,boolean vacuum,float time){
+        if(ShaderpackBridge.isActive()||OrbitShaders.plume()==null)texturedPlume(pose,buffers.getBuffer(PACK_EXHAUST),radius,Math.min(1,throttle),vacuum?1:0,false,false,time);
+        else plume(pose,buffers.getBuffer(EXHAUST),radius,Math.min(1,throttle),vacuum?1:0,false,false);
+    }
 
     static void render(RocketEntity rocket, PoseStack pose, MultiBufferSource buffers, float partial) {
         boolean shaderpack = ShaderpackBridge.isActive()||OrbitShaders.plume()==null;

@@ -10,4 +10,11 @@ public final class AstraGTAddon implements IGTAddon {
     @Override public GTRegistrate getRegistrate() { return LaunchComplexRegistration.REGISTRATE; }
     @Override public void initializeAddon() {}
     @Override public String addonModId() { return ExampleMod.MODID; }
+    @Override public void addRecipes(java.util.function.Consumer<net.minecraft.data.recipes.FinishedRecipe> provider) {
+        cn.minerealms.ImmersiveAstra.hv.gt.HvRecipes.register(provider);
+        cn.minerealms.ImmersiveAstra.hv.gt.HvRecipes.registerControllers(provider,
+            cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.LP0,cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.LP1,
+            cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.TEST_STAND,cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.TELEMETRY,
+            cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.PHOTOVOLTAIC);
+    }
 }

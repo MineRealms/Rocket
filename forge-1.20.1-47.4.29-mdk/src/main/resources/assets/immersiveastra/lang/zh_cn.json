@@ -170,5 +170,6 @@
   "block.immersiveastra.light_launch_pad": "LP-1 轻型发射台",
   "block.immersiveastra.hv_test_stand": "HV 推进试车架",
   "block.immersiveastra.hv_telemetry_station": "HV 遥测分析台",
-  "block.immersiveastra.hv_photovoltaic_station": "HV 光伏电站"
+  "block.immersiveastra.hv_photovoltaic_station": "HV 光伏电站",
+  "immersiveastra.hv.state.earth_only": "HV 飞行任务仅支持地球发射场"
 }

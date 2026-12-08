@@ -1,0 +1,54 @@
+package cn.minerealms.ImmersiveAstra.hv;
+
+import com.google.gson.*;
+import cn.minerealms.ImmersiveAstra.launch.physics.LaunchCollisions;
+import cn.minerealms.ImmersiveAstra.launch.LaunchMeshes;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+/** Shared part origins ensure geometry, moving collision and separation use the same frame. */
+public final class HvMeshData {
+    public record Part(String id,Vec3 origin,int bit,boolean collision){}
+    private static final Map<HvVehicle,List<Part>> PARTS=new EnumMap<>(HvVehicle.class);
+    static {
+        for(HvVehicle vehicle:HvVehicle.values()){
+            String resource="/assets/immersiveastra/spacecraft/"+vehicle.assetDirectory+"/manifest.json";
+            try(var stream=HvMeshData.class.getResourceAsStream(resource);var reader=new InputStreamReader(Objects.requireNonNull(stream,resource),StandardCharsets.UTF_8)){
+                JsonObject root=JsonParser.parseReader(reader).getAsJsonObject();List<Part> list=new ArrayList<>();int bit=1;
+                for(JsonElement e:root.getAsJsonArray("parts")){
+                    JsonObject p=e.getAsJsonObject();var o=p.getAsJsonArray("origin_minecraft");String id=p.get("id").getAsString();boolean rocket=id.startsWith(vehicle==HvVehicle.P01?"p01_":"l10_");
+                    list.add(new Part(id,new Vec3(o.get(0).getAsDouble(),o.get(1).getAsDouble(),o.get(2).getAsDouble()),rocket?bit:0,!id.contains("parachute")||id.endsWith("_cover")));if(rocket)bit<<=1;
+                }
+                PARTS.put(vehicle,List.copyOf(list));
+            }catch(Exception error){throw new IllegalStateException("Invalid authored HV manifest: "+resource,error);}
+        }
+    }
+    private HvMeshData(){}
+    public static List<Part> parts(HvVehicle vehicle){return PARTS.get(vehicle);}
+    public static boolean padReady(Entity entity,HvVehicle vehicle){return LaunchMeshes.available()&&parts(vehicle).stream().filter(p->p.bit()==0&&p.collision()).allMatch(p->!LaunchMeshes.boxes(entity.level(),p.id()).isEmpty());}
+    public static void rocket(HvRocketEntity entity){
+        if(!LaunchMeshes.available())return;
+        Quaternionf rotation=entity.visualRotation();Set<String> active=new HashSet<>();
+        for(Part p:parts(entity.vehicle()))if(p.collision()&&p.bit()!=0&&(entity.parts()&p.bit())!=0){
+            org.joml.Vector3f local=new org.joml.Vector3f((float)p.origin().x,(float)(p.origin().y-entity.vehicle().payloadOrigin),(float)p.origin().z);rotation.transform(local);
+            LaunchCollisions.update(entity,p.id(),entity.position().add(local.x,local.y,local.z),rotation,new Vec3(1,1,1));active.add(p.id());
+        }
+        LaunchCollisions.retain(entity,active);
+    }
+    public static void pad(HvPadEntity entity){
+        if(!LaunchMeshes.available())return;Set<String> active=new HashSet<>();
+        if(entity.state().getBoolean("Active")){
+            Quaternionf rotation=new Quaternionf().rotationY((float)Math.toRadians(180-entity.state().getFloat("Yaw")));
+            for(Part p:parts(entity.vehicle()))if(p.bit()==0&&p.collision()){
+                Vec3 origin=p.origin();if(p.id().endsWith("umbilical")&&entity.state().getBoolean("Retract"))origin=origin.add(2.2,0,0);
+                org.joml.Vector3f local=new org.joml.Vector3f((float)origin.x,(float)origin.y,(float)origin.z);rotation.transform(local);
+                LaunchCollisions.update(entity,p.id(),entity.position().add(local.x,local.y,local.z),rotation,new Vec3(1,1,1));active.add(p.id());
+            }
+        }
+        LaunchCollisions.retain(entity,active);
+    }
+}

@@ -16,11 +16,12 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Only the formed foundation's required casings are hidden. Ports and their GT capabilities remain. */
 @Mod.EventBusSubscriber(modid=ExampleMod.MODID)
 public final class SiteMasks {
-    private record Site(UUID id,BlockPos corner,Direction front,Block casing) {
+    private record Site(UUID id,BlockPos corner,Direction front,Block casing,cn.minerealms.ImmersiveAstra.hv.HvVehicle hv) {
         boolean contains(BlockPos pos) {
             int dx=pos.getX()-corner.getX(),dz=pos.getZ()-corner.getZ(),y=pos.getY()-corner.getY();
             Direction right=front.getClockWise(),back=front.getOpposite();
             int x=dx*right.getStepX()+dz*right.getStepZ(),z=dx*back.getStepX()+dz*back.getStepZ();
+            if(hv!=null){var layout=cn.minerealms.ImmersiveAstra.hv.gt.HvLayout.pad(hv);return x>=0&&x<layout.width()&&z>=0&&z<layout.depth()&&y>=0&&y<layout.height()&&layout.symbol(x,y,z)=='C';}
             return x>=0&&x<64&&z>=0&&z<56&&y>=0&&y<8&&FoundationLayout.symbolAt(x,y,z)=='C';
         }
     }
@@ -40,9 +41,16 @@ public final class SiteMasks {
     }
     public static boolean activate(Level level,UUID id,BlockPos corner,Direction front) {
         if(level.isClientSide)clientLevel=level;
-        Site value=new Site(id,corner.immutable(),front,level.getBlockState(corner).getBlock());
+        Site value=new Site(id,corner.immutable(),front,level.getBlockState(corner).getBlock(),null);
         Site previous=sites(level).put(id,value);
         return !value.equals(previous);
+    }
+    public static boolean activateHv(Level level,UUID id,BlockPos controller,Direction front,cn.minerealms.ImmersiveAstra.hv.HvVehicle vehicle){
+        if(level.isClientSide)clientLevel=level;
+        var layout=cn.minerealms.ImmersiveAstra.hv.gt.HvLayout.pad(vehicle);
+        BlockPos corner=controller.relative(front.getClockWise(),-layout.controllerX()).below();
+        Site value=new Site(id,corner,front,level.getBlockState(corner).getBlock(),vehicle);
+        return !value.equals(sites(level).put(id,value));
     }
     public static boolean remove(Level level,UUID id) { return sites(level).remove(id)!=null; }
     public static BlockPos corner(BlockPos controller,Direction front) {

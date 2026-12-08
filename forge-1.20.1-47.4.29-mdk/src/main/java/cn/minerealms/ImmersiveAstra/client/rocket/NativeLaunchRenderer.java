@@ -22,12 +22,15 @@ final class NativeLaunchRenderer extends BaseAssimpRenderer {
     private static final Set<String> FAILED=new HashSet<>();
     @Override protected String getModelName() { return "asterion_launch"; }
     static boolean draw(String part,PoseStack pose,MultiBufferSource buffers,int light,float partial) {
+        return drawResource("native/"+part,pose,buffers,light,partial);
+    }
+    static boolean drawResource(String part,PoseStack pose,MultiBufferSource buffers,int light,float partial) {
         if(FAILED.contains(part)) return false;
         try {
             AssimpScene scene=SCENES.get(part);
             if(scene==null) {
                 scene=AssimpModelLoader.loadCachedResource(Minecraft.getInstance().getResourceManager(),
-                        ResourceLocation.fromNamespaceAndPath("immersiveastra","spacecraft/native/"+part+".obj"),ModelImportMode.STATIC);
+                        ResourceLocation.fromNamespaceAndPath("immersiveastra","spacecraft/"+part+".obj"),ModelImportMode.STATIC);
                 SCENES.put(part,scene);
             }
             RENDERER.renderScene(scene,null,pose,buffers,light,OverlayTexture.NO_OVERLAY,partial);

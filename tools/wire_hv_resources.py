@@ -10,6 +10,7 @@ STATES = {
     "unformed": ("Unformed", "结构未成型"), "ready": ("Ready", "就绪"),
     "need_research_or_clearance": ("Research or launch clearance required", "需要科研认证或清空发射区域"),
     "need_kit": ("Vehicle kit required", "需要火箭套件"),
+    "earth_only": ("HV flight programs require an Earth launch site", "HV 飞行任务仅支持地球发射场"),
     "assembled": ("Vehicle assembled", "火箭已装配"), "loading": ("Loading propellants and power", "正在加注与充电"),
     "loaded": ("Loaded", "加注完成"), "retracting": ("Retracting umbilical", "正在缩回供给臂"),
     "flying": ("Mission in flight", "飞行任务进行中"), "launch_rejected": ("Launch interlock", "发射联锁未满足"),

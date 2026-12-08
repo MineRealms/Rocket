@@ -56,8 +56,9 @@ public final class LaunchMeshes {
     }
     private static final class AssimpAccess {
         static List<LocalBox> read(Level level,String part) {
+            boolean hv=part.startsWith("p01_")||part.startsWith("lp0_")||part.startsWith("l10_")||part.startsWith("lp1_");
             var fitted=cn.minerealms.assimploader.collision.MeshCollisionRegistry.worldBoxes(level,
-                    ResourceLocation.fromNamespaceAndPath("immersiveastra","launch_"+part));
+                    ResourceLocation.fromNamespaceAndPath("immersiveastra",(hv?"hv_":"launch_")+part));
             if(fitted==null) return List.of();
             return fitted.boxes().stream().map(b->new LocalBox(
                     new SweptBox.V((b.minX()+b.maxX())*.5,(b.minY()+b.maxY())*.5,(b.minZ()+b.maxZ())*.5),
