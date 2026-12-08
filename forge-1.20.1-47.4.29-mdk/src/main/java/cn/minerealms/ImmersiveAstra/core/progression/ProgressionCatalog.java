@@ -17,22 +17,22 @@ public final class ProgressionCatalog {
 
     private ProgressionCatalog() {
         families = List.of(
-                new VehicleFamily(VehicleId.P_01, "P-01 prototype sounding rocket", Tier.HV, Tier.HV,
+                new VehicleFamily(VehicleId.P_01, "P-01 prototype sounding rocket", Tier.HV, Tier.HV, Tier.HV,
                         false, OperationMode.SUBORBITAL,
                         "Suborbital telemetry and instrument recovery; no universal cargo bay or docking port"),
-                new VehicleFamily(VehicleId.L_10, "L-10 light launch vehicle", Tier.HV, Tier.HV,
+                new VehicleFamily(VehicleId.L_10, "L-10 light launch vehicle", Tier.HV, Tier.HV, Tier.HV,
                         false, OperationMode.ORBITAL_LAUNCH,
                         "Two-stage unmanned satellite and light supply delivery; no crew passage"),
-                new VehicleFamily(VehicleId.C_20, "C-20 medium launch vehicle", Tier.EV, Tier.EV,
+                new VehicleFamily(VehicleId.C_20, "C-20 medium launch vehicle", Tier.HV, Tier.EV, Tier.HV,
                         true, OperationMode.ORBITAL_LAUNCH,
-                        "Crew, cargo or tanker with escape system and standard small docking interface"),
-                new VehicleFamily(VehicleId.H_40, "H-40 heavy launch vehicle", Tier.IV, Tier.IV,
+                        "HV basic crewed type for the first Moon landing; EV unlocks full cargo/tanker capability"),
+                new VehicleFamily(VehicleId.H_40, "H-40 heavy launch vehicle", Tier.IV, Tier.IV, Tier.IV,
                         true, OperationMode.ORBITAL_LAUNCH,
                         "Station sections, lunar landing and heavy logistics with C-20 return interface"),
-                new VehicleFamily(VehicleId.S_50, "S-50 super heavy launch vehicle", Tier.LuV, Tier.LuV,
+                new VehicleFamily(VehicleId.S_50, "S-50 super heavy launch vehicle", Tier.LuV, Tier.LuV, Tier.LuV,
                         true, OperationMode.ORBITAL_LAUNCH,
                         "Large station sections and bulk fuel for deep-space assembly"),
-                new VehicleFamily(VehicleId.X_60, "X-60 orbital transfer system", Tier.ZPM, Tier.UV,
+                new VehicleFamily(VehicleId.X_60, "X-60 orbital transfer system", Tier.ZPM, Tier.UV, Tier.UV,
                         true, OperationMode.ORBITAL_ASSEMBLY,
                         "Orbital-assembled transfer stages; ZPM prototype, UV full system"));
         Map<VehicleId, VehicleFamily> lookup = new EnumMap<>(VehicleId.class);
@@ -72,17 +72,27 @@ public final class ProgressionCatalog {
         return family != null && tier != null && tier.supplies(family.fullTier());
     }
 
-    /** Voltage-only crew eligibility: P-01/L-10 are unmanned; crew also needs EV and full-capability voltage. Never mission authorization. */
+    /**
+     * Voltage-only basic crew eligibility: P-01/L-10 are unmanned; crew-capable families need their
+     * crew tier (C-20 basic crew at HV, X-60 at UV). Never mission authorization.
+     */
     public boolean allowsCrew(String id, Tier tier) {
-        VehicleFamily family = find(id);
-        return family != null && family.crewCapable() && tier != null
-                && tier.supplies(Tier.EV) && tier.supplies(family.fullTier());
+        return allowsCrew(VehicleId.fromSymbol(id), tier);
     }
 
     public boolean allowsCrew(VehicleId id, Tier tier) {
         VehicleFamily family = find(id);
-        return family != null && family.crewCapable() && tier != null
-                && tier.supplies(Tier.EV) && tier.supplies(family.fullTier());
+        return family != null && family.crewCapable() && tier != null && tier.supplies(family.crewTier());
+    }
+
+    /** Voltage-only crew eligibility with the family's full capability (C-20 full type at EV). */
+    public boolean allowsFullCrewCapability(String id, Tier tier) {
+        return allowsFullCrewCapability(VehicleId.fromSymbol(id), tier);
+    }
+
+    public boolean allowsFullCrewCapability(VehicleId id, Tier tier) {
+        VehicleFamily family = find(id);
+        return family != null && family.crewCapable() && tier != null && tier.supplies(family.fullTier());
     }
 
     public boolean isUnmannedOnly(String id) {
