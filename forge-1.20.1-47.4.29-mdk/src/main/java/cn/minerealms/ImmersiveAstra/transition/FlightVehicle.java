@@ -6,6 +6,7 @@ import java.util.UUID;
 public interface FlightVehicle {
     boolean isPrimaryCraft();
     boolean canCrossBoundary();
+    default boolean canPrepareBoundary() { return canCrossBoundary(); }
     UUID flightId();
     void setTransferHeld(boolean held);
 }

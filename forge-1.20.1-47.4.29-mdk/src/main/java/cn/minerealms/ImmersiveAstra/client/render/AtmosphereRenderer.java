@@ -51,7 +51,7 @@ public final class AtmosphereRenderer {
 
     public static void finishFlightHandoff() {
         ClientLevel level = Minecraft.getInstance().level;
-        if (level != null && level.dimension().equals(SpaceDimension.SPACE_DIMENSION) && pendingClock != null) {
+        if (level != null && EarthOrbitVisuals.orbit(level.dimension()) && pendingClock != null) {
             orbitalClock = pendingClock;
         } else orbitalClock = null;
         pendingClock = null;
@@ -63,7 +63,7 @@ public final class AtmosphereRenderer {
     public static long visualDayTime() {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return 6000;
-        if (level.dimension().equals(SpaceDimension.SPACE_DIMENSION) && orbitalClock != null)
+        if (EarthOrbitVisuals.orbit(level.dimension()) && orbitalClock != null)
             return orbitalClock.dayTime + (orbitalClock.daylight ? Math.max(0, visualTicks - orbitalClock.tick) : 0);
         return level.getDayTime();
     }
@@ -71,14 +71,14 @@ public final class AtmosphereRenderer {
     private static long visualGameTime() {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return 0;
-        if (level.dimension().equals(SpaceDimension.SPACE_DIMENSION) && orbitalClock != null)
+        if (EarthOrbitVisuals.orbit(level.dimension()) && orbitalClock != null)
             return orbitalClock.gameTime + Math.max(0, visualTicks - orbitalClock.tick);
         return level.getGameTime();
     }
 
     public static int visualMoonPhase() {
         ClientLevel level = Minecraft.getInstance().level;
-        if (level != null && level.dimension().equals(SpaceDimension.SPACE_DIMENSION) && orbitalClock != null)
+        if (level != null && EarthOrbitVisuals.orbit(level.dimension()) && orbitalClock != null)
             return orbitalClock.type.moonPhase(visualDayTime());
         return level == null ? 0 : level.getMoonPhase();
     }
@@ -96,7 +96,7 @@ public final class AtmosphereRenderer {
         ClientLevel level = visualLevel();
         if (level != null) lastSunAngle = level.getSunAngle(partialTick);
         else if (Minecraft.getInstance().level != null
-                && Minecraft.getInstance().level.dimension().equals(SpaceDimension.SPACE_DIMENSION) && orbitalClock != null)
+                && EarthOrbitVisuals.orbit(Minecraft.getInstance().level.dimension()) && orbitalClock != null)
             lastSunAngle = orbitalClock.type.timeOfDay(visualDayTime()) * Mth.TWO_PI;
         Vector3f daylight = new Vector3f(-0.22f, 0.88f, 0.42f).normalize();
         return new Vector3f(-Mth.sin(lastSunAngle), Mth.cos(lastSunAngle), 0)

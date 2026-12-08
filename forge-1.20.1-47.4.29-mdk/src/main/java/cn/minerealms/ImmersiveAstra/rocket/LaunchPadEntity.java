@@ -23,6 +23,8 @@ public class LaunchPadEntity extends Entity {
     private static final EntityDataAccessor<CompoundTag> STATE=SynchedEntityData.defineId(LaunchPadEntity.class,EntityDataSerializers.COMPOUND_TAG);
     private UUID rocketId;
     private float previousLift=LOWER,previousBridge,previousRelease;
+    private float clientLift=LOWER,clientBridge,clientRelease;
+    private boolean clientPoseReady;
     private boolean mask;
     public LaunchPadEntity(EntityType<? extends LaunchPadEntity> type,Level level) { super(type,level);noCulling=true; }
     @Override protected void defineSynchedData() {
@@ -40,11 +42,11 @@ public class LaunchPadEntity extends Entity {
     public Direction front() { return Direction.from2DDataValue(state().getInt("Facing")); }
     public UUID siteId() { return state().hasUUID("Site")?state().getUUID("Site"):getUUID(); }
     public boolean released() { return state().getBoolean("Released"); }
-    public float elevatorY() { return state().getFloat("Lift"); }
-    public float bridge() { return state().getFloat("Bridge"); }
+    public float elevatorY() { return level().isClientSide&&clientPoseReady?clientLift:state().getFloat("Lift"); }
+    public float bridge() { return level().isClientSide&&clientPoseReady?clientBridge:state().getFloat("Bridge"); }
     public float liftRender(float partial) { return previousLift+(elevatorY()-previousLift)*partial; }
     public float bridgeRender(float partial) { return previousBridge+(bridge()-previousBridge)*partial; }
-    public float releaseRender(float partial) { return previousRelease+(state().getFloat("Release")-previousRelease)*partial; }
+    public float releaseRender(float partial) { return previousRelease+((level().isClientSide&&clientPoseReady?clientRelease:state().getFloat("Release"))-previousRelease)*partial; }
     public Vec3 mechanismPivot(String part) {
         if(part.startsWith("hold_down_")) {
             int i=part.charAt(part.length()-1)-'0';
@@ -96,7 +98,17 @@ public class LaunchPadEntity extends Entity {
     }
     public void prepareLaunch() { setBridge(true);callLift(false); }
     @Override public void tick() {
-        super.tick();previousLift=elevatorY();previousBridge=bridge();previousRelease=state().getFloat("Release");
+        super.tick();
+        if(level().isClientSide) {
+            if(!clientPoseReady) {
+                clientLift=state().getFloat("Lift");clientBridge=state().getFloat("Bridge");clientRelease=state().getFloat("Release");
+                clientPoseReady=true;
+            }
+            previousLift=clientLift;previousBridge=clientBridge;previousRelease=clientRelease;
+            clientLift=state().getFloat("Lift");clientBridge=state().getFloat("Bridge");clientRelease=state().getFloat("Release");
+        } else {
+            previousLift=elevatorY();previousBridge=bridge();previousRelease=state().getFloat("Release");
+        }
         if(!level().isClientSide) {
             if(managed()) {
                 var host=GroundOperations.get(level(),controller());
@@ -128,8 +140,12 @@ public class LaunchPadEntity extends Entity {
             if(managed()&&!mask) {
                 SiteMasks.activate(level(),getUUID(),SiteMasks.corner(controller(),front()),front());mask=true;dirtyFoundation();
             }
-            updateCollision();
+            if(!level().isClientSide)updateCollision();
         } else clearPresentation();
+    }
+    /** Carry after the local player's old position and movement have both been recorded. */
+    public void finishClientTick() {
+        if(level().isClientSide&&active()&&LaunchMeshes.available())updateCollision();
     }
     private void updateCollision() {
         Set<String> activeParts=new HashSet<>();Quaternionf q=orientation();

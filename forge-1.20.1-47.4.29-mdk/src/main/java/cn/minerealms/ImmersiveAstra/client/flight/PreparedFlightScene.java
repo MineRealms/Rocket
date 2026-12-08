@@ -62,6 +62,7 @@ public final class PreparedFlightScene {
     private final long generation = resourceGeneration;
     private final int centerX;
     private final int centerZ;
+    private final int viewDistance;
     private final Map<Long, ClientboundLevelChunkWithLightPacket> pending = new LinkedHashMap<>();
     private final Set<Long> installed = new HashSet<>();
     private final DestinationLevel level;
@@ -77,12 +78,13 @@ public final class PreparedFlightScene {
         this.description = description;
         this.centerX = preparation.chunkX();
         this.centerZ = preparation.chunkZ();
+        this.viewDistance = Math.max(RADIUS, ((PreparedFlightConnection) connection).rocket$serverViewDistance());
         Holder<DimensionType> dimensionType = connection.registryAccess().registryOrThrow(Registries.DIMENSION_TYPE)
                 .getHolderOrThrow(description.getDimensionType());
         var data = new ClientLevel.ClientLevelData(source.getLevelData().getDifficulty(),
                 source.getLevelData().isHardcore(), description.isFlat());
         level = new DestinationLevel(connection, data, description.getDimension(), dimensionType,
-                RADIUS, source.getServerSimulationDistance(), client::getProfiler, client.levelRenderer,
+                viewDistance, source.getServerSimulationDistance(), client::getProfiler, client.levelRenderer,
                 description.isDebug(), description.getSeed());
         level.getChunkSource().updateViewCenter(centerX, centerZ);
     }
@@ -179,7 +181,7 @@ public final class PreparedFlightScene {
                 || scene.description.isDebug() != debug || scene.description.getSeed() != seed
                 || scene.level.getLevelData().isHardcore() != data.isHardcore()
                 || scene.level.getLevelData().getDifficulty() != data.getDifficulty()) return null;
-        scene.level.getChunkSource().updateViewRadius(viewDistance);
+        if (viewDistance != scene.viewDistance) scene.level.getChunkSource().updateViewRadius(viewDistance);
         scene.level.setServerSimulationDistance(simulationDistance);
         ((PreparedFlightConnection) listener).rocket$usePreparedLevelData(scene.level.getLevelData());
         scene.level.preparing = false;

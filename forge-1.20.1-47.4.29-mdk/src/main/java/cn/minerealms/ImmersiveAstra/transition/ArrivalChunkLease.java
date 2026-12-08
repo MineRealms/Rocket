@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /** A short lived arrival window; ticket propagation performs the asynchronous loading. */
 final class ArrivalChunkLease implements AutoCloseable {
-    private static final TicketType<UUID> TICKET = TicketType.create("immersiveastra_arrival", Comparator.<UUID>naturalOrder(), 400);
+    private static final TicketType<UUID> TICKET = TicketType.create("immersiveastra_arrival", Comparator.<UUID>naturalOrder(), 1400);
     final ChunkPos center;
     private final ServerLevel level;
     private final int radius;

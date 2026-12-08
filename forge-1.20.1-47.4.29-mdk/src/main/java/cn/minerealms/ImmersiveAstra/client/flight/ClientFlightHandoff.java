@@ -31,6 +31,8 @@ public final class ClientFlightHandoff {
     private static int committedAt;
     private static long completedTransfers;
     private static double lastInstallMillis;
+    private static double lastRespawnMillis;
+    private static long respawnStarted;
     private static long preparedAdoptions;
     private static boolean adoptedPreparedScene;
 
@@ -38,6 +40,7 @@ public final class ClientFlightHandoff {
 
     public static long completedTransfers() { return completedTransfers; }
     public static double lastInstallMillis() { return lastInstallMillis; }
+    public static double lastRespawnMillis() { return lastRespawnMillis; }
     public static long preparedAdoptions() { return preparedAdoptions; }
     public static boolean hasActiveCommit() {
         return commit != null && ClientFlightState.ticks() - committedAt <= 100;
@@ -106,6 +109,7 @@ public final class ClientFlightHandoff {
 
     /** Invoked only after vanilla's packet thread check. */
     public static void beginRespawn(ClientboundRespawnPacket packet) {
+        respawnStarted = System.nanoTime();
         respawning = canDeferRespawn(packet);
         adoptedPreparedScene = false;
         if (!respawning) {
@@ -154,6 +158,7 @@ public final class ClientFlightHandoff {
         awaitingPosition = true;
         completedTransfers++;
         lastInstallMillis = (System.nanoTime() - started) / 1_000_000.0;
+        lastRespawnMillis = (System.nanoTime() - respawnStarted) / 1_000_000.0;
     }
 
     public static void afterPositionPacket() {

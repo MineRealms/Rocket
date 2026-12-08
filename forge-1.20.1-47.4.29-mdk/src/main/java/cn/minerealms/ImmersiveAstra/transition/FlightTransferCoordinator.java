@@ -34,10 +34,10 @@ public final class FlightTransferCoordinator {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int RADIUS = 2;
     private static final int MAX_SESSIONS = 8;
-    private static final int PREPARE_TIMEOUT = 200;
+    private static final int PREPARE_TIMEOUT = 1200;
     private static final int CONFIRM_TIMEOUT = 100;
     private static final int CHUNKS_PER_TICK = 4;
-    private static final double PREPARE_DISTANCE = 160;
+    private static final double PREPARE_DISTANCE = 512;
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
     private static final Map<UUID, Long> RETRY_AFTER = new HashMap<>();
     private static final Map<UUID, Long> ARRIVAL_GRACE = new HashMap<>();
@@ -89,7 +89,7 @@ public final class FlightTransferCoordinator {
                     } else if (now % 10 == 0) {
                         send(player, FlightNetwork.Kind.CONFIRM, session, "confirm destination");
                     }
-                } else if (!eligible(player)) {
+                } else if (!eligible(player, true)) {
                     abort(player.getUUID(), "flight cancelled", now);
                 } else if (!player.level().dimension().equals(session.source)) {
                     abort(player.getUUID(), "dimension changed externally", now);
@@ -97,7 +97,7 @@ public final class FlightTransferCoordinator {
                     abort(player.getUUID(), "preparation timeout", now);
                 } else if (!insideEnvelope(player, session)) {
                     abort(player.getUUID(), "arrival region changed", now - 35);
-                } else if (distanceToBoundary(player) > PREPARE_DISTANCE + 32) {
+                } else if (distanceToBoundary(player) > Math.max(session.prepareDistance, preparationDistance(player)) + 64) {
                     abort(player.getUUID(), "left flight boundary", now);
                 } else {
                     chunkBudget -= session.loader.sendAvailable(player, revision, Math.min(2, chunkBudget));
@@ -119,9 +119,9 @@ public final class FlightTransferCoordinator {
                         if (distanceToBoundary(player) <= 0 || session.emergency) transfer(session, now);
                     } else holdBeforeBoundary(player, session);
                 }
-            } else if (enabled && eligible(player) && (approachingBoundary(player) || belowReturnBoundary(player))
+            } else if (enabled && eligible(player, true) && (approachingBoundary(player) || belowReturnBoundary(player))
                     && (distanceToBoundary(player) >= -8 || belowReturnBoundary(player))
-                    && distanceToBoundary(player) <= PREPARE_DISTANCE
+                    && distanceToBoundary(player) <= preparationDistance(player)
                     && now >= RETRY_AFTER.getOrDefault(player.getUUID(), 0L)
                     && now >= ARRIVAL_GRACE.getOrDefault(player.getUUID(), 0L)) {
                 if (SESSIONS.size() < MAX_SESSIONS) begin(player, now);
@@ -176,7 +176,7 @@ public final class FlightTransferCoordinator {
             if (player.level().dimension().equals(session.target)) session.confirmed = true;
             return;
         }
-        if (!player.level().dimension().equals(session.source) || !eligible(player) || !insideEnvelope(player, session)) return;
+        if (!player.level().dimension().equals(session.source) || !eligible(player, true) || !insideEnvelope(player, session)) return;
         session.clientReady = reply.ready() && session.loader.sentAll();
         LOGGER.info("Flight transfer readiness id={} ready={} detail={}", session.id, reply.ready(), reply.detail());
     }
@@ -283,13 +283,17 @@ public final class FlightTransferCoordinator {
     }
 
     private static boolean eligible(ServerPlayer player) {
+        return eligible(player, false);
+    }
+
+    private static boolean eligible(ServerPlayer player, boolean preparing) {
         if (!player.isAlive() || player.isRemoved() || player.isSpectator()) return false;
         FlightRoute route = route(player);
         if (route == null) return false;
         boolean targetSide = player.level().dimension().equals(route.target());
         if (player.getVehicle() instanceof FlightVehicle vehicle) {
             return (Config.rocketSpaceFlight || targetSide)
-                    && vehicle.isPrimaryCraft() && vehicle.canCrossBoundary()
+                    && vehicle.isPrimaryCraft() && (preparing ? vehicle.canPrepareBoundary() : vehicle.canCrossBoundary())
                     && player.getVehicle().getFirstPassenger() == player;
         }
         return !player.isPassenger() && (route.legacy() && targetSide
@@ -360,6 +364,12 @@ public final class FlightTransferCoordinator {
         if (route == null) return false;
         double sign = route.ascending() ? 1 : -1;
         return flightEntity(player).getDeltaMovement().y * sign > 0.05;
+    }
+
+    private static double preparationDistance(ServerPlayer player) {
+        FlightRoute route = route(player);
+        double speed = Math.max(0, flightEntity(player).getDeltaMovement().y * (route != null && !route.ascending() ? -1 : 1));
+        return Math.min(2048, Math.max(PREPARE_DISTANCE, speed * speed / .3 + speed * 46));
     }
 
     private static void holdBeforeBoundary(ServerPlayer player, Session session) {
@@ -495,6 +505,7 @@ public final class FlightTransferCoordinator {
         final ResourceKey<Level> target;
         final ArrivalChunkLease loader;
         final long started;
+        final double prepareDistance;
         final long sequence;
         final boolean wasGliding;
         final UUID vehicleId;
@@ -520,6 +531,7 @@ public final class FlightTransferCoordinator {
             this.target = route.target();
             this.loader = new ArrivalChunkLease(destination, player.chunkPosition(), RADIUS, id);
             this.started = started;
+            this.prepareDistance = preparationDistance(player);
             this.sequence = sequence;
             this.wasGliding = player.isFallFlying();
             this.emergency = belowReturnBoundary(player) && distanceToBoundary(player) < -8;

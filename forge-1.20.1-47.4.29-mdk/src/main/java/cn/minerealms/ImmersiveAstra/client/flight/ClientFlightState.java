@@ -183,7 +183,7 @@ public final class ClientFlightState {
         }
         ticks++;
         ClientFlightHandoff.tick();
-        if (preparation != null && ticks - preparedAt > 600) clearPreparation();
+        if (preparation != null && ticks - preparedAt > 1200) clearPreparation();
         Player player = Minecraft.getInstance().player;
         if (!enabled() || player == null || preparation == null) return;
         if (player.level().dimension().equals(preparation.target())) return;

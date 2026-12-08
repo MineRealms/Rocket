@@ -25,6 +25,7 @@ import net.minecraftforge.client.event.RegisterDimensionSpecialEffectsEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.event.TickEvent;
 import org.joml.Matrix4f;
@@ -39,25 +40,25 @@ public final class AltitudeVisuals {
 
     private AltitudeVisuals() {}
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void registerEffects(RegisterDimensionSpecialEffectsEvent event) {
         event.register(ResourceLocation.fromNamespaceAndPath("minecraft", "overworld"), new RocketEffects());
         event.register(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "space_type"), new RocketEffects());
+        event.register(EarthOrbitVisuals.GCYR_ORBIT_ID, new RocketEffects());
     }
 
     private static boolean spacePass() {
         return Minecraft.getInstance().level != null
-                && Minecraft.getInstance().level.dimension().equals(SpaceDimension.SPACE_DIMENSION);
+                && EarthOrbitVisuals.orbit(Minecraft.getInstance().level.dimension());
     }
 
     private static boolean supportedPass() {
         var level = Minecraft.getInstance().level;
-        return level != null && (level.dimension().equals(Level.OVERWORLD)
-                || level.dimension().equals(SpaceDimension.SPACE_DIMENSION));
+        return level != null && EarthOrbitVisuals.supported(level.dimension());
     }
 
     private static double height(Camera camera) {
-        return FlightMath.altitude(camera.getPosition().y, spacePass(), ClientFlightState.transitionAltitude());
+        return EarthOrbitVisuals.altitude(camera.getPosition().y, Minecraft.getInstance().level.dimension());
     }
 
     @Mod.EventBusSubscriber(modid = ExampleMod.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
@@ -135,7 +136,7 @@ public final class AltitudeVisuals {
         @Override
         public boolean renderSky(ClientLevel level, int ticks, float partialTick, PoseStack pose, Camera camera,
                                  Matrix4f projection, boolean foggy, Runnable setupFog) {
-            return false;
+            return EarthOrbitVisuals.orbit(level.dimension());
         }
 
         @Override

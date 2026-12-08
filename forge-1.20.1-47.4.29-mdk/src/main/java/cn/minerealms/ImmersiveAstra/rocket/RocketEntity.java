@@ -191,6 +191,10 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     }
     public Vec3 eyePosition() { return localToWorld(cabinPosition().add(0, 1.62, 0)); }
     public boolean canCrossBoundary() { MissionPhase p=phase(); return isPrimaryCraft() && !isCabinFree() && getFirstPassenger() instanceof Player player && player.getUUID().equals(driverId()) && (p == MissionPhase.COAST || p == MissionPhase.ORBIT || p == MissionPhase.REENTRY); }
+    @Override public boolean canPrepareBoundary() {
+        return canCrossBoundary() || phase()==MissionPhase.ASCENT3 && isPrimaryCraft() && !isCabinFree()
+                && getFirstPassenger() instanceof Player player && player.getUUID().equals(driverId());
+    }
     public void beforeTransfer() { seat(); transferFrozen = true; }
     public void afterTransfer() { transferFrozen = false; hasImpulse = true; sync(); }
     public void setTransferFrozen(boolean frozen) { transferFrozen = frozen; }
@@ -554,7 +558,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         } else exitHeldTicks = 0;
     }
     private void debrisTick() {
-        if (++debrisAge > 3600) { discard(); return; }
+        debrisAge++;
         setDeltaMovement(getDeltaMovement().add(0, -0.015, 0).scale(0.999));
         move(MoverType.SELF, getDeltaMovement());
         int ground=level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,blockPosition().getX(),blockPosition().getZ());

@@ -21,11 +21,49 @@ def patches(pack):
     composite_path = pack / "shaders/program/composite5.glsl"
     fog_path = pack / "shaders/lib/atmospherics/fog/mainFog.glsl"
     cave_path = pack / "shaders/lib/atmospherics/fog/caveFactor.glsl"
+    entities_path = pack / "shaders/program/gbuffers_entities.glsl"
+    entity_ids_path = pack / "shaders/entity.properties"
     common = common_path.read_text(encoding="utf-8")
     deferred = deferred_path.read_text(encoding="utf-8")
     composite = composite_path.read_text(encoding="utf-8")
     fog = fog_path.read_text(encoding="utf-8")
     cave = cave_path.read_text(encoding="utf-8")
+    entities = entities_path.read_text(encoding="utf-8")
+    entity_ids = entity_ids_path.read_text(encoding="utf-8")
+    if "// ROCKET_MESH_SHADOWS" not in entities:
+        entities = replace_once(entities, "    vec4 color = texture2D(tex, texCoord);",
+            "    // ROCKET_MESH_SHADOWS\n"
+            "    bool rocketMesh = entityId == 52010 || entityId == 52011;\n"
+            "    vec4 color = texture2D(tex, texCoord);", "mesh material gate")
+        entities = replace_once(entities, "        bool noGeneratedNormals = false;",
+            "        bool noGeneratedNormals = rocketMesh;", "authored mesh normals")
+        entities = replace_once(entities, "        vec3 geoNormal = normalM;",
+            "        vec3 geoNormal = rocketMesh ? normalize(gl_FrontFacing ? normal : -normal) : normalM;",
+            "geometric shadow normal")
+        entities = replace_once(entities, "                   true, 0, smoothnessG, highlightMult, emission);",
+            "                   !rocketMesh, 0, smoothnessG, highlightMult, emission);", "continuous entity shadow bias")
+    if "// ROCKET_EMISSIVE_EXHAUST" not in entities:
+        entities = replace_once(entities, "    color.rgb = mix(color.rgb, entityColor.rgb, entityColor.a);",
+            "    color.rgb = mix(color.rgb, entityColor.rgb, entityColor.a);\n"
+            "    // ROCKET_EMISSIVE_EXHAUST\n"
+            "    #ifdef GBUFFERS_ENTITIES_GLOWING\n"
+            "        if (entityId == 52010) {\n"
+            "            if (color.a < 0.02) discard;\n"
+            "            gl_FragData[0] = vec4(color.rgb * 3.0, color.a);\n"
+            "            gl_FragData[1] = vec4(0.0, 1.0, 0.0, 0.0);\n"
+            "            gl_FragData[2] = vec4(0.0);\n"
+            "            gl_FragData[3] = vec4(0.0, 0.0, 0.0, 1.0);\n"
+            "            gl_FragData[4] = vec4(0.5, 0.5, 1.0, 0.0);\n"
+            "            return;\n"
+            "        }\n"
+            "    #endif", "unlit depth-tested exhaust")
+    for entity_id, name in ((52010, "crewed_rocket"), (52011, "launch_pad")):
+        line = f"entity.{entity_id}=immersiveastra:{name}"
+        present = [row.strip() for row in entity_ids.splitlines() if row.strip().startswith(f"entity.{entity_id}=")]
+        if present and present != [line]:
+            raise ValueError(f"RocketFlow entity ID collision: {entity_id}")
+        if not present:
+            entity_ids += "\n" + line + "\n"
     if "// ROCKET_CONTINUOUS_FOG_ALTITUDE" not in fog:
         fog = replace_once(fog, "    float GetAtmFogAltitudeFactor(float altitude) {",
             "    float GetAtmFogAltitudeFactor(float altitude) {\n"
@@ -113,7 +151,7 @@ def patches(pack):
         "        color = rocketAtmosphere(color, rocketViewRay(texCoord), rocketSunVector());\n"
         "    }\n\n    DoBSLTonemap(color);")
     return {common_path: common, deferred_path: deferred, composite_path: composite,
-            fog_path: fog, cave_path: cave}
+            fog_path: fog, cave_path: cave, entities_path: entities, entity_ids_path: entity_ids}
 
 
 def main():

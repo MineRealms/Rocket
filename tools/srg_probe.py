@@ -56,7 +56,7 @@ def members():
                     fields[(owner, row[0])] = row[1]
     unique = {name: next(iter(values)) for name, values in methods.items() if len(values) == 1}
     unique.update(preferred)
-    for name in ("name", "run", "toString", "equals", "hashCode", "getClass", "getCurrentServer", "isLoaded", "put", "getLong", "min", "max", "release", "write"):
+    for name in ("name", "run", "toString", "equals", "hashCode", "getClass", "getCurrentServer", "isLoaded", "put", "getLong", "min", "max", "release", "write", "addListener"):
         unique.pop(name, None)
     # These probes use precisely the UUID and cross-world overloads.
     unique.update(getEntity="m_8791_", teleportTo="m_8999_", getEntitiesOfClass="m_45976_")

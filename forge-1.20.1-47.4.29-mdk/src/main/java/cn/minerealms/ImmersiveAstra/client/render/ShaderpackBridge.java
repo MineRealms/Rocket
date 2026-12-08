@@ -36,8 +36,7 @@ public final class ShaderpackBridge {
         var level = Minecraft.getInstance().level;
         if (level == null || target == null || translation == null || !Double.isFinite(translation.x)
                 || !Double.isFinite(translation.y) || !Double.isFinite(translation.z)
-                || !((level.dimension().equals(Level.OVERWORLD) && target.equals(SpaceDimension.SPACE_DIMENSION))
-                    || (level.dimension().equals(SpaceDimension.SPACE_DIMENSION) && target.equals(Level.OVERWORLD)))) return;
+                || !EarthOrbitVisuals.handoff(level.dimension(), target)) return;
         handoffTarget = target;
         handoffTranslation = translation;
         AtmosphereRenderer.beginFlightHandoff();
@@ -94,8 +93,7 @@ public final class ShaderpackBridge {
     public static Object sharedPipelineDimension() {
         Minecraft client = Minecraft.getInstance();
         if (PACK_NAME == null || OVERWORLD_PIPELINE == null || client.level == null
-                || !(client.level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
-                    || client.level.dimension().equals(SpaceDimension.SPACE_DIMENSION))) return null;
+                || !EarthOrbitVisuals.supported(client.level.dimension())) return null;
         try { return "RocketFlow_ROCKET".equals(PACK_NAME.invoke(null)) ? OVERWORLD_PIPELINE : null; }
         catch (ReflectiveOperationException error) { return null; }
     }
@@ -113,9 +111,7 @@ public final class ShaderpackBridge {
     public static double altitude() {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null) return 0;
-        return FlightMath.altitude(client.gameRenderer.getMainCamera().getPosition().y,
-                client.level.dimension().equals(SpaceDimension.SPACE_DIMENSION),
-                ClientFlightState.transitionAltitude());
+        return EarthOrbitVisuals.altitude(client.gameRenderer.getMainCamera().getPosition().y, client.level.dimension());
     }
 
     public static void addUniforms(Object holder) {
@@ -146,8 +142,7 @@ public final class ShaderpackBridge {
                     (Math.floorMod(AtmosphereRenderer.visualDayTime(), 2400000L) + 120000L) * 0.05);
             integer.invoke(holder, perFrame, "rocketSpacePass", (IntSupplier) () -> {
                 Minecraft client = Minecraft.getInstance();
-                return client.level != null && (client.level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
-                        || client.level.dimension().equals(SpaceDimension.SPACE_DIMENSION)) ? 1 : 0;
+                return client.level != null && EarthOrbitVisuals.supported(client.level.dimension()) ? 1 : 0;
             });
             vector.invoke(holder, perFrame, "rocketMapInfo", (Supplier<Vector3f>) OrbitalTerrainRenderer::mapInfo);
             vector.invoke(holder, perFrame, "rocketMapOrigin", (Supplier<Vector3f>) OrbitalTerrainRenderer::mapOrigin);

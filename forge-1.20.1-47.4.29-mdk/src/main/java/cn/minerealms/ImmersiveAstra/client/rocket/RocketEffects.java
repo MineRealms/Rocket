@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.client.rocket;
 import cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState;
 import cn.minerealms.ImmersiveAstra.client.render.OrbitShaders;
 import cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge;
+import cn.minerealms.ImmersiveAstra.client.render.EarthOrbitVisuals;
 import cn.minerealms.ImmersiveAstra.dimension.SpaceDimension;
 import cn.minerealms.ImmersiveAstra.flight.AscentProfile;
 import cn.minerealms.ImmersiveAstra.flight.FlightMath;
@@ -23,8 +24,14 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 final class RocketEffects extends RenderType {
-    private static final RenderType PACK_EXHAUST = RenderType.entityTranslucentEmissive(
-            ResourceLocation.fromNamespaceAndPath("immersiveastra", "textures/effect/exhaust.png"), false);
+    private static final RenderType PACK_EXHAUST = create("rocket_pack_exhaust", DefaultVertexFormat.NEW_ENTITY,
+            VertexFormat.Mode.QUADS, 65536, false, true, CompositeState.builder()
+                    .setShaderState(RENDERTYPE_ENTITY_TRANSLUCENT_EMISSIVE_SHADER)
+                    .setTextureState(new TextureStateShard(ResourceLocation.fromNamespaceAndPath("immersiveastra", "textures/effect/exhaust.png"), false, false))
+                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY).setCullState(NO_CULL)
+                    .setLightmapState(LIGHTMAP).setOverlayState(OVERLAY)
+                    // The late atmosphere pass distinguishes foreground effects by their depth.
+                    .setWriteMaskState(COLOR_DEPTH_WRITE).createCompositeState(false));
     private static final RenderType EXHAUST = create("rocket_exhaust", DefaultVertexFormat.POSITION_TEX_COLOR,
             VertexFormat.Mode.QUADS, 65536, false, true, CompositeState.builder()
                     .setShaderState(new ShaderStateShard(OrbitShaders::plume))
@@ -47,7 +54,7 @@ final class RocketEffects extends RenderType {
             default -> "";
         };
         float throttle = rocket.engineThrottle(partial);
-        double altitude = FlightMath.altitude(rocket.getY(), rocket.level().dimension().equals(SpaceDimension.SPACE_DIMENSION), ClientFlightState.transitionAltitude());
+        double altitude = EarthOrbitVisuals.altitude(rocket.getY(), rocket.level().dimension());
         float vacuum = (float) AscentProfile.progress(altitude, ClientFlightState.transitionAltitude());
         var environment=cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry.environment(rocket.level().dimension());
         if(environment!=null&&environment.orbitLike())vacuum=1;
