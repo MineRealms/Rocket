@@ -1,5 +1,7 @@
 # ROCKET
 
+> 2026-12-08 目标更新：Immersive Astra 将作为拥有原创航天内容的胶水 Mod，支持可选 GCYR/Ad Astra 后端。新的真实方块空间站、GT 科研与行星任务路线见 [21 号计划](docs/21-orbital-industry-roadmap.md)，近期底层解耦和远期双装 Mixin 方案见 [22 号方案](docs/22-provider-decoupling.md)。这两份是开发计划，未实现部分已明确标注。
+
 > 当前跨维度实现已独立于 IP/Cloth。架构、fixture 往返实测与待验收项见 [独立飞行实现](docs/17-independent-flight.md)，构建及旧存档迁移见 [独立构建](docs/16-independent-build.md)。较早文档中的 IP 选型和实现记录为历史背景。
 
 > 2026-12-07：载人三级火箭支持本地试玩。目标世界准备、按帧交接和相机/光影连续性已接入，完整任务、性能和多人验收仍有待办。最新实现、实测结果、复现命令与下一步 TODO 见 [载人版本当前状态](docs/12-crewed-runtime-status.md)。
@@ -18,6 +20,11 @@ Forge 1.20.1 火箭升空与太空维度项目。
 
 | 文档 | 内容 |
 | --- | --- |
+| [轨道工业与行星任务](docs/21-orbital-industry-roadmap.md) | GCYR/GTNN/GTCA/GTOCore 源码审计、实物空间站、研究与资源闭环、D0-D9 开发顺序 |
+| [可选后端与底层解耦](docs/22-provider-decoupling.md) | 中立航天核心、GCYR/Ad Astra 可选适配、大规模 Mixin 分工、双装内容与存档迁移 |
+| [近期修复与实测](docs/20-launch-refinement.md) | 电梯、材质、轨道天空、尾焰、预载与残骸清理的实际验证和限制 |
+| [GT 发射场](docs/19-launch-complex.md) | 多方块底座、巨构、电梯、登船与任务流程 |
+| [GCYR 阶段接入](docs/18-gcyr-integration.md) | 已实现的单后端集成、历史任务书与当前已验证范围 |
 | [独立飞行实现](docs/17-independent-flight.md) | 有界异步预载、Forge 跨维度交接、实测范围和剩余验收 |
 | [独立构建与迁移](docs/16-independent-build.md) | 无 IP/Cloth 构建、旧依赖隔离和指定存档 NBT 迁移 |
 | [多级火箭与载人近地任务](docs/10-crewed-orbital-mission.md) | 任务设计规格：Y8000、分级、舱内活动、离轨与回收 |
@@ -41,4 +48,4 @@ Forge 1.20.1 火箭升空与太空维度项目。
 - 脚本使用 `JAVA_HOME` 或 `ROCKET_JAVA_HOME`，代理使用本机外部配置。
 - 调试命令：`/rocketmod flight kit`、`launch`、`status`、`return`，均需权限等级 2。
 
-更新：2026-12-07。当前实现与验收以 12、16、17 文档为准；早期试玩命令可参考 [鞘翅说明](docs/04-elytra-debug.md)，其中 IP 后端说明已过时。
+更新：2026-12-08。近期实现与验收以 18-20 号文档为准，后续目标和执行计划以 21、22 号为准；12、16、17 保留独立飞行阶段记录。早期试玩命令可参考 [鞘翅说明](docs/04-elytra-debug.md)，其中 IP 后端说明已过时。

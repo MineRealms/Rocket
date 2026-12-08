@@ -3,6 +3,8 @@
 状态：M1/M2 与 GT 发射场完整流程已实现；GCYR 地球轨道往返、分级、返回着陆、货物回收已实测。其他行星完整任务与多人仍待验证。
 更新日期：2026-12-08。
 
+> 后续目标已更新：Immersive Astra 定位为拥有独立内容的胶水 Mod，GCYR 与未来的 Ad Astra 均为可选后端；双装共有星球以 Ad Astra 为主，保留差异内容。本文件保留已实现的 GCYR 阶段方案与实测记录。后续执行以 [轨道工业与行星任务](21-orbital-industry-roadmap.md)、[可选后端与底层解耦](22-provider-decoupling.md) 为准；近期先解耦，远期通过分组 Mixin 完成双装融合。
+
 ---
 
 ## 1. 任务书
@@ -154,6 +156,8 @@ python tools/launch_production_client.py --stage-mods --oculus --validation-brid
 python tools/independent_flight_suite.py rocket
 ```
 
-## 7. 我的目标
+## 7. 阶段目标与后续方向
 
-让 Immersive Astra 成为 GCYR 生态中唯一可用的火箭流程，同时完整保留 GCYR 的行星、环境、天空与站星内容；在不 fork、不复制 GCYR 代码的前提下，把已经验证过的沉浸式发射—跨维度—再入—着陆体验，扩展到任意 GCYR 行星与轨道维度，并做到可构建、可实测、可回归、可分发。
+本阶段已经围绕 GCYR 建立沉浸式发射、跨维度、再入和回收入口，完整其他行星任务仍待验证。后续将这些能力放入中立航天核心，GCYR 改为可选适配后端，通过 Mixin 接入任务和站点规则，并保留其材料、行星、环境和卫星差异内容。
+
+新的正式玩法要求真实方块空间站作为跨天体出发与补给节点，接入 GT 扫描/研究及可选 GTNN、GTCA 工业。Ad Astra 单装和双装归并属于远期任务；底层解耦列为下一阶段 D0，详见 21、22 号文档。
