@@ -37,8 +37,11 @@ public final class AltitudeVisuals {
     private static double anchorX;
     private static double anchorZ;
     private static boolean anchored;
+    private static final DimensionSpecialEffects EARTH_ORBIT_EFFECTS = new RocketEffects();
 
     private AltitudeVisuals() {}
+
+    public static DimensionSpecialEffects earthOrbitEffects() { return EARTH_ORBIT_EFFECTS; }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void registerEffects(RegisterDimensionSpecialEffectsEvent event) {
@@ -163,6 +166,7 @@ public final class AltitudeVisuals {
         private final boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE), mask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
         private final ShaderInstance shader = RenderSystem.getShader();
         private final int texture = RenderSystem.getShaderTexture(0);
+        private final int texture1 = RenderSystem.getShaderTexture(1);
         private final int srcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB), dstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
         private final int srcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA), dstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
         @Override public void close() {
@@ -173,6 +177,7 @@ public final class AltitudeVisuals {
             RenderSystem.blendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
             RenderSystem.setShader(shader != null ? () -> shader : GameRenderer::getPositionColorShader);
             RenderSystem.setShaderTexture(0, texture);
+            RenderSystem.setShaderTexture(1, texture1);
         }
     }
 }

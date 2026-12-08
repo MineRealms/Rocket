@@ -54,7 +54,7 @@ try:
             operate('cabin-check')
             time.sleep(10)
             assert operate()['health']>=19.9,'Survival crew lost health in the sealed cabin'
-            server('p.level().setDayTime(18000);reply.complete("orbit night");')
+            server('((net.minecraft.server.level.ServerLevel)p.level()).setDayTime(18000);reply.complete("orbit night");')
             time.sleep(2)
             capture('orbit-oculus-midnight')
             shaders.toggle(False)

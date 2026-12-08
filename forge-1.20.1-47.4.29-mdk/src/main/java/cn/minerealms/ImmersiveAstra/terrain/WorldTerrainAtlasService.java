@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -42,6 +43,7 @@ import java.util.UUID;
 @Mod.EventBusSubscriber(modid = ExampleMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class WorldTerrainAtlasService {
     private static final int SIZE = 128, CELL = 256, HALF = SIZE / 2;
+    private static final ResourceLocation EARTH_ORBIT = ResourceLocation.fromNamespaceAndPath("gcyr", "overworld_orbit");
     private static final List<Sample> ORDER = sampleOrder();
     private static final Map<UUID, Session> SESSIONS = new LinkedHashMap<>();
     private static final TicketType<ChunkPos> TICKET = TicketType.create("rocket_terrain_atlas", Comparator.comparingLong(ChunkPos::toLong));
@@ -117,7 +119,8 @@ public final class WorldTerrainAtlasService {
 
     private static boolean eligible(ServerPlayer player) {
         return Config.generateOrbitalTerrain && player.isAlive() && (player.level().dimension().equals(Level.OVERWORLD) && player.getY() >= 300
-                || player.level().dimension().equals(SpaceDimension.SPACE_DIMENSION));
+                || player.level().dimension().equals(SpaceDimension.SPACE_DIMENSION)
+                || player.level().dimension().location().equals(EARTH_ORBIT));
     }
 
     private static void completePending(MinecraftServer server, LevelChunk chunk) {
@@ -179,7 +182,7 @@ public final class WorldTerrainAtlasService {
 
     public static String status(ServerPlayer player) {
         Session session = SESSIONS.get(player.getUUID());
-        return session == null ? "inactive (Overworld Y>=300 or space required)" : session.status();
+        return session == null ? "inactive (Overworld Y>=300 or Earth orbit required)" : session.status();
     }
 
     @SubscribeEvent public static void commands(RegisterCommandsEvent event) {

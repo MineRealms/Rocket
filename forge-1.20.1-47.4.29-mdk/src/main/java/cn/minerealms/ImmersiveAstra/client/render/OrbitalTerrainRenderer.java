@@ -83,6 +83,9 @@ public final class OrbitalTerrainRenderer {
     public static void prepareSky(ShaderInstance shader, Vec3 camera, double height) {
         ensureTerrain(camera.x, camera.z);
         RenderSystem.setShaderTexture(0, TERRAIN);
+        RenderSystem.setShaderTexture(1, WorldTerrainAtlas.textureId());
+        Vector3f wide = WorldTerrainAtlas.info();
+        shader.getUniform("WideMapInfo").set(wide.x, wide.y, wide.z);
         shader.getUniform("MapWidth").set((float) MAP_SIZE * CELL_SIZE);
         shader.getUniform("MapTexel").set(1.0f / MAP_SIZE);
         shader.getUniform("MapOffset").set((float) (camera.x - anchorX), (float) (camera.z - anchorZ));

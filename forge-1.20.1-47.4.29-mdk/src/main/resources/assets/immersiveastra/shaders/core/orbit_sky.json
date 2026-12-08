@@ -3,7 +3,7 @@
   "vertex": "immersiveastra:orbit_sky",
   "fragment": "immersiveastra:orbit_sky",
   "attributes": ["Position"],
-  "samplers": [{"name": "Sampler0"}],
+  "samplers": [{"name": "Sampler0"}, {"name": "Sampler1"}],
   "uniforms": [
     {"name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
     {"name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
@@ -19,6 +19,7 @@
     {"name": "MapOffset", "type": "float", "count": 2, "values": [0,0]},
     {"name": "NearAltitude", "type": "float", "count": 1, "values": [512]},
     {"name": "TerrainBlend", "type": "float", "count": 1, "values": [0]},
-    {"name": "CloudOffset", "type": "float", "count": 2, "values": [0,0]}
+    {"name": "ReferenceAltitude", "type": "float", "count": 1, "values": [64]},
+    {"name": "WideMapInfo", "type": "float", "count": 3, "values": [0,0,32768]}
   ]
 }

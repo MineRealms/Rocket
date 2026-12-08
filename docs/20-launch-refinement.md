@@ -1,14 +1,15 @@
 # 发射场、出舱与音效修订
 
-日期：2026-12-08。当前为开发检查点，仍有运行验证未完成。
+日期：2026-12-08。发射场修订、地球轨道天空、尾焰、预加载和残骸清理已完成本机验证；性能余量与未验证范围见下文。
 
 ## 后续修复检查点
 
-- 材质缓存修复已安装：重启后 149 个可见材质全部就绪，0 待处理、0 解码失败，约 58 MiB。仍需资源重载和近景复查。
+- 材质缓存修复已安装：重启及资源重载后均为 149 个可见材质就绪，0 待处理、0 解码失败，58.1875 MiB。近距离光影截图中的阴影连续。
 - 电梯改为按客户端 tick 保存前后姿态，并在本地玩家完成移动后更新碰撞与承载；原版浮空检查识别拟合支撑面。上行 304 帧、下行 281 帧均未出现反向跳动，相机与地板相对高度误差分别为 0.000005 和 0.000009 格。
-- GCYR `overworld_orbit` 接入地球连续高度、天空、大气和 RocketFlow 共用管线；其他 GCYR 行星保持原定义。待游戏截图与切换耗时验证。
-- 尾焰在光影通道写入有效深度，避免晚期天空合成覆盖；火箭近景采用模型法线与连续阴影偏移。待实际 GPU 编译及点火验证。
-- 预加载窗口从 160 格改为至少 512 格，并随速度扩大，最高 2048 格；允许第三级上升期间准备，跨界仍须满足原有飞行许可。准备、票据和客户端超时一并延长。
+- GCYR `overworld_orbit` 接入地球连续高度、天空、大气和 RocketFlow 共用管线。GCYR 所有轨道共用 `gcyr:space` 维度类型，新增按实际世界键选择地球天空的客户端 Mixin；其他行星保持原定义。原版与光影截图均显示黑空、星星及薄大气边缘，无云层和传送门边框。
+- 原版天空改用与 RocketFlow 对齐的单一地表及大气采样，读取相同的近景和广域地形纹理。天气遮挡随高度衰减。主世界地形服务现包含 GCYR 地球轨道，重登轨道后继续回放缓存与采样；16384 个重建像素不代表 16384 个原始采样已全部生成。
+- 尾焰在光影通道写入有效深度，避免晚期天空合成覆盖；火箭近景采用模型法线与连续阴影偏移。实际 GPU 编译无错误，两种渲染路径均拍到大气边缘三级点火尾焰。
+- 预加载窗口从 160 格改为至少 512 格，并随速度扩大，最高 2048 格；第三级上升、滑行、整流罩展开和舱船分离保持同一准备会话，跨界仍须满足原有飞行许可。准备、票据和客户端超时一并延长。
 - 抛弃件退出所有玩家的实体跟踪后 600 个服务器 tick 清理，重新进入跟踪取消计时；载人主体不参与。倒计时随实体保存，已卸载的残骸不占清理器的强引用，也不强制加载区块；再次加载时若已超时，在加入世界和玩家跟踪之前删除。普通清理类由 OpenCode Hy4 编写，主代理审核并补充存档处理。
 - 发射场及方形火箭的 Blender 源文件和预览已按当前几何重新生成，未操作桌面中未保存的 Blender 场景。
 
@@ -41,7 +42,7 @@
 
 AssimpLoader 修复限制同时准备及等待上传的材质为两份，上传或退役后释放名额，失败和拒绝时回收预占。Forge 1.20.1 构建与现有单元测试通过。修复版已经安装并重启，实际观察到 149 个材质全部就绪、0 待处理、0 失败，缓存约 58 MiB。
 
-黑色撕裂不能仅凭截图认定为深度冲突。材质缓存已稳定；近距离光影另加模型法线与连续阴影偏移处理，仍须检查实际画面，避免把缓存修复当作所有黑面问题的结论。
+近距离光影另加模型法线与连续阴影偏移处理。近景、贴近船壳和资源重载后的截图未再出现先前的块状撕裂；这不等于所有材质、视角和光影包均已验证。
 
 ## 验证边界
 
@@ -50,20 +51,39 @@ AssimpLoader 修复限制同时准备及等待上传的材质为两份，上传�
 - ROCKET 离线构建成功；16 项资产与启动器检查通过。
 - 五个音效完整解码、单声道 Vorbis、44.1 kHz 与峰值检查通过。发动机循环 7.8 秒，点火 3 秒，分离 0.5 秒，RCS 0.2 秒。
 - 独立 GCYR `New World` 中自然解除束缚、按 W 走到真实舱门位置、短按 G 保持乘坐、长按 G 后站上栈桥，生存模式生命值保持 20。创造模式在座椅受约束时亦完成长按恢复。没有反射写入舱内位置来代替行走。
-- 原版与 Oculus 全场截图均取得，但两张都暴露了未修复客户端中的白材质问题，不能作为最终视觉验收。
+- 原版与 Oculus 高空点火截图已取得；Oculus 全场、贴近船壳、资源重载和地球轨道截图均使用修复后的材质缓存。
 - 最新客户端的上、下行相机记录通过，无反向回弹。证据为 `.local-cache/lift-trace-tick-end-up.json` 和 `lift-trace-tick-end-down.json`。
 - 发射场与方形火箭 Blender 源文件及六张预览已按当前几何重新生成，模型检查没有开口或非流形边；未修改桌面中未保存的 Blender 场景。
+- 完整未加速任务通过：GT 装填、登船、分级发射、进入 GCYR 地球轨道、密封舱生存保护、离轨、服务舱分离、再入、开伞和着陆。乘员生命值 20，任务与主体 UUID 保留。
+- 末段专用测试从第三级最后 20 秒开始，随后全部自然模拟。同一会话贯穿 `ASCENT3 -> THIRD_STAGE_COAST -> SLA_DEPLOY -> CSM_SEPARATION -> COAST`，25 个目的地区块提前就绪；前四阶段仅允许准备，未提前跨界。客户端实际采用预加载世界，主体与任务 UUID 保留。
+- 一级、二级、级间段、三级/仪器舱、整流罩板和服务舱均经 `detach()` 成为清理对象。实测五个分离件：退出所有跟踪后计时，返回后重置，再次离开后删除；载人主体保留。已过期存档实体在重新加入世界之前被拒绝。
+- 最终安装 jar SHA1 为 `28a2eb367ec7f01390f87a3561b7937984b20a59`。额外把主世界及轨道天气设为雨量 1：原版高空与轨道仍有星星；返回并清除天气后，原版地面夜空正常。Oculus GPU 错误状态为空。完成后恢复白天、光影及发射场试玩位置。
+
+### 切换耗时
+
+计时范围是客户端完整 `beginRespawn -> finishRespawn`，包含原版世界重生流程；不是只有预加载实体安装时间，也不是整帧最坏耗时。
+
+| 测试 | 到轨道 | 返回主世界 |
+| --- | --- | --- |
+| Oculus 完整自然任务 | 50.7 ms | 45.2 ms |
+| Oculus 末段测试 | 63.4 ms | 未重复 |
+| 原版末段测试 | 111.3 ms | 未重复 |
+
+完整自然任务的向外跨界中，RocketFlow 相机历史 epoch 和 uniform 注册次数未变化，相机历史平移一次。末段原版测试也保留 epoch，并增加一次已准备场景采用和成功传送计数。预加载解决目的地区块等待；原版渲染器仍会重置和重建，不能承诺零卡顿。
 
 待完成：
 
-1. 资源重载后再次验证材质就绪和缓存稳定，复查近景黑面。
-2. 验证新观察窗、前墙接口、楼梯、旋臂支座连接及旋开后的碰撞。
-3. 实际发射并截图对比两种渲染模式下的尾焰、分级、闭合舱体；核对引擎循环启停和实际听感。
-4. 验证 GCYR 地球轨道昼夜天空、提前预加载与完整切换耗时。
-5. 验证残骸跟踪取消、计时重置、超时清理与存档过期处理。
+1. 按具体帧耗时继续优化渲染器重建；尚未预建第二套世界渲染器和地形网格。
+2. 更广泛检查楼梯、旋臂全部角度、不同身高/姿态的碰撞；本轮窗口随电梯实际往返，未覆盖每个碰撞面。
+3. 实际听感仍需人工试听。游戏内已确认主机循环在点火时活动，分离和 RCS 事件触发；不能将 SoundManager 计数当作试听。
+4. 多人、高延迟、Luna/Mars 等其他行星、其他光影包及旧 GCYR 火箭存档迁移仍待验证。
 
 早先一次桌面操作被物理 Esc 中止后已停止；随后在用户授权的独立测试存档中继续重启和验证，生产试玩存档未改动。
 
-证据文件：`.local-cache/launch-v2-egress.json`、`launch-v2-egress.log`、`launch-v2-materials-before.json`、`launch-v2-final-build.log`、`assimp-texture-build.log`、`launch-v2-asset-checks.log`。这些本机运行产物不入 Git。
+证据文件位于 `.local-cache/`：`launch-v2-egress.json`、`lift-trace-tick-end-up.json`、`lift-trace-tick-end-down.json`、`debris-cleanup-validation.json`、`boundary-staging-validation.json`、`launch-complex-mission.json`。完整自然任务监视脚本中途修复了探针类型转换，最后一个 JSON 保留轨道至着陆段；不将其说成单个脚本无中断跑完整任务。
 
-后续操作工具：`tools/launch_v2_validation.py`、`launch_v2_visuals.py`、`launch_lift_trace.py`、`launch_debris_trace.py`。仅用于已搭建的独立测试场。
+截图位于 `.local-cache/gcyr-client/screenshots/`，主要为 `launch-complex-refined-ground-oculus.png`、`launch-complex-hull-surface-oculus.png`、`launch-complex-hull-reloaded-oculus.png`、`launch-complex-s2-powered-oculus.png`、`launch-complex-ascent3-boundary-plume.png` 和 `launch-complex-earth-orbit-vanilla-horizon-sampled.png`。`ascent3-boundary-plume` 最近一次为原版路径，Oculus 点火图单独保留。运行产物不入 Git。
+
+最终天气与回归截图：`launch-complex-rainy-upper-atmosphere-vanilla-final.png`、`launch-complex-rainy-earth-orbit-vanilla-final.png`、`launch-complex-earth-orbit-oculus-horizon-final.png`、`launch-complex-returned-overworld-clear-night-final.png`。
+
+后续操作工具：`tools/launch_v2_validation.py`、`launch_v2_visuals.py`、`launch_lift_trace.py`、`launch_debris_trace.py`、`launch_boundary_trace.py`、`launch_complex_mission.py`。仅用于已搭建的独立测试场。

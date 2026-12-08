@@ -128,9 +128,7 @@ public final class AtmosphereRenderer {
         shader.getUniform("OrbitFade").set(FlightMath.orbitBlend(height, ClientFlightState.transitionAltitude()));
         shader.getUniform("RainWeight").set(clock != null ? clock.getRainLevel(partialTick)
                 : orbitalClock != null ? orbitalClock.rain : 0);
-        Vec3 camera = client.gameRenderer.getMainCamera().getPosition();
-        float wind = (visualGameTime() % 240000 + partialTick) * 0.035f;
-        shader.getUniform("CloudOffset").set((float) (camera.x % 1000000) + wind, (float) (camera.z % 1000000));
+        shader.getUniform("ReferenceAltitude").set((float) AscentProfile.referenceHeight(height, ClientFlightState.transitionAltitude()));
         OrbitalTerrainRenderer.prepareSky(shader, client.gameRenderer.getMainCamera().getPosition(), height);
         RenderSystem.setShader(OrbitShaders::sky);
         RenderSystem.enableBlend();

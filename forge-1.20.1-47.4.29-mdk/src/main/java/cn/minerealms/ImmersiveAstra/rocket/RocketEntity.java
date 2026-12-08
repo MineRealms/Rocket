@@ -192,7 +192,11 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     public Vec3 eyePosition() { return localToWorld(cabinPosition().add(0, 1.62, 0)); }
     public boolean canCrossBoundary() { MissionPhase p=phase(); return isPrimaryCraft() && !isCabinFree() && getFirstPassenger() instanceof Player player && player.getUUID().equals(driverId()) && (p == MissionPhase.COAST || p == MissionPhase.ORBIT || p == MissionPhase.REENTRY); }
     @Override public boolean canPrepareBoundary() {
-        return canCrossBoundary() || phase()==MissionPhase.ASCENT3 && isPrimaryCraft() && !isCabinFree()
+        boolean approaching = switch (phase()) {
+            case ASCENT3, THIRD_STAGE_COAST, SLA_DEPLOY, CSM_SEPARATION -> true;
+            default -> false;
+        };
+        return canCrossBoundary() || approaching && isPrimaryCraft() && !isCabinFree()
                 && getFirstPassenger() instanceof Player player && player.getUUID().equals(driverId());
     }
     public void beforeTransfer() { seat(); transferFrozen = true; }
