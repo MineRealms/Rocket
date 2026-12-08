@@ -37,6 +37,7 @@ ALLOWED_PREFIXES = (
     "gtceu", "gcyr", "ldlib", "Registrate", "configuration",
     "modularui", "rosetta_remote_debug_bridge",
 )
+EXTRA_SERVER_MODS = ()
 RENDERER_PREFIXES = ("oculus", "embeddium", "rubidium")
 BODY_STARS = {
     "immersiveastra:earth": "sun",
@@ -147,6 +148,11 @@ def prepare_profile(report, level_name):
             raise RuntimeError(f"Renderer jar cannot be server-safe: {matches[0].name}")
         selected[prefix] = matches[0]
 
+    for source in EXTRA_SERVER_MODS:
+        if not source.is_file() or is_renderer(source.name):
+            raise RuntimeError(f"Missing or client-only extra server mod: {source}")
+        selected[source.stem] = source
+
     names = [path.name for path in selected.values()] + [FRESH_JAR.name]
     if len(set(names)) != len(names):
         raise RuntimeError(f"Duplicate mod jar names: {names}")
@@ -207,8 +213,8 @@ def prepare_profile(report, level_name):
     (PROFILE / "server.properties").write_text(properties, encoding="utf-8")
     report["modManifest"] = manifest
     report["copiedJarHashes"] = {entry["name"]: entry["sha256"] for entry in manifest}
-    report["excludedOptionalMods"] = {"assimploader": "Current artifact requires org.lwjgl on dedicated Forge; native mesh/collision is outside this logic smoke test"}
-    check(report, "isolated profile prepared", len(manifest) == 8 and not any(
+    report["excludedOptionalMods"] = {} if EXTRA_SERVER_MODS else {"assimploader": "Client artifact lacks org.lwjgl on dedicated Forge; native mesh/collision is outside this foundation smoke test"}
+    check(report, "isolated profile prepared", len(manifest) == 8 + len(EXTRA_SERVER_MODS) and not any(
         is_renderer(entry["name"]) for entry in manifest),
         f"{len(manifest)} allowlisted jars, no renderer mods, libraries copied only")
 

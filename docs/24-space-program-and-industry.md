@@ -1,6 +1,6 @@
 # 航天进度、轨道站与工业内容设计
 
-日期：2026-12-08。状态：D1 首批基础完成；HV 进度目录、P-01/LP-0 模型和离线天体服务已落地，含 GCYR 的专服验证通过。范围与下一步见 [26 号实施记录](26-hv-foundations-implementation.md)。本文的新火箭实体、机器、配方和站点尚未注册。既有 GCYR 地球往返见 [23 号验收](23-d0-provider-implementation.md)。
+日期：2026-12-08。状态：离线天体基础与 HV 无人任务已接入。P-01/LP-0、L-10/LP-1、5 种 GT 设施、18 种物品、19 条配方与回收研究流程已注册，含 GCYR 专服已跑通往返和重启；操作与实际范围见 [27 号首航记录](27-hv-first-flight.md)。EV 以后新火箭、站点与客户端天象仍在计划中。基础记录见 [26 号](26-hv-foundations-implementation.md)，既有载人 GCYR 往返见 [23 号验收](23-d0-provider-implementation.md)。
 
 本文细化并更新 [21 号路线](21-orbital-industry-roadmap.md) 的玩法和实施顺序；天体计算、所有 GCYR 轨道的表现及阴影另见 [25 号方案](25-celestial-simulation-and-rendering.md)。D0 已有，不重新推翻；近期第一优先是天体与光照权威数据，接着做原型航天进度、资源闭环与初级站。
 
@@ -46,7 +46,7 @@ P-01 与 L-10 均从 HV 开始，P-01 默认无人。玩家先在 HV 完成地�
 
 ## 3. 六个运输家族
 
-尺寸是建模设计包络，按 MC 长度计。P-01/LP-0 已有 `.blend`、OBJ/MTL/纹理和预览，其余新家族仍待制作。现有超重型保留其资源和旧存档 ID。
+尺寸是建模设计包络，按 MC 长度计。P-01/LP-0、L-10/LP-1 已有 `.blend`、OBJ/MTL/纹理和预览，其余新家族仍待制作。现有超重型保留其资源和旧存档 ID。
 
 | 系列 | 档位 / 外形包络 | 结构和载荷目标 | 分离与返航 |
 | --- | --- | --- | --- |
@@ -212,7 +212,7 @@ GTCA 的 Space Assembler/Miner/Pump 在完整获取链中依赖 UV/UHV 外壳、
 
 GTO 光伏的空间供水增能、供氧标记和坐标硬编码不原样继承：供水定义为热控消耗/回路，供氧来自本舱真实密封与资源，发电来自天体日照。它的空间站模块不包含我方需要的整站迁移协议。
 
-导入时登记原仓库/commit/路径、文件 hash、作者/许可与改动，保留适用声明。GTO 根许可证为 LGPLv3；不能据此覆盖其闭源 gtolib 或第三方资源。GTNN 优先调用注册对象/配方接口，直接复制其 AGPL 源码或资产另记录适用许可。本轮只制定清单，未复制资源。
+导入时登记原仓库/commit/路径、文件 hash、作者/许可与改动，保留适用声明。GTO 根许可证为 LGPLv3；不能据此覆盖其闭源 gtolib 或第三方资源。GTNN 优先调用注册对象/配方接口，直接复制其 AGPL 源码或资产另记录适用许可。HV 光伏已吸收一张 GTO 面板纹理，来源记录见 [第三方资源](third-party-hv-assets.md)，没有增加 GTOCore 运行依赖。
 
 ### 7.4 配方与配方包
 
@@ -238,8 +238,8 @@ GTM 已有液氧，但不能假设液氢流体已注册。需要时由我方注�
 
 | 拟建工程路径 | 内容 | 首轮目标三角面上限，全部可见部件合计 |
 | --- | --- | ---: |
-| 已有 `art/spacecraft/proto/p01_proto.blend` | HV P-01、返回仪器舱、LP-0；源模型/分件导出完成，待运行时接入 | 实测箭 1056、回收伞 188、场 612；预算箭 2500、场 6000 |
-| `art/spacecraft/light/l10_light.blend` | L-10 两级、两瓣整流罩、LP-1 | 箭 5000；场 9000 |
+| 已有 `art/spacecraft/proto/p01_proto.blend` | HV P-01、返回仪器舱、LP-0；运行时接入，客户端待验收 | 实测箭 1056、回收伞 188、场 612；预算箭 2500、场 6000 |
+| 已有 `art/spacecraft/light/l10_light.blend` | L-10 两级、两瓣整流罩、LP-1；运行时接入，客户端待验收 | 实测箭 1684、伞 212、场 768；预算箭 5000、场 9000 |
 | `art/spacecraft/medium/c20_medium.blend` | C-20、载人/货运/油船、LP-2 | 每构型 10000；场 18000 |
 | `art/spacecraft/heavy/h40_heavy.blend` | H-40、助推器、LP-3 | 箭 14000；场 24000 |
 | 已有 `art/spacecraft/square/asterion_square.blend` | S-50 修订，保留现有硬点和 ID | 以现有约 6010 面全部飞行/回收部件为基线，新增件单列 |
@@ -247,7 +247,7 @@ GTM 已有液氧，但不能假设液氢流体已注册。需要时由我方注�
 | `art/spacecraft/orbit/station_modules.blend` | S/M/L 结构检查场景、太阳翼、散热板、推进模块 | 普通站壳用方块；外设分件预算 |
 | `art/spacecraft/transfer/x60_transfer.blend` | 轨道拼接式深空船与高能推进段 | 20000，远景 LOD 单列 |
 
-当前只有表中标为“已有”的工程存在。P-01/LP-0 使用 `tools/build_p01_assets.py` 生成，资源在 `assets/immersiveastra/spacecraft/proto/`；`manifest.json` 记录单位/枢轴、封闭性、分离缝、喷口和脐带缩回硬点。总装、发射台近景、分离预览在 `art/spacecraft/proto/`。源网格闭合检查通过，运行时 Assimp 碰撞与游戏内显示尚未验收。后续接 P-01 首航、C-20 对接圈、S 站/OP-1 检查场景，其余按玩法解锁次序制作。
+当前只有表中标为“已有”的工程存在。P-01/LP-0、L-10/LP-1 分别使用 `tools/build_p01_assets.py`、`tools/build_l10_assets.py` 生成，资源在 `assets/immersiveastra/spacecraft/proto/`、`light/`；manifest 记录原点、封闭性、分离缝、喷口和脐带硬点。各工程目录有总装、台体近景和分离预览。源网格闭合检查通过，客户端碰撞对齐与画面尚未验收；专服进展见 27 号。后续为 C-20 对接圈、S 站/OP-1，其余按玩法解锁次序制作。
 
 每个源工程交付总装、分解、关闭/开启舱门、各级分离、点火净空、内部可步行区与碰撞代理检查场景。每级上下封盖、发动机甲板、推进剂储箱体积都闭合；居住舱内部保持可活动，不能用 solid fitting 把舱内填死。
 
@@ -313,4 +313,4 @@ GTM 已有液氧，但不能假设液氢流体已注册。需要时由我方注�
 - GTO `b58618ff`：本节 7.3 文件，`data/recipe/classified/Assembler.java` 的三档面板配方，`data/recipe/classified/Vanilla.java` 的控制器；`LICENSE`、`README.md`、`dependencies.gradle`。
 - GTM 7.5.3：以实际基线 jar 和该 tag 的 `ResearchManager`、`ResearchRecipeBuilder`、`GTRecipeBuilder`、`DataAccessHatchMachine` 为实现依据；本地 7.5.2 快照只用于辅助核对，不默认跨版本 ABI 相同。
 
-本轮完成 D1-C0 的离线计算/时钟基础与 P-01 资产，验证记录见 [26 号](26-hv-foundations-implementation.md)。`core/progression/ProgressionCatalog` 固定六家族的 HV 起步规则；它只提供电压目录查询，不授予研究、配方、建站或任务权限。`/astra progression HV` 可在专服查询。P-01 还没有对应可发射实体/生存配方；下一批接入真实飞行观察者与客户端天象，再接 LP-0、推进剂/遥测账本、HV 制造与实际探空回收。
+已完成 D1-C0a/b 基础和 D1-V1 的 HV 服务端任务，并提前接入 D1-V2 中的 L-10 无人验证与 HV 光伏；具体范围见 [27 号](27-hv-first-flight.md)。电压目录之外，现有任务账本负责地面认证、实飞证明和一次性分析。D1-C0c/C1、C-20 载人、可选材料 overlay、长期卫星、空间站与行星际任务仍未完成；不能把当前地球无人往返视为整个 D1-V2 验收通过。

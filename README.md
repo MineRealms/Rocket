@@ -2,7 +2,7 @@
 
 > 2026-12-08 目标更新：Immersive Astra 将作为拥有原创航天内容的胶水 Mod，支持可选 GCYR/Ad Astra 后端。新的真实方块空间站、GT 科研与行星任务路线见 [21 号计划](docs/21-orbital-industry-roadmap.md)，近期底层解耦和远期双装 Mixin 方案见 [22 号方案](docs/22-provider-decoupling.md)。这两份是开发计划，未实现部分已明确标注。
 
-> 最新进度：LV 无航天内容，MV 仅基础材料，HV 开始 P-01 与 L-10。P-01/LP-0 模型和电压目录已完成，尚未接成可玩首航。离线天体计算、独立宇宙时钟和日照查询已通过构建及含 GCYR 的两次专服启动验证；客户端尚未消费这些新数据。交付范围、测试和下一步见 [26 号实施记录](docs/26-hv-foundations-implementation.md)，完整内容与画面计划见 [24 号](docs/24-space-program-and-industry.md)、[25 号](docs/25-celestial-simulation-and-rendering.md)。
+> 最新进度：LV 无航天内容，MV 仅基础材料，HV 已接入 P-01 探空与 L-10 无人入轨返回。新增 18 种物品、19 条配方、试车架、两种小型发射台、遥测分析台与光伏站；含 GCYR 的专服已跑通实际往返、研究与存档重启。操作、资源预算和验证边界见 [27 号首航记录](docs/27-hv-first-flight.md)。客户端新天象尚未完成，画面与碰撞仍需客户端验收。完整内容与画面计划见 [24 号](docs/24-space-program-and-industry.md)、[25 号](docs/25-celestial-simulation-and-rendering.md)。
 
 > 当前跨维度实现已独立于 IP/Cloth。架构、fixture 往返实测与待验收项见 [独立飞行实现](docs/17-independent-flight.md)，构建及旧存档迁移见 [独立构建](docs/16-independent-build.md)。较早文档中的 IP 选型和实现记录为历史背景。
 
@@ -22,6 +22,7 @@ Forge 1.20.1 火箭升空与太空维度项目。
 
 | 文档 | 内容 |
 | --- | --- |
+| [HV 无人首航实施与操作](docs/27-hv-first-flight.md) | 地面认证、真实 GT 制造、P-01 探空、L-10 入轨返回、光伏、模型和专服验证 |
 | [HV 基础与天体服务实施记录](docs/26-hv-foundations-implementation.md) | P-01/LP-0 模型、HV 电压目录、离线天体服务、含 GCYR 专服验证及下一批工作 |
 | [航天系列与工业内容](docs/24-space-program-and-industry.md) | LV 无航天、MV 材料、HV 首航至 UV 的进度、六类运输系统、发射场、方块站/太空港、研究配方与专服门禁 |
 | [天体与全行星轨道画面](docs/25-celestial-simulation-and-rendering.md) | 离线星历、自转昼夜、太阳大小、日照/天气、各 GCYR 轨道与原版/RocketFlow 阴影计划 |
@@ -54,4 +55,4 @@ Forge 1.20.1 火箭升空与太空维度项目。
 - 脚本使用 `JAVA_HOME` 或 `ROCKET_JAVA_HOME`，代理使用本机外部配置。
 - 调试命令：`/rocketmod flight kit`、`launch`、`status`、`return`，均需权限等级 2。
 
-更新：2026-12-08。近期实现与验收以 18-20、23、26 号文档为准，后续目标和执行计划以 21、22、24、25 号为准；12、16、17 保留独立飞行阶段记录。早期试玩命令可参考 [鞘翅说明](docs/04-elytra-debug.md)，其中 IP 后端说明已过时。
+更新：2026-12-08。近期实现与验收以 18-20、23、26、27 号文档为准，后续目标和执行计划以 21、22、24、25 号为准；12、16、17 保留独立飞行阶段记录。早期试玩命令可参考 [鞘翅说明](docs/04-elytra-debug.md)，其中 IP 后端说明已过时。
