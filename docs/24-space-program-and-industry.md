@@ -1,6 +1,6 @@
 # 航天进度、轨道站与工业内容设计
 
-日期：2026-12-08。状态：开始 D1；HV 进度目录和 P-01/LP-0 源模型已落地，天体计算进入验证。本文的新火箭实体、机器、配方和站点尚未注册。既有 GCYR 地球往返见 [23 号验收](23-d0-provider-implementation.md)。
+日期：2026-12-08。状态：D1 首批基础完成；HV 进度目录、P-01/LP-0 模型和离线天体服务已落地，含 GCYR 的专服验证通过。范围与下一步见 [26 号实施记录](26-hv-foundations-implementation.md)。本文的新火箭实体、机器、配方和站点尚未注册。既有 GCYR 地球往返见 [23 号验收](23-d0-provider-implementation.md)。
 
 本文细化并更新 [21 号路线](21-orbital-industry-roadmap.md) 的玩法和实施顺序；天体计算、所有 GCYR 轨道的表现及阴影另见 [25 号方案](25-celestial-simulation-and-rendering.md)。D0 已有，不重新推翻；近期第一优先是天体与光照权威数据，接着做原型航天进度、资源闭环与初级站。
 
@@ -313,4 +313,4 @@ GTM 已有液氧，但不能假设液氢流体已注册。需要时由我方注�
 - GTO `b58618ff`：本节 7.3 文件，`data/recipe/classified/Assembler.java` 的三档面板配方，`data/recipe/classified/Vanilla.java` 的控制器；`LICENSE`、`README.md`、`dependencies.gradle`。
 - GTM 7.5.3：以实际基线 jar 和该 tag 的 `ResearchManager`、`ResearchRecipeBuilder`、`GTRecipeBuilder`、`DataAccessHatchMachine` 为实现依据；本地 7.5.2 快照只用于辅助核对，不默认跨版本 ABI 相同。
 
-本轮已开始 D1-C0 和 P-01 资产。`core/progression/ProgressionCatalog` 固定六家族的 HV 起步规则；它只提供电压目录查询，不授予研究、配方、建站或任务权限。`/astra progression HV` 可在专服查询。P-01 还没有对应可发射实体/生存配方，不能把导出成功写成可玩首航；下一批接入 LP-0、推进剂/遥测账本、HV 制造与实际探空回收。
+本轮完成 D1-C0 的离线计算/时钟基础与 P-01 资产，验证记录见 [26 号](26-hv-foundations-implementation.md)。`core/progression/ProgressionCatalog` 固定六家族的 HV 起步规则；它只提供电压目录查询，不授予研究、配方、建站或任务权限。`/astra progression HV` 可在专服查询。P-01 还没有对应可发射实体/生存配方；下一批接入真实飞行观察者与客户端天象，再接 LP-0、推进剂/遥测账本、HV 制造与实际探空回收。

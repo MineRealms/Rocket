@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "ephemeris": {
+    "model": "JPL-DE430",
+    "resource": "data/immersiveastra/celestial/de430/lnxp1990.430",
+    "sha256": "ba8eb46bc7ac6af0b9d1dd7b3f8f5ab072ad921d01e80d1f15ce2ec4c750f036",
+    "valid_from_tt": "1990-01-01T00:00:00",
+    "valid_until_tt": "2070-01-01T00:00:00",
+    "source": "https://github.com/eSpace-epfl/orekit-data/blob/71f2a2093011ca12107facb07b48e37436746b55/DE-430-ephemerides/lnxp1990.430"
+  },
+  "stars": [
+    {
+      "id": "sun", "radius_m": 695700000.0, "luminosity_w": 3.828e26,
+      "estimated": false,
+      "source": "https://ssd.jpl.nasa.gov/astro_par.html"
+    },
+    {
+      "id": "proxima_centauri", "radius_m": 107280000.0, "luminosity_w": 6.5076e23,
+      "estimated": true,
+      "source": "Game model: 0.1542 solar radii and 0.0017 solar luminosities; no measured planet spin/atmosphere implied"
+    }
+  ],
+  "bodies": [
+    {
+      "id": "immersiveastra:earth", "aliases": ["minecraft:overworld"],
+      "orekit_name": "Earth", "star": "sun", "parent": "sun",
+      "radius_m": 6371000.0, "atmosphere": "TERRESTRIAL", "estimated": false,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html"
+    },
+    {
+      "id": "immersiveastra:moon", "aliases": ["gcyr:luna"],
+      "orekit_name": "Moon", "star": "sun", "parent": "immersiveastra:earth",
+      "radius_m": 1737400.0, "atmosphere": "AIRLESS", "estimated": false,
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/"
+    },
+    {
+      "id": "immersiveastra:mars", "aliases": ["gcyr:mars"],
+      "orekit_name": "Mars", "star": "sun", "parent": "sun",
+      "radius_m": 3389500.0, "atmosphere": "THIN_CO2", "estimated": false,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html"
+    },
+    {
+      "id": "immersiveastra:venus", "aliases": ["gcyr:venus"],
+      "orekit_name": "Venus", "star": "sun", "parent": "sun",
+      "radius_m": 6051800.0, "atmosphere": "DENSE_CO2", "estimated": false,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html"
+    },
+    {
+      "id": "immersiveastra:mercury", "aliases": ["gcyr:mercury"],
+      "orekit_name": "Mercury", "star": "sun", "parent": "sun",
+      "radius_m": 2439700.0, "atmosphere": "AIRLESS", "estimated": false,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html"
+    },
+    {
+      "id": "immersiveastra:proxima_centauri_b", "aliases": ["gcyr:proxima_centauri_b"],
+      "orekit_name": "", "star": "proxima_centauri", "parent": "proxima_centauri",
+      "radius_m": 6371000.0, "mu_m3_s2": 3.986004418e14,
+      "atmosphere": "ASSUMED_TERRESTRIAL", "estimated": true,
+      "assumed_orbit": {
+        "semi_major_axis_m": 7264424601.042, "period_s": 966470.4,
+        "eccentricity": 0.0, "inclination_deg": 0.0, "node_deg": 0.0,
+        "argument_of_periapsis_deg": 0.0, "mean_anomaly_j2000_deg": 0.0,
+        "rotation_period_s": 966470.4
+      },
+      "source": "Game hypothesis: 11.186 day circular orbit; phase, inclination, radius, GM, tidal locking and atmosphere are assumptions"
+    }
+  ]
+}

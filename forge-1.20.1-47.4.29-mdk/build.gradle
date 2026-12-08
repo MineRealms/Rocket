@@ -82,6 +82,23 @@ configurations {
     implementation.extendsFrom(spaceDynamics)
 }
 
+def verifyCelestial = tasks.register('verifyCelestial', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'cn.minerealms.ImmersiveAstra.core.celestial.CelestialAssertions'
+}
+def verifyProgression = tasks.register('verifyProgression', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'cn.minerealms.ImmersiveAstra.core.progression.ProgressionAssertions'
+}
+tasks.register('verifySpaceFoundations') {
+    dependsOn verifyCelestial, verifyProgression
+}
+// These contracts are standalone Java entry points, not JUnit-discovered methods.
+tasks.named('test', Test) { failOnNoDiscoveredTests = false }
+tasks.named('check') { dependsOn verifyCelestial, verifyProgression }
+
 dependencies {
     if (providers.gradleProperty('rosettaBridgeDir').isPresent()) {
         runtimeOnly renamer.dependency('local:rosetta_remote_debug_bridge:1.0.0')
