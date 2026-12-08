@@ -1,6 +1,6 @@
 # D0 行星后端解耦实现
 
-日期：2026-12-08。代码已落地；本轮 GCYR 完整往返正在验收，最终结果以文末记录为准。
+日期：2026-12-08。底层实现提交 `db761cd`；含 GCYR 的完整地球往返、reload、非法 ACK、关闭接管和恢复配置后的保存重进均已验证。后续提交补齐云雨开关和验收记录。
 
 ## 范围
 
@@ -50,6 +50,8 @@ earthOrbitVisuals = true
 
 启动阶段仅确定可用 Mixin 集合。已经应用的注入在执行时查询当前世界 profile；未选中的火箭、舱内环境和天空接管透传原行为。客户端断开连接时清理 profile，并恢复 GCYR 原天空映射。
 
+关闭视觉接管时，原版云、降雨渲染和雨滴更新也不再受我方高度裁剪。三个开关的本轮验证使用保存退出后修改配置、再启动的方式；没有据此宣称文件监听热修改已通过。
+
 服务器每次启动生成新 epoch，重建递增 revision。只有准确确认当前快照的连接才能开始跨界准备或提交；未确认时每 100 tick 重发。确认包不能通过超大 revision/不同 hash 提前获得放行。每次重建都会终止旧交接租约并重新同步。
 
 诊断命令：`/astra integration`，权限等级 2。输出有效后端、目录 hash、确认数量、预检结果、实际应用的 Mixin 和失败原因。
@@ -64,6 +66,7 @@ earthOrbitVisuals = true
 | GCYR SHA-256 | `828e0c5595cdeb6bafdd906d4d108b4c9ed2be3eb2f701c7e83cf0153406668e` |
 | 渲染组合 | AssimpLoader、Embeddium 0.3.31、Oculus 1.8.0、RocketFlow_ROCKET |
 | 测试 profile / 存档 | `.local-cache/gcyr-client` / `New World`，既有独立测试场 |
+| 最终测试 jar SHA-256 | `31d71c731d567587abb951a9dd2849e7ab3babb61c1316c099f458ba251f80da` |
 
 Mixin 注入均为 HEAD 可取消；天空映射注册为 TAIL，ClientLevel effects 为 RETURN。第三方目标 `remap=false`，Minecraft 目标保留项目既有 MCP/SRG 双入口。
 
@@ -89,6 +92,13 @@ python -B tools/check_optional_boundaries.py --json
 python -B tools/launch_production_client.py --game-dir .local-cache/gcyr-client --stage-mods --validation-bridge --world "New World"
 python -B tools/provider_contract_probe.py
 python -B tools/run_provider_mission.py
+# 以下各项按测试前提分别执行；inactive 需先退出并关闭三个接管 flag。
+python -B tools/provider_lifecycle_probe.py status
+python -B tools/provider_lifecycle_probe.py invalid-ack
+python -B tools/provider_lifecycle_probe.py reload
+python -B tools/provider_lifecycle_probe.py inactive
+# 恢复默认 flag，保存重启后执行。
+python -B tools/provider_lifecycle_probe.py restart
 ```
 
 本轮按用户要求直接测试含 GCYR 的客户端，跳过无 GCYR 启动测试；不把它记为已验证。
@@ -101,10 +111,20 @@ python -B tools/run_provider_mission.py
 | GCYR 启动与 6 个 Mixin | 通过 |
 | 14 个绑定、NBT/hash 往返、非法参数、重复/旧绑定丢失拒绝、芯片目标 | 通过 |
 | 服务端/客户端 epoch、revision、hash、profile、环境一致性及 ACK | 通过 |
-| GT 实际装填、多级上升、GCYR 入轨、生存舱内保护、返回与着陆 | 运行中，最终结果待补 |
-| reload、profile 关闭透传、保存重登 | 待执行 |
+| GT 实际装填、多级上升、GCYR 入轨、生存舱内保护、返回与着陆 | 通过；完整任务 524.94 秒、147 次采样，乘员保持 20 血 |
+| 飞船与任务连续性、双向交接 | 通过；飞船和任务 UUID 前后一致，双向各 25 区块 ready 并确认 |
+| 正常轨道与尾焰截图 | 已查看；轨道黑空、星点与地平线可见，上升段尾焰可见 |
+| reload 重新确认 | 通过；同 epoch、同 hash，revision 2 → 3，重新 ACK 后 ready |
+| 非法 ACK | 非法 epoch、`Long.MAX_VALUE` revision、错误 hash 均拒绝；正常 ACK 后恢复 ready |
+| 冷启动关闭三个接管 flag | 通过；三个 flag 均 false，GCYR 原天空映射恢复 |
+| 恢复默认配置后重启 | 通过；epoch 更新，目录 hash 和 profile 保持一致，重新 ACK |
+| 保存重进后的任务与设施 | 通过；返回舱保持 LANDED，生命值 20，飞船/任务 UUID 保留，发射场仍成型并启用 |
 
-运行报告保存在 `.local-cache/provider-contract-validation.json`、`.local-cache/provider-mission-validation.json`。阶段截图为测试 profile 的 `screenshots/launch-complex-provider-*.png`。该任务脚本仅在既有独立测试场准备船只并清理旧测试残留，随后使用正常装填、倒计时、任务状态机和服务器 tick，不缩短飞行阶段。
+运行报告保存在 `.local-cache/provider-contract-validation.json`、`.local-cache/provider-mission-validation.json`、`.local-cache/provider-lifecycle-validation.json`。阶段截图为 `.local-cache/gcyr-client/screenshots/launch-complex-provider-*.png`。该任务脚本仅在既有独立测试场准备船只并清理旧测试残留，随后使用正常装填、倒计时、任务状态机和服务器 tick，不缩短飞行阶段。
+
+完整任务依次覆盖 GT 装填、组装、登船、多级发射、`gcyr:overworld_orbit` 入轨、生存舱内保护、离轨、服务舱分离、再入、开伞和着陆。最终可见客户端留在该测试存档的已着陆返回舱内，默认接管配置已恢复，玩家为创造模式。
+
+本轮验证的是既有地球任务在 D0 解耦后的运行闭环。逐级资源守恒、其他星球往返、独立专服和多人高延迟仍未验证；空间站、研究和 Ad Astra 尚未实现。
 
 ## 下一步
 

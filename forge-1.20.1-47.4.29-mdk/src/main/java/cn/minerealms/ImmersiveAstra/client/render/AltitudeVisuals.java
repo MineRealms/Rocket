@@ -144,18 +144,21 @@ public final class AltitudeVisuals {
         @Override
         public boolean renderClouds(ClientLevel level, int ticks, float partialTick, PoseStack pose,
                                     double camX, double camY, double camZ, Matrix4f projection) {
-            return spacePass() || AscentProfile.clouds(camY) <= 0.001f;
+            return EarthOrbitVisuals.supported(level.dimension())
+                    && (EarthOrbitVisuals.orbit(level.dimension()) || AscentProfile.clouds(camY) <= 0.001f);
         }
 
         @Override
         public boolean renderSnowAndRain(ClientLevel level, int ticks, float partialTick, LightTexture light,
                                          double camX, double camY, double camZ) {
-            return spacePass() || camY > 256;
+            return EarthOrbitVisuals.supported(level.dimension())
+                    && (EarthOrbitVisuals.orbit(level.dimension()) || camY > 256);
         }
 
         @Override
         public boolean tickRain(ClientLevel level, int ticks, Camera camera) {
-            return spacePass() || camera.getPosition().y > 256;
+            return EarthOrbitVisuals.supported(level.dimension())
+                    && (EarthOrbitVisuals.orbit(level.dimension()) || camera.getPosition().y > 256);
         }
 
     }

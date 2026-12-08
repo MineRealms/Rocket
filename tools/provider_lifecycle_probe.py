@@ -3,7 +3,7 @@ import argparse
 import json
 import time
 
-from launch_complex_suite import ROOT, client
+from launch_complex_suite import ROOT, client, operate
 from launch_debris_trace import server
 from provider_contract_probe import java
 
@@ -77,7 +77,16 @@ if(@SERVICE@.ready(p))throw new IllegalStateException("Invalid acknowledgement a
         assert before["server"]["epoch"] != previous["server"]["epoch"]
         assert before["server"]["hash"] == previous["server"]["hash"]
         assert before["server"]["profile"] == previous["server"]["profile"]
-        result = {"before": previous, "after": before}
+        mission = json.loads((ROOT / ".local-cache/provider-mission-validation.json").read_text("utf-8"))
+        assert mission["result"] == "PASS", mission.get("result")
+        landed = mission["events"][-1]
+        restored = operate(action="status")
+        for key in ("phase", "dimension", "rocketId", "flightId", "health"):
+            assert restored[key] == landed[key], (key, landed[key], restored[key])
+        assert restored["phase"] == "LANDED" and restored["formed"] and restored["commissioned"], restored
+        result = {"before": previous, "after": before,
+                  "savedMission": {key: restored[key] for key in
+                                   ("phase", "dimension", "rocketId", "flightId", "health", "formed", "commissioned")}}
     else:
         result = before
     report[args.action] = result
