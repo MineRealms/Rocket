@@ -50,13 +50,16 @@ public final class LunarCraftEntity extends Entity {
     public boolean sampled(){return sampled;}
     public double altitude(){return altitude;}
     public double propellantUsed(){return used;}
-    public Vec3 renderEye(float partial){return position().add(level().isClientSide?new Vec3(state().getDouble("CabinX"),state().getDouble("CabinY")+1.5,state().getDouble("CabinZ")):cabin.add(0,1.5,0));}
+    public Vec3 renderEye(float partial){return new Vec3(net.minecraft.util.Mth.lerp(partial,xo,getX()),net.minecraft.util.Mth.lerp(partial,yo,getY()),net.minecraft.util.Mth.lerp(partial,zo,getZ())).add(level().isClientSide?new Vec3(state().getDouble("CabinX"),state().getDouble("CabinY")+1.5,state().getDouble("CabinZ")):cabin.add(0,1.5,0));}
     public boolean action(Player actor,int action){
         if(!(level() instanceof ServerLevel level)||!actor.getUUID().equals(owner))return false;
         var s=StationData.get(level.getServer()).station(station);if(s==null||!s.owns(owner))return false;
         if(action==2&&(phase==Phase.DOCKED||phase==Phase.LANDED)){free=!free;cabin=free?new Vec3(0,0,0):new Vec3(0,.75,-.35);sync();return true;}
         if(action==1&&phase==Phase.DOCKED&&s.orbiting("moon")&&s.status==StationData.Status.READY&&getFirstPassenger()!=null){phase=Phase.DESCENT_BURN;phaseTime=0;free=false;prepareMoon(level);sync();return true;}
-        if(action==3&&phase==Phase.LANDED&&getFirstPassenger()!=null){phase=Phase.ASCENT_BURN;phaseTime=0;free=false;descentDetached=true;sync();return true;}
+        if(action==3&&phase==Phase.LANDED&&getFirstPassenger()!=null){
+            var stage=LunarEntities.DESCENT_STAGE.get().create(level);if(stage==null)return false;stage.setPos(position());if(!level.addFreshEntity(stage))return false;
+            phase=Phase.ASCENT_BURN;phaseTime=0;free=false;descentDetached=true;sync();return true;
+        }
         if(action==4&&phase==Phase.LANDED&&!sampled&&actor.distanceToSqr(this)<100){
             BlockPos surface=BlockPos.containing(landingX,groundY-1,landingZ);if(level.getBlockState(surface).isAir())return false;
             ItemStack stack=new ItemStack(LunarContent.LUNAR_SAMPLE.get());stack.getOrCreateTag().putUUID("Station",station);stack.getOrCreateTag().putUUID("Flight",getUUID());if(!actor.getInventory().add(stack))return false;sampled=true;sync();return true;
@@ -76,13 +79,14 @@ public final class LunarCraftEntity extends Entity {
     }
     private boolean burn(double dv){double needed=(1400+propellant)*(1-Math.exp(-dv/(345*9.80665)));if(needed>propellant)return false;propellant-=needed;used+=needed;return true;}
     @Override public void tick(){
-        super.tick();if(level().isClientSide){if(interpolationSteps>0)setPos(position().add(interpolation.subtract(position()).scale(1d/interpolationSteps--)));return;}
+        super.tick();if(level().isClientSide){if(interpolationSteps>0)setPos(position().add(interpolation.subtract(position()).scale(1d/interpolationSteps--)));LunarMeshData.collision(this,detached(),false,isCabinFree());return;}
         if(free){cabin=cabin.add(input.scale(.08));cabin=new Vec3(Math.max(-1.4,Math.min(1.75,cabin.x)),0,Math.max(-1.1,Math.min(1.1,cabin.z)));}
         if(tickCount-lastExit<=3&&free){exitTicks++;if(exitTicks>=60&&getFirstPassenger() instanceof ServerPlayer p){Vec3 exit=position().add(2.85,0,0);SpaceTransit.authorized(p::stopRiding);p.teleportTo(exit.x,exit.y,exit.z);free=false;exitTicks=0;}}
         else exitTicks=0;
         int steps=Boolean.getBoolean("astra.lunar.fixture")?StationService.verificationSteps:1;
         for(int i=0;i<steps&&!isRemoved();i++)if(!advance(.05))break;
         if(tickCount%5==0)sync();
+        LunarMeshData.collision(this,descentDetached,false,free);
     }
     private boolean advance(double dt){
         ServerLevel level=(ServerLevel)level();var s=StationData.get(level.getServer()).station(station);if(s==null)return false;

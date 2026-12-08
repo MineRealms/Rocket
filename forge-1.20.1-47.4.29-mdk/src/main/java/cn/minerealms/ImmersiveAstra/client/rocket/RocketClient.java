@@ -41,6 +41,7 @@ public final class RocketClient {
         Minecraft mc=Minecraft.getInstance();
         RocketAudio.tick(mc);
         if(mc.player==null){previousFlight=null;sequence=0;zoomDistance=0;return;}
+        if(LunarFlightClient.tick(mc,()->sequence++)){previousFlight=null;return;}
         if(!(mc.player.getVehicle() instanceof RocketEntity rocket)){previousFlight=null;return;}
         if(!rocket.flightId().equals(previousFlight)){
             previousFlight=rocket.flightId();zoomDistance=0;
@@ -85,9 +86,11 @@ public final class RocketClient {
     }
     public static double farPlane(){
         var mc=Minecraft.getInstance();
+        if(mc.player!=null&&mc.getCameraEntity()==mc.player&&LunarFlightClient.active(mc.player.getVehicle()))return LunarFlightClient.distance(mc.player.getVehicle())*2+512;
         return mc.player!=null && mc.getCameraEntity()==mc.player && mc.player.getVehicle() instanceof RocketEntity rocket ? cameraDistance(rocket)*2+512 : 0;
     }
     @SubscribeEvent public static void scroll(InputEvent.MouseScrollingEvent event){
+        if(LunarFlightClient.scroll(event))return;
         Minecraft mc=Minecraft.getInstance();
         if(mc.screen!=null || mc.player==null || !(mc.player.getVehicle() instanceof RocketEntity rocket))return;
         event.setCanceled(true);
@@ -105,6 +108,10 @@ public final class RocketClient {
     }
     @SubscribeEvent public static void fog(ViewportEvent.RenderFog event){
         Minecraft mc=Minecraft.getInstance();
+        if(mc.player!=null&&mc.getCameraEntity()==mc.player&&LunarFlightClient.active(mc.player.getVehicle())){
+            double distance=LunarFlightClient.distance(mc.player.getVehicle());
+            if(distance>0){event.setNearPlaneDistance(Math.max(event.getNearPlaneDistance(),(float)(distance+128)));event.setFarPlaneDistance(Math.max(event.getFarPlaneDistance(),(float)(distance+512)));event.setCanceled(true);}return;
+        }
         if(mc.player==null || mc.getCameraEntity()!=mc.player || !(mc.player.getVehicle() instanceof RocketEntity rocket))return;
         double distance=cameraDistance(rocket);
         if(distance<=0)return;

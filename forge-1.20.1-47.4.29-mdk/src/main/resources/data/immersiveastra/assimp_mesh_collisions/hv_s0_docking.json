@@ -3,7 +3,7 @@
   "model": "immersiveastra:assimp_collision_models/hv/s0_docking.obj",
   "cubeSize": 0.2,
   "mergeBoxes": true,
-  "maxBoxes": 8192,
+  "maxBoxes": 4096,
   "maxVoxels": 8000000,
   "fill": "surface"
 }

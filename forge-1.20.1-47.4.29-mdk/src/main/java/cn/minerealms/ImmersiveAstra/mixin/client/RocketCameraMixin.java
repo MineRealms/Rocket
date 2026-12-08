@@ -2,6 +2,9 @@ package cn.minerealms.ImmersiveAstra.mixin.client;
 
 import cn.minerealms.ImmersiveAstra.rocket.RocketEntity;
 import cn.minerealms.ImmersiveAstra.client.rocket.RocketClient;
+import cn.minerealms.ImmersiveAstra.client.rocket.LunarFlightClient;
+import cn.minerealms.ImmersiveAstra.hv.HvRocketEntity;
+import cn.minerealms.ImmersiveAstra.lunar.LunarCraftEntity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.client.Camera;
@@ -31,6 +34,20 @@ public abstract class RocketCameraMixin {
     private void immersiveastra$productionEye(BlockGetter level,Entity entity,boolean detached,boolean mirrored,float partialTick,CallbackInfo ci){immersiveastra$cabinEye(entity,detached,mirrored,partialTick);}
 
     private void immersiveastra$cabinEye(Entity entity,boolean detached,boolean mirrored,float partialTick){
+        Entity vessel=entity.getVehicle();
+        if(LunarFlightClient.active(vessel)){
+            Vec3 eye=vessel instanceof HvRocketEntity h?h.renderEye(partialTick):((LunarCraftEntity)vessel).renderEye(partialTick);
+            if(!detached)position=eye;
+            else{
+                Vec3 center=eye;
+                if(vessel instanceof HvRocketEntity h&&(h.parts()&1)!=0)center=h.renderLocalToWorld(new Vec3(0,-18,0),partialTick);
+                Vec3 direction=entity.getViewVector(partialTick).scale(mirrored?-1:1);
+                Vec3 wanted=center.subtract(direction.scale(LunarFlightClient.distance(vessel)));
+                HitResult obstruction=entity.level().clip(new ClipContext(center,wanted,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,entity));
+                position=obstruction.getType()==HitResult.Type.MISS?wanted:obstruction.getLocation().add(direction.scale(.3));
+            }
+            blockPosition.set(position.x,position.y,position.z);return;
+        }
         if(!(entity.getVehicle() instanceof RocketEntity rocket))return;
         if(!detached)position=rocket.renderEye(partialTick);
         else{

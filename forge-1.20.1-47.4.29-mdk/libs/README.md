@@ -1,7 +1,9 @@
 # GCYR compile snapshot
 
 `gcyr-1.20.1-0.2.9-SNAPSHOT+20260908-160032-2c5f875.jar` is a compile-only
-integration snapshot from the local GCYR checkout at commit `2c5f875`.
+prebuilt integration snapshot for GCYR commit `2c5f875`. It is downloaded upstream
+CI output, not a locally compiled binary. The local checkout is a source reference;
+its attempted full build was blocked by ModularUI/JEI dependency API mismatches.
 
 SHA-256: `828e0c5595cdeb6bafdd906d4d108b4c9ed2be3eb2f701c7e83cf0153406668e`.
 

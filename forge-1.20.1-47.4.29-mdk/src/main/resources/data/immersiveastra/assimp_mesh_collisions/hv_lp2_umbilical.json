@@ -3,7 +3,7 @@
   "model": "immersiveastra:assimp_collision_models/hv/lp2_umbilical.obj",
   "cubeSize": 0.5,
   "mergeBoxes": true,
-  "maxBoxes": 8192,
+  "maxBoxes": 4096,
   "maxVoxels": 8000000,
   "fill": "surface"
 }

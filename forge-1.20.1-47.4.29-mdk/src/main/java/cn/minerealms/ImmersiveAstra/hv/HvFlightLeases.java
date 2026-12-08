@@ -21,6 +21,7 @@ import java.util.*;
 public final class HvFlightLeases {
     private record Lease(ResourceKey<Level> dimension,ChunkPos chunk){}
     private static final Map<UUID,Set<Lease>> LEASES=new HashMap<>();
+    private static final Map<UUID,Set<Lease>> PREPARING=new HashMap<>();
     private HvFlightLeases(){}
     public static void init(){
         ForgeChunkManager.setForcedChunkLoadingCallback(ExampleMod.MODID,(level,helper)->{
@@ -32,14 +33,24 @@ public final class HvFlightLeases {
         ServerLevel level=server.getLevel(lease.dimension());if(level==null)return;
         if(LEASES.computeIfAbsent(mission,k->new HashSet<>()).add(lease))ForgeChunkManager.forceChunk(level,ExampleMod.MODID,mission,lease.chunk().x,lease.chunk().z,true,true);
     }
-    public static void prepare(HvRocketEntity rocket,ResourceKey<Level> target,ChunkPos pos){if(rocket.missionId()!=null&&rocket.level() instanceof ServerLevel level)acquire(level.getServer(),rocket.missionId(),new Lease(target,pos));}
+    private static Set<Lease> neighbourhood(ResourceKey<Level> dimension,ChunkPos center){Set<Lease> result=new HashSet<>();for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)result.add(new Lease(dimension,new ChunkPos(center.x+x,center.z+z)));return result;}
+    public static void prepare(HvRocketEntity rocket,ResourceKey<Level> target,ChunkPos pos){
+        if(rocket.missionId()==null||!(rocket.level() instanceof ServerLevel level))return;
+        var pending=neighbourhood(target,pos);PREPARING.put(rocket.missionId(),pending);for(Lease lease:pending)acquire(level.getServer(),rocket.missionId(),lease);
+    }
     public static void keep(HvRocketEntity rocket){
         if(rocket.missionId()==null||!(rocket.level() instanceof ServerLevel level)||rocket.computer().terminal())return;
-        acquire(level.getServer(),rocket.missionId(),new Lease(level.dimension(),rocket.chunkPosition()));
-        var m=HvProgramData.get(level.getServer()).mission(rocket.missionId());if(m!=null)acquire(level.getServer(),m.id,new Lease(m.homeDimension,new ChunkPos(m.site)));
+        Set<Lease> desired=neighbourhood(level.dimension(),rocket.chunkPosition());
+        var pending=PREPARING.get(rocket.missionId());
+        if(pending!=null){if(pending.stream().anyMatch(p->p.dimension().equals(level.dimension())))PREPARING.remove(rocket.missionId());else desired.addAll(pending);}
+        var m=HvProgramData.get(level.getServer()).mission(rocket.missionId());if(m!=null)desired.add(new Lease(m.homeDimension,new ChunkPos(m.site)));
+        for(Lease lease:desired)acquire(level.getServer(),rocket.missionId(),lease);
+        Set<Lease> owned=LEASES.get(rocket.missionId());
+        for(Lease old:List.copyOf(owned))if(!desired.contains(old)){ServerLevel world=level.getServer().getLevel(old.dimension());if(world!=null)ForgeChunkManager.forceChunk(world,ExampleMod.MODID,rocket.missionId(),old.chunk().x,old.chunk().z,false,true);owned.remove(old);}
     }
     public static void release(MinecraftServer server,UUID mission){
         if(mission==null)return;Set<Lease> leases=LEASES.remove(mission);if(leases==null)return;
+        PREPARING.remove(mission);
         for(Lease lease:leases){ServerLevel level=server.getLevel(lease.dimension());if(level!=null)ForgeChunkManager.forceChunk(level,ExampleMod.MODID,mission,lease.chunk().x,lease.chunk().z,false,true);}
     }
     @SubscribeEvent public static void joined(EntityJoinLevelEvent event){if(event.getEntity() instanceof HvRocketEntity rocket&&!event.getLevel().isClientSide)keep(rocket);}
@@ -47,7 +58,7 @@ public final class HvFlightLeases {
         MinecraftServer server=event.getServer();
         for(var m:HvProgramData.get(server).missions())if(m.active){
             acquire(server,m.id,new Lease(m.homeDimension,new ChunkPos(m.site)));
-            ChunkPos current=new ChunkPos(BlockPos.containing(m.x,m.y,m.z));acquire(server,m.id,new Lease(m.dimension,current));
+            ChunkPos current=new ChunkPos(BlockPos.containing(m.x,m.y,m.z));for(Lease lease:neighbourhood(m.dimension,current))acquire(server,m.id,lease);
             ServerLevel level=server.getLevel(m.dimension);if(level!=null)level.getChunk(current.x,current.z);
         }
     }
@@ -56,5 +67,5 @@ public final class HvFlightLeases {
         var data=HvProgramData.get(event.getServer());
         for(UUID id:List.copyOf(LEASES.keySet())){var m=data.mission(id);if(m==null||!m.active)release(event.getServer(),id);}
     }
-    @SubscribeEvent public static void stopped(ServerStoppedEvent event){LEASES.clear();}
+    @SubscribeEvent public static void stopped(ServerStoppedEvent event){LEASES.clear();PREPARING.clear();}
 }

@@ -54,7 +54,7 @@ public final class StationService {
         BlockPos p=s.anchor();return new AABB(p.offset(1,1,1),p.offset(4,4,6)).contains(entity.position());
     }
     public static boolean escrow(StationData.Station s,UUID owner,IItemHandlerModifiable source,MinecraftServer server){
-        if(s==null||!s.owns(owner)||s.status!=StationData.Status.RESERVED||s.delivery!=null)return false;
+        if(s==null||!s.owns(owner)||s.status!=StationData.Status.RESERVED||s.delivery!=null||!s.escrow.isEmpty())return false;
         Map<Item,Integer> needed=new LinkedHashMap<>(StationTemplate.bill());needed.merge(LunarContent.STATION_KIT.get(),1,Integer::sum);
         for(var entry:needed.entrySet())if(count(source,entry.getKey())<entry.getValue())return false;
         ItemStackHandler cargo=new ItemStackHandler(64);int next=0;
@@ -74,8 +74,13 @@ public final class StationService {
         if(s==null||!s.owns(actor)||!level.dimension().equals(host(level.getServer()))||s.status!=StationData.Status.READY||s.travel!=StationData.Travel.IDLE||!Set.of("earth","moon").contains(target)||s.body.equals(target))return false;
         if(!StationTemplate.matches(level,s)){s.failure="Pressure vessel damaged";return false;}
         if(!s.commissioned){s.failure="Install transfer stage and qualify vacuum engine";return false;}
-        double dry=dryMass(s),prop=s.fuel*.8+s.oxidizer*1.14,required=(dry+prop)*(1-Math.exp(-4400/(350*9.80665)));
-        if(prop<required+dry*(Math.exp(4400/(350*9.80665))-1)||s.energy<300_000||s.oxygen<400||s.absorber<400){s.failure="Need outbound and return reserves: fuel, LOX, power, oxygen, scrubber";return false;}
+        var lander=LunarCraftEntity.forStation(level,s.id);
+        if(lander!=null&&lander.phase()!=LunarCraftEntity.Phase.DOCKED){s.failure="Wait for the lander to dock";return false;}
+        double prop=s.fuel*.8+s.oxidizer*1.14;
+        double deltaV=target.equals("moon")?8800:4400;
+        double required=(dryMass(s)+prop)*(1-Math.exp(-deltaV/(350*9.80665)));
+        double fuelRequired=required/(.8+1.8*1.14),oxidizerRequired=fuelRequired*1.8;
+        if(s.fuel<fuelRequired||s.oxidizer<oxidizerRequired||s.energy<300_000||s.oxygen<400||s.absorber<400){s.failure=target.equals("moon")?"Need outbound and return reserves: fuel, LOX, power, oxygen, scrubber":"Need return reserves: fuel, LOX, power, oxygen, scrubber";return false;}
         s.destination=target;s.travel=StationData.Travel.DEPARTURE_BURN;s.phaseSeconds=0;s.journeySeconds=0;s.mission=UUID.randomUUID();s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();keep(level.getServer(),s,true);return true;
     }
     public static double dryMass(StationData.Station s){return 3500+StationTemplate.cells().size()*12+s.docked.size()*3400;}
@@ -171,14 +176,15 @@ public final class StationService {
     @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;MinecraftServer server=event.getServer();ServerLevel level=server.getLevel(host(server));if(level==null)return;
         StationVisibility.publish(server);
+        int steps=Boolean.getBoolean("astra.lunar.fixture")?verificationSteps:1;
+        int resourceInterval=Math.max(1,20/steps);
         for(var s:StationData.get(server).all()){
             boolean active=s.status==StationData.Status.BUILDING||s.travel!=StationData.Travel.IDLE||server.getPlayerList().getPlayers().stream().anyMatch(p->p.level()==level&&s.contains(p.getX(),p.getZ()));keep(server,s,active);
             if(s.status==StationData.Status.BUILDING){build(level,s);continue;}
-            if(server.getTickCount()%20==0&&level.hasChunkAt(s.anchor())&&(s.status==StationData.Status.READY||s.status==StationData.Status.DAMAGED)){
+            if(server.getTickCount()%resourceInterval==0&&level.hasChunkAt(s.anchor())&&(s.status==StationData.Status.READY||s.status==StationData.Status.DAMAGED)){
                 boolean intact=StationTemplate.matches(level,s);s.status=intact?StationData.Status.READY:StationData.Status.DAMAGED;
                 if(intact)resources(level,s);
             }
-            int steps=Boolean.getBoolean("astra.lunar.fixture")?verificationSteps:1;
             for(int i=0;i<steps;i++)travel(level,s,.05);
             if(active||server.getTickCount()%20==0)StationData.get(server).setDirty();
         }
