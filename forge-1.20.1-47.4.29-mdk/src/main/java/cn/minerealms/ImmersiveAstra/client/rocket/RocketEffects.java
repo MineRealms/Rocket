@@ -56,7 +56,7 @@ final class RocketEffects extends RenderType {
         float throttle = rocket.engineThrottle(partial);
         double altitude = EarthOrbitVisuals.altitude(rocket.getY(), rocket.level().dimension());
         float vacuum = (float) AscentProfile.progress(altitude, ClientFlightState.transitionAltitude());
-        var environment=cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry.environment(rocket.level().dimension());
+        var environment=cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry.clientEnvironment(rocket.level().dimension());
         if(environment!=null&&environment.orbitLike())vacuum=1;
         Vec3 torque = rocket.rcsDemand();
         for (SpacecraftMesh.Hardpoint point : SpacecraftMesh.hardpoints()) {

@@ -1,0 +1,82 @@
+package cn.minerealms.ImmersiveAstra.compat;
+
+import net.minecraftforge.fml.loading.FMLLoader;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.tree.ClassNode;
+
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/** Examines bytecode without resolving optional Java types or initializing target classes. */
+public final class GcyrCompatibility {
+    private static Boolean flight, environment, sky;
+    private static final List<String> failures = new ArrayList<>();
+    private static final Set<String> applied = new LinkedHashSet<>();
+
+    private GcyrCompatibility() {}
+
+    public static synchronized boolean present() {
+        var mods = FMLLoader.getLoadingModList();
+        return mods != null && mods.getModFileById("gcyr") != null;
+    }
+
+    private static boolean methods(String target, String... signatures) {
+        var file = FMLLoader.getLoadingModList().getModFileById("gcyr").getFile();
+        try (var input = Files.newInputStream(file.findResource(target.replace('.', '/') + ".class"))) {
+            ClassNode node = new ClassNode();
+            new ClassReader(input).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            for (String signature : signatures) {
+                if (node.methods.stream().noneMatch(method -> (method.name + method.desc).equals(signature)))
+                    throw new IllegalStateException("missing " + signature);
+            }
+            return true;
+        } catch (Exception | LinkageError error) {
+            failures.add(target + ": " + error.getClass().getSimpleName() + ": " + error.getMessage());
+            return false;
+        }
+    }
+
+    public static synchronized boolean flightAvailable() {
+        if (!present()) return false;
+        if (flight == null) {
+            boolean scanner = methods("argent_matter.gcyr.common.machine.multiblock.RocketScannerMachine", "setRocketBuilt(Z)V");
+            boolean rocket = methods("argent_matter.gcyr.common.entity.RocketEntity", "startRocket()V", "goToDestination()V");
+            flight = scanner && rocket;
+        }
+        return flight;
+    }
+
+    public static synchronized boolean environmentAvailable() {
+        if (!present()) return false;
+        if (environment == null) {
+            String descriptor = "(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/server/level/ServerLevel;)V";
+            boolean oxygen = methods("argent_matter.gcyr.common.entity.data.EntityOxygenSystem", "oxygenTick" + descriptor);
+            boolean temperature = methods("argent_matter.gcyr.common.entity.data.EntityTemperatureSystem", "temperatureTick" + descriptor);
+            environment = oxygen && temperature;
+        }
+        return environment;
+    }
+
+    public static synchronized boolean skyAvailable() {
+        if (!present()) return false;
+        if (sky == null) sky = methods("argent_matter.gcyr.client.dimension.ClientModSkies", "register()V");
+        return sky;
+    }
+
+    public static synchronized boolean allows(String mixin) {
+        if (mixin.endsWith("RocketScannerMachineMixin") || mixin.endsWith("RocketEntityLaunchMixin")) return flightAvailable();
+        if (mixin.endsWith("CabinOxygenMixin") || mixin.endsWith("CabinTemperatureMixin")) return environmentAvailable();
+        if (mixin.endsWith("EarthOrbitSkyMixin") || mixin.endsWith("EarthOrbitEffectsMixin")) return skyAvailable();
+        return false;
+    }
+
+    public static synchronized void applied(String name) { applied.add(name.substring(name.lastIndexOf('.') + 1)); }
+
+    public static synchronized String status() {
+        return "gcyr present=" + present() + "; preflight flight=" + flight + ",environment=" + environment
+                + ",sky=" + sky + "; applied=" + applied + "; failures=" + failures;
+    }
+}

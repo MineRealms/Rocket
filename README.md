@@ -20,7 +20,8 @@ Forge 1.20.1 火箭升空与太空维度项目。
 
 | 文档 | 内容 |
 | --- | --- |
-| [轨道工业与行星任务](docs/21-orbital-industry-roadmap.md) | GCYR/GTNN/GTCA/GTOCore 源码审计、实物空间站、研究与资源闭环、D0-D9 开发顺序 |
+| [D0 解耦实现与验收](docs/23-d0-provider-implementation.md) | 行星目录、世界后端固定、功能 Mixin、客户端握手和 GCYR 往返记录 |
+| [轨道工业与行星任务](docs/21-orbital-industry-roadmap.md) | GCYR/GTNN/GTCA 源码审计、GTOCore 源码与内容吸收、实物空间站、研究与资源闭环、D0-D9 开发顺序 |
 | [可选后端与底层解耦](docs/22-provider-decoupling.md) | 中立航天核心、GCYR/Ad Astra 可选适配、大规模 Mixin 分工、双装内容与存档迁移 |
 | [近期修复与实测](docs/20-launch-refinement.md) | 电梯、材质、轨道天空、尾焰、预载与残骸清理的实际验证和限制 |
 | [GT 发射场](docs/19-launch-complex.md) | 多方块底座、巨构、电梯、登船与任务流程 |

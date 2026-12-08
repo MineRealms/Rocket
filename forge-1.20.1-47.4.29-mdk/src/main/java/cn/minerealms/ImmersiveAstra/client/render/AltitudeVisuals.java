@@ -47,7 +47,6 @@ public final class AltitudeVisuals {
     public static void registerEffects(RegisterDimensionSpecialEffectsEvent event) {
         event.register(ResourceLocation.fromNamespaceAndPath("minecraft", "overworld"), new RocketEffects());
         event.register(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "space_type"), new RocketEffects());
-        event.register(EarthOrbitVisuals.GCYR_ORBIT_ID, new RocketEffects());
     }
 
     private static boolean spacePass() {

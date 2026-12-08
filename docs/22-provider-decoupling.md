@@ -1,10 +1,12 @@
 # 可选行星后端、Mixin 接管与底层解耦
 
-日期：2026-12-08。状态：架构决策与执行规范，尚未实施。配套玩法、源码审计、工业产线和 D0-D9 路线见 [21 号计划](21-orbital-industry-roadmap.md)。
+日期：2026-12-08。状态：架构决策与执行规范，D0 实施中、待验收。配套玩法、源码审计、工业产线和 D0-D9 路线见 [21 号计划](21-orbital-industry-roadmap.md)。
 
 ## 1. 已确定的方向
 
 Immersive Astra 保留自己的航天器、地面设施、实物空间站、任务、物理、网络与渲染，同时作为 GCYR/Ad Astra/工业扩展之间的胶水层。后端内容通过大量、分组、可选择的 Mixin 适配到我们的真实航天流程。减少对 GCYR 源码的改动，不维护一个改写所有功能的 GCYR 分叉。
+
+GTOCore 的空间站、太阳能、研究和工业内容作为源码与资源吸收来源，移植、复制或改造后归入我方对应模块；实际采用时保留来源、版权声明与适用许可证，记录改动。其源码审计与吸收清单见 21 号计划 7.3。
 
 这是明确接受的维护路线：不同版本会带来目标签名、注入顺序和其他 Mixin 冲突，需要固定兼容版本、逐组验证并持续维护。近期先解开核心对单一后端的依赖，未来再完成 Ad Astra 与双装融合。
 
@@ -20,6 +22,8 @@ Immersive Astra 保留自己的航天器、地面设施、实物空间站、任�
 “我方可选依赖”不会取消其他 Mod 自己的强制依赖。GCYR 仍需其 GT/库依赖；Ad Astra 也需其正常依赖。无后端启动不承诺可以从有这些方块的旧存档中随意卸载后端而不丢数据。
 
 ## 2. 当前需要解开的依赖
+
+以下是 D0 前的源码审计快照与迁移目标；D0 实施结果待验收后补录。
 
 路径相对 `forge-1.20.1-47.4.29-mdk/src/main/`。
 
@@ -60,7 +64,6 @@ cn.minerealms.ImmersiveAstra
     gt/stock/     GTM 7.5.3 机器、配方、能源与流体端口
     gtnn/         可选化学、材料和研究配方
     gtca/         可选轨道工业和电梯
-    odyssey/      GTO/gtolib/专用 GT 适配及 mixin
 ```
 
 包路径是目标归属，不要求一次重命名所有已有类；先改调用方向再按小提交迁移。`immersiveastra:*` 注册 ID、实体类型、现有 NBT 和网络版本不能因整理包而随意改变。
@@ -80,7 +83,7 @@ cn.minerealms.ImmersiveAstra
 | `MissionAuthority` | 校验团队、站内位置、飞船、研究、燃料、电力、目标站/部署包 | 所有后端的出航和落地请求在服务器汇合 |
 | `StationServices` | 实际站点的对接、环境、能源、库存与科研能力快照 | 决定能否服务某条任务，而非读客户端等级 |
 | `EnvironmentBridge` | 房间/飞船/防护装备到氧气、温度、压力伤害的映射 | 选定一条权威计算路径，避免双重环境伤害 |
-| `IndustrialPort` | 可模拟/执行的物品、流体和能源访问及能力描述 | 隔离 GTM、Odyssey 和未来 FE/其他能源实现 |
+| `IndustrialPort` | 可模拟/执行的物品、流体和能源访问及能力描述 | 隔离 GTM 和未来 FE/其他能源实现 |
 | `VisualProfile` | 天体贴图来源、天空/大气、地表参数、太阳/日食状态 | 渲染不再通过 GCYR 固定世界键识别地球 |
 
 GCYR 的 earth/luna/mars JSON 中重力分别为 9.806、1.625、3.72076；半径和 MU 缺失，需要显式补足。温度、太阳能值和距离字段也必须按来源解释，不能把游戏中的 solar_power 倍数当 W/m²，或把所有 `distance_from_parent` 都当日心轨道距离。
@@ -126,9 +129,9 @@ gtcaOrbitalIndustry = true
 
 `auto` 只对新世界生成建议：两者皆无用 builtin；仅一个则选它；双装共有天体以 Ad Astra 为主，独有天体保持其来源。解析后的结果持久化，已有世界不会因为刚安装第二个 Mod 就自动换掉其星球。
 
-`stock_gtm` 与 `odyssey` 是互斥工业实现；GTNN/GTCA 选项需检查相应 Mod、依赖和兼容版本。显式要求却缺失的功能报告为不可用，不能悄悄变成免费任务。
+`stock_gtm` 使用本项目的 GTM 7.5.3 工业端口；GTNN/GTCA 选项需检查相应 Mod、依赖和兼容版本。显式要求却缺失的功能报告为不可用，不能悄悄变成免费任务。
 
-当前 `mods.toml` 的可选 GT 版本范围仍是 `[7.5.3,8)`，会在安装 GTO 专用 GT 1.8.0 的环境中形成加载约束；只写一个 Odyssey adapter 不足以解决。D0 固定并检查 stock 版本，D9 再把版本约束移到对应适配发行配置，生成 stock/odyssey 变体并复用同一核心。不能只把版本范围放宽后让现有 `isLoaded("gtceu")` 分支继续加载 stock 类；Java 工具链和依赖也随该发行目标验证。
+当前 `mods.toml` 的可选 GT 版本范围仍是 `[7.5.3,8)`。D0 固定并检查实际 GTM 7.5.3 API 与装载门禁。吸收 GTOCore 代码时将专用 GT/gtolib 调用迁到本项目端口，按实际采用内容处理依赖，不新增 GTOCore/Odyssey 适配器或发行变体。
 
 ### 5.2 共有内容与差异内容
 
@@ -158,7 +161,6 @@ GCYR 与 Ad Astra 的重复维度注册可以保留，用绑定和入口控制�
 | Ad Astra 环境/天空 | 未来核对氧气、温度、重力、轨道天空、装备 | EnvironmentBridge、VisualProfile |
 | 双装冲突协调 | 重复行星入口、双重环境/重力、重复配方或生成、旧火箭旁路 | EffectiveProfile、BodyCatalog、配方/生成覆盖 |
 | GT 研究与工业约束 | 必要的机器完成事件、科研数据、站点环境条件 | TeamResearch、StationServices、IndustrialPort |
-| Odyssey | gtolib/GTO 行星许可、研究、站点/太阳能与深度 GT 改动 | 同一核心契约，单独版本化适配 |
 
 Mixin 负责拦截、映射、委托与结果回填，任务状态和资源逻辑放在核心服务。新增配方、材料绑定和 datapack 内容使用正常注册入口；需要修改上游行为时使用 Mixin。这样可以保留大规模适配能力，同时让主要业务可独立审计。
 
@@ -227,7 +229,7 @@ GCYR 的独特材料和地表生成向 Ad Astra 迁移是明确的远期交付�
 | A1 中立数据 | BodyId/BodyDefinition/DimensionBinding/Provider；builtin + GCYR 导入 | earth/luna/mars 正确解析；错误参数和缺数据有受控错误 |
 | A2 路由门面 | PlanetRegistry 委托 catalog/resolver；芯片迁入 DestinationResolver | 当前路由与旧键读取保持；无 GCYR 不装载其适配类型 |
 | A3 消费方迁移 | RocketEntity、LaunchComplexMachine、EarthOrbitVisuals 改用中立请求/快照 | 业务类不直接引用 GCYR；地球天空和 Y8000/轨道 Y600 映射保持 |
-| A4 工业端口 | 隔离 GT 装填能力与注册入口，继续采用实际 7.5.3 API | 缺 GT 可启动；GT 发射场真实装填不变，不提前实现 GTO 全部接口 |
+| A4 工业端口 | 隔离 GT 装填能力与注册入口，继续采用实际 7.5.3 API | 缺 GT 可启动；GT 发射场真实装填不变 |
 | A5 profile/Mixin 诊断 | 启动能力集合、运行时 profile 委托、功能依赖、注入健康、世界 profile 保存、客户端同步/清理 | 未选择组透传原行为；不兼容功能有明确状态；缺/坏 adapter 不产生可绕过的半接管 |
 | A6 兼容与合入 | 无后端客户端/专服，GCYR 客户端/专服；地球发射返回、重连/reload | 启动、存盘、既有任务和关键视觉逐项通过，记录剩余限制 |
 
@@ -242,11 +244,10 @@ D0 不改默认航线物理参数，不引入新的生存站点 gate，不把多
 | Ad Astra，无 GCYR | 同样的我方任务和站点规则，Planet/环境/原火箭入口无 GCYR 引用 |
 | GCYR + Ad Astra + stock GTM | 共有星球唯一主要绑定，独有内容保留，环境/重力单写，旧芯片和站点可处理 |
 | stock GTM + GTNN/GTCA 各种缺省组合 | 仅加载存在的材料/配方，科研和燃料可实际取得，无双倍产出和旁路 |
-| Odyssey / GTOCore | 专用 GT、Java/库与 Mixin ABI 检查，复用我方核心任务，避免 stock 适配同时激活 |
 
 GCYR/Ad Astra/profile 未启用的场景也要回归：不因安装我方 Mod 就破坏未选择接管的内容。未适配版本不能默认标绿。关键 Mixin 未命中、资源不能守恒、同一实体有双控制器或旧世界绑定不明确时，停止开放该特性，先完成诊断和恢复。
 
-目前支持范围仍是 18-20 号文档的实际记录；本文件不宣称 Ad Astra、双装世界、GTOCore、GTNN/GTCA 工业闭环或新空间站已经可用。
+目前支持范围仍是 18-20 号文档的实际记录；本文件不宣称 Ad Astra、双装世界、GTNN/GTCA 工业闭环或新空间站已经可用。GTOCore 吸收内容按我方对应玩法验收。
 
 ## 11. 核对入口
 

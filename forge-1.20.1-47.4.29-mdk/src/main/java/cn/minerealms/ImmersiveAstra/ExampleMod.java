@@ -76,6 +76,7 @@ public class ExampleMod
         RocketRegistry.register(modEventBus);
         cn.minerealms.ImmersiveAstra.rocket.RocketSounds.SOUNDS.register(modEventBus);
         FlightNetwork.register();
+        cn.minerealms.ImmersiveAstra.network.IntegrationNetwork.register();
         TerrainNetwork.register();
         RocketNetwork.register();
 
@@ -97,6 +98,7 @@ public class ExampleMod
 
         // Register our mod's ForgeConfigSpec so that Forge can create and load the config file for us
         context.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
+        context.registerConfig(ModConfig.Type.SERVER, cn.minerealms.ImmersiveAstra.platform.forge.IntegrationConfig.SPEC);
     }
 
     private void commonSetup(final FMLCommonSetupEvent event)

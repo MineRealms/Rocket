@@ -1,37 +1,38 @@
 package cn.minerealms.ImmersiveAstra.client.render;
 
 import cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState;
-import cn.minerealms.ImmersiveAstra.dimension.SpaceDimension;
-import cn.minerealms.ImmersiveAstra.flight.FlightMath;
-import cn.minerealms.ImmersiveAstra.gcyr.GcyrPlanets;
+import cn.minerealms.ImmersiveAstra.core.body.DimensionBinding;
+import cn.minerealms.ImmersiveAstra.platform.forge.IntegrationService;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.Level;
 
 /** Earth has one visual altitude coordinate across both optional orbit implementations. */
 public final class EarthOrbitVisuals {
-    public static final ResourceLocation GCYR_ORBIT_ID = ResourceLocation.fromNamespaceAndPath("gcyr", "overworld_orbit");
-    public static final ResourceKey<Level> GCYR_ORBIT = ResourceKey.create(Registries.DIMENSION, GCYR_ORBIT_ID);
-
     private EarthOrbitVisuals() {}
 
     public static boolean orbit(ResourceKey<Level> dimension) {
-        return dimension.equals(SpaceDimension.SPACE_DIMENSION) || dimension.equals(GCYR_ORBIT);
+        DimensionBinding binding = binding(dimension);
+        return binding != null && !binding.surface();
     }
 
     public static boolean supported(ResourceKey<Level> dimension) {
-        return dimension.equals(Level.OVERWORLD) || orbit(dimension);
+        return binding(dimension) != null;
     }
 
     public static boolean handoff(ResourceKey<Level> source, ResourceKey<Level> target) {
-        return source.equals(Level.OVERWORLD) && orbit(target)
-                || orbit(source) && target.equals(Level.OVERWORLD);
+        DimensionBinding from = binding(source), to = binding(target);
+        return from != null && to != null && from.surface() != to.surface();
     }
 
     public static double altitude(double physicalY, ResourceKey<Level> dimension) {
         double threshold = ClientFlightState.transitionAltitude();
-        if (dimension.equals(GCYR_ORBIT)) return physicalY - GcyrPlanets.ORBIT_ARRIVAL_Y + threshold;
-        return FlightMath.altitude(physicalY, dimension.equals(SpaceDimension.SPACE_DIMENSION), threshold);
+        DimensionBinding binding = binding(dimension);
+        return binding != null && !binding.surface() ? physicalY - binding.orbitEntryY() + threshold : physicalY;
+    }
+
+    private static DimensionBinding binding(ResourceKey<Level> dimension) {
+        if (!IntegrationService.clientEarthVisuals()) return null;
+        DimensionBinding binding = IntegrationService.clientCatalog().binding(dimension);
+        return binding != null && binding.earthVisuals() ? binding : null;
     }
 }

@@ -106,7 +106,7 @@ public final class FlightNetwork {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
     }
 
-    private static boolean allowReply(Connection connection) {
+    static boolean allowReply(Connection connection) {
         long now = System.nanoTime();
         synchronized (REPLY_BUDGETS) {
             ReplyBudget budget = REPLY_BUDGETS.computeIfAbsent(connection, ignored -> new ReplyBudget(now));

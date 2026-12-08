@@ -7,12 +7,12 @@ import cn.minerealms.ImmersiveAstra.launch.SiteMasks;
 import cn.minerealms.ImmersiveAstra.launch.RetiredVehicles;
 import cn.minerealms.ImmersiveAstra.rocket.*;
 import cn.minerealms.ImmersiveAstra.ExampleMod;
-import cn.minerealms.ImmersiveAstra.gcyr.GcyrPlanets;
+import cn.minerealms.ImmersiveAstra.core.body.DestinationResolver;
+import cn.minerealms.ImmersiveAstra.core.resource.GroundResourcePort;
+import cn.minerealms.ImmersiveAstra.compat.gt.StockGroundResourcePort;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.TickableSubscription;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.ItemBusPartMachine;
-import com.gregtechceu.gtceu.common.machine.multiblock.part.FluidHatchPartMachine;
-import com.gregtechceu.gtceu.common.machine.multiblock.part.EnergyHatchPartMachine;
 import com.gregtechceu.gtceu.api.gui.GuiTextures;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
 import com.lowdragmc.lowdraglib.gui.widget.*;
@@ -31,11 +31,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.*;
-import net.minecraftforge.fluids.FluidStack;
-import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.items.ItemStackHandler;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraft.resources.ResourceLocation;
 
 import java.util.List;
 import java.util.UUID;
@@ -57,6 +53,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
     private boolean pendingLaunch;
     private TickableSubscription groundTick;
     private int missingEntityTicks;
+    private final GroundResourcePort resourcePort = new StockGroundResourcePort(this::getLevel, this::port);
 
     public LaunchComplexMachine(IMachineBlockEntity holder) { super(holder); }
 
@@ -255,20 +252,10 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         }
         status="need_kit";
     }
-    private int drain(int x,String id,int amount) {
-        if(amount<=0||!(MetaMachine.getMachine(getLevel(),port(x)) instanceof FluidHatchPartMachine hatch))return 0;
-        var fluid=ForgeRegistries.FLUIDS.getValue(ResourceLocation.parse(id));if(fluid==null)return 0;
-        FluidStack request=new FluidStack(fluid,Math.min(200,amount));
-        FluidStack simulated=hatch.tank.drainInternal(request,IFluidHandler.FluidAction.SIMULATE);
-        if(simulated.isEmpty()||!simulated.isFluidEqual(request))return 0;
-        request.setAmount(simulated.getAmount());return hatch.tank.drainInternal(request,IFluidHandler.FluidAction.EXECUTE).getAmount();
-    }
     private void loadResources(RocketEntity craft) {
-        int fuel=drain(27,"gtceu:rocket_fuel",RocketEntity.GROUND_FUEL-craft.loadedFuel());
-        int oxygen=drain(29,"gtceu:liquid_oxygen",RocketEntity.GROUND_OXIDIZER-craft.loadedOxidizer());
-        long energy=0;
-        if(MetaMachine.getMachine(getLevel(),port(33)) instanceof EnergyHatchPartMachine hatch)
-            energy=hatch.energyContainer.removeEnergy(Math.min(16_000,Math.max(0,RocketEntity.GROUND_ENERGY-craft.loadedEnergy())));
+        int fuel=resourcePort.extractFuel(RocketEntity.GROUND_FUEL-craft.loadedFuel());
+        int oxygen=resourcePort.extractOxidizer(RocketEntity.GROUND_OXIDIZER-craft.loadedOxidizer());
+        long energy=resourcePort.extractEnergy(RocketEntity.GROUND_ENERGY-craft.loadedEnergy());
         if(fuel>0||oxygen>0||energy>0){craft.addGroundResources(fuel,oxygen,energy);onChanged();}
         if(craft.groundLoaded()){loading=false;status="loaded";onChanged();}
     }
@@ -282,7 +269,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
             if(item.isEmpty()||item.is(ExampleMod.LAUNCH_VEHICLE_KIT.get()))continue;
             ItemStackHandler plan=new ItemStackHandler(27);plan.deserializeNBT(craft.cargo().serializeNBT());
             if(!insert(plan,item,false).isEmpty())continue;
-            var destination=GcyrPlanets.destinationFrom(item);if(destination!=null)craft.missionDestination(destination);
+            var destination=DestinationResolver.fromItem(item);if(destination!=null)craft.missionDestination(destination);
             ItemStack extracted=bus.getInventory().extractItemInternal(slot,item.getCount(),false);
             ItemStack remainder=insert(craft.cargo(),extracted,false);
             if(!remainder.isEmpty())bus.getInventory().insertItemInternal(slot,remainder,false);

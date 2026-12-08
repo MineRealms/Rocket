@@ -1,12 +1,14 @@
 # 轨道基础设施、行星任务与工业进程
 
-日期：2026-12-08。性质：源码审计、设计决策与执行计划。本文件中的新系统尚未实现，不能作为运行验收记录。
+日期：2026-12-08。性质：源码审计、设计决策与执行计划。D0 实施中、待验收；后续新系统仍为计划，不能作为运行验收记录。
 
 当前代码基线：ROCKET `b163d57`。已完成的地球任务与视觉验证见 [20 号记录](20-launch-refinement.md)；可选后端和 Mixin 架构见 [22 号方案](22-provider-decoupling.md)。本计划更新 [18 号 GCYR 任务书](18-gcyr-integration.md) 的后续方向，保留其历史实测结果。
 
 ## 1. 最终目标与近期范围
 
 Immersive Astra 定位为拥有原创航天内容的胶水 Mod。航天器、发射设施、任务管理、实物空间站、交会对接、航行资源和研究进度由我们掌握；GCYR、Ad Astra 提供可选的行星、环境和工业内容。通过独立的 Mixin 适配模块接入原模组，减少对上游源码的改动。
+
+GTOCore 是源码、设计与内容的吸收来源。空间站、太阳能、研究与相关工业内容可移植、复制或改造后纳入 Immersive Astra 自己的实现；实际采用代码或资源时保留来源、版权声明与适用许可证，并记录改动。
 
 必须满足的产品约束：
 
@@ -31,13 +33,15 @@ Immersive Astra 定位为拥有原创航天内容的胶水 Mod。航天器、发
 | GTNN / GT-- | `H:/MinecraftMods/GTNN`，`b799fc86a6556372edd0c53381ffed1a7a9048a2`，1.3.10 | 火箭燃料化工、材料、Ad Astra 配方、研究门禁 |
 | GTCA | `H:/MinecraftMods/GTCA`，`a32de850cabe2433893b44488eea621f0ee9b9a7`，2.3.0 | 太空工业模块、电梯、研究、供电与电池 |
 | GTOCore | `H:/MinecraftMods/GTOCoreGithub/GTOCore`，`b58618ffdc40741b2b70091e4385bb71e6935d20`，0.5.5，存在本地改动 | 模块化空间站、太阳能变体、卫星与芯片、材料产线 |
-| Ad Astra | 官方 1.20.1 分支 `5a986665e1d91e31c50321ff225a3fb23558ff35`，该源码声明 1.15.21；本机 Odyssey 为 1.15.20 | 本轮核对 Planet 记录和版本边界，尚未完成完整适配审计 |
+| Ad Astra | 官方 1.20.1 分支 `5a986665e1d91e31c50321ff225a3fb23558ff35`，该源码声明 1.15.21 | 本轮核对 Planet 记录和版本边界，尚未完成完整适配审计 |
 
 注意：本地 `GregTech-Modern` 工作树 HEAD 是 `54012ac81`，声明 8.0.0。实现时使用 7.5.3 标签/实际 jar 的签名，不能直接按当前工作树 API 编码。GTOCore 工作区的依赖、配置和 Mixin 有既有改动，本轮没有修改它们。
 
 本轮使用了两个 `gpt-6.1-sol` 子代理，分别审计 GTNN/GTCA 和 GTOCore。普通分析调用了 OpenCode `opencode/hy4-flash-free`，结果经源码复核；未使用 LongCat、未启动游戏、未改第三方代码。
 
 ### 2.2 当前实现与缺口
+
+以下是 `b163d57` 审计时的实现快照；D0 改造结果待验证后另行补录。
 
 以下 Java 路径相对 `forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/`。
 
@@ -264,7 +268,7 @@ GTCA 编译 GTM 7.5.3，但可选 GTNN 编译 jar 是 1.3.2，本地 GTNN 为 1.
 
 获取阶段要按完整依赖链计算：模块需要 PIKO_WAFER，其配方为 UHV、研究 UV/CWU/t 128；电梯控制器也需要 UHV 制造和研究（`data/recipe/GTCAMachinesRecipes.java:313`）。因此不能把 Mk I 当成 LuV 就能完整取得并运行的早期站点模块。初期站点使用我方基础模块，GTCA 保留为后期升级；若改其获取阶段，必须在单独 profile 中明确改配方。
 
-### 7.3 GTOCore 的借鉴与兼容目标
+### 7.3 GTOCore 源码与内容吸收
 
 源码相对 `H:/MinecraftMods/GTOCoreGithub/GTOCore/src/main/java/com/gtocore/`。
 
@@ -276,11 +280,11 @@ GTCA 编译 GTM 7.5.3，但可选 GTNN 编译 jar 是 1.3.2，本地 GTNN 为 1.
 | 三档光伏材料 | `common/data/machines/GeneratorMultiblock.java:58` | energetic/pulsating/vibrant 基础倍率 1/4/16；我方采用材料档次和阵列规模设计，独立平衡 |
 | 卫星扫描与所有者芯片 | `common/machine/multiblock/electric/space/SatelliteControlCenterMachine.java:113` | 参考探测 -> 数据芯片 -> 扫描流程，接入我方服务端团队资格和真实任务 |
 | 扫描仪解锁行星 | `common/data/machines/GTMachineModify.java:162`、`mixin/adastra/PlanetsScreenMixin.java:67` | 不只限制按钮；同时检查落地包、旧火箭和所有服务端出航入口 |
-| 分级燃料、火箭制造、独有星球 | `data/recipe/classified/FuelRefining.java:75`、`RocketAssembler.java:26`；星球文件位于仓库的 `src/main/resources/data/ad_astra/planets/ceres.json` | 作为远期独有内容适配与工艺参考，避免删掉其差异 |
+| 分级燃料、火箭制造、独有星球 | `data/recipe/classified/FuelRefining.java:75`、`RocketAssembler.java:26`；星球文件位于仓库的 `src/main/resources/data/ad_astra/planets/ceres.json` | 作为我方工艺和独有内容的移植来源，按我方任务、资源和天体定义整合 |
 
-GTOCore 使用 Java 21、自定义 `dev:gtceu-1.20.1:1.8.0`、gtolib 和专用 registrate，发布配置还嵌入 GT/AE2/GTMThings 分支。其 mods.toml 强制 Ad Astra。磁盘 Odyssey 中确有 GTOCore 0.5.5、Ad Astra 1.15.20、Rocketed 1.0.5；这不代表与当前 GTM 7.5.3 可以混装。
+GTOCore 使用 Java 21、自定义 `dev:gtceu-1.20.1:1.8.0`、gtolib 和专用 registrate，发布配置还嵌入 GT/AE2/GTMThings 分支。其 mods.toml 强制 Ad Astra。这些是源码移植需要处理的依赖差异；采用的实现需转接到本项目的 GTM 7.5.3、核心契约和注册入口。
 
-因此设独立 `odyssey` 兼容环境，复用核心航天协议，单独实现 GT/研究/行星适配。它不与 stock-GTM 适配类同时激活。GTO 的研究 NBT、gtolib PlanetManagement 和站点授权不能按名称当成 GTM 标准 API；本轮也没有验证其全部服务端权限。
+吸收时按空间站模块、太阳能、卫星/研究、材料产线分别梳理代码与资源依赖，保留有用内容，改接我方持久化、团队资格和任务服务。GTO 的研究 NBT、gtolib PlanetManagement 和站点授权需转换为我方契约；源码中的服务端校验仍需逐项复核。本路线不设置 GTOCore/Odyssey 运行兼容目标。
 
 ### 7.4 多 Mod 集齐后的玩法
 
@@ -303,7 +307,7 @@ GCYR 提供目的地和资源，GTNN 提供推进剂化学与中期材料，GTCA
 | D6 火星与长航 | 转移窗口和压缩时间；长航环境；火星捕获/下降；目标站和返回储备；就地资源 | 无人先遣与载人往返均可恢复；断线不跳过燃料和乘员归属；火星视觉与月球分开 | D4-D5 |
 | D7 GTNN/GTCA 扩展 | 可选燃料/材料；明确研究配方；轨道工业条件；后期电梯补给 | 单装/双装配方与实际制造验证；无重复产物、无免费燃料/研究旁路 | D5，独立兼容矩阵 |
 | D8 Ad Astra 后端 | 固定 1.20.1 目标 jar；Planet/环境/站点/旧火箭 Mixin；相同航天任务 | Ad Astra 单装完成与 GCYR 对等的基础往返；无 GCYR 也不加载其类 | D0-D6 稳定 |
-| D9 双装融合与 Odyssey | 共有星球 Ad Astra 优先；GCYR 资源/地表迁移；旧维度绑定；独有星球；单独 GTO profile | 新旧存档分别验收；无双伤害/重复路线/重复发电；Odyssey 单独 ABI 和运行验收 | D7-D8，22 号迁移方案 |
+| D9 双装融合 | 共有星球 Ad Astra 优先；GCYR 资源/地表迁移；旧维度绑定；独有星球 | 新旧存档分别验收；无双伤害/重复路线/重复发电 | D7-D8，22 号迁移方案 |
 
 D1 中的月球场景是开发验证，不向生存模式提供绕过站点的跨天体入口。D4 发布正常月球任务时，站点许可必须已经启用。D8/D9 是远期工作，D0 只建立接口和可插拔边界，不提前假装实现所有后端。
 
@@ -326,11 +330,11 @@ D1 中的月球场景是开发验证，不向生存模式提供绕过站点的�
 | 资源与恢复 | 双人同时加注、断电中断、满罐溢出、断线、存盘重启、部署中断；库存总量和已燃烧量对得上 |
 | 授权 | 非成员、伪造目标芯片/序号/第三方落地包、旧火箭入口、站外 GUI；均由服务器裁定 |
 | 科研 | 扫描配方产出、研究站计算、可制造性、样本首获、团队共享、数据复制后的正确行为 |
-| 兼容 | 无后端/GCYR/Ad Astra/双装分别测试；GTM 与 Odyssey 分开；GTNN/GTCA 缺失时无类加载和配方错误 |
+| 兼容 | 无后端/GCYR/Ad Astra/双装分别测试；GTM 7.5.3；GTNN/GTCA 缺失时无类加载和配方错误 |
 | 表现 | 原版与 Oculus 的黑空/近地大气/尾焰/近景阴影；正常昼夜地面；不要把地球专用材质套给月球 |
 | 性能 | 记录服务器 tick 分位与客户端整帧 p95/p99/最大值、加载/网格/重生分段耗时；给站点扫描、预载票据、缓存设置全局上限 |
 
-不把编译通过等同于任务闭环。本轮没有执行上述新系统测试，D0-D9 均未开始实现。
+不把编译通过等同于任务闭环。D0 实施中，验收待补；D1-D9 仍为计划。上述新系统运行场景尚未据此验收通过。
 
 ## 9. 外部资料与研究边界
 
@@ -343,4 +347,4 @@ D1 中的月球场景是开发验证，不向生存模式提供绕过站点的�
 - [NASA Gateway 补给架构研究，2023](https://ntrs.nasa.gov/citations/20230009613)：推进与补给接口的工程例子；不是当前任务承诺，也不是所有航天器通用规格。
 - [Ad Astra 官方 1.20.1 Planet 源码](https://github.com/terrarium-earth/Ad-Astra/blob/5a986665e1d91e31c50321ff225a3fb23558ff35/common/src/main/java/earth/terrarium/adastra/api/planets/Planet.java)：未来适配的版本化依据。
 
-本轮第三方结论基于上述源码快照和本地工作区，不代表已经将这些 Mod 安装组合实测；GTOCore、GTNN、GTCA 的功能仅列为来源和候选输入。借鉴系统设计与调用适配接口，不将第三方实现直接复制为我方原创代码。
+本轮第三方结论基于上述源码快照和本地工作区，不代表已经将这些 Mod 安装组合实测。GTNN、GTCA 是可选工业输入；GTOCore 是我方空间站、太阳能、研究与工业内容的源码和资源吸收来源。实际复制、移植或改造时保留来源、版权声明与适用许可证，记录修改及新增依赖；采用的第三方实现不标为我方原创。

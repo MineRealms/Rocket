@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class EarthOrbitEffectsMixin {
     @Inject(method = {"effects", "m_104583_"}, at = @At("RETURN"), cancellable = true, remap = false)
     private void rocket$earthOrbitEffects(CallbackInfoReturnable<DimensionSpecialEffects> cir) {
-        if (((ClientLevel) (Object) this).dimension().equals(EarthOrbitVisuals.GCYR_ORBIT))
+        if (EarthOrbitVisuals.orbit(((ClientLevel) (Object) this).dimension()))
             cir.setReturnValue(AltitudeVisuals.earthOrbitEffects());
     }
 }

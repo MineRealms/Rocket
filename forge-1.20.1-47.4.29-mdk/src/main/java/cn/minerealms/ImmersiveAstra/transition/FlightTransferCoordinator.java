@@ -10,6 +10,7 @@ import cn.minerealms.ImmersiveAstra.flight.FlightMath;
 import cn.minerealms.ImmersiveAstra.flight.AscentProfile;
 import cn.minerealms.ImmersiveAstra.flight.FlightPhase;
 import cn.minerealms.ImmersiveAstra.network.FlightNetwork;
+import cn.minerealms.ImmersiveAstra.platform.forge.IntegrationService;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
@@ -137,6 +138,7 @@ public final class FlightTransferCoordinator {
     }
 
     private static void begin(ServerPlayer player, long now) {
+        if (!IntegrationService.ready(player)) return;
         ResourceKey<Level> source = player.level().dimension();
         FlightRoute route = PlanetRegistry.route(source, requestedTarget(player));
         if (route == null || !route.source().equals(source)) return;
@@ -183,7 +185,7 @@ public final class FlightTransferCoordinator {
 
     public static boolean canCross(ServerPlayer player, ResourceKey<Level> destination) {
         Session session = SESSIONS.get(player.getUUID());
-        return enabled && eligible(player) && session != null
+        return enabled && IntegrationService.ready(player) && eligible(player) && session != null
                 && session.armed && session.clientReady && session.source.equals(player.level().dimension())
                 && session.target.equals(destination) && insideEnvelope(player, session)
                 && destinationLoaded(player.getServer(), session);

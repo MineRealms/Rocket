@@ -30,7 +30,7 @@ public final class RocketAudio {
         for(RocketEntity rocket:mc.level.getEntitiesOfClass(RocketEntity.class,mc.player.getBoundingBox().inflate(320))){
             visible.add(rocket.getId());RocketEffects.tick(rocket);
             boolean crew=mc.player.getVehicle()==rocket;
-            var environment=PlanetRegistry.environment(mc.level.dimension());
+            var environment=PlanetRegistry.clientEnvironment(mc.level.dimension());
             boolean audible=crew||environment==null||!environment.orbitLike();
             EngineLoop loop=LOOPS.get(rocket.getId());
             boolean burning=rocket.engineThrottle(0)>.01&&rocket.phase()!=MissionPhase.DEBRIS;

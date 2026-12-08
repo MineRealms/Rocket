@@ -80,7 +80,7 @@ public final class ClientFlightState {
     }
 
     private static double altitude(double physicalY, ResourceKey<Level> dimension) {
-        FlightRoute route = PlanetRegistry.route(dimension);
+        FlightRoute route = PlanetRegistry.clientRoute(dimension, threshold);
         if (route == null) return physicalY;
         if (route.legacy()) return FlightMath.altitude(physicalY,
                 dimension.equals(SpaceDimension.SPACE_DIMENSION), threshold);
@@ -91,7 +91,7 @@ public final class ClientFlightState {
         Player player = Minecraft.getInstance().player;
         if (player == null) return FlightPhase.GROUND;
         ResourceKey<Level> dimension = player.level().dimension();
-        FlightRoute route = PlanetRegistry.route(dimension);
+        FlightRoute route = PlanetRegistry.clientRoute(dimension, threshold);
         boolean spaceSide = route == null || route.legacy()
                 ? dimension.equals(SpaceDimension.SPACE_DIMENSION)
                 : dimension.equals(route.target());
@@ -287,7 +287,7 @@ public final class ClientFlightState {
 
     private static boolean flightEligible(Player player) {
         if (player.getVehicle() instanceof FlightVehicle vehicle) return vehicle.canCrossBoundary();
-        FlightRoute route = PlanetRegistry.route(player.level().dimension());
+        FlightRoute route = PlanetRegistry.clientRoute(player.level().dimension(), threshold);
         if (route == null) return false;
         return !player.isPassenger() && (player.level().dimension().equals(route.target()) || player.isFallFlying());
     }

@@ -1,6 +1,6 @@
 package cn.minerealms.ImmersiveAstra.gcyr.mixin;
 
-import cn.minerealms.ImmersiveAstra.gcyr.GcyrBridge;
+import cn.minerealms.ImmersiveAstra.compat.GcyrCompatibility;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
@@ -18,8 +18,8 @@ public final class GcyrMixinPlugin implements IMixinConfigPlugin {
     }
 
     @Override
-    public boolean shouldApplyMixin(String mixinClassName, String targetClassName) {
-        return GcyrBridge.isLoaded();
+    public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        return GcyrCompatibility.allows(mixinClassName);
     }
 
     @Override
@@ -35,6 +35,6 @@ public final class GcyrMixinPlugin implements IMixinConfigPlugin {
                          IMixinInfo targetClassInfo) {}
 
     @Override
-    public void postApply(String mixinClassName, ClassNode mixinClassNode, String targetClassName,
-                          IMixinInfo targetClassInfo) {}
+    public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName,
+                          IMixinInfo mixinInfo) { GcyrCompatibility.applied(mixinClassName); }
 }

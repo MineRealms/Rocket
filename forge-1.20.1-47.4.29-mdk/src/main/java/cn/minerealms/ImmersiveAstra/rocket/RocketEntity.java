@@ -30,7 +30,7 @@ import cn.minerealms.ImmersiveAstra.dimension.FlightRoute;
 import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
 import cn.minerealms.ImmersiveAstra.dimension.SpaceDimension;
 import cn.minerealms.ImmersiveAstra.flight.FlightMath;
-import cn.minerealms.ImmersiveAstra.gcyr.GcyrPlanets;
+import cn.minerealms.ImmersiveAstra.core.body.DestinationResolver;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -230,10 +230,10 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         if (!(passenger instanceof Player player)) { destinationOverride = missionDestination; return; }
         ResourceKey<Level> found = null;
         for (ItemStack stack : player.getInventory().items) {
-            found = GcyrPlanets.destinationFrom(stack);
+            found = DestinationResolver.fromItem(stack);
             if (found != null) break;
         }
-        if (found == null) found = GcyrPlanets.destinationFrom(player.getOffhandItem());
+        if (found == null) found = DestinationResolver.fromItem(player.getOffhandItem());
         destinationOverride = found!=null?found:missionDestination;
     }
 
