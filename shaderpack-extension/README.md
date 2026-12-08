@@ -20,8 +20,11 @@ The patch uses the optional Java Oculus bridge's `rocketAltitude`,
 `rocketTransitionAltitude`, `rocketWorldTime`, `rocketMoonPhase`,
 `rocketSpacePass`, `rocketAnimationTime`, camera basis and the
 `rocketTerrain`/`rocketWorldTerrain` samplers.
-The world-pass gate limits the effect to the Overworld and `immersiveastra:space`,
-including shaderpack `world0` variants. It leaves underwater views alone. The
+The world-pass gate limits the effect to the Overworld, `immersiveastra:space`
+and GCYR's `gcyr:overworld_orbit`, including shaderpack `world0` variants.
+GCYR Earth orbit uses the Overworld program set and the same continuous altitude
+(`physicalY - 600 + transitionAltitude`). Other GCYR planets keep their own skies.
+It leaves underwater views alone. The
 pack keeps responsibility for surface materials, water, shadows, low-altitude
 clouds and postprocessing.
 
@@ -57,3 +60,8 @@ history and starts a fresh camera-history epoch.
 
 Run the production client for actual GPU compilation and visual validation.
 Successful installation alone does not verify GLSL runtime compatibility.
+
+Rocket and launch-pad entity IDs 52010/52011 retain authored model normals and
+continuous shadow bias. The rocket's emissive exhaust path writes depth so the
+late atmospheric sky pass cannot replace visible flames. Other entity materials
+keep the pack's normal handling. The installer rejects conflicting entity IDs.

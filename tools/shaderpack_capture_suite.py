@@ -6,15 +6,16 @@ from pathlib import Path
 
 from flight_runtime_suite import BASE, ROOT, execute
 from visual_capture_suite import VIEW
+from srg_probe import srg
 
 
 def client(code):
-    return execute("""
+    return execute(srg("""
 net.minecraft.client.Minecraft c = net.minecraft.client.Minecraft.getInstance();
 java.util.concurrent.CompletableFuture<String> reply = new java.util.concurrent.CompletableFuture<>();
 c.execute(() -> { try { @CODE@ } catch(Throwable error) { reply.completeExceptionally(error); } });
 return reply.get(45, java.util.concurrent.TimeUnit.SECONDS);
-""".replace("@CODE@", code))
+""".replace("@CODE@", code)))
 
 
 def snapshot():
@@ -22,7 +23,7 @@ def snapshot():
 Class<?> iris = Class.forName("net.irisshaders.iris.Iris");
 com.google.gson.JsonObject j = new com.google.gson.JsonObject();
 j.addProperty("pack", iris.getMethod("getCurrentPackName").invoke(null).toString());
-j.addProperty("active", cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge.isActive());
+j.addProperty("active", (Boolean) cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge.class.getMethod("isActive").invoke(null));
 j.addProperty("uniformRegistrations", cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge.uniformRegistrations());
 j.addProperty("altitude", cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge.altitude());
 j.addProperty("dimension", c.level.dimension().location().toString());
@@ -36,7 +37,7 @@ reply.complete(j.toString());
 
 
 def toggle(enabled):
-    execute("""
+    execute(srg("""
 net.minecraft.client.Minecraft c = net.minecraft.client.Minecraft.getInstance();
 c.execute(() -> {
     try {
@@ -49,7 +50,7 @@ c.execute(() -> {
     } catch(Exception error) { System.setProperty("immersiveastra.test.shaderReload", error.toString()); }
 });
 return "reload queued";
-""".replace("@ENABLED@", str(enabled).lower()))
+""".replace("@ENABLED@", str(enabled).lower())))
     began = time.monotonic()
     while time.monotonic() - began < 90:
         result = execute('return System.getProperty("immersiveastra.test.shaderReload", "pending");')

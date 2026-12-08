@@ -11,11 +11,16 @@ os.environ.setdefault('ROCKET_BRIDGE_PORT','48792')
 os.environ.setdefault('ROCKET_BRIDGE_TOKEN_FILE',str(GAME/'RosettaRemoteDebugBridge/remote-token.txt'))
 from flight_probe import request
 from srg_probe import srg,members
-from shaderpack_capture_suite import client as _client
+from flight_runtime_suite import execute
 
 
 def client(code):
-    return _client(srg(code))
+    return execute(srg('''
+net.minecraft.client.Minecraft c=net.minecraft.client.Minecraft.getInstance();
+java.util.concurrent.CompletableFuture<String> reply=new java.util.concurrent.CompletableFuture<>();
+c.execute(()->{try{@CODE@}catch(Throwable error){reply.completeExceptionally(error);}});
+return reply.get(45,java.util.concurrent.TimeUnit.SECONDS);
+'''.replace('@CODE@',code)))
 
 
 def walk(seconds=4):

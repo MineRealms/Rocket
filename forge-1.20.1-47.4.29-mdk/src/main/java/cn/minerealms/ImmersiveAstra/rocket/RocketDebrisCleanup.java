@@ -23,6 +23,7 @@ import java.util.UUID;
 public final class RocketDebrisCleanup {
     private static final long DESPAWN_TICKS = 600L;
     private static final long NO_TIMER = -1L;
+    private static final String TIMER_KEY = "immersiveastra:debris_unobserved_since";
     private static final Map<UUID, Fragment> FRAGMENTS = new HashMap<>();
 
     private RocketDebrisCleanup() {}
@@ -34,7 +35,10 @@ public final class RocketDebrisCleanup {
 
         private Fragment(RocketEntity rocket, long tick) {
             this.entity = new WeakReference<>(rocket);
-            this.unobservedSince = tick;
+            var data = rocket.getPersistentData();
+            this.unobservedSince = data.contains(TIMER_KEY) ? data.getLong(TIMER_KEY) : tick;
+            if (unobservedSince < 0 || unobservedSince > tick) unobservedSince = tick;
+            data.putLong(TIMER_KEY, unobservedSince);
         }
     }
 
@@ -42,7 +46,15 @@ public final class RocketDebrisCleanup {
     public static void onJoin(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide) return;
         if (!(event.getEntity() instanceof RocketEntity rocket) || rocket.phase() != MissionPhase.DEBRIS) return;
-        FRAGMENTS.put(rocket.getUUID(), new Fragment(rocket, event.getLevel().getServer().getTickCount()));
+        long tick = event.getLevel().getGameTime();
+        Fragment fragment = new Fragment(rocket, tick);
+        // Unloaded fragments need no chunk tickets; expire before tracking when loaded again.
+        if (rocket.getPassengers().isEmpty() && tick - fragment.unobservedSince >= DESPAWN_TICKS) {
+            event.setCanceled(true);
+            rocket.discard();
+            return;
+        }
+        FRAGMENTS.put(rocket.getUUID(), fragment);
     }
 
     @SubscribeEvent
@@ -58,6 +70,7 @@ public final class RocketDebrisCleanup {
         if (fragment == null) return;
         fragment.observers.add(event.getEntity().getUUID());
         fragment.unobservedSince = NO_TIMER;
+        event.getTarget().getPersistentData().remove(TIMER_KEY);
     }
 
     @SubscribeEvent
@@ -65,15 +78,16 @@ public final class RocketDebrisCleanup {
         if (event.getEntity().level().isClientSide) return;
         Fragment fragment = FRAGMENTS.get(event.getTarget().getUUID());
         if (fragment == null) return;
-        if (fragment.observers.remove(event.getEntity().getUUID()) && fragment.observers.isEmpty())
-            fragment.unobservedSince = event.getEntity().level().getServer().getTickCount();
+        if (fragment.observers.remove(event.getEntity().getUUID()) && fragment.observers.isEmpty()) {
+            fragment.unobservedSince = event.getTarget().level().getGameTime();
+            event.getTarget().getPersistentData().putLong(TIMER_KEY, fragment.unobservedSince);
+        }
     }
 
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        long tick = event.getServer().getTickCount();
-        if (tick % 20L != 0L) return;
+        if (event.getServer().getTickCount() % 20 != 0) return;
         List<RocketEntity> expired = new ArrayList<>();
         Iterator<Map.Entry<UUID, Fragment>> it = FRAGMENTS.entrySet().iterator();
         while (it.hasNext()) {
@@ -81,7 +95,7 @@ public final class RocketDebrisCleanup {
             RocketEntity rocket = fragment.entity.get();
             if (rocket == null || rocket.isRemoved()) { it.remove(); continue; }
             if (rocket.phase() != MissionPhase.DEBRIS || !rocket.getPassengers().isEmpty()) continue;
-            if (fragment.unobservedSince != NO_TIMER && tick - fragment.unobservedSince >= DESPAWN_TICKS) {
+            if (fragment.unobservedSince != NO_TIMER && rocket.level().getGameTime() - fragment.unobservedSince >= DESPAWN_TICKS) {
                 expired.add(rocket);
                 it.remove();
             }

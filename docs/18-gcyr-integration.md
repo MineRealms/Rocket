@@ -62,7 +62,7 @@ ROCKET / Immersive Astra 拥有自研的沉浸式火箭管线：128 格方形三
 | 目的地抽象 | `FlightEnvironment` + `FlightRoute` + `PlanetRegistry` | 取代 Overworld/space 二元硬编码，支持任意维度对 |
 | 目的地选择 | 读取驾驶员背包/副手 `gcyr:id_chip` 的 `gcyr:current_planet` | 复用 GCYR 行星选择器，无需重做 UI |
 | 坐标映射 | 路线携带 `sourceBoundaryY`/`targetBoundaryY`，`offset = target - source` | 与既有 `FlightTeleporter`/`ArrivalChunkLease` 兼容，无需改签名 |
-| 渲染共存 | 我们的大型态/天空只注册 Overworld 与 `immersiveastra:space`；GCYR 维度交给 GCYR `DimensionSpecialEffects` | 避免两套天空/雾/大气互相覆盖 |
+| 渲染共存 | Overworld、`immersiveastra:space` 和 GCYR 地球轨道共用地球大气及 RocketFlow 管线；其他 GCYR 行星保留原天空 | 地球轨道保持连续高度和黑空，避免默认轨道云雾覆盖 |
 | 许可 | 仅 Mixin/接口引用 GCYR，不复制源码 | GCYR LGPL-3.0 合规 |
 
 ---
@@ -89,7 +89,7 @@ ROCKET / Immersive Astra 拥有自研的沉浸式火箭管线：128 格方形三
 - 客户端：`ClientFlightState` 的 altitude/phase/hold/flightEligible、`ClientFlightHandoff.validEnvelope` 与 offset 路线化。
 - 目的地注入：`GcyrPlanets.routeTo`、`destinationFrom(ItemStack)`、`RocketEntity.destinationOverride` 及 NBT 持久化，board/launch 自动扫描 ID 芯片。
 - 着陆/再入：`solidSurfaceDimension()`、`visualAltitude()`、上升剖面跨度参数化；非 legacy 轨道到达放宽 `safeOrbit`。
-- 渲染：确认 GCYR 维度自动走 GCYR 天空，我们的效果不介入。
+- 渲染：GCYR 地球轨道接入连续地球天空，并移除该维度的 GCYR 独立天空覆盖；其他行星自动走 GCYR 天空。
 
 ### M3 实测（地球轨道任务通过，逐行星验证待续）
 
@@ -131,7 +131,7 @@ ROCKET / Immersive Astra 拥有自研的沉浸式火箭管线：128 格方形三
 1. **依赖版本漂移**：GCYR 快照面向 GTM 7.5.1 / LDLib 1.0.40，实测使用 7.5.3 / 1.0.52，可能存在 mixin/API 差异。
 2. **行星物理近似**：当前路线用 Earth 半径/MU 与统一轨道到达高度，着陆精度与重力差异仅为粗粒度。
 3. **客户端行星数据时序**：跨界包 v5 已携带权威源/目标高度和方向；行星资料 UI 等其他功能仍依赖 GCYR 数据同步。
-4. **渲染边界**：RocketFlow 不支持 GCYR 维度，跨维度时 TAA/相机历史连续性会退化为普通重生；需要评估是否扩展光影或接受。
+4. **渲染边界**：RocketFlow 已扩展 GCYR 地球轨道并共享管线和相机历史；其他行星暂未接入这套地球专用效果。区块预加载不能消除所有渲染器切换工作，须依据整段重生及帧耗时验证。
 5. **存档兼容**：GCYR 旧火箭 NBT 与 `gcyr:*` 维度存档的迁移/报废策略未定。
 6. **分发复杂度**：运行需要 GTM 全家桶，用户安装门槛高。
 

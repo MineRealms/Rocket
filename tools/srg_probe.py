@@ -22,6 +22,7 @@ def members():
         "net/minecraft/world/phys/AABB", "net/minecraft/world/entity/LivingEntity",
         "net/minecraft/world/entity/player/Player",
         "net/minecraft/world/entity/player/Abilities",
+        "net/minecraft/world/entity/EntityType",
         "net/minecraft/resources/ResourceKey",
         "net/minecraft/client/renderer/GameRenderer", "net/minecraft/client/Camera",
         "net/minecraft/client/sounds/SoundManager",
@@ -36,7 +37,7 @@ def members():
                 owner = line.split()[0]
             elif owner in selected and not line.startswith("\t\t"):
                 row = line.split()
-                if len(row) == 3 and row[1].startswith("("):
+                if len(row) == 3 and row[1].startswith("(") and owner != "net/minecraft/world/entity/EntityType":
                     methods.setdefault(row[0], set()).add(row[2])
                     if owner == "net/minecraft/world/entity/Entity" and row[0] in {"getX", "getY", "getZ", "getUUID", "createCommandSourceStack"} and row[1].startswith("()"):
                         preferred[row[0]] = row[2]
@@ -56,7 +57,7 @@ def members():
                     fields[(owner, row[0])] = row[1]
     unique = {name: next(iter(values)) for name, values in methods.items() if len(values) == 1}
     unique.update(preferred)
-    for name in ("name", "run", "toString", "equals", "hashCode", "getClass", "getCurrentServer", "isLoaded", "put", "getLong", "min", "max", "release", "write", "addListener"):
+    for name in ("name", "run", "toString", "equals", "hashCode", "getClass", "getCurrentServer", "isLoaded", "put", "getLong", "min", "max", "release", "write", "addListener", "size", "isEmpty"):
         unique.pop(name, None)
     # These probes use precisely the UUID and cross-world overloads.
     unique.update(getEntity="m_8791_", teleportTo="m_8999_", getEntitiesOfClass="m_45976_")
@@ -73,4 +74,8 @@ def srg(source):
         source = source.replace(f"view.{name}", "view." + fields[("net/minecraft/world/entity/Entity", name)])
     source = source.replace(").y", ")." + fields[("net/minecraft/world/phys/Vec3", "y")])
     source = source.replace(").flying", ")." + fields[("net/minecraft/world/entity/player/Abilities", "flying")])
+    for owner, name in (("net/minecraft/world/phys/Vec3", "ZERO"),
+                        ("net/minecraft/world/entity/EntityType", "PIG")):
+        source = source.replace(owner.replace('/', '.')+'.'+name,
+                                owner.replace('/', '.')+'.'+fields[(owner,name)])
     return source
