@@ -1,0 +1,110 @@
+[
+  {
+    "part": "c20_stage1",
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "c20_stage2",
+    "center": [
+      0,
+      25.22,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "c20_service",
+    "center": [
+      0,
+      38.02,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "c20_capsule",
+    "center": [
+      0,
+      43.02,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "c20_hatch",
+    "center": [
+      2.3,
+      43.45,
+      -0.675
+    ],
+    "collision": true
+  },
+  {
+    "part": "c20_docking",
+    "center": [
+      0,
+      47.65,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "c20_escape",
+    "center": [
+      0,
+      48.05,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lp2_base",
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lp2_tower",
+    "center": [
+      9,
+      5,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lp2_elevator",
+    "center": [
+      9,
+      5,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lp2_walkway",
+    "center": [
+      9,
+      48.65,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lp2_umbilical",
+    "center": [
+      9,
+      25,
+      -2.2
+    ],
+    "collision": true
+  }
+]

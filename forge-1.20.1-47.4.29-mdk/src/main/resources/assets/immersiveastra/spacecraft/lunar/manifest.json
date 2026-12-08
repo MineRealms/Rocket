@@ -1,0 +1,2387 @@
+{
+  "schema": 1,
+  "technology_tier": "HV",
+  "units": "metres / Minecraft blocks",
+  "parts": [
+    {
+      "id": "lunar_transfer",
+      "obj": "lunar_transfer.obj",
+      "origin_blender": [
+        0,
+        0,
+        0
+      ],
+      "origin_minecraft": [
+        0,
+        0,
+        0
+      ],
+      "parent": "lunar",
+      "triangles": 1008,
+      "bounds_blender": [
+        [
+          -2.9699999999999998,
+          -2.9699999999999998,
+          0
+        ],
+        [
+          2.9699999999999998,
+          2.9699999999999998,
+          8.059999999999999
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "restartable_vacuum_double_wall_bell",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.731527,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "restartable_vacuum_closed_chamber",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.230567,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "restartable_vacuum_feed_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.019689,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "restartable_vacuum_mount_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.020257,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "restartable_vacuum_feed_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.019688,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "restartable_vacuum_mount_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.020257,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_engine_deck",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 6.246388,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "transfer_fuel_tank",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 58.216332,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "transfer_oxidizer_tank",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 59.465609,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_transfer_forward_deck",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 4.497399,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_collar_x_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.104832,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_collar_y_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.077184,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_collar_x_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.104832,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_collar_y_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.077184,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_x_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.11424,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_y_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.07504,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_x_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.11424,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_y_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.07504,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "sealed_docking_pressure_cover",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.143648,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_cover_handle",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.002113,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(-1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(-1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(6.8, -1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(6.8, -1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(6.8, -1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(6.8, -1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(6.8, -1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(6.8, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(6.8, -1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(6.8, -1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(6.8, -1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(6.8, -1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(6.8, 1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(6.8, 1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(6.8, 1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(6.8, 1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(6.8, 1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(6.8, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(6.8, 1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(6.8, 1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(6.8, 1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(6.8, 1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(3, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.022943,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(3, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.022943,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(3, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.022943,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(3, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.022943,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(5.15, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.022943,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(5.15, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.022943,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(5.15, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.022943,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(5.15, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.022943,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(7.3, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.022943,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(7.3, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.022943,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(7.3, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.022943,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(7.3, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.022943,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lunar_descent",
+      "obj": "lunar_descent.obj",
+      "origin_blender": [
+        0,
+        0,
+        0
+      ],
+      "origin_minecraft": [
+        0,
+        0,
+        0
+      ],
+      "parent": "lunar",
+      "triangles": 676,
+      "bounds_blender": [
+        [
+          -4.425,
+          -4.425,
+          0.0
+        ],
+        [
+          4.425,
+          4.425,
+          4.8
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "throttleable_descent_double_wall_bell",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.395498,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "throttleable_descent_closed_chamber",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.162688,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "throttleable_descent_feed_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015844,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "throttleable_descent_mount_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.017993,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "throttleable_descent_feed_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015844,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "throttleable_descent_mount_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.017993,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "descent_engine_deck",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 5.82911,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_descent_propellant_unit",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 27.105362,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_shock_(-1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.134507,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_diagonal_(-1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.067436,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_foot_(-1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.2646,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_shock_(-1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.134507,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_diagonal_(-1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.067436,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_foot_(-1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.2646,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_shock_(1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.134507,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_diagonal_(1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.067436,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_foot_(1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.2646,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_shock_(1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.134507,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_diagonal_(1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.067436,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_foot_(1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.2646,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_egress_platform",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.4096,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "ladder_side_-0.48",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.03564,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "ladder_side_0.48",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.03564,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "ladder_rung_0.55",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006144,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "ladder_rung_1.1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006144,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "ladder_rung_1.65",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006144,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "ladder_rung_2.2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006144,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "ladder_rung_2.75",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006144,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "ladder_rung_3.3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006144,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "ladder_rung_3.85",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006144,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "ladder_rung_4.4",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006144,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lunar_ascent",
+      "obj": "lunar_ascent.obj",
+      "origin_blender": [
+        0,
+        0,
+        3.32
+      ],
+      "origin_minecraft": [
+        0,
+        3.32,
+        0
+      ],
+      "parent": "lunar",
+      "triangles": 1172,
+      "bounds_blender": [
+        [
+          -2.57,
+          -2.57,
+          3.32
+        ],
+        [
+          2.57,
+          2.57,
+          9.200000000000001
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "separate_ascent_double_wall_bell",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.231081,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "separate_ascent_closed_chamber",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089777,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "separate_ascent_feed_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.014661,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "separate_ascent_mount_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01519,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "separate_ascent_feed_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.014661,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "separate_ascent_mount_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01519,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "ablative_heatshield",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 3.83688,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_floor",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 2.8224,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "port_pressure_wall",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 3.42468,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rear_pressure_wall",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 3.131136,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "front_window_sill",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.3824,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "front_window_header",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.988416,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "window_jamb_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.24552,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "window_jamb_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.24552,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "clear_flight_window",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.08514,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_side_wall_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.161945,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_side_wall_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.161945,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_threshold",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.10206,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_header",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.4374,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_frame_-0.74",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.076245,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_frame_0.74",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.076245,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_frame_cross_5.07",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.044436,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_frame_cross_7.47",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.044436,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_roof_x_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.2012,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_roof_y_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.38324,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_roof_x_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.2012,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_roof_y_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.38324,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cabin_light_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01008,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "life_support_cabinet_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.462,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interior_handhold_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.005625,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cabin_light_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01008,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "life_support_cabinet_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.462,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interior_handhold_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.005625,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "seat_pedestal",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.32604,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_seat_cushion",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.16368,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_seat_back",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.22,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_headrest",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.025,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "seat_arm_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0189,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "restraint_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.003068,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "seat_arm_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0189,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "restraint_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.003068,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "instrument_console",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.19574,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "flight_display_-0.67",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.009724,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(-0.67, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(-0.67, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(-0.67, 2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "flight_display_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.009724,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(0, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(0, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(0, 2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "flight_display_0.67",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.009724,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(0.67, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(0.67, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(0.67, 2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "attitude_controller",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.002835,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(8.2, -1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(8.2, -1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(8.2, -1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(8.2, -1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(8.2, -1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(8.2, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(8.2, -1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(8.2, -1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(8.2, -1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(8.2, -1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(8.2, 1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(8.2, 1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(8.2, 1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(8.2, 1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(8.2, 1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(8.2, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(8.2, 1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(8.2, 1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(8.2, 1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(8.2, 1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lunar_hatch",
+      "obj": "lunar_hatch.obj",
+      "origin_blender": [
+        2.1,
+        0.675,
+        5.0
+      ],
+      "origin_minecraft": [
+        2.1,
+        5.0,
+        -0.675
+      ],
+      "parent": "lunar",
+      "triangles": 84,
+      "bounds_blender": [
+        [
+          1.915,
+          -0.675,
+          5.1
+        ],
+        [
+          2.3000000000000003,
+          0.78,
+          7.4
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "closed_pressure_door",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.5589,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_lock_spine",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01376,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "door_latch_5.43",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00624,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "door_hinge_5.43",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00756,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "door_latch_7.05",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00624,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "door_hinge_7.05",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00756,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "inner_release_handle",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.003645,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lunar_docking",
+      "obj": "lunar_docking.obj",
+      "origin_blender": [
+        0,
+        0,
+        9.2
+      ],
+      "origin_minecraft": [
+        0,
+        9.2,
+        0
+      ],
+      "parent": "lunar",
+      "triangles": 168,
+      "bounds_blender": [
+        [
+          -1.02,
+          -1.02,
+          9.2
+        ],
+        [
+          1.02,
+          1.02,
+          9.659999999999998
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "pressure_collar_x_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.104832,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_collar_y_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.077184,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_collar_x_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.104832,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_collar_y_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.077184,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_x_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.11424,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_y_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.07504,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_x_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.11424,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_y_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.07504,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "sealed_docking_pressure_cover",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.143648,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_cover_handle",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.002113,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(-1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(-1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "s0_solar",
+      "obj": "s0_solar.obj",
+      "origin_blender": [
+        0,
+        0,
+        0
+      ],
+      "origin_minecraft": [
+        0,
+        0,
+        0
+      ],
+      "parent": "s0",
+      "triangles": 360,
+      "bounds_blender": [
+        [
+          -6.324999999999999,
+          -2.0,
+          -0.08
+        ],
+        [
+          6.324999999999999,
+          2.0,
+          0.21000000000000002
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "deployment_spar_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.1536,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "photovoltaic_panel_-2.5",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.176,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "panel_border_(-2.5, -1.94)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0196,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "panel_border_(-2.5, 1.94)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0196,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(-2.5, -1.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(-2.5, -0.4)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(-2.5, 0.4)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(-2.5, 1.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "photovoltaic_panel_-5.1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.176,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "panel_border_(-5.1, -1.94)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0196,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "panel_border_(-5.1, 1.94)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0196,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(-5.1, -1.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(-5.1, -0.4)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(-5.1, 0.4)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(-5.1, 1.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deployment_spar_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.1536,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "photovoltaic_panel_2.5",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.176,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "panel_border_(2.5, -1.94)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0196,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "panel_border_(2.5, 1.94)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0196,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(2.5, -1.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(2.5, -0.4)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(2.5, 0.4)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(2.5, 1.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "photovoltaic_panel_5.1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.176,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "panel_border_(5.1, -1.94)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0196,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "panel_border_(5.1, 1.94)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0196,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(5.1, -1.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(5.1, -0.4)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(5.1, 0.4)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cell_bus_(5.1, 1.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001469,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "s0_radiator",
+      "obj": "s0_radiator.obj",
+      "origin_blender": [
+        0,
+        0,
+        0
+      ],
+      "origin_minecraft": [
+        0,
+        0,
+        0
+      ],
+      "parent": "s0",
+      "triangles": 96,
+      "bounds_blender": [
+        [
+          -1.9,
+          -2.5,
+          -1.2
+        ],
+        [
+          1.9,
+          2.5,
+          0.135
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "radiator_panel",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 3.42,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "heat_pipe_-1.8",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0144,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "heat_pipe_-0.9",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0144,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "heat_pipe_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0144,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "heat_pipe_0.9",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0144,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "heat_pipe_1.8",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0144,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "thermal_loop_inlet",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02058,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "thermal_loop_outlet",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02058,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "s0_docking",
+      "obj": "s0_docking.obj",
+      "origin_blender": [
+        0,
+        0,
+        0
+      ],
+      "origin_minecraft": [
+        0,
+        0,
+        0
+      ],
+      "parent": "s0",
+      "triangles": 168,
+      "bounds_blender": [
+        [
+          -1.02,
+          -1.02,
+          0.0
+        ],
+        [
+          1.02,
+          1.02,
+          0.46
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "pressure_collar_x_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.104832,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_collar_y_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.077184,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_collar_x_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.104832,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_collar_y_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.077184,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_x_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.11424,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_y_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.07504,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_x_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.11424,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_y_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.07504,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "sealed_docking_pressure_cover",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.143648,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_cover_handle",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.002113,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(-1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(-1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    }
+  ],
+  "coordinates": "Blender (x,y,z) -> OBJ (x,z,y), reverse winding; Assimp Z reflection -> MC (x,z,-y)",
+  "obj_coordinates": "Each part rebased to listed origin. C20 engine exit/pad underside; lunar modules independent origins.",
+  "dimensions": {
+    "c20_height": 52,
+    "c20_core_width": 7,
+    "lp2_base": [
+      29,
+      25,
+      5
+    ],
+    "lunar_transfer": [
+      5,
+      5,
+      8
+    ],
+    "lunar_lander": [
+      8.85,
+      8.85,
+      9.6
+    ]
+  },
+  "assembly": {
+    "rocket_foot_minecraft": [
+      0,
+      5.3,
+      0
+    ]
+  },
+  "hardpoints": {
+    "c20": {
+      "stage1_engine_exit": [
+        0,
+        0,
+        0
+      ],
+      "stage2_engine_exit": [
+        0,
+        25.22,
+        0
+      ],
+      "service_engine_exit": [
+        0,
+        38.02,
+        0
+      ],
+      "seat": [
+        0,
+        44.1,
+        -0.4
+      ],
+      "eye": [
+        0,
+        45.6,
+        -0.4
+      ],
+      "cabin_floor": [
+        0,
+        43.35,
+        0
+      ],
+      "hatch_inside": [
+        1.7,
+        43.5,
+        0
+      ],
+      "hatch_outside": [
+        3.1,
+        43.5,
+        0
+      ],
+      "hatch_center": [
+        2.3,
+        44.65,
+        0
+      ],
+      "dock": [
+        0,
+        48.05,
+        0
+      ],
+      "dock_direction": [
+        0,
+        1,
+        0
+      ],
+      "parachute_attach": [
+        0,
+        47.4,
+        0
+      ],
+      "fuel_port": [
+        3.64,
+        8.1,
+        -2.2
+      ],
+      "oxygen_port": [
+        3.64,
+        19.1,
+        -2.2
+      ]
+    },
+    "lp2": {
+      "rocket_foot": [
+        0,
+        5.3,
+        0
+      ],
+      "elevator_bottom": [
+        9,
+        5,
+        0
+      ],
+      "elevator_top": [
+        9,
+        48.65,
+        0
+      ],
+      "elevator_travel": [
+        0,
+        43.65,
+        0
+      ],
+      "boarding_floor": [
+        4.5,
+        48.65,
+        0
+      ],
+      "crew_exit": [
+        3.1,
+        48.8,
+        0
+      ]
+    },
+    "lunar": {
+      "transfer_engine_exit": [
+        0,
+        0,
+        0
+      ],
+      "transfer_dock": [
+        0,
+        8.0,
+        0
+      ],
+      "descent_engine_exit": [
+        0,
+        0.2,
+        0
+      ],
+      "ascent_engine_exit": [
+        0,
+        3.32,
+        0
+      ],
+      "ascent_floor": [
+        0,
+        5,
+        0
+      ],
+      "seat": [
+        0,
+        5.75,
+        -0.35
+      ],
+      "eye": [
+        0,
+        7.25,
+        -0.35
+      ],
+      "hatch_inside": [
+        1.55,
+        5.05,
+        0
+      ],
+      "hatch_outside": [
+        2.85,
+        5.05,
+        0
+      ],
+      "dock": [
+        0,
+        9.6,
+        0
+      ],
+      "dock_direction": [
+        0,
+        1,
+        0
+      ]
+    }
+  },
+  "animation": {
+    "c20_hatch": {
+      "rotation_axis_minecraft": [
+        0,
+        1,
+        0
+      ],
+      "open_degrees": 105
+    },
+    "lunar_hatch": {
+      "rotation_axis_minecraft": [
+        0,
+        1,
+        0
+      ],
+      "open_degrees": 105
+    },
+    "lp2_elevator": {
+      "translation_minecraft": [
+        0,
+        43.65,
+        0
+      ]
+    },
+    "lp2_walkway": {
+      "translation_minecraft": [
+        5.5,
+        0,
+        0
+      ]
+    },
+    "lp2_umbilical": {
+      "translation_minecraft": [
+        5.5,
+        0,
+        0
+      ]
+    }
+  },
+  "collision_note": "All authored components closed with positive volume. Surface fitting required to retain cabin, windows, door apertures, shaft and nozzle cavities. No inhabited station mesh is supplied.",
+  "triangles": {
+    "lunar": 3108,
+    "s0": 624
+  },
+  "lod": "LOD0"
+}

@@ -2,6 +2,8 @@ package cn.minerealms.ImmersiveAstra.hv;
 
 import cn.minerealms.ImmersiveAstra.Config;
 import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
+import cn.minerealms.ImmersiveAstra.station.*;
+import cn.minerealms.ImmersiveAstra.lunar.SpaceTransit;
 import cn.minerealms.ImmersiveAstra.rocket.RocketSounds;
 import com.google.gson.Gson;
 import com.mojang.logging.LogUtils;
@@ -54,6 +56,11 @@ public final class HvRocketEntity extends Entity {
     private int preparationStarted;
     private Vec3 interpolation=Vec3.ZERO;
     private int interpolationSteps;
+    private UUID stationId;
+    private boolean stationDelivery,free;
+    private int docking,exitTicks,lastExit=-100;
+    private double cabinOxygen=3600,returnAltitude;
+    private Vec3 cabin=new Vec3(0,1.08,-.4),cabinInput=Vec3.ZERO;
 
     public HvRocketEntity(EntityType<? extends HvRocketEntity> type,Level level){super(type,level);noPhysics=true;setNoGravity(true);}
     @Override protected void defineSynchedData(){entityData.define(STATE,new CompoundTag());}
@@ -65,6 +72,30 @@ public final class HvRocketEntity extends Entity {
     public HvFlightComputer computer(){return computer;}
     public UUID missionId(){return mission;}
     public UUID owner(){return owner;}
+    public UUID stationId(){return stationId;}
+    public boolean docked(){return level().isClientSide?state().getInt("Docking")==3:docking==3;}
+    public boolean isCabinFree(){return level().isClientSide?state().getBoolean("Free"):free;}
+    public boolean habitableCabin(){return vehicle()==HvVehicle.C20&&cabinOxygen>0&&!computer.terminal();}
+    public Vec3 localToWorld(Vec3 local){var v=new org.joml.Vector3f((float)local.x,(float)local.y,(float)local.z);visualRotation().transform(v);return position().add(v.x,v.y,v.z);}
+    public Vec3 renderEye(float partial){var t=state();Vec3 p=level().isClientSide?new Vec3(t.getDouble("CabinX"),t.getDouble("CabinY"),t.getDouble("CabinZ")):cabin;return localToWorld(p.add(0,1.5,0));}
+    public boolean configureStation(UUID actor,UUID id,boolean delivery){
+        if(!(level() instanceof ServerLevel level)||vehicle()!=HvVehicle.C20||computer.phase()!=HvFlightComputer.Phase.PAD||!Objects.equals(owner,actor))return false;
+        var s=StationData.get(level.getServer()).station(id);
+        if(s==null||!s.owns(actor)||!s.orbiting("earth")||(delivery?s.status!=StationData.Status.RESERVED||s.delivery!=null:s.status!=StationData.Status.READY))return false;
+        stationId=id;stationDelivery=delivery;synchronize();return true;
+    }
+    public boolean crewAction(net.minecraft.world.entity.player.Player actor,int action){
+        if(!(level() instanceof ServerLevel level)||vehicle()!=HvVehicle.C20||!actor.getUUID().equals(owner))return false;
+        if(action==2&&(docking==3||computer.phase()==HvFlightComputer.Phase.PAD||computer.phase()==HvFlightComputer.Phase.LANDED)){free=!free;cabin=free?new Vec3(0,.33,0):new Vec3(0,1.08,-.4);synchronize();return true;}
+        if(action==3&&docking==3){var s=StationData.get(level.getServer()).station(stationId);if(s==null||!s.orbiting("earth")||getFirstPassenger()==null)return false;
+            if(!computer.returnFromOrbit())return false;s.docked.remove(getUUID());StationData.get(level.getServer()).setDirty();returnAltitude=computer.altitude();docking=0;free=false;synchronize();return true;}
+        return false;
+    }
+    public void crewControl(net.minecraft.server.level.ServerPlayer actor,int action,float x,float z,boolean exit){
+        if(actor.getVehicle()!=this||!actor.getUUID().equals(owner))return;crewAction(actor,action);
+        cabinInput=new Vec3(Float.isFinite(x)?Math.max(-1,Math.min(1,x)):0,0,Float.isFinite(z)?Math.max(-1,Math.min(1,z)):0);
+        if(exit&&free&&(docking==3||computer.phase()==HvFlightComputer.Phase.PAD||computer.phase()==HvFlightComputer.Phase.LANDED)&&cabin.distanceTo(new Vec3(1.7,.33,0))<1.5)lastExit=tickCount;else exitTicks=0;
+    }
     public BlockPos controller(){return controller;}
     public boolean isDebris(){return level().isClientSide?state().getBoolean("Debris"):debris;}
     public HvVehicle vehicle(){return level().isClientSide?HvVehicle.valueOf(state().getString("Vehicle")):computer.vehicle();}
@@ -90,6 +121,11 @@ public final class HvRocketEntity extends Entity {
     public boolean launch(UUID actor){
         if(!(level() instanceof ServerLevel server)||!home.equals(Level.OVERWORLD)||!Objects.equals(owner,actor)||debris||!loaded()||computer.phase()!=HvFlightComputer.Phase.PAD)return false;
         var data=HvProgramData.get(server.getServer());if(!data.mayLaunch(actor,vehicle()))return false;
+        if(vehicle()==HvVehicle.C20){var s=StationData.get(server.getServer()).station(stationId);
+            if(s==null||!s.owns(actor)||!s.orbiting("earth")||(stationDelivery?s.status!=StationData.Status.RESERVED||s.escrow.isEmpty():s.status!=StationData.Status.READY))return false;
+            if(stationDelivery&&!getPassengers().isEmpty())return false;
+            if(stationDelivery){s.delivery=getUUID();StationData.get(server.getServer()).setDirty();}
+        }
         var route=PlanetRegistry.route(home);if(route==null||!route.targetEnv().orbitLike())return false;
         if(mission==null){if(!data.capacity())return false;mission=data.create(owner,getUUID(),vehicle(),home,controller).id;}
         boolean begun=computer.begin();data.update(this);synchronize();return begun;
@@ -97,12 +133,13 @@ public final class HvRocketEntity extends Entity {
     public void hold(){computer.hold();synchronize();}
     private int mask(){
         if(debris)return debrisMask;
+        if(vehicle()==HvVehicle.C20){int m=8|16|32;if(!computer.firstStageDropped())m|=1;if(!computer.payloadReleased())m|=2|4;if(!computer.fairingDropped())m|=64;if(computer.phase()==HvFlightComputer.Phase.PARACHUTE||computer.phase()==HvFlightComputer.Phase.LANDED)m|=128;return m;}
         if(vehicle()==HvVehicle.P01){if(!computer.payloadReleased())return 31;return computer.phase()==HvFlightComputer.Phase.PARACHUTE||computer.phase()==HvFlightComputer.Phase.LANDED?8|32:8|16;}
         int mask=16;if(!computer.firstStageDropped())mask|=1;if(!computer.payloadReleased())mask|=2;
         if(!computer.fairingDropped())mask|=4|8;
         if(computer.phase()==HvFlightComputer.Phase.PARACHUTE||computer.phase()==HvFlightComputer.Phase.LANDED)mask|=32;return mask;
     }
-    private float pitch(){return debris?debrisPitch:computer.payloadReleased()?0:(float)(computer.phase()==HvFlightComputer.Phase.DEORBIT?-90:computer.pitchDegrees());}
+    private float pitch(){return debris?debrisPitch:docking>0?0:computer.payloadReleased()?0:(float)(computer.phase()==HvFlightComputer.Phase.DEORBIT?-90:computer.pitchDegrees());}
     @Override public void tick(){
         super.tick();
         if(level().isClientSide){if(interpolationSteps>0){setPos(position().add(interpolation.subtract(position()).scale(1d/interpolationSteps--)));}HvMeshData.rocket(this);return;}
@@ -110,6 +147,11 @@ public final class HvRocketEntity extends Entity {
             debrisAge++;setDeltaMovement(getDeltaMovement().add(0,-.015,0).scale(.998));setPos(position().add(getDeltaMovement()));
             if(tickCount%20==0){boolean seen=level().getNearestPlayer(this,256)!=null;unseenTicks=seen?0:unseenTicks+20;}
             if(unseenTicks>=600||debrisAge>=3600||getY()<level().getMinBuildHeight()-32)discard();HvMeshData.rocket(this);return;
+        }
+        if(vehicle()==HvVehicle.C20){
+            if(free){cabin=cabin.add(cabinInput.scale(.08));cabin=new Vec3(Math.max(-1.4,Math.min(1.8,cabin.x)),.33,Math.max(-1.1,Math.min(1.1,cabin.z)));}
+            if(!getPassengers().isEmpty())cabinOxygen=Math.max(0,cabinOxygen-.001);
+            if(tickCount-lastExit<=3&&free){if(++exitTicks>=60&&getFirstPassenger() instanceof net.minecraft.server.level.ServerPlayer p){Vec3 exit=localToWorld(new Vec3(3.1,.48,0));SpaceTransit.authorized(p::stopRiding);p.teleportTo(exit.x,exit.y,exit.z);free=false;exitTicks=0;}}else exitTicks=0;
         }
         int steps=HvEntities.flightSteps.applyAsInt(this);
         for(int i=0;i<steps&&!isRemoved();i++)if(!advance(.05))break;
@@ -122,6 +164,15 @@ public final class HvRocketEntity extends Entity {
         ServerLevel server=(ServerLevel)level();
         var route=PlanetRegistry.route(home);
         if(route==null){computer.fail("route_missing");finishUpdate();return false;}
+        if(vehicle()==HvVehicle.C20&&computer.phase()==HvFlightComputer.Phase.ORBIT){
+            var s=StationData.get(server.getServer()).station(stationId);if(s==null){computer.fail("station_missing");finishUpdate();return false;}
+            if(docking==0)docking=1;
+            Vec3 target=s.berth(),delta=target.subtract(position());
+            if(docking==1){if(delta.length()<.2){setPos(target);docking=2;if(stationDelivery)StationService.arrived(s,getUUID(),server.getServer());}
+                else {Vec3 step=delta.normalize().scale(Math.min(delta.length(),dt*8));setPos(position().add(step));setDeltaMovement(step);}}
+            if(docking==2&&s.status==StationData.Status.READY){docking=3;s.docked.add(getUUID());StationData.get(server.getServer()).setDirty();}
+            return false;
+        }
         if(computer.altitude()>15_000&&computer.verticalSpeed()>0&&level().dimension().equals(home))prepare(route.target());
         if(computer.altitude()<180_000&&computer.verticalSpeed()<0&&!level().dimension().equals(home))prepare(home);
         if(computer.altitude()>95_000&&computer.verticalSpeed()>0&&level().dimension().equals(home)&&!prepared(route.target()))return waitForPreparation();
@@ -139,7 +190,7 @@ public final class HvRocketEntity extends Entity {
             Vec3 position=scenePosition(target);ServerLevel destination=server.getServer().getLevel(target);
             if(destination==null){computer.fail("destination_missing");finishUpdate();return false;}
             Vec3 velocity=position.subtract(position());
-            Entity moved=changeDimension(destination,new ITeleporter(){
+            Entity moved=vehicle()==HvVehicle.C20?SpaceTransit.move(this,destination,position):changeDimension(destination,new ITeleporter(){
                 @Override public PortalInfo getPortalInfo(Entity entity,ServerLevel level,Function<ServerLevel,PortalInfo> fallback){return new PortalInfo(position,velocity,getYRot(),0);}
                 @Override public boolean isVanilla(){return false;}
                 @Override public boolean playTeleportSound(net.minecraft.server.level.ServerPlayer player,ServerLevel a,ServerLevel b){return false;}
@@ -164,12 +215,16 @@ public final class HvRocketEntity extends Entity {
             double anchor=computer.payloadReleased()?vehicle().payloadOrigin*Math.min(1,h/5000):vehicle().payloadOrigin;
             y=homeFootY+anchor+h*(boundary-homeFootY-vehicle().payloadOrigin)/100_000;
         }else {var route=PlanetRegistry.route(home);y=(route==null?600:route.targetBoundaryY())+(h-100_000)*.005;}
+        if(vehicle()==HvVehicle.C20&&!dimension.equals(home)&&level() instanceof ServerLevel server){var s=StationData.get(server.getServer()).station(stationId);if(s!=null){
+            if(returnAltitude>0)return new Vec3(s.berth().x,s.berth().y+(h-returnAltitude)*.001,s.berth().z);
+            return s.approach().add(0,Math.max(0,h-100000)*.0005,0);
+        }}
         return new Vec3(homeX,y,homeZ);
     }
     private void prepare(ResourceKey<Level> target){
         if(target.equals(preparing))return;
         ServerLevel destination=((ServerLevel)level()).getServer().getLevel(target);if(destination==null)return;
-        preparing=target;preparationStarted=tickCount;ChunkPos center=new ChunkPos(BlockPos.containing(homeX,0,homeZ));
+        preparing=target;preparationStarted=tickCount;Vec3 point=scenePosition(target);ChunkPos center=new ChunkPos(BlockPos.containing(point.x,0,point.z));
         destination.getChunkSource().addRegionTicket(FLIGHT_TICKET,center,2,getUUID());
         HvFlightLeases.prepare(this,target,center);
         var list=new ArrayList<CompletableFuture<?>>();for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)list.add(destination.getChunkSource().getChunkFuture(center.x+x,center.z+z,ChunkStatus.FULL,true));preparation=List.copyOf(list);
@@ -179,7 +234,7 @@ public final class HvRocketEntity extends Entity {
     public void keepTickets(){HvFlightLeases.keep(this);}
     private void releaseTickets(){if(level() instanceof ServerLevel server)HvFlightLeases.release(server.getServer(),mission);}
     private void release(int removed){
-        for(int bit=1;bit<=32;bit<<=1)if((removed&bit)!=0){
+        for(int bit=1;bit<=128;bit<<=1)if((removed&bit)!=0){
             HvRocketEntity part=HvEntities.ROCKET.get().create(level());if(part==null)continue;
             part.computer=new HvFlightComputer(vehicle());part.debris=true;part.debrisMask=bit;part.debrisPitch=pitch();part.launchYaw=launchYaw;part.setPos(position());
             part.setDeltaMovement((bit%3-1)*.08,-.05,.04);part.synchronize();level().addFreshEntity(part);
@@ -188,21 +243,27 @@ public final class HvRocketEntity extends Entity {
     }
     private void synchronize(){
         CompoundTag t=new CompoundTag();t.putString("Vehicle",computer.vehicle().name());t.putString("Phase",computer.phase().name());t.putInt("Parts",mask());t.putFloat("Pitch",pitch());t.putFloat("LaunchYaw",launchYaw);t.putDouble("Throttle",debris?0:computer.thrust()/Math.max(1,vehicle().thrust1));t.putDouble("Altitude",computer.altitude());t.putBoolean("Debris",debris);entityData.set(STATE,t);
+        t.putInt("Docking",docking);t.putBoolean("Free",free);t.putInt("ExitTicks",exitTicks);t.putDouble("CabinX",cabin.x);t.putDouble("CabinY",cabin.y);t.putDouble("CabinZ",cabin.z);t.putDouble("CabinOxygen",cabinOxygen);if(stationId!=null)t.putUUID("Station",stationId);entityData.set(STATE,t.copy());
     }
     @Override public void lerpTo(double x,double y,double z,float yaw,float pitch,int steps,boolean teleport){interpolation=new Vec3(x,y,z);interpolationSteps=teleport?1:Math.max(1,Math.min(5,steps));}
     @Override public boolean isPickable(){return !debris;}
     @Override public boolean shouldBeSaved(){return !debris&&super.shouldBeSaved();}
-    @Override protected boolean canAddPassenger(Entity passenger){return false;}
+    @Override public net.minecraft.world.InteractionResult interact(net.minecraft.world.entity.player.Player p,net.minecraft.world.InteractionHand hand){if(!level().isClientSide&&vehicle()==HvVehicle.C20&&p.getUUID().equals(owner)&&!stationDelivery&&(docked()||computer.phase()==HvFlightComputer.Phase.PAD||computer.phase()==HvFlightComputer.Phase.LANDED))p.startRiding(this,true);return net.minecraft.world.InteractionResult.sidedSuccess(level().isClientSide);}
+    @Override protected boolean canAddPassenger(Entity passenger){return vehicle()==HvVehicle.C20&&!debris&&!stationDelivery&&passenger.getUUID().equals(owner)&&getPassengers().isEmpty();}
+    @Override protected void positionRider(Entity passenger,MoveFunction move){if(hasPassenger(passenger)){Vec3 p=localToWorld(cabin);move.accept(passenger,p.x,p.y,p.z);passenger.fallDistance=0;}}
+    @Override public boolean shouldRiderSit(){return !isCabinFree();}
     @Override public boolean isInvulnerableTo(net.minecraft.world.damagesource.DamageSource source){return true;}
     @Override public AABB getBoundingBoxForCulling(){return new AABB(getX()-24,getY()-vehicle().height,getZ()-24,getX()+24,getY()+12,getZ()+24);}
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket(){return NetworkHooks.getEntitySpawningPacket(this);}
     @Override protected void addAdditionalSaveData(CompoundTag tag){
         tag.putFloat("LaunchYaw",launchYaw);
+        if(stationId!=null)tag.putUUID("Station",stationId);tag.putBoolean("StationDelivery",stationDelivery);tag.putInt("Docking",docking);tag.putDouble("CabinOxygen",cabinOxygen);tag.putDouble("ReturnAltitude",returnAltitude);tag.putBoolean("CabinFree",free);tag.putDouble("CabinX",cabin.x);tag.putDouble("CabinY",cabin.y);tag.putDouble("CabinZ",cabin.z);
         tag.putInt("HvSchema",1);tag.putString("Flight",JSON.toJson(computer.snapshot()));if(owner!=null)tag.putUUID("Owner",owner);if(mission!=null)tag.putUUID("Mission",mission);tag.putLong("Controller",controller.asLong());tag.putString("Home",home.location().toString());tag.putDouble("HomeX",homeX);tag.putDouble("HomeY",homeFootY);tag.putDouble("HomeZ",homeZ);tag.putInt("Fuel",fuel);tag.putInt("Oxygen",oxygen);tag.putLong("Battery",battery);tag.putString("FuelId",fuelId);tag.putBoolean("Debris",debris);tag.putInt("DebrisMask",debrisMask);tag.putInt("DebrisAge",debrisAge);tag.putInt("Unseen",unseenTicks);tag.putFloat("DebrisPitch",debrisPitch);tag.putInt("Transfers",transfers);
     }
     @Override protected void readAdditionalSaveData(CompoundTag tag){
         try{
             launchYaw=tag.contains("LaunchYaw")?tag.getFloat("LaunchYaw"):180;
+            stationId=tag.hasUUID("Station")?tag.getUUID("Station"):null;stationDelivery=tag.getBoolean("StationDelivery");docking=tag.getInt("Docking");cabinOxygen=tag.contains("CabinOxygen")?tag.getDouble("CabinOxygen"):3600;returnAltitude=tag.getDouble("ReturnAltitude");free=tag.getBoolean("CabinFree");if(tag.contains("CabinX"))cabin=new Vec3(tag.getDouble("CabinX"),tag.getDouble("CabinY"),tag.getDouble("CabinZ"));
             if(!Float.isFinite(launchYaw))throw new IllegalArgumentException("Invalid HV launch bearing");
             if(tag.getInt("HvSchema")!=1||tag.getString("Flight").length()>8192)throw new IllegalArgumentException("Invalid HV entity schema");
             computer=HvFlightComputer.restore(JSON.fromJson(tag.getString("Flight"),HvFlightComputer.Snapshot.class));owner=tag.hasUUID("Owner")?tag.getUUID("Owner"):null;mission=tag.hasUUID("Mission")?tag.getUUID("Mission"):null;controller=BlockPos.of(tag.getLong("Controller"));home=ResourceKey.create(Registries.DIMENSION,ResourceLocation.parse(tag.getString("Home")));homeX=tag.getDouble("HomeX");homeFootY=tag.getDouble("HomeY");homeZ=tag.getDouble("HomeZ");fuel=tag.getInt("Fuel");oxygen=tag.getInt("Oxygen");battery=tag.getLong("Battery");fuelId=tag.getString("FuelId");debris=tag.getBoolean("Debris");debrisMask=tag.getInt("DebrisMask");debrisAge=tag.getInt("DebrisAge");unseenTicks=tag.getInt("Unseen");debrisPitch=tag.getFloat("DebrisPitch");transfers=tag.getInt("Transfers");

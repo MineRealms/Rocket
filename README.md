@@ -24,6 +24,7 @@ Forge 1.20.1 火箭升空与太空维度项目。
 
 | 文档 | 内容 |
 | --- | --- |
+| [玩家空间站与静态地月航行](docs/29-player-stations-and-static-lunar-travel.md) | 最新：无人先建站、发射选站、多站隔离、固定坐标母站地月航行与登陆舱 |
 | [HV 无人首航实施与操作](docs/27-hv-first-flight.md) | 地面认证、真实 GT 制造、P-01 探空、L-10 入轨返回、光伏、模型和专服验证 |
 | [HV 基础与天体服务实施记录](docs/26-hv-foundations-implementation.md) | P-01/LP-0 模型、HV 电压目录、离线天体服务、含 GCYR 专服验证及下一批工作 |
 | [航天系列与工业内容](docs/24-space-program-and-industry.md) | LV 无航天、MV 材料、HV 首航至 UV 的进度、六类运输系统、发射场、方块站/太空港、研究配方与专服门禁 |

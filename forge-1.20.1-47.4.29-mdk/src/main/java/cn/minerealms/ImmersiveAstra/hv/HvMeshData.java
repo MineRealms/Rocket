@@ -20,7 +20,7 @@ public final class HvMeshData {
             try(var stream=HvMeshData.class.getResourceAsStream(resource);var reader=new InputStreamReader(Objects.requireNonNull(stream,resource),StandardCharsets.UTF_8)){
                 JsonObject root=JsonParser.parseReader(reader).getAsJsonObject();List<Part> list=new ArrayList<>();int bit=1;
                 for(JsonElement e:root.getAsJsonArray("parts")){
-                    JsonObject p=e.getAsJsonObject();var o=p.getAsJsonArray("origin_minecraft");String id=p.get("id").getAsString();boolean rocket=id.startsWith(vehicle==HvVehicle.P01?"p01_":"l10_");
+                    JsonObject p=e.getAsJsonObject();var o=p.getAsJsonArray("origin_minecraft");String id=p.get("id").getAsString();boolean rocket=id.startsWith(vehicle==HvVehicle.C20?"c20_":vehicle==HvVehicle.P01?"p01_":"l10_");
                     list.add(new Part(id,new Vec3(o.get(0).getAsDouble(),o.get(1).getAsDouble(),o.get(2).getAsDouble()),rocket?bit:0,!id.contains("parachute")||id.endsWith("_cover")));if(rocket)bit<<=1;
                 }
                 PARTS.put(vehicle,List.copyOf(list));

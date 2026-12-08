@@ -1,4 +1,9 @@
 {
   "replace": false,
-  "values": ["immersiveastra:hv_photovoltaic_panel"]
+  "values": [
+    "immersiveastra:hv_photovoltaic_panel",
+    "immersiveastra:s0_casing",
+    "immersiveastra:s0_floor",
+    "immersiveastra:s0_window"
+  ]
 }

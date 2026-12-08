@@ -67,6 +67,10 @@ public class ExampleMod
                 output.accept(LAUNCH_VEHICLE_KIT.get());
                 cn.minerealms.ImmersiveAstra.hv.HvContent.displayItems().forEach(output::accept);
                 output.accept(cn.minerealms.ImmersiveAstra.hv.HvBlocks.PHOTOVOLTAIC_PANEL_ITEM.get());
+                cn.minerealms.ImmersiveAstra.lunar.LunarContent.displayItems().forEach(output::accept);
+                output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.CASING_ITEM.get());
+                output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.FLOOR_ITEM.get());
+                output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.WINDOW_ITEM.get());
             }).build());
 
     public ExampleMod(FMLJavaModLoadingContext context)
@@ -76,9 +80,13 @@ public class ExampleMod
         cn.minerealms.ImmersiveAstra.hv.HvBlocks.init();
         cn.minerealms.ImmersiveAstra.hv.HvEntities.init();
         cn.minerealms.ImmersiveAstra.hv.HvFlightLeases.init();
+        cn.minerealms.ImmersiveAstra.lunar.LunarContent.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.lunar.LunarEntities.init();
+        cn.minerealms.ImmersiveAstra.station.StationBlocks.init();
         if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
             cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration.init(modEventBus);
             cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.init(modEventBus);
+            cn.minerealms.ImmersiveAstra.station.StationMachines.init(modEventBus);
             MinecraftForge.EVENT_BUS.register(cn.minerealms.ImmersiveAstra.hv.HvVerification.class);
             cn.minerealms.ImmersiveAstra.hv.HvEntities.flightSteps=cn.minerealms.ImmersiveAstra.hv.HvVerification::flightSteps;
         }
@@ -88,6 +96,7 @@ public class ExampleMod
         cn.minerealms.ImmersiveAstra.network.IntegrationNetwork.register();
         TerrainNetwork.register();
         RocketNetwork.register();
+        cn.minerealms.ImmersiveAstra.station.StationNetwork.register();
 
         // Register the commonSetup method for modloading
         modEventBus.addListener(this::commonSetup);

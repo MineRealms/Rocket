@@ -15,6 +15,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class CabinOxygenMixin {
     @Inject(method="oxygenTick",at=@At("HEAD"),cancellable=true,remap=false)
     private static void astra$cabin(LivingEntity entity,ServerLevel level,CallbackInfo callback) {
-        if(IntegrationService.adaptsCabin()&&entity.getVehicle() instanceof RocketEntity rocket&&rocket.habitableCabin())callback.cancel();
+        if(IntegrationService.adaptsCabin()&&(entity.getVehicle() instanceof RocketEntity rocket&&rocket.habitableCabin()||cn.minerealms.ImmersiveAstra.station.StationService.habitable(entity)||cn.minerealms.ImmersiveAstra.lunar.LunarEVA.protectedEntity(entity)))callback.cancel();
     }
 }

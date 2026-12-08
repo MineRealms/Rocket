@@ -1,0 +1,21 @@
+{
+  "item.immersiveastra.c20_stage1": "C-20 一级火箭",
+  "item.immersiveastra.c20_stage2": "C-20 上面级",
+  "item.immersiveastra.c20_capsule": "C-20 载人返回舱",
+  "item.immersiveastra.c20_service": "C-20 服务舱",
+  "item.immersiveastra.c20_escape": "C-20 逃逸塔",
+  "item.immersiveastra.c20_kit": "C-20 运载火箭套件",
+  "item.immersiveastra.lunar_transfer_stage": "月球转移级",
+  "item.immersiveastra.lunar_lander": "月球着陆器",
+  "item.immersiveastra.docking_collar": "对接环",
+  "item.immersiveastra.s0_station_core_item": "S-0 空间站核心舱",
+  "item.immersiveastra.s0_station_kit": "S-0 空间站部署套件",
+  "item.immersiveastra.hv_life_support": "HV 生命保障装置",
+  "item.immersiveastra.hv_thermal_shield": "HV 烧蚀热盾",
+  "item.immersiveastra.hv_eva_kit": "HV 舱外防护装备",
+  "item.immersiveastra.lunar_sample": "月球样本",
+  "item.immersiveastra.lunar_data": "月球任务数据",
+  "item.immersiveastra.hv_crew_certificate": "乘员认证",
+  "item.immersiveastra.hv_vacuum_certificate": "真空环境认证",
+  "item.immersiveastra.s0_station_frame": "空间站框架"
+}

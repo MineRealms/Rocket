@@ -28,6 +28,8 @@ public final class RocketNetwork {
             if(context.getSender()!=null && allow(context.getNetworkManager(),m.sequence))context.enqueueWork(()->{
                 var player=context.getSender();
                 if(player!=null && player.getVehicle() instanceof RocketEntity rocket)rocket.control(player,m.sequence,m.action,m.x,m.y,m.z,m.pitch,m.yaw,m.roll,m.exit);
+                else if(player!=null&&player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.hv.HvRocketEntity rocket)rocket.crewControl(player,m.action,m.x,m.z,m.exit);
+                else if(player!=null&&player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.lunar.LunarCraftEntity lander)lander.control(player,m.action,m.x,m.y,m.z,m.exit);
             });
             context.setPacketHandled(true);
         }).add();

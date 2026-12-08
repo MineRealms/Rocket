@@ -35,7 +35,7 @@ public final class HvProgramData extends SavedData {
     public static HvProgramData get(MinecraftServer server){return server.overworld().getDataStorage().computeIfAbsent(HvProgramData::load,HvProgramData::new,"immersiveastra_hv_program");}
     public Progress progress(UUID owner){return players.computeIfAbsent(owner,k->new Progress());}
     public UUID certifyGround(UUID owner){var p=progress(owner);if(p.groundProof==null)p.groundProof=UUID.randomUUID();setDirty();return p.groundProof;}
-    public boolean mayLaunch(UUID owner,HvVehicle vehicle){var p=progress(owner);return p.groundProof!=null&&(vehicle==HvVehicle.P01||p.guidance);}
+    public boolean mayLaunch(UUID owner,HvVehicle vehicle){var p=progress(owner);return p.groundProof!=null&&(vehicle==HvVehicle.P01||p.guidance)&&(vehicle!=HvVehicle.C20||p.orbital);}
     public Collection<Mission> missions(){return Collections.unmodifiableCollection(missions.values());}
     public Mission mission(UUID id){return missions.get(id);}
     public boolean capacity(){return missions.size()<4096&&missions.values().stream().filter(m->m.active).count()<16;}

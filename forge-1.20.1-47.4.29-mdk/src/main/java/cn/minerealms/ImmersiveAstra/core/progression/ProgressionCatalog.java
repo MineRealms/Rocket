@@ -6,8 +6,9 @@ import java.util.Map;
 
 /**
  * Bounded immutable descriptive catalog for docs/24-space-program-and-industry.md sections 2-3.
- * Eligibility queries are voltage-only: they never grant research, certification, recipes,
- * construction rights or flight permission, and they do not replace physical/mission checks.
+ * Eligibility queries are voltage-only and distinguish basic from full capability (C-20 HV/EV,
+ * X-60 ZPM/UV): they never grant research, certification, recipes, construction rights or real
+ * mission authorization, and they do not replace physical/mission checks.
  */
 public final class ProgressionCatalog {
     public static final ProgressionCatalog STANDARD = new ProgressionCatalog();
@@ -23,9 +24,9 @@ public final class ProgressionCatalog {
                 new VehicleFamily(VehicleId.L_10, "L-10 light launch vehicle", Tier.HV, Tier.HV,
                         false, OperationMode.ORBITAL_LAUNCH,
                         "Two-stage unmanned satellite and light supply delivery; no crew passage"),
-                new VehicleFamily(VehicleId.C_20, "C-20 medium launch vehicle", Tier.EV, Tier.EV,
+                new VehicleFamily(VehicleId.C_20, "C-20 medium launch vehicle", Tier.HV, Tier.EV,
                         true, OperationMode.ORBITAL_LAUNCH,
-                        "Crew, cargo or tanker with escape system and standard small docking interface"),
+                        "Basic crew, cargo or tanker flight at HV; full capability at EV with escape system and standard small docking interface"),
                 new VehicleFamily(VehicleId.H_40, "H-40 heavy launch vehicle", Tier.IV, Tier.IV,
                         true, OperationMode.ORBITAL_LAUNCH,
                         "Station sections, lunar landing and heavy logistics with C-20 return interface"),
@@ -61,7 +62,7 @@ public final class ProgressionCatalog {
         return family != null && tier != null && tier.supplies(family.minimumTier());
     }
 
-    /** Voltage-only full-capability eligibility (X-60 requires UV); never grants certification. */
+    /** Voltage-only full-capability eligibility (C-20 requires EV, X-60 requires UV); never grants certification. */
     public boolean isFullCapabilityEligible(String id, Tier tier) {
         VehicleFamily family = find(id);
         return family != null && tier != null && tier.supplies(family.fullTier());
@@ -72,17 +73,20 @@ public final class ProgressionCatalog {
         return family != null && tier != null && tier.supplies(family.fullTier());
     }
 
-    /** Voltage-only crew eligibility: P-01/L-10 are unmanned; crew also needs EV and full-capability voltage. Never mission authorization. */
+    /** Voltage-only crew eligibility: P-01/L-10 are unmanned; C-20/H-40/S-50 follow their minimum
+     * (basic C-20 at HV), while X-60 requires its full UV capability. Never mission authorization. */
     public boolean allowsCrew(String id, Tier tier) {
-        VehicleFamily family = find(id);
-        return family != null && family.crewCapable() && tier != null
-                && tier.supplies(Tier.EV) && tier.supplies(family.fullTier());
+        return allowsCrew(find(id), tier);
     }
 
     public boolean allowsCrew(VehicleId id, Tier tier) {
-        VehicleFamily family = find(id);
-        return family != null && family.crewCapable() && tier != null
-                && tier.supplies(Tier.EV) && tier.supplies(family.fullTier());
+        return allowsCrew(find(id), tier);
+    }
+
+    private static boolean allowsCrew(VehicleFamily family, Tier tier) {
+        if (family == null || !family.crewCapable() || tier == null) return false;
+        Tier required = family.id() == VehicleId.X_60 ? family.fullTier() : family.minimumTier();
+        return tier.supplies(required);
     }
 
     public boolean isUnmannedOnly(String id) {

@@ -62,7 +62,8 @@ public final class ProgressionAssertions {
     private static void checkMinimumTiers(ProgressionCatalog catalog) {
         check(catalog.find("P-01").minimumTier() == Tier.HV, "P-01 minimum tier");
         check(catalog.find("L-10").minimumTier() == Tier.HV, "L-10 minimum tier");
-        check(catalog.find("C-20").minimumTier() == Tier.EV, "C-20 minimum tier");
+        check(catalog.find("C-20").minimumTier() == Tier.HV, "C-20 basic minimum tier");
+        check(catalog.find("C-20").fullTier() == Tier.EV, "C-20 full tier");
         check(catalog.find("H-40").minimumTier() == Tier.IV, "H-40 minimum tier");
         check(catalog.find("S-50").minimumTier() == Tier.LuV, "S-50 minimum tier");
         check(catalog.find("X-60").minimumTier() == Tier.ZPM, "X-60 prototype tier");
@@ -78,6 +79,8 @@ public final class ProgressionAssertions {
             check(!catalog.isFullCapabilityEligible(symbol, Tier.MV), id + " full capability at MV");
         }
         check(!catalog.allowsCrew("C-20", Tier.MV), "no crew at MV");
+        check(!catalog.isVoltageEligible("C-20", Tier.MV), "C-20 rejects MV");
+        check(!catalog.isFullCapabilityEligible("C-20", Tier.MV), "C-20 full capability rejects MV");
     }
 
     private static void checkPrototypeLightVehicles(ProgressionCatalog catalog) {
@@ -92,20 +95,30 @@ public final class ProgressionAssertions {
         check(catalog.isSurfaceLaunched("L-10"), "L-10 launches from the surface into orbit");
         check(catalog.isUnmannedOnly("P-01") && catalog.isUnmannedOnly("L-10"), "P-01/L-10 unmanned only");
         check(!catalog.isUnmannedOnly("C-20"), "C-20 is crew capable");
+        check(catalog.isVoltageEligible("C-20", Tier.HV), "C-20 basic vehicle accepted at HV");
         check(!catalog.isSurfaceLaunched("X-60"), "X-60 is not surface-launched");
         check(catalog.isOrbitalAssembly("X-60"), "X-60 assembled in orbit");
     }
 
     private static void checkCrewRules(ProgressionCatalog catalog) {
-        for (Tier tier : new Tier[]{Tier.LV, Tier.MV, Tier.HV}) {
+        for (Tier tier : new Tier[]{Tier.LV, Tier.MV}) {
             for (VehicleId id : VehicleId.values()) {
-                check(!catalog.allowsCrew(id.symbol(), tier), "no crew below EV: " + id + " at " + tier);
+                check(!catalog.allowsCrew(id.symbol(), tier), "no crew below HV: " + id + " at " + tier);
             }
         }
         check(!catalog.allowsCrew("P-01", Tier.UHV) && !catalog.allowsCrew("L-10", Tier.UHV),
                 "unmanned families remain unmanned at UHV");
+        check(catalog.allowsCrew("C-20", Tier.HV), "C-20 basic crew allowed at HV");
+        check(!catalog.isFullCapabilityEligible("C-20", Tier.HV), "C-20 full capability still EV at HV");
+        check(catalog.isFullCapabilityEligible("C-20", Tier.EV), "C-20 full capability at EV");
+        check(!catalog.allowsCrew("C-20", Tier.MV), "C-20 rejects MV crew");
         check(catalog.allowsCrew("C-20", Tier.EV), "C-20 crew at EV");
+        check(!catalog.allowsCrew("H-40", Tier.HV), "H-40 cannot fly crew below IV");
+        check(!catalog.allowsCrew("H-40", Tier.EV), "H-40 rejects EV crew");
         check(catalog.allowsCrew("H-40", Tier.IV), "H-40 crew at IV");
+        check(!catalog.allowsCrew("S-50", Tier.IV), "S-50 cannot fly crew below LuV");
+        check(!catalog.allowsCrew("S-50", Tier.HV) && !catalog.allowsCrew("S-50", Tier.EV),
+                "S-50 rejects HV and EV crew");
         check(catalog.allowsCrew("S-50", Tier.LuV), "S-50 crew at LuV");
         check(!catalog.allowsCrew("X-60", Tier.ZPM) && catalog.allowsCrew("X-60", Tier.UV),
                 "X-60 crew follows its full UV capability");
@@ -119,11 +132,16 @@ public final class ProgressionAssertions {
         check(catalog.isVoltageEligible("X-60", Tier.UV), "X-60 prototype at UV");
         check(catalog.isFullCapabilityEligible("X-60", Tier.UV), "X-60 full system at UV");
         for (VehicleId id : VehicleId.values()) {
-            if (id == VehicleId.X_60) continue;
+            if (id == VehicleId.X_60 || id == VehicleId.C_20) continue;
             VehicleFamily family = catalog.find(id);
             check(!family.hasPrototypeStage(), id + " has no prototype stage");
             check(family.minimumTier() == family.fullTier(), id + " full tier equals minimum tier");
         }
+        VehicleFamily c20 = catalog.find("C-20");
+        check(c20.hasPrototypeStage(), "C-20 has basic/full stages");
+        check(catalog.isVoltageEligible("C-20", Tier.HV), "C-20 basic at HV");
+        check(!catalog.isFullCapabilityEligible("C-20", Tier.HV), "C-20 full unavailable at HV");
+        check(catalog.isFullCapabilityEligible("C-20", Tier.EV), "C-20 full at EV");
     }
 
     private static void checkUnknownAndNull(ProgressionCatalog catalog) {

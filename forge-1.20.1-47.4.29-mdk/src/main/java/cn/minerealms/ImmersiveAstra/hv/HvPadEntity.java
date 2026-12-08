@@ -19,7 +19,7 @@ public final class HvPadEntity extends Entity {
     public void retract(boolean value){CompoundTag t=state().copy();t.putBoolean("Retract",value);entityData.set(STATE,t);}
     public void activate(boolean value){CompoundTag t=state().copy();t.putBoolean("Active",value);entityData.set(STATE,t);if(!value){cn.minerealms.ImmersiveAstra.launch.SiteMasks.remove(level(),getUUID());cn.minerealms.ImmersiveAstra.launch.physics.LaunchCollisions.remove(this);}}
     public CompoundTag state(){return entityData.get(STATE);}
-    public HvVehicle vehicle(){return state().getString("Vehicle").equals("L10")?HvVehicle.L10:HvVehicle.P01;}
+    public HvVehicle vehicle(){return state().getString("Vehicle").equals("C20")?HvVehicle.C20:state().getString("Vehicle").equals("L10")?HvVehicle.L10:HvVehicle.P01;}
     @Override public void tick(){
         super.tick();HvMeshData.pad(this);
         boolean fitted=state().getBoolean("Active")&&HvMeshData.padReady(this,vehicle());
@@ -39,7 +39,7 @@ public final class HvPadEntity extends Entity {
     }
     @Override public boolean isPickable(){return false;}
     @Override public boolean isInvulnerableTo(net.minecraft.world.damagesource.DamageSource source){return true;}
-    @Override public AABB getBoundingBoxForCulling(){return new AABB(position().add(-12,0,-12),position().add(12,38,12));}
+    @Override public AABB getBoundingBoxForCulling(){return new AABB(position().add(-18,0,-18),position().add(18,60,18));}
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket(){return NetworkHooks.getEntitySpawningPacket(this);}
     @Override protected void addAdditionalSaveData(CompoundTag tag){tag.put("State",state().copy());}
     @Override protected void readAdditionalSaveData(CompoundTag tag){entityData.set(STATE,tag.getCompound("State"));}

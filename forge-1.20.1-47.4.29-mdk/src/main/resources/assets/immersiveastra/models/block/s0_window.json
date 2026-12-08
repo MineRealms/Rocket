@@ -1,0 +1,13 @@
+{
+  "parent": "minecraft:block/cube",
+  "render_type": "minecraft:translucent",
+  "textures": {
+    "particle": "immersiveastra:block/s0_window",
+    "up": "immersiveastra:block/s0_window",
+    "down": "immersiveastra:block/s0_window",
+    "north": "immersiveastra:block/s0_window",
+    "south": "immersiveastra:block/s0_window",
+    "west": "immersiveastra:block/s0_window",
+    "east": "immersiveastra:block/s0_window"
+  }
+}

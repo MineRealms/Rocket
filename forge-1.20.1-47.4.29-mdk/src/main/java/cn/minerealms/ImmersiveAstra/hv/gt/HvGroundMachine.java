@@ -1,6 +1,8 @@
 package cn.minerealms.ImmersiveAstra.hv.gt;
 
 import cn.minerealms.ImmersiveAstra.hv.*;
+import cn.minerealms.ImmersiveAstra.station.*;
+import cn.minerealms.ImmersiveAstra.lunar.LunarContent;
 import cn.minerealms.ImmersiveAstra.platform.forge.CelestialService;
 import com.gregtechceu.gtceu.api.gui.GuiTextures;
 import com.gregtechceu.gtceu.api.machine.*;
@@ -30,7 +32,7 @@ import java.util.*;
 
 /** Actual GT structures own inventories/power; mission state is not an assembler recipe. */
 public final class HvGroundMachine extends MultiblockControllerMachine implements IDisplayUIMachine {
-    public enum Kind { LP0, LP1, TEST, TELEMETRY, SOLAR }
+    public enum Kind { LP0, LP1, LP2, TEST, TELEMETRY, SOLAR }
     private static final ManagedFieldHolder FIELDS=new ManagedFieldHolder(HvGroundMachine.class,MultiblockControllerMachine.MANAGED_FIELD_HOLDER);
     private final Kind kind;
     private TickableSubscription subscription;
@@ -42,12 +44,14 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     @Persisted private long generatedEu,spentEu;
     @Persisted private int spentFuel,spentOxygen;
     @DescSynced private long currentPower;
+    @Persisted private UUID targetStation;
+    @Persisted private boolean constructionMission;
 
     public HvGroundMachine(IMachineBlockEntity holder,Kind kind){super(holder);this.kind=kind;}
     @Override public ManagedFieldHolder getFieldHolder(){return FIELDS;}
     public Kind kind(){return kind;}
-    public HvVehicle vehicle(){return kind==Kind.LP1?HvVehicle.L10:HvVehicle.P01;}
-    public HvLayout layout(){return switch(kind){case LP0,LP1->HvLayout.pad(vehicle());case TEST->HvLayout.testStand();case TELEMETRY->HvLayout.telemetry();case SOLAR->HvLayout.photovoltaic();};}
+    public HvVehicle vehicle(){return kind==Kind.LP2?HvVehicle.C20:kind==Kind.LP1?HvVehicle.L10:HvVehicle.P01;}
+    public HvLayout layout(){return switch(kind){case LP0,LP1,LP2->HvLayout.pad(vehicle());case TEST->HvLayout.testStand();case TELEMETRY->HvLayout.telemetry();case SOLAR->HvLayout.photovoltaic();};}
     public String status(){return status;}
     public long generatedEu(){return generatedEu;}
     public long currentPower(){return currentPower;}
@@ -77,7 +81,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     @Override public void onPartUnload(){if(isFormed())onStructureInvalid();super.onPartUnload();}
     private void tickMachine(){
         if(!isFormed())return;
-        if(kind==Kind.LP0||kind==Kind.LP1){
+        if(kind==Kind.LP0||kind==Kind.LP1||kind==Kind.LP2){
             ensurePad();HvRocketEntity craft=craft();
             if(craft!=null){
                 if(loading&&craft.computer().phase()==HvFlightComputer.Phase.PAD)load(craft);
@@ -114,17 +118,32 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         if(busy())return false;
         switch(command){
             case "assemble": {
-                if(kind!=Kind.LP0&&kind!=Kind.LP1)return false;
+                if(kind!=Kind.LP0&&kind!=Kind.LP1&&kind!=Kind.LP2)return false;
                 if(!getLevel().dimension().equals(net.minecraft.world.level.Level.OVERWORLD)){status="earth_only";return false;}
                 if(craftId!=null||!clearAirspace()||!HvProgramData.get(server.getServer()).mayLaunch(actor,vehicle())){status="need_research_or_clearance";return false;}
-                Item kit=vehicle()==HvVehicle.P01?HvContent.P01_KIT.get():HvContent.L10_KIT.get();int slot=find(kit);if(slot<0){status="need_kit";return false;}
+                Item kit=vehicle()==HvVehicle.C20?LunarContent.C20_KIT.get():vehicle()==HvVehicle.P01?HvContent.P01_KIT.get():HvContent.L10_KIT.get();int slot=find(kit);if(slot<0){status="need_kit";return false;}
                 HvRocketEntity rocket=HvEntities.ROCKET.get().create(server);if(rocket==null)return false;
                 rocket.initialize(vehicle(),actor,getPos(),padOrigin().add(0,vehicle().padHeight,0),getFrontFacing().toYRot());
+                if(vehicle()==HvVehicle.C20&&!rocket.configureStation(actor,targetStation,constructionMission)){status="select_station";return false;}
                 if(!server.addFreshEntity(rocket))return false;
                 input().getInventory().extractItemInternal(slot,1,false);this.actor=actor;craftId=rocket.getUUID();status="assembled";if(pad()!=null)pad().retract(false);onChanged();return true;
             }
             case "load": {HvRocketEntity craft=craft();if(craft==null||!actor.equals(craft.owner())||craft.computer().phase()!=HvFlightComputer.Phase.PAD)return false;loading=true;status="loading";onChanged();return true;}
-            case "launch": {HvRocketEntity craft=craft();if(craft==null||!actor.equals(craft.owner())||!craft.loaded()||craft.computer().phase()!=HvFlightComputer.Phase.PAD)return false;this.actor=actor;pendingLaunch=true;workTicks=0;status="retracting";onChanged();return true;}
+            case "new_station": {
+                if(kind!=Kind.LP2||craftId!=null)return false;
+                var data=StationData.get(server.getServer());var available=data.owned(actor).stream().filter(s->s.status==StationData.Status.RESERVED&&s.delivery==null).findFirst().orElse(null);
+                if(available==null){if(data.owned(actor).size()>=16)return false;available=data.reserve(actor,"Homeport "+(data.owned(actor).size()+1));}
+                targetStation=available.id;constructionMission=true;this.actor=actor;status="station_construction";onChanged();return true;
+            }
+            case "next_station": {
+                if(kind!=Kind.LP2||craftId!=null)return false;
+                var stations=StationData.get(server.getServer()).owned(actor).stream().filter(s->s.status==StationData.Status.READY&&s.orbiting("earth")).toList();if(stations.isEmpty())return false;
+                int index=-1;for(int i=0;i<stations.size();i++)if(stations.get(i).id.equals(targetStation))index=i;
+                targetStation=stations.get((index+1)%stations.size()).id;constructionMission=false;this.actor=actor;status="station_crew";onChanged();return true;
+            }
+            case "launch": {HvRocketEntity craft=craft();if(craft==null||!actor.equals(craft.owner())||!craft.loaded()||craft.computer().phase()!=HvFlightComputer.Phase.PAD)return false;
+                if(vehicle()==HvVehicle.C20&&constructionMission){var s=StationData.get(server.getServer()).station(targetStation);if(s==null||input()==null)return false;if(s.escrow.isEmpty()&&!StationService.escrow(s,actor,input().getInventory(),server.getServer())){status="need_station_cargo";return false;}}
+                this.actor=actor;pendingLaunch=true;workTicks=0;status="retracting";onChanged();return true;}
             case "test": {
                 if(kind!=Kind.TEST||find(HvContent.GROUND_ARTICLE.get())<0)return false;
                 this.actor=actor;input().getInventory().extractItemInternal(find(HvContent.GROUND_ARTICLE.get()),1,false);workTicks=0;running=true;status="pressure_test";onChanged();return true;
@@ -215,13 +234,14 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         text.add(Component.translatable(isFormed()?"immersiveastra.hv.formed":"gtceu.multiblock.invalid_structure"));
         text.add(Component.translatable("immersiveastra.hv.status",Component.translatable("immersiveastra.hv.state."+status)));
         HvRocketEntity craft=craft();if(craft!=null){text.add(Component.literal(craft.vehicle().display+" / "+craft.computer().phase()));text.add(Component.translatable("immersiveastra.hv.resources",craft.fuelLoaded(),craft.oxygenLoaded(),craft.batteryLoaded()));text.add(Component.translatable("immersiveastra.hv.altitude",Math.round(craft.computer().altitude()),Math.round(craft.computer().speed())));}
+        if(targetStation!=null&&getLevel() instanceof ServerLevel server){var s=StationData.get(server.getServer()).station(targetStation);if(s!=null)text.add(Component.literal(s.name+" / "+(constructionMission?"CONSTRUCTION":"CREW")+" / "+s.status));}
         if(running)text.add(Component.translatable("immersiveastra.hv.progress",workTicks,kind==Kind.TEST?400:200));
         if(kind==Kind.SOLAR)text.add(Component.translatable("immersiveastra.hv.power",currentPower,generatedEu));
     }
     @Override public ModularUI createUI(Player player){
         var screen=new WidgetGroup(8,8,306,136);screen.setBackground(GuiTextures.DISPLAY);screen.addWidget(new ComponentPanelWidget(6,6,this::addDisplayText).textSupplier(getLevel().isClientSide?null:this::addDisplayText).setMaxWidthLimit(294));
-        ModularUI ui=new ModularUI(322,216,this,player).background(GuiTextures.BACKGROUND).widget(screen);
-        String[] commands=switch(kind){case LP0,LP1->new String[]{"assemble","load","launch","hold","recover"};case TEST->new String[]{"test"};case TELEMETRY->new String[]{"analyze"};case SOLAR->new String[0];};
+        ModularUI ui=new ModularUI(322,246,this,player).background(GuiTextures.BACKGROUND).widget(screen);
+        String[] commands=switch(kind){case LP0,LP1->new String[]{"assemble","load","launch","hold","recover"};case LP2->new String[]{"new_station","next_station","assemble","load","launch","hold","recover"};case TEST->new String[]{"test"};case TELEMETRY->new String[]{"analyze"};case SOLAR->new String[0];};
         for(int i=0;i<commands.length;i++){String command=commands[i];ui.widget(new ButtonWidget(8+(i%3)*103,151+(i/3)*30,99,26,click->{if(!click.isRemote&&player.isAlive()&&player.distanceToSqr(Vec3.atCenterOf(getPos()))<=64)action(command,player.getUUID());}).setButtonTexture(GuiTextures.BUTTON,new TextTexture("immersiveastra.hv.action."+command).setWidth(93)));}return ui;
     }
 }

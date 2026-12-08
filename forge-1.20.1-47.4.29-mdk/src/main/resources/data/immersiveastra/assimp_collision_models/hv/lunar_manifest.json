@@ -1,0 +1,74 @@
+[
+  {
+    "part": "lunar_transfer",
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lunar_descent",
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lunar_ascent",
+    "center": [
+      0,
+      3.32,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lunar_hatch",
+    "center": [
+      2.1,
+      5.0,
+      -0.675
+    ],
+    "collision": true
+  },
+  {
+    "part": "lunar_docking",
+    "center": [
+      0,
+      9.2,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "s0_solar",
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "s0_radiator",
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "s0_docking",
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "collision": true
+  }
+]

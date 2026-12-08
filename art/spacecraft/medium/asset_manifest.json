@@ -1,0 +1,4412 @@
+{
+  "schema": 1,
+  "technology_tier": "HV",
+  "units": "metres / Minecraft blocks",
+  "parts": [
+    {
+      "id": "c20_stage1",
+      "obj": "c20_stage1.obj",
+      "origin_blender": [
+        0,
+        0,
+        0
+      ],
+      "origin_minecraft": [
+        0,
+        0,
+        0
+      ],
+      "parent": "c20",
+      "triangles": 1800,
+      "bounds_blender": [
+        [
+          -3.55,
+          -3.5599999999999996,
+          0
+        ],
+        [
+          3.64,
+          3.5599999999999996,
+          28.18
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "booster_(-1.65, -1.65)_double_wall_bell",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.862456,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(-1.65, -1.65)_closed_chamber",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.191773,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(-1.65, -1.65)_feed_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023533,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(-1.65, -1.65)_mount_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.018996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(-1.65, -1.65)_feed_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023533,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(-1.65, -1.65)_mount_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.018996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(1.65, -1.65)_double_wall_bell",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.862456,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(1.65, -1.65)_closed_chamber",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.191773,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(1.65, -1.65)_feed_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023533,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(1.65, -1.65)_mount_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.018996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(1.65, -1.65)_feed_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023533,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(1.65, -1.65)_mount_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.018996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(-1.65, 1.65)_double_wall_bell",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.862456,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(-1.65, 1.65)_closed_chamber",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.191773,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(-1.65, 1.65)_feed_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023533,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(-1.65, 1.65)_mount_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.018996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(-1.65, 1.65)_feed_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023533,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(-1.65, 1.65)_mount_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.018996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(1.65, 1.65)_double_wall_bell",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.862456,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(1.65, 1.65)_closed_chamber",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.191773,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(1.65, 1.65)_feed_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023533,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(1.65, 1.65)_mount_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.018996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(1.65, 1.65)_feed_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023533,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "booster_(1.65, 1.65)_mount_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.018996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_engine_deck",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 20.573931,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_fuel_vessel",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 476.629402,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_oxidizer_vessel",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 525.614952,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_forward_bulkhead",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 47.086794,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(3.9, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.032463,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(3.9, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.032463,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(3.9, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.032463,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(3.9, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.032463,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(13.35, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.032463,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(13.35, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.032463,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(13.35, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.032463,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(13.35, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.032463,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(23.8, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.032463,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(23.8, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.032463,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(23.8, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.032463,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(23.8, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.032463,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interstage_skirt_x_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 2.1312,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interstage_skirt_y_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 2.209344,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "roll_stripe_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.1008,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "orange_mission_band_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.093,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interstage_skirt_x_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 2.1312,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interstage_skirt_y_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 2.209344,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "roll_stripe_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.1008,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "orange_mission_band_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.093,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fill_port_8.1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023104,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fill_port_19.1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.023104,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hold_down_shoe_(-1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.06422,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hold_down_shoe_(-1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.06422,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hold_down_shoe_(1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.06422,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hold_down_shoe_(1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.06422,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "c20_stage2",
+      "obj": "c20_stage2.obj",
+      "origin_blender": [
+        0,
+        0,
+        25.22
+      ],
+      "origin_minecraft": [
+        0,
+        25.22,
+        0
+      ],
+      "parent": "c20",
+      "triangles": 624,
+      "bounds_blender": [
+        [
+          -3.134,
+          -3.15,
+          25.22
+        ],
+        [
+          3.134,
+          3.134,
+          38.0
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "upper_double_wall_bell",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.277629,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "upper_closed_chamber",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.426456,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "upper_feed_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.021759,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "upper_mount_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.025695,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "upper_feed_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.021759,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "upper_mount_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.025695,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_upper_engine_deck",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 12.296176,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "upper_fuel_vessel",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 171.377953,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "upper_oxidizer_vessel",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 179.063063,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_payload_deck",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 9.119665,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(28.8, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.028655,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(28.8, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.028655,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(28.8, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.028655,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(28.8, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.028655,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(33, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.028655,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(33, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.028655,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(33, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.028655,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(33, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.028655,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(37.4, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.028655,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(37.4, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.028655,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_x_(37.4, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.028655,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "band_y_(37.4, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.028655,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "upper_roll_stripe_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.04,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "upper_roll_stripe_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.04,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "c20_service",
+      "obj": "c20_service.obj",
+      "origin_blender": [
+        0,
+        0,
+        38.02
+      ],
+      "origin_minecraft": [
+        0,
+        38.02,
+        0
+      ],
+      "parent": "c20",
+      "triangles": 836,
+      "bounds_blender": [
+        [
+          -2.92,
+          -2.92,
+          38.02
+        ],
+        [
+          2.92,
+          2.92,
+          43
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "service_double_wall_bell",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.318207,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_closed_chamber",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.119526,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_feed_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015666,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_mount_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.016392,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_feed_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015666,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_mount_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.016392,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_closed_aft_deck",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 5.065621,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_pressure_vessels",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 60.557197,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_closed_forward_deck",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 4.835365,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_radiator_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.3672,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "radiator_channel_(-1, -1.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001856,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "radiator_channel_(-1, -0.6)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001856,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "radiator_channel_(-1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001856,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "radiator_channel_(-1, 0.6)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001856,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "radiator_channel_(-1, 1.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001856,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_equipment_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.2176,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_radiator_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.3672,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "radiator_channel_(1, -1.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001856,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "radiator_channel_(1, -0.6)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001856,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "radiator_channel_(1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001856,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "radiator_channel_(1, 0.6)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001856,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "radiator_channel_(1, 1.2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001856,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_equipment_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.2176,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(42.2, -1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(42.2, -1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(42.2, -1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(42.2, -1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(42.2, -1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(42.2, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(42.2, -1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(42.2, -1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(42.2, -1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(42.2, -1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(42.2, 1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(42.2, 1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(42.2, 1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(42.2, 1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(42.2, 1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(42.2, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(42.2, 1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(42.2, 1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(42.2, 1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(42.2, 1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "c20_capsule",
+      "obj": "c20_capsule.obj",
+      "origin_blender": [
+        0,
+        0,
+        43.02
+      ],
+      "origin_minecraft": [
+        0,
+        43.02,
+        0
+      ],
+      "parent": "c20",
+      "triangles": 828,
+      "bounds_blender": [
+        [
+          -2.7499999999999996,
+          -2.7499999999999996,
+          43.02
+        ],
+        [
+          2.7499999999999996,
+          2.7499999999999996,
+          47.650000000000006
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "ablative_heatshield",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 4.56968,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_floor",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 3.3856,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "port_pressure_wall",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 3.83364,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rear_pressure_wall",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 3.533616,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "front_window_sill",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.5264,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "front_window_header",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.167696,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "window_jamb_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.28512,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "window_jamb_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.28512,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "clear_flight_window",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.08514,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_side_wall_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.354275,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_side_wall_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.354275,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_threshold",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.10206,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_header",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.4617,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_frame_-0.74",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.076245,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_frame_0.74",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.076245,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_frame_cross_43.42",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.044436,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_frame_cross_45.82",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.044436,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_roof_x_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.4996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_roof_y_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.43684,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_roof_x_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.4996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_roof_y_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.43684,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cabin_light_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01008,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "life_support_cabinet_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.462,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interior_handhold_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.005625,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "cabin_light_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01008,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "life_support_cabinet_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.462,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interior_handhold_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.005625,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "seat_pedestal",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.32604,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_seat_cushion",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.16368,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_seat_back",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.22,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_headrest",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.025,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "seat_arm_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0189,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "restraint_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.003068,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "seat_arm_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0189,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "restraint_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.003068,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "instrument_console",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.19574,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "flight_display_-0.67",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.009724,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(-0.67, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(-0.67, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(-0.67, 2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "flight_display_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.009724,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(0, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(0, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(0, 2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "flight_display_0.67",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.009724,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(0.67, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(0.67, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "console_control_(0.67, 2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.000585,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "attitude_controller",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.002835,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(46.3, -1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(46.3, -1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(46.3, -1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(46.3, -1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(46.3, -1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(46.3, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(46.3, -1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(46.3, -1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(46.3, -1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(46.3, -1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(46.3, 1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(46.3, 1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(46.3, 1, -1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(46.3, 1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(46.3, 1, -1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_valve_(46.3, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(46.3, 1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(46.3, 1, 1, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_thruster_(46.3, 1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.015162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rcs_dark_exit_(46.3, 1, 1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001156,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "c20_hatch",
+      "obj": "c20_hatch.obj",
+      "origin_blender": [
+        2.3,
+        0.675,
+        43.45
+      ],
+      "origin_minecraft": [
+        2.3,
+        43.45,
+        -0.675
+      ],
+      "parent": "c20",
+      "triangles": 84,
+      "bounds_blender": [
+        [
+          2.1149999999999998,
+          -0.675,
+          43.45
+        ],
+        [
+          2.5,
+          0.78,
+          45.75
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "closed_pressure_door",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.5589,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hatch_lock_spine",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01376,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "door_latch_43.78",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00624,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "door_hinge_43.78",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00756,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "door_latch_45.400000000000006",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00624,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "door_hinge_45.400000000000006",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00756,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "inner_release_handle",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.003645,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "c20_docking",
+      "obj": "c20_docking.obj",
+      "origin_blender": [
+        0,
+        0,
+        47.65
+      ],
+      "origin_minecraft": [
+        0,
+        47.65,
+        0
+      ],
+      "parent": "c20",
+      "triangles": 168,
+      "bounds_blender": [
+        [
+          -1.02,
+          -1.02,
+          47.65
+        ],
+        [
+          1.02,
+          1.02,
+          48.11
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "pressure_collar_x_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.104832,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_collar_y_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.077184,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_collar_x_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.104832,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_collar_y_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.077184,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_x_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.11424,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_y_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.07504,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_x_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.11424,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_face_y_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.07504,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "sealed_docking_pressure_cover",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.143648,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "docking_cover_handle",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.002112,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(-1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(-1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_latch_(1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007776,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "c20_escape",
+      "obj": "c20_escape.obj",
+      "origin_blender": [
+        0,
+        0,
+        48.05
+      ],
+      "origin_minecraft": [
+        0,
+        48.05,
+        0
+      ],
+      "parent": "c20",
+      "triangles": 296,
+      "bounds_blender": [
+        [
+          -0.8405941204046972,
+          -0.8393996884587805,
+          48.033068418248185
+        ],
+        [
+          0.8405941204046972,
+          0.8393996884587805,
+          52
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "escape_tower_leg_(-1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036739,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_tower_leg_(-1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036739,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_tower_leg_(1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036739,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_tower_leg_(1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.036739,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_brace_48.4_x_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_brace_48.4_y_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00792,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_brace_48.4_x_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00864,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_brace_48.4_y_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00792,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_brace_49.4_x_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00696,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_brace_49.4_y_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00624,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_brace_49.4_x_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00696,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_brace_49.4_y_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00624,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_brace_50.4_x_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00516,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_brace_50.4_y_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00444,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_brace_50.4_x_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00516,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_brace_50.4_y_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00444,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_motor",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.08858,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_nose",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.086087,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_canted_nozzle_(-0.42, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.026934,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_canted_nozzle_(0.42, 0)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.026934,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_canted_nozzle_(0, -0.42)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.026934,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "escape_canted_nozzle_(0, 0.42)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.026934,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "c20_parachute",
+      "obj": "c20_parachute.obj",
+      "origin_blender": [
+        0,
+        0,
+        51
+      ],
+      "origin_minecraft": [
+        0,
+        51,
+        0
+      ],
+      "parent": "c20",
+      "triangles": 332,
+      "bounds_blender": [
+        [
+          -5.411517508726732,
+          -5.411517508726732,
+          47.38889383087065
+        ],
+        [
+          5.411517508726732,
+          5.411517508726732,
+          55.8
+        ]
+      ],
+      "hidden": true,
+      "collision": "none",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "inflated_recovery_canopy",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 160.636558,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007966,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007966,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007966,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007966,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_4",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007966,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_5",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007966,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_6",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007966,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_7",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007966,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_8",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007966,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_9",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007966,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_10",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007966,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "suspension_11",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.007966,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lp2_base",
+      "obj": "lp2_base.obj",
+      "origin_blender": [
+        0,
+        0,
+        0
+      ],
+      "origin_minecraft": [
+        0,
+        0,
+        0
+      ],
+      "parent": "lp2",
+      "triangles": 492,
+      "bounds_blender": [
+        [
+          -14.5,
+          -12.649999999999999,
+          0.0
+        ],
+        [
+          14.5,
+          12.5,
+          8.725
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "west_closed_foundation",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1312.5,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "east_foundation_floor",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 157.5,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "east_foundation_ceiling",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 131.25,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "east_outer_wall",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 60.0,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "east_inner_wall",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 60.0,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "rear_equipment_wall",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 22.32,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "equipment_door_jamb_6.0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 7.68,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "equipment_door_jamb_12.6",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 7.68,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "equipment_door_lintel",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.98,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "front_foundation",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 240.0,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "closed_flame_deflector",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 364.8,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "trench_edge_-1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.608,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_plate_(-1, -8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.6156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_plate_(-1, -3)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.6156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_plate_(-1, 2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.6156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_plate_(-1, 7)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.6156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "trench_edge_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.608,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_plate_(1, -8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.6156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_plate_(1, -3)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.6156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_plate_(1, 2)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.6156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "deck_plate_(1, 7)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.6156,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hold_down_pedestal_(-1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.755,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "release_jaw_(-1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.026875,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hold_down_pedestal_(-1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.755,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "release_jaw_(-1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.026875,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hold_down_pedestal_(1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.755,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "release_jaw_(1, -1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.026875,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "hold_down_pedestal_(1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.755,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "release_jaw_(1, 1)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.026875,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "equipment_cabinet_6.1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 9.936,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "equipment_indicator_6.1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0297,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "equipment_cabinet_12.4",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 9.936,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "equipment_indicator_12.4",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0297,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "control_interface_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.24,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interface_lamp_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02016,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "control_interface_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.24,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interface_lamp_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02016,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "control_interface_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.24,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interface_lamp_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02016,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "control_interface_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.24,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "interface_lamp_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02016,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lp2_tower",
+      "obj": "lp2_tower.obj",
+      "origin_blender": [
+        9,
+        0,
+        5
+      ],
+      "origin_minecraft": [
+        9,
+        5,
+        0
+      ],
+      "parent": "lp2",
+      "triangles": 1620,
+      "bounds_blender": [
+        [
+          7.115,
+          -2.35,
+          4.905
+        ],
+        [
+          13.3,
+          2.75,
+          54.830000000000005
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "tower_column_(7.25, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 3.5721,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_column_(7.25, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 3.5721,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_column_(10.75, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 3.5721,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_column_(10.75, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 3.5721,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(5, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(5, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(5, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(5, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(5, 7.25)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(5, 10.75)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(9, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(9, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(9, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(9, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(9, 7.25)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(9, 10.75)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(13, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(13, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(13, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(13, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(13, 7.25)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(13, 10.75)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(17, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(17, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(17, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(17, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(17, 7.25)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(17, 10.75)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(21, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(21, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(21, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(21, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(21, 7.25)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(21, 10.75)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(25, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(25, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(25, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(25, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(25, 7.25)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(25, 10.75)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(29, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(29, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(29, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(29, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(29, 7.25)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(29, 10.75)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(33, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(33, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(33, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(33, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(33, 7.25)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(33, 10.75)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(37, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(37, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(37, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(37, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(37, 7.25)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(37, 10.75)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(41, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(41, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(41, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(41, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(41, 7.25)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(41, 10.75)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(45, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(45, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(45, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(45, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(45, 7.25)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(45, 10.75)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(49, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(49, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(49, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(49, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.089825,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(49, 7.25)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(49, 10.75)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(53, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(53, -1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.061517,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_tie_(53, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12635,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_diagonal_(53, 1.8)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.061517,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(53, 7.25)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "tower_cross_(53, 10.75)",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.12996,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_landing_5",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.7766,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_5_top",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0288,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_5_mid",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_5_post_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_5_post_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_5_post_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_5_post_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_landing_17",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.7766,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_17_top",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0288,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_17_mid",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_17_post_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_17_post_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_17_post_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_17_post_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_landing_29",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.7766,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_29_top",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0288,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_29_mid",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_29_post_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_29_post_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_29_post_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_29_post_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_landing_41",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.7766,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_41_top",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0288,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_41_mid",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_41_post_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_41_post_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_41_post_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_41_post_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_landing_48.65",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.7766,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_48.65_top",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0288,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_48.65_mid",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_48.65_post_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_48.65_post_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_48.65_post_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_48.65_post_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "service_landing_53.6",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.7766,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_53.6_top",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0288,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_53.6_mid",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0162,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_53.6_post_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_53.6_post_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_53.6_post_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "landing_rail_53.6_post_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_access_landing_5",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.5508,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_access_landing_48.65",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.5508,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_guide_7.5",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.47,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_guide_10.5",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.47,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_machine_house",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 7.2,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fuel_ground_pipe",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.13932,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fuel_riser",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.26568,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_ground_pipe",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.13932,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_riser",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.62208,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "alloy_ground_pipe",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.13932,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "alloy_riser",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.3446,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lp2_elevator",
+      "obj": "lp2_elevator.obj",
+      "origin_blender": [
+        9,
+        0,
+        5
+      ],
+      "origin_minecraft": [
+        9,
+        5,
+        0
+      ],
+      "parent": "lp2",
+      "triangles": 192,
+      "bounds_blender": [
+        [
+          7.6,
+          -1.4000000000000001,
+          5.0
+        ],
+        [
+          10.4,
+          1.4000000000000001,
+          8.36
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "lift_floor",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.568,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_roof",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 1.2544,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_back",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.84,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_frame_7.65",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.03,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_side_7.65_top",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01728,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_side_7.65_mid",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00972,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_side_7.65_post_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_side_7.65_post_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_side_7.65_post_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_frame_10.35",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.03,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_side_10.35_top",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.01728,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_side_10.35_mid",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00972,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_side_10.35_post_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_side_10.35_post_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_side_10.35_post_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "lift_control",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02016,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lp2_walkway",
+      "obj": "lp2_walkway.obj",
+      "origin_blender": [
+        9,
+        0,
+        48.65
+      ],
+      "origin_minecraft": [
+        9,
+        48.65,
+        0
+      ],
+      "parent": "lp2",
+      "triangles": 216,
+      "bounds_blender": [
+        [
+          2.3000000000000003,
+          -0.92,
+          47.625159956506614
+        ],
+        [
+          9.06453681120105,
+          0.92,
+          49.79
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "crew_bridge_deck",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 2.412,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_bridge_rail_-0.88_top",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.04256,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_bridge_rail_-0.88_mid",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02394,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_bridge_rail_-0.88_post_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_bridge_rail_-0.88_post_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_bridge_rail_-0.88_post_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_bridge_rail_-0.88_post_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_bridge_rail_-0.88_post_4",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_bridge_rail_0.88_top",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.04256,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_bridge_rail_0.88_mid",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02394,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_bridge_rail_0.88_post_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_bridge_rail_0.88_post_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_bridge_rail_0.88_post_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_bridge_rail_0.88_post_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006188,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "crew_bridge_rail_0.88_post_4",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.006187,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "bridge_underbrace_3.2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.04267,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "bridge_underbrace_5.8",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.04267,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "bridge_underbrace_8.4",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.026644,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "lp2_umbilical",
+      "obj": "lp2_umbilical.obj",
+      "origin_blender": [
+        9,
+        2.2,
+        25
+      ],
+      "origin_minecraft": [
+        9,
+        25,
+        -2.2
+      ],
+      "parent": "lp2",
+      "triangles": 108,
+      "bounds_blender": [
+        [
+          2.41,
+          2.0100000000000002,
+          13.21
+        ],
+        [
+          9.0,
+          2.39,
+          46.89
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "fuel_retracting_arm",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.36163,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fuel_sliding_pipe",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02385,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "fuel_disconnect",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.025992,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_retracting_arm",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.36163,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_sliding_pipe",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.02385,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "oxygen_disconnect",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.025992,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "alloy_retracting_arm",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.36163,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "alloy_sliding_pipe",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0495,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "alloy_disconnect",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.025992,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    }
+  ],
+  "coordinates": "Blender (x,y,z) -> OBJ (x,z,y), reverse winding; Assimp Z reflection -> MC (x,z,-y)",
+  "obj_coordinates": "Each part rebased to listed origin. C20 engine exit/pad underside; lunar modules independent origins.",
+  "dimensions": {
+    "c20_height": 52,
+    "c20_core_width": 7,
+    "lp2_base": [
+      29,
+      25,
+      5
+    ],
+    "lunar_transfer": [
+      5,
+      5,
+      8
+    ],
+    "lunar_lander": [
+      8.85,
+      8.85,
+      9.6
+    ]
+  },
+  "assembly": {
+    "rocket_foot_minecraft": [
+      0,
+      5.3,
+      0
+    ]
+  },
+  "hardpoints": {
+    "c20": {
+      "stage1_engine_exit": [
+        0,
+        0,
+        0
+      ],
+      "stage2_engine_exit": [
+        0,
+        25.22,
+        0
+      ],
+      "service_engine_exit": [
+        0,
+        38.02,
+        0
+      ],
+      "seat": [
+        0,
+        44.1,
+        -0.4
+      ],
+      "eye": [
+        0,
+        45.6,
+        -0.4
+      ],
+      "cabin_floor": [
+        0,
+        43.35,
+        0
+      ],
+      "hatch_inside": [
+        1.7,
+        43.5,
+        0
+      ],
+      "hatch_outside": [
+        3.1,
+        43.5,
+        0
+      ],
+      "hatch_center": [
+        2.3,
+        44.65,
+        0
+      ],
+      "dock": [
+        0,
+        48.05,
+        0
+      ],
+      "dock_direction": [
+        0,
+        1,
+        0
+      ],
+      "parachute_attach": [
+        0,
+        47.4,
+        0
+      ],
+      "fuel_port": [
+        3.64,
+        8.1,
+        -2.2
+      ],
+      "oxygen_port": [
+        3.64,
+        19.1,
+        -2.2
+      ]
+    },
+    "lp2": {
+      "rocket_foot": [
+        0,
+        5.3,
+        0
+      ],
+      "elevator_bottom": [
+        9,
+        5,
+        0
+      ],
+      "elevator_top": [
+        9,
+        48.65,
+        0
+      ],
+      "elevator_travel": [
+        0,
+        43.65,
+        0
+      ],
+      "boarding_floor": [
+        4.5,
+        48.65,
+        0
+      ],
+      "crew_exit": [
+        3.1,
+        48.8,
+        0
+      ]
+    },
+    "lunar": {
+      "transfer_engine_exit": [
+        0,
+        0,
+        0
+      ],
+      "transfer_dock": [
+        0,
+        8.0,
+        0
+      ],
+      "descent_engine_exit": [
+        0,
+        0.2,
+        0
+      ],
+      "ascent_engine_exit": [
+        0,
+        3.32,
+        0
+      ],
+      "ascent_floor": [
+        0,
+        5,
+        0
+      ],
+      "seat": [
+        0,
+        5.75,
+        -0.35
+      ],
+      "eye": [
+        0,
+        7.25,
+        -0.35
+      ],
+      "hatch_inside": [
+        1.55,
+        5.05,
+        0
+      ],
+      "hatch_outside": [
+        2.85,
+        5.05,
+        0
+      ],
+      "dock": [
+        0,
+        9.6,
+        0
+      ],
+      "dock_direction": [
+        0,
+        1,
+        0
+      ]
+    }
+  },
+  "animation": {
+    "c20_hatch": {
+      "rotation_axis_minecraft": [
+        0,
+        1,
+        0
+      ],
+      "open_degrees": 105
+    },
+    "lunar_hatch": {
+      "rotation_axis_minecraft": [
+        0,
+        1,
+        0
+      ],
+      "open_degrees": 105
+    },
+    "lp2_elevator": {
+      "translation_minecraft": [
+        0,
+        43.65,
+        0
+      ]
+    },
+    "lp2_walkway": {
+      "translation_minecraft": [
+        5.5,
+        0,
+        0
+      ]
+    },
+    "lp2_umbilical": {
+      "translation_minecraft": [
+        5.5,
+        0,
+        0
+      ]
+    }
+  },
+  "collision_note": "All authored components closed with positive volume. Surface fitting required to retain cabin, windows, door apertures, shaft and nozzle cavities. No inhabited station mesh is supplied.",
+  "triangles": {
+    "c20": 4636,
+    "lp2": 2628
+  },
+  "lod": "LOD0",
+  "seams": [
+    {
+      "lower": "c20_stage1",
+      "upper": "c20_stage2",
+      "height": 25.21,
+      "gap": 0.02
+    },
+    {
+      "lower": "c20_stage2",
+      "upper": "c20_service",
+      "height": 38.01,
+      "gap": 0.02
+    },
+    {
+      "lower": "c20_service",
+      "upper": "c20_capsule",
+      "height": 43.01,
+      "gap": 0.02
+    }
+  ]
+}

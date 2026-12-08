@@ -43,6 +43,7 @@ public final class HvFlightComputer {
     public boolean verifiedFlight() { return flightVerified; }
     public boolean terminal() { return phase==Phase.LANDED||phase==Phase.FAILED; }
     public boolean begin() { if(phase!=Phase.PAD)return false;enter(Phase.COUNTDOWN);return true; }
+    public boolean returnFromOrbit() { if(phase!=Phase.ORBIT)return false;enter(Phase.DEORBIT);return true; }
     public void hold() { if(phase==Phase.COUNTDOWN||phase==Phase.IGNITION){enter(Phase.PAD);thrust=0;} }
     public void fail(String reason) { failure=reason;enter(Phase.FAILED);thrust=0; }
 
@@ -50,9 +51,9 @@ public final class HvFlightComputer {
         if(!Double.isFinite(dt)||dt<=0||dt>.25)throw new IllegalArgumentException("Flight step outside (0,.25]");
         thrust=0;
         if(phase==Phase.PAD||terminal())return;
-        time+=dt;phaseTime+=dt;energy+=dt*(vehicle==HvVehicle.P01?80:280);
+        time+=dt;phaseTime+=dt;energy+=dt*(vehicle==HvVehicle.P01?80:vehicle==HvVehicle.C20?1120:280);
         if(energy>vehicle.batteryEu){energy=vehicle.batteryEu;fail("battery_empty");return;}
-        if(time>2400){fail("mission_timeout");return;}
+        if(time>7200){fail("mission_timeout");return;}
         if(phase==Phase.COUNTDOWN){if(phaseTime>=5)enter(Phase.IGNITION);return;}
         if(phase==Phase.IGNITION){thrust=vehicle.thrust1*.35;consume(dt,thrust,vehicle.isp1,false);if(phaseTime>=2)enter(Phase.ASCENT1);return;}
         if(phase==Phase.ASCENT1){
@@ -60,23 +61,23 @@ public final class HvFlightComputer {
             integrate(dt,thrust,vehicle.isp1,false,false);
             if(vehicle==HvVehicle.P01&&(ballisticApogee()>125_000||p1<=.001)){
                 thrust=0;enter(Phase.COAST);
-            } else if(vehicle==HvVehicle.L10&&p1<=.001){stage1Dropped=true;separations++;thrust=0;enter(Phase.SEPARATION);}
+            } else if(vehicle!=HvVehicle.P01&&p1<=.001){stage1Dropped=true;separations++;thrust=0;enter(Phase.SEPARATION);}
         }else if(phase==Phase.SEPARATION){integrate(dt,0,350,true,false);if(phaseTime>=3)enter(Phase.ASCENT2);
         }else if(phase==Phase.ASCENT2){
             double radius=RADIUS+altitude;
             double desiredVr=Math.max(-80,Math.min(1100,(200_000-altitude)*.014));
-            double acceleration=210_000/mass();
+            double acceleration=(vehicle==HvVehicle.C20?840_000:210_000)/mass();
             radialFraction=Math.max(-.35,Math.min(.99,(MU/(radius*radius)-vt*vt/radius+(desiredVr-vr)*.06)/acceleration));
-            thrust=210_000;integrate(dt,thrust,350,true,false);
+            thrust=vehicle==HvVehicle.C20?840_000:210_000;integrate(dt,thrust,350,true,false);
             if(!fairingDropped&&altitude>85_000){fairingDropped=true;separations+=2;}
             if(periapsis()>155_000&&apoapsis()<450_000&&speed()>7000){orbitVerified=true;thrust=0;enter(Phase.ORBIT);}
             else if(p2<250){fail("orbit_not_achieved");return;}
         }else if(phase==Phase.COAST){integrate(dt,0,220,false,false);
             if(vehicle==HvVehicle.P01&&!payloadReleased&&altitude>70_000){payloadReleased=true;separations++;jettisoned+=p1;p1=0;}
             if(vr<0&&altitude<95_000)enter(Phase.REENTRY);
-        }else if(phase==Phase.ORBIT){integrate(dt,0,350,true,false);if(phaseTime>=30)enter(Phase.DEORBIT);
+        }else if(phase==Phase.ORBIT){integrate(dt,0,350,true,false);if(phaseTime>=30&&vehicle!=HvVehicle.C20)enter(Phase.DEORBIT);
         }else if(phase==Phase.DEORBIT){
-            radialFraction=0;thrust=55_000;integrate(dt,thrust,320,true,true);
+            radialFraction=0;thrust=vehicle==HvVehicle.C20?220_000:55_000;integrate(dt,thrust,320,true,true);
             if(periapsis() < -350_000){payloadReleased=true;separations++;jettisoned+=p2;p2=0;thrust=0;enter(Phase.COAST);}
             else if(p2<=.001){fail("return_reserve_empty");return;}
         }else if(phase==Phase.REENTRY){
@@ -102,7 +103,8 @@ public final class HvFlightComputer {
             @Override public int getDimension(){return 3;}
             @Override public double[] computeDerivatives(double t,double[] s){
                 double r=RADIUS+Math.max(-1000,s[0]),v=Math.hypot(s[1],s[2]);
-                double area=payloadReleased?(chute?(vehicle==HvVehicle.P01?24:70):(vehicle==HvVehicle.P01?.8:2.8)):(vehicle==HvVehicle.P01?4.8:17);
+                double scale=vehicle==HvVehicle.C20?4:1;
+                double area=payloadReleased?(chute?(vehicle==HvVehicle.P01?24:70*scale):(vehicle==HvVehicle.P01?.8:2.8*scale)):(vehicle==HvVehicle.P01?4.8:17*scale);
                 double cd=chute?1.65:payloadReleased?1.15:.3;
                 double drag=.5*density(s[0])*v*cd*area/Math.max(1,oldMass-burn*.5);
                 return new double[]{s[1],s[2]*s[2]/r-MU/(r*r)+force*cf/oldMass-drag*s[1],

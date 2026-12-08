@@ -16,12 +16,13 @@ import net.minecraftforge.eventbus.api.IEventBus;
 import static com.gregtechceu.gtceu.api.pattern.Predicates.*;
 
 public final class HvMachines {
-    public static MultiblockMachineDefinition LP0,LP1,TEST_STAND,TELEMETRY,PHOTOVOLTAIC;
+    public static MultiblockMachineDefinition LP0,LP1,LP2,TEST_STAND,TELEMETRY,PHOTOVOLTAIC;
     private HvMachines(){}
     public static void init(IEventBus bus){bus.addGenericListener(MachineDefinition.class,HvMachines::register);}
     private static void register(GTCEuAPI.RegisterEvent<ResourceLocation,MachineDefinition> event){
         LP0=define("proto_launch_pad","LP-0 Prototype Launch Pad",HvGroundMachine.Kind.LP0,HvLayout.pad(HvVehicle.P01));
         LP1=define("light_launch_pad","LP-1 Light Launch Pad",HvGroundMachine.Kind.LP1,HvLayout.pad(HvVehicle.L10));
+        LP2=define("medium_launch_pad","LP-2 Crew Launch Pad",HvGroundMachine.Kind.LP2,HvLayout.pad(HvVehicle.C20));
         TEST_STAND=define("hv_test_stand","HV Propulsion Test Stand",HvGroundMachine.Kind.TEST,HvLayout.testStand());
         TELEMETRY=define("hv_telemetry_station","HV Telemetry Station",HvGroundMachine.Kind.TELEMETRY,HvLayout.telemetry());
         PHOTOVOLTAIC=define("hv_photovoltaic_station","HV Photovoltaic Station",HvGroundMachine.Kind.SOLAR,HvLayout.photovoltaic());

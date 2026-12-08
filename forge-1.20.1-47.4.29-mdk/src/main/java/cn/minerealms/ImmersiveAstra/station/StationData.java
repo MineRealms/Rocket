@@ -1,0 +1,63 @@
+package cn.minerealms.ImmersiveAstra.station;
+
+import cn.minerealms.ImmersiveAstra.core.station.StationRegions;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.*;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.saveddata.SavedData;
+import java.util.*;
+
+/** One authority for physical stations and their virtual orbit. No provider classes enter saves. */
+public final class StationData extends SavedData {
+    public enum Status { RESERVED, BUILDING, READY, DAMAGED }
+    public enum Travel { IDLE, DEPARTURE_BURN, TRANSFER_COAST, APPROACH, CAPTURE_BURN }
+    public static final class Station {
+        public UUID id,owner,mission,delivery;
+        public String name,body="earth",destination="earth",failure="";
+        public int slot,cursor;
+        public Status status=Status.RESERVED;
+        public Travel travel=Travel.IDLE;
+        public double phaseSeconds,journeySeconds,propellantUsed,energy=0,oxygen=0,absorber=0;
+        public double fuel,oxidizer;
+        public boolean commissioned;
+        public long revision=1;
+        public CompoundTag escrow=new CompoundTag();
+        public final Set<UUID> docked=new HashSet<>();
+        public BlockPos anchor(){var r=StationRegions.at(slot);return new BlockPos(r.x(),128,r.z());}
+        public boolean owns(UUID actor){return owner.equals(actor);}
+        public boolean accessible(UUID actor){return owns(actor);}
+        public boolean contains(double x,double z){return StationRegions.at(slot).contains(x,z);}
+        public boolean orbiting(String b){return body.equals(b)&&travel==Travel.IDLE;}
+        public BlockPos core(){return anchor().offset(1,1,0);}
+        public net.minecraft.world.phys.Vec3 berth(){return net.minecraft.world.phys.Vec3.atBottomCenterOf(anchor().offset(2,1,-4));}
+        public net.minecraft.world.phys.Vec3 approach(){return berth().add(0,12,-180);}
+        public CompoundTag save(){
+            CompoundTag t=new CompoundTag();t.putUUID("Id",id);t.putUUID("Owner",owner);t.putString("Name",name);t.putInt("Slot",slot);t.putInt("Cursor",cursor);t.putString("Status",status.name());t.putString("Body",body);t.putString("Destination",destination);t.putString("Travel",travel.name());t.putDouble("PhaseSeconds",phaseSeconds);t.putDouble("JourneySeconds",journeySeconds);t.putDouble("Used",propellantUsed);t.putDouble("Energy",energy);t.putDouble("Oxygen",oxygen);t.putDouble("Absorber",absorber);t.putBoolean("Commissioned",commissioned);t.putLong("Revision",revision);t.putString("Failure",failure);t.put("Escrow",escrow.copy());if(mission!=null)t.putUUID("Mission",mission);if(delivery!=null)t.putUUID("Delivery",delivery);
+            t.putDouble("Fuel",fuel);t.putDouble("Oxidizer",oxidizer);
+            ListTag ships=new ListTag();for(UUID ship:docked){CompoundTag s=new CompoundTag();s.putUUID("Id",ship);ships.add(s);}t.put("Docked",ships);return t;
+        }
+        static Station load(CompoundTag t){
+            Station s=new Station();s.id=t.getUUID("Id");s.owner=t.getUUID("Owner");s.name=t.getString("Name");s.slot=t.getInt("Slot");StationRegions.at(s.slot);s.cursor=t.getInt("Cursor");s.status=Status.valueOf(t.getString("Status"));s.body=t.getString("Body");s.destination=t.getString("Destination");s.travel=Travel.valueOf(t.getString("Travel"));s.phaseSeconds=t.getDouble("PhaseSeconds");s.journeySeconds=t.getDouble("JourneySeconds");s.propellantUsed=t.getDouble("Used");s.energy=t.getDouble("Energy");s.oxygen=t.getDouble("Oxygen");s.absorber=t.getDouble("Absorber");s.fuel=t.getInt("Fuel");s.oxidizer=t.getInt("Oxidizer");s.commissioned=t.getBoolean("Commissioned");s.revision=t.getLong("Revision");s.failure=t.getString("Failure");s.escrow=t.getCompound("Escrow");s.mission=t.hasUUID("Mission")?t.getUUID("Mission"):null;s.delivery=t.hasUUID("Delivery")?t.getUUID("Delivery"):null;
+            for(Tag v:t.getList("Docked",Tag.TAG_COMPOUND))s.docked.add(((CompoundTag)v).getUUID("Id"));
+            s.fuel=t.getDouble("Fuel");s.oxidizer=t.getDouble("Oxidizer");
+            if(s.cursor<0||s.fuel<0||s.oxidizer<0||s.energy<0||s.oxygen<0||s.absorber<0||!Double.isFinite(s.fuel+s.oxidizer+s.energy+s.oxygen+s.absorber+s.phaseSeconds+s.journeySeconds+s.propellantUsed)||!Set.of("earth","moon").contains(s.body)||!Set.of("earth","moon").contains(s.destination))throw new IllegalStateException("Invalid station save");return s;
+        }
+    }
+    private final Map<UUID,Station> stations=new LinkedHashMap<>();
+    private int nextSlot;
+    public static StationData get(MinecraftServer server){return server.overworld().getDataStorage().computeIfAbsent(StationData::load,StationData::new,"immersiveastra_player_stations");}
+    public Collection<Station> all(){return Collections.unmodifiableCollection(stations.values());}
+    public Station station(UUID id){return stations.get(id);}
+    public Station at(double x,double z){return stations.values().stream().filter(s->s.contains(x,z)).findFirst().orElse(null);}
+    public List<Station> owned(UUID actor){return stations.values().stream().filter(s->s.owns(actor)).toList();}
+    public Station reserve(UUID actor,String name){
+        if(actor==null||name==null||name.isBlank()||name.length()>40||owned(actor).size()>=16)throw new IllegalArgumentException("Station owner/name/limit invalid");
+        StationRegions.at(nextSlot);Station s=new Station();s.id=UUID.randomUUID();s.owner=actor;s.name=name;s.slot=nextSlot++;stations.put(s.id,s);setDirty();return s;
+    }
+    private static StationData load(CompoundTag root){
+        if(root.getInt("Schema")!=1||root.getInt("RegionChunks")!=StationRegions.REGION_CHUNKS)throw new IllegalStateException("Station allocation migration required");
+        StationData data=new StationData();data.nextSlot=root.getInt("NextSlot");Set<Integer> slots=new HashSet<>();
+        for(Tag v:root.getList("Stations",Tag.TAG_COMPOUND)){Station s=Station.load((CompoundTag)v);if(s.slot>=data.nextSlot||!slots.add(s.slot)||data.stations.put(s.id,s)!=null)throw new IllegalStateException("Duplicate station allocation");}return data;
+    }
+    @Override public CompoundTag save(CompoundTag root){root.putInt("Schema",1);root.putInt("RegionChunks",StationRegions.REGION_CHUNKS);root.putInt("NextSlot",nextSlot);ListTag list=new ListTag();for(Station s:stations.values())list.add(s.save());root.put("Stations",list);return root;}
+}

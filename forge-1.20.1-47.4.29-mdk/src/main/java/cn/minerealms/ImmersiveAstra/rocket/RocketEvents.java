@@ -24,6 +24,9 @@ public final class RocketEvents {
         }
     }
     @SubscribeEvent public static void mount(EntityMountEvent event) {
+        if(event.isDismounting()&&(event.getEntityBeingMounted() instanceof cn.minerealms.ImmersiveAstra.lunar.LunarCraftEntity||event.getEntityBeingMounted() instanceof cn.minerealms.ImmersiveAstra.hv.HvRocketEntity h&&h.vehicle()==cn.minerealms.ImmersiveAstra.hv.HvVehicle.C20)){
+            if(event.getEntityMounting().isAlive()&&!event.getEntityBeingMounted().isRemoved()&&!cn.minerealms.ImmersiveAstra.lunar.SpaceTransit.internal())event.setCanceled(true);return;
+        }
         if(!event.isDismounting() || !(event.getEntityBeingMounted() instanceof RocketEntity rocket) || !rocket.isPrimaryCraft())return;
         Entity rider=event.getEntityMounting();
         if(!rider.isAlive() || rider.isRemoved() || rocket.isRemoved())return;

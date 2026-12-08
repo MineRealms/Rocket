@@ -1,0 +1,203 @@
+package cn.minerealms.ImmersiveAstra.station;
+
+import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.hv.HvProgramData;
+import cn.minerealms.ImmersiveAstra.lunar.*;
+import cn.minerealms.ImmersiveAstra.platform.forge.*;
+import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import com.gregtechceu.gtceu.common.machine.multiblock.part.*;
+import net.minecraft.core.*;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.*;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.*;
+import net.minecraft.world.level.*;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.phys.*;
+import net.minecraftforge.common.world.ForgeChunkManager;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.server.*;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.capability.IFluidHandler;
+import net.minecraftforge.items.*;
+import net.minecraftforge.registries.ForgeRegistries;
+import java.util.*;
+
+@Mod.EventBusSubscriber(modid=ExampleMod.MODID)
+public final class StationService {
+    private static final Set<UUID> LEASES=new HashSet<>();
+    public static int verificationSteps=1;
+    private StationService(){}
+    public static ResourceKey<Level> host(MinecraftServer server){
+        var catalog=IntegrationService.serverCatalog();
+        return catalog.bindings().stream().filter(b->b.surface()&&b.dimension().equals(Level.OVERWORLD)&&b.provider().equals("gcyr")).map(b->b.counterpart()).findFirst().orElseGet(()->catalog.route(Level.OVERWORLD,8000).target());
+    }
+    public static ResourceKey<Level> moon(MinecraftServer server){return IntegrationService.serverCatalog().bindings().stream().filter(b->b.surface()&&b.body().id().toString().equals("immersiveastra:moon")).map(b->b.dimension()).findFirst().orElse(null);}
+    public static StationData.Station current(ServerPlayer player){return player.level().dimension().equals(host(player.server))?StationData.get(player.server).at(player.getX(),player.getZ()):null;}
+    public static boolean visible(ServerPlayer player,double x,double z){
+        if(!player.level().dimension().equals(host(player.server)))return true;
+        var here=current(player);return here!=null&&here.accessible(player.getUUID())&&here.contains(x,z);
+    }
+    public static boolean habitable(net.minecraft.world.entity.LivingEntity entity){
+        if(entity.getVehicle() instanceof cn.minerealms.ImmersiveAstra.hv.HvRocketEntity r&&r.habitableCabin())return true;
+        if(entity.getVehicle() instanceof LunarCraftEntity r&&r.habitableCabin())return true;
+        if(!(entity.level() instanceof ServerLevel level)||!level.dimension().equals(host(level.getServer())))return false;
+        var s=StationData.get(level.getServer()).at(entity.getX(),entity.getZ());if(s==null||!s.accessible(entity.getUUID())||s.status!=StationData.Status.READY||s.energy<=0||s.oxygen<=0||s.absorber<=0)return false;
+        BlockPos p=s.anchor();return new AABB(p.offset(1,1,1),p.offset(4,4,6)).contains(entity.position());
+    }
+    public static boolean escrow(StationData.Station s,UUID owner,IItemHandlerModifiable source,MinecraftServer server){
+        if(s==null||!s.owns(owner)||s.status!=StationData.Status.RESERVED||s.delivery!=null)return false;
+        Map<Item,Integer> needed=new LinkedHashMap<>(StationTemplate.bill());needed.merge(LunarContent.STATION_KIT.get(),1,Integer::sum);
+        for(var entry:needed.entrySet())if(count(source,entry.getKey())<entry.getValue())return false;
+        ItemStackHandler cargo=new ItemStackHandler(64);int next=0;
+        for(var entry:needed.entrySet()){
+            int remaining=entry.getValue();for(int slot=0;slot<source.getSlots()&&remaining>0;slot++)if(source.getStackInSlot(slot).is(entry.getKey())){
+                ItemStack extracted=source.extractItem(slot,remaining,false);remaining-=extracted.getCount();cargo.setStackInSlot(next++,extracted);
+            }
+        }
+        s.escrow=cargo.serializeNBT();StationData.get(server).setDirty();return true;
+    }
+    public static int count(IItemHandler source,Item item){int n=0;for(int i=0;i<source.getSlots();i++)if(source.getStackInSlot(i).is(item))n+=source.getStackInSlot(i).getCount();return n;}
+    public static boolean arrived(StationData.Station s,UUID ship,MinecraftServer server){
+        if(s==null||s.status!=StationData.Status.RESERVED||!ship.equals(s.delivery)||s.escrow.isEmpty())return false;
+        s.status=StationData.Status.BUILDING;s.cursor=0;s.revision++;StationData.get(server).setDirty();keep(server,s,true);return true;
+    }
+    public static boolean depart(StationData.Station s,UUID actor,String target,ServerLevel level){
+        if(s==null||!s.owns(actor)||!level.dimension().equals(host(level.getServer()))||s.status!=StationData.Status.READY||s.travel!=StationData.Travel.IDLE||!Set.of("earth","moon").contains(target)||s.body.equals(target))return false;
+        if(!StationTemplate.matches(level,s)){s.failure="Pressure vessel damaged";return false;}
+        if(!s.commissioned){s.failure="Install transfer stage and qualify vacuum engine";return false;}
+        double dry=dryMass(s),prop=s.fuel*.8+s.oxidizer*1.14,required=(dry+prop)*(1-Math.exp(-4400/(350*9.80665)));
+        if(prop<required+dry*(Math.exp(4400/(350*9.80665))-1)||s.energy<300_000||s.oxygen<400||s.absorber<400){s.failure="Need outbound and return reserves: fuel, LOX, power, oxygen, scrubber";return false;}
+        s.destination=target;s.travel=StationData.Travel.DEPARTURE_BURN;s.phaseSeconds=0;s.journeySeconds=0;s.mission=UUID.randomUUID();s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();keep(level.getServer(),s,true);return true;
+    }
+    public static double dryMass(StationData.Station s){return 3500+StationTemplate.cells().size()*12+s.docked.size()*3400;}
+    private static boolean consumeBurn(StationData.Station s,double deltaV){
+        double mass=dryMass(s)+s.fuel*.8+s.oxidizer*1.14;
+        double burn=mass*(1-Math.exp(-deltaV/(350*9.80665)));
+        double f=burn/(.8+1.8*1.14),o=f*1.8;
+        if(s.fuel<f||s.oxidizer<o)return false;s.fuel-=f;s.oxidizer-=o;s.propellantUsed+=f*.8+o*1.14;return true;
+    }
+    public static void qualify(StationData.Station s,Player player,ServerLevel level){
+        if(s==null||!s.owns(player.getUUID())||s.status!=StationData.Status.READY||s.travel!=StationData.Travel.IDLE)return;
+        if(s.commissioned)return;
+        var progress=HvProgramData.get(level.getServer()).progress(player.getUUID());
+        if(!progress.orbital||s.energy<100_000){s.failure="Need orbital telemetry and 100000 EU for vacuum/pressure test";return;}
+        int slot=player.getInventory().findSlotMatchingItem(new ItemStack(LunarContent.TRANSFER_STAGE.get()));
+        if(slot<0){s.failure="Need a manufactured lunar transfer stage";return;}
+        player.getInventory().removeItem(slot,1);s.energy-=100_000;s.commissioned=true;s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();
+    }
+    public static void supplyFromPlayer(StationData.Station s,Player player,ServerLevel level){
+        if(s==null||!s.owns(player.getUUID())||s.travel!=StationData.Travel.IDLE)return;
+        for(int slot=0;slot<player.getInventory().getContainerSize();slot++){
+            ItemStack stack=player.getInventory().getItem(slot);
+            if(stack.is(LunarContent.LIFE_SUPPORT.get())&&s.oxygen<18000){stack.shrink(1);s.oxygen+=3600;s.absorber+=3600;break;}
+        }
+        StationData.get(level.getServer()).setDirty();
+    }
+    public static boolean deployLander(StationData.Station s,Player actor,ServerLevel level){
+        if(s==null||!s.owns(actor.getUUID())||s.status!=StationData.Status.READY||!s.orbiting("moon"))return false;
+        if(LunarCraftEntity.forStation(level,s.id)!=null){s.failure="Lander already deployed";return false;}
+        var inventory=actor.getInventory();int slot=inventory.findSlotMatchingItem(new ItemStack(LunarContent.LANDER.get()));
+        if(slot<0||s.fuel<1600||s.oxidizer<2880||s.energy<200000||s.oxygen<900){s.failure="Need lander, 1600 fuel, 2880 LOX, 200000 EU and 900 oxygen";return false;}
+        LunarCraftEntity craft=LunarEntities.LANDER.get().create(level);if(craft==null)return false;
+        craft.initialize(s.id,s.owner,s.berth().add(12,0,0));if(!level.addFreshEntity(craft))return false;
+        inventory.removeItem(slot,1);s.fuel-=1600;s.oxidizer-=2880;s.energy-=200000;s.oxygen-=900;StationData.get(level.getServer()).setDirty();return true;
+    }
+    private static void build(ServerLevel level,StationData.Station s){
+        var cells=StationTemplate.cells();var storage=new ItemStackHandler(64);storage.deserializeNBT(s.escrow);
+        for(int work=0;work<8&&s.cursor<cells.size();work++){
+            var cell=cells.get(s.cursor);BlockPos pos=s.anchor().offset(cell.local());level.getChunk(pos);
+            var old=level.getBlockState(pos);
+            if(!old.isAir()&&!old.is(cell.state().getBlock())){s.failure="Construction obstructed at "+pos.toShortString();return;}
+            boolean upper=cell.state().is(Blocks.IRON_DOOR)&&cell.state().getValue(DoorBlock.HALF)==net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER;
+            if(old.isAir()){
+                if(!upper){int slot=-1;for(int i=0;i<storage.getSlots();i++)if(storage.getStackInSlot(i).is(cell.state().getBlock().asItem())){slot=i;break;}
+                    if(slot<0){s.failure="Construction material missing";return;}storage.extractItem(slot,1,false);}
+                level.setBlock(pos,cell.state(),2);var machine=MetaMachine.getMachine(level,pos);if(machine!=null)machine.setFrontFacing(Direction.NORTH);
+            }
+            s.cursor++;s.escrow=storage.serializeNBT();StationData.get(level.getServer()).setDirty();
+        }
+        if(s.cursor==cells.size()){
+            if(MetaMachine.getMachine(level,s.core()) instanceof StationMachine m){m.checkPatternWithLock();if(!m.isFormed())return;}
+            else {s.failure="Station core absent";return;}
+            int tool=-1;for(int i=0;i<storage.getSlots();i++)if(storage.getStackInSlot(i).is(LunarContent.STATION_KIT.get()))tool=i;
+            if(tool<0){s.failure="Deployment equipment missing";return;}storage.extractItem(tool,1,false);s.escrow=storage.serializeNBT();
+            s.energy=400000;s.oxygen=3600;s.absorber=3600;
+            s.status=StationData.Status.READY;s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();
+        }
+    }
+    private static void resources(ServerLevel level,StationData.Station s){
+        if(MetaMachine.getMachine(level,s.anchor().offset(0,2,0)) instanceof FluidHatchPartMachine hatch){
+            for(String fluid:List.of("gtceu:light_fuel","gtceu:kerosene","gtceu:rp_1_rocket_fuel","gtceu:liquid_oxygen","gtceu:oxygen")){
+                var f=ForgeRegistries.FLUIDS.getValue(ResourceLocation.parse(fluid));if(f==null)continue;
+                int room=(int)(fluid.endsWith(":oxygen")?18000-s.oxygen:fluid.endsWith("liquid_oxygen")?360000-s.oxidizer:200000-s.fuel);
+                if(room<=0)continue;int got=hatch.tank.drainInternal(new FluidStack(f,Math.min(2000,room)),IFluidHandler.FluidAction.EXECUTE).getAmount();
+                if(fluid.endsWith(":oxygen"))s.oxygen+=got;else if(fluid.endsWith("liquid_oxygen"))s.oxidizer+=got;else s.fuel+=got;
+            }
+        }
+        if(MetaMachine.getMachine(level,s.anchor().offset(4,2,0)) instanceof EnergyHatchPartMachine e)s.energy+=e.energyContainer.removeEnergy((long)Math.min(10000,8_000_000-s.energy));
+        if(MetaMachine.getMachine(level,s.anchor().offset(0,1,0)) instanceof ItemBusPartMachine bus){
+            for(int i=0;i<bus.getInventory().getSlots();i++)if(bus.getInventory().getStackInSlot(i).is(LunarContent.LIFE_SUPPORT.get())&&s.absorber<18000){bus.getInventory().extractItemInternal(i,1,false);s.oxygen+=3600;s.absorber+=3600;break;}
+        }
+        double power=CelestialService.photovoltaicPower(level.dimension().location(),16,.22);
+        s.energy=Math.min(8_000_000,Math.max(0,s.energy+Math.min(480,power)*20-120));
+        s.oxygen=Math.max(0,s.oxygen-.03);s.absorber=Math.max(0,s.absorber-.03);
+    }
+    private static void travel(ServerLevel level,StationData.Station s,double dt){
+        if(s.travel==StationData.Travel.IDLE)return;
+        if(s.status!=StationData.Status.READY||s.energy<dt*400||s.oxygen<dt*.05||s.absorber<dt*.05){s.failure="Journey held: repair or replenish station";return;}
+        double dv=s.travel==StationData.Travel.DEPARTURE_BURN?3200/25d:s.travel==StationData.Travel.CAPTURE_BURN?1200/20d:0;
+        if(dv>0&&!consumeBurn(s,dv*dt)){s.failure="Journey held: propellant depleted";return;}
+        s.energy-=dt*400;s.oxygen-=dt*.05;s.absorber-=dt*.05;s.phaseSeconds+=dt;s.journeySeconds+=dt;
+        double duration=s.travel==StationData.Travel.DEPARTURE_BURN?25:s.travel==StationData.Travel.TRANSFER_COAST?180:s.travel==StationData.Travel.APPROACH?40:20;
+        if(s.phaseSeconds>=duration){s.phaseSeconds=0;s.travel=switch(s.travel){case DEPARTURE_BURN->StationData.Travel.TRANSFER_COAST;case TRANSFER_COAST->StationData.Travel.APPROACH;case APPROACH->StationData.Travel.CAPTURE_BURN;case CAPTURE_BURN->{s.body=s.destination;yield StationData.Travel.IDLE;}default->StationData.Travel.IDLE;};s.revision++;}
+    }
+    public static void keep(MinecraftServer server,StationData.Station s,boolean active){
+        if(active&&!LEASES.add(s.id)||!active&&!LEASES.remove(s.id))return;ServerLevel level=server.getLevel(host(server));if(level==null)return;
+        ChunkPos c=new ChunkPos(s.anchor());for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)ForgeChunkManager.forceChunk(level,ExampleMod.MODID,s.id,c.x+x,c.z+z,active,true);
+    }
+    @SubscribeEvent public static void started(ServerStartedEvent event){
+        StationVisibility.publish(event.getServer());
+        for(var s:StationData.get(event.getServer()).all())if(s.status==StationData.Status.BUILDING||s.travel!=StationData.Travel.IDLE)keep(event.getServer(),s,true);
+    }
+    @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event){
+        if(event.phase!=TickEvent.Phase.END)return;MinecraftServer server=event.getServer();ServerLevel level=server.getLevel(host(server));if(level==null)return;
+        StationVisibility.publish(server);
+        for(var s:StationData.get(server).all()){
+            boolean active=s.status==StationData.Status.BUILDING||s.travel!=StationData.Travel.IDLE||server.getPlayerList().getPlayers().stream().anyMatch(p->p.level()==level&&s.contains(p.getX(),p.getZ()));keep(server,s,active);
+            if(s.status==StationData.Status.BUILDING){build(level,s);continue;}
+            if(server.getTickCount()%20==0&&level.hasChunkAt(s.anchor())&&(s.status==StationData.Status.READY||s.status==StationData.Status.DAMAGED)){
+                boolean intact=StationTemplate.matches(level,s);s.status=intact?StationData.Status.READY:StationData.Status.DAMAGED;
+                if(intact)resources(level,s);
+            }
+            int steps=Boolean.getBoolean("astra.lunar.fixture")?verificationSteps:1;
+            for(int i=0;i<steps;i++)travel(level,s,.05);
+            if(active||server.getTickCount()%20==0)StationData.get(server).setDirty();
+        }
+        for(ServerPlayer player:server.getPlayerList().getPlayers()){
+            if(player.level().dimension().equals(host(server))){
+                var s=current(player);
+                if(s==null||!s.accessible(player.getUUID())){var own=StationData.get(server).owned(player.getUUID()).stream().filter(v->v.status==StationData.Status.READY).findFirst().orElse(null);
+                    if(own!=null)player.teleportTo(level,own.anchor().getX()+2.5,130,own.anchor().getZ()+2.5,player.getYRot(),player.getXRot());else player.teleportTo(server.overworld(),0,server.overworld().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,0,0)+2,0,0,0);}
+            }
+            if(server.getTickCount()%20==0)StationNetwork.sync(player);
+        }
+    }
+    @SubscribeEvent public static void door(PlayerInteractEvent.RightClickBlock event){
+        if(!(event.getEntity() instanceof ServerPlayer p)||!p.level().dimension().equals(host(p.server)))return;
+        var s=current(p);if(s==null||!s.owns(p.getUUID())){event.setCanceled(true);return;}
+        var state=p.level().getBlockState(event.getPos());if(state.is(Blocks.IRON_DOOR)){
+            if(s.travel!=StationData.Travel.IDLE){event.setCanceled(true);return;}
+            ((DoorBlock)state.getBlock()).setOpen(p,p.level(),state,event.getPos(),!state.getValue(DoorBlock.OPEN));event.setCanceled(true);
+        }
+    }
+    @SubscribeEvent public static void stopped(ServerStoppedEvent event){LEASES.clear();StationVisibility.clear();verificationSteps=1;}
+}

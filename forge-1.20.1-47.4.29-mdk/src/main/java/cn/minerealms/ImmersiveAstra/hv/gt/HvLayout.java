@@ -7,7 +7,7 @@ import java.util.List;
 /** Ports remain on the accessible front wall; the foundation has a hollow service interior. */
 public record HvLayout(int width,int depth,int height,boolean fluids,boolean solar) {
     public record Cell(int x,int y,int z,char symbol) {}
-    public static HvLayout pad(HvVehicle vehicle){return new HvLayout(vehicle.foundationWidth(),vehicle.foundationWidth(),vehicle.foundationHeight(),true,false);}
+    public static HvLayout pad(HvVehicle vehicle){return new HvLayout(vehicle.foundationWidth(),vehicle==HvVehicle.C20?25:vehicle.foundationWidth(),vehicle.foundationHeight(),true,false);}
     public static HvLayout testStand(){return new HvLayout(9,5,3,true,false);}
     public static HvLayout telemetry(){return new HvLayout(5,3,3,false,false);}
     public static HvLayout photovoltaic(){return new HvLayout(9,9,2,false,true);}
