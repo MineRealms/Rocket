@@ -89,10 +89,10 @@
 
 ## 6. 待补与合并说明
 
-主线只需在 `AstraGTAddon.addRecipes` 中 `LunarRecipes.register(provider);` 之后加一行：
+2026-12-09 主线已合入本分支，并在 `AstraGTAddon.addRecipes` 中 `LunarRecipes.register(provider);` 之后接入下行；含此入口的完整离线构建已通过。以下保留具体接线位置，已不是待办：
 
 ```java
 cn.minerealms.ImmersiveAstra.compat.industry.LunarIndustrialRecipes.register(provider);
 ```
 
-本分支不改 `AstraGTAddon`、`LunarRecipes`、`ExampleMod`、语言文件、Gradle 或 Mixin 配置，也未新增 `IndustrialRecipeLookup`（注册表查询只在单个类中使用，没有重复）。合并后请在含 GCYR 的专服按第 5 节补冒烟，并把结果记入本文。
+原工业分支没有改 `AstraGTAddon`、`LunarRecipes`、`ExampleMod`、语言文件、Gradle 或 Mixin 配置，也未新增 `IndustrialRecipeLookup`（注册表查询只在单个类中使用，没有重复）。主线接线不代表可选扩展运行验收：仍需在含 GCYR 的专服按第 5 节补 GTNN / GTCA 组合冒烟，并把结果记入本文。

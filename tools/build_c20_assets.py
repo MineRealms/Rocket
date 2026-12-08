@@ -351,7 +351,7 @@ def export():
             if fill!='none':
                 lines=[line for line in (out/info['obj']).read_text().splitlines() if not line.startswith(('mtllib ','usemtl '))]
                 (models/(part+'.obj')).write_text('\n'.join(lines)+'\n',encoding='ascii')
-                profile=dict(version=1,model='immersiveastra:assimp_collision_models/hv/'+part+'.obj',cubeSize=.5 if part.startswith('lp2') else .20,mergeBoxes=True,maxBoxes=4096,maxVoxels=8000000,fill=fill)
+                profile=dict(version=1,model='immersiveastra:assimp_collision_models/hv/'+part+'.obj',cubeSize=.5 if part.startswith('lp2') else .20,mergeBoxes=True,maxBoxes=4096,maxVoxels=4000000,fill=fill)
                 (profiles/('hv_'+part+'.json')).write_text(json.dumps(profile,indent=2)+'\n',encoding='ascii')
                 collision_records.append(dict(part=part,center=info['origin_minecraft'],collision=True))
         for prefix in prefixes:

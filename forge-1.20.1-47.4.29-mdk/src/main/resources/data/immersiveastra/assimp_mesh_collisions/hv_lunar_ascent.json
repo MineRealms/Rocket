@@ -4,6 +4,6 @@
   "cubeSize": 0.2,
   "mergeBoxes": true,
   "maxBoxes": 4096,
-  "maxVoxels": 8000000,
+  "maxVoxels": 4000000,
   "fill": "surface"
 }
