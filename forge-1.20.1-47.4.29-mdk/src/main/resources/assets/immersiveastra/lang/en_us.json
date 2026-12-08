@@ -98,5 +98,9 @@
   "immersiveastra.ground.vehicle_unloaded": "Vehicle is unloaded; mission remains reserved",
   "immersiveastra.ground.vehicle_away": "Return the capsule within 256 blocks of this site",
   "immersiveastra.ground.crew_aboard": "Crew must leave the capsule before recovery",
-  "immersiveastra.ground.output_full": "Clear space in the output bus before recovery"
+  "immersiveastra.ground.output_full": "Clear space in the output bus before recovery",
+  "subtitles.immersiveastra.ignition": "Rocket ignition",
+  "subtitles.immersiveastra.burn": "Rocket engines firing",
+  "subtitles.immersiveastra.separation": "Stage release",
+  "subtitles.immersiveastra.rcs": "RCS valve pulse"
 }

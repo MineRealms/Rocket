@@ -1,0 +1,7 @@
+{
+  "rocket.ignition": {"subtitle":"subtitles.immersiveastra.ignition","sounds":["immersiveastra:rocket/ignition"]},
+  "rocket.burn": {"subtitle":"subtitles.immersiveastra.burn","sounds":["immersiveastra:rocket/burn"]},
+  "rocket.cabin": {"subtitle":"subtitles.immersiveastra.burn","sounds":["immersiveastra:rocket/cabin"]},
+  "rocket.separation": {"subtitle":"subtitles.immersiveastra.separation","sounds":["immersiveastra:rocket/separation"]},
+  "rocket.rcs": {"subtitle":"subtitles.immersiveastra.rcs","sounds":["immersiveastra:rocket/rcs"]}
+}

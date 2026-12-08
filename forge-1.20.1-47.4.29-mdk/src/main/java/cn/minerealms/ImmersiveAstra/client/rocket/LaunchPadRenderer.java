@@ -22,6 +22,8 @@ public class LaunchPadRenderer extends EntityRenderer<LaunchPadEntity>{
                 if(part.equals("bridge")) {
                     pose.translate(20.2,0,0);pose.scale(1-entity.bridgeRender(partial)*.96f,1,1);pose.translate(-20.2,0,0);
                 }
+                var pivot=entity.mechanismPivot(part);
+                pose.translate(pivot.x,pivot.y,pivot.z);pose.mulPose(entity.mechanismRotation(part,partial));pose.translate(-pivot.x,-pivot.y,-pivot.z);
                 NativeLaunchRenderer.draw(part,pose,buffers,light,partial);pose.popPose();
             }
             pose.popPose();super.render(entity,yaw,partial,pose,buffers,light);return;

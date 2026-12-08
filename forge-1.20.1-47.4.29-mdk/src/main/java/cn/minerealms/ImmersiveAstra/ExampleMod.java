@@ -74,6 +74,7 @@ public class ExampleMod
             cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration.init(modEventBus);
         }
         RocketRegistry.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.rocket.RocketSounds.SOUNDS.register(modEventBus);
         FlightNetwork.register();
         TerrainNetwork.register();
         RocketNetwork.register();

@@ -120,8 +120,15 @@ def rcs(name,part,x,y,z,small=False,jets=None):
 
 def structure():
     for part,z0,z1,r,base in [('s1',3.4,40,7,'white'),('interstage12',40,46,7,'graphite'),
-            ('s2',46,72,7,'white'),('s3',77,94,5,'white'),('iu',94,95.2,5,'graphite'),('sm',104.2,110,4,'steel')]:
-        taper(part,part,z0,z1,r,r,base,caps=(part not in ['s1','s2','s3'],True))
+            ('s2',49.7,72,7,'white'),('s3',81.1,94,5,'white'),('iu',94,95.2,5,'graphite'),('sm',104.2,110,4,'steel')]:
+        taper(part,part,z0,z1,r,r,base,caps=(True,True))
+        if part in ['s1','s2','s3']:
+            # Closed tank domes and an independent aft thrust deck remain with
+            # each separated stage; an open engine bell does not open the tank.
+            taper(part+'_forward_bulkhead',part,z1+.015,z1+.72,r*.86,r*.54,'steel')
+            box(part+'_aft_pressure_bulkhead',part,(0,0,z0+.24),(r*1.94,r*1.94,.44),'steel')
+            for side in (-1,1):
+                box(part+f'_aft_thrust_beam{side}',part,(side*r*.46,0,z0-.17),(.28,r*1.85,.32),'graphite')
         for z in [z0+.14,z1-.24]:
             # Square structural collars accent actual stage boundaries.
             for side in range(4):
@@ -150,13 +157,16 @@ def structure():
                     box(part+f'_separation_lock{side}_{lane}',part,c,sz,'graphite')
                     c[2]+=.11;sz[2]=.15
                     box(part+f'_lock_strap{side}_{lane}',part,c,sz,'steel')
-            box(part+'_umbilical_recess',part,(-r-.025,2.7,z0+3.2),(.06,1.45,1.8),'graphite')
-            box(part+'_umbilical_cover',part,(-r-.08,2.7,z0+3.2),(.08,1.12,1.4),'steel')
-            box(part+'_umbilical_caution',part,(-r-.13,2.7,z0+4.22),(.04,1.45,.22),'caution')
+            port_z={'s1':6.6,'s2':52.9,'s3':84.3}[part]
+            box(part+'_umbilical_recess',part,(r+.025,2.7,port_z),(.06,1.45,1.8),'graphite')
+            box(part+'_umbilical_cover',part,(r+.08,2.7,port_z),(.08,1.12,1.4),'steel')
+            box(part+'_umbilical_caution',part,(r+.13,2.7,port_z+1.02),(.04,1.45,.22),'caution')
         if part=='sm':
             for side in [-1,1]:
                 box('SM_radiator'+str(side),'sm',(side*4.035,0,107.1),(.09,5.4,4.3),'graphite')
     taper('interstage23','interstage23',72,77,7,5)
+    for part,z0,z1,r in [('s2',46,49.7,7),('s3',77,81.1,5)]:
+        taper(part+'_engine_skirt',part,z0,z1,r,r,'white',caps=(False,False))
     # Continuous shell surrounds the upper-stage engines in the assembled vehicle.
     for part,z,r in [('s1',3.9,7),('s2',49.7,7),('s3',81.1,5)]:
         box(part+'_engine_deck',part,(0,0,z+.3),(r*2-.04,r*2-.04,.35),'graphite')
@@ -238,6 +248,7 @@ def cabin():
     face('CM_nose_cap','cm',[(-1,-1,116),(1,-1,116),(1,1,116),(-1,1,116)],'steel',enclosure=True)
     # Closed floor and walls are subdivided identically at boundary edges below.
     box('cabin_floor','cabin',(0,0,110.95),(6.2,6.2,.2),'cabin')
+    box('hatch_vestibule_floor','cabin',(3.4,-.85,110.95),(1.3,1.7,.2),'cabin')
     for i,x in enumerate([-1.55,0,1.55]):
         for name,c,size,mat in [('cushion',(x,-1.35,111.65),(1.15,1.15,.25),'seat'),
                 ('back',(x,-1.87,112.25),(1.15,.22,1.4),'seat'),('head',(x,-1.83,113.05),(.7,.3,.45),'seat'),
@@ -388,7 +399,7 @@ def export():
         hardpoints=POINTS,default_hidden=['chute_drogue','chute_pilot','chute_main','recovery'],
         dimensions=dict(height=128,base_width=14,base_depth=14,command_module_width=8),
         cabin=dict(bounds=[[-2.7,-1.9,-2.7],[2.7,1.3,2.7]],floor_y=-1.95,eye=[0,.45,.9],seat=[0,-1.17,.9],
-            hatch_side='+X',exit=[4.7,-1.95,.85],safe_corridor=[[-2.7,-1.9,-.7],[2.7,.4,.4]]),
+            hatch_side='+X',exit=[4.7,-1.95,.85],safe_corridor=[[-2.35,-1.95,-.7],[3.45,-.5,1.45]]),
         animations=dict(ANIMATIONS,adapter=dict(petals=4,panel_parts=['adapter1','adapter2','adapter3','adapter4'],
             lower_collar_part='adapter',sequence=['s3_cutoff','ullage_coast','panels_open','panels_release','csm_separate']),
             parachutes=dict(reefed_scale=.25,main_count=3,drogue_count=2,pilot_count=3)))

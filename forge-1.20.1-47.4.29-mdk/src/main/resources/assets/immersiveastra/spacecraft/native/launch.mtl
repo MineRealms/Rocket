@@ -1,35 +1,68 @@
 newmtl concrete
-Kd 0.31 0.34 0.35
+Kd 1 1 1
 d 1
 illum 2
+map_Kd site_concrete.png
 newmtl steel
-Kd 0.52 0.57 0.58
+Kd 1 1 1
 d 1
 illum 2
+map_Kd site_steel.png
 newmtl tower
-Kd 0.58 0.21 0.12
+Kd 1 1 1
 d 1
 illum 2
+map_Kd site_tower.png
 newmtl dark
-Kd 0.065 0.08 0.085
+Kd 1 1 1
 d 1
 illum 2
+map_Kd site_dark.png
 newmtl safety
-Kd 0.92 0.63 0.16
+Kd 1 1 1
 d 1
 illum 2
+map_Kd site_safety.png
 newmtl white
-Kd 0.84 0.86 0.83
+Kd 1 1 1
 d 1
 illum 2
+map_Kd site_white.png
 newmtl glass
-Kd 0.35 0.63 0.67
+Kd 1 1 1
 d 0.3
 illum 2
+map_Kd site_glass.png
 newmtl panel
-Kd 0.12 0.22 0.24
+Kd 1 1 1
 d 1
 illum 2
+map_Kd site_panel.png
+newmtl frame
+Kd 1 1 1
+d 1
+illum 2
+map_Kd site_frame.png
+newmtl oxygen
+Kd 1 1 1
+d 1
+illum 2
+map_Kd site_oxygen.png
+newmtl fuel
+Kd 1 1 1
+d 1
+illum 2
+map_Kd site_fuel.png
+newmtl water
+Kd 1 1 1
+d 1
+illum 2
+map_Kd site_water.png
+newmtl refractory
+Kd 1 1 1
+d 1
+illum 2
+map_Kd site_refractory.png
 newmtl rocket_white
 Kd 1 1 1
 d 1

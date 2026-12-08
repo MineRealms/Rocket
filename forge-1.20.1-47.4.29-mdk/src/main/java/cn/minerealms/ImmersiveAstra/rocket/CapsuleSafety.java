@@ -53,6 +53,10 @@ final class CapsuleSafety {
     }
 
     static boolean safeExit(ServerLevel level,Player player,Vec3 exit){
+        return clearExit(level,player,exit,true);
+    }
+
+    static boolean clearExit(ServerLevel level,Player player,Vec3 exit,boolean requireSupport){
         if(!finite(exit))return false;
         var standing=player.getDimensions(Pose.STANDING);
         double width=Math.max(standing.width,player.getBbWidth());
@@ -68,7 +72,7 @@ final class CapsuleSafety {
             if(hazard(level.getBlockState(pos)))return false;
         }
         double inset=width*.3;
-        return supported(level,player,exit.x,exit.z,exit.y)
+        return !requireSupport||supported(level,player,exit.x,exit.z,exit.y)
                 &&supported(level,player,exit.x-inset,exit.z-inset,exit.y)
                 &&supported(level,player,exit.x-inset,exit.z+inset,exit.y)
                 &&supported(level,player,exit.x+inset,exit.z-inset,exit.y)

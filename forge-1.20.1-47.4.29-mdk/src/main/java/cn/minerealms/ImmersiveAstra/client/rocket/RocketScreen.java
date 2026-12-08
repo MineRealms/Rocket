@@ -20,7 +20,7 @@ public final class RocketScreen extends Screen {
         int w=(panelWidth-30)/2;
         launch=addRenderableWidget(Button.builder(Component.translatable("immersiveastra.launch"),b->RocketClient.action(1)).bounds(left+12,top+127,w,20).build());
         hold=addRenderableWidget(Button.builder(Component.translatable("immersiveastra.hold"),b->RocketClient.action(7)).bounds(left+18+w,top+127,w,20).build());
-        restraints=addRenderableWidget(Button.builder(Component.translatable("immersiveastra.restraints"),b->RocketClient.action(2)).bounds(left+12,top+151,w,20).build());
+        restraints=addRenderableWidget(Button.builder(Component.translatable("immersiveastra.restraints"),b->{RocketClient.action(2);onClose();}).bounds(left+12,top+151,w,20).build());
         attitude=addRenderableWidget(Button.builder(Component.translatable("immersiveastra.attitude"),b->RocketClient.action(4)).bounds(left+18+w,top+151,w,20).build());
         deorbit=addRenderableWidget(Button.builder(Component.translatable("immersiveastra.deorbit"),b->RocketClient.action(3)).bounds(left+12,top+175,w,20).build());
         addRenderableWidget(Button.builder(Component.translatable("immersiveastra.lights"),b->RocketClient.action(5)).bounds(left+18+w,top+175,w,20).build());
@@ -30,6 +30,11 @@ public final class RocketScreen extends Screen {
     @Override public void tick(){
         if(minecraft==null||minecraft.player==null||minecraft.player.getVehicle()!=rocket){onClose();return;}
         refreshControls();
+    }
+    @Override public boolean keyPressed(int key,int scan,int modifiers){
+        if(RocketClient.PANEL.matches(key,scan)){onClose();return true;}
+        if(RocketClient.EXIT.matches(key,scan)){onClose();RocketClient.EXIT.setDown(true);return true;}
+        return super.keyPressed(key,scan,modifiers);
     }
     private void refreshControls(){
         MissionPhase phase=rocket.phase();

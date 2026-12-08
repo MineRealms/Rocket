@@ -37,8 +37,7 @@ final class RocketEffects extends RenderType {
     }
 
     static void render(RocketEntity rocket, PoseStack pose, MultiBufferSource buffers, float partial) {
-        boolean shaderpack = ShaderpackBridge.isActive();
-        if (!shaderpack && OrbitShaders.plume() == null) return;
+        boolean shaderpack = ShaderpackBridge.isActive()||OrbitShaders.plume()==null;
         MissionPhase phase = rocket.phase();
         String active = switch (phase) {
             case COUNTDOWN, ASCENT1 -> "s1";
@@ -50,6 +49,8 @@ final class RocketEffects extends RenderType {
         float throttle = rocket.engineThrottle(partial);
         double altitude = FlightMath.altitude(rocket.getY(), rocket.level().dimension().equals(SpaceDimension.SPACE_DIMENSION), ClientFlightState.transitionAltitude());
         float vacuum = (float) AscentProfile.progress(altitude, ClientFlightState.transitionAltitude());
+        var environment=cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry.environment(rocket.level().dimension());
+        if(environment!=null&&environment.orbitLike())vacuum=1;
         Vec3 torque = rocket.rcsDemand();
         for (SpacecraftMesh.Hardpoint point : SpacecraftMesh.hardpoints()) {
             if ((rocket.parts() & RocketParts.bit(point.part())) == 0) continue;
@@ -71,6 +72,22 @@ final class RocketEffects extends RenderType {
                         rcs ? 0.2f : vacuum, point.engine().equals("f1"), rcs);
             }
             pose.popPose();
+        }
+    }
+
+    static void tick(RocketEntity rocket) {
+        if((rocket.parts()&RocketParts.S1)==0||rocket.engineThrottle(0)<.08||rocket.tickCount%2!=0)return;
+        if(rocket.phase()!=MissionPhase.COUNTDOWN&&rocket.phase()!=MissionPhase.ASCENT1)return;
+        var random=rocket.level().random;
+        for(int i=0;i<3;i++){
+            Vec3 point=rocket.renderLocalToWorld(new Vec3((random.nextDouble()-.5)*9,-114,0),1);
+            rocket.level().addParticle(net.minecraft.core.particles.ParticleTypes.CAMPFIRE_SIGNAL_SMOKE,
+                    point.x,point.y,point.z,(random.nextDouble()-.5)*.15,-.18,(random.nextDouble()-.5)*.15);
+        }
+        if(rocket.phase()==MissionPhase.COUNTDOWN||rocket.telemetry().getInt("PhaseTicks")<35){
+            Vec3 vent=rocket.renderLocalToWorld(new Vec3((random.nextDouble()-.5)*15,-117.5,25),1);
+            for(int i=0;i<4;i++)rocket.level().addParticle(net.minecraft.core.particles.ParticleTypes.CLOUD,
+                    vent.x,vent.y,vent.z,(random.nextDouble()-.5)*.7,.12+random.nextDouble()*.12,.8+random.nextDouble()*.5);
         }
     }
 
@@ -149,7 +166,8 @@ final class RocketEffects extends RenderType {
     private static void vertex(VertexConsumer out, PoseStack pose, float nozzle, float length, float expansion,
                                float shell, float u, float v, boolean kerosene, float throttle, int layer) {
         double angle = u * Math.PI * 2;
-        float radius = nozzle * shell * (1 + expansion * v);
+        float ripple=1+.045f*(float)Math.sin(v*48+u*18);
+        float radius = nozzle * shell * (1 + expansion * v)*(1-.45f*v*v)*ripple;
         out.vertex(pose.last().pose(), (float) Math.cos(angle)*radius, -v*length-.04f, (float) Math.sin(angle)*radius)
                 .uv(u,v).color(kerosene ? 1 : .35f, kerosene ? .48f : .62f, kerosene ? .12f : 1,
                         throttle * (.38f - layer * .07f)).endVertex();

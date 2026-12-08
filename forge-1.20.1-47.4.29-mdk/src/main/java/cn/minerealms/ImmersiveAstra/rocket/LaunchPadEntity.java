@@ -22,7 +22,7 @@ public class LaunchPadEntity extends Entity {
     public static final float LOWER=8.25f,UPPER=119.15f;
     private static final EntityDataAccessor<CompoundTag> STATE=SynchedEntityData.defineId(LaunchPadEntity.class,EntityDataSerializers.COMPOUND_TAG);
     private UUID rocketId;
-    private float previousLift=LOWER,previousBridge;
+    private float previousLift=LOWER,previousBridge,previousRelease;
     private boolean mask;
     public LaunchPadEntity(EntityType<? extends LaunchPadEntity> type,Level level) { super(type,level);noCulling=true; }
     @Override protected void defineSynchedData() {
@@ -44,6 +44,24 @@ public class LaunchPadEntity extends Entity {
     public float bridge() { return state().getFloat("Bridge"); }
     public float liftRender(float partial) { return previousLift+(elevatorY()-previousLift)*partial; }
     public float bridgeRender(float partial) { return previousBridge+(bridge()-previousBridge)*partial; }
+    public float releaseRender(float partial) { return previousRelease+(state().getFloat("Release")-previousRelease)*partial; }
+    public Vec3 mechanismPivot(String part) {
+        if(part.startsWith("hold_down_")) {
+            int i=part.charAt(part.length()-1)-'0';
+            return new Vec3(i<2?-10.2:10.2,9,i%2==0?-6.3:6.3);
+        }
+        if(part.startsWith("umbilical_")) {
+            int i=part.charAt(part.length()-1)-'0';
+            return new Vec3(18.5,new double[]{14.7,61,92.4,115.3}[i],-2.7);
+        }
+        return Vec3.ZERO;
+    }
+    public Quaternionf mechanismRotation(String part,float partial) {
+        float opening=releaseRender(partial);
+        if(part.startsWith("hold_down_"))return new Quaternionf().rotationZ((part.endsWith("0")||part.endsWith("1")?1:-1)*opening*1.22f);
+        if(part.startsWith("umbilical_"))return new Quaternionf().rotationY(-opening*1.48f);
+        return new Quaternionf();
+    }
     public boolean parked() { return elevatorY()<=LOWER+.01f; }
     public boolean bridgeStowed() { return bridge()>=.999f; }
     public boolean moving() { return state().getInt("LiftDelay")==0&&Math.abs(elevatorY()-state().getFloat("LiftTarget"))>.01f; }
@@ -78,7 +96,7 @@ public class LaunchPadEntity extends Entity {
     }
     public void prepareLaunch() { setBridge(true);callLift(false); }
     @Override public void tick() {
-        super.tick();previousLift=elevatorY();previousBridge=bridge();
+        super.tick();previousLift=elevatorY();previousBridge=bridge();previousRelease=state().getFloat("Release");
         if(!level().isClientSide) {
             if(managed()) {
                 var host=GroundOperations.get(level(),controller());
@@ -86,9 +104,13 @@ public class LaunchPadEntity extends Entity {
                 if(valid!=active())activate(valid);
             }
             RocketEntity rocket=rocket();
-            boolean flight=rocket!=null&&rocket.phase()!=MissionPhase.PAD&&rocket.phase()!=MissionPhase.COUNTDOWN;
+            boolean flight=rocket!=null?rocket.phase()!=MissionPhase.PAD&&rocket.phase()!=MissionPhase.COUNTDOWN:released();
             if(flight!=released())change(t->t.putBoolean("Released",flight));
             if(active()) {
+                boolean release=flight||rocket!=null&&rocket.releaseGroundConnections();
+                float targetRelease=release?1:0;
+                float nextRelease=previousRelease+Math.max(-.1f,Math.min(.1f,targetRelease-previousRelease));
+                if(nextRelease!=previousRelease)change(t->t.putFloat("Release",nextRelease));
                 float target=state().getFloat("LiftTarget"),next=elevatorY()+Math.max(-.35f,Math.min(.35f,target-elevatorY()));
                 int delay=state().getInt("LiftDelay");
                 if(delay>0)change(t->t.putInt("LiftDelay",delay-1));
@@ -120,7 +142,11 @@ public class LaunchPadEntity extends Entity {
                 double sx=1-bridge()*.96;
                 center=new Vec3(20.2+(center.x-20.2)*sx,center.y,center.z);scale=new Vec3(sx,1,1);
             }
-            activeParts.add(part);LaunchCollisions.update(this,part,local(center),q,scale);
+            Quaternionf mechanism=mechanismRotation(part,1);
+            Vec3 pivot=mechanismPivot(part);
+            Vector3f offset=mechanism.transform(new Vector3f((float)(center.x-pivot.x),(float)(center.y-pivot.y),(float)(center.z-pivot.z)));
+            center=pivot.add(offset.x,offset.y,offset.z);
+            activeParts.add(part);LaunchCollisions.update(this,part,local(center),new Quaternionf(q).mul(mechanism),scale);
         }
         LaunchCollisions.retain(this,activeParts);
     }
@@ -141,6 +167,6 @@ public class LaunchPadEntity extends Entity {
     @Override protected void readAdditionalSaveData(CompoundTag t) {
         if(t.contains("Ground"))entityData.set(STATE,t.getCompound("Ground").copy());
         else change(s->{s.putFloat("Lift",LOWER);s.putFloat("LiftTarget",LOWER);});
-        rocketId=t.hasUUID("Rocket")?t.getUUID("Rocket"):null;previousLift=elevatorY();previousBridge=bridge();
+        rocketId=t.hasUUID("Rocket")?t.getUUID("Rocket"):null;previousLift=elevatorY();previousBridge=bridge();previousRelease=state().getFloat("Release");
     }
 }

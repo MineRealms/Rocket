@@ -130,6 +130,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         MissionPhase current = phase();
         float age = phaseAge(partialTick);
         if (current == MissionPhase.COUNTDOWN) return Math.max(0, Math.min(1, (age - 140) / 60));
+        if(current==MissionPhase.ASCENT1)return 1;
         return current.thrusting() ? Math.min(1, (age + 1) / 25) : 0;
     }
     public float adapterOpening(float partialTick) {
@@ -271,6 +272,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         sync();
     }
     public net.minecraftforge.items.ItemStackHandler cargo() { return cargo; }
+    public boolean releaseGroundConnections(){return phase==MissionPhase.COUNTDOWN&&phaseTicks>=190;}
     public void missionDestination(ResourceKey<Level> target) { missionDestination=target;destinationOverride=target; }
     public String deorbit() {
         if (phase != MissionPhase.ORBIT || (!navigation.safeOrbit() && !arrivedFromNonLegacyRoute()))
@@ -286,7 +288,8 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
 
     public void control(ServerPlayer sender, int sequence, int action, float x, float y, float z, float rx, float ry, float rz, boolean exitHeld) {
         if (sender.getVehicle() != this || !sender.getUUID().equals(driver) || sequence < 0 || sequence>1_000_000_000) return;
-        if (tickCount == lastInputTick) return;
+        // Several ordered packets can arrive in one server tick after a stall.
+        // Network sequence and rate checks already bound them; dropping one here loses button actions.
         lastInputTick = tickCount;
         input = new Vec3(clamp(x), clamp(y), clamp(z)); pitchInput = clamp(rx); yawInput = clamp(ry); rollInput = clamp(rz);
         if (exitHeld && safeEgress(sender)) { lastExitTick = tickCount; } else { exitHeldTicks = 0; lastExitTick = -100; }
@@ -310,14 +313,17 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         return egressStatus(player).equals("ready");
     }
     private String egressStatus(Player player) {
-        if(!(level() instanceof ServerLevel server)||!(phase==MissionPhase.PAD||phase==MissionPhase.LANDED)||transferFrozen)return "locked";
+        if(!(level() instanceof ServerLevel server)||transferFrozen)return "locked";
+        // Deliberate three-second creative recovery also works away from a landing surface.
+        if(player.getAbilities().instabuild)return CapsuleSafety.clearExit(server,player,egressPosition(),false)?"ready":"blocked";
         if(!cabinFree)return "seated";
+        if(!(phase==MissionPhase.PAD||phase==MissionPhase.LANDED))return "locked";
         double speed=getDeltaMovement().lengthSqr();
         if(!Double.isFinite(speed)||speed>0.005)return "moving";
         if(!Double.isFinite(pressure)||pressure<70)return "pressure";
         if(!Float.isFinite(pitch)||!Float.isFinite(roll)||Math.abs(net.minecraft.util.Mth.wrapDegrees(pitch))>5||Math.abs(net.minecraft.util.Mth.wrapDegrees(roll))>5)return "moving";
         if(!Double.isFinite(cabinPosition.x)||!Double.isFinite(cabinPosition.y)||!Double.isFinite(cabinPosition.z)
-                ||cabinPosition.x<2.1||Math.abs(cabinPosition.z-HATCH.z)>.9||Math.abs(cabinPosition.y-HATCH.y)>.3)return "hatch";
+                ||cabinPosition.x<2.75||Math.abs(cabinPosition.z-HATCH.z)>.75||Math.abs(cabinPosition.y-HATCH.y)>.3)return "hatch";
         return CapsuleSafety.safeExit(server,player,egressPosition())?"ready":"blocked";
     }
 
@@ -529,10 +535,12 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
             double damping = phase == MissionPhase.ORBIT ? 0.9 : 0.55;
             cabinVelocity = cabinVelocity.scale(damping).add(input.scale(phase == MissionPhase.ORBIT ? 0.008 : 0.05));
             Vec3 next = cabinPosition.add(cabinVelocity);
-            double x = Math.max(-2.35, Math.min(2.35, next.x));
-            double y = Math.max(-1.95, Math.min(-0.5, next.y));
-            // Authored safe corridor clears the main panel and all three seat backs.
-            double z = Math.max(-0.7, Math.min(0.4, next.z));
+            double x = Math.max(-2.35, Math.min(3.45, next.x));
+            boolean grounded=phase==MissionPhase.PAD||phase==MissionPhase.LANDED;
+            double y = grounded?-1.95:Math.max(-1.95, Math.min(-0.5, next.y));
+            // The aisle widens into the real hatch vestibule beyond the right-hand seat.
+            double z = Math.max(-0.7, Math.min(x>2?1.45:.4, next.z));
+            if(grounded)cabinVelocity=new Vec3(cabinVelocity.x,0,cabinVelocity.z);
             cabinPosition = new Vec3(x, y, z);
         }
         if (tickCount-lastExitTick <= 4 && getFirstPassenger() instanceof ServerPlayer player && safeEgress(player)) {
@@ -540,6 +548,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
                 Vec3 exit = egressPosition();
                 cn.minerealms.ImmersiveAstra.network.RocketNetwork.confirmEgress(player,flightId);
                 RocketEvents.withAuthorizedDismount(this,player::stopRiding); player.teleportTo(exit.x, exit.y, exit.z); player.setDeltaMovement(Vec3.ZERO);
+                if(player.getAbilities().instabuild&&phase!=MissionPhase.PAD&&phase!=MissionPhase.LANDED){player.getAbilities().flying=true;player.onUpdateAbilities();}
                 driver = null; exitHeldTicks = 0; lastExitTick = -100; seat();
             }
         } else exitHeldTicks = 0;

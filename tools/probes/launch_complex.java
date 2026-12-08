@@ -34,6 +34,8 @@ Runnable operation=()->{
   if(action.equals("launch"))site.action(4);
   if(action.equals("deorbit")&&rocket!=null)rocket.deorbit();
   if(action.equals("survival"))player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+  if(action.equals("creative"))player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+  if(action.equals("seat")&&rocket!=null)rocket.seat();
   if(action.equals("damage-watch")) {
    Object watcher=new Object(){@net.minecraftforge.eventbus.api.SubscribeEvent public void hurt(net.minecraftforge.event.entity.living.LivingHurtEvent event){
     if(event.getEntity()!=player)return;
@@ -112,11 +114,13 @@ Runnable operation=()->{
   for(String fieldName:new String[]{"status","loading","pendingLaunch","fuelMb","oxidizerMb","energyEu","cargoStacks","destination"}) {
    var field=site.getClass().getDeclaredField(fieldName);field.setAccessible(true);result.addProperty(fieldName,String.valueOf(field.get(site)));
   }
-  if(pad!=null) { result.addProperty("pad",pad.position().toString());result.addProperty("active",pad.active());result.addProperty("lift",pad.elevatorY());result.addProperty("bridge",pad.bridge()); }
+  if(pad!=null) { result.addProperty("pad",pad.position().toString());result.addProperty("active",pad.active());result.addProperty("lift",pad.elevatorY());result.addProperty("bridge",pad.bridge());result.addProperty("release",pad.releaseRender(1)); }
   if(rocket!=null) { result.addProperty("phase",rocket.phase().name());result.addProperty("parts",rocket.parts());result.addProperty("fuel",rocket.loadedFuel());result.addProperty("oxidizer",rocket.loadedOxidizer());result.addProperty("energy",rocket.loadedEnergy());result.addProperty("rocket",rocket.position().toString()); }
   if(rocket!=null) { result.addProperty("dimension",rocket.level().dimension().location().toString());result.addProperty("rocketId",rocket.getUUID().toString());result.addProperty("flightId",rocket.flightId().toString());result.addProperty("phaseTicks",rocket.telemetry().getInt("PhaseTicks")); }
   if(rocket!=null) { result.addProperty("cargo",rocket.cargo().serializeNBT().toString());result.addProperty("transfer",cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.status(player)); }
   if(rocket!=null) { result.addProperty("exitStatus",rocket.telemetry().getString("ExitStatus"));result.addProperty("exitTicks",rocket.telemetry().getInt("ExitTicks"));result.addProperty("cabinFree",rocket.isCabinFree()); }
+  if(rocket!=null) { result.addProperty("cabin",rocket.cabinPosition().toString());result.addProperty("throttle",rocket.engineThrottle(1)); }
+  if(rocket!=null) { for(String name:new String[]{"driver","lastInputTick"}){var field=rocket.getClass().getDeclaredField(name);field.setAccessible(true);result.addProperty(name,String.valueOf(field.get(rocket)));}result.addProperty("rocketTick",rocket.f_19797_);result.addProperty("playerId",player.getUUID().toString()); }
   var output=(com.gregtechceu.gtceu.common.machine.multiblock.part.ItemBusPartMachine)com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(level,new net.minecraft.core.BlockPos(35,206,0));
   if(output!=null){com.google.gson.JsonArray items=new com.google.gson.JsonArray();for(int slot=0;slot<output.getInventory().getSlots();slot++)if(!output.getInventory().getStackInSlot(slot).m_41619_())items.add(output.getInventory().getStackInSlot(slot).toString());result.add("output",items);}
   com.google.gson.JsonObject fits=new com.google.gson.JsonObject();

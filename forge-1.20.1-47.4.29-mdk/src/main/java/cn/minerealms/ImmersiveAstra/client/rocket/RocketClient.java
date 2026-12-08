@@ -39,19 +39,26 @@ public final class RocketClient {
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;
         Minecraft mc=Minecraft.getInstance();
+        RocketAudio.tick(mc);
         if(mc.player==null){previousFlight=null;sequence=0;zoomDistance=0;return;}
         if(!(mc.player.getVehicle() instanceof RocketEntity rocket)){previousFlight=null;return;}
         if(!rocket.flightId().equals(previousFlight)){
             previousFlight=rocket.flightId();zoomDistance=0;
             mc.gui.setOverlayMessage(Component.translatable("immersiveastra.seated"),false);
         }
-        while(PANEL.consumeClick())mc.setScreen(new RocketScreen(rocket));
+        while(PANEL.consumeClick())mc.setScreen(mc.screen instanceof RocketScreen?null:new RocketScreen(rocket));
         // Vanilla sneak sends a dismount request before movement input reaches the vehicle.
         mc.player.input.shiftKeyDown=false;
         boolean blocked=mc.screen!=null;
         float x=blocked?0:(mc.options.keyRight.isDown()?1:0)-(mc.options.keyLeft.isDown()?1:0);
         float z=blocked?0:(mc.options.keyDown.isDown()?1:0)-(mc.options.keyUp.isDown()?1:0);
         float y=blocked?0:(mc.options.keyJump.isDown()?1:0)-(mc.options.keyShift.isDown()?1:0);
+        if(rocket.isCabinFree()) {
+            double angle=Math.toRadians(mc.player.getYRot());
+            float right=x,back=z;
+            x=(float)(-right*Math.cos(angle)+back*Math.sin(angle));
+            z=(float)(-right*Math.sin(angle)-back*Math.cos(angle));
+        }
         boolean exit=!blocked&&EXIT.isDown();
         float roll=blocked?0:(ROLL_RIGHT.isDown()?1:0)-(ROLL_LEFT.isDown()?1:0);
         RocketNetwork.send(new RocketNetwork.Control(sequence++,action,x,y,z,rocket.isCabinFree()?0:z,rocket.isCabinFree()?0:x,roll,exit));action=0;
@@ -113,6 +120,16 @@ public final class RocketClient {
             Vector3f angles=rocket.renderAttitude((float)event.getPartialTick()).mul(local).getEulerAnglesYXZ(new Vector3f());
             event.setYaw(-angles.y/radians);event.setPitch(angles.x/radians);event.setRoll(angles.z/radians);
         }
+        if(mc.screen==null&&mc.player!=null&&mc.getCameraEntity()==mc.player&&mc.player.getVehicle() instanceof RocketEntity rocket) {
+            double time=rocket.tickCount+event.getPartialTick();
+            float strength=rocket.engineThrottle((float)event.getPartialTick());
+            strength*=rocket.phase()==cn.minerealms.ImmersiveAstra.rocket.MissionPhase.COUNTDOWN?.22f:
+                    rocket.phase()==cn.minerealms.ImmersiveAstra.rocket.MissionPhase.ASCENT1?.16f:.055f;
+            if(!mc.options.getCameraType().isFirstPerson())strength*=.3f;
+            event.setPitch(event.getPitch()+strength*(float)(Math.sin(time*2.17)+.35*Math.sin(time*3.73)));
+            event.setYaw(event.getYaw()+strength*.45f*(float)Math.sin(time*2.63));
+            event.setRoll(event.getRoll()+strength*.4f*(float)Math.sin(time*1.91));
+        }
     }
     @Mod.EventBusSubscriber(modid=ExampleMod.MODID,value=Dist.CLIENT,bus=Mod.EventBusSubscriber.Bus.MOD)
     public static final class Registration {
@@ -122,6 +139,6 @@ public final class RocketClient {
         });}
         @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event){event.registerEntityRenderer(RocketRegistry.ROCKET.get(),RocketRenderer::new);event.registerEntityRenderer(RocketRegistry.PAD.get(),LaunchPadRenderer::new);event.registerEntityRenderer(RocketRegistry.CONTROL.get(),SiteControlRenderer::new);event.registerEntityRenderer(RocketRegistry.HATCH.get(),SiteControlRenderer::new);}
         @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event){event.register(PANEL);event.register(EXIT);event.register(ROLL_LEFT);event.register(ROLL_RIGHT);}
-        @SubscribeEvent public static void reload(RegisterClientReloadListenersEvent event){event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)manager->{SpacecraftMesh.clear();if(cn.minerealms.ImmersiveAstra.launch.LaunchMeshes.available())NativeLaunchRenderer.clear();});}
+        @SubscribeEvent public static void reload(RegisterClientReloadListenersEvent event){event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)manager->{SpacecraftMesh.clear();RocketAudio.reload();if(cn.minerealms.ImmersiveAstra.launch.LaunchMeshes.available())NativeLaunchRenderer.clear();});}
     }
 }

@@ -24,6 +24,7 @@ def members():
         "net/minecraft/world/entity/player/Abilities",
         "net/minecraft/resources/ResourceKey",
         "net/minecraft/client/renderer/GameRenderer", "net/minecraft/client/Camera",
+        "net/minecraft/client/sounds/SoundManager",
     }
     methods, fields, preferred = {}, {}, {}
     owner = None
