@@ -2,6 +2,8 @@
 
 > 2026-12-08 目标更新：Immersive Astra 将作为拥有原创航天内容的胶水 Mod，支持可选 GCYR/Ad Astra 后端。新的真实方块空间站、GT 科研与行星任务路线见 [21 号计划](docs/21-orbital-industry-roadmap.md)，近期底层解耦和远期双装 Mixin 方案见 [22 号方案](docs/22-provider-decoupling.md)。这两份是开发计划，未实现部分已明确标注。
 
+> 最新内容设计：先以小型原型箭采集遥测，再逐级发展到现有超重型。六个运输家族、GTNN/GTCA 联动、GTO 光伏/站体内容吸收、模块站和自动施工见 [24 号计划](docs/24-space-program-and-industry.md)。下一优先项是 [25 号天体与光照方案](docs/25-celestial-simulation-and-rendering.md)，先建立计算来源，再扩展全部 GCYR 轨道画面。以上仍为设计，尚未生成新 Blender 工程或注册新配方。
+
 > 当前跨维度实现已独立于 IP/Cloth。架构、fixture 往返实测与待验收项见 [独立飞行实现](docs/17-independent-flight.md)，构建及旧存档迁移见 [独立构建](docs/16-independent-build.md)。较早文档中的 IP 选型和实现记录为历史背景。
 
 > 2026-12-07：载人三级火箭支持本地试玩。目标世界准备、按帧交接和相机/光影连续性已接入，完整任务、性能和多人验收仍有待办。最新实现、实测结果、复现命令与下一步 TODO 见 [载人版本当前状态](docs/12-crewed-runtime-status.md)。
@@ -20,6 +22,8 @@ Forge 1.20.1 火箭升空与太空维度项目。
 
 | 文档 | 内容 |
 | --- | --- |
+| [航天系列与工业内容](docs/24-space-program-and-industry.md) | LV–UV 进度、六类运输系统、发射场、方块站/太空港、研究配方、GTO 资产移植清单与专服门禁 |
+| [天体与全行星轨道画面](docs/25-celestial-simulation-and-rendering.md) | 离线星历、自转昼夜、太阳大小、日照/天气、各 GCYR 轨道与原版/RocketFlow 阴影计划 |
 | [D0 解耦实现与验收](docs/23-d0-provider-implementation.md) | 行星目录、世界后端固定、功能 Mixin、客户端握手和 GCYR 往返记录 |
 | [轨道工业与行星任务](docs/21-orbital-industry-roadmap.md) | GCYR/GTNN/GTCA 源码审计、GTOCore 源码与内容吸收、实物空间站、研究与资源闭环、D0-D9 开发顺序 |
 | [可选后端与底层解耦](docs/22-provider-decoupling.md) | 中立航天核心、GCYR/Ad Astra 可选适配、大规模 Mixin 分工、双装内容与存档迁移 |
@@ -49,4 +53,4 @@ Forge 1.20.1 火箭升空与太空维度项目。
 - 脚本使用 `JAVA_HOME` 或 `ROCKET_JAVA_HOME`，代理使用本机外部配置。
 - 调试命令：`/rocketmod flight kit`、`launch`、`status`、`return`，均需权限等级 2。
 
-更新：2026-12-08。近期实现与验收以 18-20 号文档为准，后续目标和执行计划以 21、22 号为准；12、16、17 保留独立飞行阶段记录。早期试玩命令可参考 [鞘翅说明](docs/04-elytra-debug.md)，其中 IP 后端说明已过时。
+更新：2026-12-08。近期实现与验收以 18-20、23 号文档为准，后续目标和执行计划以 21、22、24、25 号为准；12、16、17 保留独立飞行阶段记录。早期试玩命令可参考 [鞘翅说明](docs/04-elytra-debug.md)，其中 IP 后端说明已过时。
