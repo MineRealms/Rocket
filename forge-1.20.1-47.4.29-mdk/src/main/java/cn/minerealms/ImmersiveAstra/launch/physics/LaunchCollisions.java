@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.launch.physics;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.elevator.ElevatorMeshSolids;
 import cn.minerealms.ImmersiveAstra.launch.LaunchMeshes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -88,6 +89,9 @@ public final class LaunchCollisions {
     }
     public static boolean clearSpace(Level level,Entity entity,AABB bounds) {
         var half=new SweptBox.V(bounds.getXsize()/2,bounds.getYsize()/2,bounds.getZsize()/2);
+        var stationSolids = new ArrayList<SweptBox.Obstacle>();
+        ElevatorMeshSolids.collect(level, bounds, stationSolids);
+        for (var shape : stationSolids) if (shape.penetration(v(bounds.getCenter()), half) != null) return false;
         for(Body body:world(level).values()) {
             if(body.entity==entity||body.entity.isRemoved()||!body.bounds.intersects(bounds))continue;
             for(var box:body.boxes)if(SweptBox.penetration(v(bounds.getCenter()),half,box)!=null)return false;
@@ -96,6 +100,12 @@ public final class LaunchCollisions {
     }
     public static boolean supported(Level level,Entity entity,Vec3 feet,double drop) {
         AABB area=new AABB(feet,feet.add(0,-drop,0)).inflate(.01);
+        var stationSolids = new ArrayList<SweptBox.Obstacle>();
+        ElevatorMeshSolids.collect(level, area, stationSolids);
+        for (var shape : stationSolids) {
+            var hit = shape.sweep(v(feet.add(0,.001,0)), new SweptBox.V(.001,.001,.001), new SweptBox.V(0,-drop-.001,0));
+            if (hit != null && hit.normal().y() > .55) return true;
+        }
         for(Body body:world(level).values()) {
             if(body.entity==entity||body.entity.isRemoved()||!body.bounds.intersects(area))continue;
             for(var box:body.boxes) {
@@ -107,7 +117,8 @@ public final class LaunchCollisions {
     }
     private static SweptBox.Motion motion(Entity entity,Vec3 desired,AABB bounds,Level level) {
         AABB swept=bounds.expandTowards(desired).inflate(.001);
-        List<SweptBox.Box> candidates=new ArrayList<>();
+        List<SweptBox.Obstacle> candidates=new ArrayList<>();
+        ElevatorMeshSolids.collect(level, swept, candidates);
         for(var entry:world(level).entrySet()) {
             Body body=entry.getValue();
             if(body.entity==entity||body.entity.isRemoved()||entry.getKey().equals(IGNORED_BODY.get())

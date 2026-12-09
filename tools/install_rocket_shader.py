@@ -1,6 +1,7 @@
 """Install the local ROCKET extension into a separately copied RocketFlow pack."""
 import argparse
 from pathlib import Path
+import re
 import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +14,82 @@ def replace_once(text, anchor, replacement, label):
     if text.count(anchor) != 1:
         raise ValueError(f"Unsupported RocketFlow layout: {label} anchor occurs {text.count(anchor)} times")
     return text.replace(anchor, replacement, 1)
+
+
+def vacuum_patches(pack, changes):
+    shaders = pack / "shaders"
+
+    def source(path):
+        return changes[path] if path in changes else path.read_text(encoding="utf-8")
+
+    common_path = shaders / "lib/common.glsl"
+    common = source(common_path)
+    if "uniform int rocketVacuum;" not in common:
+        common = replace_once(common, "    uniform int rocketSpacePass;",
+            "    uniform int rocketSpacePass;\n"
+            "    uniform int rocketVacuum;\n"
+            "    #define ROCKET_VACUUM_MODE\n"
+            "    bool rocketVacuumMode() {\n"
+            "        #ifdef ROCKET_VACUUM_MODE\n"
+            "            return rocketVacuum == 1;\n"
+            "        #else\n"
+            "            return false;\n"
+            "        #endif\n"
+            "    }", "vacuum uniform and option")
+    changes[common_path] = common
+
+    space = "rocketVacuumMode()"
+    dry_space = space + " && isEyeInWater == 0"
+    atmosphere = "lib/atmospherics/"
+    fog = atmosphere + "fog/"
+    gates = (
+        (fog + "mainFog.glsl", "DoBorderFog", dry_space, "return;"),
+        (fog + "mainFog.glsl", "DoAtmosphericFog", dry_space, "return;"),
+        (fog + "mainFog.glsl", "DoCaveFog", dry_space, "return;"),
+        (fog + "bloomFog.glsl", "GetBloomFog", dry_space, "return 1.0;"),
+        (fog + "coloredLightFog.glsl", "GetColoredLightFog", dry_space, "return vec3(0.0);"),
+        (atmosphere + "volumetricLight.glsl", "GetVolumetricLight", dry_space, "return vec4(0.0);"),
+        (atmosphere + "clouds/mainClouds.glsl", "GetClouds", space, "return vec4(0.0);"),
+        (atmosphere + "rainbow.glsl", "GetRainbow", space, "return vec3(0.0);"),
+        ("lib/materials/materialMethods/wavingBlocks.glsl", "DoWave_Foliage", space, "return;"),
+        ("lib/materials/materialMethods/wavingBlocks.glsl", "DoWave_Leaves", space, "return;"),
+    )
+    for relative, method, condition, action in gates:
+        path = shaders / relative
+        contents = source(path)
+        declarations = list(re.finditer(r"(?m)^([ \t]*)(?:void|float|vec[34]) " + method + r"\([^{}]*\) \{", contents))
+        if len(declarations) != 1:
+            raise ValueError(f"Unsupported RocketFlow layout: {method} declaration")
+        declaration = declarations[0]
+        guard = f"\n{declaration[1]}    if ({condition}) {action}"
+        if not contents[declaration.end():].startswith(guard):
+            contents = replace_once(contents, declaration[0], declaration[0] + guard, method)
+        changes[path] = contents
+
+    for program, first_line in (("gbuffers_weather", "    vec4 color = texture2D(tex, texCoord);"),
+                                ("gbuffers_clouds", "    #if CLOUD_STYLE_DEFINE != 50\n        discard;")):
+        path = shaders / f"program/{program}.glsl"
+        contents = source(path)
+        guard = f"    if ({space}) discard;"
+        if guard not in contents:
+            anchor = "void main() {\n" + first_line
+            contents = replace_once(contents, anchor, f"void main() {{\n{guard}\n{first_line}", program)
+        changes[path] = contents
+
+    properties = shaders / "shaders.properties"
+    layout = source(properties)
+    option = "ROCKET_VACUUM_MODE"
+    if option not in layout:
+        anchor = next(line for line in layout.splitlines() if line.strip().startswith("screen.FOG_SETTINGS="))
+        layout = replace_once(layout, anchor, anchor + " " + option, "fog settings")
+    changes[properties] = layout
+    language = shaders / "lang/en_US.lang"
+    labels = source(language)
+    if f"option.{option}=" not in labels:
+        labels += (f"\noption.{option}=Automatic Space Vacuum\n"
+                   f"option.{option}.comment=Removes air fog, light shafts and weather in vacuum dimensions.\n")
+    changes[language] = labels
+    return changes
 
 
 def patches(pack):
@@ -156,8 +233,8 @@ def patches(pack):
         "    if (texture2D(depthtex0, texCoord).r >= 0.999999 && isEyeInWater == 0) {\n"
         "        color = rocketAtmosphere(color, rocketViewRay(texCoord), rocketSunVector());\n"
         "    }\n\n    DoBSLTonemap(color);")
-    return {common_path: common, deferred_path: deferred, composite_path: composite,
-            fog_path: fog, cave_path: cave, entities_path: entities, entity_ids_path: entity_ids}
+    return vacuum_patches(pack, {common_path: common, deferred_path: deferred, composite_path: composite,
+            fog_path: fog, cave_path: cave, entities_path: entities, entity_ids_path: entity_ids})
 
 
 def main():

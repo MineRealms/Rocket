@@ -1,0 +1,82 @@
+# Meter-local Rocket module palette
+newmtl sm_blackened_machine_runners
+Kd 1 1 1
+Ks 0.5875 0.5875 0.5875
+Ns 50.4600
+d 1
+illum 2
+map_Kd palette/sm_blackened_machine_runners.png
+
+newmtl sm_blue_observation_laminate
+Kd 1 1 1
+Ks 0.4225 0.4225 0.4225
+Ns 98.4150
+d 1
+illum 2
+map_Kd palette/sm_blue_observation_laminate.png
+
+newmtl sm_brushed_titanium
+Kd 1 1 1
+Ks 0.7150 0.7150 0.7150
+Ns 50.4600
+d 1
+illum 2
+map_Kd palette/sm_brushed_titanium.png
+
+newmtl sm_charcoal_seals
+Kd 1 1 1
+Ks 0.1525 0.1525 0.1525
+Ns 14.4150
+d 1
+illum 2
+map_Kd palette/sm_charcoal_seals.png
+
+newmtl sm_cold_white_luminaires
+Kd 1 1 1
+Ks 0.1675 0.1675 0.1675
+Ns 84.3750
+d 1
+illum 2
+map_Kd palette/sm_cold_white_luminaires.png
+Ke 1.00000 1.00000 1.00000
+map_Ke palette/sm_cold_white_luminaires.png
+
+newmtl sm_copper_traction_braid
+Kd 1 1 1
+Ks 0.6850 0.6850 0.6850
+Ns 50.4600
+d 1
+illum 2
+map_Kd palette/sm_copper_traction_braid.png
+
+newmtl sm_graphite_load_frame
+Kd 1 1 1
+Ks 0.6925 0.6925 0.6925
+Ns 50.4600
+d 1
+illum 2
+map_Kd palette/sm_graphite_load_frame.png
+
+newmtl sm_ivory_ceramic_armor
+Kd 1 1 1
+Ks 0.3100 0.3100 0.3100
+Ns 50.4600
+d 1
+illum 2
+map_Kd palette/sm_ivory_ceramic_armor.png
+
+newmtl sm_safety_amber
+Kd 1 1 1
+Ks 0.4225 0.4225 0.4225
+Ns 50.4600
+d 1
+illum 2
+map_Kd palette/sm_safety_amber.png
+
+newmtl sm_slate_grip_deck
+Kd 1 1 1
+Ks 0.2950 0.2950 0.2950
+Ns 13.5000
+d 1
+illum 2
+map_Kd palette/sm_slate_grip_deck.png

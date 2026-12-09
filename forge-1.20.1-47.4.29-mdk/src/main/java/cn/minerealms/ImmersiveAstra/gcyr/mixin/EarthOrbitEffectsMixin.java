@@ -16,7 +16,7 @@ abstract class EarthOrbitEffectsMixin {
     @Inject(method = {"effects", "m_104583_"}, at = @At("RETURN"), cancellable = true, remap = false)
     private void rocket$earthOrbitEffects(CallbackInfoReturnable<DimensionSpecialEffects> cir) {
         var dimension = ((ClientLevel) (Object) this).dimension();
-        if (EarthOrbitVisuals.orbit(dimension) || ShaderpackBridge.lunarSurface(dimension))
+        if (EarthOrbitVisuals.orbit(dimension) || ShaderpackBridge.managedGcyrSky(dimension))
             cir.setReturnValue(AltitudeVisuals.earthOrbitEffects());
     }
 }

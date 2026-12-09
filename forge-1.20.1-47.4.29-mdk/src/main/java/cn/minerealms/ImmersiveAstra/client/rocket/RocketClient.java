@@ -41,6 +41,11 @@ public final class RocketClient {
         Minecraft mc=Minecraft.getInstance();
         RocketAudio.tick(mc);
         if(mc.player==null){previousFlight=null;sequence=0;zoomDistance=0;return;}
+        if (mc.player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity) {
+            mc.player.input.shiftKeyDown = false;
+            if (PANEL.consumeClick()) cn.minerealms.ImmersiveAstra.station.StationNetwork.sendCabinControl();
+            return;
+        }
         if(LunarFlightClient.tick(mc,()->sequence++)){previousFlight=null;return;}
         if(!(mc.player.getVehicle() instanceof RocketEntity rocket)){previousFlight=null;return;}
         if(!rocket.flightId().equals(previousFlight)){
@@ -146,8 +151,8 @@ public final class RocketClient {
             var player=Minecraft.getInstance().player;
             if(player!=null&&player.getVehicle() instanceof RocketEntity rocket&&rocket.flightId().equals(flight))cn.minerealms.ImmersiveAstra.rocket.RocketEvents.withAuthorizedDismount(rocket,player::stopRiding);
         });}
-        @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event){event.registerEntityRenderer(RocketRegistry.ROCKET.get(),RocketRenderer::new);event.registerEntityRenderer(RocketRegistry.PAD.get(),LaunchPadRenderer::new);event.registerEntityRenderer(RocketRegistry.CONTROL.get(),SiteControlRenderer::new);event.registerEntityRenderer(RocketRegistry.HATCH.get(),SiteControlRenderer::new);}
+        @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event){event.registerEntityRenderer(RocketRegistry.ROCKET.get(),RocketRenderer::new);event.registerEntityRenderer(RocketRegistry.PAD.get(),LaunchPadRenderer::new);event.registerEntityRenderer(RocketRegistry.CONTROL.get(),SiteControlRenderer::new);event.registerEntityRenderer(RocketRegistry.HATCH.get(),SiteControlRenderer::new);event.registerEntityRenderer(RocketRegistry.ELEVATOR_CABIN.get(),ElevatorCabinRenderer::new);}
         @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event){event.register(PANEL);event.register(EXIT);event.register(ROLL_LEFT);event.register(ROLL_RIGHT);}
-        @SubscribeEvent public static void reload(RegisterClientReloadListenersEvent event){event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)manager->{SpacecraftMesh.clear();EquipmentRenderer.clear();RocketAudio.reload();if(cn.minerealms.ImmersiveAstra.launch.LaunchMeshes.available())NativeLaunchRenderer.clear();});}
+        @SubscribeEvent public static void reload(RegisterClientReloadListenersEvent event){event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)manager->{SpacecraftMesh.clear();EquipmentRenderer.clear();ElevatorClientMeshes.clearResources();RocketAudio.reload();if(cn.minerealms.ImmersiveAstra.launch.LaunchMeshes.available())NativeLaunchRenderer.clear();});}
     }
 }

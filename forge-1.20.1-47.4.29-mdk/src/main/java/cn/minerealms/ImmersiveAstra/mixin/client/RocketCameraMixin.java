@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.mixin.client;
 import cn.minerealms.ImmersiveAstra.rocket.RocketEntity;
 import cn.minerealms.ImmersiveAstra.client.rocket.RocketClient;
 import cn.minerealms.ImmersiveAstra.client.rocket.LunarFlightClient;
+import cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity;
 import cn.minerealms.ImmersiveAstra.hv.HvRocketEntity;
 import cn.minerealms.ImmersiveAstra.lunar.LunarCraftEntity;
 import net.minecraft.world.level.ClipContext;
@@ -35,6 +36,21 @@ public abstract class RocketCameraMixin {
 
     private void immersiveastra$cabinEye(Entity entity,boolean detached,boolean mirrored,float partialTick){
         Entity vessel=entity.getVehicle();
+        if (vessel instanceof ElevatorCabinEntity cabin) {
+            Vec3 origin = cabin.getPosition(partialTick);
+            if (!detached) {
+                position = origin.add(cabin.riderOffset(cabin.getViewYRot(partialTick))).add(0, entity.getEyeHeight(), 0);
+            } else {
+                Vec3 center = origin.add(0, cabin.heavy() ? 6 : 2.5, 0);
+                Vec3 direction = entity.getViewVector(partialTick).scale(mirrored ? -1 : 1);
+                Vec3 wanted = center.subtract(direction.scale(cabin.heavy() ? 28 : 9));
+                HitResult obstruction = entity.level().clip(new ClipContext(center, wanted,
+                        ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, entity));
+                position = obstruction.getType() == HitResult.Type.MISS ? wanted : obstruction.getLocation().add(direction.scale(.3));
+            }
+            blockPosition.set(position.x, position.y, position.z);
+            return;
+        }
         if(LunarFlightClient.active(vessel)){
             Vec3 eye=vessel instanceof HvRocketEntity h?h.renderEye(partialTick):((LunarCraftEntity)vessel).renderEye(partialTick);
             if(!detached)position=eye;

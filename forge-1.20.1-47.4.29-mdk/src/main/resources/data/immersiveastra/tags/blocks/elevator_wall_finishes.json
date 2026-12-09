@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    "immersiveastra:s0_casing",
+    "immersiveastra:s0_floor",
+    "gtceu:solid_machine_casing",
+    "gtceu:clean_machine_casing",
+    {"id": "gtca:space_elevator_support_structure", "required": false},
+    {"id": "gtca:space_elevator_base_casing", "required": false},
+    {"id": "gtnn:component_assline_casing_uhv", "required": false}
+  ]
+}

@@ -57,6 +57,8 @@ public final class StationMachine extends MultiblockControllerMachine implements
             case "supply"->StationService.supplyFromPlayer(s,player,level);
             case "qualify"->StationService.qualify(s,player,level);
             case "charge_suit"->StationService.chargeSuit(s,player,level);
+            case "airlocks"->{if(player instanceof net.minecraft.server.level.ServerPlayer server)
+                cn.minerealms.ImmersiveAstra.station.airlock.StationPorts.install(server,s);}
             default->{}
         }
     }
@@ -64,8 +66,8 @@ public final class StationMachine extends MultiblockControllerMachine implements
         var screen=new WidgetGroup(8,8,306,136);
         screen.setBackground(GuiTextures.DISPLAY);
         screen.addWidget(new ComponentPanelWidget(6,6,this::addDisplayText).textSupplier(getLevel().isClientSide?null:this::addDisplayText).setMaxWidthLimit(294));
-        ModularUI ui=new ModularUI(322,216,this,player).background(GuiTextures.BACKGROUND).widget(screen);
-        String[] commands={"moon","earth","lander","supply","qualify","charge_suit"};
+        ModularUI ui=new ModularUI(322,244,this,player).background(GuiTextures.BACKGROUND).widget(screen);
+        String[] commands={"moon","earth","lander","supply","qualify","charge_suit","airlocks"};
         for(int i=0;i<commands.length;i++){String command=commands[i];ui.widget(new ButtonWidget(8+(i%3)*103,151+(i/3)*30,99,26,click->{if(!click.isRemote)action(command,player);}).setButtonTexture(GuiTextures.BUTTON,new TextTexture("immersiveastra.station.action."+command).setWidth(93)));}
         return ui;
     }

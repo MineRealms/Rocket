@@ -12,7 +12,7 @@ import java.util.Set;
 
 /** Examines bytecode without resolving optional Java types or initializing target classes. */
 public final class GcyrCompatibility {
-    private static Boolean flight, environment, sky;
+    private static Boolean flight, environment, sky, gravity;
     private static final List<String> failures = new ArrayList<>();
     private static final Set<String> applied = new LinkedHashSet<>();
 
@@ -70,6 +70,11 @@ public final class GcyrCompatibility {
         if (mixin.endsWith("RocketScannerMachineMixin") || mixin.endsWith("RocketEntityLaunchMixin")) return flightAvailable();
         if (mixin.endsWith("CabinOxygenMixin") || mixin.endsWith("CabinTemperatureMixin")) return environmentAvailable();
         if (mixin.endsWith("EarthOrbitSkyMixin") || mixin.endsWith("EarthOrbitEffectsMixin")) return skyAvailable();
+        if (mixin.endsWith("RocketGravityMixin")) {
+            if (!present()) return false;
+            if (gravity == null) gravity = methods("argent_matter.gcyr.common.entity.RocketGravity", "get(Lnet/minecraft/world/level/Level;)D");
+            return gravity;
+        }
         return false;
     }
 
@@ -77,6 +82,6 @@ public final class GcyrCompatibility {
 
     public static synchronized String status() {
         return "gcyr present=" + present() + "; preflight flight=" + flight + ",environment=" + environment
-                + ",sky=" + sky + "; applied=" + applied + "; failures=" + failures;
+                + ",sky=" + sky + ",gravity=" + gravity + "; applied=" + applied + "; failures=" + failures;
     }
 }

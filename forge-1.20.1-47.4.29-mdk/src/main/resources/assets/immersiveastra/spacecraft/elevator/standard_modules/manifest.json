@@ -1,0 +1,1744 @@
+{
+  "coordinate_basis": "Minecraft X,Y,Z from Blender X,Z,Y. Faces reversed.",
+  "scale": "1 m = 1 block",
+  "mtl": "standard_modules.mtl",
+  "assets": [
+    {
+      "collection": "SE_Cable_32m",
+      "obj": "standard_cable_32m.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -10.69,
+          0.0,
+          -1.5
+        ],
+        [
+          10.69,
+          32.0,
+          1.5
+        ]
+      ],
+      "triangles": 18120,
+      "vertices": 36432,
+      "materials": [
+        "sm_blue_observation_laminate",
+        "sm_brushed_titanium",
+        "sm_cold_white_luminaires",
+        "sm_copper_traction_braid",
+        "sm_graphite_load_frame",
+        "sm_safety_amber"
+      ],
+      "anchors": {
+        "lane_0_base": {
+          "position": [
+            -9.0,
+            0.0,
+            -4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -3.1415927410125732
+        },
+        "lane_0_tip": {
+          "position": [
+            -9.0,
+            32.0,
+            -4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -3.1415927410125732
+        },
+        "lane_1_base": {
+          "position": [
+            -3.0,
+            0.0,
+            -4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -3.1415927410125732
+        },
+        "lane_1_tip": {
+          "position": [
+            -3.0,
+            32.0,
+            -4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -3.1415927410125732
+        },
+        "lane_2_base": {
+          "position": [
+            3.0,
+            0.0,
+            -4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -3.1415927410125732
+        },
+        "lane_2_tip": {
+          "position": [
+            3.0,
+            32.0,
+            -4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -3.1415927410125732
+        },
+        "lane_3_base": {
+          "position": [
+            9.0,
+            0.0,
+            -4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -3.1415927410125732
+        },
+        "lane_3_tip": {
+          "position": [
+            9.0,
+            32.0,
+            -4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -3.1415927410125732
+        },
+        "lane_4_base": {
+          "position": [
+            -9.0,
+            0.0,
+            4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -0.0
+        },
+        "lane_4_tip": {
+          "position": [
+            -9.0,
+            32.0,
+            4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -0.0
+        },
+        "lane_5_base": {
+          "position": [
+            -3.0,
+            0.0,
+            4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -0.0
+        },
+        "lane_5_tip": {
+          "position": [
+            -3.0,
+            32.0,
+            4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -0.0
+        },
+        "lane_6_base": {
+          "position": [
+            3.0,
+            0.0,
+            4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -0.0
+        },
+        "lane_6_tip": {
+          "position": [
+            3.0,
+            32.0,
+            4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -0.0
+        },
+        "lane_7_base": {
+          "position": [
+            9.0,
+            0.0,
+            4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -0.0
+        },
+        "lane_7_tip": {
+          "position": [
+            9.0,
+            32.0,
+            4.0
+          ],
+          "role": "transport_lane_center",
+          "yaw_mc": -0.0
+        },
+        "cable_splice_00": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "role": "cable_segment_joint",
+          "yaw_mc": -0.0
+        },
+        "cable_splice_32": {
+          "position": [
+            0.0,
+            32.0,
+            0.0
+          ],
+          "role": "cable_segment_joint",
+          "yaw_mc": -0.0
+        }
+      }
+    },
+    {
+      "collection": "SE_Module_Assembly",
+      "obj": "standard_module_assembly.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -7.073478,
+          0.0,
+          -0.15
+        ],
+        [
+          7.073478,
+          9.64,
+          17.0
+        ]
+      ],
+      "triangles": 13736,
+      "vertices": 27352,
+      "materials": [
+        "sm_blackened_machine_runners",
+        "sm_brushed_titanium",
+        "sm_charcoal_seals",
+        "sm_cold_white_luminaires",
+        "sm_graphite_load_frame",
+        "sm_ivory_ceramic_armor",
+        "sm_safety_amber",
+        "sm_slate_grip_deck"
+      ],
+      "anchors": {
+        "station_bay_in": {
+          "position": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "role": "universal_3m_by_3m_dock",
+          "yaw_mc": -0.0
+        },
+        "module_controller": {
+          "position": [
+            -2.5,
+            2.5,
+            0.5
+          ],
+          "role": "controller_cell_center",
+          "yaw_mc": -0.0
+        },
+        "service_deck": {
+          "position": [
+            0.0,
+            1.0,
+            4.0
+          ],
+          "role": "open_rectangular_player_room",
+          "yaw_mc": -0.0
+        },
+        "power_bus_-2.5": {
+          "position": [
+            -2.5,
+            2.5,
+            0.0
+          ],
+          "role": "power_hatch_cell",
+          "yaw_mc": -0.0
+        },
+        "power_bus_+2.5": {
+          "position": [
+            2.5,
+            2.5,
+            0.0
+          ],
+          "role": "power_hatch_cell",
+          "yaw_mc": -0.0
+        },
+        "socket_-1_2_1": {
+          "position": [
+            -6.0,
+            1.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_2_2": {
+          "position": [
+            -6.0,
+            2.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_2_3": {
+          "position": [
+            -6.0,
+            3.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_2_4": {
+          "position": [
+            -6.0,
+            4.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_3_1": {
+          "position": [
+            -6.0,
+            1.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_3_2": {
+          "position": [
+            -6.0,
+            2.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_3_3": {
+          "position": [
+            -6.0,
+            3.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_3_4": {
+          "position": [
+            -6.0,
+            4.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_4_1": {
+          "position": [
+            -6.0,
+            1.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_4_2": {
+          "position": [
+            -6.0,
+            2.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_4_3": {
+          "position": [
+            -6.0,
+            3.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_4_4": {
+          "position": [
+            -6.0,
+            4.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_5_1": {
+          "position": [
+            -6.0,
+            1.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_5_2": {
+          "position": [
+            -6.0,
+            2.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_5_3": {
+          "position": [
+            -6.0,
+            3.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_5_4": {
+          "position": [
+            -6.0,
+            4.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_6_1": {
+          "position": [
+            -6.0,
+            1.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_6_2": {
+          "position": [
+            -6.0,
+            2.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_6_3": {
+          "position": [
+            -6.0,
+            3.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_6_4": {
+          "position": [
+            -6.0,
+            4.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_+1_2_1": {
+          "position": [
+            6.0,
+            1.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_2_2": {
+          "position": [
+            6.0,
+            2.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_2_3": {
+          "position": [
+            6.0,
+            3.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_2_4": {
+          "position": [
+            6.0,
+            4.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_3_1": {
+          "position": [
+            6.0,
+            1.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_3_2": {
+          "position": [
+            6.0,
+            2.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_3_3": {
+          "position": [
+            6.0,
+            3.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_3_4": {
+          "position": [
+            6.0,
+            4.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_4_1": {
+          "position": [
+            6.0,
+            1.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_4_2": {
+          "position": [
+            6.0,
+            2.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_4_3": {
+          "position": [
+            6.0,
+            3.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_4_4": {
+          "position": [
+            6.0,
+            4.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_5_1": {
+          "position": [
+            6.0,
+            1.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_5_2": {
+          "position": [
+            6.0,
+            2.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_5_3": {
+          "position": [
+            6.0,
+            3.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_5_4": {
+          "position": [
+            6.0,
+            4.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_6_1": {
+          "position": [
+            6.0,
+            1.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_6_2": {
+          "position": [
+            6.0,
+            2.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_6_3": {
+          "position": [
+            6.0,
+            3.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_6_4": {
+          "position": [
+            6.0,
+            4.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "finished_component_out": {
+          "position": [
+            0.0,
+            1.5,
+            16.0
+          ],
+          "role": "module_item_output",
+          "yaw_mc": -0.0
+        }
+      }
+    },
+    {
+      "collection": "SE_Module_Extraction",
+      "obj": "standard_module_extraction.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -7.073478,
+          0.0,
+          -0.15
+        ],
+        [
+          7.073478,
+          9.406604,
+          18.699999
+        ]
+      ],
+      "triangles": 16776,
+      "vertices": 33008,
+      "materials": [
+        "sm_brushed_titanium",
+        "sm_charcoal_seals",
+        "sm_cold_white_luminaires",
+        "sm_graphite_load_frame",
+        "sm_ivory_ceramic_armor",
+        "sm_safety_amber",
+        "sm_slate_grip_deck"
+      ],
+      "anchors": {
+        "station_bay_in.001": {
+          "position": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "role": "universal_3m_by_3m_dock",
+          "yaw_mc": -0.0
+        },
+        "module_controller.001": {
+          "position": [
+            -2.5,
+            2.5,
+            0.5
+          ],
+          "role": "controller_cell_center",
+          "yaw_mc": -0.0
+        },
+        "service_deck.001": {
+          "position": [
+            0.0,
+            1.0,
+            4.0
+          ],
+          "role": "open_rectangular_player_room",
+          "yaw_mc": -0.0
+        },
+        "power_bus_-2.001": {
+          "position": [
+            -2.5,
+            2.5,
+            0.0
+          ],
+          "role": "power_hatch_cell",
+          "yaw_mc": -0.0
+        },
+        "power_bus_+2.001": {
+          "position": [
+            2.5,
+            2.5,
+            0.0
+          ],
+          "role": "power_hatch_cell",
+          "yaw_mc": -0.0
+        },
+        "socket_-1_2_1.001": {
+          "position": [
+            -6.0,
+            1.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_2_2.001": {
+          "position": [
+            -6.0,
+            2.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_2_3.001": {
+          "position": [
+            -6.0,
+            3.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_2_4.001": {
+          "position": [
+            -6.0,
+            4.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_3_1.001": {
+          "position": [
+            -6.0,
+            1.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_3_2.001": {
+          "position": [
+            -6.0,
+            2.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_3_3.001": {
+          "position": [
+            -6.0,
+            3.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_3_4.001": {
+          "position": [
+            -6.0,
+            4.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_4_1.001": {
+          "position": [
+            -6.0,
+            1.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_4_2.001": {
+          "position": [
+            -6.0,
+            2.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_4_3.001": {
+          "position": [
+            -6.0,
+            3.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_4_4.001": {
+          "position": [
+            -6.0,
+            4.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_5_1.001": {
+          "position": [
+            -6.0,
+            1.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_5_2.001": {
+          "position": [
+            -6.0,
+            2.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_5_3.001": {
+          "position": [
+            -6.0,
+            3.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_5_4.001": {
+          "position": [
+            -6.0,
+            4.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_6_1.001": {
+          "position": [
+            -6.0,
+            1.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_6_2.001": {
+          "position": [
+            -6.0,
+            2.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_6_3.001": {
+          "position": [
+            -6.0,
+            3.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_6_4.001": {
+          "position": [
+            -6.0,
+            4.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_+1_2_1.001": {
+          "position": [
+            6.0,
+            1.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_2_2.001": {
+          "position": [
+            6.0,
+            2.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_2_3.001": {
+          "position": [
+            6.0,
+            3.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_2_4.001": {
+          "position": [
+            6.0,
+            4.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_3_1.001": {
+          "position": [
+            6.0,
+            1.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_3_2.001": {
+          "position": [
+            6.0,
+            2.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_3_3.001": {
+          "position": [
+            6.0,
+            3.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_3_4.001": {
+          "position": [
+            6.0,
+            4.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_4_1.001": {
+          "position": [
+            6.0,
+            1.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_4_2.001": {
+          "position": [
+            6.0,
+            2.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_4_3.001": {
+          "position": [
+            6.0,
+            3.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_4_4.001": {
+          "position": [
+            6.0,
+            4.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_5_1.001": {
+          "position": [
+            6.0,
+            1.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_5_2.001": {
+          "position": [
+            6.0,
+            2.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_5_3.001": {
+          "position": [
+            6.0,
+            3.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_5_4.001": {
+          "position": [
+            6.0,
+            4.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_6_1.001": {
+          "position": [
+            6.0,
+            1.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_6_2.001": {
+          "position": [
+            6.0,
+            2.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_6_3.001": {
+          "position": [
+            6.0,
+            3.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_6_4.001": {
+          "position": [
+            6.0,
+            4.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "bore_capture": {
+          "position": [
+            0.0,
+            8.300000190734863,
+            18.739999771118164
+          ],
+          "role": "fluid_extraction_target_aperture",
+          "yaw_mc": -3.1415927410125732
+        }
+      }
+    },
+    {
+      "collection": "SE_Module_Mining",
+      "obj": "standard_module_mining.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -7.073478,
+          0.0,
+          -0.15
+        ],
+        [
+          7.073478,
+          8.815001,
+          17.0
+        ]
+      ],
+      "triangles": 13740,
+      "vertices": 27440,
+      "materials": [
+        "sm_blackened_machine_runners",
+        "sm_brushed_titanium",
+        "sm_charcoal_seals",
+        "sm_cold_white_luminaires",
+        "sm_graphite_load_frame",
+        "sm_ivory_ceramic_armor",
+        "sm_safety_amber",
+        "sm_slate_grip_deck"
+      ],
+      "anchors": {
+        "station_bay_in.002": {
+          "position": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "role": "universal_3m_by_3m_dock",
+          "yaw_mc": -0.0
+        },
+        "module_controller.002": {
+          "position": [
+            -2.5,
+            2.5,
+            0.5
+          ],
+          "role": "controller_cell_center",
+          "yaw_mc": -0.0
+        },
+        "service_deck.002": {
+          "position": [
+            0.0,
+            1.0,
+            4.0
+          ],
+          "role": "open_rectangular_player_room",
+          "yaw_mc": -0.0
+        },
+        "power_bus_-2.002": {
+          "position": [
+            -2.5,
+            2.5,
+            0.0
+          ],
+          "role": "power_hatch_cell",
+          "yaw_mc": -0.0
+        },
+        "power_bus_+2.002": {
+          "position": [
+            2.5,
+            2.5,
+            0.0
+          ],
+          "role": "power_hatch_cell",
+          "yaw_mc": -0.0
+        },
+        "socket_-1_2_1.002": {
+          "position": [
+            -6.0,
+            1.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_2_2.002": {
+          "position": [
+            -6.0,
+            2.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_2_3.002": {
+          "position": [
+            -6.0,
+            3.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_2_4.002": {
+          "position": [
+            -6.0,
+            4.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_3_1.002": {
+          "position": [
+            -6.0,
+            1.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_3_2.002": {
+          "position": [
+            -6.0,
+            2.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_3_3.002": {
+          "position": [
+            -6.0,
+            3.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_3_4.002": {
+          "position": [
+            -6.0,
+            4.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_4_1.002": {
+          "position": [
+            -6.0,
+            1.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_4_2.002": {
+          "position": [
+            -6.0,
+            2.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_4_3.002": {
+          "position": [
+            -6.0,
+            3.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_4_4.002": {
+          "position": [
+            -6.0,
+            4.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_5_1.002": {
+          "position": [
+            -6.0,
+            1.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_5_2.002": {
+          "position": [
+            -6.0,
+            2.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_5_3.002": {
+          "position": [
+            -6.0,
+            3.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_5_4.002": {
+          "position": [
+            -6.0,
+            4.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_6_1.002": {
+          "position": [
+            -6.0,
+            1.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_6_2.002": {
+          "position": [
+            -6.0,
+            2.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_6_3.002": {
+          "position": [
+            -6.0,
+            3.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_-1_6_4.002": {
+          "position": [
+            -6.0,
+            4.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": 1.5707963705062866
+        },
+        "socket_+1_2_1.002": {
+          "position": [
+            6.0,
+            1.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_2_2.002": {
+          "position": [
+            6.0,
+            2.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_2_3.002": {
+          "position": [
+            6.0,
+            3.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_2_4.002": {
+          "position": [
+            6.0,
+            4.5,
+            2.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_3_1.002": {
+          "position": [
+            6.0,
+            1.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_3_2.002": {
+          "position": [
+            6.0,
+            2.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_3_3.002": {
+          "position": [
+            6.0,
+            3.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_3_4.002": {
+          "position": [
+            6.0,
+            4.5,
+            3.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_4_1.002": {
+          "position": [
+            6.0,
+            1.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_4_2.002": {
+          "position": [
+            6.0,
+            2.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_4_3.002": {
+          "position": [
+            6.0,
+            3.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_4_4.002": {
+          "position": [
+            6.0,
+            4.5,
+            4.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_5_1.002": {
+          "position": [
+            6.0,
+            1.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_5_2.002": {
+          "position": [
+            6.0,
+            2.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_5_3.002": {
+          "position": [
+            6.0,
+            3.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_5_4.002": {
+          "position": [
+            6.0,
+            4.5,
+            5.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_6_1.002": {
+          "position": [
+            6.0,
+            1.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_6_2.002": {
+          "position": [
+            6.0,
+            2.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_6_3.002": {
+          "position": [
+            6.0,
+            3.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "socket_+1_6_4.002": {
+          "position": [
+            6.0,
+            4.5,
+            6.5
+          ],
+          "role": "one_meter_hatch_cell",
+          "yaw_mc": -1.5707963705062866
+        },
+        "drone_departure": {
+          "position": [
+            0.0,
+            8.550000190734863,
+            17.0
+          ],
+          "role": "mining_drone_launch_axis",
+          "yaw_mc": -3.1415927410125732
+        }
+      }
+    },
+    {
+      "collection": "SE_Pod_Cargo",
+      "obj": "standard_pod_cargo.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -2.95,
+          0.0,
+          -2.5
+        ],
+        [
+          2.95,
+          5.26,
+          2.5
+        ]
+      ],
+      "triangles": 8860,
+      "vertices": 17480,
+      "materials": [
+        "sm_blue_observation_laminate",
+        "sm_brushed_titanium",
+        "sm_charcoal_seals",
+        "sm_cold_white_luminaires",
+        "sm_copper_traction_braid",
+        "sm_graphite_load_frame",
+        "sm_ivory_ceramic_armor",
+        "sm_safety_amber"
+      ],
+      "anchors": {
+        "dock_a.001": {
+          "position": [
+            0.0,
+            1.0,
+            -2.5
+          ],
+          "role": "airtight_dock_threshold",
+          "yaw_mc": -0.0
+        },
+        "door_a_slide.001": {
+          "position": [
+            0.0,
+            2.065000057220459,
+            -2.0
+          ],
+          "role": "door_animation_origin",
+          "yaw_mc": -0.0
+        },
+        "dock_b.001": {
+          "position": [
+            0.0,
+            1.0,
+            2.5
+          ],
+          "role": "airtight_dock_threshold",
+          "yaw_mc": -3.1415927410125732
+        },
+        "door_b_slide.001": {
+          "position": [
+            0.0,
+            2.065000057220459,
+            2.0
+          ],
+          "role": "door_animation_origin",
+          "yaw_mc": -0.0
+        },
+        "traction_contact.001": {
+          "position": [
+            0.0,
+            4.372499942779541,
+            -2.5
+          ],
+          "role": "rail_inner_contact_plane",
+          "yaw_mc": -0.0
+        },
+        "pod_base.001": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "role": "entity_origin",
+          "yaw_mc": -0.0
+        }
+      }
+    },
+    {
+      "collection": "SE_Pod_Passenger",
+      "obj": "standard_pod_passenger.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -2.95,
+          0.0,
+          -2.5
+        ],
+        [
+          2.95,
+          5.26,
+          2.5
+        ]
+      ],
+      "triangles": 8356,
+      "vertices": 16472,
+      "materials": [
+        "sm_blue_observation_laminate",
+        "sm_brushed_titanium",
+        "sm_charcoal_seals",
+        "sm_cold_white_luminaires",
+        "sm_copper_traction_braid",
+        "sm_graphite_load_frame",
+        "sm_ivory_ceramic_armor",
+        "sm_safety_amber"
+      ],
+      "anchors": {
+        "dock_a": {
+          "position": [
+            0.0,
+            1.0,
+            -2.5
+          ],
+          "role": "airtight_dock_threshold",
+          "yaw_mc": -0.0
+        },
+        "door_a_slide": {
+          "position": [
+            0.0,
+            2.065000057220459,
+            -2.0
+          ],
+          "role": "door_animation_origin",
+          "yaw_mc": -0.0
+        },
+        "dock_b": {
+          "position": [
+            0.0,
+            1.0,
+            2.5
+          ],
+          "role": "airtight_dock_threshold",
+          "yaw_mc": -3.1415927410125732
+        },
+        "door_b_slide": {
+          "position": [
+            0.0,
+            2.065000057220459,
+            2.0
+          ],
+          "role": "door_animation_origin",
+          "yaw_mc": -0.0
+        },
+        "seat_-1.04": {
+          "position": [
+            -1.227199912071228,
+            1.4118000268936157,
+            0.9300000071525574
+          ],
+          "role": "optional_passenger_seat",
+          "yaw_mc": -0.0
+        },
+        "seat_+1.04": {
+          "position": [
+            1.227199912071228,
+            1.4118000268936157,
+            0.9300000071525574
+          ],
+          "role": "optional_passenger_seat",
+          "yaw_mc": -0.0
+        },
+        "traction_contact": {
+          "position": [
+            0.0,
+            4.372499942779541,
+            -2.5
+          ],
+          "role": "rail_inner_contact_plane",
+          "yaw_mc": -0.0
+        },
+        "pod_base": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "role": "entity_origin",
+          "yaw_mc": -0.0
+        }
+      }
+    }
+  ]
+}

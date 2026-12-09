@@ -189,6 +189,7 @@ public final class ClientFlightState {
         if (player.level().dimension().equals(preparation.target())) return;
         if (!player.level().dimension().equals(preparation.source())
                 || !flightEligible(player)) return;
+        if (player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity) return;
         if (!canCross(player, preparation.target())) {
             boolean upward = preparation.ascending();
             double sourceBoundary = preparation.sourceY();
@@ -236,8 +237,11 @@ public final class ClientFlightState {
     }
 
     private static boolean inArrivalRegion(Player player) {
-        return preparation != null && Math.abs(player.chunkPosition().x - preparation.chunkX()) < preparation.radius()
-                && Math.abs(player.chunkPosition().z - preparation.chunkZ()) < preparation.radius();
+        var chunk = player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity cabin
+                ? new net.minecraft.world.level.ChunkPos(net.minecraft.core.BlockPos.containing(
+                        player.position().add(cabin.handoffTranslation()))) : player.chunkPosition();
+        return preparation != null && Math.abs(chunk.x - preparation.chunkX()) < preparation.radius()
+                && Math.abs(chunk.z - preparation.chunkZ()) < preparation.radius();
     }
 
     private static String checkReadiness(Player player) {

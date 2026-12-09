@@ -117,6 +117,35 @@ def cylinder(destination, name, center, radius, length, finish, vertices=16):
     return obj
 
 
+def lower_pod_profile(asset, floor, height_scale, width_scale=1):
+    """Keep the boarding floor fixed and leave the rail contact depth untouched."""
+    for obj in asset.all_objects:
+        transform = obj.matrix_basis.copy()
+        if obj.type == "MESH":
+            inverse = transform.inverted()
+            for vertex in obj.data.vertices:
+                p = transform @ vertex.co
+                p.x *= width_scale
+                p.z = floor + (p.z - floor) * height_scale if p.z > floor else p.z
+                vertex.co = inverse @ p
+        elif obj.type == "EMPTY":
+            obj.location.x *= width_scale
+            if obj.location.z > floor:
+                obj.location.z = floor + (obj.location.z - floor) * height_scale
+
+
+def docking_thruster(destination, paint, x, y, scale):
+    cube(destination, "Armored thruster mount", (x, y, .65 * scale),
+         (1.38 * scale, 1.51 * scale, 1.30 * scale), paint["frame"], .13 * scale)
+    for name, radius, z, height, key in (
+            ("Combustion skirt", .57, .44, .65, "steel"),
+            ("Flared nozzle lip", .65, .19, .18, "copper"),
+            ("Recessed nozzle throat", .47, .099, .065, "rubber")):
+        cylinder(destination, name, (x, y, z * scale), radius * scale, height * scale, paint[key])
+    cube(destination, "Boost module status lamp", (x, y + .76 * scale, .92 * scale),
+         (.5 * scale, .042 * scale, .075 * scale), paint["light"])
+
+
 def datum(destination, name, position, purpose, yaw=0):
     obj = bpy.data.objects.new(name, None)
     destination.objects.link(obj)
@@ -197,8 +226,8 @@ def cable(root, paint):
 def pod(root, paint, passenger):
     mode = "Passenger" if passenger else "Cargo"
     asset = collection("SE_Pod_" + mode, root)
-    asset["outer_envelope_m"] = (5.0, 5.0, 7.0)
-    asset["interior_build_volume_m"] = (3.0, 3.0, 4.0)
+    asset["outer_envelope_m"] = (5.9, 5.0, 5.3)
+    asset["interior_clear_height_m"] = 2.84
     visual, physics, anchors = subdivide_asset(asset, mode)
     body = collection(mode + "_Hull", visual)
     doors = collection(mode + "_Door_Leaves", visual)
@@ -231,8 +260,11 @@ def pod(root, paint, passenger):
             cube(body, "Airlock jamb seal", (x, y, 2.5), (.1, .9, 3), paint["rubber"])
             cube(body, "Status indicator", (x * 1.13, y * 1.245, 3.62), (.17, .015, .43), paint["light"])
         for side in (-1, 1):
-            cube(doors, "Sliding passenger door" if passenger else "Sliding cargo door",
-                 (.74 * side, y, 2.51), (1.46, .18, 2.98), paint["steel"], .04)
+            x = .74 * side
+            cube(doors, "Sliding door base", (x, y, 1.66), (1.46, .18, 1.32), paint["steel"], .04)
+            cube(doors, "Laminated forward observation pane", (x, y, 3.03),
+                 (1.26, .12, 1.47), paint["glass"], .035)
+            cube(doors, "Sliding door header", (x, y, 3.91), (1.46, .18, .24), paint["steel"], .03)
             cube(doors, "Sliding door safety sash", (.13 * side, y * 1.061, 2.51),
                  (.18, .035, 2.78), paint["gold"], .025)
         datum(anchors, "dock_a" if y < 0 else "dock_b", (0, 1.25 * y, 1), "airtight_dock_threshold",
@@ -269,6 +301,11 @@ def pod(root, paint, passenger):
         collider(physics, "Side wall", (lo, -2.5, 1), (hi, 2.5, 5))
     for y in (-2, 2):
         collider(physics, "Portal lintel", (-1.5, y - .5, 4), (1.5, y + .5, 5))
+    lower_pod_profile(asset, 1, .71, 1.18)
+    for x in (-2.12, 2.12):
+        docking_thruster(body, paint, x, 1.5, .72)
+    cube(equipment, "Forward controls", (0, 1.54, 1.56), (.96, .34, .82), paint["frame"], .055)
+    cube(equipment, "Route status panel", (0, 1.39, 1.86), (.72, .025, .25), paint["light"], .018)
     return asset
 
 

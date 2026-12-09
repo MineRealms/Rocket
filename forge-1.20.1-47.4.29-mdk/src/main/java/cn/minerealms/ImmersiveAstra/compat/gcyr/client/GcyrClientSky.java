@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.compat.gcyr.client;
 
 import argent_matter.gcyr.client.dimension.ClientModSkies;
+import cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge;
 import cn.minerealms.ImmersiveAstra.platform.forge.IntegrationService;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.resources.ResourceLocation;
@@ -18,10 +19,8 @@ public final class GcyrClientSky implements Runnable {
     @Override public void run() {
         var snapshot = IntegrationService.clientSnapshot();
         Set<ResourceLocation> selected = new HashSet<>();
-        if (snapshot != null && snapshot.profile().earthVisuals()) {
-            snapshot.catalog().bindings().stream().filter(binding -> binding.provider().equals("gcyr")
-                    && (!binding.surface() && binding.earthVisuals()
-                    || binding.surface() && binding.body().id().toString().equals("immersiveastra:moon")))
+        if (snapshot != null) {
+            snapshot.catalog().bindings().stream().filter(ShaderpackBridge::managedGcyrSky)
                     .forEach(binding -> selected.add(binding.dimension().location()));
         }
         for (ResourceLocation id : Set.copyOf(HIDDEN)) {

@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.client.render;
 
 import cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState;
 import cn.minerealms.ImmersiveAstra.dimension.SpaceDimension;
+import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
 import cn.minerealms.ImmersiveAstra.flight.FlightMath;
 import cn.minerealms.ImmersiveAstra.flight.AscentProfile;
 import net.minecraft.client.Minecraft;
@@ -93,7 +94,7 @@ public final class ShaderpackBridge {
     public static Object sharedPipelineDimension() {
         Minecraft client = Minecraft.getInstance();
         if (PACK_NAME == null || OVERWORLD_PIPELINE == null || client.level == null
-                || !(EarthOrbitVisuals.supported(client.level.dimension()) || lunarSurface(client.level.dimension()))) return null;
+                || !(EarthOrbitVisuals.supported(client.level.dimension()) || managedGcyrSky(client.level.dimension()))) return null;
         try { return "RocketFlow_ROCKET".equals(PACK_NAME.invoke(null)) ? OVERWORLD_PIPELINE : null; }
         catch (ReflectiveOperationException error) { return null; }
     }
@@ -109,6 +110,25 @@ public final class ShaderpackBridge {
         return binding!=null&&binding.surface()&&binding.body().id().toString().equals("immersiveastra:moon");
     }
 
+    public static boolean vacuum(ResourceKey<Level> dimension) {
+        var environment = PlanetRegistry.clientEnvironment(dimension);
+        return environment != null && !environment.atmosphere();
+    }
+
+    public static boolean managedGcyrSky(ResourceKey<Level> dimension) {
+        var binding = cn.minerealms.ImmersiveAstra.platform.forge.IntegrationService.clientCatalog().binding(dimension);
+        return binding != null && managedGcyrSky(binding);
+    }
+
+    public static boolean managedGcyrSky(cn.minerealms.ImmersiveAstra.core.body.DimensionBinding binding) {
+        if (!binding.provider().equals("gcyr")) return false;
+        return switch (binding.body().id().toString()) {
+            case "immersiveastra:earth" -> !binding.surface();
+            case "immersiveastra:moon", "immersiveastra:mars", "gcyr:mercury", "gcyr:venus", "gcyr:proxima_centauri_b" -> true;
+            default -> false;
+        };
+    }
+
     public static int uniformRegistrations() { return uniformRegistrations; }
     public static int terrainPatchReuses() { return terrainPatchReuses; }
     public static void recordTerrainPatchReuse() { terrainPatchReuses++; }
@@ -116,6 +136,8 @@ public final class ShaderpackBridge {
     public static double altitude() {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null) return 0;
+        if (client.player != null && client.player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity cabin)
+            return Math.max(0, cabin.distanceUp(cabin.getY()));
         if (ClientStationScene.active() || lunarSurface(client.level.dimension())) return ClientFlightState.transitionAltitude();
         return EarthOrbitVisuals.altitude(client.gameRenderer.getMainCamera().getPosition().y, client.level.dimension());
     }
@@ -136,14 +158,22 @@ public final class ShaderpackBridge {
                     AscentProfile.terrainHeight(altitude(), ClientFlightState.transitionAltitude()));
             scalar.invoke(holder, perFrame, "rocketCloudWeight", (DoubleSupplier) () -> {
                 var level = Minecraft.getInstance().level;
-                return ClientStationScene.active() || level != null && lunarSurface(level.dimension())
+                return level != null && vacuum(level.dimension())
                         ? 0 : AscentProfile.clouds(altitude());
+            });
+            integer.invoke(holder, perFrame, "rocketVacuum", (IntSupplier) () -> {
+                var level = Minecraft.getInstance().level;
+                return level != null && vacuum(level.dimension()) ? 1 : 0;
             });
             scalar.invoke(holder, perFrame, "AstraSceneActive", (DoubleSupplier) () -> ClientStationScene.active()?1:0);
             scalar.invoke(holder, perFrame, "AstraSunRadius", (DoubleSupplier) ClientStationScene::sunRadius);
             vector.invoke(holder, perFrame, "AstraSun", (Supplier<Vector3f>) ClientStationScene::sun);
             vector.invoke(holder, perFrame, "AstraEarth", (Supplier<Vector3f>) ClientStationScene::earth);
             vector.invoke(holder, perFrame, "AstraMoon", (Supplier<Vector3f>) ClientStationScene::moon);
+            vector.invoke(holder, perFrame, "AstraLocalBody", (Supplier<Vector3f>) ClientStationScene::localBody);
+            scalar.invoke(holder, perFrame, "AstraLocalRadius", (DoubleSupplier) ClientStationScene::localRadius);
+            vector.invoke(holder, perFrame, "AstraLocalColor", (Supplier<Vector3f>) ClientStationScene::localColor);
+            vector.invoke(holder, perFrame, "AstraSurfaceAir", (Supplier<Vector3f>) ClientStationScene::surfaceAir);
             integer.invoke(holder, perFrame, "rocketWorldTime", (IntSupplier) () -> {
                 int actual = (int) Math.floorMod(AtmosphereRenderer.visualDayTime(), 24000L);
                 int offset = Math.floorMod(6000 - actual + 12000, 24000) - 12000;

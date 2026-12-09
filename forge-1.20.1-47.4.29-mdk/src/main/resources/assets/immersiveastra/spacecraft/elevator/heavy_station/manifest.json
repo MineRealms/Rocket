@@ -1,0 +1,7672 @@
+{
+  "schema": 1,
+  "axis": "minecraft X/Y/Z from Blender X/Z/Y",
+  "scale_metres": 1,
+  "sections": [
+    {
+      "file": "he_g0_224_foundation_trim_s2_s1_s2.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        -32.0,
+        -96.0
+      ],
+      "min": [
+        -114.0,
+        -8.5,
+        -112.125
+      ],
+      "max": [
+        -70.0,
+        -1.5,
+        -62.0
+      ],
+      "triangles": 72
+    },
+    {
+      "file": "he_g0_224_foundation_trim_s2_s1_s1.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        -32.0,
+        -32.0
+      ],
+      "min": [
+        -112.125,
+        -8.5,
+        -58.0
+      ],
+      "max": [
+        -108.125,
+        -1.5,
+        2.0
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_g0_224_foundation_trim_s2_s1_n0.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        -32.0,
+        32.0
+      ],
+      "min": [
+        -112.125,
+        -8.5,
+        6.0
+      ],
+      "max": [
+        -108.125,
+        -1.5,
+        66.0
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_g0_224_foundation_trim_s2_s1_n1.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        -32.0,
+        96.0
+      ],
+      "min": [
+        -112.125,
+        -8.5,
+        70.0
+      ],
+      "max": [
+        -62.0,
+        -1.5,
+        114.0
+      ],
+      "triangles": 72
+    },
+    {
+      "file": "he_g0_224_foundation_trim_s2_n0_s2.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -109.25,
+        6.904999732971191,
+        -109.25
+      ],
+      "max": [
+        -98.75,
+        7.875,
+        -98.75
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_g0_224_foundation_trim_s2_n0_n1.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -109.25,
+        6.904999732971191,
+        98.75
+      ],
+      "max": [
+        -98.75,
+        7.875,
+        109.25
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_g0_224_foundation_trim_s1_s1_s2.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        -32.0,
+        -96.0
+      ],
+      "min": [
+        -66.0,
+        -8.5,
+        -112.125
+      ],
+      "max": [
+        -6.0,
+        -1.5,
+        -108.125
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_g0_224_foundation_trim_s1_s1_n1.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        -32.0,
+        96.0
+      ],
+      "min": [
+        -58.0,
+        -8.5,
+        108.125
+      ],
+      "max": [
+        2.0,
+        -1.5,
+        112.125
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_g0_224_foundation_trim_n0_s1_s2.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        -32.0,
+        -96.0
+      ],
+      "min": [
+        -2.0,
+        -8.5,
+        -112.125
+      ],
+      "max": [
+        58.0,
+        -1.5,
+        -108.125
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_g0_224_foundation_trim_n0_s1_n1.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        -32.0,
+        96.0
+      ],
+      "min": [
+        6.0,
+        -8.5,
+        108.125
+      ],
+      "max": [
+        66.0,
+        -1.5,
+        112.125
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_g0_224_foundation_trim_n1_s1_s2.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        -32.0,
+        -96.0
+      ],
+      "min": [
+        62.0,
+        -8.5,
+        -114.0
+      ],
+      "max": [
+        112.125,
+        -1.5,
+        -70.0
+      ],
+      "triangles": 72
+    },
+    {
+      "file": "he_g0_224_foundation_trim_n1_s1_s1.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        -32.0,
+        -32.0
+      ],
+      "min": [
+        108.125,
+        -8.5,
+        -66.0
+      ],
+      "max": [
+        112.125,
+        -1.5,
+        -6.0
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_g0_224_foundation_trim_n1_s1_n0.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        -32.0,
+        32.0
+      ],
+      "min": [
+        108.125,
+        -8.5,
+        -2.0
+      ],
+      "max": [
+        112.125,
+        -1.5,
+        58.0
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_g0_224_foundation_trim_n1_s1_n1.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        -32.0,
+        96.0
+      ],
+      "min": [
+        70.0,
+        -8.5,
+        62.0
+      ],
+      "max": [
+        114.0,
+        -1.5,
+        112.125
+      ],
+      "triangles": 72
+    },
+    {
+      "file": "he_g0_224_foundation_trim_n1_n0_s2.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        98.75,
+        6.904999732971191,
+        -109.25
+      ],
+      "max": [
+        109.25,
+        7.875,
+        -98.75
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_g0_224_foundation_trim_n1_n0_n1.obj",
+      "part": "HE_G0_224_Foundation",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        98.75,
+        6.904999732971191,
+        98.75
+      ],
+      "max": [
+        109.25,
+        7.875,
+        109.25
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_g1_200_plaza_trim_s2_n0_s2.obj",
+      "part": "HE_G1_200_Plaza",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -101.260009765625,
+        4.449999809265137,
+        -101.26000213623047
+      ],
+      "max": [
+        -63.649993896484375,
+        12.005000114440918,
+        -63.650001525878906
+      ],
+      "triangles": 384
+    },
+    {
+      "file": "he_g1_200_plaza_trim_s2_n0_s1.obj",
+      "part": "HE_G1_200_Plaza",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -101.260009765625,
+        0.0,
+        -63.349998474121094
+      ],
+      "max": [
+        -82.02499389648438,
+        12.005000114440918,
+        -9.0
+      ],
+      "triangles": 216
+    },
+    {
+      "file": "he_g1_200_plaza_trim_s2_n0_n0.obj",
+      "part": "HE_G1_200_Plaza",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -111.20001220703125,
+        0.0,
+        -87.0
+      ],
+      "max": [
+        -82.02499389648438,
+        12.005000114440918,
+        87.0
+      ],
+      "triangles": 264
+    },
+    {
+      "file": "he_g1_200_plaza_trim_s2_n0_n1.obj",
+      "part": "HE_G1_200_Plaza",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -101.260009765625,
+        4.449999809265137,
+        63.650001525878906
+      ],
+      "max": [
+        -63.649993896484375,
+        12.005000114440918,
+        101.26000213623047
+      ],
+      "triangles": 384
+    },
+    {
+      "file": "he_g1_200_plaza_trim_s1_n0_s2.obj",
+      "part": "HE_G1_200_Plaza",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -63.350006103515625,
+        0.0,
+        -101.26000213623047
+      ],
+      "max": [
+        -9.0,
+        12.005000114440918,
+        -82.0250015258789
+      ],
+      "triangles": 216
+    },
+    {
+      "file": "he_g1_200_plaza_trim_s1_n0_n1.obj",
+      "part": "HE_G1_200_Plaza",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -63.350006103515625,
+        0.0,
+        82.0250015258789
+      ],
+      "max": [
+        -9.0,
+        12.005000114440918,
+        101.26000213623047
+      ],
+      "triangles": 216
+    },
+    {
+      "file": "he_g1_200_plaza_trim_n0_n0_s2.obj",
+      "part": "HE_G1_200_Plaza",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -87.0,
+        0.0,
+        -111.19999694824219
+      ],
+      "max": [
+        87.0,
+        12.005000114440918,
+        -82.0250015258789
+      ],
+      "triangles": 264
+    },
+    {
+      "file": "he_g1_200_plaza_trim_n0_n0_n1.obj",
+      "part": "HE_G1_200_Plaza",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -87.0,
+        0.0,
+        82.0250015258789
+      ],
+      "max": [
+        87.0,
+        12.005000114440918,
+        111.19999694824219
+      ],
+      "triangles": 264
+    },
+    {
+      "file": "he_g1_200_plaza_trim_n1_n0_s2.obj",
+      "part": "HE_G1_200_Plaza",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        63.649993896484375,
+        4.449999809265137,
+        -101.26000213623047
+      ],
+      "max": [
+        101.260009765625,
+        12.005000114440918,
+        -63.650001525878906
+      ],
+      "triangles": 384
+    },
+    {
+      "file": "he_g1_200_plaza_trim_n1_n0_s1.obj",
+      "part": "HE_G1_200_Plaza",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        82.02499389648438,
+        0.0,
+        -63.349998474121094
+      ],
+      "max": [
+        101.260009765625,
+        12.005000114440918,
+        -9.0
+      ],
+      "triangles": 216
+    },
+    {
+      "file": "he_g1_200_plaza_trim_n1_n0_n0.obj",
+      "part": "HE_G1_200_Plaza",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        82.02499389648438,
+        0.0,
+        -87.0
+      ],
+      "max": [
+        111.20001220703125,
+        12.005000114440918,
+        87.0
+      ],
+      "triangles": 264
+    },
+    {
+      "file": "he_g1_200_plaza_trim_n1_n0_n1.obj",
+      "part": "HE_G1_200_Plaza",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        63.649993896484375,
+        4.449999809265137,
+        63.650001525878906
+      ],
+      "max": [
+        101.260009765625,
+        12.005000114440918,
+        101.26000213623047
+      ],
+      "triangles": 384
+    },
+    {
+      "file": "he_g2_176_power_wells_trim_s2_n0_s1.obj",
+      "part": "HE_G2_176_Power_Wells",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -89.8294677734375,
+        8.0,
+        -74.0
+      ],
+      "max": [
+        -74.0,
+        28.28263282775879,
+        -18.799999237060547
+      ],
+      "triangles": 192
+    },
+    {
+      "file": "he_g2_176_power_wells_trim_s2_n0_n0.obj",
+      "part": "HE_G2_176_Power_Wells",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -89.8294677734375,
+        8.0,
+        18.799999237060547
+      ],
+      "max": [
+        -74.0,
+        28.28263282775879,
+        74.0
+      ],
+      "triangles": 192
+    },
+    {
+      "file": "he_g2_176_power_wells_trim_s1_n0_s2.obj",
+      "part": "HE_G2_176_Power_Wells",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -65.20001220703125,
+        11.41736888885498,
+        -89.8294677734375
+      ],
+      "max": [
+        -18.79998779296875,
+        28.28263282775879,
+        -81.1705322265625
+      ],
+      "triangles": 168
+    },
+    {
+      "file": "he_g2_176_power_wells_trim_s1_n0_s1.obj",
+      "part": "HE_G2_176_Power_Wells",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -42.0,
+        8.0,
+        -74.0
+      ],
+      "max": [
+        -40.975006103515625,
+        19.899999618530273,
+        -42.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_g2_176_power_wells_trim_s1_n0_n0.obj",
+      "part": "HE_G2_176_Power_Wells",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -42.0,
+        8.0,
+        42.0
+      ],
+      "max": [
+        -40.975006103515625,
+        19.899999618530273,
+        74.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_g2_176_power_wells_trim_s1_n0_n1.obj",
+      "part": "HE_G2_176_Power_Wells",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -65.20001220703125,
+        11.41736888885498,
+        81.17053985595703
+      ],
+      "max": [
+        -18.79998779296875,
+        28.28263282775879,
+        89.82946014404297
+      ],
+      "triangles": 168
+    },
+    {
+      "file": "he_g2_176_power_wells_trim_n0_n0_s2.obj",
+      "part": "HE_G2_176_Power_Wells",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        18.79998779296875,
+        11.41736888885498,
+        -89.8294677734375
+      ],
+      "max": [
+        65.20001220703125,
+        28.28263282775879,
+        -81.1705322265625
+      ],
+      "triangles": 168
+    },
+    {
+      "file": "he_g2_176_power_wells_trim_n0_n0_s1.obj",
+      "part": "HE_G2_176_Power_Wells",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        40.975006103515625,
+        8.0,
+        -74.0
+      ],
+      "max": [
+        42.0,
+        19.899999618530273,
+        -42.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_g2_176_power_wells_trim_n0_n0_n0.obj",
+      "part": "HE_G2_176_Power_Wells",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        40.975006103515625,
+        8.0,
+        42.0
+      ],
+      "max": [
+        42.0,
+        19.899999618530273,
+        74.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_g2_176_power_wells_trim_n0_n0_n1.obj",
+      "part": "HE_G2_176_Power_Wells",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        18.79998779296875,
+        11.41736888885498,
+        81.17053985595703
+      ],
+      "max": [
+        65.20001220703125,
+        28.28263282775879,
+        89.82946014404297
+      ],
+      "triangles": 168
+    },
+    {
+      "file": "he_g2_176_power_wells_trim_n1_n0_s1.obj",
+      "part": "HE_G2_176_Power_Wells",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        74.0,
+        8.0,
+        -74.0
+      ],
+      "max": [
+        89.8294677734375,
+        28.28263282775879,
+        -18.799999237060547
+      ],
+      "triangles": 192
+    },
+    {
+      "file": "he_g2_176_power_wells_trim_n1_n0_n0.obj",
+      "part": "HE_G2_176_Power_Wells",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        74.0,
+        8.0,
+        18.799999237060547
+      ],
+      "max": [
+        89.8294677734375,
+        28.28263282775879,
+        74.0
+      ],
+      "triangles": 192
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_s2_n0_s2.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -80.94000244140625,
+        42.77000045776367,
+        -80.94000244140625
+      ],
+      "max": [
+        -70.67001342773438,
+        50.82999801635742,
+        -70.67000579833984
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_s2_n0_s1.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -80.94000244140625,
+        41.650001525878906,
+        -73.5
+      ],
+      "max": [
+        -78.655029296875,
+        52.349998474121094,
+        -14.5
+      ],
+      "triangles": 228
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_s2_n0_n0.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -80.94000244140625,
+        41.650001525878906,
+        -79.0
+      ],
+      "max": [
+        -78.655029296875,
+        55.95000076293945,
+        79.0
+      ],
+      "triangles": 204
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_s2_n0_n1.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -80.94000244140625,
+        41.650001525878906,
+        54.5
+      ],
+      "max": [
+        -70.67001342773438,
+        52.349998474121094,
+        80.94000244140625
+      ],
+      "triangles": 84
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_s1_n0_s2.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -73.5,
+        41.650001525878906,
+        -80.94000244140625
+      ],
+      "max": [
+        -14.5,
+        52.349998474121094,
+        -78.65499877929688
+      ],
+      "triangles": 228
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_s1_n0_s1.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -65.0775146484375,
+        30.600000381469727,
+        -65.07752227783203
+      ],
+      "max": [
+        -5.67498779296875,
+        56.620174407958984,
+        -5.674999237060547
+      ],
+      "triangles": 240
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_s1_n0_n0.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -65.0775146484375,
+        30.600000381469727,
+        5.674999237060547
+      ],
+      "max": [
+        -5.67498779296875,
+        56.620174407958984,
+        65.07752227783203
+      ],
+      "triangles": 240
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_s1_n0_n1.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -73.5,
+        41.650001525878906,
+        78.65499877929688
+      ],
+      "max": [
+        -14.5,
+        52.349998474121094,
+        80.94000244140625
+      ],
+      "triangles": 228
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_n0_n0_s2.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -79.0,
+        41.650001525878906,
+        -80.94000244140625
+      ],
+      "max": [
+        79.0,
+        55.95000076293945,
+        -78.65499877929688
+      ],
+      "triangles": 204
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_n0_n0_s1.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        5.67498779296875,
+        30.600000381469727,
+        -65.07752227783203
+      ],
+      "max": [
+        65.0775146484375,
+        56.620174407958984,
+        -5.674999237060547
+      ],
+      "triangles": 240
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_n0_n0_n0.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        5.67498779296875,
+        30.600000381469727,
+        5.674999237060547
+      ],
+      "max": [
+        65.0775146484375,
+        56.620174407958984,
+        65.07752227783203
+      ],
+      "triangles": 240
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_n0_n0_n1.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -79.0,
+        41.650001525878906,
+        78.65499877929688
+      ],
+      "max": [
+        79.0,
+        55.95000076293945,
+        80.94000244140625
+      ],
+      "triangles": 204
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_n1_n0_s2.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        54.5,
+        41.650001525878906,
+        -80.94000244140625
+      ],
+      "max": [
+        80.94000244140625,
+        52.349998474121094,
+        -70.67000579833984
+      ],
+      "triangles": 84
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_n1_n0_s1.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        78.655029296875,
+        41.650001525878906,
+        -73.5
+      ],
+      "max": [
+        80.94000244140625,
+        52.349998474121094,
+        -14.5
+      ],
+      "triangles": 228
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_n1_n0_n0.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        78.655029296875,
+        41.650001525878906,
+        -79.0
+      ],
+      "max": [
+        80.94000244140625,
+        55.95000076293945,
+        79.0
+      ],
+      "triangles": 204
+    },
+    {
+      "file": "he_g3_160_pod_berths_trim_n1_n0_n1.obj",
+      "part": "HE_G3_160_Pod_Berths",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        54.5,
+        41.650001525878906,
+        54.5
+      ],
+      "max": [
+        80.94000244140625,
+        52.349998474121094,
+        80.94000244140625
+      ],
+      "triangles": 120
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_s2_n0_s2.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -72.0,
+        56.0,
+        -72.0
+      ],
+      "max": [
+        -67.0,
+        58.0,
+        -67.0
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_s2_n0_n0.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -71.39999389648438,
+        56.91999816894531,
+        -70.6500015258789
+      ],
+      "max": [
+        -67.60000610351562,
+        59.08000183105469,
+        70.6500015258789
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_s2_n0_n1.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -72.0,
+        56.0,
+        67.0
+      ],
+      "max": [
+        -67.0,
+        58.0,
+        72.0
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_s2_n1_s2.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        96.0,
+        -96.0
+      ],
+      "min": [
+        -106.54983520507812,
+        7.740638732910156,
+        -104.30262756347656
+      ],
+      "max": [
+        -52.795562744140625,
+        155.38124084472656,
+        -52.797359466552734
+      ],
+      "triangles": 144
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_s2_n1_s1.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        -72.08999633789062,
+        57.5,
+        -54.400001525878906
+      ],
+      "max": [
+        -64.00997924804688,
+        121.08999633789062,
+        -41.79999923706055
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_s2_n1_n0.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        -72.08999633789062,
+        56.02891540527344,
+        -70.6500015258789
+      ],
+      "max": [
+        -64.00997924804688,
+        121.08999633789062,
+        70.6500015258789
+      ],
+      "triangles": 84
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_s2_n1_n1.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        96.0,
+        96.0
+      ],
+      "min": [
+        -106.54983520507812,
+        7.740638256072998,
+        52.79737091064453
+      ],
+      "max": [
+        -52.79559326171875,
+        155.38121032714844,
+        104.30262756347656
+      ],
+      "triangles": 144
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_s1_n0_s1.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -13.0,
+        60.0,
+        -13.0
+      ],
+      "max": [
+        -10.748992919921875,
+        60.75,
+        -10.74899959564209
+      ],
+      "triangles": 8
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_s1_n0_n0.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -13.0,
+        60.0,
+        -11.0
+      ],
+      "max": [
+        -10.748992919921875,
+        60.75,
+        13.0
+      ],
+      "triangles": 16
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_s1_n1_s2.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        96.0,
+        -96.0
+      ],
+      "min": [
+        -54.399993896484375,
+        57.5,
+        -72.09000396728516
+      ],
+      "max": [
+        -41.79998779296875,
+        121.08999633789062,
+        -64.01000213623047
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_s1_n1_s1.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        -64.0,
+        76.0,
+        -64.0
+      ],
+      "max": [
+        -10.748992919921875,
+        144.0,
+        -10.74899959564209
+      ],
+      "triangles": 104
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_s1_n1_n0.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        -64.0,
+        76.0,
+        -62.650001525878906
+      ],
+      "max": [
+        -10.748992919921875,
+        144.0,
+        64.0
+      ],
+      "triangles": 172
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_s1_n1_n1.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        96.0,
+        96.0
+      ],
+      "min": [
+        -54.399993896484375,
+        57.5,
+        64.01000213623047
+      ],
+      "max": [
+        -41.79998779296875,
+        121.08999633789062,
+        72.09000396728516
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_s1_n2_s1.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        160.0,
+        -32.0
+      ],
+      "min": [
+        -64.0,
+        138.8797149658203,
+        -64.0
+      ],
+      "max": [
+        -10.748992919921875,
+        192.0,
+        -10.74899959564209
+      ],
+      "triangles": 164
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_s1_n2_n0.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        160.0,
+        32.0
+      ],
+      "min": [
+        -64.0,
+        138.8797149658203,
+        -62.650001525878906
+      ],
+      "max": [
+        -10.748992919921875,
+        192.0,
+        64.0
+      ],
+      "triangles": 256
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n0_n0_s2.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -70.64999389648438,
+        56.91999816894531,
+        -71.4000015258789
+      ],
+      "max": [
+        70.64999389648438,
+        59.08000183105469,
+        -67.5999984741211
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n0_n0_s1.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -11.0,
+        60.0,
+        -13.0
+      ],
+      "max": [
+        13.0,
+        60.75,
+        -10.74899959564209
+      ],
+      "triangles": 16
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n0_n0_n0.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -11.0,
+        60.0,
+        -11.0
+      ],
+      "max": [
+        13.0,
+        60.75,
+        13.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n0_n0_n1.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -70.64999389648438,
+        56.91999816894531,
+        67.5999984741211
+      ],
+      "max": [
+        70.64999389648438,
+        59.08000183105469,
+        71.4000015258789
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n0_n1_s2.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        96.0,
+        -96.0
+      ],
+      "min": [
+        -70.64999389648438,
+        56.028907775878906,
+        -72.09000396728516
+      ],
+      "max": [
+        70.64999389648438,
+        121.08999633789062,
+        -64.01000213623047
+      ],
+      "triangles": 84
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n0_n1_s1.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        -62.649993896484375,
+        76.0,
+        -64.0
+      ],
+      "max": [
+        64.0,
+        144.0,
+        -10.74899959564209
+      ],
+      "triangles": 172
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n0_n1_n0.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        -62.649993896484375,
+        76.0,
+        -62.650001525878906
+      ],
+      "max": [
+        64.0,
+        144.0,
+        64.0
+      ],
+      "triangles": 240
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n0_n1_n1.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        96.0,
+        96.0
+      ],
+      "min": [
+        -70.64999389648438,
+        56.028907775878906,
+        64.01000213623047
+      ],
+      "max": [
+        70.64999389648438,
+        121.08999633789062,
+        72.09000396728516
+      ],
+      "triangles": 84
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n0_n2_s1.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        160.0,
+        -32.0
+      ],
+      "min": [
+        -62.649993896484375,
+        138.8797149658203,
+        -64.0
+      ],
+      "max": [
+        64.0,
+        192.0,
+        -10.74899959564209
+      ],
+      "triangles": 256
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n0_n2_n0.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        160.0,
+        32.0
+      ],
+      "min": [
+        -62.649993896484375,
+        138.8797149658203,
+        -62.650001525878906
+      ],
+      "max": [
+        64.0,
+        192.0,
+        64.0
+      ],
+      "triangles": 348
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n1_n0_s2.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        67.0,
+        56.0,
+        -72.0
+      ],
+      "max": [
+        72.0,
+        58.0,
+        -67.0
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n1_n0_n0.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        67.60000610351562,
+        56.91999816894531,
+        -70.6500015258789
+      ],
+      "max": [
+        71.39999389648438,
+        59.08000183105469,
+        70.6500015258789
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n1_n0_n1.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        67.0,
+        56.0,
+        67.0
+      ],
+      "max": [
+        72.0,
+        58.0,
+        72.0
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n1_n1_s2.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        96.0,
+        -96.0
+      ],
+      "min": [
+        52.7962646484375,
+        7.7440338134765625,
+        -104.30335998535156
+      ],
+      "max": [
+        106.55059814453125,
+        155.38597106933594,
+        -52.796634674072266
+      ],
+      "triangles": 144
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n1_n1_s1.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        64.00997924804688,
+        57.5,
+        -54.400001525878906
+      ],
+      "max": [
+        72.08999633789062,
+        121.08999633789062,
+        -41.79999923706055
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n1_n1_n0.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        64.00997924804688,
+        56.02891540527344,
+        -70.6500015258789
+      ],
+      "max": [
+        72.08999633789062,
+        121.08999633789062,
+        70.6500015258789
+      ],
+      "triangles": 84
+    },
+    {
+      "file": "he_g4_144_128_112_girders_trim_n1_n1_n1.obj",
+      "part": "HE_G4_144_128_112_Girders",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        96.0,
+        96.0
+      ],
+      "min": [
+        52.7962646484375,
+        7.7440338134765625,
+        52.79662322998047
+      ],
+      "max": [
+        106.55059814453125,
+        155.38600158691406,
+        104.30335998535156
+      ],
+      "triangles": 144
+    },
+    {
+      "file": "he_g5_tether_anchorage_trim_s1_n1_s1.obj",
+      "part": "HE_G5_Tether_Anchorage",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        -71.32626342773438,
+        90.89567565917969,
+        -71.32626342773438
+      ],
+      "max": [
+        -4.274993896484375,
+        96.95500183105469,
+        -4.275000095367432
+      ],
+      "triangles": 240
+    },
+    {
+      "file": "he_g5_tether_anchorage_trim_s1_n1_n0.obj",
+      "part": "HE_G5_Tether_Anchorage",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        -71.32626342773438,
+        90.89566802978516,
+        -1.350000023841858
+      ],
+      "max": [
+        -4.274993896484375,
+        96.95500183105469,
+        71.32627868652344
+      ],
+      "triangles": 252
+    },
+    {
+      "file": "he_g5_tether_anchorage_trim_s1_n2_s1.obj",
+      "part": "HE_G5_Tether_Anchorage",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        160.0,
+        -32.0
+      ],
+      "min": [
+        -63.3262939453125,
+        138.8956756591797,
+        -63.326263427734375
+      ],
+      "max": [
+        -1.579986572265625,
+        192.89999389648438,
+        -1.5800000429153442
+      ],
+      "triangles": 540
+    },
+    {
+      "file": "he_g5_tether_anchorage_trim_s1_n2_n0.obj",
+      "part": "HE_G5_Tether_Anchorage",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        160.0,
+        32.0
+      ],
+      "min": [
+        -63.326263427734375,
+        138.8956756591797,
+        -2.299999952316284
+      ],
+      "max": [
+        -1.579986572265625,
+        192.89999389648438,
+        63.32626724243164
+      ],
+      "triangles": 576
+    },
+    {
+      "file": "he_g5_tether_anchorage_trim_s1_n3_s1.obj",
+      "part": "HE_G5_Tether_Anchorage",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        224.0,
+        -32.0
+      ],
+      "min": [
+        -11.725006103515625,
+        192.2050018310547,
+        -11.725000381469727
+      ],
+      "max": [
+        -4.274993896484375,
+        192.9550018310547,
+        -4.275000095367432
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_g5_tether_anchorage_trim_s1_n3_n0.obj",
+      "part": "HE_G5_Tether_Anchorage",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        224.0,
+        32.0
+      ],
+      "min": [
+        -11.725006103515625,
+        192.2050018310547,
+        4.275000095367432
+      ],
+      "max": [
+        -4.274993896484375,
+        192.9550018310547,
+        11.725000381469727
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_g5_tether_anchorage_trim_n0_n1_s1.obj",
+      "part": "HE_G5_Tether_Anchorage",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        -1.350006103515625,
+        90.89567565917969,
+        -71.32625579833984
+      ],
+      "max": [
+        71.32626342773438,
+        96.95500183105469,
+        1.350000023841858
+      ],
+      "triangles": 264
+    },
+    {
+      "file": "he_g5_tether_anchorage_trim_n0_n1_n0.obj",
+      "part": "HE_G5_Tether_Anchorage",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        -1.350006103515625,
+        90.89567565917969,
+        4.275000095367432
+      ],
+      "max": [
+        71.32626342773438,
+        96.95500183105469,
+        71.3262710571289
+      ],
+      "triangles": 252
+    },
+    {
+      "file": "he_g5_tether_anchorage_trim_n0_n2_s1.obj",
+      "part": "HE_G5_Tether_Anchorage",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        160.0,
+        -32.0
+      ],
+      "min": [
+        -2.29998779296875,
+        138.8956756591797,
+        -63.32626724243164
+      ],
+      "max": [
+        63.326263427734375,
+        192.89999389648438,
+        1.350000023841858
+      ],
+      "triangles": 600
+    },
+    {
+      "file": "he_g5_tether_anchorage_trim_n0_n2_n0.obj",
+      "part": "HE_G5_Tether_Anchorage",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        160.0,
+        32.0
+      ],
+      "min": [
+        -2.29998779296875,
+        138.8956756591797,
+        -2.299999952316284
+      ],
+      "max": [
+        63.326263427734375,
+        192.89999389648438,
+        63.32627868652344
+      ],
+      "triangles": 588
+    },
+    {
+      "file": "he_g5_tether_anchorage_trim_n0_n3_s1.obj",
+      "part": "HE_G5_Tether_Anchorage",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        224.0,
+        -32.0
+      ],
+      "min": [
+        4.274993896484375,
+        192.2050018310547,
+        -11.725000381469727
+      ],
+      "max": [
+        11.725006103515625,
+        192.9550018310547,
+        -4.275000095367432
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_g5_tether_anchorage_trim_n0_n3_n0.obj",
+      "part": "HE_G5_Tether_Anchorage",
+      "terminal": "HE_Ground",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        224.0,
+        32.0
+      ],
+      "min": [
+        4.274993896484375,
+        192.2050018310547,
+        4.275000095367432
+      ],
+      "max": [
+        11.725006103515625,
+        192.9550018310547,
+        11.725000381469727
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_s2_n0_s2.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -80.3499984741211,
+        0.0,
+        -80.3499984741211
+      ],
+      "max": [
+        -55.999000549316406,
+        18.0,
+        -55.999000549316406
+      ],
+      "triangles": 22
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_s2_n0_s1.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -81.10000610351562,
+        1.1799999475479126,
+        -58.599998474121094
+      ],
+      "max": [
+        -79.21499633789062,
+        17.600000381469727,
+        -12.110000610351562
+      ],
+      "triangles": 384
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_s2_n0_n0.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -81.10000610351562,
+        0.0,
+        -68.3499984741211
+      ],
+      "max": [
+        -56.0,
+        18.0,
+        68.3499984741211
+      ],
+      "triangles": 406
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_s2_n0_n1.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -80.3499984741211,
+        0.0,
+        55.999000549316406
+      ],
+      "max": [
+        -55.999000549316406,
+        18.0,
+        80.3499984741211
+      ],
+      "triangles": 22
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_s1_n0_s2.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -67.9000015258789,
+        1.1799999475479126,
+        -81.10000610351562
+      ],
+      "max": [
+        67.9000015258789,
+        17.600000381469727,
+        -56.099998474121094
+      ],
+      "triangles": 390
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_s1_n0_s1.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -57.400001525878906,
+        0.0,
+        -57.400001525878906
+      ],
+      "max": [
+        55.999000549316406,
+        18.0,
+        -12.4399995803833
+      ],
+      "triangles": 152
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_s1_n0_n0.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -57.400001525878906,
+        0.0,
+        -56.0989990234375
+      ],
+      "max": [
+        55.999000549316406,
+        18.0,
+        57.400001525878906
+      ],
+      "triangles": 158
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_s1_n0_n1.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -67.9000015258789,
+        1.1799999475479126,
+        56.099998474121094
+      ],
+      "max": [
+        67.9000015258789,
+        17.600000381469727,
+        81.10000610351562
+      ],
+      "triangles": 390
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_n0_n0_s2.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -68.3499984741211,
+        0.0,
+        -81.10000610351562
+      ],
+      "max": [
+        68.3499984741211,
+        18.0,
+        -56.0
+      ],
+      "triangles": 400
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_n0_n0_s1.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -56.0989990234375,
+        0.0,
+        -57.400001525878906
+      ],
+      "max": [
+        57.400001525878906,
+        18.0,
+        -12.4399995803833
+      ],
+      "triangles": 154
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_n0_n0_n0.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -56.0989990234375,
+        0.0,
+        -56.0989990234375
+      ],
+      "max": [
+        57.400001525878906,
+        18.0,
+        57.400001525878906
+      ],
+      "triangles": 160
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_n0_n0_n1.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -68.3499984741211,
+        0.0,
+        56.0
+      ],
+      "max": [
+        68.3499984741211,
+        18.0,
+        81.10000610351562
+      ],
+      "triangles": 400
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_n1_n0_s2.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        55.999000549316406,
+        0.0,
+        -80.3499984741211
+      ],
+      "max": [
+        80.3499984741211,
+        18.0,
+        -55.999000549316406
+      ],
+      "triangles": 22
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_n1_n0_s1.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        79.21499633789062,
+        1.1799999475479126,
+        -59.88999938964844
+      ],
+      "max": [
+        81.10000610351562,
+        17.600000381469727,
+        -13.399999618530273
+      ],
+      "triangles": 384
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_n1_n0_n0.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        56.0,
+        0.0,
+        -68.3499984741211
+      ],
+      "max": [
+        81.10000610351562,
+        18.0,
+        68.3499984741211
+      ],
+      "triangles": 406
+    },
+    {
+      "file": "he_o1_mechanical_ring_trim_n1_n0_n1.obj",
+      "part": "HE_O1_Mechanical_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        55.999000549316406,
+        0.0,
+        55.999000549316406
+      ],
+      "max": [
+        80.3499984741211,
+        18.0,
+        80.3499984741211
+      ],
+      "triangles": 22
+    },
+    {
+      "file": "he_o2_pressure_ring_grid_surface_s2_n0_s2.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        -96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -96.0625,
+        26.0,
+        -96.0625
+      ],
+      "max": [
+        -61.0625,
+        44.0,
+        -61.0625
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_o2_pressure_ring_grid_surface_s2_n0_s1.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        -96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -96.0625,
+        26.0,
+        -61.0
+      ],
+      "max": [
+        -93.0625,
+        44.0,
+        -5.0625
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o2_pressure_ring_grid_surface_s2_n0_n0.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        -96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -96.0625,
+        26.0,
+        -5.0
+      ],
+      "max": [
+        -93.0625,
+        44.0,
+        61.0
+      ],
+      "triangles": 36
+    },
+    {
+      "file": "he_o2_pressure_ring_grid_surface_s2_n0_n1.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        -96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -96.0625,
+        26.0,
+        61.0625
+      ],
+      "max": [
+        -61.0625,
+        44.0,
+        96.0625
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_o2_pressure_ring_grid_surface_s1_n0_s2.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        -32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -61.0,
+        26.0,
+        -96.0625
+      ],
+      "max": [
+        -5.0625,
+        44.0,
+        -93.0625
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o2_pressure_ring_grid_surface_s1_n0_n1.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        -32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -61.0,
+        26.0,
+        93.0625
+      ],
+      "max": [
+        -5.0625,
+        44.0,
+        96.0625
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o2_pressure_ring_grid_surface_n0_n0_s2.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -5.0,
+        26.0,
+        -96.0625
+      ],
+      "max": [
+        61.0,
+        44.0,
+        -93.0625
+      ],
+      "triangles": 36
+    },
+    {
+      "file": "he_o2_pressure_ring_grid_surface_n0_n0_n1.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -5.0,
+        26.0,
+        93.0625
+      ],
+      "max": [
+        61.0,
+        44.0,
+        96.0625
+      ],
+      "triangles": 36
+    },
+    {
+      "file": "he_o2_pressure_ring_grid_surface_n1_n0_s2.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        61.0625,
+        26.0,
+        -96.0625
+      ],
+      "max": [
+        96.0625,
+        44.0,
+        -61.0625
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_o2_pressure_ring_grid_surface_n1_n0_s1.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        93.0625,
+        26.0,
+        -61.0
+      ],
+      "max": [
+        96.0625,
+        44.0,
+        -5.0625
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o2_pressure_ring_grid_surface_n1_n0_n0.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        93.0625,
+        26.0,
+        -5.0
+      ],
+      "max": [
+        96.0625,
+        44.0,
+        61.0
+      ],
+      "triangles": 36
+    },
+    {
+      "file": "he_o2_pressure_ring_grid_surface_n1_n0_n1.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        61.0625,
+        26.0,
+        61.0625
+      ],
+      "max": [
+        96.0625,
+        44.0,
+        96.0625
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_s2_n0_s2.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -97.02000427246094,
+        24.125,
+        -97.02000427246094
+      ],
+      "max": [
+        -55.999000549316406,
+        44.0,
+        -55.999000549316406
+      ],
+      "triangles": 222
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_s2_n0_s1.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -98.98999786376953,
+        24.4375,
+        -62.162498474121094
+      ],
+      "max": [
+        -95.0250015258789,
+        44.0,
+        -5.0625
+      ],
+      "triangles": 372
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_s2_n0_n0.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -98.98999786376953,
+        24.125,
+        -80.0
+      ],
+      "max": [
+        -56.0,
+        44.0,
+        80.0
+      ],
+      "triangles": 414
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_s2_n0_n1.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -97.02000427246094,
+        24.125,
+        55.999000549316406
+      ],
+      "max": [
+        -55.999000549316406,
+        44.0,
+        97.02000427246094
+      ],
+      "triangles": 222
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_s1_n0_s2.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -62.162498474121094,
+        24.4375,
+        -98.98999786376953
+      ],
+      "max": [
+        5.900000095367432,
+        44.0,
+        -95.0250015258789
+      ],
+      "triangles": 384
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_s1_n0_s1.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -56.02499771118164,
+        26.5,
+        -56.02499771118164
+      ],
+      "max": [
+        -1.970000147819519,
+        43.5,
+        -7.689999580383301
+      ],
+      "triangles": 204
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_s1_n0_n0.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -56.02499771118164,
+        26.5,
+        -0.949999988079071
+      ],
+      "max": [
+        -7.689999580383301,
+        43.5,
+        56.02499771118164
+      ],
+      "triangles": 216
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_s1_n0_n1.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -62.162498474121094,
+        24.4375,
+        95.0250015258789
+      ],
+      "max": [
+        5.900000095367432,
+        44.0,
+        98.98999786376953
+      ],
+      "triangles": 384
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_n0_n0_s2.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -80.0,
+        24.125,
+        -98.98999786376953
+      ],
+      "max": [
+        80.0,
+        44.0,
+        -56.0
+      ],
+      "triangles": 402
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_n0_n0_s1.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -0.949999988079071,
+        26.5,
+        -56.02499771118164
+      ],
+      "max": [
+        56.02499771118164,
+        43.5,
+        -1.970000147819519
+      ],
+      "triangles": 216
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_n0_n0_n0.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -0.949999988079071,
+        26.5,
+        -0.949999988079071
+      ],
+      "max": [
+        56.02499771118164,
+        43.5,
+        56.02499771118164
+      ],
+      "triangles": 228
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_n0_n0_n1.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -80.0,
+        24.125,
+        56.0
+      ],
+      "max": [
+        80.0,
+        44.0,
+        98.98999786376953
+      ],
+      "triangles": 402
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_n1_n0_s2.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        55.999000549316406,
+        24.125,
+        -97.02000427246094
+      ],
+      "max": [
+        97.02000427246094,
+        44.0,
+        -55.999000549316406
+      ],
+      "triangles": 222
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_n1_n0_s1.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        95.0250015258789,
+        24.4375,
+        -62.162498474121094
+      ],
+      "max": [
+        98.98999786376953,
+        44.0,
+        -5.0625
+      ],
+      "triangles": 372
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_n1_n0_n0.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        56.0,
+        24.125,
+        -80.0
+      ],
+      "max": [
+        98.98999786376953,
+        44.0,
+        80.0
+      ],
+      "triangles": 414
+    },
+    {
+      "file": "he_o2_pressure_ring_trim_n1_n0_n1.obj",
+      "part": "HE_O2_Pressure_Ring",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        55.999000549316406,
+        24.125,
+        55.999000549316406
+      ],
+      "max": [
+        97.02000427246094,
+        44.0,
+        97.02000427246094
+      ],
+      "triangles": 222
+    },
+    {
+      "file": "he_o3_grand_hall_trim_s2_n0_s2.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -80.0,
+        46.0,
+        -80.0
+      ],
+      "max": [
+        -56.0,
+        48.9375,
+        -56.0
+      ],
+      "triangles": 8
+    },
+    {
+      "file": "he_o3_grand_hall_trim_s2_n0_s1.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -66.31500244140625,
+        49.0625,
+        -6.162500381469727
+      ],
+      "max": [
+        -64.17500305175781,
+        57.1875,
+        -5.0625
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o3_grand_hall_trim_s2_n0_n0.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -80.0,
+        46.0,
+        -63.999000549316406
+      ],
+      "max": [
+        -64.0,
+        58.347503662109375,
+        63.999000549316406
+      ],
+      "triangles": 56
+    },
+    {
+      "file": "he_o3_grand_hall_trim_s2_n0_n1.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -80.0,
+        46.0,
+        56.0
+      ],
+      "max": [
+        -56.0,
+        48.9375,
+        80.0
+      ],
+      "triangles": 8
+    },
+    {
+      "file": "he_o3_grand_hall_trim_s1_n0_s2.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -63.999000549316406,
+        46.0,
+        -80.0
+      ],
+      "max": [
+        63.999000549316406,
+        57.1875,
+        -64.0
+      ],
+      "triangles": 28
+    },
+    {
+      "file": "he_o3_grand_hall_trim_s1_n0_s1.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -64.0,
+        46.0,
+        -64.0
+      ],
+      "max": [
+        63.999000549316406,
+        48.9375,
+        -63.999000549316406
+      ],
+      "triangles": 4
+    },
+    {
+      "file": "he_o3_grand_hall_trim_s1_n0_n0.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -64.0,
+        46.0,
+        -63.999000549316406
+      ],
+      "max": [
+        -63.999000549316406,
+        48.9375,
+        64.0
+      ],
+      "triangles": 4
+    },
+    {
+      "file": "he_o3_grand_hall_trim_s1_n0_n1.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -63.999000549316406,
+        46.0,
+        64.0
+      ],
+      "max": [
+        63.999000549316406,
+        57.1875,
+        80.0
+      ],
+      "triangles": 30
+    },
+    {
+      "file": "he_o3_grand_hall_trim_n0_n0_s2.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -58.0,
+        46.0,
+        -80.0
+      ],
+      "max": [
+        58.0,
+        58.347503662109375,
+        -64.17500305175781
+      ],
+      "triangles": 52
+    },
+    {
+      "file": "he_o3_grand_hall_trim_n0_n0_s1.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        63.999000549316406,
+        46.0,
+        -64.0
+      ],
+      "max": [
+        64.0,
+        48.9375,
+        -63.999000549316406
+      ],
+      "triangles": 2
+    },
+    {
+      "file": "he_o3_grand_hall_trim_n0_n0_n0.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        63.999000549316406,
+        46.0,
+        63.999000549316406
+      ],
+      "max": [
+        64.0,
+        48.9375,
+        64.0
+      ],
+      "triangles": 2
+    },
+    {
+      "file": "he_o3_grand_hall_trim_n0_n0_n1.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -58.0,
+        46.0,
+        64.17500305175781
+      ],
+      "max": [
+        58.0,
+        58.347503662109375,
+        80.0
+      ],
+      "triangles": 52
+    },
+    {
+      "file": "he_o3_grand_hall_trim_n1_n0_s2.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        56.0,
+        46.0,
+        -80.0
+      ],
+      "max": [
+        80.0,
+        48.9375,
+        -56.0
+      ],
+      "triangles": 8
+    },
+    {
+      "file": "he_o3_grand_hall_trim_n1_n0_s1.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        64.17500305175781,
+        49.0625,
+        -6.162500381469727
+      ],
+      "max": [
+        66.31500244140625,
+        57.1875,
+        -5.0625
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o3_grand_hall_trim_n1_n0_n0.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        64.0,
+        46.0,
+        -63.999000549316406
+      ],
+      "max": [
+        80.0,
+        58.347503662109375,
+        63.999000549316406
+      ],
+      "triangles": 58
+    },
+    {
+      "file": "he_o3_grand_hall_trim_n1_n0_n1.obj",
+      "part": "HE_O3_Grand_Hall",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        56.0,
+        46.0,
+        56.0
+      ],
+      "max": [
+        80.0,
+        48.9375,
+        80.0
+      ],
+      "triangles": 8
+    },
+    {
+      "file": "he_o4_counterweight_trim_s1_n1_s1.obj",
+      "part": "HE_O4_Counterweight",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        -45.060001373291016,
+        106.76561737060547,
+        -45.060001373291016
+      ],
+      "max": [
+        -11.25,
+        128.5500030517578,
+        -11.25
+      ],
+      "triangles": 348
+    },
+    {
+      "file": "he_o4_counterweight_trim_s1_n1_n0.obj",
+      "part": "HE_O4_Counterweight",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        -45.060001373291016,
+        106.765625,
+        11.25
+      ],
+      "max": [
+        -11.25,
+        128.5500030517578,
+        45.060001373291016
+      ],
+      "triangles": 348
+    },
+    {
+      "file": "he_o4_counterweight_trim_s1_n2_s1.obj",
+      "part": "HE_O4_Counterweight",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        160.0,
+        -32.0
+      ],
+      "min": [
+        -44.29999923706055,
+        114.0,
+        -44.29999923706055
+      ],
+      "max": [
+        -17.0,
+        146.0,
+        -17.0
+      ],
+      "triangles": 14
+    },
+    {
+      "file": "he_o4_counterweight_trim_s1_n2_n0.obj",
+      "part": "HE_O4_Counterweight",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        160.0,
+        32.0
+      ],
+      "min": [
+        -44.29999923706055,
+        114.0,
+        -26.299999237060547
+      ],
+      "max": [
+        -17.0,
+        146.0,
+        44.29999923706055
+      ],
+      "triangles": 28
+    },
+    {
+      "file": "he_o4_counterweight_trim_n0_n1_s1.obj",
+      "part": "HE_O4_Counterweight",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        11.25,
+        106.76561737060547,
+        -45.060001373291016
+      ],
+      "max": [
+        45.060001373291016,
+        128.5500030517578,
+        -11.25
+      ],
+      "triangles": 348
+    },
+    {
+      "file": "he_o4_counterweight_trim_n0_n1_n0.obj",
+      "part": "HE_O4_Counterweight",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        -33.0,
+        106.765625,
+        -33.0
+      ],
+      "max": [
+        45.060001373291016,
+        128.5500030517578,
+        45.060001373291016
+      ],
+      "triangles": 354
+    },
+    {
+      "file": "he_o4_counterweight_trim_n0_n2_s1.obj",
+      "part": "HE_O4_Counterweight",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        160.0,
+        -32.0
+      ],
+      "min": [
+        -26.299999237060547,
+        114.0,
+        -44.29999923706055
+      ],
+      "max": [
+        44.29999923706055,
+        146.0,
+        -17.0
+      ],
+      "triangles": 28
+    },
+    {
+      "file": "he_o4_counterweight_trim_n0_n2_n0.obj",
+      "part": "HE_O4_Counterweight",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        160.0,
+        32.0
+      ],
+      "min": [
+        -30.0,
+        114.0,
+        -30.0
+      ],
+      "max": [
+        44.29999923706055,
+        146.0,
+        44.29999923706055
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_o4_solar_radiator_rcs_trim_s3_n2_s1.obj",
+      "part": "HE_O4_Solar_Radiator_RCS",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -160.0,
+        160.0,
+        -32.0
+      ],
+      "min": [
+        -136.3249969482422,
+        137.6875,
+        -11.75
+      ],
+      "max": [
+        -129.6750030517578,
+        137.8125,
+        -0.25
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o4_solar_radiator_rcs_trim_s3_n2_n0.obj",
+      "part": "HE_O4_Solar_Radiator_RCS",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -160.0,
+        160.0,
+        32.0
+      ],
+      "min": [
+        -141.50999450683594,
+        136.48500061035156,
+        -12.5
+      ],
+      "max": [
+        -129.6750030517578,
+        137.8125,
+        12.5
+      ],
+      "triangles": 36
+    },
+    {
+      "file": "he_o4_solar_radiator_rcs_trim_s2_n2_s1.obj",
+      "part": "HE_O4_Solar_Radiator_RCS",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        160.0,
+        -32.0
+      ],
+      "min": [
+        -129.3249969482422,
+        137.6875,
+        -11.75
+      ],
+      "max": [
+        -66.67500305175781,
+        137.8125,
+        -0.25
+      ],
+      "triangles": 216
+    },
+    {
+      "file": "he_o4_solar_radiator_rcs_trim_s2_n2_n0.obj",
+      "part": "HE_O4_Solar_Radiator_RCS",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        160.0,
+        32.0
+      ],
+      "min": [
+        -144.0,
+        135.10000610351562,
+        -14.0
+      ],
+      "max": [
+        -40.19999694824219,
+        138.89999389648438,
+        14.0
+      ],
+      "triangles": 300
+    },
+    {
+      "file": "he_o4_solar_radiator_rcs_trim_s1_n2_s1.obj",
+      "part": "HE_O4_Solar_Radiator_RCS",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        160.0,
+        -32.0
+      ],
+      "min": [
+        -66.32499694824219,
+        126.17999267578125,
+        -57.5
+      ],
+      "max": [
+        -3.5,
+        137.82000732421875,
+        -0.25
+      ],
+      "triangles": 720
+    },
+    {
+      "file": "he_o4_solar_radiator_rcs_trim_s1_n2_n0.obj",
+      "part": "HE_O4_Solar_Radiator_RCS",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        160.0,
+        32.0
+      ],
+      "min": [
+        -66.32499694824219,
+        126.17999267578125,
+        -12.5
+      ],
+      "max": [
+        -3.5,
+        137.82000732421875,
+        57.5
+      ],
+      "triangles": 732
+    },
+    {
+      "file": "he_o4_solar_radiator_rcs_trim_n0_n2_s1.obj",
+      "part": "HE_O4_Solar_Radiator_RCS",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        160.0,
+        -32.0
+      ],
+      "min": [
+        3.5,
+        126.17999267578125,
+        -57.5
+      ],
+      "max": [
+        66.32499694824219,
+        137.82000732421875,
+        -0.25
+      ],
+      "triangles": 720
+    },
+    {
+      "file": "he_o4_solar_radiator_rcs_trim_n0_n2_n0.obj",
+      "part": "HE_O4_Solar_Radiator_RCS",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        160.0,
+        32.0
+      ],
+      "min": [
+        3.5,
+        126.17999267578125,
+        -12.5
+      ],
+      "max": [
+        66.32499694824219,
+        137.82000732421875,
+        57.5
+      ],
+      "triangles": 732
+    },
+    {
+      "file": "he_o4_solar_radiator_rcs_trim_n1_n2_s1.obj",
+      "part": "HE_O4_Solar_Radiator_RCS",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        160.0,
+        -32.0
+      ],
+      "min": [
+        66.67500305175781,
+        137.6875,
+        -11.75
+      ],
+      "max": [
+        129.3249969482422,
+        137.8125,
+        -0.25
+      ],
+      "triangles": 216
+    },
+    {
+      "file": "he_o4_solar_radiator_rcs_trim_n1_n2_n0.obj",
+      "part": "HE_O4_Solar_Radiator_RCS",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        160.0,
+        32.0
+      ],
+      "min": [
+        40.19999694824219,
+        135.10000610351562,
+        -14.0
+      ],
+      "max": [
+        144.0,
+        138.89999389648438,
+        14.0
+      ],
+      "triangles": 300
+    },
+    {
+      "file": "he_o4_solar_radiator_rcs_trim_n2_n2_s1.obj",
+      "part": "HE_O4_Solar_Radiator_RCS",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        160.0,
+        160.0,
+        -32.0
+      ],
+      "min": [
+        129.6750030517578,
+        137.6875,
+        -11.75
+      ],
+      "max": [
+        136.3249969482422,
+        137.8125,
+        -0.25
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o4_solar_radiator_rcs_trim_n2_n2_n0.obj",
+      "part": "HE_O4_Solar_Radiator_RCS",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        160.0,
+        160.0,
+        32.0
+      ],
+      "min": [
+        129.6750030517578,
+        136.48500061035156,
+        -12.5
+      ],
+      "max": [
+        141.50999450683594,
+        137.8125,
+        12.5
+      ],
+      "triangles": 36
+    },
+    {
+      "file": "he_o3_roof_cutaway_grid_surface_s2_n1_s1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        -96.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        -67.0,
+        65.0,
+        -64.0
+      ],
+      "max": [
+        -64.0,
+        68.0,
+        0.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o3_roof_cutaway_grid_surface_s2_n1_n0.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        -96.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        -67.0,
+        65.0,
+        0.0
+      ],
+      "max": [
+        -64.0,
+        68.0,
+        64.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o3_roof_cutaway_grid_surface_s1_n1_s2.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        -32.0,
+        96.0,
+        -96.0
+      ],
+      "min": [
+        -67.0,
+        65.0,
+        -67.0
+      ],
+      "max": [
+        -3.0,
+        68.0,
+        -64.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o3_roof_cutaway_grid_surface_s1_n1_n1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        -32.0,
+        96.0,
+        96.0
+      ],
+      "min": [
+        -67.0,
+        65.0,
+        64.0
+      ],
+      "max": [
+        -3.0,
+        68.0,
+        67.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o3_roof_cutaway_grid_surface_n0_n1_s2.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        32.0,
+        96.0,
+        -96.0
+      ],
+      "min": [
+        -3.0,
+        65.0,
+        -67.0
+      ],
+      "max": [
+        61.0,
+        68.0,
+        -64.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o3_roof_cutaway_grid_surface_n0_n1_n1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        32.0,
+        96.0,
+        96.0
+      ],
+      "min": [
+        -3.0,
+        65.0,
+        64.0
+      ],
+      "max": [
+        61.0,
+        68.0,
+        67.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o3_roof_cutaway_grid_surface_n1_n1_s2.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        96.0,
+        96.0,
+        -96.0
+      ],
+      "min": [
+        61.0,
+        65.0,
+        -67.0
+      ],
+      "max": [
+        67.0,
+        68.0,
+        -64.0
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_o3_roof_cutaway_grid_surface_n1_n1_s1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        96.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        64.0,
+        65.0,
+        -64.0
+      ],
+      "max": [
+        67.0,
+        68.0,
+        0.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o3_roof_cutaway_grid_surface_n1_n1_n0.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        96.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        64.0,
+        65.0,
+        0.0
+      ],
+      "max": [
+        67.0,
+        68.0,
+        64.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o3_roof_cutaway_grid_surface_n1_n1_n1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "grid_surface",
+      "origin": [
+        96.0,
+        96.0,
+        96.0
+      ],
+      "min": [
+        61.0,
+        65.0,
+        64.0
+      ],
+      "max": [
+        67.0,
+        68.0,
+        67.0
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_s2_n0_s2.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -80.0,
+        49.0,
+        -80.0
+      ],
+      "max": [
+        -54.0,
+        69.0,
+        -54.0
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_s2_n0_s1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -88.81499481201172,
+        46.10499954223633,
+        -66.9990005493164
+      ],
+      "max": [
+        -67.0,
+        65.75,
+        -5.0
+      ],
+      "triangles": 328
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_s2_n0_n0.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -88.81499481201172,
+        46.10499954223633,
+        -66.9990005493164
+      ],
+      "max": [
+        -67.0,
+        69.0,
+        66.9990005493164
+      ],
+      "triangles": 334
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_s2_n0_n1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -80.0,
+        49.0,
+        54.0
+      ],
+      "max": [
+        -54.0,
+        69.0,
+        80.0
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_s2_n1_s1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        -73.69499969482422,
+        64.4000015258789,
+        -49.650001525878906
+      ],
+      "max": [
+        -71.74500274658203,
+        70.20000457763672,
+        -30.350000381469727
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_s2_n1_n0.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        -78.0,
+        64.4000015258789,
+        -66.9990005493164
+      ],
+      "max": [
+        -64.0,
+        74.0,
+        66.9990005493164
+      ],
+      "triangles": 32
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_s1_n0_s2.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -66.9990005493164,
+        46.10499954223633,
+        -88.81499481201172
+      ],
+      "max": [
+        66.9990005493164,
+        69.0,
+        -67.0
+      ],
+      "triangles": 332
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_s1_n0_n1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -66.9990005493164,
+        46.10499954223633,
+        67.0
+      ],
+      "max": [
+        66.9990005493164,
+        69.0,
+        88.81499481201172
+      ],
+      "triangles": 332
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_s1_n1_s2.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        96.0,
+        -96.0
+      ],
+      "min": [
+        -66.9990005493164,
+        64.4000015258789,
+        -74.0
+      ],
+      "max": [
+        66.9990005493164,
+        70.20000457763672,
+        -67.0
+      ],
+      "triangles": 26
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_s1_n1_s1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        -74.0,
+        68.0,
+        -74.0
+      ],
+      "max": [
+        -0.19000005722045898,
+        74.93500518798828,
+        -0.19000005722045898
+      ],
+      "triangles": 414
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_s1_n1_n0.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        -62.185001373291016,
+        74.00999450683594,
+        -51.0
+      ],
+      "max": [
+        -0.19000005722045898,
+        74.93500518798828,
+        59.810001373291016
+      ],
+      "triangles": 420
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_s1_n1_n1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        96.0,
+        96.0
+      ],
+      "min": [
+        -74.0,
+        64.4000015258789,
+        54.0
+      ],
+      "max": [
+        66.9990005493164,
+        74.0,
+        74.0
+      ],
+      "triangles": 32
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_n0_n0_s2.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -56.0,
+        46.10499954223633,
+        -88.81499481201172
+      ],
+      "max": [
+        66.9990005493164,
+        65.75,
+        -67.0
+      ],
+      "triangles": 330
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_n0_n0_n1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -56.0,
+        46.10499954223633,
+        67.0
+      ],
+      "max": [
+        66.9990005493164,
+        65.75,
+        88.81499481201172
+      ],
+      "triangles": 330
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_n0_n1_s2.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        96.0,
+        -96.0
+      ],
+      "min": [
+        -56.0,
+        64.4000015258789,
+        -78.0
+      ],
+      "max": [
+        56.0,
+        74.0,
+        -64.0
+      ],
+      "triangles": 30
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_n0_n1_s1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        -51.0,
+        74.00999450683594,
+        -62.185001373291016
+      ],
+      "max": [
+        59.810001373291016,
+        74.93500518798828,
+        -0.19000005722045898
+      ],
+      "triangles": 420
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_n0_n1_n0.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        -74.0,
+        68.0,
+        -74.0
+      ],
+      "max": [
+        74.0,
+        74.93500518798828,
+        74.0
+      ],
+      "triangles": 444
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_n0_n1_n1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        96.0,
+        96.0
+      ],
+      "min": [
+        -56.0,
+        64.4000015258789,
+        64.0
+      ],
+      "max": [
+        56.0,
+        74.0,
+        78.0
+      ],
+      "triangles": 30
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_n1_n0_s2.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        54.0,
+        49.0,
+        -80.0
+      ],
+      "max": [
+        80.0,
+        69.0,
+        -54.0
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_n1_n0_s1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        67.0,
+        46.10499954223633,
+        -66.9990005493164
+      ],
+      "max": [
+        88.81499481201172,
+        65.75,
+        -5.0
+      ],
+      "triangles": 328
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_n1_n0_n0.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        67.0,
+        46.10499954223633,
+        -66.9990005493164
+      ],
+      "max": [
+        88.81499481201172,
+        69.0,
+        66.9990005493164
+      ],
+      "triangles": 334
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_n1_n0_n1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        54.0,
+        49.0,
+        54.0
+      ],
+      "max": [
+        80.0,
+        69.0,
+        80.0
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_n1_n1_s1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        54.0,
+        64.4000015258789,
+        -74.0
+      ],
+      "max": [
+        74.0,
+        74.0,
+        -30.350000381469727
+      ],
+      "triangles": 30
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_n1_n1_n0.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        64.0,
+        64.4000015258789,
+        -66.9990005493164
+      ],
+      "max": [
+        78.0,
+        74.0,
+        66.9990005493164
+      ],
+      "triangles": 32
+    },
+    {
+      "file": "he_o3_roof_cutaway_trim_n1_n1_n1.obj",
+      "part": "HE_O3_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        96.0,
+        96.0
+      ],
+      "min": [
+        54.0,
+        68.0,
+        54.0
+      ],
+      "max": [
+        74.0,
+        74.0,
+        74.0
+      ],
+      "triangles": 6
+    },
+    {
+      "file": "he_o_outer_spines_trim_s2_n0_s2.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -87.0,
+        42.0,
+        -87.0
+      ],
+      "max": [
+        -81.0,
+        80.0,
+        -81.0
+      ],
+      "triangles": 108
+    },
+    {
+      "file": "he_o_outer_spines_trim_s2_n0_s1.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -94.52949523925781,
+        14.397177696228027,
+        -44.7309684753418
+      ],
+      "max": [
+        -74.47050476074219,
+        25.602821350097656,
+        -17.269031524658203
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o_outer_spines_trim_s2_n0_n0.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -94.52949523925781,
+        14.397177696228027,
+        25.269031524658203
+      ],
+      "max": [
+        -74.47050476074219,
+        25.602821350097656,
+        52.7309684753418
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o_outer_spines_trim_s2_n0_n1.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -87.0,
+        42.0,
+        81.0
+      ],
+      "max": [
+        -81.0,
+        80.0,
+        87.0
+      ],
+      "triangles": 108
+    },
+    {
+      "file": "he_o_outer_spines_trim_s2_n1_s2.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        96.0,
+        -96.0
+      ],
+      "min": [
+        -87.0,
+        68.48500061035156,
+        -87.0
+      ],
+      "max": [
+        -81.0,
+        78.51499938964844,
+        -81.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o_outer_spines_trim_s2_n1_n1.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        96.0,
+        96.0
+      ],
+      "min": [
+        -87.0,
+        68.48500061035156,
+        81.0
+      ],
+      "max": [
+        -81.0,
+        78.51499938964844,
+        87.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o_outer_spines_trim_s1_s1_s1.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        -32.0,
+        -32.0
+      ],
+      "min": [
+        -13.0,
+        -24.0,
+        -13.0
+      ],
+      "max": [
+        -2.240000009536743,
+        0.0,
+        -2.591045618057251
+      ],
+      "triangles": 160
+    },
+    {
+      "file": "he_o_outer_spines_trim_s1_s1_n0.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        -32.0,
+        32.0
+      ],
+      "min": [
+        -13.0,
+        -24.0,
+        -11.0
+      ],
+      "max": [
+        -2.240000009536743,
+        0.0,
+        13.0
+      ],
+      "triangles": 176
+    },
+    {
+      "file": "he_o_outer_spines_trim_s1_n0_s2.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -52.7309684753418,
+        14.397177696228027,
+        -94.52949523925781
+      ],
+      "max": [
+        -25.269031524658203,
+        25.602821350097656,
+        -74.47050476074219
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o_outer_spines_trim_s1_n0_s1.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -85.41421508789062,
+        0.0,
+        -85.41421508789062
+      ],
+      "max": [
+        -2.240000009536743,
+        48.750003814697266,
+        -2.591045618057251
+      ],
+      "triangles": 180
+    },
+    {
+      "file": "he_o_outer_spines_trim_s1_n0_n0.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -85.41421508789062,
+        0.0,
+        -11.0
+      ],
+      "max": [
+        -2.240000009536743,
+        48.750003814697266,
+        85.4142074584961
+      ],
+      "triangles": 204
+    },
+    {
+      "file": "he_o_outer_spines_trim_s1_n0_n1.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -44.7309684753418,
+        14.397176742553711,
+        74.47050476074219
+      ],
+      "max": [
+        -17.269031524658203,
+        25.60282325744629,
+        94.52949523925781
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o_outer_spines_trim_s1_n1_s1.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        -85.94938659667969,
+        76.3626937866211,
+        -85.94938659667969
+      ],
+      "max": [
+        -27.450618743896484,
+        118.73599243164062,
+        -27.450618743896484
+      ],
+      "triangles": 96
+    },
+    {
+      "file": "he_o_outer_spines_trim_s1_n1_n0.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        -85.94937896728516,
+        76.36268615722656,
+        27.45062255859375
+      ],
+      "max": [
+        -27.450618743896484,
+        118.73599243164062,
+        85.94937896728516
+      ],
+      "triangles": 96
+    },
+    {
+      "file": "he_o_outer_spines_trim_n0_s1_s1.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        -32.0,
+        -32.0
+      ],
+      "min": [
+        -11.0,
+        -24.0,
+        -13.0
+      ],
+      "max": [
+        13.0,
+        0.0,
+        -2.591045618057251
+      ],
+      "triangles": 176
+    },
+    {
+      "file": "he_o_outer_spines_trim_n0_s1_n0.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        -32.0,
+        32.0
+      ],
+      "min": [
+        -11.0,
+        -24.0,
+        -11.0
+      ],
+      "max": [
+        13.0,
+        0.0,
+        13.0
+      ],
+      "triangles": 192
+    },
+    {
+      "file": "he_o_outer_spines_trim_n0_n0_s2.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        17.269031524658203,
+        14.397177696228027,
+        -94.52949523925781
+      ],
+      "max": [
+        44.7309684753418,
+        25.602821350097656,
+        -74.47050476074219
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o_outer_spines_trim_n0_n0_s1.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -11.0,
+        0.0,
+        -85.41421508789062
+      ],
+      "max": [
+        85.41421508789062,
+        48.750003814697266,
+        -2.591045618057251
+      ],
+      "triangles": 204
+    },
+    {
+      "file": "he_o_outer_spines_trim_n0_n0_n0.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -11.0,
+        0.0,
+        -11.0
+      ],
+      "max": [
+        85.41421508789062,
+        48.750003814697266,
+        85.4142074584961
+      ],
+      "triangles": 228
+    },
+    {
+      "file": "he_o_outer_spines_trim_n0_n0_n1.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        25.269031524658203,
+        14.397176742553711,
+        74.47050476074219
+      ],
+      "max": [
+        52.7309684753418,
+        25.60282325744629,
+        94.52949523925781
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o_outer_spines_trim_n0_n1_s1.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        96.0,
+        -32.0
+      ],
+      "min": [
+        27.450618743896484,
+        76.3626937866211,
+        -85.94938659667969
+      ],
+      "max": [
+        85.94938659667969,
+        118.73599243164062,
+        -27.450618743896484
+      ],
+      "triangles": 96
+    },
+    {
+      "file": "he_o_outer_spines_trim_n0_n1_n0.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        96.0,
+        32.0
+      ],
+      "min": [
+        27.450618743896484,
+        76.36268615722656,
+        27.45062255859375
+      ],
+      "max": [
+        85.94937896728516,
+        118.73599243164062,
+        85.94937896728516
+      ],
+      "triangles": 96
+    },
+    {
+      "file": "he_o_outer_spines_trim_n1_n0_s2.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        81.0,
+        42.0,
+        -87.0
+      ],
+      "max": [
+        87.0,
+        80.0,
+        -81.0
+      ],
+      "triangles": 108
+    },
+    {
+      "file": "he_o_outer_spines_trim_n1_n0_s1.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        74.47050476074219,
+        14.397176742553711,
+        -52.7309684753418
+      ],
+      "max": [
+        94.52949523925781,
+        25.60282325744629,
+        -25.269031524658203
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o_outer_spines_trim_n1_n0_n0.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        74.47050476074219,
+        14.397176742553711,
+        17.269031524658203
+      ],
+      "max": [
+        94.52949523925781,
+        25.60282325744629,
+        44.7309684753418
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o_outer_spines_trim_n1_n0_n1.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        81.0,
+        42.0,
+        81.0
+      ],
+      "max": [
+        87.0,
+        80.0,
+        87.0
+      ],
+      "triangles": 108
+    },
+    {
+      "file": "he_o_outer_spines_trim_n1_n1_s2.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        96.0,
+        -96.0
+      ],
+      "min": [
+        81.0,
+        68.48500061035156,
+        -87.0
+      ],
+      "max": [
+        87.0,
+        78.51499938964844,
+        -81.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o_outer_spines_trim_n1_n1_n1.obj",
+      "part": "HE_O_Outer_Spines",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        96.0,
+        96.0
+      ],
+      "min": [
+        81.0,
+        68.48500061035156,
+        81.0
+      ],
+      "max": [
+        87.0,
+        78.51499938964844,
+        87.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_s2_s1_s1.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        -32.0,
+        -32.0
+      ],
+      "min": [
+        -91.29499816894531,
+        -12.019999504089355,
+        -20.94999885559082
+      ],
+      "max": [
+        -50.0,
+        -10.859999656677246,
+        -5.350000381469727
+      ],
+      "triangles": 84
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_s2_s1_n0.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        -32.0,
+        32.0
+      ],
+      "min": [
+        -91.29499816894531,
+        -12.019999504089355,
+        5.350000381469727
+      ],
+      "max": [
+        -50.0,
+        -10.859999656677246,
+        20.94999885559082
+      ],
+      "triangles": 84
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_s2_n0_s1.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -92.3499984741211,
+        -13.0,
+        -8.5
+      ],
+      "max": [
+        -79.04999542236328,
+        56.90999984741211,
+        -5.049999713897705
+      ],
+      "triangles": 60
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_s2_n0_n0.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -92.3499984741211,
+        -13.0,
+        -6.0
+      ],
+      "max": [
+        -79.04999542236328,
+        58.279998779296875,
+        8.5
+      ],
+      "triangles": 72
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_s1_s1_s2.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        -32.0,
+        -96.0
+      ],
+      "min": [
+        -20.94999885559082,
+        -12.019999504089355,
+        -91.29499816894531
+      ],
+      "max": [
+        -5.350000381469727,
+        -10.859999656677246,
+        -50.0
+      ],
+      "triangles": 84
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_s1_s1_s1.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        -32.0,
+        -32.0
+      ],
+      "min": [
+        -66.28238677978516,
+        -14.700000762939453,
+        -66.28238677978516
+      ],
+      "max": [
+        -6.0,
+        6.000000476837158,
+        -6.0
+      ],
+      "triangles": 336
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_s1_s1_n0.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        -32.0,
+        32.0
+      ],
+      "min": [
+        -66.28238677978516,
+        -14.700000762939453,
+        6.0
+      ],
+      "max": [
+        -6.0,
+        6.000000476837158,
+        66.28238677978516
+      ],
+      "triangles": 336
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_s1_s1_n1.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        -32.0,
+        96.0
+      ],
+      "min": [
+        -20.94999885559082,
+        -12.019999504089355,
+        50.0
+      ],
+      "max": [
+        -5.350000381469727,
+        -10.859999656677246,
+        91.29499816894531
+      ],
+      "triangles": 84
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_s1_n0_s2.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -8.5,
+        -13.0,
+        -92.3499984741211
+      ],
+      "max": [
+        -5.049999713897705,
+        56.90999984741211,
+        -79.04999542236328
+      ],
+      "triangles": 60
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_s1_n0_s1.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -66.32035064697266,
+        -8.263818740844727,
+        -66.32035064697266
+      ],
+      "max": [
+        -6.085000038146973,
+        9.263818740844727,
+        -6.0849995613098145
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_s1_n0_n0.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -66.32035064697266,
+        -8.26381778717041,
+        6.0849995613098145
+      ],
+      "max": [
+        -6.085000038146973,
+        9.26381778717041,
+        66.32035064697266
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_s1_n0_n1.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -8.5,
+        -13.0,
+        79.04999542236328
+      ],
+      "max": [
+        -5.049999713897705,
+        56.90999984741211,
+        92.3499984741211
+      ],
+      "triangles": 60
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_n0_s1_s2.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        -32.0,
+        -96.0
+      ],
+      "min": [
+        5.350000381469727,
+        -12.019999504089355,
+        -91.29499816894531
+      ],
+      "max": [
+        20.94999885559082,
+        -10.859999656677246,
+        -50.0
+      ],
+      "triangles": 84
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_n0_s1_s1.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        -32.0,
+        -32.0
+      ],
+      "min": [
+        6.0,
+        -14.700000762939453,
+        -66.28238677978516
+      ],
+      "max": [
+        66.28238677978516,
+        6.000000476837158,
+        -6.0
+      ],
+      "triangles": 336
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_n0_s1_n0.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        -32.0,
+        32.0
+      ],
+      "min": [
+        6.0,
+        -14.700000762939453,
+        6.0
+      ],
+      "max": [
+        66.28238677978516,
+        6.000000476837158,
+        66.28238677978516
+      ],
+      "triangles": 336
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_n0_s1_n1.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        -32.0,
+        96.0
+      ],
+      "min": [
+        5.350000381469727,
+        -12.019999504089355,
+        50.0
+      ],
+      "max": [
+        20.94999885559082,
+        -10.859999656677246,
+        91.29499816894531
+      ],
+      "triangles": 84
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_n0_n0_s2.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -6.0,
+        -13.0,
+        -92.3499984741211
+      ],
+      "max": [
+        8.5,
+        58.279998779296875,
+        -79.04999542236328
+      ],
+      "triangles": 72
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_n0_n0_s1.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        6.085000038146973,
+        -8.263818740844727,
+        -66.32035064697266
+      ],
+      "max": [
+        66.32035064697266,
+        9.263818740844727,
+        -6.0849995613098145
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_n0_n0_n0.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        6.085000038146973,
+        -8.26381778717041,
+        6.0849995613098145
+      ],
+      "max": [
+        66.32035064697266,
+        9.26381778717041,
+        66.32035064697266
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_n0_n0_n1.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -6.0,
+        -13.0,
+        79.04999542236328
+      ],
+      "max": [
+        8.5,
+        58.279998779296875,
+        92.3499984741211
+      ],
+      "triangles": 72
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_n1_s1_s1.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        -32.0,
+        -32.0
+      ],
+      "min": [
+        50.0,
+        -12.019999504089355,
+        -20.94999885559082
+      ],
+      "max": [
+        91.29499816894531,
+        -10.859999656677246,
+        -5.350000381469727
+      ],
+      "triangles": 84
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_n1_s1_n0.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        -32.0,
+        32.0
+      ],
+      "min": [
+        50.0,
+        -12.019999504089355,
+        5.350000381469727
+      ],
+      "max": [
+        91.29499816894531,
+        -10.859999656677246,
+        20.94999885559082
+      ],
+      "triangles": 84
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_n1_n0_s1.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        79.04999542236328,
+        -13.0,
+        -8.5
+      ],
+      "max": [
+        92.3499984741211,
+        56.90999984741211,
+        -5.049999713897705
+      ],
+      "triangles": 60
+    },
+    {
+      "file": "he_o_berthing_bridges_trim_n1_n0_n0.obj",
+      "part": "HE_O_Berthing_Bridges",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        79.04999542236328,
+        -13.0,
+        -6.0
+      ],
+      "max": [
+        92.3499984741211,
+        58.279998779296875,
+        8.5
+      ],
+      "triangles": 72
+    },
+    {
+      "file": "he_o2_roof_cutaway_trim_s2_n0_s2.obj",
+      "part": "HE_O2_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -96.125,
+        44.0,
+        -96.125
+      ],
+      "max": [
+        -80.125,
+        45.875,
+        -80.125
+      ],
+      "triangles": 2
+    },
+    {
+      "file": "he_o2_roof_cutaway_trim_s2_n0_n1.obj",
+      "part": "HE_O2_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -96.125,
+        44.0,
+        80.125
+      ],
+      "max": [
+        -80.125,
+        45.875,
+        96.125
+      ],
+      "triangles": 2
+    },
+    {
+      "file": "he_o2_roof_cutaway_trim_n1_n0_s2.obj",
+      "part": "HE_O2_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        80.125,
+        44.0,
+        -96.125
+      ],
+      "max": [
+        96.125,
+        45.875,
+        -80.125
+      ],
+      "triangles": 2
+    },
+    {
+      "file": "he_o2_roof_cutaway_trim_n1_n0_n1.obj",
+      "part": "HE_O2_Roof_Cutaway",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        80.125,
+        44.0,
+        80.125
+      ],
+      "max": [
+        96.125,
+        45.875,
+        96.125
+      ],
+      "triangles": 2
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_s2_n0_s1.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -99.72000122070312,
+        12.700000762939453,
+        -34.25
+      ],
+      "max": [
+        -93.19000244140625,
+        30.049999237060547,
+        -21.75
+      ],
+      "triangles": 96
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_s2_n0_n0.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -99.72000122070312,
+        12.700000762939453,
+        21.75
+      ],
+      "max": [
+        -93.19000244140625,
+        30.049999237060547,
+        34.25
+      ],
+      "triangles": 96
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_s1_s1_s1.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        -32.0,
+        -32.0
+      ],
+      "min": [
+        -60.79999923706055,
+        -1.7400000095367432,
+        -60.79999923706055
+      ],
+      "max": [
+        -53.20000076293945,
+        0.06000000238418579,
+        -53.20000076293945
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_s1_s1_n0.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        -32.0,
+        32.0
+      ],
+      "min": [
+        -60.79999923706055,
+        -1.7400000095367432,
+        53.20000076293945
+      ],
+      "max": [
+        -53.20000076293945,
+        0.06000000238418579,
+        60.79999923706055
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_s1_n0_s2.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        -34.25,
+        12.700000762939453,
+        -99.72000122070312
+      ],
+      "max": [
+        -21.75,
+        30.049999237060547,
+        -93.19000244140625
+      ],
+      "triangles": 96
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_s1_n0_s1.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -60.875,
+        -1.4499998092651367,
+        -60.875
+      ],
+      "max": [
+        3.075000047683716,
+        47.99501419067383,
+        -1.4550000429153442
+      ],
+      "triangles": 1236
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_s1_n0_n0.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -60.875,
+        -1.4499998092651367,
+        -3.075000047683716
+      ],
+      "max": [
+        3.075000047683716,
+        47.995018005371094,
+        60.875
+      ],
+      "triangles": 1308
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_s1_n0_n1.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        -32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        -34.25,
+        12.700000762939453,
+        93.19000244140625
+      ],
+      "max": [
+        -21.75,
+        30.049999237060547,
+        99.72000122070312
+      ],
+      "triangles": 96
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_n0_s1_s1.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        -32.0,
+        -32.0
+      ],
+      "min": [
+        53.20000076293945,
+        -1.7400000095367432,
+        -60.79999923706055
+      ],
+      "max": [
+        60.79999923706055,
+        0.06000000238418579,
+        -53.20000076293945
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_n0_s1_n0.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        -32.0,
+        32.0
+      ],
+      "min": [
+        53.20000076293945,
+        -1.7400000095367432,
+        53.20000076293945
+      ],
+      "max": [
+        60.79999923706055,
+        0.06000000238418579,
+        60.79999923706055
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_n0_n0_s2.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -96.0
+      ],
+      "min": [
+        21.75,
+        12.700000762939453,
+        -99.72000122070312
+      ],
+      "max": [
+        34.25,
+        30.049999237060547,
+        -93.19000244140625
+      ],
+      "triangles": 96
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_n0_n0_s1.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        -2.299999952316284,
+        -1.4499998092651367,
+        -60.875
+      ],
+      "max": [
+        60.875,
+        47.99501419067383,
+        1.350000023841858
+      ],
+      "triangles": 1236
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_n0_n0_n0.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        -2.299999952316284,
+        -1.4499998092651367,
+        -3.075000047683716
+      ],
+      "max": [
+        60.875,
+        47.995018005371094,
+        60.875
+      ],
+      "triangles": 1308
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_n0_n0_n1.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        32.0,
+        32.0,
+        96.0
+      ],
+      "min": [
+        21.75,
+        12.700000762939453,
+        93.19000244140625
+      ],
+      "max": [
+        34.25,
+        30.049999237060547,
+        99.72000122070312
+      ],
+      "triangles": 96
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_n1_n0_s1.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        -32.0
+      ],
+      "min": [
+        93.19000244140625,
+        12.700000762939453,
+        -34.25
+      ],
+      "max": [
+        99.72000122070312,
+        30.049999237060547,
+        -21.75
+      ],
+      "triangles": 96
+    },
+    {
+      "file": "he_o1_tether_anchorage_trim_n1_n0_n0.obj",
+      "part": "HE_O1_Tether_Anchorage",
+      "terminal": "HE_Orbit",
+      "material": "heavy_stations.mtl",
+      "kind": "trim",
+      "origin": [
+        96.0,
+        32.0,
+        32.0
+      ],
+      "min": [
+        93.19000244140625,
+        12.700000762939453,
+        21.75
+      ],
+      "max": [
+        99.72000122070312,
+        30.049999237060547,
+        34.25
+      ],
+      "triangles": 96
+    }
+  ],
+  "anchors": [
+    {
+      "id": "HE Ground service north",
+      "terminal": "HE_Ground",
+      "role": "ground_32x30_service",
+      "position": [
+        0.0,
+        0.0,
+        112.0
+      ]
+    },
+    {
+      "id": "HE Ground service east",
+      "terminal": "HE_Ground",
+      "role": "ground_32x30_service",
+      "position": [
+        112.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "HE Ground service south",
+      "terminal": "HE_Ground",
+      "role": "ground_32x30_service",
+      "position": [
+        0.0,
+        0.0,
+        -112.0
+      ]
+    },
+    {
+      "id": "HE Ground service west",
+      "terminal": "HE_Ground",
+      "role": "ground_32x30_service",
+      "position": [
+        -112.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "HE Ground Drive Position",
+      "terminal": "HE_Ground",
+      "role": "drive_well_bottom",
+      "position": [
+        -58.0,
+        8.0,
+        -58.0
+      ]
+    },
+    {
+      "id": "HE Ground Drive Position.001",
+      "terminal": "HE_Ground",
+      "role": "drive_well_bottom",
+      "position": [
+        -58.0,
+        8.0,
+        58.0
+      ]
+    },
+    {
+      "id": "HE Ground Drive Position.002",
+      "terminal": "HE_Ground",
+      "role": "drive_well_bottom",
+      "position": [
+        58.0,
+        8.0,
+        -58.0
+      ]
+    },
+    {
+      "id": "HE Ground Drive Position.003",
+      "terminal": "HE_Ground",
+      "role": "drive_well_bottom",
+      "position": [
+        58.0,
+        8.0,
+        58.0
+      ]
+    },
+    {
+      "id": "HE Ground Pod 01",
+      "terminal": "HE_Ground",
+      "role": "pod_bottom_datum",
+      "position": [
+        41.0,
+        30.0,
+        17.0
+      ],
+      "door_z_m": 32,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Ground Pod 02",
+      "terminal": "HE_Ground",
+      "role": "pod_bottom_datum",
+      "position": [
+        17.0,
+        30.0,
+        41.0
+      ],
+      "door_z_m": 32,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Ground Pod 03",
+      "terminal": "HE_Ground",
+      "role": "pod_bottom_datum",
+      "position": [
+        -17.0,
+        30.0,
+        41.0
+      ],
+      "door_z_m": 32,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Ground Pod 04",
+      "terminal": "HE_Ground",
+      "role": "pod_bottom_datum",
+      "position": [
+        -41.0,
+        30.0,
+        17.0
+      ],
+      "door_z_m": 32,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Ground Pod 05",
+      "terminal": "HE_Ground",
+      "role": "pod_bottom_datum",
+      "position": [
+        -41.0,
+        30.0,
+        -17.0
+      ],
+      "door_z_m": 32,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Ground Pod 06",
+      "terminal": "HE_Ground",
+      "role": "pod_bottom_datum",
+      "position": [
+        -17.0,
+        30.0,
+        -41.0
+      ],
+      "door_z_m": 32,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Ground Pod 07",
+      "terminal": "HE_Ground",
+      "role": "pod_bottom_datum",
+      "position": [
+        17.0,
+        30.0,
+        -41.0
+      ],
+      "door_z_m": 32,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Ground Pod 08",
+      "terminal": "HE_Ground",
+      "role": "pod_bottom_datum",
+      "position": [
+        41.0,
+        30.0,
+        -17.0
+      ],
+      "door_z_m": 32,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Ground Cable Datum",
+      "terminal": "HE_Ground",
+      "role": "tether_axis",
+      "position": [
+        0.0,
+        192.0,
+        0.0
+      ]
+    },
+    {
+      "id": "HE bay_north_-56",
+      "terminal": "HE_Orbit",
+      "role": "module_berth",
+      "position": [
+        -56.0,
+        26.0,
+        96.0
+      ],
+      "door_m": [
+        10,
+        8
+      ],
+      "orientation_in_degrees": 0
+    },
+    {
+      "id": "HE bay_north_+0",
+      "terminal": "HE_Orbit",
+      "role": "module_berth",
+      "position": [
+        0.0,
+        26.0,
+        96.0
+      ],
+      "door_m": [
+        10,
+        8
+      ],
+      "orientation_in_degrees": 0
+    },
+    {
+      "id": "HE bay_north_+56",
+      "terminal": "HE_Orbit",
+      "role": "module_berth",
+      "position": [
+        56.0,
+        26.0,
+        96.0
+      ],
+      "door_m": [
+        10,
+        8
+      ],
+      "orientation_in_degrees": 0
+    },
+    {
+      "id": "L2 interior Hatch sample",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        -59.0,
+        31.0,
+        59.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.001",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        -34.0,
+        31.0,
+        59.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.002",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        0.0,
+        31.0,
+        59.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.003",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        34.0,
+        31.0,
+        59.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.004",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        59.0,
+        31.0,
+        59.0
+      ]
+    },
+    {
+      "id": "L2 north build room -34",
+      "terminal": "HE_Orbit",
+      "role": "buildable_volume",
+      "position": [
+        -44.0,
+        26.0,
+        68.0
+      ],
+      "bounds_min_m": [
+        -44,
+        26,
+        68
+      ],
+      "bounds_max_m": [
+        -24,
+        44,
+        93
+      ]
+    },
+    {
+      "id": "L2 north build room +0",
+      "terminal": "HE_Orbit",
+      "role": "buildable_volume",
+      "position": [
+        -10.0,
+        26.0,
+        68.0
+      ],
+      "bounds_min_m": [
+        -10,
+        26,
+        68
+      ],
+      "bounds_max_m": [
+        10,
+        44,
+        80
+      ]
+    },
+    {
+      "id": "L2 north build room +34",
+      "terminal": "HE_Orbit",
+      "role": "buildable_volume",
+      "position": [
+        24.0,
+        26.0,
+        68.0
+      ],
+      "bounds_min_m": [
+        24,
+        26,
+        68
+      ],
+      "bounds_max_m": [
+        44,
+        44,
+        93
+      ]
+    },
+    {
+      "id": "HE bay_east_-56",
+      "terminal": "HE_Orbit",
+      "role": "module_berth",
+      "position": [
+        96.0,
+        26.0,
+        56.0
+      ],
+      "door_m": [
+        10,
+        8
+      ],
+      "orientation_in_degrees": -90
+    },
+    {
+      "id": "HE bay_east_+0",
+      "terminal": "HE_Orbit",
+      "role": "module_berth",
+      "position": [
+        96.0,
+        26.0,
+        0.0
+      ],
+      "door_m": [
+        10,
+        8
+      ],
+      "orientation_in_degrees": -90
+    },
+    {
+      "id": "HE bay_east_+56",
+      "terminal": "HE_Orbit",
+      "role": "module_berth",
+      "position": [
+        96.0,
+        26.0,
+        -56.0
+      ],
+      "door_m": [
+        10,
+        8
+      ],
+      "orientation_in_degrees": -90
+    },
+    {
+      "id": "L2 interior Hatch sample.005",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        59.0,
+        31.0,
+        59.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.006",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        59.0,
+        31.0,
+        34.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.007",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        59.0,
+        31.0,
+        0.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.008",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        59.0,
+        31.0,
+        -34.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.009",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        59.0,
+        31.0,
+        -59.0
+      ]
+    },
+    {
+      "id": "L2 east build room -34",
+      "terminal": "HE_Orbit",
+      "role": "buildable_volume",
+      "position": [
+        68.0,
+        26.0,
+        24.0
+      ],
+      "bounds_min_m": [
+        68,
+        26,
+        24
+      ],
+      "bounds_max_m": [
+        93,
+        44,
+        44
+      ]
+    },
+    {
+      "id": "L2 east build room +0",
+      "terminal": "HE_Orbit",
+      "role": "buildable_volume",
+      "position": [
+        68.0,
+        26.0,
+        -10.0
+      ],
+      "bounds_min_m": [
+        68,
+        26,
+        -10
+      ],
+      "bounds_max_m": [
+        80,
+        44,
+        10
+      ]
+    },
+    {
+      "id": "L2 east build room +34",
+      "terminal": "HE_Orbit",
+      "role": "buildable_volume",
+      "position": [
+        68.0,
+        26.0,
+        -44.0
+      ],
+      "bounds_min_m": [
+        68,
+        26,
+        -44
+      ],
+      "bounds_max_m": [
+        93,
+        44,
+        -24
+      ]
+    },
+    {
+      "id": "HE bay_south_-56",
+      "terminal": "HE_Orbit",
+      "role": "module_berth",
+      "position": [
+        56.0,
+        26.0,
+        -96.0
+      ],
+      "door_m": [
+        10,
+        8
+      ],
+      "orientation_in_degrees": 180
+    },
+    {
+      "id": "HE bay_south_+0",
+      "terminal": "HE_Orbit",
+      "role": "module_berth",
+      "position": [
+        0.0,
+        26.0,
+        -96.0
+      ],
+      "door_m": [
+        10,
+        8
+      ],
+      "orientation_in_degrees": 180
+    },
+    {
+      "id": "HE bay_south_+56",
+      "terminal": "HE_Orbit",
+      "role": "module_berth",
+      "position": [
+        -56.0,
+        26.0,
+        -96.0
+      ],
+      "door_m": [
+        10,
+        8
+      ],
+      "orientation_in_degrees": 180
+    },
+    {
+      "id": "L2 interior Hatch sample.010",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        59.0,
+        31.0,
+        -59.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.011",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        34.0,
+        31.0,
+        -59.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.012",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        0.0,
+        31.0,
+        -59.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.013",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        -34.0,
+        31.0,
+        -59.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.014",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        -59.0,
+        31.0,
+        -59.0
+      ]
+    },
+    {
+      "id": "L2 south build room -34",
+      "terminal": "HE_Orbit",
+      "role": "buildable_volume",
+      "position": [
+        24.0,
+        26.0,
+        -93.0
+      ],
+      "bounds_min_m": [
+        24,
+        26,
+        -93
+      ],
+      "bounds_max_m": [
+        44,
+        44,
+        -68
+      ]
+    },
+    {
+      "id": "L2 south build room +0",
+      "terminal": "HE_Orbit",
+      "role": "buildable_volume",
+      "position": [
+        -10.0,
+        26.0,
+        -80.0
+      ],
+      "bounds_min_m": [
+        -10,
+        26,
+        -80
+      ],
+      "bounds_max_m": [
+        10,
+        44,
+        -68
+      ]
+    },
+    {
+      "id": "L2 south build room +34",
+      "terminal": "HE_Orbit",
+      "role": "buildable_volume",
+      "position": [
+        -44.0,
+        26.0,
+        -93.0
+      ],
+      "bounds_min_m": [
+        -44,
+        26,
+        -93
+      ],
+      "bounds_max_m": [
+        -24,
+        44,
+        -68
+      ]
+    },
+    {
+      "id": "HE bay_west_-56",
+      "terminal": "HE_Orbit",
+      "role": "module_berth",
+      "position": [
+        -96.0,
+        26.0,
+        -56.0
+      ],
+      "door_m": [
+        10,
+        8
+      ],
+      "orientation_in_degrees": 90
+    },
+    {
+      "id": "HE bay_west_+0",
+      "terminal": "HE_Orbit",
+      "role": "module_berth",
+      "position": [
+        -96.0,
+        26.0,
+        0.0
+      ],
+      "door_m": [
+        10,
+        8
+      ],
+      "orientation_in_degrees": 90
+    },
+    {
+      "id": "HE bay_west_+56",
+      "terminal": "HE_Orbit",
+      "role": "module_berth",
+      "position": [
+        -96.0,
+        26.0,
+        56.0
+      ],
+      "door_m": [
+        10,
+        8
+      ],
+      "orientation_in_degrees": 90
+    },
+    {
+      "id": "L2 interior Hatch sample.015",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        -59.0,
+        31.0,
+        -59.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.016",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        -59.0,
+        31.0,
+        -34.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.017",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        -59.0,
+        31.0,
+        0.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.018",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        -59.0,
+        31.0,
+        34.0
+      ]
+    },
+    {
+      "id": "L2 interior Hatch sample.019",
+      "terminal": "HE_Orbit",
+      "role": "hatch_reference",
+      "position": [
+        -59.0,
+        31.0,
+        59.0
+      ]
+    },
+    {
+      "id": "L2 west build room -34",
+      "terminal": "HE_Orbit",
+      "role": "buildable_volume",
+      "position": [
+        -93.0,
+        26.0,
+        -44.0
+      ],
+      "bounds_min_m": [
+        -93,
+        26,
+        -44
+      ],
+      "bounds_max_m": [
+        -68,
+        44,
+        -24
+      ]
+    },
+    {
+      "id": "L2 west build room +0",
+      "terminal": "HE_Orbit",
+      "role": "buildable_volume",
+      "position": [
+        -80.0,
+        26.0,
+        -10.0
+      ],
+      "bounds_min_m": [
+        -80,
+        26,
+        -10
+      ],
+      "bounds_max_m": [
+        -68,
+        44,
+        10
+      ]
+    },
+    {
+      "id": "L2 west build room +34",
+      "terminal": "HE_Orbit",
+      "role": "buildable_volume",
+      "position": [
+        -93.0,
+        26.0,
+        24.0
+      ],
+      "bounds_min_m": [
+        -93,
+        26,
+        24
+      ],
+      "bounds_max_m": [
+        -68,
+        44,
+        44
+      ]
+    },
+    {
+      "id": "HE external spine footing",
+      "terminal": "HE_Orbit",
+      "role": "spire_footing",
+      "position": [
+        -84.0,
+        46.0,
+        -84.0
+      ]
+    },
+    {
+      "id": "HE external spine footing.001",
+      "terminal": "HE_Orbit",
+      "role": "spire_footing",
+      "position": [
+        -84.0,
+        46.0,
+        84.0
+      ]
+    },
+    {
+      "id": "HE external spine footing.002",
+      "terminal": "HE_Orbit",
+      "role": "spire_footing",
+      "position": [
+        84.0,
+        46.0,
+        -84.0
+      ]
+    },
+    {
+      "id": "HE external spine footing.003",
+      "terminal": "HE_Orbit",
+      "role": "spire_footing",
+      "position": [
+        84.0,
+        46.0,
+        84.0
+      ]
+    },
+    {
+      "id": "HE L3 Grand Hall Build Volume",
+      "terminal": "HE_Orbit",
+      "role": "buildable_volume",
+      "position": [
+        -64.0,
+        49.0,
+        -64.0
+      ],
+      "bounds_min_m": [
+        -64,
+        49,
+        -64
+      ],
+      "bounds_max_m": [
+        64,
+        65,
+        64
+      ]
+    },
+    {
+      "id": "HE L3 foyer north",
+      "terminal": "HE_Orbit",
+      "role": "hall_access",
+      "position": [
+        0.0,
+        49.0,
+        64.0
+      ]
+    },
+    {
+      "id": "HE L3 foyer east",
+      "terminal": "HE_Orbit",
+      "role": "hall_access",
+      "position": [
+        64.0,
+        49.0,
+        0.0
+      ]
+    },
+    {
+      "id": "HE L3 foyer south",
+      "terminal": "HE_Orbit",
+      "role": "hall_access",
+      "position": [
+        0.0,
+        49.0,
+        -64.0
+      ]
+    },
+    {
+      "id": "HE L3 foyer west",
+      "terminal": "HE_Orbit",
+      "role": "hall_access",
+      "position": [
+        -64.0,
+        49.0,
+        0.0
+      ]
+    },
+    {
+      "id": "HE Orbit Pod 01",
+      "terminal": "HE_Orbit",
+      "role": "pod_bottom_datum",
+      "position": [
+        41.0,
+        -14.0,
+        17.0
+      ],
+      "door_normal": [
+        1,
+        0,
+        0
+      ],
+      "door_z_m": -12,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Orbit Pod 02",
+      "terminal": "HE_Orbit",
+      "role": "pod_bottom_datum",
+      "position": [
+        17.0,
+        -14.0,
+        41.0
+      ],
+      "door_normal": [
+        0,
+        0,
+        1
+      ],
+      "door_z_m": -12,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Orbit Pod 03",
+      "terminal": "HE_Orbit",
+      "role": "pod_bottom_datum",
+      "position": [
+        -17.0,
+        -14.0,
+        41.0
+      ],
+      "door_normal": [
+        0,
+        0,
+        1
+      ],
+      "door_z_m": -12,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Orbit Pod 04",
+      "terminal": "HE_Orbit",
+      "role": "pod_bottom_datum",
+      "position": [
+        -41.0,
+        -14.0,
+        17.0
+      ],
+      "door_normal": [
+        -1,
+        0,
+        0
+      ],
+      "door_z_m": -12,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Orbit Pod 05",
+      "terminal": "HE_Orbit",
+      "role": "pod_bottom_datum",
+      "position": [
+        -41.0,
+        -14.0,
+        -17.0
+      ],
+      "door_normal": [
+        -1,
+        0,
+        0
+      ],
+      "door_z_m": -12,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Orbit Pod 06",
+      "terminal": "HE_Orbit",
+      "role": "pod_bottom_datum",
+      "position": [
+        -17.0,
+        -14.0,
+        -41.0
+      ],
+      "door_normal": [
+        0,
+        0,
+        -1
+      ],
+      "door_z_m": -12,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Orbit Pod 07",
+      "terminal": "HE_Orbit",
+      "role": "pod_bottom_datum",
+      "position": [
+        17.0,
+        -14.0,
+        -41.0
+      ],
+      "door_normal": [
+        0,
+        0,
+        -1
+      ],
+      "door_z_m": -12,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Orbit Pod 08",
+      "terminal": "HE_Orbit",
+      "role": "pod_bottom_datum",
+      "position": [
+        41.0,
+        -14.0,
+        -17.0
+      ],
+      "door_normal": [
+        1,
+        0,
+        0
+      ],
+      "door_z_m": -12,
+      "protected_width_m": 20
+    },
+    {
+      "id": "HE Orbit Cable Datum",
+      "terminal": "HE_Orbit",
+      "role": "tether_axis",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "HE Orbit Upper Tether Anchor",
+      "terminal": "HE_Orbit",
+      "role": "counterweight_anchor",
+      "position": [
+        0.0,
+        146.0,
+        0.0
+      ]
+    }
+  ]
+}

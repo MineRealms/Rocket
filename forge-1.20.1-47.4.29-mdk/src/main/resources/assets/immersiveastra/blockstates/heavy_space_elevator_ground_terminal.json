@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/machine/heavy_space_elevator_ground_terminal"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/machine/heavy_space_elevator_ground_terminal",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/machine/heavy_space_elevator_ground_terminal",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/machine/heavy_space_elevator_ground_terminal",
+      "y": 270
+    }
+  }
+}

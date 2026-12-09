@@ -1,0 +1,110 @@
+newmtl graphite
+Kd 1 1 1
+Ks 0.680 0.680 0.680
+Ns 61.00
+d 1
+map_Kd palette/graphite.png
+
+newmtl basalt_concrete
+Kd 1 1 1
+Ks 0.180 0.180 0.180
+Ns 14.00
+d 1
+map_Kd palette/basalt_concrete.png
+
+newmtl laminated_steel
+Kd 1 1 1
+Ks 0.740 0.740 0.740
+Ns 57.00
+d 1
+map_Kd palette/laminated_steel.png
+
+newmtl oxide_red_primer
+Kd 1 1 1
+Ks 0.450 0.450 0.450
+Ns 38.00
+d 1
+map_Kd palette/oxide_red_primer.png
+
+newmtl ivory_pressure_shell
+Kd 1 1 1
+Ks 0.320 0.320 0.320
+Ns 58.00
+d 1
+map_Kd palette/ivory_pressure_shell.png
+
+newmtl silvery_trim
+Kd 1 1 1
+Ks 0.760 0.760 0.760
+Ns 69.00
+d 1
+map_Kd palette/silvery_trim.png
+
+newmtl zinc_canopy
+Kd 1 1 1
+Ks 0.330 0.330 0.330
+Ns 35.00
+d 1
+map_Kd palette/zinc_canopy.png
+
+newmtl zinc_canopy_panel
+Kd 1 1 1
+Ks 0.370 0.370 0.370
+Ns 42.00
+d 1
+map_Kd palette/zinc_canopy_panel.png
+
+newmtl structural_deck_skin
+Kd 1 1 1
+Ks 0.450 0.450 0.450
+Ns 38.00
+d 1
+map_Kd palette/structural_deck_skin.png
+
+newmtl oxide_green
+Kd 1 1 1
+Ks 0.530 0.530 0.530
+Ns 55.00
+d 1
+map_Kd palette/oxide_green.png
+
+newmtl warm_safety_yellow
+Kd 1 1 1
+Ks 0.220 0.220 0.220
+Ns 58.00
+d 1
+map_Kd palette/warm_safety_yellow.png
+
+newmtl amber_work_light
+Kd 1 1 1
+Ks 0.050 0.050 0.050
+Ns 65.00
+d 1
+map_Kd palette/amber_work_light.png
+
+Ke 0.65 0.65 0.65
+map_Ke palette/amber_work_light.png
+
+newmtl cold_channel_light
+Kd 1 1 1
+Ks 0.120 0.120 0.120
+Ns 72.00
+d 1
+map_Kd palette/cold_channel_light.png
+
+Ke 0.65 0.65 0.65
+map_Ke palette/cold_channel_light.png
+
+newmtl blue_glazing
+Kd 1 1 1
+Ks 0.510 0.510 0.510
+Ns 81.00
+d 1
+map_Kd palette/blue_glazing.png
+
+newmtl photovoltaic
+Kd 1 1 1
+Ks 0.620 0.620 0.620
+Ns 78.00
+d 1
+map_Kd palette/photovoltaic.png

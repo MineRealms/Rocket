@@ -1,0 +1,100 @@
+# Meter-local Rocket module palette
+newmtl hm_heavy_anchoring_concrete
+Kd 1 1 1
+Ks 0.1300 0.1300 0.1300
+Ns 8.0000
+d 1
+illum 2
+map_Kd palette/hm_heavy_anchoring_concrete.png
+
+newmtl hm_heavy_cool_white_status_lamp
+Kd 1 1 1
+Ks 0.1675 0.1675 0.1675
+Ns 50.4600
+d 1
+illum 2
+map_Kd palette/hm_heavy_cool_white_status_lamp.png
+Ke 1.00000 1.00000 1.00000
+map_Ke palette/hm_heavy_cool_white_status_lamp.png
+
+newmtl hm_heavy_copper_busbars
+Kd 1 1 1
+Ks 0.7300 0.7300 0.7300
+Ns 50.4600
+d 1
+illum 2
+map_Kd palette/hm_heavy_copper_busbars.png
+
+newmtl hm_heavy_cryogenic_diagnostic
+Kd 1 1 1
+Ks 0.2050 0.2050 0.2050
+Ns 50.4600
+d 1
+illum 2
+map_Kd palette/hm_heavy_cryogenic_diagnostic.png
+Ke 0.87000 0.81000 1.00000
+map_Ke palette/hm_heavy_cryogenic_diagnostic.png
+
+newmtl hm_heavy_iron_oxide_primer
+Kd 1 1 1
+Ks 0.4300 0.4300 0.4300
+Ns 25.2150
+d 1
+illum 2
+map_Kd palette/hm_heavy_iron_oxide_primer.png
+
+newmtl hm_heavy_machined_ribbed_steel
+Kd 1 1 1
+Ks 0.6775 0.6775 0.6775
+Ns 50.4600
+d 1
+illum 2
+map_Kd palette/hm_heavy_machined_ribbed_steel.png
+
+newmtl hm_heavy_oxidized_black_steel
+Kd 1 1 1
+Ks 0.6250 0.6250 0.6250
+Ns 50.4600
+d 1
+illum 2
+map_Kd palette/hm_heavy_oxidized_black_steel.png
+
+newmtl hm_heavy_oxidized_service_green
+Kd 1 1 1
+Ks 0.4525 0.4525 0.4525
+Ns 50.4600
+d 1
+illum 2
+map_Kd palette/hm_heavy_oxidized_service_green.png
+
+newmtl hm_heavy_pressure_gaskets
+Kd 1 1 1
+Ks 0.2650 0.2650 0.2650
+Ns 8.0000
+d 1
+illum 2
+map_Kd palette/hm_heavy_pressure_gaskets.png
+
+newmtl hm_heavy_sand_grey_pressure_armor
+Kd 1 1 1
+Ks 0.3100 0.3100 0.3100
+Ns 50.4600
+d 1
+illum 2
+map_Kd palette/hm_heavy_sand_grey_pressure_armor.png
+
+newmtl hm_heavy_smoked_glazing
+Kd 1 1 1
+Ks 0.4750 0.4750 0.4750
+Ns 105.8400
+d 1
+illum 2
+map_Kd palette/hm_heavy_smoked_glazing.png
+
+newmtl hm_heavy_yellow_maintenance_paint
+Kd 1 1 1
+Ks 0.2950 0.2950 0.2950
+Ns 50.4600
+d 1
+illum 2
+map_Kd palette/hm_heavy_yellow_maintenance_paint.png

@@ -158,7 +158,9 @@ public final class CelestialEngine {
                 .scalarMultiply(1 / definitions.body("immersiveastra:earth").radius());
         Vector3D moon = observer.inertialToLocal().applyTo(position("immersiveastra:moon", seconds).subtract(global))
                 .scalarMultiply(1 / definitions.body("immersiveastra:moon").radius());
-        return new CelestialView(observe(seconds, observer), earth, moon);
+        double localRadius = definitions.body(observer.bodyId()).radius();
+        Vector3D localBody = observer.inertialToLocal().applyTo(observer.position().negate()).scalarMultiply(1 / localRadius);
+        return new CelestialView(observe(seconds, observer), earth, moon, localBody, localRadius);
     }
 
     /** A compressed visual transfer, not a dynamical trajectory or a launch-window solution. */

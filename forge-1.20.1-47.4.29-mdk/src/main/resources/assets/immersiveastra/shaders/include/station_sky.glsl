@@ -3,6 +3,10 @@ uniform vec3 AstraSun;
 uniform float AstraSunRadius;
 uniform vec3 AstraEarth;
 uniform vec3 AstraMoon;
+uniform vec3 AstraLocalBody;
+uniform float AstraLocalRadius;
+uniform vec3 AstraLocalColor;
+uniform vec3 AstraSurfaceAir;
 
 float astraHash(vec3 p) {
     p = fract(p * vec3(.1031, .11369, .13787));
@@ -12,7 +16,8 @@ float astraHash(vec3 p) {
 
 float astraBodyHit(vec3 ray, vec3 center) {
     float b = dot(ray, center);
-    float d = b * b - (length(center) - 1.0) * (length(center) + 1.0);
+    vec3 lateral = cross(ray, center);
+    float d = 1.0 - dot(lateral, lateral);
     return b > 0.0 && d >= 0.0 ? b - sqrt(max(d, 0.0)) : -1.0;
 }
 
@@ -38,10 +43,18 @@ vec3 astraStationSky(vec3 ray) {
     vec3 sun = normalize(AstraSun);
     float earthHit = astraBodyHit(ray, AstraEarth);
     float moonHit = astraBodyHit(ray, AstraMoon);
-    bool earth = earthHit > 0.0 && (moonHit < 0.0 || earthHit * 6371000.0 < moonHit * 1737400.0);
-    bool moon = moonHit > 0.0 && !earth;
+    float localHit = AstraLocalRadius > 0.0 ? astraBodyHit(ray, AstraLocalBody) : -1.0;
+    float earthDistance = earthHit > 0.0 ? earthHit * 6371000.0 : 1e30;
+    float moonDistance = moonHit > 0.0 ? moonHit * 1737400.0 : 1e30;
+    bool localBody = localHit > 0.0 && localHit * AstraLocalRadius < min(earthDistance, moonDistance);
+    bool earth = earthHit > 0.0 && earthDistance < moonDistance && !localBody;
+    bool moon = moonHit > 0.0 && !earth && !localBody;
     vec3 color = vec3(0.0);
-    if (earth || moon) {
+    if (localBody) {
+        vec3 normal = normalize(ray * localHit - AstraLocalBody);
+        float variation = .81 + .24 * astraHash(floor(normal * 13.0));
+        color = AstraLocalColor * variation * (.025 + 1.15 * max(dot(normal, sun), 0.0));
+    } else if (earth || moon) {
         vec3 normal = normalize(ray * (earth ? earthHit : moonHit) - (earth ? AstraEarth : AstraMoon));
         float lighting = .025 + 1.15 * max(dot(normal, sun), 0.0);
         if (earth) {
@@ -62,5 +75,9 @@ vec3 astraStationSky(vec3 ray) {
         float air = exp(-max(0.0, earthAngle - edge) / .003) * step(earthAngle, edge + .02);
         color += vec3(.025, .09, .19) * air / max(1.0, length(AstraEarth) * .7);
     }
+    float path = exp(-max(0.0, ray.y) * 2.4);
+    float daylight = smoothstep(-.16, .22, sun.y);
+    color = color * exp(-length(AstraSurfaceAir) * (1.0 + 6.0 * path))
+            + AstraSurfaceAir * daylight * (.42 + 1.25 * path);
     return max(color, vec3(0.0));
 }

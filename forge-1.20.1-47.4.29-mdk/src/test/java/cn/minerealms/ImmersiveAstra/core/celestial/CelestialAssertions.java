@@ -99,13 +99,20 @@ public final class CelestialAssertions {
             rejected(() -> engine.transferObserver(earthId, moonId, 0, fraction), "invalid transfer fraction " + fraction);
         rejected(() -> engine.transferObserver(earthId, earthId, 0, .5), "same-body transfer");
         var light = engine.view(0, engine.referenceOrbit(earthId, 0, 400_000, inclination)).light();
-        rejected(() -> new CelestialView(null, Vector3D.PLUS_I, Vector3D.PLUS_J), "view requires light");
-        rejected(() -> new CelestialView(light, null, Vector3D.PLUS_J), "view requires Earth center");
-        rejected(() -> new CelestialView(light, Vector3D.PLUS_I, null), "view requires Moon center");
+        rejected(() -> new CelestialView(null, Vector3D.PLUS_I, Vector3D.PLUS_J, Vector3D.PLUS_K, earthRadius), "view requires light");
+        rejected(() -> new CelestialView(light, null, Vector3D.PLUS_J, Vector3D.PLUS_K, earthRadius), "view requires Earth center");
+        rejected(() -> new CelestialView(light, Vector3D.PLUS_I, null, Vector3D.PLUS_K, earthRadius), "view requires Moon center");
         for (Vector3D invalid : new Vector3D[]{Vector3D.ZERO, new Vector3D(.5, 0, 0),
                 new Vector3D(Double.NaN, 0, 0), new Vector3D(Double.POSITIVE_INFINITY, 0, 0)}) {
-            rejected(() -> new CelestialView(light, invalid, Vector3D.PLUS_J), "invalid Earth center");
-            rejected(() -> new CelestialView(light, Vector3D.PLUS_I, invalid), "invalid Moon center");
+            rejected(() -> new CelestialView(light, invalid, Vector3D.PLUS_J, Vector3D.PLUS_K, earthRadius), "invalid Earth center");
+            rejected(() -> new CelestialView(light, Vector3D.PLUS_I, invalid, Vector3D.PLUS_K, earthRadius), "invalid Moon center");
+            rejected(() -> new CelestialView(light, Vector3D.PLUS_I, Vector3D.PLUS_J, invalid, earthRadius), "invalid local body center");
+        }
+        for (var body : engine.definitions().bodies()) {
+            var orbitalView = engine.view(0, engine.referenceOrbit(body.id(), 0, 100_000, inclination));
+            near(orbitalView.localRadius(), body.radius(), 0, "local radius for " + body.id());
+            near(orbitalView.localBody().getNorm(), 1 + 100_000 / body.radius(), 1e-12,
+                    "reference orbit angular scale for " + body.id());
         }
     }
 

@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.station;
 
+import cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
@@ -36,14 +37,17 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** The GT hatches hold the resources. The world save holds only the directed connections. */
 public final class StationHatchRelay extends SavedData {
     private static final String SOURCE_TAG = "ImmersiveAstraRelaySource";
+    private static final String CONTROLLER_TAG = "ImmersiveAstraRelayController";
     private static final String DATA_ID = "immersiveastra_hatch_relays";
     private static final int MAX_LINKS = 2048;
     private static final int MAX_LINKS_PER_OWNER = 64;
+    private static final int PORTS_PER_CONTROLLER = 32;
     private static final int LOGISTICS_INTERVAL = 4;
     private static final int PAIRING_TICKS = 2400;
     // Distance two keeps the 3x3 chunks of the ground terminal block-ticking.
@@ -56,6 +60,9 @@ public final class StationHatchRelay extends SavedData {
     private final Map<Address, Link> links = new LinkedHashMap<>();
     private final Map<Address, Link> occupied = new LinkedHashMap<>();
     private final Map<UUID, Pairing> pairings = new LinkedHashMap<>();
+    private final Map<Address, FreightCargo> freight = new LinkedHashMap<>();
+    private final Map<Address, Endpoint> wallPorts = new LinkedHashMap<>();
+    private final Map<Address, Endpoint> servicePorts = new LinkedHashMap<>();
 
     private enum Kind { ITEM, FLUID, ENERGY }
 
@@ -89,6 +96,13 @@ public final class StationHatchRelay extends SavedData {
     }
 
     private record Link(UUID owner, UUID network, Endpoint source, Endpoint target, Kind kind, BlockPos groundCenter) {
+        private boolean crossesOrbit() {
+            return !source.address().dimension().equals(target.address().dimension());
+        }
+
+        private UUID manifestId() {
+            return UUID.nameUUIDFromBytes((network + " " + source.address()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
         private CompoundTag save() {
             CompoundTag tag = new CompoundTag();
             tag.putUUID("Owner", owner);
@@ -134,6 +148,28 @@ public final class StationHatchRelay extends SavedData {
                 || event.getHand() != InteractionHand.MAIN_HAND || !player.isShiftKeyDown()
                 || !event.getItemStack().is(GTItems.TOOL_DATA_STICK.get())) return;
         ServerLevel level = player.serverLevel();
+        StationHatchRelay data = get(level.getServer());
+        ItemStack stick = event.getItemStack();
+        var clicked = MetaMachine.getMachine(level, event.getPos());
+        if (clicked instanceof StationRelayController authority && authority.relayActive()
+                && player.getUUID().equals(authority.relayOwner())) {
+            var selected = new CompoundTag();
+            new Address(level.dimension(), event.getPos()).save(selected);
+            stick.getOrCreateTag().put(CONTROLLER_TAG, selected);
+            stick.removeTagKey(SOURCE_TAG);
+            event.setCancellationResult(InteractionResult.SUCCESS);
+            event.setCanceled(true);
+            message(player, "controller_saved");
+            return;
+        }
+        CompoundTag selected = stick.getTagElement(CONTROLLER_TAG);
+        if (selected != null && supported(clicked)) {
+            event.setCancellationResult(InteractionResult.SUCCESS);
+            event.setCanceled(true);
+            data.assignWallPort(level, event.getPos(), clicked, selected, player);
+            stick.removeTagKey(CONTROLLER_TAG);
+            return;
+        }
         Port port = port(level, event.getPos());
         if (port == null) return;
 
@@ -147,15 +183,25 @@ public final class StationHatchRelay extends SavedData {
             message(player, "inactive");
             return;
         }
-        StationHatchRelay data = get(level.getServer());
-        ItemStack stick = event.getItemStack();
+        if (player.getOffhandItem().is(cn.minerealms.ImmersiveAstra.lunar.LunarContent.SUPPLY_CARTRIDGE.get())) {
+            data.toggleServicePort(player, port);
+            return;
+        }
+        if (data.servicePorts.containsKey(port.endpoint().address())) {
+            message(player, "service_only");
+            return;
+        }
         Endpoint oldSource = pendingSource(stick);
         Link existing = data.occupied.get(port.endpoint().address());
         if (existing != null) {
             if (oldSource == null && existing.owner().equals(player.getUUID())
                     && existing.network().equals(port.authority().relayNetwork())) {
-                data.remove(existing);
-                message(player, "removed");
+                if (data.freight.containsKey(existing.source().address())) {
+                    message(player, "freight_pending");
+                } else {
+                    data.remove(existing);
+                    message(player, "removed");
+                }
             } else {
                 message(player, "busy");
             }
@@ -179,6 +225,11 @@ public final class StationHatchRelay extends SavedData {
             return;
         }
         Port source = port(level.getServer(), oldSource);
+        if (source == null && !oldSource.address().dimension().equals(level.dimension())
+                && data.requestRemotePort(level.getServer(), oldSource, port.authority().relayNetwork(), player.getUUID())) {
+            message(player, "source_loading");
+            return;
+        }
         if (source == null && crossDimensionEnergy(oldSource, port)) {
             Pairing pairing = data.pairings.get(player.getUUID());
             if (pairing != null && pairing.source().equals(oldSource)
@@ -199,11 +250,11 @@ public final class StationHatchRelay extends SavedData {
             message(player, "incompatible");
             return;
         }
-        if (data.occupied.containsKey(oldSource.address())) {
+        if (data.occupied.containsKey(oldSource.address()) || data.servicePorts.containsKey(oldSource.address())) {
             message(player, "busy");
             return;
         }
-        if (data.links.size() >= MAX_LINKS || data.links.values().stream()
+        if (data.links.size() >= MAX_LINKS || !data.withinPortLimit(oldSource, port.endpoint()) || data.links.values().stream()
                 .filter(link -> link.owner().equals(player.getUUID())).count() >= MAX_LINKS_PER_OWNER) {
             message(player, "limit");
             return;
@@ -219,6 +270,133 @@ public final class StationHatchRelay extends SavedData {
         message(player, "bound");
     }
 
+    private Set<Address> configuredPorts(Endpoint endpoint) {
+        Set<Address> addresses = new java.util.HashSet<>();
+        wallPorts.values().stream().filter(port -> sameController(port, endpoint)).map(Endpoint::address).forEach(addresses::add);
+        servicePorts.values().stream().filter(port -> sameController(port, endpoint)).map(Endpoint::address).forEach(addresses::add);
+        for (var link : links.values()) {
+            if (sameController(link.source(), endpoint)) addresses.add(link.source().address());
+            if (sameController(link.target(), endpoint)) addresses.add(link.target().address());
+        }
+        return addresses;
+    }
+
+    private void toggleServicePort(ServerPlayer player, Port port) {
+        var endpoint = port.endpoint();
+        var station = StationData.get(player.server).station(port.authority().relayNetwork());
+        if (station == null || !station.isElevator() || port.direction() != IO.IN
+                || !endpoint.address().dimension().equals(StationService.host(player.server))
+                || occupied.containsKey(endpoint.address())) {
+            message(player, "service_invalid");
+            return;
+        }
+        if (servicePorts.remove(endpoint.address()) != null) {
+            setDirty();
+            message(player, "service_removed");
+            return;
+        }
+        var configured = configuredPorts(endpoint);
+        configured.add(endpoint.address());
+        if (configured.size() > PORTS_PER_CONTROLLER) {
+            message(player, "limit");
+            return;
+        }
+        servicePorts.put(endpoint.address(), endpoint);
+        setDirty();
+        message(player, "service_bound");
+    }
+
+    private boolean withinPortLimit(Endpoint first, Endpoint second) {
+        var ports = configuredPorts(first);
+        ports.add(first.address());
+        if (sameController(first, second)) {
+            ports.add(second.address());
+            return ports.size() <= PORTS_PER_CONTROLLER;
+        }
+        var targets = configuredPorts(second);
+        targets.add(second.address());
+        return ports.size() <= PORTS_PER_CONTROLLER && targets.size() <= PORTS_PER_CONTROLLER;
+    }
+
+    private static boolean supported(MetaMachine machine) {
+        return machine != null && (machine.getClass() == ItemBusPartMachine.class || machine.getClass() == FluidHatchPartMachine.class
+                || machine.getClass() == EnergyHatchPartMachine.class);
+    }
+
+    private void assignWallPort(ServerLevel level, BlockPos pos, MetaMachine hatch, CompoundTag selection, ServerPlayer player) {
+        Address controller;
+        try {
+            controller = Address.read(selection);
+        } catch (IllegalArgumentException | ResourceLocationException malformed) {
+            message(player, "incompatible");
+            return;
+        }
+        if (!level.dimension().equals(controller.dimension()) || !level.hasChunkAt(controller.position())
+                || !(MetaMachine.getMachine(level, controller.position()) instanceof StationRelayController authority)
+                || !player.getUUID().equals(authority.relayOwner()) || !authority.acceptsWallPort(pos)) {
+            message(player, "incompatible");
+            return;
+        }
+        var address = new Address(level.dimension(), pos.immutable());
+        var old = wallPorts.get(address);
+        if (old != null || occupied.containsKey(address)) {
+            if (old != null && old.controller().equals(controller.position())
+                    && !occupied.containsKey(address) && !servicePorts.containsKey(address)) {
+                wallPorts.remove(address);
+                setDirty();
+                message(player, "wall_removed");
+            } else {
+                message(player, "busy");
+            }
+            return;
+        }
+        if (!((IMultiPart) hatch).getControllers().isEmpty() || !inWall(level, pos, hatch.getFrontFacing())) {
+            message(player, "wall_required");
+            return;
+        }
+        var port = new Endpoint(address, controller.position(), hatch.getDefinition().getId());
+        if (configuredPorts(port).size() >= PORTS_PER_CONTROLLER || wallPorts.size() >= MAX_LINKS * 2) {
+            message(player, "limit");
+            return;
+        }
+        wallPorts.put(address, port);
+        setDirty();
+        message(player, "wall_bound");
+    }
+
+    private static boolean inWall(ServerLevel level, BlockPos pos, net.minecraft.core.Direction front) {
+        int adjacent = 0;
+        for (var side : net.minecraft.core.Direction.values()) {
+            if (side.getAxis() == front.getAxis()) continue;
+            var neighbor = pos.relative(side);
+            if (cn.minerealms.ImmersiveAstra.station.airlock.PressureSeal.seals(level, neighbor, side.getOpposite())) adjacent++;
+        }
+        return adjacent >= 2;
+    }
+
+    private static boolean sameController(Endpoint a, Endpoint b) {
+        return a.address().dimension().equals(b.address().dimension()) && a.controller().equals(b.controller());
+    }
+
+    private boolean requestRemotePort(MinecraftServer server, Endpoint endpoint, UUID network, UUID owner) {
+        var station = StationData.get(server).station(network);
+        if (station == null || !station.owns(owner) || station.elevatorGround() == null) return false;
+        var dimension = endpoint.address().dimension();
+        boolean ground = dimension.equals(Level.OVERWORLD) && endpoint.controller().equals(station.elevatorGround());
+        boolean orbit = dimension.equals(StationService.host(server)) && station.contains(endpoint.controller().getX(), endpoint.controller().getZ());
+        if (!ground && !orbit) return false;
+        keepPort(server, endpoint);
+        return true;
+    }
+
+    private static void keepPort(MinecraftServer server, Endpoint endpoint) {
+        var level = server.getLevel(endpoint.address().dimension());
+        if (level == null) return;
+        loadGround(level, endpoint.controller(), GROUND_TICKET, endpoint.address().position());
+        loadGround(level, endpoint.address().position(), GROUND_TICKET, endpoint.address().position());
+        level.resetEmptyTime();
+    }
+
     @SubscribeEvent
     public static void transfer(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
@@ -227,6 +405,7 @@ public final class StationHatchRelay extends SavedData {
         boolean logisticsTick = now % LOGISTICS_INTERVAL == 0;
         StationHatchRelay data = get(server);
         if (now % 20 == 0) {
+            data.supplyStations(server);
             var pairs = data.pairings.values().iterator();
             while (pairs.hasNext()) {
                 Pairing pairing = pairs.next();
@@ -238,6 +417,10 @@ public final class StationHatchRelay extends SavedData {
         }
         for (Link link : data.links.values()) {
             if (link.kind() != Kind.ENERGY && !logisticsTick) continue;
+            if (link.crossesOrbit() && now % 20 == 0) {
+                data.requestRemotePort(server, link.source(), link.network(), link.owner());
+                data.requestRemotePort(server, link.target(), link.network(), link.owner());
+            }
             Port target = port(server, link.target());
             if (target == null || !target.enabled() || target.direction() != IO.OUT || target.kind() != link.kind()
                     || !target.authority().relayActive() || !link.owner().equals(target.authority().relayOwner())
@@ -250,6 +433,10 @@ public final class StationHatchRelay extends SavedData {
                     || source.kind() != link.kind() || !link.owner().equals(source.authority().relayOwner())
                     || !link.network().equals(source.authority().relayNetwork()) || !allows(source, target)) continue;
 
+            if (link.crossesOrbit() && link.kind() != Kind.ENERGY) {
+                data.transferFreight(server, link, source, target);
+                continue;
+            }
             switch (link.kind()) {
                 case ITEM -> HatchRelayTransfer.items(((ItemBusPartMachine) source.machine()).getInventory(),
                         ((ItemBusPartMachine) target.machine()).getInventory());
@@ -259,6 +446,82 @@ public final class StationHatchRelay extends SavedData {
                         ((EnergyHatchPartMachine) target.machine()).energyContainer);
             }
         }
+    }
+
+    private void supplyStations(MinecraftServer server) {
+        var stations = StationData.get(server);
+        for (var endpoint : servicePorts.values()) {
+            var port = port(server, endpoint);
+            if (port == null || !port.enabled() || port.direction() != IO.IN || !port.authority().relayActive()) continue;
+            var station = stations.station(port.authority().relayNetwork());
+            if (station == null || !station.isElevator() || station.status != StationData.Status.READY) continue;
+            switch (port.kind()) {
+                case ENERGY -> {
+                    var energy = ((EnergyHatchPartMachine) port.machine()).energyContainer;
+                    station.energy += energy.removeEnergy(Math.max(0, (long) Math.min(10_000, 8_000_000 - station.energy)));
+                }
+                case FLUID -> {
+                    var tank = ((FluidHatchPartMachine) port.machine()).tank;
+                    var oxygen = com.gregtechceu.gtceu.common.data.GTMaterials.Oxygen.getFluid(
+                            Math.max(0, (int) Math.min(2_000, 18_000 - station.oxygen)));
+                    if (!oxygen.isEmpty()) station.oxygen += tank.drainInternal(oxygen, net.minecraftforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE).getAmount();
+                }
+                case ITEM -> {
+                    var inventory = ((ItemBusPartMachine) port.machine()).getInventory();
+                    for (int i = 0; i < inventory.getSlots() && StationService.canSupplyCartridge(station); i++) {
+                        if (!inventory.getStackInSlot(i).is(cn.minerealms.ImmersiveAstra.lunar.LunarContent.SUPPLY_CARTRIDGE.get())) continue;
+                        var cartridge = inventory.extractItemInternal(i, 1, false);
+                        StationService.supplyCartridge(station, cartridge);
+                        break;
+                    }
+                }
+            }
+            stations.setDirty();
+        }
+    }
+
+    private void transferFreight(MinecraftServer server, Link link, Port source, Port target) {
+        var station = StationData.get(server).station(link.network());
+        if (station == null || station.status != StationData.Status.READY || !station.orbiting("earth")
+                || !station.owns(link.owner())) return;
+        var trips = ElevatorTrips.get(server);
+        var manifestId = link.manifestId();
+        var ground = server.overworld();
+        var from = link.source().address().dimension().equals(Level.OVERWORLD) ? ElevatorTrips.Dock.GROUND : ElevatorTrips.Dock.ORBIT;
+        var to = from == ElevatorTrips.Dock.GROUND ? ElevatorTrips.Dock.ORBIT : ElevatorTrips.Dock.GROUND;
+        var cargo = freight.get(link.source().address());
+        if (cargo == null) {
+            if (!FreightCargo.waiting(source.machine())) return;
+            int lane = trips.reserveFreight(station, manifestId, from);
+            if (lane < 0) return;
+            cargo = new FreightCargo(lane);
+            freight.put(link.source().address(), cargo);
+            setDirty();
+        }
+        if (trips.freightAt(ground, station, cargo.lane, manifestId, from)) {
+            if (cargo.empty()) {
+                cargo.load(source.machine());
+                if (cargo.empty()) {
+                    releaseFreight(trips, station, link, cargo);
+                    return;
+                }
+                setDirty();
+            }
+            trips.moveFreight(server, station, cargo.lane, manifestId, from);
+        } else if (trips.freightAt(ground, station, cargo.lane, manifestId, to)) {
+            if (cargo.empty()) {
+                trips.moveFreight(server, station, cargo.lane, manifestId, to);
+            } else {
+                if (cargo.deliver(target.machine())) setDirty();
+                if (cargo.empty()) releaseFreight(trips, station, link, cargo);
+            }
+        }
+    }
+
+    private void releaseFreight(ElevatorTrips trips, StationData.Station station, Link link, FreightCargo cargo) {
+        trips.releaseFreight(station, cargo.lane, link.manifestId());
+        freight.remove(link.source().address());
+        setDirty();
     }
 
     private static boolean allows(Port source, Port target) {
@@ -273,7 +536,9 @@ public final class StationHatchRelay extends SavedData {
         var sourceDimension = source.endpoint().address().dimension();
         var targetDimension = target.endpoint().address().dimension();
         if (sourceDimension.equals(targetDimension)) return source.endpoint().controller().equals(target.endpoint().controller());
-        return crossDimensionEnergy(source.endpoint(), target) && source.authority().relayGroundTicketCenter() != null;
+        var ground = sourceDimension.equals(Level.OVERWORLD) ? source : target;
+        return sourceDimension.equals(Level.OVERWORLD) != targetDimension.equals(Level.OVERWORLD)
+                && ground.authority().relayGroundTicketCenter() != null;
     }
 
     private static boolean crossDimensionEnergy(Endpoint source, Port target) {
@@ -352,7 +617,16 @@ public final class StationHatchRelay extends SavedData {
         }
         var part = (IMultiPart) machine;
         var controllers = part.getControllers();
-        if (controllers.size() != 1 || direction != IO.IN && direction != IO.OUT
+        if (direction != IO.IN && direction != IO.OUT) return null;
+        if (controllers.isEmpty()) {
+            var endpoint = get(level.getServer()).wallPorts.get(new Address(level.dimension(), position));
+            if (endpoint == null || !level.hasChunkAt(endpoint.controller())
+                    || !machine.getDefinition().getId().equals(endpoint.definition())
+                    || !(MetaMachine.getMachine(level, endpoint.controller()) instanceof StationRelayController authority)
+                    || !authority.acceptsWallPort(position) || !inWall(level, position, machine.getFrontFacing())) return null;
+            return new Port(endpoint, authority, kind, direction, machine, enabled);
+        }
+        if (controllers.size() != 1
                 || !(controllers.first() instanceof MultiblockControllerMachine controller)
                 || !(controller instanceof StationRelayController authority)
                 || controller.getLevel() != level || !controller.isFormed() || !controller.getParts().contains(part)
@@ -398,9 +672,32 @@ public final class StationHatchRelay extends SavedData {
                 Address source = link.source().address();
                 Address target = link.target().address();
                 if (!source.equals(target) && !data.occupied.containsKey(source)
-                        && !data.occupied.containsKey(target)) data.add(link);
+                        && !data.occupied.containsKey(target)) {
+                    data.add(link);
+                    if (link.crossesOrbit() && link.kind() != Kind.ENERGY && ((CompoundTag) entry).contains("Freight", Tag.TAG_COMPOUND)) {
+                        data.freight.put(source, FreightCargo.read(((CompoundTag) entry).getCompound("Freight")));
+                    }
+                }
             } catch (IllegalArgumentException | ResourceLocationException ignored) {
                 // A malformed entry must not prevent unrelated station links from loading.
+            }
+        }
+        for (Tag entry : root.getList("WallPorts", Tag.TAG_COMPOUND)) {
+            if (data.wallPorts.size() >= MAX_LINKS * 2) break;
+            try {
+                var port = Endpoint.read((CompoundTag) entry);
+                data.wallPorts.putIfAbsent(port.address(), port);
+            } catch (IllegalArgumentException | ResourceLocationException ignored) {
+                // Other ports remain available when one saved attachment cannot be read.
+            }
+        }
+        for (Tag entry : root.getList("ServicePorts", Tag.TAG_COMPOUND)) {
+            if (data.servicePorts.size() >= MAX_LINKS * 2) break;
+            try {
+                var port = Endpoint.read((CompoundTag) entry);
+                if (!data.occupied.containsKey(port.address())) data.servicePorts.putIfAbsent(port.address(), port);
+            } catch (IllegalArgumentException | ResourceLocationException ignored) {
+                // The original hatch still owns its inventory.
             }
         }
         return data;
@@ -408,8 +705,19 @@ public final class StationHatchRelay extends SavedData {
 
     @Override public CompoundTag save(CompoundTag root) {
         ListTag entries = new ListTag();
-        for (Link link : links.values()) entries.add(link.save());
+        for (Link link : links.values()) {
+            CompoundTag saved = link.save();
+            var cargo = freight.get(link.source().address());
+            if (cargo != null) saved.put("Freight", cargo.save());
+            entries.add(saved);
+        }
         root.put("Links", entries);
+        ListTag ports = new ListTag();
+        for (var port : wallPorts.values()) ports.add(port.save());
+        root.put("WallPorts", ports);
+        var services = new ListTag();
+        for (var port : servicePorts.values()) services.add(port.save());
+        root.put("ServicePorts", services);
         return root;
     }
 }

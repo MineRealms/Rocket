@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "FRF",
+    "RCR",
+    "FPF"
+  ],
+  "key": {
+    "F": {
+      "item": "immersiveastra:airlock_frame"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "C": {
+      "item": "minecraft:comparator"
+    },
+    "P": {
+      "item": "minecraft:piston"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:airlock_controller",
+    "count": 1
+  }
+}

@@ -25,6 +25,10 @@
     {"name": "AstraSun", "type": "float", "count": 3, "values": [0,1,0]},
     {"name": "AstraSunRadius", "type": "float", "count": 1, "values": [0.00465]},
     {"name": "AstraEarth", "type": "float", "count": 3, "values": [0,-1.063,0]},
-    {"name": "AstraMoon", "type": "float", "count": 3, "values": [0,1000,0]}
+    {"name": "AstraMoon", "type": "float", "count": 3, "values": [0,1000,0]},
+    {"name": "AstraLocalBody", "type": "float", "count": 3, "values": [0,-2,0]},
+    {"name": "AstraLocalRadius", "type": "float", "count": 1, "values": [0]},
+    {"name": "AstraLocalColor", "type": "float", "count": 3, "values": [0.35,0.32,0.28]},
+    {"name": "AstraSurfaceAir", "type": "float", "count": 3, "values": [0,0,0]}
   ]
 }

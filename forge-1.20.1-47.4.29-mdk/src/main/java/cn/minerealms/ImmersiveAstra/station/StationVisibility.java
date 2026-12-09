@@ -16,7 +16,11 @@ public final class StationVisibility {
     private StationVisibility(){}
     public static void publish(MinecraftServer server){
         Map<UUID,List<StationRegions.Region>> next=new HashMap<>();
-        for(var s:StationData.get(server).all())next.computeIfAbsent(s.owner,k->new ArrayList<>()).add(StationRegions.at(s.slot));
+        for(var s:StationData.get(server).all()){
+            var region=StationRegions.at(s.slot);
+            next.computeIfAbsent(s.owner,k->new ArrayList<>()).add(region);
+            for(UUID guest:s.elevatorGuests())next.computeIfAbsent(guest,k->new ArrayList<>()).add(region);
+        }
         next.replaceAll((k,v)->List.copyOf(v));reservations=Map.copyOf(next);host=StationService.host(server);
     }
     public static boolean visible(ServerPlayer player,double x,double z){

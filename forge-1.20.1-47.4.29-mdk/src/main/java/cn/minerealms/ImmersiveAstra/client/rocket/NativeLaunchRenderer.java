@@ -25,12 +25,15 @@ final class NativeLaunchRenderer extends BaseAssimpRenderer {
         return drawResource("native/"+part,pose,buffers,light,partial);
     }
     static boolean drawResource(String part,PoseStack pose,MultiBufferSource buffers,int light,float partial) {
+        return drawModel(part + ".obj", pose, buffers, light, partial);
+    }
+    static boolean drawModel(String part,PoseStack pose,MultiBufferSource buffers,int light,float partial) {
         if(FAILED.contains(part)) return false;
         try {
             AssimpScene scene=SCENES.get(part);
             if(scene==null) {
                 scene=AssimpModelLoader.loadCachedResource(Minecraft.getInstance().getResourceManager(),
-                        ResourceLocation.fromNamespaceAndPath("immersiveastra","spacecraft/"+part+".obj"),ModelImportMode.STATIC);
+                        ResourceLocation.fromNamespaceAndPath("immersiveastra","spacecraft/"+part),ModelImportMode.STATIC);
                 SCENES.put(part,scene);
             }
             RENDERER.renderScene(scene,null,pose,buffers,light,OverlayTexture.NO_OVERLAY,partial);

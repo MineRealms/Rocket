@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "cn.minerealms.ImmersiveAstra.mixin.client",
   "compatibilityLevel": "JAVA_17",
-  "client": ["OculusUniformsMixin", "OculusSamplersMixin", "OculusFlightPipelineMixin", "OculusTerrainPatchMixin", "OculusCameraHistoryMixin", "PreparedFlightConnectionMixin", "PreparedChunkLightMixin", "FlightPacketBarrierMixin", "FlightPayloadOrderMixin", "FlightHandoffMixin", "FlightVehicleHandoffMixin", "FlightLevelHandoffMixin"],
+  "client": ["OculusUniformsMixin", "OculusSamplersMixin", "OculusFlightPipelineMixin", "OculusTerrainPatchMixin", "OculusCameraHistoryMixin", "PreparedFlightConnectionMixin", "PreparedChunkLightMixin", "FlightPacketBarrierMixin", "FlightPayloadOrderMixin", "FlightHandoffMixin", "FlightVehicleHandoffMixin", "FlightLevelHandoffMixin", "StationHatchModelMixin", "StationHatchAppearanceMixin"],
   "injectors": {"defaultRequire": 1}
 }

@@ -52,7 +52,13 @@ public final class StationTemplate {
     }
     public static boolean matches(net.minecraft.server.level.ServerLevel level,StationData.Station station){
         for(Cell c:cells()){
-            BlockPos p=station.anchor().offset(c.local());if(!level.hasChunkAt(p)||!level.getBlockState(p).is(c.state().getBlock()))return false;
+            BlockPos p=station.anchor().offset(c.local());
+            if(!level.hasChunkAt(p))return false;
+            var placed=level.getBlockState(p);
+            if(!placed.is(c.state().getBlock())){
+                if(c.local().getZ()>=0||c.local().getY()!=0||!c.state().is(StationBlocks.FLOOR.get())
+                        ||!cn.minerealms.ImmersiveAstra.station.airlock.PressureSeal.seals(level,p,net.minecraft.core.Direction.UP))return false;
+            }
             if(c.state().is(Blocks.IRON_DOOR)&&level.getBlockState(p).getValue(DoorBlock.OPEN))return false;
         }
         for(int x=1;x<4;x++)for(int y=1;y<4;y++)for(int z=1;z<6;z++)if(!level.getBlockState(station.anchor().offset(x,y,z)).isAir())return false;

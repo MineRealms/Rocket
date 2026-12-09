@@ -57,6 +57,14 @@ public final class CelestialService {
             return engine.view(seconds, engine.surfaceObserver(body, seconds, 0, 0, Math.max(1, altitude)));
         } catch (IllegalArgumentException unsupported) { return null; }
     }
+
+    public static CelestialView dimensionOrbitView(String body, double altitude) {
+        if (!active || engine == null || saved == null) return null;
+        try {
+            double seconds = saved.clock().seconds();
+            return engine.view(seconds, engine.referenceOrbit(body, seconds, Math.max(1, altitude), Math.toRadians(51.6)));
+        } catch (IllegalArgumentException unsupported) { return null; }
+    }
     public static double photovoltaicPower(CelestialView view, double area, double efficiency) {
         return view == null ? 0 : cn.minerealms.ImmersiveAstra.core.celestial.SolarPower.watts(view.light(),
                 new org.hipparchus.geometry.euclidean.threed.Vector3D(0,1,0), area, efficiency, 1);
