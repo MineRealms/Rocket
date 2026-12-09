@@ -1,5 +1,7 @@
 # ROCKET
 
+Development runtime bundle: [setup, pinned mods and verification](docs/38-development-runtime-bundle.md).
+
 > 2026-12-08 目标更新：Immersive Astra 将作为拥有原创航天内容的胶水 Mod，支持可选 GCYR/Ad Astra 后端。新的真实方块空间站、GT 科研与行星任务路线见 [21 号计划](docs/21-orbital-industry-roadmap.md)，近期底层解耦和远期双装 Mixin 方案见 [22 号方案](docs/22-provider-decoupling.md)。这两份是开发计划，未实现部分已明确标注。
 
 > 最新进度：LV 无航天内容，MV 仅基础材料，HV 已接入 P-01 探空与 L-10 无人入轨返回。新增 18 种物品、19 条配方、试车架、两种小型发射台、遥测分析台与光伏站；含 GCYR 的专服已跑通实际往返、研究与存档重启。操作、资源预算和验证边界见 [27 号首航记录](docs/27-hv-first-flight.md)。客户端新天象尚未完成，画面与碰撞仍需客户端验收。完整内容与画面计划见 [24 号](docs/24-space-program-and-industry.md)、[25 号](docs/25-celestial-simulation-and-rendering.md)。

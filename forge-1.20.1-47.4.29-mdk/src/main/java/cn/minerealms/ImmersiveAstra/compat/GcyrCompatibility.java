@@ -24,7 +24,13 @@ public final class GcyrCompatibility {
     }
 
     private static boolean methods(String target, String... signatures) {
-        var file = FMLLoader.getLoadingModList().getModFileById("gcyr").getFile();
+        return modMethods("gcyr", target, signatures);
+    }
+
+    private static boolean modMethods(String modId, String target, String... signatures) {
+        var mods = FMLLoader.getLoadingModList();
+        if (mods == null || mods.getModFileById(modId) == null) return false;
+        var file = mods.getModFileById(modId).getFile();
         try (var input = Files.newInputStream(file.findResource(target.replace('.', '/') + ".class"))) {
             ClassNode node = new ClassNode();
             new ClassReader(input).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
@@ -67,6 +73,13 @@ public final class GcyrCompatibility {
     }
 
     public static synchronized boolean allows(String mixin) {
+        if (mixin.endsWith("PollutionLegacyGcyrFuelMixin")) {
+            if (!present()) return false;
+            var gcyr = FMLLoader.getLoadingModList().getModFileById("gcyr").getFile();
+            if (Files.exists(gcyr.findResource("argent_matter/gcyr/common/data/GCYRRecipeTypes.class"))) return false;
+            return modMethods("pollution", "meowmel.pollution.loaders.recipes.GCYRRocketFuels",
+                    "init(Ljava/util/function/Consumer;)V");
+        }
         if (mixin.endsWith("RocketScannerMachineMixin") || mixin.endsWith("RocketEntityLaunchMixin")) return flightAvailable();
         if (mixin.endsWith("CabinOxygenMixin") || mixin.endsWith("CabinTemperatureMixin")) return environmentAvailable();
         if (mixin.endsWith("EarthOrbitSkyMixin") || mixin.endsWith("EarthOrbitEffectsMixin")) return skyAvailable();

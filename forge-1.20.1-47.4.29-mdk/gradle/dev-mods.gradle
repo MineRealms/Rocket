@@ -1,0 +1,191 @@
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+// Renamer 2.2.3 sends Forge's wildcard method descriptor *() through ASM.
+// A temporary return type makes it parseable; restore the wildcard after remapping.
+def rewriteWildcardAccess = { File source, File destination, boolean preparing ->
+    destination.parentFile.mkdirs()
+    new ZipFile(source).withCloseable { archive ->
+        new ZipOutputStream(new FileOutputStream(destination)).withCloseable { output ->
+            archive.entries().each { entry ->
+                def copy = new ZipEntry(entry.name)
+                copy.time = entry.time
+                output.putNextEntry(copy)
+                if (!entry.directory) {
+                    byte[] data = archive.getInputStream(entry).withCloseable { it.readAllBytes() }
+                    if (entry.name == 'META-INF/accesstransformer.cfg') {
+                        def text = new String(data, 'UTF-8')
+                        text = preparing ? text.replaceAll(/(?m)(\s\*\(\))(?=\s|$)/, '$1V')
+                                : text.replaceAll(/(?m)(\s\*\(\))V(?=\s|$)/, '$1')
+                        data = text.getBytes('UTF-8')
+                    }
+                    output.write(data)
+                }
+                output.closeEntry()
+            }
+        }
+    }
+}
+
+def bundleFile = layout.projectDirectory.file('libs/bundle.json').asFile
+def bundleRoot = bundleFile.parentFile
+def bundle = new JsonSlurper().parse(bundleFile, 'UTF-8')
+if (bundle.schema != 1) throw new GradleException('Unsupported development bundle schema')
+def bundledMods = providers.gradleProperty('devBundledMods').map { it.toBoolean() }.getOrElse(true)
+def shaders = providers.gradleProperty('devShaders').map { it.toBoolean() }.getOrElse(true)
+def compileHosts = ['gcyr', 'gtceu', 'assimploader'] as Set
+
+repositories {
+    ivy {
+        name = 'bundledDevelopmentMods'
+        url = bundleRoot.toURI()
+        patternLayout { artifact '[artifact].[ext]' }
+        metadataSources { artifact() }
+        content { includeGroup 'local.immersiveastra' }
+    }
+}
+
+configurations {
+    devBundleCompile
+    devBundleEmbedded
+    devBundleRuntime
+    devBundleClient
+    devBundleShaders
+    compileOnly.extendsFrom(devBundleCompile)
+    devBundleCompile.extendsFrom(devBundleEmbedded)
+    runtimeOnly.extendsFrom(devBundleRuntime)
+}
+
+bundle.artifacts.eachWithIndex { artifact, index ->
+    def prepareWildcard = artifact.file.startsWith('TerraBlender-')
+    def prepared = prepareWildcard ? tasks.register("prepareDevMod${index}") {
+        def original = new File(bundleRoot, artifact.file)
+        def destination = layout.buildDirectory.file("dev-mods/input/${artifact.file}")
+        inputs.file(original)
+        outputs.file(destination)
+        doLast { rewriteWildcardAccess(original, destination.get().asFile, true) }
+    } : null
+    def dependency = renamer.dependency(artifact.coordinate) {
+        output = layout.buildDirectory.file("dev-mods/remapped/${artifact.file}")
+        if (prepareWildcard) {
+            dependsOn prepared
+            input = layout.buildDirectory.file("dev-mods/input/${artifact.file}")
+            doLast {
+                def destination = output.get().asFile
+                def temporary = new File(destination.parentFile, destination.name + '.tmp')
+                rewriteWildcardAccess(destination, temporary, false)
+                java.nio.file.Files.move(temporary.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+        if (artifact.mods.containsKey('gtceu')) {
+            dependsOn configurations.devBundleEmbedded
+            inputs.files(configurations.devBundleEmbedded)
+            doLast {
+                def replacements = configurations.devBundleEmbedded.files.collectEntries { [(it.name): it] }
+                def destination = output.get().asFile
+                def temporary = new File(destination.parentFile, destination.name + '.tmp')
+                new ZipFile(destination).withCloseable { archive ->
+                    new ZipOutputStream(new FileOutputStream(temporary)).withCloseable { targetArchive ->
+                        archive.entries().each { entry ->
+                            def copy = new ZipEntry(entry.name)
+                            copy.time = entry.time
+                            targetArchive.putNextEntry(copy)
+                            if (!entry.directory) {
+                                def replacement = entry.name.startsWith('META-INF/jarjar/') ? replacements[new File(entry.name).name] : null
+                                byte[] data = replacement ? replacement.bytes : archive.getInputStream(entry).withCloseable { it.readAllBytes() }
+                                targetArchive.write(data)
+                            }
+                            targetArchive.closeEntry()
+                        }
+                    }
+                }
+                java.nio.file.Files.move(temporary.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+    }
+    if (artifact.scope == 'compile') dependencies.add('devBundleEmbedded', dependency)
+    else if (artifact.mods.keySet().any { compileHosts.contains(it) }) dependencies.add('devBundleCompile', dependency)
+    if (bundledMods && artifact.scope != 'compile') {
+        def configuration = [runtime: 'devBundleRuntime', client: 'devBundleClient', shader: 'devBundleShaders'][artifact.scope]
+        if (configuration == null) throw new GradleException("Unknown bundle scope: ${artifact.scope}")
+        dependencies.add(configuration, dependency)
+    }
+}
+
+def bundleStatus = tasks.register('devBundleStatus') {
+    group = 'verification'
+    description = 'Verify the checked-in development mod bundle and report active sides.'
+    inputs.file(bundleFile)
+    inputs.files(bundle.artifacts.collect { new File(bundleRoot, it.file) })
+    inputs.files(bundle.resources.collect { new File(bundleRoot, it.file) })
+    doLast {
+        (bundle.artifacts + bundle.resources).each { artifact ->
+            def path = new File(bundleRoot, artifact.file).canonicalFile
+            if (!path.toPath().startsWith(bundleRoot.canonicalFile.toPath()) || !path.isFile()) {
+                throw new GradleException("Missing or unsafe bundle path: ${artifact.file}")
+            }
+            if (path.length() != artifact.size) throw new GradleException("Bundle size mismatch: ${artifact.file}")
+            def digest = MessageDigest.getInstance('SHA-256')
+            path.withInputStream { input ->
+                byte[] buffer = new byte[65536]
+                int count
+                while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count)
+            }
+            if (digest.digest().encodeHex().toString() != artifact.sha256) {
+                throw new GradleException("Bundle SHA-256 mismatch: ${artifact.file}")
+            }
+        }
+        def counts = bundle.artifacts.countBy { it.scope }
+        println "DEV_BUNDLE PASS jars=${bundle.artifacts.size()} bytes=${bundle.artifacts.sum { it.size }}"
+        println "SERVER runtime=${bundledMods ? counts.runtime : 0}; CLIENT extras=${bundledMods ? counts.client : 0}; SHADERS=${bundledMods && shaders ? counts.shader : 0}"
+        println "COMPILE embeddedLibraries=${counts.compile}; devBundledMods=${bundledMods}; devShaders=${shaders}"
+    }
+}
+
+def clientDirectory = layout.projectDirectory.dir('run')
+def serverDirectory = layout.projectDirectory.dir('run-server')
+def refmapMappings = renamer.convert('devSrgToNamed', minecraft.dependency.toSrgFile, 'SRG') {
+    reverse = true
+    output = layout.buildDirectory.file('dev-mods/srg-to-named.srg')
+}
+// Production dependency refmaps still use SRG even after their class files are renamed.
+minecraft.runs.configureEach {
+    // Directory-based development mods do not receive the jar manifest's MixinConfigs.
+    ['client', 'vehicle', 'gcyr', 'launch'].each { name ->
+        args '--mixin', "immersiveastra.${name}.mixins.json"
+    }
+    systemProperty 'mixin.env.remapRefMap', 'true'
+    systemProperty 'mixin.env.refMapRemappingFile', refmapMappings.flatMap { it.output }.get().asFile.absolutePath
+}
+def prepareClient = tasks.register('prepareDevClientBundle') {
+    dependsOn bundleStatus, configurations.devBundleClient
+    if (shaders) dependsOn configurations.devBundleShaders
+    doLast {
+        if (bundledMods && shaders) {
+            def pack = new File(bundleRoot, 'shaderpacks/RocketFlow_ROCKET.zip')
+            def destination = clientDirectory.file('shaderpacks/RocketFlow_ROCKET.zip').asFile
+            destination.parentFile.mkdirs()
+            java.nio.file.Files.copy(pack.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            def configuration = clientDirectory.file('config/oculus.properties').asFile
+            if (!configuration.exists()) {
+                configuration.parentFile.mkdirs()
+                configuration.setText('enableShaders=true\nshaderPack=RocketFlow_ROCKET.zip\n', 'UTF-8')
+            }
+        }
+    }
+}
+
+minecraft.runs.named('client') {
+    workingDir = clientDirectory
+    extraLibraries configurations.devBundleClient
+    if (shaders) extraLibraries configurations.devBundleShaders
+}
+minecraft.runs.named('server') { workingDir = serverDirectory }
+minecraft.runs.named('gameTestServer') { workingDir = layout.projectDirectory.dir('run-gametest') }
+tasks.named('compileJava') { dependsOn bundleStatus }
+tasks.matching { it.name == 'runClient' }.configureEach { dependsOn prepareClient, refmapMappings }
+tasks.matching { it.name in ['runServer', 'runGameTestServer'] }.configureEach { dependsOn bundleStatus, refmapMappings }
+tasks.matching { it.name == 'runServer' }.configureEach { standardInput = System.in }
