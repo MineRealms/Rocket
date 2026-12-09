@@ -87,6 +87,7 @@ public class ExampleMod
             cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration.init(modEventBus);
             cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.init(modEventBus);
             cn.minerealms.ImmersiveAstra.station.StationMachines.init(modEventBus);
+            cn.minerealms.ImmersiveAstra.elevator.ElevatorTerminals.init(modEventBus);
             MinecraftForge.EVENT_BUS.register(cn.minerealms.ImmersiveAstra.hv.HvVerification.class);
             cn.minerealms.ImmersiveAstra.hv.HvEntities.flightSteps=cn.minerealms.ImmersiveAstra.lunar.LunarVerification::flightSteps;
         }

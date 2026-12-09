@@ -12,6 +12,7 @@ import net.minecraft.world.*;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -25,6 +26,8 @@ import java.util.concurrent.CompletableFuture;
 public final class LunarCraftEntity extends Entity {
     public enum Phase { DOCKED, DESCENT_BURN, DESCENDING, LANDED, ASCENT_BURN, ASCENDING, APPROACH, FAILED }
     private static final EntityDataAccessor<CompoundTag> STATE=SynchedEntityData.defineId(LunarCraftEntity.class,EntityDataSerializers.COMPOUND_TAG);
+    private static final TicketType<UUID> APPROACH_TICKET =
+            TicketType.create("immersiveastra_lander_approach", Comparator.<UUID>naturalOrder(), 40);
     private UUID owner,station;
     private Phase phase=Phase.DOCKED;
     private double altitude=100000,vertical,elapsed,phaseTime,propellant=4563.2,used,energy=200000,oxygen=900;
@@ -87,6 +90,7 @@ public final class LunarCraftEntity extends Entity {
         // Controls arrive at 20 Hz; brief network/render stalls must not restart a deliberate hold.
         if(tickCount-lastExit<=10&&safeEgress()){exitTicks++;if(exitTicks>=60&&getFirstPassenger() instanceof ServerPlayer p){Vec3 exit=position().add(2.85,0,0);SpaceTransit.authorized(p::stopRiding);p.teleportTo(exit.x,exit.y,exit.z);free=false;exitTicks=0;lastExit=-100;}}
         else exitTicks=0;
+        if (phase == Phase.APPROACH) keepApproach((ServerLevel) level(), chunkPosition());
         int steps=Boolean.getBoolean("astra.lunar.fixture")?StationService.verificationSteps:1;
         for(int i=0;i<steps&&!isRemoved();i++)if(!advance(.05))break;
         if(isRemoved())return;
@@ -113,9 +117,18 @@ public final class LunarCraftEntity extends Entity {
         else if(phase==Phase.ASCENDING){
             vertical=Math.min(1300,vertical+10*dt);altitude=Math.min(100000,altitude+vertical*dt);setPos(landingX,groundY+5+altitude*(8000-groundY-5)/100000,landingZ);
             if(altitude>=100000){ServerLevel host=level.getServer().getLevel(StationService.host(level.getServer()));StationService.keep(level.getServer(),s,true);for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)host.getChunk((s.anchor().getX()>>4)+x,(s.anchor().getZ()>>4)+z);
-                phase=Phase.APPROACH;phaseTime=0;Entity next=SpaceTransit.move(this,host,s.approach());if(next instanceof LunarCraftEntity r){r.transfers++;r.sync();}return false;}
+                Vec3 arrival = s.approach();
+                keepApproach(host, new ChunkPos(BlockPos.containing(arrival)));
+                phase=Phase.APPROACH;phaseTime=0;Entity next=SpaceTransit.move(this,host,arrival);if(next instanceof LunarCraftEntity r){r.transfers++;r.sync();}return false;}
         }else if(phase==Phase.APPROACH){Vec3 target=s.berth().add(12,0,0),delta=target.subtract(position());if(delta.length()<.2){setPos(target);phase=Phase.DOCKED;}else setPos(position().add(delta.normalize().scale(Math.min(delta.length(),dt*5))));}
         return true;
+    }
+
+    private void keepApproach(ServerLevel level, ChunkPos chunk) {
+        // Keep the next chunk entity-ticking before the lander crosses into it.
+        level.getChunkSource().addRegionTicket(APPROACH_TICKET, chunk, 3, getUUID());
+        // Region tickets load chunks without resetting the empty-dimension entity tick timeout.
+        level.resetEmptyTime();
     }
     @Override public InteractionResult interact(Player player,InteractionHand hand){if(!level().isClientSide&&player.getUUID().equals(owner)&&(phase==Phase.DOCKED||phase==Phase.LANDED)){if(player.isShiftKeyDown())action(player,4);else if(player.startRiding(this,true)){seatCabin();sync();}}return InteractionResult.sidedSuccess(level().isClientSide);}
     @Override protected boolean canAddPassenger(Entity passenger){return passenger instanceof Player&&passenger.getUUID().equals(owner)&&getPassengers().isEmpty();}

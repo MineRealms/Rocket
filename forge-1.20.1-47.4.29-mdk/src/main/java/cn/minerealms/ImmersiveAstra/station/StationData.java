@@ -20,6 +20,8 @@ public final class StationData extends SavedData {
         public double phaseSeconds,journeySeconds,propellantUsed,energy=0,oxygen=0,absorber=0;
         public double fuel,oxidizer;
         public boolean commissioned;
+        private boolean elevator;
+        private BlockPos elevatorGround;
         public long revision=1;
         public CompoundTag escrow=new CompoundTag();
         public final Set<UUID> docked=new HashSet<>();
@@ -28,18 +30,28 @@ public final class StationData extends SavedData {
         public boolean accessible(UUID actor){return owns(actor);}
         public boolean contains(double x,double z){return StationRegions.at(slot).contains(x,z);}
         public boolean orbiting(String b){return body.equals(b)&&travel==Travel.IDLE;}
+        public boolean isElevator(){return elevator;}
+        public BlockPos elevatorGround(){return elevatorGround;}
+        public boolean canVisit(){return elevator?elevatorGround!=null:status==Status.READY;}
         public BlockPos core(){return anchor().offset(1,1,0);}
-        public net.minecraft.world.phys.Vec3 berth(){return net.minecraft.world.phys.Vec3.atBottomCenterOf(anchor().offset(2,1,-4));}
+        public net.minecraft.world.phys.Vec3 berth(){
+            return net.minecraft.world.phys.Vec3.atBottomCenterOf(elevator ? anchor().offset(0,1,-24) : anchor().offset(2,1,-4));
+        }
         public net.minecraft.world.phys.Vec3 approach(){return berth().add(0,12,-180);}
         public CompoundTag save(){
             CompoundTag t=new CompoundTag();t.putUUID("Id",id);t.putUUID("Owner",owner);t.putString("Name",name);t.putInt("Slot",slot);t.putInt("Cursor",cursor);t.putString("Status",status.name());t.putString("Body",body);t.putString("Destination",destination);t.putString("Travel",travel.name());t.putDouble("PhaseSeconds",phaseSeconds);t.putDouble("JourneySeconds",journeySeconds);t.putDouble("Used",propellantUsed);t.putDouble("Energy",energy);t.putDouble("Oxygen",oxygen);t.putDouble("Absorber",absorber);t.putBoolean("Commissioned",commissioned);t.putLong("Revision",revision);t.putString("Failure",failure);t.put("Escrow",escrow.copy());if(mission!=null)t.putUUID("Mission",mission);if(delivery!=null)t.putUUID("Delivery",delivery);
             t.putDouble("Fuel",fuel);t.putDouble("Oxidizer",oxidizer);
+            if(elevator)t.putBoolean("Elevator",true);
+            if(elevatorGround!=null)t.putLong("ElevatorGround",elevatorGround.asLong());
             ListTag ships=new ListTag();for(UUID ship:docked){CompoundTag s=new CompoundTag();s.putUUID("Id",ship);ships.add(s);}t.put("Docked",ships);return t;
         }
         static Station load(CompoundTag t){
             Station s=new Station();s.id=t.getUUID("Id");s.owner=t.getUUID("Owner");s.name=t.getString("Name");s.slot=t.getInt("Slot");StationRegions.at(s.slot);s.cursor=t.getInt("Cursor");s.status=Status.valueOf(t.getString("Status"));s.body=t.getString("Body");s.destination=t.getString("Destination");s.travel=Travel.valueOf(t.getString("Travel"));s.phaseSeconds=t.getDouble("PhaseSeconds");s.journeySeconds=t.getDouble("JourneySeconds");s.propellantUsed=t.getDouble("Used");s.energy=t.getDouble("Energy");s.oxygen=t.getDouble("Oxygen");s.absorber=t.getDouble("Absorber");s.fuel=t.getInt("Fuel");s.oxidizer=t.getInt("Oxidizer");s.commissioned=t.getBoolean("Commissioned");s.revision=t.getLong("Revision");s.failure=t.getString("Failure");s.escrow=t.getCompound("Escrow");s.mission=t.hasUUID("Mission")?t.getUUID("Mission"):null;s.delivery=t.hasUUID("Delivery")?t.getUUID("Delivery"):null;
             for(Tag v:t.getList("Docked",Tag.TAG_COMPOUND))s.docked.add(((CompoundTag)v).getUUID("Id"));
             s.fuel=t.getDouble("Fuel");s.oxidizer=t.getDouble("Oxidizer");
+            s.elevator=t.getBoolean("Elevator");
+            if(s.elevator&&t.contains("ElevatorGround",Tag.TAG_LONG))
+                s.elevatorGround=BlockPos.of(t.getLong("ElevatorGround"));
             if(s.cursor<0||s.fuel<0||s.oxidizer<0||s.energy<0||s.oxygen<0||s.absorber<0||!Double.isFinite(s.fuel+s.oxidizer+s.energy+s.oxygen+s.absorber+s.phaseSeconds+s.journeySeconds+s.propellantUsed)||!Set.of("earth","moon").contains(s.body)||!Set.of("earth","moon").contains(s.destination))throw new IllegalStateException("Invalid station save");return s;
         }
     }
@@ -51,8 +63,38 @@ public final class StationData extends SavedData {
     public Station at(double x,double z){return stations.values().stream().filter(s->s.contains(x,z)).findFirst().orElse(null);}
     public List<Station> owned(UUID actor){return stations.values().stream().filter(s->s.owns(actor)).toList();}
     public Station reserve(UUID actor,String name){
-        if(actor==null||name==null||name.isBlank()||name.length()>40||owned(actor).size()>=16)throw new IllegalArgumentException("Station owner/name/limit invalid");
+        if(actor==null||name==null||name.isBlank()||name.length()>40
+                ||owned(actor).stream().filter(s->!s.elevator||s.elevatorGround!=null).count()>=16)
+            throw new IllegalArgumentException("站点数量或名称无效");
         StationRegions.at(nextSlot);Station s=new Station();s.id=UUID.randomUUID();s.owner=actor;s.name=name;s.slot=nextSlot++;stations.put(s.id,s);setDirty();return s;
+    }
+    public Station elevatorAt(BlockPos ground){
+        return stations.values().stream().filter(s->ground.equals(s.elevatorGround)).findFirst().orElse(null);
+    }
+    public Station reserveElevator(UUID actor,BlockPos ground){
+        var existing=elevatorAt(ground);
+        if(existing!=null){
+            if(!existing.owns(actor))throw new IllegalArgumentException("该电梯已有所有者");
+            return existing;
+        }
+        for(var station:stations.values()){
+            if(station.elevatorGround==null)continue;
+            long dx=(long)ground.getX()-station.elevatorGround.getX();
+            long dz=(long)ground.getZ()-station.elevatorGround.getZ();
+            if(dx*dx+dz*dz<=1024L*1024L)throw new IllegalArgumentException("太空电梯之间须相距 1024 格以上");
+        }
+        var station=reserve(actor,"太空电梯 "+ground.getX()+" / "+ground.getZ());
+        station.elevator=true;
+        station.elevatorGround=ground.immutable();
+        setDirty();
+        return station;
+    }
+    public void retireElevator(Station station){
+        if(station.elevatorGround==null)return;
+        station.elevatorGround=null;
+        station.status=Status.DAMAGED;
+        station.revision++;
+        setDirty();
     }
     private static StationData load(CompoundTag root){
         if(root.getInt("Schema")!=1||root.getInt("RegionChunks")!=StationRegions.REGION_CHUNKS)throw new IllegalStateException("Station allocation migration required");

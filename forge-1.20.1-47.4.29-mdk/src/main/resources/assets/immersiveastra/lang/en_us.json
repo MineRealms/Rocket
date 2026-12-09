@@ -261,5 +261,18 @@
   "immersiveastra.lunar.flight.phase.descending": "Lunar descent",
   "immersiveastra.lunar.flight.phase.ascent_burn": "Lunar ascent burn",
   "immersiveastra.lunar.flight.phase.ascending": "Lunar ascent",
-  "immersiveastra.lunar.flight.phase.approach": "Station approach"
+  "immersiveastra.lunar.flight.phase.approach": "Station approach",
+  "block.immersiveastra.space_elevator_ground_terminal": "Space Elevator Ground Terminal",
+  "block.immersiveastra.space_elevator_orbit_terminal": "Space Elevator Orbital Terminal",
+  "immersiveastra.relay.not_owner": "Only the terminal owner can configure hatch links.",
+  "immersiveastra.relay.inactive": "The terminal must be formed and ready.",
+  "immersiveastra.relay.source_saved": "Input copied. Sneak-right-click the matching output to link it.",
+  "immersiveastra.relay.source_first": "Sneak-right-click an input hatch first.",
+  "immersiveastra.relay.source_loading": "Loading the ground input. Try the output again shortly.",
+  "immersiveastra.relay.source_unloaded": "The ground input has unloaded. Copy it with the Data Stick again.",
+  "immersiveastra.relay.incompatible": "Check that both hatches are loaded and ready, accept the same resource, and belong to the same permitted route. Energy hatches need the same voltage.",
+  "immersiveastra.relay.busy": "A hatch is already linked. Use a Data Stick with no pending input to unlink it.",
+  "immersiveastra.relay.limit": "The hatch link limit has been reached.",
+  "immersiveastra.relay.bound": "One-way input-to-output hatch link created.",
+  "immersiveastra.relay.removed": "Hatch link removed."
 }

@@ -179,6 +179,11 @@ public final class LunarVerification extends SavedData {
             case "TO_MOON": {
                 if(!s.orbiting("moon"))return;check("Moon arrival keeps real blocks",StationTemplate.matches(host,s)&&s.cursor==StationTemplate.cells().size(),s.anchor());
                 check("outbound burns actual reserves",s.propellantUsed>0&&s.fuel*.8+s.oxidizer*1.14<initialPropellant,s.propellantUsed);
+                var parkedCrew=restoredCrew(server);
+                check("checkpoint fake pilot aboard docked C20",parkedCrew!=null&&parkedCrew.docked()&&parkedCrew.getFirstPassenger()==pilot,crewMission);
+                // Vanilla saves a single player's mount with that player. The fixture pilot has no player save.
+                SpaceTransit.authorized(pilot::stopRiding);
+                check("checkpoint C20 eligible for world save",parkedCrew.shouldBeSaved(),parkedCrew.getUUID());
                 next("MOON_CHECKPOINT");break;
             }
             case "DEPLOY_LANDER": {

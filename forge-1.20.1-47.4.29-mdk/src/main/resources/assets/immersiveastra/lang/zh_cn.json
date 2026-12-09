@@ -261,5 +261,18 @@
   "immersiveastra.lunar.flight.phase.descending": "月面下降",
   "immersiveastra.lunar.flight.phase.ascent_burn": "月面上升点火",
   "immersiveastra.lunar.flight.phase.ascending": "月面上升",
-  "immersiveastra.lunar.flight.phase.approach": "接近空间站"
+  "immersiveastra.lunar.flight.phase.approach": "接近空间站",
+  "block.immersiveastra.space_elevator_ground_terminal": "太空电梯地面主控",
+  "block.immersiveastra.space_elevator_orbit_terminal": "太空电梯轨道主控",
+  "immersiveastra.relay.not_owner": "只有主控所有者才能配置 Hatch 连接。",
+  "immersiveastra.relay.inactive": "主控须已成型并处于就绪状态。",
+  "immersiveastra.relay.source_saved": "已记录输入仓。潜行右击同类输出仓以绑定。",
+  "immersiveastra.relay.source_first": "请先潜行右击输入仓。",
+  "immersiveastra.relay.source_loading": "正在加载地面输入仓，请稍后再次潜行右击输出仓。",
+  "immersiveastra.relay.source_unloaded": "地面输入仓已卸载，请重新用闪存记录输入仓。",
+  "immersiveastra.relay.incompatible": "请确认两仓已加载就绪、资源类型及线路相符。能源仓须同电压。",
+  "immersiveastra.relay.busy": "有仓已连接。持未记录输入仓的闪存潜行右击可解绑。",
+  "immersiveastra.relay.limit": "已达到 Hatch 连接数上限。",
+  "immersiveastra.relay.bound": "已建立输入仓到输出仓的单向连接。",
+  "immersiveastra.relay.removed": "已解除 Hatch 连接。"
 }

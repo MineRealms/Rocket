@@ -54,7 +54,8 @@ public final class StationService {
         BlockPos p=s.anchor();return new AABB(p.offset(1,1,1),p.offset(4,4,6)).contains(entity.position());
     }
     public static boolean escrow(StationData.Station s,UUID owner,IItemHandlerModifiable source,MinecraftServer server){
-        if(s==null||source==null||!s.owns(owner)||s.status!=StationData.Status.RESERVED||s.delivery!=null||!s.escrow.getList("Items",10).isEmpty())return false;
+        if(s==null||source==null||s.isElevator()||!s.owns(owner)||s.status!=StationData.Status.RESERVED
+                ||s.delivery!=null||!s.escrow.getList("Items",10).isEmpty())return false;
         Map<Item,Integer> needed=new LinkedHashMap<>(StationTemplate.bill());needed.merge(LunarContent.STATION_KIT.get(),1,Integer::sum);
         ItemStack[] remainder=new ItemStack[source.getSlots()];
         for(int i=0;i<remainder.length;i++)remainder[i]=source.getStackInSlot(i).copy();
@@ -79,11 +80,12 @@ public final class StationService {
     }
     public static int count(IItemHandler source,Item item){int n=0;for(int i=0;i<source.getSlots();i++)if(source.getStackInSlot(i).is(item))n+=source.getStackInSlot(i).getCount();return n;}
     public static boolean arrived(StationData.Station s,UUID ship,MinecraftServer server){
-        if(s==null||s.status!=StationData.Status.RESERVED||!ship.equals(s.delivery)||!hasConstructionCargo(s))return false;
+        if(s==null||s.isElevator()||s.status!=StationData.Status.RESERVED
+                ||!ship.equals(s.delivery)||!hasConstructionCargo(s))return false;
         s.status=StationData.Status.BUILDING;s.cursor=0;s.revision++;StationData.get(server).setDirty();keep(server,s,true);return true;
     }
     public static boolean depart(StationData.Station s,UUID actor,String target,ServerLevel level){
-        if(s==null||!s.owns(actor)||!level.dimension().equals(host(level.getServer()))||s.status!=StationData.Status.READY||s.travel!=StationData.Travel.IDLE||!Set.of("earth","moon").contains(target)||s.body.equals(target))return false;
+        if(s==null||s.isElevator()||!s.owns(actor)||!level.dimension().equals(host(level.getServer()))||s.status!=StationData.Status.READY||s.travel!=StationData.Travel.IDLE||!Set.of("earth","moon").contains(target)||s.body.equals(target))return false;
         if(!StationTemplate.matches(level,s)){s.failure="Pressure vessel damaged";return false;}
         if(!s.commissioned){s.failure="Install transfer stage and qualify vacuum engine";return false;}
         var lander=LunarCraftEntity.forStation(level,s.id);
@@ -195,6 +197,7 @@ public final class StationService {
         int resourceInterval=Math.max(1,20/steps);
         for(var s:StationData.get(server).all()){
             boolean active=s.status==StationData.Status.BUILDING||s.travel!=StationData.Travel.IDLE||server.getPlayerList().getPlayers().stream().anyMatch(p->p.level()==level&&s.contains(p.getX(),p.getZ()));keep(server,s,active);
+            if(s.isElevator())continue;
             if(s.status==StationData.Status.BUILDING){build(level,s);continue;}
             if(server.getTickCount()%resourceInterval==0&&level.hasChunkAt(s.anchor())&&(s.status==StationData.Status.READY||s.status==StationData.Status.DAMAGED)){
                 boolean intact=StationTemplate.matches(level,s);s.status=intact?StationData.Status.READY:StationData.Status.DAMAGED;

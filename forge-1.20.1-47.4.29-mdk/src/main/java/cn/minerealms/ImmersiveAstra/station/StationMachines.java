@@ -16,7 +16,10 @@ import static com.gregtechceu.gtceu.api.pattern.Predicates.*;
 public final class StationMachines {
     public static MultiblockMachineDefinition CORE;
     private StationMachines(){}
-    public static void init(IEventBus bus){bus.addGenericListener(MachineDefinition.class,StationMachines::register);}
+    public static void init(IEventBus bus){
+        bus.addGenericListener(MachineDefinition.class,StationMachines::register);
+        StationHatchRelay.init();
+    }
     private static void register(GTCEuAPI.RegisterEvent<ResourceLocation,MachineDefinition> event){
         CORE=LaunchComplexRegistration.REGISTRATE.multiblock("s0_orbital_command_core",StationMachine::new)
             .langValue("S-0 Orbital Mission Core").rotationState(RotationState.NON_Y_AXIS).allowFlip(false).allowExtendedFacing(false).tier(GTValues.HV)

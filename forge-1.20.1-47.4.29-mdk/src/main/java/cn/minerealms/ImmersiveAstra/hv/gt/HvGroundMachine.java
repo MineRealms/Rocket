@@ -155,13 +155,13 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
             case "load": {HvRocketEntity craft=craft();if(craft==null||!actor.equals(craft.owner())||craft.computer().phase()!=HvFlightComputer.Phase.PAD)return false;loading=true;status="loading";onChanged();return true;}
             case "new_station": {
                 if(kind!=Kind.LP2||craftId!=null)return false;
-                var data=StationData.get(server.getServer());var available=data.owned(actor).stream().filter(s->s.status==StationData.Status.RESERVED&&s.delivery==null).findFirst().orElse(null);
+                var data=StationData.get(server.getServer());var available=data.owned(actor).stream().filter(s->!s.isElevator()&&s.status==StationData.Status.RESERVED&&s.delivery==null).findFirst().orElse(null);
                 if(available==null){if(data.owned(actor).size()>=16)return false;available=data.reserve(actor,"Homeport "+(data.owned(actor).size()+1));}
                 targetStation=available.id;constructionMission=true;this.actor=actor;status="station_construction";onChanged();return true;
             }
             case "next_station": {
                 if(kind!=Kind.LP2||craftId!=null)return false;
-                var stations=StationData.get(server.getServer()).owned(actor).stream().filter(s->s.status==StationData.Status.READY&&s.orbiting("earth")).toList();if(stations.isEmpty())return false;
+                var stations=StationData.get(server.getServer()).owned(actor).stream().filter(s->s.canVisit()&&s.orbiting("earth")).toList();if(stations.isEmpty())return false;
                 int index=-1;for(int i=0;i<stations.size();i++)if(stations.get(i).id.equals(targetStation))index=i;
                 targetStation=stations.get((index+1)%stations.size()).id;constructionMission=false;this.actor=actor;status="station_crew";onChanged();return true;
             }

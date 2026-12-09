@@ -14,11 +14,25 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import java.util.*;
 
-public final class StationMachine extends MultiblockControllerMachine implements IDisplayUIMachine {
+public final class StationMachine extends MultiblockControllerMachine implements IDisplayUIMachine, StationRelayController {
     private static final ManagedFieldHolder FIELDS=new ManagedFieldHolder(StationMachine.class,MultiblockControllerMachine.MANAGED_FIELD_HOLDER);
     public StationMachine(IMachineBlockEntity holder){super(holder);}
     @Override public ManagedFieldHolder getFieldHolder(){return FIELDS;}
     public StationData.Station station(){if(!(getLevel() instanceof ServerLevel level))return null;var s=StationData.get(level.getServer()).at(getPos().getX(),getPos().getZ());return s!=null&&s.core().equals(getPos())?s:null;}
+    @Override public UUID relayOwner(){
+        var station=station();
+        return station==null?null:station.owner;
+    }
+    @Override public UUID relayNetwork(){
+        var station=station();
+        return station==null?null:station.id;
+    }
+    @Override public boolean relayActive(){
+        if(!(getLevel() instanceof ServerLevel level)||!level.dimension().equals(StationService.host(level.getServer()))||!isFormed())return false;
+        var station=station();
+        return station!=null&&station.elevatorGround()==null
+                &&station.status==StationData.Status.READY&&station.travel==StationData.Travel.IDLE;
+    }
     @Override public void addDisplayText(List<Component> text){
         text.add(Component.translatable("immersiveastra.station.title"));
         text.add(Component.translatable(isFormed()?"immersiveastra.station.formed":"gtceu.multiblock.invalid_structure"));

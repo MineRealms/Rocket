@@ -93,7 +93,7 @@ public final class HvRocketEntity extends Entity {
     public boolean configureStation(UUID actor,UUID id,boolean delivery){
         if(!(level() instanceof ServerLevel level)||vehicle()!=HvVehicle.C20||computer.phase()!=HvFlightComputer.Phase.PAD||!Objects.equals(owner,actor))return false;
         var s=StationData.get(level.getServer()).station(id);
-        if(s==null||!s.owns(actor)||!s.orbiting("earth")||(delivery?s.status!=StationData.Status.RESERVED||s.delivery!=null:s.status!=StationData.Status.READY))return false;
+        if(s==null||!s.owns(actor)||!s.orbiting("earth")||(delivery?s.isElevator()||s.status!=StationData.Status.RESERVED||s.delivery!=null:!s.canVisit()))return false;
         stationId=id;stationDelivery=delivery;synchronize();return true;
     }
     public boolean crewAction(net.minecraft.world.entity.player.Player actor,int action){
@@ -150,7 +150,9 @@ public final class HvRocketEntity extends Entity {
         if(vehicle()==HvVehicle.C20){var ground=com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(server,controller);if(!(ground instanceof cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine pad)||pad.craft()!=this||pad.pad()==null||!pad.pad().launchReady())return false;}
         var data=HvProgramData.get(server.getServer());if(!data.mayLaunch(actor,vehicle()))return false;
         if(vehicle()==HvVehicle.C20){var s=StationData.get(server.getServer()).station(stationId);
-            if(s==null||!s.owns(actor)||!s.orbiting("earth")||(stationDelivery?s.status!=StationData.Status.RESERVED||!StationService.hasConstructionCargo(s):s.status!=StationData.Status.READY))return false;
+            if(s==null||!s.owns(actor)||!s.orbiting("earth")||(stationDelivery
+                    ?s.isElevator()||s.status!=StationData.Status.RESERVED||!StationService.hasConstructionCargo(s)
+                    :!s.canVisit()))return false;
             if(stationDelivery&&!getPassengers().isEmpty())return false;
             if(!stationDelivery&&(free||getFirstPassenger()==null||!owner.equals(getFirstPassenger().getUUID())||!getFirstPassenger().isAlive()))return false;
             if(stationDelivery){s.delivery=getUUID();StationData.get(server.getServer()).setDirty();}
@@ -201,7 +203,7 @@ public final class HvRocketEntity extends Entity {
             Vec3 target=stationDelivery?s.berth().add(24,0,0):s.berth(),delta=target.subtract(position());
             if(docking==1){if(delta.length()<.2){setPos(target);docking=2;if(stationDelivery)StationService.arrived(s,getUUID(),server.getServer());}
                 else {Vec3 step=delta.normalize().scale(Math.min(delta.length(),dt*8));setPos(position().add(step));setDeltaMovement(step);}}
-            if(docking==2&&s.status==StationData.Status.READY){docking=3;setDeltaMovement(Vec3.ZERO);s.docked.add(getUUID());StationData.get(server.getServer()).setDirty();}
+            if(docking==2&&(stationDelivery?s.status==StationData.Status.READY:s.canVisit())){docking=3;setDeltaMovement(Vec3.ZERO);s.docked.add(getUUID());StationData.get(server.getServer()).setDirty();}
             return false;
         }
         if(computer.altitude()>15_000&&computer.verticalSpeed()>0&&level().dimension().equals(home))prepare(route.target());
