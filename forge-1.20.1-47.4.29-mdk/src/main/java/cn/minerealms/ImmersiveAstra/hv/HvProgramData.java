@@ -44,6 +44,7 @@ public final class HvProgramData extends SavedData {
         Mission m=new Mission();m.id=UUID.randomUUID();m.owner=owner;m.entity=entity;m.vehicle=vehicle;m.homeDimension=home;m.dimension=home;m.site=site.immutable();missions.put(m.id,m);setDirty();return m;
     }
     public void update(HvRocketEntity rocket){
+        if(rocket.isRemoved())return;
         Mission m=missions.get(rocket.missionId());if(m==null)return;
         var s=rocket.computer().snapshot();m.entity=rocket.getUUID();m.dimension=rocket.level().dimension();m.x=rocket.getX();m.y=rocket.getY();m.z=rocket.getZ();
         m.phase=s.phase().name();m.peak=s.peakAltitude();m.used=s.usedPropellant();m.jettisoned=s.jettisonedPropellant();m.energy=s.energyUsed();m.failure=s.failure();m.elapsed=s.elapsed();m.transfers=rocket.transfers();m.separations=s.separations();

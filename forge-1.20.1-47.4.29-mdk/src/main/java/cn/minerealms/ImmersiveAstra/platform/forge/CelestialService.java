@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.platform.forge;
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.core.celestial.CelestialEngine;
 import cn.minerealms.ImmersiveAstra.core.celestial.CelestialObservation;
+import cn.minerealms.ImmersiveAstra.core.celestial.CelestialView;
 import cn.minerealms.ImmersiveAstra.core.progression.ProgressionCatalog;
 import cn.minerealms.ImmersiveAstra.core.progression.Tier;
 import com.mojang.brigadier.arguments.BoolArgumentType;
@@ -38,6 +39,28 @@ public final class CelestialService {
     private CelestialService() {}
     public static Map<ResourceLocation, CelestialObservation> referenceObservations() { return referenceObservations; }
     public static String diagnostic() { return diagnostic; }
+    public static CelestialView orbitalView(String body, String destination, double fraction) {
+        if (!active || engine == null || saved == null) return null;
+        try {
+            double seconds = saved.clock().seconds();
+            String from = "immersiveastra:" + body, to = "immersiveastra:" + destination;
+            var observer = body.equals(destination) ? engine.referenceOrbit(from, seconds,
+                    body.equals("earth") ? 400_000 : 100_000, Math.toRadians(51.6))
+                    : engine.transferObserver(from, to, seconds, Math.max(0, Math.min(1, fraction)));
+            return engine.view(seconds, observer);
+        } catch (IllegalArgumentException unsupported) { return null; }
+    }
+    public static CelestialView surfaceView(String body, double altitude) {
+        if (!active || engine == null || saved == null) return null;
+        try {
+            double seconds = saved.clock().seconds();
+            return engine.view(seconds, engine.surfaceObserver(body, seconds, 0, 0, Math.max(1, altitude)));
+        } catch (IllegalArgumentException unsupported) { return null; }
+    }
+    public static double photovoltaicPower(CelestialView view, double area, double efficiency) {
+        return view == null ? 0 : cn.minerealms.ImmersiveAstra.core.celestial.SolarPower.watts(view.light(),
+                new org.hipparchus.geometry.euclidean.threed.Vector3D(0,1,0), area, efficiency, 1);
+    }
     public static double photovoltaicPower(ResourceLocation dimension,double area,double efficiency) {
         if(!active||engine==null||saved==null)return 0;
         var binding=IntegrationService.serverCatalog().bindings().stream().filter(b->b.dimension().location().equals(dimension)).findFirst().orElse(null);

@@ -7,6 +7,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.*;
 import net.minecraftforge.network.simple.SimpleChannel;
 import java.util.function.Consumer;
+import cn.minerealms.ImmersiveAstra.core.celestial.CelestialView;
+import cn.minerealms.ImmersiveAstra.platform.forge.CelestialService;
+import cn.minerealms.ImmersiveAstra.platform.forge.IntegrationService;
 
 /** Only the current owner's station summaries are sent; escrow and other owners stay server-side. */
 public final class StationNetwork {
@@ -21,9 +24,29 @@ public final class StationNetwork {
             CompoundTag t=s.save();t.remove("Escrow");t.remove("Docked");list.add(t);
         }
         root.put("Stations",list);var current=StationService.current(player);
-        if(current!=null&&current.accessible(player.getUUID()))root.putUUID("Current",current.id);
+        if(current!=null&&current.accessible(player.getUUID())){
+            root.putUUID("Current",current.id);
+            putView(root,StationService.view(current),false,current.body);
+        }else{
+            var binding=IntegrationService.serverCatalog().binding(player.level().dimension());
+            if(binding!=null&&binding.surface()&&binding.body().id().toString().equals("immersiveastra:moon")){
+                double altitude=player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.lunar.LunarCraftEntity lander?lander.altitude():Math.max(1,player.getY()-player.serverLevel().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,player.blockPosition().getX(),player.blockPosition().getZ()));
+                putView(root,CelestialService.surfaceView("immersiveastra:moon",altitude),true,"moon");
+            }
+        }
+        root.putString("Dimension",player.level().dimension().location().toString());
         root.putString("Host",StationService.host(player.server).location().toString());
         CHANNEL.send(PacketDistributor.PLAYER.with(()->player),new Snapshot(root));
+    }
+    private static void putView(CompoundTag root,CelestialView view,boolean surface,String body){
+        if(view==null)return;CompoundTag t=new CompoundTag();
+        t.putString("Body",body);t.putBoolean("Surface",surface);
+        vector(t,"Sun",view.light().starDirection());vector(t,"Earth",view.earth());vector(t,"Moon",view.moon());
+        t.putDouble("SunRadius",view.light().starAngularRadius());t.putDouble("Light",view.light().visibleFraction());
+        t.putDouble("Seconds",view.light().seconds());root.put("View",t);
+    }
+    private static void vector(CompoundTag tag,String key,org.hipparchus.geometry.euclidean.threed.Vector3D value){
+        tag.putDouble(key+"X",value.getX());tag.putDouble(key+"Y",value.getY());tag.putDouble(key+"Z",value.getZ());
     }
     private record Snapshot(CompoundTag tag){}
 }

@@ -56,11 +56,11 @@ public final class AltitudeVisuals {
 
     private static boolean supportedPass() {
         var level = Minecraft.getInstance().level;
-        return level != null && EarthOrbitVisuals.supported(level.dimension());
+        return level != null && (EarthOrbitVisuals.supported(level.dimension())||ShaderpackBridge.lunarSurface(level.dimension()));
     }
 
     private static double height(Camera camera) {
-        return EarthOrbitVisuals.altitude(camera.getPosition().y, Minecraft.getInstance().level.dimension());
+        return ClientStationScene.active()||ShaderpackBridge.lunarSurface(Minecraft.getInstance().level.dimension())?ClientFlightState.transitionAltitude():EarthOrbitVisuals.altitude(camera.getPosition().y, Minecraft.getInstance().level.dimension());
     }
 
     @Mod.EventBusSubscriber(modid = ExampleMod.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
@@ -70,6 +70,12 @@ public final class AltitudeVisuals {
         @SubscribeEvent
         public static void fogColor(ViewportEvent.ComputeFogColor event) {
             if (!supportedPass() || ShaderpackBridge.isActive() || event.getCamera().getFluidInCamera() != FogType.NONE) return;
+            if (ClientStationScene.active() || ShaderpackBridge.lunarSurface(Minecraft.getInstance().level.dimension())) {
+                event.setRed(0);
+                event.setGreen(0);
+                event.setBlue(0);
+                return;
+            }
             float weight = AtmosphereRenderer.darkness(height(event.getCamera()));
             event.setRed(Mth.lerp(weight, event.getRed(), 0.055f));
             event.setGreen(Mth.lerp(weight, event.getGreen(), 0.09f));
@@ -79,6 +85,12 @@ public final class AltitudeVisuals {
         @SubscribeEvent
         public static void fogDistance(ViewportEvent.RenderFog event) {
             if (!supportedPass() || ShaderpackBridge.isActive() || event.getType() != FogType.NONE) return;
+            if (ClientStationScene.active() || ShaderpackBridge.lunarSurface(Minecraft.getInstance().level.dimension())) {
+                event.setNearPlaneDistance(1_000_000);
+                event.setFarPlaneDistance(2_000_000);
+                event.setCanceled(true);
+                return;
+            }
             float weight = FlightMath.smoothRange(AscentProfile.referenceHeight(height(event.getCamera()),
                     ClientFlightState.transitionAltitude()), 180, 1120);
             if (weight <= 0) return;
@@ -113,7 +125,7 @@ public final class AltitudeVisuals {
             double h = height(camera);
             if (!Double.isFinite(h)) return;
             double reference = AscentProfile.referenceHeight(h, ClientFlightState.transitionAltitude());
-            float skyWeight = spacePass() ? 1 : FlightMath.smoothRange(reference, 180, 800);
+            float skyWeight = spacePass() || ClientStationScene.active() ? 1 : FlightMath.smoothRange(reference, 180, 800);
             if (skyWeight > 0 && camera.getFluidInCamera() == FogType.NONE) {
                 try (RenderState ignored = new RenderState()) {
                     AtmosphereRenderer.render(event.getPoseStack(), h, event.getPartialTick(), skyWeight);
@@ -124,7 +136,8 @@ public final class AltitudeVisuals {
                 anchorZ = camera.getPosition().z;
                 anchored = true;
             }
-            float alpha = FlightMath.smoothRange(reference, 240, 640);
+            float alpha = ClientStationScene.active() || ShaderpackBridge.lunarSurface(Minecraft.getInstance().level.dimension())
+                    ? 0 : FlightMath.smoothRange(reference, 240, 640);
             if (alpha <= 0.005f) return;
             try (RenderState ignored = new RenderState()) {
                 OrbitalTerrainRenderer.render(event.getPoseStack(), camera.getPosition(), h, anchorX, anchorZ, alpha,
@@ -138,27 +151,29 @@ public final class AltitudeVisuals {
         @Override
         public boolean renderSky(ClientLevel level, int ticks, float partialTick, PoseStack pose, Camera camera,
                                  Matrix4f projection, boolean foggy, Runnable setupFog) {
-            return EarthOrbitVisuals.orbit(level.dimension());
+            return EarthOrbitVisuals.orbit(level.dimension())||ShaderpackBridge.lunarSurface(level.dimension());
         }
 
         @Override
         public boolean renderClouds(ClientLevel level, int ticks, float partialTick, PoseStack pose,
                                     double camX, double camY, double camZ, Matrix4f projection) {
-            return EarthOrbitVisuals.supported(level.dimension())
-                    && (EarthOrbitVisuals.orbit(level.dimension()) || AscentProfile.clouds(camY) <= 0.001f);
+            return (EarthOrbitVisuals.supported(level.dimension())||ShaderpackBridge.lunarSurface(level.dimension()))
+                    && (EarthOrbitVisuals.orbit(level.dimension()) || ShaderpackBridge.lunarSurface(level.dimension())
+                    || AscentProfile.clouds(camY) <= 0.001f);
         }
 
         @Override
         public boolean renderSnowAndRain(ClientLevel level, int ticks, float partialTick, LightTexture light,
                                          double camX, double camY, double camZ) {
-            return EarthOrbitVisuals.supported(level.dimension())
-                    && (EarthOrbitVisuals.orbit(level.dimension()) || camY > 256);
+            return (EarthOrbitVisuals.supported(level.dimension())||ShaderpackBridge.lunarSurface(level.dimension()))
+                    && (EarthOrbitVisuals.orbit(level.dimension()) || ShaderpackBridge.lunarSurface(level.dimension()) || camY > 256);
         }
 
         @Override
         public boolean tickRain(ClientLevel level, int ticks, Camera camera) {
-            return EarthOrbitVisuals.supported(level.dimension())
-                    && (EarthOrbitVisuals.orbit(level.dimension()) || camera.getPosition().y > 256);
+            return (EarthOrbitVisuals.supported(level.dimension())||ShaderpackBridge.lunarSurface(level.dimension()))
+                    && (EarthOrbitVisuals.orbit(level.dimension()) || ShaderpackBridge.lunarSurface(level.dimension())
+                    || camera.getPosition().y > 256);
         }
 
     }

@@ -23,14 +23,17 @@ public final class LunarFlightScreen extends Screen {
         addRenderableWidget(Button.builder(Component.translatable("gui.done"),b->onClose()).bounds(left+18+w,top+182,w,20).build());
         refreshControls();
     }
-    private int primaryAction(){return ship instanceof HvRocketEntity||LunarFlightClient.state(ship).getString("Phase").equals("LANDED")?3:1;}
+    private int primaryAction(){
+        String phase=LunarFlightClient.state(ship).getString("Phase");
+        return ship instanceof HvRocketEntity?phase.equals("PAD")?1:3:phase.equals("LANDED")?3:1;
+    }
     private void refreshControls(){
         var t=LunarFlightClient.state(ship);String phase=t.getString("Phase");
         boolean owner=minecraft!=null&&minecraft.player!=null&&t.hasUUID("Owner")&&t.getUUID("Owner").equals(minecraft.player.getUUID());
         restraints.active=owner&&LunarFlightClient.exitPhase(ship);
         boolean c20=ship instanceof HvRocketEntity;
-        primary.setMessage(Component.translatable(c20?"immersiveastra.station.action.earth":phase.equals("LANDED")?"immersiveastra.lunar.flight.ascent":"immersiveastra.lunar.flight.descent"));
-        primary.active=owner&&(c20?t.getInt("Docking")==3:phase.equals("DOCKED")||phase.equals("LANDED"));
+        primary.setMessage(Component.translatable(c20?phase.equals("PAD")?"immersiveastra.hv.action.launch":"immersiveastra.station.action.earth":phase.equals("LANDED")?"immersiveastra.lunar.flight.ascent":"immersiveastra.lunar.flight.descent"));
+        primary.active=owner&&(c20?(phase.equals("PAD")&&t.getBoolean("Loaded")&&!t.getBoolean("Free"))||t.getInt("Docking")==3:phase.equals("DOCKED")||phase.equals("LANDED"));
         sample.visible=!c20;sample.active=owner&&phase.equals("LANDED")&&!t.getBoolean("Sampled");
     }
     @Override public void tick(){

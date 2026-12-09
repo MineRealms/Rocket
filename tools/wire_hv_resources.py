@@ -1,5 +1,6 @@
 """Merge HV translations and produce the small block/model resource declarations."""
 import json
+from copy import deepcopy
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,6 +23,7 @@ STATES = {
     "invalid_data": ("Invalid or already analyzed data", "数据无效或已经分析"),
     "analysis_wait_power": ("Analysis paused: power", "分析暂停：缺少电力"),
     "analysis_complete": ("Analysis complete", "分析完成"), "recovered": ("Vehicle recovered", "航天器已回收"),
+    "crew_egress_required": ("Crew must exit before recovery", "乘员出舱后才能回收"),
     "flight_failed": ("Flight failed", "飞行失败"), "solar_obstructed": ("Array obstructed", "光伏阵列被遮挡"),
     "solar_dark": ("No direct stellar illumination", "无恒星直射光"), "generating": ("Generating", "正在发电"),
 }
@@ -31,11 +33,30 @@ ACTIONS = {"assemble": ("Assemble", "装配"), "load": ("Fuel / charge", "加注
 MACHINES = {"lp0": ("LP-0 Prototype Launch Pad", "LP-0 原型发射台"),
     "lp1": ("LP-1 Light Launch Pad", "LP-1 轻型发射台"), "test": ("HV Propulsion Test Stand", "HV 推进试车架"),
     "telemetry": ("HV Telemetry Station", "HV 遥测分析台"), "solar": ("HV Photovoltaic Station", "HV 光伏电站")}
+CONTROLLERS = ("proto_launch_pad", "light_launch_pad", "medium_launch_pad", "hv_test_stand",
+               "hv_telemetry_station", "hv_photovoltaic_station", "s0_orbital_command_core")
 
 
 def write(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def controller_models():
+    blockstate = json.loads((ASSETS / "blockstates/launch_complex.json").read_text(encoding="utf-8"))
+    machine = json.loads((ASSETS / "models/block/machine/launch_complex.json").read_text(encoding="utf-8"))
+    # Facing-only blockstate predicates cover the additional GT properties. The
+    # machine's unconditional variant renders both formed and unformed states.
+    for controller in CONTROLLERS:
+        model_id = f"immersiveastra:block/machine/{controller}"
+        state = deepcopy(blockstate)
+        for variant in state["variants"].values():
+            variant["model"] = model_id
+        model = deepcopy(machine)
+        model["machine"] = f"immersiveastra:{controller}"
+        write(ASSETS / f"blockstates/{controller}.json", state)
+        write(ASSETS / f"models/block/machine/{controller}.json", model)
+        write(ASSETS / f"models/item/{controller}.json", {"parent": model_id})
 
 
 def main():
@@ -65,7 +86,8 @@ def main():
     write(RESOURCES / "data/immersiveastra/loot_tables/blocks/hv_photovoltaic_panel.json", {
         "type": "minecraft:block", "pools": [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": "immersiveastra:hv_photovoltaic_panel"}],
             "conditions": [{"condition": "minecraft:survives_explosion"}]}]})
-    print("HV locales, photovoltaic model/blockstate/loot merged")
+    controller_models()
+    print("HV locales, seven GT controller models, photovoltaic model/blockstate/loot merged")
 
 
 if __name__ == "__main__":

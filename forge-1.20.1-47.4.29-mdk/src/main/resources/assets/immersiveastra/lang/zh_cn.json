@@ -143,6 +143,7 @@
   "immersiveastra.hv.state.analysis_wait_power": "分析暂停：缺少电力",
   "immersiveastra.hv.state.analysis_complete": "分析完成",
   "immersiveastra.hv.state.recovered": "航天器已回收",
+  "immersiveastra.hv.state.crew_egress_required": "乘员出舱后才能回收",
   "immersiveastra.hv.state.flight_failed": "飞行失败",
   "immersiveastra.hv.state.solar_obstructed": "光伏阵列被遮挡",
   "immersiveastra.hv.state.solar_dark": "无恒星直射光",

@@ -47,7 +47,9 @@ public final class RocketClient {
             previousFlight=rocket.flightId();zoomDistance=0;
             mc.gui.setOverlayMessage(Component.translatable("immersiveastra.seated"),false);
         }
-        while(PANEL.consumeClick())mc.setScreen(mc.screen instanceof RocketScreen?null:new RocketScreen(rocket));
+        boolean panelClicked=false;
+        while(PANEL.consumeClick())panelClicked=true;
+        if(panelClicked)mc.setScreen(mc.screen instanceof RocketScreen?null:new RocketScreen(rocket));
         // Vanilla sneak sends a dismount request before movement input reaches the vehicle.
         mc.player.input.shiftKeyDown=false;
         boolean blocked=mc.screen!=null;

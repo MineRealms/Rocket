@@ -16,6 +16,8 @@ uniform float ReferenceAltitude;
 uniform vec3 WideMapInfo;
 in vec3 worldDirection;
 out vec4 fragColor;
+#define AstraEarthMap Sampler1
+#moj_import <immersiveastra:station_sky.glsl>
 
 const float PI = 3.14159265359;
 const float EARTH = 25000.0;
@@ -122,6 +124,12 @@ vec3 groundScene(vec3 view, float hitDistance, float sceneHeight, vec3 sun) {
 
 void main() {
     vec3 view = normalize(worldDirection), sun = normalize(SunDirection);
+    if (AstraSceneActive > .5) {
+        vec3 color = astraStationSky(view);
+        color = pow(max(vec3(1.0) - exp(-color * 1.4), vec3(0.0)), vec3(1.0/2.2));
+        fragColor = vec4(color, SkyOpacity);
+        return;
+    }
     float progress = clamp((ReferenceAltitude - 64.0) / 1536.0, 0.0, 1.0);
     float sceneHeight = 1536.0 * pow(progress, 2.05);
     vec3 origin = vec3(0.0, EARTH + sceneHeight, 0.0), transmission;

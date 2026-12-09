@@ -20,6 +20,11 @@
     {"name": "NearAltitude", "type": "float", "count": 1, "values": [512]},
     {"name": "TerrainBlend", "type": "float", "count": 1, "values": [0]},
     {"name": "ReferenceAltitude", "type": "float", "count": 1, "values": [64]},
-    {"name": "WideMapInfo", "type": "float", "count": 3, "values": [0,0,32768]}
+    {"name": "WideMapInfo", "type": "float", "count": 3, "values": [0,0,32768]},
+    {"name": "AstraSceneActive", "type": "float", "count": 1, "values": [0]},
+    {"name": "AstraSun", "type": "float", "count": 3, "values": [0,1,0]},
+    {"name": "AstraSunRadius", "type": "float", "count": 1, "values": [0.00465]},
+    {"name": "AstraEarth", "type": "float", "count": 3, "values": [0,-1.063,0]},
+    {"name": "AstraMoon", "type": "float", "count": 3, "values": [0,1000,0]}
   ]
 }

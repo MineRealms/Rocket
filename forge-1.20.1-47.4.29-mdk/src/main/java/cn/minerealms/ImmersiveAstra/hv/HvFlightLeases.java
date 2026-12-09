@@ -35,11 +35,11 @@ public final class HvFlightLeases {
     }
     private static Set<Lease> neighbourhood(ResourceKey<Level> dimension,ChunkPos center){Set<Lease> result=new HashSet<>();for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)result.add(new Lease(dimension,new ChunkPos(center.x+x,center.z+z)));return result;}
     public static void prepare(HvRocketEntity rocket,ResourceKey<Level> target,ChunkPos pos){
-        if(rocket.missionId()==null||!(rocket.level() instanceof ServerLevel level))return;
+        if(rocket.isRemoved()||rocket.missionId()==null||!(rocket.level() instanceof ServerLevel level))return;
         var pending=neighbourhood(target,pos);PREPARING.put(rocket.missionId(),pending);for(Lease lease:pending)acquire(level.getServer(),rocket.missionId(),lease);
     }
     public static void keep(HvRocketEntity rocket){
-        if(rocket.missionId()==null||!(rocket.level() instanceof ServerLevel level)||rocket.computer().terminal())return;
+        if(rocket.isRemoved()||rocket.missionId()==null||!(rocket.level() instanceof ServerLevel level)||rocket.computer().terminal())return;
         Set<Lease> desired=neighbourhood(level.dimension(),rocket.chunkPosition());
         var pending=PREPARING.get(rocket.missionId());
         if(pending!=null){if(pending.stream().anyMatch(p->p.dimension().equals(level.dimension())))PREPARING.remove(rocket.missionId());else desired.addAll(pending);}

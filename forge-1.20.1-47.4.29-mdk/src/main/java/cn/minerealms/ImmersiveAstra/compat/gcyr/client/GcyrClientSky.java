@@ -20,7 +20,8 @@ public final class GcyrClientSky implements Runnable {
         Set<ResourceLocation> selected = new HashSet<>();
         if (snapshot != null && snapshot.profile().earthVisuals()) {
             snapshot.catalog().bindings().stream().filter(binding -> binding.provider().equals("gcyr")
-                    && !binding.surface() && binding.earthVisuals())
+                    && (!binding.surface() && binding.earthVisuals()
+                    || binding.surface() && binding.body().id().toString().equals("immersiveastra:moon")))
                     .forEach(binding -> selected.add(binding.dimension().location()));
         }
         for (ResourceLocation id : Set.copyOf(HIDDEN)) {

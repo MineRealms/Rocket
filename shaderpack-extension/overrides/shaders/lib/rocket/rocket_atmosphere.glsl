@@ -11,6 +11,8 @@ uniform vec3 rocketCameraUp;
 uniform vec3 rocketCameraRight;
 uniform sampler2D rocketTerrain;
 uniform sampler2D rocketWorldTerrain;
+#define AstraEarthMap rocketWorldTerrain
+#include "/lib/rocket/station_sky.glsl"
 
 vec4 rocketSurfaceSample(sampler2D terrainMap, vec2 uv, int size) {
     vec2 pixel = clamp(uv * float(size) - 0.5, vec2(0.0), vec2(float(size - 1)));
@@ -55,6 +57,7 @@ vec3 rocketClockSunVector() {
 }
 
 vec3 rocketSunVector() {
+    if (AstraSceneActive > .5) return normalize(AstraSun);
     vec3 orbitalDaylight = normalize(vec3(-0.22, 0.88, 0.42));
     float orbitalBlend = smoothstep(1240.0, 1400.0, rocketReferenceAltitude);
     return normalize(mix(rocketClockSunVector(), orbitalDaylight, orbitalBlend));
@@ -138,6 +141,7 @@ vec3 rocketScattering(vec3 ray, vec3 sun, out vec3 transmission) {
 }
 
 vec3 rocketAtmosphere(vec3 original, vec3 ray, vec3 sun) {
+    if (AstraSceneActive > .5 && isEyeInWater == 0) return astraStationSky(ray);
     #ifndef OVERWORLD
         return original;
     #endif

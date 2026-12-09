@@ -68,8 +68,9 @@ public final class LunarCraftEntity extends Entity {
     }
     public void control(ServerPlayer actor,int action,float x,float y,float z,boolean exit){
         if(actor.getVehicle()!=this||!actor.getUUID().equals(owner))return;action(actor,action);
-        input=new Vec3(clamp(x),0,clamp(z));if(exit&&free&&(phase==Phase.LANDED||phase==Phase.DOCKED)&&cabin.distanceTo(new Vec3(1.55,0,0))<1.5)lastExit=tickCount;else exitTicks=0;
+        input=new Vec3(clamp(x),0,clamp(z));if(exit&&safeEgress())lastExit=tickCount;else {exitTicks=0;lastExit=-100;}
     }
+    private boolean safeEgress(){return free&&(phase==Phase.LANDED||phase==Phase.DOCKED)&&cabin.distanceTo(new Vec3(1.55,0,0))<1.5;}
     private static float clamp(float n){return Float.isFinite(n)?Math.max(-1,Math.min(1,n)):0;}
     private void prepareMoon(ServerLevel level){
         var key=StationService.moon(level.getServer());if(key==null){failure="Moon surface unavailable";phase=Phase.FAILED;return;}
@@ -79,12 +80,15 @@ public final class LunarCraftEntity extends Entity {
     }
     private boolean burn(double dv){double needed=(1400+propellant)*(1-Math.exp(-dv/(345*9.80665)));if(needed>propellant)return false;propellant-=needed;used+=needed;return true;}
     @Override public void tick(){
+        if(isRemoved())return;
         super.tick();if(level().isClientSide){if(interpolationSteps>0)setPos(position().add(interpolation.subtract(position()).scale(1d/interpolationSteps--)));LunarMeshData.collision(this,detached(),false,isCabinFree());return;}
         if(free){cabin=cabin.add(input.scale(.08));cabin=new Vec3(Math.max(-1.4,Math.min(1.75,cabin.x)),0,Math.max(-1.1,Math.min(1.1,cabin.z)));}
-        if(tickCount-lastExit<=3&&free){exitTicks++;if(exitTicks>=60&&getFirstPassenger() instanceof ServerPlayer p){Vec3 exit=position().add(2.85,0,0);SpaceTransit.authorized(p::stopRiding);p.teleportTo(exit.x,exit.y,exit.z);free=false;exitTicks=0;}}
+        // Controls arrive at 20 Hz; brief network/render stalls must not restart a deliberate hold.
+        if(tickCount-lastExit<=10&&safeEgress()){exitTicks++;if(exitTicks>=60&&getFirstPassenger() instanceof ServerPlayer p){Vec3 exit=position().add(2.85,0,0);SpaceTransit.authorized(p::stopRiding);p.teleportTo(exit.x,exit.y,exit.z);free=false;exitTicks=0;lastExit=-100;}}
         else exitTicks=0;
         int steps=Boolean.getBoolean("astra.lunar.fixture")?StationService.verificationSteps:1;
         for(int i=0;i<steps&&!isRemoved();i++)if(!advance(.05))break;
+        if(isRemoved())return;
         if(tickCount%5==0)sync();
         LunarMeshData.collision(this,descentDetached,false,free);
     }
@@ -114,7 +118,7 @@ public final class LunarCraftEntity extends Entity {
     }
     @Override public InteractionResult interact(Player player,InteractionHand hand){if(!level().isClientSide&&player.getUUID().equals(owner)&&(phase==Phase.DOCKED||phase==Phase.LANDED)){if(player.isShiftKeyDown())action(player,4);else player.startRiding(this,true);}return InteractionResult.sidedSuccess(level().isClientSide);}
     @Override protected boolean canAddPassenger(Entity passenger){return passenger instanceof Player&&passenger.getUUID().equals(owner)&&getPassengers().isEmpty();}
-    @Override protected void positionRider(Entity passenger,MoveFunction move){if(hasPassenger(passenger)){Vec3 p=position().add(cabin);move.accept(passenger,p.x,p.y,p.z);passenger.fallDistance=0;}}
+    @Override protected void positionRider(Entity passenger,MoveFunction move){if(hasPassenger(passenger)){var t=state();Vec3 local=level().isClientSide?new Vec3(t.getDouble("CabinX"),t.getDouble("CabinY"),t.getDouble("CabinZ")):cabin;Vec3 p=position().add(local);move.accept(passenger,p.x,p.y,p.z);passenger.fallDistance=0;}}
     @Override public boolean isPickable(){return true;}
     @Override public boolean shouldRiderSit(){return !isCabinFree();}
     @Override public boolean isInvulnerableTo(net.minecraft.world.damagesource.DamageSource source){return true;}
@@ -123,5 +127,11 @@ public final class LunarCraftEntity extends Entity {
     @Override public void lerpTo(double x,double y,double z,float yaw,float pitch,int steps,boolean teleport){interpolation=new Vec3(x,y,z);interpolationSteps=teleport?1:Math.max(1,Math.min(5,steps));}
     private void sync(){CompoundTag t=new CompoundTag();t.putString("Phase",phase.name());if(station!=null)t.putUUID("Station",station);if(owner!=null)t.putUUID("Owner",owner);t.putDouble("Altitude",altitude);t.putDouble("Propellant",propellant);t.putDouble("Used",used);t.putDouble("Oxygen",oxygen);t.putDouble("Energy",energy);t.putBoolean("Detached",descentDetached);t.putBoolean("Sampled",sampled);t.putBoolean("Free",free);t.putDouble("CabinX",cabin.x);t.putDouble("CabinY",cabin.y);t.putDouble("CabinZ",cabin.z);t.putInt("ExitTicks",exitTicks);t.putString("Failure",failure);entityData.set(STATE,t);}
     @Override protected void addAdditionalSaveData(CompoundTag t){sync();t.merge(state().copy());t.putInt("Schema",1);t.putDouble("Elapsed",elapsed);t.putDouble("PhaseTime",phaseTime);t.putDouble("Vertical",vertical);t.putDouble("GroundY",groundY);t.putDouble("LandingX",landingX);t.putDouble("LandingZ",landingZ);t.putInt("Transfers",transfers);}
-    @Override protected void readAdditionalSaveData(CompoundTag t){try{if(t.getInt("Schema")!=1)throw new IllegalArgumentException();phase=Phase.valueOf(t.getString("Phase"));owner=t.getUUID("Owner");station=t.getUUID("Station");altitude=t.getDouble("Altitude");propellant=t.getDouble("Propellant");used=t.getDouble("Used");oxygen=t.getDouble("Oxygen");energy=t.getDouble("Energy");descentDetached=t.getBoolean("Detached");sampled=t.getBoolean("Sampled");free=t.getBoolean("Free");elapsed=t.getDouble("Elapsed");phaseTime=t.getDouble("PhaseTime");vertical=t.getDouble("Vertical");groundY=t.getDouble("GroundY");landingX=t.getDouble("LandingX");landingZ=t.getDouble("LandingZ");transfers=t.getInt("Transfers");failure=t.getString("Failure");if(!Double.isFinite(altitude+propellant+used+energy+oxygen+elapsed+groundY)||propellant<0||used<0||Math.abs(propellant+used-4563.2)>.1)throw new IllegalArgumentException();}catch(RuntimeException e){phase=Phase.FAILED;failure="Invalid saved lunar state";}sync();}
+    @Override protected void readAdditionalSaveData(CompoundTag t){try{if(t.getInt("Schema")!=1)throw new IllegalArgumentException();phase=Phase.valueOf(t.getString("Phase"));owner=t.getUUID("Owner");station=t.getUUID("Station");altitude=t.getDouble("Altitude");propellant=t.getDouble("Propellant");used=t.getDouble("Used");oxygen=t.getDouble("Oxygen");energy=t.getDouble("Energy");descentDetached=t.getBoolean("Detached");sampled=t.getBoolean("Sampled");free=t.getBoolean("Free");
+        cabin=free?Vec3.ZERO:new Vec3(0,.75,-.35);
+        if(t.contains("CabinX",99)&&t.contains("CabinY",99)&&t.contains("CabinZ",99)){
+            double x=t.getDouble("CabinX"),y=t.getDouble("CabinY"),z=t.getDouble("CabinZ");
+            if(Double.isFinite(x)&&Double.isFinite(y)&&Double.isFinite(z))cabin=new Vec3(Math.max(-1.4,Math.min(1.75,x)),Math.max(0,Math.min(.75,y)),Math.max(-1.1,Math.min(1.1,z)));
+        }
+        elapsed=t.getDouble("Elapsed");phaseTime=t.getDouble("PhaseTime");vertical=t.getDouble("Vertical");groundY=t.getDouble("GroundY");landingX=t.getDouble("LandingX");landingZ=t.getDouble("LandingZ");transfers=t.getInt("Transfers");failure=t.getString("Failure");if(!Double.isFinite(altitude+propellant+used+energy+oxygen+elapsed+groundY)||propellant<0||used<0||Math.abs(propellant+used-4563.2)>.1)throw new IllegalArgumentException();}catch(RuntimeException e){phase=Phase.FAILED;failure="Invalid saved lunar state";}sync();}
 }

@@ -21,9 +21,98 @@ public final class CelestialAssertions {
         throw new AssertionError(description);
     }
 
+    private static Vector3D globalPosition(CelestialEngine engine, double seconds, ObserverFrame observer) {
+        return engine.position(observer.bodyId(), seconds).add(observer.position());
+    }
+
+    private static void checkViewsAndTransfers(CelestialEngine engine) {
+        String earthId = "immersiveastra:earth", moonId = "immersiveastra:moon";
+        double earthRadius = engine.definitions().body(earthId).radius();
+        double moonRadius = engine.definitions().body(moonId).radius();
+        double inclination = Math.toRadians(51.6);
+        for (double seconds : new double[]{0, 43200, 86400, 365.25 * 86400}) {
+            var earthOrbit = engine.referenceOrbit(earthId, seconds, 400_000, inclination);
+            var moonOrbit = engine.referenceOrbit(moonId, seconds, 100_000, inclination);
+            var earthView = engine.view(seconds, earthOrbit);
+            var moonView = engine.view(seconds, moonOrbit);
+            near(Math.asin(1 / earthView.earth().getNorm()), Math.asin(earthRadius / (earthRadius + 400_000)),
+                    1e-10, "Earth angular radius at 400 km");
+            near(Math.asin(1 / moonView.moon().getNorm()), Math.asin(moonRadius / (moonRadius + 100_000)),
+                    1e-10, "Moon angular radius at 100 km");
+            near(earthView.earth().getNorm() * earthRadius, earthRadius + 400_000, .001,
+                    "Earth view uses Earth radius units");
+            near(moonView.moon().getNorm() * moonRadius, moonRadius + 100_000, .001,
+                    "Moon view uses Moon radius units");
+            for (var view : new CelestialView[]{earthView, moonView}) {
+                near(view.light().starDirection().getNorm(), 1, 1e-12, "view local Sun normalized");
+                double separation = Vector3D.distance(view.earth().scalarMultiply(earthRadius),
+                        view.moon().scalarMultiply(moonRadius));
+                near(separation, Vector3D.distance(engine.position(earthId, seconds), engine.position(moonId, seconds)),
+                        .001, "view centers preserve Earth-Moon separation");
+                check(separation > 350_000_000 && separation < 410_000_000, "realistic Earth-Moon center range");
+            }
+            check(earthView.moon().getNorm() * moonRadius > 340_000_000
+                    && earthView.moon().getNorm() * moonRadius < 420_000_000, "Moon range from Earth orbit");
+            check(moonView.earth().getNorm() * earthRadius > 340_000_000
+                    && moonView.earth().getNorm() * earthRadius < 420_000_000, "Earth range from Moon orbit");
+            for (String from : new String[]{earthId, moonId}) {
+                String to = from.equals(earthId) ? moonId : earthId;
+                ObserverFrame start = from.equals(earthId) ? earthOrbit : moonOrbit;
+                ObserverFrame end = from.equals(earthId) ? moonOrbit : earthOrbit;
+                for (int endpoint = 0; endpoint <= 1; endpoint++) {
+                    var actual = engine.transferObserver(from, to, seconds, endpoint);
+                    var expected = endpoint == 0 ? start : end;
+                    check(actual.bodyId().equals(expected.bodyId()), "transfer endpoint reference body");
+                    near(Vector3D.distance(actual.position(), expected.position()), 0, 1e-8,
+                            "transfer endpoint reference orbit position");
+                    near(Rotation.distance(actual.inertialToLocal(), expected.inertialToLocal()), 0, 1e-12,
+                            "transfer endpoint reference orbit attitude");
+                    var adjacent = engine.transferObserver(from, to, seconds, endpoint == 0 ? 1e-9 : 1 - 1e-9);
+                    check(Vector3D.distance(globalPosition(engine, seconds, actual),
+                            globalPosition(engine, seconds, adjacent)) < 2, "transfer position continuous at endpoint");
+                    check(Rotation.distance(actual.inertialToLocal(), adjacent.inertialToLocal()) < 1e-7,
+                            "transfer attitude continuous at endpoint");
+                    var actualView = engine.view(seconds, actual);
+                    var adjacentView = engine.view(seconds, adjacent);
+                    check(Vector3D.distance(actualView.earth(), adjacentView.earth()) * earthRadius < 100,
+                            "Earth local view continuous at endpoint");
+                    check(Vector3D.distance(actualView.moon(), adjacentView.moon()) * moonRadius < 100,
+                            "Moon local view continuous at endpoint");
+                }
+                // This cubic curve is a visual transition, not a physical trajectory or a flight-time prediction.
+                for (int sample = 0; sample <= 40; sample++) {
+                    var observer = engine.transferObserver(from, to, seconds, sample / 40.0);
+                    Vector3D global = globalPosition(engine, seconds, observer);
+                    check(!global.isNaN() && !global.isInfinite(), "finite visual transfer position");
+                    check(Vector3D.distance(global, engine.position(earthId, seconds)) > earthRadius,
+                            "visual transfer outside Earth sphere");
+                    check(Vector3D.distance(global, engine.position(moonId, seconds)) > moonRadius,
+                            "visual transfer outside Moon sphere");
+                    var view = engine.view(seconds, observer);
+                    check(!view.earth().isNaN() && !view.earth().isInfinite()
+                            && !view.moon().isNaN() && !view.moon().isInfinite(), "finite transfer body centers");
+                    near(view.light().starDirection().getNorm(), 1, 1e-12, "transfer local Sun normalized");
+                }
+            }
+        }
+        for (double fraction : new double[]{-.01, 1.01, Double.NaN, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY})
+            rejected(() -> engine.transferObserver(earthId, moonId, 0, fraction), "invalid transfer fraction " + fraction);
+        rejected(() -> engine.transferObserver(earthId, earthId, 0, .5), "same-body transfer");
+        var light = engine.view(0, engine.referenceOrbit(earthId, 0, 400_000, inclination)).light();
+        rejected(() -> new CelestialView(null, Vector3D.PLUS_I, Vector3D.PLUS_J), "view requires light");
+        rejected(() -> new CelestialView(light, null, Vector3D.PLUS_J), "view requires Earth center");
+        rejected(() -> new CelestialView(light, Vector3D.PLUS_I, null), "view requires Moon center");
+        for (Vector3D invalid : new Vector3D[]{Vector3D.ZERO, new Vector3D(.5, 0, 0),
+                new Vector3D(Double.NaN, 0, 0), new Vector3D(Double.POSITIVE_INFINITY, 0, 0)}) {
+            rejected(() -> new CelestialView(light, invalid, Vector3D.PLUS_J), "invalid Earth center");
+            rejected(() -> new CelestialView(light, Vector3D.PLUS_I, invalid), "invalid Moon center");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         var engine = CelestialEngine.bundled();
         var defs = engine.definitions();
+        checkViewsAndTransfers(engine);
         check(defs.bodies().size() == 6, "six ordinary GCYR bodies");
         check(defs.body("gcyr:luna").id().equals("immersiveastra:moon"), "moon explicit alias");
         rejected(() -> defs.body("gcyr:black_hole_orbit"), "black hole must not become Earth");

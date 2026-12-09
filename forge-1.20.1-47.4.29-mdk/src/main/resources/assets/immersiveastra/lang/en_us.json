@@ -143,6 +143,7 @@
   "immersiveastra.hv.state.analysis_wait_power": "Analysis paused: power",
   "immersiveastra.hv.state.analysis_complete": "Analysis complete",
   "immersiveastra.hv.state.recovered": "Vehicle recovered",
+  "immersiveastra.hv.state.crew_egress_required": "Crew must exit before recovery",
   "immersiveastra.hv.state.flight_failed": "Flight failed",
   "immersiveastra.hv.state.solar_obstructed": "Array obstructed",
   "immersiveastra.hv.state.solar_dark": "No direct stellar illumination",

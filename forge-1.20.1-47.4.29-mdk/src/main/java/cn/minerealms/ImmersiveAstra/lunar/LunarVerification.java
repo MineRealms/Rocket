@@ -64,6 +64,13 @@ public final class LunarVerification extends SavedData {
         for(ServerLevel level:server.getAllLevels())if(level.getEntity(mission.entity) instanceof HvRocketEntity craft&&crewMission.equals(craft.missionId()))return craft;
         return null;
     }
+    private HvRocketEntity deliveredCraft(MinecraftServer server){
+        var s=station==null?null:StationData.get(server).station(station);
+        if(s==null||s.delivery==null)return null;
+        for(ServerLevel level:server.getAllLevels())if(level.getEntity(s.delivery) instanceof HvRocketEntity craft
+                &&OWNER.equals(craft.owner())&&station.equals(craft.stationId()))return craft;
+        return null;
+    }
     private void resume(MinecraftServer server){
         require(server);if(!result.equals("RUNNING")||!stage.equals("MOON_CHECKPOINT"))throw new IllegalStateException("No lunar checkpoint pending");
         var s=StationData.get(server).station(station);var craft=restoredCrew(server);
@@ -120,8 +127,10 @@ public final class LunarVerification extends SavedData {
                 check("delivery launch begins",a.action("launch",OWNER),a.status());next("DELIVERY_FLIGHT");break;
             }
             case "DELIVERY_FLIGHT": {
-                if(a.craft()==null)return;deliveryMission=a.craft().missionId();failFlight(a.craft());if(s.status!=StationData.Status.READY)return;
-                check("delivery physical orbit and handoff",a.craft().computer().snapshot().orbitVerified()&&a.craft().transfers()==1,a.craft().computer().snapshot().elapsed());
+                var delivery=deliveredCraft(server);if(delivery==null)return;deliveryMission=delivery.missionId();failFlight(delivery);
+                if(s.status!=StationData.Status.READY||!delivery.docked()||a.craft()!=null)return;
+                check("delivery physical orbit and handoff",delivery.computer().snapshot().orbitVerified()&&delivery.transfers()==1,delivery.computer().snapshot().elapsed());
+                check("delivery releases pad and preserves docked ship and mission",!a.busy()&&!delivery.isRemoved()&&s.docked.contains(delivery.getUUID())&&HvProgramData.get(server).mission(deliveryMission)!=null,a.status());
                 check("construction all cells committed",s.cursor==StationTemplate.cells().size()&&StationTemplate.matches(host,s),s.cursor);
                 check("real GT station core formed",MetaMachine.getMachine(host,s.core()) instanceof StationMachine core&&core.isFormed(),s.core());
                 var escrow=new ItemStackHandler(64);escrow.deserializeNBT(s.escrow);check("all exact BOM spent",empty(escrow),s.escrow.toString());

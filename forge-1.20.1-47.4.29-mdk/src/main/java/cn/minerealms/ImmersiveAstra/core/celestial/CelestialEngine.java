@@ -152,6 +152,51 @@ public final class CelestialEngine {
                 Math.max(0, Math.min(1, visible)), Math.asin(body.radius() / radius), body.estimated() || star.estimated());
     }
 
+    public CelestialView view(double seconds, ObserverFrame observer) {
+        Vector3D global = position(observer.bodyId(), seconds).add(observer.position());
+        Vector3D earth = observer.inertialToLocal().applyTo(position("immersiveastra:earth", seconds).subtract(global))
+                .scalarMultiply(1 / definitions.body("immersiveastra:earth").radius());
+        Vector3D moon = observer.inertialToLocal().applyTo(position("immersiveastra:moon", seconds).subtract(global))
+                .scalarMultiply(1 / definitions.body("immersiveastra:moon").radius());
+        return new CelestialView(observe(seconds, observer), earth, moon);
+    }
+
+    /** A compressed visual transfer, not a dynamical trajectory or a launch-window solution. */
+    public ObserverFrame transferObserver(String from, String to, double seconds, double fraction) {
+        from = definitions.body(from).id();
+        to = definitions.body(to).id();
+        if (!Double.isFinite(fraction) || fraction < 0 || fraction > 1 || from.equals(to))
+            throw new IllegalArgumentException("Invalid visual transfer");
+        ObserverFrame a = referenceOrbit(from, seconds, from.endsWith(":earth") ? 400_000 : 100_000, Math.toRadians(51.6));
+        ObserverFrame b = referenceOrbit(to, seconds, to.endsWith(":earth") ? 400_000 : 100_000, Math.toRadians(51.6));
+        if (fraction == 0) return a;
+        if (fraction == 1) return b;
+        Vector3D ca = position(from, seconds), cb = position(to, seconds);
+        Vector3D pa = ca.add(a.position()), pb = cb.add(b.position());
+        double distance = Vector3D.distance(pa, pb), u = 1 - fraction;
+        Vector3D controlA = pa.add(a.position().normalize().scalarMultiply(distance * .45));
+        Vector3D controlB = pb.add(b.position().normalize().scalarMultiply(distance * .45));
+        Vector3D global = new Vector3D(u*u*u, pa, 3*u*u*fraction, controlA,
+                3*u*fraction*fraction, controlB, fraction*fraction*fraction, pb);
+        for (String id : new String[]{from, to}) {
+            Vector3D center = position(id, seconds), relative = global.subtract(center);
+            double minimum = definitions.body(id).radius() + 100_000;
+            if (relative.getNorm() < minimum) global = center.add(relative.normalize().scalarMultiply(minimum));
+        }
+        Rotation ra = a.inertialToLocal(), rb = b.inertialToLocal();
+        double[] qa = {ra.getQ0(), ra.getQ1(), ra.getQ2(), ra.getQ3()};
+        double[] qb = {rb.getQ0(), rb.getQ1(), rb.getQ2(), rb.getQ3()};
+        double dot = 0;
+        for (int i = 0; i < 4; i++) dot += qa[i] * qb[i];
+        if (dot < 0) { for (int i = 0; i < 4; i++) qb[i] = -qb[i]; dot = -dot; }
+        double angle = Math.acos(Math.max(-1, Math.min(1, dot)));
+        double wa = angle < 1e-8 ? u : Math.sin(u * angle) / Math.sin(angle);
+        double wb = angle < 1e-8 ? fraction : Math.sin(fraction * angle) / Math.sin(angle);
+        Rotation attitude = new Rotation(qa[0]*wa+qb[0]*wb, qa[1]*wa+qb[1]*wb,
+                qa[2]*wa+qb[2]*wb, qa[3]*wa+qb[3]*wb, true);
+        return new ObserverFrame(from, global.subtract(ca), attitude);
+    }
+
     private synchronized Epoch at(double seconds) {
         definitions.ephemeris().requireDate(seconds);
         if (cached != null && cached.seconds() == seconds) return cached;

@@ -93,7 +93,7 @@ public final class ShaderpackBridge {
     public static Object sharedPipelineDimension() {
         Minecraft client = Minecraft.getInstance();
         if (PACK_NAME == null || OVERWORLD_PIPELINE == null || client.level == null
-                || !EarthOrbitVisuals.supported(client.level.dimension())) return null;
+                || !(EarthOrbitVisuals.supported(client.level.dimension()) || lunarSurface(client.level.dimension()))) return null;
         try { return "RocketFlow_ROCKET".equals(PACK_NAME.invoke(null)) ? OVERWORLD_PIPELINE : null; }
         catch (ReflectiveOperationException error) { return null; }
     }
@@ -104,6 +104,11 @@ public final class ShaderpackBridge {
         catch (ReflectiveOperationException error) { return false; }
     }
 
+    public static boolean lunarSurface(ResourceKey<Level> dimension) {
+        var binding=cn.minerealms.ImmersiveAstra.platform.forge.IntegrationService.clientCatalog().binding(dimension);
+        return binding!=null&&binding.surface()&&binding.body().id().toString().equals("immersiveastra:moon");
+    }
+
     public static int uniformRegistrations() { return uniformRegistrations; }
     public static int terrainPatchReuses() { return terrainPatchReuses; }
     public static void recordTerrainPatchReuse() { terrainPatchReuses++; }
@@ -111,6 +116,7 @@ public final class ShaderpackBridge {
     public static double altitude() {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null) return 0;
+        if (ClientStationScene.active() || lunarSurface(client.level.dimension())) return ClientFlightState.transitionAltitude();
         return EarthOrbitVisuals.altitude(client.gameRenderer.getMainCamera().getPosition().y, client.level.dimension());
     }
 
@@ -128,7 +134,16 @@ public final class ShaderpackBridge {
                     AscentProfile.referenceHeight(altitude(), ClientFlightState.transitionAltitude()));
             scalar.invoke(holder, perFrame, "rocketTerrainHeight", (DoubleSupplier) () ->
                     AscentProfile.terrainHeight(altitude(), ClientFlightState.transitionAltitude()));
-            scalar.invoke(holder, perFrame, "rocketCloudWeight", (DoubleSupplier) () -> AscentProfile.clouds(altitude()));
+            scalar.invoke(holder, perFrame, "rocketCloudWeight", (DoubleSupplier) () -> {
+                var level = Minecraft.getInstance().level;
+                return ClientStationScene.active() || level != null && lunarSurface(level.dimension())
+                        ? 0 : AscentProfile.clouds(altitude());
+            });
+            scalar.invoke(holder, perFrame, "AstraSceneActive", (DoubleSupplier) () -> ClientStationScene.active()?1:0);
+            scalar.invoke(holder, perFrame, "AstraSunRadius", (DoubleSupplier) ClientStationScene::sunRadius);
+            vector.invoke(holder, perFrame, "AstraSun", (Supplier<Vector3f>) ClientStationScene::sun);
+            vector.invoke(holder, perFrame, "AstraEarth", (Supplier<Vector3f>) ClientStationScene::earth);
+            vector.invoke(holder, perFrame, "AstraMoon", (Supplier<Vector3f>) ClientStationScene::moon);
             integer.invoke(holder, perFrame, "rocketWorldTime", (IntSupplier) () -> {
                 int actual = (int) Math.floorMod(AtmosphereRenderer.visualDayTime(), 24000L);
                 int offset = Math.floorMod(6000 - actual + 12000, 24000) - 12000;
@@ -142,7 +157,7 @@ public final class ShaderpackBridge {
                     (Math.floorMod(AtmosphereRenderer.visualDayTime(), 2400000L) + 120000L) * 0.05);
             integer.invoke(holder, perFrame, "rocketSpacePass", (IntSupplier) () -> {
                 Minecraft client = Minecraft.getInstance();
-                return client.level != null && EarthOrbitVisuals.supported(client.level.dimension()) ? 1 : 0;
+                return client.level != null && (EarthOrbitVisuals.supported(client.level.dimension())||lunarSurface(client.level.dimension())) ? 1 : 0;
             });
             vector.invoke(holder, perFrame, "rocketMapInfo", (Supplier<Vector3f>) OrbitalTerrainRenderer::mapInfo);
             vector.invoke(holder, perFrame, "rocketMapOrigin", (Supplier<Vector3f>) OrbitalTerrainRenderer::mapOrigin);

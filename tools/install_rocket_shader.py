@@ -57,12 +57,18 @@ def patches(pack):
             "            return;\n"
             "        }\n"
             "    #endif", "unlit depth-tested exhaust")
-    for entity_id, name in ((52010, "crewed_rocket"), (52011, "launch_pad")):
-        line = f"entity.{entity_id}=immersiveastra:{name}"
+    for entity_id, names in (
+        (52010, ("crewed_rocket", "hv_unmanned_rocket", "lunar_lander", "lunar_descent_stage")),
+        (52011, ("launch_pad", "hv_launch_pad")),
+    ):
+        line = f"entity.{entity_id}=" + " ".join(f"immersiveastra:{name}" for name in names)
         present = [row.strip() for row in entity_ids.splitlines() if row.strip().startswith(f"entity.{entity_id}=")]
-        if present and present != [line]:
+        legacy = f"entity.{entity_id}=immersiveastra:{names[0]}"
+        if present == [legacy]:
+            entity_ids = "\n".join(line if row.strip() == legacy else row for row in entity_ids.splitlines()) + "\n"
+        elif present and present != [line]:
             raise ValueError(f"RocketFlow entity ID collision: {entity_id}")
-        if not present:
+        elif not present:
             entity_ids += "\n" + line + "\n"
     if "// ROCKET_CONTINUOUS_FOG_ALTITUDE" not in fog:
         fog = replace_once(fog, "    float GetAtmFogAltitudeFactor(float altitude) {",
@@ -168,6 +174,8 @@ def main():
         path.write_text(contents, encoding="utf-8", newline="\n")
     overrides = ROOT / "shaderpack-extension/overrides"
     shutil.copytree(overrides, pack, dirs_exist_ok=True)
+    shared_sky = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/shaders/include/station_sky.glsl"
+    shutil.copy2(shared_sky, pack / "shaders/lib/rocket/station_sky.glsl")
     if pack != destination:
         shutil.copytree(pack, destination, dirs_exist_ok=True)
     print(f"Installed ROCKET atmosphere: {destination}")

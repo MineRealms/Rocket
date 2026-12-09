@@ -83,6 +83,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         if(!isFormed())return;
         if(kind==Kind.LP0||kind==Kind.LP1||kind==Kind.LP2){
             ensurePad();HvRocketEntity craft=craft();
+            if(releaseCompletedDelivery(craft))return;
             if(craft!=null){
                 if(loading&&craft.computer().phase()==HvFlightComputer.Phase.PAD)load(craft);
                 if(pendingLaunch&&craft.computer().phase()==HvFlightComputer.Phase.PAD){
@@ -99,6 +100,22 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         } else if(kind==Kind.TEST)tickTest();
         else if(kind==Kind.TELEMETRY)tickAnalysis();
         else tickSolar();
+    }
+    private boolean releaseCompletedDelivery(HvRocketEntity craft){
+        if(kind!=Kind.LP2||!constructionMission||craftId==null||targetStation==null||actor==null||!(getLevel() instanceof ServerLevel level))return false;
+        var station=StationData.get(level.getServer()).station(targetStation);
+        if(station==null||!station.owns(actor)||station.status!=StationData.Status.READY||station.cursor!=StationTemplate.cells().size()
+                ||!craftId.equals(station.delivery)||!station.docked.contains(craftId))return false;
+        var ledger=HvProgramData.get(level.getServer());
+        var mission=craft!=null?ledger.mission(craft.missionId()):ledger.missions().stream().filter(m->craftId.equals(m.entity)).findFirst().orElse(null);
+        if(mission==null||!mission.active||!craftId.equals(mission.entity)||!actor.equals(mission.owner)||mission.vehicle!=HvVehicle.C20
+                ||!getPos().equals(mission.site)||!level.dimension().equals(mission.homeDimension)
+                ||!StationService.host(level.getServer()).equals(mission.dimension)||!mission.orbit||!"ORBIT".equals(mission.phase)||mission.transfers<1)return false;
+        if(craft!=null&&(craft.isRemoved()||craft.isDebris()||craft.vehicle()!=HvVehicle.C20||!actor.equals(craft.owner())
+                ||!targetStation.equals(craft.stationId())||!getPos().equals(craft.controller())||!craft.docked()
+                ||craft.computer().phase()!=HvFlightComputer.Phase.ORBIT||!craft.getPassengers().isEmpty()))return false;
+        // Persisted station docking and mission records also recover pads whose ship is unloaded after a restart.
+        clearVehicle("ready");return true;
     }
     private void ensurePad(){
         HvPadEntity pad=pad();if(pad!=null){pad.activate(true);return;}
@@ -142,7 +159,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
                 targetStation=stations.get((index+1)%stations.size()).id;constructionMission=false;this.actor=actor;status="station_crew";onChanged();return true;
             }
             case "launch": {HvRocketEntity craft=craft();if(craft==null||!actor.equals(craft.owner())||!craft.loaded()||craft.computer().phase()!=HvFlightComputer.Phase.PAD)return false;
-                if(vehicle()==HvVehicle.C20&&constructionMission){var s=StationData.get(server.getServer()).station(targetStation);if(s==null||input()==null)return false;if(s.escrow.isEmpty()&&!StationService.escrow(s,actor,input().getInventory(),server.getServer())){status="need_station_cargo";return false;}}
+                if(vehicle()==HvVehicle.C20&&constructionMission){var s=StationData.get(server.getServer()).station(targetStation);if(s==null||input()==null)return false;if(!StationService.hasConstructionCargo(s)&&!StationService.escrow(s,actor,input().getInventory(),server.getServer())){status="need_station_cargo";return false;}}
                 this.actor=actor;pendingLaunch=true;workTicks=0;status="retracting";onChanged();return true;}
             case "test": {
                 if(kind!=Kind.TEST||find(HvContent.GROUND_ARTICLE.get())<0)return false;
@@ -202,6 +219,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     }
     private boolean recover(HvRocketEntity craft){
         if(!craft.computer().terminal())return false;
+        if(!craft.getPassengers().isEmpty()){status="crew_egress_required";return false;}
         if(craft.computer().phase()==HvFlightComputer.Phase.FAILED){craft.discard();clearVehicle("flight_failed");return true;}
         if(!craft.level().dimension().equals(getLevel().dimension())||craft.position().distanceToSqr(padOrigin())>4096)return false;
         var data=HvProgramData.get(((ServerLevel)getLevel()).getServer());var mission=data.mission(craft.missionId());

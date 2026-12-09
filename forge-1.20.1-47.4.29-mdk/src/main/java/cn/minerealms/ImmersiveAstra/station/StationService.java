@@ -54,20 +54,32 @@ public final class StationService {
         BlockPos p=s.anchor();return new AABB(p.offset(1,1,1),p.offset(4,4,6)).contains(entity.position());
     }
     public static boolean escrow(StationData.Station s,UUID owner,IItemHandlerModifiable source,MinecraftServer server){
-        if(s==null||!s.owns(owner)||s.status!=StationData.Status.RESERVED||s.delivery!=null||!s.escrow.isEmpty())return false;
+        if(s==null||source==null||!s.owns(owner)||s.status!=StationData.Status.RESERVED||s.delivery!=null||!s.escrow.getList("Items",10).isEmpty())return false;
         Map<Item,Integer> needed=new LinkedHashMap<>(StationTemplate.bill());needed.merge(LunarContent.STATION_KIT.get(),1,Integer::sum);
-        for(var entry:needed.entrySet())if(count(source,entry.getKey())<entry.getValue())return false;
-        ItemStackHandler cargo=new ItemStackHandler(64);int next=0;
+        ItemStack[] remainder=new ItemStack[source.getSlots()];
+        for(int i=0;i<remainder.length;i++)remainder[i]=source.getStackInSlot(i).copy();
+        ItemStackHandler cargo=new ItemStackHandler(64);
         for(var entry:needed.entrySet()){
-            int remaining=entry.getValue();for(int slot=0;slot<source.getSlots()&&remaining>0;slot++)if(source.getStackInSlot(slot).is(entry.getKey())){
-                ItemStack extracted=source.extractItem(slot,remaining,false);remaining-=extracted.getCount();cargo.setStackInSlot(next++,extracted);
+            int remaining=entry.getValue();for(int slot=0;slot<remainder.length&&remaining>0;slot++)if(remainder[slot].is(entry.getKey())){
+                int amount=Math.min(remaining,remainder[slot].getCount());ItemStack extracted=remainder[slot].copyWithCount(amount);
+                if(!ItemHandlerHelper.insertItemStacked(cargo,extracted,false).isEmpty())return false;
+                remainder[slot].shrink(amount);remaining-=amount;
             }
+            if(remaining>0)return false;
         }
+        // Commit against the machine-owned inventory after checking the complete bill and capacity.
+        for(int slot=0;slot<remainder.length;slot++)if(!ItemStack.matches(source.getStackInSlot(slot),remainder[slot]))source.setStackInSlot(slot,remainder[slot]);
         s.escrow=cargo.serializeNBT();StationData.get(server).setDirty();return true;
+    }
+    public static boolean hasConstructionCargo(StationData.Station s){
+        if(s==null)return false;ItemStackHandler cargo=new ItemStackHandler(64);cargo.deserializeNBT(s.escrow);
+        if(count(cargo,LunarContent.STATION_KIT.get())<1)return false;
+        for(var item:StationTemplate.bill().entrySet())if(count(cargo,item.getKey())<item.getValue())return false;
+        return true;
     }
     public static int count(IItemHandler source,Item item){int n=0;for(int i=0;i<source.getSlots();i++)if(source.getStackInSlot(i).is(item))n+=source.getStackInSlot(i).getCount();return n;}
     public static boolean arrived(StationData.Station s,UUID ship,MinecraftServer server){
-        if(s==null||s.status!=StationData.Status.RESERVED||!ship.equals(s.delivery)||s.escrow.isEmpty())return false;
+        if(s==null||s.status!=StationData.Status.RESERVED||!ship.equals(s.delivery)||!hasConstructionCargo(s))return false;
         s.status=StationData.Status.BUILDING;s.cursor=0;s.revision++;StationData.get(server).setDirty();keep(server,s,true);return true;
     }
     public static boolean depart(StationData.Station s,UUID actor,String target,ServerLevel level){
@@ -84,6 +96,9 @@ public final class StationService {
         s.destination=target;s.travel=StationData.Travel.DEPARTURE_BURN;s.phaseSeconds=0;s.journeySeconds=0;s.mission=UUID.randomUUID();s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();keep(level.getServer(),s,true);return true;
     }
     public static double dryMass(StationData.Station s){return 3500+StationTemplate.cells().size()*12+s.docked.size()*3400;}
+    public static cn.minerealms.ImmersiveAstra.core.celestial.CelestialView view(StationData.Station s){
+        return CelestialService.orbitalView(s.body,s.travel==StationData.Travel.IDLE?s.body:s.destination,s.journeySeconds/265);
+    }
     private static boolean consumeBurn(StationData.Station s,double deltaV){
         double mass=dryMass(s)+s.fuel*.8+s.oxidizer*1.14;
         double burn=mass*(1-Math.exp(-deltaV/(350*9.80665)));
@@ -152,7 +167,7 @@ public final class StationService {
         if(MetaMachine.getMachine(level,s.anchor().offset(0,1,0)) instanceof ItemBusPartMachine bus){
             for(int i=0;i<bus.getInventory().getSlots();i++)if(bus.getInventory().getStackInSlot(i).is(LunarContent.LIFE_SUPPORT.get())&&s.absorber<18000){bus.getInventory().extractItemInternal(i,1,false);s.oxygen+=3600;s.absorber+=3600;break;}
         }
-        double power=CelestialService.photovoltaicPower(level.dimension().location(),16,.22);
+        double power=CelestialService.photovoltaicPower(view(s),16,.22);
         s.energy=Math.min(8_000_000,Math.max(0,s.energy+Math.min(480,power)*20-120));
         s.oxygen=Math.max(0,s.oxygen-.03);s.absorber=Math.max(0,s.absorber-.03);
     }

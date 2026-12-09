@@ -28,7 +28,7 @@ public final class LunarFlightClient {
     static boolean free(Entity ship) { return state(ship).getBoolean("Free"); }
     static boolean exitPhase(Entity ship) {
         var t=state(ship); String phase=t.getString("Phase");
-        return ship instanceof HvRocketEntity ? t.getInt("Docking")==3 || phase.equals("PAD") || phase.equals("LANDED") : phase.equals("DOCKED") || phase.equals("LANDED");
+        return ship instanceof HvRocketEntity ? t.getInt("Docking")==3 || phase.equals("PAD") || phase.equals("LANDED") || phase.equals("FAILED") : phase.equals("DOCKED") || phase.equals("LANDED");
     }
     static boolean nearHatch(Entity ship) {
         var t=state(ship);
@@ -50,7 +50,9 @@ public final class LunarFlightClient {
         Entity ship=mc.player==null?null:mc.player.getVehicle();
         if(!active(ship)){previousShip=null;zoom=0;pendingAction=0;return false;}
         select(ship);
-        while(RocketClient.PANEL.consumeClick())mc.setScreen(mc.screen instanceof LunarFlightScreen?null:new LunarFlightScreen(ship));
+        boolean panelClicked=false;
+        while(RocketClient.PANEL.consumeClick())panelClicked=true;
+        if(panelClicked)mc.setScreen(mc.screen instanceof LunarFlightScreen?null:new LunarFlightScreen(ship));
         mc.player.input.shiftKeyDown=false;
         boolean blocked=mc.screen!=null;
         float x=0,z=0;
@@ -60,6 +62,10 @@ public final class LunarFlightClient {
             double angle=Math.toRadians(mc.player.getYRot());
             x=(float)(-right*Math.cos(angle)+back*Math.sin(angle));
             z=(float)(-right*Math.sin(angle)-back*Math.cos(angle));
+            if(ship instanceof HvRocketEntity rocket){
+                var local=new org.joml.Vector3f(x,0,z);
+                rocket.visualRotation().invert().transform(local);x=local.x;z=local.z;
+            }
         }
         boolean held=!blocked&&RocketClient.EXIT.isDown();
         boolean exit=held&&free(ship)&&exitPhase(ship)&&nearHatch(ship);

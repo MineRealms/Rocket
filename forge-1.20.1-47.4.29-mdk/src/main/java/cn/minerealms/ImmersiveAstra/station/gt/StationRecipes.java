@@ -29,14 +29,14 @@ public final class StationRecipes {
                 .inputItems(plate, GTMaterials.Steel, 4)
                 .inputItems(plate, GTMaterials.Aluminium, 2)
                 .inputItems(HvContent.SEAL.get(), 2)
-                .outputItems(StationBlocks.CASING.get(), 4)
+                .outputItems(StationBlocks.CASING_ITEM.get(), 4)
                 .EUt(hv).duration(200)
                 .save(provider);
 
         assembler("s0_floor")
                 .inputItems(plate, GTMaterials.Steel, 3)
                 .inputItems(plate, GTMaterials.Aluminium, 1)
-                .outputItems(StationBlocks.FLOOR.get(), 4)
+                .outputItems(StationBlocks.FLOOR_ITEM.get(), 4)
                 .EUt(hv).duration(200)
                 .save(provider);
 
@@ -44,7 +44,7 @@ public final class StationRecipes {
                 .inputItems(new ItemStack(Items.GLASS, 4))
                 .inputItems(plate, GTMaterials.Steel, 2)
                 .inputItems(HvContent.SEAL.get(), 2)
-                .outputItems(StationBlocks.WINDOW.get(), 4)
+                .outputItems(StationBlocks.WINDOW_ITEM.get(), 4)
                 .EUt(hv).duration(200)
                 .save(provider);
     }

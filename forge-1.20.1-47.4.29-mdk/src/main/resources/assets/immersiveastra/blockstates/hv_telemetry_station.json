@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/machine/hv_telemetry_station"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/machine/hv_telemetry_station",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/machine/hv_telemetry_station",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/machine/hv_telemetry_station",
+      "y": 270
+    }
+  }
+}

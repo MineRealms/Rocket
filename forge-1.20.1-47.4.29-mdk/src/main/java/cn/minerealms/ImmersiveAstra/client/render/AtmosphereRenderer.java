@@ -93,6 +93,7 @@ public final class AtmosphereRenderer {
     }
 
     public static Vector3f sunDirection(float partialTick, double height) {
+        if (ClientStationScene.active()) return ClientStationScene.sun();
         ClientLevel level = visualLevel();
         if (level != null) lastSunAngle = level.getSunAngle(partialTick);
         else if (Minecraft.getInstance().level != null
@@ -130,6 +131,11 @@ public final class AtmosphereRenderer {
                 : orbitalClock != null ? orbitalClock.rain : 0);
         shader.getUniform("ReferenceAltitude").set((float) AscentProfile.referenceHeight(height, ClientFlightState.transitionAltitude()));
         OrbitalTerrainRenderer.prepareSky(shader, client.gameRenderer.getMainCamera().getPosition(), height);
+        shader.getUniform("AstraSceneActive").set(ClientStationScene.active()?1f:0f);
+        shader.getUniform("AstraSun").set(ClientStationScene.sun());
+        shader.getUniform("AstraSunRadius").set((float)ClientStationScene.sunRadius());
+        shader.getUniform("AstraEarth").set(ClientStationScene.earth());
+        shader.getUniform("AstraMoon").set(ClientStationScene.moon());
         RenderSystem.setShader(OrbitShaders::sky);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();

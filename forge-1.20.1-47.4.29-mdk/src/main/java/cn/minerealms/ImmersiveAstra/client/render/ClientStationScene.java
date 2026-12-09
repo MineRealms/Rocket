@@ -1,0 +1,51 @@
+package cn.minerealms.ImmersiveAstra.client.render;
+
+import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.station.StationNetwork;
+import net.minecraft.client.Minecraft;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import org.joml.Vector3f;
+import java.util.UUID;
+
+/** Connection-local view supplied by the server; physical host coordinates never select a planet. */
+@Mod.EventBusSubscriber(modid=ExampleMod.MODID,value=Dist.CLIENT)
+public final class ClientStationScene {
+    private record Frame(ResourceLocation dimension,UUID station,String body,boolean surface,Vec3 sun,
+                         Vec3 earth,Vec3 moon,double sunRadius) {}
+    private static Frame previous,current;
+    private static long ticks,received;
+    private ClientStationScene(){}
+    public static void init(){StationNetwork.receiver(ClientStationScene::receive);}
+    private static Vec3 vector(CompoundTag tag,String name){return new Vec3(tag.getDouble(name+"X"),tag.getDouble(name+"Y"),tag.getDouble(name+"Z"));}
+    private static boolean finite(Vec3 v){return Double.isFinite(v.x)&&Double.isFinite(v.y)&&Double.isFinite(v.z);}
+    private static void receive(CompoundTag packet){
+        CompoundTag tag=packet.getCompound("View");
+        ResourceLocation dimension=ResourceLocation.tryParse(packet.getString("Dimension"));
+        Vec3 sun=vector(tag,"Sun"),earth=vector(tag,"Earth"),moon=vector(tag,"Moon");
+        double radius=tag.getDouble("SunRadius");
+        if(dimension==null||!finite(sun)||!finite(earth)||!finite(moon)||sun.lengthSqr()<.99
+                ||earth.lengthSqr()<1||moon.lengthSqr()<1||!Double.isFinite(radius)||radius<=0||radius>.1){clear();return;}
+        Frame next=new Frame(dimension,packet.hasUUID("Current")?packet.getUUID("Current"):null,
+                tag.getString("Body"),tag.getBoolean("Surface"),sun.normalize(),earth,moon,radius);
+        previous=current!=null&&current.dimension.equals(next.dimension)&&java.util.Objects.equals(current.station,next.station)?current:next;
+        current=next;received=ticks;
+    }
+    private static void clear(){current=previous=null;}
+    public static boolean active(){var level=Minecraft.getInstance().level;return current!=null&&level!=null&&current.dimension.equals(level.dimension().location())&&ticks-received<80;}
+    public static boolean surface(){return active()&&current.surface;}
+    public static String body(){return active()?current.body:"";}
+    private static double blend(){return Math.min(1,Math.max(0,(ticks-received+Minecraft.getInstance().getFrameTime())/20d));}
+    public static Vector3f sun(){return new Vector3f(active()?previous.sun.lerp(current.sun,blend()).normalize().toVector3f():new Vector3f(0,1,0));}
+    public static Vector3f earth(){return active()?previous.earth.lerp(current.earth,blend()).toVector3f():new Vector3f(0,-1.063f,0);}
+    public static Vector3f moon(){return active()?previous.moon.lerp(current.moon,blend()).toVector3f():new Vector3f(0,1000,0);}
+    public static double sunRadius(){return active()?current.sunRadius:.00465;}
+    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){if(event.phase==TickEvent.Phase.END&&!Minecraft.getInstance().isPaused())ticks++;}
+    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){clear();ticks=received=0;}
+}
