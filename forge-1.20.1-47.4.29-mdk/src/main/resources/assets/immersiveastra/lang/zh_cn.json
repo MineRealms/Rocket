@@ -189,7 +189,7 @@
   "item.immersiveastra.s0_station_kit": "S-0 空间站部署套件",
   "item.immersiveastra.hv_life_support": "HV 生命保障装置",
   "item.immersiveastra.hv_thermal_shield": "HV 烧蚀热盾",
-  "item.immersiveastra.hv_eva_kit": "HV 舱外防护装备",
+  "item.immersiveastra.hv_eva_kit": "HV 舱外宇航服",
   "item.immersiveastra.lunar_sample": "月球样本",
   "item.immersiveastra.lunar_data": "月球任务数据",
   "item.immersiveastra.hv_crew_certificate": "乘员认证",
@@ -274,5 +274,9 @@
   "immersiveastra.relay.busy": "有仓已连接。持未记录输入仓的闪存潜行右击可解绑。",
   "immersiveastra.relay.limit": "已达到 Hatch 连接数上限。",
   "immersiveastra.relay.bound": "已建立输入仓到输出仓的单向连接。",
-  "immersiveastra.relay.removed": "已解除 Hatch 连接。"
+  "immersiveastra.relay.removed": "已解除 Hatch 连接。",
+  "item.immersiveastra.eva_life_support_cartridge": "舱外服氧气与吸收剂补给芯",
+  "tooltip.immersiveastra.eva_supply": "氧气 / 吸收剂：%s 分 %s 秒",
+  "tooltip.immersiveastra.eva_worn": "整套承压宇航服：胸甲槽",
+  "tooltip.immersiveastra.eva_refill": "补给：已使用宇航服 + 氧气与吸收剂补给芯"
 }

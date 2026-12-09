@@ -27,7 +27,8 @@ public final class LunarContent {
     public static final RegistryObject<Item> STATION_KIT = single("s0_station_kit");
     public static final RegistryObject<Item> LIFE_SUPPORT = normal("hv_life_support");
     public static final RegistryObject<Item> THERMAL_SHIELD = normal("hv_thermal_shield");
-    public static final RegistryObject<Item> EVA_KIT = single("hv_eva_kit");
+    public static final RegistryObject<Item> EVA_KIT = ITEMS.register("hv_eva_kit", cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem::new);
+    public static final RegistryObject<Item> SUPPLY_CARTRIDGE = normal("eva_life_support_cartridge");
     public static final RegistryObject<Item> LUNAR_SAMPLE = normal("lunar_sample");
     public static final RegistryObject<Item> LUNAR_DATA = single("lunar_data");
     public static final RegistryObject<Item> CREW_CERTIFICATE = single("hv_crew_certificate");
@@ -37,11 +38,11 @@ public final class LunarContent {
     private LunarContent() {}
 
     private static RegistryObject<Item> normal(String id) {
-        return ITEMS.register(id, () -> new Item(new Item.Properties()));
+        return ITEMS.register(id, () -> new cn.minerealms.ImmersiveAstra.equipment.EquipmentItem(new Item.Properties()));
     }
 
     private static RegistryObject<Item> single(String id) {
-        return ITEMS.register(id, () -> new Item(new Item.Properties().stacksTo(1)));
+        return ITEMS.register(id, () -> new cn.minerealms.ImmersiveAstra.equipment.EquipmentItem(new Item.Properties().stacksTo(1)));
     }
 
     public static void register(IEventBus bus) {
@@ -64,6 +65,7 @@ public final class LunarContent {
                 LIFE_SUPPORT.get().getDefaultInstance(),
                 THERMAL_SHIELD.get().getDefaultInstance(),
                 EVA_KIT.get().getDefaultInstance(),
+                SUPPLY_CARTRIDGE.get().getDefaultInstance(),
                 LUNAR_SAMPLE.get().getDefaultInstance(),
                 LUNAR_DATA.get().getDefaultInstance(),
                 CREW_CERTIFICATE.get().getDefaultInstance(),

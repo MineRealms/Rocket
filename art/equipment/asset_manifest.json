@@ -1,0 +1,4450 @@
+{
+  "schema": 1,
+  "units": "metres",
+  "obj_conversion": "OBJ (runtime_x, runtime_y, -runtime_z), reflected winding; SpacecraftMesh restores runtime Z",
+  "suit_axes": "bone local +X right, +Y down, +Z back; visor faces -Z",
+  "handheld_axes": "+Y up, front -Z; nominal center (0, .5, 0)",
+  "parts": [
+    {
+      "id": "eva_helmet",
+      "bone": "head",
+      "resource": "immersiveastra:spacecraft/equipment/eva_helmet.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/eva_helmet.json",
+      "bounds_runtime": [
+        [
+          -0.3085,
+          -0.555,
+          -0.333
+        ],
+        [
+          0.3085,
+          0.045,
+          0.286
+        ]
+      ],
+      "dimensions": [
+        0.617,
+        0.6,
+        0.619
+      ],
+      "triangles": 1368,
+      "vertices": 702,
+      "closed_edge_errors": 0,
+      "solids": 9,
+      "solid_validation": [
+        {
+          "object": "eva_helmet__pressure_helmet",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.099665846
+        },
+        {
+          "object": "eva_helmet__visor_gasket",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.020940171
+        },
+        {
+          "object": "eva_helmet__gold_coated_visor",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.014503701
+        },
+        {
+          "object": "eva_helmet__brow_sunshade",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003549195
+        },
+        {
+          "object": "eva_helmet__neck_lock",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.009216732
+        },
+        {
+          "object": "eva_helmet__helmet_communications",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000929544
+        },
+        {
+          "object": "eva_helmet__helmet_lamp",
+          "closed_edge_errors": 0,
+          "positive_volume": 7.5323e-05
+        },
+        {
+          "object": "eva_helmet__helmet_communications.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000929544
+        },
+        {
+          "object": "eva_helmet__helmet_lamp.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 7.5323e-05
+        }
+      ],
+      "preview_origin_blender": [
+        0.0,
+        0.0,
+        1.5
+      ]
+    },
+    {
+      "id": "eva_torso",
+      "bone": "body",
+      "resource": "immersiveastra:spacecraft/equipment/eva_torso.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/eva_torso.json",
+      "bounds_runtime": [
+        [
+          -0.332,
+          -0.012,
+          -0.232
+        ],
+        [
+          0.332,
+          0.764,
+          0.446
+        ]
+      ],
+      "dimensions": [
+        0.664,
+        0.776,
+        0.678
+      ],
+      "triangles": 1980,
+      "vertices": 1072,
+      "closed_edge_errors": 0,
+      "solids": 41,
+      "solid_validation": [
+        {
+          "object": "eva_torso__pressure_torso",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.116675541
+        },
+        {
+          "object": "eva_torso__neck_ring",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.006789661
+        },
+        {
+          "object": "eva_torso__waist_coupler",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.020613334
+        },
+        {
+          "object": "eva_torso__belt_plate",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00058323
+        },
+        {
+          "object": "eva_torso__service_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002120317
+        },
+        {
+          "object": "eva_torso__captive_fastener",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "eva_torso__captive_fastener.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "eva_torso__captive_fastener.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "eva_torso__captive_fastener.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "eva_torso__chest_screen",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000207669
+        },
+        {
+          "object": "eva_torso__control_key",
+          "closed_edge_errors": 0,
+          "positive_volume": 6.75e-06
+        },
+        {
+          "object": "eva_torso__control_key.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 6.75e-06
+        },
+        {
+          "object": "eva_torso__control_key.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 6.75e-06
+        },
+        {
+          "object": "eva_torso__control_key.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 6.75e-06
+        },
+        {
+          "object": "eva_torso__PLSS_rear_housing",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.059514666
+        },
+        {
+          "object": "eva_torso__PLSS_service_spine",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003129696
+        },
+        {
+          "object": "eva_torso__oxygen_reservoir",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00396834
+        },
+        {
+          "object": "eva_torso__reservoir_cap",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000766485
+        },
+        {
+          "object": "eva_torso__reservoir_cap.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000766485
+        },
+        {
+          "object": "eva_torso__breathing_loop0",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000258657
+        },
+        {
+          "object": "eva_torso__breathing_loop1",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000382084
+        },
+        {
+          "object": "eva_torso__breathing_loop2",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000233125
+        },
+        {
+          "object": "eva_torso__breathing_loop_elbow0",
+          "closed_edge_errors": 0,
+          "positive_volume": 3.4275e-05
+        },
+        {
+          "object": "eva_torso__breathing_loop_elbow1",
+          "closed_edge_errors": 0,
+          "positive_volume": 3.4275e-05
+        },
+        {
+          "object": "eva_torso__front_hose_socket",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000268584
+        },
+        {
+          "object": "eva_torso__harness",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000554202
+        },
+        {
+          "object": "eva_torso__oxygen_reservoir.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00396834
+        },
+        {
+          "object": "eva_torso__reservoir_cap.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000766485
+        },
+        {
+          "object": "eva_torso__reservoir_cap.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000766485
+        },
+        {
+          "object": "eva_torso__breathing_loop0.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000258657
+        },
+        {
+          "object": "eva_torso__breathing_loop1.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000382084
+        },
+        {
+          "object": "eva_torso__breathing_loop2.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000233125
+        },
+        {
+          "object": "eva_torso__breathing_loop_elbow0.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 3.4275e-05
+        },
+        {
+          "object": "eva_torso__breathing_loop_elbow1.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 3.4275e-05
+        },
+        {
+          "object": "eva_torso__front_hose_socket.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000268584
+        },
+        {
+          "object": "eva_torso__harness.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000554202
+        },
+        {
+          "object": "eva_torso__PLSS_radiator",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.9211e-05
+        },
+        {
+          "object": "eva_torso__PLSS_radiator.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.9211e-05
+        },
+        {
+          "object": "eva_torso__PLSS_radiator.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.9211e-05
+        },
+        {
+          "object": "eva_torso__PLSS_radiator.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.9211e-05
+        },
+        {
+          "object": "eva_torso__PLSS_radiator.004",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.9211e-05
+        }
+      ],
+      "preview_origin_blender": [
+        0.0,
+        0.0,
+        1.5
+      ]
+    },
+    {
+      "id": "eva_left_arm",
+      "bone": "leftArm",
+      "resource": "immersiveastra:spacecraft/equipment/eva_left_arm.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/eva_left_arm.json",
+      "bounds_runtime": [
+        [
+          -0.156,
+          -0.15,
+          -0.173
+        ],
+        [
+          0.156,
+          0.735,
+          0.153
+        ]
+      ],
+      "dimensions": [
+        0.312,
+        0.885,
+        0.326
+      ],
+      "triangles": 584,
+      "vertices": 318,
+      "closed_edge_errors": 0,
+      "solids": 13,
+      "solid_validation": [
+        {
+          "object": "eva_left_arm__upper_sleeve",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.037315915
+        },
+        {
+          "object": "eva_left_arm__shoulder_joint",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.012916104
+        },
+        {
+          "object": "eva_left_arm__elbow_bellows",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002126379
+        },
+        {
+          "object": "eva_left_arm__elbow_bellows.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002126379
+        },
+        {
+          "object": "eva_left_arm__elbow_bellows.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002126379
+        },
+        {
+          "object": "eva_left_arm__forearm_gauntlet",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.01717716
+        },
+        {
+          "object": "eva_left_arm__wrist_band",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003446383
+        },
+        {
+          "object": "eva_left_arm__sealed_glove",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.007813417
+        },
+        {
+          "object": "eva_left_arm__service_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000331792
+        },
+        {
+          "object": "eva_left_arm__captive_fastener",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "eva_left_arm__captive_fastener.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "eva_left_arm__captive_fastener.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "eva_left_arm__captive_fastener.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        }
+      ],
+      "preview_origin_blender": [
+        -0.3125,
+        0.0,
+        1.375
+      ]
+    },
+    {
+      "id": "eva_left_leg",
+      "bone": "leftLeg",
+      "resource": "immersiveastra:spacecraft/equipment/eva_left_leg.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/eva_left_leg.json",
+      "bounds_runtime": [
+        [
+          -0.1415,
+          -0.015,
+          -0.198
+        ],
+        [
+          0.1415,
+          0.73,
+          0.146
+        ]
+      ],
+      "dimensions": [
+        0.283,
+        0.745,
+        0.344
+      ],
+      "triangles": 308,
+      "vertices": 168,
+      "closed_edge_errors": 0,
+      "solids": 7,
+      "solid_validation": [
+        {
+          "object": "eva_left_leg__thigh_pressure_layer",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.032755468
+        },
+        {
+          "object": "eva_left_leg__knee_bellows",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002055062
+        },
+        {
+          "object": "eva_left_leg__knee_bellows.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002055062
+        },
+        {
+          "object": "eva_left_leg__knee_bellows.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002055062
+        },
+        {
+          "object": "eva_left_leg__shin_guard",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.021281299
+        },
+        {
+          "object": "eva_left_leg__knee_cap",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001248089
+        },
+        {
+          "object": "eva_left_leg__thigh_pocket",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002070283
+        }
+      ],
+      "preview_origin_blender": [
+        -0.125,
+        0.0,
+        0.75
+      ]
+    },
+    {
+      "id": "eva_left_boot",
+      "bone": "leftLeg",
+      "resource": "immersiveastra:spacecraft/equipment/eva_left_boot.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/eva_left_boot.json",
+      "bounds_runtime": [
+        [
+          -0.152,
+          0.5625,
+          -0.235
+        ],
+        [
+          0.152,
+          0.8055,
+          0.1555
+        ]
+      ],
+      "dimensions": [
+        0.304,
+        0.243,
+        0.3905
+      ],
+      "triangles": 220,
+      "vertices": 120,
+      "closed_edge_errors": 0,
+      "solids": 5,
+      "solid_validation": [
+        {
+          "object": "eva_left_boot__sealed_boot",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.022799583
+        },
+        {
+          "object": "eva_left_boot__boot_sole",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.005329032
+        },
+        {
+          "object": "eva_left_boot__boot_lace_ridge",
+          "closed_edge_errors": 0,
+          "positive_volume": 6.6325e-05
+        },
+        {
+          "object": "eva_left_boot__boot_lace_ridge.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 6.6325e-05
+        },
+        {
+          "object": "eva_left_boot__boot_lace_ridge.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 6.6325e-05
+        }
+      ],
+      "preview_origin_blender": [
+        -0.125,
+        0.0,
+        0.75
+      ]
+    },
+    {
+      "id": "eva_right_arm",
+      "bone": "rightArm",
+      "resource": "immersiveastra:spacecraft/equipment/eva_right_arm.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/eva_right_arm.json",
+      "bounds_runtime": [
+        [
+          -0.156,
+          -0.15,
+          -0.173
+        ],
+        [
+          0.156,
+          0.735,
+          0.153
+        ]
+      ],
+      "dimensions": [
+        0.312,
+        0.885,
+        0.326
+      ],
+      "triangles": 584,
+      "vertices": 318,
+      "closed_edge_errors": 0,
+      "solids": 13,
+      "solid_validation": [
+        {
+          "object": "eva_right_arm__upper_sleeve",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.037315915
+        },
+        {
+          "object": "eva_right_arm__shoulder_joint",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.012916104
+        },
+        {
+          "object": "eva_right_arm__elbow_bellows",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002126379
+        },
+        {
+          "object": "eva_right_arm__elbow_bellows.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002126379
+        },
+        {
+          "object": "eva_right_arm__elbow_bellows.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002126379
+        },
+        {
+          "object": "eva_right_arm__forearm_gauntlet",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.01717716
+        },
+        {
+          "object": "eva_right_arm__wrist_band",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003446383
+        },
+        {
+          "object": "eva_right_arm__sealed_glove",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.007813417
+        },
+        {
+          "object": "eva_right_arm__service_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000331792
+        },
+        {
+          "object": "eva_right_arm__captive_fastener",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "eva_right_arm__captive_fastener.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "eva_right_arm__captive_fastener.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "eva_right_arm__captive_fastener.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        }
+      ],
+      "preview_origin_blender": [
+        0.3125,
+        0.0,
+        1.375
+      ]
+    },
+    {
+      "id": "eva_right_leg",
+      "bone": "rightLeg",
+      "resource": "immersiveastra:spacecraft/equipment/eva_right_leg.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/eva_right_leg.json",
+      "bounds_runtime": [
+        [
+          -0.1415,
+          -0.015,
+          -0.198
+        ],
+        [
+          0.1415,
+          0.73,
+          0.146
+        ]
+      ],
+      "dimensions": [
+        0.283,
+        0.745,
+        0.344
+      ],
+      "triangles": 308,
+      "vertices": 168,
+      "closed_edge_errors": 0,
+      "solids": 7,
+      "solid_validation": [
+        {
+          "object": "eva_right_leg__thigh_pressure_layer",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.032755468
+        },
+        {
+          "object": "eva_right_leg__knee_bellows",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002055062
+        },
+        {
+          "object": "eva_right_leg__knee_bellows.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002055062
+        },
+        {
+          "object": "eva_right_leg__knee_bellows.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002055062
+        },
+        {
+          "object": "eva_right_leg__shin_guard",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.021281299
+        },
+        {
+          "object": "eva_right_leg__knee_cap",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001248089
+        },
+        {
+          "object": "eva_right_leg__thigh_pocket",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002070283
+        }
+      ],
+      "preview_origin_blender": [
+        0.125,
+        0.0,
+        0.75
+      ]
+    },
+    {
+      "id": "eva_right_boot",
+      "bone": "rightLeg",
+      "resource": "immersiveastra:spacecraft/equipment/eva_right_boot.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/eva_right_boot.json",
+      "bounds_runtime": [
+        [
+          -0.152,
+          0.5625,
+          -0.235
+        ],
+        [
+          0.152,
+          0.8055,
+          0.1555
+        ]
+      ],
+      "dimensions": [
+        0.304,
+        0.243,
+        0.3905
+      ],
+      "triangles": 220,
+      "vertices": 120,
+      "closed_edge_errors": 0,
+      "solids": 5,
+      "solid_validation": [
+        {
+          "object": "eva_right_boot__sealed_boot",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.022799583
+        },
+        {
+          "object": "eva_right_boot__boot_sole",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.005329032
+        },
+        {
+          "object": "eva_right_boot__boot_lace_ridge",
+          "closed_edge_errors": 0,
+          "positive_volume": 6.6325e-05
+        },
+        {
+          "object": "eva_right_boot__boot_lace_ridge.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 6.6325e-05
+        },
+        {
+          "object": "eva_right_boot__boot_lace_ridge.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 6.6325e-05
+        }
+      ],
+      "preview_origin_blender": [
+        0.125,
+        0.0,
+        0.75
+      ]
+    },
+    {
+      "id": "hv_eva_kit",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_eva_kit.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_eva_kit.json",
+      "bounds_runtime": [
+        [
+          -0.365,
+          0.145,
+          -0.27399
+        ],
+        [
+          0.365,
+          0.8425,
+          0.19
+        ]
+      ],
+      "dimensions": [
+        0.73,
+        0.6975,
+        0.46399
+      ],
+      "triangles": 676,
+      "vertices": 360,
+      "closed_edge_errors": 0,
+      "solids": 12,
+      "solid_validation": [
+        {
+          "object": "hv_eva_kit__sealed_main_case",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.158348166
+        },
+        {
+          "object": "hv_eva_kit__lid_seam",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.006592835
+        },
+        {
+          "object": "hv_eva_kit__lid",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.011276381
+        },
+        {
+          "object": "hv_eva_kit__latch",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000225486
+        },
+        {
+          "object": "hv_eva_kit__latch.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000225486
+        },
+        {
+          "object": "hv_eva_kit__handle_foot",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "hv_eva_kit__handle_foot.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "hv_eva_kit__carry_grip",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000521448
+        },
+        {
+          "object": "hv_eva_kit__EVA_identifier",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001478398
+        },
+        {
+          "object": "hv_eva_kit__suit_symbol",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000261286
+        },
+        {
+          "object": "hv_eva_kit__case_corner",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000700611
+        },
+        {
+          "object": "hv_eva_kit__case_corner.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000700611
+        }
+      ],
+      "preview_origin_blender": [
+        2.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_life_support",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_life_support.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_life_support.json",
+      "bounds_runtime": [
+        [
+          -0.375,
+          0.105,
+          -0.34
+        ],
+        [
+          0.255,
+          0.8925,
+          0.125
+        ]
+      ],
+      "dimensions": [
+        0.63,
+        0.7875,
+        0.465
+      ],
+      "triangles": 1168,
+      "vertices": 628,
+      "closed_edge_errors": 0,
+      "solids": 22,
+      "solid_validation": [
+        {
+          "object": "hv_life_support__PLSS_chassis",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.080899669
+        },
+        {
+          "object": "hv_life_support__oxygen_bottle",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.011664001
+        },
+        {
+          "object": "hv_life_support__bottle_dome",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002720665
+        },
+        {
+          "object": "hv_life_support__bottle_dome.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002720665
+        },
+        {
+          "object": "hv_life_support__retaining_strap",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000180792
+        },
+        {
+          "object": "hv_life_support__oxygen_bottle.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.011664001
+        },
+        {
+          "object": "hv_life_support__bottle_dome.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002720665
+        },
+        {
+          "object": "hv_life_support__bottle_dome.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002720665
+        },
+        {
+          "object": "hv_life_support__retaining_strap.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000180792
+        },
+        {
+          "object": "hv_life_support__service_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001211167
+        },
+        {
+          "object": "hv_life_support__captive_fastener",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_life_support__captive_fastener.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_life_support__captive_fastener.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_life_support__captive_fastener.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_life_support__handle_foot",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "hv_life_support__handle_foot.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "hv_life_support__carry_grip",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000521448
+        },
+        {
+          "object": "hv_life_support__service_hose0",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000290474
+        },
+        {
+          "object": "hv_life_support__service_hose1",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000655267
+        },
+        {
+          "object": "hv_life_support__service_hose2",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000389711
+        },
+        {
+          "object": "hv_life_support__service_hose_elbow0",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.0296e-05
+        },
+        {
+          "object": "hv_life_support__service_hose_elbow1",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.0296e-05
+        }
+      ],
+      "preview_origin_blender": [
+        3.180000066757202,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "lunar_sample",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/lunar_sample.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/lunar_sample.json",
+      "bounds_runtime": [
+        [
+          -0.248,
+          0.15,
+          -0.265
+        ],
+        [
+          0.248,
+          0.8825,
+          0.248
+        ]
+      ],
+      "dimensions": [
+        0.496,
+        0.7325,
+        0.513
+      ],
+      "triangles": 632,
+      "vertices": 344,
+      "closed_edge_errors": 0,
+      "solids": 14,
+      "solid_validation": [
+        {
+          "object": "lunar_sample__sample_canister",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.093931953
+        },
+        {
+          "object": "lunar_sample__seal_band",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.009414624
+        },
+        {
+          "object": "lunar_sample__seal_band.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.009414627
+        },
+        {
+          "object": "lunar_sample__seal_band.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.009414616
+        },
+        {
+          "object": "lunar_sample__pressure_lid",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.006762785
+        },
+        {
+          "object": "lunar_sample__handle_foot",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "lunar_sample__handle_foot.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "lunar_sample__carry_grip",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000540828
+        },
+        {
+          "object": "lunar_sample__service_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001232667
+        },
+        {
+          "object": "lunar_sample__captive_fastener",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "lunar_sample__captive_fastener.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "lunar_sample__captive_fastener.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "lunar_sample__captive_fastener.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "lunar_sample__sample_label",
+          "closed_edge_errors": 0,
+          "positive_volume": 9.0931e-05
+        }
+      ],
+      "preview_origin_blender": [
+        4.360000133514404,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "lunar_data",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/lunar_data.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/lunar_data.json",
+      "bounds_runtime": [
+        [
+          -0.215,
+          0.12,
+          -0.132
+        ],
+        [
+          0.215,
+          1.02,
+          0.185
+        ]
+      ],
+      "dimensions": [
+        0.43,
+        0.9,
+        0.317
+      ],
+      "triangles": 580,
+      "vertices": 320,
+      "closed_edge_errors": 0,
+      "solids": 15,
+      "solid_validation": [
+        {
+          "object": "lunar_data__recorder_body",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.050454003
+        },
+        {
+          "object": "lunar_data__service_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003277917
+        },
+        {
+          "object": "lunar_data__captive_fastener",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "lunar_data__captive_fastener.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "lunar_data__captive_fastener.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "lunar_data__captive_fastener.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "lunar_data__display",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000592667
+        },
+        {
+          "object": "lunar_data__sealed_key",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.8533e-05
+        },
+        {
+          "object": "lunar_data__sealed_key.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.8533e-05
+        },
+        {
+          "object": "lunar_data__sealed_key.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.8533e-05
+        },
+        {
+          "object": "lunar_data__sealed_key.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.8533e-05
+        },
+        {
+          "object": "lunar_data__sealed_key.004",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.8533e-05
+        },
+        {
+          "object": "lunar_data__sealed_key.005",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.8533e-05
+        },
+        {
+          "object": "lunar_data__antenna",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000181019
+        },
+        {
+          "object": "lunar_data__grip",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.004843333
+        }
+      ],
+      "preview_origin_blender": [
+        5.539999961853027,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "docking_collar",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/docking_collar.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/docking_collar.json",
+      "bounds_runtime": [
+        [
+          -0.3875,
+          0.1125,
+          -0.075
+        ],
+        [
+          0.3875,
+          0.8875,
+          0.079641
+        ]
+      ],
+      "dimensions": [
+        0.775,
+        0.775,
+        0.154641
+      ],
+      "triangles": 736,
+      "vertices": 384,
+      "closed_edge_errors": 0,
+      "solids": 10,
+      "solid_validation": [
+        {
+          "object": "docking_collar__pressure_seal",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.01491759
+        },
+        {
+          "object": "docking_collar__docking_flange",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.008781134
+        },
+        {
+          "object": "docking_collar__capture_lug",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000766566
+        },
+        {
+          "object": "docking_collar__capture_lug.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000766566
+        },
+        {
+          "object": "docking_collar__capture_lug.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000766566
+        },
+        {
+          "object": "docking_collar__capture_lug.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000766566
+        },
+        {
+          "object": "docking_collar__capture_lug.004",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000766566
+        },
+        {
+          "object": "docking_collar__capture_lug.005",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000766566
+        },
+        {
+          "object": "docking_collar__capture_lug.006",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000766566
+        },
+        {
+          "object": "docking_collar__capture_lug.007",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000766566
+        }
+      ],
+      "preview_origin_blender": [
+        6.71999979019165,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_p01_engine",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_p01_engine.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_p01_engine.json",
+      "bounds_runtime": [
+        [
+          -0.275,
+          0.135,
+          -0.24
+        ],
+        [
+          0.275,
+          0.8,
+          0.24
+        ]
+      ],
+      "dimensions": [
+        0.55,
+        0.665,
+        0.48
+      ],
+      "triangles": 460,
+      "vertices": 252,
+      "closed_edge_errors": 0,
+      "solids": 11,
+      "solid_validation": [
+        {
+          "object": "hv_p01_engine__nozzle",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.027108275
+        },
+        {
+          "object": "hv_p01_engine__thrust_chamber",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.008099999
+        },
+        {
+          "object": "hv_p01_engine__mount_frame",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.025364001
+        },
+        {
+          "object": "hv_p01_engine__turbopump",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003034501
+        },
+        {
+          "object": "hv_p01_engine__feed_line0",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000488752
+        },
+        {
+          "object": "hv_p01_engine__feed_line1",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000261684
+        },
+        {
+          "object": "hv_p01_engine__feed_line_elbow0",
+          "closed_edge_errors": 0,
+          "positive_volume": 4.4499e-05
+        },
+        {
+          "object": "hv_p01_engine__feed_line0.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000488752
+        },
+        {
+          "object": "hv_p01_engine__feed_line1.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000261684
+        },
+        {
+          "object": "hv_p01_engine__feed_line_elbow0.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 4.4499e-05
+        },
+        {
+          "object": "hv_p01_engine__nozzle_exit",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001059611
+        }
+      ],
+      "preview_origin_blender": [
+        7.900000095367432,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_p01_avionics",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_p01_avionics.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_p01_avionics.json",
+      "bounds_runtime": [
+        [
+          -0.29,
+          0.21,
+          -0.285
+        ],
+        [
+          0.322001,
+          0.7775,
+          0.18
+        ]
+      ],
+      "dimensions": [
+        0.612001,
+        0.5675,
+        0.465
+      ],
+      "triangles": 812,
+      "vertices": 448,
+      "closed_edge_errors": 0,
+      "solids": 21,
+      "solid_validation": [
+        {
+          "object": "hv_p01_avionics__sealed_main_case",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.096973666
+        },
+        {
+          "object": "hv_p01_avionics__lid_seam",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.004267451
+        },
+        {
+          "object": "hv_p01_avionics__lid",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.007251039
+        },
+        {
+          "object": "hv_p01_avionics__latch",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000225486
+        },
+        {
+          "object": "hv_p01_avionics__latch.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000225486
+        },
+        {
+          "object": "hv_p01_avionics__handle_foot",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "hv_p01_avionics__handle_foot.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "hv_p01_avionics__carry_grip",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000521448
+        },
+        {
+          "object": "hv_p01_avionics__service_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002737017
+        },
+        {
+          "object": "hv_p01_avionics__captive_fastener",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_p01_avionics__captive_fastener.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_p01_avionics__captive_fastener.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_p01_avionics__captive_fastener.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_p01_avionics__signal_connector",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000163483
+        },
+        {
+          "object": "hv_p01_avionics__signal_connector.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000163483
+        },
+        {
+          "object": "hv_p01_avionics__signal_connector.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000163483
+        },
+        {
+          "object": "hv_p01_avionics__cooling_fin",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000211434
+        },
+        {
+          "object": "hv_p01_avionics__cooling_fin.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000211434
+        },
+        {
+          "object": "hv_p01_avionics__cooling_fin.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000211434
+        },
+        {
+          "object": "hv_p01_avionics__cooling_fin.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000211434
+        },
+        {
+          "object": "hv_p01_avionics__cooling_fin.004",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000211434
+        }
+      ],
+      "preview_origin_blender": [
+        9.079999923706055,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_p01_tank",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_p01_tank.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_p01_tank.json",
+      "bounds_runtime": [
+        [
+          -0.245,
+          0.14,
+          -0.254
+        ],
+        [
+          0.245,
+          0.922124,
+          0.245
+        ]
+      ],
+      "dimensions": [
+        0.49,
+        0.782124,
+        0.499
+      ],
+      "triangles": 1020,
+      "vertices": 532,
+      "closed_edge_errors": 0,
+      "solids": 12,
+      "solid_validation": [
+        {
+          "object": "hv_p01_tank__tank_body",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.072699894
+        },
+        {
+          "object": "hv_p01_tank__tank_dome",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.028190011
+        },
+        {
+          "object": "hv_p01_tank__tank_dome.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.028190011
+        },
+        {
+          "object": "hv_p01_tank__tank_band",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.008085642
+        },
+        {
+          "object": "hv_p01_tank__tank_band.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.008085637
+        },
+        {
+          "object": "hv_p01_tank__valve_stem",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.0003675
+        },
+        {
+          "object": "hv_p01_tank__valve_wheel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00022761
+        },
+        {
+          "object": "hv_p01_tank__service_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000432667
+        },
+        {
+          "object": "hv_p01_tank__captive_fastener",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_p01_tank__captive_fastener.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_p01_tank__captive_fastener.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_p01_tank__captive_fastener.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        }
+      ],
+      "preview_origin_blender": [
+        10.260000228881836,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_p01_recovery",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_p01_recovery.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_p01_recovery.json",
+      "bounds_runtime": [
+        [
+          -0.275,
+          0.165,
+          -0.2115
+        ],
+        [
+          0.3325,
+          0.8625,
+          0.17
+        ]
+      ],
+      "dimensions": [
+        0.6075,
+        0.6975,
+        0.3815
+      ],
+      "triangles": 396,
+      "vertices": 216,
+      "closed_edge_errors": 0,
+      "solids": 9,
+      "solid_validation": [
+        {
+          "object": "hv_p01_recovery__packed_canopy",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.102263331
+        },
+        {
+          "object": "hv_p01_recovery__restraint_web",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000957178
+        },
+        {
+          "object": "hv_p01_recovery__restraint_web.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000957178
+        },
+        {
+          "object": "hv_p01_recovery__cross_web",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000637475
+        },
+        {
+          "object": "hv_p01_recovery__cross_web.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000637475
+        },
+        {
+          "object": "hv_p01_recovery__deployment_handle",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001003616
+        },
+        {
+          "object": "hv_p01_recovery__handle_foot",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "hv_p01_recovery__handle_foot.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "hv_p01_recovery__carry_grip",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000463308
+        }
+      ],
+      "preview_origin_blender": [
+        11.4399995803833,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_thermal_shield",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_thermal_shield.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_thermal_shield.json",
+      "bounds_runtime": [
+        [
+          -0.365,
+          0.115,
+          -0.0855
+        ],
+        [
+          0.365,
+          0.845,
+          0.118
+        ]
+      ],
+      "dimensions": [
+        0.73,
+        0.73,
+        0.2035
+      ],
+      "triangles": 528,
+      "vertices": 288,
+      "closed_edge_errors": 0,
+      "solids": 12,
+      "solid_validation": [
+        {
+          "object": "hv_thermal_shield__ablative_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.047044419
+        },
+        {
+          "object": "hv_thermal_shield__ceramic_tile",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002105613
+        },
+        {
+          "object": "hv_thermal_shield__ceramic_tile.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002105613
+        },
+        {
+          "object": "hv_thermal_shield__ceramic_tile.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002105613
+        },
+        {
+          "object": "hv_thermal_shield__ceramic_tile.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002105613
+        },
+        {
+          "object": "hv_thermal_shield__ceramic_tile.004",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002105613
+        },
+        {
+          "object": "hv_thermal_shield__ceramic_tile.005",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002105613
+        },
+        {
+          "object": "hv_thermal_shield__ceramic_tile.006",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002105613
+        },
+        {
+          "object": "hv_thermal_shield__ceramic_tile.007",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002105613
+        },
+        {
+          "object": "hv_thermal_shield__ceramic_tile.008",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002105613
+        },
+        {
+          "object": "hv_thermal_shield__rear_bracket",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002203728
+        },
+        {
+          "object": "hv_thermal_shield__rear_bracket.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002203728
+        }
+      ],
+      "preview_origin_blender": [
+        12.619999885559082,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "s0_station_kit",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/s0_station_kit.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/s0_station_kit.json",
+      "bounds_runtime": [
+        [
+          -0.42,
+          0.145,
+          -0.33
+        ],
+        [
+          0.42,
+          0.8425,
+          0.23
+        ]
+      ],
+      "dimensions": [
+        0.84,
+        0.6975,
+        0.56
+      ],
+      "triangles": 728,
+      "vertices": 400,
+      "closed_edge_errors": 0,
+      "solids": 18,
+      "solid_validation": [
+        {
+          "object": "s0_station_kit__sealed_main_case",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.23125317
+        },
+        {
+          "object": "s0_station_kit__lid_seam",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.007929786
+        },
+        {
+          "object": "s0_station_kit__lid",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.013591575
+        },
+        {
+          "object": "s0_station_kit__latch",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000225486
+        },
+        {
+          "object": "s0_station_kit__latch.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000225486
+        },
+        {
+          "object": "s0_station_kit__handle_foot",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "s0_station_kit__handle_foot.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "s0_station_kit__carry_grip",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000521448
+        },
+        {
+          "object": "s0_station_kit__reinforced_rail",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001718244
+        },
+        {
+          "object": "s0_station_kit__reinforced_rail.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001718244
+        },
+        {
+          "object": "s0_station_kit__service_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002827194
+        },
+        {
+          "object": "s0_station_kit__captive_fastener",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "s0_station_kit__captive_fastener.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "s0_station_kit__captive_fastener.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "s0_station_kit__captive_fastener.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "s0_station_kit__tool_drawer",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000617541
+        },
+        {
+          "object": "s0_station_kit__tool_drawer.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000617541
+        },
+        {
+          "object": "s0_station_kit__tool_drawer.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000617541
+        }
+      ],
+      "preview_origin_blender": [
+        13.800000190734863,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "c20_kit",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/c20_kit.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/c20_kit.json",
+      "bounds_runtime": [
+        [
+          -0.4,
+          0.1,
+          -0.3725
+        ],
+        [
+          0.4,
+          0.8875,
+          0.265
+        ]
+      ],
+      "dimensions": [
+        0.8,
+        0.7875,
+        0.6375
+      ],
+      "triangles": 728,
+      "vertices": 400,
+      "closed_edge_errors": 0,
+      "solids": 18,
+      "solid_validation": [
+        {
+          "object": "c20_kit__sealed_main_case",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.292055151
+        },
+        {
+          "object": "c20_kit__lid_seam",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.008679239
+        },
+        {
+          "object": "c20_kit__lid",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.014896051
+        },
+        {
+          "object": "c20_kit__latch",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000225486
+        },
+        {
+          "object": "c20_kit__latch.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000225486
+        },
+        {
+          "object": "c20_kit__handle_foot",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "c20_kit__handle_foot.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "c20_kit__carry_grip",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000521448
+        },
+        {
+          "object": "c20_kit__reinforced_rail",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00197393
+        },
+        {
+          "object": "c20_kit__reinforced_rail.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00197393
+        },
+        {
+          "object": "c20_kit__service_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003091933
+        },
+        {
+          "object": "c20_kit__captive_fastener",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "c20_kit__captive_fastener.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "c20_kit__captive_fastener.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "c20_kit__captive_fastener.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "c20_kit__cargo_lock",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000338201
+        },
+        {
+          "object": "c20_kit__cargo_lock.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000338201
+        },
+        {
+          "object": "c20_kit__cargo_lock.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000338201
+        }
+      ],
+      "preview_origin_blender": [
+        14.979999542236328,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_l10_kit",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_l10_kit.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_l10_kit.json",
+      "bounds_runtime": [
+        [
+          -0.315,
+          0.03,
+          -0.39
+        ],
+        [
+          0.315001,
+          0.9575,
+          0.22
+        ]
+      ],
+      "dimensions": [
+        0.630001,
+        0.9275,
+        0.61
+      ],
+      "triangles": 684,
+      "vertices": 376,
+      "closed_edge_errors": 0,
+      "solids": 17,
+      "solid_validation": [
+        {
+          "object": "hv_l10_kit__sealed_main_case",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.228397157
+        },
+        {
+          "object": "hv_l10_kit__lid_seam",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00819394
+        },
+        {
+          "object": "hv_l10_kit__lid",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.014050799
+        },
+        {
+          "object": "hv_l10_kit__latch",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000225486
+        },
+        {
+          "object": "hv_l10_kit__latch.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000225486
+        },
+        {
+          "object": "hv_l10_kit__handle_foot",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "hv_l10_kit__handle_foot.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "hv_l10_kit__carry_grip",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000521448
+        },
+        {
+          "object": "hv_l10_kit__reinforced_rail",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002371664
+        },
+        {
+          "object": "hv_l10_kit__reinforced_rail.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002371664
+        },
+        {
+          "object": "hv_l10_kit__service_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002920873
+        },
+        {
+          "object": "hv_l10_kit__captive_fastener",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_l10_kit__captive_fastener.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_l10_kit__captive_fastener.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_l10_kit__captive_fastener.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_l10_kit__coupling_fixture",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.0028125
+        },
+        {
+          "object": "hv_l10_kit__coupling_plug",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000294
+        }
+      ],
+      "preview_origin_blender": [
+        16.15999984741211,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_p01_kit",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_p01_kit.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_p01_kit.json",
+      "bounds_runtime": [
+        [
+          -0.35,
+          0.14,
+          -0.36
+        ],
+        [
+          0.35,
+          0.8475,
+          0.2
+        ]
+      ],
+      "dimensions": [
+        0.7,
+        0.7075,
+        0.56
+      ],
+      "triangles": 440,
+      "vertices": 240,
+      "closed_edge_errors": 0,
+      "solids": 10,
+      "solid_validation": [
+        {
+          "object": "hv_p01_kit__sealed_main_case",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.169614668
+        },
+        {
+          "object": "hv_p01_kit__lid_seam",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.006702645
+        },
+        {
+          "object": "hv_p01_kit__lid",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.011466889
+        },
+        {
+          "object": "hv_p01_kit__latch",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000225486
+        },
+        {
+          "object": "hv_p01_kit__latch.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000225486
+        },
+        {
+          "object": "hv_p01_kit__handle_foot",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "hv_p01_kit__handle_foot.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000156552
+        },
+        {
+          "object": "hv_p01_kit__carry_grip",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000521448
+        },
+        {
+          "object": "hv_p01_kit__engine_assembly_symbol",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.005352
+        },
+        {
+          "object": "hv_p01_kit__kit_top_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000464917
+        }
+      ],
+      "preview_origin_blender": [
+        17.34000015258789,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_l10_stage1",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_l10_stage1.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_l10_stage1.json",
+      "bounds_runtime": [
+        [
+          -0.380001,
+          0.087,
+          -0.275
+        ],
+        [
+          0.380001,
+          0.87,
+          0.27
+        ]
+      ],
+      "dimensions": [
+        0.760002,
+        0.783,
+        0.545
+      ],
+      "triangles": 548,
+      "vertices": 296,
+      "closed_edge_errors": 0,
+      "solids": 11,
+      "solid_validation": [
+        {
+          "object": "hv_l10_stage1__stage_pressure_shell",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.124173099
+        },
+        {
+          "object": "hv_l10_stage1__stage_structural_band",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.008480878
+        },
+        {
+          "object": "hv_l10_stage1__stage_structural_band.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.008480875
+        },
+        {
+          "object": "hv_l10_stage1__stage_structural_band.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.008480875
+        },
+        {
+          "object": "hv_l10_stage1__stage_engine",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.006734
+        },
+        {
+          "object": "hv_l10_stage1__sealed_nozzle_exit",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000294
+        },
+        {
+          "object": "hv_l10_stage1__roll_mark",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000210635
+        },
+        {
+          "object": "hv_l10_stage1__separation_lug",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000505652
+        },
+        {
+          "object": "hv_l10_stage1__separation_lug.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000505652
+        },
+        {
+          "object": "hv_l10_stage1__stabilizer",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001951938
+        },
+        {
+          "object": "hv_l10_stage1__stabilizer.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001951938
+        }
+      ],
+      "preview_origin_blender": [
+        18.520000457763672,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_l10_stage2",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_l10_stage2.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_l10_stage2.json",
+      "bounds_runtime": [
+        [
+          -0.2395,
+          0.087,
+          -0.215
+        ],
+        [
+          0.2395,
+          0.87,
+          0.21
+        ]
+      ],
+      "dimensions": [
+        0.479,
+        0.783,
+        0.425
+      ],
+      "triangles": 460,
+      "vertices": 248,
+      "closed_edge_errors": 0,
+      "solids": 9,
+      "solid_validation": [
+        {
+          "object": "hv_l10_stage2__stage_pressure_shell",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.073475217
+        },
+        {
+          "object": "hv_l10_stage2__stage_structural_band",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.005130407
+        },
+        {
+          "object": "hv_l10_stage2__stage_structural_band.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.005130405
+        },
+        {
+          "object": "hv_l10_stage2__stage_structural_band.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.005130405
+        },
+        {
+          "object": "hv_l10_stage2__stage_engine",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.006734
+        },
+        {
+          "object": "hv_l10_stage2__sealed_nozzle_exit",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000294
+        },
+        {
+          "object": "hv_l10_stage2__roll_mark",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000210635
+        },
+        {
+          "object": "hv_l10_stage2__separation_lug",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000505652
+        },
+        {
+          "object": "hv_l10_stage2__separation_lug.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000505652
+        }
+      ],
+      "preview_origin_blender": [
+        19.700000762939453,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_l10_payload",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_l10_payload.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_l10_payload.json",
+      "bounds_runtime": [
+        [
+          -0.309999,
+          0.17,
+          -0.31
+        ],
+        [
+          0.309999,
+          0.8,
+          0.31
+        ]
+      ],
+      "dimensions": [
+        0.619998,
+        0.63,
+        0.62
+      ],
+      "triangles": 408,
+      "vertices": 224,
+      "closed_edge_errors": 0,
+      "solids": 10,
+      "solid_validation": [
+        {
+          "object": "hv_l10_payload__capsule_heatshield",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.01471035
+        },
+        {
+          "object": "hv_l10_payload__crew_pressure_capsule",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.065294973
+        },
+        {
+          "object": "hv_l10_payload__docking_neck",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.004320001
+        },
+        {
+          "object": "hv_l10_payload__service_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000875417
+        },
+        {
+          "object": "hv_l10_payload__captive_fastener",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_l10_payload__captive_fastener.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_l10_payload__captive_fastener.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_l10_payload__captive_fastener.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "hv_l10_payload__RCS_cover",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002714667
+        },
+        {
+          "object": "hv_l10_payload__RCS_cover.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002714667
+        }
+      ],
+      "preview_origin_blender": [
+        20.8799991607666,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_ground_article",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_ground_article.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_ground_article.json",
+      "bounds_runtime": [
+        [
+          -0.355,
+          0.075,
+          -0.25
+        ],
+        [
+          0.355,
+          0.755,
+          0.25
+        ]
+      ],
+      "dimensions": [
+        0.71,
+        0.68,
+        0.5
+      ],
+      "triangles": 324,
+      "vertices": 178,
+      "closed_edge_errors": 0,
+      "solids": 8,
+      "solid_validation": [
+        {
+          "object": "hv_ground_article__test_stand",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.038791332
+        },
+        {
+          "object": "hv_ground_article__reaction_column",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003348251
+        },
+        {
+          "object": "hv_ground_article__reaction_column.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003348251
+        },
+        {
+          "object": "hv_ground_article__test_chamber",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.020579999
+        },
+        {
+          "object": "hv_ground_article__load_cell",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.008667333
+        },
+        {
+          "object": "hv_ground_article__test_feed0",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000742462
+        },
+        {
+          "object": "hv_ground_article__test_feed1",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000335876
+        },
+        {
+          "object": "hv_ground_article__test_feed_elbow0",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.0296e-05
+        }
+      ],
+      "preview_origin_blender": [
+        22.059999465942383,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_ground_certificate",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_ground_certificate.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_ground_certificate.json",
+      "bounds_runtime": [
+        [
+          -0.215,
+          0.185,
+          -0.059
+        ],
+        [
+          0.215,
+          0.795,
+          0.0225
+        ]
+      ],
+      "dimensions": [
+        0.43,
+        0.61,
+        0.0815
+      ],
+      "triangles": 396,
+      "vertices": 216,
+      "closed_edge_errors": 0,
+      "solids": 9,
+      "solid_validation": [
+        {
+          "object": "hv_ground_certificate__credential_rigid_body",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.011333251
+        },
+        {
+          "object": "hv_ground_certificate__laminated_record",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003253122
+        },
+        {
+          "object": "hv_ground_certificate__credential_header",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000220843
+        },
+        {
+          "object": "hv_ground_certificate__record_line",
+          "closed_edge_errors": 0,
+          "positive_volume": 3.1697e-05
+        },
+        {
+          "object": "hv_ground_certificate__record_line.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.8247e-05
+        },
+        {
+          "object": "hv_ground_certificate__record_line.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 3.1697e-05
+        },
+        {
+          "object": "hv_ground_certificate__record_line.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.8247e-05
+        },
+        {
+          "object": "hv_ground_certificate__embossed_seal",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000166212
+        },
+        {
+          "object": "hv_ground_certificate__identity_chip",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.0094e-05
+        }
+      ],
+      "preview_origin_blender": [
+        23.239999771118164,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_flight_data",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_flight_data.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_flight_data.json",
+      "bounds_runtime": [
+        [
+          -0.18,
+          0.187,
+          -0.105
+        ],
+        [
+          0.18,
+          0.745,
+          0.06
+        ]
+      ],
+      "dimensions": [
+        0.36,
+        0.558,
+        0.165
+      ],
+      "triangles": 528,
+      "vertices": 288,
+      "closed_edge_errors": 0,
+      "solids": 12,
+      "solid_validation": [
+        {
+          "object": "hv_flight_data__data_cartridge",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.021975108
+        },
+        {
+          "object": "hv_flight_data__cartridge_guard",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003534496
+        },
+        {
+          "object": "hv_flight_data__encoded_data_window",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000917136
+        },
+        {
+          "object": "hv_flight_data__contact_pin",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.673e-05
+        },
+        {
+          "object": "hv_flight_data__contact_pin.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.673e-05
+        },
+        {
+          "object": "hv_flight_data__contact_pin.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.673e-05
+        },
+        {
+          "object": "hv_flight_data__contact_pin.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.673e-05
+        },
+        {
+          "object": "hv_flight_data__contact_pin.004",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.673e-05
+        },
+        {
+          "object": "hv_flight_data__telemetry_bar",
+          "closed_edge_errors": 0,
+          "positive_volume": 7.849e-06
+        },
+        {
+          "object": "hv_flight_data__telemetry_bar.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.2115e-05
+        },
+        {
+          "object": "hv_flight_data__telemetry_bar.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.6381e-05
+        },
+        {
+          "object": "hv_flight_data__telemetry_bar.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.0647e-05
+        }
+      ],
+      "preview_origin_blender": [
+        24.420000076293945,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_guidance_data",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_guidance_data.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_guidance_data.json",
+      "bounds_runtime": [
+        [
+          -0.18,
+          0.187,
+          -0.106
+        ],
+        [
+          0.18,
+          0.745,
+          0.06
+        ]
+      ],
+      "dimensions": [
+        0.36,
+        0.558,
+        0.166
+      ],
+      "triangles": 440,
+      "vertices": 240,
+      "closed_edge_errors": 0,
+      "solids": 10,
+      "solid_validation": [
+        {
+          "object": "hv_guidance_data__data_cartridge",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.021975108
+        },
+        {
+          "object": "hv_guidance_data__cartridge_guard",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003534496
+        },
+        {
+          "object": "hv_guidance_data__encoded_data_window",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000917136
+        },
+        {
+          "object": "hv_guidance_data__contact_pin",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.673e-05
+        },
+        {
+          "object": "hv_guidance_data__contact_pin.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.673e-05
+        },
+        {
+          "object": "hv_guidance_data__contact_pin.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.673e-05
+        },
+        {
+          "object": "hv_guidance_data__contact_pin.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.673e-05
+        },
+        {
+          "object": "hv_guidance_data__contact_pin.004",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.673e-05
+        },
+        {
+          "object": "hv_guidance_data__crosshair_h",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.5513e-05
+        },
+        {
+          "object": "hv_guidance_data__crosshair_v",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.1253e-05
+        }
+      ],
+      "preview_origin_blender": [
+        25.600000381469727,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_orbital_data",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_orbital_data.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_orbital_data.json",
+      "bounds_runtime": [
+        [
+          -0.18,
+          0.187,
+          -0.109928
+        ],
+        [
+          0.18,
+          0.745,
+          0.06
+        ]
+      ],
+      "dimensions": [
+        0.36,
+        0.558,
+        0.169928
+      ],
+      "triangles": 544,
+      "vertices": 288,
+      "closed_edge_errors": 0,
+      "solids": 9,
+      "solid_validation": [
+        {
+          "object": "hv_orbital_data__data_cartridge",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.021975108
+        },
+        {
+          "object": "hv_orbital_data__cartridge_guard",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003534496
+        },
+        {
+          "object": "hv_orbital_data__encoded_data_window",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000917136
+        },
+        {
+          "object": "hv_orbital_data__contact_pin",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.673e-05
+        },
+        {
+          "object": "hv_orbital_data__contact_pin.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.673e-05
+        },
+        {
+          "object": "hv_orbital_data__contact_pin.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.673e-05
+        },
+        {
+          "object": "hv_orbital_data__contact_pin.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.673e-05
+        },
+        {
+          "object": "hv_orbital_data__contact_pin.004",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.673e-05
+        },
+        {
+          "object": "hv_orbital_data__orbital_trace",
+          "closed_edge_errors": 0,
+          "positive_volume": 7.7376e-05
+        }
+      ],
+      "preview_origin_blender": [
+        26.780000686645508,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_thermal_sample",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_thermal_sample.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_thermal_sample.json",
+      "bounds_runtime": [
+        [
+          -0.215,
+          0.215,
+          -0.1085
+        ],
+        [
+          0.215,
+          0.6725,
+          0.055
+        ]
+      ],
+      "dimensions": [
+        0.43,
+        0.4575,
+        0.1635
+      ],
+      "triangles": 264,
+      "vertices": 144,
+      "closed_edge_errors": 0,
+      "solids": 6,
+      "solid_validation": [
+        {
+          "object": "hv_thermal_sample__sample_mount",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.019741544
+        },
+        {
+          "object": "hv_thermal_sample__ablative_test_coupon",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001608708
+        },
+        {
+          "object": "hv_thermal_sample__ablative_test_coupon.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001608708
+        },
+        {
+          "object": "hv_thermal_sample__ablative_test_coupon.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001608708
+        },
+        {
+          "object": "hv_thermal_sample__ablative_test_coupon.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001608708
+        },
+        {
+          "object": "hv_thermal_sample__charred_edge",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001028331
+        }
+      ],
+      "preview_origin_blender": [
+        27.959999084472656,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_seal",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_seal.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_seal.json",
+      "bounds_runtime": [
+        [
+          -0.280001,
+          0.184,
+          -0.038971
+        ],
+        [
+          0.280001,
+          0.736,
+          0.075
+        ]
+      ],
+      "dimensions": [
+        0.560002,
+        0.552,
+        0.113971
+      ],
+      "triangles": 472,
+      "vertices": 240,
+      "closed_edge_errors": 0,
+      "solids": 4,
+      "solid_validation": [
+        {
+          "object": "hv_seal__vacuum_gasket",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.007409082
+        },
+        {
+          "object": "hv_seal__metal_retainer",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001788918
+        },
+        {
+          "object": "hv_seal__seal_alignment_tab",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000574578
+        },
+        {
+          "object": "hv_seal__seal_alignment_tab.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000574578
+        }
+      ],
+      "preview_origin_blender": [
+        29.139999389648438,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_tank_panel",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_tank_panel.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_tank_panel.json",
+      "bounds_runtime": [
+        [
+          -0.296541,
+          0.145,
+          -0.035
+        ],
+        [
+          0.296541,
+          0.785,
+          0.134919
+        ]
+      ],
+      "dimensions": [
+        0.593082,
+        0.64,
+        0.169919
+      ],
+      "triangles": 140,
+      "vertices": 76,
+      "closed_edge_errors": 0,
+      "solids": 3,
+      "solid_validation": [
+        {
+          "object": "hv_tank_panel__curved_pressure_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.026154945
+        },
+        {
+          "object": "hv_tank_panel__panel_joiner",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001307917
+        },
+        {
+          "object": "hv_tank_panel__panel_joiner.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001307917
+        }
+      ],
+      "preview_origin_blender": [
+        30.31999969482422,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_pv_cell",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_pv_cell.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_pv_cell.json",
+      "bounds_runtime": [
+        [
+          -0.264999,
+          0.13,
+          -0.0535
+        ],
+        [
+          0.264999,
+          0.83,
+          0.0225
+        ]
+      ],
+      "dimensions": [
+        0.529998,
+        0.7,
+        0.076
+      ],
+      "triangles": 528,
+      "vertices": 288,
+      "closed_edge_errors": 0,
+      "solids": 12,
+      "solid_validation": [
+        {
+          "object": "hv_pv_cell__solar_cell_backplate",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.016492337
+        },
+        {
+          "object": "hv_pv_cell__photovoltaic_cell",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000558594
+        },
+        {
+          "object": "hv_pv_cell__photovoltaic_cell.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000558594
+        },
+        {
+          "object": "hv_pv_cell__photovoltaic_cell.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000558594
+        },
+        {
+          "object": "hv_pv_cell__photovoltaic_cell.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000558594
+        },
+        {
+          "object": "hv_pv_cell__photovoltaic_cell.004",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000558594
+        },
+        {
+          "object": "hv_pv_cell__photovoltaic_cell.005",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000558594
+        },
+        {
+          "object": "hv_pv_cell__photovoltaic_cell.006",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000558594
+        },
+        {
+          "object": "hv_pv_cell__photovoltaic_cell.007",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000558594
+        },
+        {
+          "object": "hv_pv_cell__photovoltaic_cell.008",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000558594
+        },
+        {
+          "object": "hv_pv_cell__photovoltaic_cell.009",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000558594
+        },
+        {
+          "object": "hv_pv_cell__bus_bar",
+          "closed_edge_errors": 0,
+          "positive_volume": 6.8863e-05
+        }
+      ],
+      "preview_origin_blender": [
+        31.5,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "c20_stage1",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/c20_stage1.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/c20_stage1.json",
+      "bounds_runtime": [
+        [
+          -0.380001,
+          0.087,
+          -0.275
+        ],
+        [
+          0.380001,
+          0.87,
+          0.27
+        ]
+      ],
+      "dimensions": [
+        0.760002,
+        0.783,
+        0.545
+      ],
+      "triangles": 548,
+      "vertices": 296,
+      "closed_edge_errors": 0,
+      "solids": 11,
+      "solid_validation": [
+        {
+          "object": "c20_stage1__stage_pressure_shell",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.124173099
+        },
+        {
+          "object": "c20_stage1__stage_structural_band",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.008480878
+        },
+        {
+          "object": "c20_stage1__stage_structural_band.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.008480875
+        },
+        {
+          "object": "c20_stage1__stage_structural_band.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.008480875
+        },
+        {
+          "object": "c20_stage1__stage_engine",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.006734
+        },
+        {
+          "object": "c20_stage1__sealed_nozzle_exit",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000294
+        },
+        {
+          "object": "c20_stage1__roll_mark",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000210635
+        },
+        {
+          "object": "c20_stage1__separation_lug",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000505652
+        },
+        {
+          "object": "c20_stage1__separation_lug.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000505652
+        },
+        {
+          "object": "c20_stage1__stabilizer",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001951938
+        },
+        {
+          "object": "c20_stage1__stabilizer.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001951938
+        }
+      ],
+      "preview_origin_blender": [
+        32.68000030517578,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "c20_stage2",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/c20_stage2.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/c20_stage2.json",
+      "bounds_runtime": [
+        [
+          -0.239502,
+          0.087,
+          -0.215
+        ],
+        [
+          0.239502,
+          0.87,
+          0.21
+        ]
+      ],
+      "dimensions": [
+        0.479004,
+        0.783,
+        0.425
+      ],
+      "triangles": 460,
+      "vertices": 248,
+      "closed_edge_errors": 0,
+      "solids": 9,
+      "solid_validation": [
+        {
+          "object": "c20_stage2__stage_pressure_shell",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.073475217
+        },
+        {
+          "object": "c20_stage2__stage_structural_band",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.005130407
+        },
+        {
+          "object": "c20_stage2__stage_structural_band.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.005130405
+        },
+        {
+          "object": "c20_stage2__stage_structural_band.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.005130405
+        },
+        {
+          "object": "c20_stage2__stage_engine",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.006734
+        },
+        {
+          "object": "c20_stage2__sealed_nozzle_exit",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000294
+        },
+        {
+          "object": "c20_stage2__roll_mark",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000210635
+        },
+        {
+          "object": "c20_stage2__separation_lug",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000505652
+        },
+        {
+          "object": "c20_stage2__separation_lug.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000505652
+        }
+      ],
+      "preview_origin_blender": [
+        33.86000061035156,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "c20_capsule",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/c20_capsule.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/c20_capsule.json",
+      "bounds_runtime": [
+        [
+          -0.310001,
+          0.17,
+          -0.31
+        ],
+        [
+          0.310001,
+          0.8,
+          0.31
+        ]
+      ],
+      "dimensions": [
+        0.620002,
+        0.63,
+        0.62
+      ],
+      "triangles": 408,
+      "vertices": 224,
+      "closed_edge_errors": 0,
+      "solids": 10,
+      "solid_validation": [
+        {
+          "object": "c20_capsule__capsule_heatshield",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.01471035
+        },
+        {
+          "object": "c20_capsule__crew_pressure_capsule",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.065294973
+        },
+        {
+          "object": "c20_capsule__docking_neck",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.004320001
+        },
+        {
+          "object": "c20_capsule__service_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000875417
+        },
+        {
+          "object": "c20_capsule__captive_fastener",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "c20_capsule__captive_fastener.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "c20_capsule__captive_fastener.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "c20_capsule__captive_fastener.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "c20_capsule__RCS_cover",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002714667
+        },
+        {
+          "object": "c20_capsule__RCS_cover.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002714667
+        }
+      ],
+      "preview_origin_blender": [
+        35.040000915527344,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "c20_service",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/c20_service.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/c20_service.json",
+      "bounds_runtime": [
+        [
+          -0.620003,
+          0.11,
+          -0.245
+        ],
+        [
+          0.620003,
+          0.72,
+          0.245
+        ]
+      ],
+      "dimensions": [
+        1.240006,
+        0.61,
+        0.49
+      ],
+      "triangles": 544,
+      "vertices": 296,
+      "closed_edge_errors": 0,
+      "solids": 12,
+      "solid_validation": [
+        {
+          "object": "c20_service__service_module",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.08269407
+        },
+        {
+          "object": "c20_service__main_engine",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.006953
+        },
+        {
+          "object": "c20_service__solar_hinge",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000672171
+        },
+        {
+          "object": "c20_service__solar_array",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.004669632
+        },
+        {
+          "object": "c20_service__array_bus",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.7953e-05
+        },
+        {
+          "object": "c20_service__array_bus.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.7953e-05
+        },
+        {
+          "object": "c20_service__array_bus.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.7953e-05
+        },
+        {
+          "object": "c20_service__solar_hinge.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000672171
+        },
+        {
+          "object": "c20_service__solar_array.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.004669632
+        },
+        {
+          "object": "c20_service__array_bus.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.7953e-05
+        },
+        {
+          "object": "c20_service__array_bus.004",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.7953e-05
+        },
+        {
+          "object": "c20_service__array_bus.005",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.7953e-05
+        }
+      ],
+      "preview_origin_blender": [
+        36.220001220703125,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "c20_escape",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/c20_escape.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/c20_escape.json",
+      "bounds_runtime": [
+        [
+          -0.255001,
+          0.158349,
+          -0.255
+        ],
+        [
+          0.255001,
+          0.87,
+          0.255
+        ]
+      ],
+      "dimensions": [
+        0.510002,
+        0.711651,
+        0.51
+      ],
+      "triangles": 380,
+      "vertices": 200,
+      "closed_edge_errors": 0,
+      "solids": 6,
+      "solid_validation": [
+        {
+          "object": "c20_escape__escape_tower",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00296475
+        },
+        {
+          "object": "c20_escape__abort_motor",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.004309499
+        },
+        {
+          "object": "c20_escape__tower_strut",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000433801
+        },
+        {
+          "object": "c20_escape__abort_motor.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.004309499
+        },
+        {
+          "object": "c20_escape__tower_strut.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000433801
+        },
+        {
+          "object": "c20_escape__capsule_mount",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.002286754
+        }
+      ],
+      "preview_origin_blender": [
+        37.400001525878906,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "lunar_transfer_stage",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/lunar_transfer_stage.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/lunar_transfer_stage.json",
+      "bounds_runtime": [
+        [
+          -0.32,
+          0.087,
+          -0.215
+        ],
+        [
+          0.32,
+          0.91,
+          0.21
+        ]
+      ],
+      "dimensions": [
+        0.64,
+        0.823,
+        0.425
+      ],
+      "triangles": 744,
+      "vertices": 396,
+      "closed_edge_errors": 0,
+      "solids": 12,
+      "solid_validation": [
+        {
+          "object": "lunar_transfer_stage__stage_pressure_shell",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.073475217
+        },
+        {
+          "object": "lunar_transfer_stage__stage_structural_band",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.005130407
+        },
+        {
+          "object": "lunar_transfer_stage__stage_structural_band.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.005130405
+        },
+        {
+          "object": "lunar_transfer_stage__stage_structural_band.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.005130405
+        },
+        {
+          "object": "lunar_transfer_stage__stage_engine",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.006734
+        },
+        {
+          "object": "lunar_transfer_stage__sealed_nozzle_exit",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000294
+        },
+        {
+          "object": "lunar_transfer_stage__roll_mark",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000210635
+        },
+        {
+          "object": "lunar_transfer_stage__outboard_propellant",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00441
+        },
+        {
+          "object": "lunar_transfer_stage__outboard_cap",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001280093
+        },
+        {
+          "object": "lunar_transfer_stage__outboard_propellant.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00441
+        },
+        {
+          "object": "lunar_transfer_stage__outboard_cap.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001280093
+        },
+        {
+          "object": "lunar_transfer_stage__docking_adapter",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003750002
+        }
+      ],
+      "preview_origin_blender": [
+        38.58000183105469,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "lunar_lander",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/lunar_lander.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/lunar_lander.json",
+      "bounds_runtime": [
+        [
+          -0.445,
+          0.0825,
+          -0.355
+        ],
+        [
+          0.445,
+          0.83,
+          0.355
+        ]
+      ],
+      "dimensions": [
+        0.89,
+        0.7475,
+        0.71
+      ],
+      "triangles": 492,
+      "vertices": 272,
+      "closed_edge_errors": 0,
+      "solids": 13,
+      "solid_validation": [
+        {
+          "object": "lunar_lander__lander_pressure_cabin",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.034087257
+        },
+        {
+          "object": "lunar_lander__lander_window",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000766998
+        },
+        {
+          "object": "lunar_lander__descent_stage",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.043023022
+        },
+        {
+          "object": "lunar_lander__landing_leg",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00048926
+        },
+        {
+          "object": "lunar_lander__landing_foot",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000571412
+        },
+        {
+          "object": "lunar_lander__landing_leg.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00048926
+        },
+        {
+          "object": "lunar_lander__landing_foot.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000571412
+        },
+        {
+          "object": "lunar_lander__landing_leg.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00048926
+        },
+        {
+          "object": "lunar_lander__landing_foot.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000571412
+        },
+        {
+          "object": "lunar_lander__landing_leg.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00048926
+        },
+        {
+          "object": "lunar_lander__landing_foot.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000571412
+        },
+        {
+          "object": "lunar_lander__descent_nozzle",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003398999
+        },
+        {
+          "object": "lunar_lander__docking_neck",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001944
+        }
+      ],
+      "preview_origin_blender": [
+        39.7599983215332,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "s0_station_core_item",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/s0_station_core_item.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/s0_station_core_item.json",
+      "bounds_runtime": [
+        [
+          -0.450001,
+          0.215,
+          -0.275
+        ],
+        [
+          0.450001,
+          0.785,
+          0.255
+        ]
+      ],
+      "dimensions": [
+        0.900002,
+        0.57,
+        0.53
+      ],
+      "triangles": 920,
+      "vertices": 504,
+      "closed_edge_errors": 0,
+      "solids": 22,
+      "solid_validation": [
+        {
+          "object": "s0_station_core_item__station_pressure_module",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.099535951
+        },
+        {
+          "object": "s0_station_core_item__station_hatch",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.006804
+        },
+        {
+          "object": "s0_station_core_item__station_hatch.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.006804006
+        },
+        {
+          "object": "s0_station_core_item__radiator_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.004409291
+        },
+        {
+          "object": "s0_station_core_item__radiator_channel",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.1611e-05
+        },
+        {
+          "object": "s0_station_core_item__radiator_channel.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.1611e-05
+        },
+        {
+          "object": "s0_station_core_item__radiator_channel.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.1611e-05
+        },
+        {
+          "object": "s0_station_core_item__radiator_channel.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.1611e-05
+        },
+        {
+          "object": "s0_station_core_item__radiator_channel.004",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.1611e-05
+        },
+        {
+          "object": "s0_station_core_item__radiator_channel.005",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.1611e-05
+        },
+        {
+          "object": "s0_station_core_item__radiator_panel.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.004409291
+        },
+        {
+          "object": "s0_station_core_item__radiator_channel.006",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.1611e-05
+        },
+        {
+          "object": "s0_station_core_item__radiator_channel.007",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.1611e-05
+        },
+        {
+          "object": "s0_station_core_item__radiator_channel.008",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.1611e-05
+        },
+        {
+          "object": "s0_station_core_item__radiator_channel.009",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.1611e-05
+        },
+        {
+          "object": "s0_station_core_item__radiator_channel.010",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.1611e-05
+        },
+        {
+          "object": "s0_station_core_item__radiator_channel.011",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.1611e-05
+        },
+        {
+          "object": "s0_station_core_item__service_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001006667
+        },
+        {
+          "object": "s0_station_core_item__captive_fastener",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "s0_station_core_item__captive_fastener.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "s0_station_core_item__captive_fastener.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "s0_station_core_item__captive_fastener.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        }
+      ],
+      "preview_origin_blender": [
+        40.939998626708984,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_crew_certificate",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_crew_certificate.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_crew_certificate.json",
+      "bounds_runtime": [
+        [
+          -0.215,
+          0.185,
+          -0.059
+        ],
+        [
+          0.215,
+          0.795,
+          0.0225
+        ]
+      ],
+      "dimensions": [
+        0.43,
+        0.61,
+        0.0815
+      ],
+      "triangles": 396,
+      "vertices": 216,
+      "closed_edge_errors": 0,
+      "solids": 9,
+      "solid_validation": [
+        {
+          "object": "hv_crew_certificate__credential_rigid_body",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.011333251
+        },
+        {
+          "object": "hv_crew_certificate__laminated_record",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003253122
+        },
+        {
+          "object": "hv_crew_certificate__credential_header",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000220843
+        },
+        {
+          "object": "hv_crew_certificate__record_line",
+          "closed_edge_errors": 0,
+          "positive_volume": 3.1697e-05
+        },
+        {
+          "object": "hv_crew_certificate__record_line.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.8247e-05
+        },
+        {
+          "object": "hv_crew_certificate__record_line.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 3.1697e-05
+        },
+        {
+          "object": "hv_crew_certificate__record_line.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.8247e-05
+        },
+        {
+          "object": "hv_crew_certificate__embossed_seal",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000166212
+        },
+        {
+          "object": "hv_crew_certificate__identity_chip",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.0094e-05
+        }
+      ],
+      "preview_origin_blender": [
+        42.119998931884766,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "hv_vacuum_certificate",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/hv_vacuum_certificate.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/hv_vacuum_certificate.json",
+      "bounds_runtime": [
+        [
+          -0.215,
+          0.185,
+          -0.059
+        ],
+        [
+          0.215,
+          0.795,
+          0.0225
+        ]
+      ],
+      "dimensions": [
+        0.43,
+        0.61,
+        0.0815
+      ],
+      "triangles": 396,
+      "vertices": 216,
+      "closed_edge_errors": 0,
+      "solids": 9,
+      "solid_validation": [
+        {
+          "object": "hv_vacuum_certificate__credential_rigid_body",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.011333251
+        },
+        {
+          "object": "hv_vacuum_certificate__laminated_record",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003253122
+        },
+        {
+          "object": "hv_vacuum_certificate__credential_header",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000220843
+        },
+        {
+          "object": "hv_vacuum_certificate__record_line",
+          "closed_edge_errors": 0,
+          "positive_volume": 3.1697e-05
+        },
+        {
+          "object": "hv_vacuum_certificate__record_line.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.8247e-05
+        },
+        {
+          "object": "hv_vacuum_certificate__record_line.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 3.1697e-05
+        },
+        {
+          "object": "hv_vacuum_certificate__record_line.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.8247e-05
+        },
+        {
+          "object": "hv_vacuum_certificate__embossed_seal",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000166212
+        },
+        {
+          "object": "hv_vacuum_certificate__identity_chip",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.0094e-05
+        }
+      ],
+      "preview_origin_blender": [
+        43.29999923706055,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "s0_station_frame",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/s0_station_frame.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/s0_station_frame.json",
+      "bounds_runtime": [
+        [
+          -0.272499,
+          0.1175,
+          -0.2225
+        ],
+        [
+          0.272499,
+          0.8425,
+          0.2225
+        ]
+      ],
+      "dimensions": [
+        0.544998,
+        0.725,
+        0.445
+      ],
+      "triangles": 732,
+      "vertices": 400,
+      "closed_edge_errors": 0,
+      "solids": 17,
+      "solid_validation": [
+        {
+          "object": "s0_station_frame__frame_longeron",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001339167
+        },
+        {
+          "object": "s0_station_frame__frame_longeron.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001339167
+        },
+        {
+          "object": "s0_station_frame__frame_longeron.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001339167
+        },
+        {
+          "object": "s0_station_frame__frame_longeron.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001339167
+        },
+        {
+          "object": "s0_station_frame__frame_crossbar",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001062667
+        },
+        {
+          "object": "s0_station_frame__frame_crossbar.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001062667
+        },
+        {
+          "object": "s0_station_frame__frame_crossbar.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000865167
+        },
+        {
+          "object": "s0_station_frame__frame_crossbar.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000865167
+        },
+        {
+          "object": "s0_station_frame__frame_crossbar.004",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001062667
+        },
+        {
+          "object": "s0_station_frame__frame_crossbar.005",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001062667
+        },
+        {
+          "object": "s0_station_frame__frame_crossbar.006",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000865167
+        },
+        {
+          "object": "s0_station_frame__frame_crossbar.007",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000865167
+        },
+        {
+          "object": "s0_station_frame__frame_crossbar.008",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001062667
+        },
+        {
+          "object": "s0_station_frame__frame_crossbar.009",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001062667
+        },
+        {
+          "object": "s0_station_frame__frame_crossbar.010",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000865167
+        },
+        {
+          "object": "s0_station_frame__frame_crossbar.011",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000865167
+        },
+        {
+          "object": "s0_station_frame__diagonal_brace",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000758797
+        }
+      ],
+      "preview_origin_blender": [
+        44.47999954223633,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "id": "eva_life_support_cartridge",
+      "bone": null,
+      "resource": "immersiveastra:spacecraft/equipment/eva_life_support_cartridge.obj",
+      "fallback_resource": "immersiveastra:spacecraft/equipment/eva_life_support_cartridge.json",
+      "bounds_runtime": [
+        [
+          -0.248501,
+          0.1475,
+          -0.16733
+        ],
+        [
+          0.248501,
+          0.885,
+          0.14
+        ]
+      ],
+      "dimensions": [
+        0.497002,
+        0.7375,
+        0.30733
+      ],
+      "triangles": 2068,
+      "vertices": 1116,
+      "closed_edge_errors": 0,
+      "solids": 41,
+      "solid_validation": [
+        {
+          "object": "eva_life_support_cartridge__oxygen_pressure_bottle",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.014447433
+        },
+        {
+          "object": "eva_life_support_cartridge__bottle_end_dome",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003000108
+        },
+        {
+          "object": "eva_life_support_cartridge__bottle_end_dome.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003000108
+        },
+        {
+          "object": "eva_life_support_cartridge__bottle_identifier_band",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.003333938
+        },
+        {
+          "object": "eva_life_support_cartridge__bottle_neck",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00035301
+        },
+        {
+          "object": "eva_life_support_cartridge__quick_connector_body",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00078141
+        },
+        {
+          "object": "eva_life_support_cartridge__quick_connector_lock",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00047961
+        },
+        {
+          "object": "eva_life_support_cartridge__quick_connector_nipple",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000129735
+        },
+        {
+          "object": "eva_life_support_cartridge__connector_knurl",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.0499e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__connector_knurl.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.0499e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__connector_knurl.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.0499e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__connector_knurl.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.0499e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__connector_knurl.004",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.0499e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__connector_knurl.005",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.0499e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__connector_knurl.006",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.0499e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__connector_knurl.007",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.0499e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__absorber_cartridge",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.015029224
+        },
+        {
+          "object": "eva_life_support_cartridge__absorber_end_cap",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001848364
+        },
+        {
+          "object": "eva_life_support_cartridge__absorber_end_cap.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.001848364
+        },
+        {
+          "object": "eva_life_support_cartridge__service_panel",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000757417
+        },
+        {
+          "object": "eva_life_support_cartridge__captive_fastener",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "eva_life_support_cartridge__captive_fastener.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "eva_life_support_cartridge__captive_fastener.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "eva_life_support_cartridge__captive_fastener.003",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.291e-06
+        },
+        {
+          "object": "eva_life_support_cartridge__absorber_status_mark",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.4095e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__absorber_status_mark.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.4095e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__absorber_status_mark.002",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.4095e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__absorber_port",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00042525
+        },
+        {
+          "object": "eva_life_support_cartridge__absorber_dry_break",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00037632
+        },
+        {
+          "object": "eva_life_support_cartridge__bottom_carrier",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.007263858
+        },
+        {
+          "object": "eva_life_support_cartridge__impact_rail",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000643417
+        },
+        {
+          "object": "eva_life_support_cartridge__impact_rail.001",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000643417
+        },
+        {
+          "object": "eva_life_support_cartridge__carrier_bridge",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.000917969
+        },
+        {
+          "object": "eva_life_support_cartridge__pressure_gauge",
+          "closed_edge_errors": 0,
+          "positive_volume": 0.00044652
+        },
+        {
+          "object": "eva_life_support_cartridge__gauge_face",
+          "closed_edge_errors": 0,
+          "positive_volume": 5.9643e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__gauge_needle",
+          "closed_edge_errors": 0,
+          "positive_volume": 2.304e-06
+        },
+        {
+          "object": "eva_life_support_cartridge__regulated_interconnect0",
+          "closed_edge_errors": 0,
+          "positive_volume": 7.1453e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__regulated_interconnect1",
+          "closed_edge_errors": 0,
+          "positive_volume": 7.514e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__regulated_interconnect2",
+          "closed_edge_errors": 0,
+          "positive_volume": 6.3842e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__regulated_interconnect_elbow0",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.5815e-05
+        },
+        {
+          "object": "eva_life_support_cartridge__regulated_interconnect_elbow1",
+          "closed_edge_errors": 0,
+          "positive_volume": 1.5815e-05
+        }
+      ],
+      "preview_origin_blender": [
+        45.65999984741211,
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "articulation": "Helmet=head; torso=body; arms=leftArm/rightArm; legs and boots=leftLeg/rightLeg. Separate rigid meshes follow vanilla bone rotations.",
+  "limitations": "Closed individual solids may intersect by design. Runtime gameplay and animated bone fitting require in-game verification."
+}

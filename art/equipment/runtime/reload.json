@@ -1,0 +1,40 @@
+{
+  "result": "PASS",
+  "frames": [
+    {
+      "label": "equipment-release-reloaded",
+      "file": ".local-cache\\gcyr-client\\screenshots\\rocket-shader-equipment-release-reloaded.png",
+      "meanRgb": [
+        194.61596354166667,
+        211.7528949652778,
+        231.23548719618054
+      ],
+      "extrema": [
+        [
+          0,
+          255
+        ],
+        [
+          0,
+          255
+        ],
+        [
+          0,
+          255
+        ]
+      ],
+      "client": {
+        "pack": "RocketFlow_ROCKET",
+        "active": true,
+        "uniformRegistrations": 1,
+        "altitude": 91.61999988555908,
+        "dimension": "minecraft:overworld",
+        "dayTime": 8586,
+        "shaderError": "Optional.empty",
+        "screen": "none",
+        "terrainCells": 0,
+        "terrainStatus": "waiting for server samples"
+      }
+    }
+  ]
+}

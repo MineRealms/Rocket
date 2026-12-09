@@ -189,7 +189,7 @@
   "item.immersiveastra.s0_station_kit": "S-0 Station Deployment Kit",
   "item.immersiveastra.hv_life_support": "HV Life Support Unit",
   "item.immersiveastra.hv_thermal_shield": "HV Ablative Heat Shield",
-  "item.immersiveastra.hv_eva_kit": "HV EVA Kit",
+  "item.immersiveastra.hv_eva_kit": "HV EVA Pressure Suit",
   "item.immersiveastra.lunar_sample": "Lunar Sample",
   "item.immersiveastra.lunar_data": "Lunar Mission Data",
   "item.immersiveastra.hv_crew_certificate": "Crew Certification",
@@ -274,5 +274,9 @@
   "immersiveastra.relay.busy": "A hatch is already linked. Use a Data Stick with no pending input to unlink it.",
   "immersiveastra.relay.limit": "The hatch link limit has been reached.",
   "immersiveastra.relay.bound": "One-way input-to-output hatch link created.",
-  "immersiveastra.relay.removed": "Hatch link removed."
+  "immersiveastra.relay.removed": "Hatch link removed.",
+  "item.immersiveastra.eva_life_support_cartridge": "EVA Oxygen and Scrubber Cartridge",
+  "tooltip.immersiveastra.eva_supply": "Oxygen / scrubber: %s min %s sec",
+  "tooltip.immersiveastra.eva_worn": "Complete pressure suit: chest slot",
+  "tooltip.immersiveastra.eva_refill": "Refill: used suit + oxygen and scrubber cartridge"
 }

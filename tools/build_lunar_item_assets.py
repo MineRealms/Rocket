@@ -36,7 +36,7 @@ NAMES = {
     "s0_station_kit": ("S-0 Station Deployment Kit", "S-0 空间站部署套件"),
     "hv_life_support": ("HV Life Support Unit", "HV 生命保障装置"),
     "hv_thermal_shield": ("HV Ablative Heat Shield", "HV 烧蚀热盾"),
-    "hv_eva_kit": ("HV EVA Kit", "HV 舱外防护装备"),
+    "hv_eva_kit": ("HV EVA Pressure Suit", "HV 舱外宇航服"),
     "lunar_sample": ("Lunar Sample", "月球样本"),
     "lunar_data": ("Lunar Mission Data", "月球任务数据"),
     "hv_crew_certificate": ("Crew Certification", "乘员认证"),
@@ -379,10 +379,12 @@ def main():
         texture = ASSETS / "textures/item" / f"{item_id}.png"
         texture.parent.mkdir(parents=True, exist_ok=True)
         image.save(texture)
-        write_json(ASSETS / "models/item" / f"{item_id}.json", {
-            "parent": "minecraft:item/generated",
-            "textures": {"layer0": f"immersiveastra:item/{item_id}"},
-        })
+        model_path = ASSETS / "models/item" / f"{item_id}.json"
+        if not model_path.exists() or json.loads(model_path.read_text(encoding="utf-8")).get("parent") != "builtin/entity":
+            write_json(model_path, {
+                "parent": "minecraft:item/generated",
+                "textures": {"layer0": f"immersiveastra:item/{item_id}"},
+            })
     for index, language in enumerate(("en_us", "zh_cn")):
         write_json(ASSETS / "lang" / f"lunar_{language}.json", {
             f"item.immersiveastra.{item_id}": names[index] for item_id, names in NAMES.items()

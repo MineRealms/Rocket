@@ -1,0 +1,41 @@
+{
+  "result": "PASS",
+  "check": "natural moon tick exhausted UsedSeconds 1798 to 1800 and removed protection",
+  "frames": [
+    {
+      "label": "equipment-moon-eva",
+      "file": ".local-cache\\gcyr-client\\screenshots\\rocket-shader-equipment-moon-eva.png",
+      "meanRgb": [
+        25.13021484375,
+        25.267158203125,
+        26.45000759548611
+      ],
+      "extrema": [
+        [
+          0,
+          255
+        ],
+        [
+          0,
+          255
+        ],
+        [
+          0,
+          255
+        ]
+      ],
+      "client": {
+        "pack": "RocketFlow_ROCKET",
+        "active": true,
+        "uniformRegistrations": 2,
+        "altitude": 8000.0,
+        "dimension": "gcyr:luna",
+        "dayTime": 49621,
+        "shaderError": "Optional.empty",
+        "screen": "none",
+        "terrainCells": 0,
+        "terrainStatus": "waiting for server samples"
+      }
+    }
+  ]
+}

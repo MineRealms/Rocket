@@ -36,11 +36,11 @@ public final class HvContent {
     private HvContent() {}
 
     private static RegistryObject<Item> normal(String id) {
-        return ITEMS.register(id, () -> new Item(new Item.Properties()));
+        return ITEMS.register(id, () -> new cn.minerealms.ImmersiveAstra.equipment.EquipmentItem(new Item.Properties()));
     }
 
     private static RegistryObject<Item> single(String id) {
-        return ITEMS.register(id, () -> new Item(new Item.Properties().stacksTo(1)));
+        return ITEMS.register(id, () -> new cn.minerealms.ImmersiveAstra.equipment.EquipmentItem(new Item.Properties().stacksTo(1)));
     }
 
     public static void register(IEventBus bus) {

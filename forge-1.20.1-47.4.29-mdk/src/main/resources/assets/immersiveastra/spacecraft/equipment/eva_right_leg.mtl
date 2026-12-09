@@ -1,0 +1,8 @@
+newmtl equipment_atlas
+Kd 1 1 1
+Ka 0.2 0.2 0.2
+Ks 0.2 0.2 0.2
+Ns 35
+d 1
+illum 2
+map_Kd eva_right_leg.png

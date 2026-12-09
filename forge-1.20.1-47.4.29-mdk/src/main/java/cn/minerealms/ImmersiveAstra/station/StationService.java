@@ -117,12 +117,18 @@ public final class StationService {
         player.getInventory().removeItem(slot,1);s.energy-=100_000;s.commissioned=true;s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();
     }
     public static void supplyFromPlayer(StationData.Station s,Player player,ServerLevel level){
-        if(s==null||!s.owns(player.getUUID())||s.travel!=StationData.Travel.IDLE)return;
+        if(s==null||!s.owns(player.getUUID())||!canSupplyCartridge(s))return;
         for(int slot=0;slot<player.getInventory().getContainerSize();slot++){
             ItemStack stack=player.getInventory().getItem(slot);
-            if(stack.is(LunarContent.LIFE_SUPPORT.get())&&s.oxygen<18000){stack.shrink(1);s.oxygen+=3600;s.absorber+=3600;break;}
+            if(supplyCartridge(s,stack)){StationData.get(level.getServer()).setDirty();break;}
         }
-        StationData.get(level.getServer()).setDirty();
+    }
+    private static boolean canSupplyCartridge(StationData.Station s){
+        return s!=null&&s.status==StationData.Status.READY&&s.travel==StationData.Travel.IDLE&&(s.oxygen<18000||s.absorber<18000);
+    }
+    private static boolean supplyCartridge(StationData.Station s,ItemStack stack){
+        if(!canSupplyCartridge(s)||!stack.is(LunarContent.SUPPLY_CARTRIDGE.get())||stack.isEmpty())return false;
+        stack.shrink(1);s.oxygen=Math.min(18000,s.oxygen+1800);s.absorber=Math.min(18000,s.absorber+1800);return true;
     }
     public static boolean deployLander(StationData.Station s,Player actor,ServerLevel level){
         if(s==null||!s.owns(actor.getUUID())||s.status!=StationData.Status.READY||!s.orbiting("moon"))return false;
@@ -167,7 +173,12 @@ public final class StationService {
         }
         if(MetaMachine.getMachine(level,s.anchor().offset(4,2,0)) instanceof EnergyHatchPartMachine e)s.energy+=e.energyContainer.removeEnergy((long)Math.min(10000,8_000_000-s.energy));
         if(MetaMachine.getMachine(level,s.anchor().offset(0,1,0)) instanceof ItemBusPartMachine bus){
-            for(int i=0;i<bus.getInventory().getSlots();i++)if(bus.getInventory().getStackInSlot(i).is(LunarContent.LIFE_SUPPORT.get())&&s.absorber<18000){bus.getInventory().extractItemInternal(i,1,false);s.oxygen+=3600;s.absorber+=3600;break;}
+            for(int i=0;i<bus.getInventory().getSlots()&&canSupplyCartridge(s);i++){
+                var inventory=bus.getInventory();ItemStack candidate=inventory.extractItemInternal(i,1,true);
+                if(!candidate.is(LunarContent.SUPPLY_CARTRIDGE.get()))continue;
+                ItemStack extracted=inventory.extractItemInternal(i,1,false);
+                if(supplyCartridge(s,extracted))break;
+            }
         }
         double power=CelestialService.photovoltaicPower(view(s),16,.22);
         s.energy=Math.min(8_000_000,Math.max(0,s.energy+Math.min(480,power)*20-120));

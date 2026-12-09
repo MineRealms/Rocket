@@ -137,6 +137,8 @@ public final class LunarRecipes {
                 .inputItems(GTItems.BATTERY_HV_LITHIUM.get())
                 .inputItems(dust, GTMaterials.Redstone, 2)
                 .inputItems(new ItemStack(Items.GLASS))
+                .inputItems(dust, GTMaterials.SodiumHydroxide, 2)
+                .inputFluids(GTMaterials.Oxygen.getFluid(1000))
                 .outputItems(LunarContent.LIFE_SUPPORT.get())
                 .EUt(hv).duration(650)
                 .save(provider);
@@ -158,8 +160,18 @@ public final class LunarRecipes {
                 .inputItems(GTItems.BATTERY_HV_LITHIUM.get())
                 .inputItems(dust, GTMaterials.Redstone, 2)
                 .inputItems(plate, GTMaterials.Steel, 2)
+                .inputItems(LunarContent.SUPPLY_CARTRIDGE.get())
                 .outputItems(LunarContent.EVA_KIT.get())
                 .EUt(hv).duration(600)
+                .save(provider);
+
+        assembler("eva_supply_cartridge")
+                .inputItems(plate, GTMaterials.Steel, 2)
+                .inputItems(HvContent.SEAL.get())
+                .inputItems(dust, GTMaterials.SodiumHydroxide, 2)
+                .inputFluids(GTMaterials.Oxygen.getFluid(1000))
+                .outputItems(LunarContent.SUPPLY_CARTRIDGE.get())
+                .EUt(hv).duration(200)
                 .save(provider);
 
         assembler("s0_station_core")

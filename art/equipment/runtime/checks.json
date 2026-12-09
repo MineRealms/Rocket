@@ -1,0 +1,27 @@
+{
+  "result": "PASS",
+  "checks": [
+    "chest equipment slot",
+    "fresh 1800-second supply",
+    "unworn suit does not protect",
+    "worn suit protects",
+    "exhausted suit does not protect",
+    "oversized saved usage clamps",
+    "used suit and one cartridge slot match",
+    "refill preserves damage name enchantments and other NBT",
+    "craft preview does not mutate source",
+    "preview does not consume cartridge",
+    "full suit rejects refill",
+    "extra cartridge slot rejected",
+    "second suit rejected",
+    "unrelated input rejected",
+    "refill serializer and datapack loaded",
+    "HV oxygen cartridge recipe loaded",
+    "dual reserve cap without overflow",
+    "full station does not consume supply",
+    "absorber-only shortage refills",
+    "oxygen shortage refills independently",
+    "damaged station rejects supply",
+    "travelling station rejects manual supply"
+  ]
+}

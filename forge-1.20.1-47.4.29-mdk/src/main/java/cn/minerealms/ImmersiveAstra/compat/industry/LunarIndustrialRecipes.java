@@ -108,6 +108,7 @@ public final class LunarIndustrialRecipes {
                     .inputItems(GTItems.BATTERY_HV_LITHIUM.get())
                     .inputItems(dust, GTMaterials.Redstone, 2)
                     .inputItems(plate, GTMaterials.Steel, 2)
+                    .inputItems(LunarContent.SUPPLY_CARTRIDGE.get())
                     .inputFluids(new FluidStack(dinp, 500))
                     .outputItems(LunarContent.EVA_KIT.get())
                     .EUt(hv).duration(600)
