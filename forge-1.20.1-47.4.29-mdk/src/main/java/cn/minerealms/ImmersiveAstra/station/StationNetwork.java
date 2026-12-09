@@ -1,20 +1,33 @@
 package cn.minerealms.ImmersiveAstra.station;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.core.station.StationRegions;
 import net.minecraft.nbt.*;
+import net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket;
+import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.*;
 import net.minecraftforge.network.simple.SimpleChannel;
 import java.util.function.Consumer;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import cn.minerealms.ImmersiveAstra.core.celestial.CelestialView;
 import cn.minerealms.ImmersiveAstra.platform.forge.CelestialService;
 import cn.minerealms.ImmersiveAstra.platform.forge.IntegrationService;
 
 /** Only the current owner's station summaries are sent; escrow and other owners stay server-side. */
+@Mod.EventBusSubscriber(modid=ExampleMod.MODID)
 public final class StationNetwork {
     private static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID,"station"),()->"1","1"::equals,"1"::equals);
     private static volatile Consumer<CompoundTag> receiver=t->{};
+    private record Scope(ResourceLocation dimension,int slot){}
+    private static final Map<UUID,Scope> lastSent=new HashMap<>();
     private StationNetwork(){}
     public static void register(){
         CHANNEL.messageBuilder(Snapshot.class,0,NetworkDirection.PLAY_TO_CLIENT).encoder((m,b)->b.writeNbt(m.tag)).decoder(b->new Snapshot(b.readNbt())).consumerMainThread((m,c)->{if(m.tag!=null)receiver.accept(m.tag);}).add();
@@ -28,17 +41,31 @@ public final class StationNetwork {
     }
     public static void sendCabinControl() { CHANNEL.sendToServer(new CabinControl()); }
     public static void receiver(Consumer<CompoundTag> next){receiver=next;}
-    public static void sync(ServerPlayer player){
+    public static void sync(ServerPlayer player,boolean periodic){
+        var current=StationService.current(player);
+        if(current!=null&&!current.accessible(player.getUUID()))current=null;
+        var scope=new Scope(player.level().dimension().location(),current==null?-1:current.slot);
+        var previous=lastSent.get(player.getUUID());
+        if(!periodic&&scope.equals(previous))return;
+        lastSent.put(player.getUUID(),scope);
+        if(previous!=null&&previous.dimension().equals(scope.dimension())&&previous.slot()!=scope.slot())
+            refreshBoundaryChunks(player,previous.slot(),scope.slot());
         CompoundTag root=new CompoundTag();ListTag list=new ListTag();
         for(var s:StationData.get(player.server).owned(player.getUUID())){
-            CompoundTag t=s.save();t.remove("Escrow");t.remove("Docked");t.remove("ElevatorGuests");list.add(t);
+            CompoundTag t=s.save();
+            for(String key:java.util.List.of("Escrow","ConstructionShipment","ShipmentCraft","PartialDeliveries","Docked","ElevatorGuests"))t.remove(key);
+            list.add(t);
         }
-        root.put("Stations",list);var current=StationService.current(player);
-        if(player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity cabin
-                && cabin.distanceUp(cabin.getY()) >= 7600){
-            putView(root,CelestialService.orbitalView("earth","earth",0),false,"earth");
-        }else if(current!=null&&current.accessible(player.getUUID())){
+        root.put("Stations",list);
+        if(current!=null){
             root.putUUID("Current",current.id);
+            root.putInt("CurrentSlot",current.slot);
+            root.putLong("Revision",current.revision);
+        }
+        if(player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity cabin
+                && cabin.ground() && cabin.distanceUp(cabin.getY())>=7600){
+            putView(root,CelestialService.orbitalView("earth","earth",0),false,"earth");
+        }else if(current!=null){
             putView(root,StationService.view(current),false,current.body);
         }else{
             var binding=IntegrationService.serverCatalog().binding(player.level().dimension());
@@ -62,12 +89,35 @@ public final class StationNetwork {
             cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips.appendVisuals(player,root);
         CHANNEL.send(PacketDistributor.PLAYER.with(()->player),new Snapshot(root));
     }
+    private static void refreshBoundaryChunks(ServerPlayer player,int previous,int current){
+        // Chunks could already be in vanilla's watch set when the region allowed to send them changes.
+        var chunks=player.serverLevel().getChunkSource();
+        var center=player.chunkPosition();
+        int distance=player.server.getPlayerList().getViewDistance()+1;
+        for(int x=center.x-distance;x<=center.x+distance;x++)for(int z=center.z-distance;z<=center.z+distance;z++){
+            int slot=StationRegions.slotAt(x*16d+8,z*16d+8);
+            if(slot<0||slot!=previous&&slot!=current)continue;
+            var pos=new ChunkPos(x,z);
+            if(!chunks.chunkMap.getPlayers(pos,false).contains(player))continue;
+            if(slot==previous)player.connection.send(new ClientboundForgetLevelChunkPacket(x,z));
+            else{
+                var chunk=chunks.getChunkNow(x,z);
+                if(chunk!=null&&chunk.isLightCorrect())
+                    player.connection.send(new ClientboundLevelChunkWithLightPacket(chunk,chunks.getLightEngine(),null,null));
+            }
+        }
+    }
+    @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event){
+        lastSent.remove(event.getEntity().getUUID());
+    }
+    static void clear(){lastSent.clear();}
     private static void putView(CompoundTag root,CelestialView view,boolean surface,String body){
         if(view==null)return;CompoundTag t=new CompoundTag();
         t.putString("Body",body);t.putBoolean("Surface",surface);
         vector(t,"Sun",view.light().starDirection());vector(t,"Earth",view.earth());vector(t,"Moon",view.moon());
         vector(t,"LocalBody",view.localBody());t.putDouble("LocalRadius",view.localRadius());
         t.putDouble("SunRadius",view.light().starAngularRadius());t.putDouble("Light",view.light().visibleFraction());
+        t.putDouble("GroundLight",CelestialService.photovoltaicPower(view,1,1)/1361);
         t.putDouble("Seconds",view.light().seconds());root.put("View",t);
     }
     private static void vector(CompoundTag tag,String key,org.hipparchus.geometry.euclidean.threed.Vector3D value){

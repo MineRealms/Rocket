@@ -214,7 +214,7 @@ def prepare_profile(report, level_name):
     report["modManifest"] = manifest
     report["copiedJarHashes"] = {entry["name"]: entry["sha256"] for entry in manifest}
     report["excludedOptionalMods"] = {} if EXTRA_SERVER_MODS else {"assimploader": "Client artifact lacks org.lwjgl on dedicated Forge; native mesh/collision is outside this foundation smoke test"}
-    check(report, "isolated profile prepared", len(manifest) == 8 + len(EXTRA_SERVER_MODS) and not any(
+    check(report, "isolated profile prepared", len(manifest) == len(ALLOWED_PREFIXES) + 1 + len(EXTRA_SERVER_MODS) and not any(
         is_renderer(entry["name"]) for entry in manifest),
         f"{len(manifest)} allowlisted jars, no renderer mods, libraries copied only")
 

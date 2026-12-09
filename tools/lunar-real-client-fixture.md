@@ -21,8 +21,14 @@ Each pad input receives one manufactured C20 kit. The delivery pad also receives
 the exact stacked `StationTemplate.bill()` and station kit. Use the delivery
 controller's New Station, Assemble, Load, and Launch buttons: the production
 launch operation takes cargo through its normal escrow. After construction is
-READY, select that station on the crew pad, assemble, load, physically board,
-and launch through the real UI. No mission action is automated by this fixture.
+READY, complete the vacuum qualification, launch and recover an additional
+unmanned C20 from the original pad, and certify the crew at the telemetry
+station. These steps need their own hardware, fuel and power. The fixture
+supplies two C20 kits for construction and the crewed visit. See
+[the research sequence](../docs/36-research-logistics-and-eva-power.md#首次研究顺序).
+After certification, select the READY station on the crew pad, assemble,
+load, physically board, and launch through the real UI. Players perform every
+mission action.
 
 Ground certification, guidance, and orbital prerequisites are explicitly
 TEST-SEEDED. The real player's UUID owns all manually created missions. Transfer
@@ -58,3 +64,7 @@ phase, launches, boards, or accelerates simulation. Sources persist in overworld
 SavedData `immersiveastra_lunar_client_fixture`. Status reports the owner UUID,
 remaining sources, pad state, craft phase, and owned station summaries. Removing
 the JVM property disables fixture commands and supply ticks.
+
+On the Moon, hold G from the open cabin to exit onto the checked ground outside
+the landing legs. With an empty hand, crouch and use the ground by the exit to
+take one sample. Use the same ground while standing to board again.

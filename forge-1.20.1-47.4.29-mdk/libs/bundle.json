@@ -1,0 +1,418 @@
+{
+  "schema": 1,
+  "minecraft": "1.20.1",
+  "forge": "47.4.29",
+  "artifacts": [
+    {
+      "file": "appliedenergistics2-forge-15.4.10.jar",
+      "scope": "runtime",
+      "size": 8417759,
+      "sha256": "6dcc2b2c827be6b8a6958e2f859577b466dbaaef327fffa5f0206f252909bc7c",
+      "mods": {
+        "ae2": "15.4.10"
+      },
+      "coordinate": "local.immersiveastra:appliedenergistics2-forge-15.4.10:6dcc2b2c827be6b8",
+      "license": "See GitHub repository for details",
+      "source": {
+        "maven": "appeng:appliedenergistics2-forge:15.4.10"
+      }
+    },
+    {
+      "file": "architectury-forge-9.2.14.jar",
+      "scope": "runtime",
+      "size": 599211,
+      "sha256": "47d5eca3d83aae1ac1d4a70116727715bd7ef4c077d228fee873065cbca94687",
+      "mods": {
+        "architectury": "9.2.14"
+      },
+      "coordinate": "local.immersiveastra:architectury-forge-9.2.14:47d5eca3d83aae1a",
+      "license": "GNU LGPLv3",
+      "source": {
+        "maven": "dev.architectury:architectury-forge:9.2.14"
+      }
+    },
+    {
+      "file": "assimploader-1.20.1-1.0.0-forge.jar",
+      "scope": "runtime",
+      "size": 23641056,
+      "sha256": "b5362be329b3ac84b6d50f4e434a6058760ea0ffa969e31fd53acad78710e63c",
+      "mods": {
+        "assimploader": "1.0.0"
+      },
+      "coordinate": "local.immersiveastra:assimploader-1.20.1-1.0.0-forge:b5362be329b3ac84",
+      "license": "MIT",
+      "source": {
+        "localArtifact": "H:\\MinecraftMods\\ROCKET\\.local-cache\\gcyr-client\\mods\\assimploader-1.20.1-1.0.0-forge.jar"
+      }
+    },
+    {
+      "file": "AstralSorcery-1.20.1.0.jar",
+      "scope": "runtime",
+      "size": 30985238,
+      "sha256": "cf78b46e47f8ca70a336947c3297d5facc915fa85aa4bbc10f060fc1d8423fff",
+      "mods": {
+        "astralsorcery": "1.20.1.0"
+      },
+      "coordinate": "local.immersiveastra:AstralSorcery-1.20.1.0:cf78b46e47f8ca70",
+      "license": "All rights reserved",
+      "source": {
+        "repository": "https://github.com/MineRealms/AstralSorcery-1.20.1.git",
+        "commit": "869ce1cdca5fbc0dbd2a4b47b065b0fdcf9987de",
+        "kind": "local-build"
+      }
+    },
+    {
+      "file": "Botania-1.20.1-456-FORGE.jar",
+      "scope": "runtime",
+      "size": 12226445,
+      "sha256": "3cf540357c9cb5e460266b17a02617656df6cc7090a565fca2a462b1c3aba4ae",
+      "mods": {
+        "botania": "1.20.1-456-FORGE"
+      },
+      "coordinate": "local.immersiveastra:Botania-1.20.1-456-FORGE:3cf540357c9cb5e4",
+      "license": "Botania License",
+      "source": {
+        "url": "https://modrinth.com/mod/botania/version/npY4sRWF"
+      }
+    },
+    {
+      "file": "configuration-1.20.1-3.1.0-forge.jar",
+      "scope": "runtime",
+      "size": 439593,
+      "sha256": "c6009b8dc50e30a70894ac14208e0afd71ed89893634bafc90c7d2bf0cb5b145",
+      "mods": {
+        "configuration": "3.1.0"
+      },
+      "coordinate": "local.immersiveastra:configuration-1.20.1-3.1.0-forge:c6009b8dc50e30a7",
+      "license": "MIT License",
+      "source": {
+        "localArtifact": "H:\\MinecraftMods\\ROCKET\\.local-cache\\gcyr-client\\mods\\configuration-1.20.1-3.1.0-forge.jar"
+      }
+    },
+    {
+      "file": "curios-forge-5.14.1+1.20.1.jar",
+      "scope": "runtime",
+      "size": 398066,
+      "sha256": "1e817919a35b37cf30524aaec73f0ca5130452f23f168f844854df282eb8e51f",
+      "mods": {
+        "curios": "5.14.1+1.20.1"
+      },
+      "coordinate": "local.immersiveastra:curios-forge-5.14.1+1.20.1:1e817919a35b37cf",
+      "license": "LGPL-3.0-or-later",
+      "source": {
+        "localArtifact": "H:\\MinecraftMods\\DIFF\\mods\\curios-forge-5.14.1+1.20.1.jar"
+      }
+    },
+    {
+      "file": "embeddium-0.3.31+mc1.20.1.jar",
+      "scope": "shader",
+      "size": 1320675,
+      "sha256": "eed3d1325f2acc2fd4e69bb495e5ccb91d962126ac5330f0582ebc2a3daf47fb",
+      "mods": {
+        "embeddium": "0.3.31+mc1.20.1",
+        "rubidium": "0.7.1"
+      },
+      "coordinate": "local.immersiveastra:embeddium-0.3.31+mc1.20.1:eed3d1325f2acc2f",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "localArtifact": "H:\\MinecraftMods\\ROCKET\\.local-cache\\gcyr-client\\mods\\embeddium-0.3.31+mc1.20.1.jar"
+      }
+    },
+    {
+      "file": "forbidden-magic-forge-0.574-1.20.1-port.0.1.0-20766.jar",
+      "scope": "runtime",
+      "size": 1232968,
+      "sha256": "8d1b4d9bdf9255ede1eeec03aa90f35acb4c78a3168f7c696843de80e552d4d3",
+      "mods": {
+        "forbidden_magic": "0.574-1.20.1-port.0.1.0-20766"
+      },
+      "coordinate": "local.immersiveastra:forbidden-magic-forge-0.574-1.20.1-port.0.1.0-20766:8d1b4d9bdf9255ed",
+      "license": "WTFPL",
+      "source": {
+        "localDistribution": "tc4r-72-set/1.20.1-forge-20772/release",
+        "originalFilename": "forbidden-magic-forge-0.574-1.20.1-port.0.1.0-20766.jar"
+      }
+    },
+    {
+      "file": "gcyr-1.20.1-0.2.9-SNAPSHOT+20260908-160032-2c5f875.jar",
+      "scope": "runtime",
+      "size": 1832726,
+      "sha256": "828e0c5595cdeb6bafdd906d4d108b4c9ed2be3eb2f701c7e83cf0153406668e",
+      "mods": {
+        "gcyr": "0.2.9-SNAPSHOT+2c5f875"
+      },
+      "coordinate": "local.immersiveastra:gcyr-1.20.1-0.2.9-SNAPSHOT+20260908-160032-2c5f875:828e0c5595cdeb6b",
+      "license": "GNU LGPL 3.0",
+      "source": {
+        "url": "https://github.com/Argent-Matter/gcyr/tree/2c5f87502ba4357ed3ea9f341535a6ad31d3d4c6",
+        "kind": "upstream-ci"
+      }
+    },
+    {
+      "file": "gtca-1.20.1-2.3.0.jar",
+      "scope": "runtime",
+      "size": 3493101,
+      "sha256": "7ce1fc7e466b774fb78b66cd7a0fa07ab30d6ce2f067bf2e5dfcb23367609970",
+      "mods": {
+        "gtca": "2.3.0"
+      },
+      "coordinate": "local.immersiveastra:gtca-1.20.1-2.3.0:7ce1fc7e466b774f",
+      "license": "LGPL-3.0 license",
+      "source": {
+        "localArtifact": "H:\\MinecraftMods\\GTCA\\build\\libs\\gtca-1.20.1-2.3.0.jar"
+      }
+    },
+    {
+      "file": "gtceu-1.20.1-7.5.3.jar",
+      "scope": "runtime",
+      "size": 18209988,
+      "sha256": "d6560d8b695828a763389d3f45e0210ef70c1892c7b1633ac458544905df1a0d",
+      "mods": {
+        "gtceu": "7.5.3"
+      },
+      "coordinate": "local.immersiveastra:gtceu-1.20.1-7.5.3:d6560d8b695828a7",
+      "license": "LGPL-3.0 license",
+      "source": {
+        "localArtifact": "H:\\MinecraftMods\\ROCKET\\.local-cache\\gcyr-client\\mods\\gtceu-1.20.1-7.5.3.jar"
+      }
+    },
+    {
+      "file": "gtnn-1.3.10.jar",
+      "scope": "runtime",
+      "size": 8747969,
+      "sha256": "ae22ebfc7cca807592eede57639b7113fc7900604a18525ed162d27d5637578c",
+      "mods": {
+        "gtnn": "1.3.10"
+      },
+      "coordinate": "local.immersiveastra:gtnn-1.3.10:ae22ebfc7cca8075",
+      "license": "AGPL-3.0",
+      "source": {
+        "localArtifact": "H:\\MinecraftMods\\Pollution-Unofficial-1.20.1\\local-repo\\local\\gtnn\\gtnn\\1.3.10\\gtnn-1.3.10.jar"
+      }
+    },
+    {
+      "file": "guideme-20.1.14.jar",
+      "scope": "runtime",
+      "size": 4673234,
+      "sha256": "7b5e2eb89c96ebb8fdece71533f145038fadba52c0400c29d79d3aec5c8f0f8b",
+      "mods": {
+        "guideme": "20.1.14"
+      },
+      "coordinate": "local.immersiveastra:guideme-20.1.14:7b5e2eb89c96ebb8",
+      "license": "See GitHub repository for details",
+      "source": {
+        "maven": "org.appliedenergistics:guideme:20.1.14"
+      }
+    },
+    {
+      "file": "jade-11.13.3+forge.jar",
+      "scope": "runtime",
+      "size": 553487,
+      "sha256": "a632c77975e5aedff6322b0072f8b0db3f5d4bf914df6bdcc87d1aea4d5f55f4",
+      "mods": {
+        "jade": "11.13.3+forge"
+      },
+      "coordinate": "local.immersiveastra:jade-11.13.3+forge:a632c77975e5aedf",
+      "license": "CC BY-NC-SA 4.0",
+      "source": {
+        "maven": "maven.modrinth:jade:11.13.3+forge"
+      }
+    },
+    {
+      "file": "jei-1.20.1-forge-15.74.0.234.jar",
+      "scope": "client",
+      "size": 4805946,
+      "sha256": "0bbd27c886b974be6906fe16f5e5e3ace8a87350b32e4361cca0213df1e7e86e",
+      "mods": {
+        "jei": "15.74.0.234"
+      },
+      "coordinate": "local.immersiveastra:jei-1.20.1-forge-15.74.0.234:0bbd27c886b974be",
+      "license": "The MIT License (MIT)",
+      "source": {
+        "url": "https://modrinth.com/mod/jei/version/6E4ps2ER"
+      }
+    },
+    {
+      "file": "kubejs-forge-2001.6.5-build.16.jar",
+      "scope": "runtime",
+      "size": 1654658,
+      "sha256": "5862fd4f9d53b9e486ae990588ee210d79ec82f6ebbd00d9310763b05f7d73c2",
+      "mods": {
+        "kubejs": "2001.6.5-build.16"
+      },
+      "coordinate": "local.immersiveastra:kubejs-forge-2001.6.5-build.16:5862fd4f9d53b9e4",
+      "license": "GNU LGPLv3",
+      "source": {
+        "maven": "dev.latvian.mods:kubejs-forge:2001.6.5-build.16"
+      }
+    },
+    {
+      "file": "ldlib-forge-1.20.1-1.0.40.b.jar",
+      "scope": "compile",
+      "size": 3086861,
+      "sha256": "0fdf4cb65cda16b9c7a21b96c77d6365a56812ecbd180d75ec72f9b40a67dc67",
+      "mods": {
+        "ldlib": "1.0.40.b"
+      },
+      "coordinate": "local.immersiveastra:ldlib-forge-1.20.1-1.0.40.b:0fdf4cb65cda16b9",
+      "license": "GPL-3.0 license",
+      "source": {
+        "embeddedIn": "gtceu-1.20.1-7.5.3.jar",
+        "entry": "META-INF/jarjar/ldlib-forge-1.20.1-1.0.40.b.jar"
+      }
+    },
+    {
+      "file": "modularui-mc1.20.1-3.3.1-SNAPSHOT.jar",
+      "scope": "runtime",
+      "size": 2437312,
+      "sha256": "b463a262a8e4c96cb81b988420f6c5a92df3416d2feb5b93896a3787023faa4f",
+      "mods": {
+        "modularui": "3.3.1-SNAPSHOT"
+      },
+      "coordinate": "local.immersiveastra:modularui-mc1.20.1-3.3.1-SNAPSHOT:b463a262a8e4c96c",
+      "license": "LGPL-3.0 license",
+      "source": {
+        "localArtifact": "H:\\MinecraftMods\\ROCKET\\.local-cache\\gcyr-client\\mods\\modularui-mc1.20.1-3.3.1-SNAPSHOT.jar"
+      }
+    },
+    {
+      "file": "oculus-mc1.20.1-1.8.0.jar",
+      "scope": "shader",
+      "size": 2851119,
+      "sha256": "0945df0cba0f62b3901dd80c3268e5311b770ece78c78037a45db12ac0425fef",
+      "mods": {
+        "oculus": "1.8.0"
+      },
+      "coordinate": "local.immersiveastra:oculus-mc1.20.1-1.8.0:0945df0cba0f62b3",
+      "license": "LGPL-3.0-only",
+      "source": {
+        "localArtifact": "H:\\MinecraftMods\\ROCKET\\.local-cache\\gcyr-client\\mods\\oculus-mc1.20.1-1.8.0.jar"
+      }
+    },
+    {
+      "file": "Patchouli-1.20.1-85-FORGE.jar",
+      "scope": "runtime",
+      "size": 642530,
+      "sha256": "b4ee1c63a66e28da63490cfd915f0f84f4d8e8bc10fe77dfe4036dedd35db6ff",
+      "mods": {
+        "patchouli": "1.20.1-85-FORGE"
+      },
+      "coordinate": "local.immersiveastra:Patchouli-1.20.1-85-FORGE:b4ee1c63a66e28da",
+      "license": "CC BY-NC-SA 3.0",
+      "source": {
+        "maven": "vazkii.patchouli:Patchouli:1.20.1-85-FORGE"
+      }
+    },
+    {
+      "file": "pollution-1.20.1-1.0.0-1.20.1-port.0.1.0.jar",
+      "scope": "runtime",
+      "size": 10479329,
+      "sha256": "e547b152d32e228d342ad2f9d1abbfc1157a3fcfdca1b528cd073ed0e9741ff5",
+      "mods": {
+        "pollution": "1.0.0-1.20.1-port.0.1.0"
+      },
+      "coordinate": "local.immersiveastra:pollution-1.20.1-1.0.0-1.20.1-port.0.1.0:e547b152d32e228d",
+      "license": "AGPL-3.0-or-later",
+      "source": {
+        "url": "https://github.com/MineRealms/Pollution-Unofficial-1.20.1",
+        "commit": "e2a6b8b4f04f48adac73a6187eaeee193482146d",
+        "kind": "local-build"
+      }
+    },
+    {
+      "file": "Registrate-MC1.20-1.3.11.jar",
+      "scope": "compile",
+      "size": 170445,
+      "sha256": "81c5041b9a0017c5ac61c46655e984f78d711a6981330567d6fddfbde0385449",
+      "mods": {},
+      "coordinate": "local.immersiveastra:Registrate-MC1.20-1.3.11:81c5041b9a0017c5",
+      "license": "See embedded notices",
+      "source": {
+        "embeddedIn": "gtceu-1.20.1-7.5.3.jar",
+        "entry": "META-INF/jarjar/Registrate-MC1.20-1.3.11.jar"
+      }
+    },
+    {
+      "file": "rhino-forge-2001.2.3-build.10.jar",
+      "scope": "runtime",
+      "size": 1798243,
+      "sha256": "02d2c2eded878c6643429d2d4399d4ec4de8f27de28b67ee076c8977d0bfc87d",
+      "mods": {
+        "rhino": "2001.2.3-build.10"
+      },
+      "coordinate": "local.immersiveastra:rhino-forge-2001.2.3-build.10:02d2c2eded878c66",
+      "license": "MPL-2.0",
+      "source": {
+        "maven": "dev.latvian.mods:rhino-forge:2001.2.3-build.10"
+      }
+    },
+    {
+      "file": "tainted-magic-forge-8.1.1-1.20.1-port.0.1.0-20769.jar",
+      "scope": "runtime",
+      "size": 3943199,
+      "sha256": "b35194456bbadfefd5e7cfe65be6e62e2aa522cea895d197d2ff330bba95c85d",
+      "mods": {
+        "tainted_magic": "8.1.1-1.20.1-port.0.1.0-20769"
+      },
+      "coordinate": "local.immersiveastra:tainted-magic-forge-8.1.1-1.20.1-port.0.1.0-20769:b35194456bbadfef",
+      "license": "See NOTICE.md",
+      "source": {
+        "localDistribution": "tc4r-72-set/1.20.1-forge-20772/release",
+        "originalFilename": "tainted-magic-forge-8.1.1-1.20.1-port.0.1.0-20769.jar"
+      }
+    },
+    {
+      "file": "TerraBlender-forge-1.20.1-3.0.1.10.jar",
+      "scope": "runtime",
+      "size": 107532,
+      "sha256": "c109016f46ca9bdae69976bf080bbf2e8e5968cb66c0a78845f8ca6af5dbbeb1",
+      "mods": {
+        "terrablender": "3.0.1.10"
+      },
+      "coordinate": "local.immersiveastra:TerraBlender-forge-1.20.1-3.0.1.10:c109016f46ca9bda",
+      "license": "LGPLv3",
+      "source": {
+        "localArtifact": "H:\\MinecraftMods\\DIFF\\mods\\TerraBlender-forge-1.20.1-3.0.1.10.jar"
+      }
+    },
+    {
+      "file": "thaumcraft-forge-4.2.3.5-1.20.1-port.0.1.0-20772.jar",
+      "scope": "runtime",
+      "size": 21110275,
+      "sha256": "70fe635919da8c06eb6e4a16ad3d8e95df8db295fe572dfd9471f28e37f97d83",
+      "mods": {
+        "thaumcraft": "4.2.3.5-1.20.1-port.0.1.0-20772"
+      },
+      "coordinate": "local.immersiveastra:thaumcraft-forge-4.2.3.5-1.20.1-port.0.1.0-20772:70fe635919da8c06",
+      "license": "All Rights Reserved",
+      "source": {
+        "localDistribution": "tc4r-72-set/1.20.1-forge-20772/release",
+        "originalFilename": "thaumcraft-forge-4.2.3.5-1.20.1-port.0.1.0-20772.jar"
+      }
+    },
+    {
+      "file": "thaumic-tinkerer-forge-2.5-1.20.1-port.0.1.0-20772.jar",
+      "scope": "runtime",
+      "size": 3143088,
+      "sha256": "57fff0aa2cc6b38d10ce63727276b396eb52ba41f36243bc245f25af9a847c21",
+      "mods": {
+        "thaumictinkerer": "2.5-1.20.1-port.0.1.0-20772"
+      },
+      "coordinate": "local.immersiveastra:thaumic-tinkerer-forge-2.5-1.20.1-port.0.1.0-20772:57fff0aa2cc6b38d",
+      "license": "CC BY-NC-SA 3.0",
+      "source": {
+        "localDistribution": "tc4r-72-set/1.20.1-forge-20772/release",
+        "originalFilename": "thaumic-tinkerer-forge-2.5-1.20.1-port.0.1.0-20772.jar"
+      }
+    }
+  ],
+  "resources": [
+    {
+      "file": "shaderpacks/RocketFlow_ROCKET.zip",
+      "size": 456098,
+      "sha256": "df85b56f932232a4118e214512201d4df246f3ddfd430f34693c077ca5df9ee5",
+      "scope": "shader",
+      "source": "Existing RocketFlow_ROCKET pack plus repository shaderpack-extension overrides"
+    }
+  ]
+}

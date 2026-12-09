@@ -7,3 +7,4 @@
 *.log
 /.local-cache/
 **/__pycache__/
+**/libs/*-renamed.jar

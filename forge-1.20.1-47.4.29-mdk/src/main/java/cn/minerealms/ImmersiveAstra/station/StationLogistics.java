@@ -50,6 +50,12 @@ public final class StationLogistics extends SavedData {
         var s=shipments.get(rocket.getUUID());
         return matches(s,rocket)&&s.phase==Phase.PREPARED;
     }
+    public double payloadMass(HvRocketEntity rocket){
+        var s=shipments.get(rocket.getUUID());
+        if(!matches(s,rocket))return Double.POSITIVE_INFINITY;
+        int items=0;for(int slot=0;slot<s.cargo.getSlots();slot++)items+=s.cargo.getStackInSlot(slot).getCount();
+        return HvCargo.payload(items,s.fuel,s.oxidizer);
+    }
     private static boolean matches(Shipment s,HvRocketEntity rocket){
         return s!=null&&s.ship.equals(rocket.getUUID())&&s.owner.equals(rocket.owner())
                 &&s.station.equals(rocket.stationId())&&s.purpose==rocket.missionPurpose();
@@ -79,7 +85,7 @@ public final class StationLogistics extends SavedData {
         Shipment shipment=new Shipment();shipment.ship=rocket.getUUID();shipment.owner=rocket.owner();shipment.station=station.id;shipment.purpose=rocket.missionPurpose();shipment.fuelId=fuelId;
         Map<Item,Integer> needed=new LinkedHashMap<>();
         if(shipment.purpose==HvMissionPurpose.SUPPLY){
-            needed.put(LunarContent.SUPPLY_CARTRIDGE.get(),4);shipment.energy=1_000_000;shipment.fuel=8000;shipment.oxidizer=14400;
+            needed.put(LunarContent.SUPPLY_CARTRIDGE.get(),4);shipment.energy=1_000_000;shipment.fuel=HvCargo.SUPPLY_FUEL;shipment.oxidizer=HvCargo.SUPPLY_LOX;
         }else{
             for(var cell:StationTemplate.cells()){
                 var actual=orbit.getBlockState(station.anchor().offset(cell.local()));
@@ -88,9 +94,10 @@ public final class StationLogistics extends SavedData {
                 if(cell.state().is(Blocks.IRON_DOOR))needed.put(Items.IRON_DOOR,1);
                 else needed.merge(cell.state().getBlock().asItem(),1,Integer::sum);
             }
-            if(needed.isEmpty()&&StationTemplate.matches(orbit,station))return false;
+            if(needed.isEmpty()&&StationTemplate.structureIntact(orbit,station))return false;
             needed.merge(HvContent.SEAL.get(),4,Integer::sum);shipment.energy=500_000;
         }
+        if(HvCargo.payload(needed.values().stream().mapToInt(Integer::intValue).sum(),shipment.fuel,shipment.oxidizer)>HvCargo.MAX_PAYLOAD)return false;
         var remainder=new ItemStack[source.getSlots()];
         for(int i=0;i<remainder.length;i++)remainder[i]=source.getStackInSlot(i).copy();
         for(var entry:needed.entrySet()){

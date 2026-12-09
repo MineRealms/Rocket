@@ -11,7 +11,7 @@ import java.util.Locale;
 public final class LunarFlightScreen extends Screen {
     private final Entity ship;
     private int left,top,panelWidth;
-    private Button restraints,primary,sample;
+    private Button restraints,primary;
     public LunarFlightScreen(Entity ship) { super(Component.translatable("immersiveastra.lunar.flight.title"));this.ship=ship; }
     @Override public boolean isPauseScreen(){return false;}
     @Override protected void init(){
@@ -19,7 +19,6 @@ public final class LunarFlightScreen extends Screen {
         int w=(panelWidth-30)/2;
         restraints=addRenderableWidget(Button.builder(Component.translatable("immersiveastra.restraints"),b->{LunarFlightClient.action(2);onClose();}).bounds(left+12,top+158,w,20).build());
         primary=addRenderableWidget(Button.builder(Component.empty(),b->{LunarFlightClient.action(primaryAction());onClose();}).bounds(left+18+w,top+158,w,20).build());
-        sample=addRenderableWidget(Button.builder(Component.translatable("immersiveastra.lunar.flight.sample"),b->LunarFlightClient.action(4)).bounds(left+12,top+182,w,20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.done"),b->onClose()).bounds(left+18+w,top+182,w,20).build());
         refreshControls();
     }
@@ -34,7 +33,8 @@ public final class LunarFlightScreen extends Screen {
         boolean c20=ship instanceof HvRocketEntity;
         primary.setMessage(Component.translatable(c20?phase.equals("PAD")?"immersiveastra.hv.action.launch":"immersiveastra.station.action.earth":phase.equals("LANDED")?"immersiveastra.lunar.flight.ascent":"immersiveastra.lunar.flight.descent"));
         primary.active=owner&&(c20?(phase.equals("PAD")&&t.getBoolean("Loaded")&&!t.getBoolean("Free"))||t.getInt("Docking")==3:phase.equals("DOCKED")||phase.equals("LANDED"));
-        sample.visible=!c20;sample.active=owner&&phase.equals("LANDED")&&!t.getBoolean("Sampled");
+        if(!c20&&phase.equals("LANDED")&&!t.getBoolean("Sampled"))primary.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("immersiveastra.lunar.surface.sample_hint")));
+        else primary.setTooltip(null);
     }
     @Override public void tick(){
         if(minecraft==null||minecraft.player==null||minecraft.player.getVehicle()!=ship||ship.isRemoved()){onClose();return;}

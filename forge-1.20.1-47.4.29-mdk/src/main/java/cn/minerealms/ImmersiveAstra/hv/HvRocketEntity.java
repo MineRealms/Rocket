@@ -4,6 +4,7 @@ import cn.minerealms.ImmersiveAstra.Config;
 import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
 import cn.minerealms.ImmersiveAstra.station.*;
 import cn.minerealms.ImmersiveAstra.lunar.SpaceTransit;
+import cn.minerealms.ImmersiveAstra.rocket.CapsuleSafety;
 import cn.minerealms.ImmersiveAstra.rocket.RocketSounds;
 import com.google.gson.Gson;
 import com.mojang.logging.LogUtils;
@@ -92,7 +93,11 @@ public final class HvRocketEntity extends Entity {
     public boolean boardingOpen(){String phase=level().isClientSide?state().getString("Phase"):computer.phase().name();return vehicle()==HvVehicle.C20&&!isDebris()&&!missionPurpose().uncrewed()&&(docked()||phase.equals("PAD")||phase.equals("LANDED"));}
     public Vec3 hatchPosition(){return localToWorld(HvMeshData.hardpoint(HvVehicle.C20,"c20","hatch_center").add(0,-vehicle().payloadOrigin,0)).add(0,-.35,0);}
     public boolean board(net.minecraft.world.entity.player.Player player){
-        if(level().isClientSide||!boardingOpen()||!player.isAlive()||player.isSpectator()||player.level()!=level()||!player.getUUID().equals(owner)||player.isPassenger()||player.distanceToSqr(hatchPosition())>25)return false;
+        if(!(level() instanceof ServerLevel server)||!boardingOpen()||!player.isAlive()||player.isSpectator()||player.level()!=level()||!player.getUUID().equals(owner)||player.isPassenger()||player.distanceToSqr(hatchPosition())>25)return false;
+        if(docking==3){
+            var station=crewDockingStation(server);
+            if(station==null||!station.isElevator()&&station.travel!=StationData.Travel.IDLE)return false;
+        }
         if(!player.startRiding(this,true))return false;seatCabin();synchronize();return true;
     }
     private void ensureHatch(){
@@ -123,7 +128,7 @@ public final class HvRocketEntity extends Entity {
                 var lock=cn.minerealms.ImmersiveAstra.station.airlock.StationPorts.dockingAirlock(level,s);
                 if(lock==null||!lock.secureForDeparture())return false;
             }
-            if(!computer.returnFromOrbit())return false;s.docked.remove(getUUID());StationData.get(level.getServer()).setDirty();returnAltitude=computer.altitude();docking=0;seatCabin();synchronize();return true;}
+            if(!computer.returnFromOrbit())return false;s.undock(getUUID());StationData.get(level.getServer()).setDirty();returnAltitude=computer.altitude();docking=0;seatCabin();synchronize();return true;}
         return false;
     }
     public void crewControl(net.minecraft.server.level.ServerPlayer actor,int action,float x,float z,boolean exit){
@@ -139,7 +144,30 @@ public final class HvRocketEntity extends Entity {
     private boolean safeEgress(){
         if(!free||!canExitCabin()||cabin.distanceTo(new Vec3(1.7,.33,0))>=1.5
                 ||!(level() instanceof ServerLevel server)||!(getFirstPassenger() instanceof net.minecraft.world.entity.player.Player player))return false;
-        return cn.minerealms.ImmersiveAstra.rocket.CapsuleSafety.clearExit(server,player,egressPosition(),computer.phase()==HvFlightComputer.Phase.PAD||computer.phase()==HvFlightComputer.Phase.LANDED);
+        Vec3 exit=egressPosition();
+        boolean requireSupport=computer.phase()==HvFlightComputer.Phase.PAD||computer.phase()==HvFlightComputer.Phase.LANDED;
+        if(docking==3){
+            var station=crewDockingStation(server);
+            if(station==null)return false;
+            if(!station.isElevator()){
+                if(station.travel!=StationData.Travel.IDLE||!StationTemplate.supportsDockExit(server,station,exit))return false;
+                requireSupport=true;
+            }
+        }
+        return CapsuleSafety.clearExit(server,player,exit,requireSupport);
+    }
+
+    private StationData.Station crewDockingStation(ServerLevel level){
+        if(docking==0||missionPurpose!=HvMissionPurpose.CREW)return null;
+        var station=StationData.get(level.getServer()).station(stationId);
+        return station!=null&&station.owns(owner)?station:null;
+    }
+
+    private float berthYaw(){
+        if(!(level() instanceof ServerLevel server))return launchYaw;
+        var station=crewDockingStation(server);
+        // Align the +X hatch with the deck at the fixed S-0 berth.
+        return station!=null&&!station.isElevator()?180:launchYaw;
     }
     private void seatCabin(){free=false;cabin=new Vec3(0,1.08,-.4);cabinInput=Vec3.ZERO;exitTicks=0;lastExit=-100;}
     public BlockPos controller(){return controller;}
@@ -171,13 +199,21 @@ public final class HvRocketEntity extends Entity {
         if(vehicle()==HvVehicle.C20){var ground=com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(server,controller);if(!(ground instanceof cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine pad)||pad.craft()!=this||pad.pad()==null||!pad.pad().launchReady())return false;}
         var data=HvProgramData.get(server.getServer());if(!data.mayLaunch(actor,vehicle()))return false;
         if(vehicle()==HvVehicle.C20){var s=StationData.get(server.getServer()).station(stationId);
-            if(!StationLogistics.targetAllowed(s,missionPurpose,actor)||stationDelivery&&!StationService.hasConstructionCargo(s))return false;
+            if(!StationLogistics.targetAllowed(s,missionPurpose,actor)||stationDelivery&&!StationService.hasPreparedConstruction(s,getUUID()))return false;
             if(missionPurpose.uncrewed()&&!getPassengers().isEmpty())return false;
             if(missionPurpose.returnsAutomatically()&&StationService.hasServiceFlight(server.getServer(),stationId,getUUID()))return false;
+            if(missionPurpose==HvMissionPurpose.CREW&&StationService.hasCrewFlight(server.getServer(),stationId,getUUID()))return false;
             if(!missionPurpose.uncrewed()&&(!data.mayCrew(actor)||free||getFirstPassenger()==null||!owner.equals(getFirstPassenger().getUUID())||!getFirstPassenger().isAlive()))return false;
             if(missionPurpose.logistics()&&!StationLogistics.get(server.getServer()).prepared(this))return false;
         }
         var route=flightRoute();if(route==null||!route.targetEnv().orbitLike())return false;
+        if(vehicle()==HvVehicle.C20){
+            double payload=vehicle().payloadMass;
+            if(stationDelivery)payload=StationService.constructionPayload(StationData.get(server.getServer()).station(stationId));
+            else if(missionPurpose.logistics())payload=StationLogistics.get(server.getServer()).payloadMass(this);
+            if(payload>HvCargo.MAX_PAYLOAD)return false;
+            computer.loadPayload(payload);
+        }
         if(mission==null){if(!data.capacity())return false;mission=data.create(owner,getUUID(),vehicle(),home,controller).id;}
         boolean begun=computer.begin();
         if(begun&&vehicle()==HvVehicle.C20){
@@ -189,7 +225,11 @@ public final class HvRocketEntity extends Entity {
     }
     public void hold(){
         computer.hold();
-        if(level() instanceof ServerLevel level&&computer.phase()==HvFlightComputer.Phase.PAD)StationLogistics.get(level.getServer()).held(this);
+        if(level() instanceof ServerLevel level&&computer.phase()==HvFlightComputer.Phase.PAD){
+            StationLogistics.get(level.getServer()).held(this);
+            if(stationDelivery)StationService.holdConstruction(this,level.getServer());
+            HvProgramData.get(level.getServer()).update(this);
+        }
         synchronize();
     }
     private int mask(){
@@ -200,7 +240,7 @@ public final class HvRocketEntity extends Entity {
         if(!computer.fairingDropped())mask|=4|8;
         if(computer.phase()==HvFlightComputer.Phase.PARACHUTE||computer.phase()==HvFlightComputer.Phase.LANDED)mask|=32;return mask;
     }
-    private float visualYaw(){return docking==1?approachYaw:launchYaw;}
+    private float visualYaw(){return docking==1?approachYaw:docking>1?berthYaw():launchYaw;}
     private float pitch(){
         if(debris)return debrisPitch;
         if(docking==1)return approachPitch;
@@ -249,7 +289,7 @@ public final class HvRocketEntity extends Entity {
                 approachYaw=launchYaw;approachPitch=pitch();
                 approachLeg=0;approachSpeed=0;docking=1;
             }
-            Vec3 target=stationDelivery?s.berth().add(24,0,0):s.berth(),delta=target.subtract(position());
+            Vec3 target=orbitBerth(s),delta=target.subtract(position());
             if(freight&&docking<3&&!missionPurpose.returnsAutomatically()){
                 var lock=cn.minerealms.ImmersiveAstra.station.airlock.StationPorts.dockingAirlock(server,s);
                 boolean occupied=s.docked.stream().filter(id->!id.equals(getUUID())).map(server::getEntity)
@@ -264,12 +304,23 @@ public final class HvRocketEntity extends Entity {
             if(docking==1&&approachBerth(target,dt)){
                 docking=2;
                 approachForce=approachTorque=Vec3.ZERO;
-                if(stationDelivery)StationService.arrived(s,getUUID(),server.getServer());
+                if(stationDelivery){
+                    var receipt=StationService.arrived(s,getUUID(),server.getServer());
+                    if(receipt==StationService.DeliveryReceipt.REJECTED){
+                        computer.fail("construction_shipment_invalid");finishUpdate();return false;
+                    }
+                    if(receipt==StationService.DeliveryReceipt.PARTIAL){
+                        computer.unloadPayload(HvCargo.BUS_MASS);
+                        returnAutomatically(server,s);return false;
+                    }
+                }
             }
-            if(docking==2&&((stationDelivery?s.status==StationData.Status.READY:s.canVisit())
-                    ||missionPurpose.returnsAutomatically()&&s.status==StationData.Status.DAMAGED)){
+            boolean readyBerth=stationDelivery?s.status==StationData.Status.READY
+                    :s.canVisit()||missionPurpose.returnsAutomatically()&&s.status==StationData.Status.DAMAGED;
+            if(docking==2&&readyBerth){
+                if(stationDelivery)computer.unloadPayload(HvCargo.BUS_MASS);
                 docking=3;mooredAt=server.getGameTime();setDeltaMovement(Vec3.ZERO);
-                s.docked.add(getUUID());StationData.get(server.getServer()).setDirty();
+                s.dock(getUUID(),computer.totalMass());StationData.get(server.getServer()).setDirty();
             }
             if(docking<3&&missionPurpose.returnsAutomatically()){
                 dockingSeconds+=dt;
@@ -281,7 +332,10 @@ public final class HvRocketEntity extends Entity {
             if(docking==3&&missionPurpose.returnsAutomatically()){
                 if(missionPurpose.logistics()){
                     if(tickCount%20!=0)return false;
-                    if(!StationLogistics.get(server.getServer()).deliver(this))return false;
+                    var logistics=StationLogistics.get(server.getServer());
+                    if(!logistics.deliver(this))return false;
+                    computer.unloadPayload(logistics.payloadMass(this));
+                    s.dock(getUUID(),computer.totalMass());StationData.get(server.getServer()).setDirty();
                     serviceSeconds+=1;
                 }else serviceSeconds+=dt;
                 if(serviceSeconds>=30)returnAutomatically(server,s);
@@ -322,7 +376,7 @@ public final class HvRocketEntity extends Entity {
         Vec3 checkpoint = approachLeg == 0 ? berth.add(0, 0, -24) : berth;
         Vec3 delta = checkpoint.subtract(position());
         double distance = delta.length();
-        float targetYaw = launchYaw, targetPitch = 0;
+        float targetYaw = berthYaw(), targetPitch = 0;
         if (approachLeg == 0 && distance > .04 && (distance > .3 || approachSpeed > .005)) {
             targetYaw = 180 + (float)Math.toDegrees(Math.atan2(delta.z, delta.x));
             targetPitch = (float)Math.toDegrees(Math.atan2(delta.horizontalDistance(), delta.y));
@@ -366,16 +420,28 @@ public final class HvRocketEntity extends Entity {
 
     private void returnAutomatically(ServerLevel level,StationData.Station station){
         if(!computer.returnFromOrbit())return;
-        station.docked.remove(getUUID());StationData.get(level.getServer()).setDirty();
+        station.undock(getUUID());StationData.get(level.getServer()).setDirty();
         returnAltitude=computer.altitude();docking=0;seatCabin();synchronize();
     }
     private void finishUpdate(){
         if(mission!=null)HvProgramData.get(((ServerLevel)level()).getServer()).update(this);
         if(computer.terminal()){
             releaseTickets();synchronize();
-            if(computer.phase()==HvFlightComputer.Phase.FAILED){StationLogistics.get(((ServerLevel)level()).getServer()).lost(this);setDeltaMovement(Vec3.ZERO);if(getPassengers().isEmpty())discard();}
+            if(computer.phase()==HvFlightComputer.Phase.FAILED){
+                var server=((ServerLevel)level()).getServer();
+                StationLogistics.get(server).lost(this);
+                if(stationDelivery)StationService.constructionLost(this,server);
+                setDeltaMovement(Vec3.ZERO);if(getPassengers().isEmpty())discard();
+            }
         }
     }
+    private Vec3 orbitBerth(StationData.Station station){
+        Vec3 crewBerth=station.berth();
+        if(stationDelivery)return crewBerth.add(24,0,0);
+        if(missionPurpose.returnsAutomatically())return crewBerth.add(-16,0,0);
+        return crewBerth;
+    }
+
     private Vec3 scenePosition(ResourceKey<Level> dimension){
         double h=Math.max(0,computer.altitude()),boundary=Math.max(homeFootY+vehicle().payloadOrigin+100,Config.flightTransitionAltitude);
         double y;
@@ -384,7 +450,8 @@ public final class HvRocketEntity extends Entity {
             y=homeFootY+anchor+h*(boundary-homeFootY-vehicle().payloadOrigin)/100_000;
         }else {var route=flightRoute();y=(route==null?600:route.targetBoundaryY())+(h-100_000)*.005;}
         if(vehicle()==HvVehicle.C20&&!dimension.equals(home)&&level() instanceof ServerLevel server){var s=StationData.get(server.getServer()).station(stationId);if(s!=null){
-            if(returnAltitude>0)return new Vec3(s.berth().x,s.berth().y+(h-returnAltitude)*.001,s.berth().z);
+            // A service craft may be at the outer berth or returning from an aborted approach.
+            if(returnAltitude>0)return new Vec3(getX(),s.berth().y+(h-returnAltitude)*.001,getZ());
             return s.approach().add(0,Math.max(0,h-100000)*.0005,0);
         }}
         return new Vec3(homeX,y,homeZ);
@@ -411,7 +478,7 @@ public final class HvRocketEntity extends Entity {
         level().playSound(null,blockPosition(),RocketSounds.SEPARATION.get(),SoundSource.NEUTRAL,1,1);
     }
     private void synchronize(){
-        CompoundTag t=new CompoundTag();t.putString("Vehicle",computer.vehicle().name());t.putString("Phase",computer.phase().name());t.putInt("Parts",mask());t.putFloat("Pitch",pitch());t.putFloat("LaunchYaw",launchYaw);t.putDouble("Throttle",debris?0:computer.thrust()/Math.max(1,vehicle().thrust1));t.putDouble("Altitude",computer.altitude());t.putBoolean("Debris",debris);
+        CompoundTag t=new CompoundTag();t.putString("Vehicle",computer.vehicle().name());t.putString("Phase",computer.phase().name());t.putInt("Parts",mask());t.putFloat("Pitch",pitch());t.putFloat("LaunchYaw",visualYaw());t.putDouble("Throttle",debris?0:computer.thrust()/Math.max(1,vehicle().thrust1));t.putDouble("Altitude",computer.altitude());t.putBoolean("Debris",debris);
         t.putDouble("Propellant",Math.max(0,vehicle().propellantMass()-computer.usedPropellant()-computer.snapshot().jettisonedPropellant()));t.putDouble("Energy",Math.max(0,battery-computer.energyUsed()));t.putBoolean("Loaded",loaded());t.putString("Failure",computer.snapshot().failure());if(owner!=null)t.putUUID("Owner",owner);
         t.putBoolean("StationDelivery",stationDelivery);t.putString("Purpose",missionPurpose.name());t.putInt("Docking",docking);t.putBoolean("Free",free);t.putInt("ExitTicks",exitTicks);t.putDouble("CabinX",cabin.x);t.putDouble("CabinY",cabin.y);t.putDouble("CabinZ",cabin.z);t.putDouble("CabinOxygen",cabinOxygen);if(stationId!=null)t.putUUID("Station",stationId);
         t.putFloat("VisualYaw",visualYaw());

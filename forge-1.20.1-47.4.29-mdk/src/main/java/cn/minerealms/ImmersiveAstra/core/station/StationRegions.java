@@ -20,4 +20,12 @@ public final class StationRegions {
         // Keep allocation away from old experimental objects around the host world's origin.
         return new Region(slot,STRIDE*(slot%COLUMNS+1),STRIDE*(slot/COLUMNS+1));
     }
+    public static int slotAt(double x,double z){
+        if(!Double.isFinite(x)||!Double.isFinite(z))return -1;
+        double column=Math.floor(x/STRIDE+.5)-1;
+        double row=Math.floor(z/STRIDE+.5)-1;
+        if(column<0||column>=COLUMNS||row<0||row>=MAX_STATIONS/COLUMNS)return -1;
+        int slot=(int)row*COLUMNS+(int)column;
+        return at(slot).contains(x,z)?slot:-1;
+    }
 }

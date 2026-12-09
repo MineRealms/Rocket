@@ -3,6 +3,7 @@
 This does not establish real client transport, rendering, camera, or multiplayer correctness.
 """
 
+import argparse
 import json
 import re
 import subprocess
@@ -10,6 +11,7 @@ import sys
 import time
 import uuid
 from datetime import datetime
+from pathlib import Path
 
 import validate_gcyr_foundations_server as base
 
@@ -18,7 +20,7 @@ STATUS_RE = re.compile(re.escape(STATUS_MARKER) + r"\{")
 REPLY_RE = re.compile(STATUS_RE.pattern + r"|An unexpected error occurred trying to execute that command|ASTRA_LUNAR_VERIFY FAILED")
 PERSISTED_FIELDS = (
     "result", "stage", "owner", "station", "missionCount", "body", "slot",
-    "anchor", "cursor", "propellantUsed", "fuel", "oxidizer", "commissioned", "checks",
+    "anchor", "cursor", "propellantUsed", "fuel", "oxidizer", "commissioned", "checks", "uncrewedMission",
     "stationCount", "crewMission", "deliveryMission", "crewEntity", "crewOwner",
     "crewPhase", "crewTransfers", "stationMission", "travel", "journeySeconds",
     "phaseSeconds", "docked", "stationInventory",
@@ -82,12 +84,21 @@ def cleanup(process):
 
 
 def main():
-    base.PROFILE = base.CACHE / "gcyr-lunar-server"
-    base.PORT = 25576
-    base.ROSETTA_PORT = 48796
-    base.EXTRA_SERVER_MODS = (base.ROOT.parent / "AssimpLoader/build/distributions/assimploader-1.20.1-1.0.0-forge.jar",)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--java", type=Path, default=base.JAVA, help="Java 17 executable")
+    parser.add_argument("--assimp", type=Path, default=base.ROOT.parent / "AssimpLoader/build/distributions/assimploader-1.20.1-1.0.0-forge.jar",
+                        help="AssimpLoader Forge server jar with LWJGL core")
+    parser.add_argument("--construction-only", action="store_true", help="Fly two shipments to the same S-0 and stop after it forms")
+    args = parser.parse_args()
+    base.JAVA = args.java.resolve()
+    base.PROFILE = base.CACHE / ("gcyr-construction-server" if args.construction_only else "gcyr-lunar-server")
+    base.PORT = 25578 if args.construction_only else 25576
+    base.ROSETTA_PORT = 48798 if args.construction_only else 48796
+    # Lunar checks use the ordinary console. The remote debug bridge is optional.
+    base.ALLOWED_PREFIXES = tuple(prefix for prefix in base.ALLOWED_PREFIXES if prefix != "rosetta_remote_debug_bridge")
+    base.EXTRA_SERVER_MODS = (args.assimp.resolve(),)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    prefix = "lunar-program-" + stamp
+    prefix = ("station-construction-" if args.construction_only else "lunar-program-") + stamp
     level_name = prefix + "-" + uuid.uuid4().hex[:8]
     report = {
         "result": "FAIL", "timestamp": stamp, "prefix": prefix, "levelName": level_name,
@@ -95,9 +106,11 @@ def main():
         "commands": [], "assertions": [], "snapshots": {},
         "logs": {f"{phase}Log": str(base.VALIDATION / f"{prefix}-{phase}.log") for phase in ("boot1", "boot2")},
         "scope": "Dedicated server production business paths with FakePlayer; real clients/network/camera unverified",
-        "fixtureInputs": "Earned HV research, manufactured C20/transfer/lander hardware, exact S0 BOM, fuel, oxygen and power; explicit FakePlayer dismount before recovery, not G-key acceptance; no ore-chain proof",
+        "fixtureInputs": "Seeded HV and vacuum qualifications, three manufactured C20 kits, transfer and lander hardware, exact S0 BOM, fuel, oxygen and power; crew qualification requires a recovered uncrewed test; explicit FakePlayer dismount before recovery, no G-key or ore-chain proof",
         "acceleration": {"testOnly": True, "factor": 20, "normalGameFactor": 1},
     }
+    if args.construction_only:
+        report["fixtureInputs"] = "Seeded launch qualifications, two manufactured C20 kits, exact S0 BOM split between them, vehicle fuel, oxygen and power"
     state = {"process": None}
     report_path = base.VALIDATION / f"{prefix}.json"
     try:
@@ -106,15 +119,29 @@ def main():
         base.prepare_profile(report, level_name)
         with (base.PROFILE / "user_jvm_args.txt").open("a", encoding="utf-8") as stream:
             stream.write("-Dastra.lunar.fixture=true\n")
+            if args.construction_only:
+                stream.write("-Dastra.lunar.fixtureConstructionOnly=true\n")
         base.VALIDATION.mkdir(parents=True, exist_ok=True)
         console = base.boot(prefix, "boot1", report, state)
         base.command(report, console, "boot1", "astra lunar fixture", re.compile(r"ASTRA_LUNAR_FIXTURE READY"))
         base.command(report, console, "boot1", "astra lunar verify start", re.compile(r"ASTRA_LUNAR_VERIFY STARTED"))
+        if args.construction_only:
+            terminal = wait_for(report, console, "boot1", lambda status: status["result"] == "PASS")
+            report["serverChecks"] = terminal["checks"]
+            report["snapshots"]["terminal"] = terminal
+            base.check(report, "exactly two construction flights", terminal["missionCount"] == 2, terminal["missionCount"])
+            base.check(report, "all server checks pass", all(entry["passed"] for entry in terminal["checks"]), len(terminal["checks"]))
+            base.command(report, console, "boot1", "save-all flush", base.SAVED_RE)
+            base.shutdown(report, state, "boot1")
+            report["result"] = "PASS"
+            return 0
         checkpoint = wait_for(report, console, "boot1", lambda status: status["stage"] == "MOON_CHECKPOINT")
         report["snapshots"]["checkpoint"] = checkpoint
         base.check(report, "checkpoint in lunar orbit", checkpoint.get("body") == "moon" and checkpoint.get("travel") == "IDLE", checkpoint)
         base.check(report, "checkpoint authoritative crew owner", checkpoint.get("crewOwner") == checkpoint.get("owner"), checkpoint.get("crewOwner"))
-        base.check(report, "checkpoint has two distinct missions", checkpoint.get("crewMission") != checkpoint.get("deliveryMission") and checkpoint.get("missionCount") == 2, checkpoint.get("missionCount"))
+        missions = {checkpoint.get(key) for key in ("crewMission", "deliveryMission", "uncrewedMission")}
+        base.check(report, "checkpoint has three distinct missions",
+                   len(missions) == 3 and all(missions) and checkpoint.get("missionCount") == 3, checkpoint.get("missionCount"))
         base.command(report, console, "boot1", "save-all flush", base.SAVED_RE)
         base.shutdown(report, state, "boot1")
         console = base.boot(prefix, "boot2", report, state)
@@ -134,9 +161,11 @@ def main():
         base.check(report, "all server checks pass", all(entry["passed"] for entry in terminal["checks"]), terminal["checks"])
         base.check(report, "server check names unique", len(names) == len(set(names)), names)
         base.check(report, "Earth round trip completed", terminal.get("body") == "earth" and terminal.get("commissioned") is True, terminal)
-        base.check(report, "exactly two flight missions", terminal.get("missionCount") == 2, terminal.get("missionCount"))
+        base.check(report, "exactly three flight missions", terminal.get("missionCount") == 3, terminal.get("missionCount"))
         base.check(report, "same station after resumed round trip", terminal.get("station") == checkpoint.get("station") and terminal.get("anchor") == checkpoint.get("anchor"), terminal.get("station"))
-        base.check(report, "no duplicate missions after resume", terminal.get("crewMission") == checkpoint.get("crewMission") and terminal.get("deliveryMission") == checkpoint.get("deliveryMission"), terminal.get("missionCount"))
+        base.check(report, "no duplicate missions after resume",
+                   all(terminal.get(key) == checkpoint.get(key) for key in ("crewMission", "deliveryMission", "uncrewedMission")),
+                   terminal.get("missionCount"))
         base.command(report, console, "boot2", "save-all flush", base.SAVED_RE)
         base.shutdown(report, state, "boot2")
         report["serverChecks"] = terminal["checks"]

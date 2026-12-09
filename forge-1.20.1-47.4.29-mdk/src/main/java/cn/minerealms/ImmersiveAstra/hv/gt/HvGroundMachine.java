@@ -172,7 +172,14 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
             }
             case "launch": {HvRocketEntity craft=craft();if(craft==null||!actor.equals(craft.owner())||!craft.loaded()||craft.computer().phase()!=HvFlightComputer.Phase.PAD)return false;
                 if(vehicle()==HvVehicle.C20&&craft.missionPurpose()==HvMissionPurpose.CREW&&!HvProgramData.get(server.getServer()).mayCrew(actor)){status="need_crew_certificate";onChanged();return false;}
-                if(vehicle()==HvVehicle.C20&&constructionMission){var s=StationData.get(server.getServer()).station(targetStation);if(s==null||input()==null)return false;if(!StationService.hasConstructionCargo(s)&&!StationService.escrow(s,actor,input().getInventory(),server.getServer())){status="need_station_cargo";return false;}}
+                if(vehicle()==HvVehicle.C20&&constructionMission){
+                    var station=StationData.get(server.getServer()).station(craft.stationId());
+                    if(station==null||input()==null)return false;
+                    if(!StationService.hasPreparedConstruction(station,craft.getUUID())
+                            &&!StationService.escrow(station,actor,craft.getUUID(),input().getInventory(),server.getServer())){
+                        status="need_station_cargo";onChanged();return false;
+                    }
+                }
                 if(vehicle()==HvVehicle.C20&&craft.missionPurpose().logistics()){
                     if(input()==null||!StationLogistics.get(server.getServer()).prepare(craft,input().getInventory(),energy(),fluid(0),fluid(1),craft.fuelId())){status="need_service_cargo";onChanged();return false;}
                 }
@@ -180,7 +187,15 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
                 this.actor=actor;pendingLaunch=true;workTicks=0;status="retracting";onChanged();return true;}
             case "cancel_cargo": {
                 HvRocketEntity craft=craft();var cargo=StationLogistics.get(server.getServer());
-                if(craft==null||!actor.equals(craft.owner())||craft.computer().phase()!=HvFlightComputer.Phase.PAD||!cargo.prepared(craft))return false;
+                if(craft==null||!actor.equals(craft.owner())||craft.computer().phase()!=HvFlightComputer.Phase.PAD)return false;
+                if(craft.missionPurpose()==HvMissionPurpose.CONSTRUCTION){
+                    var station=StationData.get(server.getServer()).station(craft.stationId());
+                    var returns=StationService.constructionRefund(station,craft.getUUID());
+                    if(returns.isEmpty())return false;
+                    if(!fitsOutput(returns)){status="cargo_refund_full";onChanged();return false;}
+                    putOutput(returns);StationService.cancelConstruction(station,server.getServer());status="cargo_cancelled";onChanged();return true;
+                }
+                if(!cargo.prepared(craft))return false;
                 var returns=cargo.returnItems(craft);
                 if(!fitsOutput(returns)||!cargo.refundResources(craft,energy(),fluid(0),fluid(1))){status="cargo_refund_full";onChanged();return false;}
                 putOutput(returns);cargo.recovered(craft);status="cargo_cancelled";onChanged();return true;
