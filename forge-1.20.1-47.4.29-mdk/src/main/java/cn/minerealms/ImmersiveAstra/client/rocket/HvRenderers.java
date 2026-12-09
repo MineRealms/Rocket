@@ -24,7 +24,7 @@ public final class HvRenderers {
     private static final Map<HvVehicle,List<Part>> PARTS=new EnumMap<>(HvVehicle.class);
     private HvRenderers(){}
     static void clear(){PARTS.clear();}
-    @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event){event.registerEntityRenderer(HvEntities.ROCKET.get(),Rocket::new);event.registerEntityRenderer(HvEntities.PAD.get(),Pad::new);}
+    @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event){event.registerEntityRenderer(HvEntities.ROCKET.get(),Rocket::new);event.registerEntityRenderer(HvEntities.PAD.get(),Pad::new);event.registerEntityRenderer(HvEntities.CONTROL.get(),SiteControlRenderer::new);}
     static List<Part> parts(HvVehicle vehicle){return PARTS.computeIfAbsent(vehicle,v->{
         try(var stream=Minecraft.getInstance().getResourceManager().open(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID,"spacecraft/"+v.assetDirectory+"/manifest.json"));var reader=new InputStreamReader(stream,StandardCharsets.UTF_8)){
             JsonObject root=JsonParser.parseReader(reader).getAsJsonObject();List<Part> list=new ArrayList<>();int rocketBit=1;
@@ -56,7 +56,7 @@ public final class HvRenderers {
         @Override public ResourceLocation getTextureLocation(HvPadEntity entity){return RocketRenderer.WHITE;}
         @Override public void render(HvPadEntity entity,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
             if(!entity.state().getBoolean("Active"))return;pose.pushPose();pose.mulPose(new Quaternionf().rotationY((float)Math.toRadians(180-entity.state().getFloat("Yaw"))));
-            for(Part part:parts(entity.vehicle()))if(part.bit()==0){pose.pushPose();pose.translate(part.origin().x,part.origin().y,part.origin().z);if(part.id().endsWith("umbilical")&&entity.state().getBoolean("Retract"))pose.translate(2.2,0,0);draw(entity.vehicle(),part,pose,buffers,light,partial);pose.popPose();}pose.popPose();
+            for(Part part:parts(entity.vehicle()))if(part.bit()==0){pose.pushPose();Vec3 point=part.origin().add(entity.partOffset(part.id(),partial));pose.translate(point.x,point.y,point.z);draw(entity.vehicle(),part,pose,buffers,light,partial);pose.popPose();}pose.popPose();
         }
     }
 }

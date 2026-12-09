@@ -73,6 +73,16 @@ public final class LaunchCollisions {
     }
     public static Vec3 constrain(Entity entity,Vec3 desired,AABB bounds,Level level) {
         if(entity==null||entity.isPassenger()||!finite(desired)) return desired;
+        // Vanilla tests a step by lifting first, then moving over the tread.
+        // A diagonal sweep into the riser would discard that horizontal motion.
+        if(desired.y>0&&(desired.x!=0||desired.z!=0)) {
+            Vec3 upward=new Vec3(0,desired.y,0);
+            var rise=motion(entity,upward,bounds,level);
+            if(rise!=null)upward=vec(rise.delta());
+            Vec3 horizontal=new Vec3(desired.x,0,desired.z);
+            var across=motion(entity,horizontal,bounds.move(upward),level);
+            return upward.add(across==null?horizontal:vec(across.delta()));
+        }
         var result=motion(entity,desired,bounds,level);
         return result==null?desired:vec(result.delta());
     }

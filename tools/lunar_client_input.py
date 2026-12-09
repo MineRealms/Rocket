@@ -70,6 +70,7 @@ if(lastExitField!=null)lastExitField.setAccessible(true);
 int initialAge=serverShip==null?-1:serverShip.f_19797_;
 var holder=new java.util.concurrent.atomic.AtomicReference<java.util.function.Consumer<net.minecraftforge.event.TickEvent.ClientTickEvent>>();
 java.util.function.Consumer<net.minecraftforge.event.TickEvent.ClientTickEvent> pulse=event->{
+    if(event.phase==net.minecraftforge.event.TickEvent.Phase.START){if(c.screen==null)@KEY@.setDown(true);return;}
     if(event.phase!=net.minecraftforge.event.TickEvent.Phase.END)return;
     var ship=c.player==null?null:c.player.getVehicle();
     if(@KEY@.isDown())heldTicks.incrementAndGet();

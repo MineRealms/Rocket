@@ -71,7 +71,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         for(ServerLevel world:level.getServer().getAllLevels())if(world.getEntity(craftId) instanceof HvRocketEntity r)return r;
         return null;
     }
-    private HvPadEntity pad(){return padId!=null&&getLevel() instanceof ServerLevel server&&server.getEntity(padId) instanceof HvPadEntity p?p:null;}
+    public HvPadEntity pad(){return padId!=null&&getLevel() instanceof ServerLevel server&&server.getEntity(padId) instanceof HvPadEntity p?p:null;}
     @Override public void onLoad(){super.onLoad();if(!getLevel().isClientSide&&subscription==null)subscription=subscribeServerTick(this::tickMachine);}
     @Override public void onUnload(){if(subscription!=null){subscription.unsubscribe();subscription=null;}if(pad()!=null)pad().activate(false);super.onUnload();}
     @Override public void onStructureFormed(){super.onStructureFormed();status="ready";onChanged();}
@@ -87,8 +87,15 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
             if(craft!=null){
                 if(loading&&craft.computer().phase()==HvFlightComputer.Phase.PAD)load(craft);
                 if(pendingLaunch&&craft.computer().phase()==HvFlightComputer.Phase.PAD){
-                    workTicks++;if(pad()!=null)pad().retract(true);
-                    if(workTicks>=60){pendingLaunch=false;if(clearAirspace()&&craft.launch(actor))status="flying";else status="launch_rejected";onChanged();}
+                    workTicks++;var mechanism=pad();
+                    if(vehicle()==HvVehicle.C20){
+                        if(mechanism==null||!mechanism.active()||workTicks>1200){pendingLaunch=false;if(mechanism!=null)mechanism.resetAccess();status="launch_mechanism_timeout";onChanged();}
+                        else if(workTicks>=60&&mechanism.launchReady()){pendingLaunch=false;if(clearAirspace()&&craft.launch(actor))status="flying";else{mechanism.resetAccess();status="launch_rejected";}onChanged();}
+                        else if(workTicks%20==0){status=mechanism.liftBlocked()?"lift_blocked":"retracting";onChanged();}
+                    }else{
+                        if(mechanism!=null)mechanism.retract(true);
+                        if(workTicks>=60){pendingLaunch=false;if(clearAirspace()&&craft.launch(actor))status="flying";else status="launch_rejected";onChanged();}
+                    }
                 }
                 if(craft.computer().terminal())recover(craft);
             } else if(craftId!=null){
@@ -131,7 +138,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     }
     public boolean action(String command,UUID actor){
         if(!(getLevel() instanceof ServerLevel server)||!isFormed()||actor==null)return false;
-        if(command.equals("hold")){HvRocketEntity rocket=craft();if(rocket!=null&&!actor.equals(rocket.owner()))return false;loading=false;pendingLaunch=false;if(rocket!=null)rocket.hold();status="held";onChanged();return true;}
+        if(command.equals("hold")){HvRocketEntity rocket=craft();if(rocket!=null&&!actor.equals(rocket.owner()))return false;loading=false;pendingLaunch=false;if(rocket!=null)rocket.hold();if(pad()!=null)pad().resetAccess();status="held";onChanged();return true;}
         if(busy())return false;
         switch(command){
             case "assemble": {
@@ -143,7 +150,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
                 rocket.initialize(vehicle(),actor,getPos(),padOrigin().add(0,vehicle().padHeight,0),getFrontFacing().toYRot());
                 if(vehicle()==HvVehicle.C20&&!rocket.configureStation(actor,targetStation,constructionMission)){status="select_station";return false;}
                 if(!server.addFreshEntity(rocket))return false;
-                input().getInventory().extractItemInternal(slot,1,false);this.actor=actor;craftId=rocket.getUUID();status="assembled";if(pad()!=null)pad().retract(false);onChanged();return true;
+                input().getInventory().extractItemInternal(slot,1,false);this.actor=actor;craftId=rocket.getUUID();status="assembled";if(pad()!=null)pad().resetAccess();onChanged();return true;
             }
             case "load": {HvRocketEntity craft=craft();if(craft==null||!actor.equals(craft.owner())||craft.computer().phase()!=HvFlightComputer.Phase.PAD)return false;loading=true;status="loading";onChanged();return true;}
             case "new_station": {
@@ -160,6 +167,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
             }
             case "launch": {HvRocketEntity craft=craft();if(craft==null||!actor.equals(craft.owner())||!craft.loaded()||craft.computer().phase()!=HvFlightComputer.Phase.PAD)return false;
                 if(vehicle()==HvVehicle.C20&&constructionMission){var s=StationData.get(server.getServer()).station(targetStation);if(s==null||input()==null)return false;if(!StationService.hasConstructionCargo(s)&&!StationService.escrow(s,actor,input().getInventory(),server.getServer())){status="need_station_cargo";return false;}}
+                if(vehicle()==HvVehicle.C20&&(pad()==null||!pad().prepareLaunch())){status="bridge_occupied";onChanged();return false;}
                 this.actor=actor;pendingLaunch=true;workTicks=0;status="retracting";onChanged();return true;}
             case "test": {
                 if(kind!=Kind.TEST||find(HvContent.GROUND_ARTICLE.get())<0)return false;
@@ -231,7 +239,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         }
         craft.discard();clearVehicle(mission.landed?"recovered":"flight_failed");return true;
     }
-    private void clearVehicle(String result){craftId=null;loading=false;pendingLaunch=false;status=result;if(pad()!=null)pad().retract(false);onChanged();}
+    private void clearVehicle(String result){craftId=null;loading=false;pendingLaunch=false;status=result;if(pad()!=null)pad().resetAccess();onChanged();}
     private boolean fitsOutput(List<ItemStack> stacks){
         var bus=output();if(bus==null)return false;var plan=new ItemStackHandler(bus.getInventory().getSlots());
         for(int slot=0;slot<plan.getSlots();slot++)plan.setStackInSlot(slot,bus.getInventory().getStackInSlot(slot).copy());

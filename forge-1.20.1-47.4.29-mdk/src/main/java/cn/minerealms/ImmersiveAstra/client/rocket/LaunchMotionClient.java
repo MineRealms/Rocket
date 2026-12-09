@@ -17,6 +17,9 @@ public final class LaunchMotionClient {
     public static void tick(TickEvent.ClientTickEvent event) {
         var client=Minecraft.getInstance();
         if(event.phase!=TickEvent.Phase.END||client.level==null||client.isPaused())return;
-        for(var entity:client.level.entitiesForRendering())if(entity instanceof LaunchPadEntity pad)pad.finishClientTick();
+        for(var entity:client.level.entitiesForRendering()){
+            if(entity instanceof LaunchPadEntity pad)pad.finishClientTick();
+            else if(entity instanceof cn.minerealms.ImmersiveAstra.hv.HvPadEntity pad)pad.finishClientTick();
+        }
     }
 }

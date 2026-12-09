@@ -23,6 +23,7 @@ ORIGINS = {
     'c20_escape': (0,0,48.05), 'c20_parachute': (0,0,51),
     'lp2_base': (0,0,0), 'lp2_tower': (9,0,5),
     'lp2_elevator': (9,0,5), 'lp2_walkway': (9,0,48.65),
+    'lp2_gate_front': (9,0,5), 'lp2_gate_side': (9,0,5),
     'lp2_umbilical': (9,2.2,25),
     'lunar_transfer': (0,0,0), 'lunar_descent': (0,0,0),
     'lunar_ascent': (0,0,3.32), 'lunar_hatch': (2.10,.675,5.0),
@@ -41,7 +42,13 @@ HARDPOINTS = {
         'fuel_port': [3.64,8.1,-2.2], 'oxygen_port': [3.64,19.1,-2.2]},
     'lp2': {'rocket_foot': [0,5.3,0], 'elevator_bottom': [9,5,0],
         'elevator_top': [9,48.65,0], 'elevator_travel': [0,43.65,0],
-        'boarding_floor': [4.5,48.65,0], 'crew_exit': [3.1,48.8,0]},
+        'boarding_floor': [4.5,48.85,0], 'crew_exit': [3.1,48.8,0],
+        'elevator_floor_bottom': [9,5.2,0], 'elevator_floor_top': [9,48.85,0],
+        'elevator_lower_call': [10.55,6.50,-2.20],
+        'elevator_upper_call': [7.05,50.15,-1.07],
+        'elevator_cabin_control': [10.28,6.65,-.70],
+        'elevator_lower_entry': [9,5.2,-1.4],
+        'elevator_upper_exit': [7.6,48.85,0]},
     'lunar': {'transfer_engine_exit': [0,0,0], 'transfer_dock': [0,8.0,0],
         'descent_engine_exit': [0,.2,0], 'ascent_engine_exit': [0,3.32,0],
         'ascent_floor': [0,5,0], 'seat': [0,5.75,-.35], 'eye': [0,7.25,-.35],
@@ -206,6 +213,15 @@ def rail(part,name,a,b):
         p=tuple(a[k]+(b[k]-a[k])*i/count for k in range(3));beam(part,name+'_post_'+str(i),p,(p[0],p[1],p[2]+1.1),.075,'alloy')
 
 
+def lift_panel(part, name, x, y, z, cabin=False):
+    if not cabin:
+        beam(part,name+'_post',(x,y,z-1.35),(x,y,z),.09,'alloy')
+    box(part,name+'_housing',(x,y,z),(.34,.12,.56),'carbon')
+    box(part,name+'_display',(x,y+.07,z+.12),(.25,.025,.14),'screen')
+    for dz,mat in ((-.06,'yellow'),(-.19,'orange')):
+        box(part,name+'_button_'+mat,(x,y+.08,z+dz),(.15,.035,.085),mat)
+
+
 def pad():
     p='lp2_base'
     box(p,'west_closed_foundation',(-9.25,0,2.5),(10.5,25,5),'concrete')
@@ -216,6 +232,11 @@ def pad():
     box(p,'rear_equipment_wall',(9.25,12.20,2.5),(9.3,.60,4.0),'concrete')
     for x in (6.0,12.6):box(p,'equipment_door_jamb_'+str(x),(x,-12.2,2.5),(3.2,.60,4.0),'concrete')
     box(p,'equipment_door_lintel',(9.25,-12.2,4.1),(3.3,.60,1.0),'concrete')
+    for i in range(10):
+        height=(i+1)*.5
+        box(p,'crew_access_step_'+str(i),(9,18.2-i*.6,height/2),(2.4,.6,height),'concrete')
+    for x in (7.8,10.2):
+        rail(p,'crew_stair_rail_'+str(x),(x,18.5,0),(x,12.5,5))
     box(p,'front_foundation',(0,-9.5,2.5),(8,6,5),'concrete')
     verts=[(-4,-6.5,0),(4,-6.5,0),(4,12.5,0),(-4,12.5,0),(-4,-6.5,4.4),(4,-6.5,4.4),(4,12.5,.40),(-4,12.5,.40)]
     mesh(p,'closed_flame_deflector',verts,[(0,3,2,1),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],'refractory')
@@ -234,36 +255,55 @@ def pad():
         box(p,'interface_lamp_'+str(i),(-3+i*2,-12.62,2.8),(1.05,.06,.32),mat)
     p='lp2_tower'
     for x in (7.25,10.75):
-        for y in (-1.8,1.8):beam(p,'tower_column_'+str((x,y)),(x,y,5),(x,y,54),.27,'alloy')
+        for y in (-1.8,1.8):beam(p,'tower_column_'+str((x,y)),(x,y,5),(x,y,56),.27,'alloy')
     for z in range(5,54,4):
         for y in (-1.8,1.8):
             beam(p,'tower_tie_'+str((z,y)),(7.25,y,z),(10.75,y,z),.19,'alloy')
-            beam(p,'tower_diagonal_'+str((z,y)),(7.25,y,z),(10.75,y,min(54,z+4)),.13,'carbon')
-        for x in (7.25,10.75):beam(p,'tower_cross_'+str((z,x)),(x,-1.8,z),(x,1.8,z),.19,'alloy')
+            if not (z==5 and y==1.8):
+                beam(p,'tower_diagonal_'+str((z,y)),(7.25,y,z),(10.75,y,min(54,z+4)),.13,'carbon')
+        for x in (7.25,10.75):
+            if not (z==49 and x==7.25):
+                beam(p,'tower_cross_'+str((z,x)),(x,-1.8,z),(x,1.8,z),.19,'alloy')
     # Side platforms leave the lift shaft and boarding side clear.
     for z in (5,17,29,41,48.65,53.6):
         box(p,'service_landing_'+str(z),(11.8,0,z),(2.1,4.7,.18),'alloy')
         rail(p,'landing_rail_'+str(z),(12.8,-2.25,z+.09),(12.8,2.25,z+.09))
-    for z in (5,48.65):
-        box(p,'lift_access_landing_'+str(z),(9,2.3,z),(3.4,.9,.18),'alloy')
+    box(p,'lower_lift_access_landing',(9,2.3,5.09),(3.4,.9,.18),'alloy')
+    lift_panel(p,'lower_lift_call',10.55,2.12,6.50)
     for x in (7.5,10.5):beam(p,'lift_guide_'+str(x),(x,1.48,5),(x,1.48,52),.10,'carbon')
-    box(p,'lift_machine_house',(9,0,53.6),(3.0,3.0,.8),'ceramic')
+    box(p,'lift_machine_house',(9,0,55.2),(3.0,3.0,.8),'ceramic')
     p='lp2_elevator'
     box(p,'lift_floor',(9,0,5.10),(2.8,2.8,.20),'alloy')
     box(p,'lift_roof',(9,0,8.28),(2.8,2.8,.16),'alloy')
-    box(p,'lift_back',(9,1.35,6.7),(2.8,.10,3.0),'carbon')
+    box(p,'lift_back',(9,-1.35,6.7),(2.8,.10,3.0),'carbon')
     for x in (7.65,10.35):
-        beam(p,'lift_frame_'+str(x),(x,-1.35,5.2),(x,-1.35,8.2),.10,'alloy')
-        rail(p,'lift_side_'+str(x),(x,-1.35,5.2),(x,1.35,5.2))
-    box(p,'lift_control',(10.32,.7,6.7),(.08,.42,.60),'screen')
+        beam(p,'lift_frame_'+str(x),(x,1.35,5.2),(x,1.35,8.2),.10,'alloy')
+        if x>9:
+            rail(p,'lift_side_'+str(x),(x,-1.35,5.2),(x,1.35,5.2))
+        else:
+            for a,b in ((-1.35,-.95),(.95,1.35)):
+                rail(p,'lift_exit_jamb_'+str(a),(x,a,5.2),(x,b,5.2))
+    for a,b in ((7.65,8.05),(9.95,10.35)):
+        rail(p,'lift_entry_jamb_'+str(a),(a,1.35,5.2),(b,1.35,5.2))
+    lift_panel(p,'cabin_lift_control',10.28,.62,6.65,cabin=True)
+    # The two vertically sliding gates share the cabin origin and travel.
+    for p,side in (('lp2_gate_front',False),('lp2_gate_side',True)):
+        for offset in (-.86,.86):
+            center=(7.65,offset,6.35) if side else (9+offset,1.35,6.35)
+            box(p,'gate_upright_'+str(offset),center,(.07,.07,2.30),'yellow')
+        for z in (5.25,5.8,6.35,6.9,7.45):
+            center=(7.65,0,z) if side else (9,1.35,z)
+            box(p,'gate_slat_'+str(z),center,(.07,1.79,.07) if side else (1.79,.07,.07),'yellow')
     p='lp2_walkway'
-    box(p,'crew_bridge_deck',(5.65,0,48.55),(6.70,1.8,.20),'alloy')
-    for y in (-.88,.88):rail(p,'crew_bridge_rail_'+str(y),(2.35,y,48.65),(9,y,48.65))
-    for x in (3.2,5.8,8.4):beam(p,'bridge_underbrace_'+str(x),(x,0,48.4),(min(9,x+1.3),0,47.7),.17,'carbon')
+    box(p,'crew_bridge_deck',(4.925,0,48.75),(5.25,1.8,.20),'alloy')
+    for y in (-.88,.88):rail(p,'crew_bridge_rail_'+str(y),(2.35,y,48.85),(7.55,y,48.85))
+    for x in (3.2,5.8):beam(p,'bridge_underbrace_'+str(x),(x,0,48.6),(min(7.5,x+1.3),0,47.9),.17,'carbon')
+    lift_panel(p,'upper_lift_call',7.05,.99,50.15)
     p='lp2_umbilical'
     for z,mat in ((13.4,'fuel'),(24.4,'oxygen'),(46.7,'alloy')):
-        beam('lp2_tower',mat+'_ground_pipe',(13.3,2.2,5.2),(9,2.2,5.2),.18,mat)
-        beam('lp2_tower',mat+'_riser',(9,2.2,5.2),(9,2.2,z),.18,mat)
+        beam('lp2_tower',mat+'_ground_pipe',(13.3,2.2,5.2),(12.8,2.2,5.2),.18,mat)
+        beam('lp2_tower',mat+'_riser',(12.8,2.2,5.2),(12.8,2.2,z),.18,mat)
+        beam('lp2_tower',mat+'_fixed_supply_header',(12.8,2.2,z),(9,2.2,z),.18,mat)
         beam(p,mat+'_retracting_arm',(9,2.2,z),(4.7,2.2,z),.29,'carbon')
         beam(p,mat+'_sliding_pipe',(4.7,2.2,z),(3.64 if z<30 else 2.5,2.2,z),.15,mat)
         box(p,mat+'_disconnect',(3.64 if z<30 else 2.5,2.2,z),(.18,.38,.38),'orange')
@@ -323,20 +363,28 @@ def validate(p):
 
 def export():
     rocket();pad();lunar();manifests={}
+    lp2_only='--lp2-only' in sys.argv
     bake_spec=importlib.util.spec_from_file_location('c20_render_bake',ROOT/'tools/build_hv_render_json.py')
     bake=importlib.util.module_from_spec(bake_spec);bake_spec.loader.exec_module(bake)
     models=RES/'data/immersiveastra/assimp_collision_models/hv'
     profiles=RES/'data/immersiveastra/assimp_mesh_collisions'
     models.mkdir(parents=True,exist_ok=True);profiles.mkdir(parents=True,exist_ok=True)
     for family,prefixes in FAMILIES.items():
+        if lp2_only and family!='medium':continue
         out=RES/'assets/immersiveastra/spacecraft'/family
         art=ROOT/'art/spacecraft'/('medium' if family=='medium' else 'orbit')
         out.mkdir(parents=True,exist_ok=True);art.mkdir(parents=True,exist_ok=True)
-        for name,color in g.COLORS.items():g.tex_png(out/(name+'.png'),color)
-        (out/'proto.mtl').write_text('\n'.join(line for name in g.COLORS for line in ['newmtl '+name,'Kd 1 1 1','Ks .15 .15 .15','Ns 32','illum 2',*(['d 0.24'] if name=='glass' else []),'map_Kd '+name+'.png','']),encoding='ascii')
+        if not lp2_only:
+            for name,color in g.COLORS.items():g.tex_png(out/(name+'.png'),color)
+            (out/'proto.mtl').write_text('\n'.join(line for name in g.COLORS for line in ['newmtl '+name,'Kd 1 1 1','Ks .15 .15 .15','Ns 32','illum 2',*(['d 0.24'] if name=='glass' else []),'map_Kd '+name+'.png','']),encoding='ascii')
+        preserved={p['id']:p for p in json.loads((out/'manifest.json').read_text())['parts']} if lp2_only else {}
         parts=[];collision_records=[]
         for part,pieces in g.PARTS.items():
             if not part.startswith(prefixes):continue
+            if lp2_only and not part.startswith('lp2_'):
+                info=preserved[part];parts.append(info)
+                if info['collision']!='none':collision_records.append(dict(part=part,center=info['origin_minecraft'],collision=True))
+                continue
             origin=ORIGINS[part];g.export_obj(out/(part+'.obj'),pieces,origin)
             points=[v for p in pieces for v in p['verts']]
             fill='none' if part in HIDDEN else 'surface'
@@ -351,10 +399,16 @@ def export():
             if fill!='none':
                 lines=[line for line in (out/info['obj']).read_text().splitlines() if not line.startswith(('mtllib ','usemtl '))]
                 (models/(part+'.obj')).write_text('\n'.join(lines)+'\n',encoding='ascii')
-                profile=dict(version=1,model='immersiveastra:assimp_collision_models/hv/'+part+'.obj',cubeSize=.5 if part.startswith('lp2') else .20,mergeBoxes=True,maxBoxes=4096,maxVoxels=4000000,fill=fill)
+                cube_size={'lp2_elevator':.125,'lp2_gate_front':.125,'lp2_gate_side':.125,
+                    'lp2_walkway':.125,'lp2_tower':.25}.get(part,.5 if part.startswith('lp2') else .20)
+                profile=dict(version=1,model='immersiveastra:assimp_collision_models/hv/'+part+'.obj',cubeSize=cube_size,mergeBoxes=True,maxBoxes=4096,maxVoxels=4000000,fill=fill)
+                if part=='lp2_base':
+                    profile['meshRules']=[dict(mesh='crew_access_step_*',cubeSize=.0625),
+                        dict(mesh='east_foundation_ceiling',cubeSize=.125)]
                 (profiles/('hv_'+part+'.json')).write_text(json.dumps(profile,indent=2)+'\n',encoding='ascii')
                 collision_records.append(dict(part=part,center=info['origin_minecraft'],collision=True))
         for prefix in prefixes:
+            if lp2_only and prefix!='lp2_':continue
             g.export_obj(out/(prefix.rstrip('_')+'_assembled.obj'),[p for name,items in g.PARTS.items() if name.startswith(prefix) for p in items if not p['hidden']])
         manifest=dict(schema=1,technology_tier='HV',units='metres / Minecraft blocks',parts=parts,
             coordinates='Blender (x,y,z) -> OBJ (x,z,y), reverse winding; Assimp Z reflection -> MC (x,z,-y)',
@@ -364,6 +418,8 @@ def export():
             animation={'c20_hatch':{'rotation_axis_minecraft':[0,1,0],'open_degrees':105},
                 'lunar_hatch':{'rotation_axis_minecraft':[0,1,0],'open_degrees':105},
                 'lp2_elevator':{'translation_minecraft':[0,43.65,0]},
+                'lp2_gate_front':{'translation_minecraft':[0,2.5,0],'parent':'lp2_elevator'},
+                'lp2_gate_side':{'translation_minecraft':[0,2.5,0],'parent':'lp2_elevator'},
                 'lp2_walkway':{'translation_minecraft':[5.5,0,0]},
                 'lp2_umbilical':{'translation_minecraft':[5.5,0,0]}},
             collision_note='All authored components closed with positive volume. Surface fitting required to retain cabin, windows, door apertures, shaft and nozzle cavities. No inhabited station mesh is supplied.',
@@ -375,6 +431,63 @@ def export():
         (models/(family+'_manifest.json')).write_text(json.dumps(collision_records,indent=2)+'\n',encoding='ascii')
         manifests[family]=manifest
     print(json.dumps({k:v['triangles'] for k,v in manifests.items()}));return manifests
+
+
+def lp2_review():
+    import bpy
+    from mathutils import Vector
+    bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
+    scene=bpy.context.scene;scene.name='LP2_ACCESS_REVIEW'
+    art=ROOT/'art/spacecraft/medium'
+    mats={}
+    for name,color in g.COLORS.items():
+        material=bpy.data.materials.new(name);material.diffuse_color=(*color,1)
+        material.use_nodes=True
+        shader=material.node_tree.nodes.get('Principled BSDF')
+        shader.inputs['Base Color'].default_value=(*color,1)
+        shader.inputs['Metallic'].default_value=.45 if name=='alloy' else .05
+        shader.inputs['Roughness'].default_value=.5
+        mats[name]=material
+    for part,pieces in g.PARTS.items():
+        if not part.startswith('lp2_'):continue
+        collection=bpy.data.collections.new(part);scene.collection.children.link(collection)
+        pivot=bpy.data.objects.new(part+'_ROOT',None);collection.objects.link(pivot)
+        origin=Vector(ORIGINS[part]);pivot.location=origin
+        pivot['part_id']=part;pivot['origin_minecraft']=[origin.x,origin.z,-origin.y]
+        for p in pieces:
+            data=bpy.data.meshes.new(p['name']);data.from_pydata([Vector(v)-origin for v in p['verts']],[],p['faces']);data.update()
+            data.materials.append(mats[p['material']])
+            ob=bpy.data.objects.new(p['name'],data);collection.objects.link(ob);ob.parent=pivot
+        for frame,height in ((1,0),(40,21.825),(80,43.65)):
+            pivot.location=origin
+            if part in ('lp2_elevator','lp2_gate_front','lp2_gate_side'):
+                pivot.location.z+=height
+                if (part=='lp2_gate_front' and frame==1) or (part=='lp2_gate_side' and frame==80):pivot.location.z+=2.5
+            pivot.keyframe_insert(data_path='location',frame=frame)
+    hardpoints=bpy.data.collections.new('HARDPOINTS_MC');scene.collection.children.link(hardpoints)
+    for name,mc in HARDPOINTS['lp2'].items():
+        ob=bpy.data.objects.new(name,None);hardpoints.objects.link(ob)
+        ob.location=(mc[0],-mc[2],mc[1]);ob.empty_display_size=.15;ob['minecraft']=mc
+    scene.world.use_nodes=True
+    scene.world.node_tree.nodes['Background'].inputs['Color'].default_value=(.16,.19,.22,1)
+    scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value=.65
+    for name,location,energy,size in (('key',(-22,30,65),30000,25),('fill',(30,16,40),20000,20),('rim',(8,-25,58),24000,18)):
+        data=bpy.data.lights.new(name,'AREA');data.energy=energy;data.shape='DISK';data.size=size
+        ob=bpy.data.objects.new(name,data);scene.collection.objects.link(ob);ob.location=location
+        ob.rotation_euler=(Vector((6,0,25))-ob.location).to_track_quat('-Z','Y').to_euler()
+    for name,location,target,scale in (('overview',(-43,66,48),(2,3,26),65),('lower_access',(-3,19,12),(9,2,6),15),('upper_access',(-3,13,55),(6,0,50),13)):
+        data=bpy.data.cameras.new(name);data.type='ORTHO';data.ortho_scale=scale
+        ob=bpy.data.objects.new(name,data);scene.collection.objects.link(ob);ob.location=location
+        ob.rotation_euler=(Vector(target)-ob.location).to_track_quat('-Z','Y').to_euler()
+        if name=='overview':scene.camera=ob
+    scene.frame_end=80;scene.frame_set(1);scene.render.engine='CYCLES';scene.cycles.samples=32
+    scene.render.resolution_x=1400;scene.render.resolution_y=1600;scene.render.resolution_percentage=100
+    scene.view_settings.view_transform='AgX';scene.render.image_settings.file_format='PNG'
+    scene.render.filepath=str(art/'lp2_access_overview.png')
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(art/'lp2_access.blend'))
+    bpy.ops.render.render(write_still=True)
+    print('LP2_REVIEW',len([ob for ob in scene.objects if ob.type=='MESH']),'meshes',len(HARDPOINTS['lp2']),'hardpoints')
 
 
 def blender_source():
@@ -450,7 +563,11 @@ def blender_source():
 
 
 if __name__=='__main__':
-    export()
-    try:import bpy
-    except ImportError:pass
-    else:blender_source()
+    if '--lp2-review' in sys.argv:
+        pad();lp2_review()
+    else:
+        export()
+        try:import bpy
+        except ImportError:pass
+        else:
+            if '--lp2-only' not in sys.argv:blender_source()

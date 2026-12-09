@@ -90,6 +90,24 @@
     "collision": true
   },
   {
+    "part": "lp2_gate_front",
+    "center": [
+      9,
+      5,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "lp2_gate_side",
+    "center": [
+      9,
+      5,
+      0
+    ],
+    "collision": true
+  },
+  {
     "part": "lp2_walkway",
     "center": [
       9,

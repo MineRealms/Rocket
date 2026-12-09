@@ -5,5 +5,15 @@
   "mergeBoxes": true,
   "maxBoxes": 4096,
   "maxVoxels": 4000000,
-  "fill": "surface"
+  "fill": "surface",
+  "meshRules": [
+    {
+      "mesh": "crew_access_step_*",
+      "cubeSize": 0.0625
+    },
+    {
+      "mesh": "east_foundation_ceiling",
+      "cubeSize": 0.125
+    }
+  ]
 }

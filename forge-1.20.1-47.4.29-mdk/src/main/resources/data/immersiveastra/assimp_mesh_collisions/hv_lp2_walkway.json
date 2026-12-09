@@ -1,7 +1,7 @@
 {
   "version": 1,
   "model": "immersiveastra:assimp_collision_models/hv/lp2_walkway.obj",
-  "cubeSize": 0.5,
+  "cubeSize": 0.125,
   "mergeBoxes": true,
   "maxBoxes": 4096,
   "maxVoxels": 4000000,

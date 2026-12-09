@@ -18,7 +18,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 
 import java.util.OptionalDouble;
 
-final class CapsuleSafety {
+public final class CapsuleSafety {
     private static final double MAX_EXIT_DROP=1.5;
     private static final double EPSILON=1.0e-5;
 
@@ -56,7 +56,7 @@ final class CapsuleSafety {
         return clearExit(level,player,exit,true);
     }
 
-    static boolean clearExit(ServerLevel level,Player player,Vec3 exit,boolean requireSupport){
+    public static boolean clearExit(ServerLevel level,Player player,Vec3 exit,boolean requireSupport){
         if(!finite(exit))return false;
         var standing=player.getDimensions(Pose.STANDING);
         double width=Math.max(standing.width,player.getBbWidth());
