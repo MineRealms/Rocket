@@ -16,6 +16,7 @@ from shaderpack_capture_suite import client, capture
 
 
 def status():
+    # Preserve GT's inventory method name when vanilla mappings use the same name.
     return execute(srg("""
 net.minecraft.server.MinecraftServer s = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
 com.google.gson.JsonObject j = new com.google.gson.JsonObject();
@@ -71,9 +72,29 @@ for(var m : cn.minerealms.ImmersiveAstra.hv.HvProgramData.get(s).missions()) {
     q.addProperty("position", m.x + "," + m.y + "," + m.z);
     q.addProperty("phase", m.phase);
     q.addProperty("active", m.active);
+    q.addProperty("landed", m.landed);
+    q.addProperty("flightVerified", m.flight);
+    q.addProperty("orbitVerified", m.orbit);
+    q.addProperty("collected", m.collected);
+    q.addProperty("usedPropellant", m.used);
+    q.addProperty("jettisonedPropellant", m.jettisoned);
+    q.addProperty("energyUsed", m.energy);
     q.addProperty("elapsed", m.elapsed);
     q.addProperty("failure", m.failure);
     q.addProperty("transfers", m.transfers);
+    var home=s.getLevel(m.homeDimension);
+    var ground=home==null?null:com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(home,m.site);
+    if(ground instanceof cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine){
+        var pad=(cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine)ground;
+        q.addProperty("groundStatus",pad.status());
+        var output=pad.output();
+        var items=new com.google.gson.JsonArray();
+        if(output!=null)for(int slot=0;slot<output.astraGtInventory().getSlots();slot++){
+            var stack=output.astraGtInventory().getStackInSlot(slot);
+            if(!stack.m_41619_())items.add(stack.toString()+" "+stack.m_41783_());
+        }
+        q.add("groundOutput",items);
+    }
     missions.add(q);
 }
 j.add("missions", missions);
@@ -99,7 +120,7 @@ for(var station : cn.minerealms.ImmersiveAstra.station.StationData.get(s).all())
 }
 j.add("stations", stations);
 return j.toString();
-"""))
+""").replace("astraGtInventory", "getInventory"))
 
 
 def main():

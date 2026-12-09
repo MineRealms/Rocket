@@ -15,6 +15,7 @@ import validate_gcyr_foundations_server as base
 
 STATUS_MARKER = "ASTRA_LUNAR_STATUS "
 STATUS_RE = re.compile(re.escape(STATUS_MARKER) + r"\{")
+REPLY_RE = re.compile(STATUS_RE.pattern + r"|An unexpected error occurred trying to execute that command|ASTRA_LUNAR_VERIFY FAILED")
 PERSISTED_FIELDS = (
     "result", "stage", "owner", "station", "missionCount", "body", "slot",
     "anchor", "cursor", "propellantUsed", "fuel", "oxidizer", "commissioned", "checks",
@@ -37,10 +38,17 @@ def parse_status(line):
 
 
 def query(report, console, phase, command="astra lunar status", timeout=20):
-    entry = console.send(command, STATUS_RE, timeout=timeout)
+    entry = console.send(command, REPLY_RE, timeout=timeout)
     entry["phase"] = phase
     report["commands"].append(entry)
-    return parse_status(entry["matchedLine"])
+    line = entry["matchedLine"]
+    if not STATUS_RE.search(line):
+        raise RuntimeError(f"Lunar command failed: {line}")
+    status = parse_status(line)
+    if status["result"] == "FAIL":
+        report["snapshots"]["failure"] = status
+        raise RuntimeError(f"Lunar server fixture failed at {status['stage']}: {status['checks'][-3:]!r}")
+    return status
 
 
 def wait_for(report, console, phase, predicate, timeout=2700):
@@ -87,7 +95,7 @@ def main():
         "commands": [], "assertions": [], "snapshots": {},
         "logs": {f"{phase}Log": str(base.VALIDATION / f"{prefix}-{phase}.log") for phase in ("boot1", "boot2")},
         "scope": "Dedicated server production business paths with FakePlayer; real clients/network/camera unverified",
-        "fixtureInputs": "Earned HV research, manufactured C20/transfer/lander hardware, exact S0 BOM, fuel, oxygen and power; no ore-chain proof",
+        "fixtureInputs": "Earned HV research, manufactured C20/transfer/lander hardware, exact S0 BOM, fuel, oxygen and power; explicit FakePlayer dismount before recovery, not G-key acceptance; no ore-chain proof",
         "acceleration": {"testOnly": True, "factor": 20, "normalGameFactor": 1},
     }
     state = {"process": None}
@@ -116,7 +124,8 @@ def main():
             if field not in checkpoint or field not in restored:
                 raise RuntimeError(f"Missing restart field {field}")
             base.check(report, f"restart preserves {field}", checkpoint[field] == restored[field], {"before": checkpoint[field], "after": restored[field]})
-        base.command(report, console, "boot2", "astra lunar verify resume", re.compile(r"ASTRA_LUNAR_VERIFY RESUMED"))
+        query(report, console, "boot2", "astra lunar verify resume")
+        wait_for(report, console, "boot2", lambda status: status["stage"] != "RESUMING", timeout=60)
         terminal = wait_for(report, console, "boot2", lambda status: status["result"] == "PASS")
         report["snapshots"]["terminal"] = terminal
         base.check(report, "server result PASS", terminal["result"] == "PASS", terminal["stage"])

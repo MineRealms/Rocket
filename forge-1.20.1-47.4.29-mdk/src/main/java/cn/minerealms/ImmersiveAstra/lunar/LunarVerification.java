@@ -73,11 +73,27 @@ public final class LunarVerification extends SavedData {
     }
     private void resume(MinecraftServer server){
         require(server);if(!result.equals("RUNNING")||!stage.equals("MOON_CHECKPOINT"))throw new IllegalStateException("No lunar checkpoint pending");
-        var s=StationData.get(server).station(station);var craft=restoredCrew(server);
-        check("restored crew authoritative ownership",craft!=null&&OWNER.equals(craft.owner())&&station.equals(craft.stationId())&&craft.docked()&&s.orbiting("moon"),crewMission);
+        next("RESUMING");
+    }
+    private void resumeTick(MinecraftServer server){
+        var mission=HvProgramData.get(server).mission(crewMission);
+        var s=StationData.get(server).station(station);
+        if(mission==null||s==null)throw new IllegalStateException("Missing saved lunar mission/station");
+        var level=server.getLevel(mission.dimension);
+        if(level==null||!Double.isFinite(mission.x+mission.y+mission.z))throw new IllegalStateException("Invalid saved crew location");
+        int cx=BlockPos.containing(mission.x,mission.y,mission.z).getX()>>4,cz=BlockPos.containing(mission.x,mission.y,mission.z).getZ()>>4;
+        // Tickets request loading; entity deserialization can finish on a later server tick.
+        if(stageTicks==1)for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)level.setChunkForced(cx+x,cz+z,true);
+        var craft=restoredCrew(server);
+        if(craft==null){if(stageTicks>=600)throw new IllegalStateException("Timeout RESUMING: crew entity "+mission.entity+" at "+mission.dimension.location()+" chunk "+cx+","+cz);return;}
+        check("restored crew authoritative ownership",OWNER.equals(craft.owner())&&station.equals(craft.stationId())&&craft.docked()&&s.orbiting("moon"),crewMission);
         craft.keepTickets();mount(pilot((ServerLevel)craft.level()),craft);
         check("restart fake pilot explicitly remounted",craft.getFirstPassenger()==pilot&&OWNER.equals(pilot.getUUID()),"FakePlayer recreated; no real client persistence claim");
         next("DEPLOY_LANDER");
+    }
+    private void fail(Exception error){
+        result="FAIL";JsonObject c=new JsonObject();c.addProperty("name","exception");c.addProperty("passed",false);c.addProperty("detail",stage+": "+error);checks.add(c);setDirty();
+        com.mojang.logging.LogUtils.getLogger().error("Lunar verification failed at "+stage,error);
     }
     private void fixture(MinecraftServer server){
         require(server);if(built)return;ServerLevel level=server.overworld();HvLayout layout=HvLayout.pad(HvVehicle.C20);
@@ -101,10 +117,11 @@ public final class LunarVerification extends SavedData {
     @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event){
         if(event.phase!=TickEvent.Phase.END||!enabled())return;var self=get(event.getServer());if(!self.result.equals("RUNNING")||!self.built||Set.of("NOT_STARTED","FIXTURE_READY","MOON_CHECKPOINT").contains(self.stage))return;
         StationService.verificationSteps=20;
-        try{self.advance(event.getServer());}catch(Exception e){self.result="FAIL";JsonObject c=new JsonObject();c.addProperty("name","exception");c.addProperty("passed",false);c.addProperty("detail",e.toString());self.checks.add(c);self.setDirty();com.mojang.logging.LogUtils.getLogger().error("Lunar verification failed",e);}
+        try{self.advance(event.getServer());}catch(Exception e){self.fail(e);}
     }
     private void advance(MinecraftServer server){
         if(++stageTicks>24000)throw new IllegalStateException("Timeout "+stage);
+        if(stage.equals("RESUMING")){resumeTick(server);return;}
         var data=StationData.get(server);var s=station==null?null:data.station(station);var host=server.getLevel(StationService.host(server));var a=pad(server,0);var b=pad(server,1);
         for(int i=0;i<2;i++)if(pad(server,i)!=null&&pad(server,i).isFormed())supplyPad(pad(server,i));
         if(s!=null&&host!=null)for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++){int cx=(s.anchor().getX()>>4)+x,cz=(s.anchor().getZ()>>4)+z;host.getChunk(cx,cz);host.setChunkForced(cx,cz,true);}
@@ -185,8 +202,16 @@ public final class LunarVerification extends SavedData {
                 if(!s.orbiting("earth"))return;check("Earth return keeps station blocks",StationTemplate.matches(host,s),s.anchor());check("station fuel conserved",Math.abs(initialPropellant-(s.fuel*.8+s.oxidizer*1.14)-s.propellantUsed-4563.2)<.1,s.propellantUsed);
                 check("explicit C20 deorbit",b.craft().crewAction(pilot(host),3),b.craft().computer().phase());next("REENTRY");break;
             }
-            case "REENTRY": {
-                var m=HvProgramData.get(server).mission(crewMission);if(m==null)return;if(!m.active&&!m.landed)throw new IllegalStateException(m.failure);if(!m.collected)return;
+            case "REENTRY", "RECOVERY": {
+                var m=HvProgramData.get(server).mission(crewMission);if(m==null)return;if(!m.active&&!m.landed)throw new IllegalStateException(m.failure);
+                if(stage.equals("REENTRY")&&m.landed&&!m.collected){
+                    var craft=restoredCrew(server);if(craft==null)return;
+                    check("landed fixture pilot aboard before egress",pilot!=null&&craft.getFirstPassenger()==pilot,craft.getUUID());
+                    SpaceTransit.authorized(pilot::stopRiding);
+                    check("fixture explicit dismount permits recovery",craft.getPassengers().isEmpty(),"Fixture stopRiding only; not G-key/client egress acceptance");
+                    next("RECOVERY");return;
+                }
+                if(!m.collected)return;
                 check("crew recovered on Earth",m.landed&&m.flight&&m.orbit&&m.transfers==2,m.phase);
                 for(UUID id:List.of(deliveryMission,crewMission)){var flight=HvProgramData.get(server).mission(id);check("C20 resource budget "+id,flight.used>0&&flight.energy>0&&flight.energy<=HvVehicle.C20.batteryEu&&flight.used+flight.jettisoned<=HvVehicle.C20.propellantMass()+.01,List.of(flight.used,flight.jettisoned,flight.energy));}
                 check("two distinct C20 missions",!deliveryMission.equals(crewMission)&&HvProgramData.get(server).missions().size()==2,HvProgramData.get(server).missions().size());result="PASS";next("COMPLETE");break;
@@ -223,7 +248,7 @@ public final class LunarVerification extends SavedData {
     @SubscribeEvent public static void commands(RegisterCommandsEvent event){event.getDispatcher().register(Commands.literal("astra").then(Commands.literal("lunar").requires(c->c.hasPermission(2))
         .then(Commands.literal("fixture").executes(c->{get(c.getSource().getServer()).fixture(c.getSource().getServer());c.getSource().sendSuccess(()->Component.literal("ASTRA_LUNAR_FIXTURE READY"),false);return 1;}))
         .then(Commands.literal("verify").then(Commands.literal("start").executes(c->{var s=get(c.getSource().getServer());require(c.getSource().getServer());if(!s.built||!s.stage.equals("FIXTURE_READY"))throw new IllegalStateException("Fresh fixture required");s.next("FORMING");c.getSource().sendSuccess(()->Component.literal("ASTRA_LUNAR_VERIFY STARTED"),false);return 1;}))
-            .then(Commands.literal("resume").executes(c->{get(c.getSource().getServer()).resume(c.getSource().getServer());c.getSource().sendSuccess(()->Component.literal("ASTRA_LUNAR_VERIFY RESUMED"),false);return 1;})))
+            .then(Commands.literal("resume").executes(c->{var s=get(c.getSource().getServer());try{s.resume(c.getSource().getServer());}catch(Exception e){s.fail(e);}c.getSource().sendSuccess(()->Component.literal("ASTRA_LUNAR_STATUS "+s.status(c.getSource().getServer())),false);return s.result.equals("FAIL")?0:1;})))
         .then(Commands.literal("status").executes(c->{c.getSource().sendSuccess(()->Component.literal("ASTRA_LUNAR_STATUS "+get(c.getSource().getServer()).status(c.getSource().getServer())),false);return 1;}))
         .then(Commands.literal("persisted").executes(c->{c.getSource().sendSuccess(()->Component.literal("ASTRA_LUNAR_STATUS "+get(c.getSource().getServer()).status(c.getSource().getServer())),false);return 1;}))));}
     private static LunarVerification load(CompoundTag t){if(t.getInt("Schema")!=1)throw new IllegalStateException("Invalid lunar fixture save");var s=new LunarVerification();s.result=t.getString("Result");s.stage=t.getString("Stage");s.built=t.getBoolean("Built");s.stageTicks=t.getLong("StageTicks");s.initialPropellant=t.getDouble("InitialPropellant");if(t.hasUUID("Station"))s.station=t.getUUID("Station");if(t.hasUUID("Delivery"))s.deliveryMission=t.getUUID("Delivery");if(t.hasUUID("Crew"))s.crewMission=t.getUUID("Crew");for(var c:JsonParser.parseString(t.getString("Checks")).getAsJsonArray())s.checks.add(c);return s;}

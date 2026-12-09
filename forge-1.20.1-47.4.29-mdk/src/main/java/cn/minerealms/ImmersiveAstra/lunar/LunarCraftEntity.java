@@ -55,10 +55,10 @@ public final class LunarCraftEntity extends Entity {
         if(!(level() instanceof ServerLevel level)||!actor.getUUID().equals(owner))return false;
         var s=StationData.get(level.getServer()).station(station);if(s==null||!s.owns(owner))return false;
         if(action==2&&(phase==Phase.DOCKED||phase==Phase.LANDED)){free=!free;cabin=free?new Vec3(0,0,0):new Vec3(0,.75,-.35);sync();return true;}
-        if(action==1&&phase==Phase.DOCKED&&s.orbiting("moon")&&s.status==StationData.Status.READY&&getFirstPassenger()!=null){phase=Phase.DESCENT_BURN;phaseTime=0;free=false;prepareMoon(level);sync();return true;}
+        if(action==1&&phase==Phase.DOCKED&&s.orbiting("moon")&&s.status==StationData.Status.READY&&getFirstPassenger()!=null){phase=Phase.DESCENT_BURN;phaseTime=0;seatCabin();prepareMoon(level);sync();return true;}
         if(action==3&&phase==Phase.LANDED&&getFirstPassenger()!=null){
             var stage=LunarEntities.DESCENT_STAGE.get().create(level);if(stage==null)return false;stage.setPos(position());if(!level.addFreshEntity(stage))return false;
-            phase=Phase.ASCENT_BURN;phaseTime=0;free=false;descentDetached=true;sync();return true;
+            phase=Phase.ASCENT_BURN;phaseTime=0;seatCabin();descentDetached=true;sync();return true;
         }
         if(action==4&&phase==Phase.LANDED&&!sampled&&actor.distanceToSqr(this)<100){
             BlockPos surface=BlockPos.containing(landingX,groundY-1,landingZ);if(level.getBlockState(surface).isAir())return false;
@@ -71,6 +71,7 @@ public final class LunarCraftEntity extends Entity {
         input=new Vec3(clamp(x),0,clamp(z));if(exit&&safeEgress())lastExit=tickCount;else {exitTicks=0;lastExit=-100;}
     }
     private boolean safeEgress(){return free&&(phase==Phase.LANDED||phase==Phase.DOCKED)&&cabin.distanceTo(new Vec3(1.55,0,0))<1.5;}
+    private void seatCabin(){free=false;cabin=new Vec3(0,.75,-.35);input=Vec3.ZERO;exitTicks=0;lastExit=-100;}
     private static float clamp(float n){return Float.isFinite(n)?Math.max(-1,Math.min(1,n)):0;}
     private void prepareMoon(ServerLevel level){
         var key=StationService.moon(level.getServer());if(key==null){failure="Moon surface unavailable";phase=Phase.FAILED;return;}
@@ -116,7 +117,7 @@ public final class LunarCraftEntity extends Entity {
         }else if(phase==Phase.APPROACH){Vec3 target=s.berth().add(12,0,0),delta=target.subtract(position());if(delta.length()<.2){setPos(target);phase=Phase.DOCKED;}else setPos(position().add(delta.normalize().scale(Math.min(delta.length(),dt*5))));}
         return true;
     }
-    @Override public InteractionResult interact(Player player,InteractionHand hand){if(!level().isClientSide&&player.getUUID().equals(owner)&&(phase==Phase.DOCKED||phase==Phase.LANDED)){if(player.isShiftKeyDown())action(player,4);else player.startRiding(this,true);}return InteractionResult.sidedSuccess(level().isClientSide);}
+    @Override public InteractionResult interact(Player player,InteractionHand hand){if(!level().isClientSide&&player.getUUID().equals(owner)&&(phase==Phase.DOCKED||phase==Phase.LANDED)){if(player.isShiftKeyDown())action(player,4);else if(player.startRiding(this,true)){seatCabin();sync();}}return InteractionResult.sidedSuccess(level().isClientSide);}
     @Override protected boolean canAddPassenger(Entity passenger){return passenger instanceof Player&&passenger.getUUID().equals(owner)&&getPassengers().isEmpty();}
     @Override protected void positionRider(Entity passenger,MoveFunction move){if(hasPassenger(passenger)){var t=state();Vec3 local=level().isClientSide?new Vec3(t.getDouble("CabinX"),t.getDouble("CabinY"),t.getDouble("CabinZ")):cabin;Vec3 p=position().add(local);move.accept(passenger,p.x,p.y,p.z);passenger.fallDistance=0;}}
     @Override public boolean isPickable(){return true;}
@@ -129,7 +130,7 @@ public final class LunarCraftEntity extends Entity {
     @Override protected void addAdditionalSaveData(CompoundTag t){sync();t.merge(state().copy());t.putInt("Schema",1);t.putDouble("Elapsed",elapsed);t.putDouble("PhaseTime",phaseTime);t.putDouble("Vertical",vertical);t.putDouble("GroundY",groundY);t.putDouble("LandingX",landingX);t.putDouble("LandingZ",landingZ);t.putInt("Transfers",transfers);}
     @Override protected void readAdditionalSaveData(CompoundTag t){try{if(t.getInt("Schema")!=1)throw new IllegalArgumentException();phase=Phase.valueOf(t.getString("Phase"));owner=t.getUUID("Owner");station=t.getUUID("Station");altitude=t.getDouble("Altitude");propellant=t.getDouble("Propellant");used=t.getDouble("Used");oxygen=t.getDouble("Oxygen");energy=t.getDouble("Energy");descentDetached=t.getBoolean("Detached");sampled=t.getBoolean("Sampled");free=t.getBoolean("Free");
         cabin=free?Vec3.ZERO:new Vec3(0,.75,-.35);
-        if(t.contains("CabinX",99)&&t.contains("CabinY",99)&&t.contains("CabinZ",99)){
+        if(free&&t.contains("CabinX",99)&&t.contains("CabinY",99)&&t.contains("CabinZ",99)){
             double x=t.getDouble("CabinX"),y=t.getDouble("CabinY"),z=t.getDouble("CabinZ");
             if(Double.isFinite(x)&&Double.isFinite(y)&&Double.isFinite(z))cabin=new Vec3(Math.max(-1.4,Math.min(1.75,x)),Math.max(0,Math.min(.75,y)),Math.max(-1.1,Math.min(1.1,z)));
         }
