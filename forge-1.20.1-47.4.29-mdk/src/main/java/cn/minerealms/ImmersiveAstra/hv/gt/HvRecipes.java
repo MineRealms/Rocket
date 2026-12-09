@@ -94,6 +94,7 @@ public final class HvRecipes {
                 .save(provider);
 
         assembler("ground_article")
+                .circuitMeta(22)
                 .inputItems(plate, GTMaterials.Steel, 6)
                 .inputItems(plate, GTMaterials.Aluminium, 4)
                 .inputItems(HvContent.SEAL.get(), 4)

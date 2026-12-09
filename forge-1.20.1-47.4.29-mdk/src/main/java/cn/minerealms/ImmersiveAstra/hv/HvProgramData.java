@@ -22,8 +22,9 @@ public final class HvProgramData extends SavedData {
         public int recoveredFlights;
     }
     public static final class Mission {
-        public UUID id,owner,entity,proof=UUID.randomUUID();
+        public UUID id,owner,entity,station,proof=UUID.randomUUID();
         public HvVehicle vehicle;
+        public HvMissionPurpose purpose;
         public ResourceKey<Level> dimension,homeDimension;
         public BlockPos site;
         public double x,y,z,peak,used,jettisoned,energy,elapsed;
@@ -68,6 +69,7 @@ public final class HvProgramData extends SavedData {
         if(rocket.isRemoved())return;
         Mission m=missions.get(rocket.missionId());if(m==null)return;
         var s=rocket.computer().snapshot();m.entity=rocket.getUUID();m.dimension=rocket.level().dimension();m.x=rocket.getX();m.y=rocket.getY();m.z=rocket.getZ();
+        m.station=rocket.stationId();m.purpose=rocket.missionPurpose();
         m.crewed|=!rocket.getPassengers().isEmpty();
         m.phase=s.phase().name();m.peak=s.peakAltitude();m.used=s.usedPropellant();m.jettisoned=s.jettisonedPropellant();m.energy=s.energyUsed();m.failure=s.failure();m.elapsed=s.elapsed();m.transfers=rocket.transfers();m.separations=s.separations();
         m.flight=s.flightVerified();m.orbit=s.orbitVerified();m.landed=s.phase()==HvFlightComputer.Phase.LANDED;m.active=!rocket.computer().terminal();setDirty();
@@ -98,6 +100,8 @@ public final class HvProgramData extends SavedData {
         for(Tag tag:root.getList("Missions",Tag.TAG_COMPOUND)){
             CompoundTag t=(CompoundTag)tag;Mission m=data.missions.get(t.getUUID("Id"));
             m.elapsed=t.getDouble("Elapsed");m.transfers=t.getInt("Transfers");m.separations=t.getInt("Separations");
+            m.station=t.hasUUID("Station")?t.getUUID("Station"):null;
+            if(t.contains("Purpose",Tag.TAG_STRING))m.purpose=HvMissionPurpose.valueOf(t.getString("Purpose"));
             // Legacy missions did not record occupancy and cannot establish an uncrewed qualification.
             m.crewed=!t.contains("Crewed",Tag.TAG_BYTE)||t.getBoolean("Crewed");
         }
@@ -108,7 +112,12 @@ public final class HvProgramData extends SavedData {
         root.putInt("Schema",1);ListTag ps=new ListTag(),ms=new ListTag();
         players.forEach((id,p)->{CompoundTag t=new CompoundTag();t.putUUID("Owner",id);if(p.groundProof!=null)t.putUUID("Ground",p.groundProof);t.putBoolean("Guidance",p.guidance);t.putBoolean("Orbital",p.orbital);t.putInt("Recovered",p.recoveredFlights);ps.add(t);});
         missions.values().forEach(m->{CompoundTag t=new CompoundTag();t.putUUID("Id",m.id);t.putUUID("Owner",m.owner);t.putUUID("Entity",m.entity);t.putUUID("Proof",m.proof);t.putString("Vehicle",m.vehicle.name());t.putString("Home",m.homeDimension.location().toString());t.putString("Dimension",m.dimension.location().toString());t.putLong("Site",m.site.asLong());t.putDouble("X",m.x);t.putDouble("Y",m.y);t.putDouble("Z",m.z);t.putDouble("Peak",m.peak);t.putDouble("Used",m.used);t.putDouble("Jettisoned",m.jettisoned);t.putDouble("Energy",m.energy);t.putString("Phase",m.phase);t.putString("Failure",m.failure);t.putBoolean("Active",m.active);t.putBoolean("Landed",m.landed);t.putBoolean("Flight",m.flight);t.putBoolean("Orbit",m.orbit);t.putBoolean("Collected",m.collected);t.putBoolean("Analyzed",m.analyzed);ms.add(t);});
-        for(Tag tag:ms){CompoundTag t=(CompoundTag)tag;Mission m=missions.get(t.getUUID("Id"));t.putDouble("Elapsed",m.elapsed);t.putInt("Transfers",m.transfers);t.putInt("Separations",m.separations);t.putBoolean("Crewed",m.crewed);}
+        for(Tag tag:ms){
+            CompoundTag t=(CompoundTag)tag;Mission m=missions.get(t.getUUID("Id"));
+            t.putDouble("Elapsed",m.elapsed);t.putInt("Transfers",m.transfers);t.putInt("Separations",m.separations);t.putBoolean("Crewed",m.crewed);
+            if(m.station!=null)t.putUUID("Station",m.station);
+            if(m.purpose!=null)t.putString("Purpose",m.purpose.name());
+        }
         for(Tag tag:ps){CompoundTag t=(CompoundTag)tag;Progress p=players.get(t.getUUID("Owner"));if(p.vacuumProof!=null)t.putUUID("Vacuum",p.vacuumProof);if(p.crewProof!=null)t.putUUID("Crew",p.crewProof);}
         root.put("Players",ps);root.put("Missions",ms);return root;
     }

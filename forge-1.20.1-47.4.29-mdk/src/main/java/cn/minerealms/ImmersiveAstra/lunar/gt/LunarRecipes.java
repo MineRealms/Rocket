@@ -207,6 +207,7 @@ public final class LunarRecipes {
                 .save(provider);
 
         assembler("s0_station_frame")
+                .circuitMeta(23)
                 .inputItems(plate, GTMaterials.Steel, 4)
                 .inputItems(plate, GTMaterials.Aluminium, 4)
                 .inputItems(HvContent.SEAL.get(), 2)

@@ -34,12 +34,12 @@ An uncrewed craft can dock externally even if the station becomes DAMAGED after 
 
 | Flight | Cargo preparation | Delivery / return |
 | --- | --- | --- |
-| Supply | Four oxygen/scrubber cartridges, 1000000 EU, 8000 mB pure fuel and 14400 mB liquid oxygen; separate from vehicle propulsion loading | Refills station stores up to their caps; unused cargo and resources return. |
+| Supply | Four oxygen/scrubber cartridges, 1000000 EU, 1000 mB pure fuel and 1800 mB liquid oxygen per flight | Refills station stores up to their caps. Larger shipments use repeated flights. Vehicle propellant is loaded separately. Unused cargo and resources return. |
 | Repair | Actual missing template block items, four seals and 500000 EU; obstructed cells reject preparation | Replaces missing air cells, closes the hatch, checks pressure vessel and GT formation; spends 1000 EU per replacement operation and works in batches of up to eight. Stops after 120 unsuccessful delivery attempts and returns unused cargo. |
 
 Prepared cargo can be unloaded before launch with `cancel_cargo`. Ground recovery returns remaining items, power and fluids only when all destinations have capacity. `cargo_refund_full` preserves the pending return until space exists. Lost flights retain the lost record and do not refund delivered or destroyed cargo. Shipment records are retained for replay protection; the current archive accepts fewer than 4096 records.
 
-These are provisional gameplay budgets. Cargo mass is not yet added to the existing fixed C-20 flight-computer mass model; large fluid shipments and the older construction payload need a shared payload/mass implementation and subsequent flight balancing. Repair covers the current station template, preserves matching block entities and does not overwrite non-air obstructions or reconstruct arbitrary player extensions.
+The C-20 cargo flight model uses provisional gameplay masses of 1100 kg for the unmanned cargo bus and 10 kg per construction or supply item. Fuel and LOX use the same 0.8 kg and 1.14 kg per gameplay mB as the existing propulsion model. Construction, repair and supply are checked against a 4000 kg total payload limit. The saved flight state carries the loaded mass and drops delivered cargo from the return trajectory. The parked vehicle's remaining mass counts towards station burns. Repair covers the current station template, preserves matching block entities and does not overwrite non-air obstructions. S-0 construction begins once one or more deliveries supply the complete bill of materials.
 
 ## Uses of Lunar Research
 
@@ -63,6 +63,8 @@ When GTM is present, the suit exposes its electric-item capability. It accepts H
 ### 首次研究顺序
 
 原地面试验 → P-01 数据 → L-10 轨道研究 → 地面真空试验 → 无人 C-20 建站 → C-20 无人返航试飞并回收 → 遥测台载人认证 → 载人访问母站并完成调试 → 登月取样 → 将样本带回主世界遥测台分析。真空试验和无人建站可调换先后，但载人发射与站点调试都必须先取得载人资格。
+
+HV 装配机的地面试验件使用模式 22，S-0 站框架使用模式 23。编程电路在制作后保留。
 
 月球研究数据用于两条后续 HV 加速制造配方，不会反过来锁住首登。新服和旧服都应先补足电量，再离开安全舱；换氧气芯不会给电池充电。
 

@@ -2,7 +2,10 @@ package cn.minerealms.ImmersiveAstra.station;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.hv.HvProgramData;
+import cn.minerealms.ImmersiveAstra.hv.HvMissionPurpose;
 import cn.minerealms.ImmersiveAstra.hv.HvRocketEntity;
+import cn.minerealms.ImmersiveAstra.hv.HvVehicle;
+import cn.minerealms.ImmersiveAstra.hv.HvCargo;
 import cn.minerealms.ImmersiveAstra.equipment.EvaSuitPower;
 import cn.minerealms.ImmersiveAstra.lunar.*;
 import cn.minerealms.ImmersiveAstra.platform.forge.*;
@@ -35,7 +38,9 @@ import java.util.*;
 
 @Mod.EventBusSubscriber(modid=ExampleMod.MODID)
 public final class StationService {
+    public enum DeliveryReceipt { REJECTED, PARTIAL, COMPLETE }
     private static final Set<UUID> LEASES=new HashSet<>();
+    private static final String CLOSE_HATCH_HOLD="Journey held: close the station hatch";
     public static int verificationSteps=1;
     private StationService(){}
     public static ResourceKey<Level> host(MinecraftServer server){
@@ -53,46 +58,102 @@ public final class StationService {
         if(entity.getVehicle() instanceof LunarCraftEntity r&&r.habitableCabin())return true;
         if(!(entity.level() instanceof ServerLevel level)||!level.dimension().equals(host(level.getServer())))return false;
         var s=StationData.get(level.getServer()).at(entity.getX(),entity.getZ());if(s==null||!s.accessible(entity.getUUID())||s.status!=StationData.Status.READY||s.energy<=0||s.oxygen<=0||s.absorber<=0)return false;
-        BlockPos p=s.anchor();return new AABB(p.offset(1,1,1),p.offset(4,4,6)).contains(entity.position());
+        BlockPos p=s.anchor();return new AABB(p.offset(1,1,1),p.offset(4,4,6)).contains(entity.position())
+                &&StationTemplate.hatchClosed(level,s);
     }
-    public static boolean escrow(StationData.Station s,UUID owner,IItemHandlerModifiable source,MinecraftServer server){
+    public static boolean escrow(StationData.Station s,UUID owner,UUID ship,IItemHandlerModifiable source,MinecraftServer server){
         if(s==null||source==null||s.isElevator()||!s.owns(owner)||s.status!=StationData.Status.RESERVED
-                ||s.delivery!=null||!s.escrow.getList("Items",10).isEmpty())return false;
+                ||ship==null||s.delivery!=null||!s.constructionShipment.getList("Items",10).isEmpty())return false;
         Map<Item,Integer> needed=new LinkedHashMap<>(StationTemplate.bill());needed.merge(LunarContent.STATION_KIT.get(),1,Integer::sum);
+        var delivered=constructionInventory(s.escrow);
         ItemStack[] remainder=new ItemStack[source.getSlots()];
         for(int i=0;i<remainder.length;i++)remainder[i]=source.getStackInSlot(i).copy();
         ItemStackHandler cargo=new ItemStackHandler(64);
+        int capacity=(int)((HvCargo.MAX_PAYLOAD-HvCargo.BUS_MASS)/HvCargo.ITEM_MASS);
+        int loaded=0;
         for(var entry:needed.entrySet()){
-            int remaining=entry.getValue();for(int slot=0;slot<remainder.length&&remaining>0;slot++)if(remainder[slot].is(entry.getKey())){
+            int remaining=Math.min(entry.getValue()-count(delivered,entry.getKey()),capacity-loaded);
+            for(int slot=0;slot<remainder.length&&remaining>0;slot++)if(remainder[slot].is(entry.getKey())){
                 int amount=Math.min(remaining,remainder[slot].getCount());ItemStack extracted=remainder[slot].copyWithCount(amount);
                 if(!ItemHandlerHelper.insertItemStacked(cargo,extracted,false).isEmpty())return false;
-                remainder[slot].shrink(amount);remaining-=amount;
+                remainder[slot].shrink(amount);remaining-=amount;loaded+=amount;
             }
-            if(remaining>0)return false;
         }
-        // Commit against the machine-owned inventory after checking the complete bill and capacity.
+        if(loaded==0)return false;
+        // Commit only the planned portion of the bill to this craft's shipment.
         for(int slot=0;slot<remainder.length;slot++)if(!ItemStack.matches(source.getStackInSlot(slot),remainder[slot]))source.setStackInSlot(slot,remainder[slot]);
-        s.escrow=cargo.serializeNBT();StationData.get(server).setDirty();return true;
+        s.constructionShipment=cargo.serializeNBT();s.shipmentCraft=ship;StationData.get(server).setDirty();return true;
     }
-    public static boolean hasConstructionCargo(StationData.Station s){
-        if(s==null)return false;ItemStackHandler cargo=new ItemStackHandler(64);cargo.deserializeNBT(s.escrow);
+    private static ItemStackHandler constructionInventory(CompoundTag tag){
+        var inventory=new ItemStackHandler(64);inventory.deserializeNBT(tag);return inventory;
+    }
+    public static boolean hasPreparedConstruction(StationData.Station s,UUID ship){
+        return s!=null&&(s.shipmentCraft==null||s.shipmentCraft.equals(ship))&&!s.constructionShipment.getList("Items",10).isEmpty();
+    }
+    private static boolean completeBill(ItemStackHandler cargo){
         if(count(cargo,LunarContent.STATION_KIT.get())<1)return false;
         for(var item:StationTemplate.bill().entrySet())if(count(cargo,item.getKey())<item.getValue())return false;
         return true;
     }
+    public static double constructionPayload(StationData.Station s){
+        var cargo=constructionInventory(s.constructionShipment);
+        int items=0;for(int i=0;i<cargo.getSlots();i++)items+=cargo.getStackInSlot(i).getCount();
+        return HvCargo.payload(items,0,0);
+    }
     public static int count(IItemHandler source,Item item){int n=0;for(int i=0;i<source.getSlots();i++)if(source.getStackInSlot(i).is(item))n+=source.getStackInSlot(i).getCount();return n;}
-    public static boolean arrived(StationData.Station s,UUID ship,MinecraftServer server){
-        if(s==null||s.isElevator()||s.status!=StationData.Status.RESERVED
-                ||!ship.equals(s.delivery)||!hasConstructionCargo(s))return false;
-        s.status=StationData.Status.BUILDING;s.cursor=0;s.revision++;StationData.get(server).setDirty();keep(server,s,true);return true;
+    public static DeliveryReceipt arrived(StationData.Station s,UUID ship,MinecraftServer server){
+        if(s==null||s.isElevator())return DeliveryReceipt.REJECTED;
+        if(s.partialDeliveries.contains(ship))return DeliveryReceipt.PARTIAL;
+        if(!ship.equals(s.delivery))return DeliveryReceipt.REJECTED;
+        if(s.status!=StationData.Status.RESERVED)return DeliveryReceipt.COMPLETE;
+        if(!hasPreparedConstruction(s,ship))return DeliveryReceipt.REJECTED;
+        var delivered=constructionInventory(s.escrow);var shipment=constructionInventory(s.constructionShipment);
+        for(int slot=0;slot<shipment.getSlots();slot++)
+            if(!ItemHandlerHelper.insertItemStacked(delivered,shipment.getStackInSlot(slot).copy(),false).isEmpty())return DeliveryReceipt.REJECTED;
+        s.escrow=delivered.serializeNBT();clearShipment(s);
+        boolean complete=completeBill(delivered);
+        if(complete){
+            s.status=StationData.Status.BUILDING;s.cursor=0;s.failure="";keep(server,s,true);
+        }else{
+            s.partialDeliveries.add(ship);
+            s.delivery=null;s.failure="Shipment delivered; send the remaining construction materials";
+        }
+        s.revision++;StationData.get(server).setDirty();return complete?DeliveryReceipt.COMPLETE:DeliveryReceipt.PARTIAL;
+    }
+    private static void clearShipment(StationData.Station s){
+        s.constructionShipment=new CompoundTag();s.shipmentCraft=null;
+    }
+    public static List<ItemStack> constructionRefund(StationData.Station s,UUID ship){
+        if(s==null||s.status!=StationData.Status.RESERVED||s.delivery!=null||!hasPreparedConstruction(s,ship))return List.of();
+        var inventory=constructionInventory(s.constructionShipment);
+        List<ItemStack> items=new ArrayList<>();
+        for(int slot=0;slot<inventory.getSlots();slot++)if(!inventory.getStackInSlot(slot).isEmpty())items.add(inventory.getStackInSlot(slot).copy());
+        return items;
+    }
+    public static void cancelConstruction(StationData.Station s,MinecraftServer server){
+        clearShipment(s);StationData.get(server).setDirty();
+    }
+    public static void holdConstruction(HvRocketEntity rocket,MinecraftServer server){
+        var data=StationData.get(server);var s=data.station(rocket.stationId());
+        if(s==null||s.status!=StationData.Status.RESERVED||!rocket.getUUID().equals(s.delivery))return;
+        s.delivery=null;data.setDirty();
+    }
+    public static void constructionLost(HvRocketEntity rocket,MinecraftServer server){
+        var data=StationData.get(server);var s=data.station(rocket.stationId());
+        if(s==null||s.status!=StationData.Status.RESERVED||!rocket.getUUID().equals(s.delivery))return;
+        clearShipment(s);s.delivery=null;s.failure="Construction delivery lost; load a replacement shipment";
+        s.revision++;data.setDirty();
     }
     public static boolean depart(StationData.Station s,UUID actor,String target,ServerLevel level){
         if(s==null||s.isElevator()||!s.owns(actor)||!level.dimension().equals(host(level.getServer()))||s.status!=StationData.Status.READY||s.travel!=StationData.Travel.IDLE||!Set.of("earth","moon").contains(target)||s.body.equals(target))return false;
-        if(!StationTemplate.matches(level,s)){s.failure="Pressure vessel damaged";return false;}
+        if(!StationTemplate.structureIntact(level,s)){s.failure="Pressure vessel damaged";return false;}
+        if(!StationTemplate.hatchClosed(level,s)){s.failure="Close the station hatch before departure";return false;}
         if(!s.commissioned){s.failure="Install transfer stage and qualify vacuum engine";return false;}
         if(StationLogistics.get(level.getServer()).incoming(s.id)||hasServiceFlight(level.getServer(),s.id,null)){s.failure="Wait for the uncrewed service flight to return";return false;}
         var lander=LunarCraftEntity.forStation(level,s.id);
-        if(lander!=null&&lander.phase()!=LunarCraftEntity.Phase.DOCKED){s.failure="Wait for the lander to dock";return false;}
+        if((s.lander!=null||lander!=null)&&(lander==null||lander.level()!=level||lander.phase()!=LunarCraftEntity.Phase.DOCKED)){
+            s.failure="Wait for the lander to dock";return false;
+        }
         double prop=s.fuel*.8+s.oxidizer*1.14;
         double deltaV=target.equals("moon")?8800:4400;
         double required=(dryMass(s)+prop)*(1-Math.exp(-deltaV/(350*9.80665)));
@@ -100,11 +161,24 @@ public final class StationService {
         if(s.fuel<fuelRequired||s.oxidizer<oxidizerRequired||s.energy<300_000||s.oxygen<400||s.absorber<400){s.failure=target.equals("moon")?"Need outbound and return reserves: fuel, LOX, power, oxygen, scrubber":"Need return reserves: fuel, LOX, power, oxygen, scrubber";return false;}
         s.destination=target;s.travel=StationData.Travel.DEPARTURE_BURN;s.phaseSeconds=0;s.journeySeconds=0;s.mission=UUID.randomUUID();s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();keep(level.getServer(),s,true);return true;
     }
-    public static double dryMass(StationData.Station s){return 3500+StationTemplate.cells().size()*12+s.docked.size()*3400;}
+    public static double dryMass(StationData.Station s){return 3500+StationTemplate.cells().size()*HvCargo.ITEM_MASS+s.dockedMass();}
     public static boolean hasServiceFlight(MinecraftServer server,UUID station,UUID exceptShip){
-        for(var mission:HvProgramData.get(server).missions())if(mission.active){
-            ServerLevel level=server.getLevel(mission.dimension);
-            if(level!=null&&level.getEntity(mission.entity) instanceof HvRocketEntity rocket&&!rocket.getUUID().equals(exceptShip)&&station.equals(rocket.stationId())&&rocket.missionPurpose().returnsAutomatically())return true;
+        return hasBerthFlight(server,station,exceptShip,true);
+    }
+    public static boolean hasCrewFlight(MinecraftServer server,UUID station,UUID exceptShip){
+        return hasBerthFlight(server,station,exceptShip,false);
+    }
+    private static boolean hasBerthFlight(MinecraftServer server,UUID station,UUID exceptShip,boolean service){
+        for(var mission:HvProgramData.get(server).missions()){
+            if(!mission.active||mission.vehicle!=HvVehicle.C20||mission.entity.equals(exceptShip)||mission.phase.equals("PAD"))continue;
+            UUID target=mission.station;
+            HvMissionPurpose purpose=mission.purpose;
+            if(purpose==null){
+                ServerLevel level=server.getLevel(mission.dimension);
+                if(level==null||!(level.getEntity(mission.entity) instanceof HvRocketEntity rocket))continue;
+                target=rocket.stationId();purpose=rocket.missionPurpose();
+            }
+            if(station.equals(target)&&(service?purpose.returnsAutomatically():purpose==HvMissionPurpose.CREW))return true;
         }
         return false;
     }
@@ -150,14 +224,14 @@ public final class StationService {
         StationData.get(level.getServer()).setDirty();
     }
     public static boolean deployLander(StationData.Station s,Player actor,ServerLevel level){
-        if(s==null||!s.owns(actor.getUUID())||s.status!=StationData.Status.READY||!s.orbiting("moon"))return false;
+        if(s==null||actor.level()!=level||!level.dimension().equals(host(level.getServer()))||!s.owns(actor.getUUID())||s.status!=StationData.Status.READY||!s.orbiting("moon"))return false;
         if(!HvProgramData.get(level.getServer()).mayCrew(actor.getUUID())){s.failure="Crew safety qualification required";return false;}
-        if(LunarCraftEntity.forStation(level,s.id)!=null){s.failure="Lander already deployed";return false;}
+        if(s.lander!=null||LunarCraftEntity.forStation(level,s.id)!=null){s.failure="Lander already deployed";return false;}
         var inventory=actor.getInventory();int slot=inventory.findSlotMatchingItem(new ItemStack(LunarContent.LANDER.get()));
         if(slot<0||s.fuel<1600||s.oxidizer<2880||s.energy<200000||s.oxygen<900){s.failure="Need lander, 1600 fuel, 2880 LOX, 200000 EU and 900 oxygen";return false;}
         LunarCraftEntity craft=LunarEntities.LANDER.get().create(level);if(craft==null)return false;
         craft.initialize(s.id,s.owner,s.berth().add(12,0,0));if(!level.addFreshEntity(craft))return false;
-        inventory.removeItem(slot,1);s.fuel-=1600;s.oxidizer-=2880;s.energy-=200000;s.oxygen-=900;StationData.get(level.getServer()).setDirty();return true;
+        s.lander=craft.getUUID();inventory.removeItem(slot,1);s.fuel-=1600;s.oxidizer-=2880;s.energy-=200000;s.oxygen-=900;StationData.get(level.getServer()).setDirty();return true;
     }
     private static void build(ServerLevel level,StationData.Station s){
         var cells=StationTemplate.cells();var storage=new ItemStackHandler(64);storage.deserializeNBT(s.escrow);
@@ -174,6 +248,7 @@ public final class StationService {
             s.cursor++;s.escrow=storage.serializeNBT();StationData.get(level.getServer()).setDirty();
         }
         if(s.cursor==cells.size()){
+            if(!StationTemplate.matches(level,s)){s.failure="Finish the station structure and close its hatch";return;}
             if(MetaMachine.getMachine(level,s.core()) instanceof StationMachine m){m.checkPatternWithLock();if(!m.isFormed())return;}
             else {s.failure="Station core absent";return;}
             int tool=-1;for(int i=0;i<storage.getSlots();i++)if(storage.getStackInSlot(i).is(LunarContent.STATION_KIT.get()))tool=i;
@@ -207,6 +282,8 @@ public final class StationService {
     private static void travel(ServerLevel level,StationData.Station s,double dt){
         if(s.travel==StationData.Travel.IDLE)return;
         if(s.status!=StationData.Status.READY||s.energy<dt*400||s.oxygen<dt*.05||s.absorber<dt*.05){s.failure="Journey held: repair or replenish station";return;}
+        if(!StationTemplate.hatchClosed(level,s)){s.failure=CLOSE_HATCH_HOLD;return;}
+        if(s.failure.equals(CLOSE_HATCH_HOLD))s.failure="";
         double dv=s.travel==StationData.Travel.DEPARTURE_BURN?3200/25d:s.travel==StationData.Travel.CAPTURE_BURN?1200/20d:0;
         if(dv>0&&!consumeBurn(s,dv*dt)){s.failure="Journey held: propellant depleted";return;}
         s.energy-=dt*400;s.oxygen-=dt*.05;s.absorber-=dt*.05;s.phaseSeconds+=dt;s.journeySeconds+=dt;
@@ -231,7 +308,9 @@ public final class StationService {
             if(s.isElevator())continue;
             if(s.status==StationData.Status.BUILDING){build(level,s);continue;}
             if(server.getTickCount()%resourceInterval==0&&level.hasChunkAt(s.anchor())&&(s.status==StationData.Status.READY||s.status==StationData.Status.DAMAGED)){
-                boolean intact=StationTemplate.matches(level,s);s.status=intact?StationData.Status.READY:StationData.Status.DAMAGED;
+                boolean intact=StationTemplate.structureIntact(level,s);
+                var status=intact?StationData.Status.READY:StationData.Status.DAMAGED;
+                if(s.status!=status){s.status=status;s.revision++;StationData.get(server).setDirty();}
                 if(intact)resources(level,s);
             }
             for(int i=0;i<steps;i++)travel(level,s,.05);
@@ -243,16 +322,24 @@ public final class StationService {
                 if(s==null||!s.accessible(player.getUUID())){var own=StationData.get(server).owned(player.getUUID()).stream().filter(v->v.status==StationData.Status.READY).findFirst().orElse(null);
                     if(own!=null)player.teleportTo(level,own.anchor().getX()+2.5,130,own.anchor().getZ()+2.5,player.getYRot(),player.getXRot());else player.teleportTo(server.overworld(),0,server.overworld().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,0,0)+2,0,0,0);}
             }
-            if(server.getTickCount()%20==0)StationNetwork.sync(player);
+            StationNetwork.sync(player,server.getTickCount()%20==0);
         }
     }
     @SubscribeEvent public static void door(PlayerInteractEvent.RightClickBlock event){
         if(!(event.getEntity() instanceof ServerPlayer p)||!p.level().dimension().equals(host(p.server)))return;
         var s=current(p);if(s==null||!s.owns(p.getUUID())){event.setCanceled(true);return;}
         var state=p.level().getBlockState(event.getPos());if(state.is(Blocks.IRON_DOOR)){
-            if(s.travel!=StationData.Travel.IDLE){event.setCanceled(true);return;}
-            ((DoorBlock)state.getBlock()).setOpen(p,p.level(),state,event.getPos(),!state.getValue(DoorBlock.OPEN));event.setCanceled(true);
+            BlockPos pos=event.getPos();
+            BlockPos hatch=StationTemplate.hatch(s);
+            boolean stationHatch=!s.isElevator()&&(pos.equals(hatch)||pos.equals(hatch.above()));
+            if(stationHatch&&pos.equals(hatch.above())&&p.level().getBlockState(hatch).is(Blocks.IRON_DOOR)){
+                pos=hatch;state=p.level().getBlockState(pos);
+            }
+            boolean open=state.getValue(DoorBlock.OPEN);
+            if(s.travel==StationData.Travel.IDLE||(stationHatch&&open))
+                ((DoorBlock)state.getBlock()).setOpen(p,p.level(),state,pos,!open);
+            event.setCanceled(true);
         }
     }
-    @SubscribeEvent public static void stopped(ServerStoppedEvent event){LEASES.clear();StationVisibility.clear();verificationSteps=1;}
+    @SubscribeEvent public static void stopped(ServerStoppedEvent event){LEASES.clear();StationVisibility.clear();StationNetwork.clear();verificationSteps=1;}
 }

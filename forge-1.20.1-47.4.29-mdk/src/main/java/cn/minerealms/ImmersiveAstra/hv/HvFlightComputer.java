@@ -15,7 +15,7 @@ public final class HvFlightComputer {
         double propellant2, double usedPropellant, double jettisonedPropellant, double peakAltitude, double maxDynamicPressure,
         double heatLoad, double energyUsed, int separations, boolean firstStageDropped,
         boolean fairingDropped, boolean payloadReleased, boolean orbitVerified,
-        boolean flightVerified, String failure) {}
+        boolean flightVerified, String failure, double payloadMass) {}
     private final HvVehicle vehicle;
     private Phase phase=Phase.PAD;
     private double time, phaseTime, altitude, vr, vt, p1, p2, used, jettisoned, peak, qMax, heat, energy;
@@ -23,9 +23,10 @@ public final class HvFlightComputer {
     private boolean stage1Dropped, fairingDropped, payloadReleased, orbitVerified, flightVerified;
     private String failure="";
     private double thrust, radialFraction=1;
+    private double payloadMass;
     private final ClassicalRungeKuttaIntegrator integrator=new ClassicalRungeKuttaIntegrator(.025);
 
-    public HvFlightComputer(HvVehicle vehicle) { this.vehicle=vehicle; p1=vehicle.firstStagePropellant();p2=vehicle.secondStagePropellant(); }
+    public HvFlightComputer(HvVehicle vehicle) { this.vehicle=vehicle; p1=vehicle.firstStagePropellant();p2=vehicle.secondStagePropellant();payloadMass=vehicle.payloadMass; }
     public HvVehicle vehicle() { return vehicle; }
     public Phase phase() { return phase; }
     public double altitude() { return altitude; }
@@ -35,6 +36,7 @@ public final class HvFlightComputer {
     public double pitchDegrees() { return Math.toDegrees(Math.acos(Math.max(-1,Math.min(1,radialFraction)))); }
     public double usedPropellant() { return used; }
     public double energyUsed() { return energy; }
+    public double totalMass() { return mass(); }
     public int separations() { return separations; }
     public boolean payloadReleased() { return payloadReleased; }
     public boolean firstStageDropped() { return stage1Dropped; }
@@ -42,6 +44,16 @@ public final class HvFlightComputer {
     public boolean verifiedOrbit() { return orbitVerified; }
     public boolean verifiedFlight() { return flightVerified; }
     public boolean terminal() { return phase==Phase.LANDED||phase==Phase.FAILED; }
+    public void loadPayload(double kilograms) {
+        if(vehicle!=HvVehicle.C20||phase!=Phase.PAD||!Double.isFinite(kilograms)||kilograms<=0)
+            throw new IllegalArgumentException("Invalid C20 launch payload");
+        payloadMass=kilograms;
+    }
+    public void unloadPayload(double kilograms) {
+        if(vehicle!=HvVehicle.C20||phase!=Phase.ORBIT||!Double.isFinite(kilograms)||kilograms<=0)
+            throw new IllegalArgumentException("Invalid C20 orbital payload");
+        payloadMass=Math.min(payloadMass,kilograms);
+    }
     public boolean begin() { if(phase!=Phase.PAD)return false;enter(Phase.COUNTDOWN);return true; }
     public boolean returnFromOrbit() { if(phase!=Phase.ORBIT)return false;enter(Phase.DEORBIT);return true; }
     public void hold() { if(phase==Phase.COUNTDOWN||phase==Phase.IGNITION){enter(Phase.PAD);thrust=0;} }
@@ -117,7 +129,7 @@ public final class HvFlightComputer {
         thrust=actualThrust;
     }
     private void consume(double dt,double force,double isp,boolean second){double burn=Math.min(second?p2:p1,force/(isp*G0)*dt);if(second)p2-=burn;else p1-=burn;used+=burn;}
-    private double mass(){return vehicle.payloadMass+(payloadReleased?0:(stage1Dropped?0:vehicle.dryStage1+p1)+vehicle.secondStageDryMass()+p2);}
+    private double mass(){return payloadMass+(payloadReleased?0:(stage1Dropped?0:vehicle.dryStage1+p1)+vehicle.secondStageDryMass()+p2);}
     private static double density(double altitude){return altitude>140_000?0:1.225*Math.exp(-Math.max(0,altitude)/8500);}
     private double ballisticApogee(){double inv=1/(RADIUS+altitude)-vr*vr/(2*MU);return inv>0?1/inv-RADIUS:Double.POSITIVE_INFINITY;}
     private double[] apsides(){double r=RADIUS+altitude,v2=vr*vr+vt*vt,e=v2/2-MU/r;if(e>=0)return new double[]{-RADIUS,Double.POSITIVE_INFINITY};double a=-MU/(2*e),h=r*vt,ec=Math.sqrt(Math.max(0,1-h*h/(MU*a)));return new double[]{a*(1-ec)-RADIUS,a*(1+ec)-RADIUS};}
@@ -125,9 +137,12 @@ public final class HvFlightComputer {
     public double apoapsis(){return apsides()[1];}
     private boolean finite(){return Double.isFinite(altitude)&&Double.isFinite(vr)&&Double.isFinite(vt)&&Double.isFinite(energy)&&p1>=0&&p2>=0&&used>=0;}
     private void enter(Phase value){phase=value;phaseTime=0;}
-    public Snapshot snapshot(){return new Snapshot(vehicle,phase,time,phaseTime,altitude,vr,vt,p1,p2,used,jettisoned,peak,qMax,heat,energy,separations,stage1Dropped,fairingDropped,payloadReleased,orbitVerified,flightVerified,failure);}
+    public Snapshot snapshot(){return new Snapshot(vehicle,phase,time,phaseTime,altitude,vr,vt,p1,p2,used,jettisoned,peak,qMax,heat,energy,separations,stage1Dropped,fairingDropped,payloadReleased,orbitVerified,flightVerified,failure,payloadMass);}
     public static HvFlightComputer restore(Snapshot s){
         HvFlightComputer f=new HvFlightComputer(s.vehicle());f.phase=s.phase();f.time=s.elapsed();f.phaseTime=s.phaseTime();f.altitude=s.altitude();f.vr=s.radialSpeed();f.vt=s.tangentSpeed();f.p1=s.propellant1();f.p2=s.propellant2();f.used=s.usedPropellant();f.jettisoned=s.jettisonedPropellant();f.peak=s.peakAltitude();f.qMax=s.maxDynamicPressure();f.heat=s.heatLoad();f.energy=s.energyUsed();f.separations=s.separations();f.stage1Dropped=s.firstStageDropped();f.fairingDropped=s.fairingDropped();f.payloadReleased=s.payloadReleased();f.orbitVerified=s.orbitVerified();f.flightVerified=s.flightVerified();f.failure=s.failure();
+        // Older snapshots omit the component and deserialize it as zero.
+        if(!Double.isFinite(s.payloadMass())||s.payloadMass()<0)throw new IllegalArgumentException("Invalid HV payload mass");
+        if(s.payloadMass()>0)f.payloadMass=s.payloadMass();
         if(!f.finite()||!Double.isFinite(f.jettisoned)||f.jettisoned<0||f.time<0||f.phaseTime<0||Math.abs(f.used+f.jettisoned+f.p1+f.p2-s.vehicle().propellantMass())>.001||f.separations<0||f.separations>5)throw new IllegalArgumentException("Invalid HV navigation save");
         return f;
     }

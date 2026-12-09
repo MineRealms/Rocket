@@ -27,6 +27,25 @@ public final class HvFlightAssertions {
             check(f.verifiedOrbit()==(vehicle!=HvVehicle.P01),"L10 and C20 certify orbit");
             if(vehicle==HvVehicle.C20)check(commandedReturn,"C20 waited for explicit return");
         }
+        var loaded=new HvFlightComputer(HvVehicle.C20);
+        loaded.loadPayload(HvCargo.MAX_PAYLOAD);
+        check(loaded.begin(),"loaded C20 launch");
+        for(int i=0;i<18_000&&!loaded.terminal()&&loaded.phase()!=HvFlightComputer.Phase.ORBIT;i++)loaded.step(.05);
+        check(loaded.verifiedOrbit(),"C20 can orbit at its cargo limit");
+        var unloaded=HvFlightComputer.restore(loaded.snapshot());
+        double before=unloaded.totalMass();
+        unloaded.unloadPayload(HvCargo.BUS_MASS);
+        check(Math.abs(before-unloaded.totalMass()-(HvCargo.MAX_PAYLOAD-HvCargo.BUS_MASS))<.001,"cargo unloading updates trajectory mass");
+        var partial=new HvFlightComputer(HvVehicle.C20);
+        partial.loadPayload(HvCargo.payload(1,0,0));
+        check(partial.begin(),"one-item C20 shipment launch");
+        for(int i=0;i<18_000&&!partial.terminal()&&partial.phase()!=HvFlightComputer.Phase.ORBIT;i++)partial.step(.05);
+        check(partial.verifiedOrbit(),"C20 can orbit with a single delivered item");
+        for(var ship:new HvFlightComputer[]{loaded,unloaded,partial}){
+            check(ship.returnFromOrbit(),"C20 can abort with all cargo or return unloaded");
+            for(int i=0;i<48_100&&!ship.terminal();i++)ship.step(.05);
+            check(ship.phase()==HvFlightComputer.Phase.LANDED,"loaded or unloaded cargo return: "+ship.snapshot());
+        }
         System.out.println("HV flight assertions passed: "+assertions);
     }
 }

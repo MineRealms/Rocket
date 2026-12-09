@@ -29,6 +29,7 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.event.TickEvent;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
 
@@ -147,6 +148,19 @@ public final class AltitudeVisuals {
     }
 
     private static final class RocketEffects extends DimensionSpecialEffects.OverworldEffects {
+
+        @Override
+        public void adjustLightmapColors(ClientLevel level,float partialTick,float skyDarken,float blockFlicker,
+                                         float skyLight,int block,int sky,Vector3f colors){
+            if(!ClientStationScene.active())return;
+            // Match the reference horizontal solar panel while preserving independent lamp light.
+            float direct=LightTexture.getBrightness(level.dimensionType(),sky)*ClientStationScene.groundLight();
+            float lamp=LightTexture.getBrightness(level.dimensionType(),block)*blockFlicker;
+            colors.set(lamp+direct,lamp*((lamp*.6f+.4f)*.6f+.4f)+direct,lamp*(lamp*lamp*.6f+.4f)+direct);
+            colors.mul(.96f).add(.03f,.03f,.03f);
+            float darkness=Minecraft.getInstance().gameRenderer.getDarkenWorldAmount(partialTick);
+            colors.mul(1-.3f*darkness,1-.4f*darkness,1-.4f*darkness);
+        }
 
         @Override
         public boolean renderSky(ClientLevel level, int ticks, float partialTick, PoseStack pose, Camera camera,

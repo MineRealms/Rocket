@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "cn.minerealms.ImmersiveAstra.mixin.launch",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["MeshMovementMixin", "MeshSupportMixin", "FormedCasingMixin", "StationPacketMixin"],
+  "mixins": ["MeshMovementMixin", "MeshSupportMixin", "FormedCasingMixin", "StationPacketMixin", "StationTrackingMixin"],
   "injectors": {"defaultRequire": 1}
 }
