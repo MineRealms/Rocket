@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.lunar;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.equipment.EvaSuitPower;
 import cn.minerealms.ImmersiveAstra.station.StationService;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -21,7 +22,8 @@ public final class LunarEVA {
         return CAPACITY_SECONDS-Math.max(0,Math.min(CAPACITY_SECONDS,used));
     }
     public static boolean protectedEntity(LivingEntity entity){
-        return remainingSeconds(entity.getItemBySlot(EquipmentSlot.CHEST))>0;
+        ItemStack suit=entity.getItemBySlot(EquipmentSlot.CHEST);
+        return remainingSeconds(suit)>0&&EvaSuitPower.charged(suit);
     }
     @SubscribeEvent public static void tick(TickEvent.PlayerTickEvent e){
         Player p=e.player;if(e.phase!=TickEvent.Phase.END||p.level().isClientSide||p.tickCount%20!=0||StationService.habitable(p))return;
@@ -29,6 +31,6 @@ public final class LunarEVA {
         if(!vacuum)return;
         ItemStack suit=p.getItemBySlot(EquipmentSlot.CHEST);
         int remaining=remainingSeconds(suit);
-        if(remaining>0)suit.getOrCreateTag().putInt("UsedSeconds",CAPACITY_SECONDS-remaining+1);
+        if(remaining>0&&EvaSuitPower.consumeSecond(suit))suit.getOrCreateTag().putInt("UsedSeconds",CAPACITY_SECONDS-remaining+1);
     }
 }

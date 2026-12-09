@@ -1,5 +1,7 @@
 # 三维航天器材与宇航服
 
+> 2026-12-09 后续更新：[36-research-logistics-and-eva-power.md](36-research-logistics-and-eva-power.md) 记录 EVA 电力、站内充电及研究/物流新增实现，状态为 **COMPILED ONLY / 未运行验证**。下文保留原有资产与运行验证历史，不代表新增电力链已完成运行验收。
+
 2026-12-09。对应材料审计：[34-material-chain-and-equipment-audit.md](34-material-chain-and-equipment-audit.md)。
 
 ## 交付资产

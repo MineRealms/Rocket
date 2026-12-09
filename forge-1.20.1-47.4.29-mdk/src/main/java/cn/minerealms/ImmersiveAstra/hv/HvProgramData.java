@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.hv;
 
+import cn.minerealms.ImmersiveAstra.lunar.LunarContent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -16,7 +17,7 @@ import java.util.*;
 /** Flight results and one-use analysis proofs are authoritative world data, never item claims. */
 public final class HvProgramData extends SavedData {
     public static final class Progress {
-        public UUID groundProof;
+        public UUID groundProof,vacuumProof,crewProof;
         public boolean guidance,orbital;
         public int recoveredFlights;
     }
@@ -28,13 +29,33 @@ public final class HvProgramData extends SavedData {
         public double x,y,z,peak,used,jettisoned,energy,elapsed;
         public int transfers,separations;
         public String phase="PAD",failure="";
-        public boolean active=true,landed,flight,orbit,collected,analyzed;
+        public boolean active=true,landed,flight,orbit,collected,analyzed,crewed;
     }
     private final Map<UUID,Progress> players=new LinkedHashMap<>();
     private final Map<UUID,Mission> missions=new LinkedHashMap<>();
     public static HvProgramData get(MinecraftServer server){return server.overworld().getDataStorage().computeIfAbsent(HvProgramData::load,HvProgramData::new,"immersiveastra_hv_program");}
     public Progress progress(UUID owner){return players.computeIfAbsent(owner,k->new Progress());}
     public UUID certifyGround(UUID owner){var p=progress(owner);if(p.groundProof==null)p.groundProof=UUID.randomUUID();setDirty();return p.groundProof;}
+    public UUID certifyVacuum(UUID owner){var p=progress(owner);if(p.vacuumProof==null){p.vacuumProof=UUID.randomUUID();setDirty();}return p.vacuumProof;}
+    public UUID certifyCrew(UUID owner){
+        var p=progress(owner);if(p.crewProof!=null)return p.crewProof;
+        if(p.vacuumProof==null||missions.values().stream().noneMatch(m->owner.equals(m.owner)&&m.vehicle==HvVehicle.C20&&!m.crewed&&!m.active&&m.collected&&m.landed&&m.flight&&m.orbit&&m.homeDimension.equals(m.dimension)))return null;
+        p.crewProof=UUID.randomUUID();setDirty();return p.crewProof;
+    }
+    public boolean mayCrew(UUID owner){return progress(owner).crewProof!=null;}
+    public boolean hasVacuum(UUID owner){return progress(owner).vacuumProof!=null;}
+    public ItemStack vacuumCertificate(UUID owner){return certificate(owner,false);}
+    public ItemStack crewCertificate(UUID owner){return certificate(owner,true);}
+    private ItemStack certificate(UUID owner,boolean crew){
+        UUID proof=crew?progress(owner).crewProof:progress(owner).vacuumProof;if(proof==null)return ItemStack.EMPTY;
+        ItemStack stack=new ItemStack(crew?LunarContent.CREW_CERTIFICATE.get():LunarContent.VACUUM_CERTIFICATE.get());
+        stack.getOrCreateTag().putUUID("AstraOwner",owner);stack.getOrCreateTag().putUUID("AstraProof",proof);return stack;
+    }
+    public boolean validCertificate(ItemStack stack,UUID owner,boolean crew){
+        if(stack.isEmpty()||!stack.is(crew?LunarContent.CREW_CERTIFICATE.get():LunarContent.VACUUM_CERTIFICATE.get())||stack.getTag()==null)return false;
+        var tag=stack.getTag();UUID proof=crew?progress(owner).crewProof:progress(owner).vacuumProof;
+        return proof!=null&&tag.hasUUID("AstraOwner")&&owner.equals(tag.getUUID("AstraOwner"))&&tag.hasUUID("AstraProof")&&proof.equals(tag.getUUID("AstraProof"));
+    }
     public boolean mayLaunch(UUID owner,HvVehicle vehicle){var p=progress(owner);return p.groundProof!=null&&(vehicle==HvVehicle.P01||p.guidance)&&(vehicle!=HvVehicle.C20||p.orbital);}
     public Collection<Mission> missions(){return Collections.unmodifiableCollection(missions.values());}
     public Mission mission(UUID id){return missions.get(id);}
@@ -47,6 +68,7 @@ public final class HvProgramData extends SavedData {
         if(rocket.isRemoved())return;
         Mission m=missions.get(rocket.missionId());if(m==null)return;
         var s=rocket.computer().snapshot();m.entity=rocket.getUUID();m.dimension=rocket.level().dimension();m.x=rocket.getX();m.y=rocket.getY();m.z=rocket.getZ();
+        m.crewed|=!rocket.getPassengers().isEmpty();
         m.phase=s.phase().name();m.peak=s.peakAltitude();m.used=s.usedPropellant();m.jettisoned=s.jettisonedPropellant();m.energy=s.energyUsed();m.failure=s.failure();m.elapsed=s.elapsed();m.transfers=rocket.transfers();m.separations=s.separations();
         m.flight=s.flightVerified();m.orbit=s.orbitVerified();m.landed=s.phase()==HvFlightComputer.Phase.LANDED;m.active=!rocket.computer().terminal();setDirty();
     }
@@ -76,14 +98,18 @@ public final class HvProgramData extends SavedData {
         for(Tag tag:root.getList("Missions",Tag.TAG_COMPOUND)){
             CompoundTag t=(CompoundTag)tag;Mission m=data.missions.get(t.getUUID("Id"));
             m.elapsed=t.getDouble("Elapsed");m.transfers=t.getInt("Transfers");m.separations=t.getInt("Separations");
+            // Legacy missions did not record occupancy and cannot establish an uncrewed qualification.
+            m.crewed=!t.contains("Crewed",Tag.TAG_BYTE)||t.getBoolean("Crewed");
         }
+        for(Tag tag:root.getList("Players",Tag.TAG_COMPOUND)){CompoundTag t=(CompoundTag)tag;Progress p=data.players.get(t.getUUID("Owner"));p.vacuumProof=t.hasUUID("Vacuum")?t.getUUID("Vacuum"):null;p.crewProof=t.hasUUID("Crew")?t.getUUID("Crew"):null;}
         return data;
     }
     @Override public CompoundTag save(CompoundTag root){
         root.putInt("Schema",1);ListTag ps=new ListTag(),ms=new ListTag();
         players.forEach((id,p)->{CompoundTag t=new CompoundTag();t.putUUID("Owner",id);if(p.groundProof!=null)t.putUUID("Ground",p.groundProof);t.putBoolean("Guidance",p.guidance);t.putBoolean("Orbital",p.orbital);t.putInt("Recovered",p.recoveredFlights);ps.add(t);});
         missions.values().forEach(m->{CompoundTag t=new CompoundTag();t.putUUID("Id",m.id);t.putUUID("Owner",m.owner);t.putUUID("Entity",m.entity);t.putUUID("Proof",m.proof);t.putString("Vehicle",m.vehicle.name());t.putString("Home",m.homeDimension.location().toString());t.putString("Dimension",m.dimension.location().toString());t.putLong("Site",m.site.asLong());t.putDouble("X",m.x);t.putDouble("Y",m.y);t.putDouble("Z",m.z);t.putDouble("Peak",m.peak);t.putDouble("Used",m.used);t.putDouble("Jettisoned",m.jettisoned);t.putDouble("Energy",m.energy);t.putString("Phase",m.phase);t.putString("Failure",m.failure);t.putBoolean("Active",m.active);t.putBoolean("Landed",m.landed);t.putBoolean("Flight",m.flight);t.putBoolean("Orbit",m.orbit);t.putBoolean("Collected",m.collected);t.putBoolean("Analyzed",m.analyzed);ms.add(t);});
-        for(Tag tag:ms){CompoundTag t=(CompoundTag)tag;Mission m=missions.get(t.getUUID("Id"));t.putDouble("Elapsed",m.elapsed);t.putInt("Transfers",m.transfers);t.putInt("Separations",m.separations);}
+        for(Tag tag:ms){CompoundTag t=(CompoundTag)tag;Mission m=missions.get(t.getUUID("Id"));t.putDouble("Elapsed",m.elapsed);t.putInt("Transfers",m.transfers);t.putInt("Separations",m.separations);t.putBoolean("Crewed",m.crewed);}
+        for(Tag tag:ps){CompoundTag t=(CompoundTag)tag;Progress p=players.get(t.getUUID("Owner"));if(p.vacuumProof!=null)t.putUUID("Vacuum",p.vacuumProof);if(p.crewProof!=null)t.putUUID("Crew",p.crewProof);}
         root.put("Players",ps);root.put("Missions",ms);return root;
     }
 }

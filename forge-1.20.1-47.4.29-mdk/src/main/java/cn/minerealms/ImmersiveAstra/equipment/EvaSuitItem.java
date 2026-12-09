@@ -10,6 +10,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.client.extensions.common.IClientItemExtensions;
+import net.minecraftforge.common.capabilities.ICapabilityProvider;
+import net.minecraftforge.fml.ModList;
+import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.function.Consumer;
@@ -29,6 +32,11 @@ public final class EvaSuitItem extends ArmorItem {
 
     public EvaSuitItem() { super(MATERIAL, Type.CHESTPLATE, new Properties()); }
 
+    @Override public @Nullable ICapabilityProvider initCapabilities(ItemStack stack, @Nullable CompoundTag nbt) {
+        var mods = ModList.get();
+        return mods != null && mods.isLoaded("gtceu") ? GtEvaSuitPower.create(stack) : null;
+    }
+
     @Override public void initializeClient(Consumer<IClientItemExtensions> consumer) {
         consumer.accept(cn.minerealms.ImmersiveAstra.client.rocket.EquipmentRenderer.extensions(true));
     }
@@ -43,6 +51,8 @@ public final class EvaSuitItem extends ArmorItem {
     @Override public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> lines, TooltipFlag flag) {
         int seconds = LunarEVA.remainingSeconds(stack);
         lines.add(Component.translatable("tooltip.immersiveastra.eva_supply", seconds / 60, seconds % 60));
+        lines.add(Component.translatable("tooltip.immersiveastra.eva_power", EvaSuitPower.get(stack), EvaSuitPower.CAPACITY));
+        lines.add(Component.translatable("tooltip.immersiveastra.eva_charge"));
         lines.add(Component.translatable("tooltip.immersiveastra.eva_worn"));
         lines.add(Component.translatable("tooltip.immersiveastra.eva_refill"));
     }

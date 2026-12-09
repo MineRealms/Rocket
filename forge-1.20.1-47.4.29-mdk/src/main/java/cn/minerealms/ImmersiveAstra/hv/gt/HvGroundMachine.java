@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.hv.gt;
 import cn.minerealms.ImmersiveAstra.hv.*;
 import cn.minerealms.ImmersiveAstra.station.*;
 import cn.minerealms.ImmersiveAstra.lunar.LunarContent;
+import cn.minerealms.ImmersiveAstra.lunar.LunarResearchData;
 import cn.minerealms.ImmersiveAstra.platform.forge.CelestialService;
 import com.gregtechceu.gtceu.api.gui.GuiTextures;
 import com.gregtechceu.gtceu.api.machine.*;
@@ -41,11 +42,13 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     @Persisted private boolean loading,pendingLaunch,running;
     @Persisted @DescSynced private int workTicks;
     @Persisted private CompoundTag analysisStack=new CompoundTag();
+    @Persisted @DescSynced private String researchMode="";
     @Persisted private long generatedEu,spentEu;
     @Persisted private int spentFuel,spentOxygen;
     @DescSynced private long currentPower;
     @Persisted private UUID targetStation;
     @Persisted private boolean constructionMission;
+    @Persisted @DescSynced private String serviceMission="";
 
     public HvGroundMachine(IMachineBlockEntity holder,Kind kind){super(holder);this.kind=kind;}
     @Override public ManagedFieldHolder getFieldHolder(){return FIELDS;}
@@ -59,6 +62,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     public int spentFuel(){return spentFuel;}
     public int spentOxygen(){return spentOxygen;}
     public boolean busy(){return running||loading||pendingLaunch;}
+    private HvMissionPurpose purpose(){return constructionMission?HvMissionPurpose.CONSTRUCTION:serviceMission.isEmpty()?HvMissionPurpose.CREW:HvMissionPurpose.valueOf(serviceMission);}
     public BlockPos world(int x,int y,int z){Direction front=getFrontFacing();return getPos().relative(front.getClockWise(),x-layout().controllerX()).above(y-1).relative(front.getOpposite(),z);}
     public Vec3 padOrigin(){BlockPos middle=world(layout().width()/2,0,layout().depth()/2);return new Vec3(middle.getX()+.5,middle.getY(),middle.getZ()+.5);}
     private BlockPos port(char symbol,int index){for(var cell:layout().cells())if(cell.symbol()==symbol&&index--==0)return world(cell.x(),cell.y(),cell.z());return getPos();}
@@ -148,7 +152,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
                 Item kit=vehicle()==HvVehicle.C20?LunarContent.C20_KIT.get():vehicle()==HvVehicle.P01?HvContent.P01_KIT.get():HvContent.L10_KIT.get();int slot=find(kit);if(slot<0){status="need_kit";return false;}
                 HvRocketEntity rocket=HvEntities.ROCKET.get().create(server);if(rocket==null)return false;
                 rocket.initialize(vehicle(),actor,getPos(),padOrigin().add(0,vehicle().padHeight,0),getFrontFacing().toYRot());
-                if(vehicle()==HvVehicle.C20&&!rocket.configureStation(actor,targetStation,constructionMission)){status="select_station";return false;}
+                if(vehicle()==HvVehicle.C20&&!rocket.configureStation(actor,targetStation,purpose())){status="select_station";return false;}
                 if(!server.addFreshEntity(rocket))return false;
                 input().getInventory().extractItemInternal(slot,1,false);this.actor=actor;craftId=rocket.getUUID();status="assembled";if(pad()!=null)pad().resetAccess();onChanged();return true;
             }
@@ -157,28 +161,65 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
                 if(kind!=Kind.LP2||craftId!=null)return false;
                 var data=StationData.get(server.getServer());var available=data.owned(actor).stream().filter(s->!s.isElevator()&&s.status==StationData.Status.RESERVED&&s.delivery==null).findFirst().orElse(null);
                 if(available==null){if(data.owned(actor).size()>=16)return false;available=data.reserve(actor,"Homeport "+(data.owned(actor).size()+1));}
-                targetStation=available.id;constructionMission=true;this.actor=actor;status="station_construction";onChanged();return true;
+                targetStation=available.id;constructionMission=true;serviceMission="";this.actor=actor;status="station_construction";onChanged();return true;
             }
-            case "next_station": {
+            case "next_station": case "uncrewed_test": case "supply_station": case "repair_station": {
                 if(kind!=Kind.LP2||craftId!=null)return false;
-                var stations=StationData.get(server.getServer()).owned(actor).stream().filter(s->s.canVisit()&&s.orbiting("earth")).toList();if(stations.isEmpty())return false;
+                HvMissionPurpose selected=switch(command){case "uncrewed_test"->HvMissionPurpose.UNCREWED_TEST;case "supply_station"->HvMissionPurpose.SUPPLY;case "repair_station"->HvMissionPurpose.REPAIR;default->HvMissionPurpose.CREW;};
+                var stations=StationData.get(server.getServer()).owned(actor).stream().filter(s->StationLogistics.targetAllowed(s,selected,actor)).toList();if(stations.isEmpty())return false;
                 int index=-1;for(int i=0;i<stations.size();i++)if(stations.get(i).id.equals(targetStation))index=i;
-                targetStation=stations.get((index+1)%stations.size()).id;constructionMission=false;this.actor=actor;status="station_crew";onChanged();return true;
+                targetStation=stations.get((index+1)%stations.size()).id;constructionMission=false;serviceMission=selected==HvMissionPurpose.CREW?"":selected.name();this.actor=actor;status="station_"+selected.name().toLowerCase(Locale.ROOT);onChanged();return true;
             }
             case "launch": {HvRocketEntity craft=craft();if(craft==null||!actor.equals(craft.owner())||!craft.loaded()||craft.computer().phase()!=HvFlightComputer.Phase.PAD)return false;
+                if(vehicle()==HvVehicle.C20&&craft.missionPurpose()==HvMissionPurpose.CREW&&!HvProgramData.get(server.getServer()).mayCrew(actor)){status="need_crew_certificate";onChanged();return false;}
                 if(vehicle()==HvVehicle.C20&&constructionMission){var s=StationData.get(server.getServer()).station(targetStation);if(s==null||input()==null)return false;if(!StationService.hasConstructionCargo(s)&&!StationService.escrow(s,actor,input().getInventory(),server.getServer())){status="need_station_cargo";return false;}}
+                if(vehicle()==HvVehicle.C20&&craft.missionPurpose().logistics()){
+                    if(input()==null||!StationLogistics.get(server.getServer()).prepare(craft,input().getInventory(),energy(),fluid(0),fluid(1),craft.fuelId())){status="need_service_cargo";onChanged();return false;}
+                }
                 if(vehicle()==HvVehicle.C20&&(pad()==null||!pad().prepareLaunch())){status="bridge_occupied";onChanged();return false;}
                 this.actor=actor;pendingLaunch=true;workTicks=0;status="retracting";onChanged();return true;}
+            case "cancel_cargo": {
+                HvRocketEntity craft=craft();var cargo=StationLogistics.get(server.getServer());
+                if(craft==null||!actor.equals(craft.owner())||craft.computer().phase()!=HvFlightComputer.Phase.PAD||!cargo.prepared(craft))return false;
+                var returns=cargo.returnItems(craft);
+                if(!fitsOutput(returns)||!cargo.refundResources(craft,energy(),fluid(0),fluid(1))){status="cargo_refund_full";onChanged();return false;}
+                putOutput(returns);cargo.recovered(craft);status="cargo_cancelled";onChanged();return true;
+            }
             case "test": {
                 if(kind!=Kind.TEST||find(HvContent.GROUND_ARTICLE.get())<0)return false;
-                this.actor=actor;input().getInventory().extractItemInternal(find(HvContent.GROUND_ARTICLE.get()),1,false);workTicks=0;running=true;status="pressure_test";onChanged();return true;
+                researchMode="";this.actor=actor;input().getInventory().extractItemInternal(find(HvContent.GROUND_ARTICLE.get()),1,false);workTicks=0;running=true;status="pressure_test";onChanged();return true;
+            }
+            case "vacuum_test": {
+                if(kind!=Kind.TEST||input()==null)return false;
+                if(!server.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)){status="earth_only";onChanged();return false;}
+                if(!HvProgramData.get(server.getServer()).progress(actor).orbital){status="need_orbital_research";onChanged();return false;}
+                if(countInput(LunarContent.LIFE_SUPPORT.get())<1||countInput(HvContent.SEAL.get())<4){status="need_vacuum_components";onChanged();return false;}
+                consumeInput(LunarContent.LIFE_SUPPORT.get(),1);consumeInput(HvContent.SEAL.get(),4);
+                startResearch(actor,"vacuum","vacuum_test");return true;
+            }
+            case "crew_certify": {
+                if(kind!=Kind.TELEMETRY)return false;
+                if(!server.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)){status="earth_only";onChanged();return false;}
+                if(!crewQualified(HvProgramData.get(server.getServer()),actor)){status="need_uncrewed_c20_return";onChanged();return false;}
+                startResearch(actor,"crew","crew_certifying");return true;
+            }
+            case "analyze_sample": {
+                if(kind!=Kind.TELEMETRY||input()==null)return false;
+                if(!server.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)){status="earth_only";onChanged();return false;}
+                var ledger=LunarResearchData.get(server.getServer());
+                for(int slot=0;slot<input().getInventory().getSlots();slot++){
+                    if(!ledger.validSample(input().getInventory().getStackInSlot(slot),actor))continue;
+                    analysisStack=input().getInventory().extractItemInternal(slot,1,false).save(new CompoundTag());
+                    startResearch(actor,"sample","sample_analyzing");return true;
+                }
+                status="invalid_sample";onChanged();return false;
             }
             case "analyze": {
                 if(kind!=Kind.TELEMETRY||input()==null)return false;
                 for(int slot=0;slot<input().getInventory().getSlots();slot++){
                     ItemStack data=input().getInventory().getStackInSlot(slot);var m=HvProgramData.get(server.getServer()).validProof(data);
                     if(m==null||m.analyzed)continue;
-                    this.actor=actor;analysisStack=input().getInventory().extractItemInternal(slot,1,false).save(new CompoundTag());workTicks=0;running=true;status="analyzing";onChanged();return true;
+                    researchMode="";this.actor=actor;analysisStack=input().getInventory().extractItemInternal(slot,1,false).save(new CompoundTag());workTicks=0;running=true;status="analyzing";onChanged();return true;
                 }return false;
             }
             case "recover": {HvRocketEntity craft=craft();return craft!=null&&recover(craft);}
@@ -204,6 +245,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     }
     private void tickTest(){
         if(!running)return;
+        if("vacuum".equals(researchMode)){tickVacuum();return;}
         if(workTicks<400){
             boolean hot=workTicks>=200;
             if(energy()==null||energy().energyContainer.getEnergyStored()<250||(hot&&(drain(0,selectedFuel(),1,true)<1||drain(1,"gtceu:liquid_oxygen",2,true)<2))){status="test_wait_resources";return;}
@@ -216,6 +258,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     }
     private void tickAnalysis(){
         if(!running)return;
+        if("crew".equals(researchMode)||"sample".equals(researchMode)){tickResearchAnalysis();return;}
         ItemStack proof=ItemStack.of(analysisStack);var data=HvProgramData.get(((ServerLevel)getLevel()).getServer());var mission=data.validProof(proof);
         if(mission==null||mission.analyzed){running=false;status="invalid_data";onChanged();return;}
         if(workTicks<200){if(energy()==null||energy().energyContainer.getEnergyStored()<480){status="analysis_wait_power";return;}takeEnergy(480);workTicks++;onChanged();return;}
@@ -225,6 +268,36 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         if(!data.analyze(proof,actor))return;
         putOutput(List.of(manufacturing));analysisStack=new CompoundTag();running=false;status="analysis_complete";onChanged();
     }
+    public String[] researchCommands(){return switch(kind){case TEST->new String[]{"test","vacuum_test"};case TELEMETRY->new String[]{"analyze","crew_certify","analyze_sample"};default->new String[0];};}
+    public int researchDuration(){return kind==Kind.TEST?("vacuum".equals(researchMode)?600:400):200;}
+    private void startResearch(UUID owner,String mode,String state){this.actor=owner;researchMode=mode;workTicks=0;running=true;status=state;onChanged();}
+    private int countInput(Item item){int count=0;for(int slot=0;slot<input().getInventory().getSlots();slot++){ItemStack stack=input().getInventory().getStackInSlot(slot);if(stack.is(item))count+=stack.getCount();}return count;}
+    private void consumeInput(Item item,int count){for(int slot=0;slot<input().getInventory().getSlots()&&count>0;slot++)if(input().getInventory().getStackInSlot(slot).is(item))count-=input().getInventory().extractItemInternal(slot,count,false).getCount();if(count!=0)throw new IllegalStateException("HV research input transaction changed");}
+    private boolean crewQualified(HvProgramData ledger,UUID owner){return ledger.hasVacuum(owner)&&ledger.missions().stream().anyMatch(m->owner.equals(m.owner)&&m.vehicle==HvVehicle.C20&&!m.crewed&&!m.active&&m.collected&&m.landed&&m.flight&&m.orbit&&m.homeDimension.equals(m.dimension));}
+    private void tickVacuum(){
+        if(actor==null){running=false;status="invalid_data";onChanged();return;}
+        if(workTicks<600){
+            if(energy()==null||energy().energyContainer.getEnergyStored()<480||drain(1,"gtceu:oxygen",2,true)<2){status="vacuum_wait_resources";onChanged();return;}
+            takeEnergy(480);spentOxygen+=drain(1,"gtceu:oxygen",2,false);workTicks++;status="vacuum_test";onChanged();return;
+        }
+        if(!fitsOutput(List.of(new ItemStack(LunarContent.VACUUM_CERTIFICATE.get())))){status="output_full";onChanged();return;}
+        var ledger=HvProgramData.get(((ServerLevel)getLevel()).getServer());ledger.certifyVacuum(actor);putOutput(List.of(ledger.vacuumCertificate(actor)));
+        researchMode="";running=false;status="vacuum_certified";onChanged();
+    }
+    private void tickResearchAnalysis(){
+        var level=(ServerLevel)getLevel();var ledger=HvProgramData.get(level.getServer());boolean sample="sample".equals(researchMode);
+        ItemStack proof=ItemStack.of(analysisStack);var lunar=LunarResearchData.get(level.getServer());
+        if(actor==null||(sample? !lunar.validSample(proof,actor):!crewQualified(ledger,actor))){running=false;status=sample?"invalid_sample":"need_uncrewed_c20_return";onChanged();return;}
+        if(!level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)){status="earth_only";onChanged();return;}
+        if(workTicks<200){if(energy()==null||energy().energyContainer.getEnergyStored()<480){status="analysis_wait_power";onChanged();return;}takeEnergy(480);workTicks++;status=sample?"sample_analyzing":"crew_certifying";onChanged();return;}
+        ItemStack preview=new ItemStack(sample?LunarContent.LUNAR_DATA.get():LunarContent.CREW_CERTIFICATE.get());
+        if(!fitsOutput(List.of(preview))){status="output_full";onChanged();return;}
+        ItemStack result;
+        if(sample)result=lunar.analyze(proof,actor);
+        else {if(ledger.certifyCrew(actor)==null)return;result=ledger.crewCertificate(actor);}
+        if(result.isEmpty()){running=false;status="invalid_sample";onChanged();return;}
+        putOutput(List.of(result));analysisStack=new CompoundTag();researchMode="";running=false;status=sample?"lunar_research_complete":"crew_certified";onChanged();
+    }
     private boolean recover(HvRocketEntity craft){
         if(!craft.computer().terminal())return false;
         if(!craft.getPassengers().isEmpty()){status="crew_egress_required";return false;}
@@ -232,11 +305,15 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         if(!craft.level().dimension().equals(getLevel().dimension())||craft.position().distanceToSqr(padOrigin())>4096)return false;
         var data=HvProgramData.get(((ServerLevel)getLevel()).getServer());var mission=data.mission(craft.missionId());
         if(mission==null)return false;
+        var cargo=StationLogistics.get(((ServerLevel)getLevel()).getServer());
+        List<ItemStack> results=new ArrayList<>(cargo.returnItems(craft));
         if(mission.landed&&mission.flight&&!mission.collected){
-            List<ItemStack> results=List.of(data.flightProof(mission),new ItemStack(HvContent.THERMAL_SAMPLE.get()));
-            if(!fitsOutput(results)){status="output_full";return false;}
-            putOutput(results);data.collected(mission);
+            results.add(data.flightProof(mission));results.add(new ItemStack(HvContent.THERMAL_SAMPLE.get()));
         }
+        if(!fitsOutput(results)){status="output_full";return false;}
+        if(!cargo.refundResources(craft,energy(),fluid(0),fluid(1))){status="cargo_refund_full";return false;}
+        putOutput(results);cargo.recovered(craft);
+        if(mission.landed&&mission.flight&&!mission.collected)data.collected(mission);
         craft.discard();clearVehicle(mission.landed?"recovered":"flight_failed");return true;
     }
     private void clearVehicle(String result){craftId=null;loading=false;pendingLaunch=false;status=result;if(pad()!=null)pad().resetAccess();onChanged();}
@@ -260,14 +337,14 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         text.add(Component.translatable(isFormed()?"immersiveastra.hv.formed":"gtceu.multiblock.invalid_structure"));
         text.add(Component.translatable("immersiveastra.hv.status",Component.translatable("immersiveastra.hv.state."+status)));
         HvRocketEntity craft=craft();if(craft!=null){text.add(Component.literal(craft.vehicle().display+" / "+craft.computer().phase()));text.add(Component.translatable("immersiveastra.hv.resources",craft.fuelLoaded(),craft.oxygenLoaded(),craft.batteryLoaded()));text.add(Component.translatable("immersiveastra.hv.altitude",Math.round(craft.computer().altitude()),Math.round(craft.computer().speed())));}
-        if(targetStation!=null&&getLevel() instanceof ServerLevel server){var s=StationData.get(server.getServer()).station(targetStation);if(s!=null)text.add(Component.literal(s.name+" / "+(constructionMission?"CONSTRUCTION":"CREW")+" / "+s.status));}
-        if(running)text.add(Component.translatable("immersiveastra.hv.progress",workTicks,kind==Kind.TEST?400:200));
+        if(targetStation!=null&&getLevel() instanceof ServerLevel server){var s=StationData.get(server.getServer()).station(targetStation);if(s!=null){text.add(Component.literal(s.name+" / "+s.status));text.add(Component.translatable("immersiveastra.hv.purpose",Component.translatable("immersiveastra.hv.purpose."+purpose().name().toLowerCase(Locale.ROOT))));}}
+        if(running)text.add(Component.translatable("immersiveastra.hv.progress",workTicks,researchDuration()));
         if(kind==Kind.SOLAR)text.add(Component.translatable("immersiveastra.hv.power",currentPower,generatedEu));
     }
     @Override public ModularUI createUI(Player player){
         var screen=new WidgetGroup(8,8,306,136);screen.setBackground(GuiTextures.DISPLAY);screen.addWidget(new ComponentPanelWidget(6,6,this::addDisplayText).textSupplier(getLevel().isClientSide?null:this::addDisplayText).setMaxWidthLimit(294));
-        ModularUI ui=new ModularUI(322,246,this,player).background(GuiTextures.BACKGROUND).widget(screen);
-        String[] commands=switch(kind){case LP0,LP1->new String[]{"assemble","load","launch","hold","recover"};case LP2->new String[]{"new_station","next_station","assemble","load","launch","hold","recover"};case TEST->new String[]{"test"};case TELEMETRY->new String[]{"analyze"};case SOLAR->new String[0];};
+        String[] commands=switch(kind){case LP0,LP1->new String[]{"assemble","load","launch","hold","recover"};case LP2->new String[]{"new_station","next_station","uncrewed_test","supply_station","repair_station","assemble","load","launch","hold","recover","cancel_cargo"};case TEST,TELEMETRY->researchCommands();case SOLAR->new String[0];};
+        ModularUI ui=new ModularUI(322,Math.max(216,160+((commands.length+2)/3)*30),this,player).background(GuiTextures.BACKGROUND).widget(screen);
         for(int i=0;i<commands.length;i++){String command=commands[i];ui.widget(new ButtonWidget(8+(i%3)*103,151+(i/3)*30,99,26,click->{if(!click.isRemote&&player.isAlive()&&player.distanceToSqr(Vec3.atCenterOf(getPos()))<=64)action(command,player.getUUID());}).setButtonTexture(GuiTextures.BUTTON,new TextTexture("immersiveastra.hv.action."+command).setWidth(93)));}return ui;
     }
 }

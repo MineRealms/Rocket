@@ -65,7 +65,11 @@ public final class LunarCraftEntity extends Entity {
         }
         if(action==4&&phase==Phase.LANDED&&!sampled&&actor.distanceToSqr(this)<100){
             BlockPos surface=BlockPos.containing(landingX,groundY-1,landingZ);if(level.getBlockState(surface).isAir())return false;
-            ItemStack stack=new ItemStack(LunarContent.LUNAR_SAMPLE.get());stack.getOrCreateTag().putUUID("Station",station);stack.getOrCreateTag().putUUID("Flight",getUUID());if(!actor.getInventory().add(stack))return false;sampled=true;sync();return true;
+            // Unique provenance needs an empty slot; reserve it before creating the world record.
+            if(actor.getInventory().getFreeSlot()<0)return false;
+            ItemStack stack=LunarResearchData.get(level.getServer()).issue(this,actor.getUUID());if(stack.isEmpty())return false;
+            if(!actor.getInventory().add(stack))spawnAtLocation(stack);
+            sampled=true;sync();return true;
         }
         return false;
     }

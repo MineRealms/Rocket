@@ -18,7 +18,7 @@ public final class StationMachine extends MultiblockControllerMachine implements
     private static final ManagedFieldHolder FIELDS=new ManagedFieldHolder(StationMachine.class,MultiblockControllerMachine.MANAGED_FIELD_HOLDER);
     public StationMachine(IMachineBlockEntity holder){super(holder);}
     @Override public ManagedFieldHolder getFieldHolder(){return FIELDS;}
-    public StationData.Station station(){if(!(getLevel() instanceof ServerLevel level))return null;var s=StationData.get(level.getServer()).at(getPos().getX(),getPos().getZ());return s!=null&&s.core().equals(getPos())?s:null;}
+    public StationData.Station station(){if(!(getLevel() instanceof ServerLevel level)||!level.dimension().equals(StationService.host(level.getServer())))return null;var s=StationData.get(level.getServer()).at(getPos().getX(),getPos().getZ());return s!=null&&s.core().equals(getPos())?s:null;}
     @Override public UUID relayOwner(){
         var station=station();
         return station==null?null:station.owner;
@@ -56,6 +56,7 @@ public final class StationMachine extends MultiblockControllerMachine implements
             case "lander"->StationService.deployLander(s,player,level);
             case "supply"->StationService.supplyFromPlayer(s,player,level);
             case "qualify"->StationService.qualify(s,player,level);
+            case "charge_suit"->StationService.chargeSuit(s,player,level);
             default->{}
         }
     }
@@ -64,7 +65,7 @@ public final class StationMachine extends MultiblockControllerMachine implements
         screen.setBackground(GuiTextures.DISPLAY);
         screen.addWidget(new ComponentPanelWidget(6,6,this::addDisplayText).textSupplier(getLevel().isClientSide?null:this::addDisplayText).setMaxWidthLimit(294));
         ModularUI ui=new ModularUI(322,216,this,player).background(GuiTextures.BACKGROUND).widget(screen);
-        String[] commands={"moon","earth","lander","supply","qualify"};
+        String[] commands={"moon","earth","lander","supply","qualify","charge_suit"};
         for(int i=0;i<commands.length;i++){String command=commands[i];ui.widget(new ButtonWidget(8+(i%3)*103,151+(i/3)*30,99,26,click->{if(!click.isRemote)action(command,player);}).setButtonTexture(GuiTextures.BUTTON,new TextTexture("immersiveastra.station.action."+command).setWidth(93)));}
         return ui;
     }

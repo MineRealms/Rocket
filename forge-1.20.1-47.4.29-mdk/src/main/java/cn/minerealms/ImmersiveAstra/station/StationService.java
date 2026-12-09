@@ -2,6 +2,8 @@ package cn.minerealms.ImmersiveAstra.station;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.hv.HvProgramData;
+import cn.minerealms.ImmersiveAstra.hv.HvRocketEntity;
+import cn.minerealms.ImmersiveAstra.equipment.EvaSuitPower;
 import cn.minerealms.ImmersiveAstra.lunar.*;
 import cn.minerealms.ImmersiveAstra.platform.forge.*;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
@@ -88,6 +90,7 @@ public final class StationService {
         if(s==null||s.isElevator()||!s.owns(actor)||!level.dimension().equals(host(level.getServer()))||s.status!=StationData.Status.READY||s.travel!=StationData.Travel.IDLE||!Set.of("earth","moon").contains(target)||s.body.equals(target))return false;
         if(!StationTemplate.matches(level,s)){s.failure="Pressure vessel damaged";return false;}
         if(!s.commissioned){s.failure="Install transfer stage and qualify vacuum engine";return false;}
+        if(StationLogistics.get(level.getServer()).incoming(s.id)||hasServiceFlight(level.getServer(),s.id,null)){s.failure="Wait for the uncrewed service flight to return";return false;}
         var lander=LunarCraftEntity.forStation(level,s.id);
         if(lander!=null&&lander.phase()!=LunarCraftEntity.Phase.DOCKED){s.failure="Wait for the lander to dock";return false;}
         double prop=s.fuel*.8+s.oxidizer*1.14;
@@ -98,6 +101,13 @@ public final class StationService {
         s.destination=target;s.travel=StationData.Travel.DEPARTURE_BURN;s.phaseSeconds=0;s.journeySeconds=0;s.mission=UUID.randomUUID();s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();keep(level.getServer(),s,true);return true;
     }
     public static double dryMass(StationData.Station s){return 3500+StationTemplate.cells().size()*12+s.docked.size()*3400;}
+    public static boolean hasServiceFlight(MinecraftServer server,UUID station,UUID exceptShip){
+        for(var mission:HvProgramData.get(server).missions())if(mission.active){
+            ServerLevel level=server.getLevel(mission.dimension);
+            if(level!=null&&level.getEntity(mission.entity) instanceof HvRocketEntity rocket&&!rocket.getUUID().equals(exceptShip)&&station.equals(rocket.stationId())&&rocket.missionPurpose().returnsAutomatically())return true;
+        }
+        return false;
+    }
     public static cn.minerealms.ImmersiveAstra.core.celestial.CelestialView view(StationData.Station s){
         return CelestialService.orbitalView(s.body,s.travel==StationData.Travel.IDLE?s.body:s.destination,s.journeySeconds/265);
     }
@@ -111,7 +121,8 @@ public final class StationService {
         if(s==null||!s.owns(player.getUUID())||s.status!=StationData.Status.READY||s.travel!=StationData.Travel.IDLE)return;
         if(s.commissioned)return;
         var progress=HvProgramData.get(level.getServer()).progress(player.getUUID());
-        if(!progress.orbital||s.energy<100_000){s.failure="Need orbital telemetry and 100000 EU for vacuum/pressure test";return;}
+        var program=HvProgramData.get(level.getServer());
+        if(!progress.orbital||!program.hasVacuum(player.getUUID())||!program.mayCrew(player.getUUID())||s.energy<100_000){s.failure="Need orbital, vacuum and crew qualifications plus 100000 EU";return;}
         int slot=player.getInventory().findSlotMatchingItem(new ItemStack(LunarContent.TRANSFER_STAGE.get()));
         if(slot<0){s.failure="Need a manufactured lunar transfer stage";return;}
         player.getInventory().removeItem(slot,1);s.energy-=100_000;s.commissioned=true;s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();
@@ -130,8 +141,17 @@ public final class StationService {
         if(!canSupplyCartridge(s)||!stack.is(LunarContent.SUPPLY_CARTRIDGE.get())||stack.isEmpty())return false;
         stack.shrink(1);s.oxygen=Math.min(18000,s.oxygen+1800);s.absorber=Math.min(18000,s.absorber+1800);return true;
     }
+    public static void chargeSuit(StationData.Station s,Player player,ServerLevel level){
+        if(s==null||!s.owns(player.getUUID())||player.level()!=level||!level.dimension().equals(host(level.getServer()))||s.status!=StationData.Status.READY||s.travel!=StationData.Travel.IDLE)return;
+        ItemStack suit=player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST);
+        long accepted=EvaSuitPower.receive(suit,(long)Math.max(0,s.energy),true);
+        if(accepted<=0)return;
+        long charged=EvaSuitPower.receive(suit,accepted,false);s.energy-=charged;
+        StationData.get(level.getServer()).setDirty();
+    }
     public static boolean deployLander(StationData.Station s,Player actor,ServerLevel level){
         if(s==null||!s.owns(actor.getUUID())||s.status!=StationData.Status.READY||!s.orbiting("moon"))return false;
+        if(!HvProgramData.get(level.getServer()).mayCrew(actor.getUUID())){s.failure="Crew safety qualification required";return false;}
         if(LunarCraftEntity.forStation(level,s.id)!=null){s.failure="Lander already deployed";return false;}
         var inventory=actor.getInventory();int slot=inventory.findSlotMatchingItem(new ItemStack(LunarContent.LANDER.get()));
         if(slot<0||s.fuel<1600||s.oxidizer<2880||s.energy<200000||s.oxygen<900){s.failure="Need lander, 1600 fuel, 2880 LOX, 200000 EU and 900 oxygen";return false;}
@@ -199,7 +219,7 @@ public final class StationService {
     }
     @SubscribeEvent public static void started(ServerStartedEvent event){
         StationVisibility.publish(event.getServer());
-        for(var s:StationData.get(event.getServer()).all())if(s.status==StationData.Status.BUILDING||s.travel!=StationData.Travel.IDLE)keep(event.getServer(),s,true);
+        for(var s:StationData.get(event.getServer()).all())if(s.status==StationData.Status.BUILDING||s.travel!=StationData.Travel.IDLE||StationLogistics.get(event.getServer()).keepsStation(s.id))keep(event.getServer(),s,true);
     }
     @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;MinecraftServer server=event.getServer();ServerLevel level=server.getLevel(host(server));if(level==null)return;
@@ -207,7 +227,7 @@ public final class StationService {
         int steps=Boolean.getBoolean("astra.lunar.fixture")?verificationSteps:1;
         int resourceInterval=Math.max(1,20/steps);
         for(var s:StationData.get(server).all()){
-            boolean active=s.status==StationData.Status.BUILDING||s.travel!=StationData.Travel.IDLE||server.getPlayerList().getPlayers().stream().anyMatch(p->p.level()==level&&s.contains(p.getX(),p.getZ()));keep(server,s,active);
+            boolean active=s.status==StationData.Status.BUILDING||s.travel!=StationData.Travel.IDLE||StationLogistics.get(server).keepsStation(s.id)||server.getPlayerList().getPlayers().stream().anyMatch(p->p.level()==level&&s.contains(p.getX(),p.getZ()));keep(server,s,active);
             if(s.isElevator())continue;
             if(s.status==StationData.Status.BUILDING){build(level,s);continue;}
             if(server.getTickCount()%resourceInterval==0&&level.hasChunkAt(s.anchor())&&(s.status==StationData.Status.READY||s.status==StationData.Status.DAMAGED)){

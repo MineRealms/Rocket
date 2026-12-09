@@ -153,6 +153,17 @@ public final class LunarRecipes {
                 .EUt(hv).duration(700)
                 .save(provider);
 
+        assembler("hv_thermal_shield_researched")
+                .inputItems(dust, GTMaterials.Carbon, 6)
+                .inputItems(plate, GTMaterials.Steel, 2)
+                .inputItems(plate, GTMaterials.StainlessSteel, 2)
+                .inputItems(HvContent.SEAL.get(), 2)
+                .inputItems(plate, GTMaterials.Copper, 2)
+                .notConsumable(LunarContent.LUNAR_DATA.get())
+                .outputItems(LunarContent.THERMAL_SHIELD.get())
+                .EUt(hv).duration(350)
+                .save(provider);
+
         assembler("hv_eva_kit")
                 .inputItems(plate, GTMaterials.Rubber, 4)
                 .inputItems(new ItemStack(Items.GLASS))
@@ -172,6 +183,16 @@ public final class LunarRecipes {
                 .inputFluids(GTMaterials.Oxygen.getFluid(1000))
                 .outputItems(LunarContent.SUPPLY_CARTRIDGE.get())
                 .EUt(hv).duration(200)
+                .save(provider);
+
+        assembler("eva_supply_cartridge_researched")
+                .inputItems(plate, GTMaterials.Steel, 2)
+                .inputItems(HvContent.SEAL.get())
+                .inputItems(dust, GTMaterials.SodiumHydroxide, 2)
+                .inputFluids(GTMaterials.Oxygen.getFluid(1000))
+                .notConsumable(LunarContent.LUNAR_DATA.get())
+                .outputItems(LunarContent.SUPPLY_CARTRIDGE.get())
+                .EUt(hv).duration(100)
                 .save(provider);
 
         assembler("s0_station_core")
