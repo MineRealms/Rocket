@@ -34,6 +34,7 @@ public final class StationRecipes {
                 .save(provider);
 
         assembler("s0_floor")
+                .circuitMeta(24)
                 .inputItems(plate, GTMaterials.Steel, 3)
                 .inputItems(plate, GTMaterials.Aluminium, 1)
                 .outputItems(StationBlocks.FLOOR_ITEM.get(), 4)

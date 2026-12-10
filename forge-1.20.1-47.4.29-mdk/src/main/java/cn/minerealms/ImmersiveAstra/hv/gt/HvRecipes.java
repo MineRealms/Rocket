@@ -28,6 +28,7 @@ public final class HvRecipes {
         int hv = GTValues.VA[GTValues.HV];
 
         assembler("seal")
+                .circuitMeta(5)
                 .inputItems(plate, GTMaterials.Rubber, 2)
                 .inputItems(ring, GTMaterials.Steel)
                 .outputItems(HvContent.SEAL.get(), 4)

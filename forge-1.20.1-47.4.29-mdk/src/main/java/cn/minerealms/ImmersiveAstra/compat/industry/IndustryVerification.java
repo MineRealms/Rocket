@@ -35,8 +35,9 @@ import java.util.Set;
 public final class IndustryVerification {
     private static final Map<Tier, List<String>> MILESTONES = Map.of(
             Tier.LV, List.of("industry/lv/seal"),
-            Tier.MV, List.of("hv/tank_panel"),
-            Tier.HV, List.of("hv/p01_kit", "hv/l10_kit", "lunar/c20_kit", "station/s0_core"),
+            Tier.MV, List.of("hv/seal", "hv/tank_panel"),
+            Tier.HV, List.of("hv/p01_kit", "hv/l10_kit", "lunar/c20_kit", "lunar/hv_eva_kit", "lunar/hv_thermal_shield",
+                    "lunar/hv_thermal_shield_researched", "station/s0_core", "station/s0_floor"),
             Tier.EV, List.of("industry/ev/pressure_laminate", "industry/ev/launch_complex", "industry/ev/airlock_frames"),
             Tier.IV, List.of("industry/iv/vacuum_baffle", "industry/iv/bulk_station_casing"),
             Tier.LuV, List.of("industry/luv/cryogenic_manifold"),

@@ -144,6 +144,7 @@ public final class LunarRecipes {
                 .save(provider);
 
         assembler("hv_thermal_shield")
+                .circuitMeta(20)
                 .inputItems(dust, GTMaterials.Carbon, 6)
                 .inputItems(plate, GTMaterials.Steel, 2)
                 .inputItems(plate, GTMaterials.StainlessSteel, 2)
@@ -154,6 +155,7 @@ public final class LunarRecipes {
                 .save(provider);
 
         assembler("hv_thermal_shield_researched")
+                .circuitMeta(21)
                 .inputItems(dust, GTMaterials.Carbon, 6)
                 .inputItems(plate, GTMaterials.Steel, 2)
                 .inputItems(plate, GTMaterials.StainlessSteel, 2)
@@ -165,6 +167,7 @@ public final class LunarRecipes {
                 .save(provider);
 
         assembler("hv_eva_kit")
+                .circuitMeta(19)
                 .inputItems(plate, GTMaterials.Rubber, 4)
                 .inputItems(new ItemStack(Items.GLASS))
                 .inputItems(HvContent.SEAL.get(), 2)
