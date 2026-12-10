@@ -10,6 +10,11 @@
     "immersiveastra:gravity_adjustment_module",
     "immersiveastra:orbital_observatory",
     "immersiveastra:orbital_essentia_lab",
-    "immersiveastra:s0_pressure_bulkhead"
+    "immersiveastra:s0_pressure_bulkhead",
+    "immersiveastra:telemetry_shell",
+    "immersiveastra:telemetry_light",
+    "immersiveastra:telemetry_desk",
+    "immersiveastra:telemetry_wall_display",
+    "immersiveastra:telemetry_rack"
   ]
 }

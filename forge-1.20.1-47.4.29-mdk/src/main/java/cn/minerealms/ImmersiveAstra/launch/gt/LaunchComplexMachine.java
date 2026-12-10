@@ -248,7 +248,10 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
             // Entity insertion succeeds before consuming the one kit; all changes occur on the server thread.
             if(!getLevel().addFreshEntity(craft))return;
             bus.getInventory().extractItemInternal(slot,1,false);
-            rocketId=craft.getUUID();pad.attach(craft);status="ready";onChanged();return;
+            rocketId=craft.getUUID();
+            if (getLevel() instanceof ServerLevel server)
+                cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.heavyAssembled(server, getPos(), rocketId);
+            pad.attach(craft);status="ready";onChanged();return;
         }
         status="need_kit";
     }

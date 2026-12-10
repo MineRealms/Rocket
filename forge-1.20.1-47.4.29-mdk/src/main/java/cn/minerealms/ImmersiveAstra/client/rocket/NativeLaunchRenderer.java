@@ -28,20 +28,33 @@ final class NativeLaunchRenderer extends BaseAssimpRenderer {
         return drawModel(part + ".obj", pose, buffers, light, partial);
     }
     static boolean drawModel(String part,PoseStack pose,MultiBufferSource buffers,int light,float partial) {
-        return drawAsset(ResourceLocation.fromNamespaceAndPath("immersiveastra", "spacecraft/" + part), pose, buffers, light, partial);
+        return drawAsset(spacecraftAsset(part), pose, buffers, light, partial);
     }
     static boolean drawAsset(ResourceLocation part,PoseStack pose,MultiBufferSource buffers,int light,float partial) {
-        if(FAILED.contains(part)) return false;
+        if(!assetReady(part))return false;
         try {
-            AssimpScene scene=SCENES.get(part);
-            if(scene==null) {
-                scene=AssimpModelLoader.loadCachedResource(Minecraft.getInstance().getResourceManager(),
-                        part,ModelImportMode.STATIC);
-                SCENES.put(part,scene);
-            }
-            RENDERER.renderScene(scene,null,pose,buffers,light,OverlayTexture.NO_OVERLAY,partial);
+            RENDERER.renderScene(SCENES.get(part),null,pose,buffers,light,OverlayTexture.NO_OVERLAY,partial);
             return true;
-        } catch(Exception error) {
+        } catch(Exception | LinkageError error) {
+            FAILED.add(part);LogUtils.getLogger().error("Launch mesh unavailable: {}",part,error);return false;
+        }
+    }
+    static boolean modelReady(String part) {
+        return assetReady(spacecraftAsset(part));
+    }
+    private static ResourceLocation spacecraftAsset(String part) {
+        return ResourceLocation.fromNamespaceAndPath("immersiveastra", "spacecraft/" + part);
+    }
+    private static boolean assetReady(ResourceLocation part) {
+        if(FAILED.contains(part)) return false;
+        if(SCENES.containsKey(part))return true;
+        try {
+            AssimpScene scene=AssimpModelLoader.loadCachedResource(Minecraft.getInstance().getResourceManager(),
+                    part,ModelImportMode.STATIC);
+            if(scene==null||scene.getMeshes().isEmpty())throw new IllegalStateException("Assimp returned an empty scene");
+            SCENES.put(part,scene);
+            return true;
+        } catch(Exception | LinkageError error) {
             FAILED.add(part);LogUtils.getLogger().error("Launch mesh unavailable: {}",part,error);return false;
         }
     }

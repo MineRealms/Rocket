@@ -147,7 +147,9 @@ public final class RocketClient {
     }
     @Mod.EventBusSubscriber(modid=ExampleMod.MODID,value=Dist.CLIENT,bus=Mod.EventBusSubscriber.Bus.MOD)
     public static final class Registration {
-        @SubscribeEvent public static void setup(FMLClientSetupEvent event){RocketNetwork.setEgressReceiver(flight->{
+        @SubscribeEvent public static void setup(FMLClientSetupEvent event){
+            cn.minerealms.ImmersiveAstra.telemetry.TelemetryScreenNetwork.receive(TelemetryCenterPresentation::receive);
+            RocketNetwork.setEgressReceiver(flight->{
             var player=Minecraft.getInstance().player;
             if(player!=null&&player.getVehicle() instanceof RocketEntity rocket&&rocket.flightId().equals(flight))cn.minerealms.ImmersiveAstra.rocket.RocketEvents.withAuthorizedDismount(rocket,player::stopRiding);
         });}
@@ -161,6 +163,7 @@ public final class RocketClient {
                 RocketAudio.reload();
                 cn.minerealms.ImmersiveAstra.client.render.ClientStationScene.resourcesReloaded();
                 if(cn.minerealms.ImmersiveAstra.launch.LaunchMeshes.available())NativeLaunchRenderer.clear();
+                TelemetryCenterPresentation.reload();
             });
         }
     }

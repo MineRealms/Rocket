@@ -79,6 +79,7 @@ public class ExampleMod
                             .forEach(component -> output.accept(component.get()));
                     cn.minerealms.ImmersiveAstra.station.StationEquipment.hardware()
                             .forEach(component -> output.accept(component.get()));
+                    cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenter.displayItems().forEach(output::accept);
                     if (net.minecraftforge.fml.ModList.get().isLoaded("astralsorcery")) {
                         output.accept(cn.minerealms.ImmersiveAstra.station.StationEquipment.OBSERVATORY_ITEM.get());
                         output.accept(cn.minerealms.ImmersiveAstra.station.StationEquipment.STAR_CELL.get());
@@ -105,10 +106,12 @@ public class ExampleMod
         cn.minerealms.ImmersiveAstra.station.StationEquipment.init();
         cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.register(modEventBus);
         if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
+            cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenter.initBlocks();
             cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration.init(modEventBus);
             cn.minerealms.ImmersiveAstra.compat.industry.GtcaCasingMaterials.init(modEventBus);
             cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.init(modEventBus);
             cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.init(modEventBus);
+            cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenter.init(modEventBus);
             cn.minerealms.ImmersiveAstra.station.StationMachines.init(modEventBus);
             cn.minerealms.ImmersiveAstra.elevator.ElevatorTerminals.init(modEventBus);
             cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorModules.init(modEventBus);
@@ -125,6 +128,7 @@ public class ExampleMod
         cn.minerealms.ImmersiveAstra.network.IntegrationNetwork.register();
         TerrainNetwork.register();
         RocketNetwork.register();
+        cn.minerealms.ImmersiveAstra.telemetry.TelemetryScreenNetwork.register();
         cn.minerealms.ImmersiveAstra.station.StationNetwork.register();
 
         // Register the commonSetup method for modloading
@@ -148,6 +152,8 @@ public class ExampleMod
         context.registerConfig(ModConfig.Type.CLIENT, cn.minerealms.ImmersiveAstra.mining.MiningAppearance.SPEC,
                 "immersiveastra-mining-client.toml");
         context.registerConfig(ModConfig.Type.SERVER, cn.minerealms.ImmersiveAstra.platform.forge.IntegrationConfig.SPEC);
+        if (net.minecraftforge.fml.loading.FMLEnvironment.dist.isClient())
+            context.registerConfig(ModConfig.Type.CLIENT, cn.minerealms.ImmersiveAstra.client.rocket.TelemetryVisualConfig.SPEC);
     }
 
     private void commonSetup(final FMLCommonSetupEvent event)
