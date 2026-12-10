@@ -15,6 +15,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.FarmBlock;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -58,35 +59,58 @@ public final class HandOccupationGameTests {
 
     @GameTest(template="job_yard")
     public static void farmhandReplantsOnlyAuthorizedMatureCrop(GameTestHelper test) {
-        var level=test.getLevel();
+        var level = test.getLevel();
         // The first cursor cell is the NW corner of a marked 9x9 plot.
-        BlockPos center=test.absolutePos(new BlockPos(5,1,5));
-        BlockPos crop=center.offset(-4,1,-4);
-        BlockPos immature=crop.east(),outside=crop.west();
-        for(BlockPos spot:new BlockPos[]{crop,immature,outside}) {
-            level.setBlockAndUpdate(spot.below(),Blocks.FARMLAND.defaultBlockState());
-            level.setBlockAndUpdate(spot,((CropBlock)Blocks.WHEAT).getStateForAge(spot.equals(immature)?3:7));
-        }
-        try(var crew=new Crew(test,Profession.FARMHAND,crop)) {
-            var box=barrel(level,crop.south());
-            crew.band.strongbox=crew.point(crop.south());
-            crew.band.farmCenter=crew.point(center);
-            box.setItem(0,new ItemStack(Items.WHEAT_SEEDS,2));
-            var wild=Bandfolk.HAND.get().create(level);
-            wild.setProfession(Profession.FARMHAND);
-            wild.moveTo(crew.hand.position());
-            wild.jobs.work(wild);
-            test.assertTrue(level.getBlockState(crop).getValue(CropBlock.AGE)==7 && box.countItem(Items.WHEAT_SEEDS)==2,
-                    "unhired farmer changed the field");
-            crew.hand.jobs.work(crew.hand);
-            test.assertTrue(level.getBlockState(crop).is(Blocks.WHEAT) && level.getBlockState(crop).getValue(CropBlock.AGE)==0,
-                    "mature wheat was not replanted");
-            test.assertTrue(box.countItem(Items.WHEAT_SEEDS)==1 && level.getBlockState(crop.below()).is(Blocks.FARMLAND),
-                    "seed debit or farmland was incorrect");
-            test.assertTrue(level.getBlockState(immature).getValue(CropBlock.AGE)==3 && level.getBlockState(outside).getValue(CropBlock.AGE)==7,
-                    "immature or out-of-bounds wheat was harvested");
-        }
-        test.succeed();
+        BlockPos center = test.absolutePos(new BlockPos(5, 1, 5));
+        BlockPos crop = center.offset(-4, 1, -4);
+        BlockPos immature = crop.east(), outside = crop.west();
+        var wheat = (CropBlock) Blocks.WHEAT;
+        var soil = Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE, 7);
+        level.setBlockAndUpdate(center, soil);
+        var cropPositions = new BlockPos[]{crop, immature, outside};
+        for (BlockPos spot : cropPositions) level.setBlockAndUpdate(spot.below(), soil);
+        level.setBlockAndUpdate(crop.above(2), Blocks.SEA_LANTERN.defaultBlockState());
+
+        // Harvesting updates neighboring blocks. Every test crop must survive those updates.
+        test.startSequence().thenWaitUntil(() -> {
+            for (BlockPos spot : cropPositions) {
+                test.assertTrue(wheat.defaultBlockState().canSurvive(level, spot),
+                        "Soil or lighting not ready at " + spot.toShortString());
+            }
+        }).thenExecute(() -> {
+            for (BlockPos spot : cropPositions) {
+                level.setBlockAndUpdate(spot, wheat.getStateForAge(spot.equals(immature) ? 3 : 7));
+            }
+            assertWheat(test, crop, 7, "mature wheat setup");
+            assertWheat(test, immature, 3, "immature wheat setup");
+            assertWheat(test, outside, 7, "out-of-bounds wheat setup");
+
+            try (var crew = new Crew(test, Profession.FARMHAND, crop)) {
+                var box = barrel(level, crop.south());
+                crew.band.strongbox = crew.point(crop.south());
+                crew.band.farmCenter = crew.point(center);
+                box.setItem(0, new ItemStack(Items.WHEAT_SEEDS, 2));
+                var wild = Bandfolk.HAND.get().create(level);
+                wild.setProfession(Profession.FARMHAND);
+                wild.moveTo(crew.hand.position());
+                wild.jobs.work(wild);
+                assertWheat(test, crop, 7, "unhired farmer changed mature wheat");
+                test.assertTrue(box.countItem(Items.WHEAT_SEEDS) == 2, "unhired farmer used seeds");
+
+                crew.hand.jobs.work(crew.hand);
+                assertWheat(test, crop, 0, "mature wheat was not replanted");
+                test.assertTrue(box.countItem(Items.WHEAT_SEEDS) == 1 && level.getBlockState(crop.below()).is(Blocks.FARMLAND),
+                        "seed debit or farmland was incorrect");
+                assertWheat(test, immature, 3, "immature wheat was changed");
+                assertWheat(test, outside, 7, "out-of-bounds wheat was changed");
+            }
+        }).thenSucceed();
+    }
+
+    private static void assertWheat(GameTestHelper test, BlockPos pos, int age, String check) {
+        var state = test.getLevel().getBlockState(pos);
+        test.assertTrue(state.is(Blocks.WHEAT) && state.getValue(CropBlock.AGE) == age,
+                check + " at " + pos.toShortString() + ": " + state);
     }
 
     @GameTest(template="job_yard",timeoutTicks=420)
