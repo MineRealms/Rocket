@@ -36,7 +36,7 @@ def bundle = new JsonSlurper().parse(bundleFile, 'UTF-8')
 if (bundle.schema != 1) throw new GradleException('Unsupported development bundle schema')
 def bundledMods = providers.gradleProperty('devBundledMods').map { it.toBoolean() }.getOrElse(true)
 def shaders = providers.gradleProperty('devShaders').map { it.toBoolean() }.getOrElse(true)
-def compileHosts = ['gcyr', 'gtceu', 'assimploader'] as Set
+def compileHosts = ['gcyr', 'gtceu', 'assimploader', 'astralsorcery', 'thaumcraft'] as Set
 
 repositories {
     ivy {

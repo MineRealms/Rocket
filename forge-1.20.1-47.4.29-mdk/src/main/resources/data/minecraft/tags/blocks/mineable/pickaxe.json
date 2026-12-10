@@ -4,6 +4,9 @@
     "immersiveastra:hv_photovoltaic_panel",
     "immersiveastra:s0_casing",
     "immersiveastra:s0_floor",
-    "immersiveastra:s0_window"
+    "immersiveastra:s0_window",
+    "immersiveastra:orbital_observatory",
+    "immersiveastra:orbital_thermoregulator",
+    "immersiveastra:orbital_rift_gate"
   ]
 }

@@ -13,6 +13,7 @@ public final class AstraGTAddon implements IGTAddon {
     @Override public void addRecipes(java.util.function.Consumer<net.minecraft.data.recipes.FinishedRecipe> provider) {
         cn.minerealms.ImmersiveAstra.hv.gt.HvRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.hv.gt.ArcaneRecipes.register(provider);
+        cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.recipes(provider);
         cn.minerealms.ImmersiveAstra.hv.gt.HvRecipes.registerControllers(provider,
             cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.LP0,cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.LP1,
             cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.TEST_STAND,cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.TELEMETRY,

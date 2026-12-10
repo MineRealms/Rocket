@@ -1,0 +1,6 @@
+{
+  "parent": "immersiveastra:block/orbital_thermoregulator",
+  "textures": {
+    "side": "minecraft:block/observer_back_on"
+  }
+}

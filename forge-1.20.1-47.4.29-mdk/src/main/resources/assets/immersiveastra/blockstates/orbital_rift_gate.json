@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/orbital_rift_gate"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/orbital_rift_gate_open"
+    }
+  }
+}

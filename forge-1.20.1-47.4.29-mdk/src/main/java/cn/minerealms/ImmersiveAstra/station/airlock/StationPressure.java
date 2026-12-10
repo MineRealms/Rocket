@@ -4,12 +4,15 @@ import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.station.StationData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.ModList;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -25,11 +28,15 @@ public final class StationPressure {
     private record Result(long expires, BlockPos breach) {}
     private static final Map<CacheKey, Result> RESULTS = new HashMap<>();
     private static final int RECHECK_TICKS = 40;
+    private static final BlockPos LAB_REGULATOR = new BlockPos(11, 1, -4);
+    private static final ResourceLocation REGULATOR_ID =
+            ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "orbital_thermoregulator");
 
     private StationPressure() {}
 
     private enum Shape {
         STATION(1, 3, 1, 3, 1, 5),
+        LAB(9, 13, 1, 4, -5, -2),
         ELEVATOR(-11, 11, 1, 5, -7, 7),
         RING(-93, 92, 26, 43, -93, 92),
         HALL(-64, 63, 49, 64, -64, 63);
@@ -71,21 +78,30 @@ public final class StationPressure {
         }
     }
 
-    private static Shape compartment(StationData.Station station, Vec3 point) {
+    private static boolean hasLab(ServerLevel level, StationData.Station station) {
+        if (station.isElevator() || !ModList.get().isLoaded("thaumcraft")) return false;
+        BlockPos regulator = station.anchor().offset(LAB_REGULATOR);
+        return level.hasChunkAt(regulator)
+                && REGULATOR_ID.equals(ForgeRegistries.BLOCKS.getKey(level.getBlockState(regulator).getBlock()));
+    }
+
+    private static Shape compartment(ServerLevel level, StationData.Station station, Vec3 point) {
         BlockPos p = BlockPos.containing(point).subtract(station.anchor());
         var main = station.isHeavyElevator() ? Shape.HALL : station.isElevator() ? Shape.ELEVATOR : Shape.STATION;
         if (main.contains(p.getX(), p.getY(), p.getZ())) return main;
+        if (Shape.LAB.contains(p.getX(), p.getY(), p.getZ()) && hasLab(level, station)) return Shape.LAB;
         return station.isHeavyElevator() && Shape.RING.contains(p.getX(), p.getY(), p.getZ()) ? Shape.RING : null;
     }
 
     public static boolean habitable(ServerLevel level, StationData.Station station, Vec3 point) {
-        var room = compartment(station, point);
+        var room = compartment(level, station, point);
         return room != null && inspect(level, station, room).breach() == null;
     }
 
     public static List<BlockPos> leaks(ServerLevel level, StationData.Station station) {
         var shapes = station.isHeavyElevator() ? List.of(Shape.RING, Shape.HALL)
-                : List.of(station.isElevator() ? Shape.ELEVATOR : Shape.STATION);
+                : station.isElevator() ? List.of(Shape.ELEVATOR)
+                : hasLab(level, station) ? List.of(Shape.STATION, Shape.LAB) : List.of(Shape.STATION);
         var holes = new ArrayList<BlockPos>();
         for (var shape : shapes) {
             var result = inspect(level, station, shape);

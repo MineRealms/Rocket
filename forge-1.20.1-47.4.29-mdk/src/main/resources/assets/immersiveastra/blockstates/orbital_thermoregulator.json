@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "lit=false": { "model": "immersiveastra:block/orbital_thermoregulator" },
+    "lit=true": { "model": "immersiveastra:block/orbital_thermoregulator_armed" }
+  }
+}

@@ -67,6 +67,7 @@ public class ExampleMod
                 output.accept(LAUNCH_VEHICLE_KIT.get());
                 cn.minerealms.ImmersiveAstra.hv.HvContent.displayItems().forEach(output::accept);
                 cn.minerealms.ImmersiveAstra.hv.ArcaneContent.displayItems().forEach(output::accept);
+                cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.displayItems(output);
                 output.accept(cn.minerealms.ImmersiveAstra.hv.HvBlocks.PHOTOVOLTAIC_PANEL_ITEM.get());
                 cn.minerealms.ImmersiveAstra.lunar.LunarContent.displayItems().forEach(output::accept);
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.CASING_ITEM.get());
@@ -81,6 +82,7 @@ public class ExampleMod
         IEventBus modEventBus = context.getModEventBus();
         cn.minerealms.ImmersiveAstra.hv.HvContent.register(modEventBus);
         cn.minerealms.ImmersiveAstra.hv.ArcaneContent.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.register(modEventBus);
         cn.minerealms.ImmersiveAstra.hv.HvBlocks.init();
         cn.minerealms.ImmersiveAstra.hv.HvEntities.init();
         cn.minerealms.ImmersiveAstra.hv.HvFlightLeases.init();
