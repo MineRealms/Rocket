@@ -4,6 +4,7 @@ import com.gregtechceu.gtceu.api.gui.GuiTextures;
 import com.gregtechceu.gtceu.api.machine.*;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IDisplayUIMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
+import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
 import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib.gui.widget.*;
@@ -19,6 +20,11 @@ public final class StationMachine extends MultiblockControllerMachine implements
     public StationMachine(IMachineBlockEntity holder){super(holder);}
     @Override public ManagedFieldHolder getFieldHolder(){return FIELDS;}
     public StationData.Station station(){if(!(getLevel() instanceof ServerLevel level)||!level.dimension().equals(StationService.host(level.getServer())))return null;var s=StationData.get(level.getServer()).at(getPos().getX(),getPos().getZ());return s!=null&&s.core().equals(getPos())?s:null;}
+    @Override public BlockPattern getPattern() {
+        var station = station();
+        return station != null && station.layout() != StationLayout.PHASED
+                ? StationMachines.pattern(getDefinition(), station.layout()) : super.getPattern();
+    }
     @Override public UUID relayOwner(){
         var station=station();
         return station==null?null:station.owner;
@@ -45,6 +51,16 @@ public final class StationMachine extends MultiblockControllerMachine implements
         text.add(Component.translatable("immersiveastra.station.resources.a",(int)s.oxygen,(int)s.absorber,(long)s.energy));
         text.add(Component.translatable("immersiveastra.station.resources.b",(int)s.fuel,(int)s.oxidizer));
         text.add(Component.translatable("immersiveastra.station.module.anchor", s.anchor().toShortString()));
+        if (s.status == StationData.Status.READY && getLevel() instanceof ServerLevel level) {
+            text.add(Component.translatable("immersiveastra.station.stage." + StationModules.installedStage(level, s)));
+            if (s.phased()) text.add(Component.translatable("immersiveastra.station.grid_status",
+                    s.industrialHeat, StationUtilities.HEAT_LIMIT, StationUtilities.busLimit(s), s.radiatorCount));
+            if (s.expansionJob != 0) {
+                text.add(Component.translatable("immersiveastra.station.expansion.progress", s.expansionCursor,
+                        StationTemplate.expansionCells(s.expansionJob).size()));
+                if (!s.failure.isEmpty()) text.add(Component.literal(s.failure));
+            }
+        }
         if(!s.failure.isEmpty())text.add(Component.literal(s.failure));
     }
     private void action(String command,Player player){
@@ -58,18 +74,39 @@ public final class StationMachine extends MultiblockControllerMachine implements
             case "supply"->StationService.supplyFromPlayer(s,player,level);
             case "qualify"->StationService.qualify(s,player,level);
             case "charge_suit"->StationService.chargeSuit(s,player,level);
-            case "airlocks"->{if(player instanceof net.minecraft.server.level.ServerPlayer server)
-                cn.minerealms.ImmersiveAstra.station.airlock.StationPorts.install(server,s);}
+            case "expand_upper"->StationExpansion.order(level,s,player,1);
+            case "expand_lower"->StationExpansion.order(level,s,player,2);
+            case "airlocks"->{
+                if (!(player instanceof net.minecraft.server.level.ServerPlayer server)) return;
+                if (!s.stacked()) {
+                    cn.minerealms.ImmersiveAstra.station.airlock.StationPorts.install(server, s);
+                    return;
+                }
+                for (UUID ship : s.docked) {
+                    if (level.getEntity(ship) instanceof cn.minerealms.ImmersiveAstra.hv.HvRocketEntity rocket
+                            && rocket.openFreightHold(server, true)) return;
+                }
+            }
+            case "board_c20"->{
+                for (UUID ship : s.docked) {
+                    if (level.getEntity(ship) instanceof cn.minerealms.ImmersiveAstra.hv.HvRocketEntity rocket
+                            && rocket.boardFromStation(player, s)) return;
+                }
+            }
+            case "board_lander"->{
+                if (s.lander != null && level.getEntity(s.lander) instanceof cn.minerealms.ImmersiveAstra.lunar.LunarCraftEntity lander)
+                    lander.boardFromStation(player, s);
+            }
             default->{}
         }
     }
     @Override public ModularUI createUI(Player player){
-        var screen=new WidgetGroup(8,8,306,136);
+        var screen=new WidgetGroup(8,8,306,154);
         screen.setBackground(GuiTextures.DISPLAY);
         screen.addWidget(new ComponentPanelWidget(6,6,this::addDisplayText).textSupplier(getLevel().isClientSide?null:this::addDisplayText).setMaxWidthLimit(294));
-        ModularUI ui=new ModularUI(322,244,this,player).background(GuiTextures.BACKGROUND).widget(screen);
-        String[] commands={"moon","earth","lander","supply","qualify","charge_suit","airlocks"};
-        for(int i=0;i<commands.length;i++){String command=commands[i];ui.widget(new ButtonWidget(8+(i%3)*103,151+(i/3)*30,99,26,click->{if(!click.isRemote)action(command,player);}).setButtonTexture(GuiTextures.BUTTON,new TextTexture("immersiveastra.station.action."+command).setWidth(93)));}
+        ModularUI ui=new ModularUI(322,293,this,player).background(GuiTextures.BACKGROUND).widget(screen);
+        String[] commands={"moon","earth","lander","supply","qualify","charge_suit","airlocks","board_c20","board_lander","expand_upper","expand_lower"};
+        for(int i=0;i<commands.length;i++){String command=commands[i];ui.widget(new ButtonWidget(8+(i%3)*103,167+(i/3)*30,99,26,click->{if(!click.isRemote)action(command,player);}).setButtonTexture(GuiTextures.BUTTON,new TextTexture("immersiveastra.station.action."+command).setWidth(93)));}
         return ui;
     }
 }

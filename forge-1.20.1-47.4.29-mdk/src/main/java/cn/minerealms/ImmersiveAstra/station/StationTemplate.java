@@ -2,8 +2,10 @@ package cn.minerealms.ImmersiveAstra.station;
 
 import cn.minerealms.ImmersiveAstra.hv.HvBlocks;
 import com.gregtechceu.gtceu.api.GTValues;
+import com.gregtechceu.gtceu.common.data.GTBlocks;
 import com.gregtechceu.gtceu.common.data.GTMachines;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -11,15 +13,17 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 import java.util.*;
 
-/** A real 5x5x7 pressure vessel. Its bill of materials is derived from the placed cells. */
+/** The starter hull and its fittings share one ordered blueprint and bill of materials. */
 public final class StationTemplate {
     private static final int DECK_MIN_X=-2,DECK_MAX_X=19,DECK_MIN_Z=-6,DECK_MAX_Z=-1;
+    private static final int[] SERVICE_WIDTH = {3, 4, 5, 5, 5, 5, 5, 4, 3};
     public record Cell(BlockPos local,BlockState state){}
     private StationTemplate(){}
-    public static char symbol(int x,int y,int z){
+    private static char legacySymbol(int x,int y,int z){
         if(y==0)return 'D';
         if(z==0){
             if(x==1&&y==1)return 'S';if(x==2&&(y==1||y==2))return 'H';
@@ -29,27 +33,139 @@ public final class StationTemplate {
         if((x==0||x==4)&&z>=2&&z<=4&&y==2)return 'W';
         return x==0||x==4||z==0||z==6||y==4?'C':' ';
     }
+
+    static char symbol(int x, int y, int z, StationLayout layout) {
+        char legacy = legacySymbol(x, y, z);
+        if (!layout.cylindrical()) return legacy;
+        if (layout.stacked() && x == 2 && (y == 1 || y == 2) && (z == 0 || z == layout.serviceLength - 1)) return 'P';
+        if (z == 0 && (legacy == 'S' || legacy == 'H' || legacy == 'I' || legacy == 'O' || legacy == 'F' || legacy == 'E')) {
+            return legacy;
+        }
+        if (layout == StationLayout.PHASED && z >= 6 && z <= 12) return serviceGallery(x, y, z);
+        char cell = StationCylinder.cell(x, y, z, layout.serviceLength, layout);
+        return cell == 'F' ? 'D' : cell;
+    }
+
+    private static char serviceGallery(int x, int y, int z) {
+        int u = Math.abs(x - 2);
+        if (y < -2 || y > 6 || u > SERVICE_WIDTH[y + 2]) return ' ';
+        if (z == 6 || z == 12) {
+            // The collars close the wider volume around the original central passage.
+            if (StationCylinder.cell(x, y, 3, 19, StationLayout.EXTENDED) == 'A') return 'A';
+            return y == 0 ? 'D' : 'R';
+        }
+        if (y == 0) return 'D';
+        if (u <= 3 && y >= 1 && y <= 4) return 'A';
+        if (y == 2 && u >= 4 && z != 9) return 'W';
+        return z == 9 ? 'R' : 'C';
+    }
+
+    static int coreMin(StationLayout layout) {
+        return layout == StationLayout.PHASED ? -3 : layout.cylindrical() ? StationCylinder.MIN : 0;
+    }
+
+    static int coreMax(StationLayout layout) {
+        return layout == StationLayout.PHASED ? 7 : layout.cylindrical() ? StationCylinder.MAX : 4;
+    }
+
+    public static boolean cylindricalInterior(int x, int y, int z) {
+        var layout = StationLayout.CYLINDRICAL;
+        return z > 0 && z < layout.serviceLength - 1 && symbol(x, y, z, layout) == 'A';
+    }
+
     public static BlockState state(char symbol,int y){return switch(symbol){
         case 'S'->StationMachines.CORE.getBlock().defaultBlockState();
         case 'D'->StationBlocks.FLOOR.get().defaultBlockState();case 'W'->StationBlocks.WINDOW.get().defaultBlockState();
         case 'C'->StationBlocks.CASING.get().defaultBlockState();
+        case 'R'->GTBlocks.CASING_STEEL_SOLID.get().defaultBlockState();
+        case 'P'->StationBulkhead.panel(Direction.Axis.Z);
         case 'H'->Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.HALF,y==1?DoubleBlockHalf.LOWER:DoubleBlockHalf.UPPER);
         case 'I'->GTMachines.ITEM_IMPORT_BUS[GTValues.HV].getBlock().defaultBlockState();
         case 'O'->GTMachines.ITEM_EXPORT_BUS[GTValues.HV].getBlock().defaultBlockState();
         case 'F'->GTMachines.FLUID_IMPORT_HATCH[GTValues.HV].getBlock().defaultBlockState();
         case 'E'->GTMachines.ENERGY_INPUT_HATCH[GTValues.HV].getBlock().defaultBlockState();
         default->Blocks.AIR.defaultBlockState();};}
-    public static List<Cell> cells(){
+    private static List<Cell> buildCells(StationLayout layout) {
         List<Cell> list=new ArrayList<>();
-        for(int z=0;z<7;z++)for(int y=0;y<5;y++)for(int x=0;x<5;x++){char c=symbol(x,y,z);if(c!=' ')list.add(new Cell(new BlockPos(x,y,z),state(c,y)));}
-        for(int x=DECK_MIN_X;x<=DECK_MAX_X;x++)for(int z=DECK_MIN_Z;z<=DECK_MAX_Z;z++)
-            list.add(new Cell(new BlockPos(x,0,z),StationBlocks.FLOOR.get().defaultBlockState()));
-        for(int x:new int[]{-2,-1,5,6})for(int z=2;z<=5;z++)list.add(new Cell(new BlockPos(x,1,z),HvBlocks.PHOTOVOLTAIC_PANEL.get().defaultBlockState()));
+        boolean cylindrical = layout.cylindrical();
+        int min = coreMin(layout);
+        int max = coreMax(layout);
+        for (int z = 0; z < layout.serviceLength; z++) for (int y = min; y <= max; y++) for (int x = min; x <= max; x++) {
+            char c = symbol(x, y, z, layout);
+            if (c != ' ' && c != 'A') list.add(new Cell(new BlockPos(x, y, z), state(c, y)));
+        }
+        if (layout.stacked()) {
+            list.addAll(StationTopology.blocks(layout));
+        } else {
+            for(int x=DECK_MIN_X;x<=DECK_MAX_X;x++)for(int z=DECK_MIN_Z;z<=DECK_MAX_Z;z++)
+                if (!cylindrical || x >= -1 && x <= 4 || z >= -5 && z <= -2)
+                    list.add(new Cell(new BlockPos(x,0,z),StationBlocks.FLOOR.get().defaultBlockState()));
+        }
+        int panelStart = layout == StationLayout.EXTENDED ? 7 : layout == StationLayout.PHASED ? 2 : layout.stacked() ? 1 : 2;
+        for (int x : cylindrical ? new int[]{-3,-2,6,7} : new int[]{-2,-1,5,6}) {
+            for (int z = panelStart; z < panelStart + 4; z++) {
+                list.add(new Cell(new BlockPos(x, 1, z), HvBlocks.PHOTOVOLTAIC_PANEL.get().defaultBlockState()));
+            }
+        }
         return List.copyOf(list);
     }
-    public static Map<Item,Integer> bill(){
+
+    private static boolean inDockDeck(int x, int z) {
+        return x >= DECK_MIN_X && x <= DECK_MAX_X && z >= DECK_MIN_Z && z <= DECK_MAX_Z;
+    }
+
+    private static final class Blueprints {
+        static final Map<StationLayout, Blueprint> ALL = new EnumMap<>(StationLayout.class);
+        static {
+            for (var layout : StationLayout.values()) {
+                var cells = buildCells(layout);
+                var starter = cells;
+                List<Cell> upper = List.of(), lower = List.of(), withUpper = cells;
+                if (layout == StationLayout.PHASED) {
+                    starter = cells.stream().filter(cell -> StationTopology.deck(layout, cell.local()) == 0).toList();
+                    upper = cells.stream().filter(cell -> StationTopology.deck(layout, cell.local()) == 1).toList();
+                    lower = cells.stream().filter(cell -> StationTopology.deck(layout, cell.local()) == 2).toList();
+                    withUpper = cells.stream().filter(cell -> StationTopology.deck(layout, cell.local()) != 2).toList();
+                }
+                ALL.put(layout, new Blueprint(cells, starter, withUpper, upper, lower, buildBill(starter)));
+            }
+        }
+    }
+
+    private record Blueprint(List<Cell> cells, List<Cell> starter, List<Cell> withUpper, List<Cell> upper,
+                             List<Cell> lower, Map<Item, Integer> starterBill) {
+        List<Cell> stage(int deck) {
+            return switch (deck) {
+                case 0 -> starter;
+                case 1 -> withUpper;
+                default -> cells;
+            };
+        }
+    }
+
+    public static List<Cell> cells() { return Blueprints.ALL.get(StationLayout.PHASED).stage(0); }
+    public static List<Cell> cells(StationData.Station station) {
+        var blueprint = Blueprints.ALL.get(station.layout());
+        return station.phased() ? blueprint.stage(station.completedDecks) : blueprint.cells();
+    }
+
+    public static Map<Item, Integer> bill() { return Blueprints.ALL.get(StationLayout.PHASED).starterBill(); }
+    public static Map<Item, Integer> bill(StationData.Station station) {
+        return Blueprints.ALL.get(station.layout()).starterBill();
+    }
+
+    static List<Cell> expansionCells(int deck) {
+        var blueprint = Blueprints.ALL.get(StationLayout.PHASED);
+        return deck == 1 ? blueprint.upper() : blueprint.lower();
+    }
+
+    static Map<Item, Integer> expansionBill(int deck) {
+        return buildBill(expansionCells(deck));
+    }
+
+    private static Map<Item,Integer> buildBill(List<Cell> cells) {
         Map<Item,Integer> bill=new LinkedHashMap<>();
-        for(Cell cell:cells()){
+        for(Cell cell:cells){
             if(cell.state().is(Blocks.IRON_DOOR)&&cell.state().getValue(DoorBlock.HALF)==DoubleBlockHalf.UPPER)continue;
             bill.merge(cell.state().getBlock().asItem(),1,Integer::sum);
         }return Collections.unmodifiableMap(bill);
@@ -60,6 +176,11 @@ public final class StationTemplate {
 
     static boolean hatchClosed(ServerLevel level,StationData.Station station){
         BlockPos lower=hatch(station);
+        if (station.stacked()) {
+            var cap = lower.north(3);
+            return StationBulkhead.seals(level.getBlockState(cap), Direction.Axis.Z)
+                    && StationBulkhead.seals(level.getBlockState(cap.above()), Direction.Axis.Z);
+        }
         BlockState bottom=level.getBlockState(lower);
         BlockState top=level.getBlockState(lower.above());
         return isHatchHalf(bottom,DoubleBlockHalf.LOWER)&&isHatchHalf(top,DoubleBlockHalf.UPPER)
@@ -74,9 +195,18 @@ public final class StationTemplate {
         BlockPos anchor=station.anchor();
         BlockPos floor=BlockPos.containing(feet.x,anchor.getY(),feet.z);
         BlockPos local=floor.subtract(anchor);
-        return local.getX()>=DECK_MIN_X&&local.getX()<=DECK_MAX_X
-                &&local.getZ()>=DECK_MIN_Z&&local.getZ()<=DECK_MAX_Z
+        return (station.stacked() ? local.equals(new BlockPos(2, 0, 2)) : inDockDeck(local.getX(), local.getZ()))
                 &&cn.minerealms.ImmersiveAstra.station.airlock.PressureSeal.seals(level,floor,net.minecraft.core.Direction.UP);
+    }
+
+    /** Pressurized destination of the crew transfer from a ship secured at its berth. */
+    public static Vec3 dockTransfer(ServerLevel level, StationData.Station station, net.minecraft.world.entity.player.Player player) {
+        if (!station.stacked() || station.status != StationData.Status.READY || station.travel != StationData.Travel.IDLE
+                || !station.owns(player.getUUID()) || player.level() != level
+                || station.energy <= 0 || station.oxygen <= 0 || station.absorber <= 0 || !hatchClosed(level, station)) return null;
+        var entrance = Vec3.atBottomCenterOf(station.anchor().offset(2, 1, 2));
+        return cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.habitable(level, station, entrance.add(0, 1.6, 0))
+                && cn.minerealms.ImmersiveAstra.rocket.CapsuleSafety.clearExit(level, player, entrance, true) ? entrance : null;
     }
 
     public static boolean matches(ServerLevel level,StationData.Station station){
@@ -84,7 +214,7 @@ public final class StationTemplate {
     }
 
     static boolean structureIntact(ServerLevel level,StationData.Station station){
-        for(Cell c:cells()){
+        for(Cell c:cells(station)){
             BlockPos p=station.anchor().offset(c.local());
             if(!level.hasChunkAt(p))return false;
             var placed=level.getBlockState(p);
@@ -93,8 +223,12 @@ public final class StationTemplate {
                         ||!cn.minerealms.ImmersiveAstra.station.airlock.PressureSeal.seals(level,p,net.minecraft.core.Direction.UP))return false;
             }
             if(c.state().is(Blocks.IRON_DOOR)&&!isHatchHalf(placed,c.state().getValue(DoorBlock.HALF)))return false;
+            if (c.state().is(StationBlocks.BULKHEAD.get())
+                    && placed.getValue(BlockStateProperties.AXIS) != c.state().getValue(BlockStateProperties.AXIS)) return false;
         }
-        for(int x=1;x<4;x++)for(int y=1;y<4;y++)for(int z=1;z<6;z++)if(!level.getBlockState(station.anchor().offset(x,y,z)).isAir())return false;
+        if (!station.cylindrical()) {
+            for(int x=1;x<4;x++)for(int y=1;y<4;y++)for(int z=1;z<6;z++)if(!level.getBlockState(station.anchor().offset(x,y,z)).isAir())return false;
+        }
         return true;
     }
 }

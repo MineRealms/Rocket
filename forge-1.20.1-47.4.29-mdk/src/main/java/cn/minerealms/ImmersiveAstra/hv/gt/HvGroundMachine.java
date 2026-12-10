@@ -115,7 +115,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     private boolean releaseCompletedDelivery(HvRocketEntity craft){
         if(kind!=Kind.LP2||!constructionMission||craftId==null||targetStation==null||actor==null||!(getLevel() instanceof ServerLevel level))return false;
         var station=StationData.get(level.getServer()).station(targetStation);
-        if(station==null||!station.owns(actor)||station.status!=StationData.Status.READY||station.cursor!=StationTemplate.cells().size()
+        if(station==null||!station.owns(actor)||station.status!=StationData.Status.READY||station.cursor!=StationTemplate.cells(station).size()
                 ||!craftId.equals(station.delivery)||!station.docked.contains(craftId))return false;
         var ledger=HvProgramData.get(level.getServer());
         var mission=craft!=null?ledger.mission(craft.missionId()):ledger.missions().stream().filter(m->craftId.equals(m.entity)).findFirst().orElse(null);

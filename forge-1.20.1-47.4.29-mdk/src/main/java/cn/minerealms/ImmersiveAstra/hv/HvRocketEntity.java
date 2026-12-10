@@ -104,6 +104,16 @@ public final class HvRocketEntity extends Entity {
         }
         if(!player.startRiding(this,true))return false;seatCabin();synchronize();return true;
     }
+
+    public boolean boardFromStation(net.minecraft.world.entity.player.Player player, StationData.Station station) {
+        if (!(level() instanceof ServerLevel level) || !docked() || !boardingOpen() || !station.id.equals(stationId)
+                || !station.docked.contains(getUUID()) || !player.isAlive() || player.isSpectator() || player.isPassenger()
+                || player.distanceToSqr(Vec3.atCenterOf(station.core())) > 16
+                || StationTemplate.dockTransfer(level, station, player) == null || !player.startRiding(this, true)) return false;
+        seatCabin();
+        synchronize();
+        return true;
+    }
     private void ensureHatch(){
         if(!(level() instanceof ServerLevel server)||!boardingOpen()||tickCount%20!=0||hatchControl!=null&&server.getEntity(hatchControl)!=null)return;
         var control=HvEntities.CONTROL.get().create(server);if(control==null)return;control.configure(this,3);if(server.addFreshEntity(control))hatchControl=control.getUUID();
@@ -128,10 +138,7 @@ public final class HvRocketEntity extends Entity {
         }
         if(action==2&&canExitCabin()){free=!free;cabin=free?new Vec3(0,.33,0):new Vec3(0,1.08,-.4);synchronize();return true;}
         if(action==3&&docking==3){var s=StationData.get(level.getServer()).station(stationId);if(s==null||!s.orbiting("earth")||getFirstPassenger()==null)return false;
-            if(freight){
-                var lock=cn.minerealms.ImmersiveAstra.station.airlock.StationPorts.dockingAirlock(level,s);
-                if(lock==null||!lock.secureForDeparture())return false;
-            }
+            if (freight && !freightBerthReady(level, s, true)) return false;
             if(!computer.returnFromOrbit())return false;s.undock(getUUID());StationData.get(level.getServer()).setDirty();returnAltitude=computer.altitude();docking=0;seatCabin();synchronize();return true;}
         return false;
     }
@@ -145,10 +152,17 @@ public final class HvRocketEntity extends Entity {
         // Clear the fitted bridge top, which extends slightly above the authored surface.
         return localToWorld(HvMeshData.hardpoint(HvVehicle.C20,"c20","hatch_outside").add(0,.25-vehicle().payloadOrigin,0));
     }
+
+    private Vec3 egressDestination(ServerLevel level, net.minecraft.world.entity.player.Player player) {
+        var station = crewDockingStation(level);
+        return docking == 3 && station != null && station.stacked()
+                ? StationTemplate.dockTransfer(level, station, player) : egressPosition();
+    }
     private boolean safeEgress(){
         if(!free||!canExitCabin()||cabin.distanceTo(new Vec3(1.7,.33,0))>=1.5
                 ||!(level() instanceof ServerLevel server)||!(getFirstPassenger() instanceof net.minecraft.world.entity.player.Player player))return false;
-        Vec3 exit=egressPosition();
+        Vec3 exit=egressDestination(server, player);
+        if (exit == null) return false;
         boolean requireSupport=computer.phase()==HvFlightComputer.Phase.PAD||computer.phase()==HvFlightComputer.Phase.LANDED;
         if(docking==3){
             var station=crewDockingStation(server);
@@ -165,6 +179,12 @@ public final class HvRocketEntity extends Entity {
         if(docking==0||missionPurpose!=HvMissionPurpose.CREW)return null;
         var station=StationData.get(level.getServer()).station(stationId);
         return station!=null&&station.owns(owner)?station:null;
+    }
+
+    private static boolean freightBerthReady(ServerLevel level, StationData.Station station, boolean secure) {
+        if (station.stacked()) return StationTemplate.matches(level, station);
+        var lock = cn.minerealms.ImmersiveAstra.station.airlock.StationPorts.dockingAirlock(level, station);
+        return lock != null && (!secure || lock.secureForDeparture());
     }
 
     private float berthYaw(){
@@ -277,7 +297,7 @@ public final class HvRocketEntity extends Entity {
         if(vehicle()==HvVehicle.C20){
             if(free){cabin=cabin.add(cabinInput.scale(.08));cabin=new Vec3(Math.max(-1.4,Math.min(1.8,cabin.x)),.33,Math.max(-1.1,Math.min(1.1,cabin.z)));}
             if(!getPassengers().isEmpty())cabinOxygen=Math.max(0,cabinOxygen-.001);
-            if(tickCount-lastExit<=10&&safeEgress()){if(++exitTicks>=60&&getFirstPassenger() instanceof net.minecraft.server.level.ServerPlayer p){Vec3 exit=egressPosition();SpaceTransit.authorized(p::stopRiding);p.teleportTo(exit.x,exit.y,exit.z);p.setDeltaMovement(Vec3.ZERO);p.fallDistance=0;free=false;exitTicks=0;lastExit=-100;}}else exitTicks=0;
+            if(tickCount-lastExit<=10&&safeEgress()){if(++exitTicks>=60&&getFirstPassenger() instanceof net.minecraft.server.level.ServerPlayer p){Vec3 exit=egressDestination(p.serverLevel(),p);if(exit!=null){SpaceTransit.authorized(p::stopRiding);p.teleportTo(exit.x,exit.y,exit.z);p.setDeltaMovement(Vec3.ZERO);p.fallDistance=0;free=false;}exitTicks=0;lastExit=-100;}}else exitTicks=0;
         }
         int steps=HvEntities.flightSteps.applyAsInt(this);
         for(int i=0;i<steps&&!isRemoved();i++)if(!advance(.05))break;
@@ -299,17 +319,16 @@ public final class HvRocketEntity extends Entity {
             }
             Vec3 target=orbitBerth(s),delta=target.subtract(position());
             if(freight&&docking<3&&!missionPurpose.returnsAutomatically()){
-                var lock=cn.minerealms.ImmersiveAstra.station.airlock.StationPorts.dockingAirlock(server,s);
                 boolean occupied=s.docked.stream().filter(id->!id.equals(getUUID())).map(server::getEntity)
                         .anyMatch(entity->entity instanceof HvRocketEntity other&&!other.stationDelivery&&other.docked());
-                if(lock==null||occupied||delta.length()<.5&&!lock.secureForDeparture()){
+                if (occupied || !freightBerthReady(server, s, delta.lengthSqr() < .25)) {
                     setDeltaMovement(Vec3.ZERO);
                     approachSpeed=0;
                     approachForce=approachTorque=Vec3.ZERO;
                     return false;
                 }
             }
-            if(docking==1&&approachBerth(target,dt)){
+            if(docking==1&&approachBerth(target,dt,s.berthGuide&&s.status==StationData.Status.READY)){
                 docking=2;
                 approachForce=approachTorque=Vec3.ZERO;
                 if(stationDelivery){
@@ -379,7 +398,7 @@ public final class HvRocketEntity extends Entity {
         Vec3 next=scenePosition(level().dimension());setDeltaMovement(next.subtract(position()));setPos(next);finishUpdate();return !computer.terminal();
     }
 
-    private boolean approachBerth(Vec3 berth, double dt) {
+    private boolean approachBerth(Vec3 berth, double dt, boolean guided) {
         if(approachLeg<0)approachLeg=position().distanceTo(berth)<24?1:0;
         Vec3 checkpoint = approachLeg == 0 ? berth.add(0, 0, -24) : berth;
         Vec3 delta = checkpoint.subtract(position());
@@ -414,7 +433,7 @@ public final class HvRocketEntity extends Entity {
             return false;
         }
 
-        double acceleration = approachLeg == 0 ? .85 : .38;
+        double acceleration = approachLeg == 0 ? (guided ? 1.2 : .85) : .38;
         double wanted = aligned ? Math.min(approachLeg == 0 ? 8 : 1.5, Math.sqrt(2 * acceleration * distance)) : 0;
         approachSpeed += Mth.clamp(wanted - approachSpeed, -acceleration * dt, acceleration * dt);
         var motion = delta.normalize().scale(Math.min(distance, approachSpeed * dt));
@@ -534,6 +553,11 @@ public final class HvRocketEntity extends Entity {
         if (!atPort && player.distanceToSqr(hatchPosition()) > 36) return false;
         if (!docked()) return !atPort;
         var station = StationData.get(player.server).station(stationId);
+        if (station != null && station.stacked()) {
+            return atPort && station.docked.contains(getUUID()) && player.distanceToSqr(Vec3.atCenterOf(station.core())) <= 16
+                    && player.serverLevel().getGameTime() >= mooredAt + 60
+                    && StationTemplate.dockTransfer(player.serverLevel(), station, player) != null;
+        }
         var lock = cn.minerealms.ImmersiveAstra.station.airlock.StationPorts.dockingAirlock(player.serverLevel(), station);
         return lock != null && player.serverLevel().getGameTime() >= mooredAt + 60
                 && (!atPort || player.distanceToSqr(Vec3.atCenterOf(lock.getBlockPos())) <= 64);

@@ -5,6 +5,8 @@ import cn.minerealms.ImmersiveAstra.hv.HvContent;
 import cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration;
 import cn.minerealms.ImmersiveAstra.station.StationBlocks;
 import cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks;
+import com.gregtechceu.gtceu.api.GTCEuAPI;
+import com.gregtechceu.gtceu.api.data.chemical.ChemicalHelper;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.gregtechceu.gtceu.common.data.GTItems;
 import com.gregtechceu.gtceu.common.data.GTMachines;
@@ -18,6 +20,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
@@ -36,6 +39,8 @@ public final class AstraIndustryRecipes {
     public static final RegistryObject<Item> CRYOGENIC_MANIFOLD = component("cryogenic_manifold");
     public static final RegistryObject<Item> LINEAR_DRIVE = component("linear_drive");
     public static final RegistryObject<Item> GUIDANCE_CARRIAGE = component("guidance_carriage");
+    public static final RegistryObject<Item> ORBITAL_LOAD_RING = component("orbital_load_ring");
+    public static final RegistryObject<Item> ORBITAL_THERMAL_PANEL = component("orbital_thermal_panel");
 
     private AstraIndustryRecipes() {}
 
@@ -44,7 +49,8 @@ public final class AstraIndustryRecipes {
     }
 
     public static List<RegistryObject<Item>> components() {
-        return List.of(PRESSURE_LAMINATE, VACUUM_BAFFLE, CRYOGENIC_MANIFOLD, LINEAR_DRIVE, GUIDANCE_CARRIAGE);
+        return List.of(PRESSURE_LAMINATE, VACUUM_BAFFLE, CRYOGENIC_MANIFOLD, LINEAR_DRIVE, GUIDANCE_CARRIAGE,
+                ORBITAL_LOAD_RING, ORBITAL_THERMAL_PANEL);
     }
 
     public static void register(Consumer<FinishedRecipe> provider) {
@@ -60,6 +66,15 @@ public final class AstraIndustryRecipes {
                 .inputItems(plate, GTMaterials.Titanium, 4)
                 .inputItems(plate, GTMaterials.Polytetrafluoroethylene, 2)
                 .outputItems(PRESSURE_LAMINATE.get(), 4).save(provider);
+
+        Item dural = optionalPlate(ResourceLocation.parse("gtca:dural"));
+        if (dural != null) {
+            recipe(GTRecipeTypes.FORMING_PRESS_RECIPES, "ev/pressure_laminate_dural", EV, 320)
+                    .inputItems(dural, 4)
+                    .inputItems(plate, GTMaterials.Titanium, 4)
+                    .inputItems(plate, GTMaterials.Polytetrafluoroethylene, 2)
+                    .outputItems(PRESSURE_LAMINATE.get(), 6).save(provider);
+        }
 
         recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "ev/airlock_frames", EV, 200)
                 .inputItems(PRESSURE_LAMINATE.get(), 2)
@@ -86,7 +101,7 @@ public final class AstraIndustryRecipes {
 
         baffle("iv/vacuum_baffle", 600)
                 .inputItems(plate, GTMaterials.TungstenSteel, 4).save(provider);
-        Item inconel = LunarIndustrialRecipes.item(ResourceLocation.fromNamespaceAndPath("gtca", "inconel718_plate"));
+        Item inconel = optionalItem("gtca", ResourceLocation.fromNamespaceAndPath("gtca", "inconel718_plate"));
         if (inconel != null) {
             baffle("iv/vacuum_baffle_inconel", 480).inputItems(new ItemStack(inconel, 4)).save(provider);
         }
@@ -134,6 +149,18 @@ public final class AstraIndustryRecipes {
 
     private static RegistryObject<Item> component(String name) {
         return ITEMS.register(name, () -> new Item(new Item.Properties()));
+    }
+
+    public static Item optionalItem(String modId, ResourceLocation id) {
+        return ModList.get().isLoaded(modId) ? LunarIndustrialRecipes.item(id) : null;
+    }
+
+    public static Item optionalPlate(ResourceLocation materialId) {
+        if (!ModList.get().isLoaded(materialId.getNamespace())) return null;
+        var material = GTCEuAPI.materialManager.getMaterial(materialId.toString());
+        if (material == null) return null;
+        var stack = ChemicalHelper.get(plate, material);
+        return stack.isEmpty() ? null : stack.getItem();
     }
 
     private static GTRecipeBuilder recipe(GTRecipeType type, String path, int tier, int duration) {

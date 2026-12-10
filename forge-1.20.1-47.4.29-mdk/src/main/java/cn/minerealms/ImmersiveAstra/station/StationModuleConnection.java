@@ -12,10 +12,12 @@ final class StationModuleConnection {
         if (!(machine.getLevel() instanceof ServerLevel level)) return "core";
         var station = StationModules.station(level, machine.getPos());
         if (!StationModules.coreReady(level, station)) return "core";
-        if (!machine.getPos().equals(module.position(station.anchor())) || machine.getFrontFacing() != module.facing()) return "port";
+        if (!module.supported(station.layout()) || !station.hasDeck(module.requiredDeck())) return "deck";
+        if (!machine.getPos().equals(module.position(station.anchor(), station.layout()))
+                || machine.getFrontFacing() != module.facing(station.layout())) return "port";
         if (!machine.isFormed()) return "structure";
         if (fresh || checkedAt == Long.MIN_VALUE || level.getGameTime() < checkedAt || level.getGameTime() - checkedAt >= 10) {
-            deckConnected = StationModules.hasLinks(level, station.anchor(), module);
+            deckConnected = StationModules.hasLinks(level, station, module);
             checkedAt = level.getGameTime();
         }
         return deckConnected ? null : "link";

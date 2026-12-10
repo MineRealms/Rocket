@@ -77,6 +77,16 @@ public class ExampleMod
                 if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
                     cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.components()
                             .forEach(component -> output.accept(component.get()));
+                    cn.minerealms.ImmersiveAstra.station.StationEquipment.hardware()
+                            .forEach(component -> output.accept(component.get()));
+                    if (net.minecraftforge.fml.ModList.get().isLoaded("astralsorcery")) {
+                        output.accept(cn.minerealms.ImmersiveAstra.station.StationEquipment.OBSERVATORY_ITEM.get());
+                        output.accept(cn.minerealms.ImmersiveAstra.station.StationEquipment.STAR_CELL.get());
+                    }
+                    if (net.minecraftforge.fml.ModList.get().isLoaded("thaumcraft")) {
+                        output.accept(cn.minerealms.ImmersiveAstra.station.StationEquipment.ESSENTIA_LAB_ITEM.get());
+                        output.accept(cn.minerealms.ImmersiveAstra.station.StationEquipment.ESSENTIA_FLASK.get());
+                    }
                 }
             }).build());
 
@@ -92,6 +102,7 @@ public class ExampleMod
         cn.minerealms.ImmersiveAstra.lunar.EvaRefillRecipe.register(modEventBus);
         cn.minerealms.ImmersiveAstra.lunar.LunarEntities.init();
         cn.minerealms.ImmersiveAstra.station.StationBlocks.init();
+        cn.minerealms.ImmersiveAstra.station.StationEquipment.init();
         cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.register(modEventBus);
         if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
             cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration.init(modEventBus);

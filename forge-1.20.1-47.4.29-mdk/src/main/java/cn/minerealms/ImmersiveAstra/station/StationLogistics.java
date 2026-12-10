@@ -81,13 +81,13 @@ public final class StationLogistics extends SavedData {
         if(shipments.size()>=4096||!targetAllowed(station,rocket.missionPurpose(),rocket.owner())||incoming(station.id)
                 ||StationService.hasServiceFlight(home.getServer(),station.id,rocket.getUUID()))return false;
         var orbit=home.getServer().getLevel(StationService.host(home.getServer()));if(orbit==null)return false;
-        for(var cell:StationTemplate.cells())orbit.getChunk(station.anchor().offset(cell.local()));
+        for(var cell:StationTemplate.cells(station))orbit.getChunk(station.anchor().offset(cell.local()));
         Shipment shipment=new Shipment();shipment.ship=rocket.getUUID();shipment.owner=rocket.owner();shipment.station=station.id;shipment.purpose=rocket.missionPurpose();shipment.fuelId=fuelId;
         Map<Item,Integer> needed=new LinkedHashMap<>();
         if(shipment.purpose==HvMissionPurpose.SUPPLY){
             needed.put(LunarContent.SUPPLY_CARTRIDGE.get(),4);shipment.energy=1_000_000;shipment.fuel=HvCargo.SUPPLY_FUEL;shipment.oxidizer=HvCargo.SUPPLY_LOX;
         }else{
-            for(var cell:StationTemplate.cells()){
+            for(var cell:StationTemplate.cells(station)){
                 var actual=orbit.getBlockState(station.anchor().offset(cell.local()));
                 if(actual.is(cell.state().getBlock()))continue;
                 if(!actual.isAir())return false;
@@ -166,7 +166,7 @@ public final class StationLogistics extends SavedData {
     private static boolean repair(ServerLevel level,StationData.Station station,Shipment cargo){
         if(!cargo.toolsUsed){if(!take(cargo.cargo,HvContent.SEAL.get(),4)){cargo.failure="Repair seals missing";return false;}cargo.toolsUsed=true;}
         int work=0;
-        for(var cell:StationTemplate.cells()){
+        for(var cell:StationTemplate.cells(station)){
             var pos=station.anchor().offset(cell.local());if(!level.hasChunkAt(pos)){cargo.failure="Repair area not loaded";return false;}
             var actual=level.getBlockState(pos);
             if(actual.is(cell.state().getBlock())){

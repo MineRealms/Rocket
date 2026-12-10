@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.station;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IDisplayUIMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
+import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.EnergyHatchPartMachine;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -19,6 +20,12 @@ final class StationServiceModule extends MultiblockControllerMachine implements 
         this.module = module;
     }
 
+    @Override public BlockPattern getPattern() {
+        var station = getLevel() instanceof ServerLevel level ? StationModules.station(level, getPos()) : null;
+        return station != null && station.layout() != StationLayout.PHASED
+                ? StationModules.pattern(module, getDefinition(), station.layout()) : super.getPattern();
+    }
+
     @Override public void onStructureInvalid() {
         paidUntil = 0;
         super.onStructureInvalid();
@@ -33,7 +40,7 @@ final class StationServiceModule extends MultiblockControllerMachine implements 
         if (!module.workshop() && !StationModules.upgraded(level, station, StationModule.EV_WORKSHOP, fresh)) return "ev";
         if (module == StationModule.CLEANROOM
                 && !StationModules.processorConnected(level, station, StationModule.MATERIALS, fresh)) return "luv";
-        if (!StationModules.sealed(level, station.anchor(), module)) return "door";
+        if (!StationModules.sealed(level, station, module)) return "door";
         return null;
     }
 

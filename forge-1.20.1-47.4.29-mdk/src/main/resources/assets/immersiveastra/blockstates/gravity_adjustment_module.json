@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "immersiveastra:block/gravity_adjustment_module"
+    }
+  }
+}

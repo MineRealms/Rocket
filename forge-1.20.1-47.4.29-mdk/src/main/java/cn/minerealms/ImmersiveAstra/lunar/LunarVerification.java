@@ -134,8 +134,8 @@ public final class LunarVerification extends SavedData {
                 if(stageTicks<60)return;check("LP2 delivery GT formed",a.isFormed(),a.status());check("LP2 crew GT formed",b.isFormed(),b.status());
                 var hv=HvProgramData.get(server);hv.certifyGround(OWNER);hv.certifyVacuum(OWNER);hv.progress(OWNER).guidance=true;hv.progress(OWNER).orbital=true;hv.setDirty();
                 check("fixture inputs disclosed",true,constructionOnly()
-                        ?"Seeded qualifications, two manufactured C20 kits, exact S0 BOM split in two, and vehicle resources."
-                        :"Seeded ground, guidance, orbital and vacuum qualifications, three manufactured C20 kits, exact S0 BOM, transfer stage, lander, fuel, oxygen and energy. No ore-chain proof; FakePlayer is not a network/client proof.");
+                        ?"Seeded qualifications, C20 kits for the construction shipments, exact S0 BOM, and vehicle resources."
+                        :"Seeded ground, guidance, orbital and vacuum qualifications, C20 kits for all flights, exact S0 BOM, transfer stage, lander, fuel, oxygen and energy. FakePlayer covers server interactions; client and ore-chain progression require separate verification.");
                 check("reserve from LP2",a.action("new_station",OWNER),a.status());s=data.owned(OWNER).get(0);station=s.id;
                 check("unready crew target rejected",!b.action("next_station",OWNER),b.status());
                 insert(a,LunarContent.C20_KIT.get());check("delivery assembled",a.action("assemble",OWNER),a.status());check("nonowner load rejected",!a.action("load",OTHER),a.status());
@@ -143,18 +143,32 @@ public final class LunarVerification extends SavedData {
             }
             case "DELIVERY_LOADING": {
                 if(a.craft()==null||!a.craft().loaded())return;
-                check(partialMission==null?"missing cargo launch rejected":"empty second shipment rejected",!a.action("launch",OWNER),a.status());
-                if(constructionOnly()&&partialMission==null){
-                    insert(a,LunarContent.STATION_KIT.get());
-                    check("LP2 launches a partial construction shipment",a.action("launch",OWNER),a.status());
-                    next("PARTIAL_FLIGHT");break;
+                check("shipment cannot launch without cargo",!a.action("launch",OWNER),a.status());
+                var delivered=new ItemStackHandler(64);delivered.deserializeNBT(s.escrow);
+                var bill=StationTemplate.bill(s);
+                int remainingKit=1-StationService.count(delivered,LunarContent.STATION_KIT.get());
+                int required=remainingKit+bill.entrySet().stream()
+                        .mapToInt(item->Math.max(0,item.getValue()-StationService.count(delivered,item.getKey()))).sum();
+                boolean kitOnly=constructionOnly()&&remainingKit==1&&required<=HvCargo.MAX_CONSTRUCTION_ITEMS;
+                boolean partial=kitOnly||required>HvCargo.MAX_CONSTRUCTION_ITEMS;
+                int capacity=HvCargo.MAX_CONSTRUCTION_ITEMS;
+                var cargo=new ItemStackHandler(64);
+                int slot=0;
+                if(StationService.count(delivered,LunarContent.STATION_KIT.get())==0){
+                    cargo.setStackInSlot(slot++,new ItemStack(LunarContent.STATION_KIT.get()));capacity--;
                 }
-                var cargo=new ItemStackHandler(64);int slot=0;for(var e:StationTemplate.bill().entrySet()){int left=e.getValue();while(left>0){int count=Math.min(64,left);cargo.setStackInSlot(slot++,new ItemStack(e.getKey(),count));left-=count;}}
-                if(partialMission==null)cargo.setStackInSlot(slot,new ItemStack(LunarContent.STATION_KIT.get()));
+                if(!kitOnly){
+                    for(var item:bill.entrySet()){
+                        int left=Math.min(capacity,item.getValue()-StationService.count(delivered,item.getKey()));
+                        while(left>0){int count=Math.min(64,left);cargo.setStackInSlot(slot++,new ItemStack(item.getKey(),count));left-=count;capacity-=count;}
+                    }
+                }
                 UUID ship=a.craft().getUUID();
-                check("nonowner cargo rejected",!StationService.escrow(s,OTHER,ship,cargo,server),"escrow owner");check("exact BOM escrow accepted",StationService.escrow(s,OWNER,ship,cargo,server),StationTemplate.bill().size());
+                check("nonowner cargo rejected",!StationService.escrow(s,OTHER,ship,cargo,server),"escrow owner");check("shipment BOM escrow accepted",StationService.escrow(s,OWNER,ship,cargo,server),StationTemplate.bill(s).size());
                 check("BOM removed from source",empty(cargo),"exact source exhausted");check("duplicate escrow rejected",!StationService.escrow(s,OWNER,ship,cargo,server),"no duplicate debit");
-                check("delivery launch begins",a.action("launch",OWNER),a.status());next("DELIVERY_FLIGHT");break;
+                check("delivery launch begins",a.action("launch",OWNER),a.status());
+                if(partial)partialMission=null;
+                next(partial?"PARTIAL_FLIGHT":"DELIVERY_FLIGHT");break;
             }
             case "PARTIAL_FLIGHT": {
                 var craft=a.craft();
@@ -171,20 +185,21 @@ public final class LunarVerification extends SavedData {
                         &&StationService.count(delivered,LunarContent.STATION_KIT.get())==1,s.status);
                 check("LP2 selects the same station for the remainder",a.action("new_station",OWNER),a.status());
                 insert(a,LunarContent.C20_KIT.get());
-                check("second construction ship assembled",a.action("assemble",OWNER)&&station.equals(a.craft().stationId()),a.status());
-                check("second construction ship loading",a.action("load",OWNER),a.status());next("DELIVERY_LOADING");break;
+                check("next construction ship assembled",a.action("assemble",OWNER)&&station.equals(a.craft().stationId()),a.status());
+                check("next construction ship loading",a.action("load",OWNER),a.status());next("DELIVERY_LOADING");break;
             }
             case "DELIVERY_FLIGHT": {
                 var delivery=deliveredCraft(server);if(delivery==null)return;deliveryMission=delivery.missionId();failFlight(delivery);
                 if(s.status!=StationData.Status.READY||!delivery.docked()||a.craft()!=null)return;
                 check("delivery physical orbit and handoff",delivery.computer().snapshot().orbitVerified()&&delivery.transfers()==1,delivery.computer().snapshot().elapsed());
                 check("delivery releases pad and preserves docked ship and mission",!a.busy()&&!delivery.isRemoved()&&s.docked.contains(delivery.getUUID())&&HvProgramData.get(server).mission(deliveryMission)!=null,a.status());
-                check("construction all cells committed",s.cursor==StationTemplate.cells().size()&&StationTemplate.matches(host,s),s.cursor);
+                check("construction all cells committed",s.cursor==StationTemplate.cells(s).size()&&StationTemplate.matches(host,s),s.cursor);
                 check("real GT station core formed",MetaMachine.getMachine(host,s.core()) instanceof StationMachine core&&core.isFormed(),s.core());
                 var escrow=new ItemStackHandler(64);escrow.deserializeNBT(s.escrow);check("all exact BOM spent",empty(escrow),s.escrow.toString());
                 if(constructionOnly()){
-                    check("station built using exactly two flown shipments",partialMission!=null&&!partialMission.equals(deliveryMission)
-                            &&HvProgramData.get(server).missions().size()==2,station);
+                    int expected=expectedShipments(s);
+                    check("station built using the expected flown shipments",partialMission!=null&&!partialMission.equals(deliveryMission)
+                            &&HvProgramData.get(server).missions().size()==expected,expected);
                     result="PASS";next("COMPLETE");break;
                 }
                 check("test selects the ready station",a.action("uncrewed_test",OWNER),a.status());
@@ -230,7 +245,8 @@ public final class LunarVerification extends SavedData {
                 check("crew berth is reserved by its active mission",StationService.hasCrewFlight(server,station,null)
                         &&!StationService.hasCrewFlight(server,station,craft.getUUID()),crewMission);
                 var hatch=craft.hatchPosition();
-                check("C20 hatch faces east along the S0 deck",hatch.x>craft.getX()&&Math.abs(hatch.z-craft.getZ())<.01
+                if(s.stacked())check("C20 berth transfers into the sealed service cabin",StationTemplate.dockTransfer(host,s,pilot(host))!=null,hatch.toString());
+                else check("C20 hatch faces east along the S0 deck",hatch.x>craft.getX()&&Math.abs(hatch.z-craft.getZ())<.01
                         &&StationTemplate.supportsDockExit(host,s,hatch),hatch.toString());
                 check("nonowner transfer rejected",!StationService.depart(s,OTHER,"moon",host),s.travel);next("STATION_SUPPLY");break;
             }
@@ -243,22 +259,24 @@ public final class LunarVerification extends SavedData {
                 // Remove unused fixture supply from the hatch before taking the conservation snapshot.
                 for(String id:List.of("gtceu:light_fuel","gtceu:liquid_oxygen"))hatch.tank.drainInternal(new FluidStack(ForgeRegistries.FLUIDS.getValue(ResourceLocation.parse(id)),Integer.MAX_VALUE),IFluidHandler.FluidAction.EXECUTE);
                 initialPropellant=s.fuel*.8+s.oxidizer*1.14;
-                var stationHatch=s.anchor().offset(2,1,0);
+                var stationHatch=s.anchor().offset(2,1,s.stacked()?-3:0);
                 var closed=host.getBlockState(stationHatch);
-                if(!(closed.getBlock() instanceof DoorBlock door))throw new IllegalStateException("Missing station hatch");
-                door.setOpen(actor,host,closed,stationHatch,true);
+                if(s.stacked())host.setBlockAndUpdate(stationHatch,closed.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN,true));
+                else if(closed.getBlock() instanceof DoorBlock door)door.setOpen(actor,host,closed,stationHatch,true);
+                else throw new IllegalStateException("Missing station hatch");
                 check("open station hatch blocks departure",!StationService.depart(s,OWNER,"moon",host)
                         &&s.failure.equals("Close the station hatch before departure"),s.failure);
-                door.setOpen(actor,host,host.getBlockState(stationHatch),stationHatch,false);
+                if(s.stacked())host.setBlockAndUpdate(stationHatch,closed);
+                else ((DoorBlock)closed.getBlock()).setOpen(actor,host,host.getBlockState(stationHatch),stationHatch,false);
                 check("closing station hatch restores the seal",StationTemplate.matches(host,s),stationHatch.toShortString());
-                var cell=StationTemplate.cells().get(0);host.setBlockAndUpdate(s.anchor().offset(cell.local()),Blocks.AIR.defaultBlockState());check("damaged station departure rejected",!StationService.depart(s,OWNER,"moon",host),s.failure);host.setBlockAndUpdate(s.anchor().offset(cell.local()),cell.state());
+                var cell=StationTemplate.cells(s).get(0);host.setBlockAndUpdate(s.anchor().offset(cell.local()),Blocks.AIR.defaultBlockState());check("damaged station departure rejected",!StationService.depart(s,OWNER,"moon",host),s.failure);host.setBlockAndUpdate(s.anchor().offset(cell.local()),cell.state());
                 var outsider=data.reserve(OTHER,"Other owner");StationVisibility.publish(server);
                 check("own block packet permitted",StationVisibility.packet(actor,new ClientboundBlockUpdatePacket(s.anchor(),host.getBlockState(s.anchor()))),"server predicate only");
                 check("foreign block packet rejected",!StationVisibility.packet(actor,new ClientboundBlockUpdatePacket(outsider.anchor(),Blocks.STONE.defaultBlockState())),"server predicate only; no two-client claim");
                 check("station departure to Moon",StationService.depart(s,OWNER,"moon",host),s.failure);next("TO_MOON");break;
             }
             case "TO_MOON": {
-                if(!s.orbiting("moon"))return;check("Moon arrival keeps real blocks",StationTemplate.matches(host,s)&&s.cursor==StationTemplate.cells().size(),s.anchor());
+                if(!s.orbiting("moon"))return;check("Moon arrival keeps real blocks",StationTemplate.matches(host,s)&&s.cursor==StationTemplate.cells(s).size(),s.anchor());
                 check("outbound burns actual reserves",s.propellantUsed>0&&s.fuel*.8+s.oxidizer*1.14<initialPropellant,s.propellantUsed);
                 var parkedCrew=restoredCrew(server);
                 check("checkpoint fake pilot aboard docked C20",parkedCrew!=null&&parkedCrew.docked()&&parkedCrew.getFirstPassenger()==pilot,crewMission);
@@ -311,13 +329,27 @@ public final class LunarVerification extends SavedData {
                 }
                 if(!m.collected)return;
                 check("crew recovered on Earth",m.landed&&m.flight&&m.orbit&&m.transfers==2,m.phase);
-                var flights=uncrewedMission==null?List.of(deliveryMission,crewMission):List.of(deliveryMission,uncrewedMission,crewMission);
-                for(UUID id:flights){var flight=HvProgramData.get(server).mission(id);check("C20 resource budget "+id,flight.used>0&&flight.energy>0&&flight.energy<=HvVehicle.C20.batteryEu&&flight.used+flight.jettisoned<=HvVehicle.C20.propellantMass()+.01,List.of(flight.used,flight.jettisoned,flight.energy));}
-                check("distinct C20 missions",new HashSet<>(flights).size()==flights.size()&&HvProgramData.get(server).missions().size()==flights.size(),HvProgramData.get(server).missions().size());result="PASS";next("COMPLETE");break;
+                var program=HvProgramData.get(server);
+                var flights=new ArrayList<UUID>();
+                for(var flight:program.missions()){
+                    if(OWNER.equals(flight.owner)&&station.equals(flight.station)&&flight.purpose==HvMissionPurpose.CONSTRUCTION){
+                        flights.add(flight.id);
+                    }
+                }
+                check("expected construction missions",flights.contains(deliveryMission)&&flights.size()==expectedShipments(s),flights.size());
+                if(uncrewedMission!=null)flights.add(uncrewedMission);
+                flights.add(crewMission);
+                for(UUID id:flights){var flight=program.mission(id);check("C20 resource budget "+id,flight.used>0&&flight.energy>0&&flight.energy<=HvVehicle.C20.batteryEu&&flight.used+flight.jettisoned<=HvVehicle.C20.propellantMass()+.01,List.of(flight.used,flight.jettisoned,flight.energy));}
+                check("distinct C20 missions",new HashSet<>(flights).size()==flights.size()&&program.missions().size()==flights.size(),program.missions().size());result="PASS";next("COMPLETE");break;
             }
             default:throw new IllegalStateException("Unknown stage "+stage);
         }
         setDirty();
+    }
+    private static int expectedShipments(StationData.Station station){
+        int items=1+StationTemplate.bill(station).values().stream().mapToInt(Integer::intValue).sum();
+        int shipments=(items+HvCargo.MAX_CONSTRUCTION_ITEMS-1)/HvCargo.MAX_CONSTRUCTION_ITEMS;
+        return constructionOnly()?Math.max(2,shipments):shipments;
     }
     private static boolean empty(ItemStackHandler inventory){for(int i=0;i<inventory.getSlots();i++)if(!inventory.getStackInSlot(i).isEmpty())return false;return true;}
     private static void failFlight(HvRocketEntity craft){if(craft.computer().phase()==HvFlightComputer.Phase.FAILED)throw new IllegalStateException(craft.computer().snapshot().failure());}

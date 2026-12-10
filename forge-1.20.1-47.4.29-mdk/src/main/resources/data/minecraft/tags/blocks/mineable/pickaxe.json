@@ -4,6 +4,12 @@
     "immersiveastra:hv_photovoltaic_panel",
     "immersiveastra:s0_casing",
     "immersiveastra:s0_floor",
-    "immersiveastra:s0_window"
+    "immersiveastra:s0_window",
+    "immersiveastra:station_radiator",
+    "immersiveastra:station_power_coupler",
+    "immersiveastra:gravity_adjustment_module",
+    "immersiveastra:orbital_observatory",
+    "immersiveastra:orbital_essentia_lab",
+    "immersiveastra:s0_pressure_bulkhead"
   ]
 }

@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.station.airlock;
 
+import cn.minerealms.ImmersiveAstra.station.StationBlocks;
+import cn.minerealms.ImmersiveAstra.station.StationBulkhead;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
@@ -17,6 +19,7 @@ public final class PressureSeal {
     private static boolean seals(Level level, BlockPos pos, Direction inwards, boolean followAirlock) {
         if (!level.isInWorldBounds(pos) || !level.hasChunkAt(pos)) return false;
         var state = level.getBlockState(pos);
+        if (state.is(StationBlocks.BULKHEAD.get())) return StationBulkhead.seals(state, inwards.getAxis());
         if (state.is(AirlockBlocks.PANEL.get())) {
             return state.getValue(AirlockBlocks.FACING).getAxis() == inwards.getAxis()
                     && (!state.getValue(AirlockBlocks.OPEN)

@@ -11,6 +11,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class OrbitalGravityMixin {
     @Inject(method = {"isNoGravity", "m_20068_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void astra$orbitalGravity(CallbackInfoReturnable<Boolean> info) {
-        if (PlanetRegistry.weightless(((Entity) (Object) this).level())) info.setReturnValue(true);
+        var entity = (Entity)(Object)this;
+        if (PlanetRegistry.weightless(entity.level()) && (!(entity instanceof net.minecraft.world.entity.LivingEntity living)
+                || !cn.minerealms.ImmersiveAstra.station.StationGravity.hasField(living))) info.setReturnValue(true);
     }
 }

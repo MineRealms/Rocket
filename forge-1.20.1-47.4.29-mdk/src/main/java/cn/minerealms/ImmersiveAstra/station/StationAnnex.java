@@ -1,0 +1,204 @@
+package cn.minerealms.ImmersiveAstra.station;
+
+import cn.minerealms.ImmersiveAstra.station.StationTopology.Port;
+import cn.minerealms.ImmersiveAstra.station.airlock.StationPressure;
+import com.gregtechceu.gtceu.common.data.GTBlocks;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.phys.AABB;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+final class StationAnnex {
+    enum Kind { NODE, CARGO }
+    private final Kind kind;
+    private final Port parent;
+    private Shape shape;
+
+    private record Shape(Port entrance, List<Port> exits, List<StationTemplate.Cell> blocks, Set<BlockPos> interior) {}
+
+    StationAnnex(Kind kind, Port parent) {
+        this.kind = kind;
+        this.parent = parent;
+    }
+
+    Port parent() { return parent; }
+    Port entrance() { return shape().entrance(); }
+    List<Port> exits() { return shape().exits(); }
+    List<StationTemplate.Cell> blocks() { return shape().blocks(); }
+    Set<BlockPos> interior() { return shape().interior(); }
+
+    CompoundTag save() {
+        var tag = new CompoundTag();
+        tag.putString("Kind", kind.name());
+        tag.putLong("Socket", parent.lower().asLong());
+        tag.putString("Outward", parent.outward().getName());
+        return tag;
+    }
+
+    static StationAnnex load(CompoundTag tag) {
+        var outward = Direction.byName(tag.getString("Outward"));
+        var pos = BlockPos.of(tag.getLong("Socket"));
+        var kind = Kind.valueOf(tag.getString("Kind"));
+        if (outward == null || !withinSite(pos) || kind == Kind.CARGO && outward.getAxis().isVertical()) {
+            throw new IllegalStateException("Invalid station annex");
+        }
+        return new StationAnnex(kind, new Port(pos, outward));
+    }
+
+    private Shape shape() {
+        if (shape != null) return shape;
+        var cells = new LinkedHashMap<BlockPos, StationTemplate.Cell>();
+        var rooms = new HashSet<BlockPos>();
+        var exits = new ArrayList<Port>();
+        var heading = parent.outward();
+        var entry = new Port(parent.lower().relative(heading, 4), heading.getOpposite());
+        var hull = StationBlocks.CASING.get().defaultBlockState();
+        var rib = GTBlocks.CASING_STEEL_SOLID.get().defaultBlockState();
+        var ladder = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.NORTH);
+        for (int depth = 1; depth <= 3; depth++) {
+            var middle = parent.lower().relative(heading, depth);
+            if (heading.getAxis().isVertical()) {
+                for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+                    var pos = middle.offset(x, 0, z);
+                    boolean center = x == 0 && z == 0;
+                    cells.put(pos, new StationTemplate.Cell(pos, center ? ladder : rib));
+                    if (center) rooms.add(pos);
+                }
+            } else {
+                for (int across = -1; across <= 1; across++) for (int y = -1; y <= 2; y++) {
+                    var pos = middle.relative(heading.getClockWise(), across).above(y);
+                    if (across == 0 && (y == 0 || y == 1)) rooms.add(pos);
+                    else cells.put(pos, new StationTemplate.Cell(pos, rib));
+                }
+            }
+        }
+        if (kind == Kind.NODE) {
+            var center = entry.lower().relative(heading, 2);
+            if (heading.getAxis().isHorizontal()) center = center.above();
+            if (entry.outward() == Direction.SOUTH) center = center.east();
+            for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) for (int z = -2; z <= 2; z++) {
+                var pos = center.offset(x, y, z);
+                if (Math.abs(x) < 2 && Math.abs(y) < 2 && Math.abs(z) < 2) rooms.add(pos);
+                else cells.put(pos, new StationTemplate.Cell(pos, Math.abs(y) == 2 ? rib : hull));
+            }
+            for (int y = -1; y <= 1; y++) {
+                var rung = center.above(y);
+                cells.put(rung, new StationTemplate.Cell(rung, ladder));
+                cells.put(rung.south(), new StationTemplate.Cell(rung.south(), rib));
+                rooms.remove(rung.south());
+            }
+            for (var side : Direction.values()) {
+                if (side == entry.outward()) continue;
+                var loc = center.relative(side, 2);
+                if (side.getAxis().isHorizontal()) loc = loc.below();
+                if (side == Direction.SOUTH) loc = loc.west();
+                exits.add(new Port(loc, side));
+            }
+        } else {
+            for (int depth = 0; depth <= 10; depth++) {
+                var section = entry.lower().relative(heading, depth);
+                for (int y = -2; y <= 5; y++) for (int u = -5; u <= 5; u++) {
+                    if ((y == -2 || y == 5) && Math.abs(u) > 4) continue;
+                    var pos = section.relative(heading.getClockWise(), u).above(y);
+                    if (depth > 0 && depth < 10 && Math.abs(u) <= 3 && y >= 0 && y <= 3) rooms.add(pos);
+                    else cells.put(pos, new StationTemplate.Cell(pos, y == -1 ? StationBlocks.FLOOR.get().defaultBlockState()
+                            : depth % 5 == 0 ? rib : hull));
+                }
+            }
+            exits.add(new Port(entry.lower().relative(heading, 10), heading));
+        }
+        var ports = new ArrayList<>(exits);
+        ports.add(entry);
+        for (var port : ports) for (var panel : port.panels()) {
+            cells.put(panel, new StationTemplate.Cell(panel, StationBulkhead.panel(port.outward().getAxis())));
+        }
+        shape = new Shape(entry, List.copyOf(exits), List.copyOf(cells.values()), Set.copyOf(rooms));
+        return shape;
+    }
+
+    private static boolean withinSite(BlockPos local) {
+        return Math.abs(local.getX()) <= 64 && Math.abs(local.getZ()) <= 64 && Math.abs(local.getY()) <= 45;
+    }
+
+    static final class Kit extends Item {
+        private final Kind kind;
+
+        Kit(Kind kind) {
+            super(new Properties().stacksTo(16));
+            this.kind = kind;
+        }
+
+        @Override public InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
+            var player = context.getPlayer();
+            if (player == null || !context.getLevel().getBlockState(context.getClickedPos()).is(StationBlocks.BULKHEAD.get())) {
+                return InteractionResult.PASS;
+            }
+            if (!(context.getLevel() instanceof ServerLevel level)) return InteractionResult.SUCCESS;
+            var station = StationModules.station(level, context.getClickedPos());
+            if (station == null || !station.phased() || !station.owns(player.getUUID()) || player.isSpectator()
+                    || station.status != StationData.Status.READY || station.travel != StationData.Travel.IDLE
+                    || station.annexes.size() >= 8) return InteractionResult.FAIL;
+            var port = StationTopology.freePort(level, station, context.getClickedPos());
+            if (port == null || kind == Kind.CARGO && port.outward().getAxis().isVertical()) {
+                player.displayClientMessage(Component.translatable("immersiveastra.station.annex.socket"), true);
+                return InteractionResult.FAIL;
+            }
+            var wing = new StationAnnex(kind, port);
+            var anchor = station.anchor();
+            var reserved = new HashSet<BlockPos>();
+            for (var cell : StationTemplate.expansionCells(1)) reserved.add(cell.local());
+            for (var cell : StationTemplate.expansionCells(2)) reserved.add(cell.local());
+            var footprint = new HashSet<>(wing.interior());
+            for (var cell : wing.blocks()) footprint.add(cell.local());
+            var chunks = new HashSet<ChunkPos>();
+            for (var local : footprint) {
+                var pos = anchor.offset(local);
+                if (!withinSite(local) || reserved.contains(local)) {
+                    player.displayClientMessage(Component.translatable("immersiveastra.station.annex.obstructed", pos.toShortString()), false);
+                    return InteractionResult.FAIL;
+                }
+                chunks.add(new ChunkPos(pos));
+            }
+            for (var chunk : chunks) level.getChunk(chunk.x, chunk.z);
+            for (var local : footprint) {
+                var pos = anchor.offset(local);
+                if (!level.isEmptyBlock(pos)
+                        || !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos)).isEmpty()) {
+                    player.displayClientMessage(Component.translatable("immersiveastra.station.annex.obstructed", pos.toShortString()), false);
+                    return InteractionResult.FAIL;
+                }
+            }
+            Map<Item, Integer> bill = new LinkedHashMap<>();
+            for (var cell : wing.blocks()) bill.merge(cell.state().getBlock().asItem(), 1, Integer::sum);
+            if (!StationExpansion.pay(player, bill)) return InteractionResult.FAIL;
+            for (var cell : wing.blocks()) level.setBlock(anchor.offset(cell.local()), cell.state(), Block.UPDATE_CLIENTS);
+            StationService.keep(level.getServer(), station, false);
+            station.annexes.add(wing);
+            StationService.keep(level.getServer(), station, true);
+            station.revision++;
+            StationData.get(level.getServer()).setDirty();
+            StationPressure.invalidate(level, station);
+            if (!player.isCreative()) context.getItemInHand().shrink(1);
+            player.displayClientMessage(Component.translatable("immersiveastra.station.annex.attached"), true);
+            return InteractionResult.CONSUME;
+        }
+    }
+}

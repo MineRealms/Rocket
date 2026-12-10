@@ -41,9 +41,11 @@ public final class IndustryVerification {
             Tier.EV, List.of("industry/ev/pressure_laminate", "industry/ev/launch_complex", "industry/ev/airlock_frames",
                     "station_modules/station_ev_workshop"),
             Tier.IV, List.of("industry/iv/vacuum_baffle", "industry/iv/bulk_station_casing", "station_modules/station_iv_orbital_assembly",
-                    "station_modules/station_iv_gravity_chamber", "station_modules/mount", "station_modules/calibrated_rail"),
+                    "station_modules/station_iv_gravity_chamber", "station_modules/mount", "station_modules/calibrated_rail",
+                    "station_modules/load_ring", "station_modules/thermal_panel", "station_modules/bulkhead_batch"),
             Tier.LuV, List.of("industry/luv/cryogenic_manifold", "station_modules/station_luv_vacuum_chamber",
-                    "station_modules/station_luv_orbital_materials", "station_modules/vacuum_baffles", "station_modules/microgravity_substrate"),
+                    "station_modules/station_luv_orbital_materials", "station_modules/vacuum_baffles",
+                    "station_modules/microgravity_substrate", "station_modules/cryogenic_manifolds"),
             Tier.ZPM, List.of("industry/zpm/linear_drive", "station_modules/station_zpm_cleanroom",
                     "station_modules/station_zpm_precision_assembly", "station_modules/precision_linear_drive"),
             Tier.UV, List.of("industry/uv/guidance_carriage", "elevator/space_elevator_ground_terminal",
@@ -56,7 +58,8 @@ public final class IndustryVerification {
 
     // Created by signed flight and research events.
     private static final Set<String> MISSION_INPUTS = Set.of("hv_ground_certificate", "hv_guidance_data",
-            "hv_orbital_data", "hv_crew_certificate", "hv_vacuum_certificate", "lunar_sample", "lunar_data");
+            "hv_orbital_data", "hv_crew_certificate", "hv_vacuum_certificate", "lunar_sample", "lunar_data",
+            "sealed_regolith_core");
     // These are acquired through the other mod's mining, altar or attunement mechanics.
     private static final Set<ResourceLocation> NON_GT_ITEMS = Set.of(
             ResourceLocation.parse("thaumcraft:fire_shard"), ResourceLocation.parse("thaumcraft:order_shard"),

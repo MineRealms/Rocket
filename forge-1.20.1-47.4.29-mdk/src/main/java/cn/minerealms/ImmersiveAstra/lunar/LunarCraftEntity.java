@@ -146,10 +146,17 @@ public final class LunarCraftEntity extends Entity {
         seatCabin();sync();return true;
     }
 
+    public boolean boardFromStation(Player player, StationData.Station home) {
+        return level() instanceof ServerLevel level && phase == Phase.DOCKED && home.id.equals(station)
+                && player.distanceToSqr(Vec3.atCenterOf(home.core())) <= 16
+                && StationTemplate.dockTransfer(level, home, player) != null && board(player);
+    }
+
     private Vec3 exitPosition(ServerLevel level,ServerPlayer player){
         if(phase==Phase.LANDED)return surfaceAccess(level,player);
         var home=StationData.get(level.getServer()).station(station);
         if(home==null||!home.owns(player.getUUID())||home.travel!=StationData.Travel.IDLE)return null;
+        if (home.stacked()) return StationTemplate.dockTransfer(level, home, player);
         Vec3 exit=position().add(2.85,.2,0);
         return StationTemplate.supportsDockExit(level,home,exit)&&CapsuleSafety.clearExit(level,player,exit,true)?exit:null;
     }

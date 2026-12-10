@@ -1,8 +1,10 @@
 package cn.minerealms.ImmersiveAstra.station;
 
+import cn.minerealms.ImmersiveAstra.station.gt.StationModuleRecipes;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine;
 import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic;
+import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -16,6 +18,12 @@ public final class StationIndustrialBay extends WorkableElectricMultiblockMachin
     StationIndustrialBay(IMachineBlockEntity holder, StationModule module) {
         super(holder);
         this.module = module;
+    }
+
+    @Override public BlockPattern getPattern() {
+        var station = getLevel() instanceof ServerLevel level ? StationModules.station(level, getPos()) : null;
+        return station != null && station.layout() != StationLayout.PHASED
+                ? StationModules.pattern(module, getDefinition(), station.layout()) : super.getPattern();
     }
 
     @Override protected RecipeLogic createRecipeLogic(Object... args) { return new BayRecipeLogic(this); }
@@ -33,16 +41,16 @@ public final class StationIndustrialBay extends WorkableElectricMultiblockMachin
         var station = StationModules.station(level, getPos());
         if (station.travel != StationData.Travel.IDLE) return "travel";
         if (!StationModules.upgraded(level, station, StationModule.EV_WORKSHOP, fresh)) return "ev";
-        if (!StationModules.sealed(level, station.anchor(), module)) return "door";
+        if (!StationModules.sealed(level, station, module)) return "door";
         if (module != StationModule.ASSEMBLY
                 && !StationModules.processorConnected(level, station, StationModule.ASSEMBLY, fresh)) return "iv";
         if (module == StationModule.PRECISION
                 && !StationModules.processorConnected(level, station, StationModule.MATERIALS, fresh)) return "luv";
         if (module == StationModule.MATERIALS && !service(level, station, StationModule.VACUUM, fresh)) return "vacuum";
         if (module == StationModule.PRECISION && !service(level, station, StationModule.CLEANROOM, fresh)) return "cleanroom";
-        if ((module == StationModule.PRECISION || recipe != null && recipe.getId().getPath().endsWith("/calibrated_rail"))
+        if ((module == StationModule.PRECISION || StationModuleRecipes.requiresGravity(recipe))
                 && !service(level, station, StationModule.GRAVITY, fresh)) return "gravity";
-        return null;
+        return StationUtilities.restriction(station, StationUtilities.power(module), StationUtilities.heat(module));
     }
 
     private static boolean service(ServerLevel level, StationData.Station station, StationModule module, boolean fresh) {
@@ -62,7 +70,7 @@ public final class StationIndustrialBay extends WorkableElectricMultiblockMachin
             return supply(level, station, StationModule.CLEANROOM, fresh)
                     && supply(level, station, StationModule.GRAVITY, fresh);
         }
-        return !recipe.getId().getPath().endsWith("/calibrated_rail") || supply(level, station, StationModule.GRAVITY, fresh);
+        return !StationModuleRecipes.requiresGravity(recipe) || supply(level, station, StationModule.GRAVITY, fresh);
     }
 
     private static boolean supply(ServerLevel level, StationData.Station station, StationModule module, boolean fresh) {
@@ -102,6 +110,14 @@ public final class StationIndustrialBay extends WorkableElectricMultiblockMachin
                     setWaiting(statusText("power"));
                     return;
                 }
+                var level = (ServerLevel) bay.getLevel();
+                var station = StationModules.station(level, bay.getPos());
+                int before = getProgress();
+                super.serverTick();
+                if (getProgress() != before) {
+                    StationUtilities.draw(station, StationUtilities.power(bay.module), StationUtilities.heat(bay.module));
+                }
+                return;
             }
             super.serverTick();
         }

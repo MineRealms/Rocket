@@ -16,11 +16,18 @@ public final class StationData extends SavedData {
         public UUID id,owner,mission,delivery,lander;
         public String name,body="earth",destination="earth",failure="";
         public int slot,cursor;
+        private StationLayout layout = StationLayout.PHASED;
+        int completedDecks, expansionJob, expansionCursor;
+        int industrialHeat, radiatorCount, busCount, gravityMode, gravityRadius = 1;
+        int busDraw;
+        long gravityPowerTick = Long.MIN_VALUE;
+        final java.util.List<StationAnnex> annexes = new ArrayList<>();
         public Status status=Status.RESERVED;
         public Travel travel=Travel.IDLE;
         public double phaseSeconds,journeySeconds,propellantUsed,energy=0,oxygen=0,absorber=0;
         public double fuel,oxidizer;
         public boolean commissioned;
+        public boolean berthGuide;
         private boolean elevator;
         private boolean heavyElevator;
         private BlockPos elevatorGround;
@@ -46,13 +53,21 @@ public final class StationData extends SavedData {
         public BlockPos elevatorGround(){return elevatorGround;}
         public boolean canVisit(){return elevator?elevatorGround!=null:status==Status.READY;}
         public BlockPos core(){return anchor().offset(1,1,0);}
+        StationLayout layout() { return layout; }
+        public boolean cylindrical() { return layout.cylindrical(); }
+        public boolean stacked() { return layout.stacked(); }
+        boolean phased() { return layout == StationLayout.PHASED && !isElevator(); }
+        boolean hasDeck(int deck) { return !phased() || completedDecks >= deck; }
         public net.minecraft.world.phys.Vec3 berth(){
             return net.minecraft.world.phys.Vec3.atBottomCenterOf(isHeavyElevator()
-                    ? anchor().offset(0,26,-116) : elevator ? anchor().offset(0,1,-24) : anchor().offset(2,1,-4));
+                    ? anchor().offset(0,26,-116) : elevator ? anchor().offset(0,1,-24) : anchor().offset(2,1,stacked() ? -7 : -4));
         }
         public net.minecraft.world.phys.Vec3 approach(){return berth().add(0,12,-180);}
         CompoundTag clientSummary(){
             CompoundTag t=new CompoundTag();t.putUUID("Id",id);t.putUUID("Owner",owner);t.putString("Name",name);t.putInt("Slot",slot);t.putInt("Cursor",cursor);t.putString("Status",status.name());t.putString("Body",body);t.putString("Destination",destination);t.putString("Travel",travel.name());t.putDouble("PhaseSeconds",phaseSeconds);t.putDouble("JourneySeconds",journeySeconds);t.putDouble("Used",propellantUsed);t.putDouble("Energy",energy);t.putDouble("Oxygen",oxygen);t.putDouble("Absorber",absorber);t.putBoolean("Commissioned",commissioned);t.putLong("Revision",revision);t.putString("Failure",failure);if(mission!=null)t.putUUID("Mission",mission);if(delivery!=null)t.putUUID("Delivery",delivery);
+            t.putBoolean("CylindricalHull", cylindrical());
+            t.putInt("HullLayout", layout.id);
+            t.putInt("CompletedDecks", completedDecks);
             t.putDouble("Fuel",fuel);t.putDouble("Oxidizer",oxidizer);
             if(lander!=null)t.putUUID("Lander",lander);
             if(elevator)t.putBoolean("Elevator",true);
@@ -62,6 +77,15 @@ public final class StationData extends SavedData {
         }
         public CompoundTag save(){
             CompoundTag t=clientSummary();
+            t.putInt("ExpansionJob", expansionJob);
+            t.putInt("ExpansionCursor", expansionCursor);
+            t.putInt("IndustrialHeat", industrialHeat);
+            t.putInt("GravityMode", gravityMode);
+            t.putInt("GravityRadius", gravityRadius);
+            t.putBoolean("BerthGuide", berthGuide);
+            ListTag wings = new ListTag();
+            for (var annex : annexes) wings.add(annex.save());
+            t.put("Annexes", wings);
             t.put("Escrow",escrow.copy());
             t.put("ConstructionShipment",constructionShipment.copy());
             if(shipmentCraft!=null)t.putUUID("ShipmentCraft",shipmentCraft);
@@ -85,6 +109,22 @@ public final class StationData extends SavedData {
             s.shipmentCraft=t.hasUUID("ShipmentCraft")?t.getUUID("ShipmentCraft"):null;
             for(Tag receipt:t.getList("PartialDeliveries",Tag.TAG_COMPOUND))s.partialDeliveries.add(((CompoundTag)receipt).getUUID("Id"));
             // Old RESERVED stations stored prepared cargo in escrow before the first arrival.
+            // A saved station's construction cursor and escrow are tied to its original block order.
+            s.layout = t.contains("HullLayout", Tag.TAG_INT) ? StationLayout.byId(t.getInt("HullLayout"))
+                    : t.getBoolean("CylindricalHull") ? StationLayout.CYLINDRICAL : StationLayout.LEGACY;
+            s.completedDecks = t.getInt("CompletedDecks");
+            s.expansionJob = t.getInt("ExpansionJob");
+            s.expansionCursor = t.getInt("ExpansionCursor");
+            s.industrialHeat = t.getInt("IndustrialHeat");
+            s.gravityMode = t.getInt("GravityMode");
+            s.gravityRadius = t.contains("GravityRadius") ? t.getInt("GravityRadius") : 1;
+            s.berthGuide = t.getBoolean("BerthGuide");
+            for (Tag wing : t.getList("Annexes", Tag.TAG_COMPOUND)) s.annexes.add(StationAnnex.load((CompoundTag) wing));
+            if (s.completedDecks < 0 || s.completedDecks > 2 || s.expansionJob < 0 || s.expansionJob > 2
+                    || s.expansionCursor < 0 || s.industrialHeat < 0 || s.gravityMode < 0 || s.gravityMode > 3
+                    || s.gravityRadius < 0 || s.gravityRadius > 2 || s.annexes.size() > 8) {
+                throw new IllegalStateException("Invalid S-0 systems data");
+            }
             if(s.status==Status.RESERVED&&!t.contains("ConstructionShipment",Tag.TAG_COMPOUND)){
                 s.constructionShipment=s.escrow;s.escrow=new CompoundTag();s.shipmentCraft=s.delivery;
             }

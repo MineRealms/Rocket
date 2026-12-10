@@ -40,6 +40,9 @@ public final class StationBlocks {
 
     public static final RegistryObject<Item> WINDOW_ITEM = ExampleMod.ITEMS.register("s0_window",
             () -> new BlockItem(WINDOW.get(), new Item.Properties()));
+    public static final RegistryObject<Block> BULKHEAD = ExampleMod.BLOCKS.register("s0_pressure_bulkhead", StationBulkhead::new);
+    public static final RegistryObject<Item> BULKHEAD_ITEM = ExampleMod.ITEMS.register("s0_pressure_bulkhead",
+            () -> new BlockItem(BULKHEAD.get(), new Item.Properties()));
 
     private StationBlocks() {}
 

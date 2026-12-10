@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "CPC"
+  ],
+  "key": {
+    "C": {
+      "item": "immersiveastra:s0_casing"
+    },
+    "P": {
+      "item": "gtceu:rubber_plate"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:s0_pressure_bulkhead",
+    "count": 2
+  }
+}

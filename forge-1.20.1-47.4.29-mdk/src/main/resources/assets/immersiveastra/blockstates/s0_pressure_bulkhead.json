@@ -1,0 +1,26 @@
+{
+  "variants": {
+    "axis=x,open=false": {
+      "model": "immersiveastra:block/s0_pressure_bulkhead",
+      "y": 90
+    },
+    "axis=x,open=true": {
+      "model": "immersiveastra:block/s0_pressure_bulkhead_open",
+      "y": 90
+    },
+    "axis=y,open=false": {
+      "model": "immersiveastra:block/s0_pressure_bulkhead",
+      "x": 90
+    },
+    "axis=y,open=true": {
+      "model": "immersiveastra:block/s0_pressure_bulkhead_open",
+      "x": 90
+    },
+    "axis=z,open=false": {
+      "model": "immersiveastra:block/s0_pressure_bulkhead"
+    },
+    "axis=z,open=true": {
+      "model": "immersiveastra:block/s0_pressure_bulkhead_open"
+    }
+  }
+}
