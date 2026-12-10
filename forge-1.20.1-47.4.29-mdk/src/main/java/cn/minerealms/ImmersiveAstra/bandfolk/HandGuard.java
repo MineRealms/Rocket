@@ -8,18 +8,13 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
-import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.properties.ChestType;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerContainerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -27,26 +22,6 @@ import cn.minerealms.ImmersiveAstra.bandfolk.BandData.*;
 
 @Mod.EventBusSubscriber(modid="bandfolk")
 public final class HandGuard {
-    private static final Map<ServerLevel, Set<HandEntity>> LOADED = new WeakHashMap<>();
-
-    @SubscribeEvent(priority=EventPriority.LOWEST)
-    public static void joined(EntityJoinLevelEvent event) {
-        if (!(event.getEntity() instanceof HandEntity hand) || !(event.getLevel() instanceof ServerLevel level)) return;
-        var members=LOADED.computeIfAbsent(level, key->new HashSet<>());
-        boolean natural=hand.getSpawnType()==MobSpawnType.NATURAL || hand.getSpawnType()==MobSpawnType.CHUNK_GENERATION;
-        if (!event.loadedFromDisk() && natural && (level.dimension()!=Level.OVERWORLD ||
-                members.stream().filter(h->h.isAlive() && h.commander()==null).count()>=BandConfig.get().wandererCap)) {
-            event.setCanceled(true); return;
-        }
-        members.add(hand);
-    }
-    @SubscribeEvent public static void left(EntityLeaveLevelEvent e) {
-        if(e.getLevel() instanceof ServerLevel level && e.getEntity() instanceof HandEntity h) {
-            var loaded=LOADED.get(level); if(loaded!=null) loaded.remove(h);
-        }
-    }
-    @SubscribeEvent public static void unloaded(LevelEvent.Unload e) { if(e.getLevel() instanceof ServerLevel l) LOADED.remove(l); }
-
     private record Click(GlobalPos key, long tick) {}
     private static final Map<ServerPlayer, Click> LAST_CLICK = new WeakHashMap<>();
 
@@ -103,6 +78,7 @@ public final class HandGuard {
     }
     private static boolean exempt(ServerPlayer p) { return p.isSpectator() || p.isCreative() && BandConfig.get().wardCreative; }
     private static void alert(ServerLevel level,Band band,ServerPlayer actor,int duration) {
+        if (band.ceaseCombat) return;
         boolean notified=false;
         for (UUID id:band.hands.keySet()) {
             if(level.getEntity(id) instanceof HandEntity h && band.commander.equals(h.commander()) && h.isAlive())

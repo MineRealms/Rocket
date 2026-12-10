@@ -8,6 +8,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
@@ -30,8 +31,8 @@ public final class HandGuardTests {
         var actor = new FakePlayer(level,new GameProfile(UUID.randomUUID(),"WardVisitor"));
         actor.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
         var band = new BandData.Band(UUID.randomUUID());
-        var guard = test.spawn(Bandfolk.HAND.get(), new BlockPos(1,2,1));
-        var wanderer = test.spawn(Bandfolk.HAND.get(), new BlockPos(1,2,2));
+        var guard = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(1,2,1));
+        var wanderer = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(1,2,2));
         wanderer.setProfession(BandData.Profession.WARDEN);
         var member = new BandData.Member("Guard", BandData.Profession.WARDEN, BandData.TradeTheme.FIELD);
         data.add(band);

@@ -76,7 +76,7 @@ public final class HandTrades {
         if(customer!=null && (currentCustomer()==null || menuSkilled!=(completed>=10))) close();
     }
 
-    private void close() {
+    void close() {
         Player former=customer;
         customer=null;
         if(former!=null)former.closeContainer();

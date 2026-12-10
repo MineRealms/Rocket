@@ -7,6 +7,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -25,7 +26,7 @@ public final class HandJobTradeTests {
         var barrel=BandService.container(level,GlobalPos.of(level.dimension(),pos));
         var custom=new ItemStack(Items.BREAD,7);
         custom.getOrCreateTag().putString("Batch","R1");
-        var resident=Bandfolk.HAND.get().create(level);
+        var resident=(HandEntity)EntityType.VILLAGER.create(level);
         resident.moveTo(pos.getX()+1.5,pos.getY(),pos.getZ()+0.5,0,0);
         var save=new CompoundTag();
         save.put("HeldStack",custom.save(new CompoundTag()));

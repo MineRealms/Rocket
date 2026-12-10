@@ -17,8 +17,13 @@ import net.minecraft.world.item.ItemStack;
 
 final class BandMenu extends AbstractContainerMenu {
     enum Page { HANDS, PEOPLE, ORDERS, PROFESSION, THEME, PERSONAL, DISMISS, GUIDE }
-    record View(Page page, UUID selected, int offset) {}
+    record View(Page page, UUID selected, int offset, UUID commander) {
+        View(Page page, UUID selected, int offset) { this(page, selected, offset, null); }
+    }
     static final int ROWS = 4;
+    static final int SWITCH_CREW_BUTTON = 16;
+    static final int SET_ADMIN_BUTTON = 23;
+    static final int CEASE_COMBAT_BUTTON = 32;
     final CompoundTag data;
 
     BandMenu(int id, Inventory inventory, FriendlyByteBuf input) {
@@ -33,9 +38,14 @@ final class BandMenu extends AbstractContainerMenu {
     static CompoundTag snapshot(ServerPlayer player, View view) {
         var data = new CompoundTag();
         data.putString("page", view.page().name());
-        var band = BandData.get(player.serverLevel()).owned(player.getUUID());
-        data.putBoolean("owner", band != null);
+        var crews = BandData.get(player.serverLevel());
+        var band = crews.managed(player.getUUID(), view.commander());
         if (band == null) return data;
+        var captain = person(player, band.commander, "commander");
+        data.putBoolean("owner", player.getUUID().equals(band.commander));
+        data.putUUID("crew", band.commander);
+        data.putString("captainName", captain.getString("name"));
+        data.putBoolean("canSwitchCrew", crews.manageable(player.getUUID()).size() > 1);
         BandService.pruneLoadedMarks(player.serverLevel(), band);
         data.putInt("missed", band.missedDays);
         data.putInt("wage", BandConfig.get().dailyWage);
@@ -43,11 +53,13 @@ final class BandMenu extends AbstractContainerMenu {
         data.putBoolean("farm", band.farmCenter != null);
         data.putInt("marks", band.marks.size());
         data.putString("order", key(band.order));
+        data.putBoolean("ceaseCombat", band.ceaseCombat);
         List<CompoundTag> entries = new ArrayList<>();
         if (view.page() == Page.PEOPLE) {
-            entries.add(person(player, band.commander, "commander"));
+            entries.add(captain);
             band.playerMembers.stream().filter(id -> !id.equals(band.commander))
-                    .map(id -> person(player, id, "member")).sorted(BY_NAME).forEach(entries::add);
+                    .map(id -> person(player, id, band.isAdministrator(id) ? "admin" : "member"))
+                    .sorted(BY_NAME).forEach(entries::add);
             player.serverLevel().players().stream().filter(other -> other.distanceToSqr(player) <= 64
                     && !band.playerMembers.contains(other.getUUID()) && !other.isSpectator())
                     .map(other -> person(player, other.getUUID(), "nearby")).sorted(BY_NAME).forEach(entries::add);
@@ -100,10 +112,16 @@ final class BandMenu extends AbstractContainerMenu {
     }
 
     Page page() { return Page.valueOf(data.getString("page")); }
+    UUID commander() { return data.hasUUID("crew") ? data.getUUID("crew") : null; }
     ListTag rows() { return data.getList("rows", Tag.TAG_COMPOUND); }
     CompoundTag selected() { return data.getCompound("selected"); }
 
-    @Override public boolean stillValid(Player player) { return BandLedger.held(player); }
+    @Override public boolean stillValid(Player player) {
+        if (!BandLedger.held(player)) return false;
+        UUID commander = commander();
+        return !(player instanceof ServerPlayer server) || commander == null
+                || BandData.get(server.serverLevel()).managed(player.getUUID(), commander) != null;
+    }
     @Override public ItemStack quickMoveStack(Player player, int slot) { return ItemStack.EMPTY; }
 
     // Vanilla routes the button through the player's currently open container id.
@@ -111,51 +129,67 @@ final class BandMenu extends AbstractContainerMenu {
     @Override public boolean clickMenuButton(Player user, int button) {
         if (!(user instanceof ServerPlayer player) || player.containerMenu != this || !stillValid(player)) return false;
         UUID id = selected().hasUUID("id") ? selected().getUUID("id") : null;
+        UUID commander = commander();
         int offset = data.getInt("offset");
         Page page = page();
         if (button == 15) {
-            BandLedger.show(player, new View(Page.GUIDE, null, 0));
+            BandLedger.show(player, new View(Page.GUIDE, null, 0, commander));
             return true;
         }
         if (button >= 0 && button <= 2) {
-            BandLedger.show(player, new View(Page.values()[button], null, 0));
+            BandLedger.show(player, new View(Page.values()[button], null, 0, commander));
             return true;
         }
-        if (!data.getBoolean("owner")) return false;
+        if (commander == null) return false;
+        if (button == SWITCH_CREW_BUTTON) {
+            var crews = BandData.get(player.serverLevel()).manageable(player.getUUID());
+            if (crews.size() < 2) return false;
+            for (int i = 0; i < crews.size(); i++) {
+                if (crews.get(i).commander.equals(commander)) {
+                    BandLedger.show(player, new View(Page.HANDS, null, 0, crews.get((i + 1) % crews.size()).commander));
+                    return true;
+                }
+            }
+            return false;
+        }
         if (button == 3 || button == 4) {
-            BandLedger.show(player, new View(page, null, offset + (button == 3 ? -1 : 1)));
+            BandLedger.show(player, new View(page, null, offset + (button == 3 ? -1 : 1), commander));
             return true;
         }
         if (button >= 5 && button < 5 + rows().size()) {
-            BandLedger.show(player, new View(page, rows().getCompound(button - 5).getUUID("id"), offset));
+            BandLedger.show(player, new View(page, rows().getCompound(button - 5).getUUID("id"), offset, commander));
             return true;
         }
         if (page == Page.HANDS && id != null && button >= 10 && button <= 13) {
-            BandLedger.show(player, new View(Page.values()[Page.PROFESSION.ordinal() + button - 10], id, offset));
+            BandLedger.show(player, new View(Page.values()[Page.PROFESSION.ordinal() + button - 10], id, offset, commander));
             return true;
         }
         if (page.ordinal() >= Page.PROFESSION.ordinal() && button == 14) {
-            BandLedger.show(player, new View(Page.HANDS, id, offset));
+            BandLedger.show(player, new View(Page.HANDS, id, offset, commander));
             return true;
         }
         boolean known = true;
         int n = button - 20;
         if (page == Page.ORDERS && n >= 0 && n < BandData.Order.values().length) {
-            BandService.action(player, "order", null, BandData.Order.values()[n].name());
+            BandService.action(player, commander, "order", null, BandData.Order.values()[n].name());
         } else if (page == Page.ORDERS && (button == 30 || button == 31)) {
-            BandService.action(player, button == 30 ? "clear_box" : "clear_farm", null, "");
+            BandService.action(player, commander, button == 30 ? "clear_box" : "clear_farm", null, "");
+        } else if (page == Page.ORDERS && button == CEASE_COMBAT_BUTTON) {
+            BandService.action(player, commander, "toggle_cease_combat", null, "");
         } else if (page == Page.PEOPLE && id != null && button >= 20 && button <= 22) {
-            BandService.action(player, List.of("invite","kick","transfer").get(n), id, "");
+            BandService.action(player, commander, List.of("invite","kick","transfer").get(n), id, "");
+        } else if (page == Page.PEOPLE && id != null && button == SET_ADMIN_BUTTON) {
+            BandService.action(player, commander, "set_admin", id, Boolean.toString(!selected().getString("role").equals("admin")));
         } else if (page == Page.PROFESSION && id != null && n >= 0 && n < BandData.Profession.values().length) {
-            BandService.action(player, "profession", id, BandData.Profession.values()[n].name());
+            BandService.action(player, commander, "profession", id, BandData.Profession.values()[n].name());
         } else if (page == Page.THEME && id != null && n >= 0 && n < BandData.TradeTheme.values().length) {
-            BandService.action(player, "theme", id, BandData.TradeTheme.values()[n].name());
+            BandService.action(player, commander, "theme", id, BandData.TradeTheme.values()[n].name());
         } else if (page == Page.PERSONAL && id != null && n >= 0 && n <= BandData.Order.values().length) {
-            BandService.action(player, "personal", id, n == 0 ? "BAND" : BandData.Order.values()[n - 1].name());
+            BandService.action(player, commander, "personal", id, n == 0 ? "BAND" : BandData.Order.values()[n - 1].name());
         } else if (page == Page.DISMISS && id != null && button == 20) {
-            BandService.action(player, "dismiss", id, "");
+            BandService.action(player, commander, "dismiss", id, "");
         } else known = false;
-        if (known) BandLedger.show(player, new View(page.ordinal() >= Page.PROFESSION.ordinal() ? Page.HANDS : page, id, offset));
+        if (known) BandLedger.show(player, new View(page.ordinal() >= Page.PROFESSION.ordinal() ? Page.HANDS : page, id, offset, commander));
         return known;
     }
 }

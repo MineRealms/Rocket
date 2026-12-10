@@ -4,6 +4,7 @@
   "package": "cn.minerealms.ImmersiveAstra.mixin.launch",
   "compatibilityLevel": "JAVA_17",
   "mixins": ["MeshMovementMixin", "MeshSupportMixin", "ElevatorSneakMixin", "FormedCasingMixin", "StationPacketMixin", "StationTrackingMixin",
-    "VacuumWeatherMixin", "VacuumPrecipitationMixin", "OrbitalGravityMixin", "OrbitalMovementListenerMixin"],
+    "VacuumWeatherMixin", "VacuumPrecipitationMixin", "OrbitalGravityMixin", "OrbitalMovementListenerMixin",
+    "BandfolkVillagerTypeMixin", "BandfolkVillagerBreedingMixin"],
   "injectors": {"defaultRequire": 1}
 }

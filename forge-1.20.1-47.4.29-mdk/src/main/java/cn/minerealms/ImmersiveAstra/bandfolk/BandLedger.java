@@ -40,10 +40,10 @@ final class BandLedger extends Item {
     @Override public InteractionResult interactLivingEntity(ItemStack stack, Player player, LivingEntity target, InteractionHand hand) {
         if (!player.isShiftKeyDown() || !(target instanceof HandEntity)) return InteractionResult.PASS;
         if (player instanceof ServerPlayer server) {
-            var band = BandData.get(server.serverLevel()).owned(server.getUUID());
-            if (band == null || !band.hands.containsKey(target.getUUID())) {
-                player.displayClientMessage(Component.translatable("ledger.bandfolk.only_commander"), true);
-            } else open(server, target.getUUID());
+            var band = BandData.get(server.serverLevel()).forHand(target.getUUID());
+            if (band == null || !band.canManage(server.getUUID())) {
+                player.displayClientMessage(Component.translatable("bandfolk.status.only_management"), true);
+            } else show(server, new BandMenu.View(BandMenu.Page.HANDS, target.getUUID(), 0, band.commander));
         }
         return InteractionResult.sidedSuccess(player.level().isClientSide);
     }

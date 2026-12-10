@@ -39,8 +39,11 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
 
     @Override protected void init() {
         super.init();
-        if (!menu.data.getBoolean("owner")) return;
+        if (menu.commander() == null) return;
         var page = menu.page();
+        boolean owner = menu.data.getBoolean("owner");
+        if (menu.data.getBoolean("canSwitchCrew"))
+            button(132, 3, 132, 15, tr("switch_crew", menu.data.getString("captainName")), BandMenu.SWITCH_CREW_BUTTON, false);
         for (int i = 0; i < 3; i++) {
             var tab = BandMenu.Page.values()[i];
             button(9 + i * 96, 25, 91, 16, tr(tab.name().toLowerCase(Locale.ROOT)), i,
@@ -62,8 +65,13 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
         var selected = menu.selected();
         if (page == BandMenu.Page.ORDERS) {
             enumButtons("order", BandData.Order.values(), 11, 65);
-            button(167, 65, 126, 17, tr("clear_box"), 30, false);
-            button(167, 85, 126, 17, tr("clear_farm"), 31, false);
+            if (owner) {
+                button(167, 65, 126, 17, tr("clear_box"), 30, false);
+                button(167, 85, 126, 17, tr("clear_farm"), 31, false);
+            }
+            boolean ceaseCombat = menu.data.getBoolean("ceaseCombat");
+            button(167, 140, 126, 17, tr(ceaseCombat ? "cease_combat_on" : "cease_combat_off"),
+                    BandMenu.CEASE_COMBAT_BUTTON, ceaseCombat);
         } else if (!selected.isEmpty()) {
             switch (page) {
                 case HANDS -> {
@@ -73,8 +81,11 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
                     button(166, 133, 130, 16, tr("dismiss"), 13, false);
                 }
                 case PEOPLE -> {
-                    if (selected.getString("role").equals("nearby")) button(166, 82, 130, 18, tr("invite"), 20, false);
-                    if (selected.getString("role").equals("member")) {
+                    String role = selected.getString("role");
+                    if (role.equals("nearby")) button(166, 82, 130, 18, tr("invite"), 20, false);
+                    if (owner && (role.equals("member") || role.equals("admin"))) {
+                        boolean admin = role.equals("admin");
+                        button(166, 62, 130, 18, tr(admin ? "admin_on" : "admin_off"), BandMenu.SET_ADMIN_BUTTON, admin);
                         button(166, 82, 130, 18, tr("kick"), 21, false);
                         if (selected.getBoolean("online")) button(166, 104, 130, 18, tr("transfer"), 22, false);
                     }
@@ -128,15 +139,19 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
         g.fill(x+1,y+1,x+imageWidth-1,y+imageHeight-1,0xFF252923);
         g.fill(x+1,y+1,x+imageWidth-1,y+21,0xFF3E4036);
         g.fill(x+9,y+178,x+297,y+179,0xFF655D48);
-        if (menu.data.getBoolean("owner") && menu.page() != BandMenu.Page.GUIDE) g.fill(x+160,y+47,x+161,y+154,0xFF4E5146);
+        if (menu.commander() != null && menu.page() != BandMenu.Page.GUIDE) g.fill(x+160,y+47,x+161,y+154,0xFF4E5146);
     }
 
     @Override protected void renderLabels(GuiGraphics g, int mx, int my) {
         g.drawString(font,title,10,7,GOLD,false);
-        if (!menu.data.getBoolean("owner")) {
+        if (menu.commander() == null) {
             g.drawWordWrap(font,tr("empty_guide"),12,44,278,INK);
             g.drawWordWrap(font,tr("safety"),12,182,280,MUTED);
             return;
+        }
+        if (!menu.data.getBoolean("owner") && !menu.data.getBoolean("canSwitchCrew")) {
+            var crew = tr("crew_of", menu.data.getString("captainName"));
+            g.drawString(font, font.plainSubstrByWidth(crew.getString(), 132), 132, 7, MUTED, false);
         }
         var page = menu.page();
         if (page == BandMenu.Page.GUIDE) {
@@ -156,7 +171,9 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
                 g.drawString(font,term("order",row.getString("personal")),166,58,MUTED,false);
                 if ("trader".equals(row.getString("profession"))) g.drawString(font,term("theme",row.getString("theme")),166,68,MUTED,false);
             } else if (page == BandMenu.Page.PEOPLE) {
-                g.drawString(font,tr(row.getBoolean("online") ? "online" : "offline"),166,50,INK,false);
+                var role = tr(row.getString("role"));
+                var online = tr(row.getBoolean("online") ? "online" : "offline");
+                g.drawString(font, Component.empty().append(role).append(" · ").append(online), 166, 50, INK, false);
             } else g.drawString(font,tr(page.name().toLowerCase(Locale.ROOT)),166,49,GOLD,false);
         }
         g.drawString(font,tr("payroll",menu.data.getInt("wage"),menu.data.getInt("missed")),10,183,GOLD,false);

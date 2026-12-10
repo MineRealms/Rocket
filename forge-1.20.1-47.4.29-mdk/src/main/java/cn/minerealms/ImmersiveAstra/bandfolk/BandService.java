@@ -41,7 +41,7 @@ public final class BandService {
         if (hand!=null) hand.syncBand(b,b==null?null:b.hands.get(id));
     }
     public static boolean hire(ServerPlayer player, HandEntity hand, InteractionHand side) {
-        if (!player.isAlive() || player.isSpectator() || !hand.isAlive() || player.level()!=hand.level()
+        if (!player.isAlive() || player.isSpectator() || !hand.isAlive() || hand.isBaby() || player.level()!=hand.level()
                 || player.distanceToSqr(hand)>36) return false;
         ServerLevel level=player.serverLevel(); BandData data=BandData.get(level);
         if (data.forHand(hand.getUUID())!=null) return false;
@@ -53,7 +53,7 @@ public final class BandService {
         if (b==null) { b=new Band(player.getUUID()); data.add(b); }
         if (b.hands.isEmpty()) { b.lastPaidDay=day(level); b.missedDays=0; }
         money.shrink(cost);
-        Member member=new Member(hand.getName().getString(),hand.profession(),hand.theme());
+        Member member=new Member(hand.crewName().getString(),hand.profession(),hand.theme());
         data.addHand(b,hand.getUUID(),member); hand.setHunger(20); hand.syncBand(b,member);
         tell(player,"hired"); return true;
     }
@@ -78,7 +78,7 @@ public final class BandService {
     public static boolean loyalty(ServerPlayer player,UUID id,int value) {
         if (!player.hasPermissions(2)) return false;
         Band b=BandData.get(player.serverLevel()).owned(player.getUUID());
-        if (b==null || !b.hands.containsKey(id)) return tell(player,"only_commander");
+        if (b==null || !b.hands.containsKey(id)) return tell(player,"captain_only");
         if (!(player.serverLevel().getEntity(id) instanceof HandEntity hand) || player.distanceToSqr(hand)>64)
             return tell(player,"out_of_range");
         loyalty(player.serverLevel(),b,id,value); return true;
@@ -162,7 +162,7 @@ public final class BandService {
         if (player.isSpectator() || !player.isAlive() || !player.isHolding(Bandfolk.SEAL.get())
                 || !player.serverLevel().hasChunkAt(pos) || !pos.closerToCenterThan(player.position(),8)) return false;
         ServerLevel level=player.serverLevel(); BandData data=BandData.get(level); Band b=data.owned(player.getUUID());
-        if (b==null) return tell(player,"only_commander");
+        if (b==null) return tell(player,"captain_only");
         if (sneak && level.getBlockState(pos).is(Blocks.FARMLAND)) {
             b.farmCenter=GlobalPos.of(level.dimension(),pos.immutable()); data.setDirty(); tell(player,"farm"); return true;
         }
@@ -209,14 +209,23 @@ public final class BandService {
         take(box,take(off,take(main,cost))); return true;
     }
     public static boolean action(ServerPlayer player,String action,UUID target,String value) {
+        return action(player, null, action, target, value);
+    }
+
+    static boolean action(ServerPlayer player, UUID commander, String action, UUID target, String value) {
         if (!player.isAlive() || player.isSpectator() || !player.isHolding(Bandfolk.LEDGER.get())) return false;
-        var level=player.serverLevel(); BandData data=BandData.get(level); Band b=data.owned(player.getUUID());
-        if (b==null) return tell(player,"only_commander");
+        var level=player.serverLevel(); BandData data=BandData.get(level); Band b=data.managed(player.getUUID(), commander);
+        if (b==null) return tell(player,"only_management");
+        boolean owner = b.commander.equals(player.getUUID());
         Member m=target==null?null:b.hands.get(target);
         switch(action) {
             case "order" -> {
                 Order order=value(Order.class,value,null); if (order==null) return false;
                 b.order=order; b.hands.keySet().forEach(id->sync(level,b,id));
+            }
+            case "toggle_cease_combat" -> {
+                b.ceaseCombat = !b.ceaseCombat;
+                b.hands.keySet().forEach(id -> sync(level, b, id));
             }
             case "personal" -> {
                 Order order=value(Order.class,value,null);
@@ -237,40 +246,92 @@ public final class BandService {
                 m.theme=theme; m.themeDay=day(level); sync(level,b,target);
             }
             case "dismiss" -> { if (m==null) return false; leave(level,b,target); }
-            case "clear_box" -> { if (b.strongbox!=null) b.partners.remove(b.strongbox); b.strongbox=null; }
-            case "clear_farm" -> b.farmCenter=null;
+            case "clear_box" -> {
+                if (!owner) return tell(player, "captain_only");
+                if (b.strongbox!=null) b.partners.remove(b.strongbox);
+                b.strongbox=null;
+            }
+            case "clear_farm" -> {
+                if (!owner) return tell(player, "captain_only");
+                b.farmCenter=null;
+            }
+            case "set_admin" -> {
+                if (!owner) return tell(player, "captain_only");
+                if (target == null || target.equals(b.commander) || !b.playerMembers.contains(target)) return false;
+                if ("true".equals(value)) b.administrators.add(target);
+                else if ("false".equals(value)) {
+                    b.administrators.remove(target);
+                    if (target.equals(b.inviter)) b.clearOffer();
+                } else return false;
+            }
             case "invite", "transfer" -> {
-                if (target==null || target.equals(player.getUUID())) return false;
-                ServerPlayer other=level.getServer().getPlayerList().getPlayer(target);
-                boolean transfer=action.equals("transfer");
-                if (other==null || !other.isAlive() || other.isSpectator() || (!transfer && !near(player,other))) return tell(player,"out_of_range");
-                if (transfer ? !data.canTransfer(b,target) : !canJoin(data,b,target)) return tell(player,"roster_limit");
-                b.pending=target; b.offerToken=UUID.randomUUID(); b.until=level.getServer().overworld().getGameTime()+600; b.transfer=transfer;
-                other.displayClientMessage(Component.translatable(transfer?"bandfolk.status.offer_transfer":"bandfolk.status.offer_invite",player.getDisplayName()),true);
-                if (transfer) {
-                    var confirm=Component.translatable("bandfolk.status.confirm_transfer",player.getDisplayName())
-                            .withStyle(style->style.withUnderlined(true).withClickEvent(new net.minecraft.network.chat.ClickEvent(
-                                    net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND,
-                                    "/bandfolk_accept "+b.commander+" "+b.offerToken)));
-                    other.sendSystemMessage(confirm);
-                }
-                tell(player,"pending");
+                if (target == null) return false;
+                return offerRosterChange(player, b, level.getServer().getPlayerList().getPlayer(target), action.equals("transfer"));
             }
             case "kick" -> {
+                if (!owner) return tell(player, "captain_only");
                 if (target==null || target.equals(b.commander) || !b.playerMembers.remove(target)) return false;
-                if (target.equals(b.pending)) b.pending=null;
+                b.administrators.remove(target);
+                if (target.equals(b.pending) || target.equals(b.inviter)) b.clearOffer();
             }
             default -> { return false; }
         }
         data.setDirty(); return true;
     }
+
+    static boolean offerRosterChange(ServerPlayer inviter, Band crew, ServerPlayer recipient, boolean transfer) {
+        UUID issuer = inviter.getUUID();
+        boolean owner = issuer.equals(crew.commander);
+        if (!crew.canManage(issuer)) return tell(inviter, "only_management");
+        if (transfer && !owner) return tell(inviter, "captain_only");
+        if (recipient == null || !recipient.isAlive() || recipient.isSpectator() || (!transfer && !near(inviter, recipient)))
+            return tell(inviter, "out_of_range");
+        UUID target = recipient.getUUID();
+        if (target.equals(issuer)) return false;
+        var level = inviter.serverLevel();
+        var data = BandData.get(level);
+        if (transfer ? !data.canTransfer(crew, target) : !canJoin(data, crew, target))
+            return tell(inviter, "roster_limit");
+        long now = level.getServer().overworld().getGameTime();
+        if (!owner && crew.pending != null && crew.transfer && crew.until > now) return tell(inviter, "transfer_pending");
+        // A recipient accepts by interacting with the inviter, so keep one invitation per pair.
+        if (!transfer) {
+            for (Band other : data.manageable(issuer)) {
+                if (other != crew && !other.transfer && target.equals(other.pending) && issuer.equals(other.offerIssuer()))
+                    other.clearOffer();
+            }
+        }
+        crew.pending = target;
+        crew.offerToken = UUID.randomUUID();
+        crew.until = now + 600;
+        crew.transfer = transfer;
+        crew.inviter = owner ? null : issuer;
+        data.setDirty();
+        recipient.displayClientMessage(Component.translatable(
+                transfer ? "bandfolk.status.offer_transfer" : "bandfolk.status.offer_invite", inviter.getDisplayName()), true);
+        if (transfer) {
+            var confirm = Component.translatable("bandfolk.status.confirm_transfer", inviter.getDisplayName())
+                    .withStyle(style -> style.withUnderlined(true).withClickEvent(new net.minecraft.network.chat.ClickEvent(
+                            net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND,
+                            "/bandfolk_accept " + crew.commander + " " + crew.offerToken)));
+            recipient.sendSystemMessage(confirm);
+        }
+        tell(inviter, "pending");
+        return true;
+    }
+
     private static boolean near(ServerPlayer a,ServerPlayer b) { return a.level()==b.level() && a.distanceToSqr(b)<=64; }
     private static boolean canJoin(BandData d,Band b,UUID id) {
         return !b.playerMembers.contains(id) && !d.otherMember(id,b) && b.playerMembers.size()-1<BandConfig.get().maxPlayerMembers;
     }
-    public static boolean accept(ServerPlayer player,ServerPlayer owner) {
-        if (!player.isShiftKeyDown() || !near(player,owner)) return false;
-        return completeOffer(player,owner);
+    public static boolean accept(ServerPlayer player,ServerPlayer inviter) {
+        if (!player.isShiftKeyDown() || !near(player,inviter)) return false;
+        var data = BandData.get(player.serverLevel());
+        for (Band band : data.manageable(inviter.getUUID())) {
+            if (player.getUUID().equals(band.pending) && inviter.getUUID().equals(band.offerIssuer()))
+                return completeOffer(player, inviter, band);
+        }
+        return false;
     }
     @SubscribeEvent public static void registerConsent(net.minecraftforge.event.RegisterCommandsEvent event) {
         var uuid=net.minecraft.commands.arguments.UuidArgument.uuid();
@@ -282,16 +343,19 @@ public final class BandService {
                     var token=net.minecraft.commands.arguments.UuidArgument.getUuid(ctx,"offer");
                     var owner=p.getServer().getPlayerList().getPlayer(ownerId);
                     var b=BandData.get(p.serverLevel()).owned(ownerId);
-                    return b!=null && b.transfer && token.equals(b.offerToken) && owner!=null && completeOffer(p,owner) ? 1 : 0;
+                    return b!=null && b.transfer && token.equals(b.offerToken) && owner!=null && completeOffer(p,owner,b) ? 1 : 0;
                 }))));
     }
-    private static boolean completeOffer(ServerPlayer player,ServerPlayer owner) {
-        var level=player.serverLevel(); var data=BandData.get(level); Band b=data.owned(owner.getUUID());
-        if (b==null || !player.getUUID().equals(b.pending) || !player.isAlive()
-                || player.isSpectator() || !owner.isAlive() || (!b.transfer && !near(player,owner))) return false;
-        b.pending=null; data.setDirty();
-        if (level.getServer().overworld().getGameTime()>=b.until) return tell(player,"expired");
-        if (b.transfer) {
+    private static boolean completeOffer(ServerPlayer player,ServerPlayer inviter,Band b) {
+        var level=player.serverLevel(); var data=BandData.get(level);
+        if (!b.canManage(inviter.getUUID()) || !inviter.getUUID().equals(b.offerIssuer()) || !player.getUUID().equals(b.pending)
+                || !player.isAlive() || player.isSpectator() || !inviter.isAlive() || inviter.isSpectator()
+                || (!b.transfer && !near(player,inviter))) return false;
+        boolean transfer = b.transfer;
+        long until = b.until;
+        b.clearOffer(); data.setDirty();
+        if (level.getServer().overworld().getGameTime()>=until) return tell(player,"expired");
+        if (transfer) {
             if (!data.canTransfer(b,player.getUUID())) return tell(player,"roster_limit");
             data.handOver(b,player.getUUID());
             b.hands.keySet().forEach(id->sync(level,b,id));
@@ -299,19 +363,19 @@ public final class BandService {
             if (!canJoin(data,b,player.getUUID())) return tell(player,"roster_limit");
             b.playerMembers.add(player.getUUID());
         }
-        tell(player,"accepted"); tell(owner,"accepted"); return true;
+        tell(player,"accepted"); tell(inviter,"accepted"); return true;
     }
     @SubscribeEvent public static void interact(PlayerInteractEvent.EntityInteract e) {
         if (e.getHand()==InteractionHand.MAIN_HAND && e.getEntity() instanceof ServerPlayer p
-                && e.getTarget() instanceof ServerPlayer owner && accept(p,owner)) {
+                && e.getTarget() instanceof ServerPlayer inviter && accept(p,inviter)) {
             e.setCancellationResult(InteractionResult.SUCCESS); e.setCanceled(true);
         }
     }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
         var data=BandData.get(p.serverLevel());
-        for (Band b:data.bands()) if (b.pending!=null && (b.commander.equals(p.getUUID()) || b.pending.equals(p.getUUID()))) {
-            b.pending=null; data.setDirty();
+        for (Band b:data.bands()) if (b.pending!=null && (b.offerIssuer().equals(p.getUUID()) || b.pending.equals(p.getUUID()))) {
+            b.clearOffer(); data.setDirty();
         }
     }
 

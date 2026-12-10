@@ -8,6 +8,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -38,12 +39,47 @@ public final class BandServiceTests {
         test.assertTrue(!data.canTransfer(band,b),"outgoing commander cannot join a second crew as a member");
         second.playerMembers.remove(a);
         test.assertTrue(data.canTransfer(band,b),"consenting member must be eligible");
+        band.administrators.add(b);
         data.handOver(band,b);
         var copy=BandData.load(data.save(new CompoundTag())); var restored=copy.owned(b);
         test.assertTrue(copy.wardAt(otherHalf).contains(restored),"guard index survives transfer and restart");
         test.assertTrue(restored==copy.forHand(hand) && copy.owned(a)==null && restored.playerMembers.contains(a),"authority survives restart");
+        test.assertTrue(!restored.canManage(a) && !restored.isAdministrator(b),"Transfer retained the previous captain or duplicated the new captain's role");
         test.assertTrue(restored.effectiveOrder(hand)==BandData.Order.STAY && restored.hands.get(hand).professionDay==48
                 && restored.hands.get(hand).loyalty==61,"offline hand details survive restart");
+        test.succeed();
+    }
+
+    @GameTest(template="crew_yard")
+    public static void adminCanInviteAndRevocationCancelsPendingConsent(GameTestHelper test) {
+        var level = test.getLevel();
+        var captain = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "InviteCaptain"));
+        var admin = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "InviteAdmin"));
+        var guest = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "InviteGuest"));
+        var data = BandData.get(level);
+        var crew = new BandData.Band(captain.getUUID());
+        crew.playerMembers.add(admin.getUUID());
+        data.add(crew);
+        captain.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Bandfolk.LEDGER.get()));
+        admin.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Bandfolk.LEDGER.get()));
+        var position = test.absolutePos(new BlockPos(6, 2, 5)).getCenter();
+        captain.setPos(position); admin.setPos(position); guest.setPos(position);
+        UUID editor = admin.getUUID(), invitee = guest.getUUID();
+        test.assertTrue(BandService.action(captain, "set_admin", editor, "true")
+                && BandService.offerRosterChange(admin, crew, guest, false), "Admin could not invite a player");
+        guest.setShiftKeyDown(true);
+        test.assertTrue(!BandService.accept(guest, captain) && !crew.playerMembers.contains(invitee),
+                "The invitation was attributed to the captain instead of the actual inviter");
+        test.assertTrue(BandService.action(captain, "set_admin", editor, "false") && crew.pending == null
+                && !BandService.accept(guest, admin) && !BandService.offerRosterChange(admin, crew, guest, false),
+                "Revoked admin could still issue an invite or accept a pending invite");
+        test.assertTrue(BandService.action(captain, "set_admin", editor, "true")
+                && BandService.offerRosterChange(admin, crew, guest, false) && BandService.accept(guest, admin)
+                && crew.playerMembers.contains(invitee) && !crew.canManage(invitee), "Accepting an admin's invite did not add a regular member");
+        test.assertTrue(!BandService.offerRosterChange(admin, crew, guest, true),
+                "An admin could offer command to an otherwise eligible crew member");
+        test.assertTrue(BandService.action(captain, "kick", editor, "") && !crew.administrators.contains(editor),
+                "Removing a player retained their former administrator grant");
         test.succeed();
     }
 
@@ -55,7 +91,7 @@ public final class BandServiceTests {
         var position=test.absolutePos(new BlockPos(6,2,5));
         owner.setPos(position.getX()+0.5,position.getY(),position.getZ()+0.5);
         guest.setPos(owner.position());
-        var hand=test.spawn(Bandfolk.HAND.get(),new BlockPos(7,2,5));
+        var hand=(HandEntity)test.spawn(EntityType.VILLAGER,new BlockPos(7,2,5));
         int cost=BandConfig.get().hirePrice(hand.profession());
         owner.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.EMERALD,cost+1));
         test.assertTrue(BandService.hire(owner,hand,InteractionHand.MAIN_HAND),"hire");
@@ -127,7 +163,7 @@ public final class BandServiceTests {
         var hands=new java.util.ArrayList<HandEntity>();
         try {
             for (int i=0;i<=cap;i++) {
-                var hand=test.spawn(Bandfolk.HAND.get(),new BlockPos(6+i%3,2,6+i/3%3));
+                var hand=(HandEntity)test.spawn(EntityType.VILLAGER,new BlockPos(6+i%3,2,6+i/3%3));
                 hands.add(hand);
                 hand.setProfession(BandData.Profession.HAULER);
                 int starting=BandConfig.get().hirePrice(hand.profession())+1;
@@ -161,7 +197,7 @@ public final class BandServiceTests {
         var hands=new java.util.ArrayList<HandEntity>();
         try {
             for (var profession:BandData.Profession.values()) {
-                var hand=test.spawn(Bandfolk.HAND.get(),new BlockPos(4+profession.ordinal(),2,6));
+                var hand=(HandEntity)test.spawn(EntityType.VILLAGER,new BlockPos(4+profession.ordinal(),2,6));
                 hands.add(hand);
                 var member=new BandData.Member("Order fixture",profession,BandData.TradeTheme.FIELD);
                 data.addHand(band,hand.getUUID(),member);
@@ -172,18 +208,19 @@ public final class BandServiceTests {
                 for (var hand:hands) {
                     var tag=new CompoundTag();
                     hand.addAdditionalSaveData(tag);
-                    test.assertTrue(band.effectiveOrder(hand.getUUID())==order && tag.getString("effectiveOrder").equals(order.name()),
+                    var crew = tag.getCompound("Bandfolk");
+                    test.assertTrue(band.effectiveOrder(hand.getUUID())==order && crew.getString("effectiveOrder").equals(order.name()),
                             hand.profession()+" received "+order);
                     if (order==BandData.Order.STAY) {
                         var anchor=hand.blockPosition();
-                        test.assertTrue(tag.contains("stayPos") && tag.getLong("stayPos")==anchor.asLong(),"STAY captures current position");
-                        var reloaded=Bandfolk.HAND.get().create(level);
+                        test.assertTrue(crew.contains("stayPos") && crew.getLong("stayPos")==anchor.asLong(),"STAY captures current position");
+                        var reloaded=(HandEntity)EntityType.VILLAGER.create(level);
                         reloaded.setPos(anchor.getX()+2,anchor.getY(),anchor.getZ());
                         reloaded.readAdditionalSaveData(tag);
                         reloaded.syncBand(band,band.hands.get(hand.getUUID()));
                         var copy=new CompoundTag();
                         reloaded.addAdditionalSaveData(copy);
-                        test.assertTrue(copy.contains("stayPos") && copy.getLong("stayPos")==anchor.asLong(),"reload preserves STAY anchor");
+                        test.assertTrue(copy.getCompound("Bandfolk").getLong("stayPos")==anchor.asLong(),"reload preserves STAY anchor");
                     }
                 }
             }

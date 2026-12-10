@@ -9,7 +9,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.*;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.InteractionHand;
@@ -20,27 +19,33 @@ import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.*;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.village.ReputationEventType;
+import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
-import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraftforge.event.entity.SpawnPlacementRegisterEvent;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
 import cn.minerealms.ImmersiveAstra.bandfolk.BandData.*;
 
-public final class HandEntity extends PathfinderMob implements HandTrades.Host {
+public final class HandEntity extends Villager implements HandTrades.Host {
     private static final EntityDataAccessor<Integer> JOB = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> NAME = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> HIRED = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final UUID CREW_ATTRIBUTE = UUID.fromString("9c676652-e106-4376-a255-cac7aea0892f");
     private TradeTheme theme = TradeTheme.FIELD;
     private UUID commander;
     private int loyalty, hunger;
     private boolean restoreMembership = true;
+    private boolean savingVillagerOffers;
     final HandJobs jobs = new HandJobs();
     final HandTrades trades = new HandTrades(this);
     final SimpleContainer provisions = new SimpleContainer(4);
     final HandBrain brain = new HandBrain(this);
 
-    public HandEntity(EntityType<? extends HandEntity> type, Level level) { super(type, level); }
+    public HandEntity(EntityType<? extends Villager> type, Level level) { super(type, level); }
     public HandTrades handTrades() { return trades; }
     public Profession profession() { return Profession.values()[entityData.get(JOB)]; }
     public TradeTheme theme() { return theme; }
@@ -53,21 +58,34 @@ public final class HandEntity extends PathfinderMob implements HandTrades.Host {
 
     @Override protected void defineSynchedData() {
         super.defineSynchedData(); entityData.define(JOB, 0); entityData.define(NAME, 0);
+        entityData.define(HIRED, false);
     }
 
-    @Override protected Component getTypeName() { return Component.translatable("hand.bandfolk.name." + entityData.get(NAME)); }
-
-    public static AttributeSupplier.Builder attributes() {
-        return createMobAttributes().add(Attributes.MAX_HEALTH, 24).add(Attributes.MOVEMENT_SPEED, 0.28)
-                .add(Attributes.ATTACK_DAMAGE, 1).add(Attributes.ARMOR, 0).add(Attributes.FOLLOW_RANGE, 48);
+    Component crewName() {
+        var customName = getCustomName();
+        return customName != null ? customName : Component.translatable("hand.bandfolk.name." + entityData.get(NAME));
     }
+
+    @Override protected Component getTypeName() { return entityData.get(HIRED) ? crewName() : super.getTypeName(); }
 
     public void setProfession(Profession value) {
         entityData.set(JOB, value.ordinal());
-        getAttribute(Attributes.MAX_HEALTH).setBaseValue(value == Profession.WARDEN ? 36 : 24);
-        getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(value == Profession.HAULER ? 0.30 : 0.28);
-        getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(value == Profession.WARDEN ? 4 : 1);
+        if (entityData.get(HIRED)) applyCrewStats(value);
+    }
+
+    private void applyCrewStats(@Nullable Profession role) {
+        boolean warden = role == Profession.WARDEN;
+        updateCrewAttribute(Attributes.MAX_HEALTH, role == null ? 0 : warden ? 16 : 4, AttributeModifier.Operation.ADDITION);
+        updateCrewAttribute(Attributes.MOVEMENT_SPEED, role == null ? 0 : role == Profession.HAULER ? -0.40 : -0.44,
+                AttributeModifier.Operation.MULTIPLY_TOTAL);
+        updateCrewAttribute(Attributes.ATTACK_DAMAGE, warden ? 3 : 0, AttributeModifier.Operation.ADDITION);
         if (getHealth() > getMaxHealth()) setHealth(getMaxHealth());
+    }
+
+    private void updateCrewAttribute(Attribute attribute, double amount, AttributeModifier.Operation operation) {
+        var instance = getAttribute(attribute);
+        instance.removeModifier(CREW_ATTRIBUTE);
+        if (amount != 0) instance.addTransientModifier(new AttributeModifier(CREW_ATTRIBUTE, "Bandfolk profession", amount, operation));
     }
 
     @Override public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty,
@@ -75,33 +93,32 @@ public final class HandEntity extends PathfinderMob implements HandTrades.Host {
         group = super.finalizeSpawn(level, difficulty, reason, group, tag);
         setProfession(Profession.values()[random.nextInt(Profession.values().length)]);
         setTheme(TradeTheme.values()[random.nextInt(TradeTheme.values().length)]);
-        entityData.set(NAME, random.nextInt(24)); setHealth(getMaxHealth());
+        entityData.set(NAME, random.nextInt(24));
         return group;
     }
 
-    public static void registerSpawns(SpawnPlacementRegisterEvent event) {
-        event.register(Bandfolk.HAND.get(), SpawnPlacements.Type.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                (type, level, reason, pos, rng) -> level.getLevel().dimension() == Level.OVERWORLD
-                        && level.getFluidState(pos).isEmpty() && level.getFluidState(pos.below()).isEmpty()
-                        && !level.getBlockState(pos.below()).is(BlockTags.LEAVES)
-                        && !level.getBlockState(pos.below()).is(BlockTags.LOGS)
-                        && level.getBlockState(pos.below()).isValidSpawn(level, pos.below(), type),
-                SpawnPlacementRegisterEvent.Operation.REPLACE);
-    }
-
     @Override protected void registerGoals() {
-        goalSelector.addGoal(0, new FloatGoal(this));
-        goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8));
+        super.registerGoals();
+        goalSelector.addGoal(0, new FloatGoal(this) {
+            @Override public boolean canUse() { return commander != null && super.canUse(); }
+        });
+        goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8) {
+            @Override public boolean canUse() { return commander != null && super.canUse(); }
+            @Override public boolean canContinueToUse() { return commander != null && super.canContinueToUse(); }
+        });
     }
 
     @Override protected void customServerAiStep() {
-        super.customServerAiStep();
         if (restoreMembership) {
             var band = BandData.get((ServerLevel)level()).forHand(getUUID());
             syncBand(band, band == null ? null : band.hands.get(getUUID()));
             restoreMembership = false;
         }
-        if (commander != null && tickCount % 20 == 0) {
+        if (commander == null) {
+            super.customServerAiStep();
+            return;
+        }
+        if (tickCount % 20 == 0) {
             var data = BandData.get((ServerLevel)level());
             var band = data.owned(commander);
             var record = band == null ? null : band.hands.get(getUUID());
@@ -111,37 +128,57 @@ public final class HandEntity extends PathfinderMob implements HandTrades.Host {
             }
         }
         brain.tick();
-        if (tickCount % 20 == 0 && commander != null && profession() == Profession.TRADER) trades.tick();
+        if (tickCount % 20 == 0 && profession() == Profession.TRADER) trades.tick();
     }
-
-    // Preserve vanilla name-tag persistence separately so dismissal restores the wanderer's prior state.
-    @Override public boolean isPersistenceRequired() { return commander != null || super.isPersistenceRequired(); }
-    @Override public boolean removeWhenFarAway(double distance) { return commander == null && !hasCustomName(); }
 
     public void syncBand(@Nullable Band band, @Nullable Member member) {
         boolean leaving = commander != null && (band == null || member == null);
+        boolean joining = commander == null && band != null && member != null;
         if (leaving || (member != null && member.profession != profession())) {
-            jobs.returnCargo(this); brain.reset(); dropGear();
+            trades.close(); jobs.returnCargo(this); brain.reset(); dropGear();
         }
         if (band == null || member == null) {
             commander = null;
             loyalty = 0;
-            if (leaving) hunger = 0;
+            entityData.set(HIRED, false);
+            brain.updateCombatMode(false);
+            if (leaving) {
+                hunger = 0;
+                applyCrewStats(null);
+                refreshBrain((ServerLevel)level());
+            }
             return;
         }
-        commander = band.commander; loyalty = member.loyalty; setProfession(member.profession); setTheme(member.theme);
+        if (joining) {
+            var customer = super.getTradingPlayer();
+            if (customer != null) customer.closeContainer();
+            getBrain().stopAll((ServerLevel)level(), this);
+            getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+            getNavigation().stop();
+            if (isSleeping()) stopSleeping();
+        }
+        commander = band.commander;
+        loyalty = member.loyalty;
+        if (!entityData.get(HIRED) || member.profession != profession()) {
+            entityData.set(HIRED, true);
+            setProfession(member.profession);
+        }
+        setTheme(member.theme);
+        brain.updateCombatMode(band.ceaseCombat);
         brain.updateOrder(band.effectiveOrder(getUUID()));
     }
 
-    @Override protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+    @Override public InteractionResult mobInteract(Player player, InteractionHand hand) {
         var stack = player.getItemInHand(hand);
         if (stack.is(Bandfolk.LEDGER.get()) || stack.is(Items.NAME_TAG) || stack.getItem() instanceof SpawnEggItem) return InteractionResult.PASS;
-        if (!(player instanceof ServerPlayer serverPlayer)) return InteractionResult.SUCCESS;
+        boolean hiring = !isBaby() && player.isShiftKeyDown() && stack.is(Items.EMERALD);
+        if (!(player instanceof ServerPlayer serverPlayer))
+            return hiring || entityData.get(HIRED) ? InteractionResult.SUCCESS : super.mobInteract(player, hand);
         var band = BandData.get(serverPlayer.serverLevel()).forHand(getUUID());
         syncBand(band, band == null ? null : band.hands.get(getUUID()));
         if (commander == null) {
-            if (stack.is(Items.EMERALD)) BandService.hire(serverPlayer, this, hand);
-            else player.displayClientMessage(Component.translatable("hand.bandfolk.unhired"), true);
+            if (!hiring) return super.mobInteract(player, hand);
+            BandService.hire(serverPlayer, this, hand);
             return InteractionResult.CONSUME;
         }
         EquipmentSlot slot = stack.getItem() instanceof SwordItem ? EquipmentSlot.MAINHAND :
@@ -156,16 +193,37 @@ public final class HandEntity extends PathfinderMob implements HandTrades.Host {
         return InteractionResult.CONSUME;
     }
 
-    @Override protected void doPush(Entity other) {
-        if (commander != null || !(other instanceof Player)) super.doPush(other);
+    @Override public boolean wantsToPickUp(ItemStack stack) { return commander == null && super.wantsToPickUp(stack); }
+
+    private boolean crewTrading() { return commander != null && profession() == Profession.TRADER; }
+
+    @Override public MerchantOffers getOffers() {
+        return crewTrading() && !savingVillagerOffers ? HandTrades.Host.super.getOffers() : super.getOffers();
     }
 
-    @Override public void push(Entity other) {
-        if (commander != null || !(other instanceof Player)) super.push(other);
+    @Override public void setTradingPlayer(@Nullable Player player) {
+        if (crewTrading()) HandTrades.Host.super.setTradingPlayer(player);
+        else super.setTradingPlayer(player);
     }
+
+    @Override @Nullable public Player getTradingPlayer() {
+        return crewTrading() ? HandTrades.Host.super.getTradingPlayer() : super.getTradingPlayer();
+    }
+
+    @Override public void notifyTrade(MerchantOffer offer) {
+        if (crewTrading()) HandTrades.Host.super.notifyTrade(offer);
+        else super.notifyTrade(offer);
+    }
+
+    @Override public void notifyTradeUpdated(ItemStack stack) {
+        if (!crewTrading()) super.notifyTradeUpdated(stack);
+    }
+
+    @Override public int getVillagerXp() { return crewTrading() ? 0 : super.getVillagerXp(); }
+    @Override public boolean showProgressBar() { return !crewTrading() && super.showProgressBar(); }
 
     @Override public void setTarget(@Nullable LivingEntity target) {
-        if (target == null || commander != null) super.setTarget(target);
+        if (target == null || commander == null || brain.canEngage(target)) super.setTarget(target);
     }
 
     private void dropGear() {
@@ -177,13 +235,22 @@ public final class HandEntity extends PathfinderMob implements HandTrades.Host {
 
     @Override public boolean hurt(DamageSource source, float damage) {
         boolean hit = super.hurt(source, damage);
-        if (hit && isAlive() && !level().isClientSide && source.getEntity() instanceof LivingEntity attacker)
+        if (hit && isAlive() && commander != null && !level().isClientSide && source.getEntity() instanceof LivingEntity attacker)
             brain.attacked(attacker);
         return hit;
     }
 
+    @Override public void onReputationEventFrom(ReputationEventType event, Entity actor) {
+        if (event == ReputationEventType.VILLAGER_HURT && actor instanceof Player && commander != null
+                && level() instanceof ServerLevel level) {
+            var crew = BandData.get(level).forHand(getUUID());
+            if (crew != null && crew.ceaseCombat) return;
+        }
+        super.onReputationEventFrom(event, actor);
+    }
+
     @Override public void die(DamageSource source) {
-        if (!level().isClientSide && !dead) {
+        if (!level().isClientSide && !dead && commander != null) {
             jobs.dropCargo(this); dropGear();
             provisions.removeAllItems().forEach(this::spawnAtLocation);
             BandService.died(this);
@@ -191,26 +258,39 @@ public final class HandEntity extends PathfinderMob implements HandTrades.Host {
         super.die(source);
     }
 
-    @Override protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recent) {
-        super.dropCustomDeathLoot(source, looting, recent);
-        if (random.nextBoolean()) spawnAtLocation(Items.EMERALD);
-    }
-
     @Override public void addAdditionalSaveData(CompoundTag tag) {
-        super.addAdditionalSaveData(tag);
-        tag.putInt("nameIndex",entityData.get(NAME)); tag.putString("profession",profession().name());
-        tag.putString("theme",theme.name()); if (commander != null) tag.putUUID("commander",commander);
-        tag.putInt("loyalty",loyalty); tag.putInt("hunger",hunger);
-        tag.put("Provisions", provisions.createTag()); brain.save(tag); jobs.save(tag); trades.save(tag);
+        savingVillagerOffers = true;
+        try { super.addAdditionalSaveData(tag); }
+        finally { savingVillagerOffers = false; }
+        var crew = new CompoundTag();
+        crew.putInt("nameIndex",entityData.get(NAME)); crew.putString("profession",profession().name());
+        crew.putString("theme",theme.name()); if (commander != null) crew.putUUID("commander",commander);
+        crew.putInt("loyalty",loyalty); crew.putInt("hunger",hunger);
+        crew.put("Provisions", provisions.createTag()); brain.save(crew); jobs.save(crew); trades.save(crew);
+        tag.put("Bandfolk", crew);
     }
     @Override public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
-        entityData.set(NAME, Mth.clamp(tag.getInt("nameIndex"),0,23));
-        try { setProfession(Profession.valueOf(tag.getString("profession"))); } catch (IllegalArgumentException ignored) {}
-        try { setTheme(TradeTheme.valueOf(tag.getString("theme"))); } catch (IllegalArgumentException ignored) {}
-        commander = tag.hasUUID("commander") ? tag.getUUID("commander") : null;
-        loyalty = Mth.clamp(tag.getInt("loyalty"),0,100); setHunger(tag.getInt("hunger"));
-        provisions.fromTag(tag.getList("Provisions",Tag.TAG_COMPOUND)); brain.load(tag); jobs.load(tag); trades.load(tag);
+        boolean legacyHand = "bandfolk:hand".equals(tag.getString("id"));
+        var crew = legacyHand ? tag : tag.getCompound("Bandfolk");
+        entityData.set(NAME, crew.contains("nameIndex", Tag.TAG_INT) ? Mth.clamp(crew.getInt("nameIndex"),0,23)
+                : Math.floorMod(getUUID().hashCode(), 24));
+        if (crew.contains("profession", Tag.TAG_STRING))
+            setProfession(BandData.value(Profession.class, crew.getString("profession"), Profession.HAULER));
+        if (crew.contains("theme", Tag.TAG_STRING))
+            setTheme(BandData.value(TradeTheme.class, crew.getString("theme"), TradeTheme.FIELD));
+        commander = crew.hasUUID("commander") ? crew.getUUID("commander") : null;
+        if (legacyHand) {
+            var defaults = Villager.createAttributes().build();
+            getAttribute(Attributes.MAX_HEALTH).setBaseValue(defaults.getBaseValue(Attributes.MAX_HEALTH));
+            getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(defaults.getBaseValue(Attributes.MOVEMENT_SPEED));
+            getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(1);
+        }
+        entityData.set(HIRED, commander != null);
+        applyCrewStats(commander == null ? null : profession());
+        if (tag.contains("Health", Tag.TAG_ANY_NUMERIC)) setHealth(tag.getFloat("Health"));
+        loyalty = Mth.clamp(crew.getInt("loyalty"),0,100); setHunger(crew.getInt("hunger"));
+        provisions.fromTag(crew.getList("Provisions",Tag.TAG_COMPOUND)); brain.load(crew); jobs.load(crew); trades.load(crew);
         restoreMembership = true;
     }
 }

@@ -35,18 +35,36 @@ public final class BandData extends SavedData {
         public UUID commander;
         public String name = "我的伙计";
         public final Set<UUID> playerMembers = new LinkedHashSet<>();
+        final Set<UUID> administrators = new HashSet<>();
         public final Map<UUID, Member> hands = new LinkedHashMap<>();
         public final Map<GlobalPos, ChestMode> marks = new LinkedHashMap<>();
         final Map<GlobalPos,GlobalPos> partners = new HashMap<>();
         public GlobalPos strongbox, farmCenter;
         public Order order = Order.WORK;
+        boolean ceaseCombat;
         public long lastPaidDay = -1;
         long lastReviewedDay = -1;
         public int missedDays;
-        UUID pending, offerToken;
+        UUID pending, offerToken, inviter;
         boolean transfer;
         long until;
         public Band(UUID owner) { commander = owner; playerMembers.add(owner); }
+
+        boolean isAdministrator(UUID player) {
+            return playerMembers.contains(player) && administrators.contains(player);
+        }
+
+        boolean canManage(UUID player) {
+            return commander.equals(player) || isAdministrator(player);
+        }
+
+        UUID offerIssuer() { return inviter == null ? commander : inviter; }
+
+        void clearOffer() {
+            pending = offerToken = inviter = null;
+            transfer = false;
+            until = 0;
+        }
 
         public Order effectiveOrder(UUID id) {
             Member entry = hands.get(id);
@@ -98,6 +116,21 @@ public final class BandData extends SavedData {
     }
 
     public Band owned(UUID owner) { return teams.get(owner); }
+    List<Band> manageable(UUID player) {
+        List<Band> result = new ArrayList<>();
+        Band own = owned(player);
+        if (own != null) result.add(own);
+        for (Band band : teams.values())
+            if (band != own && band.isAdministrator(player)) result.add(band);
+        return result;
+    }
+
+    Band managed(UUID player, UUID commander) {
+        if (commander == null) return manageable(player).stream().findFirst().orElse(null);
+        Band band = owned(commander);
+        return band != null && band.canManage(player) ? band : null;
+    }
+
     public Band forHand(UUID id) { return handIndex.get(id); }
     void add(Band b) { teams.put(b.commander,b); b.hands.keySet().forEach(id->handIndex.put(id,b)); refreshWards(b); setDirty(); }
     void removeEmptyBand(Band b) {
@@ -115,7 +148,7 @@ public final class BandData extends SavedData {
         return !next.equals(b.commander) && b.playerMembers.contains(next) && owned(next)==null && !otherMember(b.commander,b);
     }
     void handOver(Band b, UUID next) {
-        teams.remove(b.commander); b.commander=next; teams.put(next,b); setDirty();
+        teams.remove(b.commander); b.commander=next; b.administrators.remove(next); teams.put(next,b); setDirty();
     }
     static <T extends Enum<T>> T value(Class<T> kind, String id, T fallback) {
         try { return Enum.valueOf(kind,id.toUpperCase(Locale.ROOT)); }
@@ -137,14 +170,18 @@ public final class BandData extends SavedData {
         for (Band b:teams.values()) {
             CompoundTag t=new CompoundTag();
             t.putUUID("Owner",b.commander); t.putString("Name",b.name); t.putString("Order",b.order.name());
+            t.putBoolean("CeaseCombat",b.ceaseCombat);
             t.putLong("Day",b.lastPaidDay); t.putLong("Reviewed",b.lastReviewedDay); t.putInt("Missed",b.missedDays);
             if (b.strongbox!=null) t.put("Box",pos(b.strongbox));
             if (b.farmCenter!=null) t.put("Farm",pos(b.farmCenter));
             if (b.pending!=null) {
                 t.putUUID("Pending",b.pending); if (b.offerToken!=null) t.putUUID("OfferToken",b.offerToken); t.putBoolean("Transfer",b.transfer); t.putLong("Until",b.until);
+                if (b.inviter != null) t.putUUID("Inviter", b.inviter);
             }
-            ListTag marks=new ListTag(), players=new ListTag(), hands=new ListTag();
+            ListTag marks=new ListTag(), players=new ListTag(), hands=new ListTag(), administrators=new ListTag();
             b.playerMembers.forEach(id -> players.add(NbtUtils.createUUID(id)));
+            b.administrators.forEach(id -> administrators.add(NbtUtils.createUUID(id)));
+            t.put("Administrators", administrators);
             b.marks.forEach((p,mode) -> {
                 CompoundTag entry=pos(p); entry.putString("Mode",mode.name()); marks.add(entry);
             });
@@ -170,13 +207,19 @@ public final class BandData extends SavedData {
             Band b=new Band(t.getUUID("Owner"));
             if (t.contains("Name")) b.name=t.getString("Name");
             b.order=value(Order.class,t.getString("Order"),Order.WORK);
+            b.ceaseCombat=t.getBoolean("CeaseCombat");
             b.lastPaidDay=t.contains("Day")?t.getLong("Day"):-1; b.missedDays=t.getInt("Missed");
             b.lastReviewedDay=t.contains("Reviewed")?t.getLong("Reviewed"):b.lastPaidDay;
             b.strongbox=readPos(t.getCompound("Box")); b.farmCenter=readPos(t.getCompound("Farm"));
             if (t.hasUUID("Pending")) {
                 b.pending=t.getUUID("Pending"); if (t.hasUUID("OfferToken")) b.offerToken=t.getUUID("OfferToken"); b.until=t.getLong("Until"); b.transfer=t.getBoolean("Transfer");
+                if (t.hasUUID("Inviter")) b.inviter = t.getUUID("Inviter");
             }
             for (Tag e:t.getList("Players",Tag.TAG_INT_ARRAY)) b.playerMembers.add(NbtUtils.loadUUID(e));
+            for (Tag entry : t.getList("Administrators", Tag.TAG_INT_ARRAY)) {
+                UUID id = NbtUtils.loadUUID(entry);
+                if (!id.equals(b.commander) && b.playerMembers.contains(id)) b.administrators.add(id);
+            }
             for (Tag e:t.getList("Marks",Tag.TAG_COMPOUND)) {
                 CompoundTag entry=(CompoundTag)e;
                 GlobalPos p=readPos(entry); ChestMode mode=value(ChestMode.class,entry.getString("Mode"),null);

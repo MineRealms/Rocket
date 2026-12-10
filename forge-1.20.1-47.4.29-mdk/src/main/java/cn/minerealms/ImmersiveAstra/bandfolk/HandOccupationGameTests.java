@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -36,7 +37,7 @@ public final class HandOccupationGameTests {
             data=BandData.get(level);
             band=new Band(UUID.randomUUID());
             data.add(band);
-            hand=Bandfolk.HAND.get().create(level);
+            hand=(HandEntity)EntityType.VILLAGER.create(level);
             hand.moveTo(standing.getX()+0.5,standing.getY(),standing.getZ()+0.5,0,0);
             var member=new Member("Occupation check",role,TradeTheme.FIELD);
             data.addHand(band,hand.getUUID(),member);
@@ -90,7 +91,7 @@ public final class HandOccupationGameTests {
                 crew.band.strongbox = crew.point(crop.south());
                 crew.band.farmCenter = crew.point(center);
                 box.setItem(0, new ItemStack(Items.WHEAT_SEEDS, 2));
-                var wild = Bandfolk.HAND.get().create(level);
+                var wild = (HandEntity)EntityType.VILLAGER.create(level);
                 wild.setProfession(Profession.FARMHAND);
                 wild.moveTo(crew.hand.position());
                 wild.jobs.work(wild);
@@ -133,7 +134,7 @@ public final class HandOccupationGameTests {
                     if(step==2) {
                         test.assertTrue(intake.countItem(Items.BREAD)==12 && food.isEmpty(),"first extraction must carry eight");
                         var tag=crew.hand.saveWithoutId(new CompoundTag());
-                        var restored=Bandfolk.HAND.get().create(level);
+                        var restored=(HandEntity)EntityType.VILLAGER.create(level);
                         restored.load(tag);
                         crew.hand=restored;
                         crew.hand.syncBand(crew.band,crew.band.hands.get(restored.getUUID()));

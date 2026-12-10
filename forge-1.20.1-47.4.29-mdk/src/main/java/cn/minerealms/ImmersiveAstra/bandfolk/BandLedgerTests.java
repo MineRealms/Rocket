@@ -3,11 +3,21 @@ package cn.minerealms.ImmersiveAstra.bandfolk;
 import java.util.UUID;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -20,12 +30,14 @@ public final class BandLedgerTests {
         var level = test.getLevel();
         var commander = new FakePlayer(level, new GameProfile(UUID.randomUUID(),"LedgerCommander"));
         var guest = new FakePlayer(level, new GameProfile(UUID.randomUUID(),"LedgerGuest"));
-        var hand = test.spawn(Bandfolk.HAND.get(), new BlockPos(4,1,4));
-        var second = test.spawn(Bandfolk.HAND.get(), new BlockPos(6,1,4));
+        var hand = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(4,1,4));
+        var second = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(6,1,4));
         commander.setPos(hand.position());
         guest.setPos(second.position());
         commander.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD,16));
-        test.assertTrue(BandService.hire(commander,hand,InteractionHand.MAIN_HAND), "Commander could not hire first hand");
+        commander.setShiftKeyDown(true);
+        hand.mobInteract(commander, InteractionHand.MAIN_HAND);
+        test.assertTrue(commander.getUUID().equals(hand.commander()), "Commander could not recruit a villager by sneaking with emeralds");
         var data = BandData.get(level);
         var crew = data.owned(commander.getUUID());
         crew.playerMembers.add(guest.getUUID());
@@ -45,18 +57,96 @@ public final class BandLedgerTests {
     }
 
     @GameTest(template = "crew_yard")
+    public static void captainControlsPlayerAdministratorsFromLedger(GameTestHelper test) {
+        var level = test.getLevel();
+        var captain = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "AdminCaptain"));
+        var editor = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "CrewEditor"));
+        UUID member = UUID.randomUUID();
+        var data = BandData.get(level);
+        var crew = new BandData.Band(captain.getUUID());
+        var editorCrew = new BandData.Band(editor.getUUID());
+        crew.playerMembers.add(editor.getUUID());
+        crew.playerMembers.add(member);
+        data.add(crew);
+        data.add(editorCrew);
+        captain.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Bandfolk.LEDGER.get()));
+        editor.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Bandfolk.LEDGER.get()));
+
+        var grantView = new BandMenu.View(BandMenu.Page.PEOPLE, editor.getUUID(), 0);
+        var access = new BandMenu(100, BandMenu.snapshot(captain, grantView));
+        var sharedOrders = new BandMenu.View(BandMenu.Page.ORDERS, null, 0, captain.getUUID());
+        test.assertTrue(!BandMenu.snapshot(editor, sharedOrders).hasUUID("crew")
+                && access.selected().getString("role").equals("member"), "Regular members started with management permissions");
+        captain.containerMenu = access;
+        test.assertTrue(access.clickMenuButton(captain, BandMenu.SET_ADMIN_BUTTON), "Captain could not enable admin access");
+        var granted = (BandMenu)captain.containerMenu;
+        test.assertTrue(granted.selected().getString("role").equals("admin"), "Player roster did not refresh the admin role");
+        var reloaded = BandData.load(data.save(new CompoundTag()));
+        test.assertTrue(reloaded.managed(editor.getUUID(), captain.getUUID()) != null, "Admin access was lost on world reload");
+
+        editor.containerMenu = new BandMenu(101, BandMenu.snapshot(editor, new BandMenu.View(BandMenu.Page.ORDERS, null, 0)));
+        var ownView = (BandMenu)editor.containerMenu;
+        test.assertTrue(ownView.commander().equals(editor.getUUID()) && ownView.data.getBoolean("canSwitchCrew")
+                && ownView.clickMenuButton(editor, BandMenu.SWITCH_CREW_BUTTON), "Editor could not switch to the delegated crew");
+        var delegated = (BandMenu)editor.containerMenu;
+        test.assertTrue(delegated.commander().equals(captain.getUUID()) && !delegated.data.getBoolean("owner"),
+                "Switching crews granted captain permissions or opened the wrong crew");
+        test.assertTrue(delegated.clickMenuButton(editor, BandMenu.Page.ORDERS.ordinal()), "Editor could not open crew orders");
+        var orders = (BandMenu)editor.containerMenu;
+        test.assertTrue(orders.clickMenuButton(editor, BandMenu.CEASE_COMBAT_BUTTON) && crew.ceaseCombat && !editorCrew.ceaseCombat,
+                "Editor could not change combat orders on the selected crew");
+        UUID ownerId = captain.getUUID();
+        test.assertTrue(!BandService.action(editor, ownerId, "set_admin", member, "true")
+                && !BandService.action(editor, ownerId, "kick", member, "")
+                && !BandService.action(editor, ownerId, "transfer", editor.getUUID(), "")
+                && !BandService.action(editor, ownerId, "clear_box", null, ""),
+                "A delegated editor bypassed captain-only controls");
+
+        var staleOrders = (BandMenu)editor.containerMenu;
+        test.assertTrue(granted.clickMenuButton(captain, BandMenu.SET_ADMIN_BUTTON), "Captain could not revoke admin access");
+        test.assertTrue(crew.playerMembers.contains(editor.getUUID()) && !crew.isAdministrator(editor.getUUID())
+                && ((BandMenu)captain.containerMenu).selected().getString("role").equals("member"),
+                "Revocation removed the player or did not update the roster");
+        test.assertTrue(!staleOrders.stillValid(editor) && !staleOrders.clickMenuButton(editor, BandMenu.CEASE_COMBAT_BUTTON)
+                && !BandService.action(editor, ownerId, "order", null, "STAY") && crew.ceaseCombat && !editorCrew.ceaseCombat,
+                "An already-open ledger changed a crew after permissions were revoked");
+        test.succeed();
+    }
+
+    @GameTest(template = "crew_yard")
     public static void ordinaryVillagerAndCrewRegistries(GameTestHelper test) {
         var level = test.getLevel();
-        var farmer = test.spawn(net.minecraft.world.entity.EntityType.VILLAGER, new BlockPos(5,1,5));
+        var farmer = test.spawn(EntityType.VILLAGER, new BlockPos(5,1,5));
         farmer.setVillagerData(farmer.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.FARMER));
-        test.assertTrue(!farmer.getOffers().isEmpty(), "Vanilla farmer lost its trade table");
-        var registries = level.registryAccess();
-        var biomes = registries.registryOrThrow(net.minecraft.core.registries.Registries.BIOME);
-        var tag = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BIOME,
-                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("bandfolk","has_hands"));
-        test.assertTrue(biomes.getHolderOrThrow(net.minecraft.world.level.biome.Biomes.PLAINS).is(tag)
-                && !biomes.getHolderOrThrow(net.minecraft.world.level.biome.Biomes.NETHER_WASTES).is(tag),
-                "Incorrect natural spawn biomes");
+        var offers = farmer.getOffers();
+        test.assertTrue(farmer instanceof HandEntity && !offers.isEmpty(), "Villager lost crew support or its farm trades");
+        var child = farmer.getBreedOffspring(level, farmer);
+        test.assertTrue(child instanceof HandEntity && child.getType() == EntityType.VILLAGER,
+                "A naturally bred villager does not support the crew ledger");
+        test.assertTrue(((SpawnEggItem)Items.VILLAGER_SPAWN_EGG).getType(null) == EntityType.VILLAGER
+                && !BuiltInRegistries.ENTITY_TYPE.containsKey(ResourceLocation.fromNamespaceAndPath("bandfolk", "hand"))
+                && !BuiltInRegistries.ITEM.containsKey(ResourceLocation.fromNamespaceAndPath("bandfolk", "hand_spawn_egg")),
+                "Bandfolk still registers a separate entity or egg");
+        var willing = (HandEntity)farmer;
+        var owner = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "Recruiter"));
+        owner.setPos(farmer.position());
+        var egg = new ItemStack(Items.VILLAGER_SPAWN_EGG);
+        owner.setItemInHand(InteractionHand.MAIN_HAND, egg);
+        var floor = test.absolutePos(new BlockPos(7,0,6));
+        var eggClick = new UseOnContext(owner, InteractionHand.MAIN_HAND,
+                new BlockHitResult(Vec3.atCenterOf(floor), Direction.UP, floor, false));
+        test.assertTrue(egg.getItem().useOn(eggClick).consumesAction()
+                && !level.getEntitiesOfClass(HandEntity.class, new AABB(floor.above()).inflate(0.25)).isEmpty(),
+                "The vanilla villager egg did not spawn a recruitable villager");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD, 16));
+        willing.setProfession(BandData.Profession.TRADER);
+        test.assertTrue(BandService.hire(owner, willing, InteractionHand.MAIN_HAND) && willing.getOffers() != offers,
+                "Crew trader did not switch to the crew catalog");
+        test.assertTrue(willing.saveWithoutId(new CompoundTag()).getCompound("Offers").equals(offers.createTag()),
+                "Saving a crew trader overwrote its vanilla offers");
+        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Bandfolk.LEDGER.get()));
+        test.assertTrue(BandService.action(owner, "dismiss", willing.getUUID(), "") && willing.getOffers() == offers,
+                "Dismissal did not restore the villager's original offers");
         for (var id : java.util.List.of("ledger","seal")) {
             test.assertTrue(level.getRecipeManager().byKey(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
                     "bandfolk", id)).isPresent(), "Missing survival recipe " + id);

@@ -9,6 +9,7 @@ import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraftforge.event.RegisterCommandsEvent;
 
@@ -29,7 +30,7 @@ final class ModCommands {
                             }
                             var level = player.serverLevel();
                             var pos = player.blockPosition();
-                            var hand = Bandfolk.HAND.get().create(level);
+                            var hand = (HandEntity)EntityType.VILLAGER.create(level);
                             if (hand == null) return 0;
                             hand.moveTo(player.getX(), player.getY(), player.getZ(), player.getYRot(), 0);
                             hand.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.COMMAND, null, null);
