@@ -70,13 +70,13 @@ public final class OrbitalAstral {
 
         GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(id("orbital/astral/observatory"))
                 .inputItems(observatory)
-                .inputItems(GTItems.SENSOR_IV.get(), 2)
-                .inputItems(GTItems.EMITTER_IV.get())
-                .inputItems(TagPrefix.plate, GTMaterials.TungstenSteel, 4)
+                .inputItems(GTItems.SENSOR_EV.get(), 2)
+                .inputItems(GTItems.EMITTER_EV.get())
+                .inputItems(TagPrefix.plate, GTMaterials.Titanium, 4)
                 .inputItems(HvContent.SEAL.get(), 2)
                 .inputFluids(new FluidStack(starlight, 1000))
                 .outputItems(OBSERVATORY_ITEM.get())
-                .EUt(GTValues.VA[GTValues.IV]).duration(600).save(provider);
+                .EUt(GTValues.VA[GTValues.EV]).duration(600).save(provider);
         if (!ModList.get().isLoaded("pollution")) return;
 
         Item lens = item("pollution:astral_lens_advanced");

@@ -68,9 +68,9 @@ public final class OrbitalThaum {
         GTRecipeTypes.ASSEMBLER_RECIPES
                 .recipeBuilder(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "orbital_magic/" + ID))
                 .inputItems(construct, 2)
-                .inputItems(GTItems.SENSOR_IV.get())
-                .inputItems(GTItems.ELECTRIC_PUMP_IV.get())
-                .inputItems(plate, GTMaterials.TungstenSteel, 4)
-                .outputItems(THERMOREGULATOR_ITEM.get()).EUt(GTValues.VA[GTValues.IV]).duration(400).save(provider);
+                .inputItems(GTItems.SENSOR_EV.get())
+                .inputItems(GTItems.ELECTRIC_PUMP_EV.get())
+                .inputItems(plate, GTMaterials.Titanium, 4)
+                .outputItems(THERMOREGULATOR_ITEM.get()).EUt(GTValues.VA[GTValues.EV]).duration(400).save(provider);
     }
 }
