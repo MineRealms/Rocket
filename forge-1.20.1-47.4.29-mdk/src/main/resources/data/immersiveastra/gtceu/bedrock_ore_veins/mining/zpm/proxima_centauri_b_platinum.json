@@ -1,0 +1,22 @@
+{
+  "dimension_filter": [
+    "gcyr:proxima_centauri_b",
+    "gcyr:proxima_centauri_b_orbit"
+  ],
+  "weight": 30,
+  "size": 1,
+  "yield": 2,
+  "depletion_amount": 800,
+  "depletion_chance": 100,
+  "depleted_yield": 0,
+  "materials": [
+    {
+      "material": "gtceu:platinum",
+      "weight": 75
+    },
+    {
+      "material": "gtceu:cooperite",
+      "weight": 25
+    }
+  ]
+}

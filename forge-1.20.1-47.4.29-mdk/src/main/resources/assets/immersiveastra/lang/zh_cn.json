@@ -415,5 +415,20 @@
   "block.immersiveastra.station_luv_orbital_materials": "LuV 轨道材料舱",
   "block.immersiveastra.station_zpm_cleanroom": "ZPM 洁净舱",
   "block.immersiveastra.station_zpm_precision_assembly": "ZPM 轨道精密组装舱",
-  "immersiveastra.station.module.calibration_hint": "校准导轨需要接通封闭且供电的 1g 重力仓。"
+  "immersiveastra.station.module.calibration_hint": "校准导轨需要接通封闭且供电的 1g 重力仓。",
+  "gtceu.space_mining": "太空采矿",
+  "block.immersiveastra.space_miner_ev": "EV 太空采矿机",
+  "block.immersiveastra.space_miner_iv": "IV 太空采矿机",
+  "block.immersiveastra.space_miner_luv": "LuV 太空采矿机",
+  "block.immersiveastra.space_miner_zpm": "ZPM 太空采矿机",
+  "immersiveastra.space_mining.ore": "模式：开采虚拟固体矿脉",
+  "immersiveastra.space_mining.fluid": "模式：抽取虚拟流体矿脉",
+  "immersiveastra.space_mining.controls": "停机时用螺丝刀切换模式。每批消耗 %s mB 钻井液。",
+  "immersiveastra.space_mining.busy": "请等当前批次结束后再切换模式。",
+  "immersiveastra.space_mining.site": "需要在支持采矿的地点建成设备。S-0 上的设备需要解锁 IV 轨道加工。",
+  "immersiveastra.space_mining.reserve": "矿脉 %s，剩余储量 %s",
+  "immersiveastra.space_mining.required_tier": "此矿脉需要 %s 采矿机。",
+  "immersiveastra.space_mining.depleted": "储量已耗尽，请勘探其他区块。",
+  "immersiveastra.space_mining.no_vein": "当前模式下，此区块没有可开采的虚拟矿脉。",
+  "immersiveastra.space_mining.output_full": "输出仓已满，采矿暂停。"
 }

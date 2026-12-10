@@ -407,5 +407,20 @@
   "item.immersiveastra.orbital_mount": "Orbital Mount",
   "item.immersiveastra.orbital_calibrated_rail": "Calibrated Orbital Rail",
   "item.immersiveastra.orbital_microgravity_substrate": "Microgravity Substrate",
-  "immersiveastra.station.module.calibration_hint": "Calibrated rails require a sealed, powered 1g chamber."
+  "immersiveastra.station.module.calibration_hint": "Calibrated rails require a sealed, powered 1g chamber.",
+  "gtceu.space_mining": "Space Mining",
+  "block.immersiveastra.space_miner_ev": "EV Space Mining Rig",
+  "block.immersiveastra.space_miner_iv": "IV Space Mining Rig",
+  "block.immersiveastra.space_miner_luv": "LuV Space Mining Rig",
+  "block.immersiveastra.space_miner_zpm": "ZPM Space Mining Rig",
+  "immersiveastra.space_mining.ore": "Mode: virtual ore extraction",
+  "immersiveastra.space_mining.fluid": "Mode: virtual fluid extraction",
+  "immersiveastra.space_mining.controls": "Use a screwdriver when idle to switch modes. Drilling fluid: %s mB per cycle.",
+  "immersiveastra.space_mining.busy": "Finish the active batch before changing modes.",
+  "immersiveastra.space_mining.site": "A formed rig at a supported mining site is required. S-0 mining requires IV orbital assembly access.",
+  "immersiveastra.space_mining.reserve": "Deposit %s (%s reserve remaining)",
+  "immersiveastra.space_mining.required_tier": "Deposit requires a %s mining rig.",
+  "immersiveastra.space_mining.depleted": "Deposit exhausted. Prospect another chunk.",
+  "immersiveastra.space_mining.no_vein": "No virtual deposit in this chunk for the selected mode.",
+  "immersiveastra.space_mining.output_full": "Extraction paused. Clear the output hatch."
 }

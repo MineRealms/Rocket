@@ -1,0 +1,20 @@
+{
+  "parent": "minecraft:block/block",
+  "loader": "gtceu:machine",
+  "machine": "immersiveastra:space_miner_iv",
+  "texture_overrides": {
+    "all": "gtceu:block/casings/solid/machine_casing_robust_tungstensteel"
+  },
+  "variants": {
+    "": {
+      "model": {
+        "parent": "gtceu:block/machine/template/cube_all/sided",
+        "textures": {
+          "all": "gtceu:block/casings/solid/machine_casing_robust_tungstensteel",
+          "overlay_front": "gtceu:block/multiblock/assembly_line/overlay_front",
+          "overlay_front_emissive": "gtceu:block/multiblock/assembly_line/overlay_front_emissive"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "dimension_filter": [
+    "gcyr:overworld_orbit",
+    "immersiveastra:space"
+  ],
+  "weight": 30,
+  "size": 1,
+  "yield": 2,
+  "depletion_amount": 800,
+  "depletion_chance": 100,
+  "depleted_yield": 0,
+  "materials": [
+    {
+      "material": "gtceu:nickel",
+      "weight": 75
+    },
+    {
+      "material": "gtceu:platinum",
+      "weight": 25
+    }
+  ]
+}

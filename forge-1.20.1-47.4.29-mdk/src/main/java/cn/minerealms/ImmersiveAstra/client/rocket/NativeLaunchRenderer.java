@@ -18,8 +18,8 @@ import java.util.Set;
 /** Native Assimp path; immutable scene imports and failures are cached until resource reload. */
 final class NativeLaunchRenderer extends BaseAssimpRenderer {
     private static final NativeLaunchRenderer RENDERER=new NativeLaunchRenderer();
-    private static final Map<String,AssimpScene> SCENES=new HashMap<>();
-    private static final Set<String> FAILED=new HashSet<>();
+    private static final Map<ResourceLocation,AssimpScene> SCENES=new HashMap<>();
+    private static final Set<ResourceLocation> FAILED=new HashSet<>();
     @Override protected String getModelName() { return "asterion_launch"; }
     static boolean draw(String part,PoseStack pose,MultiBufferSource buffers,int light,float partial) {
         return drawResource("native/"+part,pose,buffers,light,partial);
@@ -28,12 +28,15 @@ final class NativeLaunchRenderer extends BaseAssimpRenderer {
         return drawModel(part + ".obj", pose, buffers, light, partial);
     }
     static boolean drawModel(String part,PoseStack pose,MultiBufferSource buffers,int light,float partial) {
+        return drawAsset(ResourceLocation.fromNamespaceAndPath("immersiveastra", "spacecraft/" + part), pose, buffers, light, partial);
+    }
+    static boolean drawAsset(ResourceLocation part,PoseStack pose,MultiBufferSource buffers,int light,float partial) {
         if(FAILED.contains(part)) return false;
         try {
             AssimpScene scene=SCENES.get(part);
             if(scene==null) {
                 scene=AssimpModelLoader.loadCachedResource(Minecraft.getInstance().getResourceManager(),
-                        ResourceLocation.fromNamespaceAndPath("immersiveastra","spacecraft/"+part),ModelImportMode.STATIC);
+                        part,ModelImportMode.STATIC);
                 SCENES.put(part,scene);
             }
             RENDERER.renderScene(scene,null,pose,buffers,light,OverlayTexture.NO_OVERLAY,partial);

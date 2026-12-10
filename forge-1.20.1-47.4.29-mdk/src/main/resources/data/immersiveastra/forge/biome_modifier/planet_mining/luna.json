@@ -1,0 +1,19 @@
+{
+  "forge:conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "gcyr"
+    },
+    {
+      "type": "forge:mod_loaded",
+      "modid": "gtceu"
+    }
+  ],
+  "type": "forge:add_features",
+  "biomes": "#immersiveastra:planet_mining/luna",
+  "features": [
+    "immersiveastra:planet_mining/luna_ilmenite_ore_1",
+    "immersiveastra:planet_mining/luna_cassiterite_ore_2"
+  ],
+  "step": "underground_ores"
+}

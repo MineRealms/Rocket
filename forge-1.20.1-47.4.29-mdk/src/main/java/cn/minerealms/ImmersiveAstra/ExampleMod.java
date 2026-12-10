@@ -101,6 +101,7 @@ public class ExampleMod
             cn.minerealms.ImmersiveAstra.station.StationMachines.init(modEventBus);
             cn.minerealms.ImmersiveAstra.elevator.ElevatorTerminals.init(modEventBus);
             cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorModules.init(modEventBus);
+            cn.minerealms.ImmersiveAstra.mining.SpaceMining.init(modEventBus);
             cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips.init();
             cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.init();
             MinecraftForge.EVENT_BUS.register(cn.minerealms.ImmersiveAstra.hv.HvVerification.class);
@@ -133,6 +134,8 @@ public class ExampleMod
 
         // Register our mod's ForgeConfigSpec so that Forge can create and load the config file for us
         context.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
+        context.registerConfig(ModConfig.Type.CLIENT, cn.minerealms.ImmersiveAstra.mining.MiningAppearance.SPEC,
+                "immersiveastra-mining-client.toml");
         context.registerConfig(ModConfig.Type.SERVER, cn.minerealms.ImmersiveAstra.platform.forge.IntegrationConfig.SPEC);
     }
 
@@ -172,6 +175,9 @@ public class ExampleMod
         public static void onClientSetup(FMLClientSetupEvent event)
         {
             cn.minerealms.ImmersiveAstra.client.render.ClientStationScene.init();
+            if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
+                cn.minerealms.ImmersiveAstra.client.rocket.MiningRigRenderer.init();
+            }
             // Some client setup code
             LOGGER.info("HELLO FROM CLIENT SETUP");
             LOGGER.info("MINECRAFT NAME >> {}", Minecraft.getInstance().getUser().getName());

@@ -1,0 +1,19 @@
+{
+  "forge:conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "gcyr"
+    },
+    {
+      "type": "forge:mod_loaded",
+      "modid": "gtceu"
+    }
+  ],
+  "type": "forge:add_features",
+  "biomes": "#immersiveastra:planet_mining/venus",
+  "features": [
+    "immersiveastra:planet_mining/venus_sulfur_ore_1",
+    "immersiveastra:planet_mining/venus_sphalerite_ore_2"
+  ],
+  "step": "underground_ores"
+}

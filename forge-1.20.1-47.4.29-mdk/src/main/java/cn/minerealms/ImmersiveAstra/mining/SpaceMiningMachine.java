@@ -1,0 +1,217 @@
+package cn.minerealms.ImmersiveAstra.mining;
+
+import cn.minerealms.ImmersiveAstra.platform.forge.IntegrationService;
+import cn.minerealms.ImmersiveAstra.station.StationModules;
+import com.gregtechceu.gtceu.api.GTValues;
+import com.gregtechceu.gtceu.api.capability.recipe.IO;
+import com.gregtechceu.gtceu.api.data.chemical.ChemicalHelper;
+import com.gregtechceu.gtceu.api.data.tag.TagPrefix;
+import com.gregtechceu.gtceu.api.data.worldgen.bedrockfluid.BedrockFluidVeinSavedData;
+import com.gregtechceu.gtceu.api.data.worldgen.bedrockore.BedrockOreVeinSavedData;
+import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
+import com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine;
+import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic;
+import com.gregtechceu.gtceu.api.recipe.GTRecipe;
+import com.gregtechceu.gtceu.api.recipe.RecipeHelper;
+import com.gregtechceu.gtceu.api.registry.GTRegistries;
+import com.gregtechceu.gtceu.common.data.GTMaterials;
+import com.lowdragmc.lowdraglib.syncdata.annotation.Persisted;
+import com.lowdragmc.lowdraglib.syncdata.field.ManagedFieldHolder;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fml.DistExecutor;
+
+import java.util.List;
+import java.util.Map;
+
+public final class SpaceMiningMachine extends WorkableElectricMultiblockMachine {
+    private static final ManagedFieldHolder FIELDS = new ManagedFieldHolder(SpaceMiningMachine.class,
+            WorkableElectricMultiblockMachine.MANAGED_FIELD_HOLDER);
+    private final MiningRig rig;
+    @Persisted private boolean pumping;
+
+    SpaceMiningMachine(IMachineBlockEntity holder, MiningRig rig) {
+        super(holder);
+        this.rig = rig;
+    }
+
+    public MiningRig rig() { return rig; }
+    boolean isPumping() { return pumping; }
+    @Override public ManagedFieldHolder getFieldHolder() { return FIELDS; }
+
+    @Override protected RecipeLogic createRecipeLogic(Object... args) { return new ExtractionLogic(this); }
+
+    @Override public void onLoad() {
+        super.onLoad();
+        if (isRemote()) DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                () -> () -> cn.minerealms.ImmersiveAstra.client.rocket.MiningRigRenderer.track(this));
+    }
+
+    @Override protected InteractionResult onScrewdriverClick(Player player, InteractionHand hand, Direction face, BlockHitResult hit) {
+        if (player.isShiftKeyDown()) return super.onScrewdriverClick(player, hand, face, hit);
+        if (!isRemote()) {
+            if (recipeLogic.getProgress() > 0 || recipeLogic.isWorking() || recipeLogic.isWaiting()) {
+                player.displayClientMessage(message("busy"), true);
+            } else {
+                pumping = !pumping;
+                ((ExtractionLogic)recipeLogic).nextScan = 0;
+                markDirty();
+                player.displayClientMessage(mode(), true);
+            }
+        }
+        return InteractionResult.sidedSuccess(isRemote());
+    }
+
+    private Component mode() { return message(pumping ? "fluid" : "ore"); }
+    private static Component message(String key, Object... args) {
+        return Component.translatable("immersiveastra.space_mining." + key, args);
+    }
+
+    private record Batch(GTRecipe recipe, Runnable reserve) {}
+
+    private Batch batch(ServerLevel level, ChunkPos chunk) {
+        var recipe = SpaceMining.recipes.recipeBuilder(SpaceMining.id(rig.id + (pumping ? "_fluid" : "_ore")))
+                .inputFluids(GTMaterials.DrillingFluid.getFluid(rig.mud)).duration(rig.duration).EUt(GTValues.VA[rig.tier]);
+        if (pumping) {
+            var data = BedrockFluidVeinSavedData.getOrCreate(level);
+            var entry = data.getFluidVeinWorldEntry(chunk.x, chunk.z);
+            var definition = entry.getDefinition();
+            if (definition == null || entry.getOperationsRemaining() <= 0
+                    || rig.tier < depositTier(GTRegistries.BEDROCK_FLUID_DEFINITIONS.getKey(definition))) return null;
+            int cost = Math.min(entry.getOperationsRemaining(), Math.max(1, definition.getDepletionAmount()));
+            int amount = (int)Math.min(16_000, Math.max(0, (long)entry.getFluidYield() * rig.yieldMultiplier));
+            var output = new FluidStack(definition.getStoredFluid().get(), amount);
+            if (output.isEmpty()) return null;
+            return new Batch(recipe.outputFluids(output).buildRawRecipe(), () -> {
+                entry.decreaseOperations(cost);
+                data.setDirty();
+            });
+        }
+        var data = BedrockOreVeinSavedData.getOrCreate(level);
+        var entry = data.getOreVeinWorldEntry(chunk.x, chunk.z);
+        var definition = entry.getDefinition();
+        if (definition == null || entry.getOperationsRemaining() <= 0
+                || rig.tier < depositTier(GTRegistries.BEDROCK_ORE_DEFINITIONS.getKey(definition))) return null;
+        int count = (int)Math.min(64, Math.max(0, (long)entry.getOreYield() * rig.yieldMultiplier));
+        ItemStack ore = rollOre(level, chunk, entry.getOperationsRemaining(), definition.materials(), count);
+        if (ore.isEmpty()) return null;
+        int cost = Math.min(entry.getOperationsRemaining(), Math.max(1, definition.depletionAmount()));
+        return new Batch(recipe.outputItems(ore).buildRawRecipe(), () -> {
+            entry.decreaseOperations(cost);
+            data.setDirty();
+        });
+    }
+
+    private static ItemStack rollOre(ServerLevel level, ChunkPos chunk, int remaining,
+                                    List<com.gregtechceu.gtceu.api.data.worldgen.bedrockore.WeightedMaterial> materials, int count) {
+        int total = materials.stream().mapToInt(entry -> Math.max(0, entry.weight())).sum();
+        if (total <= 0 || count <= 0) return ItemStack.EMPTY;
+        int roll = RandomSource.create(level.getSeed() ^ chunk.toLong() ^ remaining).nextInt(total);
+        for (var entry : materials) {
+            roll -= Math.max(0, entry.weight());
+            if (roll >= 0) continue;
+            var raw = ChemicalHelper.get(TagPrefix.rawOre, entry.material(), count);
+            return raw.isEmpty() ? ChemicalHelper.get(TagPrefix.crushed, entry.material(), count) : raw;
+        }
+        return ItemStack.EMPTY;
+    }
+
+    private static int depositTier(ResourceLocation id) {
+        if (id == null || !id.getNamespace().equals("immersiveastra")) return GTValues.EV;
+        var path = id.getPath();
+        if (path.startsWith("mining/iv/")) return GTValues.IV;
+        if (path.startsWith("mining/luv/")) return GTValues.LuV;
+        if (path.startsWith("mining/zpm/")) return GTValues.ZPM;
+        return GTValues.EV;
+    }
+
+    private void showReserve(List<Component> text, ResourceLocation id, int remaining) {
+        text.add(message("reserve", String.valueOf(id), remaining));
+        if (rig.tier < depositTier(id)) text.add(message("required_tier", GTValues.VN[depositTier(id)]));
+        else if (remaining <= 0) text.add(message("depleted"));
+    }
+
+    private boolean canMine(ServerLevel level) {
+        return isFormed() && IntegrationService.serverCatalog().binding(level.dimension()) != null
+                && StationModules.canRunNativeMultiblock(level, getPos());
+    }
+
+    @Override public void addDisplayText(List<Component> text) {
+        super.addDisplayText(text);
+        text.add(mode());
+        text.add(message("controls", rig.mud));
+        if (!(getLevel() instanceof ServerLevel level)) return;
+        if (!canMine(level)) {
+            text.add(message("site"));
+            return;
+        }
+        var chunk = new ChunkPos(getPos());
+        if (pumping) {
+            var entry = BedrockFluidVeinSavedData.getOrCreate(level).getFluidVeinWorldEntry(chunk.x, chunk.z);
+            if (entry.getDefinition() != null) {
+                showReserve(text, GTRegistries.BEDROCK_FLUID_DEFINITIONS.getKey(entry.getDefinition()), entry.getOperationsRemaining());
+                return;
+            }
+        } else {
+            var entry = BedrockOreVeinSavedData.getOrCreate(level).getOreVeinWorldEntry(chunk.x, chunk.z);
+            if (entry.getDefinition() != null) {
+                showReserve(text, GTRegistries.BEDROCK_ORE_DEFINITIONS.getKey(entry.getDefinition()), entry.getOperationsRemaining());
+                return;
+            }
+        }
+        text.add(message("no_vein"));
+    }
+
+    private static final class ExtractionLogic extends RecipeLogic {
+        private final SpaceMiningMachine rig;
+        private long nextScan;
+
+        ExtractionLogic(SpaceMiningMachine rig) {
+            super(rig);
+            this.rig = rig;
+        }
+
+        @Override public void findAndHandleRecipe() {
+            if (!(rig.getLevel() instanceof ServerLevel level) || level.getGameTime() < nextScan || !rig.canMine(level)) return;
+            nextScan = level.getGameTime() + 20;
+            lastRecipe = null;
+            lastOriginRecipe = null;
+            failureReasonMap.clear();
+            var batch = rig.batch(level, new ChunkPos(rig.getPos()));
+            if (batch != null && checkMatchedRecipeAvailable(batch.recipe())) batch.reserve().run();
+        }
+
+        @Override public void onRecipeFinish() {
+            if (lastRecipe != null && !RecipeHelper.handleRecipe(rig, lastRecipe, IO.OUT, lastRecipe.outputs,
+                    Map.of(), false, true).isSuccess()) {
+                setWaiting(message("output_full"));
+                return;
+            }
+            markLastRecipeDirty();
+            super.onRecipeFinish();
+        }
+
+        @Override public void serverTick() {
+            if (!isSuspend() && !isIdle() && lastRecipe != null && rig.getLevel() instanceof ServerLevel level && !rig.canMine(level)) {
+                setWaiting(message("site"));
+                return;
+            }
+            super.serverTick();
+        }
+
+        @Override protected void regressRecipe() {
+            // Keep the reserved batch through a temporary power outage.
+        }
+    }
+}
