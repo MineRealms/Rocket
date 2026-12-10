@@ -52,6 +52,11 @@ public final class SpaceMiningMachine extends WorkableElectricMultiblockMachine 
 
     @Override protected RecipeLogic createRecipeLogic(Object... args) { return new ExtractionLogic(this); }
 
+    @Override public boolean keepSubscribing() {
+        // A hatch can be filled before the next scheduled scan.
+        return true;
+    }
+
     @Override public void onLoad() {
         super.onLoad();
         if (isRemote()) DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
@@ -183,8 +188,9 @@ public final class SpaceMiningMachine extends WorkableElectricMultiblockMachine 
         }
 
         @Override public void findAndHandleRecipe() {
-            if (!(rig.getLevel() instanceof ServerLevel level) || level.getGameTime() < nextScan || !rig.canMine(level)) return;
+            if (!(rig.getLevel() instanceof ServerLevel level) || level.getGameTime() < nextScan) return;
             nextScan = level.getGameTime() + 20;
+            if (!rig.canMine(level)) return;
             lastRecipe = null;
             lastOriginRecipe = null;
             failureReasonMap.clear();
