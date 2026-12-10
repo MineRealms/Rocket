@@ -1,0 +1,18 @@
+{
+  "replace": true,
+  "tier0": [
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 1
+      },
+      "sell": {
+        "item": "minecraft:hay_block",
+        "count": 2
+      },
+      "maxUses": 3,
+      "priceMultiplier": 0.0
+    }
+  ],
+  "tier1": []
+}

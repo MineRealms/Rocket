@@ -42,19 +42,19 @@ minecraft {
         }
 
         register('client') {
-            systemProperty 'forge.enabledGameTestNamespaces', mod_id
+            systemProperty 'forge.enabledGameTestNamespaces', "${mod_id},bandfolk"
             if (providers.gradleProperty('quickPlay').isPresent()) {
                 args '--quickPlaySingleplayer', providers.gradleProperty('quickPlay').get()
             }
         }
 
         register('server') {
-            systemProperty 'forge.enabledGameTestNamespaces', mod_id
+            systemProperty 'forge.enabledGameTestNamespaces', "${mod_id},bandfolk"
             args '--nogui'
         }
 
         register('gameTestServer') {
-            systemProperty 'forge.enabledGameTestNamespaces', mod_id
+            systemProperty 'forge.enabledGameTestNamespaces', "${mod_id},bandfolk"
         }
 
         register('data') {

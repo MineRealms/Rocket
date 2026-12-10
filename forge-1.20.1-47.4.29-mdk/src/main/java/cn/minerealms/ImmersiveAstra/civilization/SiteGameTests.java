@@ -219,7 +219,10 @@ public final class SiteGameTests {
     public static void recordRootCellar(GameTestHelper test) {
         var player = test.makeMockPlayer();
         player.getAbilities().instabuild = false;
-        var manifest = test.absolutePos(new BlockPos(10, 1, 21));
+        // Forge places template Y=0 one block above the GameTest structure block.
+        var manifest = test.absolutePos(new BlockPos(10, 2, 21));
+        test.assertTrue(FieldSite.forStation(test.getLevel().getBlockState(manifest)) == FieldSite.CELLAR,
+                "Root cellar template is missing its own cargo manifest");
         var book = new ItemStack(Civilization.JOURNAL.get());
         book.getOrCreateTagElement("PlanetaryFieldNotes").putBoolean(FieldSite.ICE.id, true);
         record(test, player, manifest, book);

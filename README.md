@@ -1,5 +1,7 @@
 # ROCKET
 
+主世界雇佣与派工见[伙计玩家指南](docs/bandfolk/README.md)。月面与火星地下探索见[十处文明遗址](docs/39-lunar-and-martian-sites.md)。
+
 Development runtime bundle: [setup, pinned mods and verification](docs/38-development-runtime-bundle.md).
 
 > 2026-12-08 目标更新：Immersive Astra 将作为拥有原创航天内容的胶水 Mod，支持可选 GCYR/Ad Astra 后端。新的真实方块空间站、GT 科研与行星任务路线见 [21 号计划](docs/21-orbital-industry-roadmap.md)，近期底层解耦和远期双装 Mixin 方案见 [22 号方案](docs/22-provider-decoupling.md)。这两份是开发计划，未实现部分已明确标注。
