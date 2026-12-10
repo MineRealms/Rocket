@@ -95,6 +95,7 @@ public class ExampleMod
         cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.register(modEventBus);
         if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
             cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration.init(modEventBus);
+            cn.minerealms.ImmersiveAstra.compat.industry.GtcaCasingMaterials.init(modEventBus);
             cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.init(modEventBus);
             cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.init(modEventBus);
             cn.minerealms.ImmersiveAstra.station.StationMachines.init(modEventBus);

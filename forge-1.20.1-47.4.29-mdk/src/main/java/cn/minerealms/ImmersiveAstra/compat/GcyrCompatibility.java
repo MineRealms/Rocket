@@ -80,6 +80,14 @@ public final class GcyrCompatibility {
             return modMethods("gtca", "net.mordgren.gtca.data.recipe.permachine.SpaceInfrastructureRecipes",
                     "casings(Ljava/util/function/Consumer;)V");
         }
+        if (mixin.endsWith("GtcaPropyneRecipeMixin")) {
+            return modMethods("gtca", "net.mordgren.gtca.data.recipe.ChemicalRecipes",
+                    "mappline(Ljava/util/function/Consumer;)V");
+        }
+        if (mixin.endsWith("GtnnNaquadahReactorRecipeMixin")) {
+            return modMethods("gtnn", "dev.arbor.gtnn.data.recipes.NaquadahReactor",
+                    "machine(Ljava/util/function/Consumer;)V");
+        }
         if (mixin.endsWith("PollutionLegacyGcyrFuelMixin")) {
             if (!present()) return false;
             var gcyr = FMLLoader.getLoadingModList().getModFileById("gcyr").getFile();
