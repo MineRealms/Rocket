@@ -2,7 +2,10 @@ package cn.minerealms.ImmersiveAstra.bandfolk;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
@@ -11,6 +14,7 @@ import net.minecraft.world.item.Items;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.event.entity.EntityAttributeModificationEvent;
+import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
@@ -23,9 +27,16 @@ public final class Bandfolk {
     public static final String ID = "bandfolk";
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
     private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(ForgeRegistries.MENU_TYPES, ID);
+    private static final DeferredRegister<MobEffect> EFFECTS = DeferredRegister.create(ForgeRegistries.MOB_EFFECTS, ID);
+    private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ID);
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
     public static final RegistryObject<Item> LEDGER = ITEMS.register("ledger", BandLedger::new);
     public static final RegistryObject<Item> SEAL = ITEMS.register("seal", BandSeal::new);
+    public static final RegistryObject<MobEffect> HIRING_RIGHT = EFFECTS.register("hiring_right",
+            () -> new MobEffect(MobEffectCategory.BENEFICIAL, 0x43BD84) {});
+    public static final RegistryObject<EntityType<RebelEntity>> REBEL = ENTITIES.register("rebel",
+            () -> EntityType.Builder.of(RebelEntity::new, MobCategory.MONSTER).sized(0.6F, 1.95F)
+                    .clientTrackingRange(8).build(ID + ":rebel"));
     public static final RegistryObject<MenuType<BandMenu>> MENU = MENUS.register("ledger", () -> IForgeMenuType.create(BandMenu::new));
     private static final RegistryObject<CreativeModeTab> TAB = TABS.register("bandfolk", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.bandfolk")).icon(() -> LEDGER.get().getDefaultInstance())
@@ -36,12 +47,15 @@ public final class Bandfolk {
         var bus = context.getModEventBus();
         ITEMS.register(bus);
         MENUS.register(bus);
+        EFFECTS.register(bus);
+        ENTITIES.register(bus);
         TABS.register(bus);
         BandConfig.load();
         bus.addListener((EntityAttributeModificationEvent event) -> {
             if (!event.has(EntityType.VILLAGER, Attributes.ATTACK_DAMAGE))
                 event.add(EntityType.VILLAGER, Attributes.ATTACK_DAMAGE, 1);
         });
+        bus.addListener((EntityAttributeCreationEvent event) -> event.put(REBEL.get(), RebelEntity.attributes().build()));
         MinecraftForge.EVENT_BUS.addListener(Bandfolk::remapOldHand);
         MinecraftForge.EVENT_BUS.addListener(ModCommands::register);
     }

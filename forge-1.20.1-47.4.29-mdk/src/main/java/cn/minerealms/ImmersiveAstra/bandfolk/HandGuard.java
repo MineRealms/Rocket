@@ -38,20 +38,27 @@ public final class HandGuard {
         var click = LAST_CLICK.remove(player);
         ServerLevel level = player.serverLevel();
         if (!(event.getContainer() instanceof ChestMenu menu)) {
-            if (BandConfig.get().acceptUnknownContainers && click != null && click.tick == level.getGameTime()
+            if (click != null && click.tick == level.getGameTime()
                     && click.key.dimension() == level.dimension() && level.hasChunkAt(click.key.pos())
                     && level.getBlockEntity(click.key.pos()) instanceof Container clicked
-                    && event.getContainer().slots.stream().anyMatch(slot -> slot.container == clicked))
-                notifyAt(level, click.key.pos(), player, BandConfig.get().wardDurationTicks);
+                    && event.getContainer().slots.stream().anyMatch(slot -> slot.container == clicked)) {
+                VillageRules.opened(level, click.key.pos(), player);
+                if (BandConfig.get().acceptUnknownContainers)
+                    notifyAt(level, click.key.pos(), player, BandConfig.get().wardDurationTicks);
+            }
             return;
         }
         Container opened = menu.getContainer();
         if (opened instanceof BlockEntity chest && chest.getLevel() == level) {
+            VillageRules.opened(level, chest.getBlockPos(), player);
+            RebelEntity.archiveOpened(level, chest.getBlockPos(), player);
             notifyAt(level, chest.getBlockPos(), player, BandConfig.get().wardDurationTicks);
         } else if (opened instanceof CompoundContainer doubleChest && click != null
                 && click.tick == level.getGameTime() && click.key.dimension() == level.dimension()
                 && level.hasChunkAt(click.key.pos())
                 && level.getBlockEntity(click.key.pos()) instanceof Container clicked && doubleChest.contains(clicked)) {
+            VillageRules.opened(level, click.key.pos(), player);
+            RebelEntity.archiveOpened(level, click.key.pos(), player);
             notifyAt(level, click.key.pos(), player, BandConfig.get().wardDurationTicks);
         }
     }

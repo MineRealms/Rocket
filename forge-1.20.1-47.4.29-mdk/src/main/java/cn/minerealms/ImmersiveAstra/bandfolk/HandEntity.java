@@ -34,12 +34,16 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     private static final EntityDataAccessor<Integer> JOB = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> NAME = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> HIRED = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> VILLAGE_LORD = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.BOOLEAN);
     private static final UUID CREW_ATTRIBUTE = UUID.fromString("9c676652-e106-4376-a255-cac7aea0892f");
     private TradeTheme theme = TradeTheme.FIELD;
     private UUID commander;
     private int loyalty, hunger;
     private boolean restoreMembership = true;
     private boolean savingVillagerOffers;
+    private boolean wasHired, surveyedHome;
+    private Long homeVillage;
+    private ServerPlayer villageTarget;
     final HandJobs jobs = new HandJobs();
     final HandTrades trades = new HandTrades(this);
     final SimpleContainer provisions = new SimpleContainer(4);
@@ -55,10 +59,16 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     public void setHunger(int value) { hunger = Mth.clamp(value, 0, 100); }
     public void setTheme(TradeTheme value) { theme = value; }
     public boolean walkTo(BlockPos pos, double speed) { return brain.walk(pos, speed); }
+    boolean wasHired() { return wasHired; }
+    Long homeVillage() { return homeVillage; }
+    void setHomeVillage(long key) { homeVillage = key; }
+    boolean isVillageLord() { return entityData.get(VILLAGE_LORD); }
+    void setVillageLord(boolean lord) { entityData.set(VILLAGE_LORD, lord); setCustomNameVisible(lord); }
 
     @Override protected void defineSynchedData() {
         super.defineSynchedData(); entityData.define(JOB, 0); entityData.define(NAME, 0);
         entityData.define(HIRED, false);
+        entityData.define(VILLAGE_LORD, false);
     }
 
     Component crewName() {
@@ -66,7 +76,10 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         return customName != null ? customName : Component.translatable("hand.bandfolk.name." + entityData.get(NAME));
     }
 
-    @Override protected Component getTypeName() { return entityData.get(HIRED) ? crewName() : super.getTypeName(); }
+    @Override protected Component getTypeName() {
+        if (isVillageLord()) return Component.translatable("village.bandfolk.lord");
+        return entityData.get(HIRED) ? crewName() : super.getTypeName();
+    }
 
     public void setProfession(Profession value) {
         entityData.set(JOB, value.ordinal());
@@ -115,6 +128,11 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             restoreMembership = false;
         }
         if (commander == null) {
+            if (!surveyedHome) {
+                VillageRules.assignHome(this);
+                surveyedHome = true;
+            }
+            if (tickVillageDefense()) return;
             super.customServerAiStep();
             return;
         }
@@ -129,6 +147,26 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         }
         brain.tick();
         if (tickCount % 20 == 0 && profession() == Profession.TRADER) trades.tick();
+    }
+
+    private boolean tickVillageDefense() {
+        if (homeVillage == null || wasHired) return false;
+        if (villageTarget != null && !VillageRules.canPursue(this, villageTarget)) {
+            villageTarget = null;
+            brain.stopVillageDefense();
+        }
+        if (tickCount % 10 == 0) {
+            var suspect = VillageRules.enemy(this);
+            if (suspect == null && villageTarget != null) brain.stopVillageDefense();
+            if (suspect != null && villageTarget == null) {
+                getBrain().stopAll((ServerLevel)level(), this);
+                if (isSleeping()) stopSleeping();
+            }
+            villageTarget = suspect;
+        }
+        if (villageTarget == null) return false;
+        brain.defendVillage(villageTarget);
+        return true;
     }
 
     public void syncBand(@Nullable Band band, @Nullable Member member) {
@@ -150,6 +188,10 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             return;
         }
         if (joining) {
+            if (villageTarget != null) {
+                villageTarget = null;
+                brain.stopVillageDefense();
+            }
             var customer = super.getTradingPlayer();
             if (customer != null) customer.closeContainer();
             getBrain().stopAll((ServerLevel)level(), this);
@@ -158,6 +200,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             if (isSleeping()) stopSleeping();
         }
         commander = band.commander;
+        wasHired = true;
         loyalty = member.loyalty;
         if (!entityData.get(HIRED) || member.profession != profession()) {
             entityData.set(HIRED, true);
@@ -172,6 +215,13 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         var stack = player.getItemInHand(hand);
         if (stack.is(Bandfolk.LEDGER.get()) || stack.is(Items.NAME_TAG) || stack.getItem() instanceof SpawnEggItem) return InteractionResult.PASS;
         boolean hiring = !isBaby() && player.isShiftKeyDown() && stack.is(Items.EMERALD);
+        if (isVillageLord()) {
+            if (player instanceof ServerPlayer server) {
+                if (hiring) VillageRules.buyPermit(server, this);
+                else server.displayClientMessage(Component.translatable("village.bandfolk.permit_price"), true);
+            }
+            return InteractionResult.sidedSuccess(level().isClientSide);
+        }
         if (!(player instanceof ServerPlayer serverPlayer))
             return hiring || entityData.get(HIRED) ? InteractionResult.SUCCESS : super.mobInteract(player, hand);
         var band = BandData.get(serverPlayer.serverLevel()).forHand(getUUID());
@@ -250,12 +300,14 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     @Override public void die(DamageSource source) {
+        boolean notifyVillage = !level().isClientSide && !dead && isVillageLord();
         if (!level().isClientSide && !dead && commander != null) {
             jobs.dropCargo(this); dropGear();
             provisions.removeAllItems().forEach(this::spawnAtLocation);
             BandService.died(this);
         }
         super.die(source);
+        if (notifyVillage && dead) VillageRules.lordDied(this, source.getEntity());
     }
 
     @Override public void addAdditionalSaveData(CompoundTag tag) {
@@ -266,6 +318,9 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         crew.putInt("nameIndex",entityData.get(NAME)); crew.putString("profession",profession().name());
         crew.putString("theme",theme.name()); if (commander != null) crew.putUUID("commander",commander);
         crew.putInt("loyalty",loyalty); crew.putInt("hunger",hunger);
+        if (homeVillage != null) crew.putLong("HomeVillage", homeVillage);
+        if (isVillageLord()) crew.putBoolean("VillageLord", true);
+        if (wasHired) crew.putBoolean("WasHired", true);
         crew.put("Provisions", provisions.createTag()); brain.save(crew); jobs.save(crew); trades.save(crew);
         tag.put("Bandfolk", crew);
     }
@@ -280,6 +335,9 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (crew.contains("theme", Tag.TAG_STRING))
             setTheme(BandData.value(TradeTheme.class, crew.getString("theme"), TradeTheme.FIELD));
         commander = crew.hasUUID("commander") ? crew.getUUID("commander") : null;
+        homeVillage = crew.contains("HomeVillage", Tag.TAG_LONG) ? crew.getLong("HomeVillage") : null;
+        entityData.set(VILLAGE_LORD, crew.getBoolean("VillageLord") && homeVillage != null);
+        wasHired = commander != null || crew.getBoolean("WasHired");
         if (legacyHand) {
             var defaults = Villager.createAttributes().build();
             getAttribute(Attributes.MAX_HEALTH).setBaseValue(defaults.getBaseValue(Attributes.MAX_HEALTH));

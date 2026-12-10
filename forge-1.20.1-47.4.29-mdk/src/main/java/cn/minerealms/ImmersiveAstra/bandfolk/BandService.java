@@ -44,7 +44,7 @@ public final class BandService {
         if (!player.isAlive() || player.isSpectator() || !hand.isAlive() || hand.isBaby() || player.level()!=hand.level()
                 || player.distanceToSqr(hand)>36) return false;
         ServerLevel level=player.serverLevel(); BandData data=BandData.get(level);
-        if (data.forHand(hand.getUUID())!=null) return false;
+        if (data.forHand(hand.getUUID())!=null || !VillageRules.canRecruit(player, hand)) return false;
         Band b=data.owned(player.getUUID());
         if ((b==null?0:b.hands.size())>=BandConfig.get().maxHands) return tell(player,"hands_full");
         int cost=BandConfig.get().hirePrice(hand.profession());

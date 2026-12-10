@@ -154,6 +154,22 @@ final class HandBrain {
         }
     }
 
+    void defendVillage(ServerPlayer target) {
+        if (hand.distanceToSqr(target) <= 32 * 32) {
+            fight(target);
+            return;
+        }
+        var toward = target.position().subtract(hand.position()).normalize().scale(24);
+        walk(BlockPos.containing(hand.position().add(toward)), 1.15);
+        hand.setTarget(target);
+    }
+
+    void stopVillageDefense() {
+        clearCombat();
+        hand.getNavigation().stop();
+        nextPath = 0;
+    }
+
     private void flee(Entity danger) {
         Vec3 away=hand.position().subtract(danger.position()).multiply(1,0,1);
         if (away.lengthSqr()<0.01) away=new Vec3(1,0,0);
