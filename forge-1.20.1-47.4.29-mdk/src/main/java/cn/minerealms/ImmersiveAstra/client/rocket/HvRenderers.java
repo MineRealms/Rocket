@@ -48,6 +48,37 @@ public final class HvRenderers {
                 String phase=entity.state().getString("Phase");double nozzle=phase.equals("ASCENT2")||phase.equals("DEORBIT")?(vehicle==HvVehicle.C20?25.22:19.22):0;
                 pose.pushPose();pose.translate(0,nozzle,0);RocketEffects.renderHv(pose,buffers,vehicle==HvVehicle.P01?.83f:phase.equals("ASCENT2")?.8f:1.1f,(float)entity.throttle(),entity.state().getDouble("Altitude")>70_000,entity.tickCount+partial);pose.popPose();
             }
+            if(vehicle==HvVehicle.C20&&entity.state().getInt("Docking")==1)renderDockingJets(entity,pose,buffers,partial);
+            pose.popPose();
+        }
+
+        private void renderDockingJets(HvRocketEntity entity, PoseStack pose, MultiBufferSource buffers, float partial) {
+            var translation=entity.dockingForce();
+            var rotation=entity.dockingTorque();
+            if(translation.lengthSqr()+rotation.lengthSqr()<.0025)return;
+            renderJetRing(42.20,2.45,translation,rotation,entity.tickCount+partial,pose,buffers);
+            renderJetRing(46.30,2.28,translation,rotation,entity.tickCount+partial,pose,buffers);
+        }
+
+        private void renderJetRing(double height,double radius,Vec3 translation,Vec3 rotation,float time,
+                                   PoseStack pose,MultiBufferSource buffers) {
+            // These are the two thruster rings authored by build_c20_assets.py.
+            for(int x=-1;x<=1;x+=2)for(int z=-1;z<=1;z+=2){
+                renderJet(new Vec3(x*(radius+.47),height,z*radius),new Vec3(x,0,0),translation,rotation,time,pose,buffers);
+                renderJet(new Vec3(x*radius,height,z*(radius+.47)),new Vec3(0,0,z),translation,rotation,time,pose,buffers);
+            }
+        }
+
+        private void renderJet(Vec3 outlet,Vec3 exhaust,Vec3 translation,Vec3 rotation,float time,
+                               PoseStack pose,MultiBufferSource buffers) {
+            var thrust=exhaust.scale(-1);
+            var lever=outlet.subtract(0,HvVehicle.C20.payloadOrigin+1,0);
+            double command=translation.dot(thrust)*.55+rotation.dot(lever.cross(thrust))*.22;
+            if(command<=.08)return;
+            pose.pushPose();
+            pose.translate(outlet.x,outlet.y,outlet.z);
+            pose.mulPose(new Quaternionf().rotationTo(0,-1,0,(float)exhaust.x,0,(float)exhaust.z));
+            RocketEffects.renderDockingJet(pose,buffers,(float)Math.min(1,command),time);
             pose.popPose();
         }
     }

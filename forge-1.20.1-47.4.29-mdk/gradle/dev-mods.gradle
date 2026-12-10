@@ -6,7 +6,7 @@ import java.util.zip.ZipOutputStream
 
 // Renamer 2.2.3 sends Forge's wildcard method descriptor *() through ASM.
 // A temporary return type makes it parseable; restore the wildcard after remapping.
-def rewriteWildcardAccess = { File source, File destination, boolean preparing ->
+def rewriteWildcardAccess = { File source, File destination, Boolean preparing ->
     destination.parentFile.mkdirs()
     new ZipFile(source).withCloseable { archive ->
         new ZipOutputStream(new FileOutputStream(destination)).withCloseable { output ->
@@ -59,6 +59,7 @@ configurations {
     runtimeOnly.extendsFrom(devBundleRuntime)
 }
 
+def embeddedMods = objects.fileCollection().from(configurations.devBundleEmbedded)
 bundle.artifacts.eachWithIndex { artifact, index ->
     def prepareWildcard = artifact.file.startsWith('TerraBlender-')
     def prepared = prepareWildcard ? tasks.register("prepareDevMod${index}") {
@@ -81,10 +82,10 @@ bundle.artifacts.eachWithIndex { artifact, index ->
             }
         }
         if (artifact.mods.containsKey('gtceu')) {
-            dependsOn configurations.devBundleEmbedded
-            inputs.files(configurations.devBundleEmbedded)
+            dependsOn embeddedMods
+            inputs.files(embeddedMods)
             doLast {
-                def replacements = configurations.devBundleEmbedded.files.collectEntries { [(it.name): it] }
+                def replacements = embeddedMods.files.collectEntries { [(it.name): it] }
                 def destination = output.get().asFile
                 def temporary = new File(destination.parentFile, destination.name + '.tmp')
                 new ZipFile(destination).withCloseable { archive ->

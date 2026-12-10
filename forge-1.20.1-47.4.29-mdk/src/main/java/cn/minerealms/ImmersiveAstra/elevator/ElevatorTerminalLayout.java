@@ -1,27 +1,49 @@
 package cn.minerealms.ImmersiveAstra.elevator;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
-enum ElevatorTerminalLayout {
-    GROUND(33, 33, 9),
-    ORBIT(25, 17, 11);
+public enum ElevatorTerminalLayout {
+    GROUND(33, 33, 9, true, false),
+    ORBIT(25, 17, 11, false, false),
+    HEAVY_GROUND(13, 11, 6, true, true),
+    HEAVY_ORBIT(13, 11, 6, false, true);
 
     final int width;
     final int depth;
     final int height;
+    final boolean ground;
+    final boolean heavy;
 
-    ElevatorTerminalLayout(int width, int depth, int height) {
+    ElevatorTerminalLayout(int width, int depth, int height, boolean ground, boolean heavy) {
         this.width = width;
         this.depth = depth;
         this.height = height;
+        this.ground = ground;
+        this.heavy = heavy;
     }
 
     static BlockPos orbitalController(BlockPos stationCenter) {
-        return stationCenter.offset(ORBIT.controllerX() - ORBIT.width / 2, 1, -ORBIT.depth / 2);
+        return orbitalController(stationCenter, false);
+    }
+
+    static BlockPos orbitalController(BlockPos stationCenter, boolean heavy) {
+        return heavy ? stationCenter.offset(0, 26, -83)
+                : stationCenter.offset(ORBIT.controllerX() - ORBIT.width / 2, 1, -ORBIT.depth / 2);
+    }
+
+    public static BlockPos heavyGroundDatum(BlockPos controller) {
+        return controller.offset(0, -1, 95);
+    }
+
+    BlockPos groundDatum(BlockPos controller, Direction facing) {
+        return heavy ? heavyGroundDatum(controller)
+                : controller.below().relative(facing.getClockWise(), width / 2 - controllerX())
+                        .relative(facing.getOpposite(), depth / 2);
     }
 
     int controllerX() {
-        return this == ORBIT ? 10 : 13;
+        return heavy ? 6 : ground ? 13 : 10;
     }
 
     String[] slice(int z) {
@@ -36,6 +58,7 @@ enum ElevatorTerminalLayout {
 
     private char symbol(int x, int y, int z) {
         if (y == 1 && z == 0 && x == controllerX()) return 'S';
+        if (heavy) return heavySymbol(x, y, z);
         if (y == 0 || this == ORBIT && y == 6) return 'C';
         if (y > 5) return ' ';
         boolean side = x == 0 || x == width - 1;
@@ -59,6 +82,17 @@ enum ElevatorTerminalLayout {
                 || (x >= 19 && x < 22))) return ' ';
         boolean portBand = corridorWall ? x != 8 && x != 16 : z >= 2 && z <= 4 || z >= 12 && z <= 14;
         return portBand && isPortHeight(y) ? 'P' : 'C';
+    }
+
+    private char heavySymbol(int x, int y, int z) {
+        boolean corner = (x == 0 || x == width - 1) && (z == 0 || z == depth - 1);
+        if (y == 0 || y == height - 1) return 'C';
+        if (corner) return 'R';
+        if (z == 0 && Math.abs(x - controllerX()) <= 2 && y <= 3) return ' ';
+        if (z == depth - 1 || x == 0 || x == width - 1 || z == 0) {
+            return isPortHeight(y) ? 'P' : 'C';
+        }
+        return ' ';
     }
 
     private static boolean isPortHeight(int y) {

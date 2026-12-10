@@ -1,0 +1,4073 @@
+{
+  "coordinate_basis": "Minecraft X,Y,Z from Blender X,Z,Y. Faces reversed.",
+  "scale": "1 m = 1 block",
+  "mtl": "heavy_modules.mtl",
+  "assets": [
+    {
+      "collection": "SE_Heavy_Cable_32m",
+      "obj": "heavy_cable_32m.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -31.0,
+          0.0,
+          -31.0
+        ],
+        [
+          31.0,
+          32.0,
+          31.0
+        ]
+      ],
+      "triangles": 20520,
+      "vertices": 41968,
+      "materials": [
+        "hm_heavy_cool_white_status_lamp",
+        "hm_heavy_copper_busbars",
+        "hm_heavy_iron_oxide_primer",
+        "hm_heavy_machined_ribbed_steel",
+        "hm_heavy_oxidized_black_steel",
+        "hm_heavy_oxidized_service_green",
+        "hm_heavy_yellow_maintenance_paint"
+      ],
+      "anchors": {
+        "heavy_lane_01_start": {
+          "position": [
+            41.0,
+            0.0,
+            17.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": 1.5707963705062866
+        },
+        "heavy_lane_01_end": {
+          "position": [
+            41.0,
+            32.0,
+            17.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": 1.5707963705062866
+        },
+        "heavy_lane_02_start": {
+          "position": [
+            17.0,
+            0.0,
+            41.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": -0.0
+        },
+        "heavy_lane_02_end": {
+          "position": [
+            17.0,
+            32.0,
+            41.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": -0.0
+        },
+        "heavy_lane_03_start": {
+          "position": [
+            -17.0,
+            0.0,
+            41.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": -0.0
+        },
+        "heavy_lane_03_end": {
+          "position": [
+            -17.0,
+            32.0,
+            41.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": -0.0
+        },
+        "heavy_lane_04_start": {
+          "position": [
+            -41.0,
+            0.0,
+            17.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": -1.5707963705062866
+        },
+        "heavy_lane_04_end": {
+          "position": [
+            -41.0,
+            32.0,
+            17.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": -1.5707963705062866
+        },
+        "heavy_lane_05_start": {
+          "position": [
+            -41.0,
+            0.0,
+            -17.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": -1.5707963705062866
+        },
+        "heavy_lane_05_end": {
+          "position": [
+            -41.0,
+            32.0,
+            -17.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": -1.5707963705062866
+        },
+        "heavy_lane_06_start": {
+          "position": [
+            -17.0,
+            0.0,
+            -41.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": -3.1415927410125732
+        },
+        "heavy_lane_06_end": {
+          "position": [
+            -17.0,
+            32.0,
+            -41.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": -3.1415927410125732
+        },
+        "heavy_lane_07_start": {
+          "position": [
+            17.0,
+            0.0,
+            -41.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": -3.1415927410125732
+        },
+        "heavy_lane_07_end": {
+          "position": [
+            17.0,
+            32.0,
+            -41.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": -3.1415927410125732
+        },
+        "heavy_lane_08_start": {
+          "position": [
+            41.0,
+            0.0,
+            -17.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": 1.5707963705062866
+        },
+        "heavy_lane_08_end": {
+          "position": [
+            41.0,
+            32.0,
+            -17.0
+          ],
+          "role": "protected_track_20m",
+          "yaw_mc": 1.5707963705062866
+        },
+        "heavy_cable_splice_00": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "role": "cable_segment_joint",
+          "yaw_mc": -0.0
+        },
+        "heavy_cable_splice_32": {
+          "position": [
+            0.0,
+            32.0,
+            0.0
+          ],
+          "role": "cable_segment_joint",
+          "yaw_mc": -0.0
+        }
+      }
+    },
+    {
+      "collection": "SE_Heavy_Drive_I",
+      "obj": "heavy_drive_i.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -16.0,
+          0.0,
+          -16.0
+        ],
+        [
+          16.0,
+          15.86,
+          16.0
+        ]
+      ],
+      "triangles": 8756,
+      "vertices": 16818,
+      "materials": [
+        "hm_heavy_anchoring_concrete",
+        "hm_heavy_copper_busbars",
+        "hm_heavy_iron_oxide_primer",
+        "hm_heavy_machined_ribbed_steel",
+        "hm_heavy_oxidized_black_steel",
+        "hm_heavy_yellow_maintenance_paint"
+      ],
+      "anchors": {
+        "heavy_drive_west": {
+          "position": [
+            -16.0,
+            12.0,
+            -7.0
+          ],
+          "role": "canonical_ne_track_branch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "heavy_drive_south": {
+          "position": [
+            -7.0,
+            12.0,
+            -16.0
+          ],
+          "role": "canonical_ne_track_branch",
+          "yaw_mc": -3.1415927410125732
+        },
+        "heavy_drive_power": {
+          "position": [
+            0.0,
+            5.5,
+            16.0
+          ],
+          "role": "well_supply_interface",
+          "yaw_mc": -0.0
+        },
+        "drum_rotation": {
+          "position": [
+            -7.0,
+            10.199999809265137,
+            0.0
+          ],
+          "role": "near_field_tension_axis",
+          "yaw_mc": -0.0
+        },
+        "drum_rotation.001": {
+          "position": [
+            7.0,
+            10.199999809265137,
+            0.0
+          ],
+          "role": "near_field_tension_axis",
+          "yaw_mc": -0.0
+        }
+      }
+    },
+    {
+      "collection": "SE_Heavy_Drive_II",
+      "obj": "heavy_drive_ii.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -16.0,
+          0.0,
+          -16.0
+        ],
+        [
+          16.0,
+          11.684999,
+          16.0
+        ]
+      ],
+      "triangles": 6196,
+      "vertices": 12072,
+      "materials": [
+        "hm_heavy_anchoring_concrete",
+        "hm_heavy_iron_oxide_primer",
+        "hm_heavy_machined_ribbed_steel",
+        "hm_heavy_oxidized_black_steel",
+        "hm_heavy_oxidized_service_green",
+        "hm_heavy_yellow_maintenance_paint"
+      ],
+      "anchors": {
+        "heavy_drive_west.001": {
+          "position": [
+            -16.0,
+            12.0,
+            -7.0
+          ],
+          "role": "canonical_ne_track_branch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "heavy_drive_south.001": {
+          "position": [
+            -7.0,
+            12.0,
+            -16.0
+          ],
+          "role": "canonical_ne_track_branch",
+          "yaw_mc": -3.1415927410125732
+        },
+        "heavy_drive_power.001": {
+          "position": [
+            0.0,
+            5.5,
+            16.0
+          ],
+          "role": "well_supply_interface",
+          "yaw_mc": -0.0
+        }
+      }
+    },
+    {
+      "collection": "SE_Heavy_Drive_III",
+      "obj": "heavy_drive_iii.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -16.0,
+          0.0,
+          -16.0
+        ],
+        [
+          16.0,
+          19.75,
+          16.0
+        ]
+      ],
+      "triangles": 4588,
+      "vertices": 9176,
+      "materials": [
+        "hm_heavy_anchoring_concrete",
+        "hm_heavy_cool_white_status_lamp",
+        "hm_heavy_copper_busbars",
+        "hm_heavy_iron_oxide_primer",
+        "hm_heavy_machined_ribbed_steel",
+        "hm_heavy_oxidized_black_steel",
+        "hm_heavy_yellow_maintenance_paint"
+      ],
+      "anchors": {
+        "heavy_drive_west.002": {
+          "position": [
+            -16.0,
+            12.0,
+            -7.0
+          ],
+          "role": "canonical_ne_track_branch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "heavy_drive_south.002": {
+          "position": [
+            -7.0,
+            12.0,
+            -16.0
+          ],
+          "role": "canonical_ne_track_branch",
+          "yaw_mc": -3.1415927410125732
+        },
+        "heavy_drive_power.002": {
+          "position": [
+            0.0,
+            5.5,
+            16.0
+          ],
+          "role": "well_supply_interface",
+          "yaw_mc": -0.0
+        }
+      }
+    },
+    {
+      "collection": "SE_Heavy_Drive_IV",
+      "obj": "heavy_drive_iv.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -16.0,
+          0.0,
+          -16.0
+        ],
+        [
+          16.0,
+          19.450001,
+          16.0
+        ]
+      ],
+      "triangles": 3520,
+      "vertices": 7040,
+      "materials": [
+        "hm_heavy_anchoring_concrete",
+        "hm_heavy_cryogenic_diagnostic",
+        "hm_heavy_iron_oxide_primer",
+        "hm_heavy_machined_ribbed_steel",
+        "hm_heavy_oxidized_black_steel",
+        "hm_heavy_sand_grey_pressure_armor",
+        "hm_heavy_yellow_maintenance_paint"
+      ],
+      "anchors": {
+        "heavy_drive_west.003": {
+          "position": [
+            -16.0,
+            12.0,
+            -7.0
+          ],
+          "role": "canonical_ne_track_branch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "heavy_drive_south.003": {
+          "position": [
+            -7.0,
+            12.0,
+            -16.0
+          ],
+          "role": "canonical_ne_track_branch",
+          "yaw_mc": -3.1415927410125732
+        },
+        "heavy_drive_power.003": {
+          "position": [
+            0.0,
+            5.5,
+            16.0
+          ],
+          "role": "well_supply_interface",
+          "yaw_mc": -0.0
+        }
+      }
+    },
+    {
+      "collection": "SE_Heavy_Module_Assembly",
+      "obj": "heavy_module_assembly.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -20.385,
+          0.0,
+          -0.2
+        ],
+        [
+          20.385,
+          29.934999,
+          42.0
+        ]
+      ],
+      "triangles": 9238,
+      "vertices": 18424,
+      "materials": [
+        "hm_heavy_cool_white_status_lamp",
+        "hm_heavy_iron_oxide_primer",
+        "hm_heavy_machined_ribbed_steel",
+        "hm_heavy_oxidized_black_steel",
+        "hm_heavy_sand_grey_pressure_armor",
+        "hm_heavy_yellow_maintenance_paint"
+      ],
+      "anchors": {
+        "workshop_hatch_-1_03_03": {
+          "position": [
+            -19.5,
+            3.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_03_04": {
+          "position": [
+            -19.5,
+            4.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_03_05": {
+          "position": [
+            -19.5,
+            5.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_03_06": {
+          "position": [
+            -19.5,
+            6.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_03_07": {
+          "position": [
+            -19.5,
+            7.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_03_08": {
+          "position": [
+            -19.5,
+            8.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_03": {
+          "position": [
+            -19.5,
+            3.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_04": {
+          "position": [
+            -19.5,
+            4.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_05": {
+          "position": [
+            -19.5,
+            5.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_06": {
+          "position": [
+            -19.5,
+            6.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_07": {
+          "position": [
+            -19.5,
+            7.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_08": {
+          "position": [
+            -19.5,
+            8.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_03": {
+          "position": [
+            -19.5,
+            3.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_04": {
+          "position": [
+            -19.5,
+            4.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_05": {
+          "position": [
+            -19.5,
+            5.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_06": {
+          "position": [
+            -19.5,
+            6.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_07": {
+          "position": [
+            -19.5,
+            7.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_08": {
+          "position": [
+            -19.5,
+            8.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_03": {
+          "position": [
+            -19.5,
+            3.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_04": {
+          "position": [
+            -19.5,
+            4.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_05": {
+          "position": [
+            -19.5,
+            5.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_06": {
+          "position": [
+            -19.5,
+            6.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_07": {
+          "position": [
+            -19.5,
+            7.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_08": {
+          "position": [
+            -19.5,
+            8.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_03": {
+          "position": [
+            -19.5,
+            3.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_04": {
+          "position": [
+            -19.5,
+            4.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_05": {
+          "position": [
+            -19.5,
+            5.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_06": {
+          "position": [
+            -19.5,
+            6.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_07": {
+          "position": [
+            -19.5,
+            7.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_08": {
+          "position": [
+            -19.5,
+            8.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_03": {
+          "position": [
+            -19.5,
+            3.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_04": {
+          "position": [
+            -19.5,
+            4.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_05": {
+          "position": [
+            -19.5,
+            5.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_06": {
+          "position": [
+            -19.5,
+            6.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_07": {
+          "position": [
+            -19.5,
+            7.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_08": {
+          "position": [
+            -19.5,
+            8.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_03": {
+          "position": [
+            -19.5,
+            3.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_04": {
+          "position": [
+            -19.5,
+            4.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_05": {
+          "position": [
+            -19.5,
+            5.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_06": {
+          "position": [
+            -19.5,
+            6.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_07": {
+          "position": [
+            -19.5,
+            7.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_08": {
+          "position": [
+            -19.5,
+            8.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_03": {
+          "position": [
+            -19.5,
+            3.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_04": {
+          "position": [
+            -19.5,
+            4.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_05": {
+          "position": [
+            -19.5,
+            5.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_06": {
+          "position": [
+            -19.5,
+            6.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_07": {
+          "position": [
+            -19.5,
+            7.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_08": {
+          "position": [
+            -19.5,
+            8.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_03": {
+          "position": [
+            -19.5,
+            3.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_04": {
+          "position": [
+            -19.5,
+            4.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_05": {
+          "position": [
+            -19.5,
+            5.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_06": {
+          "position": [
+            -19.5,
+            6.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_07": {
+          "position": [
+            -19.5,
+            7.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_08": {
+          "position": [
+            -19.5,
+            8.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_03": {
+          "position": [
+            -19.5,
+            3.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_04": {
+          "position": [
+            -19.5,
+            4.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_05": {
+          "position": [
+            -19.5,
+            5.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_06": {
+          "position": [
+            -19.5,
+            6.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_07": {
+          "position": [
+            -19.5,
+            7.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_08": {
+          "position": [
+            -19.5,
+            8.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_+1_03_03": {
+          "position": [
+            19.5,
+            3.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_03_04": {
+          "position": [
+            19.5,
+            4.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_03_05": {
+          "position": [
+            19.5,
+            5.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_03_06": {
+          "position": [
+            19.5,
+            6.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_03_07": {
+          "position": [
+            19.5,
+            7.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_03_08": {
+          "position": [
+            19.5,
+            8.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_03": {
+          "position": [
+            19.5,
+            3.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_04": {
+          "position": [
+            19.5,
+            4.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_05": {
+          "position": [
+            19.5,
+            5.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_06": {
+          "position": [
+            19.5,
+            6.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_07": {
+          "position": [
+            19.5,
+            7.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_08": {
+          "position": [
+            19.5,
+            8.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_03": {
+          "position": [
+            19.5,
+            3.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_04": {
+          "position": [
+            19.5,
+            4.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_05": {
+          "position": [
+            19.5,
+            5.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_06": {
+          "position": [
+            19.5,
+            6.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_07": {
+          "position": [
+            19.5,
+            7.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_08": {
+          "position": [
+            19.5,
+            8.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_03": {
+          "position": [
+            19.5,
+            3.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_04": {
+          "position": [
+            19.5,
+            4.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_05": {
+          "position": [
+            19.5,
+            5.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_06": {
+          "position": [
+            19.5,
+            6.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_07": {
+          "position": [
+            19.5,
+            7.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_08": {
+          "position": [
+            19.5,
+            8.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_03": {
+          "position": [
+            19.5,
+            3.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_04": {
+          "position": [
+            19.5,
+            4.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_05": {
+          "position": [
+            19.5,
+            5.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_06": {
+          "position": [
+            19.5,
+            6.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_07": {
+          "position": [
+            19.5,
+            7.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_08": {
+          "position": [
+            19.5,
+            8.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_03": {
+          "position": [
+            19.5,
+            3.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_04": {
+          "position": [
+            19.5,
+            4.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_05": {
+          "position": [
+            19.5,
+            5.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_06": {
+          "position": [
+            19.5,
+            6.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_07": {
+          "position": [
+            19.5,
+            7.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_08": {
+          "position": [
+            19.5,
+            8.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_03": {
+          "position": [
+            19.5,
+            3.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_04": {
+          "position": [
+            19.5,
+            4.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_05": {
+          "position": [
+            19.5,
+            5.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_06": {
+          "position": [
+            19.5,
+            6.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_07": {
+          "position": [
+            19.5,
+            7.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_08": {
+          "position": [
+            19.5,
+            8.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_03": {
+          "position": [
+            19.5,
+            3.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_04": {
+          "position": [
+            19.5,
+            4.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_05": {
+          "position": [
+            19.5,
+            5.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_06": {
+          "position": [
+            19.5,
+            6.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_07": {
+          "position": [
+            19.5,
+            7.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_08": {
+          "position": [
+            19.5,
+            8.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_03": {
+          "position": [
+            19.5,
+            3.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_04": {
+          "position": [
+            19.5,
+            4.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_05": {
+          "position": [
+            19.5,
+            5.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_06": {
+          "position": [
+            19.5,
+            6.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_07": {
+          "position": [
+            19.5,
+            7.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_08": {
+          "position": [
+            19.5,
+            8.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_03": {
+          "position": [
+            19.5,
+            3.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_04": {
+          "position": [
+            19.5,
+            4.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_05": {
+          "position": [
+            19.5,
+            5.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_06": {
+          "position": [
+            19.5,
+            6.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_07": {
+          "position": [
+            19.5,
+            7.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_08": {
+          "position": [
+            19.5,
+            8.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "heavy_station_bay": {
+          "position": [
+            0.0,
+            2.0,
+            0.0
+          ],
+          "role": "universal_10m_by_8m_dock",
+          "yaw_mc": -0.0
+        },
+        "heavy_room_floor": {
+          "position": [
+            0.0,
+            2.0,
+            6.0
+          ],
+          "role": "true_block_room_plane",
+          "yaw_mc": -0.0
+        }
+      }
+    },
+    {
+      "collection": "SE_Heavy_Module_Extraction",
+      "obj": "heavy_module_extraction.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -20.385,
+          0.0,
+          -0.2
+        ],
+        [
+          20.385,
+          32.130001,
+          47.135002
+        ]
+      ],
+      "triangles": 13002,
+      "vertices": 25336,
+      "materials": [
+        "hm_heavy_cool_white_status_lamp",
+        "hm_heavy_iron_oxide_primer",
+        "hm_heavy_machined_ribbed_steel",
+        "hm_heavy_oxidized_black_steel",
+        "hm_heavy_oxidized_service_green",
+        "hm_heavy_sand_grey_pressure_armor",
+        "hm_heavy_yellow_maintenance_paint"
+      ],
+      "anchors": {
+        "workshop_hatch_-1_03_03.001": {
+          "position": [
+            -19.5,
+            3.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_03_04.001": {
+          "position": [
+            -19.5,
+            4.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_03_05.001": {
+          "position": [
+            -19.5,
+            5.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_03_06.001": {
+          "position": [
+            -19.5,
+            6.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_03_07.001": {
+          "position": [
+            -19.5,
+            7.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_03_08.001": {
+          "position": [
+            -19.5,
+            8.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_03.001": {
+          "position": [
+            -19.5,
+            3.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_04.001": {
+          "position": [
+            -19.5,
+            4.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_05.001": {
+          "position": [
+            -19.5,
+            5.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_06.001": {
+          "position": [
+            -19.5,
+            6.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_07.001": {
+          "position": [
+            -19.5,
+            7.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_08.001": {
+          "position": [
+            -19.5,
+            8.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_03.001": {
+          "position": [
+            -19.5,
+            3.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_04.001": {
+          "position": [
+            -19.5,
+            4.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_05.001": {
+          "position": [
+            -19.5,
+            5.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_06.001": {
+          "position": [
+            -19.5,
+            6.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_07.001": {
+          "position": [
+            -19.5,
+            7.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_08.001": {
+          "position": [
+            -19.5,
+            8.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_03.001": {
+          "position": [
+            -19.5,
+            3.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_04.001": {
+          "position": [
+            -19.5,
+            4.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_05.001": {
+          "position": [
+            -19.5,
+            5.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_06.001": {
+          "position": [
+            -19.5,
+            6.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_07.001": {
+          "position": [
+            -19.5,
+            7.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_08.001": {
+          "position": [
+            -19.5,
+            8.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_03.001": {
+          "position": [
+            -19.5,
+            3.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_04.001": {
+          "position": [
+            -19.5,
+            4.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_05.001": {
+          "position": [
+            -19.5,
+            5.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_06.001": {
+          "position": [
+            -19.5,
+            6.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_07.001": {
+          "position": [
+            -19.5,
+            7.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_08.001": {
+          "position": [
+            -19.5,
+            8.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_03.001": {
+          "position": [
+            -19.5,
+            3.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_04.001": {
+          "position": [
+            -19.5,
+            4.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_05.001": {
+          "position": [
+            -19.5,
+            5.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_06.001": {
+          "position": [
+            -19.5,
+            6.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_07.001": {
+          "position": [
+            -19.5,
+            7.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_08.001": {
+          "position": [
+            -19.5,
+            8.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_03.001": {
+          "position": [
+            -19.5,
+            3.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_04.001": {
+          "position": [
+            -19.5,
+            4.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_05.001": {
+          "position": [
+            -19.5,
+            5.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_06.001": {
+          "position": [
+            -19.5,
+            6.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_07.001": {
+          "position": [
+            -19.5,
+            7.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_08.001": {
+          "position": [
+            -19.5,
+            8.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_03.001": {
+          "position": [
+            -19.5,
+            3.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_04.001": {
+          "position": [
+            -19.5,
+            4.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_05.001": {
+          "position": [
+            -19.5,
+            5.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_06.001": {
+          "position": [
+            -19.5,
+            6.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_07.001": {
+          "position": [
+            -19.5,
+            7.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_08.001": {
+          "position": [
+            -19.5,
+            8.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_03.001": {
+          "position": [
+            -19.5,
+            3.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_04.001": {
+          "position": [
+            -19.5,
+            4.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_05.001": {
+          "position": [
+            -19.5,
+            5.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_06.001": {
+          "position": [
+            -19.5,
+            6.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_07.001": {
+          "position": [
+            -19.5,
+            7.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_08.001": {
+          "position": [
+            -19.5,
+            8.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_03.001": {
+          "position": [
+            -19.5,
+            3.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_04.001": {
+          "position": [
+            -19.5,
+            4.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_05.001": {
+          "position": [
+            -19.5,
+            5.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_06.001": {
+          "position": [
+            -19.5,
+            6.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_07.001": {
+          "position": [
+            -19.5,
+            7.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_08.001": {
+          "position": [
+            -19.5,
+            8.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_+1_03_03.001": {
+          "position": [
+            19.5,
+            3.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_03_04.001": {
+          "position": [
+            19.5,
+            4.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_03_05.001": {
+          "position": [
+            19.5,
+            5.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_03_06.001": {
+          "position": [
+            19.5,
+            6.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_03_07.001": {
+          "position": [
+            19.5,
+            7.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_03_08.001": {
+          "position": [
+            19.5,
+            8.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_03.001": {
+          "position": [
+            19.5,
+            3.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_04.001": {
+          "position": [
+            19.5,
+            4.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_05.001": {
+          "position": [
+            19.5,
+            5.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_06.001": {
+          "position": [
+            19.5,
+            6.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_07.001": {
+          "position": [
+            19.5,
+            7.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_08.001": {
+          "position": [
+            19.5,
+            8.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_03.001": {
+          "position": [
+            19.5,
+            3.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_04.001": {
+          "position": [
+            19.5,
+            4.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_05.001": {
+          "position": [
+            19.5,
+            5.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_06.001": {
+          "position": [
+            19.5,
+            6.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_07.001": {
+          "position": [
+            19.5,
+            7.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_08.001": {
+          "position": [
+            19.5,
+            8.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_03.001": {
+          "position": [
+            19.5,
+            3.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_04.001": {
+          "position": [
+            19.5,
+            4.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_05.001": {
+          "position": [
+            19.5,
+            5.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_06.001": {
+          "position": [
+            19.5,
+            6.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_07.001": {
+          "position": [
+            19.5,
+            7.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_08.001": {
+          "position": [
+            19.5,
+            8.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_03.001": {
+          "position": [
+            19.5,
+            3.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_04.001": {
+          "position": [
+            19.5,
+            4.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_05.001": {
+          "position": [
+            19.5,
+            5.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_06.001": {
+          "position": [
+            19.5,
+            6.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_07.001": {
+          "position": [
+            19.5,
+            7.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_08.001": {
+          "position": [
+            19.5,
+            8.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_03.001": {
+          "position": [
+            19.5,
+            3.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_04.001": {
+          "position": [
+            19.5,
+            4.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_05.001": {
+          "position": [
+            19.5,
+            5.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_06.001": {
+          "position": [
+            19.5,
+            6.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_07.001": {
+          "position": [
+            19.5,
+            7.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_08.001": {
+          "position": [
+            19.5,
+            8.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_03.001": {
+          "position": [
+            19.5,
+            3.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_04.001": {
+          "position": [
+            19.5,
+            4.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_05.001": {
+          "position": [
+            19.5,
+            5.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_06.001": {
+          "position": [
+            19.5,
+            6.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_07.001": {
+          "position": [
+            19.5,
+            7.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_08.001": {
+          "position": [
+            19.5,
+            8.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_03.001": {
+          "position": [
+            19.5,
+            3.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_04.001": {
+          "position": [
+            19.5,
+            4.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_05.001": {
+          "position": [
+            19.5,
+            5.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_06.001": {
+          "position": [
+            19.5,
+            6.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_07.001": {
+          "position": [
+            19.5,
+            7.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_08.001": {
+          "position": [
+            19.5,
+            8.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_03.001": {
+          "position": [
+            19.5,
+            3.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_04.001": {
+          "position": [
+            19.5,
+            4.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_05.001": {
+          "position": [
+            19.5,
+            5.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_06.001": {
+          "position": [
+            19.5,
+            6.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_07.001": {
+          "position": [
+            19.5,
+            7.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_08.001": {
+          "position": [
+            19.5,
+            8.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_03.001": {
+          "position": [
+            19.5,
+            3.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_04.001": {
+          "position": [
+            19.5,
+            4.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_05.001": {
+          "position": [
+            19.5,
+            5.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_06.001": {
+          "position": [
+            19.5,
+            6.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_07.001": {
+          "position": [
+            19.5,
+            7.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_08.001": {
+          "position": [
+            19.5,
+            8.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "heavy_station_bay.001": {
+          "position": [
+            0.0,
+            2.0,
+            0.0
+          ],
+          "role": "universal_10m_by_8m_dock",
+          "yaw_mc": -0.0
+        },
+        "heavy_room_floor.001": {
+          "position": [
+            0.0,
+            2.0,
+            6.0
+          ],
+          "role": "true_block_room_plane",
+          "yaw_mc": -0.0
+        }
+      }
+    },
+    {
+      "collection": "SE_Heavy_Module_Mining",
+      "obj": "heavy_module_mining.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -20.385,
+          0.0,
+          -0.2
+        ],
+        [
+          20.385,
+          28.85,
+          42.0
+        ]
+      ],
+      "triangles": 9026,
+      "vertices": 18032,
+      "materials": [
+        "hm_heavy_cool_white_status_lamp",
+        "hm_heavy_iron_oxide_primer",
+        "hm_heavy_machined_ribbed_steel",
+        "hm_heavy_oxidized_black_steel",
+        "hm_heavy_sand_grey_pressure_armor",
+        "hm_heavy_yellow_maintenance_paint"
+      ],
+      "anchors": {
+        "workshop_hatch_-1_03_03.002": {
+          "position": [
+            -19.5,
+            3.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_03_04.002": {
+          "position": [
+            -19.5,
+            4.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_03_05.002": {
+          "position": [
+            -19.5,
+            5.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_03_06.002": {
+          "position": [
+            -19.5,
+            6.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_03_07.002": {
+          "position": [
+            -19.5,
+            7.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_03_08.002": {
+          "position": [
+            -19.5,
+            8.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_03.002": {
+          "position": [
+            -19.5,
+            3.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_04.002": {
+          "position": [
+            -19.5,
+            4.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_05.002": {
+          "position": [
+            -19.5,
+            5.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_06.002": {
+          "position": [
+            -19.5,
+            6.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_07.002": {
+          "position": [
+            -19.5,
+            7.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_04_08.002": {
+          "position": [
+            -19.5,
+            8.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_03.002": {
+          "position": [
+            -19.5,
+            3.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_04.002": {
+          "position": [
+            -19.5,
+            4.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_05.002": {
+          "position": [
+            -19.5,
+            5.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_06.002": {
+          "position": [
+            -19.5,
+            6.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_07.002": {
+          "position": [
+            -19.5,
+            7.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_05_08.002": {
+          "position": [
+            -19.5,
+            8.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_03.002": {
+          "position": [
+            -19.5,
+            3.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_04.002": {
+          "position": [
+            -19.5,
+            4.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_05.002": {
+          "position": [
+            -19.5,
+            5.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_06.002": {
+          "position": [
+            -19.5,
+            6.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_07.002": {
+          "position": [
+            -19.5,
+            7.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_06_08.002": {
+          "position": [
+            -19.5,
+            8.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_03.002": {
+          "position": [
+            -19.5,
+            3.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_04.002": {
+          "position": [
+            -19.5,
+            4.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_05.002": {
+          "position": [
+            -19.5,
+            5.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_06.002": {
+          "position": [
+            -19.5,
+            6.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_07.002": {
+          "position": [
+            -19.5,
+            7.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_07_08.002": {
+          "position": [
+            -19.5,
+            8.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_03.002": {
+          "position": [
+            -19.5,
+            3.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_04.002": {
+          "position": [
+            -19.5,
+            4.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_05.002": {
+          "position": [
+            -19.5,
+            5.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_06.002": {
+          "position": [
+            -19.5,
+            6.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_07.002": {
+          "position": [
+            -19.5,
+            7.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_08_08.002": {
+          "position": [
+            -19.5,
+            8.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_03.002": {
+          "position": [
+            -19.5,
+            3.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_04.002": {
+          "position": [
+            -19.5,
+            4.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_05.002": {
+          "position": [
+            -19.5,
+            5.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_06.002": {
+          "position": [
+            -19.5,
+            6.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_07.002": {
+          "position": [
+            -19.5,
+            7.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_09_08.002": {
+          "position": [
+            -19.5,
+            8.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_03.002": {
+          "position": [
+            -19.5,
+            3.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_04.002": {
+          "position": [
+            -19.5,
+            4.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_05.002": {
+          "position": [
+            -19.5,
+            5.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_06.002": {
+          "position": [
+            -19.5,
+            6.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_07.002": {
+          "position": [
+            -19.5,
+            7.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_10_08.002": {
+          "position": [
+            -19.5,
+            8.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_03.002": {
+          "position": [
+            -19.5,
+            3.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_04.002": {
+          "position": [
+            -19.5,
+            4.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_05.002": {
+          "position": [
+            -19.5,
+            5.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_06.002": {
+          "position": [
+            -19.5,
+            6.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_07.002": {
+          "position": [
+            -19.5,
+            7.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_11_08.002": {
+          "position": [
+            -19.5,
+            8.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_03.002": {
+          "position": [
+            -19.5,
+            3.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_04.002": {
+          "position": [
+            -19.5,
+            4.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_05.002": {
+          "position": [
+            -19.5,
+            5.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_06.002": {
+          "position": [
+            -19.5,
+            6.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_07.002": {
+          "position": [
+            -19.5,
+            7.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_-1_12_08.002": {
+          "position": [
+            -19.5,
+            8.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": 1.5707963705062866
+        },
+        "workshop_hatch_+1_03_03.002": {
+          "position": [
+            19.5,
+            3.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_03_04.002": {
+          "position": [
+            19.5,
+            4.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_03_05.002": {
+          "position": [
+            19.5,
+            5.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_03_06.002": {
+          "position": [
+            19.5,
+            6.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_03_07.002": {
+          "position": [
+            19.5,
+            7.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_03_08.002": {
+          "position": [
+            19.5,
+            8.5,
+            3.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_03.002": {
+          "position": [
+            19.5,
+            3.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_04.002": {
+          "position": [
+            19.5,
+            4.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_05.002": {
+          "position": [
+            19.5,
+            5.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_06.002": {
+          "position": [
+            19.5,
+            6.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_07.002": {
+          "position": [
+            19.5,
+            7.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_04_08.002": {
+          "position": [
+            19.5,
+            8.5,
+            4.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_03.002": {
+          "position": [
+            19.5,
+            3.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_04.002": {
+          "position": [
+            19.5,
+            4.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_05.002": {
+          "position": [
+            19.5,
+            5.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_06.002": {
+          "position": [
+            19.5,
+            6.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_07.002": {
+          "position": [
+            19.5,
+            7.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_05_08.002": {
+          "position": [
+            19.5,
+            8.5,
+            5.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_03.002": {
+          "position": [
+            19.5,
+            3.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_04.002": {
+          "position": [
+            19.5,
+            4.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_05.002": {
+          "position": [
+            19.5,
+            5.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_06.002": {
+          "position": [
+            19.5,
+            6.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_07.002": {
+          "position": [
+            19.5,
+            7.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_06_08.002": {
+          "position": [
+            19.5,
+            8.5,
+            6.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_03.002": {
+          "position": [
+            19.5,
+            3.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_04.002": {
+          "position": [
+            19.5,
+            4.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_05.002": {
+          "position": [
+            19.5,
+            5.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_06.002": {
+          "position": [
+            19.5,
+            6.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_07.002": {
+          "position": [
+            19.5,
+            7.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_07_08.002": {
+          "position": [
+            19.5,
+            8.5,
+            7.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_03.002": {
+          "position": [
+            19.5,
+            3.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_04.002": {
+          "position": [
+            19.5,
+            4.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_05.002": {
+          "position": [
+            19.5,
+            5.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_06.002": {
+          "position": [
+            19.5,
+            6.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_07.002": {
+          "position": [
+            19.5,
+            7.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_08_08.002": {
+          "position": [
+            19.5,
+            8.5,
+            8.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_03.002": {
+          "position": [
+            19.5,
+            3.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_04.002": {
+          "position": [
+            19.5,
+            4.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_05.002": {
+          "position": [
+            19.5,
+            5.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_06.002": {
+          "position": [
+            19.5,
+            6.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_07.002": {
+          "position": [
+            19.5,
+            7.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_09_08.002": {
+          "position": [
+            19.5,
+            8.5,
+            9.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_03.002": {
+          "position": [
+            19.5,
+            3.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_04.002": {
+          "position": [
+            19.5,
+            4.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_05.002": {
+          "position": [
+            19.5,
+            5.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_06.002": {
+          "position": [
+            19.5,
+            6.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_07.002": {
+          "position": [
+            19.5,
+            7.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_10_08.002": {
+          "position": [
+            19.5,
+            8.5,
+            10.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_03.002": {
+          "position": [
+            19.5,
+            3.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_04.002": {
+          "position": [
+            19.5,
+            4.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_05.002": {
+          "position": [
+            19.5,
+            5.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_06.002": {
+          "position": [
+            19.5,
+            6.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_07.002": {
+          "position": [
+            19.5,
+            7.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_11_08.002": {
+          "position": [
+            19.5,
+            8.5,
+            11.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_03.002": {
+          "position": [
+            19.5,
+            3.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_04.002": {
+          "position": [
+            19.5,
+            4.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_05.002": {
+          "position": [
+            19.5,
+            5.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_06.002": {
+          "position": [
+            19.5,
+            6.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_07.002": {
+          "position": [
+            19.5,
+            7.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "workshop_hatch_+1_12_08.002": {
+          "position": [
+            19.5,
+            8.5,
+            12.5
+          ],
+          "role": "square_1m_side_hatch",
+          "yaw_mc": -1.5707963705062866
+        },
+        "heavy_station_bay.002": {
+          "position": [
+            0.0,
+            2.0,
+            0.0
+          ],
+          "role": "universal_10m_by_8m_dock",
+          "yaw_mc": -0.0
+        },
+        "heavy_room_floor.002": {
+          "position": [
+            0.0,
+            2.0,
+            6.0
+          ],
+          "role": "true_block_room_plane",
+          "yaw_mc": -0.0
+        }
+      }
+    },
+    {
+      "collection": "SE_Heavy_Pod_Cargo",
+      "obj": "heavy_pod_cargo.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -9.0,
+          0.0,
+          -10.57
+        ],
+        [
+          9.0,
+          13.44,
+          9.0155
+        ]
+      ],
+      "triangles": 17008,
+      "vertices": 33720,
+      "materials": [
+        "hm_heavy_cool_white_status_lamp",
+        "hm_heavy_copper_busbars",
+        "hm_heavy_iron_oxide_primer",
+        "hm_heavy_machined_ribbed_steel",
+        "hm_heavy_oxidized_black_steel",
+        "hm_heavy_pressure_gaskets",
+        "hm_heavy_sand_grey_pressure_armor",
+        "hm_heavy_smoked_glazing",
+        "hm_heavy_yellow_maintenance_paint"
+      ],
+      "anchors": {
+        "heavy_leaf_-1.001": {
+          "position": [
+            -1.5,
+            3.299999952316284,
+            8.329999923706055
+          ],
+          "role": "sliding_door_origin",
+          "yaw_mc": -0.0
+        },
+        "heavy_leaf_+1.001": {
+          "position": [
+            1.5,
+            3.299999952316284,
+            8.329999923706055
+          ],
+          "role": "sliding_door_origin",
+          "yaw_mc": -0.0
+        },
+        "heavy_pod_dock_front.001": {
+          "position": [
+            0.0,
+            2.0,
+            9.0
+          ],
+          "role": "outward_door_threshold_plus_y",
+          "yaw_mc": -0.0
+        },
+        "heavy_pod_mount_top.001": {
+          "position": [
+            0.0,
+            13.4399995803833,
+            0.0
+          ],
+          "role": "suspension_head",
+          "yaw_mc": -0.0
+        },
+        "heavy_pod_floor_center.001": {
+          "position": [
+            0.0,
+            2.0,
+            0.0
+          ],
+          "role": "true_block_room_floor",
+          "yaw_mc": -0.0
+        },
+        "heavy_pod_traction_inner.001": {
+          "position": [
+            0.0,
+            7.199999809265137,
+            -10.569999694824219
+          ],
+          "role": "facing_traction_ribbon",
+          "yaw_mc": -0.0
+        },
+        "heavy_guide_contact_1.001": {
+          "position": [
+            -5.5,
+            7.199999809265137,
+            -10.0
+          ],
+          "role": "rail_contact_plane",
+          "yaw_mc": -0.0
+        },
+        "heavy_guide_contact_2.001": {
+          "position": [
+            5.5,
+            7.199999809265137,
+            -10.0
+          ],
+          "role": "rail_contact_plane",
+          "yaw_mc": -0.0
+        }
+      }
+    },
+    {
+      "collection": "SE_Heavy_Pod_Passenger",
+      "obj": "heavy_pod_passenger.obj",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "bounds": [
+        [
+          -9.0,
+          0.0,
+          -10.57
+        ],
+        [
+          9.0,
+          13.44,
+          9.0155
+        ]
+      ],
+      "triangles": 21496,
+      "vertices": 42760,
+      "materials": [
+        "hm_heavy_cool_white_status_lamp",
+        "hm_heavy_copper_busbars",
+        "hm_heavy_iron_oxide_primer",
+        "hm_heavy_machined_ribbed_steel",
+        "hm_heavy_oxidized_black_steel",
+        "hm_heavy_pressure_gaskets",
+        "hm_heavy_sand_grey_pressure_armor",
+        "hm_heavy_smoked_glazing",
+        "hm_heavy_yellow_maintenance_paint"
+      ],
+      "anchors": {
+        "heavy_leaf_-1": {
+          "position": [
+            -1.5,
+            3.299999952316284,
+            8.329999923706055
+          ],
+          "role": "sliding_door_origin",
+          "yaw_mc": -0.0
+        },
+        "heavy_leaf_+1": {
+          "position": [
+            1.5,
+            3.299999952316284,
+            8.329999923706055
+          ],
+          "role": "sliding_door_origin",
+          "yaw_mc": -0.0
+        },
+        "heavy_pod_dock_front": {
+          "position": [
+            0.0,
+            2.0,
+            9.0
+          ],
+          "role": "outward_door_threshold_plus_y",
+          "yaw_mc": -0.0
+        },
+        "heavy_pod_mount_top": {
+          "position": [
+            0.0,
+            13.4399995803833,
+            0.0
+          ],
+          "role": "suspension_head",
+          "yaw_mc": -0.0
+        },
+        "heavy_pod_floor_center": {
+          "position": [
+            0.0,
+            2.0,
+            0.0
+          ],
+          "role": "true_block_room_floor",
+          "yaw_mc": -0.0
+        },
+        "heavy_pod_traction_inner": {
+          "position": [
+            0.0,
+            7.199999809265137,
+            -10.569999694824219
+          ],
+          "role": "facing_traction_ribbon",
+          "yaw_mc": -0.0
+        },
+        "heavy_guide_contact_1": {
+          "position": [
+            -5.5,
+            7.199999809265137,
+            -10.0
+          ],
+          "role": "rail_contact_plane",
+          "yaw_mc": -0.0
+        },
+        "heavy_guide_contact_2": {
+          "position": [
+            5.5,
+            7.199999809265137,
+            -10.0
+          ],
+          "role": "rail_contact_plane",
+          "yaw_mc": -0.0
+        }
+      }
+    }
+  ]
+}

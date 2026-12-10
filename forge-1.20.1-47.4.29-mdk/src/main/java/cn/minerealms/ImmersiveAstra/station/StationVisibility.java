@@ -21,7 +21,7 @@ import java.util.*;
 /** Immutable reservations are published on the server thread before outbound packet filtering. */
 @Mod.EventBusSubscriber(modid=ExampleMod.MODID)
 public final class StationVisibility {
-    private record Reservations(ResourceKey<Level> host,int version,Map<Integer,UUID> owners){}
+    private record Reservations(ResourceKey<Level> host,int version,Map<Integer,Set<UUID>> access){}
     private static final Reservations EMPTY=new Reservations(null,-1,Map.of());
     private static volatile Reservations reservations=EMPTY;
     private StationVisibility(){}
@@ -29,15 +29,19 @@ public final class StationVisibility {
         var host=StationService.host(server);
         var data=StationData.get(server);
         if(host.equals(reservations.host())&&data.reservationVersion()==reservations.version())return;
-        Map<Integer,UUID> next=new HashMap<>();
-        for(var station:data.all())next.put(station.slot,station.owner);
+        Map<Integer,Set<UUID>> next=new HashMap<>();
+        for(var station:data.all()){
+            var access=new HashSet<>(station.elevatorGuests());
+            access.add(station.owner);
+            next.put(station.slot,Set.copyOf(access));
+        }
         reservations=new Reservations(host,data.reservationVersion(),Map.copyOf(next));
     }
     public static boolean visible(ServerPlayer player,double x,double z){
         var snapshot=reservations;
         if(!player.level().dimension().equals(snapshot.host()))return true;
         int slot=StationRegions.slotAt(player.getX(),player.getZ());
-        return slot>=0&&player.getUUID().equals(snapshot.owners().get(slot))&&slot==StationRegions.slotAt(x,z);
+        return slot>=0&&slot==StationRegions.slotAt(x,z)&&snapshot.access().getOrDefault(slot,Set.of()).contains(player.getUUID());
     }
     private static boolean visible(ServerPlayer player,BlockPos pos){
         return visible(player,pos.getX(),pos.getZ());

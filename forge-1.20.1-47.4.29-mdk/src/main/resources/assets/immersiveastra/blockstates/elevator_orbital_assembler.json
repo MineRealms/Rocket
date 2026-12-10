@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/machine/elevator_orbital_assembler"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/machine/elevator_orbital_assembler",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/machine/elevator_orbital_assembler",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/machine/elevator_orbital_assembler",
+      "y": 270
+    }
+  }
+}

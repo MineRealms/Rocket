@@ -7,6 +7,8 @@ import cn.minerealms.ImmersiveAstra.flight.FlightMath;
 import cn.minerealms.ImmersiveAstra.network.FlightNetwork;
 import cn.minerealms.ImmersiveAstra.rocket.RocketEntity;
 import cn.minerealms.ImmersiveAstra.rocket.RocketEvents;
+import cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity;
+import cn.minerealms.ImmersiveAstra.lunar.SpaceTransit;
 import cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -83,9 +85,9 @@ public final class ClientFlightHandoff {
                 || Math.abs((long) Mth.floor(message.playerPosition().x / 16) - prepared.chunkX()) > 1
                 || Math.abs((long) Mth.floor(message.playerPosition().z / 16) - prepared.chunkZ()) > 1) return;
         if (message.vehicleEntityId() >= 0 && (!message.vehicleData().hasUUID("UUID")
-                || !(player.getVehicle() instanceof RocketEntity rocket)
-                || !message.vehicleData().getUUID("UUID").equals(rocket.getUUID()))) return;
-        if (message.vehicleEntityId() < 0 && player.getVehicle() instanceof RocketEntity) return;
+                || !supportedVehicle(player.getVehicle())
+                || !message.vehicleData().getUUID("UUID").equals(player.getVehicle().getUUID()))) return;
+        if (message.vehicleEntityId() < 0 && supportedVehicle(player.getVehicle())) return;
         commit = message;
         committedAt = ClientFlightState.ticks();
         ClientFlightState.releaseForTransfer();
@@ -117,8 +119,10 @@ public final class ClientFlightHandoff {
             ShaderpackBridge.resetContinuity();
         } else {
             var prepared=ClientFlightState.preparation();
-            double offset = prepared.targetY()-prepared.sourceY();
-            ShaderpackBridge.beginFlightHandoff(packet.getDimension(), new Vec3(0, offset, 0));
+            var player = Minecraft.getInstance().player;
+            Vec3 offset = player != null && player.getVehicle() instanceof ElevatorCabinEntity cabin
+                    ? cabin.handoffTranslation() : new Vec3(0, prepared.targetY()-prepared.sourceY(), 0);
+            ShaderpackBridge.beginFlightHandoff(packet.getDimension(), offset);
         }
     }
 
@@ -146,10 +150,10 @@ public final class ClientFlightHandoff {
         if (commit.fallFlying()) player.startFallFlying();
         if (commit.vehicleEntityId() >= 0) {
             Entity loaded = EntityType.loadEntityRecursive(commit.vehicleData().copy(), client.level, entity -> entity);
-            if (loaded instanceof RocketEntity rocket) {
-                rocket.setId(commit.vehicleEntityId());
-                rocket.setOldPosAndRot();
-                client.level.putNonPlayerEntity(rocket.getId(), rocket);
+            if (supportedVehicle(loaded)) {
+                loaded.setId(commit.vehicleEntityId());
+                loaded.setOldPosAndRot();
+                client.level.putNonPlayerEntity(loaded.getId(), loaded);
                 reattachVehicle();
             }
         }
@@ -177,14 +181,18 @@ public final class ClientFlightHandoff {
         if (commit == null || commit.vehicleEntityId() < 0 || client.level == null || client.player == null
                 || !client.level.dimension().equals(commit.target())) return;
         Entity entity = client.level.getEntity(commit.vehicleEntityId());
-        if (!(entity instanceof RocketEntity rocket) || !rocket.getUUID().equals(commit.vehicleData().getUUID("UUID"))) return;
-        if (client.player.getVehicle() == rocket) return;
-        rocket.initializeClientHandoff(commit.vehicleData().getCompound("Mission"));
-        Runnable mount = () -> client.player.startRiding(rocket, true);
+        if (!supportedVehicle(entity) || !entity.getUUID().equals(commit.vehicleData().getUUID("UUID"))) return;
+        if (client.player.getVehicle() == entity) return;
+        if (entity instanceof RocketEntity rocket) rocket.initializeClientHandoff(commit.vehicleData().getCompound("Mission"));
+        Runnable mount = () -> client.player.startRiding(entity, true);
         if (client.player.getVehicle() instanceof RocketEntity old) RocketEvents.withAuthorizedDismount(old, mount);
-        else mount.run();
-        rocket.positionRider(client.player);
+        else SpaceTransit.authorized(mount);
+        entity.positionRider(client.player);
         client.player.setOldPosAndRot();
+    }
+
+    private static boolean supportedVehicle(Entity entity) {
+        return entity instanceof RocketEntity || entity instanceof ElevatorCabinEntity;
     }
 
     static void tick() {

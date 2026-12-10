@@ -136,6 +136,10 @@ public final class AtmosphereRenderer {
         shader.getUniform("AstraSunRadius").set((float)ClientStationScene.sunRadius());
         shader.getUniform("AstraEarth").set(ClientStationScene.earth());
         shader.getUniform("AstraMoon").set(ClientStationScene.moon());
+        shader.getUniform("AstraLocalBody").set(ClientStationScene.localBody());
+        shader.getUniform("AstraLocalRadius").set((float)ClientStationScene.localRadius());
+        shader.getUniform("AstraLocalColor").set(ClientStationScene.localColor());
+        shader.getUniform("AstraSurfaceAir").set(ClientStationScene.surfaceAir());
         RenderSystem.setShader(OrbitShaders::sky);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();

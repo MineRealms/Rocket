@@ -10,6 +10,10 @@ public interface StationRelayController {
     UUID relayNetwork();
     boolean relayActive();
 
+    default boolean acceptsWallPort(BlockPos position) {
+        return false;
+    }
+
     /** Only a ground terminal that can supply an orbit may request a ground chunk ticket. */
     default BlockPos relayGroundTicketCenter() {
         return null;

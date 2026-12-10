@@ -22,7 +22,9 @@ public final class StationData extends SavedData {
         public double fuel,oxidizer;
         public boolean commissioned;
         private boolean elevator;
+        private boolean heavyElevator;
         private BlockPos elevatorGround;
+        private final Set<UUID> elevatorGuests=new HashSet<>();
         public long revision=1;
         public CompoundTag escrow=new CompoundTag();
         CompoundTag constructionShipment=new CompoundTag();
@@ -35,15 +37,18 @@ public final class StationData extends SavedData {
         public double dockedMass(){return docked.stream().mapToDouble(ship->dockedMasses.getOrDefault(ship,HvVehicle.C20.payloadMass)).sum();}
         public BlockPos anchor(){var r=StationRegions.at(slot);return new BlockPos(r.x(),128,r.z());}
         public boolean owns(UUID actor){return owner.equals(actor);}
-        public boolean accessible(UUID actor){return owns(actor);}
+        public boolean accessible(UUID actor){return owns(actor)||elevator&&elevatorGuests.contains(actor);}
+        public Set<UUID> elevatorGuests(){return Set.copyOf(elevatorGuests);}
         public boolean contains(double x,double z){return StationRegions.at(slot).contains(x,z);}
         public boolean orbiting(String b){return body.equals(b)&&travel==Travel.IDLE;}
         public boolean isElevator(){return elevator;}
+        public boolean isHeavyElevator(){return elevator&&heavyElevator;}
         public BlockPos elevatorGround(){return elevatorGround;}
         public boolean canVisit(){return elevator?elevatorGround!=null:status==Status.READY;}
         public BlockPos core(){return anchor().offset(1,1,0);}
         public net.minecraft.world.phys.Vec3 berth(){
-            return net.minecraft.world.phys.Vec3.atBottomCenterOf(elevator ? anchor().offset(0,1,-24) : anchor().offset(2,1,-4));
+            return net.minecraft.world.phys.Vec3.atBottomCenterOf(isHeavyElevator()
+                    ? anchor().offset(0,26,-116) : elevator ? anchor().offset(0,1,-24) : anchor().offset(2,1,-4));
         }
         public net.minecraft.world.phys.Vec3 approach(){return berth().add(0,12,-180);}
         public CompoundTag save(){
@@ -55,7 +60,13 @@ public final class StationData extends SavedData {
             t.put("PartialDeliveries",deliveries);
             if(lander!=null)t.putUUID("Lander",lander);
             if(elevator)t.putBoolean("Elevator",true);
+            if(heavyElevator)t.putBoolean("HeavyElevator",true);
             if(elevatorGround!=null)t.putLong("ElevatorGround",elevatorGround.asLong());
+            if(!elevatorGuests.isEmpty()){
+                ListTag guests=new ListTag();
+                for(UUID guest:elevatorGuests)guests.add(NbtUtils.createUUID(guest));
+                t.put("ElevatorGuests",guests);
+            }
             ListTag ships=new ListTag();for(UUID ship:docked){CompoundTag s=new CompoundTag();s.putUUID("Id",ship);if(dockedMasses.containsKey(ship))s.putDouble("Mass",dockedMasses.get(ship));ships.add(s);}t.put("Docked",ships);return t;
         }
         static Station load(CompoundTag t){
@@ -74,33 +85,40 @@ public final class StationData extends SavedData {
             }
             s.lander=t.hasUUID("Lander")?t.getUUID("Lander"):null;
             s.elevator=t.getBoolean("Elevator");
+            s.heavyElevator=s.elevator&&t.getBoolean("HeavyElevator");
             if(s.elevator&&t.contains("ElevatorGround",Tag.TAG_LONG))
                 s.elevatorGround=BlockPos.of(t.getLong("ElevatorGround"));
+            if(s.elevator)for(Tag guest:t.getList("ElevatorGuests",Tag.TAG_INT_ARRAY))s.elevatorGuests.add(NbtUtils.loadUUID(guest));
             if(s.cursor<0||s.fuel<0||s.oxidizer<0||s.energy<0||s.oxygen<0||s.absorber<0||!Double.isFinite(s.fuel+s.oxidizer+s.energy+s.oxygen+s.absorber+s.phaseSeconds+s.journeySeconds+s.propellantUsed)||!Set.of("earth","moon").contains(s.body)||!Set.of("earth","moon").contains(s.destination))throw new IllegalStateException("Invalid station save");return s;
         }
     }
     private final Map<UUID,Station> stations=new LinkedHashMap<>();
     private final Map<Integer,Station> stationsBySlot=new HashMap<>();
     private int nextSlot;
+    private int reservationVersion;
     public static StationData get(MinecraftServer server){return server.overworld().getDataStorage().computeIfAbsent(StationData::load,StationData::new,"immersiveastra_player_stations");}
     public Collection<Station> all(){return Collections.unmodifiableCollection(stations.values());}
     public Station station(UUID id){return stations.get(id);}
     public Station at(double x,double z){return stationsBySlot.get(StationRegions.slotAt(x,z));}
-    int reservationVersion(){return nextSlot;}
+    int reservationVersion(){return reservationVersion;}
     public List<Station> owned(UUID actor){return stations.values().stream().filter(s->s.owns(actor)).toList();}
     public Station reserve(UUID actor,String name){
         if(actor==null||name==null||name.isBlank()||name.length()>40
                 ||owned(actor).stream().filter(s->!s.elevator||s.elevatorGround!=null).count()>=16)
             throw new IllegalArgumentException("站点数量或名称无效");
-        StationRegions.at(nextSlot);Station s=new Station();s.id=UUID.randomUUID();s.owner=actor;s.name=name;s.slot=nextSlot++;stations.put(s.id,s);stationsBySlot.put(s.slot,s);setDirty();return s;
+        StationRegions.at(nextSlot);Station s=new Station();s.id=UUID.randomUUID();s.owner=actor;s.name=name;s.slot=nextSlot++;stations.put(s.id,s);stationsBySlot.put(s.slot,s);reservationVersion++;setDirty();return s;
     }
     public Station elevatorAt(BlockPos ground){
         return stations.values().stream().filter(s->ground.equals(s.elevatorGround)).findFirst().orElse(null);
     }
     public Station reserveElevator(UUID actor,BlockPos ground){
+        return reserveElevator(actor,ground,false);
+    }
+    public Station reserveElevator(UUID actor,BlockPos ground,boolean heavy){
         var existing=elevatorAt(ground);
         if(existing!=null){
             if(!existing.owns(actor))throw new IllegalArgumentException("该电梯已有所有者");
+            if(existing.isHeavyElevator()!=heavy)throw new IllegalArgumentException("地面主控型号与已登记线路不符");
             return existing;
         }
         for(var station:stations.values()){
@@ -111,6 +129,7 @@ public final class StationData extends SavedData {
         }
         var station=reserve(actor,"太空电梯 "+ground.getX()+" / "+ground.getZ());
         station.elevator=true;
+        station.heavyElevator=heavy;
         station.elevatorGround=ground.immutable();
         setDirty();
         return station;
@@ -121,6 +140,13 @@ public final class StationData extends SavedData {
         station.status=Status.DAMAGED;
         station.revision++;
         setDirty();
+    }
+
+    public boolean setElevatorAccess(Station station,UUID actor,UUID guest,boolean allowed){
+        if(!station.isElevator()||!station.owns(actor)||station.owns(guest))return false;
+        boolean changed=allowed?station.elevatorGuests.add(guest):station.elevatorGuests.remove(guest);
+        if(changed){station.revision++;reservationVersion++;setDirty();}
+        return changed;
     }
     private static StationData load(CompoundTag root){
         if(root.getInt("Schema")!=1||root.getInt("RegionChunks")!=StationRegions.REGION_CHUNKS)throw new IllegalStateException("Station allocation migration required");

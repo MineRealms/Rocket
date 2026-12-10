@@ -27,4 +27,14 @@ public final class PlanetRegistry {
     public static FlightEnvironment clientEnvironment(ResourceKey<Level> dimension) {
         return IntegrationService.clientCatalog().environment(dimension);
     }
+
+    public static boolean vacuum(Level level) {
+        var environment = level.isClientSide ? clientEnvironment(level.dimension()) : environment(level.dimension());
+        return environment != null && !environment.atmosphere();
+    }
+
+    public static boolean weightless(Level level) {
+        var environment = level.isClientSide ? clientEnvironment(level.dimension()) : environment(level.dimension());
+        return environment != null && environment.orbitLike() && environment.gravity() == 0;
+    }
 }

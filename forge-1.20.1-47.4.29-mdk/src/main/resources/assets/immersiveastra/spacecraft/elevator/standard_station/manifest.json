@@ -1,0 +1,1929 @@
+{
+  "schema": 1,
+  "axis": "minecraft X/Y/Z from Blender X/Z/Y",
+  "scale_metres": 1,
+  "sections": [
+    {
+      "file": "se_ground_ground_1m_grid_s1_n0_n0.obj",
+      "part": "SE_Ground_1m_Grid",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        16
+      ],
+      "min": [
+        -14.009,
+        1.002,
+        -15.0
+      ],
+      "max": [
+        -0.991,
+        1.004001,
+        16.0
+      ],
+      "triangles": 168
+    },
+    {
+      "file": "se_ground_ground_1m_grid_n0_n0_s1.obj",
+      "part": "SE_Ground_1m_Grid",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        -16
+      ],
+      "min": [
+        -15.0,
+        1.002,
+        -14.009
+      ],
+      "max": [
+        16.0,
+        1.004001,
+        -0.991
+      ],
+      "triangles": 168
+    },
+    {
+      "file": "se_ground_ground_1m_grid_n0_n0_n0.obj",
+      "part": "SE_Ground_1m_Grid",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        16
+      ],
+      "min": [
+        -15.0,
+        1.002,
+        -15.0
+      ],
+      "max": [
+        16.0,
+        1.004001,
+        16.0
+      ],
+      "triangles": 384
+    },
+    {
+      "file": "se_ground_ground_structure_s1_n0_s1.obj",
+      "part": "SE_Ground_Structure",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        -16
+      ],
+      "min": [
+        -16.0,
+        0.84,
+        -16.0
+      ],
+      "max": [
+        0.0,
+        9.0,
+        0.0
+      ],
+      "triangles": 1332
+    },
+    {
+      "file": "se_ground_ground_structure_s1_n0_n0.obj",
+      "part": "SE_Ground_Structure",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        16
+      ],
+      "min": [
+        -16.0,
+        0.84,
+        -16.0
+      ],
+      "max": [
+        0.0,
+        9.0,
+        17.0
+      ],
+      "triangles": 1404
+    },
+    {
+      "file": "se_ground_ground_structure_n0_n0_s1.obj",
+      "part": "SE_Ground_Structure",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        -16
+      ],
+      "min": [
+        -11.0,
+        0.84,
+        -16.0
+      ],
+      "max": [
+        17.0,
+        9.0,
+        0.0
+      ],
+      "triangles": 1404
+    },
+    {
+      "file": "se_ground_ground_structure_n0_n0_n0.obj",
+      "part": "SE_Ground_Structure",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        16
+      ],
+      "min": [
+        -16.0,
+        0.0,
+        -16.0
+      ],
+      "max": [
+        17.0,
+        9.0,
+        17.0
+      ],
+      "triangles": 1500
+    },
+    {
+      "file": "se_ground_ground_tension_tower_s1_n0_s1.obj",
+      "part": "SE_Ground_Tension_Tower",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        -16
+      ],
+      "min": [
+        -14.325001,
+        9.0,
+        -13.925
+      ],
+      "max": [
+        -12.475002,
+        17.0,
+        -12.075
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "se_ground_ground_tension_tower_s1_n0_n0.obj",
+      "part": "SE_Ground_Tension_Tower",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        16
+      ],
+      "min": [
+        -14.325001,
+        8.776116,
+        -13.099504
+      ],
+      "max": [
+        -12.475002,
+        33.223885,
+        14.925
+      ],
+      "triangles": 60
+    },
+    {
+      "file": "se_ground_ground_tension_tower_s1_n1_s1.obj",
+      "part": "SE_Ground_Tension_Tower",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        48,
+        -16
+      ],
+      "min": [
+        -14.025002,
+        9.0,
+        -13.625
+      ],
+      "max": [
+        -12.775002,
+        105.0,
+        -12.375
+      ],
+      "triangles": 12
+    },
+    {
+      "file": "se_ground_ground_tension_tower_s1_n1_n0.obj",
+      "part": "SE_Ground_Tension_Tower",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        48,
+        16
+      ],
+      "min": [
+        -14.025002,
+        9.0,
+        -13.099504
+      ],
+      "max": [
+        -12.775002,
+        105.0,
+        14.625
+      ],
+      "triangles": 84
+    },
+    {
+      "file": "se_ground_ground_tension_tower_s1_n2_n0.obj",
+      "part": "SE_Ground_Tension_Tower",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        80,
+        16
+      ],
+      "min": [
+        -13.645002,
+        68.776115,
+        -13.099504
+      ],
+      "max": [
+        -13.155001,
+        93.223885,
+        14.099504
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "se_ground_ground_tension_tower_s1_n3_n0.obj",
+      "part": "SE_Ground_Tension_Tower",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        112,
+        16
+      ],
+      "min": [
+        -14.050002,
+        92.776115,
+        -13.5
+      ],
+      "max": [
+        -12.750001,
+        105.223884,
+        14.5
+      ],
+      "triangles": 36
+    },
+    {
+      "file": "se_ground_ground_tension_tower_n0_n0_s1.obj",
+      "part": "SE_Ground_Tension_Tower",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        -16
+      ],
+      "min": [
+        -14.0,
+        8.784952,
+        -13.925
+      ],
+      "max": [
+        15.325,
+        33.201984,
+        -12.075
+      ],
+      "triangles": 72
+    },
+    {
+      "file": "se_ground_ground_tension_tower_n0_n0_n0.obj",
+      "part": "SE_Ground_Tension_Tower",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        16
+      ],
+      "min": [
+        -14.0,
+        8.776116,
+        -13.099504
+      ],
+      "max": [
+        15.325,
+        33.223885,
+        14.925
+      ],
+      "triangles": 120
+    },
+    {
+      "file": "se_ground_ground_tension_tower_n0_n1_s1.obj",
+      "part": "SE_Ground_Tension_Tower",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        48,
+        -16
+      ],
+      "min": [
+        -14.0,
+        9.0,
+        -13.725
+      ],
+      "max": [
+        15.025,
+        105.0,
+        -12.275
+      ],
+      "triangles": 108
+    },
+    {
+      "file": "se_ground_ground_tension_tower_n0_n1_n0.obj",
+      "part": "SE_Ground_Tension_Tower",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        48,
+        16
+      ],
+      "min": [
+        -14.0,
+        9.0,
+        -13.099504
+      ],
+      "max": [
+        15.025,
+        105.0,
+        14.725
+      ],
+      "triangles": 180
+    },
+    {
+      "file": "se_ground_ground_tension_tower_n0_n2_s1.obj",
+      "part": "SE_Ground_Tension_Tower",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        80,
+        -16
+      ],
+      "min": [
+        -14.0,
+        68.798016,
+        -13.725
+      ],
+      "max": [
+        15.0,
+        93.520002,
+        -12.275
+      ],
+      "triangles": 72
+    },
+    {
+      "file": "se_ground_ground_tension_tower_n0_n2_n0.obj",
+      "part": "SE_Ground_Tension_Tower",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        80,
+        16
+      ],
+      "min": [
+        -14.0,
+        68.776115,
+        -13.099504
+      ],
+      "max": [
+        15.0,
+        93.520002,
+        14.725
+      ],
+      "triangles": 120
+    },
+    {
+      "file": "se_ground_ground_tension_tower_n0_n3_s1.obj",
+      "part": "SE_Ground_Tension_Tower",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        112,
+        -16
+      ],
+      "min": [
+        -15.0,
+        92.798016,
+        -14.02
+      ],
+      "max": [
+        16.0,
+        105.201985,
+        -11.98
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "se_ground_ground_tension_tower_n0_n3_n0.obj",
+      "part": "SE_Ground_Tension_Tower",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        112,
+        16
+      ],
+      "min": [
+        -15.0,
+        92.776115,
+        -13.5
+      ],
+      "max": [
+        16.0,
+        105.223884,
+        15.02
+      ],
+      "triangles": 60
+    },
+    {
+      "file": "se_ground_ground_utilities_s1_n0_s1.obj",
+      "part": "SE_Ground_Utilities",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        -16
+      ],
+      "min": [
+        -14.88,
+        1.15,
+        -16.075
+      ],
+      "max": [
+        -0.1,
+        9.7,
+        -0.76
+      ],
+      "triangles": 216
+    },
+    {
+      "file": "se_ground_ground_utilities_s1_n0_n0.obj",
+      "part": "SE_Ground_Utilities",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        16
+      ],
+      "min": [
+        -16.0,
+        1.0,
+        -16.0
+      ],
+      "max": [
+        -0.1,
+        9.7,
+        17.075
+      ],
+      "triangles": 240
+    },
+    {
+      "file": "se_ground_ground_utilities_n0_n0_s1.obj",
+      "part": "SE_Ground_Utilities",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        -16
+      ],
+      "min": [
+        -10.91,
+        1.15,
+        -16.075
+      ],
+      "max": [
+        15.88,
+        9.7,
+        -0.76
+      ],
+      "triangles": 240
+    },
+    {
+      "file": "se_ground_ground_utilities_n0_n0_n0.obj",
+      "part": "SE_Ground_Utilities",
+      "terminal": "SE_Ground",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        16
+      ],
+      "min": [
+        -11.0,
+        1.0,
+        -16.0
+      ],
+      "max": [
+        17.0,
+        9.7,
+        17.075
+      ],
+      "triangles": 264
+    },
+    {
+      "file": "se_orbit_orbital_1m_grid_s1_n0_n0.obj",
+      "part": "SE_Orbital_1m_Grid",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        16
+      ],
+      "min": [
+        -10.009,
+        1.002,
+        -7.0
+      ],
+      "max": [
+        -0.991,
+        1.004001,
+        8.0
+      ],
+      "triangles": 120
+    },
+    {
+      "file": "se_orbit_orbital_1m_grid_n0_n0_s1.obj",
+      "part": "SE_Orbital_1m_Grid",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        -16
+      ],
+      "min": [
+        -11.0,
+        1.002,
+        -6.009
+      ],
+      "max": [
+        12.0,
+        1.004001,
+        -0.991
+      ],
+      "triangles": 72
+    },
+    {
+      "file": "se_orbit_orbital_1m_grid_n0_n0_n0.obj",
+      "part": "SE_Orbital_1m_Grid",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        16
+      ],
+      "min": [
+        -11.0,
+        1.002,
+        -7.0
+      ],
+      "max": [
+        12.0,
+        1.004001,
+        8.0
+      ],
+      "triangles": 240
+    },
+    {
+      "file": "se_orbit_orbital_airlocks_and_utilities_s1_n0_s1.obj",
+      "part": "SE_Orbital_Airlocks_And_Utilities",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        -16
+      ],
+      "min": [
+        -12.335,
+        1.2,
+        -8.335
+      ],
+      "max": [
+        -1.225001,
+        3.8,
+        -1.225
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "se_orbit_orbital_airlocks_and_utilities_s1_n0_n0.obj",
+      "part": "SE_Orbital_Airlocks_And_Utilities",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        16
+      ],
+      "min": [
+        -13.2,
+        0.440001,
+        -7.5
+      ],
+      "max": [
+        -1.225001,
+        4.949893,
+        16.375
+      ],
+      "triangles": 240
+    },
+    {
+      "file": "se_orbit_orbital_airlocks_and_utilities_n0_n0_s1.obj",
+      "part": "SE_Orbital_Airlocks_And_Utilities",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        -16
+      ],
+      "min": [
+        -11.75,
+        0.440001,
+        -9.2
+      ],
+      "max": [
+        13.335,
+        5.190001,
+        -1.225
+      ],
+      "triangles": 48
+    },
+    {
+      "file": "se_orbit_orbital_airlocks_and_utilities_n0_n0_n0.obj",
+      "part": "SE_Orbital_Airlocks_And_Utilities",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        16
+      ],
+      "min": [
+        -11.75,
+        0.440001,
+        -7.5
+      ],
+      "max": [
+        14.2,
+        5.190001,
+        16.375
+      ],
+      "triangles": 264
+    },
+    {
+      "file": "se_orbit_orbital_counterweight_s1_n0_s1.obj",
+      "part": "SE_Orbital_Counterweight",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        -16
+      ],
+      "min": [
+        -14.31,
+        -7.5,
+        -7.724
+      ],
+      "max": [
+        0.715443,
+        17.334008,
+        -0.698476
+      ],
+      "triangles": 36
+    },
+    {
+      "file": "se_orbit_orbital_counterweight_s1_n0_n0.obj",
+      "part": "SE_Orbital_Counterweight",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        16
+      ],
+      "min": [
+        -14.31,
+        -7.5,
+        1.698477
+      ],
+      "max": [
+        0.715445,
+        17.334008,
+        8.724
+      ],
+      "triangles": 36
+    },
+    {
+      "file": "se_orbit_orbital_counterweight_n0_n0_s1.obj",
+      "part": "SE_Orbital_Counterweight",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        -16
+      ],
+      "min": [
+        -3.299999,
+        -7.5,
+        -7.724
+      ],
+      "max": [
+        15.31,
+        22.26,
+        -0.698476
+      ],
+      "triangles": 72
+    },
+    {
+      "file": "se_orbit_orbital_counterweight_n0_n0_n0.obj",
+      "part": "SE_Orbital_Counterweight",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        16
+      ],
+      "min": [
+        -3.75,
+        -7.5,
+        -1.9
+      ],
+      "max": [
+        15.31,
+        25.35,
+        8.724
+      ],
+      "triangles": 120
+    },
+    {
+      "file": "se_orbit_orbital_docking_underdeck_s1_s1_s1.obj",
+      "part": "SE_Orbital_Docking_Underdeck",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        -16,
+        -16
+      ],
+      "min": [
+        -17.22,
+        -9.5,
+        -13.220001
+      ],
+      "max": [
+        -0.059999,
+        4.0,
+        0.611393
+      ],
+      "triangles": 312
+    },
+    {
+      "file": "se_orbit_orbital_docking_underdeck_s1_s1_n0.obj",
+      "part": "SE_Orbital_Docking_Underdeck",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        -16,
+        16
+      ],
+      "min": [
+        -17.0,
+        -9.38,
+        -1.0
+      ],
+      "max": [
+        -0.059999,
+        -0.157171,
+        8.111393
+      ],
+      "triangles": 156
+    },
+    {
+      "file": "se_orbit_orbital_docking_underdeck_n0_s1_s1.obj",
+      "part": "SE_Orbital_Docking_Underdeck",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        -16,
+        -16
+      ],
+      "min": [
+        -1.0,
+        -9.5,
+        -13.220001
+      ],
+      "max": [
+        13.0,
+        4.0,
+        0.611393
+      ],
+      "triangles": 216
+    },
+    {
+      "file": "se_orbit_orbital_docking_underdeck_n0_s1_n0.obj",
+      "part": "SE_Orbital_Docking_Underdeck",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        -16,
+        16
+      ],
+      "min": [
+        -12.0,
+        -10.0,
+        -1.0
+      ],
+      "max": [
+        13.0,
+        -0.157171,
+        8.111393
+      ],
+      "triangles": 168
+    },
+    {
+      "file": "se_orbit_orbital_docking_underdeck_n0_n0_s1.obj",
+      "part": "SE_Orbital_Docking_Underdeck",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        -16
+      ],
+      "min": [
+        -1.25,
+        0.6,
+        -13.0
+      ],
+      "max": [
+        2.5,
+        4.35,
+        -8.0
+      ],
+      "triangles": 24
+    },
+    {
+      "file": "se_orbit_orbital_pressurized_partitions_s1_n0_s1.obj",
+      "part": "SE_Orbital_Pressurized_Partitions",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        -16
+      ],
+      "min": [
+        -11.0,
+        0.84,
+        -7.0
+      ],
+      "max": [
+        0.0,
+        6.0,
+        -1.0
+      ],
+      "triangles": 660
+    },
+    {
+      "file": "se_orbit_orbital_pressurized_partitions_s1_n0_n0.obj",
+      "part": "SE_Orbital_Pressurized_Partitions",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        16
+      ],
+      "min": [
+        -11.0,
+        0.84,
+        2.0
+      ],
+      "max": [
+        0.0,
+        6.0,
+        8.0
+      ],
+      "triangles": 660
+    },
+    {
+      "file": "se_orbit_orbital_pressurized_partitions_n0_n0_s1.obj",
+      "part": "SE_Orbital_Pressurized_Partitions",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        -16
+      ],
+      "min": [
+        -1.25,
+        0.84,
+        -7.0
+      ],
+      "max": [
+        12.0,
+        6.0,
+        -1.0
+      ],
+      "triangles": 708
+    },
+    {
+      "file": "se_orbit_orbital_pressurized_partitions_n0_n0_n0.obj",
+      "part": "SE_Orbital_Pressurized_Partitions",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        16
+      ],
+      "min": [
+        -1.25,
+        0.84,
+        2.0
+      ],
+      "max": [
+        12.0,
+        6.0,
+        8.0
+      ],
+      "triangles": 708
+    },
+    {
+      "file": "se_orbit_orbital_roof_s1_n0_n0.obj",
+      "part": "SE_Orbital_Roof",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        16
+      ],
+      "min": [
+        -37.0,
+        -1.379999,
+        -8.0
+      ],
+      "max": [
+        -12.0,
+        1.38,
+        9.0
+      ],
+      "triangles": 300
+    },
+    {
+      "file": "se_orbit_orbital_shell_s1_n0_s1.obj",
+      "part": "SE_Orbital_Shell",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        -16
+      ],
+      "min": [
+        -12.0,
+        0.84,
+        -8.0
+      ],
+      "max": [
+        0.0,
+        6.0,
+        0.0
+      ],
+      "triangles": 708
+    },
+    {
+      "file": "se_orbit_orbital_shell_s1_n0_n0.obj",
+      "part": "SE_Orbital_Shell",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        -16,
+        16,
+        16
+      ],
+      "min": [
+        -12.0,
+        0.84,
+        -1.25
+      ],
+      "max": [
+        0.0,
+        6.0,
+        9.0
+      ],
+      "triangles": 756
+    },
+    {
+      "file": "se_orbit_orbital_shell_n0_n0_s1.obj",
+      "part": "SE_Orbital_Shell",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        -16
+      ],
+      "min": [
+        -1.25,
+        0.84,
+        -8.0
+      ],
+      "max": [
+        13.0,
+        6.0,
+        0.0
+      ],
+      "triangles": 756
+    },
+    {
+      "file": "se_orbit_orbital_shell_n0_n0_n0.obj",
+      "part": "SE_Orbital_Shell",
+      "terminal": "SE_Orbit",
+      "material": "standard_stations_modules.mtl",
+      "kind": "trim",
+      "origin": [
+        16,
+        16,
+        16
+      ],
+      "min": [
+        -12.0,
+        0.0,
+        -8.0
+      ],
+      "max": [
+        13.0,
+        6.0,
+        9.0
+      ],
+      "triangles": 816
+    }
+  ],
+  "anchors": [
+    {
+      "terminal": "SE_Ground",
+      "name": "East Service door face a",
+      "role": "door_clearance",
+      "position": [
+        16.248001098632812,
+        2.5,
+        0.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "East Service door face b",
+      "role": "door_clearance",
+      "position": [
+        16.751998901367188,
+        2.5,
+        0.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "North Utilities door face a",
+      "role": "door_clearance",
+      "position": [
+        0.5,
+        2.5,
+        16.248001098632812
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "North Utilities door face b",
+      "role": "door_clearance",
+      "position": [
+        0.5,
+        2.5,
+        16.751998901367188
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Cabin Dock 01",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        -8.5,
+        9.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Cabin Dock 02",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        -2.5,
+        9.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Cabin Dock 03",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        3.5,
+        9.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Cabin Dock 04",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        9.5,
+        9.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Cabin Dock 05",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        -8.5,
+        9.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Cabin Dock 06",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        -2.5,
+        9.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Cabin Dock 07",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        3.5,
+        9.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Cabin Dock 08",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        9.5,
+        9.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Player Lift Lower",
+      "role": "player_lift_landing",
+      "position": [
+        0.5,
+        1.0,
+        -12.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Player Lift Upper",
+      "role": "player_lift_landing",
+      "position": [
+        0.5,
+        9.0,
+        -12.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Power Feed",
+      "role": "ground_orbit_power_feed",
+      "position": [
+        -13.5,
+        2.5,
+        7.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Rail 01",
+      "role": "rail_axis",
+      "position": [
+        -8.5,
+        105.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Rail 02",
+      "role": "rail_axis",
+      "position": [
+        -2.5,
+        105.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Rail 03",
+      "role": "rail_axis",
+      "position": [
+        3.5,
+        105.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Rail 04",
+      "role": "rail_axis",
+      "position": [
+        9.5,
+        105.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Rail 05",
+      "role": "rail_axis",
+      "position": [
+        -8.5,
+        105.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Rail 06",
+      "role": "rail_axis",
+      "position": [
+        -2.5,
+        105.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Rail 07",
+      "role": "rail_axis",
+      "position": [
+        3.5,
+        105.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Rail 08",
+      "role": "rail_axis",
+      "position": [
+        9.5,
+        105.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "SE Ground Tether Joint",
+      "role": "repeatable_tether_origin",
+      "position": [
+        0.5,
+        105.0,
+        0.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "South Gate door face a",
+      "role": "door_clearance",
+      "position": [
+        0.5,
+        2.5,
+        -15.75200080871582
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "South Gate door face b",
+      "role": "door_clearance",
+      "position": [
+        0.5,
+        2.5,
+        -15.248000144958496
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "West Service door face a",
+      "role": "door_clearance",
+      "position": [
+        -15.751998901367188,
+        2.5,
+        0.5
+      ]
+    },
+    {
+      "terminal": "SE_Ground",
+      "name": "West Service door face b",
+      "role": "door_clearance",
+      "position": [
+        -15.248001098632812,
+        2.5,
+        0.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "East door face a",
+      "role": "door_clearance",
+      "position": [
+        12.248001098632812,
+        2.5,
+        0.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "East door face b",
+      "role": "door_clearance",
+      "position": [
+        12.751998901367188,
+        2.5,
+        0.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "North door face a",
+      "role": "door_clearance",
+      "position": [
+        0.5,
+        2.5,
+        8.24799919128418
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "North door face b",
+      "role": "door_clearance",
+      "position": [
+        0.5,
+        2.5,
+        8.75200080871582
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "North interior door face a",
+      "role": "door_clearance",
+      "position": [
+        -7.5,
+        2.5,
+        2.248000144958496
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "North interior door face a.001",
+      "role": "door_clearance",
+      "position": [
+        0.5,
+        2.5,
+        2.248000144958496
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "North interior door face a.002",
+      "role": "door_clearance",
+      "position": [
+        8.5,
+        2.5,
+        2.248000144958496
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "North interior door face b",
+      "role": "door_clearance",
+      "position": [
+        -7.5,
+        2.5,
+        2.751999855041504
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "North interior door face b.001",
+      "role": "door_clearance",
+      "position": [
+        0.5,
+        2.5,
+        2.751999855041504
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "North interior door face b.002",
+      "role": "door_clearance",
+      "position": [
+        8.5,
+        2.5,
+        2.751999855041504
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Build Room 01",
+      "role": "player_buildable_room",
+      "position": [
+        -7.5,
+        1.0,
+        -4.650000095367432
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Build Room 02",
+      "role": "player_buildable_room",
+      "position": [
+        0.5,
+        1.0,
+        -4.650000095367432
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Build Room 03",
+      "role": "player_buildable_room",
+      "position": [
+        8.5,
+        1.0,
+        -4.650000095367432
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Build Room 04",
+      "role": "player_buildable_room",
+      "position": [
+        -7.5,
+        1.0,
+        5.649999618530273
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Build Room 05",
+      "role": "player_buildable_room",
+      "position": [
+        0.5,
+        1.0,
+        5.649999618530273
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Build Room 06",
+      "role": "player_buildable_room",
+      "position": [
+        8.5,
+        1.0,
+        5.649999618530273
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Cabin Dock 01",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        -8.5,
+        -10.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Cabin Dock 02",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        -2.5,
+        -10.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Cabin Dock 03",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        3.5,
+        -10.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Cabin Dock 04",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        9.5,
+        -10.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Cabin Dock 05",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        -8.5,
+        -10.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Cabin Dock 06",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        -2.5,
+        -10.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Cabin Dock 07",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        3.5,
+        -10.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Cabin Dock 08",
+      "role": "five_metre_cabin_datum",
+      "position": [
+        9.5,
+        -10.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Rail 01",
+      "role": "rail_axis",
+      "position": [
+        -8.5,
+        -10.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Rail 02",
+      "role": "rail_axis",
+      "position": [
+        -2.5,
+        -10.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Rail 03",
+      "role": "rail_axis",
+      "position": [
+        3.5,
+        -10.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Rail 04",
+      "role": "rail_axis",
+      "position": [
+        9.5,
+        -10.0,
+        -3.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Rail 05",
+      "role": "rail_axis",
+      "position": [
+        -8.5,
+        -10.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Rail 06",
+      "role": "rail_axis",
+      "position": [
+        -2.5,
+        -10.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Rail 07",
+      "role": "rail_axis",
+      "position": [
+        3.5,
+        -10.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Rail 08",
+      "role": "rail_axis",
+      "position": [
+        9.5,
+        -10.0,
+        4.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbit Tether Joint",
+      "role": "repeatable_tether_origin",
+      "position": [
+        0.5,
+        -10.0,
+        0.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbital Player Lift Lower",
+      "role": "player_lift_landing",
+      "position": [
+        0.5,
+        -9.0,
+        -11.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "SE Orbital Player Lift Upper",
+      "role": "player_lift_landing",
+      "position": [
+        0.5,
+        1.0,
+        -11.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "South door face a",
+      "role": "door_clearance",
+      "position": [
+        0.5,
+        2.5,
+        -7.751999855041504
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "South door face b",
+      "role": "door_clearance",
+      "position": [
+        0.5,
+        2.5,
+        -7.248000144958496
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "South interior door face a",
+      "role": "door_clearance",
+      "position": [
+        -7.5,
+        2.5,
+        -1.751999855041504
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "South interior door face a.001",
+      "role": "door_clearance",
+      "position": [
+        0.5,
+        2.5,
+        -1.751999855041504
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "South interior door face a.002",
+      "role": "door_clearance",
+      "position": [
+        8.5,
+        2.5,
+        -1.751999855041504
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "South interior door face b",
+      "role": "door_clearance",
+      "position": [
+        -7.5,
+        2.5,
+        -1.248000144958496
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "South interior door face b.001",
+      "role": "door_clearance",
+      "position": [
+        0.5,
+        2.5,
+        -1.248000144958496
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "South interior door face b.002",
+      "role": "door_clearance",
+      "position": [
+        8.5,
+        2.5,
+        -1.248000144958496
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "West door face a",
+      "role": "door_clearance",
+      "position": [
+        -11.751999855041504,
+        2.5,
+        0.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "West door face b",
+      "role": "door_clearance",
+      "position": [
+        -11.248000144958496,
+        2.5,
+        0.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "bay_east",
+      "role": "three_metre_portal_deck",
+      "position": [
+        13.0,
+        1.0,
+        0.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "bay_north",
+      "role": "three_metre_portal_deck",
+      "position": [
+        0.5,
+        1.0,
+        9.0
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "bay_west",
+      "role": "three_metre_portal_deck",
+      "position": [
+        -12.0,
+        1.0,
+        0.5
+      ]
+    },
+    {
+      "terminal": "SE_Orbit",
+      "name": "crew_airlock_south",
+      "role": "three_metre_portal_deck",
+      "position": [
+        0.5,
+        1.0,
+        -8.0
+      ]
+    }
+  ]
+}

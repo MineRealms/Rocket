@@ -47,6 +47,11 @@ final class RocketEffects extends RenderType {
         else plume(pose,buffers.getBuffer(EXHAUST),radius,Math.min(1,throttle),vacuum?1:0,false,false);
     }
 
+    static void renderDockingJet(PoseStack pose,MultiBufferSource buffers,float throttle,float time){
+        if(ShaderpackBridge.isActive()||OrbitShaders.plume()==null)texturedPlume(pose,buffers.getBuffer(PACK_EXHAUST),.11f,throttle,.3f,false,true,time);
+        else plume(pose,buffers.getBuffer(EXHAUST),.11f,throttle,.3f,false,true);
+    }
+
     static void render(RocketEntity rocket, PoseStack pose, MultiBufferSource buffers, float partial) {
         boolean shaderpack = ShaderpackBridge.isActive()||OrbitShaders.plume()==null;
         MissionPhase phase = rocket.phase();
@@ -61,7 +66,7 @@ final class RocketEffects extends RenderType {
         double altitude = EarthOrbitVisuals.altitude(rocket.getY(), rocket.level().dimension());
         float vacuum = (float) AscentProfile.progress(altitude, ClientFlightState.transitionAltitude());
         var environment=cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry.clientEnvironment(rocket.level().dimension());
-        if(environment!=null&&environment.orbitLike())vacuum=1;
+        if(environment!=null&&!environment.atmosphere())vacuum=1;
         Vec3 torque = rocket.rcsDemand();
         for (SpacecraftMesh.Hardpoint point : SpacecraftMesh.hardpoints()) {
             if ((rocket.parts() & RocketParts.bit(point.part())) == 0) continue;

@@ -57,10 +57,13 @@ public final class AltitudeVisuals {
 
     private static boolean supportedPass() {
         var level = Minecraft.getInstance().level;
-        return level != null && (EarthOrbitVisuals.supported(level.dimension())||ShaderpackBridge.lunarSurface(level.dimension()));
+        return level != null && (EarthOrbitVisuals.supported(level.dimension())||ShaderpackBridge.managedGcyrSky(level.dimension()));
     }
 
     private static double height(Camera camera) {
+        var player = Minecraft.getInstance().player;
+        if (player != null && player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity cabin)
+            return Math.max(0,cabin.distanceUp(cabin.getY()));
         return ClientStationScene.active()||ShaderpackBridge.lunarSurface(Minecraft.getInstance().level.dimension())?ClientFlightState.transitionAltitude():EarthOrbitVisuals.altitude(camera.getPosition().y, Minecraft.getInstance().level.dimension());
     }
 
@@ -85,13 +88,18 @@ public final class AltitudeVisuals {
 
         @SubscribeEvent
         public static void fogDistance(ViewportEvent.RenderFog event) {
-            if (!supportedPass() || ShaderpackBridge.isActive() || event.getType() != FogType.NONE) return;
-            if (ClientStationScene.active() || ShaderpackBridge.lunarSurface(Minecraft.getInstance().level.dimension())) {
+            var level = Minecraft.getInstance().level;
+            if (level == null || event.getType() != FogType.NONE) return;
+            if (ShaderpackBridge.vacuum(level.dimension())) {
+                if (event.getCamera().getEntity() instanceof net.minecraft.world.entity.LivingEntity viewer
+                        && (viewer.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
+                        || viewer.hasEffect(net.minecraft.world.effect.MobEffects.DARKNESS))) return;
                 event.setNearPlaneDistance(1_000_000);
                 event.setFarPlaneDistance(2_000_000);
                 event.setCanceled(true);
                 return;
             }
+            if (!supportedPass() || ShaderpackBridge.isActive()) return;
             float weight = FlightMath.smoothRange(AscentProfile.referenceHeight(height(event.getCamera()),
                     ClientFlightState.transitionAltitude()), 180, 1120);
             if (weight <= 0) return;
@@ -165,12 +173,13 @@ public final class AltitudeVisuals {
         @Override
         public boolean renderSky(ClientLevel level, int ticks, float partialTick, PoseStack pose, Camera camera,
                                  Matrix4f projection, boolean foggy, Runnable setupFog) {
-            return EarthOrbitVisuals.orbit(level.dimension())||ShaderpackBridge.lunarSurface(level.dimension());
+            return EarthOrbitVisuals.orbit(level.dimension())||ShaderpackBridge.managedGcyrSky(level.dimension());
         }
 
         @Override
         public boolean renderClouds(ClientLevel level, int ticks, float partialTick, PoseStack pose,
                                     double camX, double camY, double camZ, Matrix4f projection) {
+            if (ShaderpackBridge.vacuum(level.dimension())) return true;
             return (EarthOrbitVisuals.supported(level.dimension())||ShaderpackBridge.lunarSurface(level.dimension()))
                     && (EarthOrbitVisuals.orbit(level.dimension()) || ShaderpackBridge.lunarSurface(level.dimension())
                     || AscentProfile.clouds(camY) <= 0.001f);
@@ -179,12 +188,14 @@ public final class AltitudeVisuals {
         @Override
         public boolean renderSnowAndRain(ClientLevel level, int ticks, float partialTick, LightTexture light,
                                          double camX, double camY, double camZ) {
+            if (ShaderpackBridge.vacuum(level.dimension())) return true;
             return (EarthOrbitVisuals.supported(level.dimension())||ShaderpackBridge.lunarSurface(level.dimension()))
                     && (EarthOrbitVisuals.orbit(level.dimension()) || ShaderpackBridge.lunarSurface(level.dimension()) || camY > 256);
         }
 
         @Override
         public boolean tickRain(ClientLevel level, int ticks, Camera camera) {
+            if (ShaderpackBridge.vacuum(level.dimension())) return true;
             return (EarthOrbitVisuals.supported(level.dimension())||ShaderpackBridge.lunarSurface(level.dimension()))
                     && (EarthOrbitVisuals.orbit(level.dimension()) || ShaderpackBridge.lunarSurface(level.dimension())
                     || camera.getPosition().y > 256);

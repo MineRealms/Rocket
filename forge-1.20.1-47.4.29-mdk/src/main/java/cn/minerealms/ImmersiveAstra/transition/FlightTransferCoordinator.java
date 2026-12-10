@@ -4,6 +4,8 @@ import cn.minerealms.ImmersiveAstra.Config;
 import cn.minerealms.ImmersiveAstra.dimension.FlightRoute;
 import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
 import cn.minerealms.ImmersiveAstra.dimension.SpaceDimension;
+import cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity;
+import cn.minerealms.ImmersiveAstra.lunar.SpaceTransit;
 import cn.minerealms.ImmersiveAstra.rocket.RocketEntity;
 import cn.minerealms.ImmersiveAstra.rocket.RocketEvents;
 import cn.minerealms.ImmersiveAstra.flight.FlightMath;
@@ -21,6 +23,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -140,7 +144,7 @@ public final class FlightTransferCoordinator {
     private static void begin(ServerPlayer player, long now) {
         if (!IntegrationService.ready(player)) return;
         ResourceKey<Level> source = player.level().dimension();
-        FlightRoute route = PlanetRegistry.route(source, requestedTarget(player));
+        FlightRoute route = route(player);
         if (route == null || !route.source().equals(source)) return;
         ResourceKey<Level> target = route.target();
         ServerLevel destination = player.getServer().getLevel(target);
@@ -197,37 +201,44 @@ public final class FlightTransferCoordinator {
         if (destination == null || !canCross(player, session.target)) return;
         restoreGravity(session);
         Entity subject = flightEntity(player);
-        if (subject != player && !(subject instanceof RocketEntity)) {
+        if (subject != player && !(subject instanceof RocketEntity) && !(subject instanceof ElevatorCabinEntity)) {
             abort(player.getUUID(), "unsupported flight vehicle", now);
             return;
         }
         ServerLevel sourceLevel = player.serverLevel();
         Vec3 velocity = subject.getDeltaMovement();
         Vec3 sourcePosition = subject.position();
-        double offset = session.route.offset();
-        Vec3 arrival = player.position().add(0, offset, 0);
-        RocketEntity original = subject instanceof RocketEntity rocket ? rocket : null;
-        RocketEntity staged = null;
+        var cabin = subject instanceof ElevatorCabinEntity elevator ? elevator : null;
+        Vec3 offset = cabin != null ? cabin.handoffTranslation()
+                : new Vec3(0, session.route.offset(), 0);
+        float rotation = cabin == null ? 0 : cabin.handoffRotation();
+        Vec3 arrival = sourcePosition.add(offset).add(player.position().subtract(sourcePosition)
+                .yRot((float) Math.toRadians(rotation)));
+        float arrivalYaw = player.getYRot() - rotation;
+        Entity original = subject == player ? null : subject;
+        Entity staged = null;
         CompoundTag vehicleData = new CompoundTag();
         if (original != null) {
-            staged = (RocketEntity) original.getType().create(destination);
+            staged = original.getType().create(destination);
             if (staged == null) {
                 abort(player.getUUID(), "vehicle creation failed", now);
                 return;
             }
             staged.restoreFrom(original);
-            staged.moveTo(sourcePosition.x, sourcePosition.y + offset, sourcePosition.z, original.getYRot(), original.getXRot());
+            var pose = sourcePosition.add(offset);
+            staged.moveTo(pose.x, pose.y, pose.z, original.getYRot() + rotation, original.getXRot());
             staged.setDeltaMovement(velocity);
             staged.setOldPosAndRot();
-            staged.afterTransfer();
+            if (staged instanceof RocketEntity rocket) rocket.afterTransfer();
             staged.save(vehicleData);
         }
         FlightNetwork.sendCommit(player, new FlightNetwork.TransferCommit(session.id, revision, session.target,
-                arrival, velocity, player.getYRot(), player.getXRot(), session.wasGliding,
+                arrival, velocity, arrivalYaw, player.getXRot(), session.wasGliding,
                 staged == null ? -1 : staged.getId(), vehicleData));
         try {
             if (original != null) {
-                RocketEvents.withAuthorizedDismount(original, player::stopRiding);
+                if (original instanceof RocketEntity rocket) RocketEvents.withAuthorizedDismount(rocket, player::stopRiding);
+                else SpaceTransit.authorized(player::stopRiding);
                 Entity moved = original.changeDimension(destination, new FlightTeleporter(staged.position(), velocity,
                         staged.getYRot(), staged.getXRot(), staged));
                 if (moved != staged) {
@@ -237,7 +248,7 @@ public final class FlightTransferCoordinator {
                 }
             }
             player.changeDimension(destination, new FlightTeleporter(arrival, velocity,
-                    player.getYRot(), player.getXRot(), null));
+                    arrivalYaw, player.getXRot(), null));
         } catch (RuntimeException exception) {
             LOGGER.error("Flight transfer failed id={} source={} target={}", session.id,
                     session.source.location(), session.target.location(), exception);
@@ -245,12 +256,12 @@ public final class FlightTransferCoordinator {
         if (!player.level().dimension().equals(session.target)) {
             // Compensate a player travel veto without losing the spacecraft or firing another travel event.
             if (original != null && original.isRemoved() && staged != null) {
-                RocketEntity restored = (RocketEntity) original.getType().create(sourceLevel);
+                Entity restored = original.getType().create(sourceLevel);
                 if (restored != null) {
                     restored.restoreFrom(original);
                     restored.moveTo(sourcePosition.x, sourcePosition.y, sourcePosition.z, original.getYRot(), original.getXRot());
                     restored.setDeltaMovement(velocity);
-                    restored.afterTransfer();
+                    if (restored instanceof RocketEntity rocket) rocket.afterTransfer();
                     staged.discard();
                     if (sourceLevel.addFreshEntity(restored)) player.startRiding(restored, true);
                     else LOGGER.error("Could not restore spacecraft {} after rejected flight transfer", session.vehicleId);
@@ -263,7 +274,7 @@ public final class FlightTransferCoordinator {
             if (!player.startRiding(staged, true)) {
                 LOGGER.error("Could not remount pilot {} on spacecraft {}", player.getUUID(), staged.getUUID());
             }
-            staged.afterTransfer();
+            if (staged instanceof RocketEntity rocket) rocket.afterTransfer();
             staged.setDeltaMovement(velocity);
             player.connection.send(staged.getAddEntityPacket());
             var values = staged.getEntityData().getNonDefaultValues();
@@ -294,7 +305,7 @@ public final class FlightTransferCoordinator {
         if (route == null) return false;
         boolean targetSide = player.level().dimension().equals(route.target());
         if (player.getVehicle() instanceof FlightVehicle vehicle) {
-            return (Config.rocketSpaceFlight || targetSide)
+            return (vehicle instanceof ElevatorCabinEntity || Config.rocketSpaceFlight || targetSide)
                     && vehicle.isPrimaryCraft() && (preparing ? vehicle.canPrepareBoundary() : vehicle.canCrossBoundary())
                     && player.getVehicle().getFirstPassenger() == player;
         }
@@ -306,6 +317,7 @@ public final class FlightTransferCoordinator {
     private static FlightRoute route(ServerPlayer player) {
         Session active=SESSIONS.get(player.getUUID());
         if(active!=null)return active.route;
+        if (player.getVehicle() instanceof ElevatorCabinEntity cabin) return cabin.handoffRoute();
         return PlanetRegistry.route(player.level().dimension(),requestedTarget(player));
     }
 
@@ -330,11 +342,18 @@ public final class FlightTransferCoordinator {
     }
 
     private static boolean insideEnvelope(ServerPlayer player, Session session) {
-        return Math.abs(player.chunkPosition().x - session.loader.center.x) < RADIUS
-                && Math.abs(player.chunkPosition().z - session.loader.center.z) < RADIUS
+        ChunkPos expected = arrivalChunk(player);
+        return Math.abs(expected.x - session.loader.center.x) < RADIUS
+                && Math.abs(expected.z - session.loader.center.z) < RADIUS
                 && (session.vehicleId == null ? !player.isPassenger()
                 : player.getVehicle() instanceof FlightVehicle vehicle && vehicle.flightId().equals(session.flightId)
                     && player.getVehicle().getUUID().equals(session.vehicleId));
+    }
+
+    private static ChunkPos arrivalChunk(ServerPlayer player) {
+        return player.getVehicle() instanceof ElevatorCabinEntity cabin
+                ? new ChunkPos(BlockPos.containing(player.position().add(cabin.handoffTranslation())))
+                : player.chunkPosition();
     }
 
     private static boolean destinationLoaded(MinecraftServer server, Session session) {
@@ -387,7 +406,8 @@ public final class FlightTransferCoordinator {
                 double boundary = session.route.sourceBoundaryY();
                 double safeY = boundary - sign * 12 - player.getEyeHeight();
                 if (subject instanceof FlightVehicle vehicle) {
-                    subject.setPos(subject.getX(), subject.getY() + safeY - player.getY(), subject.getZ());
+                    if (!(vehicle instanceof ElevatorCabinEntity))
+                        subject.setPos(subject.getX(), subject.getY() + safeY - player.getY(), subject.getZ());
                     vehicle.setTransferHeld(true);
                 } else player.connection.teleport(player.getX(), safeY, player.getZ(), player.getYRot(), player.getXRot());
                 if (session.wasGliding) player.startFallFlying();
@@ -531,7 +551,7 @@ public final class FlightTransferCoordinator {
             this.route = route;
             this.source = route.source();
             this.target = route.target();
-            this.loader = new ArrivalChunkLease(destination, player.chunkPosition(), RADIUS, id);
+            this.loader = new ArrivalChunkLease(destination, arrivalChunk(player), RADIUS, id);
             this.started = started;
             this.prepareDistance = preparationDistance(player);
             this.sequence = sequence;

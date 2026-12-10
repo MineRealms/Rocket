@@ -14,7 +14,12 @@ public final class SweptBox {
         public double lengthSquared() { return dot(this); }
         public boolean finite() { return Double.isFinite(x)&&Double.isFinite(y)&&Double.isFinite(z); }
     }
-    public record Box(V center, V half, V x, V y, V z, Object owner) {
+    public interface Obstacle {
+        Hit sweep(V center, V half, V motion);
+        V penetration(V center, V half);
+    }
+
+    public record Box(V center, V half, V x, V y, V z, Object owner) implements Obstacle {
         public Box {
             if (!center.finite()||!half.finite()||!x.finite()||!y.finite()||!z.finite()
                     ||half.x<=0||half.y<=0||half.z<=0) throw new IllegalArgumentException("Invalid rigid box");
@@ -22,6 +27,8 @@ public final class SweptBox {
         public double radius(V axis) {
             return Math.abs(axis.dot(x))*half.x+Math.abs(axis.dot(y))*half.y+Math.abs(axis.dot(z))*half.z;
         }
+        @Override public Hit sweep(V player, V extent, V motion) { return SweptBox.sweep(player, extent, motion, this); }
+        @Override public V penetration(V player, V extent) { return SweptBox.penetration(player, extent, this); }
     }
     public record Hit(double time, V normal, Object owner) {}
     public record Motion(V delta, Hit support) {}
@@ -80,14 +87,14 @@ public final class SweptBox {
         return push;
     }
 
-    public static Motion clip(V center,V half,V desired,List<Box> obstacles) {
+    public static Motion clip(V center,V half,V desired,List<? extends Obstacle> obstacles) {
         if (!desired.finite()) return new Motion(new V(0,0,0),null);
         V moved=new V(0,0,0),remaining=desired;
         Hit support=null;
         for (int iteration=0;iteration<4&&remaining.lengthSquared()>1e-16;iteration++) {
             Hit nearest=null;
-            for (Box box:obstacles) {
-                Hit hit=sweep(center.add(moved),half,remaining,box);
+            for (Obstacle obstacle:obstacles) {
+                Hit hit=obstacle.sweep(center.add(moved),half,remaining);
                 if (hit!=null&&(nearest==null||hit.time<nearest.time)) nearest=hit;
             }
             if (nearest==null) { moved=moved.add(remaining); break; }

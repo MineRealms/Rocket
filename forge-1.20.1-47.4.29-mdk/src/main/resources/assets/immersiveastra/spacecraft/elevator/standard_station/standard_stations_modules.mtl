@@ -1,0 +1,58 @@
+# Meter-local Rocket module palette
+newmtl sm_ceramic_titanium
+Kd 1 1 1
+Ks 0.3700 0.3700 0.3700
+Ns 71.4150
+d 1
+illum 2
+map_Kd palette/sm_ceramic_titanium.png
+
+newmtl sm_cold_white
+Kd 1 1 1
+Ks 0.3175 0.3175 0.3175
+Ns 84.3750
+d 1
+illum 2
+map_Kd palette/sm_cold_white.png
+Ke 0.36400 0.57200 0.65000
+map_Ke palette/sm_cold_white.png
+
+newmtl sm_deck_steel
+Kd 1 1 1
+Ks 0.5800 0.5800 0.5800
+Ns 55.8150
+d 1
+illum 2
+map_Kd palette/sm_deck_steel.png
+
+newmtl sm_graphite
+Kd 1 1 1
+Ks 0.6025 0.6025 0.6025
+Ns 61.4400
+d 1
+illum 2
+map_Kd palette/sm_graphite.png
+
+newmtl sm_polarized_glazing
+Kd 1 1 1
+Ks 0.4525 0.4525 0.4525
+Ns 88.9350
+d 1
+illum 2
+map_Kd palette/sm_polarized_glazing.png
+
+newmtl sm_rail_contact
+Kd 1 1 1
+Ks 0.7300 0.7300 0.7300
+Ns 79.9350
+d 1
+illum 2
+map_Kd palette/sm_rail_contact.png
+
+newmtl sm_signal_amber
+Kd 1 1 1
+Ks 0.3025 0.3025 0.3025
+Ns 67.3350
+d 1
+illum 2
+map_Kd palette/sm_signal_amber.png

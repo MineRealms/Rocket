@@ -54,12 +54,17 @@ public final class StationService {
         var here=current(player);return here!=null&&here.accessible(player.getUUID())&&here.contains(x,z);
     }
     public static boolean habitable(net.minecraft.world.entity.LivingEntity entity){
+        if(entity.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity)return true;
         if(entity.getVehicle() instanceof cn.minerealms.ImmersiveAstra.hv.HvRocketEntity r&&r.habitableCabin())return true;
         if(entity.getVehicle() instanceof LunarCraftEntity r&&r.habitableCabin())return true;
         if(!(entity.level() instanceof ServerLevel level)||!level.dimension().equals(host(level.getServer())))return false;
-        var s=StationData.get(level.getServer()).at(entity.getX(),entity.getZ());if(s==null||!s.accessible(entity.getUUID())||s.status!=StationData.Status.READY||s.energy<=0||s.oxygen<=0||s.absorber<=0)return false;
-        BlockPos p=s.anchor();return new AABB(p.offset(1,1,1),p.offset(4,4,6)).contains(entity.position())
-                &&StationTemplate.hatchClosed(level,s);
+        Boolean chamber=cn.minerealms.ImmersiveAstra.station.airlock.AirlockController.chamberProtection(level,entity);
+        if(chamber!=null)return chamber;
+        var s=StationData.get(level.getServer()).at(entity.getX(),entity.getZ());
+        if(s!=null&&s.isElevator()&&entity instanceof net.minecraft.world.entity.player.Player player)
+            return cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips.habitable(level,player,s);
+        if(s==null||!s.accessible(entity.getUUID())||s.status!=StationData.Status.READY||s.energy<=0||s.oxygen<=0||s.absorber<=0)return false;
+        return cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.habitable(level,s,entity.getEyePosition());
     }
     public static boolean escrow(StationData.Station s,UUID owner,UUID ship,IItemHandlerModifiable source,MinecraftServer server){
         if(s==null||source==null||s.isElevator()||!s.owns(owner)||s.status!=StationData.Status.RESERVED
@@ -208,10 +213,10 @@ public final class StationService {
             if(supplyCartridge(s,stack)){StationData.get(level.getServer()).setDirty();break;}
         }
     }
-    private static boolean canSupplyCartridge(StationData.Station s){
+    static boolean canSupplyCartridge(StationData.Station s){
         return s!=null&&s.status==StationData.Status.READY&&s.travel==StationData.Travel.IDLE&&(s.oxygen<18000||s.absorber<18000);
     }
-    private static boolean supplyCartridge(StationData.Station s,ItemStack stack){
+    static boolean supplyCartridge(StationData.Station s,ItemStack stack){
         if(!canSupplyCartridge(s)||!stack.is(LunarContent.SUPPLY_CARTRIDGE.get())||stack.isEmpty())return false;
         stack.shrink(1);s.oxygen=Math.min(18000,s.oxygen+1800);s.absorber=Math.min(18000,s.absorber+1800);return true;
     }
@@ -305,7 +310,14 @@ public final class StationService {
         int resourceInterval=Math.max(1,20/steps);
         for(var s:StationData.get(server).all()){
             boolean active=s.status==StationData.Status.BUILDING||s.travel!=StationData.Travel.IDLE||StationLogistics.get(server).keepsStation(s.id)||server.getPlayerList().getPlayers().stream().anyMatch(p->p.level()==level&&s.contains(p.getX(),p.getZ()));keep(server,s,active);
-            if(s.isElevator())continue;
+            if(s.isElevator()){
+                if(active&&s.status==StationData.Status.READY&&server.getTickCount()%20==0
+                        &&server.getPlayerList().getPlayers().stream().anyMatch(p->p.level()==level&&s.contains(p.getX(),p.getZ()))){
+                    s.energy=Math.max(0,s.energy-120);s.oxygen=Math.max(0,s.oxygen-.03);s.absorber=Math.max(0,s.absorber-.03);
+                    StationData.get(server).setDirty();
+                }
+                continue;
+            }
             if(s.status==StationData.Status.BUILDING){build(level,s);continue;}
             if(server.getTickCount()%resourceInterval==0&&level.hasChunkAt(s.anchor())&&(s.status==StationData.Status.READY||s.status==StationData.Status.DAMAGED)){
                 boolean intact=StationTemplate.structureIntact(level,s);
@@ -327,7 +339,7 @@ public final class StationService {
     }
     @SubscribeEvent public static void door(PlayerInteractEvent.RightClickBlock event){
         if(!(event.getEntity() instanceof ServerPlayer p)||!p.level().dimension().equals(host(p.server)))return;
-        var s=current(p);if(s==null||!s.owns(p.getUUID())){event.setCanceled(true);return;}
+        var s=current(p);if(s==null||!s.accessible(p.getUUID())){event.setCanceled(true);return;}
         var state=p.level().getBlockState(event.getPos());if(state.is(Blocks.IRON_DOOR)){
             BlockPos pos=event.getPos();
             BlockPos hatch=StationTemplate.hatch(s);

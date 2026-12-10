@@ -76,7 +76,7 @@ public final class StationTemplate {
         BlockPos local=floor.subtract(anchor);
         return local.getX()>=DECK_MIN_X&&local.getX()<=DECK_MAX_X
                 &&local.getZ()>=DECK_MIN_Z&&local.getZ()<=DECK_MAX_Z
-                &&level.hasChunkAt(floor)&&level.getBlockState(floor).is(StationBlocks.FLOOR.get());
+                &&cn.minerealms.ImmersiveAstra.station.airlock.PressureSeal.seals(level,floor,net.minecraft.core.Direction.UP);
     }
 
     public static boolean matches(ServerLevel level,StationData.Station station){
@@ -85,10 +85,14 @@ public final class StationTemplate {
 
     static boolean structureIntact(ServerLevel level,StationData.Station station){
         for(Cell c:cells()){
-            BlockPos p=station.anchor().offset(c.local());if(!level.hasChunkAt(p))return false;
-            BlockState actual=level.getBlockState(p);
-            if(!actual.is(c.state().getBlock()))return false;
-            if(c.state().is(Blocks.IRON_DOOR)&&!isHatchHalf(actual,c.state().getValue(DoorBlock.HALF)))return false;
+            BlockPos p=station.anchor().offset(c.local());
+            if(!level.hasChunkAt(p))return false;
+            var placed=level.getBlockState(p);
+            if(!placed.is(c.state().getBlock())){
+                if(c.local().getZ()>=0||c.local().getY()!=0||!c.state().is(StationBlocks.FLOOR.get())
+                        ||!cn.minerealms.ImmersiveAstra.station.airlock.PressureSeal.seals(level,p,net.minecraft.core.Direction.UP))return false;
+            }
+            if(c.state().is(Blocks.IRON_DOOR)&&!isHatchHalf(placed,c.state().getValue(DoorBlock.HALF)))return false;
         }
         for(int x=1;x<4;x++)for(int y=1;y<4;y++)for(int z=1;z<6;z++)if(!level.getBlockState(station.anchor().offset(x,y,z)).isAir())return false;
         return true;
