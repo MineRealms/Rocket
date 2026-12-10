@@ -84,7 +84,7 @@ public final class StationGravity {
             if (hand != InteractionHand.MAIN_HAND || !player.getItemInHand(hand).isEmpty()) return InteractionResult.PASS;
             if (!(level instanceof ServerLevel server)) return InteractionResult.SUCCESS;
             var station = StationModules.station(server, pos);
-            if (station == null || !station.phased() || !station.owns(player.getUUID()) || player.isSpectator()
+            if (station == null || !station.phased() || !station.canBuild(player.getUUID()) || player.isSpectator()
                     || !pos.equals(panel(station)) || !StationModules.formedAtPort(server, station, StationModule.GRAVITY_CONTROL)) {
                 return InteractionResult.FAIL;
             }

@@ -15,6 +15,12 @@
     "immersiveastra:telemetry_light",
     "immersiveastra:telemetry_desk",
     "immersiveastra:telemetry_wall_display",
-    "immersiveastra:telemetry_rack"
+    "immersiveastra:telemetry_rack",
+    "immersiveastra:station_light_panel",
+    "immersiveastra:station_light_industrial",
+    "immersiveastra:station_light_deck",
+    "immersiveastra:station_light_strip_2",
+    "immersiveastra:station_light_strip_3",
+    "immersiveastra:station_light_strip_4"
   ]
 }

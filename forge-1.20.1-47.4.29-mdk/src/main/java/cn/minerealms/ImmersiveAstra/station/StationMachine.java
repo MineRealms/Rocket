@@ -66,7 +66,16 @@ public final class StationMachine extends MultiblockControllerMachine implements
     private void action(String command,Player player){
         if(!(getLevel() instanceof ServerLevel level)||player.level()!=getLevel()||!player.isAlive()||player.distanceToSqr(Vec3.atCenterOf(getPos()))>64||!isFormed())return;
         var s=station();
-        if(s==null||!s.owns(player.getUUID()))return;
+        if (s == null || player.isSpectator()) return;
+        var actor = player.getUUID();
+        boolean permitted = switch (command) {
+            case "board_c20" -> s.accessible(actor);
+            case "supply" -> s.canAccessCargo(actor);
+            case "airlocks" -> s.stacked() ? s.canAccessCargo(actor) || s.canDock(actor) : s.owns(actor);
+            case "expand_upper", "expand_lower" -> s.canBuild(actor);
+            default -> s.owns(actor);
+        };
+        if (!permitted) return;
         switch(command){
             case "moon"->StationService.depart(s,player.getUUID(),"moon",level);
             case "earth"->StationService.depart(s,player.getUUID(),"earth",level);

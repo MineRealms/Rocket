@@ -115,10 +115,14 @@ public final class StationTemplate {
     }
 
     private static final class Blueprints {
+        static final Map<StationLayout, Set<BlockPos>> MOUNTS = new EnumMap<>(StationLayout.class);
         static final Map<StationLayout, Blueprint> ALL = new EnumMap<>(StationLayout.class);
         static {
             for (var layout : StationLayout.values()) {
                 var cells = buildCells(layout);
+                var mounts = new HashSet<BlockPos>();
+                for (var cell : cells) if (lightingPanel(cell.state())) mounts.add(cell.local());
+                MOUNTS.put(layout, Set.copyOf(mounts));
                 var starter = cells;
                 List<Cell> upper = List.of(), lower = List.of(), withUpper = cells;
                 if (layout == StationLayout.PHASED) {
@@ -170,6 +174,42 @@ public final class StationTemplate {
             bill.merge(cell.state().getBlock().asItem(),1,Integer::sum);
         }return Collections.unmodifiableMap(bill);
     }
+    private static boolean lightingPanel(BlockState state) {
+        return state.is(StationBlocks.FLOOR.get()) || state.is(StationBlocks.WINDOW.get())
+                || state.is(StationBlocks.CASING.get()) || state.is(GTBlocks.CASING_STEEL_SOLID.get());
+    }
+
+    public static boolean isLightingMount(ServerLevel level, StationData.Station station, BlockPos pos) {
+        if (!level.hasChunkAt(pos) || !lightingPanel(level.getBlockState(pos))) return false;
+        var layout = station.layout();
+        var local = pos.subtract(station.anchor());
+        if (Blueprints.MOUNTS.get(layout).contains(local)) {
+            return !station.phased() || station.hasDeck(StationTopology.deck(layout, local));
+        }
+        for (var annex : station.annexes) {
+            if (annex.hasPanel(local)) return annex.powerConnected(level, station);
+        }
+        for (var module : StationModule.values()) {
+            if (!module.supported(layout) || !station.hasDeck(module.requiredDeck())) continue;
+            var cell = module.toLocal(station.anchor(), pos, layout);
+            int x = cell.getX(), y = cell.getY(), z = cell.getZ();
+            if (x < module.min(layout) || x > module.max(layout) || y < module.min(layout) || y > module.max(layout)
+                    || z < module.startDepth(layout) || z >= module.length(layout)) continue;
+            if ("FCWR".indexOf(module.symbol(x, y, z, layout)) >= 0 && StationModules.formedAtPort(level, station, module)
+                    && StationModules.hasLinks(level, station, module)) return true;
+        }
+        return false;
+    }
+
+    static void installLights(ServerLevel level, StationData.Station station) {
+        var lamp = cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.PANEL.get().facing(Direction.DOWN);
+        int ceiling = station.cylindrical() ? 4 : 3;
+        for (int z = 2; z < station.layout().serviceLength - 1; z += station.cylindrical() ? 4 : 2) {
+            var pos = station.anchor().offset(2, ceiling, z);
+            if (level.isEmptyBlock(pos) && lamp.canSurvive(level, pos)) level.setBlockAndUpdate(pos, lamp);
+        }
+    }
+
     static BlockPos hatch(StationData.Station station){
         return station.anchor().offset(2,1,0);
     }
@@ -202,7 +242,7 @@ public final class StationTemplate {
     /** Pressurized destination of the crew transfer from a ship secured at its berth. */
     public static Vec3 dockTransfer(ServerLevel level, StationData.Station station, net.minecraft.world.entity.player.Player player) {
         if (!station.stacked() || station.status != StationData.Status.READY || station.travel != StationData.Travel.IDLE
-                || !station.owns(player.getUUID()) || player.level() != level
+                || !station.accessible(player.getUUID()) || player.level() != level
                 || station.energy <= 0 || station.oxygen <= 0 || station.absorber <= 0 || !hatchClosed(level, station)) return null;
         var entrance = Vec3.atBottomCenterOf(station.anchor().offset(2, 1, 2));
         return cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.habitable(level, station, entrance.add(0, 1.6, 0))
@@ -227,7 +267,10 @@ public final class StationTemplate {
                     && placed.getValue(BlockStateProperties.AXIS) != c.state().getValue(BlockStateProperties.AXIS)) return false;
         }
         if (!station.cylindrical()) {
-            for(int x=1;x<4;x++)for(int y=1;y<4;y++)for(int z=1;z<6;z++)if(!level.getBlockState(station.anchor().offset(x,y,z)).isAir())return false;
+            for(int x=1;x<4;x++)for(int y=1;y<4;y++)for(int z=1;z<6;z++){
+                var state = level.getBlockState(station.anchor().offset(x,y,z));
+                if (!state.isAir() && !cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.isMountedLight(state)) return false;
+            }
         }
         return true;
     }

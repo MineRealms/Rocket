@@ -52,7 +52,7 @@ public abstract class RocketCameraMixin {
             return;
         }
         if(LunarFlightClient.active(vessel)){
-            Vec3 eye=vessel instanceof HvRocketEntity h?h.renderEye(partialTick):((LunarCraftEntity)vessel).renderEye(partialTick);
+            Vec3 eye=vessel instanceof HvRocketEntity h?h.renderEye(partialTick, entity):((LunarCraftEntity)vessel).renderEye(partialTick);
             if(!detached)position=eye;
             else{
                 Vec3 center=eye;

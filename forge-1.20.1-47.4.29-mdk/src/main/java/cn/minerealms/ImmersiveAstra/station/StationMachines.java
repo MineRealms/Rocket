@@ -13,6 +13,7 @@ import com.gregtechceu.gtceu.common.data.GTBlocks;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraftforge.eventbus.api.IEventBus;
+import cn.minerealms.ImmersiveAstra.station.lighting.StationLighting;
 import static com.gregtechceu.gtceu.api.pattern.Predicates.*;
 
 public final class StationMachines {
@@ -52,6 +53,8 @@ public final class StationMachines {
                 .where('O', blocks(GTMachines.ITEM_EXPORT_BUS[GTValues.HV].getBlock()))
                 .where('F', blocks(GTMachines.FLUID_IMPORT_HATCH[GTValues.HV].getBlock()))
                 .where('E', blocks(GTMachines.ENERGY_INPUT_HATCH[GTValues.HV].getBlock()))
-                .where('A', any()).where(' ', layout.cylindrical() ? any() : air()).build();
+                .where('A', any()).where(' ', layout.cylindrical() ? any() : air().or(blocks(
+                        StationLighting.PANEL.get(), StationLighting.INDUSTRIAL.get(), StationLighting.STRIP_2.get(),
+                        StationLighting.STRIP_3.get(), StationLighting.STRIP_4.get()))).build();
     }
 }

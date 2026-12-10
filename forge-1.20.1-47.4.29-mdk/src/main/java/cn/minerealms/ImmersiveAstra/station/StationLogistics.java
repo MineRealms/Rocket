@@ -61,12 +61,22 @@ public final class StationLogistics extends SavedData {
                 &&s.station.equals(rocket.stationId())&&s.purpose==rocket.missionPurpose();
     }
     public static boolean targetAllowed(StationData.Station station,HvMissionPurpose purpose,UUID owner){
-        if(station==null||!station.owns(owner)||!station.orbiting("earth"))return false;
+        if (!authorized(station, purpose, owner) || !station.orbiting("earth")) return false;
         return switch(purpose){
             case CONSTRUCTION->!station.isElevator()&&station.status==StationData.Status.RESERVED&&station.delivery==null;
             case CREW->station.canVisit();
             case UNCREWED_TEST,SUPPLY->!station.isElevator()&&station.status==StationData.Status.READY;
             case REPAIR->!station.isElevator()&&(station.status==StationData.Status.READY||station.status==StationData.Status.DAMAGED);
+        };
+    }
+
+    public static boolean authorized(StationData.Station station, HvMissionPurpose purpose, UUID pilot) {
+        if (station == null || pilot == null || purpose == null) return false;
+        return switch (purpose) {
+            case CREW -> station.canDock(pilot);
+            case SUPPLY -> station.canAccessCargo(pilot);
+            case REPAIR -> station.canBuild(pilot) && station.canAccessCargo(pilot);
+            case CONSTRUCTION, UNCREWED_TEST -> station.owns(pilot);
         };
     }
 
@@ -139,7 +149,7 @@ public final class StationLogistics extends SavedData {
                 ||!level.dimension().equals(StationService.host(level.getServer())))return false;
         var station=StationData.get(level.getServer()).station(cargo.station);
         var flight=HvProgramData.get(level.getServer()).mission(cargo.mission);
-        if(station==null||!station.owns(cargo.owner)||!station.orbiting("earth")||flight==null||!flight.orbit||!flight.flight
+        if(!authorized(station,cargo.purpose,cargo.owner)||!station.orbiting("earth")||flight==null||!flight.orbit||!flight.flight
                 ||!flight.owner.equals(cargo.owner)||!flight.entity.equals(cargo.ship)||flight.crewed)return false;
         if(cargo.purpose==HvMissionPurpose.REPAIR&&!repair(level,station,cargo)){
             cargo.attempts++;station.failure=cargo.failure;setDirty();StationData.get(level.getServer()).setDirty();

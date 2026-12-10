@@ -183,7 +183,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
             case "next_station": case "uncrewed_test": case "supply_station": case "repair_station": {
                 if(kind!=Kind.LP2||craftId!=null)return false;
                 HvMissionPurpose selected=switch(command){case "uncrewed_test"->HvMissionPurpose.UNCREWED_TEST;case "supply_station"->HvMissionPurpose.SUPPLY;case "repair_station"->HvMissionPurpose.REPAIR;default->HvMissionPurpose.CREW;};
-                var stations=StationData.get(server.getServer()).owned(actor).stream().filter(s->StationLogistics.targetAllowed(s,selected,actor)).toList();if(stations.isEmpty())return false;
+                var stations=StationData.get(server.getServer()).all().stream().filter(s->StationLogistics.targetAllowed(s,selected,actor)).toList();if(stations.isEmpty())return false;
                 int index=-1;for(int i=0;i<stations.size();i++)if(stations.get(i).id.equals(targetStation))index=i;
                 targetStation=stations.get((index+1)%stations.size()).id;constructionMission=false;serviceMission=selected==HvMissionPurpose.CREW?"":selected.name();this.actor=actor;status="station_"+selected.name().toLowerCase(Locale.ROOT);onChanged();return true;
             }

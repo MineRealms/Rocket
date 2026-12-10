@@ -212,7 +212,7 @@ public final class StationService {
         player.getInventory().removeItem(slot,1);s.energy-=100_000;s.commissioned=true;s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();
     }
     public static void supplyFromPlayer(StationData.Station s,Player player,ServerLevel level){
-        if(s==null||!s.owns(player.getUUID())||!canSupplyCartridge(s))return;
+        if(s==null||!s.canAccessCargo(player.getUUID())||!canSupplyCartridge(s))return;
         for(int slot=0;slot<player.getInventory().getContainerSize();slot++){
             ItemStack stack=player.getInventory().getItem(slot);
             if(supplyCartridge(s,stack)){StationData.get(level.getServer()).setDirty();break;}
@@ -264,6 +264,7 @@ public final class StationService {
             int tool=-1;for(int i=0;i<storage.getSlots();i++)if(storage.getStackInSlot(i).is(LunarContent.STATION_KIT.get()))tool=i;
             if(tool<0){s.failure="Deployment equipment missing";return;}storage.extractItem(tool,1,false);s.escrow=storage.serializeNBT();
             s.energy=400000;s.oxygen=3600;s.absorber=3600;
+            StationTemplate.installLights(level,s);
             s.status=StationData.Status.READY;s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();
         }
     }
@@ -376,18 +377,72 @@ public final class StationService {
         }
         int syncTick=Math.floorMod(tick,20);
         for(ServerPlayer player:players){
+            StationVisibility.validateMenu(player);
             if(player.level().dimension().equals(host(server))){
                 var s=current(player);
-                if(s==null||!s.accessible(player.getUUID())){var own=StationData.get(server).owned(player.getUUID()).stream().filter(v->v.status==StationData.Status.READY).findFirst().orElse(null);
-                    if(own!=null)player.teleportTo(level,own.anchor().getX()+2.5,130,own.anchor().getZ()+2.5,player.getYRot(),player.getXRot());else player.teleportTo(server.overworld(),0,server.overworld().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,0,0)+2,0,0,0);}
+                if (s == null || !s.accessible(player.getUUID())) evacuate(player, level);
             }
             int syncPhase=Math.floorMod(player.getUUID().hashCode(),20);
             StationNetwork.sync(player,syncTick==syncPhase);
             StationGravity.tick(player);
         }
     }
+    private static final Map<ServerPlayer, Integer> evacuationRetry = new WeakHashMap<>();
+
+    private static void evacuate(ServerPlayer player, ServerLevel orbit) {
+        if (player.containerMenu != player.inventoryMenu) player.closeContainer();
+        SpaceTransit.authorized(player::stopRiding);
+        var server = orbit.getServer();
+        if (server.getTickCount() < evacuationRetry.getOrDefault(player, 0)) return;
+        for (var station : StationData.get(server).owned(player.getUUID())) {
+            if (station.status != StationData.Status.READY || station.energy <= 0 || station.oxygen <= 0 || station.absorber <= 0) continue;
+            var feet = Vec3.atBottomCenterOf(station.anchor().offset(2, 1, 2));
+            if (cn.minerealms.ImmersiveAstra.rocket.CapsuleSafety.clearExit(orbit, player, feet, true)
+                    && cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.habitable(orbit, station, feet.add(0, 1.6, 0))) {
+                evacuateTo(player, orbit, feet);
+                return;
+            }
+        }
+
+        var ground = server.overworld();
+        var bed = player.getRespawnPosition();
+        if (bed != null && ground.dimension().equals(player.getRespawnDimension())) {
+            var respawn = Player.findRespawnPositionAndUseSpawnBlock(ground, bed, player.getRespawnAngle(), player.isRespawnForced(), true);
+            if (respawn.isPresent() && cn.minerealms.ImmersiveAstra.rocket.CapsuleSafety.clearExit(ground, player, respawn.get(), true)) {
+                evacuateTo(player, ground, respawn.get());
+                return;
+            }
+        }
+        BlockPos spawn = ground.getSharedSpawnPos();
+        ground.getChunkAt(spawn);
+        for (BlockPos column : BlockPos.spiralAround(spawn, 16, Direction.EAST, Direction.SOUTH)) {
+            if (!ground.hasChunkAt(column)) continue;
+            BlockPos top = ground.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
+            var feet = Vec3.atBottomCenterOf(top);
+            if (cn.minerealms.ImmersiveAstra.rocket.CapsuleSafety.clearExit(ground, player, feet, true)) {
+                evacuateTo(player, ground, feet);
+                return;
+            }
+        }
+        // A void world may have a covered spawn platform below the heightmap.
+        var configured = Vec3.atBottomCenterOf(spawn);
+        if (cn.minerealms.ImmersiveAstra.rocket.CapsuleSafety.clearExit(ground, player, configured, true)) {
+            evacuateTo(player, ground, configured);
+        } else {
+            evacuationRetry.put(player, server.getTickCount() + 100);
+        }
+    }
+
+    private static void evacuateTo(ServerPlayer player, ServerLevel destination, Vec3 feet) {
+        evacuationRetry.remove(player);
+        player.teleportTo(destination, feet.x, feet.y, feet.z, player.getYRot(), player.getXRot());
+        player.setDeltaMovement(Vec3.ZERO);
+        player.fallDistance = 0;
+        player.hurtMarked = true;
+    }
+
     @SubscribeEvent public static void door(PlayerInteractEvent.RightClickBlock event){
-        if(!(event.getEntity() instanceof ServerPlayer p)||!p.level().dimension().equals(host(p.server)))return;
+        if(event.getUseBlock()==net.minecraftforge.eventbus.api.Event.Result.DENY || !(event.getEntity() instanceof ServerPlayer p)||!p.level().dimension().equals(host(p.server)))return;
         var s=current(p);if(s==null||!s.accessible(p.getUUID())){event.setCanceled(true);return;}
         var state=p.level().getBlockState(event.getPos());if(state.is(Blocks.IRON_DOOR)){
             BlockPos pos=event.getPos();
@@ -402,5 +457,5 @@ public final class StationService {
             event.setCanceled(true);
         }
     }
-    @SubscribeEvent public static void stopped(ServerStoppedEvent event){LEASES.clear();StationVisibility.clear();StationNetwork.clear();verificationSteps=1;}
+    @SubscribeEvent public static void stopped(ServerStoppedEvent event){evacuationRetry.clear();LEASES.clear();StationVisibility.clear();StationNetwork.clear();verificationSteps=1;}
 }

@@ -139,6 +139,8 @@ final class StationModuleVerification {
         for (var module : new StationModule[]{VACUUM, MATERIALS, GRAVITY_CONTROL}) buildModule(level, station, module);
         commission(level, station, crew, 2);
         for (var module : new StationModule[]{PRECISION, CLEANROOM}) buildModule(level, station, module);
+        verifySharing(level, station);
+        StationFlightAccessVerification.verify(level, station);
         level.setBlock(anchor.offset(-1, 1, 9), StationEquipment.POWER_COUPLER.get().defaultBlockState(), 2);
         level.setBlock(anchor.offset(5, 1, 9), StationEquipment.POWER_COUPLER.get().defaultBlockState(), 2);
         level.setBlock(anchor.offset(8, 2, 9), StationEquipment.RADIATOR.get().defaultBlockState(), 2);
@@ -153,11 +155,37 @@ final class StationModuleVerification {
         return net.minecraftforge.common.util.FakePlayerFactory.get(level, new com.mojang.authlib.GameProfile(station.owner, "StationCrew"));
     }
 
+    private static void verifySharing(ServerLevel level, StationData.Station station) {
+        var data = StationData.get(level.getServer());
+        UUID guest = UUID.randomUUID();
+        check(!station.accessible(guest), "new station is private");
+        check(!data.setRole(station, guest, guest, StationData.Role.CREW, true), "only owner can grant a role");
+        check(data.setRole(station, station.owner, guest, StationData.Role.VISITOR, true), "guest admitted");
+        check(station.accessible(guest) && !station.canAdjustLighting(guest) && !station.canDock(guest),
+                "passenger access does not grant lighting or pilot access");
+        check(data.setRole(station, station.owner, guest, StationData.Role.CREW, true), "crew role granted");
+        check(station.canAdjustLighting(guest) && station.canDock(guest) && !station.canBuild(guest)
+                && !station.canAccessCargo(guest), "crew can dock and adjust lights");
+        check(data.setRole(station, station.owner, guest, StationData.Role.CARGO, true), "cargo role granted");
+        var restored = StationData.Station.load(station.save());
+        check(restored.canAccessCargo(guest) && !restored.canBuild(guest), "cargo grant persists independently");
+        check(data.setRole(station, station.owner, guest, StationData.Role.CARGO, false), "cargo grant revoked");
+        check(data.setRole(station, station.owner, guest, StationData.Role.CREW, false), "crew role revoked");
+        check(station.accessible(guest) && !station.canAdjustLighting(guest) && !station.canAccessCargo(guest),
+                "visitor retains passage alone");
+        check(data.setRole(station, station.owner, guest, StationData.Role.VISITOR, false)
+                && !station.accessible(guest), "final grant revoked");
+    }
+
     private static void commission(ServerLevel level, StationData.Station station, net.minecraftforge.common.util.FakePlayer crew, int deck) {
         crew.setGameMode(GameType.CREATIVE);
         StationExpansion.order(level, station, crew, deck);
         check(station.expansionJob == deck, "deck " + deck + " order accepted");
         var first = station.anchor().offset(StationTemplate.expansionCells(deck).get(0).local());
+        var lampBack = StationTemplate.expansionCells(deck).stream()
+                .filter(cell -> cell.state().is(StationBlocks.CASING.get()))
+                .map(cell -> station.anchor().offset(cell.local())).findFirst().orElseThrow();
+        check(!StationTemplate.isLightingMount(level, station, lampBack), "unbuilt deck cannot supply lighting");
         level.setBlock(first, Blocks.STONE.defaultBlockState(), 2);
         StationExpansion.tick(level, station);
         check(station.expansionCursor == 0 && !station.hasDeck(deck), "expansion waits for an obstructed site");
@@ -165,6 +193,7 @@ final class StationModuleVerification {
         int ticks = StationTemplate.expansionCells(deck).size() / 8 + 1;
         for (int tick = 0; tick < ticks; tick++) StationExpansion.tick(level, station);
         check(station.expansionJob == 0 && station.hasDeck(deck), "deck " + deck + " construction completed");
+        check(StationTemplate.isLightingMount(level, station, lampBack), "completed deck can supply lighting");
     }
 
     private static void buildModule(ServerLevel level, StationData.Station station, StationModule module) {

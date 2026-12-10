@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "SPS"
+  ],
+  "key": {
+    "S": {
+      "item": "immersiveastra:s0_floor"
+    },
+    "P": {
+      "item": "immersiveastra:station_light_panel"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:station_light_deck",
+    "count": 2
+  }
+}

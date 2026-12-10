@@ -32,7 +32,7 @@ final class StationAnnex {
     private final Port parent;
     private Shape shape;
 
-    private record Shape(Port entrance, List<Port> exits, List<StationTemplate.Cell> blocks, Set<BlockPos> interior) {}
+    private record Shape(Port entrance, List<Port> exits, List<StationTemplate.Cell> blocks, Set<BlockPos> panelPositions, Set<BlockPos> interior) {}
 
     StationAnnex(Kind kind, Port parent) {
         this.kind = kind;
@@ -44,6 +44,29 @@ final class StationAnnex {
     List<Port> exits() { return shape().exits(); }
     List<StationTemplate.Cell> blocks() { return shape().blocks(); }
     Set<BlockPos> interior() { return shape().interior(); }
+
+    boolean hasPanel(BlockPos local) { return shape().panelPositions().contains(local); }
+
+    boolean powerConnected(ServerLevel level, StationData.Station station) {
+        // The list is in construction order. Walk towards the original station without crossing unloaded chunks.
+        var branch = this;
+        for (int i = station.annexes.indexOf(this); i >= 0; i--) {
+            var candidate = station.annexes.get(i);
+            if (candidate != branch && !candidate.exits().contains(branch.parent())) continue;
+            branch = candidate;
+            for (var port : List.of(branch.parent(), branch.entrance())) {
+                for (var local : port.panels()) {
+                    var pos = station.anchor().offset(local);
+                    if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(StationBlocks.BULKHEAD.get())) return false;
+                }
+            }
+        }
+        for (var module : List.of(StationModule.SMELTERY, StationModule.GRAVITY_CONTROL)) {
+            if (branch.parent().equals(StationTopology.rearPort(station.layout(), module)))
+                return StationModules.formedAtPort(level, station, module) && StationModules.hasLinks(level, station, module);
+        }
+        return true;
+    }
 
     CompoundTag save() {
         var tag = new CompoundTag();
@@ -130,7 +153,7 @@ final class StationAnnex {
         for (var port : ports) for (var panel : port.panels()) {
             cells.put(panel, new StationTemplate.Cell(panel, StationBulkhead.panel(port.outward().getAxis())));
         }
-        shape = new Shape(entry, List.copyOf(exits), List.copyOf(cells.values()), Set.copyOf(rooms));
+        shape = new Shape(entry, List.copyOf(exits), List.copyOf(cells.values()), Set.copyOf(cells.keySet()), Set.copyOf(rooms));
         return shape;
     }
 
@@ -153,7 +176,7 @@ final class StationAnnex {
             }
             if (!(context.getLevel() instanceof ServerLevel level)) return InteractionResult.SUCCESS;
             var station = StationModules.station(level, context.getClickedPos());
-            if (station == null || !station.phased() || !station.owns(player.getUUID()) || player.isSpectator()
+            if (station == null || !station.phased() || !station.canBuild(player.getUUID()) || player.isSpectator()
                     || station.status != StationData.Status.READY || station.travel != StationData.Travel.IDLE
                     || station.annexes.size() >= 8) return InteractionResult.FAIL;
             var port = StationTopology.freePort(level, station, context.getClickedPos());

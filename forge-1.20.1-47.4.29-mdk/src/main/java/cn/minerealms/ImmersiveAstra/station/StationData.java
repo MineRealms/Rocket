@@ -10,6 +10,7 @@ import java.util.*;
 
 /** One authority for physical stations and their virtual orbit. No provider classes enter saves. */
 public final class StationData extends SavedData {
+    public enum Role { VISITOR, CREW, ENGINEER, CARGO }
     public enum Status { RESERVED, BUILDING, READY, DAMAGED }
     public enum Travel { IDLE, DEPARTURE_BURN, TRANSFER_COAST, APPROACH, CAPTURE_BURN }
     public static final class Station {
@@ -32,6 +33,8 @@ public final class StationData extends SavedData {
         private boolean heavyElevator;
         private BlockPos elevatorGround;
         private final Set<UUID> elevatorGuests=new HashSet<>();
+        private UUID sharedTeam;
+        private final Map<UUID, EnumSet<Role>> grants = new HashMap<>();
         public long revision=1;
         public CompoundTag escrow=new CompoundTag();
         CompoundTag constructionShipment=new CompoundTag();
@@ -44,7 +47,29 @@ public final class StationData extends SavedData {
         public double dockedMass(){return docked.stream().mapToDouble(ship->dockedMasses.getOrDefault(ship,HvVehicle.C20.payloadMass)).sum();}
         public BlockPos anchor(){var r=StationRegions.at(slot);return new BlockPos(r.x(),128,r.z());}
         public boolean owns(UUID actor){return owner.equals(actor);}
-        public boolean accessible(UUID actor){return owns(actor)||elevator&&elevatorGuests.contains(actor);}
+        public UUID sharedTeam() { return sharedTeam; }
+        public Set<Role> roles(UUID actor) { return grants.containsKey(actor) ? Set.copyOf(grants.get(actor)) : Set.of(); }
+        private boolean granted(UUID actor, Role role) {
+            var roles = grants.get(actor);
+            return roles != null && roles.contains(role);
+        }
+        private boolean sharedCrew(UUID actor) {
+            return sharedTeam != null && StationParty.contains(owner, sharedTeam, actor);
+        }
+        public boolean accessible(UUID actor) {
+            return owns(actor) || (elevator ? elevatorGuests.contains(actor) : grants.containsKey(actor) || sharedCrew(actor));
+        }
+        public boolean canDock(UUID actor) {
+            return owns(actor) || !elevator && (granted(actor, Role.CREW) || sharedCrew(actor));
+        }
+        public boolean canAdjustLighting(UUID actor) { return canBuild(actor) || canDock(actor); }
+        public boolean canBuild(UUID actor) { return owns(actor) || !elevator && granted(actor, Role.ENGINEER); }
+        public boolean canAccessCargo(UUID actor) { return owns(actor) || !elevator && granted(actor, Role.CARGO); }
+        Set<UUID> visitors() {
+            var visitors = new HashSet<>(elevator ? elevatorGuests : grants.keySet());
+            visitors.add(owner);
+            return visitors;
+        }
         public Set<UUID> elevatorGuests(){return Set.copyOf(elevatorGuests);}
         public boolean contains(double x,double z){return StationRegions.at(slot).contains(x,z);}
         public boolean orbiting(String b){return body.equals(b)&&travel==Travel.IDLE;}
@@ -86,6 +111,15 @@ public final class StationData extends SavedData {
             ListTag wings = new ListTag();
             for (var annex : annexes) wings.add(annex.save());
             t.put("Annexes", wings);
+            if (sharedTeam != null) t.putUUID("SharedParty", sharedTeam);
+            var permissions = new ListTag();
+            grants.forEach((player, roles) -> {
+                var entry = new CompoundTag();
+                entry.putUUID("Player", player);
+                for (Role role : roles) entry.putBoolean(role.name(), true);
+                permissions.add(entry);
+            });
+            t.put("StationGrants", permissions);
             t.put("Escrow",escrow.copy());
             t.put("ConstructionShipment",constructionShipment.copy());
             if(shipmentCraft!=null)t.putUUID("ShipmentCraft",shipmentCraft);
@@ -130,6 +164,16 @@ public final class StationData extends SavedData {
             }
             s.lander=t.hasUUID("Lander")?t.getUUID("Lander"):null;
             s.elevator=t.getBoolean("Elevator");
+            if (!s.elevator) {
+                s.sharedTeam = t.hasUUID("SharedParty") ? t.getUUID("SharedParty") : null;
+                for (Tag value : t.getList("StationGrants", Tag.TAG_COMPOUND)) {
+                    var entry = (CompoundTag) value;
+                    if (!entry.hasUUID("Player")) continue;
+                    var roles = EnumSet.noneOf(Role.class);
+                    for (Role role : Role.values()) if (entry.getBoolean(role.name())) roles.add(role);
+                    if (!roles.isEmpty()) s.grants.put(entry.getUUID("Player"), roles);
+                }
+            }
             s.heavyElevator=s.elevator&&t.getBoolean("HeavyElevator");
             if(s.elevator&&t.contains("ElevatorGround",Tag.TAG_LONG))
                 s.elevatorGround=BlockPos.of(t.getLong("ElevatorGround"));
@@ -184,6 +228,35 @@ public final class StationData extends SavedData {
         station.elevatorGround=null;
         station.status=Status.DAMAGED;
         station.revision++;
+        setDirty();
+    }
+
+    public boolean setTeamSharing(Station station, UUID actor, boolean enabled) {
+        if (station.isElevator() || !station.owns(actor)) return false;
+        UUID team = enabled ? StationParty.id(actor) : null;
+        if ((enabled && team == null) || Objects.equals(team, station.sharedTeam)) return false;
+        station.sharedTeam = team;
+        accessChanged(station);
+        return true;
+    }
+
+    public boolean setRole(Station station, UUID actor, UUID guest, Role role, boolean enabled) {
+        if (station.isElevator() || !station.owns(actor) || guest == null || station.owns(guest)) return false;
+        var roles = station.grants.get(guest);
+        if (enabled) {
+            if (roles == null) roles = station.grants.computeIfAbsent(guest, id -> EnumSet.noneOf(Role.class));
+            if (!roles.add(role)) return false;
+        } else {
+            if (roles == null || !roles.remove(role)) return false;
+            if (roles.isEmpty()) station.grants.remove(guest);
+        }
+        accessChanged(station);
+        return true;
+    }
+
+    private void accessChanged(Station station) {
+        station.revision++;
+        reservationVersion++;
         setDirty();
     }
 

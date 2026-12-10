@@ -50,6 +50,15 @@ public final class LunarFlightClient {
         Entity ship=mc.player==null?null:mc.player.getVehicle();
         if(!active(ship)){previousShip=null;zoom=0;pendingAction=0;return false;}
         select(ship);
+        var craft = state(ship);
+        if (ship instanceof HvRocketEntity && craft.hasUUID("Owner") && !craft.getUUID("Owner").equals(mc.player.getUUID())) {
+            mc.player.input.shiftKeyDown = false;
+            if (RocketClient.PANEL.consumeClick())
+                mc.player.displayClientMessage(Component.translatable("immersiveastra.station.permissions.passenger"), true);
+            if (mc.screen == null && RocketClient.EXIT.consumeClick())
+                RocketNetwork.send(new RocketNetwork.Control(sequences.getAsInt(), 0, 0, 0, 0, 0, 0, 0, true));
+            return true;
+        }
         boolean panelClicked=false;
         while(RocketClient.PANEL.consumeClick())panelClicked=true;
         if(panelClicked)mc.setScreen(mc.screen instanceof LunarFlightScreen?null:new LunarFlightScreen(ship));

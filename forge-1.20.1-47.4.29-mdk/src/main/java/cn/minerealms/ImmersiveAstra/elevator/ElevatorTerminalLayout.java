@@ -32,6 +32,19 @@ public enum ElevatorTerminalLayout {
                 : stationCenter.offset(ORBIT.controllerX() - ORBIT.width / 2, 1, -ORBIT.depth / 2);
     }
 
+    /** Fixed north-facing orbital terminal. Its model origin is the center of its bottom floor. */
+    public static boolean isPoweredPanel(net.minecraft.server.level.ServerLevel level, BlockPos anchor, BlockPos panel) {
+        var local = panel.subtract(anchor);
+        int x = local.getX() + ORBIT.width / 2, y = local.getY(), z = local.getZ() + ORBIT.depth / 2;
+        if (x < 0 || x >= ORBIT.width || y < 0 || y >= ORBIT.height || z < 0 || z >= ORBIT.depth) return false;
+        char cell = ORBIT.symbol(x, y, z);
+        if (cell != 'C' && cell != 'P') return false;
+        var controller = orbitalController(anchor);
+        return level.hasChunkAt(controller)
+                && com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(level, controller) instanceof ElevatorTerminalMachine machine
+                && machine.relayActive();
+    }
+
     public static BlockPos heavyGroundDatum(BlockPos controller) {
         return controller.offset(0, -1, 95);
     }

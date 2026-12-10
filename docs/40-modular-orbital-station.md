@@ -76,6 +76,21 @@ GT 多方块的分工参考 GregTech Odyssey 的站体材料清单、独立功�
 
 GTCA 硬铝粉从 MV 混合取得，Inconel 690 粉用 HV 混合，板材继续走原生冶炼和压板。可选路线同时检查模组和材料注册，基础压力层压板、钛承力环与铝热控板适用于基础 GT 组合。GTCA 太空组装模块还依赖 UHV 制造的 Piko 晶圆、生效的原生电梯和研究。纳米锻炉的碳、银、金纳米蜂群保留 UEV。 [MineRealms GTCA 合金配方](https://github.com/MineRealms/GregTech-Community-Additions/blob/main/src/main/java/net/mordgren/gtca/data/recipe/AlloyRecipes.java) · [GTCA 电梯材料与研究](https://github.com/MineRealms/GregTech-Community-Additions/blob/main/src/main/java/net/mordgren/gtca/data/recipe/permachine/SpaceChainRecipes.java) · [GTCA 纳米锻炉](https://github.com/MineRealms/GregTech-Community-Additions/blob/main/src/main/java/net/mordgren/gtca/data/recipe/permachine/NanoForgeRecipes.java)
 
+## 船员与访客
+
+新站和升级前的存档都默认私人。用 `/rocket station` 查看自己能访问的空间站及其 UUID。管理命令由站主执行，例如 `/rocket station <站点UUID> grant visitor Alex`。用 `revoke` 撤销该项授权，用 `status Alex` 查询该玩家的手动角色和当前 FTB 船员权限。一个人可以兼任多个角色。
+
+| 角色 | 站内操作 |
+| --- | --- |
+| `visitor` 访客 | 随受邀航班入站，通行舱门。 |
+| `crew` 船员 | 驾驶自己的载人 C-20 对接、操作公共灯具。飞行仍需满足原有的资质和任务前置。 |
+| `engineer` 工程员 | 施工、安装拆除灯具、调光。 |
+| `cargo` 货运员 | 补给空间站、使用站主授予访问的停泊货舱；维修航班还需工程员授权。来访船只的货舱仍由各自船主管理。 |
+
+安装 FTB Teams 后，站主可用 `/rocket station <站点UUID> team on` 绑定自己当前的玩家队伍。该队成员获得船员权限。站主换队后须重新绑定才能共享给新队伍；成员退队时，各项手动授权继续独立生效。`team off` 关闭队伍共享。整站变轨和权限管理由站主操作。
+
+访客乘机时，由驾驶员先登上已选定目标站的载人 C-20，执行 `/rocket station passenger <玩家名>`，访客再到舱口登机。一架载人 C-20 可搭载一名驾驶员和一名乘客。船主掌握驾驶权，乘客可在安全的地面或泊位使用 `/rocket station disembark` 下船。
+
 ## 扩建与维护
 
 - 带上层或下层施工组件与对应建材，在站控选择施工。建材一次扣除，施工分批放置，遇到障碍会等待清理。施工进度随存档保存。
@@ -94,3 +109,13 @@ GTCA 硬铝粉从 MV 混合取得，Inconel 690 粉用 HV 混合，板材继续�
 
 - 装有 Astral Sorcery 时，EV 工坊解锁星辉观测台。把观测台放在站内并对准附近舷窗，在太阳可见时投入 1 桶液态星辉。星辉光学电池在轨道提供两分钟夜视。接通 LuV 真空服务后，一桶可产两枚电池。
 - 装有 Thaumcraft 时，EV 工坊解锁源质蒸馏台。用装有 8 单位魔力源质的罐子蒸馏，制成绑定当站的源质返舱瓶。在距本站主控 32 格内使用，可回到已增压的泊位入口。LuV 真空服务将单次魔力源质用量降至 4。两项实验同时受站内气压与储能约束。
+
+## 灯具与调光器
+
+S-0 部署完成后会在核心舱顶安装薄面板灯。可以在舱壁、舱顶、地面安装 2、3、4 米长条灯或小型工业灯；长条灯的每一段都需要有支撑面。重型电梯轨道甲板使用嵌入式灯，旧存档在相应区块加载时迁移蓝图灯位上的海晶灯。
+
+灯具优先消耗站内 EU。核心需成型，扩建层需完工，机器舱需接通服务端口。离开站体时，任意灯段均能接入 LV 格雷线缆或 FE；整盏长条灯共用缓冲。普通灯每格每刻消耗的 EU 等于亮度档位，甲板灯亮起时消耗 1 EU/t。断电且缓冲耗尽后灯光熄灭。
+
+主手拿调光器左键选第一角，右键选第二角。潜行右键或对空右键打开面板，可输入 RGB 或十六进制色值并选择五档亮度。每边最多 32 格，总体积最多 8192 格。选中长条灯的一段即可调整整盏。应用时服务端会重新核对每盏灯的操作权限。
+
+普通渲染中五档对应方块光照 0、5、9、12、15。配套 RocketFlow 光影会为附近最多六盏灯补充彩色漫反射。每盏长条灯使用一个光源名额。

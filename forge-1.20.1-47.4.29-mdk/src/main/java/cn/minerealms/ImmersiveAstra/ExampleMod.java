@@ -72,6 +72,7 @@ public class ExampleMod
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.CASING_ITEM.get());
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.FLOOR_ITEM.get());
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.WINDOW_ITEM.get());
+                cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.display(output);
                 output.accept(cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.FRAME_ITEM.get());
                 output.accept(cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.CONTROLLER_ITEM.get());
                 if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
@@ -105,6 +106,7 @@ public class ExampleMod
         cn.minerealms.ImmersiveAstra.station.StationBlocks.init();
         cn.minerealms.ImmersiveAstra.station.StationEquipment.init();
         cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.register(modEventBus);
         if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
             cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenter.initBlocks();
             cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration.init(modEventBus);

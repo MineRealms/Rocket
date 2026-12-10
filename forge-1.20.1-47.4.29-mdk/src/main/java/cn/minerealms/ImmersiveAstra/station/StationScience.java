@@ -92,7 +92,7 @@ final class StationScience {
             var player = context.getPlayer();
             var pos = context.getClickedPos();
             var station = StationModules.station(level, pos);
-            if (player == null || player.isSpectator() || station == null || !station.owns(player.getUUID())
+            if (player == null || player.isSpectator() || station == null || !station.canBuild(player.getUUID())
                     || !pos.equals(station.core()) || station.status != StationData.Status.READY
                     || station.travel != StationData.Travel.IDLE || station.berthGuide) return InteractionResult.FAIL;
             station.berthGuide = true;
@@ -117,7 +117,7 @@ final class StationScience {
             if (hand != InteractionHand.MAIN_HAND || player.isSpectator() || player.getItemInHand(hand).isEmpty()) return InteractionResult.PASS;
             if (!(level instanceof ServerLevel server)) return InteractionResult.SUCCESS;
             var station = StationModules.station(server, pos);
-            if (station == null || !station.owns(player.getUUID()) || station.status != StationData.Status.READY
+            if (station == null || !station.canBuild(player.getUUID()) || station.status != StationData.Status.READY
                     || station.travel != StationData.Travel.IDLE
                     || !StationPressure.habitable(server, station, player.getEyePosition())
                     || !StationPressure.habitable(server, station, Vec3.atCenterOf(pos))) return InteractionResult.FAIL;

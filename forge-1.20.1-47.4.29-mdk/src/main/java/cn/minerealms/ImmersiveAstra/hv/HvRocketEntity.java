@@ -74,6 +74,46 @@ public final class HvRocketEntity extends Entity {
     private double cabinOxygen=3600,returnAltitude;
     private Vec3 cabin=new Vec3(0,1.08,-.4),cabinInput=Vec3.ZERO;
     private UUID hatchControl;
+    private UUID invitedPassenger;
+    private static final Vec3 PASSENGER_SEAT = new Vec3(-.8, 1.08, .5);
+
+    private net.minecraft.server.level.ServerPlayer pilot() {
+        for (Entity rider : getPassengers()) {
+            if (rider instanceof net.minecraft.server.level.ServerPlayer player && player.getUUID().equals(owner)) return player;
+        }
+        return null;
+    }
+
+    public boolean invitePassenger(net.minecraft.server.level.ServerPlayer actor, UUID guest) {
+        if (actor.getVehicle() != this || !actor.getUUID().equals(owner) || owner.equals(guest)
+                || missionPurpose != HvMissionPurpose.CREW || !boardingOpen()) return false;
+        var station = StationData.get(actor.server).station(stationId);
+        if (station == null || !station.canDock(owner) || !station.accessible(guest)) return false;
+        invitedPassenger = guest;
+        return true;
+    }
+
+    private boolean availableSeat(net.minecraft.world.entity.player.Player player, ServerLevel level) {
+        if (getPassengers().size() >= 2) return false;
+        if (player.getUUID().equals(owner)) return pilot() == null;
+        var station = StationData.get(level.getServer()).station(stationId);
+        return invitedPassenger != null && invitedPassenger.equals(player.getUUID()) && pilot() != null
+                && station != null && station.canDock(owner) && station.accessible(player.getUUID());
+    }
+
+    public boolean leavePassengerSeat(net.minecraft.server.level.ServerPlayer player) {
+        if (player.getVehicle() != this || owner.equals(player.getUUID()) || !boardingOpen()) return false;
+        var level = player.serverLevel();
+        var station = StationData.get(player.server).station(stationId);
+        if (docked() && (station == null || !station.accessible(player.getUUID()) || station.travel != StationData.Travel.IDLE)) return false;
+        Vec3 exit = docked() && station.stacked() ? StationTemplate.dockTransfer(level, station, player) : egressPosition();
+        if (exit == null || !CapsuleSafety.clearExit(level, player, exit, true)) return false;
+        SpaceTransit.authorized(player::stopRiding);
+        player.teleportTo(exit.x, exit.y, exit.z);
+        player.setDeltaMovement(Vec3.ZERO);
+        player.fallDistance = 0;
+        return true;
+    }
 
     public HvRocketEntity(EntityType<? extends HvRocketEntity> type,Level level){super(type,level);noPhysics=true;setNoGravity(true);}
     @Override protected void defineSynchedData(){entityData.define(STATE,new CompoundTag());}
@@ -97,20 +137,20 @@ public final class HvRocketEntity extends Entity {
     public boolean boardingOpen(){String phase=level().isClientSide?state().getString("Phase"):computer.phase().name();return vehicle()==HvVehicle.C20&&!isDebris()&&!missionPurpose().uncrewed()&&(docked()||phase.equals("PAD")||phase.equals("LANDED"));}
     public Vec3 hatchPosition(){return localToWorld(HvMeshData.hardpoint(HvVehicle.C20,"c20","hatch_center").add(0,-vehicle().payloadOrigin,0)).add(0,-.35,0);}
     public boolean board(net.minecraft.world.entity.player.Player player){
-        if(!(level() instanceof ServerLevel server)||!boardingOpen()||!player.isAlive()||player.isSpectator()||player.level()!=level()||!player.getUUID().equals(owner)||player.isPassenger()||player.distanceToSqr(hatchPosition())>25)return false;
+        if(!(level() instanceof ServerLevel server)||!boardingOpen()||!player.isAlive()||player.isSpectator()||player.level()!=level()||!availableSeat(player,server)||player.isPassenger()||player.distanceToSqr(hatchPosition())>25)return false;
         if(docking==3){
             var station=crewDockingStation(server);
             if(station==null||!station.isElevator()&&station.travel!=StationData.Travel.IDLE)return false;
         }
-        if(!player.startRiding(this,true))return false;seatCabin();synchronize();return true;
+        if(!player.startRiding(this,true))return false;if(player.getUUID().equals(owner))seatCabin();synchronize();return true;
     }
 
     public boolean boardFromStation(net.minecraft.world.entity.player.Player player, StationData.Station station) {
         if (!(level() instanceof ServerLevel level) || !docked() || !boardingOpen() || !station.id.equals(stationId)
-                || !station.docked.contains(getUUID()) || !player.isAlive() || player.isSpectator() || player.isPassenger()
+                || !availableSeat(player,level) || !station.canDock(owner) || !station.docked.contains(getUUID()) || !player.isAlive() || player.isSpectator() || player.isPassenger()
                 || player.distanceToSqr(Vec3.atCenterOf(station.core())) > 16
                 || StationTemplate.dockTransfer(level, station, player) == null || !player.startRiding(this, true)) return false;
-        seatCabin();
+        if (player.getUUID().equals(owner)) seatCabin();
         synchronize();
         return true;
     }
@@ -120,7 +160,12 @@ public final class HvRocketEntity extends Entity {
     }
     public Vec3 localToWorld(Vec3 local){var v=new org.joml.Vector3f((float)local.x,(float)local.y,(float)local.z);visualRotation().transform(v);return position().add(v.x,v.y,v.z);}
     public Vec3 renderLocalToWorld(Vec3 local,float partial){Vec3 point=localToWorld(local);return point.add(net.minecraft.util.Mth.lerp(partial,xo,getX())-getX(),net.minecraft.util.Mth.lerp(partial,yo,getY())-getY(),net.minecraft.util.Mth.lerp(partial,zo,getZ())-getZ());}
-    public Vec3 renderEye(float partial){var t=state();Vec3 p=level().isClientSide?new Vec3(t.getDouble("CabinX"),t.getDouble("CabinY"),t.getDouble("CabinZ")):cabin;return renderLocalToWorld(p.add(0,1.5,0),partial);}
+    public Vec3 renderEye(float partial, Entity viewer) {
+        var t = state();
+        var seat = t.hasUUID("Owner") && t.getUUID("Owner").equals(viewer.getUUID())
+                ? new Vec3(t.getDouble("CabinX"), t.getDouble("CabinY"), t.getDouble("CabinZ")) : PASSENGER_SEAT;
+        return renderLocalToWorld(seat.add(0, 1.5, 0), partial);
+    }
     public boolean configureStation(UUID actor,UUID id,boolean delivery){
         return configureStation(actor,id,delivery?HvMissionPurpose.CONSTRUCTION:HvMissionPurpose.CREW);
     }
@@ -128,6 +173,7 @@ public final class HvRocketEntity extends Entity {
         if(!(level() instanceof ServerLevel level)||vehicle()!=HvVehicle.C20||computer.phase()!=HvFlightComputer.Phase.PAD||!Objects.equals(owner,actor))return false;
         var s=StationData.get(level.getServer()).station(id);
         if(purpose==null||!StationLogistics.targetAllowed(s,purpose,actor))return false;
+        if (!id.equals(stationId) || purpose != missionPurpose) invitedPassenger = null;
         stationId=id;missionPurpose=purpose;stationDelivery=purpose==HvMissionPurpose.CONSTRUCTION;synchronize();return true;
     }
     public boolean crewAction(net.minecraft.world.entity.player.Player actor,int action){
@@ -137,13 +183,18 @@ public final class HvRocketEntity extends Entity {
             return machine instanceof cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine pad&&pad.craft()==this&&pad.action("launch",owner);
         }
         if(action==2&&canExitCabin()){free=!free;cabin=free?new Vec3(0,.33,0):new Vec3(0,1.08,-.4);synchronize();return true;}
-        if(action==3&&docking==3){var s=StationData.get(level.getServer()).station(stationId);if(s==null||!s.orbiting("earth")||getFirstPassenger()==null)return false;
+        if(action==3&&docking==3){var s=StationData.get(level.getServer()).station(stationId);if(s==null||!s.orbiting("earth")||pilot()!=actor)return false;
             if (freight && !freightBerthReady(level, s, true)) return false;
             if(!computer.returnFromOrbit())return false;s.undock(getUUID());StationData.get(level.getServer()).setDirty();returnAltitude=computer.altitude();docking=0;seatCabin();synchronize();return true;}
         return false;
     }
     public void crewControl(net.minecraft.server.level.ServerPlayer actor,int action,float x,float z,boolean exit){
-        if(actor.getVehicle()!=this||!actor.getUUID().equals(owner))return;crewAction(actor,action);
+        if (actor.getVehicle() != this) return;
+        if (!actor.getUUID().equals(owner)) {
+            if (exit) leavePassengerSeat(actor);
+            return;
+        }
+        crewAction(actor,action);
         cabinInput=new Vec3(Float.isFinite(x)?Math.max(-1,Math.min(1,x)):0,0,Float.isFinite(z)?Math.max(-1,Math.min(1,z)):0);
         if(exit&&safeEgress())lastExit=tickCount;else {exitTicks=0;lastExit=-100;}
     }
@@ -160,7 +211,8 @@ public final class HvRocketEntity extends Entity {
     }
     private boolean safeEgress(){
         if(!free||!canExitCabin()||cabin.distanceTo(new Vec3(1.7,.33,0))>=1.5
-                ||!(level() instanceof ServerLevel server)||!(getFirstPassenger() instanceof net.minecraft.world.entity.player.Player player))return false;
+                ||!(level() instanceof ServerLevel server)||pilot()==null)return false;
+        var player=pilot();
         Vec3 exit=egressDestination(server, player);
         if (exit == null) return false;
         boolean requireSupport=computer.phase()==HvFlightComputer.Phase.PAD||computer.phase()==HvFlightComputer.Phase.LANDED;
@@ -178,7 +230,7 @@ public final class HvRocketEntity extends Entity {
     private StationData.Station crewDockingStation(ServerLevel level){
         if(docking==0||missionPurpose!=HvMissionPurpose.CREW)return null;
         var station=StationData.get(level.getServer()).station(stationId);
-        return station!=null&&station.owns(owner)?station:null;
+        return station!=null&&station.canDock(owner)?station:null;
     }
 
     private static boolean freightBerthReady(ServerLevel level, StationData.Station station, boolean secure) {
@@ -231,7 +283,9 @@ public final class HvRocketEntity extends Entity {
             if(missionPurpose.uncrewed()&&!getPassengers().isEmpty())return false;
             if(missionPurpose.returnsAutomatically()&&StationService.hasServiceFlight(server.getServer(),stationId,getUUID()))return false;
             if(missionPurpose==HvMissionPurpose.CREW&&StationService.hasCrewFlight(server.getServer(),stationId,getUUID()))return false;
-            if(!missionPurpose.uncrewed()&&(!data.mayCrew(actor)||free||getFirstPassenger()==null||!owner.equals(getFirstPassenger().getUUID())||!getFirstPassenger().isAlive()))return false;
+            if(!missionPurpose.uncrewed()&&(!data.mayCrew(actor)||free||pilot()==null||!pilot().isAlive()
+                    ||getPassengers().stream().anyMatch(rider -> !owner.equals(rider.getUUID())
+                        && (!rider.getUUID().equals(invitedPassenger) || !s.accessible(rider.getUUID())) )))return false;
             if(missionPurpose.logistics()&&!StationLogistics.get(server.getServer()).prepared(this))return false;
         }
         var route=flightRoute();if(route==null||!route.targetEnv().orbitLike())return false;
@@ -296,8 +350,8 @@ public final class HvRocketEntity extends Entity {
         }
         if(vehicle()==HvVehicle.C20){
             if(free){cabin=cabin.add(cabinInput.scale(.08));cabin=new Vec3(Math.max(-1.4,Math.min(1.8,cabin.x)),.33,Math.max(-1.1,Math.min(1.1,cabin.z)));}
-            if(!getPassengers().isEmpty())cabinOxygen=Math.max(0,cabinOxygen-.001);
-            if(tickCount-lastExit<=10&&safeEgress()){if(++exitTicks>=60&&getFirstPassenger() instanceof net.minecraft.server.level.ServerPlayer p){Vec3 exit=egressDestination(p.serverLevel(),p);if(exit!=null){SpaceTransit.authorized(p::stopRiding);p.teleportTo(exit.x,exit.y,exit.z);p.setDeltaMovement(Vec3.ZERO);p.fallDistance=0;free=false;}exitTicks=0;lastExit=-100;}}else exitTicks=0;
+            if(!getPassengers().isEmpty())cabinOxygen=Math.max(0,cabinOxygen-.001*getPassengers().size());
+            if(tickCount-lastExit<=10&&safeEgress()){if(++exitTicks>=60&&pilot()!=null){var p=pilot();Vec3 exit=egressDestination(p.serverLevel(),p);if(exit!=null){SpaceTransit.authorized(p::stopRiding);p.teleportTo(exit.x,exit.y,exit.z);p.setDeltaMovement(Vec3.ZERO);p.fallDistance=0;free=false;}exitTicks=0;lastExit=-100;}}else exitTicks=0;
         }
         int steps=HvEntities.flightSteps.applyAsInt(this);
         for(int i=0;i<steps&&!isRemoved();i++)if(!advance(.05))break;
@@ -313,6 +367,13 @@ public final class HvRocketEntity extends Entity {
         if(route==null){computer.fail("route_missing");finishUpdate();return false;}
         if(vehicle()==HvVehicle.C20&&computer.phase()==HvFlightComputer.Phase.ORBIT){
             var s=StationData.get(server.getServer()).station(stationId);if(s==null){computer.fail("station_missing");finishUpdate();return false;}
+            // Grants may change during ascent or while a ship is moored. Preserve the
+            // mission and its unused cargo; return the pilot's craft to its own pad.
+            if (s.orbiting("earth") && !StationLogistics.authorized(s, missionPurpose, owner)) {
+                if (missionPurpose.logistics()) StationLogistics.get(server.getServer()).abort(this, "Station access revoked");
+                returnAutomatically(server, s);
+                return false;
+            }
             if(docking==0){
                 approachYaw=launchYaw;approachPitch=pitch();
                 approachLeg=0;approachSpeed=0;docking=1;
@@ -549,11 +610,14 @@ public final class HvRocketEntity extends Entity {
     private boolean cargoAccessible(net.minecraft.server.level.ServerPlayer player, boolean atPort) {
         if (!isAlive() || isDebris() || stationDelivery || missionPurpose.returnsAutomatically()
                 || vehicle() != HvVehicle.C20 || player.level() != level()
-                || !player.getUUID().equals(owner) || !boardingOpen()) return false;
+                || !player.isAlive() || player.isSpectator() || !boardingOpen()) return false;
         if (!atPort && player.distanceToSqr(hatchPosition()) > 36) return false;
-        if (!docked()) return !atPort;
+        if (!docked()) return !atPort && player.getUUID().equals(owner);
         var station = StationData.get(player.server).station(stationId);
-        if (station != null && station.stacked()) {
+        // A station can delegate its own docked hold. A visiting pilot keeps their private inventory.
+        if (station == null || !station.docked.contains(getUUID()) || !station.accessible(player.getUUID())
+                || !(owner.equals(player.getUUID()) || station.owns(owner) && station.canAccessCargo(player.getUUID()))) return false;
+        if (station.stacked()) {
             return atPort && station.docked.contains(getUUID()) && player.distanceToSqr(Vec3.atCenterOf(station.core())) <= 16
                     && player.serverLevel().getGameTime() >= mooredAt + 60
                     && StationTemplate.dockTransfer(player.serverLevel(), station, player) != null;
@@ -562,8 +626,11 @@ public final class HvRocketEntity extends Entity {
         return lock != null && player.serverLevel().getGameTime() >= mooredAt + 60
                 && (!atPort || player.distanceToSqr(Vec3.atCenterOf(lock.getBlockPos())) <= 64);
     }
-    @Override protected boolean canAddPassenger(Entity passenger){return vehicle()==HvVehicle.C20&&!debris&&!missionPurpose().uncrewed()&&passenger.getUUID().equals(owner)&&getPassengers().isEmpty();}
-    @Override protected void positionRider(Entity passenger,MoveFunction move){if(hasPassenger(passenger)){var t=state();Vec3 local=level().isClientSide?new Vec3(t.getDouble("CabinX"),t.getDouble("CabinY"),t.getDouble("CabinZ")):cabin;Vec3 p=localToWorld(local);move.accept(passenger,p.x,p.y,p.z);passenger.fallDistance=0;}}
+    @Override protected boolean canAddPassenger(Entity passenger){return vehicle()==HvVehicle.C20&&!debris&&!missionPurpose().uncrewed()&&passenger instanceof net.minecraft.world.entity.player.Player player
+            && level() instanceof ServerLevel level && availableSeat(player, level);}
+    @Override protected void positionRider(Entity passenger,MoveFunction move){if(hasPassenger(passenger)){var t=state();Vec3 local=level().isClientSide?new Vec3(t.getDouble("CabinX"),t.getDouble("CabinY"),t.getDouble("CabinZ")):cabin;UUID pilotId = level().isClientSide && t.hasUUID("Owner") ? t.getUUID("Owner") : owner;
+        if (!passenger.getUUID().equals(pilotId)) local = PASSENGER_SEAT;
+        Vec3 p=localToWorld(local);move.accept(passenger,p.x,p.y,p.z);passenger.fallDistance=0;}}
     @Override public boolean shouldRiderSit(){return !isCabinFree();}
     @Override public boolean isInvulnerableTo(net.minecraft.world.damagesource.DamageSource source){return true;}
     @Override public AABB getBoundingBoxForCulling(){return new AABB(getX()-24,getY()-vehicle().height,getZ()-24,getX()+24,getY()+12,getZ()+24);}
@@ -577,6 +644,7 @@ public final class HvRocketEntity extends Entity {
         }
         if(stationId!=null)tag.putUUID("Station",stationId);tag.putBoolean("StationDelivery",stationDelivery);tag.putInt("Docking",docking);tag.putDouble("CabinOxygen",cabinOxygen);tag.putDouble("ReturnAltitude",returnAltitude);tag.putBoolean("CabinFree",free);tag.putDouble("CabinX",cabin.x);tag.putDouble("CabinY",cabin.y);tag.putDouble("CabinZ",cabin.z);
         tag.putString("MissionPurpose",missionPurpose.name());tag.putDouble("ServiceSeconds",serviceSeconds);tag.putDouble("DockingSeconds",dockingSeconds);
+        if (invitedPassenger != null) tag.putUUID("InvitedPassenger", invitedPassenger);
         tag.putInt("HvSchema",1);tag.putString("Flight",JSON.toJson(computer.snapshot()));if(owner!=null)tag.putUUID("Owner",owner);if(mission!=null)tag.putUUID("Mission",mission);tag.putLong("Controller",controller.asLong());tag.putString("Home",home.location().toString());tag.putDouble("HomeX",homeX);tag.putDouble("HomeY",homeFootY);tag.putDouble("HomeZ",homeZ);tag.putInt("Fuel",fuel);tag.putInt("Oxygen",oxygen);tag.putLong("Battery",battery);tag.putString("FuelId",fuelId);tag.putBoolean("Debris",debris);tag.putInt("DebrisMask",debrisMask);tag.putInt("DebrisAge",debrisAge);tag.putInt("Unseen",unseenTicks);tag.putFloat("DebrisPitch",debrisPitch);tag.putInt("Transfers",transfers);
     }
     @Override protected void readAdditionalSaveData(CompoundTag tag){
@@ -593,6 +661,7 @@ public final class HvRocketEntity extends Entity {
             if(!free)seatCabin();
             if(!Float.isFinite(launchYaw))throw new IllegalArgumentException("Invalid HV launch bearing");
             if(tag.getInt("HvSchema")!=1||tag.getString("Flight").length()>8192)throw new IllegalArgumentException("Invalid HV entity schema");
+            invitedPassenger=tag.hasUUID("InvitedPassenger")?tag.getUUID("InvitedPassenger"):null;
             computer=HvFlightComputer.restore(JSON.fromJson(tag.getString("Flight"),HvFlightComputer.Snapshot.class));owner=tag.hasUUID("Owner")?tag.getUUID("Owner"):null;mission=tag.hasUUID("Mission")?tag.getUUID("Mission"):null;controller=BlockPos.of(tag.getLong("Controller"));home=ResourceKey.create(Registries.DIMENSION,ResourceLocation.parse(tag.getString("Home")));homeX=tag.getDouble("HomeX");homeFootY=tag.getDouble("HomeY");homeZ=tag.getDouble("HomeZ");fuel=tag.getInt("Fuel");oxygen=tag.getInt("Oxygen");battery=tag.getLong("Battery");fuelId=tag.getString("FuelId");debris=tag.getBoolean("Debris");debrisMask=tag.getInt("DebrisMask");debrisAge=tag.getInt("DebrisAge");unseenTicks=tag.getInt("Unseen");debrisPitch=tag.getFloat("DebrisPitch");transfers=tag.getInt("Transfers");
             if(fuel<0||fuel>fuelCapacity()||oxygen<0||oxygen>oxygenCapacity()||battery<0||battery>vehicle().batteryEu
                     ||!Double.isFinite(homeX+homeFootY+homeZ)
