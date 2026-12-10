@@ -44,6 +44,7 @@ public final class StationMachine extends MultiblockControllerMachine implements
         text.add(Component.translatable("immersiveastra.station.status."+s.status.name().toLowerCase(Locale.ROOT)));
         text.add(Component.translatable("immersiveastra.station.resources.a",(int)s.oxygen,(int)s.absorber,(long)s.energy));
         text.add(Component.translatable("immersiveastra.station.resources.b",(int)s.fuel,(int)s.oxidizer));
+        text.add(Component.translatable("immersiveastra.station.module.anchor", s.anchor().toShortString()));
         if(!s.failure.isEmpty())text.add(Component.literal(s.failure));
     }
     private void action(String command,Player player){

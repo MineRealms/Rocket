@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.station;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.core.station.StationRegions;
 import cn.minerealms.ImmersiveAstra.hv.HvProgramData;
 import cn.minerealms.ImmersiveAstra.hv.HvMissionPurpose;
 import cn.minerealms.ImmersiveAstra.hv.HvRocketEntity;
@@ -64,7 +65,8 @@ public final class StationService {
         if(s!=null&&s.isElevator()&&entity instanceof net.minecraft.world.entity.player.Player player)
             return cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips.habitable(level,player,s);
         if(s==null||!s.accessible(entity.getUUID())||s.status!=StationData.Status.READY||s.energy<=0||s.oxygen<=0||s.absorber<=0)return false;
-        return cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.habitable(level,s,entity.getEyePosition());
+        return cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.habitable(level,s,entity.getEyePosition())
+                || !s.isElevator() && StationModules.isWorkshopPressurized(level,s,BlockPos.containing(entity.getEyePosition()));
     }
     public static boolean escrow(StationData.Station s,UUID owner,UUID ship,IItemHandlerModifiable source,MinecraftServer server){
         if(s==null||source==null||s.isElevator()||!s.owns(owner)||s.status!=StationData.Status.RESERVED
@@ -306,35 +308,47 @@ public final class StationService {
     @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;MinecraftServer server=event.getServer();ServerLevel level=server.getLevel(host(server));if(level==null)return;
         StationVisibility.publish(server);
+        var players=server.getPlayerList().getPlayers();
+        Set<Integer> occupiedSlots=new HashSet<>();
+        for(ServerPlayer player:players){
+            if(player.level()==level){
+                int slot=StationRegions.slotAt(player.getX(),player.getZ());
+                if(slot>=0)occupiedSlots.add(slot);
+            }
+        }
+        int tick=server.getTickCount();
         int steps=Boolean.getBoolean("astra.lunar.fixture")?verificationSteps:1;
         int resourceInterval=Math.max(1,20/steps);
         for(var s:StationData.get(server).all()){
-            boolean active=s.status==StationData.Status.BUILDING||s.travel!=StationData.Travel.IDLE||StationLogistics.get(server).keepsStation(s.id)||server.getPlayerList().getPlayers().stream().anyMatch(p->p.level()==level&&s.contains(p.getX(),p.getZ()));keep(server,s,active);
+            boolean occupied=occupiedSlots.contains(s.slot);
+            boolean active=s.status==StationData.Status.BUILDING||s.travel!=StationData.Travel.IDLE||StationLogistics.get(server).keepsStation(s.id)||occupied;
+            keep(server,s,active);
             if(s.isElevator()){
-                if(active&&s.status==StationData.Status.READY&&server.getTickCount()%20==0
-                        &&server.getPlayerList().getPlayers().stream().anyMatch(p->p.level()==level&&s.contains(p.getX(),p.getZ()))){
+                if(occupied&&s.status==StationData.Status.READY&&tick%20==0){
                     s.energy=Math.max(0,s.energy-120);s.oxygen=Math.max(0,s.oxygen-.03);s.absorber=Math.max(0,s.absorber-.03);
                     StationData.get(server).setDirty();
                 }
                 continue;
             }
             if(s.status==StationData.Status.BUILDING){build(level,s);continue;}
-            if(server.getTickCount()%resourceInterval==0&&level.hasChunkAt(s.anchor())&&(s.status==StationData.Status.READY||s.status==StationData.Status.DAMAGED)){
+            if(tick%resourceInterval==0&&level.hasChunkAt(s.anchor())&&(s.status==StationData.Status.READY||s.status==StationData.Status.DAMAGED)){
                 boolean intact=StationTemplate.structureIntact(level,s);
                 var status=intact?StationData.Status.READY:StationData.Status.DAMAGED;
                 if(s.status!=status){s.status=status;s.revision++;StationData.get(server).setDirty();}
                 if(intact)resources(level,s);
             }
             for(int i=0;i<steps;i++)travel(level,s,.05);
-            if(active||server.getTickCount()%20==0)StationData.get(server).setDirty();
+            if(active||tick%20==0)StationData.get(server).setDirty();
         }
-        for(ServerPlayer player:server.getPlayerList().getPlayers()){
+        int syncTick=Math.floorMod(tick,20);
+        for(ServerPlayer player:players){
             if(player.level().dimension().equals(host(server))){
                 var s=current(player);
                 if(s==null||!s.accessible(player.getUUID())){var own=StationData.get(server).owned(player.getUUID()).stream().filter(v->v.status==StationData.Status.READY).findFirst().orElse(null);
                     if(own!=null)player.teleportTo(level,own.anchor().getX()+2.5,130,own.anchor().getZ()+2.5,player.getYRot(),player.getXRot());else player.teleportTo(server.overworld(),0,server.overworld().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,0,0)+2,0,0,0);}
             }
-            StationNetwork.sync(player,server.getTickCount()%20==0);
+            int syncPhase=Math.floorMod(player.getUUID().hashCode(),20);
+            StationNetwork.sync(player,syncTick==syncPhase);
         }
     }
     @SubscribeEvent public static void door(PlayerInteractEvent.RightClickBlock event){

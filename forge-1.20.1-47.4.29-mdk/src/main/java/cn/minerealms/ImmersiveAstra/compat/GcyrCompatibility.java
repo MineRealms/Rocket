@@ -73,6 +73,10 @@ public final class GcyrCompatibility {
     }
 
     public static synchronized boolean allows(String mixin) {
+        if (mixin.endsWith("StationRecipeLogicMixin")) {
+            return modMethods("gtceu", "com.gregtechceu.gtceu.api.machine.trait.RecipeLogic",
+                    "serverTick()V", "setupRecipe(Lcom/gregtechceu/gtceu/api/recipe/GTRecipe;)V");
+        }
         if (mixin.endsWith("GcyrOrePropertyMixin")) {
             return methods("argent_matter.gcyr.common.data.material.GCYRMaterials", "modifyMaterials()V");
         }

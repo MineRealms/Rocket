@@ -23,6 +23,7 @@ public final class AstraGTAddon implements IGTAddon {
         cn.minerealms.ImmersiveAstra.lunar.gt.LunarRecipes.registerControllers(provider,
             cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.LP2);
         cn.minerealms.ImmersiveAstra.station.gt.StationRecipes.register(provider);
+        cn.minerealms.ImmersiveAstra.station.gt.StationModuleRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.station.gt.StationRecipes.registerControllers(provider,
             cn.minerealms.ImmersiveAstra.station.StationMachines.CORE);
         cn.minerealms.ImmersiveAstra.elevator.ElevatorTerminals.addRecipes(provider);

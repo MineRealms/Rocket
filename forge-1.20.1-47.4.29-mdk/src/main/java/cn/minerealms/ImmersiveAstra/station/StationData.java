@@ -51,17 +51,22 @@ public final class StationData extends SavedData {
                     ? anchor().offset(0,26,-116) : elevator ? anchor().offset(0,1,-24) : anchor().offset(2,1,-4));
         }
         public net.minecraft.world.phys.Vec3 approach(){return berth().add(0,12,-180);}
-        public CompoundTag save(){
-            CompoundTag t=new CompoundTag();t.putUUID("Id",id);t.putUUID("Owner",owner);t.putString("Name",name);t.putInt("Slot",slot);t.putInt("Cursor",cursor);t.putString("Status",status.name());t.putString("Body",body);t.putString("Destination",destination);t.putString("Travel",travel.name());t.putDouble("PhaseSeconds",phaseSeconds);t.putDouble("JourneySeconds",journeySeconds);t.putDouble("Used",propellantUsed);t.putDouble("Energy",energy);t.putDouble("Oxygen",oxygen);t.putDouble("Absorber",absorber);t.putBoolean("Commissioned",commissioned);t.putLong("Revision",revision);t.putString("Failure",failure);t.put("Escrow",escrow.copy());if(mission!=null)t.putUUID("Mission",mission);if(delivery!=null)t.putUUID("Delivery",delivery);
+        CompoundTag clientSummary(){
+            CompoundTag t=new CompoundTag();t.putUUID("Id",id);t.putUUID("Owner",owner);t.putString("Name",name);t.putInt("Slot",slot);t.putInt("Cursor",cursor);t.putString("Status",status.name());t.putString("Body",body);t.putString("Destination",destination);t.putString("Travel",travel.name());t.putDouble("PhaseSeconds",phaseSeconds);t.putDouble("JourneySeconds",journeySeconds);t.putDouble("Used",propellantUsed);t.putDouble("Energy",energy);t.putDouble("Oxygen",oxygen);t.putDouble("Absorber",absorber);t.putBoolean("Commissioned",commissioned);t.putLong("Revision",revision);t.putString("Failure",failure);if(mission!=null)t.putUUID("Mission",mission);if(delivery!=null)t.putUUID("Delivery",delivery);
             t.putDouble("Fuel",fuel);t.putDouble("Oxidizer",oxidizer);
-            t.put("ConstructionShipment",constructionShipment.copy());
-            if(shipmentCraft!=null)t.putUUID("ShipmentCraft",shipmentCraft);
-            ListTag deliveries=new ListTag();for(UUID id:partialDeliveries){CompoundTag receipt=new CompoundTag();receipt.putUUID("Id",id);deliveries.add(receipt);}
-            t.put("PartialDeliveries",deliveries);
             if(lander!=null)t.putUUID("Lander",lander);
             if(elevator)t.putBoolean("Elevator",true);
             if(heavyElevator)t.putBoolean("HeavyElevator",true);
             if(elevatorGround!=null)t.putLong("ElevatorGround",elevatorGround.asLong());
+            return t;
+        }
+        public CompoundTag save(){
+            CompoundTag t=clientSummary();
+            t.put("Escrow",escrow.copy());
+            t.put("ConstructionShipment",constructionShipment.copy());
+            if(shipmentCraft!=null)t.putUUID("ShipmentCraft",shipmentCraft);
+            ListTag deliveries=new ListTag();for(UUID id:partialDeliveries){CompoundTag receipt=new CompoundTag();receipt.putUUID("Id",id);deliveries.add(receipt);}
+            t.put("PartialDeliveries",deliveries);
             if(!elevatorGuests.isEmpty()){
                 ListTag guests=new ListTag();
                 for(UUID guest:elevatorGuests)guests.add(NbtUtils.createUUID(guest));

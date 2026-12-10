@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/machine/station_iv_gravity_chamber"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/machine/station_iv_gravity_chamber",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/machine/station_iv_gravity_chamber",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/machine/station_iv_gravity_chamber",
+      "y": 270
+    }
+  }
+}

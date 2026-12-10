@@ -1,0 +1,94 @@
+package cn.minerealms.ImmersiveAstra.station.gt;
+
+import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
+import cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration;
+import cn.minerealms.ImmersiveAstra.station.StationBlocks;
+import cn.minerealms.ImmersiveAstra.station.StationModule;
+import cn.minerealms.ImmersiveAstra.station.StationModules;
+import com.gregtechceu.gtceu.api.GTValues;
+import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
+import com.gregtechceu.gtceu.common.data.GTItems;
+import com.gregtechceu.gtceu.common.data.GTMachines;
+import com.gregtechceu.gtceu.common.data.GTMaterials;
+import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
+import com.gregtechceu.gtceu.data.recipe.CustomTags;
+import com.gregtechceu.gtceu.data.recipe.builder.GTRecipeBuilder;
+import com.tterrag.registrate.util.entry.ItemEntry;
+import net.minecraft.data.recipes.FinishedRecipe;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+
+import java.util.function.Consumer;
+
+import static com.gregtechceu.gtceu.api.data.tag.TagPrefix.plate;
+import static cn.minerealms.ImmersiveAstra.station.StationModule.*;
+
+public final class StationModuleRecipes {
+    private static ItemEntry<Item> mount;
+    private static ItemEntry<Item> rail;
+    private static ItemEntry<Item> substrate;
+
+    private StationModuleRecipes() {}
+
+    public static void init() {
+        mount = component("orbital_mount", "Orbital Mount");
+        rail = component("orbital_calibrated_rail", "Calibrated Orbital Rail");
+        substrate = component("orbital_microgravity_substrate", "Microgravity Substrate");
+    }
+
+    public static void register(Consumer<FinishedRecipe> provider) {
+        controller(HV_WORKSHOP, 11).inputItems(StationBlocks.CASING_ITEM.get(), 4)
+                .inputItems(CustomTags.HV_CIRCUITS, 2).save(provider);
+        controller(EV_WORKSHOP, 12).inputItems(StationModules.machine(HV_WORKSHOP))
+                .inputItems(AstraIndustryRecipes.PRESSURE_LAMINATE.get(), 4).save(provider);
+        controller(ASSEMBLY, 13).inputItems(AstraIndustryRecipes.VACUUM_BAFFLE.get(), 4)
+                .inputItems(GTItems.ROBOT_ARM_IV.get(), 2).save(provider);
+        controller(GRAVITY, 14).inputItems(mount.get(), 2)
+                .inputItems(GTItems.FIELD_GENERATOR_IV.get()).save(provider);
+        controller(VACUUM, 15).inputItems(mount.get(), 2)
+                .inputItems(AstraIndustryRecipes.CRYOGENIC_MANIFOLD.get()).save(provider);
+        controller(MATERIALS, 16).inputItems(rail.get(), 2)
+                .inputItems(AstraIndustryRecipes.CRYOGENIC_MANIFOLD.get(), 2).save(provider);
+        controller(CLEANROOM, 17).inputItems(substrate.get(), 2)
+                .inputItems(GTItems.ELECTRIC_PUMP_ZPM.get()).save(provider);
+        controller(PRECISION, 18).inputItems(rail.get(), 2).inputItems(substrate.get(), 2)
+                .inputItems(GTItems.ROBOT_ARM_ZPM.get(), 2).save(provider);
+
+        craft(StationModules.recipes(ASSEMBLY), "mount", ASSEMBLY, 300)
+                .circuitMeta(1).inputItems(plate, GTMaterials.TungstenSteel, 4)
+                .inputItems(AstraIndustryRecipes.PRESSURE_LAMINATE.get(), 2)
+                .outputItems(mount.get(), 4).save(provider);
+        craft(StationModules.recipes(ASSEMBLY), "calibrated_rail", ASSEMBLY, 480)
+                .inputItems(mount.get(), 2).inputItems(plate, GTMaterials.Titanium, 4)
+                .outputItems(rail.get(), 4).save(provider);
+        craft(StationModules.recipes(MATERIALS), "vacuum_baffles", MATERIALS, 600)
+                .inputItems(AstraIndustryRecipes.PRESSURE_LAMINATE.get(), 4)
+                .inputItems(plate, GTMaterials.TungstenSteel, 4).inputItems(plate, GTMaterials.Iridium, 2)
+                .inputFluids(GTMaterials.Polybenzimidazole.getFluid(288))
+                .outputItems(AstraIndustryRecipes.VACUUM_BAFFLE.get(), 8).save(provider);
+        craft(StationModules.recipes(MATERIALS), "microgravity_substrate", MATERIALS, 700)
+                .inputItems(rail.get(), 2).inputItems(plate, GTMaterials.NiobiumTitanium, 4)
+                .inputFluids(GTMaterials.Polybenzimidazole.getFluid(576))
+                .outputItems(substrate.get(), 4).save(provider);
+        craft(StationModules.recipes(PRECISION), "precision_linear_drive", PRECISION, 1400)
+                .inputItems(substrate.get(), 2).inputItems(AstraIndustryRecipes.CRYOGENIC_MANIFOLD.get(), 2)
+                .inputItems(GTItems.ELECTRIC_MOTOR_ZPM.get(), 2).inputItems(GTItems.SENSOR_ZPM.get(), 2)
+                .inputItems(CustomTags.ZPM_CIRCUITS, 2)
+                .outputItems(AstraIndustryRecipes.LINEAR_DRIVE.get(), 3).save(provider);
+    }
+
+    private static GTRecipeBuilder controller(StationModule module, int circuit) {
+        return craft(GTRecipeTypes.ASSEMBLER_RECIPES, module.id, module, 400).circuitMeta(circuit)
+                .inputItems(GTMachines.HULL[module.tier].asStack()).outputItems(StationModules.machine(module));
+    }
+
+    private static GTRecipeBuilder craft(GTRecipeType type, String path, StationModule module, int duration) {
+        return type.recipeBuilder(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "station_modules/" + path))
+                .EUt(GTValues.VA[module.tier]).duration(duration);
+    }
+
+    private static ItemEntry<Item> component(String id, String name) {
+        return LaunchComplexRegistration.REGISTRATE.item(id, Item::new).lang(name).register();
+    }
+}

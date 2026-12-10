@@ -51,11 +51,7 @@ public final class StationNetwork {
         if(previous!=null&&previous.dimension().equals(scope.dimension())&&previous.slot()!=scope.slot())
             refreshBoundaryChunks(player,previous.slot(),scope.slot());
         CompoundTag root=new CompoundTag();ListTag list=new ListTag();
-        for(var s:StationData.get(player.server).owned(player.getUUID())){
-            CompoundTag t=s.save();
-            for(String key:java.util.List.of("Escrow","ConstructionShipment","ShipmentCraft","PartialDeliveries","Docked","ElevatorGuests"))t.remove(key);
-            list.add(t);
-        }
+        for(var s:StationData.get(player.server).owned(player.getUUID()))list.add(s.clientSummary());
         root.put("Stations",list);
         if(current!=null){
             root.putUUID("Current",current.id);

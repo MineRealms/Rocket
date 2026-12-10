@@ -18,6 +18,7 @@ public final class StationMachines {
     private StationMachines(){}
     public static void init(IEventBus bus){
         bus.addGenericListener(MachineDefinition.class,StationMachines::register);
+        StationModules.init(bus);
         StationHatchRelay.init();
     }
     private static void register(GTCEuAPI.RegisterEvent<ResourceLocation,MachineDefinition> event){

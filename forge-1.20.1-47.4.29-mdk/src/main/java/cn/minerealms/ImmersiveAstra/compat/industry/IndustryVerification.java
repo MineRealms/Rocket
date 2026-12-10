@@ -37,11 +37,15 @@ public final class IndustryVerification {
             Tier.LV, List.of("industry/lv/seal"),
             Tier.MV, List.of("hv/seal", "hv/tank_panel"),
             Tier.HV, List.of("hv/p01_kit", "hv/l10_kit", "lunar/c20_kit", "lunar/hv_eva_kit", "lunar/hv_thermal_shield",
-                    "lunar/hv_thermal_shield_researched", "station/s0_core", "station/s0_floor"),
-            Tier.EV, List.of("industry/ev/pressure_laminate", "industry/ev/launch_complex", "industry/ev/airlock_frames"),
-            Tier.IV, List.of("industry/iv/vacuum_baffle", "industry/iv/bulk_station_casing"),
-            Tier.LuV, List.of("industry/luv/cryogenic_manifold"),
-            Tier.ZPM, List.of("industry/zpm/linear_drive"),
+                    "lunar/hv_thermal_shield_researched", "station/s0_core", "station/s0_floor", "station_modules/station_hv_workshop"),
+            Tier.EV, List.of("industry/ev/pressure_laminate", "industry/ev/launch_complex", "industry/ev/airlock_frames",
+                    "station_modules/station_ev_workshop"),
+            Tier.IV, List.of("industry/iv/vacuum_baffle", "industry/iv/bulk_station_casing", "station_modules/station_iv_orbital_assembly",
+                    "station_modules/station_iv_gravity_chamber", "station_modules/mount", "station_modules/calibrated_rail"),
+            Tier.LuV, List.of("industry/luv/cryogenic_manifold", "station_modules/station_luv_vacuum_chamber",
+                    "station_modules/station_luv_orbital_materials", "station_modules/vacuum_baffles", "station_modules/microgravity_substrate"),
+            Tier.ZPM, List.of("industry/zpm/linear_drive", "station_modules/station_zpm_cleanroom",
+                    "station_modules/station_zpm_precision_assembly", "station_modules/precision_linear_drive"),
             Tier.UV, List.of("industry/uv/guidance_carriage", "elevator/space_elevator_ground_terminal",
                     "elevator/space_elevator_orbit_terminal", "elevator/elevator_orbital_assembler",
                     "elevator/elevator_orbital_extractor", "elevator/elevator_orbital_miner"),
@@ -91,7 +95,8 @@ public final class IndustryVerification {
                     astra.add(gt);
                     astraByPath.put(path.substring(path.indexOf('/') + 1), gt);
                     // A ground terminal or laminate cannot require its own orbital bay.
-                    if (gt.recipeType.registryName.getPath().contains("orbital_")) continue;
+                    String type = gt.recipeType.registryName.getPath();
+                    if (type.startsWith("elevator_orbital_") || type.startsWith("heavy_elevator_orbital_")) continue;
                 }
                 if (!gt.recipeType.getRecipesInCategory(gt.recipeCategory).contains(gt)) continue;
                 int tier = RecipeHelper.getRecipeEUtTier(gt);

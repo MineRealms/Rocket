@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/machine/station_hv_workshop"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/machine/station_hv_workshop",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/machine/station_hv_workshop",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/machine/station_hv_workshop",
+      "y": 270
+    }
+  }
+}

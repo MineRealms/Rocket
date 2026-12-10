@@ -25,6 +25,7 @@ public final class StationVisibility {
     private static final Reservations EMPTY=new Reservations(null,-1,Map.of());
     private static volatile Reservations reservations=EMPTY;
     private StationVisibility(){}
+    public static boolean isStationHost(Level level) { return level.dimension().equals(reservations.host()); }
     public static void publish(MinecraftServer server){
         var host=StationService.host(server);
         var data=StationData.get(server);
