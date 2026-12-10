@@ -46,6 +46,23 @@ public final class HvFlightAssertions {
             for(int i=0;i<48_100&&!ship.terminal();i++)ship.step(.05);
             check(ship.phase()==HvFlightComputer.Phase.LANDED,"loaded or unloaded cargo return: "+ship.snapshot());
         }
+        for(HvPropulsion profile:HvPropulsion.values()){
+            if(!profile.arcane())continue;
+            check(!profile.supports(HvVehicle.P01)&&!profile.supports(HvVehicle.C20),"arcane modules only fit the L-10");
+            check(profile.oxygenMb(HvVehicle.L10)==0&&profile.fuelMb(HvVehicle.L10)>0,"single-fluid budget");
+            var ship=new HvFlightComputer(HvVehicle.L10,profile);
+            check(ship.begin(),"arcane launch "+profile);
+            for(int step=0;step<48_100&&!ship.terminal();step++){
+                ship.step(.05);
+                if(step%1000==0){
+                    var saved=ship.snapshot();ship=HvFlightComputer.restore(saved);
+                    check(saved.equals(ship.snapshot()),"arcane propulsion and fuel are preserved across restart");
+                }
+            }
+            check(ship.verifiedOrbit()&&ship.phase()==HvFlightComputer.Phase.LANDED,"arcane orbital return "+profile);
+            check(ship.snapshot().jettisonedPropellant()>=200,"return leaves the conservative reserve "+profile);
+            check(Math.abs(ship.usedPropellant()+ship.snapshot().jettisonedPropellant()-profile.propellantMass(HvVehicle.L10))<.001,"arcane fuel conserved");
+        }
         System.out.println("HV flight assertions passed: "+assertions);
     }
 }

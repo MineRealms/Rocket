@@ -69,7 +69,11 @@ public final class HvRocketEntity extends Entity {
     public HvRocketEntity(EntityType<? extends HvRocketEntity> type,Level level){super(type,level);noPhysics=true;setNoGravity(true);}
     @Override protected void defineSynchedData(){entityData.define(STATE,new CompoundTag());}
     public void initialize(HvVehicle vehicle,UUID owner,BlockPos site,Vec3 foot,float launchYaw){
-        computer=new HvFlightComputer(vehicle);this.owner=owner;controller=site.immutable();home=level().dimension();
+        initialize(vehicle,owner,site,foot,launchYaw,HvPropulsion.CHEMICAL);
+    }
+    public void initialize(HvVehicle vehicle,UUID owner,BlockPos site,Vec3 foot,float launchYaw,HvPropulsion propulsion){
+        computer=new HvFlightComputer(vehicle,propulsion);this.owner=owner;controller=site.immutable();home=level().dimension();
+        if(propulsion.arcane())fuelId=propulsion.fuelId();
         this.launchYaw=launchYaw;
         homeX=foot.x;homeFootY=foot.y;homeZ=foot.z;setPos(homeX,homeFootY+vehicle.payloadOrigin,homeZ);synchronize();
     }
@@ -167,22 +171,26 @@ public final class HvRocketEntity extends Entity {
         float yaw=visualYaw();
         return new org.joml.Quaternionf().rotationY((float)Math.toRadians(180-yaw)).rotateZ((float)Math.toRadians(-visualPitch()));
     }
-    public double throttle(){return level().isClientSide?state().getDouble("Throttle"):computer.thrust()/Math.max(1,computer.vehicle().thrust1);}
+    public double throttle(){return level().isClientSide?state().getDouble("Throttle"):computer.thrust()/Math.max(1,computer.propulsion().firstStageThrust(vehicle()));}
     public int transfers(){return transfers;}
     public String fuelId(){return fuelId;}
     public int fuelLoaded(){return fuel;}
     public int oxygenLoaded(){return oxygen;}
     public long batteryLoaded(){return battery;}
-    public boolean loaded(){return fuel==vehicle().fuelMb&&oxygen==vehicle().oxygenMb&&battery==vehicle().batteryEu;}
+    public int fuelCapacity(){return computer.propulsion().fuelMb(vehicle());}
+    public int oxygenCapacity(){return computer.propulsion().oxygenMb(vehicle());}
+    public boolean loaded(){return fuel==fuelCapacity()&&oxygen==oxygenCapacity()&&battery==vehicle().batteryEu;}
     public boolean addResources(int f,int o,long e,String profile){
-        if(computer.phase()!=HvFlightComputer.Phase.PAD||f<0||o<0||e<0||fuel+f>vehicle().fuelMb||oxygen+o>vehicle().oxygenMb||battery+e>vehicle().batteryEu)return false;
-        if(fuel>0&&!fuelId.equals(profile))return false;
+        if(computer.phase()!=HvFlightComputer.Phase.PAD||f<0||o<0||e<0||f>fuelCapacity()-fuel||o>oxygenCapacity()-oxygen||e>vehicle().batteryEu-battery)return false;
+        if((computer.propulsion().arcane()||fuel>0)&&!fuelId.equals(profile))return false;
         fuelId=profile;fuel+=f;oxygen+=o;battery+=e;synchronize();return true;
     }
     public boolean launch(UUID actor){
         if(!(level() instanceof ServerLevel server)||!home.equals(Level.OVERWORLD)||!Objects.equals(owner,actor)||debris||!loaded()||computer.phase()!=HvFlightComputer.Phase.PAD)return false;
         if(vehicle()==HvVehicle.C20){var ground=com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(server,controller);if(!(ground instanceof cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine pad)||pad.craft()!=this||pad.pad()==null||!pad.pad().launchReady())return false;}
         var data=HvProgramData.get(server.getServer());if(!data.mayLaunch(actor,vehicle()))return false;
+        if(computer.propulsion().arcane()&&(!ArcaneContent.enabled(computer.propulsion())||!data.progress(actor).orbital
+                ||!computer.propulsion().fuelId().equals(fuelId)||!getPassengers().isEmpty()))return false;
         if(vehicle()==HvVehicle.C20){var s=StationData.get(server.getServer()).station(stationId);
             if(!StationLogistics.targetAllowed(s,missionPurpose,actor)||stationDelivery&&!StationService.hasPreparedConstruction(s,getUUID()))return false;
             if(missionPurpose.uncrewed()&&!getPassengers().isEmpty())return false;
@@ -388,8 +396,8 @@ public final class HvRocketEntity extends Entity {
         level().playSound(null,blockPosition(),RocketSounds.SEPARATION.get(),SoundSource.NEUTRAL,1,1);
     }
     private void synchronize(){
-        CompoundTag t=new CompoundTag();t.putString("Vehicle",computer.vehicle().name());t.putString("Phase",computer.phase().name());t.putInt("Parts",mask());t.putFloat("Pitch",pitch());t.putFloat("LaunchYaw",visualYaw());t.putDouble("Throttle",debris?0:computer.thrust()/Math.max(1,vehicle().thrust1));t.putDouble("Altitude",computer.altitude());t.putBoolean("Debris",debris);
-        t.putDouble("Propellant",Math.max(0,vehicle().propellantMass()-computer.usedPropellant()-computer.snapshot().jettisonedPropellant()));t.putDouble("Energy",Math.max(0,battery-computer.energyUsed()));t.putBoolean("Loaded",loaded());t.putString("Failure",computer.snapshot().failure());if(owner!=null)t.putUUID("Owner",owner);
+        CompoundTag t=new CompoundTag();t.putString("Vehicle",computer.vehicle().name());t.putString("Phase",computer.phase().name());t.putInt("Parts",mask());t.putFloat("Pitch",pitch());t.putFloat("LaunchYaw",visualYaw());t.putDouble("Throttle",debris?0:throttle());t.putDouble("Altitude",computer.altitude());t.putBoolean("Debris",debris);
+        t.putDouble("Propellant",computer.propellantRemaining());t.putDouble("Energy",Math.max(0,battery-computer.energyUsed()));t.putBoolean("Loaded",loaded());t.putString("Failure",computer.snapshot().failure());if(owner!=null)t.putUUID("Owner",owner);
         t.putBoolean("StationDelivery",stationDelivery);t.putString("Purpose",missionPurpose.name());t.putInt("Docking",docking);t.putBoolean("Free",free);t.putInt("ExitTicks",exitTicks);t.putDouble("CabinX",cabin.x);t.putDouble("CabinY",cabin.y);t.putDouble("CabinZ",cabin.z);t.putDouble("CabinOxygen",cabinOxygen);if(stationId!=null)t.putUUID("Station",stationId);entityData.set(STATE,t.copy());
     }
     @Override public void lerpTo(double x,double y,double z,float yaw,float pitch,int steps,boolean teleport){interpolation=new Vec3(x,y,z);interpolationSteps=teleport?1:Math.max(1,Math.min(5,steps));}
@@ -422,7 +430,10 @@ public final class HvRocketEntity extends Entity {
             if(!Float.isFinite(launchYaw))throw new IllegalArgumentException("Invalid HV launch bearing");
             if(tag.getInt("HvSchema")!=1||tag.getString("Flight").length()>8192)throw new IllegalArgumentException("Invalid HV entity schema");
             computer=HvFlightComputer.restore(JSON.fromJson(tag.getString("Flight"),HvFlightComputer.Snapshot.class));owner=tag.hasUUID("Owner")?tag.getUUID("Owner"):null;mission=tag.hasUUID("Mission")?tag.getUUID("Mission"):null;controller=BlockPos.of(tag.getLong("Controller"));home=ResourceKey.create(Registries.DIMENSION,ResourceLocation.parse(tag.getString("Home")));homeX=tag.getDouble("HomeX");homeFootY=tag.getDouble("HomeY");homeZ=tag.getDouble("HomeZ");fuel=tag.getInt("Fuel");oxygen=tag.getInt("Oxygen");battery=tag.getLong("Battery");fuelId=tag.getString("FuelId");debris=tag.getBoolean("Debris");debrisMask=tag.getInt("DebrisMask");debrisAge=tag.getInt("DebrisAge");unseenTicks=tag.getInt("Unseen");debrisPitch=tag.getFloat("DebrisPitch");transfers=tag.getInt("Transfers");
-            if(fuel<0||fuel>vehicle().fuelMb||oxygen<0||oxygen>vehicle().oxygenMb||battery<0||battery>vehicle().batteryEu||!Double.isFinite(homeX+homeFootY+homeZ))throw new IllegalArgumentException("Invalid HV resource save");
+            if(fuel<0||fuel>fuelCapacity()||oxygen<0||oxygen>oxygenCapacity()||battery<0||battery>vehicle().batteryEu
+                    ||!Double.isFinite(homeX+homeFootY+homeZ)
+                    ||computer.propulsion().arcane()&&!computer.propulsion().fuelId().equals(fuelId))
+                throw new IllegalArgumentException("Invalid HV resource save");
         }catch(RuntimeException error){computer=new HvFlightComputer(HvVehicle.P01);computer.fail("invalid_saved_state");LogUtils.getLogger().error("HV vehicle save rejected",error);}
         synchronize();
     }

@@ -18,6 +18,7 @@ import java.util.*;
 public final class HvProgramData extends SavedData {
     public static final class Progress {
         public UUID groundProof,vacuumProof,crewProof;
+        public BlockPos alfheimOrigin;
         public boolean guidance,orbital;
         public int recoveredFlights;
     }
@@ -25,6 +26,7 @@ public final class HvProgramData extends SavedData {
         public UUID id,owner,entity,station,proof=UUID.randomUUID();
         public HvVehicle vehicle;
         public HvMissionPurpose purpose;
+        public HvPropulsion propulsion=HvPropulsion.CHEMICAL;
         public ResourceKey<Level> dimension,homeDimension;
         public BlockPos site;
         public double x,y,z,peak,used,jettisoned,energy,elapsed;
@@ -60,6 +62,11 @@ public final class HvProgramData extends SavedData {
     public boolean mayLaunch(UUID owner,HvVehicle vehicle){var p=progress(owner);return p.groundProof!=null&&(vehicle==HvVehicle.P01||p.guidance)&&(vehicle!=HvVehicle.C20||p.orbital);}
     public Collection<Mission> missions(){return Collections.unmodifiableCollection(missions.values());}
     public Mission mission(UUID id){return missions.get(id);}
+    public boolean hasAlfheimFlight(UUID owner,HvPropulsion profile){
+        return profile.qualifiesForAlfheim()&&missions.values().stream().anyMatch(m->owner.equals(m.owner)
+                &&m.vehicle==HvVehicle.L10&&m.propulsion==profile&&!m.active&&!m.crewed&&m.landed&&m.flight&&m.orbit
+                &&m.collected&&m.transfers==2&&Level.OVERWORLD.equals(m.homeDimension)&&m.homeDimension.equals(m.dimension));
+    }
     public boolean capacity(){return missions.size()<4096&&missions.values().stream().filter(m->m.active).count()<16;}
     public Mission create(UUID owner,UUID entity,HvVehicle vehicle,ResourceKey<Level> home,BlockPos site){
         if(!capacity())throw new IllegalStateException("HV flight archive or concurrent flight limit reached");
@@ -69,7 +76,7 @@ public final class HvProgramData extends SavedData {
         if(rocket.isRemoved())return;
         Mission m=missions.get(rocket.missionId());if(m==null)return;
         var s=rocket.computer().snapshot();m.entity=rocket.getUUID();m.dimension=rocket.level().dimension();m.x=rocket.getX();m.y=rocket.getY();m.z=rocket.getZ();
-        m.station=rocket.stationId();m.purpose=rocket.missionPurpose();
+        m.station=rocket.stationId();m.purpose=rocket.missionPurpose();m.propulsion=rocket.computer().propulsion();
         m.crewed|=!rocket.getPassengers().isEmpty();
         m.phase=s.phase().name();m.peak=s.peakAltitude();m.used=s.usedPropellant();m.jettisoned=s.jettisonedPropellant();m.energy=s.energyUsed();m.failure=s.failure();m.elapsed=s.elapsed();m.transfers=rocket.transfers();m.separations=s.separations();
         m.flight=s.flightVerified();m.orbit=s.orbitVerified();m.landed=s.phase()==HvFlightComputer.Phase.LANDED;m.active=!rocket.computer().terminal();setDirty();
@@ -102,10 +109,15 @@ public final class HvProgramData extends SavedData {
             m.elapsed=t.getDouble("Elapsed");m.transfers=t.getInt("Transfers");m.separations=t.getInt("Separations");
             m.station=t.hasUUID("Station")?t.getUUID("Station"):null;
             if(t.contains("Purpose",Tag.TAG_STRING))m.purpose=HvMissionPurpose.valueOf(t.getString("Purpose"));
+            if(t.contains("Propulsion",Tag.TAG_STRING))m.propulsion=HvPropulsion.valueOf(t.getString("Propulsion"));
             // Legacy missions did not record occupancy and cannot establish an uncrewed qualification.
             m.crewed=!t.contains("Crewed",Tag.TAG_BYTE)||t.getBoolean("Crewed");
         }
-        for(Tag tag:root.getList("Players",Tag.TAG_COMPOUND)){CompoundTag t=(CompoundTag)tag;Progress p=data.players.get(t.getUUID("Owner"));p.vacuumProof=t.hasUUID("Vacuum")?t.getUUID("Vacuum"):null;p.crewProof=t.hasUUID("Crew")?t.getUUID("Crew"):null;}
+        for(Tag tag:root.getList("Players",Tag.TAG_COMPOUND)){
+            CompoundTag t=(CompoundTag)tag;Progress p=data.players.get(t.getUUID("Owner"));
+            p.vacuumProof=t.hasUUID("Vacuum")?t.getUUID("Vacuum"):null;p.crewProof=t.hasUUID("Crew")?t.getUUID("Crew"):null;
+            if(t.contains("AlfheimOrigin",Tag.TAG_LONG))p.alfheimOrigin=BlockPos.of(t.getLong("AlfheimOrigin"));
+        }
         return data;
     }
     @Override public CompoundTag save(CompoundTag root){
@@ -117,8 +129,13 @@ public final class HvProgramData extends SavedData {
             t.putDouble("Elapsed",m.elapsed);t.putInt("Transfers",m.transfers);t.putInt("Separations",m.separations);t.putBoolean("Crewed",m.crewed);
             if(m.station!=null)t.putUUID("Station",m.station);
             if(m.purpose!=null)t.putString("Purpose",m.purpose.name());
+            if(m.propulsion.arcane())t.putString("Propulsion",m.propulsion.name());
         }
-        for(Tag tag:ps){CompoundTag t=(CompoundTag)tag;Progress p=players.get(t.getUUID("Owner"));if(p.vacuumProof!=null)t.putUUID("Vacuum",p.vacuumProof);if(p.crewProof!=null)t.putUUID("Crew",p.crewProof);}
+        for(Tag tag:ps){
+            CompoundTag t=(CompoundTag)tag;Progress p=players.get(t.getUUID("Owner"));
+            if(p.vacuumProof!=null)t.putUUID("Vacuum",p.vacuumProof);if(p.crewProof!=null)t.putUUID("Crew",p.crewProof);
+            if(p.alfheimOrigin!=null)t.putLong("AlfheimOrigin",p.alfheimOrigin.asLong());
+        }
         root.put("Players",ps);root.put("Missions",ms);return root;
     }
 }

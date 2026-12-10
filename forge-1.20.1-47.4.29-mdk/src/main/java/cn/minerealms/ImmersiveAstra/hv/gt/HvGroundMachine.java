@@ -145,16 +145,33 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         if(command.equals("hold")){HvRocketEntity rocket=craft();if(rocket!=null&&!actor.equals(rocket.owner()))return false;loading=false;pendingLaunch=false;if(rocket!=null)rocket.hold();if(pad()!=null)pad().resetAccess();status="held";onChanged();return true;}
         if(busy())return false;
         switch(command){
-            case "assemble": {
+            case "assemble", "assemble_thaumic_ev", "assemble_starlight_ev", "assemble_thaumic_iv", "assemble_starlight_iv": {
                 if(kind!=Kind.LP0&&kind!=Kind.LP1&&kind!=Kind.LP2)return false;
                 if(!getLevel().dimension().equals(net.minecraft.world.level.Level.OVERWORLD)){status="earth_only";return false;}
                 if(craftId!=null||!clearAirspace()||!HvProgramData.get(server.getServer()).mayLaunch(actor,vehicle())){status="need_research_or_clearance";return false;}
+                HvPropulsion propulsion=switch(command){
+                    case "assemble_thaumic_ev"->HvPropulsion.THAUMIC_EV_V1;
+                    case "assemble_starlight_ev"->HvPropulsion.STARLIGHT_EV_V1;
+                    case "assemble_thaumic_iv"->HvPropulsion.THAUMIC_IV_V1;
+                    case "assemble_starlight_iv"->HvPropulsion.STARLIGHT_IV_V1;
+                    default->HvPropulsion.CHEMICAL;
+                };
+                int engineSlot=-1;
+                if(propulsion.arcane()){
+                    if(kind!=Kind.LP1||!ArcaneContent.enabled(propulsion)||!HvProgramData.get(server.getServer()).progress(actor).orbital){
+                        status="need_arcane_research";onChanged();return false;
+                    }
+                    engineSlot=find(ArcaneContent.engine(propulsion));
+                    if(engineSlot<0){status="need_arcane_engine";onChanged();return false;}
+                }
                 Item kit=vehicle()==HvVehicle.C20?LunarContent.C20_KIT.get():vehicle()==HvVehicle.P01?HvContent.P01_KIT.get():HvContent.L10_KIT.get();int slot=find(kit);if(slot<0){status="need_kit";return false;}
                 HvRocketEntity rocket=HvEntities.ROCKET.get().create(server);if(rocket==null)return false;
-                rocket.initialize(vehicle(),actor,getPos(),padOrigin().add(0,vehicle().padHeight,0),getFrontFacing().toYRot());
+                rocket.initialize(vehicle(),actor,getPos(),padOrigin().add(0,vehicle().padHeight,0),getFrontFacing().toYRot(),propulsion);
                 if(vehicle()==HvVehicle.C20&&!rocket.configureStation(actor,targetStation,purpose())){status="select_station";return false;}
                 if(!server.addFreshEntity(rocket))return false;
-                input().getInventory().extractItemInternal(slot,1,false);this.actor=actor;craftId=rocket.getUUID();status="assembled";if(pad()!=null)pad().resetAccess();onChanged();return true;
+                input().getInventory().extractItemInternal(slot,1,false);
+                if(engineSlot>=0)input().getInventory().extractItemInternal(engineSlot,1,false);
+                this.actor=actor;craftId=rocket.getUUID();status="assembled";if(pad()!=null)pad().resetAccess();onChanged();return true;
             }
             case "load": {HvRocketEntity craft=craft();if(craft==null||!actor.equals(craft.owner())||craft.computer().phase()!=HvFlightComputer.Phase.PAD)return false;loading=true;status="loading";onChanged();return true;}
             case "new_station": {
@@ -251,12 +268,34 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         return "gtceu:light_fuel";
     }
     private void load(HvRocketEntity craft){
-        String fuel=craft.fuelLoaded()>0?craft.fuelId():selectedFuel();
-        int f=drain(0,fuel,Math.min(200,vehicle().fuelMb-craft.fuelLoaded()),false);
-        int o=drain(1,"gtceu:liquid_oxygen",Math.min(400,vehicle().oxygenMb-craft.oxygenLoaded()),false);
+        var propulsion=craft.computer().propulsion();
+        if(!ArcaneContent.enabled(propulsion)){loading=false;status="need_arcane_research";onChanged();return;}
+        String fuel=propulsion.arcane()?propulsion.fuelId():craft.fuelLoaded()>0?craft.fuelId():selectedFuel();
+        int requested=Math.min(200,craft.fuelCapacity()-craft.fuelLoaded());
+        int f=propulsion.arcane()?drainArcanePropellant(fuel,requested):drain(0,fuel,requested,false);
+        int o=drain(1,"gtceu:liquid_oxygen",Math.min(400,craft.oxygenCapacity()-craft.oxygenLoaded()),false);
         long e=takeEnergy(Math.min(7680,vehicle().batteryEu-craft.batteryLoaded()));
         if(!craft.addResources(f,o,e,fuel))throw new IllegalStateException("Ground loading transaction rejected");
-        spentFuel+=f;spentOxygen+=o;if(craft.loaded()){loading=false;status="loaded";}onChanged();
+        spentFuel+=f;spentOxygen+=o;
+        if(craft.loaded()){loading=false;status="loaded";}
+        else if(propulsion.arcane()&&f==0&&craft.fuelLoaded()<craft.fuelCapacity())status="need_arcane_fuel";
+        else status="loading";
+        onChanged();
+    }
+    private int drainArcanePropellant(String id,int requested){
+        var hatch=fluid(0);
+        var expected=ForgeRegistries.FLUIDS.getValue(ResourceLocation.parse(id));
+        if(hatch==null||expected==null||requested<=0)return 0;
+        int loaded=0;
+        for(int slot=0;slot<hatch.tank.getTanks()&&loaded<requested;slot++){
+            var stored=hatch.tank.getFluidInTank(slot);
+            if(stored.isEmpty()||stored.getFluid()!=expected)continue;
+            int take=Math.min(requested-loaded,stored.getAmount());
+            // Update the exact slot used, including after the hatch has changed propellant.
+            hatch.tank.setFluidInTank(slot,new FluidStack(stored,stored.getAmount()-take));
+            loaded+=take;
+        }
+        return loaded;
     }
     private void tickTest(){
         if(!running)return;
@@ -351,15 +390,28 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         text.add(Component.translatable("immersiveastra.hv.machine."+kind.name().toLowerCase(Locale.ROOT)));
         text.add(Component.translatable(isFormed()?"immersiveastra.hv.formed":"gtceu.multiblock.invalid_structure"));
         text.add(Component.translatable("immersiveastra.hv.status",Component.translatable("immersiveastra.hv.state."+status)));
-        HvRocketEntity craft=craft();if(craft!=null){text.add(Component.literal(craft.vehicle().display+" / "+craft.computer().phase()));text.add(Component.translatable("immersiveastra.hv.resources",craft.fuelLoaded(),craft.oxygenLoaded(),craft.batteryLoaded()));text.add(Component.translatable("immersiveastra.hv.altitude",Math.round(craft.computer().altitude()),Math.round(craft.computer().speed())));}
+        HvRocketEntity craft=craft();if(craft!=null){
+            var profile=craft.computer().propulsion();
+            text.add(Component.literal(craft.vehicle().display+" / "+craft.computer().phase()));
+            if(profile.arcane())text.add(Component.translatable("immersiveastra.hv.arcane_resources",
+                    ArcaneContent.engine(profile).getDescription(),craft.fuelLoaded(),craft.fuelCapacity(),craft.batteryLoaded()));
+            else text.add(Component.translatable("immersiveastra.hv.resources",craft.fuelLoaded(),craft.oxygenLoaded(),craft.batteryLoaded()));
+            text.add(Component.translatable("immersiveastra.hv.altitude",Math.round(craft.computer().altitude()),Math.round(craft.computer().speed())));
+        }
         if(targetStation!=null&&getLevel() instanceof ServerLevel server){var s=StationData.get(server.getServer()).station(targetStation);if(s!=null){text.add(Component.literal(s.name+" / "+s.status));text.add(Component.translatable("immersiveastra.hv.purpose",Component.translatable("immersiveastra.hv.purpose."+purpose().name().toLowerCase(Locale.ROOT))));}}
         if(running)text.add(Component.translatable("immersiveastra.hv.progress",workTicks,researchDuration()));
         if(kind==Kind.SOLAR)text.add(Component.translatable("immersiveastra.hv.power",currentPower,generatedEu));
     }
     @Override public ModularUI createUI(Player player){
         var screen=new WidgetGroup(8,8,306,136);screen.setBackground(GuiTextures.DISPLAY);screen.addWidget(new ComponentPanelWidget(6,6,this::addDisplayText).textSupplier(getLevel().isClientSide?null:this::addDisplayText).setMaxWidthLimit(294));
-        String[] commands=switch(kind){case LP0,LP1->new String[]{"assemble","load","launch","hold","recover"};case LP2->new String[]{"new_station","next_station","uncrewed_test","supply_station","repair_station","assemble","load","launch","hold","recover","cancel_cargo"};case TEST,TELEMETRY->researchCommands();case SOLAR->new String[0];};
+        String[] commands=switch(kind){case LP0->new String[]{"assemble","load","launch","hold","recover"};case LP1->lightPadCommands();case LP2->new String[]{"new_station","next_station","uncrewed_test","supply_station","repair_station","assemble","load","launch","hold","recover","cancel_cargo"};case TEST,TELEMETRY->researchCommands();case SOLAR->new String[0];};
         ModularUI ui=new ModularUI(322,Math.max(216,160+((commands.length+2)/3)*30),this,player).background(GuiTextures.BACKGROUND).widget(screen);
         for(int i=0;i<commands.length;i++){String command=commands[i];ui.widget(new ButtonWidget(8+(i%3)*103,151+(i/3)*30,99,26,click->{if(!click.isRemote&&player.isAlive()&&player.distanceToSqr(Vec3.atCenterOf(getPos()))<=64)action(command,player.getUUID());}).setButtonTexture(GuiTextures.BUTTON,new TextTexture("immersiveastra.hv.action."+command).setWidth(93)));}return ui;
+    }
+    private static String[] lightPadCommands(){
+        List<String> commands=new ArrayList<>(List.of("assemble","load","launch","hold","recover"));
+        if(ArcaneContent.enabled(HvPropulsion.THAUMIC_EV_V1))commands.addAll(List.of("assemble_thaumic_ev","assemble_thaumic_iv"));
+        if(ArcaneContent.enabled(HvPropulsion.STARLIGHT_EV_V1))commands.addAll(List.of("assemble_starlight_ev","assemble_starlight_iv"));
+        return commands.toArray(String[]::new);
     }
 }

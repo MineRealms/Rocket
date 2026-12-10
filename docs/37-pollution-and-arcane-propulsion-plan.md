@@ -1,6 +1,6 @@
 # Pollution 联动与 EV–IV 平价魔法推进
 
-日期：2026-12-09。状态：**源码审计与设计已记录；本方案未实现、未编译、未运行验证。**
+初稿：2026-12-09。以下第 1–12 节保留原设计和当时的验收状态。首批实现与操作见第 13 节。
 
 承接 [24 号航天规划](24-space-program-and-industry.md)、[22 号后端解耦](22-provider-decoupling.md)和 [36 号研究与后勤](36-research-logistics-and-eva-power.md)。本轮不安装运行依赖、不改火箭模型、不启动客户端或服务器。36 号新增功能在 `a7ecaa3` 仅编译通过，其运行验证状态不因这份文档改变。
 
@@ -241,3 +241,20 @@ P-01 保持 HV 化学原型，不为每个家族重做所有火箭。先做 L-10
 本次只交付这份可执行规划，没有加入模组运行包，没有完成任何新燃料、配方、模型、污染或推进逻辑。所有新玩法均为 TODO，未编译、未运行验证。
 
 第一项编码任务应是 **A1 中的化学推进资料抽取与补给/运载燃料分离**，其前置工件准备按 A0 处理。先保住现有 HV 化学首航、母站与登月闭环，再以 L-10 神秘无人型做第一个 EV 平替，不先制作“后期魔法超重型”。
+
+## 13. 首批实现（2026-12-10）
+
+神秘配方检查 TC4R，星辉配方检查 Astral Sorcery。两条路线各自可用。安装 Pollution 后可以使用火元素碎片、能量与秩序要素流体制备神秘推进剂，也可以用 Pollution 的基础星辉透镜制作聚焦器。航标另需 Pollution 和 Botania，后者为捆绑版的亚尔夫海姆地形生成提供方块。注册表缺少对应材料时，相关配方整条跳过。
+
+| 模块 | 专用材料与工艺 | 推进剂装载量 |
+| --- | --- | ---: |
+| 神秘 EV | 神秘锭、魔尘、不锈钢与密封件制成喷注器，再配 EV 泵、传感器和储箱板 | 23,000 mB |
+| 神秘 IV | 用神秘锭、IV 泵和钨钢升级 EV 发动机 | 22,700 mB |
+| 星辉 EV | 初阶玻璃透镜、岩晶和银制成聚焦器，再配 EV 泵、传感器和储箱板 | 22,000 mB |
+| 星辉 IV | 用调谐岩晶、IV 传感器和钨钢升级 EV 发动机 | 21,750 mB |
+
+原生神秘推进剂在 EV 搅拌机消耗乙醇、魔尘及火和秩序碎片。星辉推进剂在 EV 搅拌机消耗等量的液态星能与蒸馏水。四个载荷上限由既有 L-10 无人舱包络决定。发射需要轨道研究资格，在 LP-1 输入总线放入 L-10 套件和对应发动机，选择相应的组装按钮。向推进剂输入仓注入对应混合液，并充入电力。更换推进方案时先清空输入仓中的旧燃料。魔法混合液包含工质，独立液氧预算为零。飞控保存版本化推进方案及剩余燃料，旧飞船档案按化学方案读取。
+
+分别完成两种 IV 发动机的无人入轨、返航与地面回收后，玩家在主世界持亚尔夫海姆航标右键即可进入 `pollution:alfheim`。航标由神秘喷注器、星辉聚焦器、IV 传感器、钨钢与月光树脂在 IV 装配机制造。航权来自玩家的真实任务账本。航标预载区块后检查落脚点，返程回到主世界的出发区域，航标遗失时可在亚尔夫海姆执行 `/astra alfheim return`。Pollution 的原生门仍通向地下世界。
+
+精灵尘和妖精石英分布更广，龙石居中，源质金属的矿脉权重更低。这些资源保留为到达后的探索奖励。上游维度、矿脉和原生门以捆绑版对应提交为准。[维度定义](https://github.com/MineRealms/Pollution-Unofficial-1.20.1/blob/e2a6b8b4f04f48adac73a6187eaeee193482146d/src/main/java/meowmel/pollution/dimension/PollutionDimensions.java) · [矿脉权重](https://github.com/MineRealms/Pollution-Unofficial-1.20.1/blob/e2a6b8b4f04f48adac73a6187eaeee193482146d/src/main/java/meowmel/pollution/dimension/worldgen/PollutionOreVeins.java#L125-L137) · [原生传送门](https://github.com/MineRealms/Pollution-Unofficial-1.20.1/blob/e2a6b8b4f04f48adac73a6187eaeee193482146d/src/main/java/meowmel/pollution/common/block/tile/PortalBlock.java#L101-L155)
