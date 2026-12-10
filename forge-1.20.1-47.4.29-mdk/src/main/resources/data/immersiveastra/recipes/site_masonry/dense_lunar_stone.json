@@ -1,0 +1,28 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "gcyr"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "SS",
+    "SS"
+  ],
+  "key": {
+    "S": [
+      {
+        "item": "gcyr:lunar_stone"
+      },
+      {
+        "item": "gcyr:cobbled_lunar_stone"
+      }
+    ]
+  },
+  "result": {
+    "item": "immersiveastra:dense_lunar_stone",
+    "count": 2
+  }
+}

@@ -7,6 +7,11 @@
     "immersiveastra:s0_window",
     "immersiveastra:orbital_observatory",
     "immersiveastra:orbital_thermoregulator",
-    "immersiveastra:orbital_rift_gate"
+    "immersiveastra:orbital_rift_gate",
+    "#immersiveastra:site_masonry",
+    "immersiveastra:cloister_tablet",
+    "immersiveastra:seismic_recorder",
+    "immersiveastra:frost_manifest",
+    "immersiveastra:ventilation_governor"
   ]
 }

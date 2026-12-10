@@ -16,7 +16,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 
 @Mod.EventBusSubscriber(modid = ExampleMod.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class SiteRenderer extends MobRenderer<SiteInhabitant, SiteRenderer.Model> {
-    private enum Shape { ENGINEER, PORTER, MENDER, SENTRY, LURKER }
+    private enum Shape { ENGINEER, PORTER, ICE_FACTOR, VENT_MECHANIC, MENDER, SENTRY, LURKER }
 
     private SiteRenderer(EntityRendererProvider.Context context, Shape shape) {
         super(context, new Model(shape), 0.4f);
@@ -25,6 +25,8 @@ public final class SiteRenderer extends MobRenderer<SiteInhabitant, SiteRenderer
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(Civilization.ENGINEER.get(), ctx -> new SiteRenderer(ctx, Shape.ENGINEER));
         event.registerEntityRenderer(Civilization.PORTER.get(), ctx -> new SiteRenderer(ctx, Shape.PORTER));
+        event.registerEntityRenderer(Civilization.ICE_FACTOR.get(), ctx -> new SiteRenderer(ctx, Shape.ICE_FACTOR));
+        event.registerEntityRenderer(Civilization.VENT_MECHANIC.get(), ctx -> new SiteRenderer(ctx, Shape.VENT_MECHANIC));
         event.registerEntityRenderer(Civilization.MENDER.get(), ctx -> new SiteRenderer(ctx, Shape.MENDER));
         event.registerEntityRenderer(Civilization.SENTRY.get(), ctx -> new SiteRenderer(ctx, Shape.SENTRY));
         event.registerEntityRenderer(Civilization.LURKER.get(), ctx -> new SiteRenderer(ctx, Shape.LURKER));
@@ -43,7 +45,10 @@ public final class SiteRenderer extends MobRenderer<SiteInhabitant, SiteRenderer
         Model(Shape shape) {
             var mesh = new MeshDefinition();
             var base = mesh.getRoot();
-            boolean upright = shape == Shape.ENGINEER || shape == Shape.PORTER;
+            boolean upright = switch (shape) {
+                case ENGINEER, PORTER, ICE_FACTOR, VENT_MECHANIC -> true;
+                default -> false;
+            };
             boolean sentry = shape == Shape.SENTRY;
             int hip = upright ? 13 : sentry ? 16 : 20;
             int height = upright ? 10 : sentry ? 8 : 5;
@@ -56,6 +61,15 @@ public final class SiteRenderer extends MobRenderer<SiteInhabitant, SiteRenderer
             }
             if (shape == Shape.PORTER) part(base, "cargo", 32, 0, 0, hip+1, 5, 11, 10, 6);
             if (shape == Shape.ENGINEER) part(base, "antenna", 48, 16, 3, hip-height-5, 1, 2, 5, 2);
+            if (shape == Shape.ICE_FACTOR) {
+                part(base, "insulated_collar", 0, 47, 0, hip-height+3, 0, 12, 3, 7);
+                part(base, "dispatch_satchel", 38, 43, -3, hip+1, -3, 6, 5, 3);
+            }
+            if (shape == Shape.VENT_MECHANIC) {
+                part(base, "air_filter_left", 0, 45, -3, hip, 4, 4, 9, 4);
+                part(base, "air_filter_right", 0, 45, 3, hip, 4, 4, 9, 4);
+                part(base, "respirator", 32, 44, 0, hip-height-1, -4, 6, 3, 3);
+            }
             if (shape == Shape.LURKER) part(base, "tail", 32, 0, 0, hip, 7, 5, 3, 9);
             int count = upright ? 2 : 4;
             for (int i = 0; i < count; i++) {

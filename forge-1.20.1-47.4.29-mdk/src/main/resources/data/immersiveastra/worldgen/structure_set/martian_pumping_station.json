@@ -2,7 +2,15 @@
   "structures": [
     {
       "structure": "immersiveastra:martian_pumping_station",
-      "weight": 1
+      "weight": 4
+    },
+    {
+      "structure": "immersiveastra:martian_ventilation_works",
+      "weight": 3
+    },
+    {
+      "structure": "immersiveastra:martian_ice_exchange",
+      "weight": 3
     }
   ],
   "placement": {

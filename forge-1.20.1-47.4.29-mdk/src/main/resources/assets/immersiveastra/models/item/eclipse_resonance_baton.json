@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "immersiveastra:item/eclipse_resonance_baton"
+  }
+}

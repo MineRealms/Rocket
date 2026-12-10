@@ -3,7 +3,7 @@ package cn.minerealms.ImmersiveAstra.civilization;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -24,25 +24,27 @@ public final class SurveyReader extends Item {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         if (level instanceof ServerLevel server) {
             var sites = server.registryAccess().registryOrThrow(Registries.STRUCTURE);
-            var archive = sites.get(ResourceLocation.fromNamespaceAndPath("immersiveastra", "lunar_mirror_array"));
-            var station = sites.get(ResourceLocation.fromNamespaceAndPath("immersiveastra", "martian_pumping_station"));
             var origin = player.chunkPosition();
             BlockPos nearest = null;
-            boolean lunar = false;
+            FieldSite nearestSite = null;
+            ItemStack journal = player.getItemInHand(hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
+            boolean skipRecorded = journal.is(Civilization.JOURNAL.get());
             for (ChunkPos pos : ChunkPos.rangeClosed(origin, RANGE).toList()) {
                 var chunk = server.getChunkSource().getChunkNow(pos.x, pos.z);
                 if (chunk == null) continue;
                 for (var start : chunk.getAllStarts().values()) {
-                    if (!start.isValid() || (start.getStructure() != archive && start.getStructure() != station)) continue;
+                    if (!start.isValid()) continue;
+                    FieldSite site = FieldSite.forStructure(sites.getKey(start.getStructure()));
+                    if (site == null || (skipRecorded && FieldJournal.has(journal, site.id))) continue;
                     BlockPos center = start.getBoundingBox().getCenter();
                     if (nearest == null || center.distSqr(player.blockPosition()) < nearest.distSqr(player.blockPosition())) {
                         nearest = center;
-                        lunar = start.getStructure() == archive;
+                        nearestSite = site;
                     }
                 }
             }
-            var message = nearest == null ? Component.translatable("site.immersiveastra.no_signal")
-                    : Component.translatable(lunar ? "site.immersiveastra.moon_signal" : "site.immersiveastra.mars_signal",
+            var message = nearest == null ? Component.translatable(skipRecorded ? "field.immersiveastra.no_new_signal" : "site.immersiveastra.no_signal")
+                    : Component.translatable("field.immersiveastra.signal", nearestSite.title(),
                     nearest.getX(), nearest.getZ());
             player.displayClientMessage(message, true);
             player.getCooldowns().addCooldown(this, 40);

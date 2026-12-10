@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/seismic_recorder"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/seismic_recorder_lit"
+    }
+  }
+}

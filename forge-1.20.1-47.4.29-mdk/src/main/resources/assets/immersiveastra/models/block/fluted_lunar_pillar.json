@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "side": "immersiveastra:block/fluted_lunar_pillar_side",
+    "end": "immersiveastra:block/fluted_lunar_pillar_end"
+  }
+}

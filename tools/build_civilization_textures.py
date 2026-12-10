@@ -59,6 +59,8 @@ for idx, (name, base, trim, glow) in enumerate((
 for name,base,trim,lens in [
     ("pump_engineer",(56,92,96),"#b78b5d","#ffdf99"),
     ("ice_porter",(118,75,52),"#ddbb88","#8ed5ce"),
+    ("ice_factor",(39,84,102),"#c9e0da","#c6fcf2"),
+    ("vent_mechanic",(93,64,47),"#c0864e","#ebd38e"),
     ("seam_mender",(87,97,115),"#bcb1a4","#a3edce"),
     ("mirror_sentry",(53,58,84),"#978cb7","#eea573"),
     ("fissure_lurker",(112,60,49),"#9b8870","#f6d579")]:
@@ -68,7 +70,7 @@ for name,base,trim,lens in [
         p.line((1,y,59,y),fill=trim)
         for x in range(2,59,7): p.point((x,y+1),fill="#242a30")
     p.rectangle((7,8,19,11),fill="#262831")
-    if name in ("pump_engineer","ice_porter"):
+    if name in ("pump_engineer","ice_porter","ice_factor","vent_mechanic"):
         p.rectangle((8,9,13,10),fill=lens)
         p.line((9,12,13,12),fill=trim)
     elif name=="mirror_sentry":
@@ -76,6 +78,18 @@ for name,base,trim,lens in [
         p.point((13,10),fill="white")
     else:
         for x in (8,12,15): p.point((x,9),fill=lens)
+    if name == "ice_factor":
+        # Pale thermal collar, webbing and the numbered dispatch wallet.
+        p.rectangle((0,47,37,56),fill="#a2bfba")
+        for x in range(2,37,4): p.line((x,48,x,55),fill="#d2e0d1")
+        p.rectangle((38,43,55,51),fill="#70513c",outline="#312e30")
+        p.line((40,48,54,48),fill="#cbb281")
+    elif name == "vent_mechanic":
+        # Pleated air filter cartridges and a dark respirator grille.
+        p.rectangle((0,45,16,57),fill="#5c5f5d")
+        for y in (48,51,54): p.line((0,y,15,y),fill="#9eaaa3")
+        p.rectangle((32,44,49,50),fill="#353635")
+        for x in range(34,48,3): p.line((x,46,x,49),fill="#ab906c")
     save(img,"entity",name)
 
 for name in ("optical_standard","ceramic_membrane","survey_reader"):

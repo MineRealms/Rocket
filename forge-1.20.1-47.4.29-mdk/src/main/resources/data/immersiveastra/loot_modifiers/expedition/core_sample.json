@@ -1,0 +1,13 @@
+{
+  "type": "immersiveastra:core_sample",
+  "conditions": [
+    {
+      "condition": "minecraft:match_tool",
+      "predicate": {
+        "items": [
+          "immersiveastra:core_sampler"
+        ]
+      }
+    }
+  ]
+}

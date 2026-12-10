@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/ventilation_governor"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/ventilation_governor_lit"
+    }
+  }
+}

@@ -2,7 +2,15 @@
   "structures": [
     {
       "structure": "immersiveastra:lunar_mirror_array",
-      "weight": 1
+      "weight": 4
+    },
+    {
+      "structure": "immersiveastra:lunar_interferometer",
+      "weight": 3
+    },
+    {
+      "structure": "immersiveastra:lunar_occult_cloister",
+      "weight": 2
     }
   ],
   "placement": {

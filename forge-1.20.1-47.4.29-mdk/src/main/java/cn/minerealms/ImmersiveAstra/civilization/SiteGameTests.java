@@ -85,6 +85,10 @@ public final class SiteGameTests {
         if (ModList.get().isLoaded("gcyr")) {
             verifyNaturalSite(test, "luna", "lunar_mirror_array", Civilization.ARCHIVE.get());
             verifyNaturalSite(test, "mars", "martian_pumping_station", Civilization.PUMP.get());
+            verifyNaturalSite(test, "luna", "lunar_interferometer", Civilization.SEISMOMETER.get());
+            verifyNaturalSite(test, "luna", "lunar_occult_cloister", Civilization.TABLET.get());
+            verifyNaturalSite(test, "mars", "martian_ice_exchange", Civilization.MANIFEST.get());
+            verifyNaturalSite(test, "mars", "martian_ventilation_works", Civilization.GOVERNOR.get());
         }
         test.succeed();
     }
@@ -99,11 +103,12 @@ public final class SiteGameTests {
                 ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, site));
         var holder = registry.getHolderOrThrow(key);
         var generator = level.getChunkSource().getGenerator();
+        String grid = planet.equals("luna") ? "lunar_mirror_array" : "martian_pumping_station";
+        var set = level.registryAccess().registryOrThrow(Registries.STRUCTURE_SET).get(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, grid));
+        test.assertTrue(set != null && set.structures().size() == 3 && set.structures().stream().anyMatch(entry -> entry.structure().is(key)),
+                "Sites on the same planet must share one weighted placement grid");
         if (!level.getServer().getWorldData().worldGenOptions().generateStructures()) {
-            // Vanilla's isolated GameTest server disables automatic structure placement.
-            var set = level.registryAccess().registryOrThrow(Registries.STRUCTURE_SET).get(key.location());
-            test.assertTrue(set != null && set.placement() instanceof net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement,
-                    "Missing random-spread placement for " + site);
+            // Vanilla's isolated GameTest server can disable automatic structure placement.
             var spread = (net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement) set.placement();
             for (int x = -2; x <= 2; x++) {
                 for (int z = -2; z <= 2; z++) {
@@ -111,7 +116,9 @@ public final class SiteGameTests {
                     var candidate = holder.value().generate(level.registryAccess(), generator, generator.getBiomeSource(),
                             level.getChunkSource().randomState(), level.getStructureManager(), level.getSeed(), pos, 0, level,
                             holder.value().biomes()::contains);
-                    if (candidate.isValid()) return;
+                    if (candidate.isValid()) {
+                        return;
+                    }
                 }
             }
             test.fail("No valid structure pieces in eligible planetary chunks: " + site);
@@ -131,6 +138,134 @@ public final class SiteGameTests {
             }
         }
         test.assertTrue(found, "Generated site lacks console: " + site);
+    }
+
+    @GameTest(template = "lunar_interferometer", rotationSteps = 3)
+    public static void calibrateSeismicStation(GameTestHelper test) {
+        var player = test.makeMockPlayer();
+        var book = new ItemStack(Civilization.JOURNAL.get());
+        var pos = test.absolutePos(new BlockPos(20, 2, 11));
+        record(test, player, pos, book);
+        test.assertTrue(FieldJournal.count(book) == 0, "Recorded an uncalibrated trace");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Civilization.STANDARD.get()));
+        use(test, player, pos);
+        test.assertTrue(player.getMainHandItem().is(Civilization.STANDARD.get()), "Recorder consumed its standard");
+        record(test, player, pos, book);
+        record(test, player, pos, book);
+        var copy = ItemStack.of(book.save(new net.minecraft.nbt.CompoundTag()));
+        test.assertTrue(FieldJournal.has(copy, FieldSite.SEISMIC.id) && FieldJournal.count(copy) == 1, "Journal lost or duplicated its record");
+        test.succeed();
+    }
+
+    @GameTest(template = "lunar_occult_cloister")
+    public static void interpretCloister(GameTestHelper test) {
+        var player = test.makeMockPlayer();
+        var book = new ItemStack(Civilization.JOURNAL.get());
+        var pos = test.absolutePos(new BlockPos(17, 3, 7));
+        test.assertEntityPresent(Civilization.LUNAR_WARD.get());
+        record(test, player, pos, book);
+        test.assertTrue(FieldJournal.has(book, FieldSite.CLOISTER.id) && !FieldJournal.has(book, FieldJournal.GLYPH), "Ordinary rubbing failed");
+        var marker = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo(
+                pos, Blocks.CHISELED_STONE_BRICKS.defaultBlockState(), null);
+        var result = LunarMasonry.INSTANCE.process(test.getLevel(), pos, pos, marker, marker,
+                new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings(), null);
+        if (ModList.get().isLoaded("thaumcraft")) {
+            var lens = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(ResourceLocation.parse("thaumcraft:thaumometer"));
+            player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(lens));
+            record(test, player, pos, book);
+            test.assertTrue(FieldJournal.has(book, FieldJournal.GLYPH), "Lens did not reveal the second inscription");
+            var block = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(result.state().getBlock());
+            test.assertTrue(ResourceLocation.parse("thaumcraft:arcane_stone_bricks").equals(block), "Inlay did not resolve to arcane bricks");
+        } else {
+            test.assertTrue(result.state().is(Blocks.CHISELED_STONE_BRICKS), "Missing-mod fallback replaced the stone");
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "martian_ice_exchange")
+    public static void validateIceCargo(GameTestHelper test) {
+        var player = test.makeMockPlayer();
+        player.getAbilities().instabuild = false;
+        var pos = test.absolutePos(new BlockPos(15, 2, 9));
+        use(test, player, pos);
+        test.assertTrue(!test.getLevel().getBlockState(pos).getValue(BlockStateProperties.LIT), "Validated without a sample");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SNOWBALL, 2));
+        use(test, player, pos);
+        use(test, player, pos);
+        test.assertTrue(player.getMainHandItem().getCount() == 1, "Repeat validation used more than one sample");
+        checkSpecialist(test, player, pos, FieldSite.ICE, Civilization.ICE_FACTOR.get(), Items.BAKED_POTATO, 1);
+        test.succeed();
+    }
+
+    @GameTest(template = "martian_ventilation_works", rotationSteps = 1)
+    public static void restartVentilation(GameTestHelper test) {
+        var player = test.makeMockPlayer();
+        player.getAbilities().instabuild = false;
+        var pos = test.absolutePos(new BlockPos(19, 2, 15));
+        use(test, player, pos);
+        test.assertTrue(!test.getLevel().getBlockState(pos).getValue(BlockStateProperties.LIT), "Unpowered governor started");
+        use(test, player, test.absolutePos(new BlockPos(18, 2, 15)));
+        use(test, player, pos);
+        checkSpecialist(test, player, pos, FieldSite.VENT, Civilization.VENT_MECHANIC.get(), Items.TORCH, 4);
+        test.succeed();
+    }
+
+    @GameTest(template = "martian_pumping_station")
+    public static void expeditionEquipment(GameTestHelper test) {
+        var player = test.makeMockPlayer();
+        var level = test.getLevel();
+        var point = new BlockPos(6, 3, 6);
+        var pos = test.absolutePos(point);
+        var louver = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse("immersiveastra:vent_louver"));
+        test.setBlock(point, louver);
+        level.setBlockAndUpdate(pos.above(), Blocks.REDSTONE_BLOCK.defaultBlockState());
+        test.assertTrue(level.getBlockState(pos).getValue(BlockStateProperties.OPEN), "Louver failed to open under power");
+        level.setBlockAndUpdate(pos.above(), Blocks.AIR.defaultBlockState());
+        test.assertTrue(!level.getBlockState(pos).getValue(BlockStateProperties.OPEN), "Louver failed to close after power loss");
+
+        var rangefinder = new ItemStack(Civilization.RANGEFINDER.get());
+        player.setItemInHand(InteractionHand.MAIN_HAND, rangefinder);
+        player.setShiftKeyDown(true);
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+        rangefinder.getItem().onItemUseFirst(rangefinder, new net.minecraft.world.item.context.UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        var mark = rangefinder.getTagElement("SurveyBenchmark");
+        test.assertTrue(mark != null && mark.getLong("Pos") == pos.asLong()
+                && mark.getString("Dimension").equals(level.dimension().location().toString()), "Rangefinder lost its benchmark");
+
+        if (ModList.get().isLoaded("gcyr")) {
+            var rock = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(ResourceLocation.parse("gcyr:martian_rock"));
+            var drops = Block.getDrops(rock.defaultBlockState(), level, pos, null, player, new ItemStack(ExpeditionMaterials.CORE_SAMPLER.get()));
+            test.assertTrue(drops.size() == 1 && drops.get(0).is(ExpeditionMaterials.MARTIAN_ROCK_FLOUR.get())
+                    && drops.get(0).getCount() == 1, "One Martian rock should give one sample");
+        }
+        var pick = new ItemStack(ExpeditionGear.GUARD_PICK.get());
+        var baton = new ItemStack(ExpeditionGear.BATON.get());
+        test.assertTrue(pick.getItem().isValidRepairItem(pick, new ItemStack(ExpeditionMaterials.FIRED_FERRIC_HEAD.get())), "Wrong pick repair stock");
+        test.assertTrue(baton.getItem().isValidRepairItem(baton, new ItemStack(ExpeditionMaterials.ETCHED_RESONANCE_PLATE.get())), "Wrong baton repair stock");
+        test.succeed();
+    }
+
+    private static void checkSpecialist(GameTestHelper test, Player player, BlockPos pos, FieldSite site,
+            net.minecraft.world.entity.EntityType<SiteInhabitant> specialist, net.minecraft.world.item.Item result, int count) {
+        var book = new ItemStack(Civilization.JOURNAL.get());
+        record(test, player, pos, book);
+        test.assertTrue(FieldJournal.has(book, site.id), "Could not record repaired instrument");
+        test.assertEntityPresent(specialist);
+        if (ModList.get().isLoaded("gcyr")) {
+            var stone = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(ResourceLocation.parse("gcyr:cobbled_martian_rock"));
+            var resident = test.getLevel().getEntities(specialist, new net.minecraft.world.phys.AABB(pos).inflate(8), mob -> true).get(0);
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(stone, 4));
+            resident.mobInteract(player, InteractionHand.MAIN_HAND);
+            test.assertTrue(player.getInventory().countItem(result) == count && player.getInventory().countItem(stone) == 0,
+                    "Unexpected payment or supplies");
+        }
+    }
+
+    private static void record(GameTestHelper test, Player player, BlockPos pos, ItemStack journal) {
+        player.setItemInHand(InteractionHand.MAIN_HAND, journal);
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+        var context = new net.minecraft.world.item.context.UseOnContext(player, InteractionHand.MAIN_HAND, hit);
+        journal.getItem().onItemUseFirst(journal, context);
     }
 
     private static void use(GameTestHelper test, Player player, BlockPos pos) {

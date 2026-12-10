@@ -42,8 +42,8 @@ def site(name, pump):
         entities.append({"pos": (9, (6, pos)), "blockPos": (9, (3, [x, 1, z])),
                          "nbt": (10, {"id": (8, NS + kind), "PersistenceRequired": (1, 1)})})
 
-    wall = "cut_red_sandstone" if pump else "polished_basalt"
-    floor = "waxed_weathered_cut_copper" if pump else "polished_deepslate"
+    wall = NS+("dense_martian_rock" if pump else "dense_lunar_stone")
+    floor = NS+("ferric_panel" if pump else "selenic_panel")
     for x in range(15):
         for z in range(15):
             for y in range(7):
@@ -65,10 +65,10 @@ def site(name, pump):
     for x in (2,12):
         for z in (3,11):
             for y in range(1,6):
-                place(x,y,z, "waxed_cut_copper" if pump else "chiseled_deepslate")
-            place(x,4,z,"ochre_froglight" if pump else "pearlescent_froglight")
+                place(x,y,z, NS+("kiln_brick" if pump else "selenoglyph_tile"))
+            place(x,4,z,"ochre_froglight" if pump else NS+"lunar_lightguide")
     for x in range(4,11):
-        place(x,0,9,"waxed_copper_block" if pump else "smooth_quartz")
+        place(x,0,9,NS+("duct_grate" if pump else "mirror_mosaic"))
     place(7,1,9,NS+("martian_pump" if pump else "lunar_archive"),facing="north",lit="false")
     for x in (4,10):
         place(x,1,9,NS+("pump_valve" if pump else "mirror_dial"),facing="north")
@@ -77,38 +77,38 @@ def site(name, pump):
         # The exposed hoist and gantry mark the mouth of the underground works.
         for x in (4,10):
             for y in range(7,13):
-                place(x,y,2,"waxed_weathered_cut_copper")
+                place(x,y,2,NS+"ferric_panel")
             for z in range(2,6):
-                place(x,7,z,"cut_red_sandstone")
+                place(x,7,z,NS+"dense_martian_rock")
         for x in range(4,11):
-            place(x,13,2,"waxed_exposed_cut_copper")
+            place(x,13,2,NS+"duct_grate")
         for y in range(8,13):
             place(8,y,2,"chain",axis="y",waterlogged="false")
         place(7,1,10,"cauldron")
         for z in range(4,12):
-            place(1,2,z,"waxed_exposed_copper")
+            place(1,2,z,NS+"duct_grate")
             place(13,1,z,"packed_ice")
         for x in (2,3,4):
             place(x,1,13,"barrel",facing="north",open="false")
         # The short bulkhead shields the arrival area from the service tunnel.
         for z in range(3,10):
             for y in range(1,5):
-                place(11,y,z,"red_sandstone" if y<3 else "tinted_glass")
+                place(11,y,z,NS+"kiln_brick" if y<3 else "tinted_glass")
         inhabitant(5,6,"pump_engineer")
         inhabitant(3,12,"ice_porter")
         inhabitant(12,7,"fissure_lurker")
     else:
         for x in (3,7,11):
             for y in range(2,5):
-                place(x,y,13,"amethyst_block" if y==3 else "tinted_glass")
+                place(x,y,13,NS+"mirror_mosaic" if y==3 else "tinted_glass")
         # Three tilted collector wings survive above the buried archive.
         for x,z,span in ((3,5,3),(11,5,3),(7,11,2)):
             for y in range(7,10):
-                place(x,y,z,"polished_basalt")
+                place(x,y,z,NS+"dense_lunar_stone")
             for dx in range(-span,span+1):
                 height = 10 + abs(dx)//2
                 for dz in (-1,0,1):
-                    place(x+dx,height,z+dz,"smooth_quartz_slab",type="bottom",waterlogged="false")
+                    place(x+dx,height,z+dz,NS+"mirror_mosaic_slab",type="bottom",waterlogged="false")
                 place(x+dx,height,z,"tinted_glass")
             place(x,12,z,"end_rod",facing="down")
         inhabitant(6,8,"seam_mender")

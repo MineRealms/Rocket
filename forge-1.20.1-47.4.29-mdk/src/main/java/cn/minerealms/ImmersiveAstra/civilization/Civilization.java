@@ -1,6 +1,8 @@
 package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.CreativeModeTab;
@@ -18,6 +20,16 @@ public final class Civilization {
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ExampleMod.MODID);
     private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ExampleMod.MODID);
 
+    private static final DeferredRegister<StructureProcessorType<?>> PROCESSORS = DeferredRegister.create(Registries.STRUCTURE_PROCESSOR, ExampleMod.MODID);
+    static final RegistryObject<StructureProcessorType<LunarMasonry>> LUNAR_MASONRY = PROCESSORS.register("lunar_masonry", () -> () -> LunarMasonry.CODEC);
+
+    public static final RegistryObject<Block> TABLET = fieldStation(FieldSite.CLOISTER);
+    public static final RegistryObject<Block> SEISMOMETER = fieldStation(FieldSite.SEISMIC);
+    public static final RegistryObject<Block> MANIFEST = fieldStation(FieldSite.ICE);
+    public static final RegistryObject<Block> GOVERNOR = fieldStation(FieldSite.VENT);
+    public static final RegistryObject<Item> RANGEFINDER = ITEMS.register("drift_rangefinder", DriftRangefinder::new);
+    public static final RegistryObject<Item> JOURNAL = ITEMS.register("field_journal", FieldJournal::new);
+
     public static final RegistryObject<Block> MIRROR = BLOCKS.register("mirror_dial", DialBlock::new);
     public static final RegistryObject<Block> VALVE = BLOCKS.register("pump_valve", DialBlock::new);
     public static final RegistryObject<Block> ARCHIVE = BLOCKS.register("lunar_archive", () -> new SiteConsole(false));
@@ -32,12 +44,26 @@ public final class Civilization {
     public static final RegistryObject<EntityType<SiteInhabitant>> SENTRY = inhabitant("mirror_sentry", MobCategory.MONSTER, 0.85f, 1.25f);
     public static final RegistryObject<EntityType<SiteInhabitant>> LURKER = inhabitant("fissure_lurker", MobCategory.MONSTER, 0.85f, 0.7f);
 
+    public static final RegistryObject<EntityType<SiteInhabitant>> ICE_FACTOR = inhabitant("ice_factor", MobCategory.CREATURE, 0.6f, 1.8f);
+    public static final RegistryObject<EntityType<SiteInhabitant>> VENT_MECHANIC = inhabitant("vent_mechanic", MobCategory.CREATURE, 0.6f, 1.8f);
+    public static final RegistryObject<EntityType<LunarWard>> LUNAR_WARD = ENTITIES.register("lunar_ward",
+            () -> EntityType.Builder.of(LunarWard::new, MobCategory.MONSTER).sized(1.0f, 1.45f)
+                    .clientTrackingRange(8).build(ExampleMod.MODID + ":lunar_ward"));
+
+    private static RegistryObject<Block> fieldStation(FieldSite site) {
+        return BLOCKS.register(site.station, () -> new FieldStation(site));
+    }
+
     private static RegistryObject<EntityType<SiteInhabitant>> inhabitant(String id, MobCategory category, float width, float height) {
         return ENTITIES.register(id, () -> EntityType.Builder.of(SiteInhabitant::new, category)
                 .sized(width, height).clientTrackingRange(8).build(ExampleMod.MODID + ":" + id));
     }
 
     public static void register(IEventBus bus) {
+        PROCESSORS.register(bus);
+        SiteMaterials.register(bus);
+        ExpeditionMaterials.register(bus);
+        ExpeditionGear.register(bus);
         BLOCKS.register(bus);
         ITEMS.register(bus);
         ENTITIES.register(bus);
@@ -46,16 +72,22 @@ public final class Civilization {
 
     public static void displayItems(CreativeModeTab.Output output) {
         if (!ModList.get().isLoaded("gcyr")) return;
+        SiteMaterials.displayItems(output);
+        ExpeditionMaterials.displayItems(output);
+        ExpeditionGear.displayItems(output);
+        output.accept(RANGEFINDER.get());
+        output.accept(JOURNAL.get());
         output.accept(STANDARD.get());
         output.accept(MEMBRANE.get());
         if (ModList.get().isLoaded("gtceu")) output.accept(READER.get());
     }
 
     private static void attributes(EntityAttributeCreationEvent event) {
-        for (var entry : java.util.List.of(ENGINEER, PORTER, MENDER, SENTRY, LURKER)) {
+        for (var entry : java.util.List.of(ENGINEER, PORTER, MENDER, SENTRY, LURKER, ICE_FACTOR, VENT_MECHANIC)) {
             var type = entry.get();
             event.put(type, SiteInhabitant.attributes(type).build());
         }
+        event.put(LUNAR_WARD.get(), LunarWard.attributes().build());
     }
 
     private Civilization() {}
