@@ -1,11 +1,14 @@
 package cn.minerealms.ImmersiveAstra.civilization;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.item.Item;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraft.world.Difficulty;
@@ -25,6 +28,10 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 public final class SiteInhabitant extends PathfinderMob {
     private static final ResourceLocation COBBLE = ResourceLocation.fromNamespaceAndPath("gcyr", "cobbled_martian_rock");
+
+    private BlockPos workstation;
+    private String workstationDimension;
+    private long nextStationSearch;
 
     public SiteInhabitant(EntityType<? extends SiteInhabitant> type, Level level) {
         super(type, level);
@@ -47,7 +54,7 @@ public final class SiteInhabitant extends PathfinderMob {
             goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.1, false));
         } else {
             goalSelector.addGoal(1, new PanicGoal(this, 1.25));
-            if (isSpecialist()) goalSelector.addGoal(3, new MoveTowardsRestrictionGoal(this, 0.8));
+            if (isResident()) goalSelector.addGoal(3, new MoveTowardsRestrictionGoal(this, 0.8));
         }
         if (getType() != Civilization.LURKER.get()) goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.65));
         goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 7));
@@ -56,7 +63,7 @@ public final class SiteInhabitant extends PathfinderMob {
 
     @Override protected void customServerAiStep() {
         super.customServerAiStep();
-        if (isSpecialist() && !hasRestriction()) restrictTo(blockPosition(), 6);
+        if (isResident() && (tickCount == 1 || (tickCount + getId()) % 40 == 0)) resolveWorkstation();
         if (tickCount % 100 != 0 || getType() != Civilization.MENDER.get() || getLastHurtByMob() != null) return;
         BlockPos origin = blockPosition();
         for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-5,-1,-5), origin.offset(5,1,5))) {
@@ -70,12 +77,13 @@ public final class SiteInhabitant extends PathfinderMob {
     }
 
     @Override protected InteractionResult mobInteract(Player player, InteractionHand hand) {
-        boolean engineer = getType() == Civilization.ENGINEER.get();
-        if (!engineer && getType() != Civilization.PORTER.get() && !isSpecialist()) {
-            return super.mobInteract(player, hand);
-        }
+        if (!isResident()) return super.mobInteract(player, hand);
         if (level().isClientSide) return InteractionResult.SUCCESS;
-        String reply = isSpecialist() ? specialistReply(player, hand) : pumpReply(player, hand, engineer);
+        var station = resolveWorkstation();
+        String reply = "worker_off_duty";
+        if (station != null && workstation.closerToCenterThan(position(), 16)) {
+            reply = isSpecialist() ? specialistReply(station, player, hand) : pumpReply(station, player, hand);
+        }
         player.displayClientMessage(Component.translatable("site.immersiveastra." + reply), true);
         return InteractionResult.CONSUME;
     }
@@ -84,10 +92,13 @@ public final class SiteInhabitant extends PathfinderMob {
         return getType() == Civilization.ICE_FACTOR.get() || getType() == Civilization.VENT_MECHANIC.get();
     }
 
-    private String specialistReply(Player player, InteractionHand hand) {
+    private boolean isResident() {
+        return isSpecialist() || getType() == Civilization.ENGINEER.get() || getType() == Civilization.PORTER.get();
+    }
+
+    private String specialistReply(BlockState station, Player player, InteractionHand hand) {
         boolean ice = getType() == Civilization.ICE_FACTOR.get();
-        BlockPos station = nearestStation(ice ? Civilization.MANIFEST.get() : Civilization.GOVERNOR.get(), 14, false);
-        if (station == null || !level().getBlockState(station).getValue(BlockStateProperties.LIT)) {
+        if (!station.getValue(BlockStateProperties.LIT)) {
             return ice ? "ice_sample_hint" : "vent_power_hint";
         }
         ItemStack payment = player.getItemInHand(hand);
@@ -98,8 +109,10 @@ public final class SiteInhabitant extends PathfinderMob {
         return ice ? "ice_offer" : "vent_offer";
     }
 
-    private String pumpReply(Player player, InteractionHand hand, boolean engineer) {
-        if (nearestStation(Civilization.PUMP.get(), 8, true) != null) {
+    private String pumpReply(BlockState station, Player player, InteractionHand hand) {
+        if (station.is(Civilization.MANIFEST.get())) return "cold_store_porter";
+        boolean engineer = getType() == Civilization.ENGINEER.get();
+        if (station.getValue(BlockStateProperties.LIT)) {
             if (engineer) return "water_running";
             ItemStack payment = player.getItemInHand(hand);
             if (payment.is(Items.CLAY_BALL) && payment.getCount() >= 3) {
@@ -108,17 +121,72 @@ public final class SiteInhabitant extends PathfinderMob {
             }
             return "trade_offer";
         }
-        if (!engineer && nearestStation(Civilization.MANIFEST.get(), 14, false) != null) return "cold_store_porter";
-        return engineer ? "engineer" : "porter";
+        if (!engineer) return "porter";
+        Direction left = station.getValue(DialBlock.FACING).getClockWise();
+        BlockPos leftPos = workstation.relative(left, 3);
+        BlockPos rightPos = workstation.relative(left.getOpposite(), 3);
+        if (!level().hasChunkAt(leftPos) || !level().hasChunkAt(rightPos)) return "engineer";
+        BlockState leftValve = level().getBlockState(leftPos);
+        BlockState rightValve = level().getBlockState(rightPos);
+        if (!leftValve.is(Civilization.VALVE.get()) || !rightValve.is(Civilization.VALVE.get())) return "engineer_missing_valve";
+        boolean leftOK = leftValve.getValue(DialBlock.FACING) == left.getOpposite();
+        boolean rightOK = rightValve.getValue(DialBlock.FACING) == left;
+        if (leftOK && rightOK) return "need_copper";
+        if (leftOK) return "engineer_turn_right";
+        if (rightOK) return "engineer_turn_left";
+        return "engineer";
     }
 
-    private BlockPos nearestStation(Block block, int range, boolean mustBeLit) {
-        for (BlockPos pos : BlockPos.withinManhattan(blockPosition(), range, 2, range)) {
+    private boolean acceptsWorkstation(BlockState state) {
+        if (getType() == Civilization.ICE_FACTOR.get()) return state.is(Civilization.MANIFEST.get());
+        if (getType() == Civilization.VENT_MECHANIC.get()) return state.is(Civilization.GOVERNOR.get());
+        return state.is(Civilization.PUMP.get()) ||
+                (getType() == Civilization.PORTER.get() && state.is(Civilization.MANIFEST.get()));
+    }
+
+    // A sleeping chunk is not a missing workstation. Keep the binding without loading it.
+    private BlockState resolveWorkstation() {
+        String dimension = level().dimension().location().toString();
+        if (workstation != null) {
+            if (dimension.equals(workstationDimension)) {
+                if (!level().hasChunkAt(workstation)) return null;
+                BlockState state = level().getBlockState(workstation);
+                if (acceptsWorkstation(state)) return state;
+            }
+            workstation = null;
+            workstationDimension = null;
+            clearRestriction();
+        }
+        long now = level().getGameTime();
+        if (now < nextStationSearch) return null;
+        nextStationSearch = now + 200 + Math.floorMod(getId(), 100);
+        for (BlockPos pos : BlockPos.withinManhattan(blockPosition(), 14, 3, 14)) {
             if (!level().hasChunkAt(pos)) continue;
             var state = level().getBlockState(pos);
-            if (state.is(block) && (!mustBeLit || state.getValue(BlockStateProperties.LIT))) return pos.immutable();
+            if (!acceptsWorkstation(state)) continue;
+            workstation = pos.immutable();
+            workstationDimension = dimension;
+            restrictTo(workstation, 6);
+            return state;
         }
         return null;
+    }
+
+    @Override public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        if (workstation != null) {
+            tag.putLong("AstraWorkstation", workstation.asLong());
+            tag.putString("AstraWorkDimension", workstationDimension);
+        }
+    }
+
+    @Override public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        if (tag.contains("AstraWorkstation", Tag.TAG_LONG) && tag.contains("AstraWorkDimension", Tag.TAG_STRING)) {
+            workstation = BlockPos.of(tag.getLong("AstraWorkstation"));
+            workstationDimension = tag.getString("AstraWorkDimension");
+            if (workstationDimension.equals(level().dimension().location().toString())) restrictTo(workstation, 6);
+        }
     }
 
     private static void exchange(Player player, ItemStack payment, int cost, Item supplies, int count) {

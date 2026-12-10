@@ -1,0 +1,98 @@
+{
+  "tier0": [
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 1
+      },
+      "sell": {
+        "item": "minecraft:paper",
+        "count": 6
+      },
+      "maxUses": 6,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 1
+      },
+      "sell": {
+        "item": "minecraft:glass_bottle",
+        "count": 4
+      },
+      "maxUses": 5,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 1
+      },
+      "sell": {
+        "item": "minecraft:ink_sac",
+        "count": 3
+      },
+      "maxUses": 4,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 2
+      },
+      "sell": {
+        "item": "minecraft:book",
+        "count": 1
+      },
+      "maxUses": 5,
+      "priceMultiplier": 0.0
+    }
+  ],
+  "tier1": [
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 1
+      },
+      "buyB": {
+        "item": "minecraft:book",
+        "count": 1
+      },
+      "sell": {
+        "item": "minecraft:writable_book",
+        "count": 1
+      },
+      "maxUses": 3,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 2
+      },
+      "sell": {
+        "item": "minecraft:lantern",
+        "count": 1
+      },
+      "maxUses": 4,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 3
+      },
+      "buyB": {
+        "item": "minecraft:book",
+        "count": 2
+      },
+      "sell": {
+        "item": "minecraft:bookshelf",
+        "count": 1
+      },
+      "maxUses": 3,
+      "priceMultiplier": 0.0
+    }
+  ]
+}

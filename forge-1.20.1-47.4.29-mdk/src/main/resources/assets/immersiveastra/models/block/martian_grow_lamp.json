@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "immersiveastra:block/martian_grow_lamp_side",
+    "bottom": "immersiveastra:block/martian_grow_lamp_lens",
+    "top": "immersiveastra:block/martian_grow_lamp_lens"
+  }
+}

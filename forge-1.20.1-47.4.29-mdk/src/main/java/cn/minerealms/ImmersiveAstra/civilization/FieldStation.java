@@ -29,11 +29,11 @@ final class FieldStation extends Block {
     FieldStation(FieldSite site) {
         super(Properties.copy(Blocks.DEEPSLATE_TILES).strength(4).lightLevel(s -> s.getValue(BlockStateProperties.LIT) ? 6 : 0));
         this.site = site;
-        registerDefaultState(defaultBlockState().setValue(BlockStateProperties.LIT, false));
+        registerDefaultState(defaultBlockState().setValue(BlockStateProperties.LIT, false).setValue(FieldSite.ANNEX, false));
     }
 
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(BlockStateProperties.LIT);
+        builder.add(BlockStateProperties.LIT, FieldSite.ANNEX);
     }
 
     static boolean hasLens(ItemStack stack) {

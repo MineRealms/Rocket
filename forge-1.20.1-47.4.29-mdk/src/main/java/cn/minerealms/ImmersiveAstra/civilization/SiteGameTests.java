@@ -89,6 +89,10 @@ public final class SiteGameTests {
             verifyNaturalSite(test, "luna", "lunar_occult_cloister", Civilization.TABLET.get());
             verifyNaturalSite(test, "mars", "martian_ice_exchange", Civilization.MANIFEST.get());
             verifyNaturalSite(test, "mars", "martian_ventilation_works", Civilization.GOVERNOR.get());
+            verifyNaturalSite(test, "luna", "lunar_shadow_scriptorium", Civilization.TABLET.get());
+            verifyNaturalSite(test, "luna", "lunar_beacon_foundry", Civilization.ARCHIVE.get());
+            verifyNaturalSite(test, "mars", "martian_courtyard_habitat", Civilization.GOVERNOR.get());
+            verifyNaturalSite(test, "mars", "martian_root_cellar", Civilization.MANIFEST.get());
         }
         test.succeed();
     }
@@ -105,7 +109,7 @@ public final class SiteGameTests {
         var generator = level.getChunkSource().getGenerator();
         String grid = planet.equals("luna") ? "lunar_mirror_array" : "martian_pumping_station";
         var set = level.registryAccess().registryOrThrow(Registries.STRUCTURE_SET).get(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, grid));
-        test.assertTrue(set != null && set.structures().size() == 3 && set.structures().stream().anyMatch(entry -> entry.structure().is(key)),
+        test.assertTrue(set != null && set.structures().size() == 5 && set.structures().stream().anyMatch(entry -> entry.structure().is(key)),
                 "Sites on the same planet must share one weighted placement grid");
         if (!level.getServer().getWorldData().worldGenOptions().generateStructures()) {
             // Vanilla's isolated GameTest server can disable automatic structure placement.
@@ -132,7 +136,8 @@ public final class SiteGameTests {
         var box = start.getBoundingBox();
         boolean found = false;
         for (BlockPos pos : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
-            if (level.getBlockState(pos).is(console)) {
+            var state = level.getBlockState(pos);
+            if (state.is(console) && FieldSite.forStation(state) == FieldSite.forStructure(key.location())) {
                 found = true;
                 break;
             }
@@ -207,6 +212,25 @@ public final class SiteGameTests {
         use(test, player, test.absolutePos(new BlockPos(18, 2, 15)));
         use(test, player, pos);
         checkSpecialist(test, player, pos, FieldSite.VENT, Civilization.VENT_MECHANIC.get(), Items.TORCH, 4);
+        test.succeed();
+    }
+
+    @GameTest(template = "martian_root_cellar", rotationSteps = 1)
+    public static void recordRootCellar(GameTestHelper test) {
+        var player = test.makeMockPlayer();
+        player.getAbilities().instabuild = false;
+        var manifest = test.absolutePos(new BlockPos(10, 1, 21));
+        var book = new ItemStack(Civilization.JOURNAL.get());
+        book.getOrCreateTagElement("PlanetaryFieldNotes").putBoolean(FieldSite.ICE.id, true);
+        record(test, player, manifest, book);
+        test.assertTrue(!FieldJournal.has(book, FieldSite.CELLAR.id), "Unvalidated cargo was recorded");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SNOWBALL));
+        use(test, player, manifest);
+        record(test, player, manifest, book);
+        record(test, player, manifest, book);
+        var saved = ItemStack.of(book.save(new net.minecraft.nbt.CompoundTag()));
+        test.assertTrue(FieldJournal.has(saved, FieldSite.ICE.id) && FieldJournal.has(saved, FieldSite.CELLAR.id)
+                && FieldJournal.count(saved) == 2, "Root cellar and ice exchange records must survive independently");
         test.succeed();
     }
 

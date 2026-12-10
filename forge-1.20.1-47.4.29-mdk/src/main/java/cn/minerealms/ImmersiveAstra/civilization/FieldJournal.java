@@ -40,18 +40,18 @@ public final class FieldJournal extends Item {
         Level level = context.getLevel();
         Player player = context.getPlayer();
         var state = level.getBlockState(context.getClickedPos());
-        var site = FieldSite.forBlock(state.getBlock());
+        var site = FieldSite.forStation(state);
         if (site == null || player == null) return InteractionResult.PASS;
         if (level.isClientSide) return InteractionResult.SUCCESS;
         String message;
-        if (!state.getValue(BlockStateProperties.LIT) && site != FieldSite.CLOISTER) {
-            message = "hint." + site.id;
+        if (!state.getValue(BlockStateProperties.LIT) && site.instrument != FieldSite.CLOISTER) {
+            message = "hint." + site.instrument.id;
         } else {
             message = has(book, site.id) ? "already" : "recorded";
             var entries = book.getOrCreateTagElement(NOTES);
             entries.putBoolean(site.id, true);
             var otherHand = context.getHand() == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-            if (site == FieldSite.CLOISTER && !entries.getBoolean(GLYPH) && FieldStation.hasLens(player.getItemInHand(otherHand))) {
+            if (site.instrument == FieldSite.CLOISTER && !entries.getBoolean(GLYPH) && FieldStation.hasLens(player.getItemInHand(otherHand))) {
                 entries.putBoolean(GLYPH, true);
                 message = "decoded";
             }

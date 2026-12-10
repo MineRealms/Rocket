@@ -24,12 +24,12 @@ public final class SiteConsole extends DialBlock {
 
     public SiteConsole(boolean pump) {
         this.pump = pump;
-        registerDefaultState(defaultBlockState().setValue(BlockStateProperties.LIT, false));
+        registerDefaultState(defaultBlockState().setValue(BlockStateProperties.LIT, false).setValue(FieldSite.ANNEX, false));
     }
 
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
-        builder.add(BlockStateProperties.LIT);
+        builder.add(BlockStateProperties.LIT, FieldSite.ANNEX);
     }
 
     @Override public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {

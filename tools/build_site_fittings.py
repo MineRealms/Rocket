@@ -2,7 +2,7 @@
 from PIL import ImageDraw
 from build_site_materials import ASSETS, DATA, GCYR, NS, grain, model, write
 
-FITTINGS = ("lunar_lightguide", "fluted_lunar_pillar", "martian_firebrick", "vent_louver")
+FITTINGS = ("lunar_lightguide", "fluted_lunar_pillar", "martian_firebrick", "vent_louver", "martian_grow_lamp")
 
 
 def texture(name, image):
@@ -53,6 +53,32 @@ def firebrick():
     return image
 
 
+def grow_lamp():
+    lens = grain((129, 78, 55), 87, 4)
+    p = ImageDraw.Draw(lens)
+    p.rectangle((1,1,30,30), outline="#494245")
+    p.rectangle((3,3,28,28), fill="#564641", outline="#d59767")
+    for x in (5,11,17,23):
+        p.rectangle((x,5,x+3,26), fill="#d99669")
+        p.line((x+1,6,x+1,25), fill="#fff1be", width=2)
+    for x in (2,29):
+        for y in (2,29):
+            p.point((x,y), fill="#dbc1a2")
+    side = grain((120,71,55), 46, 4)
+    p = ImageDraw.Draw(side)
+    for y in (1,27):
+        p.rectangle((0,y,31,y+2), fill="#5c4740")
+        p.line((0,y+2,31,y+2), fill="#cd9569")
+    for x in range(3,31,5):
+        p.rectangle((x,9,x+2,22), fill="#51433f")
+        p.line((x+1,10,x+1,21), fill="#e4a877")
+    texture("martian_grow_lamp_lens", lens)
+    texture("martian_grow_lamp_side", side)
+    end = NS + ":block/martian_grow_lamp_lens"
+    write(ASSETS/"models/block", "martian_grow_lamp", {"parent":"minecraft:block/cube_bottom_top",
+          "textures":{"side":NS+":block/martian_grow_lamp_side","bottom":end,"top":end}})
+
+
 def louver():
     image = grain((112,89,79), 66, 3)
     p = ImageDraw.Draw(image)
@@ -83,6 +109,7 @@ def generate():
     model("lunar_lightguide",lightguide())
     model("martian_firebrick",firebrick())
     pillar()
+    grow_lamp()
     louvers = louver()
     for name in FITTINGS:
         key = NS+":"+name
@@ -106,6 +133,9 @@ def generate():
         write(DATA/"recipes/site_masonry",name,{"conditions":GCYR,"type":"minecraft:crafting_shapeless",
               "category":"building","ingredients":[{"item":NS+":"+i} for i in inputs],
               "result":{"item":NS+":"+name,"count":2 if name=="martian_firebrick" else 1}})
+    write(DATA/"recipes/site_masonry","martian_grow_lamp",{"conditions":GCYR,"type":"minecraft:crafting_shapeless",
+          "category":"building","ingredients":[{"item":NS+":ferric_panel"},{"item":NS+":ground_optical_glass"},
+          {"item":"minecraft:glowstone_dust"}],"result":{"item":NS+":martian_grow_lamp","count":1}})
     write(DATA/"recipes/site_masonry","fluted_lunar_pillar",{"conditions":GCYR,"type":"minecraft:stonecutting",
           "ingredient":{"item":NS+":dense_lunar_stone"},"result":NS+":fluted_lunar_pillar","count":1})
     write(DATA/"tags/blocks","site_fittings",{"replace":False,"values":[NS+":"+n for n in FITTINGS]})

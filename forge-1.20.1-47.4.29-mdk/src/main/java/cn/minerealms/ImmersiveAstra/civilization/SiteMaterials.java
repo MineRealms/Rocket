@@ -37,6 +37,8 @@ public final class SiteMaterials {
         material("martian_firebrick", () -> new Block(BlockBehaviour.Properties.copy(Blocks.BRICKS)
                 .requiresCorrectToolForDrops().strength(3.5f, 12.0f)));
         material("vent_louver", VentLouverBlock::new);
+        material("martian_grow_lamp", () -> new Block(BlockBehaviour.Properties.copy(Blocks.BRICKS)
+                .requiresCorrectToolForDrops().lightLevel(state -> 15)));
         BLOCKS.register(bus);
         ITEMS.register(bus);
     }

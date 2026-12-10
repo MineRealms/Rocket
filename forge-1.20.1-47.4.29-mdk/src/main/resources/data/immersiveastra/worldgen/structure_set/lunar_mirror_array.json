@@ -11,6 +11,14 @@
     {
       "structure": "immersiveastra:lunar_occult_cloister",
       "weight": 2
+    },
+    {
+      "structure": "immersiveastra:lunar_shadow_scriptorium",
+      "weight": 1
+    },
+    {
+      "structure": "immersiveastra:lunar_beacon_foundry",
+      "weight": 1
     }
   ],
   "placement": {

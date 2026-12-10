@@ -11,6 +11,14 @@
     {
       "structure": "immersiveastra:martian_ice_exchange",
       "weight": 3
+    },
+    {
+      "structure": "immersiveastra:martian_courtyard_habitat",
+      "weight": 2
+    },
+    {
+      "structure": "immersiveastra:martian_root_cellar",
+      "weight": 2
     }
   ],
   "placement": {

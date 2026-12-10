@@ -1,4 +1,4 @@
-"""Generate the lunar cloister and seismic array. Run from any working directory."""
+"""Generate the lunar civilization sites. Run from any working directory."""
 import gzip
 import json
 
@@ -16,6 +16,7 @@ class Template:
         self.size = size
         self.blocks = {}
         self.entities = []
+        self.block_entities = {}
         self.palette = {}
 
     def set(self, x, y, z, block, **properties):
@@ -47,6 +48,13 @@ class Template:
         self.set(x, y, z, "minecraft:soul_lantern" if soul else "minecraft:lantern",
                  hanging="false", waterlogged="false")
 
+    def lectern(self, x, y, z, facing, title, pages):
+        self.set(x, y, z, "minecraft:lectern", facing=facing, has_book="true", powered="false")
+        book = {"id": (8, "minecraft:written_book"), "Count": (1, 1), "tag": (10, {
+            "title": (8, title), "author": (8, "Luna"), "pages": (9, (8, [
+                json.dumps({"text": page}, ensure_ascii=False) for page in pages]))})}
+        self.block_entities[x, y, z] = {"id": (8, "minecraft:lectern"), "Book": (10, book), "Page": (3, 0)}
+
     def mob(self, x, y, z, mob):
         self.entities.append({"pos": (9, (6, [x+0.5, float(y), z+0.5])),
                               "blockPos": (9, (3, [x, y, z])),
@@ -60,6 +68,9 @@ class Template:
                 state["Properties"] = (10, {key: (8, value) for key, value in properties})
             palette.append(state)
         records = [{"pos": (9, (3, list(pos))), "state": (3, index)} for pos, index in self.blocks.items()]
+        for record, pos in zip(records, self.blocks):
+            if pos in self.block_entities:
+                record["nbt"] = (10, self.block_entities[pos])
         root = {"DataVersion": (3, 3465), "size": (9, (3, self.size)), "palette": (9, (10, palette)),
                 "blocks": (9, (10, records)), "entities": (9, (10, self.entities))}
         DATA.mkdir(parents=True, exist_ok=True)
@@ -156,6 +167,87 @@ def array():
     return s
 
 
+def scriptorium():
+    s = Template([33, 17, 29])
+    # A shallow east-west processional hall links the scribe cells with a
+    # stepped, sunken inscription court. A raised roof comb casts the phase marks.
+    s.hall(2, 4, 13, 22, 5, DENSE)
+    s.hall(12, 2, 28, 23, 7, PANEL)
+    s.hall(5, 20, 26, 27, 5, PANEL)
+    for x in (12, 13):
+        s.box(x, 1, 10, x, 3, 13, AIR)
+    for x in (8, 20):
+        s.box(x-1, 1, 20, x+1, 3, 23, AIR)
+    # Three copying cells share a central aisle; each has a stone writing bench.
+    for z in (7, 12, 17):
+        s.box(3, 1, z-1, 6, 3, z-1, DENSE)
+        s.box(3, 1, z+1, 5, 1, z+1, GLYPH)
+        s.light(3, 2, z+1, True)
+    s.lectern(7, 1, 15, "east", "Shadow Rubbings", [
+        "月影抄本\n\n初刻留空，次刻留弯，末刻成圆。沿三幅拓印穿过抄写室，石碑立于月相墙前。",
+        "Shadow rubbings\n\nBlank, crescent, disc. Pass the three impressions and find the tablet in the eastern court.",
+        "抄录时，调查手册执于主手，神秘探测器执于副手。\n\nCopy with the journal in one hand and the thaumometer in the other."])
+    for i, x in enumerate((15, 20, 25)):
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                if abs(dx)+abs(dy) <= 1 and dx <= i-1:
+                    s.set(x+dx, 4+dy, 2, MIRROR)
+        s.box(x-1, 1, 4, x+1, 1, 5, GLYPH)
+    s.set(20, 2, 4, NS+"cloister_tablet", lit="false", annex="true")
+    for x in (17, 23):
+        s.set(x, 1, 7, "minecraft:chiseled_stone_bricks")
+        s.light(x, 2, 7, True)
+    for z in (8, 13, 18):
+        s.box(25, 1, z, 26, 1, z+1, DENSE)
+        s.light(26, 2, z)
+    s.shaft(15, 23, 12)
+    for x, height in ((13, 11), (16, 13), (19, 15), (22, 12), (25, 10)):
+        s.box(x, 8, 11, x+1, height, 12, DENSE)
+        s.box(x, height, 11, x+1, height, 12, GLYPH)
+    s.mob(10, 1, 8, "seam_mender")
+    return s
+
+
+def beacon_foundry():
+    s = Template([37, 19, 29])
+    # A long work floor terminates under an open-ended optical test truss.
+    # The distribution racks and calibration console sit on opposite sides.
+    s.hall(2, 6, 33, 20, 6, PANEL)
+    s.hall(8, 19, 21, 26, 5, DENSE)
+    s.box(11, 1, 19, 15, 3, 20, AIR)
+    for x in range(4, 32):
+        for z in (10, 15):
+            s.set(x, 0, z, GLYPH if x % 4 == 0 else PANEL)
+    for x in (5, 9, 13):
+        s.box(x, 1, 7, x, 3, 8, DENSE)
+        s.set(x, 2, 8, MIRROR)
+    for x in (5, 16, 30):
+        for z in (9, 18):
+            s.set(x, 1, z, DENSE)
+            s.light(x, 2, z)
+    s.box(19, 1, 7, 29, 1, 9, PANEL)
+    s.set(24, 2, 8, NS+"lunar_archive", facing="south", lit="false", annex="true")
+    for x in (21, 27):
+        s.set(x, 2, 8, NS+"mirror_dial", facing="south")
+    s.lectern(18, 1, 12, "west", "Line Acceptance", [
+        "校准工单\n\n将两只定向盘都转向档案台，复核光路，再操作中台。每座装调场只配发一枚光学校准件。",
+        "Acceptance test\n\nPoint both dials inward. Operate the archive to withdraw this bench's single optical standard."])
+    s.shaft(17, 22, 12)
+    # Two straddling gantries support a longitudinal, stepped alignment rail.
+    for x in (8, 27):
+        for z in (8, 17):
+            s.box(x, 7, z, x+1, 13, z+1, DENSE)
+            s.box(x, 13, z, x+1, 14, z+1, GLYPH)
+        s.box(x, 14, 8, x+1, 14, 18, PANEL)
+    for x in range(7, 30):
+        s.set(x, 15, 12, MIRROR if x % 4 == 0 else DENSE)
+    s.box(13, 13, 12, 14, 14, 12, GLYPH)
+    s.box(21, 12, 12, 22, 14, 12, GLYPH)
+    s.mob(11, 1, 13, "seam_mender")
+    s.mob(30, 1, 14, "mirror_sentry")
+    return s
+
+
 def write_json(path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, indent=2)+"\n", encoding="utf8")
@@ -181,3 +273,5 @@ if __name__ == "__main__":
                {"processors": [{"processor_type": NS+"lunar_masonry"}]})
     register("lunar_occult_cloister", cloister(), -7, NS+"lunar_masonry")
     register("lunar_interferometer", array(), -5, "minecraft:empty")
+    register("lunar_shadow_scriptorium", scriptorium(), -6, NS+"lunar_masonry")
+    register("lunar_beacon_foundry", beacon_foundry(), -5, "minecraft:empty")
