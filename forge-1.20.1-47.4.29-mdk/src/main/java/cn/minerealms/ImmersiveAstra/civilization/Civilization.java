@@ -1,0 +1,62 @@
+package cn.minerealms.ImmersiveAstra.civilization;
+
+import cn.minerealms.ImmersiveAstra.ExampleMod;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Item;
+import net.minecraftforge.fml.ModList;
+import net.minecraft.world.level.block.Block;
+import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+
+public final class Civilization {
+    private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, ExampleMod.MODID);
+    private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ExampleMod.MODID);
+    private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ExampleMod.MODID);
+
+    public static final RegistryObject<Block> MIRROR = BLOCKS.register("mirror_dial", DialBlock::new);
+    public static final RegistryObject<Block> VALVE = BLOCKS.register("pump_valve", DialBlock::new);
+    public static final RegistryObject<Block> ARCHIVE = BLOCKS.register("lunar_archive", () -> new SiteConsole(false));
+    public static final RegistryObject<Block> PUMP = BLOCKS.register("martian_pump", () -> new SiteConsole(true));
+    public static final RegistryObject<Item> READER = ITEMS.register("survey_reader", SurveyReader::new);
+    public static final RegistryObject<Item> STANDARD = ITEMS.register("optical_standard", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> MEMBRANE = ITEMS.register("ceramic_membrane", () -> new Item(new Item.Properties()));
+
+    public static final RegistryObject<EntityType<SiteInhabitant>> ENGINEER = inhabitant("pump_engineer", MobCategory.CREATURE, 0.6f, 1.8f);
+    public static final RegistryObject<EntityType<SiteInhabitant>> PORTER = inhabitant("ice_porter", MobCategory.CREATURE, 0.7f, 1.7f);
+    public static final RegistryObject<EntityType<SiteInhabitant>> MENDER = inhabitant("seam_mender", MobCategory.CREATURE, 0.75f, 0.65f);
+    public static final RegistryObject<EntityType<SiteInhabitant>> SENTRY = inhabitant("mirror_sentry", MobCategory.MONSTER, 0.85f, 1.25f);
+    public static final RegistryObject<EntityType<SiteInhabitant>> LURKER = inhabitant("fissure_lurker", MobCategory.MONSTER, 0.85f, 0.7f);
+
+    private static RegistryObject<EntityType<SiteInhabitant>> inhabitant(String id, MobCategory category, float width, float height) {
+        return ENTITIES.register(id, () -> EntityType.Builder.of(SiteInhabitant::new, category)
+                .sized(width, height).clientTrackingRange(8).build(ExampleMod.MODID + ":" + id));
+    }
+
+    public static void register(IEventBus bus) {
+        BLOCKS.register(bus);
+        ITEMS.register(bus);
+        ENTITIES.register(bus);
+        bus.addListener(Civilization::attributes);
+    }
+
+    public static void displayItems(CreativeModeTab.Output output) {
+        if (!ModList.get().isLoaded("gcyr")) return;
+        output.accept(STANDARD.get());
+        output.accept(MEMBRANE.get());
+        if (ModList.get().isLoaded("gtceu")) output.accept(READER.get());
+    }
+
+    private static void attributes(EntityAttributeCreationEvent event) {
+        for (var entry : java.util.List.of(ENGINEER, PORTER, MENDER, SENTRY, LURKER)) {
+            var type = entry.get();
+            event.put(type, SiteInhabitant.attributes(type).build());
+        }
+    }
+
+    private Civilization() {}
+}

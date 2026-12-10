@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "bottom": "minecraft:block/polished_deepslate",
+    "side": "immersiveastra:block/pump_casing",
+    "top": "immersiveastra:block/martian_pump_active"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "immersiveastra:pump_engineer",
+    "immersiveastra:ice_porter",
+    "immersiveastra:seam_mender",
+    "immersiveastra:mirror_sentry",
+    "immersiveastra:fissure_lurker"
+  ]
+}

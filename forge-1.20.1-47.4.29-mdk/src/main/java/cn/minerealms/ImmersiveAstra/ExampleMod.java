@@ -70,6 +70,7 @@ public class ExampleMod
                 cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.displayItems(output);
                 output.accept(cn.minerealms.ImmersiveAstra.hv.HvBlocks.PHOTOVOLTAIC_PANEL_ITEM.get());
                 cn.minerealms.ImmersiveAstra.lunar.LunarContent.displayItems().forEach(output::accept);
+                cn.minerealms.ImmersiveAstra.civilization.Civilization.displayItems(output);
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.CASING_ITEM.get());
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.FLOOR_ITEM.get());
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.WINDOW_ITEM.get());
@@ -80,6 +81,7 @@ public class ExampleMod
     public ExampleMod(FMLJavaModLoadingContext context)
     {
         IEventBus modEventBus = context.getModEventBus();
+        cn.minerealms.ImmersiveAstra.civilization.Civilization.register(modEventBus);
         cn.minerealms.ImmersiveAstra.hv.HvContent.register(modEventBus);
         cn.minerealms.ImmersiveAstra.hv.ArcaneContent.register(modEventBus);
         cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.register(modEventBus);
