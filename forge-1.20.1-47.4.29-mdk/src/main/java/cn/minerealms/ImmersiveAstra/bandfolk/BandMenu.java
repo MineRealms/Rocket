@@ -48,9 +48,12 @@ final class BandMenu extends AbstractContainerMenu {
             entries.add(person(player, band.commander, "commander"));
             band.playerMembers.stream().filter(id -> !id.equals(band.commander))
                     .map(id -> person(player, id, "member")).sorted(BY_NAME).forEach(entries::add);
-            player.serverLevel().players().stream().filter(other -> other.distanceToSqr(player) <= 64
-                    && !band.playerMembers.contains(other.getUUID()) && !other.isSpectator())
-                    .map(other -> person(player, other.getUUID(), "nearby")).sorted(BY_NAME).forEach(entries::add);
+            var party = FtbParty.of(player.getUUID());
+            player.getServer().getPlayerList().getPlayers().stream()
+                    .filter(other -> other.isAlive() && !other.isSpectator() && !band.playerMembers.contains(other.getUUID()))
+                    .filter(other -> BandService.near(player, other) || party.members().contains(other.getUUID()))
+                    .map(other -> person(player, other.getUUID(), BandService.near(player, other) ? "nearby" : "ftb_party"))
+                    .sorted(BY_NAME).forEach(entries::add);
         } else if (view.page() != Page.ORDERS && view.page() != Page.GUIDE) {
             band.hands.forEach((id, hand) -> {
                 var row = row(id, hand.name);

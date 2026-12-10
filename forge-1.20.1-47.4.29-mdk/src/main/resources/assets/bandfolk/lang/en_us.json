@@ -110,5 +110,9 @@
   "bandfolk.trade_busy": "The trader is serving someone else.",
   "bandfolk.trade_empty": "This catalog has no available trades.",
   "bandfolk.status.confirm_transfer": "[Accept command of %s's crew]",
-  "ledger.bandfolk.work_guide": "Store emeralds and seeds in your strongbox. Seal farmland while sneaking to assign a field. Sneak-use the ledger on a hand to select them. The job and catalog menus show the fee before you pay."
+  "ledger.bandfolk.work_guide": "Store emeralds and seeds in your strongbox. Seal farmland while sneaking to assign a field. Sneak-use the ledger on a hand to select them. The job and catalog menus show the fee before you pay.",
+  "ledger.bandfolk.ftb_party": "FTB teammate",
+  "bandfolk.status.offer_party_invite": "%s invited you to their crew. Click the invitation in chat within 30 seconds.",
+  "bandfolk.status.confirm_party_invite": "[Join %s's crew]",
+  "bandfolk.status.party_changed": "Your FTB party membership has changed. This invitation has expired."
 }

@@ -73,7 +73,7 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
                     button(166, 133, 130, 16, tr("dismiss"), 13, false);
                 }
                 case PEOPLE -> {
-                    if (selected.getString("role").equals("nearby")) button(166, 82, 130, 18, tr("invite"), 20, false);
+                    if (selected.getString("role").equals("nearby") || selected.getString("role").equals("ftb_party")) button(166, 82, 130, 18, tr("invite"), 20, false);
                     if (selected.getString("role").equals("member")) {
                         button(166, 82, 130, 18, tr("kick"), 21, false);
                         if (selected.getBoolean("online")) button(166, 104, 130, 18, tr("transfer"), 22, false);

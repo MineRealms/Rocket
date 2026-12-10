@@ -110,5 +110,9 @@
   "bandfolk.trade_busy": "货郎正在招呼另一位顾客。",
   "bandfolk.trade_empty": "当前货单没有可用交易。",
   "bandfolk.status.confirm_transfer": "[确认接任 %s 的小队指挥]",
-  "ledger.bandfolk.work_guide": "在账箱里存入绿宝石和种子，潜行给耕地盖章即可划定田地。潜行用账册右击伙计可选中他。改职业、换货单时，选择项会显示所需绿宝石。"
+  "ledger.bandfolk.work_guide": "在账箱里存入绿宝石和种子，潜行给耕地盖章即可划定田地。潜行用账册右击伙计可选中他。改职业、换货单时，选择项会显示所需绿宝石。",
+  "ledger.bandfolk.ftb_party": "FTB 队友",
+  "bandfolk.status.offer_party_invite": "%s 邀请你远程加入伙计小队。请在 30 秒内点击聊天中的邀请。",
+  "bandfolk.status.confirm_party_invite": "[加入 %s 的伙计小队]",
+  "bandfolk.status.party_changed": "FTB 队伍关系已改变，邀请失效。"
 }

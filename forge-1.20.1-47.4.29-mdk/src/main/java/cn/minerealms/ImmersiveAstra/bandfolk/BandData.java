@@ -44,6 +44,7 @@ public final class BandData extends SavedData {
         long lastReviewedDay = -1;
         public int missedDays;
         UUID pending, offerToken;
+        UUID inviteParty;
         boolean transfer;
         long until;
         public Band(UUID owner) { commander = owner; playerMembers.add(owner); }
@@ -141,6 +142,7 @@ public final class BandData extends SavedData {
             if (b.strongbox!=null) t.put("Box",pos(b.strongbox));
             if (b.farmCenter!=null) t.put("Farm",pos(b.farmCenter));
             if (b.pending!=null) {
+                if (b.inviteParty != null) t.putUUID("InviteParty",b.inviteParty);
                 t.putUUID("Pending",b.pending); if (b.offerToken!=null) t.putUUID("OfferToken",b.offerToken); t.putBoolean("Transfer",b.transfer); t.putLong("Until",b.until);
             }
             ListTag marks=new ListTag(), players=new ListTag(), hands=new ListTag();
@@ -174,6 +176,7 @@ public final class BandData extends SavedData {
             b.lastReviewedDay=t.contains("Reviewed")?t.getLong("Reviewed"):b.lastPaidDay;
             b.strongbox=readPos(t.getCompound("Box")); b.farmCenter=readPos(t.getCompound("Farm"));
             if (t.hasUUID("Pending")) {
+                b.inviteParty=t.hasUUID("InviteParty") ? t.getUUID("InviteParty") : null;
                 b.pending=t.getUUID("Pending"); if (t.hasUUID("OfferToken")) b.offerToken=t.getUUID("OfferToken"); b.until=t.getLong("Until"); b.transfer=t.getBoolean("Transfer");
             }
             for (Tag e:t.getList("Players",Tag.TAG_INT_ARRAY)) b.playerMembers.add(NbtUtils.loadUUID(e));

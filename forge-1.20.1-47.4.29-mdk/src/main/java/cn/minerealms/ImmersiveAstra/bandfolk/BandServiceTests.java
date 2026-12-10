@@ -201,5 +201,31 @@ public final class BandServiceTests {
         test.succeed();
     }
 
+    @GameTest(template="crew_yard")
+    public static void consentLinksRespectInviteTypeAndParty(GameTestHelper test) {
+        var level = test.getLevel();
+        var owner = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "InviteOwner"));
+        var guest = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "InviteGuest"));
+        var band = new BandData.Band(owner.getUUID());
+        var data = BandData.get(level);
+        data.add(band);
+        try {
+            UUID token = UUID.randomUUID();
+            band.pending = guest.getUUID();
+            band.until = level.getServer().overworld().getGameTime() + 600;
+            band.offerToken = token;
+            guest.setPos(owner.getX() + 64, owner.getY(), owner.getZ());
+            test.assertTrue(!BandService.acceptLink(guest, owner, token), "Local invitation accepted remotely");
+            band.inviteParty = UUID.randomUUID();
+            test.assertTrue(!BandService.acceptLink(guest, owner, UUID.randomUUID()) && band.pending != null,
+                    "Wrong token consumed an invitation");
+            test.assertTrue(!BandService.acceptLink(guest, owner, token) && !band.playerMembers.contains(guest.getUUID()),
+                    "Remote invitation survived a missing party");
+        } finally {
+            data.removeEmptyBand(band);
+        }
+        test.succeed();
+    }
+
     private BandServiceTests() {}
 }

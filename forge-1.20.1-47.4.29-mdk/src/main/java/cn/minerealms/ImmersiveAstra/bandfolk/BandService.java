@@ -243,12 +243,21 @@ public final class BandService {
                 if (target==null || target.equals(player.getUUID())) return false;
                 ServerPlayer other=level.getServer().getPlayerList().getPlayer(target);
                 boolean transfer=action.equals("transfer");
-                if (other==null || !other.isAlive() || other.isSpectator() || (!transfer && !near(player,other))) return tell(player,"out_of_range");
+                if (other==null || !other.isAlive() || other.isSpectator()) return tell(player,"out_of_range");
+                UUID inviteParty = null;
+                if (!transfer && !near(player, other)) {
+                    var party = FtbParty.of(player.getUUID());
+                    if (!party.members().contains(target)) return tell(player,"out_of_range");
+                    inviteParty = party.id();
+                }
                 if (transfer ? !data.canTransfer(b,target) : !canJoin(data,b,target)) return tell(player,"roster_limit");
+                b.inviteParty=inviteParty;
                 b.pending=target; b.offerToken=UUID.randomUUID(); b.until=level.getServer().overworld().getGameTime()+600; b.transfer=transfer;
-                other.displayClientMessage(Component.translatable(transfer?"bandfolk.status.offer_transfer":"bandfolk.status.offer_invite",player.getDisplayName()),true);
-                if (transfer) {
-                    var confirm=Component.translatable("bandfolk.status.confirm_transfer",player.getDisplayName())
+                String message = transfer ? "bandfolk.status.offer_transfer" : inviteParty != null ?
+                        "bandfolk.status.offer_party_invite" : "bandfolk.status.offer_invite";
+                other.displayClientMessage(Component.translatable(message,player.getDisplayName()),true);
+                if (transfer || inviteParty != null) {
+                    var confirm=Component.translatable(transfer ? "bandfolk.status.confirm_transfer" : "bandfolk.status.confirm_party_invite",player.getDisplayName())
                             .withStyle(style->style.withUnderlined(true).withClickEvent(new net.minecraft.network.chat.ClickEvent(
                                     net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND,
                                     "/bandfolk_accept "+b.commander+" "+b.offerToken)));
@@ -264,7 +273,7 @@ public final class BandService {
         }
         data.setDirty(); return true;
     }
-    private static boolean near(ServerPlayer a,ServerPlayer b) { return a.level()==b.level() && a.distanceToSqr(b)<=64; }
+    static boolean near(ServerPlayer a,ServerPlayer b) { return a.level()==b.level() && a.distanceToSqr(b)<=64; }
     private static boolean canJoin(BandData d,Band b,UUID id) {
         return !b.playerMembers.contains(id) && !d.otherMember(id,b) && b.playerMembers.size()-1<BandConfig.get().maxPlayerMembers;
     }
@@ -281,16 +290,27 @@ public final class BandService {
                     var ownerId=net.minecraft.commands.arguments.UuidArgument.getUuid(ctx,"commander");
                     var token=net.minecraft.commands.arguments.UuidArgument.getUuid(ctx,"offer");
                     var owner=p.getServer().getPlayerList().getPlayer(ownerId);
-                    var b=BandData.get(p.serverLevel()).owned(ownerId);
-                    return b!=null && b.transfer && token.equals(b.offerToken) && owner!=null && completeOffer(p,owner) ? 1 : 0;
+                    return owner != null && acceptLink(p, owner, token) ? 1 : 0;
                 }))));
     }
+    static boolean acceptLink(ServerPlayer player, ServerPlayer owner, UUID token) {
+        var band = BandData.get(player.serverLevel()).owned(owner.getUUID());
+        return band != null && (band.transfer || band.inviteParty != null) && token.equals(band.offerToken)
+                && completeOffer(player, owner);
+    }
+
     private static boolean completeOffer(ServerPlayer player,ServerPlayer owner) {
         var level=player.serverLevel(); var data=BandData.get(level); Band b=data.owned(owner.getUUID());
         if (b==null || !player.getUUID().equals(b.pending) || !player.isAlive()
-                || player.isSpectator() || !owner.isAlive() || (!b.transfer && !near(player,owner))) return false;
+                || player.isSpectator() || !owner.isAlive() || owner.isSpectator()) return false;
+        if (!b.transfer && b.inviteParty == null && !near(player, owner)) return false;
         b.pending=null; data.setDirty();
         if (level.getServer().overworld().getGameTime()>=b.until) return tell(player,"expired");
+        if (!b.transfer && b.inviteParty != null) {
+            var party = FtbParty.of(owner.getUUID());
+            if (!b.inviteParty.equals(party.id()) || !party.members().contains(player.getUUID()))
+                return tell(player,"party_changed");
+        }
         if (b.transfer) {
             if (!data.canTransfer(b,player.getUUID())) return tell(player,"roster_limit");
             data.handOver(b,player.getUUID());
