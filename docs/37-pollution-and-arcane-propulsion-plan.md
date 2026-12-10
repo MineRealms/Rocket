@@ -236,9 +236,9 @@ P-01 保持 HV 化学原型，不为每个家族重做所有火箭。先做 L-10
 | 工业污染与 TC4R 区分 | [PollutionEngine.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/api/pollution/PollutionEngine.java)、[TC4RBridge.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/compat/tc4r/TC4RBridge.java)、[WorkableMultiblockPollutionMixin.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/mixin/gregtech/WorkableMultiblockPollutionMixin.java)、[PollutionConfig.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/PollutionConfig.java) |
 | 需要抽取的 Astra 化学推进与后勤 | [HvVehicle.java](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvVehicle.java)、[HvFlightComputer.java](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvFlightComputer.java)、[HvGroundMachine.java](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvGroundMachine.java)、[StationLogistics.java](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/station/StationLogistics.java) |
 
-## 12. 当前交付与下一步
+## 12. 首轮设计记录
 
-本次只交付这份可执行规划，没有加入模组运行包，没有完成任何新燃料、配方、模型、污染或推进逻辑。所有新玩法均为 TODO，未编译、未运行验证。
+本节记录首轮规划时的范围。首批代码、配方和航路见第 13 节。
 
 第一项编码任务应是 **A1 中的化学推进资料抽取与补给/运载燃料分离**，其前置工件准备按 A0 处理。先保住现有 HV 化学首航、母站与登月闭环，再以 L-10 神秘无人型做第一个 EV 平替，不先制作“后期魔法超重型”。
 
@@ -258,3 +258,9 @@ P-01 保持 HV 化学原型，不为每个家族重做所有火箭。先做 L-10
 分别完成两种 IV 发动机的无人入轨、返航与地面回收后，玩家在主世界持亚尔夫海姆航标右键即可进入 `pollution:alfheim`。航标由神秘喷注器、星辉聚焦器、IV 传感器、钨钢与月光树脂在 IV 装配机制造。航权来自玩家的真实任务账本。航标预载区块后检查落脚点，返程回到主世界的出发区域，航标遗失时可在亚尔夫海姆执行 `/astra alfheim return`。Pollution 的原生门仍通向地下世界。
 
 精灵尘和妖精石英分布更广，龙石居中，源质金属的矿脉权重更低。这些资源保留为到达后的探索奖励。上游维度、矿脉和原生门以捆绑版对应提交为准。[维度定义](https://github.com/MineRealms/Pollution-Unofficial-1.20.1/blob/e2a6b8b4f04f48adac73a6187eaeee193482146d/src/main/java/meowmel/pollution/dimension/PollutionDimensions.java) · [矿脉权重](https://github.com/MineRealms/Pollution-Unofficial-1.20.1/blob/e2a6b8b4f04f48adac73a6187eaeee193482146d/src/main/java/meowmel/pollution/dimension/worldgen/PollutionOreVeins.java#L125-L137) · [原生传送门](https://github.com/MineRealms/Pollution-Unofficial-1.20.1/blob/e2a6b8b4f04f48adac73a6187eaeee193482146d/src/main/java/meowmel/pollution/common/block/tile/PortalBlock.java#L101-L155)
+
+### 验证结果
+
+离线 Forge 构建和四种推进方案的飞控断言通过。整合包专用服务端查询到全部 11 条格雷配方，并实际完成两种 IV 方案的 LP-1 装载、无人入轨、返航和回收。神秘 IV 的任务记录经服务器重启保留。同一玩家完成两种任务后通过亚尔夫海姆准入检查，资格不会转给其他玩家。服务端已生成亚尔夫海姆区块，实体客户端持航标往返尚未验证。
+
+同一构建产物在缺少 TC4R、Astral Sorcery、Pollution 与 Botania 的专用服务端正常启动，亚尔夫海姆返航指令未注册。
