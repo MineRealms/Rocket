@@ -85,12 +85,12 @@ def cleanup(process):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--java", type=Path, default=base.JAVA, help="Java 17 executable")
+    parser.add_argument("--java", type=Path, help="Java 17 executable (defaults to JAVA_HOME or PATH)")
     parser.add_argument("--assimp", type=Path, default=base.ROOT.parent / "AssimpLoader/build/distributions/assimploader-1.20.1-1.0.0-forge.jar",
                         help="AssimpLoader Forge server jar with LWJGL core")
     parser.add_argument("--construction-only", action="store_true", help="Fly two shipments to the same S-0 and stop after it forms")
     args = parser.parse_args()
-    base.JAVA = args.java.resolve()
+    base.JAVA = args.java.resolve() if args.java else None
     base.PROFILE = base.CACHE / ("gcyr-construction-server" if args.construction_only else "gcyr-lunar-server")
     base.PORT = 25578 if args.construction_only else 25576
     base.ROSETTA_PORT = 48798 if args.construction_only else 48796

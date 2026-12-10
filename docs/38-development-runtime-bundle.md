@@ -38,7 +38,7 @@ Gradle、Minecraft 和工具链本身仍需正常缓存或联网下载；JAR 入
 仅加入 Pollution 已适配的三种 TC4R 附属，没有整包塞入全部附属。
 不加入调用已移除 TC4R API 的旧 Thaumic Energistics 20711。
 
-`runtime` 23 个 JAR，两端共用；`client` 1 个 JEI；`shader` 2 个客户端渲染模组；
+`runtime` 24 个 JAR，两端共用，包含 JEI；`shader` 2 个客户端渲染模组；
 `compile` 2 个是从 GTM 原包抽出的 LDLib/Registrate，运行时由 GTM 内嵌版本提供。
 KotlinForForge、MixinExtras、JEI 的 mezz_config 等使用原包 JarJar，不重复添加根 JAR。
 Configuration 3.1.0 则明确作为根依赖提供：GCYR 实际使用其 YAML API，GTM 内嵌的 2.2.0 不够。
@@ -54,6 +54,7 @@ TerraBlender 原始 AT 含 Forge 合法的 `*()` 通配符，Renamer 2.2.3 的 A
 
 GTM 构建副本中的 LDLib/Registrate 替换为对应的重映射副本，解决内嵌库仍引用 SRG 字段的问题；
 不增加根库、不改原始 GTM。生产依赖的 Mixin refmap 另外通过生成的 SRG→Mojang 映射在启动时转换。
+JEI 的内嵌 `mezz_config` 也单独重映射，再嵌回构建副本。当前捆绑版本的配置库参与 Forge 网络握手，因此使用该整合包联机时，客户端和专服同时加载 JEI。
 开发模式从目录加载 Astra，不会读取成品 JAR 的 `MixinConfigs` 清单，因此全部 run 配置
 显式传入四个 Astra Mixin 配置；否则开发启动会漏掉自己的载具、碰撞与兼容补丁。
 

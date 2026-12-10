@@ -65,9 +65,13 @@ public final class LunarIndustrialRecipes {
                     .EUt(hv).duration(450)
                     .save(provider);
 
-            // Base: 6 steel plates, 850 t. Dural lander structure.
+        }
+
+        if (duralFrame != null) {
+            // Use a framed undercarriage so it is distinct from the plate-based transfer stage.
             assembler("gtca", "lunar_lander_dural")
-                    .inputItems(new ItemStack(duralPlate, 6))
+                    .inputItems(new ItemStack(duralFrame, 2))
+                    .inputItems(plate, GTMaterials.Aluminium, 4)
                     .inputItems(HvContent.TANK_PANEL.get(), 4)
                     .inputItems(GTItems.ELECTRIC_PUMP_HV.get())
                     .inputItems(GTItems.ELECTRIC_MOTOR_HV.get())

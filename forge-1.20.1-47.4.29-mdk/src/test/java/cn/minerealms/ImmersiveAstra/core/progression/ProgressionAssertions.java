@@ -53,8 +53,8 @@ public final class ProgressionAssertions {
         }
         check(!Tier.LV.allowsAerospace() && !Tier.MV.allowsAerospace(), "LV/MV must exclude aerospace");
         check(Tier.HV.allowsAerospace(), "HV must allow aerospace");
-        check(!Tier.LV.isBasicMaterialsTier(), "LV has no basic-materials stage");
-        check(Tier.MV.isBasicMaterialsTier(), "MV is the basic-materials stage");
+        check(Tier.LV.isBasicMaterialsTier(), "LV can manufacture seals");
+        check(Tier.MV.isBasicMaterialsTier(), "MV can manufacture basic tank panels");
         check(!Tier.HV.isBasicMaterialsTier(), "HV is not the basic-materials stage");
         check(Tier.UV.supplies(Tier.HV) && !Tier.HV.supplies(Tier.UV), "tier ordering");
     }

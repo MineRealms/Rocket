@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.elevator;
 
+import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
 import cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration;
 import cn.minerealms.ImmersiveAstra.station.StationData;
 import com.gregtechceu.gtceu.api.GTCEuAPI;
@@ -13,16 +14,18 @@ import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
 import com.gregtechceu.gtceu.common.data.GTBlocks;
 import com.gregtechceu.gtceu.common.data.GTItems;
 import com.gregtechceu.gtceu.common.data.GTMachines;
+import com.gregtechceu.gtceu.common.data.GTMaterials;
+import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.data.recipe.CustomTags;
-import com.gregtechceu.gtceu.data.recipe.VanillaRecipeHelper;
 import net.minecraft.data.recipes.FinishedRecipe;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.fml.ModList;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.function.Consumer;
@@ -45,7 +48,7 @@ public final class ElevatorTerminals {
     private static void register(GTCEuAPI.RegisterEvent<ResourceLocation, MachineDefinition> event) {
         ground = terminal("space_elevator_ground_terminal", "Space Elevator Ground Terminal", ElevatorTerminalLayout.GROUND);
         orbit = terminal("space_elevator_orbit_terminal", "Space Elevator Orbital Terminal", ElevatorTerminalLayout.ORBIT);
-        if (ConfigHolder.INSTANCE.machines.highTierContent && ModList.get().isLoaded("gtca") && ModList.get().isLoaded("gtnn")) {
+        if (ConfigHolder.INSTANCE.machines.highTierContent) {
             heavyGround = terminal("heavy_space_elevator_ground_terminal", "Heavy Space Elevator Ground Terminal", ElevatorTerminalLayout.HEAVY_GROUND);
             heavyOrbit = terminal("heavy_space_elevator_orbit_terminal", "Heavy Space Elevator Orbital Terminal", ElevatorTerminalLayout.HEAVY_ORBIT);
         }
@@ -102,43 +105,53 @@ public final class ElevatorTerminals {
     public static void addRecipes(Consumer<FinishedRecipe> provider) {
         recipe(provider, "space_elevator_ground_terminal", ground, GTItems.ELECTRIC_MOTOR_UV.asStack());
         recipe(provider, "space_elevator_orbit_terminal", orbit, GTItems.FIELD_GENERATOR_UV.asStack());
-        if (heavyGround != null && ConfigHolder.INSTANCE.machines.highTierContent && GTItems.ELECTRIC_MOTOR_UHV != null
-                && GTItems.FIELD_GENERATOR_UHV != null && GTMachines.HULL[GTValues.UHV] != null) {
-            heavyRecipe(provider, "heavy_space_elevator_ground_terminal", heavyGround, GTItems.ELECTRIC_MOTOR_UHV.asStack());
-            heavyRecipe(provider, "heavy_space_elevator_orbit_terminal", heavyOrbit, GTItems.FIELD_GENERATOR_UHV.asStack());
+        if (heavyGround != null && GTMachines.HULL[GTValues.UHV] != null) {
+            heavyRecipe(provider, "heavy_space_elevator_ground_terminal", heavyGround, GTItems.ELECTRIC_MOTOR_UV.asStack());
+            heavyRecipe(provider, "heavy_space_elevator_orbit_terminal", heavyOrbit, GTItems.FIELD_GENERATOR_UV.asStack());
         }
     }
 
     public static Block heavyShell() {
-        return addonBlock("gtca", "space_elevator_support_structure");
+        return addonBlock("gtca", "space_elevator_support_structure", GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.get());
     }
 
     public static Block heavyFrame() {
-        return addonBlock("gtnn", "component_assline_casing_uhv");
+        return addonBlock("gtnn", "component_assline_casing_uhv", GTBlocks.CASING_HSSE_STURDY.get());
     }
 
-    private static Block addonBlock(String mod, String name) {
+    private static Block addonBlock(String mod, String name, Block fallback) {
         var id = ResourceLocation.fromNamespaceAndPath(mod, name);
         var block = ForgeRegistries.BLOCKS.getValue(id);
-        if (block == null || block == net.minecraft.world.level.block.Blocks.AIR) {
-            throw new IllegalStateException("Missing heavy elevator construction block " + id);
-        }
-        return block;
+        return block == null || block == Blocks.AIR ? fallback : block;
     }
 
     private static void heavyRecipe(Consumer<FinishedRecipe> provider, String id, MultiblockMachineDefinition machine,
-                                    net.minecraft.world.item.ItemStack mechanism) {
-        VanillaRecipeHelper.addShapedRecipe(provider, ResourceLocation.fromNamespaceAndPath("immersiveastra", id),
-                machine.asStack(), "CVC", "PHP", "RVR",
-                'C', heavyShell(), 'R', heavyFrame(), 'V', CustomTags.UHV_CIRCUITS,
-                'P', mechanism, 'H', GTMachines.HULL[GTValues.UHV].asStack());
+                                    ItemStack mechanism) {
+        GTRecipeTypes.ASSEMBLY_LINE_RECIPES.recipeBuilder(recipeId(id))
+                .inputItems(GTMachines.HULL[GTValues.UHV].asStack(4))
+                .inputItems(new ItemStack(heavyShell(), 16))
+                .inputItems(new ItemStack(heavyFrame(), 8))
+                .inputItems(mechanism.copyWithCount(16))
+                .inputItems(CustomTags.UHV_CIRCUITS, 4)
+                .inputItems(HeavyElevatorModules.railLaminate(16))
+                .inputFluids(GTMaterials.SolderingAlloy.getFluid(2304))
+                .inputFluids(GTMaterials.Polybenzimidazole.getFluid(1152))
+                .outputItems(machine.asStack()).EUt(GTValues.VA[GTValues.UHV]).duration(7200).save(provider);
     }
 
     private static void recipe(Consumer<FinishedRecipe> provider, String id, MachineDefinition machine,
-                               net.minecraft.world.item.ItemStack mechanism) {
-        VanillaRecipeHelper.addShapedRecipe(provider, ResourceLocation.fromNamespaceAndPath("immersiveastra", id),
-                machine.asStack(), "CVC", "PHP", "CVC",
-                'C', GTBlocks.CASING_STAINLESS_CLEAN.asStack(), 'V', CustomTags.UV_CIRCUITS,
-                'P', mechanism, 'H', GTMachines.HULL[GTValues.UV].asStack());
+                               ItemStack mechanism) {
+        GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(recipeId(id))
+                .inputItems(GTMachines.HULL[GTValues.UV].asStack())
+                .inputItems(GTBlocks.CASING_STAINLESS_CLEAN.asStack(4))
+                .inputItems(mechanism.copyWithCount(2))
+                .inputItems(CustomTags.UV_CIRCUITS, 2)
+                .inputItems(AstraIndustryRecipes.GUIDANCE_CARRIAGE.get(), 2)
+                .inputFluids(GTMaterials.SolderingAlloy.getFluid(576))
+                .outputItems(machine.asStack()).EUt(GTValues.VA[GTValues.UV]).duration(2400).save(provider);
+    }
+
+    private static ResourceLocation recipeId(String name) {
+        return ResourceLocation.fromNamespaceAndPath("immersiveastra", "elevator/" + name);
     }
 }

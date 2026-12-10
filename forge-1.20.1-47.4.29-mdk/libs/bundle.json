@@ -220,7 +220,7 @@
     },
     {
       "file": "jei-1.20.1-forge-15.74.0.234.jar",
-      "scope": "client",
+      "scope": "runtime",
       "size": 4805946,
       "sha256": "0bbd27c886b974be6906fe16f5e5e3ace8a87350b32e4361cca0213df1e7e86e",
       "mods": {

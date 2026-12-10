@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.elevator;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
 import cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration;
 import com.gregtechceu.gtceu.api.GTCEuAPI;
 import com.gregtechceu.gtceu.api.GTValues;
@@ -108,7 +109,7 @@ public final class HeavyElevatorModules {
         for (Bay bay : Bay.values()) {
             ResourceLocation id = id(bay.id);
             var type = new GTRecipeType(id, GTRecipeTypes.MULTIBLOCK)
-                    .setMaxIOSize(4, bay.fluidOutput() ? 0 : 2, 2, bay.fluidOutput() ? 2 : 0)
+                    .setMaxIOSize(5, bay.fluidOutput() ? 0 : 2, 2, bay.fluidOutput() ? 2 : 0)
                     .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT)
                     .setEUIO(IO.IN);
             GTRegistries.register(BuiltInRegistries.RECIPE_TYPE, id, type);
@@ -306,24 +307,39 @@ public final class HeavyElevatorModules {
         if (!ConfigHolder.INSTANCE.machines.highTierContent
                 || registeredItem("gtceu", "uhv_machine_hull") == null || DRIVES[0] == null) return;
 
+        Item frame = registeredItem("gtnn", "component_assline_casing_uhv");
+        if (frame != null) {
+            assemblyLine("gtnn_traction_frame", 3200)
+                    .inputItems(GTBlocks.CASING_HSSE_STURDY.asStack(8))
+                    .inputItems(plate, GTMaterials.Neutronium, 8)
+                    .inputItems(AstraIndustryRecipes.GUIDANCE_CARRIAGE.get())
+                    .inputItems(CustomTags.UHV_CIRCUITS, 1)
+                    .inputFluids(GTMaterials.Polybenzimidazole.getFluid(1152))
+                    .inputFluids(GTMaterials.SolderingAlloy.getFluid(576))
+                    .outputItems(new ItemStack(frame, 8)).save(provider);
+        }
+
         var casing = ingredient("gtca", "space_elevator_base_casing", GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.get(), 16);
         var shield = ingredient("gtnn", "radiation_proof_machine_casing", GTBlocks.CASING_HSSE_STURDY.get(), 16);
         var wafer = ingredient("gtca", "piko_wafer_ic", GTItems.NEUTRONIUM_WAFER.get(), 16);
         assemblyLine("rail_laminate", 4400).inputItems(plate, GTMaterials.Neutronium, 16)
                 .inputItems(plate, GTMaterials.NaquadahAlloy, 32).inputItems(wafer.copy())
                 .inputItems(shield.copy()).inputItems(CustomTags.UHV_CIRCUITS, 2)
+                .inputItems(AstraIndustryRecipes.GUIDANCE_CARRIAGE.get(), 2)
                 .inputFluids(GTMaterials.Polybenzimidazole.getFluid(2304))
                 .inputFluids(GTMaterials.SolderingAlloy.getFluid(1152))
                 .outputItems(railLaminate.asStack(8)).save(provider);
 
-        var driveParts = new ItemLike[]{GTItems.ELECTRIC_MOTOR_UHV.get(), GTItems.ELECTRIC_PUMP_UHV.get(),
-                GTItems.ELECTRIC_PISTON_UHV.get(), GTItems.FIELD_GENERATOR_UHV.get()};
+        // GTM 7.5.3 registers UHV actuators with high-tier content enabled but
+        // does not provide producers for them. Use UV banks with UHV controls.
+        var driveParts = new ItemLike[]{GTItems.ELECTRIC_MOTOR_UV.get(), GTItems.ELECTRIC_PUMP_UV.get(),
+                GTItems.ELECTRIC_PISTON_UV.get(), GTItems.FIELD_GENERATOR_UV.get()};
         for (int index = 0; index < DRIVES.length; index++) {
             int stage = index + 1;
-            ItemStack rotor = ingredient("gtca", "space_elevator_motor_mk_" + stage, driveParts[index], 4 * stage);
+            ItemStack rotor = ingredient("gtca", "space_elevator_motor_mk_" + stage, fallbackDrive(stage), 4 * stage);
             var recipe = assemblyLine("drive_mk_" + stage, 6400 + 1600 * index)
                     .inputItems(GTMachines.HULL[UHV].asStack(4))
-                    .inputItems(new ItemStack(driveParts[index], 8))
+                    .inputItems(new ItemStack(driveParts[index], 16))
                     .inputItems(casing.copy()).inputItems(shield.copy()).inputItems(rotor)
                     .inputItems(railLaminate.asStack(8 * stage)).inputItems(CustomTags.UHV_CIRCUITS, 4 * stage)
                     .inputFluids(GTMaterials.SolderingAlloy.getFluid(2304 * stage))
@@ -333,11 +349,11 @@ public final class HeavyElevatorModules {
             recipe.save(provider);
         }
 
-        var bayParts = new ItemLike[]{GTItems.ROBOT_ARM_UHV.get(), GTItems.FLUID_REGULATOR_UHV.get(), GTItems.EMITTER_UHV.get()};
+        var bayParts = new ItemLike[]{GTItems.ROBOT_ARM_UV.get(), GTItems.FLUID_REGULATOR_UV.get(), GTItems.EMITTER_UV.get()};
         for (Bay bay : Bay.values()) {
             if (!bay.heavy) continue;
             assemblyLine(bay.id, 9600).inputItems(GTMachines.HULL[UHV].asStack(8))
-                    .inputItems(new ItemStack(bayParts[bay.kind - 1], 16))
+                    .inputItems(new ItemStack(bayParts[bay.kind - 1], 32))
                     .inputItems(casing.copy()).inputItems(shield.copy()).inputItems(wafer.copy())
                     .inputItems(railLaminate.asStack(24)).inputItems(CustomTags.UHV_CIRCUITS, 16)
                     .inputFluids(GTMaterials.SolderingAlloy.getFluid(4608))
@@ -357,6 +373,7 @@ public final class HeavyElevatorModules {
                     .inputItems(new ItemStack(parts[bay.kind - 1], 4))
                     .inputItems(GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.asStack(8))
                     .inputItems(CustomTags.UV_CIRCUITS, 4)
+                    .inputItems(AstraIndustryRecipes.GUIDANCE_CARRIAGE.get())
                     .inputFluids(GTMaterials.SolderingAlloy.getFluid(1152))
                     .outputItems(bay.definition.asStack()).EUt(UV_EUT).duration(3600).save(provider);
         }
@@ -389,21 +406,22 @@ public final class HeavyElevatorModules {
                 .inputItems(plate, GTMaterials.NaquadahAlloy, 16)
                 .inputItems(ingredient("gtca", "piko_wafer_ic", GTItems.NEUTRONIUM_WAFER.get(), 8))
                 .inputItems(ingredient("gtnn", "radiation_proof_machine_casing", GTBlocks.CASING_HSSE_STURDY.get(), 8))
+                .inputItems(AstraIndustryRecipes.GUIDANCE_CARRIAGE.get(), 2)
                 .inputFluids(GTMaterials.Polybenzimidazole.getFluid(1152))
                 .outputItems(railLaminate.asStack(24)).EUt(UHV_EUT).duration(2400).save(provider);
 
         Bay.EXTRACTION.recipes.recipeBuilder(id("heavy_elevator/comet_volatiles"))
                 .inputItems(new ItemStack(Items.BLUE_ICE, 32))
-                .notConsumable(GTItems.SENSOR_UHV.get())
+                .notConsumable(GTItems.SENSOR_UV.get())
                 .inputFluids(GTMaterials.Hydrogen.getFluid(16_000))
                 .outputFluids(GTMaterials.Helium3.getFluid(1000))
                 .outputFluids(GTMaterials.Oxygen.getFluid(12_000))
                 .EUt(UHV_EUT).duration(3600).save(provider);
 
         Bay.MINING.recipes.recipeBuilder(id("heavy_elevator/asteroid_metals"))
-                .notConsumable(ingredient("gtca", "uhv_drone", GTItems.ROBOT_ARM_UHV.get(), 1))
+                .notConsumable(ingredient("gtca", "uhv_drone", GTItems.ROBOT_ARM_UV.get(), 1))
                 .inputItems(plate, GTMaterials.TungstenSteel, 32)
-                .inputItems(GTItems.SENSOR_UHV.get(), 2)
+                .inputItems(GTItems.SENSOR_UV.get(), 4)
                 .inputFluids(GTMaterials.Lubricant.getFluid(16_000))
                 .outputItems(dust, GTMaterials.Platinum, 48)
                 .outputItems(dust, GTMaterials.Iridium, 12).EUt(UHV_EUT).duration(4800).save(provider);
@@ -412,6 +430,10 @@ public final class HeavyElevatorModules {
     private static GTRecipeBuilder assemblyLine(String name, int duration) {
         return GTRecipeTypes.ASSEMBLY_LINE_RECIPES.recipeBuilder(id("heavy_elevator/" + name))
                 .EUt(UHV_EUT).duration(duration);
+    }
+
+    static ItemStack railLaminate(int amount) {
+        return railLaminate.asStack(amount);
     }
 
     private static Item registeredItem(String namespace, String path) {

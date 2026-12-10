@@ -8,6 +8,7 @@ profile's worlds/config/mods and every other save are left untouched.
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import socket
@@ -25,7 +26,7 @@ VALIDATION = CACHE / "validation"
 PRODUCTION_SERVER = CACHE / "production/server"
 CLIENT_MODS = CACHE / "gcyr-client/mods"
 FRESH_JAR = ROOT / "forge-1.20.1-47.4.29-mdk/build/libs/immersiveastra-1.0.0.jar"
-JAVA = Path(r"C:\Program Files\Eclipse Adoptium\jdk-17.0.18.8-hotspot\bin\java.exe")
+JAVA = None  # Optional override used by the lunar validation runner.
 FORGE_ARGS = "@libraries/net/minecraftforge/forge/1.20.1-47.4.29/win_args.txt"
 PORT = 25574
 ROSETTA_PORT = 48794
@@ -333,11 +334,28 @@ def validate_observation(report, name, observation, body):
           str(observation["visible"]))
 
 
+def find_java():
+    if JAVA is not None:
+        if JAVA.is_file():
+            return str(JAVA)
+        raise RuntimeError(f"Java executable does not exist: {JAVA}")
+    java_home = os.environ.get("JAVA_HOME")
+    if java_home:
+        java = Path(java_home) / "bin" / "java.exe"
+        if java.is_file():
+            return str(java)
+    java = shutil.which("java")
+    if java:
+        return java
+    raise RuntimeError("Java 17 is required. Set JAVA_HOME or add Java to PATH.")
+
+
 def boot(prefix, phase, report, state):
+    java = find_java()
     log = VALIDATION / f"{prefix}-{phase}.log"
     with log.open("w", encoding="utf-8") as stream:
         process = subprocess.Popen(
-            [str(JAVA), "@user_jvm_args.txt", FORGE_ARGS, "--nogui"],
+            [java, "@user_jvm_args.txt", FORGE_ARGS, "--nogui"],
             cwd=PROFILE, stdin=subprocess.PIPE, stdout=stream, stderr=subprocess.STDOUT,
             text=True, bufsize=1,
         )
@@ -409,9 +427,9 @@ def run_assertions(report, console, phase, restart=False):
     check(report, "universe clock advances on server ticks", float(status["tt"]) > 0, status["tt"])
 
     for tier, aero, basic, families in (
-        ("LV", "false", "false", ""),
+        ("LV", "false", "true", ""),
         ("MV", "false", "true", ""),
-        ("HV", "true", "false", "P-01,L-10"),
+        ("HV", "true", "false", "P-01,L-10,C-20"),
     ):
         line = command(report, console, phase, f"astra progression {tier}",
                        re.compile(r"ASTRA_PROGRESSION "))
@@ -487,6 +505,7 @@ def main():
     state = {"process": None}
 
     try:
+        find_java()
         # Checked before any file mutation, but inside try so a FAIL is reported.
         occupied = require_ports_free()
         check(report, "ports free before mutation", not occupied,

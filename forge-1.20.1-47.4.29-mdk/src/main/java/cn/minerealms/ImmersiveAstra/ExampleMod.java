@@ -74,6 +74,10 @@ public class ExampleMod
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.WINDOW_ITEM.get());
                 output.accept(cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.FRAME_ITEM.get());
                 output.accept(cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.CONTROLLER_ITEM.get());
+                if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
+                    cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.components()
+                            .forEach(component -> output.accept(component.get()));
+                }
             }).build());
 
     public ExampleMod(FMLJavaModLoadingContext context)
@@ -91,6 +95,7 @@ public class ExampleMod
         cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.register(modEventBus);
         if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
             cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration.init(modEventBus);
+            cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.init(modEventBus);
             cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.init(modEventBus);
             cn.minerealms.ImmersiveAstra.station.StationMachines.init(modEventBus);
             cn.minerealms.ImmersiveAstra.elevator.ElevatorTerminals.init(modEventBus);
@@ -98,6 +103,7 @@ public class ExampleMod
             cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips.init();
             cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.init();
             MinecraftForge.EVENT_BUS.register(cn.minerealms.ImmersiveAstra.hv.HvVerification.class);
+            MinecraftForge.EVENT_BUS.register(cn.minerealms.ImmersiveAstra.compat.industry.IndustryVerification.class);
             cn.minerealms.ImmersiveAstra.hv.HvEntities.flightSteps=cn.minerealms.ImmersiveAstra.lunar.LunarVerification::flightSteps;
         }
         RocketRegistry.register(modEventBus);

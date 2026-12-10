@@ -73,6 +73,13 @@ public final class GcyrCompatibility {
     }
 
     public static synchronized boolean allows(String mixin) {
+        if (mixin.endsWith("GcyrOrePropertyMixin")) {
+            return methods("argent_matter.gcyr.common.data.material.GCYRMaterials", "modifyMaterials()V");
+        }
+        if (mixin.endsWith("GtcaFoundationRecipeMixin")) {
+            return modMethods("gtca", "net.mordgren.gtca.data.recipe.permachine.SpaceInfrastructureRecipes",
+                    "casings(Ljava/util/function/Consumer;)V");
+        }
         if (mixin.endsWith("PollutionLegacyGcyrFuelMixin")) {
             if (!present()) return false;
             var gcyr = FMLLoader.getLoadingModList().getModFileById("gcyr").getFile();

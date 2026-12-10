@@ -30,6 +30,26 @@ def rewriteWildcardAccess = { File source, File destination, Boolean preparing -
     }
 }
 
+def replaceEmbeddedJars = { File destination, Closure<File> replacementFor ->
+    def temporary = new File(destination.parentFile, destination.name + '.tmp')
+    new ZipFile(destination).withCloseable { archive ->
+        new ZipOutputStream(new FileOutputStream(temporary)).withCloseable { targetArchive ->
+            archive.entries().each { entry ->
+                def copy = new ZipEntry(entry.name)
+                copy.time = entry.time
+                targetArchive.putNextEntry(copy)
+                if (!entry.directory) {
+                    def replacement = entry.name.startsWith('META-INF/jarjar/') ? replacementFor(new File(entry.name).name) : null
+                    byte[] data = replacement ? replacement.bytes : archive.getInputStream(entry).withCloseable { it.readAllBytes() }
+                    targetArchive.write(data)
+                }
+                targetArchive.closeEntry()
+            }
+        }
+    }
+    java.nio.file.Files.move(temporary.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+}
+
 def bundleFile = layout.projectDirectory.file('libs/bundle.json').asFile
 def bundleRoot = bundleFile.parentFile
 def bundle = new JsonSlurper().parse(bundleFile, 'UTF-8')
@@ -69,6 +89,26 @@ bundle.artifacts.eachWithIndex { artifact, index ->
         outputs.file(destination)
         doLast { rewriteWildcardAccess(original, destination.get().asFile, true) }
     } : null
+    // The JEI jar ships its Minecraft-aware config library as Jar-in-Jar.
+    // Renamer only visits the outer archive unless the library is remapped separately.
+    def jeiConfig = null
+    if (artifact.mods.containsKey('jei')) {
+        def nested = layout.buildDirectory.dir('dev-mods/jei-config/extracted')
+        def extracted = tasks.register('extractDevJeiConfig', Copy) {
+            from(zipTree(new File(bundleRoot, artifact.file))) {
+                include 'META-INF/jarjar/mezz_config-*.jar'
+                eachFile { path = 'mezz_config.jar' }
+                includeEmptyDirs = false
+            }
+            into nested
+        }
+        def remapped = renamer.dependency(artifact.coordinate) {
+            dependsOn extracted
+            input = nested.map { it.file('mezz_config.jar') }
+            output = layout.buildDirectory.file('dev-mods/jei-config/mezz_config-remapped.jar')
+        }
+        jeiConfig = objects.fileCollection().from(remapped.map { it.files })
+    }
     def dependency = renamer.dependency(artifact.coordinate) {
         output = layout.buildDirectory.file("dev-mods/remapped/${artifact.file}")
         if (prepareWildcard) {
@@ -86,24 +126,17 @@ bundle.artifacts.eachWithIndex { artifact, index ->
             inputs.files(embeddedMods)
             doLast {
                 def replacements = embeddedMods.files.collectEntries { [(it.name): it] }
-                def destination = output.get().asFile
-                def temporary = new File(destination.parentFile, destination.name + '.tmp')
-                new ZipFile(destination).withCloseable { archive ->
-                    new ZipOutputStream(new FileOutputStream(temporary)).withCloseable { targetArchive ->
-                        archive.entries().each { entry ->
-                            def copy = new ZipEntry(entry.name)
-                            copy.time = entry.time
-                            targetArchive.putNextEntry(copy)
-                            if (!entry.directory) {
-                                def replacement = entry.name.startsWith('META-INF/jarjar/') ? replacements[new File(entry.name).name] : null
-                                byte[] data = replacement ? replacement.bytes : archive.getInputStream(entry).withCloseable { it.readAllBytes() }
-                                targetArchive.write(data)
-                            }
-                            targetArchive.closeEntry()
-                        }
-                    }
+                replaceEmbeddedJars(output.get().asFile) { name -> replacements[name] }
+            }
+        }
+        if (jeiConfig != null) {
+            dependsOn jeiConfig
+            inputs.files(jeiConfig)
+            doLast {
+                def remappedConfig = jeiConfig.singleFile
+                replaceEmbeddedJars(output.get().asFile) { name ->
+                    name.startsWith('mezz_config-') ? remappedConfig : null
                 }
-                java.nio.file.Files.move(temporary.toPath(), destination.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             }
         }
     }
@@ -141,7 +174,7 @@ def bundleStatus = tasks.register('devBundleStatus') {
         }
         def counts = bundle.artifacts.countBy { it.scope }
         println "DEV_BUNDLE PASS jars=${bundle.artifacts.size()} bytes=${bundle.artifacts.sum { it.size }}"
-        println "SERVER runtime=${bundledMods ? counts.runtime : 0}; CLIENT extras=${bundledMods ? counts.client : 0}; SHADERS=${bundledMods && shaders ? counts.shader : 0}"
+        println "SERVER runtime=${bundledMods ? counts.runtime : 0}; CLIENT extras=${bundledMods ? counts.get('client', 0) : 0}; SHADERS=${bundledMods && shaders ? counts.shader : 0}"
         println "COMPILE embeddedLibraries=${counts.compile}; devBundledMods=${bundledMods}; devShaders=${shaders}"
     }
 }

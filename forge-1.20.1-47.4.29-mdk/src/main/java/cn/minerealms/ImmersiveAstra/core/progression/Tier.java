@@ -32,6 +32,6 @@ public enum Tier {
     /** Aerospace content starts at HV; LV and MV have no vehicles, facilities or launch sites. */
     public boolean allowsAerospace() { return supplies(HV); }
 
-    /** MV is the generic basic-materials stage; LV has no aerospace content at all. */
-    public boolean isBasicMaterialsTier() { return this == MV; }
+    /** LV and MV can premanufacture materials for the HV aerospace program. */
+    public boolean isBasicMaterialsTier() { return this == LV || this == MV; }
 }

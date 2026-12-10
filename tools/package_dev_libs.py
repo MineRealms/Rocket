@@ -121,7 +121,7 @@ def main():
     add(workspace / "DIFF/mods/curios-forge-5.14.1+1.20.1.jar")
     add(workspace / "DIFF/mods/TerraBlender-forge-1.20.1-3.0.1.10.jar")
     add(downloaded / "Botania-1.20.1-456-FORGE.jar", source={"url": "https://modrinth.com/mod/botania/version/npY4sRWF"})
-    add(downloaded / "jei-1.20.1-forge-15.74.0.234.jar", "client", {"url": "https://modrinth.com/mod/jei/version/6E4ps2ER"})
+    add(downloaded / "jei-1.20.1-forge-15.74.0.234.jar", "runtime", {"url": "https://modrinth.com/mod/jei/version/6E4ps2ER"})
     for group, artifact, version in (
         ("vazkii.patchouli", "Patchouli", "1.20.1-85-FORGE"),
         ("appeng", "appliedenergistics2-forge", "15.4.10"),
