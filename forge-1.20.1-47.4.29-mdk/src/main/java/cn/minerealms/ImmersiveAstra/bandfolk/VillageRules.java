@@ -4,6 +4,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Items;
@@ -24,7 +26,7 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid = Bandfolk.ID)
 public final class VillageRules {
     static final int HIRING_FEE = 128;
-    static final int CHEST_ALERT_TICKS = 1200;
+    private static final int ALERT_TICKS = 1200;
     private static final double WITNESS_RANGE = 16;
 
     static void assignHome(HandEntity resident) {
@@ -128,8 +130,17 @@ public final class VillageRules {
         message(player, "storage_alarm");
     }
 
+    static void attacked(HandEntity resident, DamageSource source) {
+        if (resident.wasHired() || !(source.getEntity() instanceof ServerPlayer player)
+                || player.isCreative() || player.isSpectator() || source.is(DamageTypes.THORNS)) return;
+        var village = home(resident);
+        if (village == null || player.level() != resident.level() || !village.contains(resident.blockPosition())
+                || !village.contains(player.blockPosition())) return;
+        report(player.serverLevel(), village, player);
+    }
+
     private static void report(ServerLevel level, VillageTerritories.Territory village, ServerPlayer player) {
-        village.wanted.merge(player.getUUID(), level.getGameTime() + CHEST_ALERT_TICKS, Math::max);
+        village.wanted.merge(player.getUUID(), level.getGameTime() + ALERT_TICKS, Math::max);
         VillageTerritories.get(level).setDirty();
     }
 

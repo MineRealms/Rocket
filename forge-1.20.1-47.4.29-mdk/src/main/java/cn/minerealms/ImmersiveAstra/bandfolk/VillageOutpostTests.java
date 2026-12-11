@@ -129,6 +129,15 @@ public final class VillageOutpostTests {
                 test.assertTrue(VillageTerritories.at(level, store) == village, "The store was assigned to a different village");
                 test.assertTrue(level.getEntitiesOfClass(HandEntity.class, new AABB(store).inflate(16)).contains(local),
                         "The resident was not tracked in the test village");
+                var attacker = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "VillageAttacker"));
+                attacker.setPos(buyer.position());
+                test.assertTrue(!VillageRules.canPursue(lord, attacker) && !VillageRules.canPursue(local, attacker),
+                        "Neutral residents targeted a visitor before any attack");
+                test.assertTrue(local.hurt(level.damageSources().playerAttack(attacker), 1),
+                        "The visitor did not land the test hit");
+                test.assertTrue(VillageRules.canPursue(local, attacker) && VillageRules.canPursue(lord, attacker)
+                        && !VillageRules.canPursue(worker, attacker) && !VillageRules.canPursue(otherLord, attacker),
+                        "Only unaffiliated residents of the attacked village should join its defense");
                 test.assertTrue(VillageRules.witnessed(level, village, store, buyer), "The test village has no eyewitness");
                 HandGuard.opened(new PlayerContainerEvent.Open(buyer, ChestMenu.threeRows(101, buyer.getInventory(), barrel)));
                 test.assertTrue(VillageRules.canPursue(local, buyer) && !VillageRules.canPursue(worker, buyer)

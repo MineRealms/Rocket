@@ -425,11 +425,13 @@ public final class HandEntity extends Villager implements HandTrades.Host {
 
     @Override public boolean hurt(DamageSource source, float damage) {
         boolean hit = super.hurt(source, damage);
-        if (hit && isAlive() && !level().isClientSide) {
+        if (!hit || level().isClientSide) return hit;
+        if (commander == null) VillageRules.attacked(this, source);
+        if (isAlive()) {
             recovery.damaged();
             if (commander != null && source.getEntity() instanceof LivingEntity attacker) brain.attacked(attacker);
         }
-        return hit;
+        return true;
     }
 
     @Override public void onReputationEventFrom(ReputationEventType event, Entity actor) {
