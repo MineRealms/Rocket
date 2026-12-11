@@ -67,6 +67,8 @@ public class ExampleMod
                 output.accept(LAUNCH_VEHICLE_KIT.get());
                 cn.minerealms.ImmersiveAstra.hv.HvContent.displayItems().forEach(output::accept);
                 cn.minerealms.ImmersiveAstra.hv.ArcaneContent.displayItems().forEach(output::accept);
+                if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu"))
+                    cn.minerealms.ImmersiveAstra.freight.FreightBlocks.displayItems().forEach(output::accept);
                 output.accept(cn.minerealms.ImmersiveAstra.hv.HvBlocks.PHOTOVOLTAIC_PANEL_ITEM.get());
                 cn.minerealms.ImmersiveAstra.lunar.LunarContent.displayItems().forEach(output::accept);
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.CASING_ITEM.get());
@@ -81,6 +83,10 @@ public class ExampleMod
                     cn.minerealms.ImmersiveAstra.station.StationEquipment.hardware()
                             .forEach(component -> output.accept(component.get()));
                     cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenter.displayItems().forEach(output::accept);
+                    cn.minerealms.ImmersiveAstra.telemetry.TelemetryWall.displayItems().forEach(output::accept);
+                    cn.minerealms.ImmersiveAstra.workflow.WorkflowFacilities.displayItems().forEach(output::accept);
+                    output.accept(cn.minerealms.ImmersiveAstra.freight.ReturnDock.definition().getBlock());
+                    output.accept(cn.minerealms.ImmersiveAstra.freight.ReturnDock.RECOVERED_CAPSULE.get());
                     if (net.minecraftforge.fml.ModList.get().isLoaded("astralsorcery")) {
                         output.accept(cn.minerealms.ImmersiveAstra.station.StationEquipment.OBSERVATORY_ITEM.get());
                         output.accept(cn.minerealms.ImmersiveAstra.station.StationEquipment.STAR_CELL.get());
@@ -101,19 +107,25 @@ public class ExampleMod
         cn.minerealms.ImmersiveAstra.hv.HvEntities.init();
         cn.minerealms.ImmersiveAstra.hv.HvFlightLeases.init();
         cn.minerealms.ImmersiveAstra.lunar.LunarContent.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.gcyr.worldgen.LunarCraterFeature.register(modEventBus);
         cn.minerealms.ImmersiveAstra.lunar.EvaRefillRecipe.register(modEventBus);
         cn.minerealms.ImmersiveAstra.lunar.LunarEntities.init();
         cn.minerealms.ImmersiveAstra.station.StationBlocks.init();
         cn.minerealms.ImmersiveAstra.station.StationEquipment.init();
         cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.register(modEventBus);
         cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.freight.FreightBlocks.register(modEventBus);
         if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
             cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenter.initBlocks();
             cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration.init(modEventBus);
             cn.minerealms.ImmersiveAstra.compat.industry.GtcaCasingMaterials.init(modEventBus);
             cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.init(modEventBus);
             cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.init(modEventBus);
+            cn.minerealms.ImmersiveAstra.freight.ReturnDock.init(modEventBus);
             cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenter.init(modEventBus);
+            cn.minerealms.ImmersiveAstra.telemetry.TelemetryWall.register(modEventBus);
+            cn.minerealms.ImmersiveAstra.workflow.WorkflowFacilities.init(modEventBus);
+            cn.minerealms.ImmersiveAstra.workflow.WorkflowNetwork.register();
             cn.minerealms.ImmersiveAstra.station.StationMachines.init(modEventBus);
             cn.minerealms.ImmersiveAstra.elevator.ElevatorTerminals.init(modEventBus);
             cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorModules.init(modEventBus);

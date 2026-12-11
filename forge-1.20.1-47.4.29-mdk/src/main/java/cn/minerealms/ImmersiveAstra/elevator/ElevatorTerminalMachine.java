@@ -3,14 +3,11 @@ package cn.minerealms.ImmersiveAstra.elevator;
 import cn.minerealms.ImmersiveAstra.station.StationData;
 import cn.minerealms.ImmersiveAstra.station.StationRelayController;
 import cn.minerealms.ImmersiveAstra.station.StationService;
-import com.gregtechceu.gtceu.api.gui.GuiTextures;
+import cn.minerealms.ImmersiveAstra.ui.ControlPanel;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IDisplayUIMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
-import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
-import com.lowdragmc.lowdraglib.gui.widget.ButtonWidget;
-import com.lowdragmc.lowdraglib.gui.widget.ComponentPanelWidget;
 import com.lowdragmc.lowdraglib.syncdata.field.ManagedFieldHolder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -164,33 +161,41 @@ public final class ElevatorTerminalMachine extends MultiblockControllerMachine
         }
     }
 
+    private List<ControlPanel.Meter> laneMeters() {
+        var route = route();
+        if (route == null || !isFormed() || !(getLevel() instanceof ServerLevel level)) return List.of();
+        return ElevatorTrips.get(level.getServer()).snapshot(route).stream().map(cabin -> {
+            boolean moving = cabin.remaining() > 0;
+            String destination = cabin.departure() == ElevatorTrips.Dock.GROUND ? "ground" : "orbit";
+            if (moving) destination = destination.equals("ground") ? "orbit" : "ground";
+            String key = "immersiveastra.elevator.control.";
+            int progress = moving ? (cabin.duration() - cabin.remaining()) * 100 / Math.max(1, cabin.duration()) : 100;
+            var title = Component.translatable(key + (moving ? "moving" : "docked"),
+                    cabin.lane() + 1, Component.translatable(key + destination));
+            return new ControlPanel.Meter(title, progress, moving ? 0xff8ee3ff : 0xff93dabe);
+        }).toList();
+    }
+
     @Override
     public ModularUI createUI(Player player) {
-        var display = new ComponentPanelWidget(10, 12, this::addDisplayText)
-                .textSupplier(getLevel().isClientSide ? null : this::addDisplayText).setMaxWidthLimit(250);
-        var activate = new ButtonWidget(10, 92, 145, 24, click -> {
-            if (!click.isRemote) activate(player);
-        }).setButtonTexture(GuiTextures.BUTTON,
-                new TextTexture(layout.ground ? "登记地面站" : layout.heavy ? "施工 / 启用轨道站" : "启用轨道站").setWidth(136));
-        var board = new ButtonWidget(159, 92, 101, 24, click -> {
-            if (!click.isRemote && player instanceof ServerPlayer server && !ElevatorTrips.board(server, this, -1)) {
-                player.displayClientMessage(Component.literal("没有可登舱的车道，请确认线路已启用且你有访问权限。"), false);
-            }
-        }).setButtonTexture(GuiTextures.BUTTON, new TextTexture("登舱").setWidth(86));
-        var cargo = new ButtonWidget(10, 120, 145, 20, click -> {
-            if (!click.isRemote && player instanceof ServerPlayer server) ElevatorTrips.dispatch(server, this, -1);
-        }).setButtonTexture(GuiTextures.BUTTON, new TextTexture("无人货运发车").setWidth(136));
-        var ui = new ModularUI(270, 150, this, player).background(GuiTextures.BACKGROUND)
-                .widget(display).widget(activate).widget(board).widget(cargo);
-        if (layout.ground) ui.widget(new ButtonWidget(159, 120, 101, 20, click -> {
-            if (!click.isRemote) installGroundAccess(player);
-        }).setButtonTexture(GuiTextures.BUTTON, new TextTexture("修建登舱通道").setWidth(90)));
-        else ui.widget(new ButtonWidget(159, 120, 101, 20, click -> {
-            if (!click.isRemote && player instanceof ServerPlayer server
-                    && player.distanceToSqr(Vec3.atCenterOf(getPos())) <= 64) {
+        int width = ControlPanel.WIDTH;
+        var ui = ControlPanel.open(width, 223, this, player, getDefinition().getBlock().getDescriptionId())
+                .widget(ControlPanel.details(7, 31, width - 14, 80, getLevel().isClientSide ? null : this::addDisplayText))
+                .widget(ControlPanel.meters(115, width, 2, getLevel().isClientSide ? null : this::laneMeters));
+        String key = "immersiveastra.elevator.control.";
+        ui.widget(ControlPanel.button(7, 176, 176, 20, key + (layout.ground ? "register" : "activate"), () -> activate(player)));
+        ui.widget(ControlPanel.button(190, 176, 176, 20, key + "board", () -> {
+            if (player instanceof ServerPlayer server && !ElevatorTrips.board(server, this, -1))
+                player.displayClientMessage(Component.translatable(key + "no_cabin"), false);
+        }));
+        ui.widget(ControlPanel.button(7, 199, 176, 20, key + "freight", () -> {
+            if (player instanceof ServerPlayer server) ElevatorTrips.dispatch(server, this, -1);
+        }));
+        ui.widget(ControlPanel.button(190, 199, 176, 20, key + (layout.ground ? "access" : "airlock"), () -> {
+            if (layout.ground) installGroundAccess(player);
+            else if (player instanceof ServerPlayer server && player.distanceToSqr(Vec3.atCenterOf(getPos())) <= 64)
                 cn.minerealms.ImmersiveAstra.station.airlock.StationPorts.install(server, route());
-            }
-        }).setButtonTexture(GuiTextures.BUTTON, new TextTexture("施工双门气闸").setWidth(90)));
+        }));
         return ui;
     }
 }

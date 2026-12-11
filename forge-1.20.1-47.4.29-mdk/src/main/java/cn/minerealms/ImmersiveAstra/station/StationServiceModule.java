@@ -77,6 +77,12 @@ final class StationServiceModule extends MultiblockControllerMachine implements 
         return true;
     }
 
+    @Override public com.lowdragmc.lowdraglib.gui.modular.ModularUI createUI(net.minecraft.world.entity.player.Player player) {
+        return cn.minerealms.ImmersiveAstra.ui.ControlPanel.open(300, 160, this, player, getDefinition().getBlock().getDescriptionId())
+                .widget(cn.minerealms.ImmersiveAstra.ui.ControlPanel.details(7, 31, 286, 122,
+                        getLevel().isClientSide ? null : this::addDisplayText));
+    }
+
     @Override public void addDisplayText(List<Component> text) {
         if (!(getLevel() instanceof ServerLevel)) return;
         String issue = serviceIssue(false);

@@ -138,7 +138,7 @@ public class LaunchPadEntity extends Entity {
         }
         if(active()&&LaunchMeshes.available()) {
             if(managed()&&!mask) {
-                SiteMasks.activate(level(),getUUID(),SiteMasks.corner(controller(),front()),front());mask=true;dirtyFoundation();
+                SiteMasks.activate(level(),getUUID(),foundationCorner(),front());mask=true;dirtyFoundation();
             }
             if(!level().isClientSide)updateCollision();
         } else clearPresentation();
@@ -170,9 +170,15 @@ public class LaunchPadEntity extends Entity {
         LaunchCollisions.remove(this);
         if(mask) { SiteMasks.remove(level(),getUUID());mask=false;dirtyFoundation(); }
     }
+    private BlockPos foundationCorner() {
+        var right = front().getClockWise();
+        var back = front().getOpposite();
+        return BlockPos.containing(position().add(-31.5 * right.getStepX() - 27.5 * back.getStepX(),
+                0, -31.5 * right.getStepZ() - 27.5 * back.getStepZ()));
+    }
     private void dirtyFoundation() {
         if(!level().isClientSide||!managed())return;
-        BlockPos corner=SiteMasks.corner(controller(),front());
+        BlockPos corner=foundationCorner();
         for(int x=0;x<64;x+=8)for(int z=0;z<56;z+=8) {
             BlockPos p=corner.relative(front().getClockWise(),x).relative(front().getOpposite(),z);
             for(int y=0;y<8;y+=4) { BlockPos at=p.above(y);var state=level().getBlockState(at);level().sendBlockUpdated(at,state,state,8); }

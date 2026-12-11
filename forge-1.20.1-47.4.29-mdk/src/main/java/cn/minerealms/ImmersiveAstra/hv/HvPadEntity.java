@@ -70,6 +70,9 @@ public final class HvPadEntity extends Entity {
         player.displayClientMessage(net.minecraft.network.chat.Component.translatable(target==0?"immersiveastra.ground.lift_down":"immersiveastra.ground.lift_up"),true);
         return true;
     }
+    public boolean mayPrepareLaunch(){
+        return active() && vehicle()==HvVehicle.C20 && HvMeshData.padReady(this,vehicle()) && !liftMoving() && !bridgeOccupied();
+    }
     public boolean prepareLaunch(){
         if(!active()||vehicle()!=HvVehicle.C20||liftMoving()||bridgeOccupied())return false;
         change(t->{t.putBoolean("LaunchLock",true);t.putBoolean("Retract",true);t.putFloat("LiftTarget",0);t.putInt("LiftDelay",20);});return true;
@@ -126,7 +129,7 @@ public final class HvPadEntity extends Entity {
             HvMeshData.pad(this);ensureControls();
         }
         boolean fitted=state().getBoolean("Active")&&HvMeshData.padReady(this,vehicle());
-        boolean changed=fitted?cn.minerealms.ImmersiveAstra.launch.SiteMasks.activateHv(level(),getUUID(),BlockPos.of(state().getLong("Controller")),net.minecraft.core.Direction.fromYRot(state().getFloat("Yaw")),vehicle())
+        boolean changed=fitted?cn.minerealms.ImmersiveAstra.launch.SiteMasks.activateHv(level(),getUUID(),BlockPos.containing(position()),net.minecraft.core.Direction.fromYRot(state().getFloat("Yaw")),vehicle())
                 :cn.minerealms.ImmersiveAstra.launch.SiteMasks.remove(level(),getUUID());
         if(changed&&level().isClientSide){
             BlockPos origin=BlockPos.of(state().getLong("Controller"));level().sendBlockUpdated(origin,level().getBlockState(origin),level().getBlockState(origin),8);

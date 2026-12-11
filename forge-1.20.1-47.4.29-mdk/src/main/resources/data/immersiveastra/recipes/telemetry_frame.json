@@ -1,0 +1,19 @@
+{
+  "pattern": [
+    " A",
+    "B "
+  ],
+  "key": {
+    "B": {
+      "item": "minecraft:smooth_stone"
+    },
+    "A": {
+      "item": "minecraft:iron_ingot"
+    }
+  },
+  "type": "minecraft:crafting_shaped",
+  "result": {
+    "item": "immersiveastra:telemetry_frame",
+    "count": 4
+  }
+}

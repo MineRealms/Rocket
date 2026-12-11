@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "top": "immersiveastra:block/telemetry_shell",
+    "side": "immersiveastra:block/telemetry_rack",
+    "front": "immersiveastra:block/freight_dispatch_bus"
+  }
+}

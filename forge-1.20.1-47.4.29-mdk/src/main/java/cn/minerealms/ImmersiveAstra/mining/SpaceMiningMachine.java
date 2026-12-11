@@ -36,6 +36,10 @@ import java.util.List;
 import java.util.Map;
 
 public final class SpaceMiningMachine extends WorkableElectricMultiblockMachine {
+    @Override public com.lowdragmc.lowdraglib.gui.widget.Widget createUIWidget() {
+        return cn.minerealms.ImmersiveAstra.ui.ControlPanel.recipeDashboard(this);
+    }
+
     private static final ManagedFieldHolder FIELDS = new ManagedFieldHolder(SpaceMiningMachine.class,
             WorkableElectricMultiblockMachine.MANAGED_FIELD_HOLDER);
     private final MiningRig rig;

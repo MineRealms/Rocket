@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "side": "immersiveastra:block/workflow_signal_port",
+    "end": "immersiveastra:block/telemetry_shell"
+  }
+}

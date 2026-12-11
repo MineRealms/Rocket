@@ -1,11 +1,13 @@
 package cn.minerealms.ImmersiveAstra.client.rocket;
 
+import com.gregtechceu.gtceu.api.GTValues;
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.launch.LaunchMeshes;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenter;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenterMachine;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryLayout;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryScreenNetwork;
+import cn.minerealms.ImmersiveAstra.ui.FlightProcedure;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
@@ -39,13 +41,15 @@ import java.util.Map;
 public final class TelemetryCenterPresentation {
     private static final String EXTERIOR = "telemetry_center/exterior.glb", INTERIOR = "telemetry_center/interior.glb";
     private static final double MODEL_RANGE = 144;
+    private static final int WALL_TEXT_WIDTH = 113;
+    private static final int PROCEDURE_COLUMN_GAP = 7;
     private static final Map<BlockPos, Seen> LIVE = new HashMap<>();
     private static volatile Mask mask = new Mask(null, Map.of());
     private record Mask(ClientLevel world, Map<BlockPos, Site> sites) {}
     private record Seen(long time, CompoundTag data) {}
-    private record Site(BlockPos controller, BlockPos origin, Direction facing) {
+    private record Site(BlockPos controller, BlockPos origin, Direction facing, int tier) {
         Vec3 translation() { return new Vec3(origin.getX() + .5, origin.getY(), origin.getZ() + .5); }
-        AABB bounds() { return new AABB(controller).inflate(29, 9, 29); }
+        AABB bounds() { return new AABB(controller).inflate(39, 10, 39); }
     }
 
     private TelemetryCenterPresentation() {}
@@ -60,15 +64,43 @@ public final class TelemetryCenterPresentation {
         var current = mask;
         if (current.world == null || (view instanceof Level level && current.world != level)) return false;
         for (var site : current.sites.values()) {
-            var block = TelemetryCenter.expected(TelemetryLayout.symbol(site.origin, site.facing, pos));
+            if (exposedBay(site, pos)) continue;
+            char symbol = TelemetryLayout.symbol(site.origin, site.facing, pos);
+            if (symbol == 'R') {
+                var delta = pos.subtract(site.origin);
+                var right = site.facing.getClockWise();
+                var back = site.facing.getOpposite();
+                int x = delta.getX() * right.getStepX() + delta.getZ() * right.getStepZ();
+                int z = delta.getX() * back.getStepX() + delta.getZ() * back.getStepZ();
+                if (!TelemetryCenter.rackRequired(site.tier, x, z)) continue;
+            }
+            var block = TelemetryCenter.expected(symbol);
             if (block != null && state.is(block)) return true;
+        }
+        return false;
+    }
+
+    private static boolean exposedBay(Site site, BlockPos pos) {
+        if (pos.getY() != site.controller.getY()) return false;
+        var right = site.facing.getClockWise();
+        return pos.equals(site.controller.relative(right)) || pos.equals(site.controller.relative(right, 11))
+                || pos.equals(site.controller.relative(right, 12));
+    }
+
+    public static boolean covers(BlockAndTintGetter view, BlockPos pos) {
+        var current = mask;
+        if (current.world == null || (view instanceof Level level && current.world != level)) return false;
+        for (var site : current.sites.values()) {
+            if (exposedBay(site, pos)) continue;
+            char symbol = TelemetryLayout.symbol(site.origin, site.facing, pos);
+            if (symbol == 'C' || symbol == 'E') return true;
         }
         return false;
     }
 
     private static Site placement(TelemetryCenterMachine controller) {
         var facing = controller.getFrontFacing();
-        return new Site(controller.getPos().immutable(), TelemetryLayout.origin(controller.getPos(), facing), facing);
+        return new Site(controller.getPos().immutable(), TelemetryLayout.origin(controller.getPos(), facing), facing, controller.workflowTier());
     }
 
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
@@ -81,8 +113,9 @@ public final class TelemetryCenterPresentation {
         if (TelemetryVisualConfig.enabled() && LaunchMeshes.available()) {
             double viewRange = Math.min(MODEL_RANGE, client.options.getEffectiveRenderDistance() * 16.0 + 8);
             for (var controller : TelemetryCenterMachine.loaded(world)) {
-                if (!controller.renderFormed() || !controller.getPos().closerToCenterThan(client.player.position(), viewRange)) continue;
-                if (!NativeLaunchRenderer.modelReady(EXTERIOR) || !NativeLaunchRenderer.modelReady(INTERIOR)) break;
+                if (controller.modularCore() || !controller.renderFormed() || !controller.getPos().closerToCenterThan(client.player.position(), viewRange)) continue;
+                if (controller.workflowTier() > GTValues.EV && !NativeLaunchRenderer.modelReady("telemetry_center/plant.glb")) continue;
+                if (!NativeLaunchRenderer.modelReady(EXTERIOR) || !NativeLaunchRenderer.modelReady(INTERIOR) || !NativeLaunchRenderer.modelReady("telemetry_center/rack.glb")) break;
                 next.put(controller.getPos(), placement(controller));
             }
         }
@@ -132,7 +165,7 @@ public final class TelemetryCenterPresentation {
         var buffer = client.renderBuffers().bufferSource();
         boolean failed = false;
         for (var center : TelemetryCenterMachine.loaded(world)) {
-            if (!center.renderFormed()) continue;
+            if (center.modularCore() || !center.renderFormed()) continue;
             var site = placement(center);
             if (event.getFrustum() != null && !event.getFrustum().isVisible(site.bounds())) continue;
             boolean imported = mask.world == world && mask.sites.containsKey(site.controller);
@@ -147,6 +180,25 @@ public final class TelemetryCenterPresentation {
                 int light = LevelRenderer.getLightColor(world, site.origin.above(3));
                 failed |= !NativeLaunchRenderer.drawModel(EXTERIOR, pose, buffer, light, event.getPartialTick());
                 failed |= !NativeLaunchRenderer.drawModel(INTERIOR, pose, buffer, light, event.getPartialTick());
+                int width = TelemetryCenter.extensionWidth(center.workflowTier());
+                int segments = (width + 3) / 4;
+                for (int i = 0; i < segments; i++) {
+                    pose.pushPose();
+                    int segmentWidth = Math.min(4, width - i * 4);
+                    pose.translate(-16.5 - i * 4 - segmentWidth * .5, 0, 0);
+                    pose.scale(segmentWidth / 4f, 1, 1);
+                    failed |= !NativeLaunchRenderer.drawModel("telemetry_center/plant.glb", pose, buffer, light, event.getPartialTick());
+                    pose.popPose();
+                }
+                for (int z : new int[]{6, 10, 14, 18, 21}) {
+                    for (int x : new int[]{-14, -10, -6}) {
+                        if (!TelemetryCenter.rackRequired(center.workflowTier(), x, z)) continue;
+                        pose.pushPose();
+                        pose.translate(x + .5, 0, z);
+                        failed |= !NativeLaunchRenderer.drawModel("telemetry_center/rack.glb", pose, buffer, light, event.getPartialTick());
+                        pose.popPose();
+                    }
+                }
             }
             if (visibleText) drawScreens(center, site, pose, buffer, camera);
             pose.popPose();
@@ -162,21 +214,82 @@ public final class TelemetryCenterPresentation {
             pose.pushPose();
             pose.translate(2.94 + 3.75 * i, 5.23, 22.404);
             pose.scale(-.026f, -.026f, .026f);
-            label(pose, buffer, title(category), 0, 0x85e4ef, 113);
+            label(pose, buffer, title(category), 0, 0x85e4ef, WALL_TEXT_WIDTH);
             if (!center.powered() || received == null) {
-                label(pose, buffer, title(center.powered() ? "no_link" : "unpowered"), 22, 0xe6b273, 113);
+                label(pose, buffer, title(center.powered() ? "no_link" : "unpowered"), 22, 0xe6b273, WALL_TEXT_WIDTH);
+            } else if (i == 1 && data.contains("Procedure")) {
+                drawWallProcedure(pose, buffer, FlightProcedure.read(data.getCompound("Procedure")));
             } else {
                 var lines = data.getList(i == 1 && data.contains("Focus") ? "Focus" : category, Tag.TAG_STRING);
-                label(pose, buffer, Integer.toString(data.getInt(category + "Total")), 15, 0xf3a872, 113);
+                label(pose, buffer, Integer.toString(data.getInt(category + "Total")), 15, 0xf3a872, WALL_TEXT_WIDTH);
                 for (int row = 0; row < lines.size(); row++) {
                     var component = Component.Serializer.fromJson(lines.getString(row));
                     if (component != null) label(pose, buffer, component.getString(),
-                            30 + row * 15, row % 2 == 0 ? 0xe9f1f4 : 0x90b9bf, 113);
+                            30 + row * 15, row % 2 == 0 ? 0xe9f1f4 : 0x90b9bf, WALL_TEXT_WIDTH);
                 }
             }
             pose.popPose();
         }
-        if (center.powered() && received != null) drawConsoles(site, pose, buffer, camera, data);
+        if (center.powered() && received != null) {
+            drawConsoles(site, pose, buffer, camera, data);
+            drawFreightWall(site, pose, buffer, camera, data);
+        }
+    }
+
+    private static void drawWallProcedure(PoseStack pose, MultiBufferSource buffer, FlightProcedure flow) {
+        fitLabel(pose, buffer, flow.label().getString(), 0, 12, 0xe9f1f4, WALL_TEXT_WIDTH);
+        int rows = (flow.steps().size() + 1) / 2;
+        int columnWidth = (WALL_TEXT_WIDTH - PROCEDURE_COLUMN_GAP) / 2;
+        int columnStride = columnWidth + PROCEDURE_COLUMN_GAP;
+        for (int step = 0; step < flow.steps().size(); step++) {
+            var state = flow.at(step);
+            String mark = switch (state) {
+                case COMPLETE -> "✓ ";
+                case RUNNING -> "▶ ";
+                case HELD -> "Ⅱ ";
+                case FAILED -> "× ";
+                case WAITING -> "· ";
+            };
+            // The outer pose has already oriented the text. Positive local X advances across the same screen.
+            fitLabel(pose, buffer, mark + flow.steps().get(step).label().getString(),
+                    step / rows * columnStride, 27 + step % rows * 13, state.color, columnWidth);
+        }
+    }
+
+    private static void fitLabel(PoseStack pose, MultiBufferSource buffer, String text, int x, int y, int color, int width) {
+        Font font = Minecraft.getInstance().font;
+        float fit = Math.min(1f, width / (float) Math.max(1, font.width(text)));
+        pose.pushPose();
+        pose.translate(x, y, 0);
+        pose.scale(fit, fit, 1);
+        font.drawInBatch(text, 0, 0, color, false, pose.last().pose(), buffer,
+                Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+        pose.popPose();
+    }
+
+    private static void drawFreightWall(Site site, PoseStack pose, MultiBufferSource buffer, Vec3 camera, CompoundTag data) {
+        var world = Minecraft.getInstance().level;
+        if (world == null || !site.origin.relative(site.facing.getClockWise(), -9)
+                .relative(site.facing.getOpposite(), 23).closerToCenterThan(camera, 16)) return;
+        var lines = data.getList("freight", Tag.TAG_STRING);
+        int row = 0;
+        for (int x = -13; x <= -5; x++) for (int y = 1; y <= 3; y++) {
+            var screen = site.origin.relative(site.facing.getClockWise(), x).relative(site.facing.getOpposite(), 23).above(y);
+            if (!world.getBlockState(screen).is(cn.minerealms.ImmersiveAstra.freight.FreightBlocks.CONSOLE.get())) continue;
+            pose.pushPose();
+            pose.translate(x + .32, y + .76, 22.493);
+            pose.scale(-.0047f, -.0047f, .0047f);
+            label(pose, buffer, Component.translatable("immersiveastra.freight.console").getString(), 0, 0x85e4ef, 135);
+            label(pose, buffer, Integer.toString(data.getInt("freightTotal")), 16, 0xf3a872, 135);
+            if (lines.size() >= 2) {
+                int pair = 2 * (row++ % (lines.size() / 2));
+                var name = Component.Serializer.fromJson(lines.getString(pair));
+                var status = Component.Serializer.fromJson(lines.getString(pair + 1));
+                if (name != null) label(pose, buffer, name.getString(), 37, 0xe9f1f4, 135);
+                if (status != null) label(pose, buffer, status.getString(), 55, 0x90b9bf, 135);
+            }
+            pose.popPose();
+        }
     }
 
     private static void drawConsoles(Site site, PoseStack pose, MultiBufferSource buffer, Vec3 camera, CompoundTag data) {

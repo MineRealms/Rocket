@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/freight_me_bridge"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/freight_me_bridge",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/freight_me_bridge",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/freight_me_bridge",
+      "y": 270
+    }
+  }
+}

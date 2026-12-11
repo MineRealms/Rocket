@@ -1,0 +1,139 @@
+package cn.minerealms.ImmersiveAstra.freight;
+
+import com.lowdragmc.lowdraglib.gui.modular.IUIHolder;
+import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.items.IItemHandler;
+
+import java.util.UUID;
+
+public final class FreightPortBlockEntity extends BlockEntity implements IUIHolder {
+    private UUID owner;
+    FreightSignal.Metric metric = FreightSignal.Metric.STOCK;
+    FreightSignal.Operation operation = FreightSignal.Operation.AT_LEAST;
+    int operand = 1;
+    int threshold = 1;
+    String channel = "";
+    boolean relayReceiver;
+    private int redstone;
+    private LazyOptional<IItemHandler> exposed = LazyOptional.empty();
+    private LazyOptional<net.minecraftforge.fluids.capability.IFluidHandler> exposedTank = LazyOptional.empty();
+
+    FreightPortBlockEntity(BlockPos pos, BlockState state) {
+        super(FreightBlocks.PORT.get(), pos, state);
+    }
+
+    FreightBlocks.Role role() { return ((FreightPortBlock) getBlockState().getBlock()).role; }
+    UUID owner() { return owner; }
+    int redstone() { return redstone; }
+
+    static void updateOutput(net.minecraft.world.level.Level level, BlockPos pos, BlockState state, FreightPortBlockEntity tile) {
+        if (Math.floorMod(level.getGameTime() + pos.asLong(), 20) != 0) return;
+        int output = Math.max(0, Math.min(15, FreightSignal.output(tile)));
+        if (output != tile.redstone) {
+            tile.redstone = output;
+            level.updateNeighborsAt(pos, state.getBlock());
+        }
+    }
+    FreightAddress address() { return new FreightAddress(level.dimension(), worldPosition); }
+    FreightPort port() {
+        return level instanceof ServerLevel server ? FreightData.get(server.getServer()).port(address()) : null;
+    }
+
+    void claim(UUID actor) {
+        if (!(level instanceof ServerLevel server) || owner != null) return;
+        owner = actor;
+        if (role() == FreightBlocks.Role.SEND || role() == FreightBlocks.Role.RECEIVE) {
+            FreightData.get(server.getServer()).place(address(), actor, role() == FreightBlocks.Role.SEND);
+        }
+        exposed.invalidate();
+        exposed = LazyOptional.empty();
+        exposedTank.invalidate();
+        exposedTank = LazyOptional.empty();
+        setChanged();
+    }
+
+    boolean canOpen(ServerPlayer player) {
+        if (worldPosition.distSqr(player.blockPosition()) > 64) return false;
+        if (role() == FreightBlocks.Role.CONSOLE) {
+            return owner != null && owner.equals(player.getUUID())
+                    && cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenterMachine.freightAccess(player, worldPosition);
+        }
+        if (role() == FreightBlocks.Role.PROCESSOR || role() == FreightBlocks.Role.RELAY)
+            return owner != null && owner.equals(player.getUUID());
+        var port = port();
+        return port != null && port.owner.equals(player.getUUID());
+    }
+
+    @Override
+    public <T> LazyOptional<T> getCapability(Capability<T> capability, Direction side) {
+        if ((capability == ForgeCapabilities.ITEM_HANDLER || capability == ForgeCapabilities.FLUID_HANDLER)
+                && (role() == FreightBlocks.Role.SEND || role() == FreightBlocks.Role.RECEIVE)) {
+            var port = port();
+            if (port != null && port.present) {
+                if (capability == ForgeCapabilities.FLUID_HANDLER) {
+                    if (!exposedTank.isPresent()) exposedTank = LazyOptional.of(port::externalTank);
+                    return exposedTank.cast();
+                }
+                if (!exposed.isPresent()) exposed = LazyOptional.of(port::external);
+                return exposed.cast();
+            }
+        }
+        return super.getCapability(capability, side);
+    }
+
+    @Override public void invalidateCaps() { exposed.invalidate(); exposedTank.invalidate(); super.invalidateCaps(); }
+    @Override public boolean isInvalid() { return isRemoved(); }
+    @Override public boolean isRemote() { return level != null && level.isClientSide; }
+    @Override public void markAsDirty() { setChanged(); }
+    @Override public ModularUI createUI(Player player) {
+        return role() == FreightBlocks.Role.PROCESSOR || role() == FreightBlocks.Role.RELAY
+                ? FreightSignalPanel.open(this, player) : FreightPanel.open(this, player);
+    }
+
+    @Override public void onLoad() {
+        super.onLoad();
+        if (level instanceof ServerLevel && role() == FreightBlocks.Role.RELAY) FreightSignal.loaded(this);
+    }
+
+    @Override public void onChunkUnloaded() { FreightSignal.unloaded(this); super.onChunkUnloaded(); }
+    @Override public void setRemoved() { FreightSignal.unloaded(this); super.setRemoved(); }
+
+    @Override
+    public void load(CompoundTag tag) {
+        super.load(tag);
+        if (tag.hasUUID("Owner")) owner = tag.getUUID("Owner");
+        if (tag.contains("SignalMetric")) {
+            metric = FreightSignal.Metric.values()[Math.floorMod(tag.getInt("SignalMetric"), FreightSignal.Metric.values().length)];
+            operation = FreightSignal.Operation.values()[Math.floorMod(tag.getInt("SignalOperation"), FreightSignal.Operation.values().length)];
+            operand = tag.getInt("Operand");
+            threshold = tag.getInt("Threshold");
+            channel = tag.getString("Channel");
+            relayReceiver = tag.getBoolean("Receiver");
+        }
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
+        if (owner != null) tag.putUUID("Owner", owner);
+        if (role() == FreightBlocks.Role.PROCESSOR || role() == FreightBlocks.Role.RELAY) {
+            tag.putInt("SignalMetric", metric.ordinal());
+            tag.putInt("SignalOperation", operation.ordinal());
+            tag.putInt("Operand", operand);
+            tag.putInt("Threshold", threshold);
+            tag.putString("Channel", channel);
+            tag.putBoolean("Receiver", relayReceiver);
+        }
+    }
+}

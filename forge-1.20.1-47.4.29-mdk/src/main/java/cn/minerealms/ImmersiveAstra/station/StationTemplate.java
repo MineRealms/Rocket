@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.station;
 
+import static cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.Role.*;
 import cn.minerealms.ImmersiveAstra.hv.HvBlocks;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.common.data.GTBlocks;
@@ -253,12 +254,39 @@ public final class StationTemplate {
         return structureIntact(level,station)&&hatchClosed(level,station);
     }
 
+    static boolean matchesCell(StationData.Station station, Cell cell, BlockState actual) {
+        if (actual.is(cell.state().getBlock())) return true;
+        var local = cell.local();
+        int x = local.getX(), y = local.getY(), z = local.getZ();
+        var layout = station.layout();
+        var block = actual.getBlock();
+        if (z >= 0 && z < layout.serviceLength && x >= coreMin(layout) && x <= coreMax(layout)
+                && y >= coreMin(layout) && y <= coreMax(layout) && StationMachines.serviceCell(symbol(x, y, z, layout), y, z)) {
+            int tier = GTValues.HV;
+            return actual.is(StationBlocks.CASING.get()) || INPUT.matches(block, tier) || OUTPUT.matches(block, tier)
+                    || FLUID_IN.matches(block, tier) || POWER_IN.matches(block, tier);
+        }
+        if (!layout.stacked()) return false;
+        if (!actual.is(StationBlocks.CASING.get()) && !INPUT.matches(block, GTValues.HV) && !OUTPUT.matches(block, GTValues.HV)
+                && !FLUID_IN.matches(block, GTValues.HV) && !POWER_IN.matches(block, GTValues.HV)) return false;
+        for (var module : StationModule.values()) {
+            var moduleCell = module.toLocal(BlockPos.ZERO, local, layout);
+            int col = moduleCell.getX(), height = moduleCell.getY(), depth = moduleCell.getZ();
+            if (col < module.min(layout) || col > module.max(layout) || height < module.min(layout)
+                    || height > module.max(layout) || depth < module.startDepth(layout) || depth >= module.length(layout)) continue;
+            if (StationModules.serviceCell(module, module.symbol(col, height, depth, layout), height, depth)) {
+                return actual.is(StationBlocks.CASING.get()) || StationModules.accepts(module, block);
+            }
+        }
+        return false;
+    }
+
     static boolean structureIntact(ServerLevel level,StationData.Station station){
         for(Cell c:cells(station)){
             BlockPos p=station.anchor().offset(c.local());
             if(!level.hasChunkAt(p))return false;
             var placed=level.getBlockState(p);
-            if(!placed.is(c.state().getBlock())){
+            if(!matchesCell(station,c,placed)){
                 if(c.local().getZ()>=0||c.local().getY()!=0||!c.state().is(StationBlocks.FLOOR.get())
                         ||!cn.minerealms.ImmersiveAstra.station.airlock.PressureSeal.seals(level,p,net.minecraft.core.Direction.UP))return false;
             }

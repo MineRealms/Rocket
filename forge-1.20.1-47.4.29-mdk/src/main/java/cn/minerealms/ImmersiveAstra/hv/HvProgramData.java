@@ -31,8 +31,9 @@ public final class HvProgramData extends SavedData {
         public BlockPos site;
         public double x,y,z,peak,used,jettisoned,energy,elapsed;
         public int transfers,separations;
-        public String phase="PAD",failure="";
-        public boolean active=true,landed,flight,orbit,collected,analyzed,crewed;
+        public String phase="PAD",failure="",lastFlightPhase="PAD";
+        public boolean active=true,landed,flight,orbit,collected,analyzed,crewed,operationComplete;
+        public boolean docked, dockedEver, leftDock, lifted;
     }
     private final Map<UUID,Progress> players=new LinkedHashMap<>();
     private final Map<UUID,Mission> missions=new LinkedHashMap<>();
@@ -72,13 +73,28 @@ public final class HvProgramData extends SavedData {
         if(!capacity())throw new IllegalStateException("HV flight archive or concurrent flight limit reached");
         Mission m=new Mission();m.id=UUID.randomUUID();m.owner=owner;m.entity=entity;m.vehicle=vehicle;m.homeDimension=home;m.dimension=home;m.site=site.immutable();missions.put(m.id,m);setDirty();return m;
     }
+    public void completeOperation(UUID id) {
+        var mission = missions.get(id);
+        if (mission != null && !mission.operationComplete) {
+            mission.operationComplete = true;
+            setDirty();
+        }
+    }
     public void update(HvRocketEntity rocket){
         if(rocket.isRemoved())return;
         Mission m=missions.get(rocket.missionId());if(m==null)return;
         var s=rocket.computer().snapshot();m.entity=rocket.getUUID();m.dimension=rocket.level().dimension();m.x=rocket.getX();m.y=rocket.getY();m.z=rocket.getZ();
         m.station=rocket.stationId();m.purpose=rocket.missionPurpose();m.propulsion=rocket.computer().propulsion();
+        boolean nowDocked = rocket.docked();
+        m.leftDock |= m.docked && !nowDocked && s.phase() == HvFlightComputer.Phase.DEORBIT;
+        m.docked = nowDocked;
+        m.dockedEver |= nowDocked;
+        m.lifted |= switch (s.phase()) {
+            case ASCENT1, SEPARATION, ASCENT2, COAST, ORBIT, DEORBIT, REENTRY, PARACHUTE, LANDED -> true;
+            default -> false;
+        };
         m.crewed|=!rocket.getPassengers().isEmpty();
-        m.phase=s.phase().name();m.peak=s.peakAltitude();m.used=s.usedPropellant();m.jettisoned=s.jettisonedPropellant();m.energy=s.energyUsed();m.failure=s.failure();m.elapsed=s.elapsed();m.transfers=rocket.transfers();m.separations=s.separations();
+        m.phase=s.phase().name();if(!m.phase.equals("FAILED"))m.lastFlightPhase=m.phase;m.peak=s.peakAltitude();m.used=s.usedPropellant();m.jettisoned=s.jettisonedPropellant();m.energy=s.energyUsed();m.failure=s.failure();m.elapsed=s.elapsed();m.transfers=rocket.transfers();m.separations=s.separations();
         m.flight=s.flightVerified();m.orbit=s.orbitVerified();m.landed=s.phase()==HvFlightComputer.Phase.LANDED;m.active=!rocket.computer().terminal();setDirty();
     }
     public ItemStack flightProof(Mission m){
@@ -106,6 +122,12 @@ public final class HvProgramData extends SavedData {
         }
         for(Tag tag:root.getList("Missions",Tag.TAG_COMPOUND)){
             CompoundTag t=(CompoundTag)tag;Mission m=data.missions.get(t.getUUID("Id"));
+            m.operationComplete=t.getBoolean("OperationComplete");
+            m.docked = t.getBoolean("Docked");
+            m.dockedEver = t.getBoolean("DockedEver");
+            m.leftDock = t.getBoolean("LeftDock");
+            m.lifted = t.getBoolean("Lifted") || m.orbit || m.landed;
+            m.lastFlightPhase=t.contains("LastFlightPhase")?t.getString("LastFlightPhase"):m.phase;
             m.elapsed=t.getDouble("Elapsed");m.transfers=t.getInt("Transfers");m.separations=t.getInt("Separations");
             m.station=t.hasUUID("Station")?t.getUUID("Station"):null;
             if(t.contains("Purpose",Tag.TAG_STRING))m.purpose=HvMissionPurpose.valueOf(t.getString("Purpose"));
@@ -126,7 +148,9 @@ public final class HvProgramData extends SavedData {
         missions.values().forEach(m->{CompoundTag t=new CompoundTag();t.putUUID("Id",m.id);t.putUUID("Owner",m.owner);t.putUUID("Entity",m.entity);t.putUUID("Proof",m.proof);t.putString("Vehicle",m.vehicle.name());t.putString("Home",m.homeDimension.location().toString());t.putString("Dimension",m.dimension.location().toString());t.putLong("Site",m.site.asLong());t.putDouble("X",m.x);t.putDouble("Y",m.y);t.putDouble("Z",m.z);t.putDouble("Peak",m.peak);t.putDouble("Used",m.used);t.putDouble("Jettisoned",m.jettisoned);t.putDouble("Energy",m.energy);t.putString("Phase",m.phase);t.putString("Failure",m.failure);t.putBoolean("Active",m.active);t.putBoolean("Landed",m.landed);t.putBoolean("Flight",m.flight);t.putBoolean("Orbit",m.orbit);t.putBoolean("Collected",m.collected);t.putBoolean("Analyzed",m.analyzed);ms.add(t);});
         for(Tag tag:ms){
             CompoundTag t=(CompoundTag)tag;Mission m=missions.get(t.getUUID("Id"));
-            t.putDouble("Elapsed",m.elapsed);t.putInt("Transfers",m.transfers);t.putInt("Separations",m.separations);t.putBoolean("Crewed",m.crewed);
+            t.putBoolean("OperationComplete",m.operationComplete);t.putString("LastFlightPhase",m.lastFlightPhase);t.putDouble("Elapsed",m.elapsed);t.putInt("Transfers",m.transfers);t.putInt("Separations",m.separations);t.putBoolean("Crewed",m.crewed);
+            t.putBoolean("Docked", m.docked);t.putBoolean("DockedEver", m.dockedEver);
+            t.putBoolean("LeftDock", m.leftDock);t.putBoolean("Lifted", m.lifted);
             if(m.station!=null)t.putUUID("Station",m.station);
             if(m.purpose!=null)t.putString("Purpose",m.purpose.name());
             if(m.propulsion.arcane())t.putString("Propulsion",m.propulsion.name());

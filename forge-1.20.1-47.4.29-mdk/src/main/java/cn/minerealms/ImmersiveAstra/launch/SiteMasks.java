@@ -13,7 +13,7 @@ import net.minecraftforge.fml.common.Mod;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Only the formed foundation's required casings are hidden. Ports and their GT capabilities remain. */
+/** Tracks where a ready foundation mesh replaces the visible steel shell. */
 @Mod.EventBusSubscriber(modid=ExampleMod.MODID)
 public final class SiteMasks {
     private record Site(UUID id,BlockPos corner,Direction front,Block casing,cn.minerealms.ImmersiveAstra.hv.HvVehicle hv) {
@@ -39,16 +39,23 @@ public final class SiteMasks {
         for(Site site:sites(level).values()) if(state.getBlock()==site.casing&&site.contains(pos)) return true;
         return false;
     }
+    public static boolean covers(BlockGetter view, BlockPos pos) {
+        Level level = view instanceof Level real ? real : clientLevel;
+        if (level == null) return false;
+        for (var site : sites(level).values()) if (site.contains(pos)) return true;
+        return false;
+    }
+
     public static boolean activate(Level level,UUID id,BlockPos corner,Direction front) {
         if(level.isClientSide)clientLevel=level;
         Site value=new Site(id,corner.immutable(),front,level.getBlockState(corner).getBlock(),null);
         Site previous=sites(level).put(id,value);
         return !value.equals(previous);
     }
-    public static boolean activateHv(Level level,UUID id,BlockPos controller,Direction front,cn.minerealms.ImmersiveAstra.hv.HvVehicle vehicle){
+    public static boolean activateHv(Level level,UUID id,BlockPos center,Direction front,cn.minerealms.ImmersiveAstra.hv.HvVehicle vehicle){
         if(level.isClientSide)clientLevel=level;
         var layout=cn.minerealms.ImmersiveAstra.hv.gt.HvLayout.pad(vehicle);
-        BlockPos corner=controller.relative(front.getClockWise(),-layout.controllerX()).below();
+        BlockPos corner=center.relative(front.getClockWise(),-layout.width()/2).relative(front.getOpposite(),-layout.depth()/2);
         Site value=new Site(id,corner,front,level.getBlockState(corner).getBlock(),vehicle);
         return !value.equals(sites(level).put(id,value));
     }

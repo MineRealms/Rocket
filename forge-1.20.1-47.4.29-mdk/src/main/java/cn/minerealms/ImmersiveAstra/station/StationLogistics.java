@@ -65,7 +65,7 @@ public final class StationLogistics extends SavedData {
         return switch(purpose){
             case CONSTRUCTION->!station.isElevator()&&station.status==StationData.Status.RESERVED&&station.delivery==null;
             case CREW->station.canVisit();
-            case UNCREWED_TEST,SUPPLY->!station.isElevator()&&station.status==StationData.Status.READY;
+            case UNCREWED_TEST,SUPPLY,FREIGHT->!station.isElevator()&&station.status==StationData.Status.READY;
             case REPAIR->!station.isElevator()&&(station.status==StationData.Status.READY||station.status==StationData.Status.DAMAGED);
         };
     }
@@ -74,7 +74,7 @@ public final class StationLogistics extends SavedData {
         if (station == null || pilot == null || purpose == null) return false;
         return switch (purpose) {
             case CREW -> station.canDock(pilot);
-            case SUPPLY -> station.canAccessCargo(pilot);
+            case SUPPLY, FREIGHT -> station.canAccessCargo(pilot);
             case REPAIR -> station.canBuild(pilot) && station.canAccessCargo(pilot);
             case CONSTRUCTION, UNCREWED_TEST -> station.owns(pilot);
         };
@@ -99,7 +99,7 @@ public final class StationLogistics extends SavedData {
         }else{
             for(var cell:StationTemplate.cells(station)){
                 var actual=orbit.getBlockState(station.anchor().offset(cell.local()));
-                if(actual.is(cell.state().getBlock()))continue;
+                if(StationTemplate.matchesCell(station,cell,actual))continue;
                 if(!actual.isAir())return false;
                 if(cell.state().is(Blocks.IRON_DOOR))needed.put(Items.IRON_DOOR,1);
                 else needed.merge(cell.state().getBlock().asItem(),1,Integer::sum);
@@ -179,7 +179,7 @@ public final class StationLogistics extends SavedData {
         for(var cell:StationTemplate.cells(station)){
             var pos=station.anchor().offset(cell.local());if(!level.hasChunkAt(pos)){cargo.failure="Repair area not loaded";return false;}
             var actual=level.getBlockState(pos);
-            if(actual.is(cell.state().getBlock())){
+            if(StationTemplate.matchesCell(station,cell,actual)){
                 if(actual.is(Blocks.IRON_DOOR)&&actual.getValue(DoorBlock.OPEN))((DoorBlock)actual.getBlock()).setOpen(null,level,actual,pos,false);
                 continue;
             }

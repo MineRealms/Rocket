@@ -12,6 +12,10 @@ import net.minecraft.server.level.ServerLevel;
 import java.util.List;
 
 public final class StationIndustrialBay extends WorkableElectricMultiblockMachine {
+    @Override public com.lowdragmc.lowdraglib.gui.widget.Widget createUIWidget() {
+        return cn.minerealms.ImmersiveAstra.ui.ControlPanel.recipeDashboard(this);
+    }
+
     private final StationModule module;
     private final StationModuleConnection connection = new StationModuleConnection();
 

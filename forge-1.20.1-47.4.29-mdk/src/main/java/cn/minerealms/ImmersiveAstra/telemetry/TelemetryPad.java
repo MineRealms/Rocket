@@ -29,7 +29,8 @@ final class TelemetryPad extends Item implements HeldItemUIFactory.IHeldItemUIHo
             var data = TelemetryAssets.get(level.getServer());
             var address = center.address();
             var asset = data.at(address);
-            if (asset == null && data.claim(actor, pos, TelemetryCenter.id("telemetry_center"))) asset = data.at(address);
+            var type = TelemetryAssets.trackable(center);
+            if (asset == null && type != null && data.claim(actor, pos, type)) asset = data.at(address);
             if (!center.isFormed() || !TelemetryAssets.mayView(asset, actor.getUUID())) {
                 actor.displayClientMessage(TelemetryAssets.status("denied"), true);
                 return InteractionResult.FAIL;
@@ -79,7 +80,9 @@ final class TelemetryPad extends Item implements HeldItemUIFactory.IHeldItemUIHo
     static void openConsole(ServerPlayer player, BlockPos pos, InteractionHand hand) {
         for (var center : TelemetryCenterMachine.loaded(player.serverLevel())) {
             if (!center.isFormed()) continue;
-            char symbol = TelemetryLayout.symbol(TelemetryLayout.origin(center.getPos(), center.getFrontFacing()),
+            char symbol = center.modularCore()
+                    ? pos.equals(center.getPos().relative(center.getFrontFacing().getCounterClockWise())) ? 'D' : ' '
+                    : TelemetryLayout.symbol(TelemetryLayout.origin(center.getPos(), center.getFrontFacing()),
                     center.getFrontFacing(), pos);
             if (symbol != 'D' && symbol != 'M') continue;
             MachineUIFactory.INSTANCE.openUI(center, player);

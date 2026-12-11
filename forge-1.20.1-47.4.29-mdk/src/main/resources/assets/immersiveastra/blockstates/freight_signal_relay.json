@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/freight_signal_relay"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/freight_signal_relay",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/freight_signal_relay",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/freight_signal_relay",
+      "y": 270
+    }
+  }
+}

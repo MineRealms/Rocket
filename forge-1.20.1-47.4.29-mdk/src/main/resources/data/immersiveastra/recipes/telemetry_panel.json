@@ -1,0 +1,19 @@
+{
+  "pattern": [
+    " A",
+    "B "
+  ],
+  "key": {
+    "B": {
+      "item": "minecraft:redstone"
+    },
+    "A": {
+      "item": "minecraft:tinted_glass"
+    }
+  },
+  "type": "minecraft:crafting_shaped",
+  "result": {
+    "item": "immersiveastra:telemetry_panel",
+    "count": 4
+  }
+}

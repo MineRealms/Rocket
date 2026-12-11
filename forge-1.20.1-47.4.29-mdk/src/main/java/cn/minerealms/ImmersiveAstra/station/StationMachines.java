@@ -8,13 +8,13 @@ import com.gregtechceu.gtceu.api.machine.*;
 import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.gregtechceu.gtceu.api.pattern.FactoryBlockPattern;
 import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
-import com.gregtechceu.gtceu.common.data.GTMachines;
 import com.gregtechceu.gtceu.common.data.GTBlocks;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraftforge.eventbus.api.IEventBus;
 import cn.minerealms.ImmersiveAstra.station.lighting.StationLighting;
 import static com.gregtechceu.gtceu.api.pattern.Predicates.*;
+import static cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.Role.*;
 
 public final class StationMachines {
     public static MultiblockMachineDefinition CORE;
@@ -31,6 +31,10 @@ public final class StationMachines {
             .workableCasingModel(ResourceLocation.parse("gtceu:block/casings/solid/machine_casing_solid_steel"),ResourceLocation.parse("gtceu:block/multiblock/assembly_line")).register();
     }
 
+    static boolean serviceCell(char symbol, int y, int depth) {
+        return "IOFE".indexOf(symbol) >= 0 || symbol == 'C' && depth == 0 && y >= 1 && y <= 2;
+    }
+
     static BlockPattern pattern(MultiblockMachineDefinition def, StationLayout layout) {
         var pattern = FactoryBlockPattern.start(RelativeDirection.RIGHT, RelativeDirection.UP, RelativeDirection.BACK);
         int min = StationTemplate.coreMin(layout);
@@ -39,7 +43,11 @@ public final class StationMachines {
             String[] rows = new String[max - min + 1];
             for (int y = min; y <= max; y++) {
                 var row = new StringBuilder(rows.length);
-                for (int x = min; x <= max; x++) row.append(StationTemplate.symbol(x, y, depth, layout));
+                for (int x = min; x <= max; x++) {
+                    char symbol = StationTemplate.symbol(x, y, depth, layout);
+                    if (serviceCell(symbol, y, depth)) symbol = 'T';
+                    row.append(symbol);
+                }
                 rows[y - min] = row.toString();
             }
             pattern.aisle(rows);
@@ -49,10 +57,8 @@ public final class StationMachines {
                 .where('C', blocks(StationBlocks.CASING.get())).where('H', blocks(Blocks.IRON_DOOR))
                 .where('R', blocks(GTBlocks.CASING_STEEL_SOLID.get()))
                 .where('P', blocks(StationBlocks.BULKHEAD.get()))
-                .where('I', blocks(GTMachines.ITEM_IMPORT_BUS[GTValues.HV].getBlock()))
-                .where('O', blocks(GTMachines.ITEM_EXPORT_BUS[GTValues.HV].getBlock()))
-                .where('F', blocks(GTMachines.FLUID_IMPORT_HATCH[GTValues.HV].getBlock()))
-                .where('E', blocks(GTMachines.ENERGY_INPUT_HATCH[GTValues.HV].getBlock()))
+                .where('T', cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.ports(StationBlocks.CASING.get(),
+                        GTValues.HV, INPUT, OUTPUT, FLUID_IN, POWER_IN))
                 .where('A', any()).where(' ', layout.cylindrical() ? any() : air().or(blocks(
                         StationLighting.PANEL.get(), StationLighting.INDUSTRIAL.get(), StationLighting.STRIP_2.get(),
                         StationLighting.STRIP_3.get(), StationLighting.STRIP_4.get()))).build();

@@ -103,12 +103,12 @@ public final class LunarVerification extends SavedData {
         require(server);if(built)return;ServerLevel level=server.overworld();HvLayout layout=HvLayout.pad(HvVehicle.C20);
         for(BlockPos site:PADS){
             for(int x=-4;x<layout.width()+4;x++)for(int z=-4;z<layout.depth()+4;z++){
-                BlockPos floor=site.offset(x-layout.controllerX(),-2,z);level.getChunk(floor);level.setChunkForced(floor.getX()>>4,floor.getZ()>>4,true);level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+                BlockPos floor=site.offset(x-layout.controllerX(),-2,z-layout.controllerZ());level.getChunk(floor);level.setChunkForced(floor.getX()>>4,floor.getZ()>>4,true);level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
                 for(int y=1;y<65;y++)level.setBlockAndUpdate(floor.above(y),Blocks.AIR.defaultBlockState());
             }
             for(var c:layout.cells()){
-                var block=switch(c.symbol()){case 'S'->HvMachines.LP2.getBlock();case 'C'->GTBlocks.CASING_STEEL_SOLID.get();case 'I'->GTMachines.ITEM_IMPORT_BUS[GTValues.HV].getBlock();case 'O'->GTMachines.ITEM_EXPORT_BUS[GTValues.HV].getBlock();case 'F'->GTMachines.FLUID_IMPORT_HATCH[GTValues.HV].getBlock();case 'E'->GTMachines.ENERGY_INPUT_HATCH[GTValues.HV].getBlock();default->Blocks.AIR;};
-                BlockPos pos=site.offset(c.x()-layout.controllerX(),c.y()-1,c.z());level.setBlockAndUpdate(pos,block.defaultBlockState());var m=MetaMachine.getMachine(level,pos);if(m!=null)m.setFrontFacing(Direction.NORTH);
+                var block=switch(c.symbol()){case 'S'->HvMachines.LP2.getBlock();case 'C','H'->GTBlocks.CASING_STEEL_SOLID.get();case 'I'->GTMachines.ITEM_IMPORT_BUS[GTValues.HV].getBlock();case 'O'->GTMachines.ITEM_EXPORT_BUS[GTValues.HV].getBlock();case 'F'->GTMachines.FLUID_IMPORT_HATCH[GTValues.HV].getBlock();case 'E'->GTMachines.ENERGY_INPUT_HATCH[GTValues.HV].getBlock();default->Blocks.AIR;};
+                BlockPos pos=site.offset(c.x()-layout.controllerX(),c.y()-1,c.z()-layout.controllerZ());level.setBlockAndUpdate(pos,block.defaultBlockState());var m=MetaMachine.getMachine(level,pos);if(m!=null)m.setFrontFacing(Direction.NORTH);
             }
             ((HvGroundMachine)MetaMachine.getMachine(level,site)).checkPatternWithLock();
         }

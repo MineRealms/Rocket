@@ -43,7 +43,7 @@ public final class TelemetryScreenNetwork {
         packet.putLong("Controller", machine.getPos().asLong());
         packet.putString("Dimension", level.dimension().location().toString());
         var rows = storage.rows(level.getServer(), center, center.owner);
-        for (var category : SCREENS) {
+        for (var category : java.util.stream.Stream.concat(SCREENS.stream(), java.util.stream.Stream.of("freight")).toList()) {
             var selected = rows.stream().filter(row -> row.category().equals(category)).toList();
             var lines = new ListTag();
             packet.putInt(category + "Total", selected.size());
@@ -64,6 +64,7 @@ public final class TelemetryScreenNetwork {
             if (!task.failure().isBlank()) details.add(Component.literal(shorten(task.failure())));
             for (var detail : details) lines.add(StringTag.valueOf(Component.Serializer.toJson(detail)));
             packet.put("Focus", lines);
+            packet.put("Procedure", task.procedure().save());
         }
         for (var player : near) CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Snapshot(packet));
     }

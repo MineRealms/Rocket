@@ -1,12 +1,11 @@
 package cn.minerealms.ImmersiveAstra.station;
 
-import com.gregtechceu.gtceu.api.gui.GuiTextures;
+import cn.minerealms.ImmersiveAstra.ui.ControlPanel;
 import com.gregtechceu.gtceu.api.machine.*;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IDisplayUIMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
 import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
-import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib.gui.widget.*;
 import com.lowdragmc.lowdraglib.syncdata.field.ManagedFieldHolder;
 import net.minecraft.network.chat.Component;
@@ -109,13 +108,33 @@ public final class StationMachine extends MultiblockControllerMachine implements
             default->{}
         }
     }
-    @Override public ModularUI createUI(Player player){
-        var screen=new WidgetGroup(8,8,306,154);
-        screen.setBackground(GuiTextures.DISPLAY);
-        screen.addWidget(new ComponentPanelWidget(6,6,this::addDisplayText).textSupplier(getLevel().isClientSide?null:this::addDisplayText).setMaxWidthLimit(294));
-        ModularUI ui=new ModularUI(322,293,this,player).background(GuiTextures.BACKGROUND).widget(screen);
-        String[] commands={"moon","earth","lander","supply","qualify","charge_suit","airlocks","board_c20","board_lander","expand_upper","expand_lower"};
-        for(int i=0;i<commands.length;i++){String command=commands[i];ui.widget(new ButtonWidget(8+(i%3)*103,167+(i/3)*30,99,26,click->{if(!click.isRemote)action(command,player);}).setButtonTexture(GuiTextures.BUTTON,new TextTexture("immersiveastra.station.action."+command).setWidth(93)));}
+    private List<ControlPanel.Meter> supplies() {
+        var station = station();
+        if (station == null) return List.of();
+        return List.of(
+                meter("energy", station.energy, 8_000_000, 0xff78cfff),
+                meter("oxygen", station.oxygen, 18_000, 0xff91e1cc),
+                meter("filter", station.absorber, 18_000, 0xffefbe7f),
+                meter("fuel", station.fuel, 200_000, 0xffc0a8fa));
+    }
+
+    private static ControlPanel.Meter meter(String resource, double amount, double limit, int color) {
+        int percent = Math.max(0, Math.min(100, (int) (amount * 100 / limit)));
+        return new ControlPanel.Meter(Component.translatable("immersiveastra.station.meter." + resource, percent), percent, color);
+    }
+
+    @Override public ModularUI createUI(Player player) {
+        int width = ControlPanel.WIDTH;
+        var ui = ControlPanel.open(width, 219, this, player, getDefinition().getBlock().getDescriptionId())
+                .widget(ControlPanel.details(7, 31, width - 14, 75, getLevel().isClientSide ? null : this::addDisplayText))
+                .widget(ControlPanel.meters(110, width, 1, getLevel().isClientSide ? null : this::supplies));
+        String[] commands = {"moon","earth","lander","supply","qualify","charge_suit","airlocks","board_c20",
+                "board_lander","expand_upper","expand_lower"};
+        for (int i = 0; i < commands.length; i++) {
+            String command = commands[i];
+            ui.widget(ControlPanel.button(7 + (i % 4) * 91, 145 + (i / 4) * 23, 86, 19,
+                    "immersiveastra.station.action." + command, () -> action(command, player)));
+        }
         return ui;
     }
 }

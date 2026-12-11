@@ -1,5 +1,8 @@
 package cn.minerealms.ImmersiveAstra.station;
 
+import cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches;
+import static cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.Role.*;
+
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration;
 import cn.minerealms.ImmersiveAstra.station.gt.StationModuleRecipes;
@@ -88,6 +91,16 @@ public final class StationModules {
         }
     }
 
+    static boolean serviceCell(StationModule module, char symbol, int y, int depth) {
+        return "EIOL".indexOf(symbol) >= 0 || symbol == 'C' && depth == 0 && (y == 1 || y == 2) && !module.workshop();
+    }
+
+    static boolean accepts(StationModule module, Block block) {
+        return !module.workshop() && POWER_IN.matches(block, module.tier) || module.isProcessor()
+                && (INPUT.matches(block, module.tier) || OUTPUT.matches(block, module.tier))
+                || module == StationModule.MATERIALS && FLUID_IN.matches(block, module.tier);
+    }
+
     static BlockPattern pattern(StationModule module, MultiblockMachineDefinition definition, StationLayout layout) {
         var pattern = FactoryBlockPattern.start(RelativeDirection.RIGHT, RelativeDirection.UP, RelativeDirection.BACK);
         int min = module.min(layout);
@@ -96,19 +109,30 @@ public final class StationModules {
             String[] rows = new String[max - min + 1];
             for (int y = min; y <= max; y++) {
                 var row = new StringBuilder(rows.length);
-                for (int column = min; column <= max; column++) row.append(module.symbol(column, y, depth, layout));
+                for (int column = min; column <= max; column++) {
+                    char symbol = module.symbol(column, y, depth, layout);
+                    if (serviceCell(module, symbol, y, depth))
+                        symbol = 'T';
+                    row.append(symbol);
+                }
                 rows[y - min] = row.toString();
             }
             pattern.aisle(rows);
         }
+        var roles = new java.util.ArrayList<ServiceHatches.Role>();
+        if (!module.workshop()) roles.add(POWER_IN);
+        if (module.isProcessor()) {
+            roles.add(INPUT);
+            roles.add(OUTPUT);
+        }
+        if (module == StationModule.MATERIALS) roles.add(FLUID_IN);
         return pattern.where('S', controller(blocks(definition.getBlock())))
                 .where('C', blocks(StationBlocks.CASING.get())).where('F', blocks(StationBlocks.FLOOR.get()))
                 .where('W', blocks(StationBlocks.WINDOW.get())).where('D', blocks(Blocks.IRON_DOOR))
                 .where('R', blocks(GTBlocks.CASING_STEEL_SOLID.get()))
                 .where('P', blocks(StationBlocks.BULKHEAD.get()))
                 .where('G', blocks(StationEquipment.FIELD_PANEL.get()))
-                .where('E', blocks(part(module, 'E'))).where('I', blocks(part(module, 'I')))
-                .where('O', blocks(part(module, 'O'))).where('L', blocks(part(module, 'L')))
+                .where('T', ServiceHatches.ports(StationBlocks.CASING.get(), module.tier, roles.toArray(ServiceHatches.Role[]::new)))
                 .where('A', any()).where(' ', any()).build();
     }
 

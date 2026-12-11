@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "immersiveastra:block/telemetry_processor_luv"
+    }
+  }
+}

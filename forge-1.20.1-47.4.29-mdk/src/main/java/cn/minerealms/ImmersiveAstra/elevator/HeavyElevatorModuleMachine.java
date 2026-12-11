@@ -18,6 +18,10 @@ import java.util.List;
 
 /** A separately formed industrial bay, with GT-owned recipe buffers and progress. */
 public final class HeavyElevatorModuleMachine extends WorkableElectricMultiblockMachine {
+    @Override public com.lowdragmc.lowdraglib.gui.widget.Widget createUIWidget() {
+        return cn.minerealms.ImmersiveAstra.ui.ControlPanel.recipeDashboard(this);
+    }
+
     private final HeavyElevatorModules.Bay bay;
 
     HeavyElevatorModuleMachine(IMachineBlockEntity holder, HeavyElevatorModules.Bay bay) {
@@ -103,6 +107,12 @@ public final class HeavyElevatorModuleMachine extends WorkableElectricMultiblock
                 return false;
             }
             return true;
+        }
+
+        @Override public com.lowdragmc.lowdraglib.gui.modular.ModularUI createUI(net.minecraft.world.entity.player.Player player) {
+            return cn.minerealms.ImmersiveAstra.ui.ControlPanel.open(300, 160, this, player, getDefinition().getBlock().getDescriptionId())
+                    .widget(cn.minerealms.ImmersiveAstra.ui.ControlPanel.details(7, 31, 286, 122,
+                            getLevel().isClientSide ? null : this::addDisplayText));
         }
 
         @Override

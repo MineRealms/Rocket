@@ -62,6 +62,22 @@ public final class HvFlightComputer {
             throw new IllegalArgumentException("Invalid C20 orbital payload");
         payloadMass=Math.min(payloadMass,kilograms);
     }
+
+    public void setOrbitalCargo(double kilograms) {
+        if (vehicle != HvVehicle.C20 || phase != Phase.ORBIT || !Double.isFinite(kilograms)
+                || kilograms < HvCargo.BUS_MASS || kilograms > HvCargo.MAX_PAYLOAD)
+            throw new IllegalArgumentException("Invalid C20 orbital cargo mass");
+        payloadMass = kilograms;
+    }
+
+    public boolean hasReturnReserve(double kilograms) {
+        if (phase != Phase.ORBIT) return false;
+        var projection = restore(snapshot());
+        projection.setOrbitalCargo(kilograms);
+        projection.returnFromOrbit();
+        for (int i = 0; i < 1200 && projection.phase == Phase.DEORBIT; i++) projection.step(.25);
+        return projection.phase == Phase.COAST;
+    }
     public boolean begin() { if(phase!=Phase.PAD)return false;enter(Phase.COUNTDOWN);return true; }
     public boolean returnFromOrbit() { if(phase!=Phase.ORBIT)return false;enter(Phase.DEORBIT);return true; }
     public void hold() { if(phase==Phase.COUNTDOWN||phase==Phase.IGNITION){enter(Phase.PAD);thrust=0;} }

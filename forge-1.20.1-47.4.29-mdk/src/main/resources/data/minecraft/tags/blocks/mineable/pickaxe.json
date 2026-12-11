@@ -21,6 +21,18 @@
     "immersiveastra:station_light_deck",
     "immersiveastra:station_light_strip_2",
     "immersiveastra:station_light_strip_3",
-    "immersiveastra:station_light_strip_4"
+    "immersiveastra:station_light_strip_4",
+    "immersiveastra:freight_dispatch_bus",
+    "immersiveastra:freight_receiving_bus",
+    "immersiveastra:freight_console",
+    {"id": "immersiveastra:freight_me_bridge", "required": false},
+    "immersiveastra:freight_signal_processor",
+    "immersiveastra:freight_signal_relay",
+    "immersiveastra:workflow_signal_port",
+    "immersiveastra:workflow_flight",
+    "immersiveastra:workflow_logistics",
+    "immersiveastra:workflow_signals",
+    "immersiveastra:telemetry_frame",
+    "immersiveastra:telemetry_panel"
   ]
 }

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/machine/return_dock"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/machine/return_dock",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/machine/return_dock",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/machine/return_dock",
+      "y": 270
+    }
+  }
+}

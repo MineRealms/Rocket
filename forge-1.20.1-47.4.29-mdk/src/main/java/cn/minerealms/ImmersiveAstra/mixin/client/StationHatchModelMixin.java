@@ -33,7 +33,12 @@ abstract class StationHatchModelMixin {
                                      CallbackInfoReturnable<List<BakedQuad>> result) {
         if (level == null || pos == null || result.getReturnValue().isEmpty()) return;
         BlockState finish = StationHatchFinish.find(level, pos, machine);
-        if (finish == null) return;
+        boolean separatedFromShell = astra$overlapsShell(machine, level, pos);
+        if (finish == null && !separatedFromShell) return;
+        if (finish == null) {
+            result.setReturnValue(result.getReturnValue().stream().map(StationHatchFinish::offsetFace).toList());
+            return;
+        }
         var model = Minecraft.getInstance().getBlockRenderer().getBlockModel(finish);
         var finishData = model.getModelData(level, pos, finish, ModelData.EMPTY);
         var sprites = new EnumMap<Direction, TextureAtlasSprite>(Direction.class);
@@ -49,6 +54,17 @@ abstract class StationHatchModelMixin {
             quads.addAll(TextureOverrideModel.retextureQuads(List.of(quad),
                     Map.of("side", texture, "top", texture, "bottom", texture)));
         }
-        result.setReturnValue(quads);
+        result.setReturnValue(separatedFromShell ? quads.stream().map(StationHatchFinish::offsetFace).toList() : quads);
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private static boolean astra$overlapsShell(MetaMachine machine, BlockAndTintGetter level, BlockPos pos) {
+        if (!(machine instanceof com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart part)) return false;
+        if (cn.minerealms.ImmersiveAstra.launch.SiteMasks.covers(level, pos)
+                || cn.minerealms.ImmersiveAstra.client.rocket.TelemetryCenterPresentation.covers(level, pos)) return true;
+        if (!cn.minerealms.ImmersiveAstra.launch.LaunchMeshes.available()) return false;
+        return part.getControllers().stream().anyMatch(controller ->
+                controller instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorTerminalMachine
+                        || controller instanceof cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorModuleMachine);
     }
 }

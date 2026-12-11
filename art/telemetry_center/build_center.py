@@ -104,7 +104,7 @@ class Geometry:
 
 
 def structural_volumes(symbol):
-    pending = {(x, y, z) for x in range(-16, 17) for y in range(9) for z in range(25) if cell(x, y, z) == symbol}
+    pending = {(x, y, z) for x in range(-16, 17) for y in range(9) for z in range(25) if cell(x, y, z) == symbol and not (z == 0 and y == 1 and x in (-4, 6, 7))}
     while pending:
         x, y, z = min(pending, key=lambda block: (block[1], block[2], block[0]))
         xmax, zmax = x, z
@@ -177,25 +177,50 @@ def build():
                 hall.box(graphite, x+offset-.40, 1.72, z+.005, x+offset+.40, 1.98, z+.465)
                 hall.box(blue, x+offset-.37, 1.76, z-.006, x+offset+.37, 1.94, z+.005)
                 hall.box(signal, x+offset-.30, 1.80, z-.008, x+offset+.17, 1.83, z-.006)
-    for z in (6, 10, 14, 18, 21):
-        for x in (-13.5, -9.5, -5.5):
-            hall.box(graphite, x-1, 1, z-.5, x+1, 4, z+.5)
-            for offset in (-.91, .91):
-                hall.box(beam, x+offset-.035, 1, z-.505, x+offset+.035, 4, z-.49)
-            for tray in range(11):
-                y = 1.16 + tray * .244
-                hall.box(beam, x-.86, y, z-.514, x+.86, y+.17, z-.49)
-                hall.box(blue, x-.65, y+.03, z-.52, x+.50, y+.13, z-.511)
-                hall.box(signal, x+.61, y+.053, z-.522, x+.68, y+.097, z-.513)
-                led = orange if (tray + z) % 5 == 0 else signal
-                hall.box(led, x+.73, y+.053, z-.522, x+.80, y+.097, z-.513)
+    rack = Geometry("Compute cabinet")
+    x, z = 0, 0
+    rack.box(graphite, x-1, 1, z-.5, x+1, 4, z+.5)
+    for offset in (-.91, .91):
+        rack.box(beam, x+offset-.035, 1, z-.505, x+offset+.035, 4, z-.49)
+    for tray in range(11):
+        y = 1.16 + tray * .244
+        rack.box(beam, x-.86, y, z-.514, x+.86, y+.17, z-.49)
+        rack.box(blue, x-.65, y+.03, z-.52, x+.50, y+.13, z-.511)
+        rack.box(signal, x+.61, y+.053, z-.522, x+.68, y+.097, z-.513)
+        led = orange if (tray + z) % 5 == 0 else signal
+        rack.box(led, x+.73, y+.053, z-.522, x+.80, y+.097, z-.513)
+    for z in (3, 9, 15):
+        shell.box(graphite, 16.45, 4.7, z-1.25, 17.3, 6.2, z+1.25)
+        for vent in range(10):
+            y = 4.82 + vent * .126
+            shell.box(clad, 17.30, y, z-1.10, 17.37, y+.054, z+1.10)
+        shell.box(orange, 17.37, 5.95, z+.76, 17.39, 6.04, z+.98)
+    for x in (-14.4, -13.9, -13.4):
+        hall.box(beam, x, 5.8, 1.5, x+.09, 5.9, 22.3)
+    for z in range(2, 23, 2):
+        hall.box(graphite, -14.55, 5.73, z, -13.1, 5.81, z+.1)
+    for z in range(2, 23):
+        for x in range(-15, -2):
+            hall.box(mat_floor, x-.47, 1.001, z-.47, x+.47, 1.013, z+.47)
     hall.box(graphite, -.5, 2, 22.5, 14.5, 6, 23.5)
     for i in range(4):
         x0, x1 = -.31+i*3.75, 3.07+i*3.75
         hall.box(beam, x0-.055, 2.27, 22.45, x1+.055, 5.71, 22.51)
         hall.box(blue, x0, 2.34, 22.43, x1, 5.64, 22.46)
         hall.box(signal, x0+.13, 5.42, 22.419, x1-.13, 5.46, 22.431)
-    return shell.finish(), hall.finish()
+    roof = Geometry("Expansion plant")
+    for z in (4, 12, 20):
+        roof.box(beam, -1.65, 8, z-1.9, 1.65, 8.14, z+1.9)
+        roof.box(clad, -1.45, 8.14, z-1.70, 1.45, 8.81, z+1.70)
+        for x in (-.72, .72):
+            roof.box(graphite, x-.56, 8.81, z-1.4, x+.56, 8.86, z+1.4)
+            for n in range(12):
+                a = z-1.3+n*.23
+                roof.box(beam, x-.52, 8.86, a, x+.52, 8.92, a+.07)
+        roof.box(orange, -1.46, 8.24, z-1.4, -1.45, 8.37, z+.5)
+    for x in (-.25, .25):
+        roof.box(beam, x-.08, 8.02, .5, x+.08, 8.18, 23.5)
+    return shell.finish(), hall.finish(), rack.finish(), roof.finish()
 
 
 def export(name, objects):
@@ -255,9 +280,19 @@ if __name__ == "__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ASSETS.mkdir(parents=True, exist_ok=True)
     write_layout()
-    shell, hall = build()
+    shell, hall, rack, roof = build()
     export("exterior", shell)
     export("interior", hall)
+    export("rack", rack)
+    export("plant", roof)
+    for obj in roof:
+        obj.hide_render = True
+        obj.hide_set(True)
+    for obj in rack:
+        obj.location = (-13.5, -6, 0)
+        twin = obj.copy()
+        twin.location.y = -10
+        obj.users_collection[0].objects.link(twin)
     camera((41, 34, 27), (0, -11.5, 3.5)).data.lens = 40
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(ART / "telemetry_center.blend"))

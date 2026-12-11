@@ -10,10 +10,10 @@ import com.gregtechceu.gtceu.api.machine.MultiblockMachineDefinition;
 import com.gregtechceu.gtceu.api.pattern.FactoryBlockPattern;
 import com.gregtechceu.gtceu.api.pattern.util.RelativeDirection;
 import com.gregtechceu.gtceu.common.data.GTBlocks;
-import com.gregtechceu.gtceu.common.data.GTMachines;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.eventbus.api.IEventBus;
 import static com.gregtechceu.gtceu.api.pattern.Predicates.*;
+import static cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.Role.*;
 
 public final class HvMachines {
     public static MultiblockMachineDefinition LP0,LP1,LP2,TEST_STAND,TELEMETRY,PHOTOVOLTAIC;
@@ -30,17 +30,27 @@ public final class HvMachines {
     private static MultiblockMachineDefinition define(String id,String name,HvGroundMachine.Kind kind,HvLayout layout){
         return LaunchComplexRegistration.REGISTRATE.multiblock(id,holder->new HvGroundMachine(holder,kind))
             .langValue(name).rotationState(RotationState.NON_Y_AXIS).allowFlip(false).allowExtendedFacing(false).tier(GTValues.HV)
-            .pattern(definition->{var pattern=FactoryBlockPattern.start(RelativeDirection.RIGHT,RelativeDirection.UP,RelativeDirection.BACK);
-                for(int z=0;z<layout.depth();z++)pattern.aisle(layout.aisle(z));
-                return pattern.where('S',controller(blocks(definition.getBlock())))
-                    .where('C',blocks(GTBlocks.CASING_STEEL_SOLID.get()))
-                    .where('P',blocks(cn.minerealms.ImmersiveAstra.hv.HvBlocks.PHOTOVOLTAIC_PANEL.get()))
-                    .where('I',blocks(GTMachines.ITEM_IMPORT_BUS[GTValues.HV].getBlock()))
-                    .where('O',blocks(GTMachines.ITEM_EXPORT_BUS[GTValues.HV].getBlock()))
-                    .where('F',blocks(GTMachines.FLUID_IMPORT_HATCH[GTValues.HV].getBlock()))
-                    .where('E',blocks((kind==HvGroundMachine.Kind.SOLAR?GTMachines.ENERGY_OUTPUT_HATCH:GTMachines.ENERGY_INPUT_HATCH)[GTValues.HV].getBlock()))
-                    .where(' ',air()).build();})
+            .pattern(definition -> pattern(definition, layout))
             .workableCasingModel(ResourceLocation.fromNamespaceAndPath("gtceu","block/casings/solid/machine_casing_solid_steel"),
                 ResourceLocation.fromNamespaceAndPath("gtceu","block/multiblock/assembly_line")).register();
+    }
+
+    static com.gregtechceu.gtceu.api.pattern.BlockPattern pattern(MultiblockMachineDefinition definition, HvLayout layout) {
+        var pattern = FactoryBlockPattern.start(RelativeDirection.RIGHT, RelativeDirection.UP, RelativeDirection.BACK);
+        for (int z = layout.startZ(); z < layout.depth(); z++) {
+            var aisle = layout.aisle(z);
+            for (int y = 0; y < aisle.length; y++) aisle[y] = aisle[y].replaceAll("[IOFE]", "H");
+            if (z < 0) for (int y = 0; y < aisle.length; y++) aisle[y] = aisle[y].replace(' ', '.');
+            pattern.aisle(aisle);
+        }
+        var steel = GTBlocks.CASING_STEEL_SOLID.get();
+        var hatches = cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.ports(steel, GTValues.HV,
+                layout.solar() ? POWER_OUT : POWER_IN, INPUT, OUTPUT);
+        if (layout.fluids()) hatches = cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.ports(steel, GTValues.HV,
+                POWER_IN, INPUT, OUTPUT, FLUID_IN, FLUID_IN);
+        return pattern.where('S', controller(blocks(definition.getBlock())))
+                .where('C', blocks(steel)).where('H', hatches)
+                .where('P', blocks(cn.minerealms.ImmersiveAstra.hv.HvBlocks.PHOTOVOLTAIC_PANEL.get()))
+                .where('.', any()).where(' ', air()).build();
     }
 }

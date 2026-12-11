@@ -101,6 +101,74 @@ public final class HeavyElevatorConstruction extends SavedData {
 
     private final Map<UUID, Ticket> tickets = new LinkedHashMap<>();
     private int turn;
+    private final Map<UUID,Integer> freight = new LinkedHashMap<>();
+    private record Receipt(UUID route,UUID owner,CompoundTag remaining) {}
+    private final Map<UUID,Receipt> receipts = new LinkedHashMap<>();
+
+    public static Item casingItem() {
+        return ForgeRegistries.ITEMS.containsKey(GTCA_CASING)
+                ? ForgeRegistries.ITEMS.getValue(GTCA_CASING) : StationBlocks.CASING_ITEM.get();
+    }
+    public static boolean signed(ServerLevel level, UUID station, UUID owner, UUID ship) {
+        if(level==null || station==null || owner==null || ship==null)return false;
+        var route=StationData.get(level.getServer()).station(station);
+        var receipt=storage(level).receipts.get(ship);
+        return route!=null && route.owns(owner) && receipt!=null && owner.equals(receipt.owner) && station.equals(receipt.route);
+    }
+    public static int delivered(ServerLevel level,StationData.Station route) {
+        var data=storage(level);
+        return data.tickets.containsKey(route.id)?PRICE:data.freight.getOrDefault(route.id,0);
+    }
+    /** Withdraw a partial shipment into the owner's inventory while visiting this elevator berth. */
+    public static int withdrawFreight(ServerPlayer player,StationData.Station route) {
+        ServerLevel level=player.serverLevel();
+        if(route==null || !route.owns(player.getUUID()) || !route.isHeavyElevator()
+                || !level.dimension().equals(StationService.host(level.getServer()))
+                || !route.contains(player.getX(),player.getZ()))return 0;
+        var data=storage(level);int available=data.freight.getOrDefault(route.id,0);
+        int left=available;
+        while(left>0){
+            var stack=new net.minecraft.world.item.ItemStack(casingItem(),Math.min(left,casingItem().getMaxStackSize()));
+            int before=stack.getCount();player.getInventory().add(stack);
+            int inserted=before-stack.getCount();if(inserted==0)break;left-=inserted;
+        }
+        if(left!=available){
+            if(left==0)data.freight.remove(route.id);else data.freight.put(route.id,left);
+            data.setDirty();player.getInventory().setChanged();
+        }
+        return available-left;
+    }
+    public static boolean accepts(ServerLevel level,StationData.Station route,UUID actor) {
+        if(route==null || !route.isHeavyElevator() || route.elevatorGround()==null || !route.owns(actor))return false;
+        var host=level.getServer().getLevel(StationService.host(level.getServer()));
+        return host!=null && route.anchor().getY()+DECK_MIN_Y>=host.getMinBuildHeight()
+                && route.anchor().getY()+DECK_MAX_Y<host.getMaxBuildHeight() && delivered(level,route)<PRICE;
+    }
+    public static void receive(ServerLevel level,cn.minerealms.ImmersiveAstra.rocket.RocketEntity craft,
+                               StationData.Station route,UUID actor) {
+        var data=storage(level);
+        if(route==null || level!=craft.level() || level.getEntity(craft.getUUID())!=craft
+                || !craft.freightFor(actor,route.id) || !level.dimension().equals(StationService.host(level.getServer()))
+                || craft.position().distanceToSqr(route.berth())>16)return;
+        Receipt previous=data.receipts.get(craft.getUUID());
+        if(previous!=null){
+            if(previous.route.equals(route.id) && previous.owner.equals(actor))
+                craft.cargo().deserializeNBT(previous.remaining.copy());
+            return;
+        }
+        if(!accepts(level,route,actor))return;
+        int old=delivered(level,route), remaining=Math.min(32,PRICE-old), count=0;
+        for(int i=0;i<craft.cargo().getSlots() && count<remaining;i++)
+            if(craft.cargo().getStackInSlot(i).is(casingItem()))count+=craft.cargo().extractItem(i,remaining-count,false).getCount();
+        if(count==0)return;
+        data.receipts.put(craft.getUUID(),new Receipt(route.id,actor,craft.cargo().serializeNBT()));data.freight.put(route.id,old+count);
+        if(old+count==PRICE)data.schedule(route.id);
+        data.setDirty();
+    }
+    private void schedule(UUID route) {
+        Ticket ticket=new Ticket();ticket.walkwayChunk=Plans.WALKWAYS.size();
+        tickets.put(route,ticket);freight.remove(route);setDirty();
+    }
 
     private static HeavyElevatorConstruction storage(ServerLevel level) {
         return level.getServer().overworld().getDataStorage().computeIfAbsent(
@@ -122,6 +190,11 @@ public final class HeavyElevatorConstruction extends SavedData {
         }
         var data = storage(level);
         if (data.tickets.containsKey(route.id)) return true;
+        if(actor.isShiftKeyDown() && data.freight.containsKey(route.id)){
+            int count=withdrawFreight(actor,route);
+            actor.displayClientMessage(Component.translatableWithFallback("immersiveastra.workflow.freight_refunded","Recovered %s construction casings",count),false);
+            return count>0;
+        }
         BlockPos anchor = route.anchor();
         if (anchor.getY() + DECK_MIN_Y < level.getMinBuildHeight()
                 || anchor.getY() + DECK_MAX_Y >= level.getMaxBuildHeight()) {
@@ -130,23 +203,20 @@ public final class HeavyElevatorConstruction extends SavedData {
         }
         Item casing = ForgeRegistries.ITEMS.containsKey(GTCA_CASING)
                 ? ForgeRegistries.ITEMS.getValue(GTCA_CASING) : StationBlocks.CASING_ITEM.get();
-        if (!actor.isCreative() && !consumeMaterial(actor.getInventory(), casing)) {
-            actor.displayClientMessage(Component.literal("需要 " + PRICE + " 个 ").append(casing.getDescription()), false);
+        if (!actor.isCreative() && !consumeMaterial(actor.getInventory(), casing,PRICE-delivered(level,route))) {
+            actor.displayClientMessage(Component.literal("需要 " + (PRICE-delivered(level,route)) + " 个 ").append(casing.getDescription()), false);
             return false;
         }
-        Ticket ticket = new Ticket();
-        ticket.walkwayChunk = Plans.WALKWAYS.size();
-        data.tickets.put(route.id, ticket);
-        data.setDirty();
+        data.schedule(route.id);
         actor.displayClientMessage(Component.literal("轨道站施工已登记，施工会保留现有方块。"), false);
         return true;
     }
 
-    private static boolean consumeMaterial(Inventory inventory, Item material) {
+    private static boolean consumeMaterial(Inventory inventory, Item material,int price) {
         int available = 0;
         for (var stack : inventory.items) if (stack.is(material)) available += stack.getCount();
-        if (available < PRICE) return false;
-        int remaining = PRICE;
+        if (available < price) return false;
+        int remaining = price;
         for (var stack : inventory.items) {
             if (!stack.is(material)) continue;
             int amount = Math.min(remaining, stack.getCount());
@@ -405,6 +475,8 @@ public final class HeavyElevatorConstruction extends SavedData {
                 throw new IllegalStateException("Invalid heavy station construction ticket");
             }
         }
+        for(Tag t:root.getList("Freight",Tag.TAG_COMPOUND)){var row=(CompoundTag)t;saved.freight.put(row.getUUID("Route"),Math.max(0,Math.min(PRICE-1,row.getInt("Count"))));}
+        for(Tag t:root.getList("Receipts",Tag.TAG_COMPOUND)){var row=(CompoundTag)t;saved.receipts.put(row.getUUID("Vehicle"),new Receipt(row.getUUID("Route"),row.getUUID("Owner"),row.getCompound("Remaining")));}
         return saved;
     }
 
@@ -421,6 +493,13 @@ public final class HeavyElevatorConstruction extends SavedData {
             entries.add(entry);
         });
         root.put("Tickets", entries);
+        ListTag cargo=new ListTag(),received=new ListTag();
+        freight.forEach((route,count)->{var row=new CompoundTag();row.putUUID("Route",route);row.putInt("Count",count);cargo.add(row);});
+        receipts.forEach((vehicle,receipt)->{
+            var row=new CompoundTag();row.putUUID("Vehicle",vehicle);row.putUUID("Route",receipt.route);
+            row.putUUID("Owner",receipt.owner);row.put("Remaining",receipt.remaining.copy());received.add(row);
+        });
+        root.put("Freight",cargo);root.put("Receipts",received);
         return root;
     }
 }

@@ -59,24 +59,24 @@ public final class LunarClientFixture extends SavedData {
         var level=server.overworld();var layout=HvLayout.pad(HvVehicle.C20);
         // Refuse to erase existing machines, inventories, or other block entities.
         for(BlockPos site:PADS)for(int x=-4;x<layout.width()+4;x++)for(int z=-4;z<layout.depth()+4;z++)for(int y=-2;y<63;y++){
-            BlockPos pos=site.offset(x-layout.controllerX(),y,z);
+            BlockPos pos=site.offset(x-layout.controllerX(),y,z-layout.controllerZ());
             if(level.getBlockEntity(pos)!=null)throw new IllegalStateException("Existing block entity in fixture area: "+pos);
         }
         owner=player.getUUID();started=true;setDirty();
         // Mark provisioning before mutations: a repeated command cannot mint replacement hardware.
         for(BlockPos site:PADS){
             for(int x=-4;x<layout.width()+4;x++)for(int z=-4;z<layout.depth()+4;z++){
-                BlockPos floor=site.offset(x-layout.controllerX(),-2,z);level.getChunk(floor);level.setChunkForced(floor.getX()>>4,floor.getZ()>>4,true);
+                BlockPos floor=site.offset(x-layout.controllerX(),-2,z-layout.controllerZ());level.getChunk(floor);level.setChunkForced(floor.getX()>>4,floor.getZ()>>4,true);
                 level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
                 for(int y=1;y<65;y++)level.setBlockAndUpdate(floor.above(y),Blocks.AIR.defaultBlockState());
             }
             for(var c:layout.cells()){
                 var block=switch(c.symbol()){
-                    case 'S'->HvMachines.LP2.getBlock();case 'C'->GTBlocks.CASING_STEEL_SOLID.get();
+                    case 'S'->HvMachines.LP2.getBlock();case 'C','H'->GTBlocks.CASING_STEEL_SOLID.get();
                     case 'I'->GTMachines.ITEM_IMPORT_BUS[GTValues.HV].getBlock();case 'O'->GTMachines.ITEM_EXPORT_BUS[GTValues.HV].getBlock();
                     case 'F'->GTMachines.FLUID_IMPORT_HATCH[GTValues.HV].getBlock();case 'E'->GTMachines.ENERGY_INPUT_HATCH[GTValues.HV].getBlock();default->Blocks.AIR;
                 };
-                BlockPos pos=site.offset(c.x()-layout.controllerX(),c.y()-1,c.z());level.setBlockAndUpdate(pos,block.defaultBlockState());
+                BlockPos pos=site.offset(c.x()-layout.controllerX(),c.y()-1,c.z()-layout.controllerZ());level.setBlockAndUpdate(pos,block.defaultBlockState());
                 var machine=MetaMachine.getMachine(level,pos);if(machine!=null)machine.setFrontFacing(Direction.NORTH);
             }
         }

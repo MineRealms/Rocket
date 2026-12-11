@@ -1,0 +1,12 @@
+{
+  "forge:conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "gcyr"
+    }
+  ],
+  "type": "forge:remove_features",
+  "biomes": ["gcyr:lunar_mare", "gcyr:lunar_plains"],
+  "features": "#immersiveastra:lunar_geode_craters",
+  "steps": "local_modifications"
+}

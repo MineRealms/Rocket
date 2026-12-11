@@ -9,8 +9,31 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 /** This class is linked only while the installed GCyR provider is available. */
-final class TelemetrySatellites {
+public final class TelemetrySatellites {
     private TelemetrySatellites() {}
+
+    public record Reading(UUID id, String label, String status, int range) {}
+
+    public static List<Reading> readings(MinecraftServer server, Predicate<UUID> allowed) {
+        var readings = new java.util.ArrayList<Reading>();
+        for (var level : server.getAllLevels()) {
+            var saved = SatelliteWorldSavedData.getOrCreate(level);
+            if (saved == null) continue;
+            for (var satellite : saved.getSatellites()) {
+                var data = satellite.getData();
+                if (!allowed.test(data.owner())) continue;
+                var pos = data.locationInWorld();
+                String label = Component.translatable(satellite.getType().toLangString()).getString()
+                        + " · " + pos.x() + " / " + pos.y();
+                String identity = level.dimension().location() + "|" + pos.x() + "|" + pos.y() + "|"
+                        + satellite.getType().toLangString() + "|" + data.owner();
+                UUID id = UUID.nameUUIDFromBytes(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                readings.add(new Reading(id, label,
+                        satellite.isNeedsRepair() ? "repair" : satellite.isJammed() ? "jammed" : "active", data.range()));
+            }
+        }
+        return readings;
+    }
 
     static void append(MinecraftServer server, Predicate<UUID> allowed, List<TelemetryAssets.Row> rows) {
         for (var level : server.getAllLevels()) {

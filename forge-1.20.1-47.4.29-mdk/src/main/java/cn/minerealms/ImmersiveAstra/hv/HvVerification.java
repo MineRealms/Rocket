@@ -72,13 +72,13 @@ public final class HvVerification extends SavedData {
         for(int index=0;index<definitions.size();index++){
             HvLayout layout=layouts.get(index);BlockPos controller=SITES[index];
             for(int x=-2;x<layout.width()+2;x++)for(int z=-2;z<layout.depth()+2;z++){
-                BlockPos p=controller.offset(x-layout.controllerX(),-2,z);level.getChunk(p);level.setChunkForced(p.getX()>>4,p.getZ()>>4,true);level.setBlockAndUpdate(p,Blocks.STONE.defaultBlockState());
+                BlockPos p=controller.offset(x-layout.controllerX(),-2,z-layout.controllerZ());level.getChunk(p);level.setChunkForced(p.getX()>>4,p.getZ()>>4,true);level.setBlockAndUpdate(p,Blocks.STONE.defaultBlockState());
                 for(int y=0;y<42;y++)level.setBlockAndUpdate(p.above(y+1),Blocks.AIR.defaultBlockState());
             }
             for(var cell:layout.cells()){
-                BlockPos pos=controller.offset(cell.x()-layout.controllerX(),cell.y()-1,cell.z());
+                BlockPos pos=controller.offset(cell.x()-layout.controllerX(),cell.y()-1,cell.z()-layout.controllerZ());
                 var block=switch(cell.symbol()){
-                    case 'S'->definitions.get(index).getBlock();case 'C'->GTBlocks.CASING_STEEL_SOLID.get();
+                    case 'S'->definitions.get(index).getBlock();case 'C','H'->GTBlocks.CASING_STEEL_SOLID.get();
                     case 'I'->GTMachines.ITEM_IMPORT_BUS[GTValues.HV].getBlock();case 'O'->GTMachines.ITEM_EXPORT_BUS[GTValues.HV].getBlock();
                     case 'F'->GTMachines.FLUID_IMPORT_HATCH[GTValues.HV].getBlock();case 'P'->HvBlocks.PHOTOVOLTAIC_PANEL.get();
                     case 'E'->(index==4?GTMachines.ENERGY_OUTPUT_HATCH:GTMachines.ENERGY_INPUT_HATCH)[GTValues.HV].getBlock();default->Blocks.AIR;};

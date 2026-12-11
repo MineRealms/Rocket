@@ -1,0 +1,19 @@
+{
+  "pattern": [
+    " A",
+    "B "
+  ],
+  "key": {
+    "B": {
+      "item": "minecraft:copper_ingot"
+    },
+    "A": {
+      "item": "minecraft:redstone_torch"
+    }
+  },
+  "type": "minecraft:crafting_shaped",
+  "result": {
+    "item": "immersiveastra:telemetry_pointer",
+    "count": 1
+  }
+}

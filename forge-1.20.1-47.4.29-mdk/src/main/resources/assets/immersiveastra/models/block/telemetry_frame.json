@@ -1,0 +1,6 @@
+{
+  "textures": {
+    "all": "immersiveastra:block/telemetry_frame"
+  },
+  "parent": "minecraft:block/cube_all"
+}

@@ -1,9 +1,10 @@
 package cn.minerealms.ImmersiveAstra.launch.gt;
 
+import net.minecraft.resources.ResourceLocation;
+
 import cn.minerealms.ImmersiveAstra.launch.FoundationLayout;
 import cn.minerealms.ImmersiveAstra.launch.GroundOperations;
 import cn.minerealms.ImmersiveAstra.launch.LaunchMeshes;
-import cn.minerealms.ImmersiveAstra.launch.SiteMasks;
 import cn.minerealms.ImmersiveAstra.launch.RetiredVehicles;
 import cn.minerealms.ImmersiveAstra.rocket.*;
 import cn.minerealms.ImmersiveAstra.ExampleMod;
@@ -13,7 +14,10 @@ import cn.minerealms.ImmersiveAstra.compat.gt.StockGroundResourcePort;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.TickableSubscription;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.ItemBusPartMachine;
-import com.gregtechceu.gtceu.api.gui.GuiTextures;
+import cn.minerealms.ImmersiveAstra.ui.ControlPanel;
+import com.gregtechceu.gtceu.api.GTValues;
+import static cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.Role.*;
+import cn.minerealms.ImmersiveAstra.ui.FlightProcedure;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
 import com.lowdragmc.lowdraglib.gui.widget.*;
 import com.lowdragmc.lowdraglib.gui.texture.*;
@@ -46,6 +50,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
     @Persisted private UUID siteId=UUID.randomUUID();
     @Persisted private UUID padId,rocketId;
     @Persisted private boolean loading;
+    @Persisted private boolean lastFlightRecovered;
     @DescSynced private boolean commissioned;
     @DescSynced private String status="invalid",destination="--";
     @DescSynced private int fuelMb,oxidizerMb,cargoStacks;
@@ -100,10 +105,27 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
     public long structureRevision() { return structureRevision; }
     public boolean foundationReady() { return isFormed() && foundationBlocks > 0; }
 
+    private com.gregtechceu.gtceu.api.pattern.BlockPattern legacyPattern;
+
+    private boolean legacyFoundation() {
+        return ServiceHatches.legacyFront(getLevel(), getPos(), getFrontFacing(), FoundationLayout.LEGACY_X,
+                FoundationLayout.WIDTH - 1 - FoundationLayout.LEGACY_X, FoundationLayout.CONTROLLER_Y,
+                com.gregtechceu.gtceu.common.data.GTBlocks.CASING_STEEL_SOLID.get());
+    }
+
+    @Override public com.gregtechceu.gtceu.api.pattern.BlockPattern getPattern() {
+        if (!legacyFoundation()) return super.getPattern();
+        if (legacyPattern == null) legacyPattern = LaunchComplexRegistration.pattern(getDefinition(), true);
+        return legacyPattern;
+    }
+
     public BlockPos worldPosition(FoundationLayout.Cell cell) {
         Direction front = getFrontFacing();
-        return getPos().relative(front.getClockWise(), cell.x() - FoundationLayout.CONTROLLER_X)
-                .above(cell.y() - FoundationLayout.CONTROLLER_Y).relative(front.getOpposite(), cell.z());
+        boolean legacy = legacyFoundation();
+        int x = legacy ? FoundationLayout.LEGACY_X : FoundationLayout.CONTROLLER_X;
+        int z = legacy ? 0 : FoundationLayout.CONTROLLER_Z;
+        return getPos().relative(front.getClockWise(), cell.x() - x).above(cell.y() - FoundationLayout.CONTROLLER_Y)
+                .relative(front.getOpposite(), cell.z() - z);
     }
 
     @Override public UUID siteId() { return siteId; }
@@ -120,14 +142,28 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         for(int slot=0;slot<craft.cargo().getSlots();slot++)if(!craft.cargo().getStackInSlot(slot).isEmpty())return false;
         return true;
     }
-    private BlockPos port(int x) { return worldPosition(new FoundationLayout.Cell(x,6,0,' ')); }
+    private BlockPos port(int key) {
+        var role = switch (key) { case 25 -> INPUT; case 35 -> OUTPUT; case 33 -> POWER_IN; default -> FLUID_IN; };
+        var parts = role.installed(getParts(), GTValues.EV);
+        if (role != FLUID_IN) return parts.isEmpty() ? getPos() : parts.get(0).getPos();
+        String id = key == 27 ? "gtceu:rocket_fuel" : "gtceu:liquid_oxygen";
+        var fluid = net.minecraftforge.registries.ForgeRegistries.FLUIDS.getValue(ResourceLocation.parse(id));
+        for (var part : parts) {
+            var tank = ((com.gregtechceu.gtceu.common.machine.multiblock.part.FluidHatchPartMachine) part).tank;
+            for (int slot = 0; slot < tank.getTanks(); slot++) {
+                var stored = tank.getFluidInTank(slot);
+                if (!stored.isEmpty() && stored.getFluid() == fluid) return part.getPos();
+            }
+        }
+        return getPos();
+    }
     private boolean chunksLoaded() {
         for(int x:new int[]{0,15,31,47,63})for(int z:new int[]{0,15,31,47,55})
             if(!getLevel().hasChunkAt(worldPosition(new FoundationLayout.Cell(x,0,z,' '))))return false;
         return true;
     }
     private Vec3 origin() {
-        BlockPos corner=SiteMasks.corner(getPos(),getFrontFacing());
+        BlockPos corner=worldPosition(new FoundationLayout.Cell(0, 0, 0, 'C'));
         var right=getFrontFacing().getClockWise();var back=getFrontFacing().getOpposite();
         return new Vec3(corner.getX()+.5+right.getStepX()*31.5+back.getStepX()*27.5,corner.getY(),corner.getZ()+.5+right.getStepZ()*31.5+back.getStepZ()*27.5);
     }
@@ -174,7 +210,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
             if(pendingLaunch&&craft.phase()==MissionPhase.PAD) {
                 if(pad.bridgeOccupied()){status="bridge_occupied";pendingLaunch=false;}
                 else if(!craft.groundLoaded()){status="need_resources";pendingLaunch=false;}
-                else if(craft.getPassengers().isEmpty()){status="need_crew";pendingLaunch=false;}
+                else if(!craft.launchCrewReady()){status="need_crew";pendingLaunch=false;}
                 else {
                     pad.prepareLaunch();status="retracting";
                     if(pad.parked()&&pad.bridgeStowed()) {
@@ -183,6 +219,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
                     }
                 }
             }
+            if(!pendingLaunch && craft.phase()==MissionPhase.PAD)craft.cancelFreight();
             if(craft.phase()==MissionPhase.COUNTDOWN)status="countdown";
             else if(craft.phase()!=MissionPhase.PAD&&craft.phase()!=MissionPhase.LANDED){pendingLaunch=false;loading=false;status="locked";}
             else if(craft.phase()==MissionPhase.LANDED&&craft.level()==getLevel()&&craft.position().distanceToSqr(origin())<256*256)recoverCargo(craft);
@@ -198,10 +235,27 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
             control.setPos(pad.local(station==2?new Vec3(23.05,pad.elevatorY()+.7,1.5):new Vec3(19.4,station==1?LaunchPadEntity.UPPER:LaunchPadEntity.LOWER,4.35)));server.addFreshEntity(control);
         }
     }
+    public boolean requestElevatorCargo(UUID actor,UUID elevatorStation) {
+        if(!(getLevel() instanceof ServerLevel level) || actor==null || elevatorStation==null || !commissioned())return false;
+        var registration=cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.get(level.getServer()).registered(level,getPos());
+        var station=cn.minerealms.ImmersiveAstra.station.StationData.get(level.getServer()).station(elevatorStation);
+        RocketEntity craft=rocket();
+        if(registration==null || !actor.equals(registration.owner()) || craft==null || craft.level()!=level
+                || craft.phase()!=MissionPhase.PAD || !craft.getPassengers().isEmpty() || !craft.groundLoaded()
+                || !cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.accepts(level,station,actor)
+                || level.dimension().equals(cn.minerealms.ImmersiveAstra.station.StationService.host(level.getServer())))return false;
+        boolean material=false;
+        for(int i=0;i<craft.cargo().getSlots();i++)material |= craft.cargo().getStackInSlot(i).is(cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.casingItem());
+        if(!material)return false;
+        if(!craft.armFreight(this,actor,elevatorStation))return false;
+        if(!requestLaunch(craft)){craft.cancelFreight();return false;}
+        onChanged();return true;
+    }
+
     @Override public boolean requestLaunch(RocketEntity craft) {
         if(!commissioned()||craft!=rocket()||craft.phase()!=MissionPhase.PAD)return false;
         if(!craft.groundLoaded()){status="need_resources";return false;}
-        if(craft.getPassengers().isEmpty()){status="need_crew";return false;}
+        if(!craft.launchCrewReady()){status="need_crew";return false;}
         if(pad()==null||pad().bridgeOccupied()){status="bridge_occupied";return false;}
         pendingLaunch=true;loading=false;status="retracting";return true;
     }
@@ -213,7 +267,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         switch(action) {
             case 1 -> assemble(pad);
             case 2 -> { if(craft==null)status="no_vehicle";else if(craft.phase()==MissionPhase.PAD){loadCargo(craft);loading=true;status="loading";onChanged();} }
-            case 3 -> { pendingLaunch=false;loading=false;if(craft!=null)craft.holdGround();status="holding";onChanged(); }
+            case 3 -> { pendingLaunch=false;loading=false;if(craft!=null){craft.holdGround();craft.cancelFreight();}status="holding";onChanged(); }
             case 4 -> { if(craft==null)status="no_vehicle";else requestLaunch(craft); }
             case 5 -> { if(!pad.callLift(true))status="lift_blocked"; }
             case 6 -> { if(!pad.callLift(false))status="lift_blocked"; }
@@ -227,6 +281,10 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
                 else if(craft.phase()==MissionPhase.LANDED&&craft.getPassengers().isEmpty()&&craft.level()==getLevel()&&craft.position().distanceToSqr(origin())<256*256) {
                     recoverCargo(craft);
                     if(cargoEmpty(craft)) {
+                        lastFlightRecovered = true;
+                        if (getLevel() instanceof ServerLevel server) {
+                            cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.heavyRecovered(server, getPos(), craft);
+                        }
                         craft.discard();RetiredVehicles.get((ServerLevel)getLevel()).forget(rocketId);rocketId=null;status="ready";onChanged();
                     }else status="output_full";
                 }
@@ -248,7 +306,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
             // Entity insertion succeeds before consuming the one kit; all changes occur on the server thread.
             if(!getLevel().addFreshEntity(craft))return;
             bus.getInventory().extractItemInternal(slot,1,false);
-            rocketId=craft.getUUID();
+            rocketId=craft.getUUID();lastFlightRecovered=false;
             if (getLevel() instanceof ServerLevel server)
                 cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.heavyAssembled(server, getPos(), rocketId);
             pad.attach(craft);status="ready";onChanged();return;
@@ -303,18 +361,50 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
             text.add(Component.translatable("immersiveastra.ground.cargo",cargoStacks));
         }
     }
+    public FlightProcedure procedure() {
+        var craft = rocket();
+        var flow = FlightProcedure.heavy(craft == null ? "PAD" : craft.phase().name(), craft != null,
+                craft != null && craft.groundLoaded(), status);
+        return lastFlightRecovered && craft == null ? flow.recovered() : flow;
+    }
+
+    private ControlPanel.LaunchReadout launchReadout() {
+        var craft = rocket();
+        var title = Component.translatable("immersiveastra.ground.status",
+                Component.translatable("immersiveastra.ground." + status));
+        boolean formed = foundationReady();
+        var structure = Component.translatable(formed ? "immersiveastra.procedure.formed" : "immersiveastra.procedure.incomplete");
+        if (craft == null) {
+            return new ControlPanel.LaunchReadout(title, structure,
+                    Component.translatable("immersiveastra.procedure.no_vehicle"), Component.empty(), Component.empty(), formed);
+        }
+        var readout = craft.telemetry();
+        Component motion = readout.getBoolean("NavigationValid")
+                ? Component.translatable("immersiveastra.procedure.motion",
+                        Math.round(readout.getDouble("Altitude")), Math.round(readout.getDouble("Speed")))
+                : Component.translatable("immersiveastra.ground.cargo", cargoStacks);
+        var target = craft.destinationOverride() == null ? Component.translatable("immersiveastra.procedure.automatic_orbit")
+                : Component.translatable("immersiveastra.procedure.destination", rocketDestination(craft));
+        return new ControlPanel.LaunchReadout(title, structure, Component.translatable("immersiveastra.hv.resources",
+                craft.loadedFuel(), craft.loadedOxidizer(), craft.loadedEnergy()), motion, target, formed);
+    }
+
+    private static String rocketDestination(RocketEntity craft) {
+        return craft.destinationOverride().location().getPath();
+    }
+
     @Override public ModularUI createUI(Player player) {
-        var screen=new WidgetGroup(8,8,288,138);screen.setBackground(GuiTextures.DISPLAY);
-        screen.addWidget(new LabelWidget(6,5,"immersiveastra.ground.title"));
-        screen.addWidget(new ComponentPanelWidget(6,21,this::addDisplayText)
-                .textSupplier(getLevel().isClientSide?null:this::addDisplayText).setMaxWidthLimit(276));
-        ModularUI ui=new ModularUI(304,225,this,player).background(GuiTextures.BACKGROUND).widget(screen);
-        String[] keys={"assemble","fuel","hold","launch","lift_up","lift_down","bridge","recover"};
-        for(int i=0;i<keys.length;i++) {
-            int action=i+1;
-            ui.widget(new ButtonWidget(8+(i%4)*73,151+(i/4)*32,69,27,click->{
-                if(!click.isRemote&&player.isAlive()&&player.distanceToSqr(Vec3.atCenterOf(getPos()))<=64)action(action);
-            }).setButtonTexture(GuiTextures.BUTTON,new TextTexture("immersiveastra.ground."+keys[i]).setWidth(65)));
+        int width = ControlPanel.WIDTH;
+        var ui = ControlPanel.open(width, 218, this, player, "immersiveastra.ground.title")
+                .widget(ControlPanel.launchReadout(29, width, getLevel().isClientSide ? null : this::launchReadout))
+                .widget(ControlPanel.diagram(83, width, getLevel().isClientSide ? null : this::procedure));
+        String[] keys = {"assemble","fuel","hold","launch","lift_up","lift_down","bridge","recover"};
+        for (int i = 0; i < keys.length; i++) {
+            int command = i + 1;
+            ui.widget(ControlPanel.button(7 + (i % 4) * 91, 171 + (i / 4) * 21, 86, 18,
+                    "immersiveastra.ground." + keys[i], () -> {
+                        if (player.isAlive() && player.distanceToSqr(Vec3.atCenterOf(getPos())) <= 64) action(command);
+                    }));
         }
         return ui;
     }

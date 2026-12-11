@@ -1,0 +1,6 @@
+{
+  "values": [
+    {"id": "gcyr:lunar_mare_crater", "required": false},
+    {"id": "gcyr:lunar_plains_crater", "required": false}
+  ]
+}

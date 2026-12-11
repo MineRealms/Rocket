@@ -149,6 +149,11 @@ public final class RocketClient {
     public static final class Registration {
         @SubscribeEvent public static void setup(FMLClientSetupEvent event){
             cn.minerealms.ImmersiveAstra.telemetry.TelemetryScreenNetwork.receive(TelemetryCenterPresentation::receive);
+            if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
+                cn.minerealms.ImmersiveAstra.workflow.WorkflowNetwork.client(
+                        cn.minerealms.ImmersiveAstra.client.workflow.WorkflowScreen::open,
+                        cn.minerealms.ImmersiveAstra.client.workflow.WorkflowScreen::update);
+            }
             RocketNetwork.setEgressReceiver(flight->{
             var player=Minecraft.getInstance().player;
             if(player!=null&&player.getVehicle() instanceof RocketEntity rocket&&rocket.flightId().equals(flight))cn.minerealms.ImmersiveAstra.rocket.RocketEvents.withAuthorizedDismount(rocket,player::stopRiding);

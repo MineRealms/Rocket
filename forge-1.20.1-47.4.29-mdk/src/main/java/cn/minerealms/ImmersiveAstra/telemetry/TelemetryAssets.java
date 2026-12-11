@@ -1,5 +1,9 @@
 package cn.minerealms.ImmersiveAstra.telemetry;
 
+import cn.minerealms.ImmersiveAstra.hv.HvRocketEntity;
+
+import cn.minerealms.ImmersiveAstra.ui.FlightProcedure;
+
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.hv.HvProgramData;
 import cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine;
@@ -58,12 +62,53 @@ public final class TelemetryAssets extends SavedData {
         final ResourceLocation type;
         boolean team;
         UUID craft;
+        UUID lastFlight;
+        double lastElapsed;
         UUID focus;
         Asset(UUID id, UUID owner, ResourceLocation type) { this.id = id; this.owner = owner; this.type = type; }
     }
 
     private static final UUID UNOWNED = new UUID(0, 0);
     private static final ResourceLocation CENTER = TelemetryCenter.id("telemetry_center");
+
+    public record Registered(UUID id, UUID owner, ResourceLocation type, ResourceKey<Level> dimension, BlockPos pos) {}
+
+    public static boolean centerType(ResourceLocation type) {
+        return CENTER.equals(type) || TelemetryCenter.id("telemetry_core").equals(type);
+    }
+
+    public Registered registered(ServerLevel level, BlockPos pos) {
+        var address = Address.at(level, pos);
+        var asset = assets.get(address);
+        return asset == null ? null : reference(address, asset);
+    }
+
+    public Registered registered(UUID id) {
+        return assets.entrySet().stream().filter(entry -> entry.getValue().id.equals(id))
+                .map(entry -> reference(entry.getKey(), entry.getValue())).findFirst().orElse(null);
+    }
+
+    public java.util.List<Registered> visible(UUID centerId, UUID viewer) {
+        var center = assets.values().stream().filter(asset -> asset.id.equals(centerId)).findFirst().orElse(null);
+        if (!mayView(center, viewer)) return java.util.List.of();
+        return assets.entrySet().stream()
+                .filter(entry -> entry.getValue().owner.equals(center.owner)
+                        || center.team && TelemetryTeams.sameTeam(center.owner, entry.getValue().owner))
+                .map(entry -> reference(entry.getKey(), entry.getValue())).toList();
+    }
+
+    public boolean canView(UUID center, UUID actor) {
+        return assets.values().stream().anyMatch(asset -> asset.id.equals(center) && mayView(asset, actor));
+    }
+
+    public boolean shares(UUID center, UUID owner) {
+        return assets.values().stream().anyMatch(asset -> asset.id.equals(center)
+                && (asset.owner.equals(owner) || asset.team && TelemetryTeams.sameTeam(asset.owner, owner)));
+    }
+
+    private static Registered reference(Address address, Asset asset) {
+        return new Registered(asset.id, asset.owner, asset.type, address.dimension, address.pos);
+    }
     private static final Map<String, Integer> SORT = Map.of("pad", 0, "flight", 1, "station", 2, "lane", 3,
             "satellite", 4, "ground", 5);
     private final Map<Address, Asset> assets = new LinkedHashMap<>();
@@ -83,7 +128,7 @@ public final class TelemetryAssets extends SavedData {
                 }) return id;
         if (id == null || !id.getNamespace().equals(ExampleMod.MODID)) return null;
         return switch (id.getPath()) {
-            case "space_elevator_ground_terminal", "heavy_space_elevator_ground_terminal" -> id;
+            case "space_elevator_ground_terminal", "heavy_space_elevator_ground_terminal", "return_dock" -> id;
             default -> null;
         };
     }
@@ -109,12 +154,31 @@ public final class TelemetryAssets extends SavedData {
         }
     }
 
+    public static void heavyRecovered(ServerLevel level, BlockPos controller, RocketEntity rocket) {
+        var data = get(level.getServer());
+        var asset = data.assets.get(Address.at(level, controller));
+        if (asset == null || !rocket.getUUID().equals(asset.craft)) return;
+        asset.lastFlight = rocket.flightId();
+        asset.lastElapsed = rocket.telemetry().getInt("MissionTicks") / 20.0;
+        data.setDirty();
+    }
+
     Asset at(Address address) { return assets.get(address); }
+    public static boolean controls(ServerLevel level, BlockPos pos, UUID player) {
+        var storage = get(level.getServer());
+        var address = Address.at(level, pos);
+        var asset = storage.assets.get(address);
+        if (asset != null) return asset.owner.equals(player);
+        return HvProgramData.get(level.getServer()).missions().stream().anyMatch(mission ->
+                player.equals(mission.owner) && mission.homeDimension.equals(level.dimension()) && pos.equals(mission.site));
+    }
+    public static boolean freightTeamsAvailable() { return TelemetryTeams.available(); }
+    public static boolean freightTeam(UUID owner, UUID actor) { return TelemetryTeams.sameTeam(owner, actor); }
     void retire(Address address, Asset asset) {
         if (assets.remove(address, asset)) setDirty();
     }
     static boolean mayView(Asset center, UUID viewer) {
-        return center != null && CENTER.equals(center.type)
+        return center != null && centerType(center.type)
                 && (center.owner.equals(viewer) || center.team && TelemetryTeams.sameTeam(viewer, center.owner));
     }
 
@@ -141,7 +205,7 @@ public final class TelemetryAssets extends SavedData {
 
     record Row(String category, Component label, Component status) {}
     record Task(UUID id, String name, String phase, double elapsed, double altitude, double peak, double propellant,
-                ResourceLocation dimension, String failure) {
+                ResourceLocation dimension, String failure, FlightProcedure procedure) {
         Component height() {
             if (Double.isFinite(altitude)) return Component.translatable("immersiveastra.telemetry.altitude", (long)altitude);
             if (Double.isFinite(peak)) return Component.translatable("immersiveastra.telemetry.peak", (long)peak);
@@ -158,15 +222,19 @@ public final class TelemetryAssets extends SavedData {
         for (var mission : HvProgramData.get(server).missions()) {
             if (allowed.test(mission.owner)) {
                 var world = server.getLevel(mission.dimension);
-                double altitude = world != null && world.getEntity(mission.entity)
-                        instanceof cn.minerealms.ImmersiveAstra.hv.HvRocketEntity rocket
-                        ? rocket.computer().altitude() : Double.NaN;
+                var rocket = world != null && world.getEntity(mission.entity) instanceof HvRocketEntity found ? found : null;
+                double altitude = rocket == null ? Double.NaN : rocket.computer().altitude();
                 result.add(new Task(mission.id, mission.vehicle.display, mission.phase, mission.elapsed, altitude, mission.peak,
-                        mission.used, mission.dimension.location(), mission.failure));
+                        mission.used, mission.dimension.location(), mission.failure,
+                        FlightProcedure.forMission(mission, rocket != null && rocket.loaded(), "", rocket != null && rocket.docked())));
             }
         }
         var seen = new HashSet<UUID>();
-        for (var asset : assets.values()) {
+        for (var entry : assets.entrySet()) {
+            var asset = entry.getValue();
+            if (asset.lastFlight != null && allowed.test(asset.owner)) result.add(new Task(asset.lastFlight, "S-50",
+                    "RECOVERED", asset.lastElapsed, 0, Double.NaN, -1, entry.getKey().dimension().location(), "",
+                    FlightProcedure.heavy("LANDED", true, true, "").recovered()));
             if (asset.craft == null || !seen.add(asset.craft) || !allowed.test(asset.owner)) continue;
             for (var world : server.getAllLevels()) {
                 if (!(world.getEntity(asset.craft) instanceof RocketEntity rocket)) continue;
@@ -174,7 +242,7 @@ public final class TelemetryAssets extends SavedData {
                 double altitude = flight.getBoolean("NavigationValid") ? flight.getDouble("Altitude")
                         : flight.getBoolean("RadarValid") ? flight.getDouble("RadarAltitude") : Double.NaN;
                 result.add(new Task(rocket.flightId(), "S-50", rocket.phase().name(),
-                        flight.getInt("MissionTicks") / 20.0, altitude, Double.NaN, -1, world.dimension().location(), ""));
+                        flight.getInt("MissionTicks") / 20.0, altitude, Double.NaN, -1, world.dimension().location(), "", FlightProcedure.heavy(rocket.phase().name(), true, rocket.groundLoaded(), "")));
                 break;
             }
         }
@@ -209,7 +277,7 @@ public final class TelemetryAssets extends SavedData {
         for (var entry : assets.entrySet()) {
             var address = entry.getKey();
             var asset = entry.getValue();
-            if (!allowed.test(asset.owner) || CENTER.equals(asset.type)) continue;
+            if (!allowed.test(asset.owner) || centerType(asset.type)) continue;
             var level = server.getLevel(address.dimension);
             boolean loaded = level != null && level.hasChunkAt(address.pos);
             var block = ForgeRegistries.BLOCKS.getValue(asset.type);
@@ -271,7 +339,12 @@ public final class TelemetryAssets extends SavedData {
             }
         }
         if (ModList.get().isLoaded("gcyr")) TelemetrySatellites.append(server, allowed, rows);
-        rows.sort(java.util.Comparator.comparingInt(row -> SORT.get(row.category)));
+        for (var freight : cn.minerealms.ImmersiveAstra.freight.FreightData.get(server).views(allowed)) {
+            rows.add(new Row("freight", Component.literal(freight.name()), Component.translatable(
+                    "immersiveastra.freight.telemetry", Component.translatable("immersiveastra.freight.state." + freight.status()),
+                    freight.pending(), freight.delivered())));
+        }
+        rows.sort(java.util.Comparator.comparingInt(row -> SORT.getOrDefault(row.category, 99)));
         return rows;
     }
 
@@ -293,6 +366,8 @@ public final class TelemetryAssets extends SavedData {
             if (address == null || type == null || !row.hasUUID("Id") || !row.hasUUID("Owner")) continue;
             var asset = new Asset(row.getUUID("Id"), row.getUUID("Owner"), type);
             asset.team = row.getBoolean("Team");
+            asset.lastFlight = row.hasUUID("LastFlight") ? row.getUUID("LastFlight") : null;
+            asset.lastElapsed = row.getDouble("LastElapsed");
             asset.craft = row.hasUUID("Craft") ? row.getUUID("Craft") : null;
             asset.focus = row.hasUUID("Focus") ? row.getUUID("Focus") : null;
             storage.assets.put(address, asset);
@@ -309,6 +384,10 @@ public final class TelemetryAssets extends SavedData {
             row.putUUID("Owner", asset.owner);
             row.putBoolean("Team", asset.team);
             if (asset.craft != null) row.putUUID("Craft", asset.craft);
+            if (asset.lastFlight != null) {
+                row.putUUID("LastFlight", asset.lastFlight);
+                row.putDouble("LastElapsed", asset.lastElapsed);
+            }
             if (asset.focus != null) row.putUUID("Focus", asset.focus);
             rows.add(row);
         });

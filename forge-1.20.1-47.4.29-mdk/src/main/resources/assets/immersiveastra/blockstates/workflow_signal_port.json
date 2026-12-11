@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "immersiveastra:block/workflow_signal_port"
+    }
+  }
+}

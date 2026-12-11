@@ -6,6 +6,7 @@ import com.gregtechceu.gtceu.api.machine.feature.multiblock.IMultiPart;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.EnergyHatchPartMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.FluidHatchPartMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.ItemBusPartMachine;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -35,5 +36,21 @@ public final class StationHatchFinish {
         }
         return matches.entrySet().stream().filter(entry -> entry.getValue() >= 2)
                 .max(java.util.Map.Entry.comparingByValue()).map(java.util.Map.Entry::getKey).orElse(null);
+    }
+    public static BakedQuad offsetFace(BakedQuad quad) {
+        var normal = quad.getDirection();
+        int axis = normal.getAxis().ordinal();
+        int[] data = quad.getVertices();
+        int stride = data.length / 4;
+        float plane = normal.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0;
+        for (int i = 0; i < data.length; i += stride) {
+            if (Math.abs(Float.intBitsToFloat(data[i + axis]) - plane) > .0005f) return quad;
+        }
+        var moved = java.util.Arrays.copyOf(data, data.length);
+        float offset = normal.getAxisDirection().getStep() / 512f;
+        for (int i = axis; i < moved.length; i += stride) {
+            moved[i] = Float.floatToRawIntBits(Float.intBitsToFloat(moved[i]) + offset);
+        }
+        return new BakedQuad(moved, quad.getTintIndex(), normal, quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion());
     }
 }

@@ -1,65 +1,86 @@
-# ROCKET
+# ROCKET / Immersive Astra
 
-Development runtime bundle: [setup, pinned mods and verification](docs/38-development-runtime-bundle.md).
+Minecraft 1.20.1 / Forge 47.4.29 的航天与工业 Mod。玩家用 GTCEu 生产火箭和舱段，将搭在实际方块上的地面设施、轨道站与轨道工厂连成运输网络。GCYR 提供已经用于实测的地球轨道与月球维度。
 
-LV–UHV 生产路线、配方成本和专服验证方法见 [航天制造](docs/39-lv-uhv-manufacturing.md)。
+## 快速开始
 
-> 2026-12-08 目标更新：Immersive Astra 将作为拥有原创航天内容的胶水 Mod，支持可选 GCYR/Ad Astra 后端。新的真实方块空间站、GT 科研与行星任务路线见 [21 号计划](docs/21-orbital-industry-roadmap.md)，近期底层解耦和远期双装 Mixin 方案见 [22 号方案](docs/22-provider-decoupling.md)。这两份是开发计划，未实现部分已明确标注。
+开发客户端从仓库根目录运行 `Start-Minecraft.bat`。在 [Forge 工程](forge-1.20.1-47.4.29-mdk/) 内，也可以按下列命令启动客户端、启动专服或构建。初次启动会准备 Gradle、Minecraft 和 Java 工具链。游戏使用 Java 17，开发依赖及其固定版本见 [运行环境](docs/38-development-runtime-bundle.md)。
 
-> HV 首航记录见 [27 号](docs/27-hv-first-flight.md)。P-01 探空、L-10 无人入轨返回、研究和存档重启已经在含 GCYR 的专服跑过。当前 LV 和 MV 可预制基础材料，航天任务从 HV 开始。
+```powershell
+.\run-client.bat
+.\run-server.bat
+.\build-mod.bat
+```
 
-> HV 目标已修订为玩家首次登月并返回：下一步补齐 C-20 HV 基础载人型、地球/月球两端 S-0 实物站、转移级和真空着陆器。当前无人验证只是前置，正式 HV 生存流程尚不能登月；EV/IV 用于升级驻留和重型物流，详见 [24 号第2节](docs/24-space-program-and-industry.md#2-电压与航天进度)。
+构建完成后，可部署的 Mod 位于 `forge-1.20.1-47.4.29-mdk/build/libs/immersiveastra-1.0.0.jar`。源码以外的固定依赖可查 [模组清单](forge-1.20.1-47.4.29-mdk/libs/bundle.json)。
 
-> 当前跨维度实现已独立于 IP/Cloth。架构、fixture 往返实测与待验收项见 [独立飞行实现](docs/17-independent-flight.md)，构建及旧存档迁移见 [独立构建](docs/16-independent-build.md)。较早文档中的 IP 选型和实现记录为历史背景。
+GT 多方块按结构预览搭建。从 HV 起可以铺设普通货运航线，EV 起可以把航线接入遥测和节点工作流，IV 起可以在轨道建设工业加工链。AssimpLoader 提供设施模型，AE2 可接入货运库存，JEI 可向节点拖入物品与流体。各档配方、运行依赖和可选集成入口见 [LV–UHV 航天制造](docs/39-lv-uhv-manufacturing.md)。
 
-> 2026-12-07：载人三级火箭支持本地试玩。目标世界准备、按帧交接和相机/光影连续性已接入，完整任务、性能和多人验收仍有待办。最新实现、实测结果、复现命令与下一步 TODO 见 [载人版本当前状态](docs/12-crewed-runtime-status.md)。
+## 玩法进度
 
-Forge 1.20.1 火箭升空与太空维度项目。
+| 阶段 | 可以做什么 | 看哪里 |
+| --- | --- | --- |
+| LV–MV | 预制基础材料和零件，准备 HV 航天产线。 | [航天制造](docs/39-lv-uhv-manufacturing.md) |
+| HV 后期 | 由 P-01 探空和 L-10 无人入轨取得前置数据，再用 LP-2、C-20 部署地球轨道 S-0。主服务舱接六向节点，可扩建工坊。普通 C-20 固定航线可按库存自动补货。 | [HV 首航](docs/27-hv-first-flight.md) · [航线](docs/42-freight-dispatch.md) · [S-0 空间站](docs/40-modular-orbital-station.md) |
+| EV | 建造遥测中心和扩展模块，用 Pad 查任务；也可组装独立屏幕和远程指示器。工作流可读取设施状态、发货和记录回执。EV 工坊沿用 HV 工坊的主体。 | [遥测与工作流](docs/43-telemetry-workflows.md) |
+| IV | 接上可穿行的轨道组装舱、轨道冶炼工厂和工艺重力舱，制作热控板、承力环等。红绿信号线可以联动货运端口、AE2 与普通红石。 | [模块化空间站](docs/40-modular-orbital-station.md) · [货运信号](docs/42-freight-dispatch.md#me遥测中心和信号) |
+| LuV–UHV | LuV 可扩建真空、材料和可调重力舱，ZPM 扩建洁净与精密组装舱。遥测中心从 LuV 引入算力和研究数据，后续级别逐步提高要求。 | [站体扩建](docs/40-modular-orbital-station.md#舱室进度与生产分工) · [遥测等级](art/telemetry_center/README.md) |
 
-当前使用独立 Forge 跨维度后端：有界目标区块预载、Ready 握手与实体交接，默认在主世界 Y=8000 跨入 Space。已有方形多级火箭、分离、舱内仪表和返回流程原型，也保留可配置的鞘翅调试飞行。轨道地形从主世界真实区块采样并缓存为低分辨率地图，由 Oculus/RocketFlow 绘制近地轨道和大气，不启用同步轨道。首次生成需要时间；地表代理仍不是逐方块完整几何。
+空间站主体是实际方块，工坊和大型功能舱预留中央通道。站主可授予访客、船员、工程、货运角色，装有 FTB Teams 时可主动开启队伍共享。工业灯具可接站体供电，持调光器用左右键框选后设定颜色。[空间站权限与照明](docs/40-modular-orbital-station.md)
 
-## 技术决策
+## 从地面生产到轨道加工，再把成品运回
 
-当前采用 **ROCKET 自研预载与握手 + Forge `ITeleporter` + 单活动渲染世界与有界目标世界准备 + 全景大气 Shader**。提前准备 5×5 到达区块及光照，在渲染帧开始时接管，并延续相机和光影历史。运行和构建均不依赖 Immersive Portals 或 Cloth Config，不创建门户实体或双世界递归渲染。决策、性能预算与验证边界以 [独立飞行实现](docs/17-independent-flight.md) 为准。
+1. **搭设施。** 在地面建 EV 成型压机、LP-2、返航对接中心和遥测中心；在轨道部署 S-0，接上已供电的 IV 轨道组装舱。给遥测中心绑定飞行控制与轨道物流扩展，给 LP-2 提供 C-20 套件、燃料、液氧和 EU。
+2. **接两条航线。** 用货运航线卡依次点发货总线、LP-2 主控、收货总线。上行把地面压机接到轨道组装舱，下行把轨道成品发货总线接到地面返航对接中心的收货总线。两条航线可保持自动补货关闭，由节点提交固定批量的运单。
+3. **跑生产。** 地面压机用 2 个贮箱壁板、4 块钛板、2 块 PTFE 板产出 4 块承压壳体层压板。第一艘 C-20 送其中 2 块上行。轨道组装舱再消耗 4 块铜板和 4 块铝板，加工成 4 块轨道热控板。第二艘 C-20 升空接货并返航。
+4. **收货与回收。** 返航对接中心是 9×9 GT 结构，收货总线在控制器后 1 格，着陆中心在后 5 格。每次卸货需 8,192 EU。卸货条件不足时，货物留在舱内等待。LP-2 回收的返回舱可在 HV 装配机翻修，用于下一套 C-20。
 
-早期 P0/P1 的 IP 选型、实验与验收文档保留为历史记录，不代表当前独立后端已经通过其中全部测试。载人版本待验收项见 [当前状态](docs/12-crewed-runtime-status.md)。
+### 用节点自动发单
 
-## 文档入口
+```text
+手动触发
+  → 发出货运单（上行，2 件）→ 等待这笔运单完成
+  → 等待条件（空间站热控板库存至少 4）
+  → 发出货运单（下行，4 件）→ 等待这笔运单完成 → 记录结果
+```
 
-| 文档 | 内容 |
+- 每个「发出货运单」的运单编号接到对应「等待货运单」。该节点可在收货后继续，也可等待卸货与回收结单。将失败和超时接入日志分支。
+- 用「物品／流体选择器 → 查询站点库存 → 数值比较」驱动「等待条件」。在等待节点选中空间站，节点运行时会续租对应区块。
+- 右键遥测主控进入工作流。左侧拖出节点，中间连线，单击卡片在右侧调整设置。点击物品／流体槽可从玩家背包取样或搜索全局目录；JEI 可将材料拖到设置槽，或拖到选择面板右上角的槽。流体以 mB 计量。
+- 用「预演」检查连线和能力，「保存」存草稿，「发布」启用流程，「运行」触发已发布的手动入口。模板以 JSON 交换，导入后按当前世界重绑定航线和空间站。缺失的节点和设施可在灰卡上查看并重新编辑。
+
+详细建造、权限和操作顺序见 [工作流教程](docs/43-telemetry-workflows.md#地面制造轨道加工返航卸货)。货运系统还支持 [AE2 标签接口、红绿信号与电梯货运](docs/42-freight-dispatch.md)。
+
+## 关联设施
+
+- **遥测中心**有大厅和分体核心两种形式，追踪玩家登记的发射台、航天器、卫星、地面站等设施。启用可选的 FTB Teams 共享后可纳入同队设施。一个中心最多绑定两块独立屏幕，可切换任务并查看执行阶段。自动发射、调度和信号控制各自由已成型且供电的扩展提供。[设施绑定、屏幕控制与升级](docs/43-telemetry-workflows.md)
+- **太空电梯**使用已登记的地面主控和轨道端。重型电梯地面站建成后可登记轨道施工目标，S-50 分批运入实物建材。地面站显示已签收进度，达到施工条件后由服务端在轨道端施工。[电梯设计](docs/34-heavy-space-elevator-design.md)
+- **月面地形**在新的 GCYR 月面区块中使用下凹的撞击坑和低坑缘。对应的世界生成入口在 [LunarCraterFeature](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/gcyr/worldgen/LunarCraterFeature.java)。
+- **轨道工艺与可选实验**包括 IV 冶炼与工艺重力、LuV 局部重力和真空加工、ZPM 洁净精密组装。装有 Astral Sorcery 或 Thaumcraft 时，EV 工坊可开启对应的星辉观测或源质实验。[配方与舱段](docs/40-modular-orbital-station.md)
+
+## 给维护者和 Agent
+
+源码位于 [ImmersiveAstra](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/)。
+
+| 改哪里 | 主要入口 |
 | --- | --- |
-| [玩家空间站与静态地月航行](docs/29-player-stations-and-static-lunar-travel.md) | 最新：无人先建站、发射选站、多站隔离、固定坐标母站地月航行与登陆舱 |
-| [HV 无人首航实施与操作](docs/27-hv-first-flight.md) | 地面认证、真实 GT 制造、P-01 探空、L-10 入轨返回、光伏、模型和专服验证 |
-| [HV 基础与天体服务实施记录](docs/26-hv-foundations-implementation.md) | P-01/LP-0 模型、HV 电压目录、离线天体服务、含 GCYR 专服验证及下一批工作 |
-| [航天系列与工业内容](docs/24-space-program-and-industry.md) | LV 无航天、MV 材料、HV 首航至 UV 的进度、六类运输系统、发射场、方块站/太空港、研究配方与专服门禁 |
-| [天体与全行星轨道画面](docs/25-celestial-simulation-and-rendering.md) | 离线星历、自转昼夜、太阳大小、日照/天气、各 GCYR 轨道与原版/RocketFlow 阴影计划 |
-| [D0 解耦实现与验收](docs/23-d0-provider-implementation.md) | 行星目录、世界后端固定、功能 Mixin、客户端握手和 GCYR 往返记录 |
-| [轨道工业与行星任务](docs/21-orbital-industry-roadmap.md) | GCYR/GTNN/GTCA 源码审计、GTOCore 源码与内容吸收、实物空间站、研究与资源闭环、D0-D9 开发顺序 |
-| [可选后端与底层解耦](docs/22-provider-decoupling.md) | 中立航天核心、GCYR/Ad Astra 可选适配、大规模 Mixin 分工、双装内容与存档迁移 |
-| [近期修复与实测](docs/20-launch-refinement.md) | 电梯、材质、轨道天空、尾焰、预载与残骸清理的实际验证和限制 |
-| [GT 发射场](docs/19-launch-complex.md) | 多方块底座、巨构、电梯、登船与任务流程 |
-| [GCYR 阶段接入](docs/18-gcyr-integration.md) | 已实现的单后端集成、历史任务书与当前已验证范围 |
-| [独立飞行实现](docs/17-independent-flight.md) | 有界异步预载、Forge 跨维度交接、实测范围和剩余验收 |
-| [独立构建与迁移](docs/16-independent-build.md) | 无 IP/Cloth 构建、旧依赖隔离和指定存档 NBT 迁移 |
-| [多级火箭与载人近地任务](docs/10-crewed-orbital-mission.md) | 任务设计规格：Y8000、分级、舱内活动、离轨与回收 |
-| [航天器与发射场建模规格](docs/11-spacecraft-asset-spec.md) | 128 方块三级箭、指令舱、发射架、分件/材质/喷流与 Blender 导出 |
-| [P0/P1 实现与验收](docs/05-p0-p1-acceptance.md) | 历史 IP 实现、运行证据和返回保护 |
-| [鞘翅验证版](docs/04-elytra-debug.md) | 早期配置、试玩命令、调试桥与运行证据 |
-| [初始基线](docs/00-project-baseline.md) | 初始能力、历史运行证据和当时的待验证事项 |
-| [架构决策](docs/01-technical-direction.md) | 选型、坐标、状态机、网络与渲染边界 |
-| [IP 核心技术研究](docs/02-immersive-portals-research.md) | 固定版本源码、可复用机制、限制与实验 |
-| [开发路线与验收](docs/03-development-roadmap.md) | 阶段依赖、首批任务、测试与停止条件 |
-| [大气与门户矩形问题](docs/06-atmosphere-research.md) | 固定 IP 源码根因、融合视图、背景绘制策略 |
-| [ISS 近地轨道视觉参考](docs/07-ascent-visual-reference.md) | NASA 轨道影像与 ISS 风格近地视野 |
-| [审查逐项核实](docs/08-review-findings.md) | 已确认问题、修复及不成立的推断 |
-| [Voxy 与行星尺度 LOD](docs/09-voxy-and-planet-lod.md) | Forge 1.20.1 兼容结论、真实世界缓存和后续集成边界 |
+| 编辑器、选择器、JEI 拖放 | [client/workflow](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/client/workflow/) |
+| 卡片、连线、运行队列与发布权限 | [WorkflowNodes、WorkflowGraph、WorkflowProgram、WorkflowStore、WorkflowNetwork](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/workflow/) |
+| 一次性运单、库存补货、签收及重启恢复 | [FreightData](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightData.java) · [货运端口与 AE2](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/freight/) |
+| C-20 返航交接、GT 对接平台、返回舱翻修 | [HvRocketEntity](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvRocketEntity.java) · [ReturnDock](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/freight/ReturnDock.java) · [Blender 导出脚本](art/return_dock/build_deck.py) |
+| 遥测设施登记、中心升级和大屏 | [telemetry](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/) · [模型和算力表](art/telemetry_center/README.md) |
+| 空间站部署、区块保持与电梯施工 | [StationService](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/station/StationService.java) · [HeavyElevatorConstruction](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/elevator/HeavyElevatorConstruction.java) |
 
-## 工程入口
+工作流的草稿、已发布版本和运行状态保存在世界存档。客户端负责编辑、显示和预演请求；运单、载荷、权限和实际动作由服务端管理。节点按已发布版本运行，选择「货物签收」只等待入库，选择「卸货并结单」等待该笔运单关闭。修改时可沿着「节点 → 运单 → 飞船 → 收货端」检查，避免用界面状态代替真实收货。
 
-- 工程目录：`forge-1.20.1-47.4.29-mdk/`。
-- 开发客户端：根目录 `Start-Minecraft.bat` 或工程内 `run-client.bat`。
-- 构建：工程内 `build-mod.bat`。
-- 脚本使用 `JAVA_HOME` 或 `ROCKET_JAVA_HOME`，代理使用本机外部配置。
-- 调试命令：`/rocketmod flight kit`、`launch`、`status`、`return`，均需权限等级 2。
+### 已有验收
 
-更新：2026-12-08。近期实现与验收以 18-20、23、26、27 号文档为准，后续目标和执行计划以 21、22、24、25 号为准；12、16、17 保留独立飞行阶段记录。早期试玩命令可参考 [鞘翅说明](docs/04-elytra-debug.md)，其中 IP 后端说明已过时。
+- 专服用真实 EV 压机、IV 组装舱和两趟 C-20 飞行跑通了上面的链。上行签收 2 件，下行入库 4 件，LP-2 输出 1 个可翻修返回舱。还验证了无电保货、重启恢复同一航天器及运单、恢复 HV 供电后一次性交付。
+- 开发客户端使用项目的 [Rosetta 调试脚本](tools/flight_probe.py) 验证了节点预演、背包选择、全局流体搜索和 JEI 拖放回调。专服验收可加快飞行步进，正常存档使用游戏的飞行时序。
+- 改动配方、蓝图或底层飞行后，在 Forge 工程内执行 `.\gradlew.bat devBundleStatus verifySpaceFoundations build --no-configuration-cache`。飞行和货运仍需要专服实测；量产、队伍权限与可选模组组合按改动范围各自验证。
+
+## 继续阅读
+
+[独立跨维度实现](docs/17-independent-flight.md) · [GCYR 接入](docs/18-gcyr-integration.md) · [GT 发射场](docs/19-launch-complex.md) · [地月航行](docs/29-player-stations-and-static-lunar-travel.md) · [轨道采矿](docs/41-space-mining.md) · [后端解耦路线](docs/22-provider-decoupling.md)
+
+早期 IP 研究及 P0/P1 验收记录保留在 [项目基线](docs/00-project-baseline.md)、[技术选型](docs/01-technical-direction.md) 和 [历史验收](docs/05-p0-p1-acceptance.md)。当时的目标和结论对应各自阶段。

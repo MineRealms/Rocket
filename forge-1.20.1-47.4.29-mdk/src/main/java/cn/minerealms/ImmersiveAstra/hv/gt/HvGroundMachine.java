@@ -1,17 +1,23 @@
 package cn.minerealms.ImmersiveAstra.hv.gt;
 
+import com.gregtechceu.gtceu.api.GTValues;
+
+import cn.minerealms.ImmersiveAstra.freight.FreightData;
+
 import cn.minerealms.ImmersiveAstra.hv.*;
 import cn.minerealms.ImmersiveAstra.station.*;
 import cn.minerealms.ImmersiveAstra.lunar.LunarContent;
 import cn.minerealms.ImmersiveAstra.lunar.LunarResearchData;
 import cn.minerealms.ImmersiveAstra.platform.forge.CelestialService;
-import com.gregtechceu.gtceu.api.gui.GuiTextures;
+import cn.minerealms.ImmersiveAstra.ui.ControlPanel;
+import cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches;
+import static cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.Role.*;
+import cn.minerealms.ImmersiveAstra.ui.FlightProcedure;
 import com.gregtechceu.gtceu.api.machine.*;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IDisplayUIMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.*;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
-import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib.gui.widget.*;
 import com.lowdragmc.lowdraglib.syncdata.annotation.*;
 import com.lowdragmc.lowdraglib.syncdata.field.ManagedFieldHolder;
@@ -47,6 +53,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     @Persisted private int spentFuel,spentOxygen;
     @DescSynced private long currentPower;
     @Persisted private UUID targetStation;
+    @Persisted private CompoundTag workflowReceipts = new CompoundTag();
     @Persisted private boolean constructionMission;
     @Persisted @DescSynced private String serviceMission="";
 
@@ -54,7 +61,43 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     @Override public ManagedFieldHolder getFieldHolder(){return FIELDS;}
     public Kind kind(){return kind;}
     public HvVehicle vehicle(){return kind==Kind.LP2?HvVehicle.C20:kind==Kind.LP1?HvVehicle.L10:HvVehicle.P01;}
-    public HvLayout layout(){return switch(kind){case LP0,LP1,LP2->HvLayout.pad(vehicle());case TEST->HvLayout.testStand();case TELEMETRY->HvLayout.telemetry();case SOLAR->HvLayout.photovoltaic();};}
+    private com.gregtechceu.gtceu.api.pattern.BlockPattern legacyPattern;
+    private com.gregtechceu.gtceu.api.pattern.BlockPattern rightApronPattern;
+    public HvLayout layout() {
+        return switch (kind) {
+            case LP0, LP1, LP2 -> {
+                var pad = HvLayout.pad(vehicle());
+                var frame = com.gregtechceu.gtceu.common.data.GTBlocks.CASING_STEEL_SOLID.get();
+                var front = getFrontFacing();
+                if (ServiceHatches.legacyFront(getLevel(), getPos(), front, pad.width() / 2,
+                        pad.width() - 1 - pad.width() / 2, 1, frame)) yield pad.legacy();
+                if (kind == Kind.LP2) {
+                    var previous = pad.rightApron();
+                    var wall = getPos().relative(front.getOpposite(), -previous.controllerZ());
+                    if (ServiceHatches.legacyFront(getLevel(), wall, front, previous.controllerX(),
+                            previous.width() - 1 - previous.controllerX(), 1, frame)) yield previous;
+                }
+                yield pad;
+            }
+            case TEST -> HvLayout.testStand();
+            case TELEMETRY -> HvLayout.telemetry();
+            case SOLAR -> HvLayout.photovoltaic();
+        };
+    }
+
+    @Override public com.gregtechceu.gtceu.api.pattern.BlockPattern getPattern() {
+        var layout = layout();
+        if (!layout.apron() && (kind == Kind.LP0 || kind == Kind.LP1 || kind == Kind.LP2)) {
+            if (legacyPattern == null) legacyPattern = HvMachines.pattern(getDefinition(), layout);
+            return legacyPattern;
+        }
+        if (kind == Kind.LP2 && layout.side() == HvLayout.Apron.RIGHT) {
+            if (rightApronPattern == null) rightApronPattern = HvMachines.pattern(getDefinition(), layout);
+            return rightApronPattern;
+        }
+        return super.getPattern();
+    }
+
     public String status(){return status;}
     public long generatedEu(){return generatedEu;}
     public long currentPower(){return currentPower;}
@@ -63,17 +106,99 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     public int spentOxygen(){return spentOxygen;}
     public boolean busy(){return running||loading||pendingLaunch;}
     private HvMissionPurpose purpose(){return constructionMission?HvMissionPurpose.CONSTRUCTION:serviceMission.isEmpty()?HvMissionPurpose.CREW:HvMissionPurpose.valueOf(serviceMission);}
-    public BlockPos world(int x,int y,int z){Direction front=getFrontFacing();return getPos().relative(front.getClockWise(),x-layout().controllerX()).above(y-1).relative(front.getOpposite(),z);}
+    public BlockPos world(int x, int y, int z) {
+        var layout = layout();
+        Direction front = getFrontFacing();
+        return getPos().relative(front.getClockWise(), x - layout.controllerX()).above(y - 1)
+                .relative(front.getOpposite(), z - layout.controllerZ());
+    }
     public Vec3 padOrigin(){BlockPos middle=world(layout().width()/2,0,layout().depth()/2);return new Vec3(middle.getX()+.5,middle.getY(),middle.getZ()+.5);}
-    private BlockPos port(char symbol,int index){for(var cell:layout().cells())if(cell.symbol()==symbol&&index--==0)return world(cell.x(),cell.y(),cell.z());return getPos();}
-    public ItemBusPartMachine input(){return MetaMachine.getMachine(getLevel(),port('I',0)) instanceof ItemBusPartMachine p?p:null;}
-    public ItemBusPartMachine output(){return MetaMachine.getMachine(getLevel(),port('O',0)) instanceof ItemBusPartMachine p?p:null;}
-    public EnergyHatchPartMachine energy(){return MetaMachine.getMachine(getLevel(),port('E',0)) instanceof EnergyHatchPartMachine p?p:null;}
-    public FluidHatchPartMachine fluid(int index){return MetaMachine.getMachine(getLevel(),port('F',index)) instanceof FluidHatchPartMachine p?p:null;}
+    private <T extends MetaMachine> T part(ServiceHatches.Role role, Class<T> type) {
+        return role.installed(getParts(), GTValues.HV).stream().filter(type::isInstance).map(type::cast).findFirst().orElse(null);
+    }
+    public ItemBusPartMachine input() { return part(INPUT, ItemBusPartMachine.class); }
+    public ItemBusPartMachine output() { return part(OUTPUT, ItemBusPartMachine.class); }
+    public EnergyHatchPartMachine energy() { return part(kind == Kind.SOLAR ? POWER_OUT : POWER_IN, EnergyHatchPartMachine.class); }
+    public FluidHatchPartMachine fluid(int index) {
+        var ports = FLUID_IN.installed(getParts(), GTValues.HV).stream().map(FluidHatchPartMachine.class::cast).toList();
+        if (ports.size() != 2) return null;
+        var left = ports.get(0);
+        var right = ports.get(1);
+        int leftRole = fluidRole(left), rightRole = fluidRole(right);
+        // A configured or filled port determines its function, regardless of the side it was placed on.
+        boolean swap = leftRole > rightRole && (leftRole == 1 || rightRole == -1);
+        return (index == 0) == swap ? right : left;
+    }
+
+    private static int fluidRole(FluidHatchPartMachine part) {
+        for (int slot = 0; slot < part.tank.getTanks(); slot++) {
+            var fluid = part.tank.getFluidInTank(slot);
+            if (fluid.isEmpty()) continue;
+            var id = net.minecraftforge.registries.ForgeRegistries.FLUIDS.getKey(fluid.getFluid());
+            if (id != null && (id.getPath().equals("liquid_oxygen") || id.getPath().equals("oxygen"))) return 1;
+            return -1;
+        }
+        return 0;
+    }
+
     public HvRocketEntity craft(){
         if(craftId==null||!(getLevel() instanceof ServerLevel level))return null;
         for(ServerLevel world:level.getServer().getAllLevels())if(world.getEntity(craftId) instanceof HvRocketEntity r)return r;
         return null;
+    }
+
+    /** Uses the ordinary pad assembly path and its research, inventory and clearance checks. */
+    public HvRocketEntity assembleFreight(UUID owner, UUID station) {
+        if (kind != Kind.LP2 || !isFormed() || busy() || craftId != null
+                || !(getLevel() instanceof ServerLevel level)
+                || !StationLogistics.targetAllowed(StationData.get(level.getServer()).station(station),
+                        HvMissionPurpose.FREIGHT, owner)) return null;
+        targetStation = station;
+        constructionMission = false;
+        serviceMission = HvMissionPurpose.FREIGHT.name();
+        onChanged();
+        return action("assemble", owner) ? craft() : null;
+    }
+
+    public record WorkflowReceipt(boolean accepted, UUID ship, String status) {}
+
+    public WorkflowReceipt workflowCommand(String command, UUID owner, UUID destination, UUID request) {
+        if (!(getLevel() instanceof ServerLevel level) || !isFormed()
+                || !cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.controls(level, getPos(), owner)
+                || kind != Kind.LP0 && kind != Kind.LP1 && kind != Kind.LP2) {
+            return new WorkflowReceipt(false, null, "unauthorized");
+        }
+        String key = request.toString();
+        if (workflowReceipts.hasUUID(key)) return new WorkflowReceipt(true, workflowReceipts.getUUID(key), "accepted");
+        var ship = craft();
+        if ("assemble".equals(command) && kind == Kind.LP2) {
+            if (ship != null || destination == null || !StationLogistics.targetAllowed(
+                    StationData.get(level.getServer()).station(destination), HvMissionPurpose.UNCREWED_TEST, owner)) {
+                return new WorkflowReceipt(false, null, "target_unavailable");
+            }
+            targetStation = destination;
+            constructionMission = false;
+            serviceMission = HvMissionPurpose.UNCREWED_TEST.name();
+        } else if ("launch".equals(command)) {
+            if (ship == null || !ship.missionPurpose().uncrewed()
+                    || kind == Kind.LP2 && (destination == null || !destination.equals(ship.stationId()))) {
+                return new WorkflowReceipt(false, null, "target_or_crew");
+            }
+        }
+        if (!action(command, owner)) return new WorkflowReceipt(false, null, status);
+        var result = craft();
+        UUID resultId = result == null ? null : result.getUUID();
+        if (resultId != null) {
+            if (workflowReceipts.size() >= 128) workflowReceipts.remove(workflowReceipts.getAllKeys().iterator().next());
+            workflowReceipts.putUUID(key, resultId);
+            onChanged();
+        }
+        return new WorkflowReceipt(true, resultId, status);
+    }
+
+    public boolean freightMissing(UUID ship) {
+        return ship != null && !ship.equals(craftId) && getLevel() instanceof ServerLevel level
+                && HvProgramData.get(level.getServer()).missions().stream().noneMatch(m -> ship.equals(m.entity) && m.active);
     }
     public HvPadEntity pad(){return padId!=null&&getLevel() instanceof ServerLevel server&&server.getEntity(padId) instanceof HvPadEntity p?p:null;}
     @Override public void onLoad(){super.onLoad();if(!getLevel().isClientSide&&subscription==null)subscription=subscribeServerTick(this::tickMachine);}
@@ -188,6 +313,8 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
                 targetStation=stations.get((index+1)%stations.size()).id;constructionMission=false;serviceMission=selected==HvMissionPurpose.CREW?"":selected.name();this.actor=actor;status="station_"+selected.name().toLowerCase(Locale.ROOT);onChanged();return true;
             }
             case "launch": {HvRocketEntity craft=craft();if(craft==null||!actor.equals(craft.owner())||!craft.loaded()||craft.computer().phase()!=HvFlightComputer.Phase.PAD)return false;
+                if(craft.missionPurpose()==HvMissionPurpose.FREIGHT&&!FreightData.get(server.getServer()).permitsLaunch(server.getServer(),craft)){
+                    status="freight_not_authorized";onChanged();return false;}
                 if(vehicle()==HvVehicle.C20&&craft.missionPurpose()==HvMissionPurpose.CREW&&!HvProgramData.get(server.getServer()).mayCrew(actor)){status="need_crew_certificate";onChanged();return false;}
                 if(vehicle()==HvVehicle.C20&&constructionMission){
                     var station=StationData.get(server.getServer()).station(craft.stationId());
@@ -356,16 +483,25 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         if(!craft.computer().terminal())return false;
         if(!craft.getPassengers().isEmpty()){status="crew_egress_required";return false;}
         if(craft.computer().phase()==HvFlightComputer.Phase.FAILED){craft.discard();clearVehicle("flight_failed");return true;}
-        if(!craft.level().dimension().equals(getLevel().dimension())||craft.position().distanceToSqr(padOrigin())>4096)return false;
-        var data=HvProgramData.get(((ServerLevel)getLevel()).getServer());var mission=data.mission(craft.missionId());
+        if(!craft.level().dimension().equals(getLevel().dimension()))return false;
+        boolean remoteDock=craft.landedAtFreightDock();
+        if(!remoteDock&&craft.position().distanceToSqr(padOrigin())>4096)return false;
+        var server=((ServerLevel)getLevel()).getServer();
+        var data=HvProgramData.get(server);var mission=data.mission(craft.missionId());
         if(mission==null)return false;
-        var cargo=StationLogistics.get(((ServerLevel)getLevel()).getServer());
+        if(remoteDock&&!FreightData.get(server).unloadAtDock(server,craft)){status="freight_waiting_unload";onChanged();return false;}
+        var cargo=StationLogistics.get(server);
         List<ItemStack> results=new ArrayList<>(cargo.returnItems(craft));
+        if(remoteDock)results.add(new ItemStack(cn.minerealms.ImmersiveAstra.freight.ReturnDock.RECOVERED_CAPSULE.get()));
         if(mission.landed&&mission.flight&&!mission.collected){
             results.add(data.flightProof(mission));results.add(new ItemStack(HvContent.THERMAL_SAMPLE.get()));
         }
         if(!fitsOutput(results)){status="output_full";return false;}
+        if(craft.missionPurpose()==HvMissionPurpose.FREIGHT&&!remoteDock){
+            if(!FreightData.get(server).recovered(server,craft)){status="freight_waiting_unload";onChanged();return false;}
+        }
         if(!cargo.refundResources(craft,energy(),fluid(0),fluid(1))){status="cargo_refund_full";return false;}
+        if(remoteDock&&!FreightData.get(server).recovered(server,craft))return false;
         putOutput(results);cargo.recovered(craft);
         if(mission.landed&&mission.flight&&!mission.collected)data.collected(mission);
         craft.discard();clearVehicle(mission.landed?"recovered":"flight_failed");return true;
@@ -402,12 +538,80 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         if(running)text.add(Component.translatable("immersiveastra.hv.progress",workTicks,researchDuration()));
         if(kind==Kind.SOLAR)text.add(Component.translatable("immersiveastra.hv.power",currentPower,generatedEu));
     }
-    @Override public ModularUI createUI(Player player){
-        var screen=new WidgetGroup(8,8,306,136);screen.setBackground(GuiTextures.DISPLAY);screen.addWidget(new ComponentPanelWidget(6,6,this::addDisplayText).textSupplier(getLevel().isClientSide?null:this::addDisplayText).setMaxWidthLimit(294));
-        String[] commands=switch(kind){case LP0->new String[]{"assemble","load","launch","hold","recover"};case LP1->lightPadCommands();case LP2->new String[]{"new_station","next_station","uncrewed_test","supply_station","repair_station","assemble","load","launch","hold","recover","cancel_cargo"};case TEST,TELEMETRY->researchCommands();case SOLAR->new String[0];};
-        ModularUI ui=new ModularUI(322,Math.max(216,160+((commands.length+2)/3)*30),this,player).background(GuiTextures.BACKGROUND).widget(screen);
-        for(int i=0;i<commands.length;i++){String command=commands[i];ui.widget(new ButtonWidget(8+(i%3)*103,151+(i/3)*30,99,26,click->{if(!click.isRemote&&player.isAlive()&&player.distanceToSqr(Vec3.atCenterOf(getPos()))<=64)action(command,player.getUUID());}).setButtonTexture(GuiTextures.BUTTON,new TextTexture("immersiveastra.hv.action."+command).setWidth(93)));}return ui;
+    private FlightProcedure procedure() {
+        var craft = craft();
+        if (!(getLevel() instanceof ServerLevel level)) return FlightProcedure.EMPTY;
+        var archive = HvProgramData.get(level.getServer());
+        var mission = craft == null ? archive.missions().stream()
+                .filter(record -> record.homeDimension.equals(level.dimension()) && record.site.equals(getPos()))
+                .reduce((first, second) -> second).orElse(null) : archive.mission(craft.missionId());
+        if (mission != null && (craft != null || status.equals("flight_failed") || status.equals("recovered"))) {
+            return FlightProcedure.forMission(mission, craft != null && craft.loaded(), status, craft != null && craft.docked());
+        }
+        return FlightProcedure.hv(vehicle(), craft == null ? purpose() : craft.missionPurpose(),
+                craft == null ? "PAD" : craft.computer().phase().name(), "PAD",
+                craft != null, craft != null && craft.loaded(), status, craft != null && craft.docked(),
+                craft != null && craft.computer().verifiedOrbit(), false, false);
     }
+
+    private ControlPanel.LaunchReadout launchReadout() {
+        var craft = craft();
+        Component supplies = Component.translatable("immersiveastra.procedure.no_vehicle");
+        Component motion = Component.empty();
+        if (craft != null) {
+            var profile = craft.computer().propulsion();
+            supplies = profile.arcane()
+                    ? Component.translatable("immersiveastra.hv.arcane_resources",
+                            ArcaneContent.engine(profile).getDescription(), craft.fuelLoaded(), craft.fuelCapacity(), craft.batteryLoaded())
+                    : Component.translatable("immersiveastra.hv.resources",
+                            craft.fuelLoaded(), craft.oxygenLoaded(), craft.batteryLoaded());
+            motion = Component.translatable("immersiveastra.procedure.motion",
+                    Math.round(craft.computer().altitude()), Math.round(craft.computer().speed()));
+        }
+        Component destination = Component.empty();
+        if (kind == Kind.LP2 && getLevel() instanceof ServerLevel level) {
+            var station = targetStation == null ? null : StationData.get(level.getServer()).station(targetStation);
+            destination = station == null ? Component.translatable("immersiveastra.procedure.no_destination")
+                    : Component.translatable("immersiveastra.procedure.destination", station.name);
+        }
+        boolean formed = isFormed();
+        return new ControlPanel.LaunchReadout(Component.translatable("immersiveastra.hv.status",
+                Component.translatable("immersiveastra.hv.state." + status)), Component.translatable(
+                formed ? "immersiveastra.procedure.formed" : "immersiveastra.procedure.incomplete"),
+                supplies, motion, destination, formed);
+    }
+
+    @Override public ModularUI createUI(Player player) {
+        boolean hasFlight = kind == Kind.LP0 || kind == Kind.LP1 || kind == Kind.LP2;
+        String[] commands = switch (kind) {
+            case LP0 -> new String[]{"assemble","load","launch","hold","recover"};
+            case LP1 -> lightPadCommands();
+            case LP2 -> new String[]{"assemble","load","launch","hold","recover","new_station","next_station",
+                    "uncrewed_test","supply_station","repair_station","cancel_cargo"};
+            case TEST, TELEMETRY -> researchCommands();
+            case SOLAR -> new String[0];
+        };
+        int width = ControlPanel.WIDTH;
+        int actions = hasFlight ? 171 : 120;
+        var ui = ControlPanel.open(width, actions + (commands.length + 3) / 4 * 21 + 5,
+                this, player, getDefinition().getBlock().getDescriptionId());
+        if (hasFlight) {
+            ui.widget(ControlPanel.launchReadout(29, width, getLevel().isClientSide ? null : this::launchReadout));
+            ui.widget(ControlPanel.diagram(83, width, getLevel().isClientSide ? null : this::procedure));
+        } else {
+            ui.widget(ControlPanel.details(7, 31, width - 14, 83, getLevel().isClientSide ? null : this::addDisplayText));
+        }
+        for (int i = 0; i < commands.length; i++) {
+            String command = commands[i];
+            ui.widget(ControlPanel.button(7 + (i % 4) * 91, actions + (i / 4) * 21, 86, 18,
+                    "immersiveastra.hv.action." + command, () -> {
+                        if (player.isAlive() && player.distanceToSqr(Vec3.atCenterOf(getPos())) <= 64)
+                            action(command, player.getUUID());
+                    }));
+        }
+        return ui;
+    }
+
     private static String[] lightPadCommands(){
         List<String> commands=new ArrayList<>(List.of("assemble","load","launch","hold","recover"));
         if(ArcaneContent.enabled(HvPropulsion.THAUMIC_EV_V1))commands.addAll(List.of("assemble_thaumic_ev","assemble_thaumic_iv"));

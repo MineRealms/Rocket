@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.station;
 
+import static cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.Role.*;
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.core.station.StationRegions;
 import cn.minerealms.ImmersiveAstra.hv.HvProgramData;
@@ -248,7 +249,7 @@ public final class StationService {
         for(int work=0;work<8&&s.cursor<cells.size();work++){
             var cell=cells.get(s.cursor);BlockPos pos=s.anchor().offset(cell.local());level.getChunk(pos);
             var old=level.getBlockState(pos);
-            if(!old.isAir()&&!old.is(cell.state().getBlock())){s.failure="Construction obstructed at "+pos.toShortString();return;}
+            if(!old.isAir()&&!StationTemplate.matchesCell(s,cell,old)){s.failure="Construction obstructed at "+pos.toShortString();return;}
             boolean upper=cell.state().is(Blocks.IRON_DOOR)&&cell.state().getValue(DoorBlock.HALF)==net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER;
             if(old.isAir()){
                 if(!upper){int slot=-1;for(int i=0;i<storage.getSlots();i++)if(storage.getStackInSlot(i).is(cell.state().getBlock().asItem())){slot=i;break;}
@@ -269,7 +270,18 @@ public final class StationService {
         }
     }
     private static void resources(ServerLevel level,StationData.Station s){
-        if(MetaMachine.getMachine(level,s.anchor().offset(0,2,0)) instanceof FluidHatchPartMachine hatch){
+        var machine = MetaMachine.getMachine(level, s.core());
+        if (machine instanceof StationMachine core && core.isFormed()) supplyFromParts(s, core);
+        double power=CelestialService.photovoltaicPower(view(s),16,.22);
+        s.energy=Math.min(8_000_000,Math.max(0,s.energy+Math.min(480,power)*20-120));
+        s.oxygen=Math.max(0,s.oxygen-.03);s.absorber=Math.max(0,s.absorber-.03);
+    }
+
+    private static void supplyFromParts(StationData.Station s, StationMachine core) {
+        var parts = core.getParts();
+        int tier = com.gregtechceu.gtceu.api.GTValues.HV;
+        for (var part : FLUID_IN.installed(parts, tier)) {
+            var hatch = (FluidHatchPartMachine) part;
             for(String fluid:List.of("gtceu:light_fuel","gtceu:kerosene","gtceu:rp_1_rocket_fuel","gtceu:liquid_oxygen","gtceu:oxygen")){
                 var f=ForgeRegistries.FLUIDS.getValue(ResourceLocation.parse(fluid));if(f==null)continue;
                 int room=(int)(fluid.endsWith(":oxygen")?18000-s.oxygen:fluid.endsWith("liquid_oxygen")?360000-s.oxidizer:200000-s.fuel);
@@ -277,8 +289,12 @@ public final class StationService {
                 if(fluid.endsWith(":oxygen"))s.oxygen+=got;else if(fluid.endsWith("liquid_oxygen"))s.oxidizer+=got;else s.fuel+=got;
             }
         }
-        if(MetaMachine.getMachine(level,s.anchor().offset(4,2,0)) instanceof EnergyHatchPartMachine e)s.energy+=e.energyContainer.removeEnergy((long)Math.min(10000,8_000_000-s.energy));
-        if(MetaMachine.getMachine(level,s.anchor().offset(0,1,0)) instanceof ItemBusPartMachine bus){
+        for (var part : POWER_IN.installed(parts, tier)) {
+            var hatch = (EnergyHatchPartMachine) part;
+            s.energy += hatch.energyContainer.removeEnergy((long)Math.max(0, Math.min(10000, 8_000_000 - s.energy)));
+        }
+        for (var part : INPUT.installed(parts, tier)) {
+            var bus = (ItemBusPartMachine) part;
             for(int i=0;i<bus.getInventory().getSlots()&&canSupplyCartridge(s);i++){
                 var inventory=bus.getInventory();ItemStack candidate=inventory.extractItemInternal(i,1,true);
                 if(!candidate.is(LunarContent.SUPPLY_CARTRIDGE.get()))continue;
@@ -286,9 +302,6 @@ public final class StationService {
                 if(supplyCartridge(s,extracted))break;
             }
         }
-        double power=CelestialService.photovoltaicPower(view(s),16,.22);
-        s.energy=Math.min(8_000_000,Math.max(0,s.energy+Math.min(480,power)*20-120));
-        s.oxygen=Math.max(0,s.oxygen-.03);s.absorber=Math.max(0,s.absorber-.03);
     }
     private static void travel(ServerLevel level,StationData.Station s,double dt){
         if(s.travel==StationData.Travel.IDLE)return;
@@ -331,6 +344,26 @@ public final class StationService {
         if(active&&!LEASES.add(s.id)||!active&&!LEASES.remove(s.id))return;ServerLevel level=server.getLevel(host(server));if(level==null)return;
         stationChunks(s).forEach(chunk -> ForgeChunkManager.forceChunk(level, ExampleMod.MODID, s.id, chunk.x, chunk.z, active, true));
     }
+    private static final int WORKFLOW_LEASE_TICKS = 100;
+    private static final TicketType<UUID> WORKFLOW_TICKET = TicketType.create(
+            "astra_workflow_station", Comparator.<UUID>naturalOrder(), WORKFLOW_LEASE_TICKS);
+    private static final Map<MinecraftServer, Map<UUID, Long>> WORKFLOW_LEASES = new WeakHashMap<>();
+
+    /** Renew expiring ticking tickets while a workflow reads the station's production. */
+    public static void keepForWorkflow(MinecraftServer server, StationData.Station station) {
+        var level = server.getLevel(host(server));
+        if (level == null) return;
+        var deadlines = WORKFLOW_LEASES.computeIfAbsent(server, ignored -> new HashMap<>());
+        long now = server.overworld().getGameTime();
+        deadlines.values().removeIf(deadline -> deadline <= now);
+        long deadline = deadlines.getOrDefault(station.id, now);
+        if (deadline > now + WORKFLOW_LEASE_TICKS - 20 || (deadlines.size() >= 16 && !deadlines.containsKey(station.id))) return;
+        deadlines.put(station.id, now + WORKFLOW_LEASE_TICKS);
+        stationChunks(station).forEach(chunk ->
+                level.getChunkSource().addRegionTicket(WORKFLOW_TICKET, chunk, 2, station.id));
+        level.resetEmptyTime();
+    }
+
     @SubscribeEvent public static void started(ServerStartedEvent event){
         StationVisibility.publish(event.getServer());
         for(var s:StationData.get(event.getServer()).all())if(s.status==StationData.Status.BUILDING||s.expansionJob!=0||s.travel!=StationData.Travel.IDLE||StationLogistics.get(event.getServer()).keepsStation(s.id))keep(event.getServer(),s,true);
@@ -351,8 +384,10 @@ public final class StationService {
         int resourceInterval=Math.max(1,20/steps);
         for(var s:StationData.get(server).all()){
             boolean occupied=occupiedSlots.contains(s.slot);
-            boolean active=s.status==StationData.Status.BUILDING||s.expansionJob!=0||s.travel!=StationData.Travel.IDLE||StationLogistics.get(server).keepsStation(s.id)||occupied;
-            keep(server,s,active);
+            boolean workflow = WORKFLOW_LEASES.getOrDefault(server, Map.of()).getOrDefault(s.id, 0L) > server.overworld().getGameTime();
+            boolean stationActivity = s.status==StationData.Status.BUILDING||s.expansionJob!=0||s.travel!=StationData.Travel.IDLE
+                    ||StationLogistics.get(server).keepsStation(s.id)||occupied;
+            keep(server,s,stationActivity);
             if(s.isElevator()){
                 if(occupied&&s.status==StationData.Status.READY&&tick%20==0){
                     s.energy=Math.max(0,s.energy-120);s.oxygen=Math.max(0,s.oxygen-.03);s.absorber=Math.max(0,s.absorber-.03);
@@ -373,7 +408,7 @@ public final class StationService {
                 if(intact)resources(level,s);
             }
             for(int i=0;i<steps;i++)travel(level,s,.05);
-            if(active||tick%20==0)StationData.get(server).setDirty();
+            if(stationActivity||workflow||tick%20==0)StationData.get(server).setDirty();
         }
         int syncTick=Math.floorMod(tick,20);
         for(ServerPlayer player:players){

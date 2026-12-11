@@ -1,13 +1,11 @@
 package cn.minerealms.ImmersiveAstra.telemetry;
 
-import com.gregtechceu.gtceu.api.gui.GuiTextures;
+import cn.minerealms.ImmersiveAstra.ui.ControlPanel;
+import cn.minerealms.ImmersiveAstra.ui.FlightProcedure;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.lowdragmc.lowdraglib.gui.modular.IUIHolder;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
-import com.lowdragmc.lowdraglib.gui.texture.ColorRectTexture;
-import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib.gui.widget.ButtonWidget;
-import com.lowdragmc.lowdraglib.gui.widget.ComponentPanelWidget;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
@@ -26,6 +24,7 @@ final class TelemetryDashboard {
     private static final TicketType<UUID> PAD_VIEW =
             TicketType.create("astra_telemetry_pad_view", Comparator.<UUID>naturalOrder(), 60);
     private int page;
+    private FlightProcedure procedure = FlightProcedure.EMPTY;
     private long nextRefresh;
     private List<Component> last = List.of();
 
@@ -42,7 +41,7 @@ final class TelemetryDashboard {
         if (!TelemetryAssets.mayView(owner, viewer.getUUID())) return null;
         var level = viewer.server.getLevel(address.dimension());
         if (level != null && pad) {
-            if (level.hasChunkAt(address.pos()) && !level.getBlockState(address.pos()).is(TelemetryCenter.controller.getBlock())) {
+            if (level.hasChunkAt(address.pos()) && !(MetaMachine.getMachine(level, address.pos()) instanceof TelemetryCenterMachine)) {
                 storage.retire(address, owner);
                 return null;
             }
@@ -55,21 +54,35 @@ final class TelemetryDashboard {
 
     static ModularUI open(Player player, IUIHolder holder, Supplier<TelemetryAssets.Address> address, boolean fixed) {
         var dashboard = new TelemetryDashboard();
-        var panel = new ComponentPanelWidget(10, 10, List.<Component>of())
-                .setMaxWidthLimit(WIDTH - 22);
-        if (player instanceof ServerPlayer server) panel.textSupplier(lines -> lines.addAll(dashboard.read(server, address.get(), !fixed)));
-        var ui = new ModularUI(WIDTH, 202, holder, player).background(new ColorRectTexture(0xF217242B)).widget(panel);
+        var panel = ControlPanel.details(7, 31, WIDTH - 14, 93, player instanceof ServerPlayer server
+                ? lines -> lines.addAll(dashboard.read(server, address.get(), !fixed)) : null);
+        var ui = ControlPanel.open(WIDTH, 237, holder, player, "immersiveastra.telemetry.title").widget(panel);
+        ui.widget(ControlPanel.diagram(128, WIDTH, player instanceof ServerPlayer server ? () -> {
+            dashboard.read(server, address.get(), !fixed);
+            return dashboard.procedure;
+        } : null));
         ui.widget(button(9, "previous_page", () -> { dashboard.page = Math.max(0, dashboard.page - 1); dashboard.nextRefresh = 0; }));
         ui.widget(button(81, "next_page", () -> { dashboard.page++; dashboard.nextRefresh = 0; }));
         ui.widget(button(153, "previous_task", () -> dashboard.select(player, address, -1)));
         ui.widget(button(225, "next_task", () -> dashboard.select(player, address, 1)));
+        if (fixed) ui.widget(ControlPanel.button(293, 8, 72, 17, "immersiveastra.workflow.open", () -> {
+            if (player instanceof ServerPlayer server) {
+                var current = access(server, address.get());
+                if (current != null && current.machine != null) {
+                    cn.minerealms.ImmersiveAstra.workflow.WorkflowNetwork.open(server, current.machine);
+                }
+            }
+        }));
         if (fixed) ui.widget(button(297, "team_toggle", () -> {
             if (player instanceof ServerPlayer server) {
                 var controller = address.get();
                 if (access(server, controller) == null) {
                     if (controller.dimension().equals(server.level().dimension())
                             && controller.pos().closerToCenterThan(server.position(), 8)) {
-                        TelemetryAssets.get(server.server).claim(server, controller.pos(), TelemetryCenter.id("telemetry_center"));
+                        var type = TelemetryAssets.trackable(MetaMachine.getMachine(server.level(), controller.pos()));
+                        if (TelemetryAssets.centerType(type)) {
+                            TelemetryAssets.get(server.server).claim(server, controller.pos(), type);
+                        }
                     }
                     dashboard.nextRefresh = 0;
                     return;
@@ -96,7 +109,7 @@ final class TelemetryDashboard {
         if (now < nextRefresh) return last;
         nextRefresh = now + 20;
         var text = new ArrayList<Component>();
-        text.add(TelemetryAssets.status("title").withStyle(net.minecraft.ChatFormatting.AQUA));
+        procedure = FlightProcedure.EMPTY;
         var access = access(player, address, pad);
         if (access == null) text.add(TelemetryAssets.status("denied"));
         else if (access.machine == null) text.add(TelemetryAssets.status("offline"));
@@ -107,6 +120,7 @@ final class TelemetryDashboard {
             var task = TelemetryAssets.focused(center, access.storage.tasks(player.server, center, player.getUUID()));
             if (task == null) text.add(TelemetryAssets.status("no_task"));
             else {
+                procedure = task.procedure();
                 text.add(Component.translatable("immersiveastra.telemetry.focus", task.name(), task.phase(),
                         task.id().toString().substring(0, 8)));
                 text.add(Component.translatable("immersiveastra.telemetry.metrics", (long) task.elapsed(),
@@ -129,8 +143,6 @@ final class TelemetryDashboard {
     }
 
     private static ButtonWidget button(int x, String name, Runnable action) {
-        return new ButtonWidget(x, 171, 68, 22, click -> {
-            if (!click.isRemote) action.run();
-        }).setButtonTexture(GuiTextures.BUTTON, new TextTexture("immersiveastra.telemetry." + name).setWidth(66));
+        return ControlPanel.button(x, 215, 68, 18, "immersiveastra.telemetry." + name, action);
     }
 }
