@@ -6,6 +6,7 @@ import cn.minerealms.ImmersiveAstra.dimension.SpaceDimension;
 import cn.minerealms.ImmersiveAstra.flight.FlightMath;
 import cn.minerealms.ImmersiveAstra.flight.AscentProfile;
 import cn.minerealms.ImmersiveAstra.venus.VenusContent;
+import cn.minerealms.ImmersiveAstra.venus.VenusUnderground;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -86,6 +87,7 @@ public final class AltitudeVisuals {
             if (event.getCamera().getFluidInCamera() != FogType.NONE) return;
             var level = Minecraft.getInstance().level;
             if (level != null && VenusContent.VENUS.equals(level.dimension())) {
+                if (VenusUnderground.isCave(level.getBiome(event.getCamera().getBlockPosition()))) return;
                 if (event.getCamera().getEntity() instanceof net.minecraft.world.entity.LivingEntity viewer
                         && (viewer.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
                         || viewer.hasEffect(net.minecraft.world.effect.MobEffects.DARKNESS))) return;

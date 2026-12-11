@@ -14,6 +14,7 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnPlacements;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUtils;
@@ -23,6 +24,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
+import net.minecraftforge.common.ForgeSpawnEggItem;
+import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.event.entity.SpawnPlacementRegisterEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -47,6 +50,8 @@ public final class VenusContent {
     public static final RegistryObject<EntityType<VenusResident>> RESIDENT = ENTITIES.register("venus_resident",
             () -> EntityType.Builder.of(VenusResident::new, MobCategory.CREATURE).sized(0.62f, 1.85f)
                     .fireImmune().clientTrackingRange(6).build(id("venus_resident").toString()));
+    static final RegistryObject<ForgeSpawnEggItem> RESIDENT_SPAWN_EGG = ITEMS.register("venus_resident_spawn_egg",
+            () -> new ForgeSpawnEggItem(RESIDENT, 0xd99544, 0x463126, new Item.Properties()));
     public static final RegistryObject<EntityType<SulfurGlider>> GLIDER = ENTITIES.register("sulfur_glider",
             () -> EntityType.Builder.of(SulfurGlider::new, MobCategory.MONSTER).sized(1.1f, 0.62f)
                     .fireImmune().clientTrackingRange(8).updateInterval(2).build(id("sulfur_glider").toString()));
@@ -54,13 +59,21 @@ public final class VenusContent {
     public static void register(IEventBus bus) {
         ITEMS.register(bus);
         ENTITIES.register(bus);
+        VenusUnderground.register(bus);
         bus.addListener(VenusContent::attributes);
         bus.addListener(VenusContent::placements);
+        bus.addListener(VenusContent::addSpawnEgg);
     }
 
     public static void displayItems(CreativeModeTab.Output output) {
         output.accept(EARTH_SAMPLE.get());
         output.accept(EXCHANGE_VOUCHER.get());
+        output.accept(RESIDENT_SPAWN_EGG.get());
+        VenusUnderground.displayItems(output);
+    }
+
+    private static void addSpawnEgg(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey().equals(CreativeModeTabs.SPAWN_EGGS)) event.accept(RESIDENT_SPAWN_EGG.get());
     }
 
     private static void attributes(EntityAttributeCreationEvent event) {

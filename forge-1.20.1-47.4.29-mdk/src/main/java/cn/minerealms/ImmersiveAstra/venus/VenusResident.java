@@ -45,6 +45,9 @@ public final class VenusResident extends AbstractVillager {
     private static final String POST = "VenusPost";
     private static final String CATALOG = "VenusCatalog";
     private static final String RESTOCK = "VenusRestock";
+    private static final String COMBAT_TUNED = "VenusCombatTuned";
+    private static final double BASE_HEALTH = 24;
+    private static final double BASE_ATTACK_DAMAGE = 3.5;
     private static final int POST_RADIUS = 12;
     private final VenusResidentSupplies supplies = new VenusResidentSupplies(this);
     private String catalog = "";
@@ -59,8 +62,8 @@ public final class VenusResident extends AbstractVillager {
     }
 
     static AttributeSupplier.Builder attributes() {
-        return createMobAttributes().add(Attributes.MAX_HEALTH, 22).add(Attributes.MOVEMENT_SPEED, 0.24)
-                .add(Attributes.ATTACK_DAMAGE, 3).add(Attributes.FOLLOW_RANGE, POST_RADIUS);
+        return createMobAttributes().add(Attributes.MAX_HEALTH, BASE_HEALTH).add(Attributes.MOVEMENT_SPEED, 0.24)
+                .add(Attributes.ATTACK_DAMAGE, BASE_ATTACK_DAMAGE).add(Attributes.FOLLOW_RANGE, POST_RADIUS);
     }
 
     @Override protected void registerGoals() {
@@ -215,10 +218,18 @@ public final class VenusResident extends AbstractVillager {
         if (hasRestriction()) tag.putLong(POST, getRestrictCenter().asLong());
         tag.putString(CATALOG, catalog);
         tag.putLong(RESTOCK, lastRestock);
+        tag.putBoolean(COMBAT_TUNED, true);
     }
 
     @Override public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        if (!tag.getBoolean(COMBAT_TUNED)) {
+            // Residents with equipped gear can have the old base attributes serialized in the save.
+            var maxHealth = getAttribute(Attributes.MAX_HEALTH);
+            var attackDamage = getAttribute(Attributes.ATTACK_DAMAGE);
+            if (maxHealth.getBaseValue() == 22) maxHealth.setBaseValue(BASE_HEALTH);
+            if (attackDamage.getBaseValue() == 3) attackDamage.setBaseValue(BASE_ATTACK_DAMAGE);
+        }
         if (tag.contains(POST)) restrictTo(BlockPos.of(tag.getLong(POST)), POST_RADIUS);
         setCanPickUpLoot(true);
         catalog = tag.getString(CATALOG);

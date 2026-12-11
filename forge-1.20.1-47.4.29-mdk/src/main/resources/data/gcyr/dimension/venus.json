@@ -1,0 +1,48 @@
+{
+  "type": "gcyr:venus",
+  "generator": {
+    "type": "minecraft:noise",
+    "biome_source": {
+      "type": "immersiveastra:venus_strata",
+      "surface": {
+        "type": "minecraft:multi_noise",
+        "biomes": [
+          {
+            "biome": "gcyr:venus_eroded_plains",
+            "parameters": {
+              "continentalness": 0.3,
+              "depth": 0.0,
+              "erosion": -0.5,
+              "humidity": -1.0,
+              "offset": 0.0,
+              "temperature": 0.8,
+              "weirdness": -0.5
+            }
+          },
+          {
+            "biome": "gcyr:venus_barren_plains",
+            "parameters": {
+              "continentalness": -0.65,
+              "depth": 0.0,
+              "erosion": 0.5,
+              "humidity": 0.0,
+              "offset": 0.0,
+              "temperature": 0.0,
+              "weirdness": -1.5
+            }
+          }
+        ]
+      },
+      "sulfur_caverns": "immersiveastra:venus_sulfur_caverns",
+      "basalt_rifts": "immersiveastra:venus_basalt_rifts",
+      "nickel_galleries": "immersiveastra:venus_nickel_galleries"
+    },
+    "settings": "gcyr:venus"
+  },
+  "forge:conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "gcyr"
+    }
+  ]
+}

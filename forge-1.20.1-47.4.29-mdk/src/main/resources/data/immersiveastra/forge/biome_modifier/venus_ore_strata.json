@@ -1,6 +1,6 @@
 {
   "type": "forge:add_features",
-  "biomes": "#immersiveastra:venus_surface_biomes",
+  "biomes": "#immersiveastra:venus_biomes",
   "features": [
     "immersiveastra:venus_olivine",
     "immersiveastra:venus_iron",

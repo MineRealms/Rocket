@@ -9,19 +9,26 @@ import com.mojang.authlib.GameProfile;
 import java.util.Objects;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.SmithingRecipe;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
@@ -32,6 +39,39 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(ExampleMod.MODID)
 @PrefixGameTestTemplate(false)
 public final class VenusGameTests {
+    @GameTest(template = "venus_underground_base")
+    public static void venusResidentEggSpawnsResident(GameTestHelper test) {
+        var floor = new BlockPos(7, 0, 11);
+        var pos = test.absolutePos(floor);
+        var player = test.makeMockSurvivalPlayer();
+        var egg = VenusContent.RESIDENT_SPAWN_EGG.get().getDefaultInstance();
+        player.setItemInHand(InteractionHand.MAIN_HAND, egg);
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos).add(0, 0.5, 0), Direction.UP, pos, false);
+        var result = egg.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        test.assertTrue(result.consumesAction() && egg.isEmpty(), "The Venus resident spawn egg was not consumed");
+        test.assertEntityPresent(VenusContent.RESIDENT.get(), floor.above());
+        test.succeed();
+    }
+
+    @GameTest(template = "venus_underground_base")
+    public static void existingVenusResidentsReceiveCombatTuning(GameTestHelper test) {
+        var type = VenusContent.RESIDENT.get();
+        var savedResident = Objects.requireNonNull(type.create(test.getLevel()));
+        savedResident.getAttribute(Attributes.MAX_HEALTH).setBaseValue(22);
+        savedResident.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(3);
+        var oldSave = new CompoundTag();
+        oldSave.put("Attributes", savedResident.getAttributes().save());
+        oldSave.putFloat("Health", 15);
+
+        var resident = Objects.requireNonNull(type.create(test.getLevel()));
+        resident.readAdditionalSaveData(oldSave);
+        test.assertTrue(resident.getMaxHealth() == 24 && resident.getHealth() == 15,
+                "The old resident did not gain the new max health while retaining its current health");
+        test.assertTrue(resident.getAttributeBaseValue(Attributes.ATTACK_DAMAGE) == 3.5,
+                "The old resident did not gain the new base attack damage");
+        test.succeed();
+    }
+
     @GameTest(template = "venus_underground_base")
     public static void venusMarketUsesEarthExports(GameTestHelper test) {
         test.assertEntityPresent(VenusContent.RESIDENT.get());
