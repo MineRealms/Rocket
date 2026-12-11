@@ -43,7 +43,7 @@ public final class BandData extends SavedData {
         public GlobalPos strongbox, farmCenter;
         HandTerrain.Project project;
         public Order order = Order.WORK;
-        boolean ceaseCombat;
+        boolean followCombat;
         public long lastPaidDay = -1;
         long lastReviewedDay = -1;
         public int missedDays;
@@ -71,6 +71,14 @@ public final class BandData extends SavedData {
         public Order effectiveOrder(UUID id) {
             Member entry = hands.get(id);
             return entry != null && entry.personalOrder != null ? entry.personalOrder : order;
+        }
+
+        boolean hasFollowers() {
+            return hands.keySet().stream().anyMatch(id -> effectiveOrder(id) == Order.FOLLOW);
+        }
+
+        void stopCombatWithoutFollowers() {
+            if (followCombat && !hasFollowers()) followCombat = false;
         }
 
         UUID followTarget(UUID id) {
@@ -148,7 +156,12 @@ public final class BandData extends SavedData {
     void addHand(Band b, UUID id, Member m) {
         b.hands.put(id,m); handIndex.put(id,b); setDirty();
     }
-    void removeHand(Band b, UUID id) { b.hands.remove(id); handIndex.remove(id); setDirty(); }
+    void removeHand(Band b, UUID id) {
+        b.hands.remove(id);
+        b.stopCombatWithoutFollowers();
+        handIndex.remove(id);
+        setDirty();
+    }
     boolean otherMember(UUID player, Band except) {
         return teams.values().stream().anyMatch(b -> b != except && !b.commander.equals(player) && b.playerMembers.contains(player));
     }
@@ -178,7 +191,7 @@ public final class BandData extends SavedData {
         for (Band b:teams.values()) {
             CompoundTag t=new CompoundTag();
             t.putUUID("Owner",b.commander); t.putString("Name",b.name); t.putString("Order",b.order.name());
-            t.putBoolean("CeaseCombat",b.ceaseCombat);
+            t.putBoolean("FollowCombat",b.followCombat);
             t.putLong("Day",b.lastPaidDay); t.putLong("Reviewed",b.lastReviewedDay); t.putInt("Missed",b.missedDays);
             if (b.strongbox!=null) t.put("Box",pos(b.strongbox));
             if (b.farmCenter!=null) t.put("Farm",pos(b.farmCenter));
@@ -224,7 +237,7 @@ public final class BandData extends SavedData {
             Band b=new Band(t.getUUID("Owner"));
             if (t.contains("Name")) b.name=t.getString("Name");
             b.order=value(Order.class,t.getString("Order"),Order.WORK);
-            b.ceaseCombat=t.getBoolean("CeaseCombat");
+            b.followCombat=t.getBoolean("FollowCombat");
             b.lastPaidDay=t.contains("Day")?t.getLong("Day"):-1; b.missedDays=t.getInt("Missed");
             b.lastReviewedDay=t.contains("Reviewed")?t.getLong("Reviewed"):b.lastPaidDay;
             b.strongbox=readPos(t.getCompound("Box")); b.farmCenter=readPos(t.getCompound("Farm"));
@@ -271,6 +284,7 @@ public final class BandData extends SavedData {
                 m.themeDay=entry.contains("ThemeDay")?entry.getLong("ThemeDay"):-1;
                 b.hands.put(entry.getUUID("Id"),m);
             }
+            b.stopCombatWithoutFollowers();
             data.add(b);
         }
         data.setDirty(false);

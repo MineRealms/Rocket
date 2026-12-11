@@ -91,7 +91,6 @@ public final class HandGuard {
     }
     private static boolean exempt(ServerPlayer p) { return p.isSpectator() || p.isCreative() && BandConfig.get().wardCreative; }
     private static void alert(ServerLevel level,Band band,ServerPlayer actor,BlockPos pos,int duration,boolean witnessed) {
-        if (band.ceaseCombat) return;
         boolean notified=false;
         for (UUID id:band.hands.keySet()) {
             if(level.getEntity(id) instanceof HandEntity h && band.commander.equals(h.commander()) && h.isAlive())

@@ -47,24 +47,27 @@ public final class BandLedgerTests {
         team.administrators.add(admin.getUUID());
         hand.syncBand(team, record);
 
-        test.assertTrue(!BandService.quickCeaseCombat(visitor, hand.getId()) && !team.ceaseCombat,
-                "A visitor toggled the crew's ceasefire");
-        test.assertTrue(BandService.quickCeaseCombat(admin, -1) && team.ceaseCombat,
-                "The hotkey action required a ledger or rejected an administrator");
+        test.assertTrue(!BandService.quickFollowCombat(visitor, hand.getId()) && !team.followCombat,
+                "A visitor toggled follower combat");
+        test.assertTrue(!BandService.quickFollowCombat(admin, -1) && !team.followCombat,
+                "The hotkey armed a team without a following hand");
         hand.mobInteract(visitor, InteractionHand.MAIN_HAND);
         test.assertTrue(record.personalOrder == null && !BandService.toggleFollow(admin, resident, team),
                 "A regular member issued an order or an administrator ordered an unhired resident");
         hand.mobInteract(admin, InteractionHand.MAIN_HAND);
         test.assertTrue(record.personalOrder == BandData.Order.FOLLOW && team.followTarget(hand.getUUID()).equals(admin.getUUID()),
                 "The hand did not follow the administrator who clicked it");
+        test.assertTrue(BandService.quickFollowCombat(admin, -1) && team.followCombat,
+                "The hotkey action required a ledger or rejected an administrator");
         var saved = BandData.load(data.save(new CompoundTag())).owned(captain.getUUID());
-        test.assertTrue(saved.followTarget(hand.getUUID()).equals(admin.getUUID()), "Follow target was lost on reload");
+        test.assertTrue(saved.followCombat && saved.followTarget(hand.getUUID()).equals(admin.getUUID()),
+                "Follower combat or the follow target was lost on reload");
         hand.mobInteract(admin, InteractionHand.MAIN_HAND);
-        test.assertTrue(record.personalOrder == BandData.Order.STAY && record.followPlayer == null,
+        test.assertTrue(record.personalOrder == BandData.Order.STAY && record.followPlayer == null && !team.followCombat,
                 "A second click failed to put the hand on standby");
         hand.mobInteract(admin, InteractionHand.MAIN_HAND);
         team.administrators.remove(admin.getUUID());
-        test.assertTrue(team.followTarget(hand.getUUID()).equals(captain.getUUID()) && !BandService.quickCeaseCombat(admin, -1),
+        test.assertTrue(team.followTarget(hand.getUUID()).equals(captain.getUUID()) && !BandService.quickFollowCombat(admin, -1),
                 "A former administrator retained authority");
         captain.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Bandfolk.LEDGER.get()));
         test.assertTrue(BandService.action(captain, "personal", hand.getUUID(), "STAY")
@@ -122,6 +125,9 @@ public final class BandLedgerTests {
         crew.playerMembers.add(member);
         data.add(crew);
         data.add(editorCrew);
+        var follower = new BandData.Member("Follower", BandData.Profession.FARMHAND, BandData.TradeTheme.FIELD);
+        follower.personalOrder = BandData.Order.FOLLOW;
+        data.addHand(crew, UUID.randomUUID(), follower);
         captain.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Bandfolk.LEDGER.get()));
         editor.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Bandfolk.LEDGER.get()));
 
@@ -146,7 +152,7 @@ public final class BandLedgerTests {
                 "Switching crews granted captain permissions or opened the wrong crew");
         test.assertTrue(delegated.clickMenuButton(editor, BandMenu.Page.ORDERS.ordinal()), "Editor could not open crew orders");
         var orders = (BandMenu)editor.containerMenu;
-        test.assertTrue(orders.clickMenuButton(editor, BandMenu.CEASE_COMBAT_BUTTON) && crew.ceaseCombat && !editorCrew.ceaseCombat,
+        test.assertTrue(orders.clickMenuButton(editor, BandMenu.FOLLOW_COMBAT_BUTTON) && crew.followCombat && !editorCrew.followCombat,
                 "Editor could not change combat orders on the selected crew");
         UUID ownerId = captain.getUUID();
         test.assertTrue(!BandService.action(editor, ownerId, "set_admin", member, "true")
@@ -160,8 +166,8 @@ public final class BandLedgerTests {
         test.assertTrue(crew.playerMembers.contains(editor.getUUID()) && !crew.isAdministrator(editor.getUUID())
                 && ((BandMenu)captain.containerMenu).selected().getString("role").equals("member"),
                 "Revocation removed the player or did not update the roster");
-        test.assertTrue(!staleOrders.stillValid(editor) && !staleOrders.clickMenuButton(editor, BandMenu.CEASE_COMBAT_BUTTON)
-                && !BandService.action(editor, ownerId, "order", null, "STAY") && crew.ceaseCombat && !editorCrew.ceaseCombat,
+        test.assertTrue(!staleOrders.stillValid(editor) && !staleOrders.clickMenuButton(editor, BandMenu.FOLLOW_COMBAT_BUTTON)
+                && !BandService.action(editor, ownerId, "order", null, "STAY") && crew.followCombat && !editorCrew.followCombat,
                 "An already-open ledger changed a crew after permissions were revoked");
         test.succeed();
     }

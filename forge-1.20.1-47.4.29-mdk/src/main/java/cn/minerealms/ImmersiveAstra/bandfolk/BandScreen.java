@@ -20,7 +20,10 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
     private static final int GOLD = 0xFFE6BA73;
 
     @SubscribeEvent public static void setup(FMLClientSetupEvent event) {
-        event.enqueueWork(() -> MenuScreens.register(Bandfolk.MENU.get(), BandScreen::new));
+        event.enqueueWork(() -> {
+            MenuScreens.register(Bandfolk.MENU.get(), BandScreen::new);
+            MenuScreens.register(Bandfolk.EQUIPMENT_MENU.get(), HandEquipmentScreen::new);
+        });
     }
 
     BandScreen(BandMenu menu, Inventory inventory, Component title) {
@@ -75,9 +78,9 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
                 button(167, 65, 126, 17, tr("clear_box"), 30, false);
                 button(167, 85, 126, 17, tr("clear_farm"), 31, false);
             }
-            boolean ceaseCombat = menu.data.getBoolean("ceaseCombat");
-            button(167, 140, 126, 17, tr(ceaseCombat ? "cease_combat_on" : "cease_combat_off"),
-                    BandMenu.CEASE_COMBAT_BUTTON, ceaseCombat);
+            boolean followCombat = menu.data.getBoolean("followCombat");
+            button(167, 140, 126, 17, tr(followCombat ? "follow_combat_on" : "follow_combat_off"),
+                    BandMenu.FOLLOW_COMBAT_BUTTON, followCombat);
             button(167, 159, 126, 17, tr("terrain"), BandMenu.TERRAIN_BUTTON, false);
         } else if (!selected.isEmpty()) {
             switch (page) {

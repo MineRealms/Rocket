@@ -39,6 +39,8 @@ public final class Bandfolk {
             () -> EntityType.Builder.of(RebelEntity::new, MobCategory.MONSTER).sized(0.6F, 1.95F)
                     .clientTrackingRange(8).build(ID + ":rebel"));
     public static final RegistryObject<MenuType<BandMenu>> MENU = MENUS.register("ledger", () -> IForgeMenuType.create(BandMenu::new));
+    static final RegistryObject<MenuType<HandEquipmentMenu>> EQUIPMENT_MENU = MENUS.register("equipment",
+            () -> IForgeMenuType.create((id, inventory, buffer) -> new HandEquipmentMenu(id, inventory, null)));
     private static final RegistryObject<CreativeModeTab> TAB = TABS.register("bandfolk", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.bandfolk")).icon(() -> LEDGER.get().getDefaultInstance())
             .displayItems((params, out) -> { out.accept(LEDGER.get()); out.accept(SEAL.get()); })

@@ -119,7 +119,8 @@ public final class VillageOutpostTests {
         test.assertTrue(BandService.hire(buyer, worker, InteractionHand.MAIN_HAND) && worker.wasHired(),
                 "A permitted player could not hire an eligible villager");
         var crew = BandData.get(level).owned(buyer.getUUID());
-        crew.ceaseCombat = true;
+        crew.order = BandData.Order.FOLLOW;
+        crew.followCombat = true;
         worker.syncBand(crew, crew.hands.get(worker.getUUID()));
 
         test.runAfterDelay(10, () -> {
@@ -157,7 +158,7 @@ public final class VillageOutpostTests {
                 test.assertTrue(village.lordDead && !village.permits(buyer.getUUID())
                         && village.wanted.get(buyer.getUUID()) == Long.MAX_VALUE && VillageRules.canPursue(local, buyer),
                         "Killing the lord did not revoke rights and set the village warrant");
-                test.assertTrue(buyer.getUUID().equals(worker.commander()) && crew.ceaseCombat
+                test.assertTrue(buyer.getUUID().equals(worker.commander()) && crew.followCombat
                         && !VillageRules.canPursue(worker, buyer) && !VillageRules.canRecruit(buyer, local),
                         "The lord's death affected an existing crew or left the village hireable");
                 test.succeed();
@@ -167,7 +168,7 @@ public final class VillageOutpostTests {
         });
     }
 
-    @GameTest(template = "frontier_research_outpost")
+    @GameTest(template = "frontier_research_outpost", batch = "bandfolk_research_outpost")
     public static void researchOutpostSpawnsIndependentRebels(GameTestHelper test) {
         var level = test.getLevel();
         var worldgen = level.registryAccess().registryOrThrow(Registries.STRUCTURE);

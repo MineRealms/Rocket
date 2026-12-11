@@ -23,7 +23,7 @@ final class BandMenu extends AbstractContainerMenu {
     static final int ROWS = 4;
     static final int SWITCH_CREW_BUTTON = 16;
     static final int SET_ADMIN_BUTTON = 23;
-    static final int CEASE_COMBAT_BUTTON = 32;
+    static final int FOLLOW_COMBAT_BUTTON = 32;
     static final int TERRAIN_BUTTON = 33;
     static final int CANCEL_TERRAIN_BUTTON = 34;
     final CompoundTag data;
@@ -55,7 +55,7 @@ final class BandMenu extends AbstractContainerMenu {
         data.putBoolean("farm", band.farmCenter != null);
         data.putInt("marks", band.marks.size());
         data.putString("order", key(band.order));
-        data.putBoolean("ceaseCombat", band.ceaseCombat);
+        data.putBoolean("followCombat", band.followCombat);
         if (band.project != null) {
             data.putString("project", key(band.project.kind));
             data.putInt("projectCursor", band.project.cursor);
@@ -195,8 +195,8 @@ final class BandMenu extends AbstractContainerMenu {
             BandService.action(player, commander, "order", null, BandData.Order.values()[n].name());
         } else if (page == Page.ORDERS && (button == 30 || button == 31)) {
             BandService.action(player, commander, button == 30 ? "clear_box" : "clear_farm", null, "");
-        } else if (page == Page.ORDERS && button == CEASE_COMBAT_BUTTON) {
-            BandService.action(player, commander, "toggle_cease_combat", null, "");
+        } else if (page == Page.ORDERS && button == FOLLOW_COMBAT_BUTTON) {
+            BandService.action(player, commander, "toggle_follow_combat", null, "");
         } else if (page == Page.PEOPLE && id != null && button >= 20 && button <= 22) {
             BandService.action(player, commander, List.of("invite","kick","transfer").get(n), id, "");
         } else if (page == Page.PEOPLE && id != null && button == SET_ADMIN_BUTTON) {

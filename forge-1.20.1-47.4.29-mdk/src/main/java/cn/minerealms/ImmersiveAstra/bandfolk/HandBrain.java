@@ -45,9 +45,9 @@ final class HandBrain {
     private BlockPos destination, stay;
     private ItemEntity supply;
     private LivingEntity lockedTarget, lastLostTarget;
+    private boolean lockedFromAssistance;
     private int lastSeen;
     private Order order;
-    private boolean ceaseCombat;
     HandBrain(HandEntity hand) {
         this.hand = hand;
         this.follow = new HandFollow(hand);
@@ -128,7 +128,6 @@ final class HandBrain {
         ServerLevel level = (ServerLevel)hand.level();
         var band = BandData.get(level).owned(hand.commander());
         if (band == null || !band.hands.containsKey(hand.getUUID())) { hand.syncBand(null,null); return; }
-        updateCombatMode(band.ceaseCombat);
         if (hand.tickCount % 600 == 0) hand.setHunger(hand.hunger()+1);
         if (anger != null) {
             var player = level.getPlayerByUUID(anger);
@@ -155,18 +154,23 @@ final class HandBrain {
         }
         LivingEntity danger = threat == null ? null : level.getEntity(threat) instanceof LivingEntity living ? living : null;
         boolean guard = hand.profession() == Profession.WARDEN;
-        var angryPlayer = anger == null ? null : level.getPlayerByUUID(anger);
-        LivingEntity opponent = retainTarget();
-        LivingEntity assisted = follow.target(band, opponent);
-        if (!validOpponent(opponent) || opponent instanceof Player && opponent != angryPlayer && opponent != assisted) {
+        LivingEntity assisted = follow.target(band, lockedTarget);
+        LivingEntity opponent = retainTarget(assisted);
+        boolean selectedAssistance = false;
+        boolean canFollowOrder = inCombatRange(assisted) && canAcquire(assisted);
+        if (opponent == null || (lockedFromAssistance && opponent != assisted)
+                || !lockedFromAssistance && (canFollowOrder || !withinMeleeReach(opponent))) {
+            lockedFromAssistance = false;
             var current = hand.getTarget();
-            if (validOpponent(angryPlayer) && canAcquire(angryPlayer)) opponent = angryPlayer;
-            else if (defenseTicks > 0 && validOpponent(danger) && canAcquire(danger)) opponent = danger;
-            else if (validOpponent(assisted) && canAcquire(assisted)) opponent = assisted;
-            else if (current instanceof Enemy && validOpponent(current) && canAcquire(current)) opponent = current;
-            else opponent = nearbyMonster(ceaseCombat || guard, band);
+            if (canFollowOrder) {
+                opponent = assisted;
+                selectedAssistance = true;
+            } else if (defenseTicks > 0 && canDefendAgainst(danger)) opponent = danger;
+            else if (canDefendAgainst(current)) opponent = current;
+            else opponent = nearbyMonster(true, band, 2);
         }
         lockOn(opponent);
+        lockedFromAssistance |= selectedAssistance;
         if (opponent != null) {
             stopScavenging();
             hand.recovery.stopSeeking();
@@ -219,15 +223,13 @@ final class HandBrain {
     void attacked(LivingEntity attacker) {
         var band = BandData.get((ServerLevel)hand.level()).forHand(hand.getUUID());
         if (band == null) return;
-        updateCombatMode(band.ceaseCombat);
-        if (!canEngage(attacker)) return;
         if (attacker instanceof Player p) {
-            if (band.playerMembers.contains(p.getUUID())) {
+            if (band.followCombat && order == Order.FOLLOW && band.playerMembers.contains(p.getUUID())) {
                 BandService.hurtByMember(hand);
                 stopVillageDefense();
                 nextDecision = 0;
-            } else if (outsider(p, band)) rememberAnger(p, BandConfig.get().wardDurationTicks);
-        } else if (attacker instanceof Mob && !(attacker instanceof HandEntity)) {
+            }
+        } else if (canEngage(attacker)) {
             threat = attacker.getUUID();
             defenseTicks = 100;
             nextDecision = 0;
@@ -237,7 +239,7 @@ final class HandBrain {
     boolean markAngry(Player player,int duration) {
         if (hand.commander()==null || hand.profession()!=Profession.WARDEN) return false;
         var band=BandData.get((ServerLevel)hand.level()).owned(hand.commander());
-        if (band==null || band.ceaseCombat || !outsider(player,band)) return false;
+        if (band==null || !outsider(player,band)) return false;
         return rememberAnger(player, duration);
     }
 
@@ -253,13 +255,18 @@ final class HandBrain {
     }
 
     LivingEntity nearbyMonster(boolean allHostiles, @Nullable Band band) {
-        return hand.level().getEntitiesOfClass(Mob.class,hand.getBoundingBox().inflate(12),
+        return nearbyMonster(allHostiles, band, 12);
+    }
+
+    private LivingEntity nearbyMonster(boolean allHostiles, @Nullable Band band, int radius) {
+        return hand.level().getEntitiesOfClass(Mob.class,hand.getBoundingBox().inflate(radius),
                 m -> m instanceof Enemy && (allHostiles || m.getTarget() == hand || targetsCrewMember(m, band)
                         || m instanceof RebelEntity || isZombie(m))
-                        && canEngage(m) && m.isAlive() && hand.distanceToSqr(m)<=144)
+                        && canEngage(m) && m.isAlive() && hand.distanceToSqr(m) <= radius * radius)
                 .stream().sorted(Comparator.comparing((Mob mob) -> mob.getTarget() != hand)
                         .thenComparing(mob -> !targetsCrewMember(mob, band))
-                        .thenComparingDouble(hand::distanceToSqr)).filter(this::canAcquire).findFirst().orElse(null);
+                        .thenComparingDouble(hand::distanceToSqr))
+                .filter(mob -> radius > 2 ? canAcquire(mob) : hand.hasLineOfSight(mob)).findFirst().orElse(null);
     }
 
     private static boolean targetsCrewMember(Mob mob, @Nullable Band band) {
@@ -272,12 +279,17 @@ final class HandBrain {
     void lockOn(LivingEntity target) {
         if (lockedTarget == target) return;
         lockedTarget = target;
+        lockedFromAssistance = false;
         lastSeen = hand.tickCount;
     }
 
     LivingEntity retainTarget() {
+        return retainTarget(null);
+    }
+
+    private LivingEntity retainTarget(@Nullable LivingEntity assisted) {
         var target = lockedTarget;
-        if (!validOpponent(target)) return null;
+        if (!inCombatRange(target) || target != assisted && !canEngage(target)) return null;
         if (hand.hasLineOfSight(target)) {
             lastSeen = hand.tickCount;
             return target;
@@ -314,18 +326,30 @@ final class HandBrain {
     private static boolean isZombie(LivingEntity mob) { return mob instanceof Zombie && !(mob instanceof ZombifiedPiglin); }
 
     boolean canEngage(LivingEntity target) {
-        return !ceaseCombat || target instanceof Enemy
+        return hand.commander() == null || target instanceof Enemy && !hand.isAlliedTo(target)
                 && (!(target instanceof NeutralMob neutral) || neutral.isAngryAt(hand));
     }
 
-    private boolean validOpponent(LivingEntity target) {
+    boolean isOrderedTarget(LivingEntity target) {
+        return lockedFromAssistance && lockedTarget == target;
+    }
+
+    private boolean canDefendAgainst(@Nullable LivingEntity target) {
+        return inCombatRange(target) && canEngage(target) && withinMeleeReach(target);
+    }
+
+    private boolean withinMeleeReach(LivingEntity target) {
+        return hand.distanceToSqr(target) <= 4 && hand.hasLineOfSight(target);
+    }
+
+    private boolean inCombatRange(@Nullable LivingEntity target) {
         return target != null && target.isAlive() && target.level() == hand.level()
-                && canEngage(target) && hand.distanceToSqr(target) <= 48 * 48;
+                && hand.distanceToSqr(target) <= 48 * 48;
     }
 
     private void fight(LivingEntity target) {
         hand.getLookControl().setLookAt(target,30,30);
-        if (hand.distanceToSqr(target)>4 || !hand.hasLineOfSight(target)) {
+        if (!withinMeleeReach(target)) {
             hand.setTarget(target);
             walk(target.blockPosition(), 1.15);
             return;
@@ -467,24 +491,23 @@ final class HandBrain {
     void updateOrder(Order current) {
         if(current!=order){
             order=current; stay=current==Order.STAY?hand.blockPosition():null;
-            if (current != Order.FOLLOW) follow.clearAssistance();
+            if (current != Order.FOLLOW) stopAssisting();
             hand.getNavigation().stop(); nextDecision=nextPath=0;
         }
     }
 
     void assist(Band band, ServerPlayer player, LivingEntity target) {
-        if (follow.offer(band, player, target, lockedTarget)) nextDecision = 0;
+        if (follow.offer(band, player, target)) nextDecision = 0;
     }
 
-    void updateCombatMode(boolean enabled) {
-        if (ceaseCombat == enabled) return;
-        ceaseCombat = enabled;
-        if (anger != null || defenseTicks > 0 || hand.getTarget() != null) {
+    void stopAssisting() {
+        follow.clearAssistance();
+        if (lockedFromAssistance) {
+            lockOn(null);
+            hand.setTarget(null);
             hand.getNavigation().stop();
             nextPath = 0;
         }
-        clearCombat();
-        follow.clearAssistance();
         nextDecision = 0;
     }
 

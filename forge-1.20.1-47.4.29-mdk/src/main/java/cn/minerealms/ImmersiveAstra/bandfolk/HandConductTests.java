@@ -21,22 +21,56 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class HandConductTests {
+    @GameTest(template = "hand_meadow", batch = "bandfolk_resident_self_defense", timeoutTicks = 100)
+    public static void onlyTheStruckResidentDefendsAgainstAHiredAttacker(GameTestHelper test) {
+        var level = test.getLevel();
+        var victimPosition = new BlockPos(5, 95, 5);
+        for (BlockPos pos : BlockPos.betweenClosed(victimPosition.offset(-2, -1, -3), victimPosition.offset(2, -1, 3))) {
+            test.setBlock(pos, Blocks.STONE);
+            test.setBlock(pos.above(), Blocks.AIR);
+            test.setBlock(pos.above(2), Blocks.AIR);
+        }
+        var victim = (HandEntity) test.spawn(EntityType.VILLAGER, victimPosition);
+        var witness = (HandEntity) test.spawn(EntityType.VILLAGER, victimPosition.north());
+        var hire = (HandEntity) test.spawnWithNoFreeWill(EntityType.VILLAGER, victimPosition.south());
+        recruitWarden(test, hire);
+        victim.setProfession(BandData.Profession.WARDEN);
+        witness.setProfession(BandData.Profession.WARDEN);
+        var village = new net.minecraft.world.level.ChunkPos(victim.blockPosition()).toLong();
+        var chunks = new java.util.HashSet<Long>();
+        chunks.add(village);
+        chunks.add(new net.minecraft.world.level.ChunkPos(witness.blockPosition()).toLong());
+        chunks.add(new net.minecraft.world.level.ChunkPos(hire.blockPosition()).toLong());
+        VillageTerritories.get(level).register(village, chunks);
+        victim.setHomeVillage(village);
+        witness.setHomeVillage(village);
+        test.assertTrue(witness.hasLineOfSight(hire) && victim.hurt(level.damageSources().mobAttack(hire), 1),
+                "The resident or witness did not perceive the hired attack");
+        test.runAfterDelay(55, () -> {
+            test.assertTrue(victim.getTarget() == hire && hire.getHealth() < hire.getMaxHealth(),
+                    "The struck resident did not defend itself");
+            test.assertTrue(witness.getTarget() == null, "A nearby resident joined a fight it was not involved in");
+            test.succeed();
+        });
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_shared_lock", timeoutTicks = 260)
-    public static void bothHandsKeepAnOpponentUntilItLeavesSight(GameTestHelper test) {
+    public static void bothHandsStopTrackingAnOpponentAfterLosingSight(GameTestHelper test) {
         var firstLane = new BlockPos(4, 45, 5);
         var secondLane = firstLane.east(5);
         var resident = hallwayHand(test, firstLane);
         var hired = hallwayHand(test, secondLane);
-        recruitWarden(test, hired);
+        var crew = recruitWarden(test, hired);
         resident.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
         hired.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
         var first = test.spawnWithNoFreeWill(EntityType.HUSK, firstLane.south(5));
         var second = test.spawnWithNoFreeWill(EntityType.HUSK, secondLane.south(5));
+        directAttack(test, crew, hired, second);
 
         test.runAfterDelay(60, () -> {
             test.assertTrue(resident.getTarget() == first && hired.getTarget() == second, "The initial targets were not acquired");
             var closer = test.spawnWithNoFreeWill(EntityType.HUSK, firstLane.south(2));
-            var closerToHire = test.spawnWithNoFreeWill(EntityType.HUSK, secondLane.south(2));
+            var closerToHire = test.spawnWithNoFreeWill(EntityType.HUSK, secondLane.south(1));
             resident.hurt(test.getLevel().damageSources().mobAttack(closer), 1);
             hired.hurt(test.getLevel().damageSources().mobAttack(closerToHire), 1);
             test.runAfterDelay(35, () -> {
@@ -48,8 +82,8 @@ public final class HandConductTests {
                 test.runAfterDelay(13, () -> test.assertTrue(resident.getTarget() == first && hired.getTarget() == second,
                         "A hand immediately switched targets after losing sight"));
                 test.runAfterDelay(60, () -> test.succeedWhen(() -> test.assertTrue(
-                        resident.getTarget() == closer && hired.getTarget() == closerToHire,
-                        "Both hands must switch once the original opponents are out of sight")));
+                        resident.getTarget() == closer && hired.getTarget() != second,
+                        "A hand held onto an opponent after losing sight")));
             });
         });
     }
@@ -119,6 +153,17 @@ public final class HandConductTests {
         return team;
     }
 
+    private static void directAttack(GameTestHelper test, BandData.Band band, HandEntity hand,
+                                     net.minecraft.world.entity.LivingEntity target) {
+        band.order = BandData.Order.FOLLOW;
+        band.followCombat = true;
+        hand.syncBand(band, band.hands.get(hand.getUUID()));
+        var owner = new FakePlayer(test.getLevel(), new GameProfile(band.commander, "FollowTestCaptain"));
+        owner.setPos(hand.position());
+        test.assertTrue(target.hurt(test.getLevel().damageSources().playerAttack(owner), 1),
+                "Test captain could not mark the target by attacking it");
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_hand_combat_door", timeoutTicks = 180)
     public static void handsOpenWoodenDoorsWhilePursuingZombies(GameTestHelper test) {
         var level = test.getLevel();
@@ -151,10 +196,12 @@ public final class HandConductTests {
         hired.syncBand(band, member);
         var first = test.spawnWithNoFreeWill(EntityType.HUSK, room.south(3));
         var second = test.spawnWithNoFreeWill(EntityType.HUSK, room.east(4).south(3));
+        directAttack(test, band, hired, second);
+        float healthAfterCommand = second.getHealth();
         test.assertTrue(!resident.hasLineOfSight(first) && !hired.hasLineOfSight(second), "The doors did not block both guards");
         test.succeedWhen(() -> {
             test.assertTrue(first.getHealth() < first.getMaxHealth(), "The resident could not get through a wooden door");
-            test.assertTrue(second.getHealth() < second.getMaxHealth(), "The hired guard could not get through a wooden door");
+            test.assertTrue(second.getHealth() < healthAfterCommand, "The hired guard could not get through a wooden door");
             test.assertBlockPresent(Blocks.OAK_DOOR, room);
             test.assertBlockPresent(Blocks.OAK_DOOR, room.east(4));
         });
@@ -260,17 +307,19 @@ public final class HandConductTests {
         test.succeed();
     }
 
-    @GameTest(template="hand_meadow", timeoutTicks=100)
-    public static void crewCeasefireClearsFriendlyTargetsAndAttacksHostiles(GameTestHelper test) {
+    @GameTest(template="hand_meadow", batch="bandfolk_work_and_standby_combat", timeoutTicks=140)
+    public static void workingAndWaitingHandsDefendTheirPositions(GameTestHelper test) {
         var level = test.getLevel();
-        var owner = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "CeasefireOwner"));
-        var visitor = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "CeasefireVisitor"));
-        owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Bandfolk.LEDGER.get()));
-        visitor.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Bandfolk.LEDGER.get()));
-        var guard = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(6, 2, 4));
-        var farmer = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(9, 2, 6));
-        var otherHand = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(10, 2, 6));
-        var skeleton = test.spawnWithNoFreeWill(EntityType.SKELETON, new BlockPos(5, 2, 4));
+        var start = new BlockPos(4, 45, 5);
+        var work = start.east(5);
+        var owner = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "StandbyCaptain"));
+        var guard = hallwayHand(test, start);
+        var farmer = hallwayHand(test, work);
+        owner.setPos(guard.position());
+        var skeleton = test.spawnWithNoFreeWill(EntityType.SKELETON, start.south(4));
+        var rebel = test.spawnWithNoFreeWill(Bandfolk.REBEL.get(), work.south(4));
+        skeleton.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        rebel.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
         var crew = new BandData.Band(owner.getUUID());
         crew.order = BandData.Order.STAY;
         var data = BandData.get(level);
@@ -282,52 +331,29 @@ public final class HandConductTests {
         data.addHand(crew, farmer.getUUID(), farmerRecord);
         guard.syncBand(crew, guardRecord);
         farmer.syncBand(crew, farmerRecord);
-        guard.brain.tick();
-        farmer.setTarget(skeleton);
-        test.assertTrue(guard.getTarget() == skeleton && farmer.getTarget() == skeleton, "Expected active targets before ceasefire");
-
-        var orders = new BandMenu.View(BandMenu.Page.ORDERS, null, 0);
-        var menu = new BandMenu(100, BandMenu.snapshot(owner, orders));
-        owner.containerMenu = menu;
-        test.assertTrue(!menu.data.getBoolean("ceaseCombat"), "Ceasefire must be off by default");
-        visitor.containerMenu = new BandMenu(100, BandMenu.snapshot(visitor, orders));
-        test.assertTrue(!visitor.containerMenu.clickMenuButton(visitor, BandMenu.CEASE_COMBAT_BUTTON),
-                "A visitor used the ceasefire button");
-        test.assertTrue(menu.clickMenuButton(owner, BandMenu.CEASE_COMBAT_BUTTON), "Commander could not enable ceasefire");
-        test.assertTrue(guard.getTarget() == null && farmer.getTarget() == null, "Ceasefire retained an existing target");
-        test.assertTrue(BandMenu.snapshot(owner, orders).getBoolean("ceaseCombat"), "Ledger did not show the new state");
-        test.assertTrue(BandData.load(data.save(new CompoundTag())).owned(owner.getUUID()).ceaseCombat,
-                "Ceasefire was lost after reloading saved data");
-        test.assertTrue(crew.order == BandData.Order.STAY && farmerRecord.personalOrder == BandData.Order.WORK,
-                "Ceasefire replaced a crew or individual order");
-
-        int loyalty = farmer.loyalty();
-        int reputation = guard.getPlayerReputation(visitor);
-        test.assertTrue(guard.hurt(level.damageSources().playerAttack(visitor), 1), "Visitor's hit did not reach the guard");
-        test.assertTrue(farmer.hurt(level.damageSources().playerAttack(owner), 1), "Commander's hit did not reach the farmer");
-        test.assertTrue(farmer.loyalty() == loyalty, "Friendly fire triggered team retaliation");
-        test.assertTrue(guard.getPlayerReputation(visitor) == reputation, "Ceasefire generated hostile villager gossip");
-        test.assertTrue(!guard.brain.markAngry(visitor, 100), "A ward alert started combat during ceasefire");
-        guard.setTarget(visitor);
-        guard.brain.tick();
-        test.assertTrue(guard.getTarget() == skeleton && guard.brain.canEngage(skeleton),
-                "Ceasefire did not ignore the player and keep fighting the hostile skeleton");
-        skeleton.discard();
-
-        test.runAfterDelay(25, () -> {
-            test.assertTrue(farmer.hurt(level.damageSources().mobAttack(otherHand), 1), "NPC hit did not reach the farmer");
-            farmer.brain.tick();
-            test.assertTrue(farmer.getTarget() == null, "Farmer retaliated against another NPC");
-            var rebel = test.spawnWithNoFreeWill(Bandfolk.REBEL.get(), new BlockPos(8, 2, 5));
-            float health = rebel.getHealth();
-            test.runAfterDelay(45, () -> {
-                test.assertTrue(rebel.getHealth() < health && farmer.brain.canEngage(rebel),
-                        "Ceasefire prevented the crew from attacking a rebel");
-                var activeMenu = new BandMenu(101, BandMenu.snapshot(owner, orders));
-                owner.containerMenu = activeMenu;
-                test.assertTrue(activeMenu.clickMenuButton(owner, BandMenu.CEASE_COMBAT_BUTTON), "Commander could not end ceasefire");
-                test.assertTrue(!crew.ceaseCombat && guard.brain.markAngry(visitor, 100), "Normal ward defense did not resume");
-                test.succeed();
+        test.assertTrue(!BandService.quickFollowCombat(owner, guard.getId()), "A team without followers could start combat");
+        var follower = new BandData.Member("Follower", BandData.Profession.FARMHAND, BandData.TradeTheme.FIELD);
+        follower.personalOrder = BandData.Order.FOLLOW;
+        data.addHand(crew, UUID.randomUUID(), follower);
+        test.assertTrue(BandService.quickFollowCombat(owner, guard.getId()), "A team with a follower could not start combat");
+        test.assertTrue(skeleton.hurt(level.damageSources().playerAttack(owner), 1), "The captain could not hit the skeleton");
+        test.assertTrue(rebel.hurt(level.damageSources().playerAttack(owner), 1), "The captain could not hit the rebel");
+        float skeletonHealth = skeleton.getHealth();
+        float rebelHealth = rebel.getHealth();
+        var guardPosition = guard.position();
+        var farmerPosition = farmer.position();
+        test.runAfterDelay(45, () -> {
+            test.assertTrue(guard.getTarget() == null && farmer.getTarget() == null
+                            && skeleton.getHealth() == skeletonHealth && rebel.getHealth() == rebelHealth,
+                    "The guard or farmer chased a target while waiting or working");
+            skeleton.setPos(guardPosition.add(0, 0, 1));
+            rebel.setPos(farmerPosition.add(0, 0, 1));
+            test.succeedWhen(() -> {
+                test.assertTrue(skeleton.getHealth() < skeletonHealth && rebel.getHealth() < rebelHealth,
+                        "The guard or farmer did not defend against a nearby hostile");
+                test.assertTrue(guard.position().distanceToSqr(guardPosition) < 0.5
+                                && farmer.position().distanceToSqr(farmerPosition) < 0.5,
+                        "Local defense took the guard or farmer away from their position");
             });
         });
     }
@@ -348,7 +374,7 @@ public final class HandConductTests {
         data.addHand(crew, farmer.getUUID(), member);
         farmer.syncBand(crew, member);
         farmer.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
-        var enemy = test.spawnWithNoFreeWill(EntityType.SKELETON, start.south(3));
+        var enemy = test.spawnWithNoFreeWill(EntityType.SKELETON, start.south(1));
         enemy.setTarget(teammate);
         test.succeedWhen(() -> test.assertTrue(enemy.getHealth() < enemy.getMaxHealth(),
                 "The hired farmhand ignored a skeleton attacking its teammate"));
@@ -379,7 +405,7 @@ public final class HandConductTests {
         var level = test.getLevel();
         var civilian = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(5, 2, 4));
         var warden = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(9, 2, 5));
-        var hired = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(9, 2, 2));
+        var hired = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(9, 2, 3));
         var husk = test.spawnWithNoFreeWill(EntityType.HUSK, new BlockPos(8, 2, 4));
         civilian.setProfession(BandData.Profession.FARMHAND);
         civilian.setHealth(3);

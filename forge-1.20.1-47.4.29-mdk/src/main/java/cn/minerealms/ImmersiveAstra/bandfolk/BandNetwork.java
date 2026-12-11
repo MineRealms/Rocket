@@ -16,9 +16,9 @@ final class BandNetwork {
     private BandNetwork() {}
 
     static void register() {
-        CHANNEL.messageBuilder(ToggleCeasefire.class, 0, NetworkDirection.PLAY_TO_SERVER)
+        CHANNEL.messageBuilder(ToggleFollowCombat.class, 0, NetworkDirection.PLAY_TO_SERVER)
                 .encoder((packet, buffer) -> buffer.writeVarInt(packet.handId()))
-                .decoder(buffer -> new ToggleCeasefire(buffer.readVarInt()))
+                .decoder(buffer -> new ToggleFollowCombat(buffer.readVarInt()))
                 .consumerMainThread((packet, context) -> {
                     var player = context.get().getSender();
                     if (player == null) return;
@@ -26,13 +26,13 @@ final class BandNetwork {
                     var last = LAST_TOGGLE.get(player);
                     if (last != null && now - last < 8) return;
                     LAST_TOGGLE.put(player, now);
-                    BandService.quickCeaseCombat(player, packet.handId());
+                    BandService.quickFollowCombat(player, packet.handId());
                 }).add();
     }
 
-    static void toggleCeasefire(int handId) {
-        CHANNEL.sendToServer(new ToggleCeasefire(handId));
+    static void toggleFollowCombat(int handId) {
+        CHANNEL.sendToServer(new ToggleFollowCombat(handId));
     }
 
-    private record ToggleCeasefire(int handId) {}
+    private record ToggleFollowCombat(int handId) {}
 }

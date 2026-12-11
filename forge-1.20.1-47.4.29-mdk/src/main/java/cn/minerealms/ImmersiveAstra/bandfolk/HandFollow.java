@@ -6,8 +6,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.pathfinder.BlockPathTypes;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
@@ -76,13 +77,13 @@ final class HandFollow {
     static void onDamage(LivingDamageEvent event) {
         var victim = event.getEntity();
         if (event.getAmount() <= 0 || !(victim.level() instanceof ServerLevel level)
-                || !(event.getSource().getEntity() instanceof LivingEntity attacker)) return;
-        if (attacker instanceof ServerPlayer player) notifyFollowers(level, player, victim);
-        if (victim instanceof ServerPlayer player) notifyFollowers(level, player, attacker);
+                || event.getSource().is(DamageTypes.THORNS)
+                || !(event.getSource().getEntity() instanceof ServerPlayer player)) return;
+        notifyFollowers(level, player, victim);
     }
 
     private static void notifyFollowers(ServerLevel level, ServerPlayer player, LivingEntity target) {
-        if (!canFollow(player) || (!(target instanceof Enemy) && !(target instanceof Player))) return;
+        if (!canFollow(player)) return;
         var hands = level.getEntitiesOfClass(HandEntity.class, player.getBoundingBox().inflate(ASSIST_RANGE),
                 hand -> hand.commander() != null && hand.isAlive() && hand.distanceToSqr(player) <= ASSIST_RANGE * ASSIST_RANGE);
         if (hands.isEmpty()) return;
@@ -93,9 +94,8 @@ final class HandFollow {
         }
     }
 
-    boolean offer(Band band, ServerPlayer player, LivingEntity target, @Nullable LivingEntity locked) {
+    boolean offer(Band band, ServerPlayer player, LivingEntity target) {
         if (!mayAssist(band, player, target)) return false;
-        if (locked != null && target(band, locked) == locked) return false;
         assistance = new Assistance(player, target, hand.tickCount + ASSIST_WINDOW);
         return true;
     }
@@ -111,16 +111,15 @@ final class HandFollow {
     }
 
     private boolean mayAssist(Band band, ServerPlayer player, LivingEntity target) {
-        if (!canFollow(player) || player.level() != hand.level() || target == player || target.level() != hand.level()
+        if (!band.followCombat || !canFollow(player) || !band.canManage(player.getUUID()) || player.level() != hand.level()
+                || target == player || target == hand || target.level() != hand.level()
                 || !target.isAlive() || target.isAlliedTo(player) || hand.isAlliedTo(target)
+                || target instanceof HandEntity otherHand && otherHand.commander() != null
                 || band.effectiveOrder(hand.getUUID()) != Order.FOLLOW) return false;
-        var selected = band.followTarget(hand.getUUID());
-        if (!selected.equals(player.getUUID()) && (!band.commander.equals(player.getUUID())
-                || canFollow(((ServerLevel)hand.level()).getPlayerByUUID(selected)))) return false;
         if (target instanceof Player other)
-            return !band.ceaseCombat && !other.isCreative() && !other.isSpectator()
+            return !other.isCreative() && !other.isSpectator()
                     && !band.playerMembers.contains(other.getUUID()) && player.canHarmPlayer(other);
-        return target instanceof Enemy;
+        return target instanceof Mob;
     }
 
     void clearAssistance() {

@@ -91,7 +91,8 @@ public final class ZombieConductTests {
                 "Updating one half of a double chest must not reclassify an existing chest as newly placed");
         var dungeon = (ChestBlockEntity)test.getBlockEntity(dungeonChest);
         dungeon.setLootTable(new ResourceLocation("minecraft:chests/simple_dungeon"), 14);
-        var zombie = test.spawnWithNoFreeWill(EntityType.HUSK, new BlockPos(5, 9, 4));
+        var zombieStart = new BlockPos(5, 9, 4);
+        var zombie = test.spawnWithNoFreeWill(EntityType.HUSK, zombieStart);
         zombie.setYRot(0);
         zombie.setYHeadRot(0);
         zombie.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
@@ -127,7 +128,13 @@ public final class ZombieConductTests {
             test.assertBlockPresent(Blocks.CHEST, playerChest);
         });
         test.runAfterDelay(405, () -> {
-            var raid = new ZombieRaidGoal(zombie);
+            test.assertTrue(!ZombieChestOwnership.newlyPlaced(level, owned.getBlockPos())
+                    && ZombieChestOwnership.raidTarget(level, owned.getBlockPos()), "The player chest did not age into an eligible target");
+            zombie.discard();
+            var raider = test.spawnWithNoFreeWill(EntityType.HUSK, zombieStart);
+            raider.setYRot(0);
+            raider.setYHeadRot(0);
+            var raid = new ZombieRaidGoal(raider);
             test.assertTrue(raid.canUse(), "Ordinary player storage remained protected after the placement grace period");
             raid.start();
             for (int tick = 0; tick < 20; tick++) raid.tick();

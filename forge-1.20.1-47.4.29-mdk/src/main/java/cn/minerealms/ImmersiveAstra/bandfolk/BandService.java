@@ -222,10 +222,12 @@ public final class BandService {
         switch(action) {
             case "order" -> {
                 Order order=value(Order.class,value,null); if (order==null) return false;
-                b.order=order; b.hands.keySet().forEach(id->sync(level,b,id));
+                b.order=order;
+                b.stopCombatWithoutFollowers();
+                b.hands.keySet().forEach(id->sync(level,b,id));
             }
-            case "toggle_cease_combat" -> {
-                return toggleCeaseCombat(player, data, b);
+            case "toggle_follow_combat" -> {
+                return toggleFollowCombat(player, data, b);
             }
             case "terrain_kind" -> {
                 var kind = value(HandTerrain.Kind.class, value, null);
@@ -237,7 +239,9 @@ public final class BandService {
             case "personal" -> {
                 Order order=value(Order.class,value,null);
                 if (m==null || (order==null && !"band".equalsIgnoreCase(value))) return false;
-                m.personalOrder=order; m.followPlayer=null; sync(level,b,target);
+                m.personalOrder=order; m.followPlayer=null;
+                b.stopCombatWithoutFollowers();
+                sync(level,b,target);
             }
             case "profession" -> {
                 Profession role=value(Profession.class,value,null); if (m==null || role==null || role==m.profession) return false;
@@ -286,30 +290,34 @@ public final class BandService {
         data.setDirty(); return true;
     }
 
-    static boolean quickCeaseCombat(ServerPlayer player, int handId) {
+    static boolean quickFollowCombat(ServerPlayer player, int handId) {
         if (!player.isAlive() || player.isSpectator()) return false;
         var level = player.serverLevel();
         var data = BandData.get(level);
         if (level.getEntity(handId) instanceof HandEntity hand && player.distanceToSqr(hand) <= 36 && player.hasLineOfSight(hand)) {
             var band = data.forHand(hand.getUUID());
-            if (band != null && band.canManage(player.getUUID())) return toggleCeaseCombat(player, data, band);
+            if (band != null && band.canManage(player.getUUID())) return toggleFollowCombat(player, data, band);
         }
         var own = data.owned(player.getUUID());
-        if (own != null) return toggleCeaseCombat(player, data, own);
+        if (own != null) return toggleFollowCombat(player, data, own);
         var managed = data.manageable(player.getUUID());
-        if (managed.size() != 1) return tell(player, managed.isEmpty() ? "only_management" : "cease_select_team");
-        return toggleCeaseCombat(player, data, managed.get(0));
+        if (managed.size() != 1) return tell(player, managed.isEmpty() ? "only_management" : "follow_combat_select_team");
+        return toggleFollowCombat(player, data, managed.get(0));
     }
 
-    private static boolean toggleCeaseCombat(ServerPlayer player, BandData data, Band band) {
-        band.ceaseCombat = !band.ceaseCombat;
+    private static boolean toggleFollowCombat(ServerPlayer player, BandData data, Band band) {
+        if (!band.hasFollowers()) return tell(player, "follow_combat_needs_followers");
+        band.followCombat = !band.followCombat;
         data.setDirty();
-        for (UUID id : band.hands.keySet()) {
-            HandEntity hand = loaded(player.serverLevel(), id);
-            if (hand != null) hand.brain.updateCombatMode(band.ceaseCombat);
+        if (!band.followCombat) {
+            for (UUID id : band.hands.keySet()) {
+                if (band.effectiveOrder(id) != Order.FOLLOW) continue;
+                HandEntity hand = loaded(player.serverLevel(), id);
+                if (hand != null) hand.brain.stopAssisting();
+            }
         }
-        player.displayClientMessage(Component.translatable(band.ceaseCombat
-                ? "bandfolk.status.cease_enabled" : "bandfolk.status.cease_disabled", band.name), true);
+        player.displayClientMessage(Component.translatable(band.followCombat
+                ? "bandfolk.status.follow_combat_enabled" : "bandfolk.status.follow_combat_disabled", band.name), true);
         return true;
     }
 
@@ -323,6 +331,7 @@ public final class BandService {
         boolean wait = member.personalOrder == Order.FOLLOW && player.getUUID().equals(member.followPlayer);
         member.personalOrder = wait ? Order.STAY : Order.FOLLOW;
         member.followPlayer = wait ? null : player.getUUID();
+        band.stopCombatWithoutFollowers();
         data.setDirty();
         hand.syncBand(band, member);
         player.displayClientMessage(Component.translatable(wait ? "bandfolk.status.waiting_here" : "bandfolk.status.following_you",

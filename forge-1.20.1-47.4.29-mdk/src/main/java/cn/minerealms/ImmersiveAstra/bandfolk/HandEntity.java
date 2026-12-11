@@ -133,6 +133,11 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         });
     }
 
+    @Override public void aiStep() {
+        updateSwingTime();
+        super.aiStep();
+    }
+
     @Override protected void customServerAiStep() {
         var level = (ServerLevel)level();
         if (restoreMembership) {
@@ -184,7 +189,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             if (suspect != null && !canDefendAgainst(suspect, night)) suspect = null;
             if (suspect == null && !night) suspect = VillageRules.enemy(this);
             LivingEntity attacker = getLastHurtByMob();
-            if (suspect == null && attacker instanceof Enemy && attacker.isAlive() && attacker.level() == level()
+            if (suspect == null && (attacker instanceof Enemy || isHiredAggressor(attacker))
+                    && attacker.isAlive() && attacker.level() == level()
                     && tickCount - getLastHurtByMobTimestamp() <= 160 && distanceToSqr(attacker) <= (night ? 64 : 256)
                     && brain.canAcquire(attacker))
                 suspect = attacker;
@@ -212,8 +218,15 @@ public final class HandEntity extends Villager implements HandTrades.Host {
 
     private boolean canDefendAgainst(LivingEntity target, boolean night) {
         if (!target.isAlive() || target.level() != level()) return false;
-        if (night) return villageRetreat && !isSleeping() && target instanceof Enemy && distanceToSqr(target) <= 64;
+        if (target instanceof HandEntity && !isHiredAggressor(target)) return false;
+        if (night) return villageRetreat && !isSleeping() && (target instanceof Enemy || isHiredAggressor(target))
+                && distanceToSqr(target) <= 64;
         return target instanceof ServerPlayer player ? VillageRules.withinPursuit(this, player) : distanceToSqr(target) <= 16 * 16;
+    }
+
+    private boolean isHiredAggressor(@Nullable LivingEntity attacker) {
+        return attacker instanceof HandEntity other && other.commander() != null && attacker == getLastHurtByMob()
+                && tickCount - getLastHurtByMobTimestamp() <= 160;
     }
 
     public void syncBand(@Nullable Band band, @Nullable Member member) {
@@ -233,7 +246,6 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             commander = null;
             loyalty = 0;
             entityData.set(HIRED, false);
-            brain.updateCombatMode(false);
             if (leaving) {
                 hunger = 0;
                 applyCrewStats(null);
@@ -265,7 +277,6 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             setProfession(member.profession);
         }
         setTheme(member.theme);
-        brain.updateCombatMode(band.ceaseCombat);
         brain.updateOrder(band.effectiveOrder(getUUID()));
     }
 
@@ -290,19 +301,14 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             BandService.hire(serverPlayer, this, hand);
             return InteractionResult.CONSUME;
         }
-        if (hand == InteractionHand.MAIN_HAND && !player.isShiftKeyDown() && band.canManage(player.getUUID())) {
-            BandService.toggleFollow(serverPlayer, this, band);
+        if (hand == InteractionHand.MAIN_HAND && player.isShiftKeyDown()) {
+            if (band.canManage(player.getUUID())) HandEquipmentMenu.open(serverPlayer, this);
+            else player.displayClientMessage(Component.translatable("bandfolk.status.only_management"), true);
             return InteractionResult.CONSUME;
         }
-        EquipmentSlot slot = stack.getItem() instanceof SwordItem ? EquipmentSlot.MAINHAND :
-                stack.getItem() instanceof ArmorItem armor && armor.getEquipmentSlot() == EquipmentSlot.CHEST ? EquipmentSlot.CHEST : null;
-        if (player.isShiftKeyDown() && slot != null && profession() == Profession.WARDEN) {
-            if (commander.equals(player.getUUID())) {
-                var old = getItemBySlot(slot);
-                setItemSlot(slot, stack.split(1));
-                if (!old.isEmpty()) spawnAtLocation(old);
-            } else player.displayClientMessage(Component.translatable("hand.bandfolk.commander_only"), true);
-        } else if (profession() == Profession.TRADER) trades.open(serverPlayer);
+        if (hand == InteractionHand.MAIN_HAND && band.canManage(player.getUUID()))
+            BandService.toggleFollow(serverPlayer, this, band);
+        else if (profession() == Profession.TRADER) trades.open(serverPlayer);
         return InteractionResult.CONSUME;
     }
 
@@ -407,7 +413,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     @Override public boolean showProgressBar() { return !crewTrading() && super.showProgressBar(); }
 
     @Override public void setTarget(@Nullable LivingEntity target) {
-        if (target == null || commander == null || brain.canEngage(target)) super.setTarget(target);
+        if (target == null || commander == null || brain.canEngage(target) || brain.isOrderedTarget(target)) super.setTarget(target);
     }
 
     private void dropGear() {
@@ -430,7 +436,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (event == ReputationEventType.VILLAGER_HURT && actor instanceof Player && commander != null
                 && level() instanceof ServerLevel level) {
             var crew = BandData.get(level).forHand(getUUID());
-            if (crew != null && crew.ceaseCombat) return;
+            if (crew != null) return;
         }
         super.onReputationEventFrom(event, actor);
     }
