@@ -49,7 +49,7 @@ public final class HandRecoveryTests {
         var hiredPos = residentPos.east(5);
         var resident = patient(test, residentPos);
         var hired = patient(test, hiredPos);
-        hire(test, hired);
+        hire(test, hired).order = BandData.Order.WORK;
         var harmful = drop(test, residentPos.south(2), PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.HARMING));
         var health = drop(test, residentPos.south(5), PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.HEALING));
         var regeneration = drop(test, hiredPos.south(5), PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.REGENERATION));
@@ -63,6 +63,24 @@ public final class HandRecoveryTests {
                         item -> item.getItem().is(Items.GLASS_BOTTLE));
                 test.assertTrue(!bottles.isEmpty(), "Drinking the potion did not leave a glass bottle");
             }
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_standby_supplies", timeoutTicks = 230)
+    public static void waitingHandsUseReachableSuppliesWithoutLeavingTheirPosts(GameTestHelper test) {
+        var pos = new BlockPos(4, 45, 3);
+        var hired = patient(test, pos);
+        hire(test, hired);
+        var start = hired.position();
+        var chest = pantry(test, pos.south());
+        chest.setItem(1, new ItemStack(Items.BREAD));
+        var distantPotion = drop(test, pos.south(5), PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.HEALING));
+        test.runAfterDelay(200, () -> {
+            test.assertTrue(hired.getHealth() == 10.5F && chest.getItem(1).isEmpty(),
+                    "The waiting hand did not use the reachable food");
+            test.assertTrue(hired.position().distanceToSqr(start) < 0.25 && distantPotion.isAlive(),
+                    "The waiting hand left its post for a distant potion");
+            test.succeed();
         });
     }
 

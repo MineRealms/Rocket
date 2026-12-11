@@ -151,7 +151,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             boolean night = level().isNight();
             if (tickVillageDefense(night)
                     || recovery.seek(level, null, !night)
-                    || !night && getTradingPlayer() == null && !isSleeping() && brain.scavenge()) {
+                    || !night && getTradingPlayer() == null && !isSleeping()
+                    && (brain.scavenge() || jobs.storeSupplies(level, this, null, true))) {
                 brain.usePathDoors();
                 return;
             }
@@ -175,20 +176,20 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     private boolean tickVillageDefense(boolean night) {
-        if (villageTarget != null && (!villageTarget.isAlive() || villageTarget.level() != level()
-                || night && (!villageRetreat || isSleeping() || !(villageTarget instanceof Enemy) || distanceToSqr(villageTarget) > 64)
-                || (villageTarget instanceof ServerPlayer player ? !VillageRules.canPursue(this, player)
-                    : distanceToSqr(villageTarget) > 16 * 16))) {
+        if (villageTarget != null && !canDefendAgainst(villageTarget, night)) {
             villageTarget = null;
             villageRetreat = false;
             brain.stopVillageDefense();
         }
         if (night && isSleeping()) return false;
         if (tickCount % 10 == 0) {
-            LivingEntity suspect = night ? null : VillageRules.enemy(this);
+            LivingEntity suspect = brain.retainTarget();
+            if (suspect != null && !canDefendAgainst(suspect, night)) suspect = null;
+            if (suspect == null && !night) suspect = VillageRules.enemy(this);
             LivingEntity attacker = getLastHurtByMob();
             if (suspect == null && attacker instanceof Enemy && attacker.isAlive() && attacker.level() == level()
-                    && tickCount - getLastHurtByMobTimestamp() <= 160 && distanceToSqr(attacker) <= (night ? 64 : 256))
+                    && tickCount - getLastHurtByMobTimestamp() <= 160 && distanceToSqr(attacker) <= (night ? 64 : 256)
+                    && brain.canAcquire(attacker))
                 suspect = attacker;
             if (suspect == null) suspect = night ? brain.immediateThreat() : brain.nearbyMonster(false);
             boolean retreat = suspect != null && (night || brain.shouldRetreat(suspect, suspect == villageTarget && villageRetreat));
@@ -201,18 +202,30 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             }
             villageTarget = suspect;
             villageRetreat = retreat;
+            brain.lockOn(suspect);
         }
         if (villageTarget == null) return false;
+        brain.stopScavenging();
+        jobs.stopStoring(this);
         recovery.stopSeeking();
         if (villageRetreat) brain.flee(villageTarget);
         else brain.defendVillage(villageTarget);
         return true;
     }
 
+    private boolean canDefendAgainst(LivingEntity target, boolean night) {
+        if (!target.isAlive() || target.level() != level()) return false;
+        if (night) return villageRetreat && !isSleeping() && target instanceof Enemy && distanceToSqr(target) <= 64;
+        return target instanceof ServerPlayer player ? VillageRules.withinPursuit(this, player) : distanceToSqr(target) <= 16 * 16;
+    }
+
     public void syncBand(@Nullable Band band, @Nullable Member member) {
         boolean leaving = commander != null && (band == null || member == null);
         boolean joining = commander == null && band != null && member != null;
-        if (leaving || joining) recovery.stopSeeking();
+        if (leaving || joining) {
+            recovery.stopSeeking();
+            jobs.stopStoring(this);
+        }
         if (leaving || (member != null && member.profession != profession())) {
             trades.close();
             jobs.returnCargo(this);
@@ -305,7 +318,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             if (canReplaceCurrentItem(stack, equipped) && (equipped.isEmpty() || valuables.canAddItem(equipped))) return true;
             return !brain.isWorkingHauler() && valuables.canAddItem(stack);
         }
-        if (isValuable(stack) || stack.is(Items.ENCHANTED_BOOK))
+        if (isCollectible(stack))
             return !brain.isWorkingHauler() && valuables.canAddItem(stack);
         return commander == null && super.wantsToPickUp(stack);
     }
@@ -313,7 +326,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     @Override protected void pickUpItem(ItemEntity item) {
         var stack = item.getItem();
         boolean gear = isCombatGear(stack);
-        if (!gear && !isValuable(stack) && !stack.is(Items.ENCHANTED_BOOK)) {
+        if (!isCollectible(stack)) {
             if (commander == null) super.pickUpItem(item);
             return;
         }
@@ -351,7 +364,19 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     static boolean isValuable(ItemStack stack) {
-        return stack.is(Tags.Items.GEMS) || stack.is(Items.AMETHYST_SHARD);
+        return stack.is(Tags.Items.GEMS) || stack.is(Items.EMERALD) || stack.is(Items.AMETHYST_SHARD)
+                || stack.is(Items.GOLD_INGOT) || stack.is(Items.NETHERITE_INGOT)
+                || stack.is(Items.NETHERITE_SCRAP) || stack.is(Items.ANCIENT_DEBRIS);
+    }
+
+    static boolean isCollectible(ItemStack stack) {
+        return !stack.isEmpty() && (isValuable(stack) || isStorableGear(stack));
+    }
+
+    static boolean isStorableGear(ItemStack stack) {
+        var item = stack.getItem();
+        return isCombatGear(stack) || stack.is(Items.ENCHANTED_BOOK) || item instanceof TieredItem
+                || item instanceof ShieldItem || item instanceof BowItem || item instanceof CrossbowItem || item instanceof ShearsItem;
     }
 
     public static boolean isCombatGear(ItemStack stack) {

@@ -33,6 +33,7 @@ public final class BandLedgerTests {
         var admin = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "FieldAdmin"));
         var visitor = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "FieldVisitor"));
         var hand = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(4, 1, 4));
+        var resident = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(5, 1, 4));
         captain.setPos(hand.position().add(0, 0, 2));
         admin.setPos(hand.position().add(0, 0, 1));
         visitor.setPos(admin.position());
@@ -42,6 +43,7 @@ public final class BandLedgerTests {
         data.add(team);
         data.addHand(team, hand.getUUID(), record);
         team.playerMembers.add(admin.getUUID());
+        team.playerMembers.add(visitor.getUUID());
         team.administrators.add(admin.getUUID());
         hand.syncBand(team, record);
 
@@ -50,7 +52,8 @@ public final class BandLedgerTests {
         test.assertTrue(BandService.quickCeaseCombat(admin, -1) && team.ceaseCombat,
                 "The hotkey action required a ledger or rejected an administrator");
         hand.mobInteract(visitor, InteractionHand.MAIN_HAND);
-        test.assertTrue(record.personalOrder == null, "A visitor issued a hand order");
+        test.assertTrue(record.personalOrder == null && !BandService.toggleFollow(admin, resident, team),
+                "A regular member issued an order or an administrator ordered an unhired resident");
         hand.mobInteract(admin, InteractionHand.MAIN_HAND);
         test.assertTrue(record.personalOrder == BandData.Order.FOLLOW && team.followTarget(hand.getUUID()).equals(admin.getUUID()),
                 "The hand did not follow the administrator who clicked it");
@@ -63,6 +66,14 @@ public final class BandLedgerTests {
         team.administrators.remove(admin.getUUID());
         test.assertTrue(team.followTarget(hand.getUUID()).equals(captain.getUUID()) && !BandService.quickCeaseCombat(admin, -1),
                 "A former administrator retained authority");
+        captain.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Bandfolk.LEDGER.get()));
+        test.assertTrue(BandService.action(captain, "personal", hand.getUUID(), "STAY")
+                && !BandService.action(captain, "personal", resident.getUUID(), "FOLLOW"),
+                "The captain could not order a hire or could order an unhired resident");
+        test.assertTrue(BandService.action(captain, "dismiss", hand.getUUID(), "")
+                && hand.wasHired() && hand.commander() == null && !BandService.toggleFollow(captain, hand, team)
+                && !BandService.action(captain, "personal", hand.getUUID(), "FOLLOW"),
+                "A dismissed hand retained command authority from its former crew");
         test.succeed();
     }
     @GameTest(template = "crew_yard")

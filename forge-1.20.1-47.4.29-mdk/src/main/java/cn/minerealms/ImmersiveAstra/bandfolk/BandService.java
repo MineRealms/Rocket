@@ -316,12 +316,14 @@ public final class BandService {
     static boolean toggleFollow(ServerPlayer player, HandEntity hand, Band band) {
         if (!player.isAlive() || player.isSpectator() || !hand.isAlive() || player.level() != hand.level()
                 || player.distanceToSqr(hand) > 36 || !band.canManage(player.getUUID())) return false;
+        var data = BandData.get(player.serverLevel());
+        if (data.forHand(hand.getUUID()) != band || !band.commander.equals(hand.commander())) return false;
         Member member = band.hands.get(hand.getUUID());
         if (member == null) return false;
         boolean wait = member.personalOrder == Order.FOLLOW && player.getUUID().equals(member.followPlayer);
         member.personalOrder = wait ? Order.STAY : Order.FOLLOW;
         member.followPlayer = wait ? null : player.getUUID();
-        BandData.get(player.serverLevel()).setDirty();
+        data.setDirty();
         hand.syncBand(band, member);
         player.displayClientMessage(Component.translatable(wait ? "bandfolk.status.waiting_here" : "bandfolk.status.following_you",
                 hand.getDisplayName()), true);

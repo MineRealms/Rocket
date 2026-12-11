@@ -5,7 +5,6 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.effect.MobEffectCategory;
@@ -16,15 +15,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.alchemy.PotionUtils;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.block.ChestBlock;
-import net.minecraft.world.level.block.entity.BarrelBlockEntity;
-import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.pathfinder.Path;
-import net.minecraft.world.phys.HitResult;
-import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.ForgeEventFactory;
 
 final class HandRecovery {
@@ -68,21 +59,21 @@ final class HandRecovery {
         if (hand.tickCount < nextSearch) return false;
         nextSearch = hand.tickCount + 40 + hand.getRandom().nextInt(20);
         if (take(hand.provisions) || take(hand.getInventory())) return true;
-        if (!canLeave || !ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
+        if (!ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
 
         var nearby = level.getEntitiesOfClass(ItemEntity.class, hand.getBoundingBox().inflate(SEARCH_RADIUS, 3, SEARCH_RADIUS),
                 item -> hand.distanceToSqr(item) <= SEARCH_RADIUS * SEARCH_RADIUS && eligibleDrop(item));
         nearby.sort(Comparator.comparingDouble(hand::distanceToSqr));
         for (var item : nearby.stream().limit(4).toList()) {
             if (takeDrop(level, item)) return true;
-            if (walkTo(item.blockPosition(), 0)) {
+            if (canLeave && walkTo(item.blockPosition(), 0)) {
                 drop = item;
                 return true;
             }
         }
         var boxes = new LinkedHashSet<BlockPos>();
-        nearbyBoxes(level, boxes);
-        if (team != null) {
+        HandStorage.nearby(level, hand, canLeave ? SEARCH_RADIUS : 3, boxes);
+        if (team != null && canLeave) {
             addTeamBox(level, boxes, team.strongbox);
             team.marks.forEach((pos, mode) -> {
                 if (mode == BandData.ChestMode.SORT_FOOD) addTeamBox(level, boxes, pos);
@@ -90,9 +81,10 @@ final class HandRecovery {
         }
         int routes = 0;
         for (BlockPos pos : boxes.stream().sorted(Comparator.comparingDouble(p -> p.distToCenterSqr(hand.position()))).toList()) {
-            Container inventory = supplies(level, team, pos);
-            if (inventory == null || usableSlot(inventory) < 0 || lockedStorage(level, pos)) continue;
+            Container inventory = HandStorage.available(level, team, pos);
+            if (inventory == null || usableSlot(inventory) < 0 || HandStorage.locked(level, pos)) continue;
             if (takeFromBox(level, team, pos)) return true;
+            if (!canLeave) continue;
             if (++routes > 4) break;
             if (walkTo(pos, 1)) {
                 box = pos;
@@ -120,66 +112,15 @@ final class HandRecovery {
         return true;
     }
 
-    private void nearbyBoxes(ServerLevel level, Set<BlockPos> boxes) {
-        var origin = hand.blockPosition();
-        for (int x = SectionPos.blockToSectionCoord(origin.getX() - SEARCH_RADIUS);
-                x <= SectionPos.blockToSectionCoord(origin.getX() + SEARCH_RADIUS); x++) {
-            for (int z = SectionPos.blockToSectionCoord(origin.getZ() - SEARCH_RADIUS);
-                    z <= SectionPos.blockToSectionCoord(origin.getZ() + SEARCH_RADIUS); z++) {
-                var chunk = level.getChunkSource().getChunkNow(x, z);
-                if (chunk == null) continue;
-                chunk.getBlockEntities().forEach((pos, entity) -> {
-                    if ((entity instanceof ChestBlockEntity || entity instanceof BarrelBlockEntity)
-                            && pos.closerToCenterThan(hand.position(), SEARCH_RADIUS)) boxes.add(pos);
-                });
-            }
-        }
-    }
-
     private void addTeamBox(ServerLevel level, Set<BlockPos> boxes, GlobalPos pos) {
         if (pos != null && pos.dimension().equals(level.dimension()) && pos.pos().closerToCenterThan(hand.position(), 48))
             boxes.add(pos.pos());
     }
 
-    private Container supplies(ServerLevel level, BandData.Band team, BlockPos pos) {
-        if (!level.hasChunkAt(pos) || restricted(level, pos)) return null;
-        var state = level.getBlockState(pos);
-        if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
-            BlockPos other = pos.relative(ChestBlock.getConnectedDirection(state));
-            if (!level.hasChunkAt(other) || restricted(level, other)) return null;
-        }
-        var key = BandService.canonical(level, pos);
-        for (var owner : BandData.get(level).bands()) {
-            if (owner != team && (key.equals(owner.strongbox) || owner.marks.containsKey(key))) return null;
-        }
-        return BandService.container(level, key);
-    }
-
-    private static boolean restricted(ServerLevel level, BlockPos pos) {
-        var entity = level.getBlockEntity(pos);
-        return entity instanceof ZombieChestOwnership.LootSource loot && loot.bandfolk$getPendingLoot() != null
-                || entity instanceof ChestBlockEntity chest && ZombieChestOwnership.protectedLoot(chest);
-    }
-
-    private static boolean locked(ServerLevel level, BlockPos pos) {
-        return level.getBlockEntity(pos) instanceof BaseContainerBlockEntity inventory
-                && !inventory.saveWithoutMetadata().getString("Lock").isEmpty();
-    }
-
-    private static boolean lockedStorage(ServerLevel level, BlockPos pos) {
-        if (locked(level, pos)) return true;
-        var state = level.getBlockState(pos);
-        return state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE
-                && locked(level, pos.relative(ChestBlock.getConnectedDirection(state)));
-    }
-
     private boolean takeFromBox(ServerLevel level, BandData.Band team, BlockPos pos) {
-        if (!pos.closerToCenterThan(hand.position(), 2.75) || !level.hasChunkAt(pos)) return false;
-        var hit = level.clip(new ClipContext(hand.getEyePosition(), Vec3.atCenterOf(pos),
-                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, hand));
-        if (hit.getType() != HitResult.Type.MISS && !hit.getBlockPos().equals(pos)) return false;
-        var container = supplies(level, team, pos);
-        if (container == null || lockedStorage(level, pos) || !ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
+        if (!HandStorage.inReach(level, hand, pos)) return false;
+        var container = HandStorage.available(level, team, pos);
+        if (container == null || HandStorage.locked(level, pos) || !ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
         if (!take(container)) return false;
         ZombieChestOwnership.recordUse(level, pos);
         return true;

@@ -8,10 +8,12 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -19,6 +21,104 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class HandConductTests {
+    @GameTest(template = "hand_meadow", batch = "bandfolk_shared_lock", timeoutTicks = 260)
+    public static void bothHandsKeepAnOpponentUntilItLeavesSight(GameTestHelper test) {
+        var firstLane = new BlockPos(4, 45, 5);
+        var secondLane = firstLane.east(5);
+        var resident = hallwayHand(test, firstLane);
+        var hired = hallwayHand(test, secondLane);
+        recruitWarden(test, hired);
+        resident.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        hired.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        var first = test.spawnWithNoFreeWill(EntityType.HUSK, firstLane.south(5));
+        var second = test.spawnWithNoFreeWill(EntityType.HUSK, secondLane.south(5));
+
+        test.runAfterDelay(60, () -> {
+            test.assertTrue(resident.getTarget() == first && hired.getTarget() == second, "The initial targets were not acquired");
+            var closer = test.spawnWithNoFreeWill(EntityType.HUSK, firstLane.south(2));
+            var closerToHire = test.spawnWithNoFreeWill(EntityType.HUSK, secondLane.south(2));
+            resident.hurt(test.getLevel().damageSources().mobAttack(closer), 1);
+            hired.hurt(test.getLevel().damageSources().mobAttack(closerToHire), 1);
+            test.runAfterDelay(35, () -> {
+                test.assertTrue(resident.getTarget() == first && hired.getTarget() == second,
+                        "A closer attacker replaced an opponent that was still visible");
+                for (var lane : new BlockPos[]{firstLane, secondLane}) {
+                    for (int y = 0; y <= 2; y++) test.setBlock(lane.south(3).above(y), Blocks.STONE);
+                }
+                test.runAfterDelay(13, () -> test.assertTrue(resident.getTarget() == first && hired.getTarget() == second,
+                        "A hand immediately switched targets after losing sight"));
+                test.runAfterDelay(60, () -> test.succeedWhen(() -> test.assertTrue(
+                        resident.getTarget() == closer && hired.getTarget() == closerToHire,
+                        "Both hands must switch once the original opponents are out of sight")));
+            });
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_shared_sorting", timeoutTicks = 380)
+    public static void bothHandsFetchLootAndStoreSpareGearAndValuables(GameTestHelper test) {
+        var firstLane = new BlockPos(4, 45, 5);
+        var secondLane = firstLane.east(5);
+        var resident = hallwayHand(test, firstLane);
+        var hired = hallwayHand(test, secondLane);
+        var team = recruitWarden(test, hired);
+        team.strongbox = net.minecraft.core.GlobalPos.of(test.getLevel().dimension(), test.absolutePos(secondLane.north(2)));
+        var lockedPos = firstLane.south(4);
+        test.setBlock(lockedPos, Blocks.CHEST);
+        var lockedChest = (net.minecraft.world.level.block.entity.ChestBlockEntity)test.getBlockEntity(lockedPos);
+        var lockedData = lockedChest.saveWithoutMetadata();
+        lockedData.putString("Lock", "Private");
+        lockedChest.load(lockedData);
+        for (var lane : new BlockPos[]{firstLane, secondLane}) {
+            test.setBlock(lane.north(2), Blocks.CHEST);
+            Vec3 loot = Vec3.atBottomCenterOf(test.absolutePos(lane.south(3)));
+            for (var stack : new ItemStack[]{new ItemStack(Items.IRON_SWORD), new ItemStack(Items.GOLD_INGOT, 3),
+                    new ItemStack(Items.EMERALD, 4), new ItemStack(Items.ENCHANTED_BOOK)}) {
+                var drop = new ItemEntity(test.getLevel(), loot.x, loot.y, loot.z, stack);
+                drop.setDeltaMovement(Vec3.ZERO);
+                drop.setNoPickUpDelay();
+                test.getLevel().addFreshEntity(drop);
+            }
+        }
+        for (var hand : new HandEntity[]{resident, hired})
+            hand.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        test.succeedWhen(() -> {
+            for (var lane : new BlockPos[]{firstLane, secondLane}) {
+                var chest = (net.minecraft.world.Container)test.getBlockEntity(lane.north(2));
+                test.assertTrue(chest.countItem(Items.EMERALD) == 4 && chest.countItem(Items.GOLD_INGOT) == 3
+                        && chest.countItem(Items.ENCHANTED_BOOK) == 1 && chest.countItem(Items.IRON_SWORD) == 1,
+                        "A hand did not move its loot from the floor into its own nearby chest");
+            }
+            test.assertTrue(resident.getMainHandItem().is(Items.DIAMOND_SWORD) && hired.getMainHandItem().is(Items.DIAMOND_SWORD),
+                    "A hand put away the weapon it was using");
+            test.assertTrue(lockedChest.isEmpty(), "The resident bypassed a locked chest");
+        });
+    }
+
+    private static HandEntity hallwayHand(GameTestHelper test, BlockPos center) {
+        for (int z = -3; z <= 6; z++) {
+            for (int x = -1; x <= 1; x++) {
+                for (int y = -1; y <= 3; y++) {
+                    boolean wall = x != 0 || z == -3 || z == 6 || y == -1 || y == 3;
+                    test.setBlock(center.offset(x, y, z), wall ? Blocks.STONE : Blocks.AIR);
+                }
+            }
+        }
+        var hand = (HandEntity)test.spawn(EntityType.VILLAGER, center);
+        hand.setAge(0);
+        hand.setProfession(BandData.Profession.WARDEN);
+        return hand;
+    }
+
+    private static BandData.Band recruitWarden(GameTestHelper test, HandEntity hand) {
+        var data = BandData.get(test.getLevel());
+        var team = new BandData.Band(UUID.randomUUID());
+        var member = new BandData.Member("Warden", BandData.Profession.WARDEN, BandData.TradeTheme.GEAR);
+        data.add(team);
+        data.addHand(team, hand.getUUID(), member);
+        hand.syncBand(team, member);
+        return team;
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_hand_combat_door", timeoutTicks = 180)
     public static void handsOpenWoodenDoorsWhilePursuingZombies(GameTestHelper test) {
         var level = test.getLevel();
@@ -253,7 +353,7 @@ public final class HandConductTests {
     }
 
     @GameTest(template = "hand_meadow", timeoutTicks = 80)
-    public static void villagersEquipOutsideVillagesAndOnlyCiviliansRetreat(GameTestHelper test) {
+    public static void villagersEquipOutsideVillagesAndOnlyUnhiredHandsRetreat(GameTestHelper test) {
         var level = test.getLevel();
         var civilian = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(5, 2, 4));
         var warden = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(9, 2, 5));
@@ -283,8 +383,10 @@ public final class HandConductTests {
                     "The outside villager did not equip both items or was promoted to a village resident");
             test.assertTrue(civilian.getTarget() == null && civilian.distanceToSqr(husk) > originalDistance + 4,
                     "The wounded civilian did not move away from the threat");
-            test.assertTrue(warden.getTarget() == husk && hired.getTarget() == husk && husk.getHealth() < husk.getMaxHealth(),
-                    "A wounded warden or hired farmer stopped fighting");
+            test.assertTrue(warden.brain.shouldRetreat(husk, false) && warden.getTarget() == null,
+                    "An unhired wounded guard did not retreat");
+            test.assertTrue(hired.getTarget() == husk && husk.getHealth() < husk.getMaxHealth(),
+                    "A wounded hired farmer stopped fighting");
         });
     }
 
@@ -346,7 +448,7 @@ public final class HandConductTests {
         var gearBox = (net.minecraft.world.Container)test.getBlockEntity(gearPos);
         var gemsBox = (net.minecraft.world.Container)test.getBlockEntity(gemsPos);
         test.succeedWhen(() -> {
-            hand.jobs.storeSupplies(level, hand, team);
+            hand.jobs.storeSupplies(level, hand, team, true);
             test.assertTrue(gearBox.countItem(Items.ENCHANTED_BOOK) == 1 && gemsBox.countItem(Items.EMERALD) == 64,
                     "The worker did not sort enchanted books and gems into the designated chests");
             test.assertTrue(hand.wantsToPickUp(new ItemStack(Items.EMERALD)), "The worker failed to use the space it cleared");

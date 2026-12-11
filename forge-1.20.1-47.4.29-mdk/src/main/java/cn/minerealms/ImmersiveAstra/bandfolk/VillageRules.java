@@ -58,10 +58,14 @@ public final class VillageRules {
     }
 
     static boolean canPursue(HandEntity resident, ServerPlayer suspect) {
+        return withinPursuit(resident, suspect) && canSeeSuspect(resident, suspect);
+    }
+
+    static boolean withinPursuit(HandEntity resident, ServerPlayer suspect) {
         var village = home(resident);
         return !resident.wasHired() && village != null && village.contains(resident.blockPosition())
                 && VillageTerritories.targetable((ServerLevel)resident.level(), village, suspect)
-                && canSeeSuspect(resident, suspect);
+                && resident.distanceToSqr(suspect) <= WITNESS_RANGE * WITNESS_RANGE;
     }
 
     static boolean canRecruit(ServerPlayer player, HandEntity resident) {

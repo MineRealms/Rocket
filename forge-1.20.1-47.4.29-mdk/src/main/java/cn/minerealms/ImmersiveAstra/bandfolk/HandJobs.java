@@ -16,6 +16,7 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraftforge.event.ForgeEventFactory;
 import static cn.minerealms.ImmersiveAstra.bandfolk.BandData.*;
 
@@ -35,7 +36,9 @@ public final class HandJobs {
     private int travel, farmCursor;
     private long nextWorkTick;
     private long nextSupplyCheck;
-    private GlobalPos supplyStorage;
+    private BlockPos supplyStorage;
+    private Path supplyPath;
+    private int supplySlot;
     private BlockPos farmTarget;
 
     private static List<TagKey<Item>> tags(String... names) {
@@ -47,10 +50,9 @@ public final class HandJobs {
 
     private static ChestMode category(ItemStack stack) {
         if (stack.isEdible()) return ChestMode.SORT_FOOD;
-        if (ORE.stream().anyMatch(stack::is) || stack.is(Blocks.COBBLESTONE.asItem())) return ChestMode.SORT_ORE;
-        if (stack.is(Items.ENCHANTED_BOOK) || stack.getItem() instanceof TieredItem || stack.getItem() instanceof ArmorItem || stack.getItem() instanceof ShieldItem
-                || stack.getItem() instanceof BowItem || stack.getItem() instanceof CrossbowItem || stack.getItem() instanceof ShearsItem)
-            return ChestMode.SORT_GEAR;
+        if (HandEntity.isValuable(stack) || ORE.stream().anyMatch(stack::is) || stack.is(Blocks.COBBLESTONE.asItem()))
+            return ChestMode.SORT_ORE;
+        if (HandEntity.isStorableGear(stack)) return ChestMode.SORT_GEAR;
         if (stack.is(CROPS) || SEEDS.stream().anyMatch(stack::is)) return ChestMode.SORT_CROP;
         return null;
     }
@@ -83,36 +85,67 @@ public final class HandJobs {
         }
     }
 
-    boolean storeSupplies(ServerLevel level, HandEntity hand, Band band) {
+    boolean storeSupplies(ServerLevel level, HandEntity hand, Band band, boolean canWalk) {
         if (!cargo.isEmpty() || hand.valuables.isEmpty()) {
-            supplyStorage = null;
+            stopStoring(hand);
             return false;
         }
-        if (supplyStorage != null && !near(hand, supplyStorage.pos())) {
-            if (accessible(hand, supplyStorage) && hand.walkTo(supplyStorage.pos(), 0.9)) return true;
-            supplyStorage = null;
+        if (supplyStorage != null) {
+            if (HandStorage.inReach(level, hand, supplyStorage)) {
+                if (storeAt(level, hand, band, supplySlot, supplyStorage, false)) return true;
+            } else if (canWalk && hand.getNavigation().getPath() == supplyPath && !supplyPath.isDone()) {
+                return true;
+            }
+            stopStoring(hand);
         }
-        if (supplyStorage == null && level.getGameTime() < nextSupplyCheck) return false;
-        nextSupplyCheck = level.getGameTime() + 15;
+        if (level.getGameTime() < nextSupplyCheck) return false;
+        nextSupplyCheck = level.getGameTime() + 20;
+        if (!ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
+        var nearby = new LinkedHashSet<BlockPos>();
+        HandStorage.nearby(level, hand, canWalk ? 8 : 3, nearby);
+        var boxes = nearby.stream().sorted(Comparator.comparingDouble(pos -> pos.distToCenterSqr(hand.position()))).toList();
         for (int i = 0; i < hand.valuables.getContainerSize(); i++) {
             ItemStack item = hand.valuables.getItem(i);
             if (item.isEmpty()) continue;
-            GlobalPos pos = storageFor(level, hand, band, item, 1);
-            if (pos == null) continue;
-            if (!near(hand, pos.pos())) {
-                if (!hand.walkTo(pos.pos(), 0.9)) continue;
-                supplyStorage = pos;
-                return true;
+            if (band != null) {
+                var assigned = storageFor(level, hand, band, item, 1);
+                if (assigned != null && storeAt(level, hand, band, i, assigned.pos(), canWalk)) return true;
             }
-            Container storage = BandService.container(level, pos);
-            if (storage == null) continue;
-            insert(storage, item);
-            hand.valuables.setChanged();
-            ZombieChestOwnership.recordUse(level, pos.pos());
-            supplyStorage = null;
-            return true;
+            for (var pos : boxes) if (storeAt(level, hand, band, i, pos, canWalk)) return true;
         }
         return false;
+    }
+
+    private boolean storeAt(ServerLevel level, HandEntity hand, Band band, int slot, BlockPos pos, boolean canWalk) {
+        boolean inReach = HandStorage.inReach(level, hand, pos);
+        var item = hand.valuables.getItem(slot);
+        if ((!inReach && !canWalk) || item.isEmpty()) return false;
+        if (band != null) {
+            var key = BandService.canonical(level, pos);
+            var mark = band.marks.get(key);
+            if (mark != null && mark != category(item) && !key.equals(band.strongbox)) return false;
+        }
+        var storage = HandStorage.available(level, band, pos);
+        if (storage == null || capacity(storage, item) == 0 || HandStorage.locked(level, pos)) return false;
+        if (!inReach) {
+            if (!hand.walkTo(pos, 0.9)) return false;
+            supplyStorage = pos;
+            supplySlot = slot;
+            supplyPath = hand.getNavigation().getPath();
+            return true;
+        }
+        if (!ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
+        insert(storage, item);
+        hand.valuables.setChanged();
+        ZombieChestOwnership.recordUse(level, pos);
+        stopStoring(hand);
+        return true;
+    }
+
+    void stopStoring(HandEntity hand) {
+        if (supplyPath != null && hand.getNavigation().getPath() == supplyPath) hand.getNavigation().stop();
+        supplyPath = null;
+        supplyStorage = null;
     }
 
     private void haul(ServerLevel level, HandEntity hand, Band band) {
@@ -239,19 +272,20 @@ public final class HandJobs {
     private static GlobalPos storageFor(ServerLevel level, HandEntity hand, Band band, ItemStack stack, int needed) {
         GlobalPos vacant=null;
         for (GlobalPos p:nearbyMarks(hand,band,category(stack))) {
-            Container c=BandService.container(level,p);
+            Container c=HandStorage.available(level,band,p.pos());
             if (c==null) {
                 BandService.cleanMark(level,band,p);
                 continue;
             }
-            if (capacity(c,stack)<needed) continue;
+            if (capacity(c,stack)<needed || HandStorage.locked(level,p.pos())) continue;
             if (contains(c,stack)) return p;
             if (vacant==null) vacant=p;
         }
         if (vacant != null) return vacant;
         if (!accessible(hand,band.strongbox)) return null;
-        Container common = BandService.container(level, band.strongbox);
-        return common != null && capacity(common,stack)>=needed ? band.strongbox : null;
+        Container common = HandStorage.available(level, band, band.strongbox.pos());
+        return common != null && capacity(common,stack)>=needed && !HandStorage.locked(level,band.strongbox.pos())
+                ? band.strongbox : null;
     }
 
     private static boolean contains(Container container, ItemStack stack) {
@@ -293,8 +327,12 @@ public final class HandJobs {
     }
 
     public void interrupt(HandEntity hand) {
+        stopStoring(hand);
+        interruptWork(hand);
+    }
+
+    void interruptWork(HandEntity hand) {
         farmTarget=null;
-        supplyStorage=null;
         if (!cargo.isEmpty()) returnCargo(hand); else if (step!=Step.SEEK_SOURCE) reset();
     }
 
