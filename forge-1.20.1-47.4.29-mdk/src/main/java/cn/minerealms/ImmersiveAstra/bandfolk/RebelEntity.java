@@ -36,6 +36,8 @@ final class RebelEntity extends Monster {
         goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8));
         goalSelector.addGoal(7, new RandomLookAroundGoal(this));
         targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, true));
+        targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, HandEntity.class, true,
+                candidate -> candidate instanceof HandEntity resident && resident.isBandfolk()));
     }
 
     static void archiveOpened(ServerLevel level, BlockPos pos, ServerPlayer player) {

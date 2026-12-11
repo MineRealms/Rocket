@@ -27,21 +27,21 @@ public final class HandGuard {
 
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void clicked(PlayerInteractEvent.RightClickBlock event) {
-        if (event.getEntity() instanceof ServerPlayer player && !exempt(player)) {
+        if (event.getEntity() instanceof ServerPlayer player && !player.isSpectator()) {
             var level = player.serverLevel();
             LAST_CLICK.put(player, new Click(GlobalPos.of(level.dimension(), event.getPos().immutable()), level.getGameTime()));
         }
     }
 
     @SubscribeEvent public static void opened(PlayerContainerEvent.Open event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || exempt(player)) return;
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.isSpectator()) return;
         var click = LAST_CLICK.remove(player);
         ServerLevel level = player.serverLevel();
         if (!(event.getContainer() instanceof ChestMenu menu)) {
             if (click != null && click.tick == level.getGameTime()
                     && click.key.dimension() == level.dimension() && level.hasChunkAt(click.key.pos())
                     && level.getBlockEntity(click.key.pos()) instanceof Container clicked
-                    && event.getContainer().slots.stream().anyMatch(slot -> slot.container == clicked)) {
+                    && event.getContainer().slots.stream().anyMatch(slot -> slot.container == clicked) && !exempt(player)) {
                 VillageRules.opened(level, click.key.pos(), player);
                 if (BandConfig.get().acceptUnknownContainers)
                     notifyAt(level, click.key.pos(), player, BandConfig.get().wardDurationTicks);
@@ -50,6 +50,8 @@ public final class HandGuard {
         }
         Container opened = menu.getContainer();
         if (opened instanceof BlockEntity chest && chest.getLevel() == level) {
+            ZombieChestOwnership.recordUse(level, chest.getBlockPos());
+            if (exempt(player)) return;
             VillageRules.opened(level, chest.getBlockPos(), player);
             RebelEntity.archiveOpened(level, chest.getBlockPos(), player);
             notifyAt(level, chest.getBlockPos(), player, BandConfig.get().wardDurationTicks);
@@ -57,6 +59,8 @@ public final class HandGuard {
                 && click.tick == level.getGameTime() && click.key.dimension() == level.dimension()
                 && level.hasChunkAt(click.key.pos())
                 && level.getBlockEntity(click.key.pos()) instanceof Container clicked && doubleChest.contains(clicked)) {
+            ZombieChestOwnership.recordUse(level, click.key.pos());
+            if (exempt(player)) return;
             VillageRules.opened(level, click.key.pos(), player);
             RebelEntity.archiveOpened(level, click.key.pos(), player);
             notifyAt(level, click.key.pos(), player, BandConfig.get().wardDurationTicks);
@@ -79,17 +83,19 @@ public final class HandGuard {
             BlockPos half = pos.relative(ChestBlock.getConnectedDirection(state));
             owners.addAll(data.wardAt(GlobalPos.of(level.dimension(), half)));
         }
+        var village = owners.isEmpty() ? null : VillageTerritories.at(level, pos);
+        boolean witnessed = village == null || VillageRules.witnessed(level, village, pos, player);
         for (Band owner : owners) {
-            if (!owner.playerMembers.contains(player.getUUID())) alert(level, owner, player, duration);
+            if (!owner.playerMembers.contains(player.getUUID())) alert(level, owner, player, pos, duration, witnessed);
         }
     }
     private static boolean exempt(ServerPlayer p) { return p.isSpectator() || p.isCreative() && BandConfig.get().wardCreative; }
-    private static void alert(ServerLevel level,Band band,ServerPlayer actor,int duration) {
+    private static void alert(ServerLevel level,Band band,ServerPlayer actor,BlockPos pos,int duration,boolean witnessed) {
         if (band.ceaseCombat) return;
         boolean notified=false;
         for (UUID id:band.hands.keySet()) {
             if(level.getEntity(id) instanceof HandEntity h && band.commander.equals(h.commander()) && h.isAlive())
-                notified |= h.brain.markAngry(actor,duration);
+                if (witnessed || VillageRules.canWitness(h, actor, pos)) notified |= h.brain.markAngry(actor,duration);
         }
         if(notified) {
             actor.displayClientMessage(Component.translatable("hand.bandfolk.guard_alert"),true);

@@ -51,6 +51,7 @@ public final class Bandfolk {
         ENTITIES.register(bus);
         TABS.register(bus);
         BandConfig.load();
+        BandNetwork.register();
         bus.addListener((EntityAttributeModificationEvent event) -> {
             if (!event.has(EntityType.VILLAGER, Attributes.ATTACK_DAMAGE))
                 event.add(EntityType.VILLAGER, Attributes.ATTACK_DAMAGE, 1);

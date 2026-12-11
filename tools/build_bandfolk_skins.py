@@ -3,7 +3,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parents[1] / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/bandfolk/textures/entity"
-COLORS = {"trader": (55, 65, 115), "farmhand": (73, 101, 58), "hauler": (157, 88, 49), "warden": (115, 51, 54)}
+COLORS = {"trader": (55, 65, 115), "farmhand": (73, 101, 58), "hauler": (157, 88, 49),
+          "warden": (115, 51, 54), "lord": (44, 108, 92)}
 
 
 def shade(c, delta):
@@ -41,6 +42,13 @@ def draw(job, shirt):
         box(u,v,4,12,4,trousers)
         pen.rectangle((u,v+13,u+15,v+15), fill=boot)
         pen.line((u,v+13,u+15,v+13),fill="#6e5a46")
+    if job == "lord":
+        gold = (226, 176, 74)
+        pen.rectangle((0, 8, 31, 9), fill=gold)
+        pen.rectangle((10, 7, 13, 8), fill=gold)
+        pen.point((11, 8), fill="#69dbc3")
+        pen.line((20, 20, 27, 27), fill=gold, width=2)
+        pen.rectangle((22, 28, 25, 30), fill="#b37738")
     image.save(OUT / f"hand_{job}.png")
 
 if __name__ == "__main__":

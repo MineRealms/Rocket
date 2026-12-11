@@ -16,7 +16,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 
 final class BandMenu extends AbstractContainerMenu {
-    enum Page { HANDS, PEOPLE, ORDERS, PROFESSION, THEME, PERSONAL, DISMISS, GUIDE }
+    enum Page { HANDS, PEOPLE, ORDERS, PROFESSION, THEME, PERSONAL, DISMISS, GUIDE, TERRAIN }
     record View(Page page, UUID selected, int offset, UUID commander) {
         View(Page page, UUID selected, int offset) { this(page, selected, offset, null); }
     }
@@ -24,6 +24,8 @@ final class BandMenu extends AbstractContainerMenu {
     static final int SWITCH_CREW_BUTTON = 16;
     static final int SET_ADMIN_BUTTON = 23;
     static final int CEASE_COMBAT_BUTTON = 32;
+    static final int TERRAIN_BUTTON = 33;
+    static final int CANCEL_TERRAIN_BUTTON = 34;
     final CompoundTag data;
 
     BandMenu(int id, Inventory inventory, FriendlyByteBuf input) {
@@ -54,6 +56,11 @@ final class BandMenu extends AbstractContainerMenu {
         data.putInt("marks", band.marks.size());
         data.putString("order", key(band.order));
         data.putBoolean("ceaseCombat", band.ceaseCombat);
+        if (band.project != null) {
+            data.putString("project", key(band.project.kind));
+            data.putInt("projectCursor", band.project.cursor);
+            data.putInt("projectSize", band.project.size());
+        }
         List<CompoundTag> entries = new ArrayList<>();
         if (view.page() == Page.PEOPLE) {
             entries.add(captain);
@@ -63,7 +70,7 @@ final class BandMenu extends AbstractContainerMenu {
             player.serverLevel().players().stream().filter(other -> other.distanceToSqr(player) <= 64
                     && !band.playerMembers.contains(other.getUUID()) && !other.isSpectator())
                     .map(other -> person(player, other.getUUID(), "nearby")).sorted(BY_NAME).forEach(entries::add);
-        } else if (view.page() != Page.ORDERS && view.page() != Page.GUIDE) {
+        } else if (view.page() != Page.ORDERS && view.page() != Page.GUIDE && view.page() != Page.TERRAIN) {
             band.hands.forEach((id, hand) -> {
                 var row = row(id, hand.name);
                 row.putString("profession", key(hand.profession));
@@ -141,6 +148,20 @@ final class BandMenu extends AbstractContainerMenu {
             return true;
         }
         if (commander == null) return false;
+        if (page == Page.ORDERS && button == TERRAIN_BUTTON) {
+            BandLedger.show(player, new View(Page.TERRAIN, null, 0, commander));
+            return true;
+        }
+        if (page == Page.TERRAIN) {
+            int index = button - 20;
+            if (button == CANCEL_TERRAIN_BUTTON)
+                BandService.action(player, commander, "cancel_terrain", null, "");
+            else if (index >= 0 && index < HandTerrain.Kind.values().length)
+                BandService.action(player, commander, "terrain_kind", null, HandTerrain.Kind.values()[index].name());
+            else return false;
+            BandLedger.show(player, new View(Page.TERRAIN, null, 0, commander));
+            return true;
+        }
         if (button == SWITCH_CREW_BUTTON) {
             var crews = BandData.get(player.serverLevel()).manageable(player.getUUID());
             if (crews.size() < 2) return false;

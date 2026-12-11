@@ -7,25 +7,73 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.*;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.util.DefaultRandomPos;
+import net.minecraft.world.entity.animal.IronGolem;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.monster.ZombifiedPiglin;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.ForgeEventFactory;
 import cn.minerealms.ImmersiveAstra.bandfolk.BandData.*;
 
 final class HandBrain {
     private final HandEntity hand;
     private UUID anger, threat;
-    private int angerTicks, retreatTicks, defenseTicks, pathFailures;
+    private int angerTicks, defenseTicks, pathFailures;
     private long nextDecision, nextPath, lastAttack;
+    private long nextLootScan, lootDeadline;
     private BlockPos destination, stay;
+    private ItemEntity supply;
     private Order order;
     private boolean ceaseCombat;
     HandBrain(HandEntity hand) { this.hand = hand; }
+
+    boolean isWorkingHauler() {
+        return hand.commander() != null && hand.profession() == Profession.HAULER && order == Order.WORK;
+    }
+
+    boolean scavenge() {
+        if (supply != null) {
+            if (hand.tickCount < lootDeadline && hand.canGather(supply) && hand.distanceToSqr(supply) <= 36
+                    && !hand.getNavigation().isDone()) {
+                hand.getLookControl().setLookAt(supply, 30, 30);
+                return true;
+            }
+            stopScavenging();
+        }
+        if (hand.tickCount < nextLootScan) return false;
+        nextLootScan = hand.tickCount + 20 + hand.getRandom().nextInt(12);
+        if (!ForgeEventFactory.getMobGriefingEvent(hand.level(), hand)) return false;
+        var nearby = hand.level().getEntitiesOfClass(ItemEntity.class, hand.getBoundingBox().inflate(6, 2, 6), item -> {
+            var stack = item.getItem();
+            return hand.distanceToSqr(item) <= 36
+                    && (HandEntity.isCombatGear(stack) || HandEntity.isValuable(stack) || stack.is(Items.ENCHANTED_BOOK))
+                    && hand.hasLineOfSight(item) && hand.canGather(item);
+        }).stream().min(Comparator.comparing((ItemEntity item) -> !HandEntity.isCombatGear(item.getItem()))
+                .thenComparingDouble(hand::distanceToSqr)).orElse(null);
+        if (nearby == null) return false;
+        var path = hand.getNavigation().createPath(nearby.blockPosition(), 0);
+        if (path == null || !path.canReach() || !hand.getNavigation().moveTo(path, 0.9)) return false;
+        supply = nearby;
+        lootDeadline = hand.tickCount + 65;
+        return true;
+    }
+
+    void stopScavenging() {
+        if (supply == null) return;
+        supply = null;
+        hand.getNavigation().stop();
+    }
 
     void tick() {
         if (hand.commander() == null) return;
@@ -36,41 +84,29 @@ final class HandBrain {
         if (hand.tickCount % 600 == 0) hand.setHunger(hand.hunger()+1);
         if (anger != null) {
             var player = level.getPlayerByUUID(anger);
-            if (--angerTicks <= 0 || !outsider(player,band)) { anger=null; hand.setTarget(null); }
+            if (--angerTicks <= 0 || !outsider(player,band)) anger = null;
         }
-        if (retreatTicks > 0) retreatTicks--;
-        if (defenseTicks > 0 && --defenseTicks == 0 && hand.profession() != Profession.WARDEN
-                && threat != null && level.getEntity(threat) instanceof Mob enemy && enemy.isAlive()
-                && hand.distanceToSqr(enemy) <= 144) {
-            retreatTicks = 160;
-            nextDecision = 0;
-        }
-        // Wardens watch the post every ten ticks even when their work interval is longer.
-        if (hand.profession() == Profession.WARDEN && hand.tickCount % 10 == 0 && nearbyMonster() != null) nextDecision = 0;
+        if (defenseTicks > 0) defenseTicks--;
         if (hand.tickCount < nextDecision) return;
         nextDecision=hand.tickCount + (long)BandConfig.get().brainInterval * (hand.loyalty()<20 ? 2 : 1);
         updateOrder(band.effectiveOrder(hand.getUUID()));
         LivingEntity danger = threat == null ? null : level.getEntity(threat) instanceof LivingEntity living ? living : null;
         boolean guard = hand.profession() == Profession.WARDEN;
-        LivingEntity monster = guard || hand.getHealth()<0.3*hand.getMaxHealth() ? nearbyMonster() : null;
-        if (!guard && monster!=null && hand.getHealth()<0.3*hand.getMaxHealth()) {
-            retreatTicks=160; threat=monster.getUUID(); danger=monster;
-        }
-        if (retreatTicks>0 && danger!=null && danger.isAlive()) {
-            hand.jobs.interrupt(hand); flee(danger); return;
-        }
         LivingEntity opponent = anger==null ? null : level.getPlayerByUUID(anger);
-        if (opponent==null) opponent=guard ? monster : defenseTicks>0 && danger instanceof Mob ? danger : null;
-        if (opponent!=null && canEngage(opponent) && opponent.isAlive() && hand.distanceToSqr(opponent)<=48*48) {
+        if (!validOpponent(opponent)) opponent = defenseTicks > 0 ? danger : null;
+        if (!validOpponent(opponent)) opponent = hand.getTarget() instanceof Enemy ? hand.getTarget() : null;
+        if (!validOpponent(opponent)) opponent = nearbyMonster(ceaseCombat || guard);
+        if (opponent != null) {
             hand.jobs.interrupt(hand); fight(opponent); return;
         }
-        hand.setTarget(null);
+        if (hand.getTarget() != null) stopVillageDefense();
         if (hand.hunger() >= 80) { hand.jobs.interrupt(hand); eat(band); return; }
         if (order!=Order.WORK) hand.jobs.interrupt(hand);
         if (order==Order.STAY) { approach(stay,1,0.8); return; }
         if (order==Order.FOLLOW) {
-            var leader=level.getPlayerByUUID(hand.commander());
-            if (leader!=null && leader.isAlive()) {
+            var leader=level.getPlayerByUUID(band.followTarget(hand.getUUID()));
+            if (leader == null || !leader.isAlive() || leader.isSpectator()) leader=level.getPlayerByUUID(hand.commander());
+            if (leader!=null && leader.isAlive() && !leader.isSpectator()) {
                 if (hand.distanceToSqr(leader)>16) walk(leader.blockPosition(),1);
                 else hand.getNavigation().stop();
                 return;
@@ -86,6 +122,11 @@ final class HandBrain {
             hand.jobs.interrupt(hand);
             BlockPos post=local(band.strongbox);
             approach(post!=null ? post : local(band.farmCenter),3,0.5); return;
+        }
+        if (order == Order.WORK && hand.jobs.storeSupplies(level, hand, band)) return;
+        if (order == Order.WORK && HandTerrain.work(level, hand, band)) {
+            hand.jobs.interrupt(hand);
+            return;
         }
         switch (hand.profession()) {
             case HAULER, FARMHAND -> hand.jobs.work(hand);
@@ -105,15 +146,16 @@ final class HandBrain {
         if (band == null) return;
         updateCombatMode(band.ceaseCombat);
         if (!canEngage(attacker)) return;
-        threat=attacker.getUUID(); nextDecision=0;
         if (attacker instanceof Player p) {
             if (band.playerMembers.contains(p.getUUID())) {
-                BandService.hurtByMember(hand); anger=null; defenseTicks=0; hand.setTarget(null); threat=p.getUUID(); retreatTicks=160;
-            } else if (hand.profession()==Profession.WARDEN && outsider(p,band)) markAngry(p,BandConfig.get().wardDurationTicks);
-            else retreatTicks=160;
-        } else if (attacker instanceof Mob) {
-            defenseTicks=100;
-            if (hand.profession()!=Profession.WARDEN) retreatTicks=0;
+                BandService.hurtByMember(hand);
+                stopVillageDefense();
+                nextDecision = 0;
+            } else if (outsider(p, band)) rememberAnger(p, BandConfig.get().wardDurationTicks);
+        } else if (attacker instanceof Mob && !(attacker instanceof HandEntity)) {
+            threat = attacker.getUUID();
+            defenseTicks = 100;
+            nextDecision = 0;
         }
     }
 
@@ -121,6 +163,10 @@ final class HandBrain {
         if (hand.commander()==null || hand.profession()!=Profession.WARDEN) return false;
         var band=BandData.get((ServerLevel)hand.level()).owned(hand.commander());
         if (band==null || band.ceaseCombat || !outsider(player,band)) return false;
+        return rememberAnger(player, duration);
+    }
+
+    private boolean rememberAnger(Player player, int duration) {
         boolean changed=!player.getUUID().equals(anger);
         anger=player.getUUID(); angerTicks=Math.max(duration,changed?0:angerTicks); nextDecision=0;
         return changed;
@@ -131,30 +177,52 @@ final class HandBrain {
                 && !band.playerMembers.contains(p.getUUID());
     }
 
-    private LivingEntity nearbyMonster() {
+    LivingEntity nearbyMonster(boolean allHostiles) {
         return hand.level().getEntitiesOfClass(Mob.class,hand.getBoundingBox().inflate(12),
-                m -> m instanceof Enemy && canEngage(m) && m.isAlive() && hand.distanceToSqr(m)<=144)
+                m -> m instanceof Enemy && (allHostiles || m.getTarget() == hand || m instanceof RebelEntity || isZombie(m))
+                        && canEngage(m) && m.isAlive() && hand.distanceToSqr(m)<=144)
+                .stream().min(Comparator.comparing((Mob mob) -> mob.getTarget() != hand)
+                        .thenComparingDouble(hand::distanceToSqr)).orElse(null);
+    }
+
+    LivingEntity immediateThreat() {
+        return hand.level().getEntitiesOfClass(Mob.class, hand.getBoundingBox().inflate(6),
+                        mob -> mob instanceof Enemy && mob.isAlive() && mob.getTarget() == hand
+                                && hand.distanceToSqr(mob) <= 36 && hand.hasLineOfSight(mob))
                 .stream().min(Comparator.comparingDouble(hand::distanceToSqr)).orElse(null);
     }
 
+    private static boolean isZombie(LivingEntity mob) { return mob instanceof Zombie && !(mob instanceof ZombifiedPiglin); }
+
     boolean canEngage(LivingEntity target) {
-        return !ceaseCombat || target instanceof Zombie && !(target instanceof ZombifiedPiglin);
+        return !ceaseCombat || target instanceof Enemy
+                && (!(target instanceof NeutralMob neutral) || neutral.isAngryAt(hand));
+    }
+
+    private boolean validOpponent(LivingEntity target) {
+        return target != null && target.isAlive() && canEngage(target) && hand.distanceToSqr(target) <= 48 * 48;
     }
 
     private void fight(LivingEntity target) {
         hand.getLookControl().setLookAt(target,30,30);
         if (hand.distanceToSqr(target)>4 || !hand.hasLineOfSight(target)) {
-            hand.setTarget(walk(target.blockPosition(),1.15) ? target : null); return;
+            hand.setTarget(target);
+            walk(target.blockPosition(), 1.15);
+            return;
         }
         hand.setTarget(target);
-        if (hand.tickCount-lastAttack>=20) {
-            hand.swing(InteractionHand.MAIN_HAND);
-            target.hurt(hand.damageSources().mobAttack(hand), (float)hand.getAttributeValue(Attributes.ATTACK_DAMAGE));
-            lastAttack=hand.tickCount;
-        }
+        hand.getNavigation().stop();
+        strike(target);
     }
 
-    void defendVillage(ServerPlayer target) {
+    private void strike(LivingEntity target) {
+        if (hand.tickCount - lastAttack < 20) return;
+        hand.swing(InteractionHand.MAIN_HAND);
+        hand.doHurtTarget(target);
+        lastAttack = hand.tickCount;
+    }
+
+    void defendVillage(LivingEntity target) {
         if (hand.distanceToSqr(target) <= 32 * 32) {
             fight(target);
             return;
@@ -170,10 +238,74 @@ final class HandBrain {
         nextPath = 0;
     }
 
-    private void flee(Entity danger) {
-        Vec3 away=hand.position().subtract(danger.position()).multiply(1,0,1);
-        if (away.lengthSqr()<0.01) away=new Vec3(1,0,0);
-        walk(BlockPos.containing(hand.position().add(away.normalize().scale(7))),1.25);
+    boolean shouldRetreat(LivingEntity danger, boolean alreadyRetreating) {
+        if (hand.isBandfolk() && hand.profession() == Profession.WARDEN && !hand.isBaby()) return false;
+        if (hand.isBaby() || hand.getHealth() <= hand.getMaxHealth() * (alreadyRetreating ? 0.6 : 0.35)) return true;
+        float damage = danger.getAttribute(Attributes.ATTACK_DAMAGE) == null ? 0
+                : CombatRules.getDamageAfterAbsorb((float)danger.getAttributeValue(Attributes.ATTACK_DAMAGE),
+                        hand.getArmorValue(), (float)hand.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
+        return damage >= hand.getHealth()
+                || hand.getMainHandItem().isEmpty() && damage * 3 >= hand.getHealth()
+                        && danger.getHealth() > hand.getHealth()
+                || hand.level().getEntitiesOfClass(Mob.class, hand.getBoundingBox().inflate(6),
+                        mob -> mob != danger && mob.isAlive() && mob instanceof Enemy && mob.getTarget() == hand).size() >= 2;
+    }
+
+    void flee(LivingEntity danger) {
+        if (!hand.getNavigation().isDone() && destination != null) {
+            if (safer(Vec3.atBottomCenterOf(destination), danger)) return;
+            hand.getNavigation().stop();
+        }
+        if (hand.tickCount < nextPath) {
+            fightWhenCornered(danger);
+            return;
+        }
+        nextPath = hand.tickCount + 12;
+        BlockPos home = local(hand.getBrain().getMemory(MemoryModuleType.HOME).orElse(null));
+        boolean night = hand.level().isNight();
+        if (night && escapeTo(home, danger)) return;
+        var golem = hand.level().getEntitiesOfClass(IronGolem.class, hand.getBoundingBox().inflate(12),
+                        mob -> mob.isAlive() && mob.getTarget() != hand && safer(mob.position(), danger))
+                .stream().min(Comparator.comparingDouble(hand::distanceToSqr)).orElse(null);
+        if (golem != null && escapeTo(golem.blockPosition(), danger)) return;
+        if (!night && escapeTo(home, danger)) return;
+        BlockPos fallback = null;
+        for (int i = 0; i < 3; i++) {
+            Vec3 away = DefaultRandomPos.getPosAway(hand, 8, 3, danger.position());
+            if (away == null || !safer(away, danger)) continue;
+            BlockPos pos = BlockPos.containing(away);
+            if (fallback == null) fallback = pos;
+            var cover = hand.level().clip(new ClipContext(danger.getEyePosition(), away.add(0, hand.getEyeHeight(), 0),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, hand));
+            if (cover.getType() == HitResult.Type.BLOCK && escapeTo(pos, danger)) return;
+        }
+        if (!escapeTo(fallback, danger)) fightWhenCornered(danger);
+    }
+
+    private boolean escapeTo(BlockPos pos, LivingEntity danger) {
+        if (pos == null || !hand.level().hasChunkAt(pos) || !safer(Vec3.atBottomCenterOf(pos), danger)) return false;
+        var navigation = hand.getNavigation();
+        var path = navigation.createPath(pos, 0);
+        if (path == null || !path.canReach()) return false;
+        double minimumDistance = Math.max(0, hand.distanceTo(danger) - 1.25);
+        for (int i = 0; i < Math.min(4, path.getNodeCount()); i++) {
+            var node = path.getNode(i);
+            if (danger.distanceToSqr(node.x + 0.5, node.y, node.z + 0.5) < minimumDistance * minimumDistance) return false;
+        }
+        if (!navigation.moveTo(path, 1.25)) return false;
+        destination = pos;
+        return true;
+    }
+
+    private void fightWhenCornered(LivingEntity danger) {
+        if (!hand.isBaby() && hand.distanceToSqr(danger) <= 4 && hand.hasLineOfSight(danger)) {
+            hand.getLookControl().setLookAt(danger, 30, 30);
+            strike(danger);
+        }
+    }
+
+    private boolean safer(Vec3 candidate, LivingEntity danger) {
+        return candidate.distanceToSqr(danger.position()) > hand.distanceToSqr(danger) + 9;
     }
 
     private void roam(BlockPos center,int radius,double speed) {
@@ -222,7 +354,9 @@ final class HandBrain {
             if(local(pos)==null) continue;
             var container=BandService.container(level,pos);
             if(container==null || !container.hasAnyMatching(s->s.isEdible())) continue;
-            if(pos.pos().closerThan(hand.blockPosition(),3.5)) takeFood(container);
+            if(pos.pos().closerThan(hand.blockPosition(),3.5)) {
+                if (takeFood(container)) ZombieChestOwnership.recordUse(level, pos.pos());
+            }
             else walk(pos.pos(),0.9);
             return;
         }
@@ -249,7 +383,7 @@ final class HandBrain {
     void updateCombatMode(boolean enabled) {
         if (ceaseCombat == enabled) return;
         ceaseCombat = enabled;
-        if (anger != null || defenseTicks > 0 || retreatTicks > 0 || hand.getTarget() != null) {
+        if (anger != null || defenseTicks > 0 || hand.getTarget() != null) {
             hand.getNavigation().stop();
             nextPath = 0;
         }
@@ -259,7 +393,7 @@ final class HandBrain {
 
     private void clearCombat() {
         anger = threat = null;
-        angerTicks = retreatTicks = defenseTicks = 0;
+        angerTicks = defenseTicks = 0;
         hand.setTarget(null);
     }
 

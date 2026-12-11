@@ -8,10 +8,13 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.FillBucketEvent;
 import net.minecraftforge.event.level.BlockEvent;
@@ -22,6 +25,7 @@ import net.minecraftforge.fml.common.Mod;
 public final class VillageRules {
     static final int HIRING_FEE = 128;
     static final int CHEST_ALERT_TICKS = 1200;
+    private static final double WITNESS_RANGE = 16;
 
     static void assignHome(HandEntity resident) {
         if (!(resident.level() instanceof ServerLevel level) || resident.homeVillage() != null || resident.wasHired()) return;
@@ -56,15 +60,17 @@ public final class VillageRules {
     static boolean canPursue(HandEntity resident, ServerPlayer suspect) {
         var village = home(resident);
         return !resident.wasHired() && village != null && village.contains(resident.blockPosition())
-                && VillageTerritories.targetable((ServerLevel)resident.level(), village, suspect);
+                && VillageTerritories.targetable((ServerLevel)resident.level(), village, suspect)
+                && canSeeSuspect(resident, suspect);
     }
 
     static boolean canRecruit(ServerPlayer player, HandEntity resident) {
-        assignHome(resident);
+        resident.identifyVillage();
         if (resident.isVillageLord()) return message(player, "lord_cannot_join");
         if (resident.wasHired()) return true;
         var village = home(resident);
-        if (village == null || village.permits(player.getUUID())) return true;
+        if (village == null) return message(player, "hire_in_village");
+        if (village.permits(player.getUUID())) return true;
         return message(player, village.lordDead ? "no_lord" : "needs_permit");
     }
 
@@ -113,10 +119,33 @@ public final class VillageRules {
         var storage = level.getBlockEntity(pos);
         if (!(storage instanceof ChestBlockEntity || storage instanceof BarrelBlockEntity || storage instanceof ShulkerBoxBlockEntity)) return;
         var village = VillageTerritories.at(level, pos);
-        if (village == null) return;
+        if (village == null || !witnessed(level, village, pos, player)) return;
+        report(level, village, player);
+        message(player, "storage_alarm");
+    }
+
+    private static void report(ServerLevel level, VillageTerritories.Territory village, ServerPlayer player) {
         village.wanted.merge(player.getUUID(), level.getGameTime() + CHEST_ALERT_TICKS, Math::max);
         VillageTerritories.get(level).setDirty();
-        message(player, "storage_alarm");
+    }
+
+    static boolean witnessed(ServerLevel level, VillageTerritories.Territory village, BlockPos pos, ServerPlayer player) {
+        return !level.getEntitiesOfClass(HandEntity.class, new AABB(pos).inflate(WITNESS_RANGE),
+                hand -> hand.commander() == null && !hand.wasHired()
+                        && java.util.Objects.equals(hand.homeVillage(), village.id)
+                        && village.contains(hand.blockPosition()) && canWitness(hand, player, pos)).isEmpty();
+    }
+
+    static boolean canSeeSuspect(HandEntity resident, ServerPlayer player) {
+        return resident.isAlive() && !resident.isSleeping() && resident.distanceToSqr(player) <= WITNESS_RANGE * WITNESS_RANGE
+                && resident.hasLineOfSight(player);
+    }
+
+    static boolean canWitness(HandEntity resident, ServerPlayer player, BlockPos pos) {
+        if (!canSeeSuspect(resident, player) || !pos.closerToCenterThan(resident.getEyePosition(), WITNESS_RANGE)) return false;
+        var hit = resident.level().clip(new ClipContext(resident.getEyePosition(), pos.getCenter(),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, resident));
+        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
     }
 
     @SubscribeEvent public static void playerTick(TickEvent.PlayerTickEvent event) {
@@ -155,7 +184,11 @@ public final class VillageRules {
     }
 
     private static boolean protectedLand(ServerPlayer player, BlockPos pos) {
-        if (bypass(player) || VillageTerritories.at(player.serverLevel(), pos) == null) return false;
+        if (bypass(player)) return false;
+        var level = player.serverLevel();
+        var village = VillageTerritories.at(level, pos);
+        if (village == null || !witnessed(level, village, pos, player)) return false;
+        report(level, village, player);
         message(player, "protected_land");
         return true;
     }

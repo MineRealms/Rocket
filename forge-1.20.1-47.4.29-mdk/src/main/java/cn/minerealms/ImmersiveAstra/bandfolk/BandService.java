@@ -183,6 +183,7 @@ public final class BandService {
                 tell(player,"mark_"+next.name().toLowerCase(java.util.Locale.ROOT));
             } else { b.partners.remove(box); tell(player,"unmarked"); }
         }
+        if (box.equals(b.strongbox) || b.marks.containsKey(box)) ZombieChestOwnership.recordUse(level, box.pos());
         data.refreshWards(b); data.setDirty(); return true;
     }
     private static int available(Container box) {
@@ -224,13 +225,19 @@ public final class BandService {
                 b.order=order; b.hands.keySet().forEach(id->sync(level,b,id));
             }
             case "toggle_cease_combat" -> {
-                b.ceaseCombat = !b.ceaseCombat;
-                b.hands.keySet().forEach(id -> sync(level, b, id));
+                return toggleCeaseCombat(player, data, b);
             }
+            case "terrain_kind" -> {
+                var kind = value(HandTerrain.Kind.class, value, null);
+                if (kind == null) return false;
+                HandTerrain.select(player, b, kind);
+                return true;
+            }
+            case "cancel_terrain" -> HandTerrain.cancel(player, b);
             case "personal" -> {
                 Order order=value(Order.class,value,null);
                 if (m==null || (order==null && !"band".equalsIgnoreCase(value))) return false;
-                m.personalOrder=order; sync(level,b,target);
+                m.personalOrder=order; m.followPlayer=null; sync(level,b,target);
             }
             case "profession" -> {
                 Profession role=value(Profession.class,value,null); if (m==null || role==null || role==m.profession) return false;
@@ -279,6 +286,48 @@ public final class BandService {
         data.setDirty(); return true;
     }
 
+    static boolean quickCeaseCombat(ServerPlayer player, int handId) {
+        if (!player.isAlive() || player.isSpectator()) return false;
+        var level = player.serverLevel();
+        var data = BandData.get(level);
+        if (level.getEntity(handId) instanceof HandEntity hand && player.distanceToSqr(hand) <= 36 && player.hasLineOfSight(hand)) {
+            var band = data.forHand(hand.getUUID());
+            if (band != null && band.canManage(player.getUUID())) return toggleCeaseCombat(player, data, band);
+        }
+        var own = data.owned(player.getUUID());
+        if (own != null) return toggleCeaseCombat(player, data, own);
+        var managed = data.manageable(player.getUUID());
+        if (managed.size() != 1) return tell(player, managed.isEmpty() ? "only_management" : "cease_select_team");
+        return toggleCeaseCombat(player, data, managed.get(0));
+    }
+
+    private static boolean toggleCeaseCombat(ServerPlayer player, BandData data, Band band) {
+        band.ceaseCombat = !band.ceaseCombat;
+        data.setDirty();
+        for (UUID id : band.hands.keySet()) {
+            HandEntity hand = loaded(player.serverLevel(), id);
+            if (hand != null) hand.brain.updateCombatMode(band.ceaseCombat);
+        }
+        player.displayClientMessage(Component.translatable(band.ceaseCombat
+                ? "bandfolk.status.cease_enabled" : "bandfolk.status.cease_disabled", band.name), true);
+        return true;
+    }
+
+    static boolean toggleFollow(ServerPlayer player, HandEntity hand, Band band) {
+        if (!player.isAlive() || player.isSpectator() || !hand.isAlive() || player.level() != hand.level()
+                || player.distanceToSqr(hand) > 36 || !band.canManage(player.getUUID())) return false;
+        Member member = band.hands.get(hand.getUUID());
+        if (member == null) return false;
+        boolean wait = member.personalOrder == Order.FOLLOW && player.getUUID().equals(member.followPlayer);
+        member.personalOrder = wait ? Order.STAY : Order.FOLLOW;
+        member.followPlayer = wait ? null : player.getUUID();
+        BandData.get(player.serverLevel()).setDirty();
+        hand.syncBand(band, member);
+        player.displayClientMessage(Component.translatable(wait ? "bandfolk.status.waiting_here" : "bandfolk.status.following_you",
+                hand.getDisplayName()), true);
+        return true;
+    }
+
     static boolean offerRosterChange(ServerPlayer inviter, Band crew, ServerPlayer recipient, boolean transfer) {
         UUID issuer = inviter.getUUID();
         boolean owner = issuer.equals(crew.commander);
@@ -321,8 +370,8 @@ public final class BandService {
     }
 
     private static boolean near(ServerPlayer a,ServerPlayer b) { return a.level()==b.level() && a.distanceToSqr(b)<=64; }
-    private static boolean canJoin(BandData d,Band b,UUID id) {
-        return !b.playerMembers.contains(id) && !d.otherMember(id,b) && b.playerMembers.size()-1<BandConfig.get().maxPlayerMembers;
+    static boolean canJoin(BandData d,Band b,UUID id) {
+        return !b.playerMembers.contains(id) && !d.otherMember(id,b) && b.playerMembers.size()<BandConfig.get().maxPlayerMembers;
     }
     public static boolean accept(ServerPlayer player,ServerPlayer inviter) {
         if (!player.isShiftKeyDown() || !near(player,inviter)) return false;

@@ -11,6 +11,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -18,6 +19,41 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class HandConductTests {
+    @GameTest(template = "hand_meadow", batch = "bandfolk_night", timeoutTicks = 165)
+    public static void unhiredVillagerSleepsInsteadOfHuntingAtNight(GameTestHelper test) {
+        var level = test.getLevel();
+        for (int x = 3; x <= 8; x++) {
+            for (int z = 4; z <= 8; z++) {
+                test.setBlock(x, 8, z, Blocks.STONE);
+                for (int y = 9; y <= 11; y++) {
+                    test.setBlock(x, y, z, x == 3 || x == 8 || z == 4 || z == 8 ? Blocks.STONE : Blocks.AIR);
+                }
+                test.setBlock(x, 12, z, Blocks.STONE);
+            }
+        }
+        var head = new BlockPos(5, 9, 6);
+        var bed = Blocks.RED_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING, net.minecraft.core.Direction.SOUTH);
+        test.setBlock(head.north(), bed.setValue(net.minecraft.world.level.block.BedBlock.PART,
+                net.minecraft.world.level.block.state.properties.BedPart.FOOT));
+        test.setBlock(head, bed.setValue(net.minecraft.world.level.block.BedBlock.PART,
+                net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        var resident = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(6, 9, 6));
+        resident.setProfession(BandData.Profession.WARDEN);
+        resident.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.HOME,
+                net.minecraft.core.GlobalPos.of(level.dimension(), test.absolutePos(head)));
+        test.setBlock(9, 8, 6, Blocks.STONE);
+        test.setBlock(9, 9, 6, Blocks.AIR);
+        test.setBlock(9, 10, 6, Blocks.AIR);
+        var husk = test.spawnWithNoFreeWill(EntityType.HUSK, new BlockPos(9, 9, 6));
+        long before = level.getDayTime();
+        level.setDayTime(14000);
+        test.runAfterDelay(145, () -> level.setDayTime(before));
+        test.succeedWhen(() -> {
+            test.assertTrue(resident.isSleeping() && resident.getTarget() == null && husk.getHealth() == husk.getMaxHealth(),
+                    "An unhired warden hunted a nearby monster instead of sleeping indoors");
+            level.setDayTime(before);
+        });
+    }
     @GameTest(template="hand_meadow")
     public static void legacyHandLoadsAsTheSameVillagerCrewMember(GameTestHelper test) {
         var level=test.getLevel();
@@ -84,7 +120,7 @@ public final class HandConductTests {
     }
 
     @GameTest(template="hand_meadow", timeoutTicks=100)
-    public static void crewCeasefireClearsTargetsAndOnlyAttacksZombies(GameTestHelper test) {
+    public static void crewCeasefireClearsFriendlyTargetsAndAttacksHostiles(GameTestHelper test) {
         var level = test.getLevel();
         var owner = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "CeasefireOwner"));
         var visitor = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "CeasefireVisitor"));
@@ -133,26 +169,146 @@ public final class HandConductTests {
         test.assertTrue(!guard.brain.markAngry(visitor, 100), "A ward alert started combat during ceasefire");
         guard.setTarget(visitor);
         guard.brain.tick();
-        test.assertTrue(guard.getTarget() == null, "Guard targeted a player or skeleton during ceasefire");
+        test.assertTrue(guard.getTarget() == skeleton && guard.brain.canEngage(skeleton),
+                "Ceasefire did not ignore the player and keep fighting the hostile skeleton");
+        skeleton.discard();
 
         test.runAfterDelay(25, () -> {
             test.assertTrue(farmer.hurt(level.damageSources().mobAttack(otherHand), 1), "NPC hit did not reach the farmer");
             farmer.brain.tick();
             test.assertTrue(farmer.getTarget() == null, "Farmer retaliated against another NPC");
-            var husk = test.spawnWithNoFreeWill(EntityType.HUSK, new BlockPos(8, 2, 4));
-            float health = husk.getHealth();
+            var rebel = test.spawnWithNoFreeWill(Bandfolk.REBEL.get(), new BlockPos(8, 2, 5));
+            float health = rebel.getHealth();
             test.runAfterDelay(45, () -> {
-                test.assertTrue(guard.getTarget() == husk && husk.getHealth() < health,
-                        "Guard ignored the husk beside a closer skeleton");
-                test.assertTrue(skeleton.getHealth() == skeleton.getMaxHealth(), "Guard attacked the skeleton during ceasefire");
-                husk.discard();
+                test.assertTrue(rebel.getHealth() < health && farmer.brain.canEngage(rebel),
+                        "Ceasefire prevented the crew from attacking a rebel");
                 var activeMenu = new BandMenu(101, BandMenu.snapshot(owner, orders));
                 owner.containerMenu = activeMenu;
                 test.assertTrue(activeMenu.clickMenuButton(owner, BandMenu.CEASE_COMBAT_BUTTON), "Commander could not end ceasefire");
-                guard.brain.tick();
-                test.assertTrue(!crew.ceaseCombat && guard.getTarget() == skeleton, "Normal monster defense did not resume");
+                test.assertTrue(!crew.ceaseCombat && guard.brain.markAngry(visitor, 100), "Normal ward defense did not resume");
                 test.succeed();
             });
+        });
+    }
+
+    @GameTest(template = "hand_meadow", timeoutTicks = 100)
+    public static void residentPicksUpArmorAndFightsARebel(GameTestHelper test) {
+        var level = test.getLevel();
+        var resident = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(6, 2, 4));
+        resident.setHomeVillage(0L);
+        var rebel = test.spawn(Bandfolk.REBEL.get(), new BlockPos(8, 2, 4));
+        var armor = new ItemEntity(level, resident.getX(), resident.getY(), resident.getZ(), new ItemStack(Items.IRON_CHESTPLATE));
+        var sword = new ItemEntity(level, resident.getX(), resident.getY(), resident.getZ(), new ItemStack(Items.IRON_SWORD));
+        level.addFreshEntity(armor);
+        level.addFreshEntity(sword);
+        test.succeedWhen(() -> {
+            test.assertTrue(resident.commander() == null
+                    && resident.getItemBySlot(EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE)
+                    && resident.getMainHandItem().is(Items.IRON_SWORD) && !armor.isAlive() && !sword.isAlive(),
+                    "The unhired hand did not collect and equip the gear");
+            test.assertTrue(rebel.getTarget() == resident && resident.getTarget() == rebel
+                    && rebel.getHealth() < rebel.getMaxHealth(), "The resident and rebel did not engage each other");
+        });
+    }
+
+    @GameTest(template = "hand_meadow", timeoutTicks = 80)
+    public static void villagersEquipOutsideVillagesAndOnlyCiviliansRetreat(GameTestHelper test) {
+        var level = test.getLevel();
+        var civilian = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(5, 2, 4));
+        var warden = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(9, 2, 5));
+        var hired = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(9, 2, 2));
+        var husk = test.spawnWithNoFreeWill(EntityType.HUSK, new BlockPos(8, 2, 4));
+        civilian.setProfession(BandData.Profession.FARMHAND);
+        civilian.setHealth(3);
+        warden.setHomeVillage(0);
+        warden.setProfession(BandData.Profession.WARDEN);
+        warden.setHealth(3);
+        var crew = new BandData.Band(UUID.randomUUID());
+        crew.order = BandData.Order.STAY;
+        var member = new BandData.Member("Field Hand", BandData.Profession.FARMHAND, BandData.TradeTheme.FIELD);
+        var data = BandData.get(level);
+        data.add(crew);
+        data.addHand(crew, hired.getUUID(), member);
+        hired.syncBand(crew, member);
+        hired.setHealth(3);
+        for (var gear : new ItemStack[]{new ItemStack(Items.IRON_SWORD), new ItemStack(Items.IRON_CHESTPLATE)}) {
+            var drop = new ItemEntity(level, civilian.getX(), civilian.getY(), civilian.getZ(), gear);
+            level.addFreshEntity(drop);
+        }
+        double originalDistance = civilian.distanceToSqr(husk);
+        test.succeedWhen(() -> {
+            test.assertTrue(!civilian.isBandfolk() && civilian.getMainHandItem().is(Items.IRON_SWORD)
+                    && civilian.getItemBySlot(EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE),
+                    "The outside villager did not equip both items or was promoted to a village resident");
+            test.assertTrue(civilian.getTarget() == null && civilian.distanceToSqr(husk) > originalDistance + 4,
+                    "The wounded civilian did not move away from the threat");
+            test.assertTrue(warden.getTarget() == husk && hired.getTarget() == husk && husk.getHealth() < husk.getMaxHealth(),
+                    "A wounded warden or hired farmer stopped fighting");
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_supplies", timeoutTicks = 135)
+    public static void villagerCollectsPlayerGearAndKeepsGemsAcrossReload(GameTestHelper test) {
+        for (int x = 3; x <= 10; x++) {
+            for (int z = 3; z <= 5; z++) test.setBlock(x, 8, z, Blocks.STONE);
+        }
+        var level = test.getLevel();
+        var villager = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(4, 9, 4));
+        var thrower = test.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(10, 9, 5));
+        thrower.setCanPickUpLoot(false);
+        var center = test.absoluteVec(new net.minecraft.world.phys.Vec3(8.5, 9, 4.5));
+        var items = new ItemStack[]{new ItemStack(Items.IRON_SWORD), new ItemStack(Items.IRON_CHESTPLATE),
+                new ItemStack(Items.DIAMOND, 3), new ItemStack(Items.ENCHANTED_BOOK), new ItemStack(Items.EMERALD, 4)};
+        for (var stack : items) {
+            var item = new ItemEntity(level, center.x, center.y, center.z, stack);
+            item.setThrower(thrower.getUUID());
+            level.addFreshEntity(item);
+        }
+        var reserved = new ItemEntity(level, center.x, center.y, center.z, new ItemStack(Items.EMERALD, 2));
+        reserved.setTarget(UUID.randomUUID());
+        level.addFreshEntity(reserved);
+        test.succeedWhen(() -> {
+            test.assertTrue(villager.getMainHandItem().is(Items.IRON_SWORD)
+                    && villager.getItemBySlot(EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE),
+                    "The villager did not approach and equip the discarded equipment");
+            test.assertTrue(villager.valuables.countItem(Items.DIAMOND) == 3 && reserved.isAlive()
+                            && villager.valuables.countItem(Items.ENCHANTED_BOOK) == 1
+                            && villager.valuables.countItem(Items.EMERALD) == 4,
+                    "The villager lost a supply item or took another entity's reserved item");
+            var loaded = (HandEntity)EntityType.VILLAGER.create(level);
+            loaded.readAdditionalSaveData(villager.saveWithoutId(new CompoundTag()));
+            test.assertTrue(loaded.valuables.countItem(Items.DIAMOND) == 3, "Stored valuables were lost on reload");
+        });
+    }
+
+    @GameTest(template = "hand_meadow", timeoutTicks = 100)
+    public static void handsSortSuppliesAndStopWhenInventoryIsFull(GameTestHelper test) {
+        var level = test.getLevel();
+        var hand = (HandEntity)test.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(5, 2, 4));
+        var gearPos = new BlockPos(6, 2, 4);
+        var gemsPos = new BlockPos(5, 2, 5);
+        test.setBlock(gearPos, Blocks.CHEST);
+        test.setBlock(gemsPos, Blocks.CHEST);
+        var team = new BandData.Band(UUID.randomUUID());
+        team.marks.put(net.minecraft.core.GlobalPos.of(level.dimension(), test.absolutePos(gearPos)), BandData.ChestMode.SORT_GEAR);
+        team.marks.put(net.minecraft.core.GlobalPos.of(level.dimension(), test.absolutePos(gemsPos)), BandData.ChestMode.SORT_ORE);
+        var record = new BandData.Member("Sorter", BandData.Profession.TRADER, BandData.TradeTheme.GEAR);
+        var data = BandData.get(level);
+        data.add(team);
+        data.addHand(team, hand.getUUID(), record);
+        hand.syncBand(team, record);
+        hand.valuables.setItem(0, new ItemStack(Items.ENCHANTED_BOOK));
+        hand.valuables.setItem(1, new ItemStack(Items.EMERALD, 64));
+        hand.valuables.setItem(2, new ItemStack(Items.DIAMOND, 64));
+        hand.valuables.setItem(3, new ItemStack(Items.AMETHYST_SHARD, 64));
+        test.assertTrue(!hand.wantsToPickUp(new ItemStack(Items.EMERALD)), "A full satchel kept taking emeralds");
+        var gearBox = (net.minecraft.world.Container)test.getBlockEntity(gearPos);
+        var gemsBox = (net.minecraft.world.Container)test.getBlockEntity(gemsPos);
+        test.succeedWhen(() -> {
+            hand.jobs.storeSupplies(level, hand, team);
+            test.assertTrue(gearBox.countItem(Items.ENCHANTED_BOOK) == 1 && gemsBox.countItem(Items.EMERALD) == 64,
+                    "The worker did not sort enchanted books and gems into the designated chests");
+            test.assertTrue(hand.wantsToPickUp(new ItemStack(Items.EMERALD)), "The worker failed to use the space it cleared");
         });
     }
 }

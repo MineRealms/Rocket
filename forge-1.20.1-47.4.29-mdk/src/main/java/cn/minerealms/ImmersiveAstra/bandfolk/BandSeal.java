@@ -10,7 +10,9 @@ final class BandSeal extends Item {
 
     @Override public InteractionResult onItemUseFirst(net.minecraft.world.item.ItemStack stack, UseOnContext context) {
         if (context.getPlayer() instanceof ServerPlayer player) {
-            BandService.seal(player, context.getClickedPos(), player.isShiftKeyDown());
+            var pos = context.getClickedPos();
+            boolean sneaking = player.isShiftKeyDown();
+            if (!sneaking || !HandTerrain.mark(player, pos)) BandService.seal(player, pos, sneaking);
         }
         return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
     }

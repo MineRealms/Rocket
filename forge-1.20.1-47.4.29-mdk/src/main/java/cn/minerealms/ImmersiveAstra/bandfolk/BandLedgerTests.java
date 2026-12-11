@@ -8,6 +8,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
@@ -26,12 +27,53 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class BandLedgerTests {
     @GameTest(template = "crew_yard")
+    public static void fieldControlsHonorAdministratorAuthorizationAndPersistOrders(GameTestHelper test) {
+        var level = test.getLevel();
+        var captain = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "FieldCaptain"));
+        var admin = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "FieldAdmin"));
+        var visitor = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "FieldVisitor"));
+        var hand = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(4, 1, 4));
+        captain.setPos(hand.position().add(0, 0, 2));
+        admin.setPos(hand.position().add(0, 0, 1));
+        visitor.setPos(admin.position());
+        var team = new BandData.Band(captain.getUUID());
+        var record = new BandData.Member("Guard", BandData.Profession.WARDEN, BandData.TradeTheme.GEAR);
+        var data = BandData.get(level);
+        data.add(team);
+        data.addHand(team, hand.getUUID(), record);
+        team.playerMembers.add(admin.getUUID());
+        team.administrators.add(admin.getUUID());
+        hand.syncBand(team, record);
+
+        test.assertTrue(!BandService.quickCeaseCombat(visitor, hand.getId()) && !team.ceaseCombat,
+                "A visitor toggled the crew's ceasefire");
+        test.assertTrue(BandService.quickCeaseCombat(admin, -1) && team.ceaseCombat,
+                "The hotkey action required a ledger or rejected an administrator");
+        hand.mobInteract(visitor, InteractionHand.MAIN_HAND);
+        test.assertTrue(record.personalOrder == null, "A visitor issued a hand order");
+        hand.mobInteract(admin, InteractionHand.MAIN_HAND);
+        test.assertTrue(record.personalOrder == BandData.Order.FOLLOW && team.followTarget(hand.getUUID()).equals(admin.getUUID()),
+                "The hand did not follow the administrator who clicked it");
+        var saved = BandData.load(data.save(new CompoundTag())).owned(captain.getUUID());
+        test.assertTrue(saved.followTarget(hand.getUUID()).equals(admin.getUUID()), "Follow target was lost on reload");
+        hand.mobInteract(admin, InteractionHand.MAIN_HAND);
+        test.assertTrue(record.personalOrder == BandData.Order.STAY && record.followPlayer == null,
+                "A second click failed to put the hand on standby");
+        hand.mobInteract(admin, InteractionHand.MAIN_HAND);
+        team.administrators.remove(admin.getUUID());
+        test.assertTrue(team.followTarget(hand.getUUID()).equals(captain.getUUID()) && !BandService.quickCeaseCombat(admin, -1),
+                "A former administrator retained authority");
+        test.succeed();
+    }
+    @GameTest(template = "crew_yard")
     public static void ledgerShowsOnlyTheCrewYouCommand(GameTestHelper test) {
         var level = test.getLevel();
         var commander = new FakePlayer(level, new GameProfile(UUID.randomUUID(),"LedgerCommander"));
         var guest = new FakePlayer(level, new GameProfile(UUID.randomUUID(),"LedgerGuest"));
         var hand = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(4,1,4));
         var second = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(6,1,4));
+        BandServiceTests.previouslyHired(hand);
+        BandServiceTests.previouslyHired(second);
         commander.setPos(hand.position());
         guest.setPos(second.position());
         commander.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD,16));
@@ -120,6 +162,9 @@ public final class BandLedgerTests {
         farmer.setVillagerData(farmer.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.FARMER));
         var offers = farmer.getOffers();
         test.assertTrue(farmer instanceof HandEntity && !offers.isEmpty(), "Villager lost crew support or its farm trades");
+        test.assertTrue(farmer.getName().getContents() instanceof TranslatableContents name
+                && !name.getKey().equals("hand.bandfolk.villager"),
+                "A regular villager outside a village was identified as a hand");
         var child = farmer.getBreedOffspring(level, farmer);
         test.assertTrue(child instanceof HandEntity && child.getType() == EntityType.VILLAGER,
                 "A naturally bred villager does not support the crew ledger");
@@ -137,9 +182,14 @@ public final class BandLedgerTests {
                 new BlockHitResult(Vec3.atCenterOf(floor), Direction.UP, floor, false));
         test.assertTrue(egg.getItem().useOn(eggClick).consumesAction()
                 && !level.getEntitiesOfClass(HandEntity.class, new AABB(floor.above()).inflate(0.25)).isEmpty(),
-                "The vanilla villager egg did not spawn a recruitable villager");
+                "The vanilla villager egg stopped working");
         owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD, 16));
         willing.setProfession(BandData.Profession.TRADER);
+        test.assertTrue(!BandService.hire(owner, willing, InteractionHand.MAIN_HAND),
+                "A villager born outside a village could be recruited");
+        BandServiceTests.previouslyHired(willing);
+        test.assertTrue(willing.getName().getContents() instanceof TranslatableContents name
+                && name.getKey().equals("hand.bandfolk.villager"), "A former crew hand lost its identity outside the village");
         test.assertTrue(BandService.hire(owner, willing, InteractionHand.MAIN_HAND) && willing.getOffers() != offers,
                 "Crew trader did not switch to the crew catalog");
         test.assertTrue(willing.saveWithoutId(new CompoundTag()).getCompound("Offers").equals(offers.createTag()),

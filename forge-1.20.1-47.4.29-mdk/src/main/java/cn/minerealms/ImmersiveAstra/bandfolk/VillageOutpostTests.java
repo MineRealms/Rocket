@@ -32,10 +32,57 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class VillageOutpostTests {
     @GameTest(template = "hand_meadow")
+    public static void undergroundVillageActionsRequireAnAwakeWitnessWithLineOfSight(GameTestHelper test) {
+        var level = test.getLevel();
+        var cache = new BlockPos(5, 4, 5);
+        var abs = test.absolutePos(cache);
+        long chunk = ChunkPos.asLong(abs);
+        var territory = VillageTerritories.get(level).register(chunk, Set.of(chunk));
+        for (int x = 3; x <= 7; x++) {
+            for (int z = 3; z <= 7; z++) {
+                for (int y = 4; y <= 11; y++) test.setBlock(x, y, z, y == 7 ? Blocks.STONE : Blocks.AIR);
+            }
+        }
+        test.setBlock(cache, Blocks.BARREL);
+        var villager = (HandEntity)test.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(5, 8, 4));
+        villager.setHomeVillage(territory.id);
+        var miner = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "UnseenMiner"));
+        miner.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(abs.north()));
+        var broken = new BlockEvent.BreakEvent(level, abs, level.getBlockState(abs), miner);
+        var placed = new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(level.dimension(), level, abs.above()),
+                Blocks.STONE.defaultBlockState(), miner);
+        VillageRules.breakBlock(broken);
+        VillageRules.placeBlock(placed);
+        for (var liquid : new ItemStack[]{new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.LAVA_BUCKET)}) {
+            var bucket = new FillBucketEvent(miner, liquid, level, new BlockHitResult(abs.getCenter(), Direction.UP, abs, false));
+            VillageRules.useBucket(bucket);
+            test.assertTrue(!bucket.isCanceled(), "An unseen bucket use was blocked underground");
+        }
+        VillageRules.opened(level, abs, miner);
+        test.assertTrue(!broken.isCanceled() && !placed.isCanceled() && !territory.wanted.containsKey(miner.getUUID()),
+                "Unseen underground activity was blocked or reported");
+        for (int x = 3; x <= 7; x++) {
+            for (int z = 3; z <= 7; z++) test.setBlock(x, 7, z, Blocks.AIR);
+        }
+        VillageRules.opened(level, abs, miner);
+        test.assertTrue(territory.wanted.containsKey(miner.getUUID()) && VillageRules.canPursue(villager, miner),
+                "A witnessed chest opening did not raise an alert");
+        test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_village_license")
     public static void villageRightsProtectionAndVengeance(GameTestHelper test) {
         var level = test.getLevel();
-        var chunk = new ChunkPos(test.absolutePos(BlockPos.ZERO).offset(0, 0, 192));
-        var store = chunk.getBlockAt(8, test.absolutePos(new BlockPos(0, 2, 0)).getY(), 8);
+        var chunk = new ChunkPos(test.absolutePos(new BlockPos(7, 2, 4)));
+        boolean forceChunk = !level.getForcedChunks().contains(chunk.toLong());
+        if (forceChunk) level.setChunkForced(chunk.x, chunk.z, true);
+        var store = chunk.getBlockAt(8, 90, 8);
+        for (int x = -3; x <= 3; x++) {
+            for (int z = -3; z <= 3; z++) {
+                level.setBlockAndUpdate(store.offset(x, -1, z), Blocks.STONE.defaultBlockState());
+                for (int y = 0; y <= 3; y++) level.setBlockAndUpdate(store.offset(x, y, z), Blocks.AIR.defaultBlockState());
+            }
+        }
         level.setBlockAndUpdate(store, Blocks.BARREL.defaultBlockState());
         var data = VillageTerritories.get(level);
         var village = data.register(chunk.toLong(), Set.of(chunk.toLong()));
@@ -47,7 +94,13 @@ public final class VillageOutpostTests {
         var local = resident(test, store.south());
         var otherLord = resident(test, store.offset(32, 0, 0));
         var buyer = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "VillageBuyer"));
-        buyer.setPos(store.getCenter());
+        buyer.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(store.west()));
+        var visitor = (HandEntity)EntityType.VILLAGER.create(level);
+        visitor.setPos(store.offset(16, 0, 0).getCenter());
+        visitor.identifyVillage();
+        visitor.setPos(store.getCenter());
+        test.assertTrue(!VillageRules.canRecruit(buyer, visitor) && !visitor.isBandfolk(),
+                "An outsider became a village hand just by crossing the boundary");
         test.assertTrue(lord.isVillageLord() && otherLord.isVillageLord() && !worker.isVillageLord()
                 && !local.isVillageLord() && lord.getUUID().equals(village.lord), "Expected exactly one lord per village");
         test.assertTrue(!VillageRules.canRecruit(buyer, lord) && !VillageRules.canRecruit(buyer, worker),
@@ -69,39 +122,49 @@ public final class VillageOutpostTests {
         crew.ceaseCombat = true;
         worker.syncBand(crew, crew.hands.get(worker.getUUID()));
 
-        var barrel = (Container)level.getBlockEntity(store);
-        HandGuard.opened(new PlayerContainerEvent.Open(buyer, ChestMenu.threeRows(101, buyer.getInventory(), barrel)));
-        test.assertTrue(VillageRules.canPursue(local, buyer) && !VillageRules.canPursue(worker, buyer)
-                && !VillageRules.canPursue(otherLord, buyer) && barrel.isEmpty(),
-                "Opening an empty village cabinet should alert only its unaffiliated residents");
-        var restoredVillage = VillageTerritories.load(data.save(new CompoundTag())).byId(village.id);
-        test.assertTrue(restoredVillage.permits(buyer.getUUID()) && restoredVillage.wanted.containsKey(buyer.getUUID()),
-                "Village license or alarm did not survive a save/load");
+        test.runAfterDelay(10, () -> {
+            try {
+                var barrel = (Container)level.getBlockEntity(store);
+                test.assertTrue(VillageTerritories.at(level, store) == village, "The store was assigned to a different village");
+                test.assertTrue(level.getEntitiesOfClass(HandEntity.class, new AABB(store).inflate(16)).contains(local),
+                        "The resident was not tracked in the test village");
+                test.assertTrue(VillageRules.witnessed(level, village, store, buyer), "The test village has no eyewitness");
+                HandGuard.opened(new PlayerContainerEvent.Open(buyer, ChestMenu.threeRows(101, buyer.getInventory(), barrel)));
+                test.assertTrue(VillageRules.canPursue(local, buyer) && !VillageRules.canPursue(worker, buyer)
+                        && !VillageRules.canPursue(otherLord, buyer) && barrel.isEmpty(),
+                        "Opening an empty village cabinet should alert only its unaffiliated residents");
+                var restoredVillage = VillageTerritories.load(data.save(new CompoundTag())).byId(village.id);
+                test.assertTrue(restoredVillage.permits(buyer.getUUID()) && restoredVillage.wanted.containsKey(buyer.getUUID()),
+                        "Village license or alarm did not survive a save/load");
 
-        var broken = new BlockEvent.BreakEvent(level, store, level.getBlockState(store), buyer);
-        VillageRules.breakBlock(broken);
-        var placed = new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(level.dimension(), level, store.above()),
-                Blocks.STONE.defaultBlockState(), buyer);
-        VillageRules.placeBlock(placed);
-        for (var liquid : new ItemStack[]{new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.LAVA_BUCKET)}) {
-            var bucket = new FillBucketEvent(buyer, liquid, level, new BlockHitResult(store.getCenter(), Direction.UP, store, false));
-            VillageRules.useBucket(bucket);
-            test.assertTrue(bucket.isCanceled(), "A player poured liquid in a protected village");
-        }
-        test.assertTrue(broken.isCanceled() && placed.isCanceled(), "A paid permit allowed block changes");
-        var outside = store.offset(16, 0, 0);
-        var outsideBreak = new BlockEvent.BreakEvent(level, outside, Blocks.STONE.defaultBlockState(), buyer);
-        VillageRules.breakBlock(outsideBreak);
-        test.assertTrue(!outsideBreak.isCanceled(), "Village protection extended beyond its registered chunks");
+                var broken = new BlockEvent.BreakEvent(level, store, level.getBlockState(store), buyer);
+                VillageRules.breakBlock(broken);
+                var placed = new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(level.dimension(), level, store.above()),
+                        Blocks.STONE.defaultBlockState(), buyer);
+                VillageRules.placeBlock(placed);
+                for (var liquid : new ItemStack[]{new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.LAVA_BUCKET)}) {
+                    var bucket = new FillBucketEvent(buyer, liquid, level, new BlockHitResult(store.getCenter(), Direction.UP, store, false));
+                    VillageRules.useBucket(bucket);
+                    test.assertTrue(bucket.isCanceled(), "A player poured liquid in a protected village");
+                }
+                test.assertTrue(broken.isCanceled() && placed.isCanceled(), "A paid permit allowed block changes");
+                var outside = store.offset(16, 0, 0);
+                var outsideBreak = new BlockEvent.BreakEvent(level, outside, Blocks.STONE.defaultBlockState(), buyer);
+                VillageRules.breakBlock(outsideBreak);
+                test.assertTrue(!outsideBreak.isCanceled(), "Village protection extended beyond its registered chunks");
 
-        lord.die(level.damageSources().playerAttack(buyer));
-        test.assertTrue(village.lordDead && !village.permits(buyer.getUUID())
-                && village.wanted.get(buyer.getUUID()) == Long.MAX_VALUE && VillageRules.canPursue(local, buyer),
-                "Killing the lord did not revoke rights and set the village warrant");
-        test.assertTrue(buyer.getUUID().equals(worker.commander()) && crew.ceaseCombat
-                && !VillageRules.canPursue(worker, buyer) && !VillageRules.canRecruit(buyer, local),
-                "The lord's death affected an existing crew or left the village hireable");
-        test.succeed();
+                lord.die(level.damageSources().playerAttack(buyer));
+                test.assertTrue(village.lordDead && !village.permits(buyer.getUUID())
+                        && village.wanted.get(buyer.getUUID()) == Long.MAX_VALUE && VillageRules.canPursue(local, buyer),
+                        "Killing the lord did not revoke rights and set the village warrant");
+                test.assertTrue(buyer.getUUID().equals(worker.commander()) && crew.ceaseCombat
+                        && !VillageRules.canPursue(worker, buyer) && !VillageRules.canRecruit(buyer, local),
+                        "The lord's death affected an existing crew or left the village hireable");
+                test.succeed();
+            } finally {
+                if (forceChunk) level.setChunkForced(chunk.x, chunk.z, false);
+            }
+        });
     }
 
     @GameTest(template = "frontier_research_outpost")
@@ -137,7 +200,9 @@ public final class VillageOutpostTests {
     private static HandEntity resident(GameTestHelper test, BlockPos position) {
         var resident = (HandEntity)EntityType.VILLAGER.create(test.getLevel());
         resident.setPos(position.getCenter());
+        resident.setNoAi(true);
         VillageRules.assignHome(resident);
+        test.getLevel().addFreshEntity(resident);
         return resident;
     }
 }

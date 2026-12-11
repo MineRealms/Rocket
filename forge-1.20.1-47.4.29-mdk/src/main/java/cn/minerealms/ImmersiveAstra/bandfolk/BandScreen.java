@@ -47,10 +47,16 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
         for (int i = 0; i < 3; i++) {
             var tab = BandMenu.Page.values()[i];
             button(9 + i * 96, 25, 91, 16, tr(tab.name().toLowerCase(Locale.ROOT)), i,
-                    page == tab || i == 0 && page != BandMenu.Page.GUIDE && page.ordinal() >= BandMenu.Page.PROFESSION.ordinal());
+                    page == tab || i == 2 && page == BandMenu.Page.TERRAIN
+                            || i == 0 && page.ordinal() >= BandMenu.Page.PROFESSION.ordinal() && page.ordinal() <= BandMenu.Page.DISMISS.ordinal());
         }
         button(269,4,27,14,Component.literal("?"),15,page == BandMenu.Page.GUIDE);
         if (page == BandMenu.Page.GUIDE) return;
+        if (page == BandMenu.Page.TERRAIN) {
+            enumButtons("terrain", HandTerrain.Kind.values(), 11, 64);
+            button(11, 130, 130, 17, tr("cancel_terrain"), BandMenu.CANCEL_TERRAIN_BUTTON, false);
+            return;
+        }
         if (page != BandMenu.Page.ORDERS) {
             for (int i = 0; i < menu.rows().size(); i++) {
                 var row = menu.rows().getCompound(i);
@@ -72,6 +78,7 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
             boolean ceaseCombat = menu.data.getBoolean("ceaseCombat");
             button(167, 140, 126, 17, tr(ceaseCombat ? "cease_combat_on" : "cease_combat_off"),
                     BandMenu.CEASE_COMBAT_BUTTON, ceaseCombat);
+            button(167, 159, 126, 17, tr("terrain"), BandMenu.TERRAIN_BUTTON, false);
         } else if (!selected.isEmpty()) {
             switch (page) {
                 case HANDS -> {
@@ -157,6 +164,12 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
         if (page == BandMenu.Page.GUIDE) {
             g.drawWordWrap(font,tr("empty_guide"),11,49,280,INK);
             g.drawWordWrap(font,tr("work_guide"),11,112,280,INK);
+        } else if (page == BandMenu.Page.TERRAIN) {
+            g.drawString(font, tr("terrain"), 11, 49, GOLD, false);
+            if (menu.data.contains("project"))
+                g.drawString(font, tr("project_progress", term("terrain", menu.data.getString("project")),
+                        menu.data.getInt("projectCursor"), menu.data.getInt("projectSize")), 167, 49, INK, false);
+            g.drawWordWrap(font, tr("terrain_guide"), 167, 64, 126, MUTED);
         } else if (page == BandMenu.Page.ORDERS) {
             g.drawString(font,tr("current_order",term("order",menu.data.getString("order"))),11,49,INK,false);
             g.drawString(font,tr("marks",menu.data.getInt("marks")),167,49,MUTED,false);

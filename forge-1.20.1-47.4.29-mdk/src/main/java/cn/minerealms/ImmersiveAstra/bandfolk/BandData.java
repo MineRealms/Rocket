@@ -22,6 +22,7 @@ public final class BandData extends SavedData {
         public Profession profession;
         public TradeTheme theme;
         public Order personalOrder;
+        UUID followPlayer;
         public int loyalty = 60;
         public long professionDay = -1, themeDay = -1;
         public Member(String name, Profession profession, TradeTheme theme) {
@@ -40,6 +41,7 @@ public final class BandData extends SavedData {
         public final Map<GlobalPos, ChestMode> marks = new LinkedHashMap<>();
         final Map<GlobalPos,GlobalPos> partners = new HashMap<>();
         public GlobalPos strongbox, farmCenter;
+        HandTerrain.Project project;
         public Order order = Order.WORK;
         boolean ceaseCombat;
         public long lastPaidDay = -1;
@@ -69,6 +71,12 @@ public final class BandData extends SavedData {
         public Order effectiveOrder(UUID id) {
             Member entry = hands.get(id);
             return entry != null && entry.personalOrder != null ? entry.personalOrder : order;
+        }
+
+        UUID followTarget(UUID id) {
+            Member member = hands.get(id);
+            return member != null && member.followPlayer != null && canManage(member.followPlayer)
+                    ? member.followPlayer : commander;
         }
     }
 
@@ -174,6 +182,14 @@ public final class BandData extends SavedData {
             t.putLong("Day",b.lastPaidDay); t.putLong("Reviewed",b.lastReviewedDay); t.putInt("Missed",b.missedDays);
             if (b.strongbox!=null) t.put("Box",pos(b.strongbox));
             if (b.farmCenter!=null) t.put("Farm",pos(b.farmCenter));
+            if (b.project != null) {
+                var site = new CompoundTag();
+                site.putString("Kind", b.project.kind.name());
+                site.put("Start", pos(b.project.start));
+                site.putLong("End", b.project.end.asLong());
+                site.putInt("Cursor", b.project.cursor);
+                t.put("WorkSite", site);
+            }
             if (b.pending!=null) {
                 t.putUUID("Pending",b.pending); if (b.offerToken!=null) t.putUUID("OfferToken",b.offerToken); t.putBoolean("Transfer",b.transfer); t.putLong("Until",b.until);
                 if (b.inviter != null) t.putUUID("Inviter", b.inviter);
@@ -190,6 +206,7 @@ public final class BandData extends SavedData {
                 e.putString("Profession",m.profession.name()); e.putString("Theme",m.theme.name());
                 e.putInt("Loyalty",m.loyalty); e.putLong("ProfDay",m.professionDay); e.putLong("ThemeDay",m.themeDay);
                 if (m.personalOrder!=null) e.putString("Personal",m.personalOrder.name());
+                if (m.followPlayer != null) e.putUUID("FollowPlayer", m.followPlayer);
                 hands.add(e);
             });
             ListTag pairs=new ListTag();
@@ -211,6 +228,19 @@ public final class BandData extends SavedData {
             b.lastPaidDay=t.contains("Day")?t.getLong("Day"):-1; b.missedDays=t.getInt("Missed");
             b.lastReviewedDay=t.contains("Reviewed")?t.getLong("Reviewed"):b.lastPaidDay;
             b.strongbox=readPos(t.getCompound("Box")); b.farmCenter=readPos(t.getCompound("Farm"));
+            if (t.contains("WorkSite", Tag.TAG_COMPOUND)) {
+                var site = t.getCompound("WorkSite");
+                var start = readPos(site.getCompound("Start"));
+                var kind = value(HandTerrain.Kind.class, site.getString("Kind"), null);
+                if (start != null && kind != null && site.contains("End", Tag.TAG_LONG)) {
+                    var end = BlockPos.of(site.getLong("End"));
+                    int cursor = site.getInt("Cursor");
+                    if (HandTerrain.validSize(start.pos(), end) && cursor >= 0) {
+                        var project = new HandTerrain.Project(kind, start, end, cursor);
+                        if (cursor < project.size()) b.project = project;
+                    }
+                }
+            }
             if (t.hasUUID("Pending")) {
                 b.pending=t.getUUID("Pending"); if (t.hasUUID("OfferToken")) b.offerToken=t.getUUID("OfferToken"); b.until=t.getLong("Until"); b.transfer=t.getBoolean("Transfer");
                 if (t.hasUUID("Inviter")) b.inviter = t.getUUID("Inviter");
@@ -236,6 +266,7 @@ public final class BandData extends SavedData {
                 Member m=new Member(entry.getString("Name"),value(Profession.class,entry.getString("Profession"),Profession.HAULER),
                         value(TradeTheme.class,entry.getString("Theme"),TradeTheme.FIELD));
                 m.loyalty=entry.getInt("Loyalty"); m.personalOrder=value(Order.class,entry.getString("Personal"),null);
+                if (m.personalOrder == Order.FOLLOW && entry.hasUUID("FollowPlayer")) m.followPlayer = entry.getUUID("FollowPlayer");
                 m.professionDay=entry.contains("ProfDay")?entry.getLong("ProfDay"):-1;
                 m.themeDay=entry.contains("ThemeDay")?entry.getLong("ThemeDay"):-1;
                 b.hands.put(entry.getUUID("Id"),m);

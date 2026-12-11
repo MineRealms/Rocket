@@ -30,6 +30,10 @@ final class ModCommands {
                             }
                             var level = player.serverLevel();
                             var pos = player.blockPosition();
+                            if (VillageTerritories.at(level, pos) == null) {
+                                ctx.getSource().sendFailure(Component.translatable("village.bandfolk.hire_in_village"));
+                                return 0;
+                            }
                             var hand = (HandEntity)EntityType.VILLAGER.create(level);
                             if (hand == null) return 0;
                             hand.moveTo(player.getX(), player.getY(), player.getZ(), player.getYRot(), 0);

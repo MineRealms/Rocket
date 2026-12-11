@@ -19,6 +19,20 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class BandServiceTests {
+    @GameTest(template = "crew_yard")
+    public static void crewLimitsIncludeThirtyPlayersAndTwoHundredHands(GameTestHelper test) {
+        var data = BandData.get(test.getLevel());
+        var band = new BandData.Band(UUID.randomUUID());
+        data.add(band);
+        test.assertTrue(BandConfig.get().maxHands == 200 && BandConfig.get().maxPlayerMembers == 30,
+                "Expected the new default roster limits");
+        for (int i = 0; i < 28; i++) band.playerMembers.add(UUID.randomUUID());
+        var last = UUID.randomUUID();
+        test.assertTrue(BandService.canJoin(data, band, last), "The thirtieth player could not join");
+        band.playerMembers.add(last);
+        test.assertTrue(!BandService.canJoin(data, band, UUID.randomUUID()), "A thirty-first player could join");
+        test.succeed();
+    }
     @GameTest(template="crew_yard")
     public static void crewRosterRoundTrip(GameTestHelper test) {
         UUID a=UUID.randomUUID(), b=UUID.randomUUID(), hand=UUID.randomUUID(), other=UUID.randomUUID();
@@ -92,6 +106,7 @@ public final class BandServiceTests {
         owner.setPos(position.getX()+0.5,position.getY(),position.getZ()+0.5);
         guest.setPos(owner.position());
         var hand=(HandEntity)test.spawn(EntityType.VILLAGER,new BlockPos(7,2,5));
+        previouslyHired(hand);
         int cost=BandConfig.get().hirePrice(hand.profession());
         owner.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.EMERALD,cost+1));
         test.assertTrue(BandService.hire(owner,hand,InteractionHand.MAIN_HAND),"hire");
@@ -166,6 +181,7 @@ public final class BandServiceTests {
                 var hand=(HandEntity)test.spawn(EntityType.VILLAGER,new BlockPos(6+i%3,2,6+i/3%3));
                 hands.add(hand);
                 hand.setProfession(BandData.Profession.HAULER);
+                previouslyHired(hand);
                 int starting=BandConfig.get().hirePrice(hand.profession())+1;
                 owner.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.EMERALD,starting));
                 boolean hired=BandService.hire(owner,hand,InteractionHand.MAIN_HAND);
@@ -184,6 +200,14 @@ public final class BandServiceTests {
             if (band!=null) data.removeEmptyBand(band);
         }
         test.succeed();
+    }
+
+    static void previouslyHired(HandEntity hand) {
+        var prior = new BandData.Band(UUID.randomUUID());
+        var member = new BandData.Member("Former crew fixture", hand.profession(), hand.theme());
+        prior.hands.put(hand.getUUID(), member);
+        hand.syncBand(prior, member);
+        hand.syncBand(null, null);
     }
 
     @GameTest(template="crew_yard")
