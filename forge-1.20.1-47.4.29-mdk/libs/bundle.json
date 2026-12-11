@@ -6,15 +6,16 @@
     {
       "file": "appliedenergistics2-forge-15.4.10.jar",
       "scope": "runtime",
-      "size": 8417759,
-      "sha256": "6dcc2b2c827be6b8a6958e2f859577b466dbaaef327fffa5f0206f252909bc7c",
+      "size": 8495956,
+      "sha256": "fbfee05c6674cb6b00fe425e945ca4818d41eb34069b60dcb4a36221a0390fcc",
       "mods": {
         "ae2": "15.4.10"
       },
-      "coordinate": "local.immersiveastra:appliedenergistics2-forge-15.4.10:6dcc2b2c827be6b8",
+      "coordinate": "local.immersiveastra:appliedenergistics2-forge-15.4.10:fbfee05c6674cb6b",
       "license": "See GitHub repository for details",
       "source": {
-        "maven": "appeng:appliedenergistics2-forge:15.4.10"
+        "url": "https://modrinth.com/mod/ae2/version/7KVs6HMQ",
+        "kind": "upstream-release"
       }
     },
     {
