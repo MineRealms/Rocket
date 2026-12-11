@@ -19,10 +19,11 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 
-public final class SiteConsole extends DialBlock {
+public class SiteConsole extends DialBlock {
     private final boolean pump;
 
     public SiteConsole(boolean pump) {
+        super(pump ? net.minecraft.world.level.material.PushReaction.NORMAL : net.minecraft.world.level.material.PushReaction.BLOCK);
         this.pump = pump;
         registerDefaultState(defaultBlockState().setValue(BlockStateProperties.LIT, false).setValue(FieldSite.ANNEX, false));
     }
@@ -39,18 +40,14 @@ public final class SiteConsole extends DialBlock {
         return InteractionResult.CONSUME;
     }
 
-    private String operate(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand) {
+    protected String operate(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand) {
         if (state.getValue(BlockStateProperties.LIT)) {
+            if (!pump && !state.getValue(FieldSite.ANNEX) && level instanceof net.minecraft.server.level.ServerLevel server)
+                return ArchiveGuardian.activate(server, pos, state, player, player.getItemInHand(hand));
             if (pump) fillBasin(level, pos, state);
             return pump ? "water_running" : "archive_read";
         }
-        Direction side = state.getValue(FACING).getClockWise();
-        Block control = pump ? Civilization.VALVE.get() : Civilization.MIRROR.get();
-        for (Direction outward : new Direction[]{side, side.getOpposite()}) {
-            BlockState dial = level.getBlockState(pos.relative(outward, 3));
-            if (!dial.is(control) || dial.getValue(FACING) != outward.getOpposite())
-                return pump ? "align_valves" : "align_mirrors";
-        }
+        if (!aligned(state, level, pos)) return pump ? "align_valves" : "align_mirrors";
         ItemStack held = player.getItemInHand(hand);
         if (pump && !held.is(Items.COPPER_INGOT)) return "need_copper";
         if (!level.setBlockAndUpdate(pos, state.setValue(BlockStateProperties.LIT, true))) return "retry";
@@ -70,5 +67,15 @@ public final class SiteConsole extends DialBlock {
         if (basin.is(Blocks.CAULDRON) || (basin.is(Blocks.WATER_CAULDRON) && basin.getValue(LayeredCauldronBlock.LEVEL) < 3)) {
             level.setBlockAndUpdate(outlet, Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 3));
         }
+    }
+
+    protected boolean aligned(BlockState state, Level level, BlockPos pos) {
+        Direction side = state.getValue(FACING).getClockWise();
+        Block control = pump ? Civilization.VALVE.get() : Civilization.MIRROR.get();
+        for (Direction outward : new Direction[]{side, side.getOpposite()}) {
+            BlockState dial = level.getBlockState(pos.relative(outward, 3));
+            if (!dial.is(control) || dial.getValue(FACING) != outward.getOpposite()) return false;
+        }
+        return true;
     }
 }

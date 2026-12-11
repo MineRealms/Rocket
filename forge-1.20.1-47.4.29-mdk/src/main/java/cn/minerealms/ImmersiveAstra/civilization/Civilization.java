@@ -7,6 +7,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraftforge.fml.ModList;
 import net.minecraft.world.level.block.Block;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
@@ -33,10 +36,24 @@ public final class Civilization {
     public static final RegistryObject<Block> MIRROR = BLOCKS.register("mirror_dial", DialBlock::new);
     public static final RegistryObject<Block> VALVE = BLOCKS.register("pump_valve", DialBlock::new);
     public static final RegistryObject<Block> ARCHIVE = BLOCKS.register("lunar_archive", () -> new SiteConsole(false));
-    public static final RegistryObject<Block> PUMP = BLOCKS.register("martian_pump", () -> new SiteConsole(true));
+    public static final RegistryObject<Block> PUMP = BLOCKS.register("martian_pump", PumpConsole::new);
+    public static final RegistryObject<Block> HOOFPRINTS = BLOCKS.register("martian_hoofprints", () -> new Block(
+            BlockBehaviour.Properties.copy(Blocks.TERRACOTTA)));
+    private static final RegistryObject<Item> HOOFPRINT_ITEM = ITEMS.register("martian_hoofprints",
+            () -> new BlockItem(HOOFPRINTS.get(), new Item.Properties()));
     public static final RegistryObject<Item> READER = ITEMS.register("survey_reader", SurveyReader::new);
-    public static final RegistryObject<Item> STANDARD = ITEMS.register("optical_standard", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> STANDARD = ITEMS.register("optical_standard", () -> new OpticalStandard(new Item.Properties()));
     public static final RegistryObject<Item> MEMBRANE = ITEMS.register("ceramic_membrane", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> ARCHIVE_CHART = ITEMS.register("archive_chart", () -> new Item(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<EntityType<SaltSwarm>> SALT_SWARM = ENTITIES.register("salt_swarm",
+            () -> EntityType.Builder.of(SaltSwarm::new, MobCategory.MONSTER).sized(.44f, .26f)
+                    .clientTrackingRange(8).build(ExampleMod.MODID + ":salt_swarm"));
+    public static final RegistryObject<EntityType<IcePackBeast>> ICE_PACK_BEAST = ENTITIES.register("ice_pack_beast",
+            () -> EntityType.Builder.of(IcePackBeast::new, MobCategory.CREATURE).sized(1.25f, 1.45f)
+                    .clientTrackingRange(8).build(ExampleMod.MODID + ":ice_pack_beast"));
+    public static final RegistryObject<EntityType<ArchiveGuardian>> ARCHIVE_GUARDIAN = ENTITIES.register("archive_guardian",
+            () -> EntityType.Builder.of(ArchiveGuardian::new, MobCategory.MONSTER).sized(1.45f, 1.8f)
+                    .clientTrackingRange(8).build(ExampleMod.MODID + ":archive_guardian"));
 
     public static final RegistryObject<EntityType<SiteInhabitant>> ENGINEER = inhabitant("pump_engineer", MobCategory.CREATURE, 0.6f, 1.8f);
     public static final RegistryObject<EntityType<SiteInhabitant>> PORTER = inhabitant("ice_porter", MobCategory.CREATURE, 0.7f, 1.7f);
@@ -79,6 +96,8 @@ public final class Civilization {
         output.accept(JOURNAL.get());
         output.accept(STANDARD.get());
         output.accept(MEMBRANE.get());
+        output.accept(ARCHIVE_CHART.get());
+        output.accept(HOOFPRINT_ITEM.get());
         if (ModList.get().isLoaded("gtceu")) output.accept(READER.get());
     }
 
@@ -88,6 +107,9 @@ public final class Civilization {
             event.put(type, SiteInhabitant.attributes(type).build());
         }
         event.put(LUNAR_WARD.get(), LunarWard.attributes().build());
+        event.put(SALT_SWARM.get(), SaltSwarm.attributes().build());
+        event.put(ICE_PACK_BEAST.get(), IcePackBeast.attributes().build());
+        event.put(ARCHIVE_GUARDIAN.get(), ArchiveGuardian.attributes().build());
     }
 
     private Civilization() {}

@@ -126,6 +126,8 @@ def cellar():
     b.box(23, 19, 22, 33, 19, 22, GRATE)
     b.entity(10, 24, "ice_factor")
     b.entity(8, 15, "ice_porter")
+    b.entity(11, 14, "ice_pack_beast")
+    b.entity(14, 14, "ice_pack_beast", age=-24000)
     return b
 
 

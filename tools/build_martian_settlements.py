@@ -50,8 +50,8 @@ class Building:
             self.put(x, y, z, "minecraft:ladder", facing="south", waterlogged="false")
             self.put(x, y, z + 1, AIR)
 
-    def entity(self, x, z, kind):
-        self.residents.append((x, z, kind))
+    def entity(self, x, z, kind, y=1, age=0):
+        self.residents.append((x, y, z, kind, age))
 
     def write(self, name):
         palette, states, blocks, entities = [], {}, [], []
@@ -64,11 +64,13 @@ class Building:
                     entry["Properties"] = (10, {k: (8, v) for k, v in props})
                 palette.append(entry)
             blocks.append({"pos": (9, (3, list(pos))), "state": (3, states[state])})
-        for x, z, kind in self.residents:
-            assert self.blocks[x, 1, z][0] == AIR and self.blocks[x, 2, z][0] == AIR
-            entities.append({"pos": (9, (6, [x + 0.5, 1., z + 0.5])),
-                             "blockPos": (9, (3, [x, 1, z])),
-                             "nbt": (10, {"id": (8, NS + kind), "PersistenceRequired": (1, 1)})})
+        for x, y, z, kind, age in self.residents:
+            assert self.blocks[x, y, z][0] == AIR and self.blocks[x, y + 1, z][0] == AIR
+            nbt = {"id": (8, NS + kind), "PersistenceRequired": (1, 1)}
+            if age:
+                nbt["Age"] = (3, age)
+            entities.append({"pos": (9, (6, [x + 0.5, float(y), z + 0.5])),
+                             "blockPos": (9, (3, [x, y, z])), "nbt": (10, nbt)})
         size = [max(axis) + 1 for axis in zip(*self.blocks)]
         assert max(size) <= 48 and all(min(axis) >= 0 for axis in zip(*self.blocks))
         root = {"DataVersion": (3, 3465), "size": (9, (3, size)), "palette": (9, (10, palette)),
@@ -117,6 +119,14 @@ def exchange():
     b.put(24, 2, 13, "minecraft:snow_block")
     for x in (12, 19):
         b.box(x, 1, 17, x, 1, 21, BRICK)
+    # The loading trail is at grade. A clear lane connects the prints to the ladder.
+    b.box(14, 8, 3, 17, 9, 22, ROCK)
+    b.box(14, 10, 3, 17, 13, 22, AIR)
+    for step, z in enumerate(range(3, 23, 2)):
+        b.put(15 + step % 2, 9, z, NS + "martian_hoofprints")
+    b.entity(15, 17, "ice_pack_beast", y=10)
+    b.entity(16, 14, "ice_pack_beast", y=10, age=-24000)
+    b.entity(15, 8, "ice_porter", y=10)
     b.entity(13, 11, "ice_factor")
     b.entity(25, 10, "ice_porter")
     return b

@@ -12,13 +12,18 @@ import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 
 public class DialBlock extends HorizontalDirectionalBlock {
     public DialBlock() {
-        super(Properties.copy(Blocks.CUT_COPPER).strength(3.5f));
+        this(PushReaction.NORMAL);
+    }
+
+    protected DialBlock(PushReaction reaction) {
+        super(Properties.copy(Blocks.CUT_COPPER).strength(3.5f).pushReaction(reaction));
     }
 
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {

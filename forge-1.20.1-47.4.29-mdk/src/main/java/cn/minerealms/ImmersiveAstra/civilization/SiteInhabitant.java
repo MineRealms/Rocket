@@ -110,6 +110,7 @@ public final class SiteInhabitant extends PathfinderMob {
     }
 
     private String pumpReply(BlockState station, Player player, InteractionHand hand) {
+        if (station.is(Civilization.HOOFPRINTS.get())) return "trail_porter";
         if (station.is(Civilization.MANIFEST.get())) return "cold_store_porter";
         boolean engineer = getType() == Civilization.ENGINEER.get();
         if (station.getValue(BlockStateProperties.LIT)) {
@@ -131,7 +132,7 @@ public final class SiteInhabitant extends PathfinderMob {
         if (!leftValve.is(Civilization.VALVE.get()) || !rightValve.is(Civilization.VALVE.get())) return "engineer_missing_valve";
         boolean leftOK = leftValve.getValue(DialBlock.FACING) == left.getOpposite();
         boolean rightOK = rightValve.getValue(DialBlock.FACING) == left;
-        if (leftOK && rightOK) return "need_copper";
+        if (leftOK && rightOK) return station.getValue(PumpConsole.VENTED) ? "need_copper" : "brine_warning";
         if (leftOK) return "engineer_turn_right";
         if (rightOK) return "engineer_turn_left";
         return "engineer";
@@ -141,7 +142,8 @@ public final class SiteInhabitant extends PathfinderMob {
         if (getType() == Civilization.ICE_FACTOR.get()) return state.is(Civilization.MANIFEST.get());
         if (getType() == Civilization.VENT_MECHANIC.get()) return state.is(Civilization.GOVERNOR.get());
         return state.is(Civilization.PUMP.get()) ||
-                (getType() == Civilization.PORTER.get() && state.is(Civilization.MANIFEST.get()));
+                (getType() == Civilization.PORTER.get()
+                        && (state.is(Civilization.MANIFEST.get()) || state.is(Civilization.HOOFPRINTS.get())));
     }
 
     // A sleeping chunk is not a missing workstation. Keep the binding without loading it.
