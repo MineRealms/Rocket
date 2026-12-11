@@ -389,7 +389,9 @@ def main():
             result.extend(expand(item) for item in (entry if isinstance(entry, list) else [entry]))
         return result
 
-    jvm_args = ["-Xmx4G"] + args.jvm_arg + arguments("jvm")
+    # The integrated server also builds the pack's recipe indexes in the client JVM.
+    default_heap = "-Xmx4G" if args.server else "-Xmx6G"
+    jvm_args = [default_heap] + args.jvm_arg + arguments("jvm")
     game_args = arguments("game")
     all_args = jvm_args + [profile["mainClass"]] + game_args
     # Java argument files avoid Windows' command-line length limit.

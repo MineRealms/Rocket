@@ -131,7 +131,11 @@ public final class ZombieConductTests {
             test.assertTrue(!ZombieChestOwnership.newlyPlaced(level, owned.getBlockPos())
                     && ZombieChestOwnership.raidTarget(level, owned.getBlockPos()), "The player chest did not age into an eligible target");
             zombie.discard();
-            var raider = test.spawnWithNoFreeWill(EntityType.HUSK, zombieStart);
+            // Use the open approach left by the first raid to test the expired grace period within reach.
+            var approach = playerChest.north();
+            test.assertBlockPresent(Blocks.AIR, approach);
+            var raider = test.spawnWithNoFreeWill(EntityType.HUSK, approach);
+            raider.setBaby(false);
             raider.setYRot(0);
             raider.setYHeadRot(0);
             var raid = new ZombieRaidGoal(raider);
