@@ -54,6 +54,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     final SimpleContainer provisions = new SimpleContainer(4);
     final SimpleContainer valuables = new SimpleContainer(4);
     final HandBrain brain = new HandBrain(this);
+    final HandRecovery recovery = new HandRecovery(this);
 
     public HandEntity(EntityType<? extends Villager> type, Level level) { super(type, level); }
     public HandTrades handTrades() { return trades; }
@@ -136,19 +137,26 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     @Override protected void customServerAiStep() {
+        var level = (ServerLevel)level();
         if (restoreMembership) {
-            var band = BandData.get((ServerLevel)level()).forHand(getUUID());
+            var band = BandData.get(level).forHand(getUUID());
             syncBand(band, band == null ? null : band.hands.get(getUUID()));
             restoreMembership = false;
         }
+        recovery.tickRest();
         if (commander == null) {
             if (!surveyedHome) {
                 identifyVillage();
             }
             boolean night = level().isNight();
-            if (tickVillageDefense(night)) return;
-            if (!night && getTradingPlayer() == null && !isSleeping() && brain.scavenge()) return;
+            if (tickVillageDefense(night)
+                    || recovery.seek(level, null, !night)
+                    || !night && getTradingPlayer() == null && !isSleeping() && brain.scavenge()) {
+                brain.usePathDoors();
+                return;
+            }
             brain.stopScavenging();
+            if (night && isBandfolk()) brain.seekNightShelter();
             super.customServerAiStep();
             return;
         }
@@ -162,6 +170,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             }
         }
         brain.tick();
+        brain.usePathDoors();
         if (tickCount % 20 == 0 && profession() == Profession.TRADER) trades.tick();
     }
 
@@ -194,6 +203,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             villageRetreat = retreat;
         }
         if (villageTarget == null) return false;
+        recovery.stopSeeking();
         if (villageRetreat) brain.flee(villageTarget);
         else brain.defendVillage(villageTarget);
         return true;
@@ -202,6 +212,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     public void syncBand(@Nullable Band band, @Nullable Member member) {
         boolean leaving = commander != null && (band == null || member == null);
         boolean joining = commander == null && band != null && member != null;
+        if (leaving || joining) recovery.stopSeeking();
         if (leaving || (member != null && member.profession != profession())) {
             trades.close();
             jobs.returnCargo(this);
@@ -233,6 +244,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
             getNavigation().stop();
             if (isSleeping()) stopSleeping();
+            releasePoi(MemoryModuleType.HOME);
+            getBrain().eraseMemory(MemoryModuleType.HOME);
         }
         commander = band.commander;
         wasHired = true;
@@ -329,7 +342,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         return item.isAlive() && !item.hasPickUpDelay() && wantsToPickUp(item.getItem()) && HandJobs.unreserved(item);
     }
 
-    private void finishPickup(ItemEntity item, ItemStack remaining, int pickedUp) {
+    void finishPickup(ItemEntity item, ItemStack remaining, int pickedUp) {
         if (pickedUp <= 0) return;
         onItemPickup(item);
         take(item, pickedUp);
@@ -386,8 +399,10 @@ public final class HandEntity extends Villager implements HandTrades.Host {
 
     @Override public boolean hurt(DamageSource source, float damage) {
         boolean hit = super.hurt(source, damage);
-        if (hit && isAlive() && commander != null && !level().isClientSide && source.getEntity() instanceof LivingEntity attacker)
-            brain.attacked(attacker);
+        if (hit && isAlive() && !level().isClientSide) {
+            recovery.damaged();
+            if (commander != null && source.getEntity() instanceof LivingEntity attacker) brain.attacked(attacker);
+        }
         return hit;
     }
 

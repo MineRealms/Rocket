@@ -1,5 +1,8 @@
 package cn.minerealms.ImmersiveAstra.bandfolk;
 
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
+import java.util.Map;
+import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -9,11 +12,14 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraftforge.common.util.BlockSnapshot;
 import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -22,6 +28,8 @@ import net.minecraftforge.fml.common.Mod;
 public final class ZombieChestOwnership {
     private static final String OWNED = "bandfolk:owned_chest";
     private static final String WORLD_LOOT = "bandfolk:world_loot_chest";
+    private static final int PLACEMENT_GRACE_TICKS = 400;
+    private static final Map<ServerLevel, Long2LongOpenHashMap> FRESH_BLOCKS = new WeakHashMap<>();
 
     public interface LootSource {
         ResourceLocation bandfolk$getPendingLoot();
@@ -48,11 +56,32 @@ public final class ZombieChestOwnership {
 
     private static void recordPlacement(ServerLevel level, BlockSnapshot snapshot) {
         ZombieBuiltPlanks.updatePlacement(level, snapshot);
-        if (level.getBlockEntity(snapshot.getPos()) instanceof ChestBlockEntity chest
-                && !snapshot.getReplacedBlock().is(chest.getBlockState().getBlock())) {
+        BlockPos pos = snapshot.getPos();
+        var state = level.getBlockState(pos);
+        if (snapshot.getReplacedBlock().is(state.getBlock())) return;
+        if (level.getBlockEntity(pos) instanceof ChestBlockEntity chest) {
             chest.getPersistentData().putBoolean(OWNED, true);
             chest.setChanged();
+        } else if (state.is(BlockTags.WOODEN_DOORS) && state.getBlock() instanceof DoorBlock) {
+            if (state.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER) pos = pos.below();
+        } else {
+            return;
         }
+        FRESH_BLOCKS.computeIfAbsent(level, ignored -> new Long2LongOpenHashMap())
+                .put(pos.asLong(), level.getGameTime() + PLACEMENT_GRACE_TICKS);
+    }
+
+    static boolean newlyPlaced(ServerLevel level, BlockPos pos) {
+        var deadline = FRESH_BLOCKS.get(level);
+        return deadline != null && deadline.get(pos.asLong()) > level.getGameTime();
+    }
+
+    @SubscribeEvent
+    public static void expireFreshBlocks(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level) || level.getGameTime() % 100 != 0)
+            return;
+        var deadlines = FRESH_BLOCKS.get(level);
+        if (deadlines != null) deadlines.values().removeIf((long time) -> time <= level.getGameTime());
     }
 
     public static void rememberLootSource(BlockEntity blockEntity, ResourceLocation lootTable) {
@@ -93,7 +122,7 @@ public final class ZombieChestOwnership {
         chest.setChanged();
     }
 
-    private static boolean protectedLoot(ChestBlockEntity chest) {
+    static boolean protectedLoot(ChestBlockEntity chest) {
         if (chest.getPersistentData().getBoolean(WORLD_LOOT)) return true;
         return chest.getCustomName() != null && chest.getCustomName().getContents() instanceof TranslatableContents key
                 && key.getKey().equals("outpost.bandfolk.archive");

@@ -28,15 +28,19 @@ abstract class BandfolkZombieMixin extends Monster {
     @Unique private static final UUID BAND_FOLK_CHASE_SPEED = UUID.fromString("ab580b07-2d1b-41ce-9f24-ec6acbc62b5b");
     @Unique private boolean bandfolk$chasing;
     @Unique private boolean bandfolk$chasingAsBaby;
+    @Unique private ZombieRaidGoal bandfolk$raidGoal;
 
     protected BandfolkZombieMixin(EntityType<? extends Monster> type, Level level) { super(type, level); }
 
-    @Inject(method = {"registerGoals", "m_8099_"}, at = @At("TAIL"), remap = false)
-    private void bandfolk$registerRaidGoal(CallbackInfo callback) {
-        if ((Object)this instanceof ZombifiedPiglin) return;
+    @Inject(method = "<init>(Lnet/minecraft/world/entity/EntityType;Lnet/minecraft/world/level/Level;)V",
+            at = @At("TAIL"), remap = false)
+    private void bandfolk$registerRaidGoal(EntityType<? extends Zombie> type, Level level, CallbackInfo callback) {
+        // Subclasses may register their own goals without calling Zombie.registerGoals.
+        if (level.isClientSide || (Object)this instanceof ZombifiedPiglin) return;
         goalSelector.getAvailableGoals().stream().map(WrappedGoal::getGoal).filter(RemoveBlockGoal.class::isInstance)
                 .toList().forEach(goalSelector::removeGoal);
-        goalSelector.addGoal(1, new ZombieRaidGoal((Zombie)(Object)this));
+        bandfolk$raidGoal = new ZombieRaidGoal((Zombie)(Object)this);
+        goalSelector.addGoal(0, bandfolk$raidGoal);
     }
 
     @Inject(method = {"setCanBreakDoors", "m_34336_"}, at = @At("HEAD"), cancellable = true, remap = false)
@@ -55,6 +59,7 @@ abstract class BandfolkZombieMixin extends Monster {
     @Inject(method = {"aiStep", "m_8107_"}, at = @At("HEAD"), remap = false)
     private void bandfolk$equipAndSprint(CallbackInfo callback) {
         if (level().isClientSide || (Object)this instanceof ZombifiedPiglin || isNoAi()) return;
+        if (bandfolk$raidGoal != null) bandfolk$raidGoal.trackTarget();
         if (!canPickUpLoot()) setCanPickUpLoot(true);
         var target = getTarget();
         boolean chasing = target != null && target.isAlive() && !isInWaterOrBubble() && !isPassenger();

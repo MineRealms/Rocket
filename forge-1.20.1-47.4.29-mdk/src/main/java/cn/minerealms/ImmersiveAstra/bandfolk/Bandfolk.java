@@ -58,6 +58,7 @@ public final class Bandfolk {
         });
         bus.addListener((EntityAttributeCreationEvent event) -> event.put(REBEL.get(), RebelEntity.attributes().build()));
         MinecraftForge.EVENT_BUS.addListener(Bandfolk::remapOldHand);
+        MinecraftForge.EVENT_BUS.addListener(ZombieRaidGoal::keepCurrentTarget);
         MinecraftForge.EVENT_BUS.addListener(ModCommands::register);
     }
 

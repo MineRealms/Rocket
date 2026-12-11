@@ -5,22 +5,27 @@ import java.util.UUID;
 import net.minecraft.core.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.*;
-import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.behavior.BehaviorControl;
+import net.minecraft.world.entity.ai.behavior.InteractWithDoor;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
+import net.minecraft.world.entity.ai.util.LandRandomPos;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.monster.ZombifiedPiglin;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.ForgeEventFactory;
@@ -28,10 +33,11 @@ import cn.minerealms.ImmersiveAstra.bandfolk.BandData.*;
 
 final class HandBrain {
     private final HandEntity hand;
+    private final BehaviorControl<LivingEntity> doors = InteractWithDoor.create();
     private UUID anger, threat;
     private int angerTicks, defenseTicks, pathFailures;
     private long nextDecision, nextPath, lastAttack;
-    private long nextLootScan, lootDeadline;
+    private long nextLootScan, lootDeadline, nextShelterSearch;
     private BlockPos destination, stay;
     private ItemEntity supply;
     private Order order;
@@ -75,6 +81,39 @@ final class HandBrain {
         hand.getNavigation().stop();
     }
 
+    void usePathDoors() {
+        var level = (ServerLevel)hand.level();
+        var brain = hand.getBrain();
+        var path = hand.getNavigation().getPath();
+        if (path != null && !path.isDone()) {
+            // Custom jobs and combat bypass the villager brain's usual movement behavior.
+            brain.setMemory(MemoryModuleType.PATH, path);
+            doors.tryStart(level, hand, level.getGameTime());
+            return;
+        }
+        brain.eraseMemory(MemoryModuleType.PATH);
+        brain.getMemory(MemoryModuleType.DOORS_TO_CLOSE).filter(opened -> !opened.isEmpty()).ifPresent(opened -> {
+            var current = new Node(hand.getBlockX(), hand.getBlockY(), hand.getBlockZ());
+            InteractWithDoor.closeDoorsThatIHaveOpenedOrPassedThrough(level, hand, current, null, opened,
+                    brain.getMemory(MemoryModuleType.NEAREST_LIVING_ENTITIES));
+        });
+    }
+
+    void seekNightShelter() {
+        var level = hand.level();
+        var villagerBrain = hand.getBrain();
+        if (hand.tickCount < nextShelterSearch || hand.isSleeping() || !villagerBrain.isActive(Activity.REST)
+                || villagerBrain.hasMemoryValue(MemoryModuleType.HOME) || !level.canSeeSky(hand.blockPosition()))
+            return;
+        nextShelterSearch = hand.tickCount + 80 + hand.getRandom().nextInt(40);
+        Vec3 shelter = LandRandomPos.getPos(hand, 12, 4, pos ->
+                level.hasChunkAt(pos) && !level.canSeeSky(pos) ? -pos.distSqr(hand.blockPosition()) : Double.NEGATIVE_INFINITY);
+        if (shelter == null) return;
+        var path = hand.getNavigation().createPath(BlockPos.containing(shelter), 0);
+        if (path != null && path.canReach())
+            villagerBrain.setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(shelter, 0.6F, 0));
+    }
+
     void tick() {
         if (hand.commander() == null) return;
         ServerLevel level = (ServerLevel)hand.level();
@@ -97,10 +136,12 @@ final class HandBrain {
         if (!validOpponent(opponent)) opponent = hand.getTarget() instanceof Enemy ? hand.getTarget() : null;
         if (!validOpponent(opponent)) opponent = nearbyMonster(ceaseCombat || guard);
         if (opponent != null) {
+            hand.recovery.stopSeeking();
             hand.jobs.interrupt(hand); fight(opponent); return;
         }
         if (hand.getTarget() != null) stopVillageDefense();
-        if (hand.hunger() >= 80) { hand.jobs.interrupt(hand); eat(band); return; }
+        if (hand.recovery.seek(level, band, true)) { hand.jobs.interrupt(hand); return; }
+        if (hand.hunger() >= 80) { hand.jobs.interrupt(hand); roam(hand.blockPosition(), 5, 0.55); return; }
         if (order!=Order.WORK) hand.jobs.interrupt(hand);
         if (order==Order.STAY) { approach(stay,1,0.8); return; }
         if (order==Order.FOLLOW) {
@@ -235,6 +276,7 @@ final class HandBrain {
     void stopVillageDefense() {
         clearCombat();
         hand.getNavigation().stop();
+        usePathDoors();
         nextPath = 0;
     }
 
@@ -339,41 +381,6 @@ final class HandBrain {
     private BlockPos closestMark(Band band,ChestMode mode) {
         return band.marks.entrySet().stream().filter(e->e.getValue()==mode).map(e->local(e.getKey()))
                 .filter(java.util.Objects::nonNull).min(Comparator.comparingDouble(hand.blockPosition()::distSqr)).orElse(null);
-    }
-
-    private void eat(Band band) {
-        if (takeFood(hand.provisions)) return;
-        var level=(ServerLevel)hand.level();
-        if (band.strongbox!=null && local(band.strongbox)==null) {
-            roam(hand.blockPosition(), 5, 0.55); return;
-        }
-        java.util.List<GlobalPos> sources=new java.util.ArrayList<>();
-        if(band.strongbox!=null) sources.add(band.strongbox);
-        for(var mark:band.marks.entrySet()) if(mark.getValue()==ChestMode.SORT_FOOD) sources.add(mark.getKey());
-        for (var pos:sources) {
-            if(local(pos)==null) continue;
-            var container=BandService.container(level,pos);
-            if(container==null || !container.hasAnyMatching(s->s.isEdible())) continue;
-            if(pos.pos().closerThan(hand.blockPosition(),3.5)) {
-                if (takeFood(container)) ZombieChestOwnership.recordUse(level, pos.pos());
-            }
-            else walk(pos.pos(),0.9);
-            return;
-        }
-        roam(hand.blockPosition(),5,0.55);
-    }
-
-    private boolean takeFood(Container container) {
-        for(int slot=0;slot<container.getContainerSize();slot++) {
-            ItemStack stack=container.getItem(slot);
-            var food=stack.getFoodProperties(hand);
-            if(food==null || stack.isEmpty()) continue;
-            var eaten=container.removeItem(slot,1);
-            if(eaten.isEmpty()) continue;
-            container.setChanged(); hand.setHunger(Math.max(0,hand.hunger()-Math.max(20,food.getNutrition()*8)));
-            return true;
-        }
-        return false;
     }
 
     void updateOrder(Order current) {

@@ -19,6 +19,47 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class HandConductTests {
+    @GameTest(template = "hand_meadow", batch = "bandfolk_hand_combat_door", timeoutTicks = 180)
+    public static void handsOpenWoodenDoorsWhilePursuingZombies(GameTestHelper test) {
+        var level = test.getLevel();
+        var data = BandData.get(level);
+        var band = new BandData.Band(UUID.randomUUID());
+        band.order = BandData.Order.STAY;
+        data.add(band);
+        var room = new BlockPos(5, 45, 6);
+        for (int offset : new int[]{0, 4}) {
+            var door = room.east(offset);
+            for (int x = -1; x <= 1; x++) {
+                for (int z = -4; z <= 4; z++) {
+                    test.setBlock(door.offset(x, -1, z), Blocks.STONE);
+                    for (int y = 0; y <= 2; y++)
+                        test.setBlock(door.offset(x, y, z), x != 0 || Math.abs(z) == 4 ? Blocks.STONE : Blocks.AIR);
+                }
+            }
+            var state = Blocks.OAK_DOOR.defaultBlockState().setValue(
+                    net.minecraft.world.level.block.DoorBlock.FACING, net.minecraft.core.Direction.NORTH);
+            test.setBlock(door, state);
+            test.setBlock(door.above(), state.setValue(net.minecraft.world.level.block.DoorBlock.HALF,
+                    net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+        }
+        var resident = (HandEntity)test.spawn(EntityType.VILLAGER, room.north(2));
+        resident.setHomeVillage(0L);
+        resident.setProfession(BandData.Profession.WARDEN);
+        var hired = (HandEntity)test.spawn(EntityType.VILLAGER, room.east(4).north(2));
+        var member = new BandData.Member("Door guard", BandData.Profession.WARDEN, BandData.TradeTheme.GEAR);
+        data.addHand(band, hired.getUUID(), member);
+        hired.syncBand(band, member);
+        var first = test.spawnWithNoFreeWill(EntityType.HUSK, room.south(3));
+        var second = test.spawnWithNoFreeWill(EntityType.HUSK, room.east(4).south(3));
+        test.assertTrue(!resident.hasLineOfSight(first) && !hired.hasLineOfSight(second), "The doors did not block both guards");
+        test.succeedWhen(() -> {
+            test.assertTrue(first.getHealth() < first.getMaxHealth(), "The resident could not get through a wooden door");
+            test.assertTrue(second.getHealth() < second.getMaxHealth(), "The hired guard could not get through a wooden door");
+            test.assertBlockPresent(Blocks.OAK_DOOR, room);
+            test.assertBlockPresent(Blocks.OAK_DOOR, room.east(4));
+        });
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_night", timeoutTicks = 165)
     public static void unhiredVillagerSleepsInsteadOfHuntingAtNight(GameTestHelper test) {
         var level = test.getLevel();

@@ -41,6 +41,7 @@ public final class HandGuardTests {
 
         BlockPos left=test.absolutePos(new BlockPos(0,1,0));
         BlockPos right=left.east();
+        actor.setPos(right.getX() + 0.5, right.getY() + 1, right.getZ() + 1.5);
         var chest=Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING,Direction.NORTH);
         level.setBlock(left,chest.setValue(ChestBlock.TYPE,ChestType.LEFT),2);
         level.setBlock(right,chest.setValue(ChestBlock.TYPE,ChestType.RIGHT),2);
