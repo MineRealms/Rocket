@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "gcyr:proxima_centauri_b_dark_side",
+      "required": false
+    }
+  ]
+}

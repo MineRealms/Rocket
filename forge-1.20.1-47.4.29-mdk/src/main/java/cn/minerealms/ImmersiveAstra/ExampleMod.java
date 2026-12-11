@@ -82,6 +82,7 @@ public class ExampleMod
     {
         IEventBus modEventBus = context.getModEventBus();
         cn.minerealms.ImmersiveAstra.civilization.Civilization.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.fauna.PlanetFauna.register(modEventBus);
         cn.minerealms.ImmersiveAstra.hv.HvContent.register(modEventBus);
         cn.minerealms.ImmersiveAstra.hv.ArcaneContent.register(modEventBus);
         cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.register(modEventBus);

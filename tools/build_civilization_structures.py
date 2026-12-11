@@ -1,4 +1,4 @@
-"""Build the two original rigid site templates as Java Edition structure NBT."""
+"""Build the rigid site templates as Java Edition structure NBT."""
 import gzip
 import struct
 from pathlib import Path
@@ -121,6 +121,66 @@ def site(name, pump):
     (DATA/(name+".nbt")).write_bytes(gzip.compress(bytes([10,0,0])+encode(10,root),mtime=0))
 
 
+def venus_thermal_station():
+    palette, blocks = [], {}
+
+    def place(x, y, z, block, **properties):
+        name = block if ":" in block else "minecraft:" + block
+        state = {"Name": (8, name)}
+        if properties:
+            state["Properties"] = (10, {key: (8, value) for key, value in properties.items()})
+        if state not in palette:
+            palette.append(state)
+        blocks[x, y, z] = palette.index(state)
+
+    wall = "polished_blackstone_bricks"
+    for x in range(11):
+        for z in range(11):
+            for y in range(6):
+                outer = x in (0, 10) or z in (0, 10)
+                place(x, y, z, wall if outer or y in (0, 5) else "air")
+
+    # The surface intake marks the ladder. The vent chamber sits behind an iron bulkhead.
+    for y in range(1, 9):
+        if y >= 6:
+            place(2, y, 0, wall)
+            place(3, y, 0, wall)
+            place(4, y, 0, wall)
+        place(3, y, 1, "ladder", facing="south", waterlogged="false")
+    for x in (1, 9):
+        for z in (1, 9):
+            for y in range(6, 9):
+                place(x, y, z, "polished_basalt", axis="y")
+            place(x, 9, z, "shroomlight")
+            place(x, 10, z, "yellow_stained_glass")
+    for x in range(2, 9):
+        place(x, 5, 8, "chiseled_polished_blackstone")
+        place(x, 1, 4, wall)
+        place(x, 2, 4, "glass" if x in (3, 7) else wall)
+        for y in (3, 4):
+            place(x, y, 4, wall)
+    for x in (1, 9):
+        for y in range(1, 5):
+            place(x, y, 4, wall)
+    for y, half in ((1, "lower"), (2, "upper")):
+        place(5, y, 4, "iron_door", facing="north", half=half, hinge="left",
+              open="false", powered="false")
+    for z, facing in ((3, "north"), (5, "south")):
+        place(4, 2, z, "stone_button", face="wall", facing=facing, powered="false")
+    place(3, 4, 2, "ochre_froglight")
+    place(7, 4, 7, "ochre_froglight")
+    for x in (3, 7):
+        for z in (6, 8):
+            place(x, 0, z, "magma_block")
+    place(5, 0, 6, NS + "venus_thermal_vent", released="false")
+
+    records = [{"pos": (9, (3, list(pos))), "state": (3, state)} for pos, state in blocks.items()]
+    root = {"DataVersion": (3, 3465), "size": (9, (3, [11, 11, 11])), "palette": (9, (10, palette)),
+            "blocks": (9, (10, records)), "entities": (9, (10, []))}
+    (DATA / "venus_thermal_station.nbt").write_bytes(gzip.compress(bytes([10, 0, 0]) + encode(10, root), mtime=0))
+
+
 if __name__ == "__main__":
     site("lunar_mirror_array",False)
     site("martian_pumping_station",True)
+    venus_thermal_station()

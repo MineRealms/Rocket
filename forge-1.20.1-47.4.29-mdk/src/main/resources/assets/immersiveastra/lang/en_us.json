@@ -555,5 +555,9 @@
   "immersiveastra.orbital.astral.waiting": "Preparing optics",
   "immersiveastra.orbital.astral.dark": "In planetary shadow",
   "immersiveastra.orbital.astral.lit": "Sunlit exposure",
-  "immersiveastra.orbital.astral.complete": "Orbital spectrum ready. Use the observatory to collect it."
+  "immersiveastra.orbital.astral.complete": "Orbital spectrum ready. Use the observatory to collect it.",
+  "entity.immersiveastra.mossback": "Mossback",
+  "entity.immersiveastra.redlight_skimmer": "Redlight Skimmer",
+  "entity.immersiveastra.iceshell_stalker": "Iceshell Stalker",
+  "block.immersiveastra.venus_thermal_vent": "Venus Thermal Vent"
 }

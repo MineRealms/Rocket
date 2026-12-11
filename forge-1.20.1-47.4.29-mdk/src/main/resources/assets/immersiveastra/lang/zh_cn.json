@@ -555,5 +555,9 @@
   "immersiveastra.orbital.astral.waiting": "正在准备光学组件",
   "immersiveastra.orbital.astral.dark": "位于行星阴影",
   "immersiveastra.orbital.astral.lit": "日照曝光",
-  "immersiveastra.orbital.astral.complete": "轨道星谱已生成，右键观测仪收取。"
+  "immersiveastra.orbital.astral.complete": "轨道星谱已生成，右键观测仪收取。",
+  "entity.immersiveastra.mossback": "苔背兽",
+  "entity.immersiveastra.redlight_skimmer": "红光掠虫",
+  "entity.immersiveastra.iceshell_stalker": "冰膜伏兽",
+  "block.immersiveastra.venus_thermal_vent": "金星热泉排气口"
 }
