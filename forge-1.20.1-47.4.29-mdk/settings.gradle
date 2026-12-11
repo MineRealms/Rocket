@@ -3,3 +3,4 @@ plugins {
 }
 
 rootProject.name = 'immersiveastra'
+include 'astra-civilization'

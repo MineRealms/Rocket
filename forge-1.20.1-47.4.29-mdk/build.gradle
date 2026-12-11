@@ -16,6 +16,8 @@ base.archivesName = 'immersiveastra'
 
 // Mojang ships Java 17 to end users in 1.18+, so your mod should target Java 17.
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+def devCivilization = providers.gradleProperty('devCivilization').map { it.toBoolean() }.getOrElse(true)
+def devTestNamespaces = devCivilization ? "${mod_id},bandfolk" : mod_id
 
 println "Java: ${providers.systemProperty('java.version').get()}, " +
         "JVM: ${providers.systemProperty('java.vm.version').get()} (${providers.systemProperty('java.vendor').get()}), " +
@@ -42,19 +44,19 @@ minecraft {
         }
 
         register('client') {
-            systemProperty 'forge.enabledGameTestNamespaces', "${mod_id},bandfolk"
+            systemProperty 'forge.enabledGameTestNamespaces', devTestNamespaces
             if (providers.gradleProperty('quickPlay').isPresent()) {
                 args '--quickPlaySingleplayer', providers.gradleProperty('quickPlay').get()
             }
         }
 
         register('server') {
-            systemProperty 'forge.enabledGameTestNamespaces', "${mod_id},bandfolk"
+            systemProperty 'forge.enabledGameTestNamespaces', devTestNamespaces
             args '--nogui'
         }
 
         register('gameTestServer') {
-            systemProperty 'forge.enabledGameTestNamespaces', "${mod_id},bandfolk"
+            systemProperty 'forge.enabledGameTestNamespaces', devTestNamespaces
         }
 
         register('data') {
@@ -110,6 +112,9 @@ tasks.named('test', Test) { failOnNoDiscoveredTests = false }
 tasks.named('check') { dependsOn verifyCelestial, verifyProgression, verifyHvFlights, verifyElevatorMesh }
 
 dependencies {
+    if (devCivilization) {
+        runtimeOnly project(path: ':astra-civilization', configuration: 'devMod')
+    }
     if (providers.gradleProperty('rosettaBridgeDir').isPresent()) {
         runtimeOnly renamer.dependency('local:rosetta_remote_debug_bridge:1.0.0')
     }
@@ -123,6 +128,8 @@ dependencies {
 
 // Development hosts are pinned locally; none are embedded in the distributable mod.
 apply from: 'gradle/dev-mods.gradle'
+
+tasks.named('assemble') { dependsOn ':astra-civilization:assemble' }
 
 abstract class DynamicsMetadata extends DefaultTask {
     @Input abstract Property<String> getMetadata()

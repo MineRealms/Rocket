@@ -98,24 +98,3 @@ description='''${mod_description}'''
 # stop your mod loading on the server for example.
 #[features.${mod_id}]
 #openGLVersion="[3.2,)"
-
-[[mods]]
-modId="bandfolk"
-version="${mod_version}"
-displayName="Bandfolk"
-authors="${mod_authors}"
-description="Hire a crew, manage its shared strongbox, and assign work from your ledger."
-
-[[dependencies.bandfolk]]
-    modId="forge"
-    mandatory=true
-    versionRange="${forge_version_range}"
-    ordering="NONE"
-    side="BOTH"
-
-[[dependencies.bandfolk]]
-    modId="minecraft"
-    mandatory=true
-    versionRange="${minecraft_version_range}"
-    ordering="NONE"
-    side="BOTH"
