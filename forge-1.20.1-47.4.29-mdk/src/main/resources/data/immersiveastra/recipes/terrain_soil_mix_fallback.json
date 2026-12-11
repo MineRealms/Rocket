@@ -1,0 +1,40 @@
+{
+  "type": "forge:conditional",
+  "recipes": [
+    {
+      "conditions": [
+        {
+          "type": "forge:not",
+          "value": {
+            "type": "forge:mod_loaded",
+            "modid": "gtceu"
+          }
+        }
+      ],
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "category": "misc",
+        "pattern": [
+          "BKB",
+          "MKM",
+          "MM "
+        ],
+        "key": {
+          "B": {
+            "item": "minecraft:bone_meal"
+          },
+          "K": {
+            "item": "minecraft:dried_kelp"
+          },
+          "M": {
+            "item": "minecraft:mud"
+          }
+        },
+        "result": {
+          "item": "immersiveastra:terrain_soil_mix",
+          "count": 8
+        }
+      }
+    }
+  ]
+}

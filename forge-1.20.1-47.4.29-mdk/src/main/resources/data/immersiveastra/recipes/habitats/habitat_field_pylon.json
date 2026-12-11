@@ -1,0 +1,46 @@
+{
+  "type": "forge:conditional",
+  "recipes": [
+    {
+      "conditions": [
+        {
+          "type": "forge:not",
+          "value": {
+            "type": "forge:mod_loaded",
+            "modid": "gtceu"
+          }
+        }
+      ],
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "category": "misc",
+        "pattern": [
+          "ACA",
+          "ORO",
+          "ICI"
+        ],
+        "key": {
+          "A": {
+            "item": "minecraft:amethyst_block"
+          },
+          "C": {
+            "item": "minecraft:copper_block"
+          },
+          "O": {
+            "item": "minecraft:obsidian"
+          },
+          "R": {
+            "item": "minecraft:redstone_block"
+          },
+          "I": {
+            "item": "minecraft:iron_block"
+          }
+        },
+        "result": {
+          "item": "immersiveastra:habitat_field_pylon",
+          "count": 2
+        }
+      }
+    }
+  ]
+}

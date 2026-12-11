@@ -65,7 +65,7 @@ public final class TelemetryAssets extends SavedData {
     private static final UUID UNOWNED = new UUID(0, 0);
     private static final ResourceLocation CENTER = TelemetryCenter.id("telemetry_center");
     private static final Map<String, Integer> SORT = Map.of("pad", 0, "flight", 1, "station", 2, "lane", 3,
-            "satellite", 4, "ground", 5);
+            "satellite", 4, "ground", 5, "habitat", 6);
     private final Map<Address, Asset> assets = new LinkedHashMap<>();
 
     public static TelemetryAssets get(MinecraftServer server) {
@@ -271,6 +271,13 @@ public final class TelemetryAssets extends SavedData {
             }
         }
         if (ModList.get().isLoaded("gcyr")) TelemetrySatellites.append(server, allowed, rows);
+        for (var habitat : cn.minerealms.ImmersiveAstra.environment.Habitats.installations(server, allowed)) {
+            var climate = habitat.climate();
+            rows.add(new Row("habitat", Component.translatable("immersiveastra.telemetry.located", habitat.name(),
+                    habitat.dimension(), habitat.pos().toShortString()),
+                    Component.translatable("immersiveastra.habitat.climate", climate.pressure(), climate.temperature(),
+                            Component.translatable(climate.humid() ? "immersiveastra.habitat.wet" : "immersiveastra.habitat.dry"))));
+        }
         rows.sort(java.util.Comparator.comparingInt(row -> SORT.get(row.category)));
         return rows;
     }

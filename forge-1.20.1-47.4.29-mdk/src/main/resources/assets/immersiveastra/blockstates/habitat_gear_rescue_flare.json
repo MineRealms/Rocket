@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "remaining=1": {
+      "model": "immersiveastra:block/habitat_gear_rescue_flare"
+    },
+    "remaining=2": {
+      "model": "immersiveastra:block/habitat_gear_rescue_flare"
+    },
+    "remaining=3": {
+      "model": "immersiveastra:block/habitat_gear_rescue_flare"
+    }
+  }
+}

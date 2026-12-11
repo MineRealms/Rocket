@@ -90,19 +90,19 @@ public final class TelemetryCenter {
                 .inputItems(GTItems.TOOL_DATA_STICK.asStack()).outputItems(PAD.get().getDefaultInstance())
                 .EUt(GTValues.VA[GTValues.EV]).duration(340).save(recipes);
         assembler.recipeBuilder(id("telemetry/shell")).inputItems(GTBlocks.CASING_STEEL_SOLID.asStack(4))
-                .outputItems(SHELL.get(), 16).EUt(GTValues.VA[GTValues.HV]).duration(160).save(recipes);
-        assembler.recipeBuilder(id("telemetry/glass")).inputItems(net.minecraft.world.level.block.Blocks.TINTED_GLASS, 8)
-                .inputItems(GTBlocks.CASING_STEEL_SOLID.asStack()).outputItems(GLASS.get(), 12)
+                .outputItems(SHELL.get().asItem(), 16).EUt(GTValues.VA[GTValues.HV]).duration(160).save(recipes);
+        assembler.recipeBuilder(id("telemetry/glass")).inputItems(net.minecraft.world.item.Items.TINTED_GLASS, 8)
+                .inputItems(GTBlocks.CASING_STEEL_SOLID.asStack()).outputItems(GLASS.get().asItem(), 12)
                 .EUt(GTValues.VA[GTValues.HV]).duration(160).save(recipes);
-        assembler.recipeBuilder(id("telemetry/lights")).inputItems(SHELL.get(), 4)
-                .inputItems(net.minecraft.world.level.block.Blocks.GLOWSTONE, 2).outputItems(LIGHT.get(), 8)
+        assembler.recipeBuilder(id("telemetry/lights")).inputItems(SHELL.get().asItem(), 4)
+                .inputItems(net.minecraft.world.item.Items.GLOWSTONE, 2).outputItems(LIGHT.get().asItem(), 8)
                 .EUt(GTValues.VA[GTValues.HV]).duration(140).save(recipes);
-        assembler.recipeBuilder(id("telemetry/desks")).inputItems(SHELL.get(), 6).inputItems(CustomTags.HV_CIRCUITS, 1)
-                .outputItems(DESK.get(), 12).EUt(GTValues.VA[GTValues.HV]).duration(180).save(recipes);
-        assembler.recipeBuilder(id("telemetry/displays")).inputItems(GLASS.get(), 6).inputItems(CustomTags.HV_CIRCUITS, 1)
-                .outputItems(WALL_DISPLAY.get(), 12).EUt(GTValues.VA[GTValues.HV]).duration(180).save(recipes);
-        assembler.recipeBuilder(id("telemetry/racks")).inputItems(SHELL.get(), 6).inputItems(CustomTags.HV_CIRCUITS, 1)
-                .outputItems(RACK.get(), 12).EUt(GTValues.VA[GTValues.HV]).duration(200).save(recipes);
+        assembler.recipeBuilder(id("telemetry/desks")).inputItems(SHELL.get().asItem(), 6).inputItems(CustomTags.HV_CIRCUITS, 1)
+                .outputItems(DESK.get().asItem(), 12).EUt(GTValues.VA[GTValues.HV]).duration(180).save(recipes);
+        assembler.recipeBuilder(id("telemetry/displays")).inputItems(GLASS.get().asItem(), 6).inputItems(CustomTags.HV_CIRCUITS, 1)
+                .outputItems(WALL_DISPLAY.get().asItem(), 12).EUt(GTValues.VA[GTValues.HV]).duration(180).save(recipes);
+        assembler.recipeBuilder(id("telemetry/racks")).inputItems(SHELL.get().asItem(), 6).inputItems(CustomTags.HV_CIRCUITS, 1)
+                .outputItems(RACK.get().asItem(), 12).EUt(GTValues.VA[GTValues.HV]).duration(200).save(recipes);
     }
 
     public static Block expected(char symbol) {

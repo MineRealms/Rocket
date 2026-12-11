@@ -1,0 +1,42 @@
+{
+  "type": "forge:conditional",
+  "recipes": [
+    {
+      "conditions": [
+        {
+          "type": "forge:not",
+          "value": {
+            "type": "forge:mod_loaded",
+            "modid": "gtceu"
+          }
+        }
+      ],
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "category": "equipment",
+        "pattern": [
+          "INI",
+          "ICI",
+          "IRI"
+        ],
+        "key": {
+          "I": {
+            "item": "minecraft:iron_ingot"
+          },
+          "N": {
+            "item": "minecraft:netherite_ingot"
+          },
+          "C": {
+            "item": "minecraft:diamond_chestplate"
+          },
+          "R": {
+            "item": "immersiveastra:eva_life_support_cartridge"
+          }
+        },
+        "result": {
+          "item": "immersiveastra:hv_eva_kit"
+        }
+      }
+    }
+  ]
+}

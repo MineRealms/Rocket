@@ -65,6 +65,10 @@ public class ExampleMod
             .displayItems((parameters, output) -> {
                 output.accept(EXAMPLE_ITEM.get()); // Add the example item to the tab. For your own tabs, this method is preferred over the event
                 output.accept(LAUNCH_VEHICLE_KIT.get());
+                cn.minerealms.ImmersiveAstra.environment.HabitatBlocks.creative().forEach(output::accept);
+                cn.minerealms.ImmersiveAstra.environment.terrain.TerrainEngineering.display(output::accept);
+                cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.creativeItems().forEach(output::accept);
+                cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic.display(output);
                 cn.minerealms.ImmersiveAstra.hv.HvContent.displayItems().forEach(output::accept);
                 cn.minerealms.ImmersiveAstra.hv.ArcaneContent.displayItems().forEach(output::accept);
                 output.accept(cn.minerealms.ImmersiveAstra.hv.HvBlocks.PHOTOVOLTAIC_PANEL_ITEM.get());
@@ -107,6 +111,10 @@ public class ExampleMod
         cn.minerealms.ImmersiveAstra.station.StationEquipment.init();
         cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.register(modEventBus);
         cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.environment.HabitatBlocks.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.environment.terrain.TerrainEngineering.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic.register(modEventBus);
         if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
             cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenter.initBlocks();
             cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration.init(modEventBus);

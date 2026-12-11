@@ -1,0 +1,46 @@
+{
+  "type": "forge:conditional",
+  "recipes": [
+    {
+      "conditions": [
+        {
+          "type": "forge:not",
+          "value": {
+            "type": "forge:mod_loaded",
+            "modid": "gtceu"
+          }
+        }
+      ],
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "category": "misc",
+        "pattern": [
+          "PBP",
+          "GHG",
+          "PDP"
+        ],
+        "key": {
+          "P": {
+            "item": "immersiveastra:habitat_field_pylon"
+          },
+          "B": {
+            "item": "minecraft:beacon"
+          },
+          "G": {
+            "item": "minecraft:gold_block"
+          },
+          "H": {
+            "item": "immersiveastra:habitat_greenhouse"
+          },
+          "D": {
+            "item": "minecraft:diamond_block"
+          }
+        },
+        "result": {
+          "item": "immersiveastra:habitat_oasis",
+          "count": 1
+        }
+      }
+    }
+  ]
+}

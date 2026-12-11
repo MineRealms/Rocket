@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "side": "immersiveastra:block/telemetry_desk",
+    "end": "minecraft:block/white_wool"
+  }
+}

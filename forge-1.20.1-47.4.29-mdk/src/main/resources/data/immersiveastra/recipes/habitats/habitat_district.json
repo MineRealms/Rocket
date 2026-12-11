@@ -1,0 +1,43 @@
+{
+  "type": "forge:conditional",
+  "recipes": [
+    {
+      "conditions": [
+        {
+          "type": "forge:not",
+          "value": {
+            "type": "forge:mod_loaded",
+            "modid": "gtceu"
+          }
+        }
+      ],
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "category": "misc",
+        "pattern": [
+          "DBD",
+          "NON",
+          "DBD"
+        ],
+        "key": {
+          "B": {
+            "item": "minecraft:beacon"
+          },
+          "D": {
+            "item": "minecraft:diamond_block"
+          },
+          "N": {
+            "item": "minecraft:netherite_ingot"
+          },
+          "O": {
+            "item": "immersiveastra:habitat_oasis"
+          }
+        },
+        "result": {
+          "item": "immersiveastra:habitat_district",
+          "count": 1
+        }
+      }
+    }
+  ]
+}

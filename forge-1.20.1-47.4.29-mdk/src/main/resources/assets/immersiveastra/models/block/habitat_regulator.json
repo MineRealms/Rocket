@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "immersiveastra:block/habitat_regulator",
+    "side": "immersiveastra:block/habitat_regulator_side",
+    "top": "immersiveastra:block/habitat_regulator_side"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "side": "minecraft:block/smoker_front",
+    "end": "minecraft:block/smoker_top"
+  }
+}
