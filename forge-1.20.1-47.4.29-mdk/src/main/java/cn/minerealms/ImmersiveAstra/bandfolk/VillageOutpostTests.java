@@ -99,7 +99,7 @@ public final class VillageOutpostTests {
         visitor.setPos(store.offset(16, 0, 0).getCenter());
         visitor.identifyVillage();
         visitor.setPos(store.getCenter());
-        test.assertTrue(!VillageRules.canRecruit(buyer, visitor) && !visitor.isBandfolk(),
+        test.assertTrue(!VillageRules.canRecruit(buyer, visitor) && visitor.homeVillage() == null,
                 "An outsider became a village hand just by crossing the boundary");
         test.assertTrue(lord.isVillageLord() && otherLord.isVillageLord() && !worker.isVillageLord()
                 && !local.isVillageLord() && lord.getUUID().equals(village.lord), "Expected exactly one lord per village");

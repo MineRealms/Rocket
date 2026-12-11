@@ -332,6 +332,28 @@ public final class HandConductTests {
         });
     }
 
+    @GameTest(template = "hand_meadow", batch = "bandfolk_crew_defense", timeoutTicks = 140)
+    public static void hiredFarmhandDefendsAnotherTeamMember(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = new BlockPos(4, 45, 5);
+        var farmer = hallwayHand(test, start);
+        var teammate = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "CrewTeammate"));
+        teammate.setPos(test.absoluteVec(Vec3.atBottomCenterOf(start.south(4))));
+        var data = BandData.get(level);
+        var crew = new BandData.Band(UUID.randomUUID());
+        crew.playerMembers.add(teammate.getUUID());
+        crew.order = BandData.Order.STAY;
+        var member = new BandData.Member("Farmer", BandData.Profession.FARMHAND, BandData.TradeTheme.FIELD);
+        data.add(crew);
+        data.addHand(crew, farmer.getUUID(), member);
+        farmer.syncBand(crew, member);
+        farmer.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        var enemy = test.spawnWithNoFreeWill(EntityType.SKELETON, start.south(3));
+        enemy.setTarget(teammate);
+        test.succeedWhen(() -> test.assertTrue(enemy.getHealth() < enemy.getMaxHealth(),
+                "The hired farmhand ignored a skeleton attacking its teammate"));
+    }
+
     @GameTest(template = "hand_meadow", timeoutTicks = 100)
     public static void residentPicksUpArmorAndFightsARebel(GameTestHelper test) {
         var level = test.getLevel();
@@ -353,7 +375,7 @@ public final class HandConductTests {
     }
 
     @GameTest(template = "hand_meadow", timeoutTicks = 80)
-    public static void villagersEquipOutsideVillagesAndOnlyUnhiredHandsRetreat(GameTestHelper test) {
+    public static void villagersEquipOutsideVillagesAndOnlyUnhiredCiviliansRetreat(GameTestHelper test) {
         var level = test.getLevel();
         var civilian = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(5, 2, 4));
         var warden = (HandEntity)test.spawn(EntityType.VILLAGER, new BlockPos(9, 2, 5));
@@ -378,13 +400,13 @@ public final class HandConductTests {
         }
         double originalDistance = civilian.distanceToSqr(husk);
         test.succeedWhen(() -> {
-            test.assertTrue(!civilian.isBandfolk() && civilian.getMainHandItem().is(Items.IRON_SWORD)
+            test.assertTrue(civilian.homeVillage() == null && civilian.getMainHandItem().is(Items.IRON_SWORD)
                     && civilian.getItemBySlot(EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE),
                     "The outside villager did not equip both items or was promoted to a village resident");
             test.assertTrue(civilian.getTarget() == null && civilian.distanceToSqr(husk) > originalDistance + 4,
                     "The wounded civilian did not move away from the threat");
-            test.assertTrue(warden.brain.shouldRetreat(husk, false) && warden.getTarget() == null,
-                    "An unhired wounded guard did not retreat");
+            test.assertTrue(warden.getTarget() == husk && !warden.brain.shouldRetreat(husk, false),
+                    "An unhired wounded guard abandoned the fight");
             test.assertTrue(hired.getTarget() == husk && husk.getHealth() < husk.getMaxHealth(),
                     "A wounded hired farmer stopped fighting");
         });

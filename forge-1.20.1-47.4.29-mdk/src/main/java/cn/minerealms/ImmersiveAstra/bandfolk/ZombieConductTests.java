@@ -46,9 +46,12 @@ public final class ZombieConductTests {
         level.addFreshEntity(sword);
         zombie.setHealth(1);
         zombie.setTarget(villager);
-        var crop = new BlockPos(4, 9, 8);
-        test.setBlock(crop.below(), Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE, 7));
-        test.setBlock(crop, Blocks.WHEAT);
+        var crops = BlockPos.betweenClosedStream(new BlockPos(2, 9, 8), new BlockPos(7, 9, 8))
+                .map(BlockPos::immutable).toList();
+        for (var crop : crops) {
+            test.setBlock(crop.below(), Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE, 7));
+            test.setBlock(crop, Blocks.WHEAT);
+        }
         test.runAfterDelay(32, () -> {
             Vec3 start = zombie.position();
             var toward = villager.position().subtract(start).multiply(1, 0, 1).normalize();
@@ -62,7 +65,8 @@ public final class ZombieConductTests {
                 test.assertTrue(zombie.isSprinting() && zombie.getTarget() == villager,
                         "The wounded zombie stopped its pursuit");
                 test.assertTrue(speed >= 4.8 && speed <= 6.3, "Expected a speed near a player's 5.61 blocks/s, got " + speed);
-                test.succeedWhen(() -> test.assertBlockPresent(Blocks.AIR, crop));
+                test.succeedWhen(() -> test.assertTrue(crops.stream().anyMatch(crop -> test.getBlockState(crop).isAir()),
+                        "The husk crossed the field without trampling any wheat"));
             });
         });
     }

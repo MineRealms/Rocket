@@ -174,8 +174,8 @@ public final class BandLedgerTests {
         var offers = farmer.getOffers();
         test.assertTrue(farmer instanceof HandEntity && !offers.isEmpty(), "Villager lost crew support or its farm trades");
         test.assertTrue(farmer.getName().getContents() instanceof TranslatableContents name
-                && !name.getKey().equals("hand.bandfolk.villager"),
-                "A regular villager outside a village was identified as a hand");
+                && name.getKey().equals("hand.bandfolk.villager"),
+                "A hand outside a village still displayed the vanilla villager name");
         var child = farmer.getBreedOffspring(level, farmer);
         test.assertTrue(child instanceof HandEntity && child.getType() == EntityType.VILLAGER,
                 "A naturally bred villager does not support the crew ledger");
@@ -191,9 +191,10 @@ public final class BandLedgerTests {
         var floor = test.absolutePos(new BlockPos(7,0,6));
         var eggClick = new UseOnContext(owner, InteractionHand.MAIN_HAND,
                 new BlockHitResult(Vec3.atCenterOf(floor), Direction.UP, floor, false));
-        test.assertTrue(egg.getItem().useOn(eggClick).consumesAction()
-                && !level.getEntitiesOfClass(HandEntity.class, new AABB(floor.above()).inflate(0.25)).isEmpty(),
-                "The vanilla villager egg stopped working");
+        test.assertTrue(egg.getItem().useOn(eggClick).consumesAction(), "The villager egg stopped working");
+        var spawned = level.getEntitiesOfClass(HandEntity.class, new AABB(floor.above()).inflate(0.25));
+        test.assertTrue(spawned.size() == 1 && spawned.get(0).getName().getContents() instanceof TranslatableContents name
+                && name.getKey().equals("hand.bandfolk.villager"), "The original egg did not spawn a hand");
         owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD, 16));
         willing.setProfession(BandData.Profession.TRADER);
         test.assertTrue(!BandService.hire(owner, willing, InteractionHand.MAIN_HAND),

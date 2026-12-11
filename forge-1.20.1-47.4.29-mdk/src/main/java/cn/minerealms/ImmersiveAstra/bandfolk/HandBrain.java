@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.bandfolk;
 
 import java.util.Comparator;
 import java.util.UUID;
+import javax.annotation.Nullable;
 import net.minecraft.core.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.*;
@@ -35,6 +36,7 @@ import cn.minerealms.ImmersiveAstra.bandfolk.BandData.*;
 final class HandBrain {
     private static final int SIGHT_GRACE_TICKS = 40;
     private final HandEntity hand;
+    private final HandFollow follow;
     private final BehaviorControl<LivingEntity> doors = InteractWithDoor.create();
     private UUID anger, threat;
     private int angerTicks, defenseTicks, pathFailures;
@@ -46,7 +48,10 @@ final class HandBrain {
     private int lastSeen;
     private Order order;
     private boolean ceaseCombat;
-    HandBrain(HandEntity hand) { this.hand = hand; }
+    HandBrain(HandEntity hand) {
+        this.hand = hand;
+        this.follow = new HandFollow(hand);
+    }
 
     boolean isWorkingHauler() {
         return hand.commander() != null && hand.profession() == Profession.HAULER && order == Order.WORK;
@@ -133,16 +138,33 @@ final class HandBrain {
         if (hand.tickCount < nextDecision) return;
         nextDecision=hand.tickCount + (long)BandConfig.get().brainInterval * (hand.loyalty()<20 ? 2 : 1);
         updateOrder(band.effectiveOrder(hand.getUUID()));
+        var leader = follow.leader(level, band);
+        if (leader != null) {
+            var landing = follow.catchUpPosition(level, leader);
+            if (landing != null) {
+                stopScavenging();
+                hand.recovery.stopSeeking();
+                hand.jobs.interrupt(hand);
+                stopVillageDefense();
+                follow.clearAssistance();
+                hand.moveTo(landing.x, landing.y, landing.z, hand.getYRot(), hand.getXRot());
+                hand.setDeltaMovement(Vec3.ZERO);
+                hand.fallDistance = 0;
+                return;
+            }
+        }
         LivingEntity danger = threat == null ? null : level.getEntity(threat) instanceof LivingEntity living ? living : null;
         boolean guard = hand.profession() == Profession.WARDEN;
         var angryPlayer = anger == null ? null : level.getPlayerByUUID(anger);
         LivingEntity opponent = retainTarget();
-        if (!validOpponent(opponent) || opponent instanceof Player && opponent != angryPlayer) {
+        LivingEntity assisted = follow.target(band, opponent);
+        if (!validOpponent(opponent) || opponent instanceof Player && opponent != angryPlayer && opponent != assisted) {
             var current = hand.getTarget();
             if (validOpponent(angryPlayer) && canAcquire(angryPlayer)) opponent = angryPlayer;
             else if (defenseTicks > 0 && validOpponent(danger) && canAcquire(danger)) opponent = danger;
+            else if (validOpponent(assisted) && canAcquire(assisted)) opponent = assisted;
             else if (current instanceof Enemy && validOpponent(current) && canAcquire(current)) opponent = current;
-            else opponent = nearbyMonster(ceaseCombat || guard);
+            else opponent = nearbyMonster(ceaseCombat || guard, band);
         }
         lockOn(opponent);
         if (opponent != null) {
@@ -152,7 +174,7 @@ final class HandBrain {
         }
         if (hand.getTarget() != null) stopVillageDefense();
         if (hand.recovery.seek(level, band, order != Order.STAY)) { hand.jobs.interrupt(hand); return; }
-        if (hand.hunger() >= 80 && order != Order.STAY) { hand.jobs.interrupt(hand); roam(hand.blockPosition(), 5, 0.55); return; }
+        if (leader == null && hand.hunger() >= 80 && order != Order.STAY) { hand.jobs.interrupt(hand); roam(hand.blockPosition(), 5, 0.55); return; }
         if (order != Order.WORK) hand.jobs.interruptWork(hand);
         boolean canLeaveForSupplies = (order == Order.WORK || order == Order.PATROL)
                 && (guard || !level.isNight() || !level.canSeeSky(hand.blockPosition()));
@@ -160,14 +182,11 @@ final class HandBrain {
                 || hand.jobs.storeSupplies(level, hand, band, canLeaveForSupplies))) return;
         stopScavenging();
         if (order==Order.STAY) { approach(stay,1,0.8); return; }
-        if (order==Order.FOLLOW) {
-            var leader=level.getPlayerByUUID(band.followTarget(hand.getUUID()));
-            if (leader == null || !leader.isAlive() || leader.isSpectator()) leader=level.getPlayerByUUID(hand.commander());
-            if (leader!=null && leader.isAlive() && !leader.isSpectator()) {
-                if (hand.distanceToSqr(leader)>16) walk(leader.blockPosition(),1);
-                else hand.getNavigation().stop();
-                return;
-            }
+        if (leader != null) {
+            if (hand.distanceToSqr(leader) > HandFollow.STOP_DISTANCE_SQUARED)
+                walk(leader.blockPosition(), HandFollow.WALK_SPEED);
+            else hand.getNavigation().stop();
+            return;
         }
         if (order==Order.PATROL) {
             var center=local(band.strongbox);
@@ -233,12 +252,21 @@ final class HandBrain {
                 && !band.playerMembers.contains(p.getUUID());
     }
 
-    LivingEntity nearbyMonster(boolean allHostiles) {
+    LivingEntity nearbyMonster(boolean allHostiles, @Nullable Band band) {
         return hand.level().getEntitiesOfClass(Mob.class,hand.getBoundingBox().inflate(12),
-                m -> m instanceof Enemy && (allHostiles || m.getTarget() == hand || m instanceof RebelEntity || isZombie(m))
+                m -> m instanceof Enemy && (allHostiles || m.getTarget() == hand || targetsCrewMember(m, band)
+                        || m instanceof RebelEntity || isZombie(m))
                         && canEngage(m) && m.isAlive() && hand.distanceToSqr(m)<=144)
                 .stream().sorted(Comparator.comparing((Mob mob) -> mob.getTarget() != hand)
+                        .thenComparing(mob -> !targetsCrewMember(mob, band))
                         .thenComparingDouble(hand::distanceToSqr)).filter(this::canAcquire).findFirst().orElse(null);
+    }
+
+    private static boolean targetsCrewMember(Mob mob, @Nullable Band band) {
+        var target = mob.getTarget();
+        return band != null && target != null
+                && (target instanceof Player && band.playerMembers.contains(target.getUUID())
+                    || target instanceof HandEntity && band.hands.containsKey(target.getUUID()));
     }
 
     void lockOn(LivingEntity target) {
@@ -333,7 +361,9 @@ final class HandBrain {
 
     boolean shouldRetreat(LivingEntity danger, boolean alreadyRetreating) {
         if (hand.commander() != null) return false;
-        if (hand.isBaby() || hand.getHealth() <= hand.getMaxHealth() * (alreadyRetreating ? 0.6 : 0.35)) return true;
+        if (hand.isBaby()) return true;
+        if (hand.profession() == Profession.WARDEN) return false;
+        if (hand.getHealth() <= hand.getMaxHealth() * (alreadyRetreating ? 0.6 : 0.35)) return true;
         float damage = danger.getAttribute(Attributes.ATTACK_DAMAGE) == null ? 0
                 : CombatRules.getDamageAfterAbsorb((float)danger.getAttributeValue(Attributes.ATTACK_DAMAGE),
                         hand.getArmorValue(), (float)hand.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
@@ -435,7 +465,15 @@ final class HandBrain {
     }
 
     void updateOrder(Order current) {
-        if(current!=order){order=current;stay=current==Order.STAY?hand.blockPosition():null;hand.getNavigation().stop(); nextDecision=0;}
+        if(current!=order){
+            order=current; stay=current==Order.STAY?hand.blockPosition():null;
+            if (current != Order.FOLLOW) follow.clearAssistance();
+            hand.getNavigation().stop(); nextDecision=nextPath=0;
+        }
+    }
+
+    void assist(Band band, ServerPlayer player, LivingEntity target) {
+        if (follow.offer(band, player, target, lockedTarget)) nextDecision = 0;
     }
 
     void updateCombatMode(boolean enabled) {
@@ -446,6 +484,7 @@ final class HandBrain {
             nextPath = 0;
         }
         clearCombat();
+        follow.clearAssistance();
         nextDecision = 0;
     }
 
@@ -456,7 +495,7 @@ final class HandBrain {
         hand.setTarget(null);
     }
 
-    void reset(){clearCombat(); order=null; stay=null; hand.getNavigation().stop(); nextDecision=nextPath=0;}
+    void reset(){clearCombat(); follow.clearAssistance(); order=null; stay=null; hand.getNavigation().stop(); nextDecision=nextPath=0;}
     void save(CompoundTag t){
         if(anger!=null)t.putUUID("angerTarget",anger);t.putInt("angerTicks",angerTicks);
         if(stay!=null)t.putLong("stayPos",stay.asLong()); if(order!=null)t.putString("effectiveOrder",order.name());

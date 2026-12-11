@@ -39,13 +39,13 @@ public final class HandRenderer extends HumanoidMobRenderer<Villager, HumanoidMo
     }
 
     @Override public ResourceLocation getTextureLocation(Villager villager) {
-        if (villager instanceof HandEntity hand && hand.isBandfolk())
+        if (villager instanceof HandEntity hand)
             return hand.isVillageLord() ? LORD : UNIFORMS.get(hand.profession());
         return vanilla.getTextureLocation(villager);
     }
 
     @Override public void render(Villager villager, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
-        if (villager instanceof HandEntity hand && hand.isBandfolk())
+        if (villager instanceof HandEntity)
             super.render(villager, yaw, partial, pose, buffers, light);
         else vanilla.render(villager, yaw, partial, pose, buffers, light);
     }

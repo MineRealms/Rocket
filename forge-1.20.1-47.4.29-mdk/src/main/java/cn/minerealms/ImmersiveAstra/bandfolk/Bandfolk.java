@@ -15,6 +15,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.event.entity.EntityAttributeModificationEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
@@ -59,6 +60,7 @@ public final class Bandfolk {
         bus.addListener((EntityAttributeCreationEvent event) -> event.put(REBEL.get(), RebelEntity.attributes().build()));
         MinecraftForge.EVENT_BUS.addListener(Bandfolk::remapOldHand);
         MinecraftForge.EVENT_BUS.addListener(ZombieRaidGoal::keepCurrentTarget);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, HandFollow::onDamage);
         MinecraftForge.EVENT_BUS.addListener(ModCommands::register);
     }
 

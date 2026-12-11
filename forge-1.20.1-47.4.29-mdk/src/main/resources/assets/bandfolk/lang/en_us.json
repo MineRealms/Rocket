@@ -90,7 +90,7 @@
   "ledger.bandfolk.online": "Online",
   "ledger.bandfolk.offline": "Offline",
   "ledger.bandfolk.empty_list": "No crew listed",
-  "ledger.bandfolk.empty_guide": "Sneak and use emeralds on an adult villager to hire a hand. Seal a chest for payroll. Sneak and seal stores or farmland to mark work. Invite nearby players in the ledger. They accept by sneaking and using you.",
+  "ledger.bandfolk.empty_guide": "Pay the village lord 128 emeralds for hiring rights. Sneak and use emeralds on an adult hand to hire them. Seal a chest for payroll. Sneak and seal stores or farmland to mark work. Invite nearby players in the ledger. They accept by sneaking and using you.",
   "ledger.bandfolk.payroll": "Daily wage: %s emerald(s)   Missed days: %s",
   "ledger.bandfolk.safety": "Captains appoint admins on the Players tab. Admins can direct hands and invite players.",
   "command.bandfolk.unknown_job": "Unknown profession.",

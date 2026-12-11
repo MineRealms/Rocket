@@ -90,7 +90,7 @@
   "ledger.bandfolk.online": "在线",
   "ledger.bandfolk.offline": "离线",
   "ledger.bandfolk.empty_list": "名册为空",
-  "ledger.bandfolk.empty_guide": "手持绿宝石，潜行右击成年村民可招募为伙计。用箱印点箱子设账箱，潜行点容器或耕地派工。在玩家页邀请附近玩家，对方潜行右击你即可同意。",
+  "ledger.bandfolk.empty_guide": "向领主支付128颗绿宝石取得本村雇佣权，再手持绿宝石潜行右击成年伙计。用箱印点箱子设账箱，潜行点容器或耕地派工。在玩家页邀请附近玩家，对方潜行右击你即可同意。",
   "ledger.bandfolk.payroll": "每日薪资 %s 绿宝石　累计欠薪 %s 天",
   "ledger.bandfolk.safety": "队长可在玩家页任免管理员。管理员可派工、管理伙计和邀请玩家。",
   "command.bandfolk.unknown_job": "未知职业。",
