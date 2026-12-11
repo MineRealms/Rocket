@@ -1,0 +1,15 @@
+{
+  "type": "immersiveastra:eva_thermal_refit",
+  "template": {
+    "item": "minecraft:nether_brick"
+  },
+  "base": {
+    "item": "immersiveastra:hv_eva_kit"
+  },
+  "addition": {
+    "item": "minecraft:magma_cream"
+  },
+  "result": {
+    "item": "immersiveastra:heat_eva_suit"
+  }
+}

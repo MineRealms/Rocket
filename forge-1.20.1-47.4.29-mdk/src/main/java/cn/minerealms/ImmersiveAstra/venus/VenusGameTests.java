@@ -1,0 +1,221 @@
+package cn.minerealms.ImmersiveAstra.venus;
+
+import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.environment.PlanetClimate;
+import cn.minerealms.ImmersiveAstra.equipment.EvaSuitPower;
+import cn.minerealms.ImmersiveAstra.lunar.LunarContent;
+import cn.minerealms.ImmersiveAstra.lunar.LunarEVA;
+import com.mojang.authlib.GameProfile;
+import java.util.Objects;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.SmithingRecipe;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.fml.ModList;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder(ExampleMod.MODID)
+@PrefixGameTestTemplate(false)
+public final class VenusGameTests {
+    @GameTest(template = "venus_underground_base")
+    public static void venusMarketUsesEarthExports(GameTestHelper test) {
+        test.assertEntityPresent(VenusContent.RESIDENT.get());
+        var bounds = new AABB(test.absolutePos(BlockPos.ZERO), test.absolutePos(new BlockPos(17, 17, 15)));
+        var trader = test.getLevel().getEntities(VenusContent.RESIDENT.get(), bounds, entity -> true).get(0);
+        var offer = trader.getOffers().get(0);
+        test.assertTrue(!offer.take(new ItemStack(Items.APPLE, 64), ItemStack.EMPTY),
+                "The Venus merchant accepted an item outside the export contract");
+        var samples = new ItemStack(VenusContent.EARTH_SAMPLE.get(), 4);
+        test.assertTrue(offer.take(samples, ItemStack.EMPTY) && samples.isEmpty()
+                        && offer.assemble().is(VenusContent.EXCHANGE_VOUCHER.get()),
+                "Default Venus trade did not exchange four Earth samples for one voucher");
+        test.succeed();
+    }
+
+    @GameTest(template = "venus_underground_base")
+    public static void evaThermalRefitPreservesOxygenAndPower(GameTestHelper test) {
+        var suit = new ItemStack(LunarContent.EVA_KIT.get());
+        suit.getOrCreateTag().putInt("UsedSeconds", 245);
+        EvaSuitPower.receive(suit, 23000, false);
+        assertRefit(test, suit, "heat_eva_suit", Items.NETHER_BRICK.getDefaultInstance(), Items.MAGMA_CREAM.getDefaultInstance(),
+                LunarContent.HEAT_EVA_SUIT.get().getDefaultInstance());
+        assertRefit(test, suit, "cold_eva_suit", Items.WHITE_WOOL.getDefaultInstance(), Items.POWDER_SNOW_BUCKET.getDefaultInstance(),
+                LunarContent.COLD_EVA_SUIT.get().getDefaultInstance());
+        test.succeed();
+    }
+
+    private static void assertRefit(GameTestHelper test, ItemStack suit, String id, ItemStack template, ItemStack addition,
+                                    ItemStack expected) {
+        var recipe = (SmithingRecipe)test.getLevel().getRecipeManager().byKey(VenusContent.id(id)).orElseThrow();
+        var result = recipe.assemble(new SimpleContainer(template, suit, addition), test.getLevel().registryAccess());
+        test.assertTrue(result.is(expected.getItem()) && LunarEVA.remainingSeconds(result) == LunarEVA.CAPACITY_SECONDS - 245
+                        && EvaSuitPower.get(result) == 23000,
+                "Thermal EVA refit reset the cartridge or power state");
+    }
+
+    @GameTest(template = "venus_underground_base")
+    public static void planetTemperatureRequiresMatchingProtection(GameTestHelper test) {
+        var home = exposedPlayer(test.getLevel());
+        apply(home);
+        test.assertTrue(home.getRemainingFireTicks() <= 0 && home.getTicksFrozen() == 0,
+                "Temperate overworld required protective gear");
+        if (ModList.get().isLoaded("gcyr")) {
+            var server = test.getLevel().getServer();
+            var venus = exposedPlayer(Objects.requireNonNull(server.getLevel(VenusContent.VENUS)));
+            apply(venus);
+            test.assertTrue(venus.getRemainingFireTicks() > 0 && venus.getTicksFrozen() == 0,
+                    "Unprotected Venus surface did not set the player on fire");
+            venus.clearFire();
+            venus.setItemSlot(EquipmentSlot.CHEST, new ItemStack(LunarContent.COLD_EVA_SUIT.get()));
+            apply(venus);
+            test.assertTrue(venus.getRemainingFireTicks() > 0, "Cold armor prevented Venus heat");
+            venus.clearFire();
+            venus.setItemSlot(EquipmentSlot.CHEST, new ItemStack(LunarContent.HEAT_EVA_SUIT.get()));
+            apply(venus);
+            test.assertTrue(venus.getRemainingFireTicks() <= 0, "Heat armor did not prevent ignition");
+
+            var lunaKey = ResourceKey.create(Registries.DIMENSION, ResourceLocation.fromNamespaceAndPath("gcyr", "luna"));
+            var luna = exposedPlayer(Objects.requireNonNull(server.getLevel(lunaKey)));
+            apply(luna);
+            test.assertTrue(luna.getTicksFrozen() >= luna.getTicksRequiredToFreeze(), "Unprotected lunar cold did not cause freezing");
+            luna.setTicksFrozen(0);
+            luna.setItemSlot(EquipmentSlot.CHEST, new ItemStack(LunarContent.COLD_EVA_SUIT.get()));
+            apply(luna);
+            test.assertTrue(luna.getTicksFrozen() == 0, "Cold armor did not prevent lunar freezing");
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "venus_underground_base")
+    public static void heatSuitBlocksFireSources(GameTestHelper test) {
+        var player = exposedPlayer(test.getLevel());
+        var damage = player.damageSources();
+        for (var source : java.util.List.of(damage.lava(), damage.inFire(), damage.onFire(), damage.hotFloor())) {
+            player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(LunarContent.COLD_EVA_SUIT.get()));
+            var unprotected = new LivingAttackEvent(player, source, 4);
+            PlanetClimate.preventFireDamage(unprotected);
+            test.assertTrue(!unprotected.isCanceled(), "Cold suit blocked fire damage");
+            player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(LunarContent.HEAT_EVA_SUIT.get()));
+            player.setSecondsOnFire(5);
+            var protectedAttack = new LivingAttackEvent(player, source, 4);
+            PlanetClimate.preventFireDamage(protectedAttack);
+            test.assertTrue(protectedAttack.isCanceled() && player.getRemainingFireTicks() <= 0,
+                    "Heat suit failed to stop damage and extinguish " + source.getMsgId());
+        }
+        var drowning = new LivingAttackEvent(player, damage.drown(), 4);
+        PlanetClimate.preventFireDamage(drowning);
+        test.assertTrue(!drowning.isCanceled(), "Heat suit blocked drowning damage");
+        player.setSecondsOnFire(5);
+        player.tickCount = 11;
+        apply(player);
+        test.assertTrue(player.getRemainingFireTicks() <= 0, "Heat suit left the player burning between climate checks");
+        test.succeed();
+    }
+
+    @GameTest(template = "venus_underground_base")
+    public static void venusNativesWithstandLavaAndFire(GameTestHelper test) {
+        var resident = test.spawnWithNoFreeWill(VenusContent.RESIDENT.get(), 6, 1, 11);
+        var glider = test.spawnWithNoFreeWill(VenusContent.GLIDER.get(), 6, 2, 11);
+        for (var mob : java.util.List.of(resident, glider)) {
+            float health = mob.getHealth();
+            var damage = mob.damageSources();
+            for (var source : java.util.List.of(damage.lava(), damage.inFire(), damage.onFire(), damage.hotFloor())) {
+                test.assertTrue(!mob.hurt(source, 4) && mob.getHealth() == health,
+                        "Venus native took damage from " + source.getMsgId());
+            }
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "venus_underground_base", batch = "venus_resident_defense", timeoutTicks = 140)
+    public static void venusResidentDefendsAndRecovers(GameTestHelper test) {
+        var level = test.getLevel();
+        var residents = level.getEntities(VenusContent.RESIDENT.get(),
+                new AABB(test.absolutePos(BlockPos.ZERO), test.absolutePos(new BlockPos(17, 17, 15))), entity -> true);
+        for (var templateResident : residents) templateResident.discard();
+        var resident = test.spawn(VenusContent.RESIDENT.get(), 7, 1, 11);
+        var neighbor = test.spawnWithNoFreeWill(VenusContent.RESIDENT.get(), 9, 1, 11);
+        resident.getInventory().addItem(Items.ENCHANTED_GOLDEN_APPLE.getDefaultInstance());
+        resident.getInventory().addItem(Items.COOKED_BEEF.getDefaultInstance());
+        var neutral = test.makeMockSurvivalPlayer();
+        neutral.setPos(resident.getX() + 1, resident.getY(), resident.getZ());
+        test.assertTrue(resident.getTarget() == null, "Resident attacked an unprovoking player");
+
+        test.assertTrue(resident.canPickUpLoot() && resident.wantsToPickUp(Items.IRON_SWORD.getDefaultInstance())
+                        && resident.wantsToPickUp(Items.EMERALD.getDefaultInstance()),
+                "Resident did not accept equipment and valuables");
+        resident.setItemSlot(EquipmentSlot.MAINHAND, Items.IRON_SWORD.getDefaultInstance());
+        var threat = test.spawnWithNoFreeWill(EntityType.ZOMBIE, 7, 1, 12);
+        resident.hurt(resident.damageSources().mobAttack(threat), 7);
+        test.assertTrue(resident.getTarget() == threat && neighbor.getTarget() == threat,
+                "Attack did not trigger individual defense and local assistance");
+        float injuredHealth = resident.getHealth();
+        int previousTick = resident.tickCount;
+        resident.tickCount = 20;
+        try {
+            resident.customServerAiStep();
+        } finally {
+            resident.tickCount = previousTick;
+        }
+        test.assertTrue(resident.getHealth() > injuredHealth && !resident.getInventory()
+                .hasAnyMatching(stack -> stack.is(Items.COOKED_BEEF)),
+                "Resident did not recover using a meal at " + injuredHealth + " health. After recovery: " + resident.getHealth());
+        test.assertTrue(resident.getInventory().hasAnyMatching(stack -> stack.is(Items.ENCHANTED_GOLDEN_APPLE)),
+                "Resident ate an enchanted golden apple");
+        test.runAfterDelay(65, () -> {
+            test.assertTrue(!threat.isAlive() || threat.getHealth() < threat.getMaxHealth(),
+                    "Resident did not land a melee strike");
+            test.succeed();
+        });
+    }
+
+    @GameTest(template = "venus_underground_base", batch = "venus_resident_rest", timeoutTicks = 240)
+    public static void venusResidentsUseSeparateBeds(GameTestHelper test) {
+        var level = test.getLevel();
+        var bounds = new AABB(test.absolutePos(BlockPos.ZERO), test.absolutePos(new BlockPos(17, 17, 15)));
+        var residents = level.getEntities(VenusContent.RESIDENT.get(), bounds, entity -> true);
+        test.assertTrue(residents.size() == 2, "Expected the underground base's two residents");
+        long originalTime = level.getDayTime();
+        level.setDayTime(13000);
+        test.runAfterDelay(145, () -> {
+            level.setDayTime(originalTime);
+            test.assertTrue(residents.stream().allMatch(VenusResident::isSleeping)
+                            && !residents.get(0).getSleepingPos().equals(residents.get(1).getSleepingPos()),
+                    "Both residents must reach and occupy different beds");
+            level.setDayTime(1000);
+            test.runAfterDelay(10, () -> {
+                level.setDayTime(originalTime);
+                test.assertTrue(residents.stream().noneMatch(VenusResident::isSleeping), "Residents did not get up at daybreak");
+                test.succeed();
+            });
+        });
+    }
+
+    private static FakePlayer exposedPlayer(ServerLevel level) {
+        var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "ThermalProbe"));
+        player.setPos(0.5, level.getMaxBuildHeight() - 1.0, 0.5);
+        player.tickCount = 10;
+        return player;
+    }
+
+    private static void apply(FakePlayer player) {
+        PlanetClimate.tick(new TickEvent.PlayerTickEvent(TickEvent.Phase.END, player));
+    }
+
+    private VenusGameTests() {}
+}

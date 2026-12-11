@@ -559,5 +559,13 @@
   "entity.immersiveastra.mossback": "Mossback",
   "entity.immersiveastra.redlight_skimmer": "Redlight Skimmer",
   "entity.immersiveastra.iceshell_stalker": "Iceshell Stalker",
-  "block.immersiveastra.venus_thermal_vent": "Venus Thermal Vent"
+  "block.immersiveastra.venus_thermal_vent": "Venus Thermal Vent",
+  "item.immersiveastra.heat_eva_suit": "High-Temperature EVA Suit",
+  "item.immersiveastra.cold_eva_suit": "Low-Temperature EVA Suit",
+  "item.immersiveastra.earth_biosample": "Earth Biosample",
+  "item.immersiveastra.venus_exchange_voucher": "Venus Exchange Voucher",
+  "entity.immersiveastra.venus_resident": "Venus Resident",
+  "entity.immersiveastra.sulfur_glider": "Sulfur Glider",
+  "structure.immersiveastra.venus_underground_base": "Venus Subsurface Base",
+  "trade.immersiveastra.venus_empty": "No supplies are available for trade right now."
 }

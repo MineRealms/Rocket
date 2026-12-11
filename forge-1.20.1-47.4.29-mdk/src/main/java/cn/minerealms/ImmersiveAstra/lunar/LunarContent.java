@@ -28,6 +28,8 @@ public final class LunarContent {
     public static final RegistryObject<Item> LIFE_SUPPORT = normal("hv_life_support");
     public static final RegistryObject<Item> THERMAL_SHIELD = normal("hv_thermal_shield");
     public static final RegistryObject<Item> EVA_KIT = ITEMS.register("hv_eva_kit", cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem::new);
+    public static final RegistryObject<Item> HEAT_EVA_SUIT = ITEMS.register("heat_eva_suit", cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem::new);
+    public static final RegistryObject<Item> COLD_EVA_SUIT = ITEMS.register("cold_eva_suit", cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem::new);
     public static final RegistryObject<Item> SUPPLY_CARTRIDGE = normal("eva_life_support_cartridge");
     public static final RegistryObject<Item> LUNAR_SAMPLE = normal("lunar_sample");
     public static final RegistryObject<Item> LUNAR_DATA = single("lunar_data");
@@ -47,6 +49,7 @@ public final class LunarContent {
 
     public static void register(IEventBus bus) {
         ITEMS.register(bus);
+        EvaThermalRefitRecipe.register(bus);
     }
 
     public static List<ItemStack> displayItems() {
@@ -65,6 +68,8 @@ public final class LunarContent {
                 LIFE_SUPPORT.get().getDefaultInstance(),
                 THERMAL_SHIELD.get().getDefaultInstance(),
                 EVA_KIT.get().getDefaultInstance(),
+                HEAT_EVA_SUIT.get().getDefaultInstance(),
+                COLD_EVA_SUIT.get().getDefaultInstance(),
                 SUPPLY_CARTRIDGE.get().getDefaultInstance(),
                 LUNAR_SAMPLE.get().getDefaultInstance(),
                 LUNAR_DATA.get().getDefaultInstance(),

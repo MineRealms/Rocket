@@ -5,8 +5,14 @@ import cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState;
 import cn.minerealms.ImmersiveAstra.dimension.SpaceDimension;
 import cn.minerealms.ImmersiveAstra.flight.FlightMath;
 import cn.minerealms.ImmersiveAstra.flight.AscentProfile;
+import cn.minerealms.ImmersiveAstra.venus.VenusContent;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexBuffer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -39,10 +45,13 @@ public final class AltitudeVisuals {
     private static double anchorZ;
     private static boolean anchored;
     private static final DimensionSpecialEffects EARTH_ORBIT_EFFECTS = new RocketEffects();
+    private static final DimensionSpecialEffects VENUS_EFFECTS = new VenusEffects();
 
     private AltitudeVisuals() {}
 
     public static DimensionSpecialEffects earthOrbitEffects() { return EARTH_ORBIT_EFFECTS; }
+
+    public static DimensionSpecialEffects venusEffects() { return VENUS_EFFECTS; }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void registerEffects(RegisterDimensionSpecialEffectsEvent event) {
@@ -57,7 +66,8 @@ public final class AltitudeVisuals {
 
     private static boolean supportedPass() {
         var level = Minecraft.getInstance().level;
-        return level != null && (EarthOrbitVisuals.supported(level.dimension())||ShaderpackBridge.managedGcyrSky(level.dimension()));
+        return level != null && !VenusContent.VENUS.equals(level.dimension())
+                && (EarthOrbitVisuals.supported(level.dimension()) || ShaderpackBridge.managedGcyrSky(level.dimension()));
     }
 
     private static double height(Camera camera) {
@@ -73,7 +83,18 @@ public final class AltitudeVisuals {
 
         @SubscribeEvent
         public static void fogColor(ViewportEvent.ComputeFogColor event) {
-            if (!supportedPass() || ShaderpackBridge.isActive() || event.getCamera().getFluidInCamera() != FogType.NONE) return;
+            if (event.getCamera().getFluidInCamera() != FogType.NONE) return;
+            var level = Minecraft.getInstance().level;
+            if (level != null && VenusContent.VENUS.equals(level.dimension())) {
+                if (event.getCamera().getEntity() instanceof net.minecraft.world.entity.LivingEntity viewer
+                        && (viewer.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
+                        || viewer.hasEffect(net.minecraft.world.effect.MobEffects.DARKNESS))) return;
+                event.setRed(0.83f);
+                event.setGreen(0.51f);
+                event.setBlue(0.22f);
+                return;
+            }
+            if (!supportedPass() || ShaderpackBridge.isActive()) return;
             if (ClientStationScene.active() || ShaderpackBridge.lunarSurface(Minecraft.getInstance().level.dimension())) {
                 event.setRed(0);
                 event.setGreen(0);
@@ -118,6 +139,7 @@ public final class AltitudeVisuals {
         public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
             anchored = false;
             ShaderpackBridge.resetContinuity();
+            Minecraft.getInstance().execute(VenusEffects::closeSky);
         }
 
         @SubscribeEvent
@@ -127,9 +149,14 @@ public final class AltitudeVisuals {
 
         @SubscribeEvent
         public static void planet(RenderLevelStageEvent event) {
-            if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY || !supportedPass()
-                    || ShaderpackBridge.isActive()) return;
+            if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
             Camera camera = event.getCamera();
+            var level = Minecraft.getInstance().level;
+            if (level != null && VenusContent.VENUS.equals(level.dimension())) {
+                VenusEffects.drawSky(event.getPoseStack(), camera);
+                return;
+            }
+            if (!supportedPass() || ShaderpackBridge.isActive()) return;
             if (camera.getEntity() == null) return;
             double h = height(camera);
             if (!Double.isFinite(h)) return;
@@ -201,6 +228,93 @@ public final class AltitudeVisuals {
                     || camera.getPosition().y > 256);
         }
 
+    }
+
+    private static final class VenusEffects extends DimensionSpecialEffects.OverworldEffects {
+        private static final int HORIZON = 0xffbf63;
+        private static final int ZENITH = 0xe88a35;
+        private static final int BELOW = 0xd48238;
+        private static final int RADIUS = 64;
+        private static final Matrix4f SKY_MODEL_VIEW = new Matrix4f();
+        private static VertexBuffer skyMesh;
+
+        @Override
+        public boolean renderSky(ClientLevel level, int ticks, float partialTick, PoseStack pose, Camera camera,
+                                 Matrix4f projection, boolean foggy, Runnable setupFog) {
+            return true;
+        }
+
+        private static void drawSky(PoseStack pose, Camera camera) {
+            if (camera.getFluidInCamera() != FogType.NONE
+                    || (camera.getEntity() instanceof net.minecraft.world.entity.LivingEntity viewer
+                    && (viewer.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
+                    || viewer.hasEffect(net.minecraft.world.effect.MobEffects.DARKNESS)))) return;
+            var shader = GameRenderer.getPositionColorShader();
+            if (shader == null) return;
+
+            float[] color = RenderSystem.getShaderColor();
+            float red = color[0], green = color[1], blue = color[2], alpha = color[3];
+            try (RenderState ignored = new RenderState()) {
+                RenderSystem.disableDepthTest();
+                RenderSystem.depthMask(false);
+                RenderSystem.disableCull();
+                RenderSystem.disableBlend();
+                RenderSystem.setShaderColor(1, 1, 1, 1);
+
+                if (skyMesh == null) skyMesh = uploadSky();
+                skyMesh.bind();
+                SKY_MODEL_VIEW.set(RenderSystem.getModelViewMatrix()).mul(pose.last().pose());
+                skyMesh.drawWithShader(SKY_MODEL_VIEW, RenderSystem.getProjectionMatrix(), shader);
+            } finally {
+                VertexBuffer.unbind();
+                RenderSystem.setShaderColor(red, green, blue, alpha);
+            }
+        }
+
+        private static VertexBuffer uploadSky() {
+            BufferBuilder builder = Tesselator.getInstance().getBuilder();
+            builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+            for (int face = 0; face < 4; face++) {
+                side(builder, face, 0, RADIUS, HORIZON, ZENITH);
+                side(builder, face, -RADIUS, 0, BELOW, HORIZON);
+            }
+            cap(builder, RADIUS, ZENITH);
+            cap(builder, -RADIUS, BELOW);
+            var mesh = new VertexBuffer(VertexBuffer.Usage.STATIC);
+            mesh.bind();
+            try {
+                mesh.upload(builder.end());
+                return mesh;
+            } catch (RuntimeException | Error failure) {
+                mesh.close();
+                throw failure;
+            }
+        }
+
+        private static void closeSky() {
+            if (skyMesh != null) {
+                skyMesh.close();
+                skyMesh = null;
+            }
+        }
+
+        private static void side(BufferBuilder buffer, int face, int bottom, int top, int bottomColor, int topColor) {
+            corner(buffer, face, bottom, bottomColor);
+            corner(buffer, face + 1, bottom, bottomColor);
+            corner(buffer, face + 1, top, topColor);
+            corner(buffer, face, top, topColor);
+        }
+
+        private static void cap(BufferBuilder buffer, int y, int color) {
+            for (int corner = 0; corner < 4; corner++) corner(buffer, corner, y, color);
+        }
+
+        private static void corner(BufferBuilder buffer, int corner, int y, int color) {
+            int x = (corner & 1) == 0 ? -RADIUS : RADIUS;
+            int z = (corner & 2) == 0 ? -RADIUS : RADIUS;
+            if ((corner & 2) != 0) x = -x;
+            buffer.vertex(x, y, z).color(color >> 16 & 255, color >> 8 & 255, color & 255, 255).endVertex();
+        }
     }
 
     private static final class RenderState implements AutoCloseable {

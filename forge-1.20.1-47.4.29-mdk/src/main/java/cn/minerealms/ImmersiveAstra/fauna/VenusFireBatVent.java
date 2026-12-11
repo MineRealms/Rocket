@@ -118,8 +118,10 @@ public final class VenusFireBatVent extends BaseEntityBlock {
     }
 
     private static void keepInChamber(LivingEvent.LivingTickEvent event) {
-        if (!(event.getEntity() instanceof Bat bat) || bat.tickCount % 8 != 0
+        if (!(event.getEntity() instanceof Bat bat)
                 || !(bat.level() instanceof ServerLevel server) || !toleratesVenus(bat, server)) return;
+        if (bat.getRemainingFireTicks() > 0) bat.clearFire();
+        if (bat.tickCount % 8 != 0) return;
         BlockPos origin = BlockPos.of(bat.getPersistentData().getLong(VENT_FIRE_BAT));
         if (!origin.closerToCenterThan(bat.position(), 6) && server.hasChunkAt(origin)
                 && server.getBlockState(origin.below()).is(VENT.get()) && server.isEmptyBlock(origin)) {

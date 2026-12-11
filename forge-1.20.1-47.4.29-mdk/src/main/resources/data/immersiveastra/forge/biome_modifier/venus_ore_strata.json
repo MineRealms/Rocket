@@ -1,0 +1,21 @@
+{
+  "type": "forge:add_features",
+  "biomes": "#immersiveastra:venus_surface_biomes",
+  "features": [
+    "immersiveastra:venus_olivine",
+    "immersiveastra:venus_iron",
+    "immersiveastra:venus_core_nickel",
+    "immersiveastra:venus_core_invar"
+  ],
+  "step": "underground_ores",
+  "forge:conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "gcyr"
+    },
+    {
+      "type": "forge:mod_loaded",
+      "modid": "gtceu"
+    }
+  ]
+}

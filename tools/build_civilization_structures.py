@@ -180,7 +180,88 @@ def venus_thermal_station():
     (DATA / "venus_thermal_station.nbt").write_bytes(gzip.compress(bytes([10, 0, 0]) + encode(10, root), mtime=0))
 
 
+
+def venus_underground_base():
+    palette, blocks, entities = [], {}, []
+
+    def place(x, y, z, block, **properties):
+        state = {"Name": (8, block if ":" in block else "minecraft:" + block)}
+        if properties:
+            state["Properties"] = (10, {key: (8, value) for key, value in properties.items()})
+        if state not in palette:
+            palette.append(state)
+        blocks[x, y, z] = palette.index(state)
+
+    wall = "polished_blackstone_bricks"
+    floor = "polished_basalt"
+    for x in range(17):
+        for z in range(15):
+            for y in range(9):
+                outer = x in (0, 16) or z in (0, 14)
+                block = floor if y == 0 else wall if outer or y == 8 else "air"
+                props = {"axis": "y"} if y == 0 else {}
+                place(x, y, z, block, **props)
+
+    # Two pillars anchor an open landing deck and the north-wall access shaft.
+    for x in range(5, 12):
+        for z in range(1, 6):
+            place(x, 11, z, wall)
+    for x in (5, 11):
+        for y in range(12, 16):
+            place(x, y, 1, "polished_basalt", axis="y")
+        place(x, 16, 1, "ochre_froglight")
+    for y in range(1, 16):
+        place(8, y, 1, wall)
+        place(8, y, 2, "ladder", facing="south", waterlogged="false")
+        place(8, y, 3, "air")
+    for x in (7, 9):
+        for y in range(1, 12):
+            place(x, y, 1, wall)
+            place(x, y, 2, wall)
+    for x in range(5, 12):
+        place(x, 11, 5, "smooth_basalt")
+    for x, z in ((6, 2), (10, 2), (6, 5), (10, 5)):
+        place(x, 12, z, "ochre_froglight")
+
+    # The entrance corridor has a pressure door. The market and bunks are behind the bulkhead.
+    for x in range(1, 16):
+        for y in range(1, 8):
+            if y == 2 and x in (4, 5, 11, 12):
+                block = "glass"
+            else:
+                block = wall
+            place(x, y, 6, block)
+    for y, half in ((1, "lower"), (2, "upper")):
+        place(8, y, 6, "iron_door", facing="north", half=half, hinge="left", open="false", powered="false")
+    for z, facing in ((5, "north"), (7, "south")):
+        place(9, 2, z, "stone_button", face="wall", facing=facing, powered="false")
+
+    for x in (3, 7, 9, 13):
+        for z in (4, 9, 12):
+            place(x, 7, z, "ochre_froglight")
+    for x in (3, 4, 5, 11, 12, 13):
+        place(x, 1, 9, "smooth_basalt")
+    for x in (2, 14):
+        place(x, 1, 11, "barrel", facing="north", open="false")
+        place(x, 1, 12, "yellow_bed", facing="south", occupied="false", part="foot")
+        place(x, 1, 13, "yellow_bed", facing="south", occupied="false", part="head")
+        place(x, 3, 12, "glass")
+    for x in range(7, 10):
+        place(x, 1, 13, "magma_block")
+        place(x, 2, 13, "glass")
+    for x in (4, 12):
+        pos = [x + 0.5, 1.0, 10.5]
+        entities.append({"pos": (9, (6, pos)), "blockPos": (9, (3, [x, 1, 10])),
+                         "nbt": (10, {"id": (8, NS + "venus_resident"), "PersistenceRequired": (1, 1)})})
+
+    records = [{"pos": (9, (3, list(pos))), "state": (3, state)} for pos, state in blocks.items()]
+    root = {"DataVersion": (3, 3465), "size": (9, (3, [17, 17, 15])), "palette": (9, (10, palette)),
+            "blocks": (9, (10, records)), "entities": (9, (10, entities))}
+    (DATA / "venus_underground_base.nbt").write_bytes(gzip.compress(bytes([10, 0, 0]) + encode(10, root), mtime=0))
+
+
 if __name__ == "__main__":
     site("lunar_mirror_array",False)
     site("martian_pumping_station",True)
     venus_thermal_station()
+    venus_underground_base()
