@@ -1,5 +1,7 @@
 # 08 · Astra 自身 Java 源码 API 面与 1.21 迁移破坏点（本地审计）
 
+> 初查存档。版本选型、缺失项与兼容性以[开发服复核](11-runtime-check.md)和[版本矩阵](10-version-matrix.md)为准。
+
 - 审计对象：`forge-1.20.1-47.4.29-mdk/src/main/java`，272 个 `.java`
 - 审计日期：2026-12-12
 - 方法：全量 grep/正则扫描 + 42 个 Mixin 类注解解析 + 抽样读源码；外部结论引用第 7 组（07-platform-migration.md）

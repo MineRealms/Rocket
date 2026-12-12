@@ -1,5 +1,7 @@
 # 第 6 组审计：客户端渲染 / 光影链（1.20.1 → 1.21）
 
+> 初查存档。版本选型、缺失项与兼容性以[开发服复核](11-runtime-check.md)和[版本矩阵](10-version-matrix.md)为准。
+
 - 审计对象：ROCKET / immersiveastra（Forge 1.20.1-47.4.29）
 - 目标版本：Minecraft 1.21 / 1.21.1（区分 Forge 51/52 与 NeoForge 21.1）
 - 审计日期：2026-12-12

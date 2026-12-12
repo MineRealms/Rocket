@@ -1,0 +1,103 @@
+{
+  "minecraft": "1.21.1",
+  "neoforge": "21.1.259",
+  "base": "MineRealms/GCYR@66f847348891975a1ef72abfe264d71aa77579e4",
+  "exclude": [
+    "pollution",
+    "forbidden_magic",
+    "thaumictinkerer",
+    "oculus",
+    "embeddium"
+  ],
+  "artifacts": [
+    {
+      "modId": "botania",
+      "version": "3.0.3",
+      "file": "Botania-Revived-1.21.1-3.0.3-NeoForge.jar",
+      "sha256": "4d996a4b5a15267626af7712dde76c3aa0c14eed0aef3c6900ced1892c92c63d",
+      "url": "https://edge.forgecdn.net/files/10204/715/Botania-Revived-1.21.1-3.0.3-NeoForge.jar"
+    },
+    {
+      "modId": "patchouli",
+      "version": "1.21.1-93-neoforge",
+      "file": "Patchouli-1.21.1-93-NEOFORGE.jar",
+      "sha256": "959af52ed6640c316c3a8469203420be4aeea11ad6603890ba83bf48f5d9f993",
+      "url": "https://cdn.modrinth.com/data/nU0bVIaL/versions/BIogJv2D/Patchouli-1.21.1-93-NEOFORGE.jar"
+    },
+    {
+      "modId": "jade",
+      "version": "15.10.6+neoforge",
+      "file": "Jade-1.21.1-NeoForge-15.10.6.jar",
+      "sha256": "276f1f65a20d04f536989c4f311949d770b52c440c23c2b904a08860f3c93810",
+      "url": "https://cdn.modrinth.com/data/nvQzSEkH/versions/eYz2YBGT/Jade-1.21.1-NeoForge-15.10.6.jar"
+    },
+    {
+      "modId": "astralsorcery",
+      "version": "2.0.3",
+      "file": "AstralSorcery-2.0.3.59.jar",
+      "sha256": "a25d11d104e450c643369f54d4d4c50a9c5cd1cda315385803804bd255b182f9",
+      "url": "https://edge.forgecdn.net/files/9281/73/AstralSorcery-2.0.3.59.jar"
+    },
+    {
+      "modId": "observerlib",
+      "version": "1.10.3",
+      "file": "observerlib-1.10.3.jar",
+      "sha256": "d2a2ae28d0f04845e1c803f200f89e47f4f5b4f1af917fe7750d0190820aefbf",
+      "url": "https://edge.forgecdn.net/files/8726/128/observerlib-1.10.3.jar"
+    },
+    {
+      "modId": "terrablender",
+      "version": "4.1.0.8",
+      "file": "TerraBlender-neoforge-1.21.1-4.1.0.8.jar",
+      "sha256": "0c49b5ef447a7f09100e9a210888a7347fbda0aa75322063991f6063b25fe3f9",
+      "url": "https://cdn.modrinth.com/data/kkmrDlKT/versions/6e8GCrLb/TerraBlender-neoforge-1.21.1-4.1.0.8.jar"
+    },
+    {
+      "modId": "thaumcraft",
+      "version": "20795",
+      "file": "thaumcraft-neoforge-4.2.3.5-1.21.1-port.0.1.0-20795.jar",
+      "sha256": "777ac3f2fe24b39f25f66d9dd6947c4ac8153faec01302cecff68ca11680c388",
+      "archive": "tc4r"
+    },
+    {
+      "modId": "tainted_magic",
+      "version": "20793",
+      "file": "tainted-magic-neoforge-8.1.1-1.21.1-port.0.1.0-20793.jar",
+      "sha256": "93085b11738ebcc795fcc505df60bf87aa479b9d4d5844d163b04c5a0b635f55",
+      "archive": "tc4r"
+    },
+    {
+      "modId": "ae2",
+      "version": "19.2.20",
+      "file": "appliedenergistics2-19.2.20.jar",
+      "sha256": "219cbf2b3e677567d843ddeea568eda75db35dea545b04b7b904c8587c264077",
+      "url": "https://cdn.modrinth.com/data/XxWD5pD3/versions/7Ac6mXbf/appliedenergistics2-19.2.20.jar"
+    },
+    {
+      "modId": "guideme",
+      "version": "21.1.22",
+      "file": "guideme-21.1.22.jar",
+      "sha256": "108337ff98c706b18ed2fbec077b3337ba72c08f8b46a273534886280e89ef0d",
+      "url": "https://cdn.modrinth.com/data/Ck4E7v7R/versions/QeYKsstN/guideme-21.1.22.jar"
+    },
+    {
+      "modId": "jei",
+      "version": "19.76.1.484",
+      "file": "jei-1.21.1-neoforge-19.76.1.484.jar",
+      "sha256": "792672a26e6f301916d2e234ca90311a3d9bc4ca2681fb2e4b967b07a97f0554",
+      "url": "https://cdn.modrinth.com/data/u6dRKJwZ/versions/Eynzc0hl/jei-1.21.1-neoforge-19.76.1.484.jar"
+    },
+    {
+      "modId": "mezz_config",
+      "version": "0.7.3",
+      "file": "mezz_config-1.21.1-neoforge-0.7.3-standalone.jar",
+      "sha256": "8bf3d278444d1ebaec4891a88c05fac96c3b87dad15b118feaa62a45b924ca21",
+      "url": "https://cdn.modrinth.com/data/7tEfOcA7/versions/20M07wi0/mezz_config-1.21.1-neoforge-0.7.3-standalone.jar"
+    }
+  ],
+  "tc4r": {
+    "file": "1.21.1-neoforge-20795-v2.zip",
+    "source": "https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a",
+    "sha256": "321510220fdf5a3a5da5326dd889a07c4735ef850310acf7072c74f51aae867d"
+  }
+}

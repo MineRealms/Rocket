@@ -1,5 +1,7 @@
 # 05 · 通用库 / 工具 / 查询类 mod 及传递依赖（1.21 依赖审计）
 
+> 初查存档。版本选型、缺失项与兼容性以[开发服复核](11-runtime-check.md)和[版本矩阵](10-version-matrix.md)为准。
+
 - 审计对象：`H:/MinecraftMods/ROCKET`（immersiveastra，Forge 1.20.1-47.4.29），28 个 JAR 见 `forge-1.20.1-47.4.29-mdk/libs/bundle.json`
 - 审计日期：2026-12-12（所有"最新版本"以该日为准）
 - 只做调查，未改动任何源码
@@ -109,9 +111,9 @@ neoforge 版：loaderVersion="[1,)" ; neoforge [20.4,)
 - **JEI + mezz_config**：1.20.1 时代 `mezz_config` 由 JEI 以 JarJar 内嵌（[本地] `libs/jei-1.20.1-forge-15.74.0.234.jar` 含 `META-INF/jarjar/mezz_config-1.20.1-forge-0.6.10.jar`）；1.21.1 产物**不含任何 `META-INF/jarjar/`**（[本地] `unzip -l jei-1.21.1-forge-19.76.1.484.jar` 仅有 `mezz/jei/modshade/...`）。官方原因见 `https://github.com/mezz/JustEnoughItems/issues/4637`：mezz 明确停止 bundling，因为「NeoForge 会优先使用 mods 文件夹里的版本，即使它过旧并导致崩溃」[官方 issue]。
   - 后果：**bundle 必须新增独立 `mezz_config`（0.7.3）条目**，且客户端如需配置 UI 还要 `mezz_config_gui`（0.7.1）。`https://github.com/mezz/JustEnoughItems/issues/4631` 记录了"只装 JEI 报 `Mod jei requires mezz_config 0.6.10 or above`"、以及 `mezz_config_gui` 被标 optional 但实际必需（已在 19.71.0.471 修）。
 - **KubeJS 2101**：`loaderVersion="[2,)"`（javafml 2，Forge 侧为 1）+ `neoforge [21.1.199,)`；脚本层 `StartupEvents/ServerEvents/ClientEvents` 结构沿用但大量事件签名与 `ItemEvents`/`RecipeEvents` 细节变化；`architectury` 依赖被移除、BAT 变为可选内嵌。
-- **Curios 9.x**：1.20.3 能力重做后，`ICurioItem`/`ICurio` 接口、`SlotProvider`、`curios:slot` 数据包条件（`forge:condition` → NeoForge `neoforge:conditions`）都有变动；第三方 Forge 移植版说明里明确：「Datapack slot conditions accept both `forge:condition` and `neoforge:conditions`」「Access transformers use SRG names, as required by Forge」`https://moddex.gg/mod/curios-api-forge` [三方]（该句对 Forge 1.21.1 的 SRG 描述与 §2.2 产物证据冲突，移植版可能沿用了 1.20.x 写法，需实测）。
+- **Curios 9.x**：1.20.3 能力重做后，`ICurioItem`/`ICurio` 接口、`SlotProvider`、`curios:slot` 数据包条件（`forge:condition` → NeoForge `neoforge:conditions`）都有变动；第三方 Forge 移植版说明里明确：「Datapack slot conditions accept both `forge:condition` and `neoforge:conditions`」「Access transformers use SRG names, as required by Forge」`https://moddex.gg/mod/curios-api-forge` [三方]（该句对 Forge 1.21.1 的 SRG 描述与 `2.2 产物证据冲突，移植版可能沿用了 1.20.x 写法，需实测）。
 - **AE2 19.x**：指南书彻底外置为 GuideME（`https://modrinth.com/mod/ae2/version/XirZ0Ibs`："The AE2 guidebook has been extracted into its own mod (GuideME), which is now a required dependency"），`appeng.api.*` 的 Grid/能量/存储接口在 Capability 重做后签名变动。
-- **TerraBlender 4.x**：`Region`/`BiomeSelectionContext` 等注入 API 与 3.x 不兼容；但 jar 内 **AT 仍是同样的 5 条 `*()` 通配符**（见 §3）。
+- **TerraBlender 4.x**：`Region`/`BiomeSelectionContext` 等注入 API 与 3.x 不兼容；但 jar 内 **AT 仍是同样的 5 条 `*()` 通配符**（见 `3）。
 
 ---
 
@@ -130,7 +132,7 @@ Astra 现有 workaround 共三块（`forge-1.20.1-47.4.29-mdk/gradle/dev-mods.gr
 | 通配符本身是否仍合法 | **仍合法**。TerraBlender 4.1.0.8 的 Forge 版与 NeoForge 版 jar 中均仍有 5 条 `*()`：`Climate$RTree$Node/Leaf/SubTree`、`OverworldBiomeBuilder`、`SurfaceRules$Context` | [本地] `unzip -p TerraBlender-{forge,neoforge}-1.21.1-4.1.0.8.jar META-INF/accesstransformer.cfg | grep -c '\*()'` = 5 / 5；FML AT 规范 `https://github.com/MinecraftForge/AccessTransformers/blob/master/FMLAT.md` [官方] |
 | NeoForge 21.1.x 是否仍支持 `*()` | **是**（其官方 NeoForge 产物自己就带 `*()`，若解析器不支持则 mod 自身启动即失败） | 同上 [本地] |
 | 1.21.2+ 的 AT 解析器重写风险 | 不影响 1.21.1（ANTLR 移除发生在 1.21.2/1.21.3） | `https://neoforged.net/news/2024-retrospective/` [官方]，亦见 `07-platform-migration.md:59` |
-| 为什么不再需要重写 | 触发条件是 **Renamer 2.2.3 的 ASM 解析缺陷**。1.21.1 两侧都**不再有 SRG→named 的重映射环节**：NeoForge 用 ModDevGradle（无 Renamer 等价物），Forge 1.21.1 已是 MojMaps 运行时（§2.2 产物证据）→ 没有 Renamer，就没有 `*()` 过 ASM 的机会 | [本地] + [三方] |
+| 为什么不再需要重写 | 触发条件是 **Renamer 2.2.3 的 ASM 解析缺陷**。1.21.1 两侧都**不再有 SRG→named 的重映射环节**：NeoForge 用 ModDevGradle（无 Renamer 等价物），Forge 1.21.1 已是 MojMaps 运行时（`2.2 产物证据）→ 没有 Renamer，就没有 `*()` 过 ASM 的机会 | [本地] + [三方] |
 | 若强行在 Forge 1.21.1 保留 Renamer/FG7 | **未找到证据**表明 Renamer 现版本（plugin 1.0.1 / README 示例 1.0.17，`https://plugins.gradle.org/plugin/net.minecraftforge.renamer/1.0.1`、`http://onlybits.org/MinecraftForge/renamer`）已修复 `*()` 解析。不建议走这条路 | 未找到证据 |
 
 ### 3.2 JEI 内嵌 `mezz_config` 重映射（`extractDevJeiConfig` / `jeiConfig` / `replaceEmbeddedJars`，第 92–111、132–141 行）
@@ -210,7 +212,7 @@ Astra 现有 workaround 共三块（`forge-1.20.1-47.4.29-mdk/gradle/dev-mods.gr
 3. AE2 19.2.20 → GuideME 的**精确** `versionRange` —— 未逐字核实（AE2 jar 7.8 MB 下载超时）。已用 Modrinth 依赖 API 确认 19.2.20 的**唯一外部 required 依赖就是 `guideme`**（另有 optional `wthit`/`emi`、一个 incompatible 项）；页面仅显示"Any compatible version"。
 4. JEI 1.21.1 Forge 的 `minecraft` 区间 `[1.21, 1.21.1)` 与 1.21.1 实际启动是否冲突 —— 仅记录现象，**未找到官方解释**。
 5. `curios-forge-9.5.1+1.21.1`（第三方 Fitals 移植）的实际可用性/稳定性 —— 仅见发布页，**无独立测试证据**。
-6. Curios 9.5.1 Forge 移植页称"AT 使用 SRG 名（Forge 要求）"与 §2.2 产物结论冲突 —— 未找到权威裁决，需在 1.21.1 Forge POC 中实测。
+6. Curios 9.5.1 Forge 移植页称"AT 使用 SRG 名（Forge 要求）"与 `2.2 产物结论冲突 —— 未找到权威裁决，需在 1.21.1 Forge POC 中实测。
 
 ---
 

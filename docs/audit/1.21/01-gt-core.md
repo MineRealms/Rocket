@@ -1,5 +1,7 @@
 # ROCKET / immersiveastra —— 1.21 依赖审计 第 1 组：GTCEu 工业核心及 GT 附属
 
+> 初查存档。版本选型、缺失项与兼容性以[开发服复核](11-runtime-check.md)和[版本矩阵](10-version-matrix.md)为准。
+
 - 审计对象：`H:/MinecraftMods/ROCKET`（Forge 1.20.1 / 47.4.29）
 - 审计日期：2026-12-12
 - 方法：本地 JAR 反编译/解包（jar + javap + sources jar）＋ 官方 Maven 元数据 ＋ GitHub/Modrinth API ＋ WebSearch

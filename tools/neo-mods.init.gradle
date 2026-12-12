@@ -1,0 +1,20 @@
+import java.security.MessageDigest
+
+// Apply to MineRealms/GCYR multiversion with -I and -PastraNeoMods=<verified directory>.
+// Only the NeoForge development runtime is changed. Never package these jars in GCYR.
+allprojects {
+    afterEvaluate {
+        if (name != '1.21.1-neoforge') return
+        def directory = file(providers.gradleProperty('astraNeoMods').get())
+        def lock = new groovy.json.JsonSlurper().parse(new File(directory, 'neoforge-1.21.1.lock.json'))
+        def jars = lock.artifacts.collect { artifact ->
+            def jar = new File(directory, artifact.file)
+            if (!jar.isFile() || MessageDigest.getInstance('SHA-256').digest(jar.bytes).encodeHex().toString() != artifact.sha256) {
+                throw new GradleException("Check the Astra 1.21.1 runtime dependency: " + artifact.file)
+            }
+            jar
+        }
+        configurations.localRuntime.dependencies.removeAll { it.group == 'maven.modrinth' && it.name == 'jade' }
+        dependencies.add('localRuntime', files(jars))
+    }
+}
