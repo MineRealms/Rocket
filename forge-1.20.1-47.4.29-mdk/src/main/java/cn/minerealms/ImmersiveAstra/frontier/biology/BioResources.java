@@ -86,7 +86,7 @@ public final class BioResources {
                     .clientTrackingRange(7).build(id("crystal_bug").toString()));
     static final RegistryObject<Item> SALT_EGG = egg("salt_swarm", Civilization.SALT_SWARM, 0x9c7866, 0xf5ddd4);
     static final RegistryObject<Item> ICE_EGG = egg("ice_pack_beast", Civilization.ICE_PACK_BEAST, 0x4a6c82, 0xe8f0ee);
-    static final RegistryObject<Item> CRYSTAL_EGG = egg("crystal_bug", CRYSTAL_BUG, 0x583765, 0xd595ed);
+    static final RegistryObject<Item> CRYSTAL_EGG = egg("crystal_bug", CRYSTAL_BUG, 0x804b3a, 0x72dfcb);
     static final RegistryObject<Item> GLIDER_EGG = egg("sulfur_glider", VenusContent.GLIDER, 0xa4612f, 0xf7ba46);
     static final RegistryObject<Item> MOTH_EGG = egg("mirror_moth", VenusContent::mirrorMoth,
             0x412f45, 0xea8cea);

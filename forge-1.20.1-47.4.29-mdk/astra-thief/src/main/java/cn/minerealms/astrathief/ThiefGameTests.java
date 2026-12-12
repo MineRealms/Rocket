@@ -305,16 +305,17 @@ public final class ThiefGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "thief_field", timeoutTicks = 200)
-    public static void thiefLocksBarrelWithinEightBlocksAndKeepsFiveValuableStacks(GameTestHelper test) {
+    @GameTest(template = "thief_field", timeoutTicks = 295)
+    public static void thiefLocksBarrelAtTheSearchBoundaryAndKeepsFiveValuableStacks(GameTestHelper test) {
         var level = test.getLevel();
+        int radius = ThiefConfig.CHEST_RADIUS.get();
         // Keep both sides of the search boundary clear regardless of the test world's seed.
         var start = test.absolutePos(new BlockPos(2, 2, 5)).atY(level.getMaxBuildHeight() - 24);
-        for (var floor : BlockPos.betweenClosed(start.offset(-1, -1, -2), start.offset(11, -1, 2))) {
+        for (var floor : BlockPos.betweenClosed(start.offset(-1, -1, -2), start.offset(radius + 3, -1, 2))) {
             level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
         }
-        var worldPos = start.east(8);
-        var outsidePos = start.east(9);
+        var worldPos = start.east(radius);
+        var outsidePos = start.east(radius + 1);
         level.setBlockAndUpdate(worldPos, Blocks.BARREL.defaultBlockState());
         level.setBlockAndUpdate(outsidePos, Blocks.BARREL.defaultBlockState());
         var barrel = (BarrelBlockEntity) level.getBlockEntity(worldPos);
@@ -332,17 +333,17 @@ public final class ThiefGameTests {
         thief.setPersistenceRequired();
         thief.setPos(Vec3.atBottomCenterOf(start));
         level.addFreshEntity(thief);
-        var nearby = ThiefStorage.nearby(level, thief, 8);
+        var nearby = ThiefStorage.nearby(level, thief, radius);
         test.assertTrue(nearby.contains(worldPos) && !nearby.contains(outsidePos),
-                "Chest detection did not include exactly eight blocks and exclude nine");
-        test.runAfterDelay(165, () -> test.assertTrue(barrel.getItem(1).isEmpty(),
-                "The thief could not reach the barrel eight blocks away. Position: " + thief.position()
+                "Chest detection did not respect its configured distance");
+        test.runAfterDelay(270, () -> test.assertTrue(barrel.getItem(1).isEmpty(),
+                "The thief could not reach the barrel at its search limit. Position: " + thief.position()
                         + ", destination: " + thief.getNavigation().getTargetPos() + ", box: " + worldPos
                         + ", age: " + thief.tickCount + ", on ground: " + thief.onGround()
                         + ", next to threat: " + (thief.danger() != null)));
         test.startSequence()
                 .thenWaitUntil(() -> test.assertTrue(level.getBlockState(worldPos).getValue(BarrelBlock.OPEN),
-                        "The thief did not seek and open the barrel eight blocks away"))
+                        "The thief did not seek and open the barrel at its search limit"))
                 .thenIdle(10)
                 .thenExecute(() -> {
                     test.assertTrue(barrel.getItem(0).getCount() == 7 && barrel.getItem(6).getCount() == 2
@@ -356,6 +357,96 @@ public final class ThiefGameTests {
                 .thenIdle(12)
                 .thenExecute(() -> test.assertTrue(!level.getBlockState(worldPos).getValue(BarrelBlock.OPEN),
                         "The barrel stayed open after the thief left"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_storage_maze", timeoutTicks = 420)
+    public static void thiefFindsAChestFortyTwoBlocksAwayAndTakesTheMazeRoute(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(3, 2, 5)).atY(level.getMaxBuildHeight() - 89);
+        var target = start.east(42);
+        for (var floor : BlockPos.betweenClosed(start.offset(-1, -1, -5), target.offset(2, -1, 5))) {
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        }
+        for (int z : new int[]{-5, 5}) {
+            for (var block : BlockPos.betweenClosed(start.offset(-1, 0, z), target.offset(2, 2, z))) {
+                level.setBlockAndUpdate(block, Blocks.STONE.defaultBlockState());
+            }
+        }
+        int[] corners = {8, 19, 31};
+        int[] passages = {4, -4, 4};
+        for (int wall = 0; wall < corners.length; wall++) {
+            for (int z = -4; z <= 4; z++) {
+                if (z == passages[wall]) continue;
+                for (int y = 0; y <= 2; y++) {
+                    level.setBlockAndUpdate(start.offset(corners[wall], y, z), Blocks.STONE.defaultBlockState());
+                }
+            }
+        }
+        level.setBlockAndUpdate(target, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity) level.getBlockEntity(target);
+        chest.setItem(0, new ItemStack(Items.DIAMOND));
+        chest.setItem(1, new ItemStack(Items.COBBLESTONE));
+
+        var thief = AstraThief.THIEF.get().create(level);
+        thief.setPersistenceRequired();
+        thief.setPos(Vec3.atBottomCenterOf(start));
+        level.addFreshEntity(thief);
+        test.assertTrue(!ThiefStorage.visible(thief, level, target)
+                        && ThiefStorage.nearby(level, thief, ThiefConfig.CHEST_RADIUS.get()).contains(target),
+                "The thief did not sense a chest 42 blocks away through the maze walls");
+        var crossed = new boolean[corners.length];
+        test.onEachTick(() -> {
+            for (int wall = 0; wall < corners.length; wall++) {
+                if (thief.blockPosition().equals(start.offset(corners[wall], 0, passages[wall]))) crossed[wall] = true;
+            }
+        });
+        test.startSequence().thenWaitUntil(() -> {
+            var path = thief.getNavigation().getPath();
+            test.assertTrue(thief.isSprinting() && path != null && path.canReach() && path.getTarget().distSqr(target) <= 2,
+                    "The thief did not lock on to a reachable route to the unseen chest");
+        }).thenWaitUntil(() -> test.assertTrue(chest.getItem(0).isEmpty(), "The thief did not finish the maze route: " + thief.position()))
+                .thenExecute(() -> {
+                    for (int wall = 0; wall < corners.length; wall++) {
+                        test.assertTrue(crossed[wall] && level.getBlockState(start.east(corners[wall])).is(Blocks.STONE),
+                                "The thief did not use the opening in maze wall " + wall);
+                    }
+                    test.assertTrue(chest.getItem(1).is(Items.COBBLESTONE) && thief.getMainHandItem().is(Items.DIAMOND),
+                            "The maze theft changed the valuable-only or held-loot rules");
+                }).thenSucceed();
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_consecutive_chests", timeoutTicks = 200)
+    public static void thiefChecksAnotherChestBeforeRetreating(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(7, 2, 7)).atY(level.getMaxBuildHeight() - 67);
+        for (var floor : BlockPos.betweenClosed(start.offset(-5, -1, -5), start.offset(26, -1, 5))) {
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        }
+        var firstPos = start.east(3);
+        var nextPos = start.east(10);
+        level.setBlockAndUpdate(firstPos, Blocks.CHEST.defaultBlockState());
+        level.setBlockAndUpdate(nextPos, Blocks.BARREL.defaultBlockState());
+        var first = (ChestBlockEntity) level.getBlockEntity(firstPos);
+        var next = (BarrelBlockEntity) level.getBlockEntity(nextPos);
+        first.setItem(0, new ItemStack(Items.EMERALD));
+        next.setItem(0, new ItemStack(Items.DIAMOND));
+        next.setItem(1, new ItemStack(Items.COBBLESTONE));
+        var bystander = EntityType.VILLAGER.create(level);
+        bystander.setNoAi(true);
+        bystander.moveTo(start.south(4), 0, 0);
+        level.addFreshEntity(bystander);
+        var thief = AstraThief.THIEF.get().create(level);
+        thief.setPersistenceRequired();
+        thief.moveTo(start, 0, 0);
+        level.addFreshEntity(thief);
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(first.getItem(0).isEmpty(), "The thief never opened the first chest"))
+                .thenExecute(() -> test.assertTrue(thief.lootEscapeOrigin() == null,
+                        "The thief retreated before checking the second chest"))
+                .thenWaitUntil(() -> test.assertTrue(next.getItem(0).isEmpty() && next.getItem(1).is(Items.COBBLESTONE)
+                                && thief.getMainHandItem().is(Items.EMERALD),
+                        "The thief failed to take further valuables while retaining the first item in its hand"))
                 .thenSucceed();
     }
 

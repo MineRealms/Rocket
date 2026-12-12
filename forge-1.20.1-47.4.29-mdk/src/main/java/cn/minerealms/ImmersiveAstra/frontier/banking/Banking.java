@@ -1,7 +1,9 @@
 package cn.minerealms.ImmersiveAstra.frontier.banking;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -10,14 +12,17 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeSpawnEggItem;
 import net.minecraftforge.event.TickEvent;
@@ -34,7 +39,10 @@ public final class Banking {
     private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ExampleMod.MODID);
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ExampleMod.MODID);
     private static final TagKey<Structure> MARKETS = TagKey.create(Registries.STRUCTURE, id("interstellar_markets"));
-    private static final Set<String> PLANETS = Set.of("mars", "venus", "mercury", "proxima_centauri_b");
+    private static final int VISIT_INTERVAL = 100;
+    private static final long HOME_VISIT_COOLDOWN = 5 * 60 * 20L;
+    private static final int HOME_VISIT_CHANCE = 4;
+    private static final int HOME_RANGE = 24;
 
     public static final RegistryObject<EntityType<InterstellarBanker>> BANKER = ENTITIES.register("interstellar_banker",
             () -> EntityType.Builder.of(InterstellarBanker::new, MobCategory.CREATURE).sized(.66f, 1.87f)
@@ -54,14 +62,37 @@ public final class Banking {
 
     @SubscribeEvent public static void visit(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)
-                || player.isSpectator() || !player.isAlive() || (player.tickCount + player.getId()) % 40 != 0) return;
+                || player.isSpectator() || !player.isAlive()
+                || (player.tickCount + player.getId()) % VISIT_INTERVAL != 0) return;
         var level = player.serverLevel();
-        var dimension = level.dimension().location();
-        if (!dimension.getNamespace().equals("gcyr") || !PLANETS.contains(dimension.getPath())) return;
         var pos = player.blockPosition();
         if (!level.hasChunkAt(pos)) return;
         var market = level.structureManager().getStructureWithPieceAt(pos, MARKETS);
         if (market.isValid()) openPost(level, player, market.getChunkPos().toLong(), market.getBoundingBox());
+        else visitHome(level, player);
+    }
+
+    private static void visitHome(ServerLevel level, ServerPlayer player) {
+        var home = player.getRespawnPosition();
+        if (home == null || !level.dimension().equals(player.getRespawnDimension())
+                || !home.closerThan(player.blockPosition(), HOME_RANGE) || !level.hasChunkAt(home)) return;
+        var bed = level.getBlockState(home);
+        if (!bed.is(BlockTags.BEDS) && !bed.is(Blocks.RESPAWN_ANCHOR)) return;
+        var posts = Posts.get(level);
+        if (!posts.beginHomeVisit(home, level.getGameTime())) return;
+        if (level.getRandom().nextInt(HOME_VISIT_CHANCE) == 0) openHomePost(level, home);
+    }
+
+    static boolean openHomePost(ServerLevel level, BlockPos home) {
+        var nearby = new AABB(home).inflate(HOME_RANGE, 8, HOME_RANGE);
+        if (!level.getEntities(BANKER.get(), nearby, InterstellarBanker::isAlive).isEmpty()) return false;
+        var banker = BANKER.get().create(level);
+        if (banker == null) return false;
+        for (var pos : BlockPos.withinManhattan(home, 10, 3, 10)) {
+            double distance = pos.distSqr(home);
+            if (distance >= 25 && distance <= 100 && place(level, banker, pos)) return true;
+        }
+        return false;
     }
 
     static boolean openPost(ServerLevel level, ServerPlayer visitor, long site, BoundingBox bounds) {
@@ -70,14 +101,7 @@ public final class Banking {
         var banker = BANKER.get().create(level);
         if (banker == null) return false;
         for (var pos : BlockPos.withinManhattan(visitor.blockPosition(), 5, 2, 5)) {
-            if (pos.distSqr(visitor.blockPosition()) < 4 || !bounds.isInside(pos) || !level.hasChunkAt(pos)
-                    || !level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above())
-                    || !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) continue;
-            var point = Vec3.atBottomCenterOf(pos);
-            banker.setPos(point);
-            if (!level.noCollision(banker) || !level.isUnobstructed(banker)) continue;
-            banker.restrictTo(pos.immutable(), 5);
-            if (!level.addFreshEntity(banker)) return false;
+            if (pos.distSqr(visitor.blockPosition()) < 4 || !bounds.isInside(pos) || !place(level, banker, pos)) continue;
             posts.opened.add(site);
             posts.setDirty();
             return true;
@@ -85,8 +109,27 @@ public final class Banking {
         return false;
     }
 
+    private static boolean place(ServerLevel level, InterstellarBanker banker, BlockPos pos) {
+        if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos)
+                || !level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above())
+                || !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) return false;
+        banker.setPos(Vec3.atBottomCenterOf(pos));
+        if (!level.noCollision(banker) || !level.isUnobstructed(banker)) return false;
+        banker.restrictTo(pos.immutable(), 5);
+        return level.addFreshEntity(banker);
+    }
+
     private static final class Posts extends SavedData {
         private final Set<Long> opened = new HashSet<>();
+        private final Map<Long, Long> homeVisits = new HashMap<>();
+
+        boolean beginHomeVisit(BlockPos home, long time) {
+            long key = home.asLong();
+            if (homeVisits.getOrDefault(key, 0L) > time) return false;
+            homeVisits.put(key, time + HOME_VISIT_COOLDOWN);
+            setDirty();
+            return true;
+        }
 
         static Posts get(ServerLevel level) {
             return level.getDataStorage().computeIfAbsent(Posts::load, Posts::new, "immersiveastra_bank_posts");
@@ -95,11 +138,20 @@ public final class Banking {
         static Posts load(CompoundTag data) {
             var result = new Posts();
             for (long site : data.getLongArray("Markets")) result.opened.add(site);
+            var homes = data.getLongArray("HomeVisits");
+            for (int i = 0; i + 1 < homes.length; i += 2) result.homeVisits.put(homes[i], homes[i + 1]);
             return result;
         }
 
         @Override public CompoundTag save(CompoundTag data) {
             data.putLongArray("Markets", opened.stream().mapToLong(Long::longValue).toArray());
+            var homes = new long[homeVisits.size() * 2];
+            int index = 0;
+            for (var entry : homeVisits.entrySet()) {
+                homes[index++] = entry.getKey();
+                homes[index++] = entry.getValue();
+            }
+            data.putLongArray("HomeVisits", homes);
             return data;
         }
     }

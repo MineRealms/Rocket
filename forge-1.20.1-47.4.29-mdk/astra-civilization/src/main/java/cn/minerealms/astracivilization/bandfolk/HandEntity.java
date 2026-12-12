@@ -206,7 +206,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (tickCount % 10 == 0) {
             LivingEntity suspect = brain.retainTarget();
             if (suspect != null && !canDefendAgainst(suspect, night)) suspect = null;
-            if (suspect == null && !night) suspect = VillageRules.enemy(this);
+            if (suspect == null) suspect = VillageRules.enemy(this);
             LivingEntity attacker = getLastHurtByMob();
             if (suspect == null && (attacker instanceof Enemy || isHiredAggressor(attacker))
                     && attacker.isAlive() && attacker.level() == level()
@@ -214,7 +214,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                     && brain.canAcquire(attacker))
                 suspect = attacker;
             if (suspect == null) suspect = night ? brain.immediateThreat() : brain.nearbyMonster(false, null);
-            boolean retreat = suspect != null && (night || brain.shouldRetreat(suspect, suspect == villageTarget && villageRetreat));
+            boolean retreat = suspect != null && (night && !(suspect instanceof ServerPlayer)
+                    || brain.shouldRetreat(suspect, suspect == villageTarget && villageRetreat));
             if (villageTarget != null && (suspect != villageTarget || retreat != villageRetreat)) brain.stopVillageDefense();
             if (suspect != null && villageTarget == null) {
                 brain.stopScavenging();
@@ -238,10 +239,11 @@ public final class HandEntity extends Villager implements HandTrades.Host {
 
     private boolean canDefendAgainst(LivingEntity target, boolean night) {
         if (!target.isAlive() || target.level() != level()) return false;
+        if (target instanceof ServerPlayer player) return !isSleeping() && VillageRules.withinPursuit(this, player);
         if (target instanceof HandEntity && !isHiredAggressor(target)) return false;
         if (night) return villageRetreat && !isSleeping() && (target instanceof Enemy || isHiredAggressor(target))
                 && distanceToSqr(target) <= 64;
-        return target instanceof ServerPlayer player ? VillageRules.withinPursuit(this, player) : distanceToSqr(target) <= 16 * 16;
+        return distanceToSqr(target) <= 16 * 16;
     }
 
     private boolean isHiredAggressor(@Nullable LivingEntity attacker) {

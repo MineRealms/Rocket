@@ -1,5 +1,6 @@
 package cn.minerealms.astrathief;
 
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -13,6 +14,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
@@ -25,6 +27,7 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.fml.ModList;
 
@@ -53,6 +56,31 @@ public final class ThiefEntity extends Monster {
     static AttributeSupplier.Builder attributes() {
         return createMonsterAttributes().add(Attributes.MAX_HEALTH, 20).add(Attributes.ATTACK_DAMAGE, 0)
                 .add(Attributes.MOVEMENT_SPEED, 0.29).add(Attributes.FOLLOW_RANGE, 24);
+    }
+
+    @Override protected GroundPathNavigation createNavigation(Level level) {
+        return new StorageNavigation(this, level);
+    }
+
+    @Nullable Path pathToStorage(Set<BlockPos> destinations, BlockPos storage) {
+        return ((StorageNavigation) getNavigation()).findApproach(destinations, storage);
+    }
+
+    private static final class StorageNavigation extends GroundPathNavigation {
+        StorageNavigation(ThiefEntity thief, Level level) {
+            super(thief, level);
+        }
+
+        @Nullable Path findApproach(Set<BlockPos> destinations, BlockPos storage) {
+            if (destinations.isEmpty()) return null;
+            float detour = (float) Math.min(96, Math.max(48, Math.sqrt(storage.distToCenterSqr(mob.position())) * 2 + 16));
+            setMaxVisitedNodesMultiplier(4);
+            try {
+                return createPath(destinations, 0, false, 0, detour);
+            } finally {
+                resetMaxVisitedNodesMultiplier();
+            }
+        }
     }
 
     @Override protected void defineSynchedData() {
@@ -119,7 +147,9 @@ public final class ThiefEntity extends Monster {
                 for (Mob mob : level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(radius),
                         target -> target.isAlive() && !target.isSleeping() && isPursuer(target))) {
                     double distance = distanceToSqr(mob);
-                    if (distance < best && hasLineOfSight(mob)) {
+                    // A villager passing by is a risk only up close. Keep a bigger lead on anyone giving chase.
+                    double risk = mob instanceof IronGolem ? 64 : mob.getTarget() == this ? 36 : 9;
+                    if (distance <= risk && distance < best && hasLineOfSight(mob)) {
                         nearest = mob;
                         best = distance;
                     }

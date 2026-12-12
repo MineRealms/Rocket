@@ -22,20 +22,23 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.ForgeEventFactory;
 
 final class ThiefTheftGoal extends Goal {
-    private static final int BOX_RADIUS = 8;
     private static final int DROP_RADIUS = 7;
-    private static final int PATH_BUDGET = 4;
+    private static final int PATH_BUDGET = 2;
     private static final int BOX_INSPECTION_BUDGET = 12;
     private static final int LEDGE_SEARCH_BUDGET = 64;
-    private static final int SEARCH_TICKS = 12;
+    private static final int SEARCH_TICKS = 16;
     private static final int ROUTE_CHECK_TICKS = 16;
     private static final int MAX_ROUTE_RETRIES = 2;
     private static final int REVISIT_TICKS = 160;
     private static final int FAILED_REVISIT_TICKS = 40;
+    private static final int EMPTY_REVISIT_TICKS = 85;
+    private static final int BLOCKED_REVISIT_TICKS = 100;
     private static final int RUMMAGE_TICKS = 8;
     private static final int BREAK_TICKS = 18;
     private static final double REACH = 2.6;
     private static final double APPROACH_SPEED = 1.05;
+
+    private enum BoxSearch { FOUND, MORE_TO_CHECK, NONE }
 
     private final ThiefEntity thief;
     private final Map<BlockPos, Integer> visitedBoxes = new HashMap<>();
@@ -52,6 +55,8 @@ final class ThiefTheftGoal extends Goal {
     @Nullable private Path route;
     @Nullable private ThiefClimb climb;
     private boolean finished;
+    private boolean lookingForMore;
+    private boolean boxLooted;
 
     ThiefTheftGoal(ThiefEntity thief) {
         this.thief = thief;
@@ -62,50 +67,58 @@ final class ThiefTheftGoal extends Goal {
         if (thief.tickCount < nextSearch || !thief.onGround() || !thief.hasFreeSlot() || thief.danger() != null
                 || !(thief.level() instanceof ServerLevel level)) return false;
         nextSearch = thief.tickCount + SEARCH_TICKS + (thief.getId() & 7);
-        if (!ForgeEventFactory.getMobGriefingEvent(level, thief)) return false;
+        if (!ForgeEventFactory.getMobGriefingEvent(level, thief)) {
+            finishRaid();
+            return false;
+        }
         visitedBoxes.values().removeIf(until -> until <= thief.tickCount);
-        return findBox(level) || findDrop(level);
+        var boxes = findBox(level);
+        if (boxes != BoxSearch.NONE) return boxes == BoxSearch.FOUND;
+        if (findDrop(level)) return true;
+        finishRaid();
+        return false;
     }
 
-    private boolean findBox(ServerLevel level) {
+    private BoxSearch findBox(ServerLevel level) {
         int pathsLeft = PATH_BUDGET;
         int boxesLeft = BOX_INSPECTION_BUDGET;
-        for (var pos : ThiefStorage.nearby(level, thief, BOX_RADIUS)) {
+        for (var pos : ThiefStorage.nearby(level, thief, ThiefConfig.CHEST_RADIUS.get())) {
             if (visitedBoxes.containsKey(pos)) continue;
             var storage = ThiefStorage.available(level, pos);
             if (storage == null) continue;
-            if (boxesLeft-- <= 0) break;
+            if (boxesLeft-- <= 0) return BoxSearch.MORE_TO_CHECK;
             if (!hasValuables(storage)) {
-                remember(pos, FAILED_REVISIT_TICKS);
+                remember(pos, EMPTY_REVISIT_TICKS);
                 continue;
             }
             if (canReach(level, pos)) {
                 targetBox = pos;
-                return true;
+                return BoxSearch.FOUND;
             }
-            if (pathsLeft-- <= 0) break;
+            if (pathsLeft-- <= 0) return BoxSearch.MORE_TO_CHECK;
             if (planBoxApproach(level, pos)) {
                 targetBox = pos;
-                return true;
+                return BoxSearch.FOUND;
             }
-            remember(pos, FAILED_REVISIT_TICKS);
+            remember(pos, BLOCKED_REVISIT_TICKS);
         }
-        return false;
+        return BoxSearch.NONE;
     }
 
     private boolean planBoxApproach(ServerLevel level, BlockPos box) {
         var stands = approachPositions(level, box);
-        var navigation = thief.getNavigation();
-        var path = stands.isEmpty() ? null : navigation.createPath(stands, 0);
+        var path = thief.pathToStorage(stands, box);
         if (path != null && path.canReach()) {
             route = path;
             return true;
         }
         if (box.getY() - thief.getBlockY() < 2) return false;
-        var approach = ThiefClimb.reachable(thief, climbBases(level, box, stands));
+        var approach = ThiefClimb.reachable(thief, climbBases(level, box, stands),
+                targets -> thief.pathToStorage(targets, box));
         if (approach == null) return false;
         route = approach.path();
         climb = approach.climb();
+        if (route != null) climb.allowApproachTime(approachTicks(route));
         return true;
     }
 
@@ -113,6 +126,7 @@ final class ThiefTheftGoal extends Goal {
         var pending = new ArrayDeque<BlockPos>();
         var visited = new HashSet<BlockPos>();
         Map<BlockPos, ThiefClimb> bases = new HashMap<>();
+        int wallSearchRange = ThiefConfig.CHEST_RADIUS.get() + 2;
         for (var stand : stands) {
             if (ThiefClimb.walkableTop(level, stand)) {
                 pending.add(stand);
@@ -125,7 +139,7 @@ final class ThiefTheftGoal extends Goal {
             for (var side : Direction.Plane.HORIZONTAL) {
                 var ascent = ThiefClimb.fromLedge(level, thief, top, side);
                 if (ascent != null && !failedClimbBases.contains(ascent.base())
-                        && ascent.base().distToCenterSqr(thief.position()) <= 100
+                        && ascent.base().distToCenterSqr(thief.position()) <= wallSearchRange * wallSearchRange
                         && Math.abs(ascent.base().getY() - thief.getBlockY()) <= 3) {
                     bases.putIfAbsent(ascent.base(), ascent);
                 }
@@ -188,7 +202,7 @@ final class ThiefTheftGoal extends Goal {
 
     @Override public void start() {
         finished = false;
-        deadline = thief.tickCount + 110;
+        deadline = thief.tickCount + 140 + (targetBox != null && route != null ? approachTicks(route) : 0);
         nextRouteCheck = thief.tickCount + ROUTE_CHECK_TICKS;
         routeRetries = 0;
         lastRoutePosition = thief.position();
@@ -198,8 +212,13 @@ final class ThiefTheftGoal extends Goal {
         else thief.getNavigation().stop();
     }
 
+    private static int approachTicks(Path path) {
+        return path.getNodeCount() * 6;
+    }
+
     @Override public void stop() {
-        if (targetBox != null) remember(targetBox, stealAfter < 0 ? FAILED_REVISIT_TICKS : REVISIT_TICKS);
+        if (targetBox != null) remember(targetBox, boxLooted ? REVISIT_TICKS : FAILED_REVISIT_TICKS);
+        boxLooted = false;
         loot = null;
         targetBox = null;
         if (digging != null && thief.level() instanceof ServerLevel level) {
@@ -213,7 +232,7 @@ final class ThiefTheftGoal extends Goal {
         stealAfter = -1;
         thief.setSprinting(false);
         thief.getNavigation().stop();
-        nextSearch = thief.tickCount + SEARCH_TICKS;
+        nextSearch = thief.tickCount + (lookingForMore ? 3 : SEARCH_TICKS);
     }
 
     @Override public boolean requiresUpdateEveryTick() {
@@ -236,7 +255,7 @@ final class ThiefTheftGoal extends Goal {
                 leftover.shrink(taken);
                 if (leftover.isEmpty()) loot.discard();
                 else loot.setItem(leftover);
-                if (taken > 0) thief.retreatWithLoot();
+                if (taken > 0) recordTheft();
                 finished = true;
             } else {
                 finished = thief.getNavigation().isDone();
@@ -275,7 +294,8 @@ final class ThiefTheftGoal extends Goal {
         if (storage != null && ForgeEventFactory.getMobGriefingEvent(level, thief)
                 && Objects.equals(digging, ThiefStorage.blockedHalf(level, pos)) && takeValuables(storage)) {
             if (digging != null) level.destroyBlock(digging, true, thief);
-            thief.retreatWithLoot();
+            boxLooted = true;
+            recordTheft();
         }
         finished = true;
     }
@@ -285,7 +305,9 @@ final class ThiefTheftGoal extends Goal {
         nextRouteCheck = thief.tickCount + ROUTE_CHECK_TICKS;
         var navigation = thief.getNavigation();
         var feet = thief.position();
-        boolean progressing = !navigation.isDone() && feet.distanceToSqr(lastRoutePosition) > 0.36;
+        var activePath = navigation.getPath();
+        boolean progressing = activePath != null && activePath.canReach() && !navigation.isDone()
+                && feet.distanceToSqr(lastRoutePosition) > 0.36;
         lastRoutePosition = feet;
         if (progressing) return;
 
@@ -331,6 +353,18 @@ final class ThiefTheftGoal extends Goal {
             if (ThiefValues.valuable(storage.getItem(slot))) return true;
         }
         return false;
+    }
+
+    private void recordTheft() {
+        lookingForMore = thief.hasFreeSlot();
+        if (!lookingForMore && thief.lootEscapeOrigin() == null) thief.retreatWithLoot();
+    }
+
+    private void finishRaid() {
+        if (lookingForMore) {
+            lookingForMore = false;
+            thief.retreatWithLoot();
+        }
     }
 
     private boolean takeValuables(Container storage) {

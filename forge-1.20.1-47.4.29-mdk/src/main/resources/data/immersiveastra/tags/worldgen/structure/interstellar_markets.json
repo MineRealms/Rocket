@@ -1,9 +1,7 @@
 {
   "replace": false,
   "values": [
-    "immersiveastra:mars_city_redvault",
-    "immersiveastra:mercury_solar_dispatch",
-    "immersiveastra:proxima_seed_court",
-    "immersiveastra:venus_glaze_hall"
+    "#immersiveastra:alien_settlements",
+    "#minecraft:village"
   ]
 }
