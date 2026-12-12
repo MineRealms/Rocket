@@ -148,11 +148,16 @@ public final class CrewSystems {
         owner.sendSystemMessage(Component.translatable("astra.crew.returned"));
     }
 
-    public static boolean ready(ServerPlayer player) {
+    public static boolean qualified(ServerPlayer player) {
         if (!vacuumReady(player)) return false;
         var data = progress(player);
         if (!data.getBoolean(TEST)) return deny(player, "need_test");
         if (!data.hasUUID(CREW)) return deny(player, "need_crew");
+        return true;
+    }
+
+    public static boolean ready(ServerPlayer player) {
+        if (!qualified(player)) return false;
         if (supply(player).isEmpty()) return deny(player, "need_supply");
         return true;
     }

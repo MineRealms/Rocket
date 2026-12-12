@@ -1,0 +1,22 @@
+{
+  "dimension_filter": [
+    "gcyr:mars",
+    "gcyr:mars_orbit"
+  ],
+  "weight": 70,
+  "size": 1,
+  "yield": 3,
+  "depletion_amount": 800,
+  "depletion_chance": 100,
+  "depleted_yield": 0,
+  "materials": [
+    {
+      "material": "gtceu:hematite",
+      "weight": 75
+    },
+    {
+      "material": "gtceu:pyrolusite",
+      "weight": 25
+    }
+  ]
+}

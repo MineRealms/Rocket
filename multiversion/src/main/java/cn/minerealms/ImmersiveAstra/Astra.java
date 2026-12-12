@@ -24,7 +24,8 @@ public final class Astra {
     public static final DeferredHolder<EntityType<?>, EntityType<FlightRocket>> ROCKET =
             TYPES.register("hv_rocket", () -> EntityType.Builder.of(FlightRocket::new, MobCategory.MISC)
                     .sized(2, 5).clientTrackingRange(12).updateInterval(1).build("immersiveastra:hv_rocket"));
-    private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MOD_ID);
+    public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MOD_ID);
+    public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MOD_ID);
     private static final DeferredItem<Item> NAVIGATOR = ITEMS.register("alfheim_navigator", () ->
             new Item(new Item.Properties().stacksTo(1).rarity(Rarity.EPIC)) {
                 @Override
@@ -35,16 +36,43 @@ public final class Astra {
             });
 
     public Astra(IEventBus bus) {
+        cn.minerealms.ImmersiveAstra.environment.HabitatBlocks.register(bus);
+        cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic.register(bus);
+        cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.register(bus);
+        cn.minerealms.ImmersiveAstra.environment.terrain.TerrainEngineering.register(bus);
+        cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.init(bus);
+        cn.minerealms.ImmersiveAstra.elevator.ElevatorSystems.init(bus);
+        cn.minerealms.ImmersiveAstra.lunar.LunarSystems.init(bus);
+        cn.minerealms.ImmersiveAstra.telemetry.TelemetrySystems.init(bus);
+        cn.minerealms.ImmersiveAstra.launch.LaunchSystems.init(bus);
+        cn.minerealms.ImmersiveAstra.station.StationSystems.init(bus);
         AstraGTAddon.REGISTRATE.registerEventListeners(bus);
+        cn.minerealms.ImmersiveAstra.rocket.RocketSounds.SOUNDS.register(bus);
+        cn.minerealms.ImmersiveAstra.station.StationScience.init(bus);
+        cn.minerealms.ImmersiveAstra.station.StationParts.init(bus);
         TYPES.register(bus);
+        BLOCKS.register(bus);
         ITEMS.register(bus);
         Propulsion.init(bus);
         SpaceRuntime.init(bus);
+        cn.minerealms.ImmersiveAstra.network.TerrainNetwork.register(bus);
+        cn.minerealms.ImmersiveAstra.network.IntegrationNetwork.register(bus);
+        net.neoforged.fml.ModList.get().getModContainerById(MOD_ID).orElseThrow().registerConfig(
+                net.neoforged.fml.config.ModConfig.Type.SERVER,
+                cn.minerealms.ImmersiveAstra.platform.neo.IntegrationConfig.SPEC, "immersiveastra-integration.toml");
         cn.minerealms.ImmersiveAstra.hv.MissionControl.init(bus);
-        cn.minerealms.ImmersiveAstra.station.StationSystems.init(bus);
         cn.minerealms.ImmersiveAstra.crew.CrewSystems.init(bus);
         cn.minerealms.ImmersiveAstra.ground.GroundSystems.init(bus);
         bus.addListener((net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) -> {
+            if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
+                cn.minerealms.ImmersiveAstra.environment.HabitatBlocks.creative().forEach(event::accept);
+                cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic.display(event);
+                cn.minerealms.ImmersiveAstra.environment.terrain.TerrainEngineering.display(event::accept);
+            }
+            if (event.getTabKey() == CreativeModeTabs.INGREDIENTS)
+                cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.components().forEach(it -> event.accept(it.get()));
+            if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES)
+                cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.creativeItems().forEach(event::accept);
             if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES && AlfheimTravel.enabled())
                 event.accept(NAVIGATOR.get());
         });

@@ -1,0 +1,103 @@
+package cn.minerealms.ImmersiveAstra.client.render;
+
+import cn.minerealms.ImmersiveAstra.Astra;
+
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.entity.Entity;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import org.joml.Vector3f;
+import java.util.UUID;
+
+/** Connection-local view supplied by the server; physical host coordinates never select a planet. */
+@EventBusSubscriber(modid=Astra.MOD_ID,value=Dist.CLIENT)
+public final class ClientStationScene {
+    private record Frame(ResourceLocation dimension,UUID station,String body,boolean surface,Vec3 sun,
+                         Vec3 earth,Vec3 moon,double sunRadius,Vec3 localBody,double localRadius,double groundLight) {}
+    private static Frame previous,current;
+    private static ResourceLocation host;
+    private static int stationSlot=-1;
+    private static long ticks,received;
+    private ClientStationScene(){}
+
+    private static Vec3 vector(CompoundTag tag,String name){return new Vec3(tag.getDouble(name+"X"),tag.getDouble(name+"Y"),tag.getDouble(name+"Z"));}
+    private static boolean finite(Vec3 v){return Double.isFinite(v.x)&&Double.isFinite(v.y)&&Double.isFinite(v.z);}
+    public static void receive(CompoundTag packet){
+
+        CompoundTag tag=packet.getCompound("View");
+        ResourceLocation dimension=ResourceLocation.tryParse(packet.getString("Dimension"));
+        host=ResourceLocation.tryParse(packet.getString("Host"));
+        UUID station=packet.hasUUID("Current")?packet.getUUID("Current"):null;
+
+        Vec3 sun=vector(tag,"Sun"),earth=vector(tag,"Earth"),moon=vector(tag,"Moon");
+        double radius=tag.getDouble("SunRadius");
+        if(dimension==null||!finite(sun)||!finite(earth)||!finite(moon)||sun.lengthSqr()<.99
+                ||earth.lengthSqr()<1||moon.lengthSqr()<1||!Double.isFinite(radius)||radius<=0||radius>.1){clear();return;}
+        Vec3 localBody = vector(tag, "LocalBody");
+        double localRadius = tag.getDouble("LocalRadius");
+        if (!finite(localBody) || localBody.lengthSqr() < 1 || !Double.isFinite(localRadius) || localRadius < 1) {
+            localBody = new Vec3(0, -2, 0);
+            localRadius = 0;
+        }
+        String body = tag.getString("Body");
+        int separator = body.indexOf(':');
+        double groundLight=tag.contains("GroundLight",Tag.TAG_DOUBLE)?tag.getDouble("GroundLight"):Math.max(0,sun.y)*tag.getDouble("Light");
+        if(!Double.isFinite(groundLight)){clear();return;}
+        Frame next=new Frame(dimension,station,body.substring(separator+1),tag.getBoolean("Surface"),
+                sun.normalize(),earth,moon,radius,localBody,localRadius,Math.max(0,Math.min(1,groundLight)));
+        previous=current!=null&&current.dimension.equals(next.dimension)&&java.util.Objects.equals(current.station,next.station)?current:next;
+        current=next;received=ticks;
+    }
+    private static void clear(){current=previous=null;}
+    public static void resourcesReloaded(){clear();}
+    public static boolean active(){
+        var level=Minecraft.getInstance().level;
+        return current!=null&&level!=null&&current.dimension.equals(level.dimension().location())
+                &&ticks-received<80;
+    }
+    public static boolean surface(){return active()&&current.surface;}
+    public static String body(){return active()?current.body:"";}
+    private static double blend(){return Math.min(1,Math.max(0,(ticks-received+Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false))/20d));}
+    public static Vector3f sun(){return new Vector3f(active()?previous.sun.lerp(current.sun,blend()).normalize().toVector3f():new Vector3f(0,1,0));}
+    public static Vector3f earth(){return active()?previous.earth.lerp(current.earth,blend()).toVector3f():new Vector3f(0,-1.063f,0);}
+    public static Vector3f moon(){return active()?previous.moon.lerp(current.moon,blend()).toVector3f():new Vector3f(0,1000,0);}
+    public static double sunRadius(){return active()?current.sunRadius:.00465;}
+    public static Vector3f localBody() {
+        if (!active()) return new Vector3f(0, -2, 0);
+        return (previous.body.equals(current.body)
+                ? previous.localBody.lerp(current.localBody, blend()) : current.localBody).toVector3f();
+    }
+    public static double localRadius() {
+        return !active() || surface() || body().equals("earth") || body().equals("moon") || body().equals("luna")
+                ? 0 : current.localRadius;
+    }
+    public static Vector3f localColor() {
+        return switch (body()) {
+            case "mars" -> new Vector3f(.53f,.21f,.095f);
+            case "venus" -> new Vector3f(.68f,.48f,.23f);
+            case "proxima_centauri_b" -> new Vector3f(.33f,.21f,.13f);
+            default -> new Vector3f(.35f,.32f,.28f);
+        };
+    }
+    public static Vector3f surfaceAir() {
+        if (!surface() || ShaderpackBridge.vacuum(Minecraft.getInstance().level.dimension())) return new Vector3f();
+        return switch (body()) {
+            case "mars" -> new Vector3f(.18f,.067f,.033f);
+            case "venus" -> new Vector3f(.48f,.29f,.09f);
+            default -> new Vector3f(.10f,.12f,.19f);
+        };
+    }
+    public static float groundLight(){
+        return active()?(float)net.minecraft.util.Mth.lerp(blend(),previous.groundLight,current.groundLight):0;
+    }
+    @SubscribeEvent public static void tick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event){if(!Minecraft.getInstance().isPaused())ticks++;}
+    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){clear();cn.minerealms.ImmersiveAstra.platform.neo.IntegrationService.clearClient();ticks=received=0;}
+}

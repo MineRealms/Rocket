@@ -1,0 +1,15 @@
+{
+  "dimension_filter": [
+    "gcyr:overworld_orbit",
+    "immersiveastra:space"
+  ],
+  "weight": 30,
+  "fluid": "gtceu:helium_3",
+  "yield": {
+    "min": 240,
+    "max": 330
+  },
+  "depletion_amount": 800,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

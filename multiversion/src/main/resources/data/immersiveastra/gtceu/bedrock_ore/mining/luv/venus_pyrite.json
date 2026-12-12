@@ -1,0 +1,22 @@
+{
+  "dimension_filter": [
+    "gcyr:venus",
+    "gcyr:venus_orbit"
+  ],
+  "weight": 30,
+  "size": 1,
+  "yield": 2,
+  "depletion_amount": 800,
+  "depletion_chance": 100,
+  "depleted_yield": 0,
+  "materials": [
+    {
+      "material": "gtceu:pyrite",
+      "weight": 75
+    },
+    {
+      "material": "gtceu:tetrahedrite",
+      "weight": 25
+    }
+  ]
+}

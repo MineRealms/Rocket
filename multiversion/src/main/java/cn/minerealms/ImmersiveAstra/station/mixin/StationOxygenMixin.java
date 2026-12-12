@@ -15,6 +15,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class StationOxygenMixin {
     @Inject(method = "posHasOxygen", at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private static void astra$stationAir(Level level, BlockPos pos, CallbackInfoReturnable<Boolean> result) {
-        if (level instanceof ServerLevel server && StationSystems.breathable(server, pos)) result.setReturnValue(true);
+        if (!(level instanceof ServerLevel server)) return;
+        if (StationSystems.breathable(server, pos)) result.setReturnValue(true);
+        else if (cn.minerealms.ImmersiveAstra.platform.neo.IntegrationService.adaptsCabin()) {
+            var climate = cn.minerealms.ImmersiveAstra.environment.Habitats.local(server, pos);
+            if (climate != null && climate.breathable()) result.setReturnValue(true);
+        }
     }
 }

@@ -1,0 +1,15 @@
+{
+  "dimension_filter": [
+    "gcyr:mars",
+    "gcyr:mars_orbit"
+  ],
+  "weight": 30,
+  "fluid": "minecraft:water",
+  "yield": {
+    "min": 240,
+    "max": 330
+  },
+  "depletion_amount": 800,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

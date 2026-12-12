@@ -1,0 +1,22 @@
+{
+  "dimension_filter": [
+    "gcyr:mercury",
+    "gcyr:mercury_orbit"
+  ],
+  "weight": 70,
+  "size": 1,
+  "yield": 3,
+  "depletion_amount": 800,
+  "depletion_chance": 100,
+  "depleted_yield": 0,
+  "materials": [
+    {
+      "material": "gtceu:cinnabar",
+      "weight": 75
+    },
+    {
+      "material": "gtceu:pyrite",
+      "weight": 25
+    }
+  ]
+}

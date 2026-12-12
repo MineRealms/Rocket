@@ -6,9 +6,14 @@
     "OrbitalGravityMixin",
     "OrbitalMovementListenerMixin",
     "VacuumOxygenMixin",
-    "VacuumWeatherMixin"
+    "VacuumWeatherMixin",
+    "HabitatIrrigationMixin"
   ],
   "injectors": {
     "defaultRequire": 1
-  }
+  },
+  "client": [
+    "IrisUniformsMixin",
+    "IrisSamplersMixin"
+  ]
 }

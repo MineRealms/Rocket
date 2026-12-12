@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/machine/heavy_elevator_drive_mk_3"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/machine/heavy_elevator_drive_mk_3",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/machine/heavy_elevator_drive_mk_3",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/machine/heavy_elevator_drive_mk_3",
+      "y": 270
+    }
+  }
+}

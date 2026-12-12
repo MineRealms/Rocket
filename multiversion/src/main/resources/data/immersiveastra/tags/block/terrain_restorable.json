@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:dirt",
+    "minecraft:coarse_dirt",
+    "minecraft:rooted_dirt",
+    "minecraft:podzol",
+    "minecraft:mud",
+    {
+      "id": "gcyr:martian_regolith",
+      "required": false
+    },
+    {
+      "id": "gcyr:martian_rock",
+      "required": false
+    }
+  ]
+}

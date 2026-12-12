@@ -27,7 +27,7 @@ final class PropulsionRecipes {
                 .inputItems(plate, GTMaterials.Rubber, 2)
                 .inputItems(ring, GTMaterials.Steel)
                 .outputItems(Propulsion.SEAL.get(), 4).EUt(GTValues.VA[GTValues.MV]).duration(100).save(provider);
-        assembler("tank_panel").inputItems(plate, GTMaterials.Aluminium, 2)
+        assembler("tank_panel").circuitMeta(18).inputItems(plate, GTMaterials.Aluminium, 2)
                 .inputItems(plate, GTMaterials.Steel).outputItems(Propulsion.TANK_PANEL.get(), 2)
                 .EUt(GTValues.VA[GTValues.MV]).duration(160).save(provider);
         if (Propulsion.enabled(true)) thaumic(provider);

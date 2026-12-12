@@ -22,13 +22,17 @@ import net.minecraft.world.phys.Vec3;
 import java.util.Comparator;
 import java.util.UUID;
 
-public final class FlightRocket extends Entity {
+public class FlightRocket extends Entity {
     private static final Gson JSON = new Gson();
     private static final TicketType<UUID> FLIGHT =
             TicketType.create("astra_uncrewed", Comparator.<UUID>naturalOrder(), 80);
     private static final EntityDataAccessor<Integer> MODEL = SynchedEntityData.defineId(FlightRocket.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> ENGINE = SynchedEntityData.defineId(FlightRocket.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> LANDED = SynchedEntityData.defineId(FlightRocket.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> MASK = SynchedEntityData.defineId(FlightRocket.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> PHASE = SynchedEntityData.defineId(FlightRocket.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> POWER = SynchedEntityData.defineId(FlightRocket.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> ALTITUDE = SynchedEntityData.defineId(FlightRocket.class, EntityDataSerializers.FLOAT);
     private HvFlightComputer computer;
     private BlockPos home;
     private UUID owner;
@@ -45,6 +49,7 @@ public final class FlightRocket extends Entity {
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder data) {
+        data.define(MASK, 0).define(PHASE, 0).define(POWER, 0f).define(ALTITUDE, 0f);
         data.define(CREW, false).define(PARKED, false).define(MODEL, 0).define(ENGINE, 0).define(LANDED, false);
     }
 
@@ -54,11 +59,13 @@ public final class FlightRocket extends Entity {
     @Override public boolean isPickable() { return landed() || entityData.get(PARKED); }
 
     public boolean isCrewed() { return entityData.get(CREW); }
+    public UUID owner() { return owner; }
+    public HvFlightComputer.Snapshot telemetry() { return computer == null ? null : computer.snapshot(); }
     boolean ownedBy(ServerPlayer pilot) { return pilot.getUUID().equals(owner); }
     boolean staged() { return computer != null && computer.phase() == HvFlightComputer.Phase.PAD; }
-    boolean atPad(BlockPos pad) { return staged() && pad.above().equals(home); }
+    public boolean atPad(BlockPos pad) { return staged() && pad.above().equals(home); }
 
-    boolean start(ServerPlayer pilot, boolean crew) {
+    public boolean start(ServerPlayer pilot, boolean crew) {
         if (!ownedBy(pilot) || !staged() || isRemoved() || isVehicle() || pilot.isPassenger()) return false;
         if (vehicle() == HvVehicle.C20) {
             if (crew ? !CrewSystems.ready(pilot) : !CrewSystems.vacuumReady(pilot)) return false;
@@ -73,7 +80,7 @@ public final class FlightRocket extends Entity {
         return true;
     }
 
-    void prepare(ServerPlayer pilot, BlockPos pad, HvVehicle vehicle, HvPropulsion profile) {
+    public void prepare(ServerPlayer pilot, BlockPos pad, HvVehicle vehicle, HvPropulsion profile) {
         home = pad.immutable();
         owner = pilot.getUUID();
         computer = new HvFlightComputer(vehicle, profile);
@@ -81,7 +88,36 @@ public final class FlightRocket extends Entity {
         sync();
     }
 
+    protected final void tickBase() { super.tick(); }
+    public int parts() { return entityData.get(MASK); }
+    public float throttle() { return entityData.get(POWER); }
+    public HvFlightComputer.Phase phase() { return HvFlightComputer.Phase.values()[entityData.get(PHASE)]; }
+    public double flightAltitude() { return entityData.get(ALTITUDE); }
+
+    private int mask(){
+
+        if(vehicle()==HvVehicle.C20){int m=8|16|32;if(!computer.firstStageDropped())m|=1;if(!computer.payloadReleased())m|=2|4;if(!computer.fairingDropped())m|=64;if(computer.phase()==HvFlightComputer.Phase.PARACHUTE||computer.phase()==HvFlightComputer.Phase.LANDED)m|=128;return m;}
+        if(vehicle()==HvVehicle.P01){if(!computer.payloadReleased())return 31;return computer.phase()==HvFlightComputer.Phase.PARACHUTE||computer.phase()==HvFlightComputer.Phase.LANDED?8|32:8|16;}
+        int mask=16;if(!computer.firstStageDropped())mask|=1;if(!computer.payloadReleased())mask|=2;
+        if(!computer.fairingDropped())mask|=4|8;
+        if(computer.phase()==HvFlightComputer.Phase.PARACHUTE||computer.phase()==HvFlightComputer.Phase.LANDED)mask|=32;return mask;
+    }
+
     private void sync() {
+        var previous = phase();
+        var current = computer.phase();
+        entityData.set(MASK, mask());
+        entityData.set(PHASE, current.ordinal());
+        entityData.set(POWER, (float)Math.clamp(computer.thrust() /
+                (computer.firstStageDropped() ? computer.propulsion().secondStageThrust(vehicle()) : computer.vehicle().thrust1), 0, 1));
+        entityData.set(ALTITUDE, (float)computer.altitude());
+        if (level() instanceof ServerLevel server && isAddedToLevel() && current != previous && computer.altitude() < 90000
+                && (current == HvFlightComputer.Phase.IGNITION || current == HvFlightComputer.Phase.SEPARATION)) {
+            server.playSound(null, blockPosition(), (current == HvFlightComputer.Phase.IGNITION
+                    ? cn.minerealms.ImmersiveAstra.rocket.RocketSounds.IGNITION
+                    : cn.minerealms.ImmersiveAstra.rocket.RocketSounds.SEPARATION).get(),
+                    net.minecraft.sounds.SoundSource.BLOCKS, 5f, 1f);
+        }
         entityData.set(MODEL, computer.vehicle().ordinal());
         entityData.set(ENGINE, computer.propulsion().ordinal());
         entityData.set(LANDED, computer.phase() == HvFlightComputer.Phase.LANDED);
@@ -112,6 +148,7 @@ public final class FlightRocket extends Entity {
             computer.step(.05);
             if (vehicle() == HvVehicle.C20 && computer.phase() == HvFlightComputer.Phase.ORBIT) {
                 if (isCrewed()) {
+                    sync();
                     orbitPosition = positionFor(true);
                     setPos(orbitPosition);
                     entityData.set(PARKED, true);
@@ -138,8 +175,8 @@ public final class FlightRocket extends Entity {
         }
         if (computer.phase() == HvFlightComputer.Phase.FAILED) { fail(level); return; }
         setPos(positionFor(SpaceRuntime.inSpace(level)));
+        sync();
         if (computer.terminal()) {
-            sync();
             ejectPassengers();
             notifyOwner(level, "returned");
         }
@@ -156,7 +193,7 @@ public final class FlightRocket extends Entity {
     private void tryDock(ServerLevel space) {
         if (!(getFirstPassenger() instanceof ServerPlayer pilot) || !ownedBy(pilot)) return;
         Vec3 berth = StationSystems.berth(pilot, space);
-        if (berth == null) return;
+        if (berth == null || !StationSystems.orbiting(space, BlockPos.containing(berth), "earth")) return;
         Vec3 cabin = StationSystems.arrival(pilot, space);
         if (cabin == null || !space.getEntitiesOfClass(FlightRocket.class,
                 getBoundingBox().move(berth.subtract(position())), e -> e != this).isEmpty()) return;
@@ -167,9 +204,12 @@ public final class FlightRocket extends Entity {
         notifyOwner(space, "docked");
     }
 
-    boolean depart(ServerPlayer pilot) {
+    boolean docked() { return docked; }
+
+    public boolean depart(ServerPlayer pilot) {
         if (!isCrewed() || !ownedBy(pilot) || !entityData.get(PARKED) || isRemoved()
                 || computer.phase() != HvFlightComputer.Phase.ORBIT || orbitPosition == null) return false;
+        if (docked && !StationSystems.orbiting(pilot.serverLevel(), blockPosition(), "earth")) return false;
         if (pilot.getVehicle() != this && (isVehicle() || pilot.isPassenger() || !pilot.startRiding(this, true)))
             return false;
         if (!computer.returnFromOrbit()) return false;
@@ -213,8 +253,9 @@ public final class FlightRocket extends Entity {
             if (vehicle() == HvVehicle.L10 && !isCrewed() && propulsion().qualifiesForAlfheim()) AlfheimTravel.recordFlight(pilot, propulsion().name());
         }
         var proof = new ItemStack((orbital ? Propulsion.ORBITAL_DATA : Propulsion.FLIGHT_DATA).get());
+        boolean delivered = cn.minerealms.ImmersiveAstra.launch.LaunchSystems.routeProof(this, proof);
         discard();
-        if (!pilot.addItem(proof)) pilot.drop(proof, false);
+        if (!delivered && !pilot.addItem(proof)) pilot.drop(proof, false);
         return InteractionResult.CONSUME;
     }
 

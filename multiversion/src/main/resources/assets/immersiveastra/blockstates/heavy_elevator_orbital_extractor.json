@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/machine/heavy_elevator_orbital_extractor"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/machine/heavy_elevator_orbital_extractor",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/machine/heavy_elevator_orbital_extractor",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/machine/heavy_elevator_orbital_extractor",
+      "y": 270
+    }
+  }
+}

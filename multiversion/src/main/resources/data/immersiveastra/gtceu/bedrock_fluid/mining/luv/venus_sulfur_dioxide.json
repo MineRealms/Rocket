@@ -1,0 +1,15 @@
+{
+  "dimension_filter": [
+    "gcyr:venus",
+    "gcyr:venus_orbit"
+  ],
+  "weight": 30,
+  "fluid": "gtceu:sulfur_dioxide",
+  "yield": {
+    "min": 240,
+    "max": 330
+  },
+  "depletion_amount": 800,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

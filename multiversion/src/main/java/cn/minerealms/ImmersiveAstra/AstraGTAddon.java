@@ -19,6 +19,15 @@ public final class AstraGTAddon implements IGTAddon {
 
     @Override
     public void addRecipes(RecipeOutput output) {
+        cn.minerealms.ImmersiveAstra.launch.LaunchSystems.addRecipes(output);
+        cn.minerealms.ImmersiveAstra.telemetry.TelemetrySystems.addRecipes(output);
+        cn.minerealms.ImmersiveAstra.lunar.LunarSystems.addRecipes(output);
+        cn.minerealms.ImmersiveAstra.elevator.ElevatorSystems.addRecipes(output);
+        cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.register(output);
+        cn.minerealms.ImmersiveAstra.environment.terrain.TerrainEngineering.recipes(output);
+        cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.recipes(output);
+        cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic.recipes(output);
+        cn.minerealms.ImmersiveAstra.environment.HabitatGtRecipes.register(output);
         cn.minerealms.ImmersiveAstra.propulsion.Propulsion.addRecipes(output);
         cn.minerealms.ImmersiveAstra.station.StationSystems.addRecipes(output);
         cn.minerealms.ImmersiveAstra.crew.CrewSystems.addRecipes(output);

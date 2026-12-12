@@ -41,6 +41,7 @@ public final class SpaceRuntime {
     private static final ModConfigSpec.BooleanValue GLIDERS = BUILDER
             .comment("Development route inherited from Forge. Disable for spacecraft-only progression.")
             .define("debugElytraSpaceFlight", true);
+    public static final ModConfigSpec.BooleanValue TERRAIN = BUILDER.define("generateOrbitalTerrain", false);
     private static final ModConfigSpec CONFIG = BUILDER.build();
     private static volatile Predicate<LivingEntity> gravityField = entity -> false;
 

@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.hv;
 
 import cn.minerealms.ImmersiveAstra.ground.GroundSystems;
+import cn.minerealms.ImmersiveAstra.station.StationSystems;
 import cn.minerealms.ImmersiveAstra.propulsion.Propulsion;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import net.minecraft.commands.Commands;
@@ -55,8 +56,22 @@ public final class MissionControl {
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> event.getDispatcher().register(
                 Commands.literal("astra").then(Commands.literal("return").executes(ctx -> {
                     var player = ctx.getSource().getPlayerOrException();
-                    return player.getVehicle() instanceof FlightRocket ship && ship.depart(player) ? 1 : 0;
+                    return returnToEarth(player) ? 1 : 0;
                 }))));
+    }
+
+    public static boolean returnToEarth(ServerPlayer player) {
+        if (player.getVehicle() instanceof FlightRocket ship) return ship.depart(player);
+        var level = player.serverLevel();
+        if (player.isPassenger() || !player.isAlive() || player.isSpectator()
+                || !StationSystems.breathable(level, player.blockPosition()))
+            return false;
+        var center = StationSystems.station(player, level);
+        if (center == null || !center.closerThan(player.blockPosition(), 5)) return false;
+        var berth = new AABB(center.west(13)).inflate(2, 3, 3);
+        for (var ship : level.getEntitiesOfClass(FlightRocket.class, berth))
+            if (ship.docked() && ship.ownedBy(player) && ship.depart(player)) return true;
+        return false;
     }
 
     public static void use(ServerPlayer player, BlockPos console) {
@@ -70,6 +85,9 @@ public final class MissionControl {
 
     public static boolean execute(ServerPlayer player, BlockPos console, int entityId, int mode) {
         var level = player.serverLevel();
+        if (mode != OPEN && player.distanceToSqr(console.getCenter()) <= 36 && level.hasChunkAt(console)
+                && cn.minerealms.ImmersiveAstra.launch.LaunchSystems.isController(level, console))
+            return cn.minerealms.ImmersiveAstra.launch.LaunchSystems.execute(player, console, entityId, mode);
         if (level.dimension() != Level.OVERWORLD || !player.isAlive() || player.isSpectator()
                 || !player.mayBuild() || player.distanceToSqr(console.getCenter()) > 36
                 || !level.mayInteract(player, console) || !level.getBlockState(console).is(GroundSystems.CONSOLE.get()))

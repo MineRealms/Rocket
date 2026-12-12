@@ -1,0 +1,128 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "facing": "up",
+        "level": "0"
+      },
+      "apply": {
+        "model": "immersiveastra:block/lighting/station_light_panel"
+      }
+    },
+    {
+      "when": {
+        "facing": "up",
+        "level": "1|2|3|4"
+      },
+      "apply": {
+        "model": "immersiveastra:block/lighting/station_light_panel_lit"
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "level": "0"
+      },
+      "apply": {
+        "model": "immersiveastra:block/lighting/station_light_panel",
+        "x": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "down",
+        "level": "1|2|3|4"
+      },
+      "apply": {
+        "model": "immersiveastra:block/lighting/station_light_panel_lit",
+        "x": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "level": "0"
+      },
+      "apply": {
+        "model": "immersiveastra:block/lighting/station_light_panel",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "level": "1|2|3|4"
+      },
+      "apply": {
+        "model": "immersiveastra:block/lighting/station_light_panel_lit",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "level": "0"
+      },
+      "apply": {
+        "model": "immersiveastra:block/lighting/station_light_panel",
+        "x": 90,
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "level": "1|2|3|4"
+      },
+      "apply": {
+        "model": "immersiveastra:block/lighting/station_light_panel_lit",
+        "x": 90,
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "level": "0"
+      },
+      "apply": {
+        "model": "immersiveastra:block/lighting/station_light_panel",
+        "x": 90,
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "level": "1|2|3|4"
+      },
+      "apply": {
+        "model": "immersiveastra:block/lighting/station_light_panel_lit",
+        "x": 90,
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "level": "0"
+      },
+      "apply": {
+        "model": "immersiveastra:block/lighting/station_light_panel",
+        "x": 90,
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "level": "1|2|3|4"
+      },
+      "apply": {
+        "model": "immersiveastra:block/lighting/station_light_panel_lit",
+        "x": 90,
+        "y": 270
+      }
+    }
+  ]
+}
