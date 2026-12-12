@@ -1,0 +1,8 @@
+{
+  "parent": "gtceu:block/machine/template/cube_all/sided",
+  "textures": {
+    "all": "gtceu:block/casings/solid/machine_casing_robust_tungstensteel",
+    "overlay_front": "gtceu:block/multiblock/electric_blast_furnace/overlay_front",
+    "overlay_front_emissive": "gtceu:block/multiblock/electric_blast_furnace/overlay_front_emissive"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "side": "immersiveastra:block/station_power_coupler",
+    "end": "immersiveastra:block/s0_casing"
+  }
+}

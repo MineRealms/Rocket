@@ -1,5 +1,7 @@
 # 04 魔法链依赖审计：TC4R / Pollution / Astral Sorcery / Botania（Forge 1.20.1 → 1.21 系列）
 
+> 初查存档。版本选型、缺失项与兼容性以[开发服复核](11-runtime-check.md)和[版本矩阵](10-version-matrix.md)为准。
+
 - 审计日期：2026-12-12
 - 范围：TC4R（含 forbidden_magic / tainted_magic / thaumictinkerer / thaumicenergistics）、Pollution（MineRealms 移植）、Astral Sorcery（MineRealms 1.20.1 fork）、Botania，以及它们的强制/可选传递依赖（Curios、TerraBlender、Patchouli），并回答「Astra 魔法推进与 HV 路线在 1.21 是否还成立」。
 - 只做调查，未修改项目源码；未安装、未启动任何 1.21 实例。
@@ -126,18 +128,18 @@
 | 神秘推进「要素流体」配方 `thaumic_propellant_essentia`（乙醇+火碎片+`pollution:infused_energy`+`pollution:infused_order`） | `ArcaneRecipes.java:64-70` | **整条消失**；只剩「魔尘+火/秩序碎片+乙醇」的纯 TC4R 版本（`ArcaneRecipes.java:60-63`），原料更贵 |
 | 星辉「工业透镜」替代配方 `starlight_focus_industrial`（`pollution:astral_lens_basic`） | `ArcaneRecipes.java:80-84` | 消失；只剩 `glass_lens`+`rock_crystal` |
 | 亚尔夫海姆航标 `alfheim_navigator`（需 `pollution:moonlight_resin`） | `ArcaneRecipes.java:34-43` | 消失 |
-| 亚尔夫海姆维度与往返（`pollution:alfheim`、矿脉、原生门） | `hv/AlfheimTravel.java:38`、docs/37 §13 | **完全缺失**：Astra 没有自己的 alfheim 维度，Botania 的 alfheim 也不是 `pollution:alfheim` |
+| 亚尔夫海姆维度与往返（`pollution:alfheim`、矿脉、原生门） | `hv/AlfheimTravel.java:38`、docs/37 `13 | **完全缺失**：Astra 没有自己的 alfheim 维度，Botania 的 alfheim 也不是 `pollution:alfheim` |
 | 亚尔夫海姆准入：`alfheimEnabled()` 同时要求 `pollution` + `botania`（且两种 IV 方案启用） | `hv/ArcaneContent.java:79-83` | 恒 false；航标物品仍注册但不生效 |
 | 魔力采掘 `pollution:impuremana` | `mining/SpaceMining.java:116` | 流体缺失，需换源或砍掉该分支 |
 | 月光树脂（站点工业配方） | `compat/industry/AstraIndustryRecipes.java:85` | 同上 |
-| 工业光井代理（450 mB/200t 星能） | docs/37 §5；`compat/industry/IndustryVerification.java:68` | 消失；只剩 AS 原生光井（产量受天空/时间约束，docs/37 已警告其判定不等价于遮挡检测） |
+| 工业光井代理（450 mB/200t 星能） | docs/37 `5；`compat/industry/IndustryVerification.java:68` | 消失；只剩 AS 原生光井（产量受天空/时间约束，docs/37 已警告其判定不等价于遮挡检测） |
 | 污染（`PollutionData`/`PollutionEngine`）与 GCYR 燃料桥 | `compat/GcyrCompatibility.java:99`、`gcyr/mixin/PollutionLegacyGcyrFuelMixin.java:15` | 消失；无替代实现 |
 
 ### 3.3 对 HV 路线的判断
 
 1. **HV 化学首航不受影响**：`HvRecipes`/`LunarRecipes`/`StationRecipes` 只依赖 GT 物品（`gtceu:liquid_oxygen`、`gtceu:light_fuel`、`gtceu:oxygen` 等）与 Astra 自有注册项，魔法模组全部是可选项（`ArcaneContent.enabled` 的 `CHEMICAL -> true`）。
 2. **真正的 HV 风险来自 GT，不是魔法**：GTCEu 1.21.1 停在 `7.0.2`（beta），且 7.0.0 重写了注册/配方/超频；Astra 现用 `common.data.*` 包路径在 1.21.1 已迁到 `data.*`，`gtceu:*` 物品 ID 需逐项复核（`rocket_fuel`、`rp_1_rocket_fuel`、`kerosene`、`light_fuel`、`liquid_oxygen` 本次**未逐项验证**）。
-3. **魔法路线定位不变**：EV–IV 平价平替的「燃料 + 聚焦器/喷注器」链路在 1.21 仍可成立（TC4R + AS 都在），但**成本结构变化**：失去 Pollution 的要素流体与工业透镜后，神秘推进剂要按「魔尘+碎片」计量、星辉要按「自然光井或晶体」计量，需重新做成本表，不能沿用 docs/37 §3 的数值。
+3. **魔法路线定位不变**：EV–IV 平价平替的「燃料 + 聚焦器/喷注器」链路在 1.21 仍可成立（TC4R + AS 都在），但**成本结构变化**：失去 Pollution 的要素流体与工业透镜后，神秘推进剂要按「魔尘+碎片」计量、星辉要按「自然光井或晶体」计量，需重新做成本表，不能沿用 docs/37 `3 的数值。
 4. **Alfheim 任务奖励**（精灵尘/妖精石英/龙石/源质金属矿脉）在 1.21 没有任何来源，属于整块内容缺失，不是配方微调。
 
 ---

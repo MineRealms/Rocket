@@ -111,7 +111,7 @@ public final class TelemetryAssets extends SavedData {
         return new Registered(asset.id, asset.owner, asset.type, address.dimension, address.pos);
     }
     private static final Map<String, Integer> SORT = Map.of("pad", 0, "flight", 1, "station", 2, "lane", 3,
-            "satellite", 4, "ground", 5);
+            "satellite", 4, "ground", 5, "habitat", 6, "freight", 7);
     private final Map<Address, Asset> assets = new LinkedHashMap<>();
 
     public static TelemetryAssets get(MinecraftServer server) {
@@ -360,6 +360,13 @@ public final class TelemetryAssets extends SavedData {
             rows.add(new Row("freight", Component.literal(freight.name()), Component.translatable(
                     "immersiveastra.freight.telemetry", Component.translatable("immersiveastra.freight.state." + freight.status()),
                     freight.pending(), freight.delivered())));
+        }
+        for (var habitat : cn.minerealms.ImmersiveAstra.environment.Habitats.installations(server, allowed)) {
+            var climate = habitat.climate();
+            rows.add(new Row("habitat", Component.translatable("immersiveastra.telemetry.located", habitat.name(),
+                    habitat.dimension(), habitat.pos().toShortString()),
+                    Component.translatable("immersiveastra.habitat.climate", climate.pressure(), climate.temperature(),
+                            Component.translatable(climate.humid() ? "immersiveastra.habitat.wet" : "immersiveastra.habitat.dry"))));
         }
         rows.sort(java.util.Comparator.comparingInt(row -> SORT.getOrDefault(row.category, 99)));
         return rows;

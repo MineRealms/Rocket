@@ -1,0 +1,132 @@
+{
+  "variants": {
+    "detail=panel,facing=north,open=false": {
+      "model": "immersiveastra:block/airlock_panel",
+      "y": 0
+    },
+    "detail=panel,facing=north,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 0
+    },
+    "detail=panel,facing=east,open=false": {
+      "model": "immersiveastra:block/airlock_panel",
+      "y": 90
+    },
+    "detail=panel,facing=east,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 90
+    },
+    "detail=panel,facing=south,open=false": {
+      "model": "immersiveastra:block/airlock_panel",
+      "y": 180
+    },
+    "detail=panel,facing=south,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 180
+    },
+    "detail=panel,facing=west,open=false": {
+      "model": "immersiveastra:block/airlock_panel",
+      "y": 270
+    },
+    "detail=panel,facing=west,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 270
+    },
+    "detail=gasket,facing=north,open=false": {
+      "model": "immersiveastra:block/airlock_gasket",
+      "y": 0
+    },
+    "detail=gasket,facing=north,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 0
+    },
+    "detail=gasket,facing=east,open=false": {
+      "model": "immersiveastra:block/airlock_gasket",
+      "y": 90
+    },
+    "detail=gasket,facing=east,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 90
+    },
+    "detail=gasket,facing=south,open=false": {
+      "model": "immersiveastra:block/airlock_gasket",
+      "y": 180
+    },
+    "detail=gasket,facing=south,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 180
+    },
+    "detail=gasket,facing=west,open=false": {
+      "model": "immersiveastra:block/airlock_gasket",
+      "y": 270
+    },
+    "detail=gasket,facing=west,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 270
+    },
+    "detail=seam,facing=north,open=false": {
+      "model": "immersiveastra:block/airlock_seam",
+      "y": 0
+    },
+    "detail=seam,facing=north,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 0
+    },
+    "detail=seam,facing=east,open=false": {
+      "model": "immersiveastra:block/airlock_seam",
+      "y": 90
+    },
+    "detail=seam,facing=east,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 90
+    },
+    "detail=seam,facing=south,open=false": {
+      "model": "immersiveastra:block/airlock_seam",
+      "y": 180
+    },
+    "detail=seam,facing=south,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 180
+    },
+    "detail=seam,facing=west,open=false": {
+      "model": "immersiveastra:block/airlock_seam",
+      "y": 270
+    },
+    "detail=seam,facing=west,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 270
+    },
+    "detail=stripe,facing=north,open=false": {
+      "model": "immersiveastra:block/airlock_stripe",
+      "y": 0
+    },
+    "detail=stripe,facing=north,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 0
+    },
+    "detail=stripe,facing=east,open=false": {
+      "model": "immersiveastra:block/airlock_stripe",
+      "y": 90
+    },
+    "detail=stripe,facing=east,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 90
+    },
+    "detail=stripe,facing=south,open=false": {
+      "model": "immersiveastra:block/airlock_stripe",
+      "y": 180
+    },
+    "detail=stripe,facing=south,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 180
+    },
+    "detail=stripe,facing=west,open=false": {
+      "model": "immersiveastra:block/airlock_stripe",
+      "y": 270
+    },
+    "detail=stripe,facing=west,open=true": {
+      "model": "immersiveastra:block/airlock_open",
+      "y": 270
+    }
+  }
+}

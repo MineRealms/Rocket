@@ -11,8 +11,9 @@
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://modrinth.com/mod/ae2/versions?g=1.21.1",
     "confidence": "high",
-    "notes": "同项目：Modrinth 列有 1.20.1 的 15.4.x 与 1.21.1 的 19.2.x；1.21 线仅 NeoForge，最新 19.2.20 (2026-11-18)，无 Forge 1.21 构建。",
-    "category": "mc"
+    "notes": "GCYR NeoForge 开发环境联测通过。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "architectury",
@@ -28,172 +29,184 @@
     "evidenceUrl": "https://modrinth.com/mod/architectury-api/versions?g=1.21.1",
     "confidence": "high",
     "notes": "1.21 起不再发布 Forge 变体（仅 NeoForge + Fabric）；1.21 线最高覆盖 1.21.9。",
-    "category": "mc"
+    "category": "mc",
+    "status1211": "candidate"
   },
   {
     "modId": "assimploader",
     "v1201": "1.0.0",
     "slug": "(无公开项目)",
-    "has121": false,
-    "v121": "",
-    "loaders": [],
-    "lastSupportedMc": "1.20.1",
-    "evidenceUrl": "https://modrinth.com/mods?q=assimploader",
-    "confidence": "medium",
-    "notes": "MineRealms Team 自研的 Assimp 3D 模型加载库（mods.toml: authors=MineRealms Team），仅随 gcyr 客户端本地分发；Modrinth 搜索 assimploader 0 命中，无任何公开 1.21 制品。",
-    "category": "mc"
+    "has121": true,
+    "v121": "1.0.0",
+    "loaders": [
+      "neoforge"
+    ],
+    "lastSupportedMc": "1.21.1",
+    "evidenceUrl": "https://github.com/MineRealms/AssimpLoader/tree/3887a712",
+    "confidence": "high",
+    "notes": "6f76d32，专服加载成功。客户端包不含 LWJGL Core，未进游戏。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "astralsorcery",
     "v1201": "1.20.1.0",
     "slug": "astral-sorcery (CurseForge 241721)",
     "has121": true,
-    "v121": "AstralSorcery-1.21.1-2.0.3",
+    "v121": "2.0.3",
     "loaders": [
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
-    "evidenceUrl": "https://www.curseforge.com/minecraft/mc-mods/astral-sorcery/files",
-    "confidence": "medium",
-    "notes": "官方 1.21.1 NeoForge 2.0.0→2.0.3（2026-09/10）已发布；本地 1.20.1.0 来自 MineRealms/AstralSorcery-1.20.1 分叉，上游官方跨代从 1.16.5 直接重写到 1.21.1。",
-    "category": "mc"
+    "evidenceUrl": "https://www.curseforge.com/minecraft/mc-mods/astral-sorcery/files/9281073",
+    "confidence": "high",
+    "notes": "发布 JAR 2.0.3.59 要求 ObserverLib 和 Curios，未要求 Gander。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "botania",
     "v1201": "1.20.1-456-FORGE",
     "slug": "botania",
     "has121": true,
-    "v121": "1.20.1-457-SNAPSHOT (botania-neoforge-1.21.1) / Botania Revived 3.0.2(非官方)",
+    "v121": "457-SNAPSHOT",
     "loaders": [
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
-    "evidenceUrl": "https://maven.blamejared.com/vazkii/botania/botania-neoforge-1.21.1/",
-    "confidence": "medium",
-    "notes": "官方 1.21 无正式发行：Modrinth botania 项目 1.21 版本数=0；仅 BlameJared maven 有 448→457-SNAPSHOT 快照（NeoForge 1.21.1）。可安装替代为非官方 Botania Revived (CF 1725641, 1.21.1 NeoForge, 3.0.2 @2026-12-07)。",
-    "category": "mc"
+    "evidenceUrl": "https://maven.blamejared.com/vazkii/botania/botania-neoforge-1.21.1/457-SNAPSHOT/",
+    "confidence": "high",
+    "notes": "官方 457-20261116.071116-33，需 Patchouli、Curios 和 NeoForge 21.1.262+。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "configuration",
     "v1201": "3.1.0",
     "slug": "configuration",
     "has121": true,
-    "v121": "4.1.0 (1.21.11) / 3.1.1 (1.21.1)",
+    "v121": "3.1.1-neoforge",
     "loaders": [
-      "forge",
-      "neoforge",
-      "fabric"
+      "neoforge"
     ],
-    "lastSupportedMc": "1.21.11",
+    "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://modrinth.com/mod/configuration/versions?g=1.21.11",
     "confidence": "high",
-    "notes": "同项目（作者 Toma）：1.20.1 的 3.1.0 forge+neoforge 与本地一致；1.21 线提供 forge/neoforge/fabric 三种加载器。",
-    "category": "mc"
+    "notes": "GCYR NeoForge 开发环境联测通过。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "curios",
     "v1201": "5.14.1+1.20.1",
     "slug": "curios",
     "has121": true,
-    "v121": "14.0.0+1.21.11 / 9.6.1+1.21.1",
+    "v121": "9.5.1+1.21.1",
     "loaders": [
       "neoforge"
     ],
-    "lastSupportedMc": "1.21.11",
+    "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://modrinth.com/mod/curios/versions?g=1.21.1",
     "confidence": "high",
-    "notes": "1.21.x 仅 NeoForge；同时覆盖 1.21.1(9.6.1)、1.21.9/10(13.0.0)、1.21.11(14.0.0)。",
-    "category": "mc"
+    "notes": "GCYR NeoForge 开发环境联测通过。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "embeddium",
     "v1201": "0.3.31+mc1.20.1",
     "slug": "embeddium",
     "has121": true,
-    "v121": "1.0.15+mc1.21.1；1.21.4 仅 1.0.12-beta.1",
-    "loaders": [
-      "neoforge"
-    ],
-    "lastSupportedMc": "1.21.4",
-    "evidenceUrl": "https://modrinth.com/mod/embeddium/versions?g=1.21.1",
-    "confidence": "medium",
-    "notes": "1.21 起改名 1.x 且仅 NeoForge；rubidium 兼容 id 未在 1.21 线保留。",
-    "category": "mc"
-  },
-  {
-    "modId": "forbidden_magic",
-    "v1201": "0.574-20766",
-    "slug": "thaumcraft-addons (GitHub)",
-    "has121": true,
-    "v121": "0.574-1.21.1-port.0.1.0-20759",
+    "v121": "Sodium 0.8.13",
     "loaders": [
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
-    "evidenceUrl": "https://github.com/thaumcraft-port/thaumcraft-addons",
+    "evidenceUrl": "https://modrinth.com/mod/sodium/version/uMOpc5uV",
+    "confidence": "medium",
+    "notes": "本方案换用 Sodium，0.8.15 要求 NeoForge 21.1.262+。",
+    "category": "mc",
+    "status1211": "candidate"
+  },
+  {
+    "modId": "forbidden_magic",
+    "v1201": "0.574-20766",
+    "slug": "thaumcraft-4r",
+    "has121": true,
+    "v121": "0.574-20793",
+    "loaders": [
+      "neoforge"
+    ],
+    "lastSupportedMc": "1.21.1",
+    "evidenceUrl": "https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a",
     "confidence": "high",
-    "notes": "与本地 1.20.1-20766 属同一 Thaumcraft 4R 分发（tc4r-72-set）；1.21.1 构建 20759 已发布。",
-    "category": "mc"
+    "notes": "官方 Botania 457 联测通过。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "gcyr",
     "v1201": "0.2.9-SNAPSHOT",
     "slug": "gcyr",
     "has121": true,
-    "v121": "mc1.21.1-0.2.4",
+    "v121": "0.2.9",
     "loaders": [
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
-    "evidenceUrl": "https://modrinth.com/mod/gcyr/versions?g=1.21.1",
+    "evidenceUrl": "13-local-ports.md",
     "confidence": "high",
-    "notes": "同项目：1.20.1 线到 mc1.20.1-0.2.9 (2026-07-01)，与本地 0.2.9-SNAPSHOT 对应；1.21.1 线停在 0.2.4 (2024-09-28)，明显落后。",
-    "category": "mc"
+    "notes": "multiversion 本地 59856bc，NeoForge 21.1.262。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "gtca",
     "v1201": "2.3.0",
     "slug": "(本地源码项目)",
     "has121": true,
-    "v121": "2.3.0 NeoForge 1.21.1 节点（本地可构建）",
+    "v121": "2.3.0",
     "loaders": [
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
-    "evidenceUrl": "H:/MinecraftMods/GTCA/dependencies.gradle#L33-L58",
-    "confidence": "medium",
-    "notes": "GT Community Additions 非公开项目：本地源码已设 NeoForge 1.21.1 节点（compileOnly gtceu-1.21.1:7.5.2-SNAPSHOT、ldlib 1.0.35.a、Registrate MC1.21-1.3.0+67），Forge/1.20.1 节点原样保留；1.21 节点为新增未完工分支。",
-    "category": "mc"
+    "evidenceUrl": "https://github.com/MineRealms/GregTech-Community-Additions/tree/4511a217",
+    "confidence": "high",
+    "notes": "89c4805，与 GTNN 同服通过，已修复研究样本冲突与水处理槽位。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "gtceu",
     "v1201": "7.5.3",
     "slug": "gregtechceu-modern",
     "has121": true,
-    "v121": "7.5.2-SNAPSHOT (maven 1.21.1)；7.0.2 为 Modrinth 1.21.1 正式版",
+    "v121": "7.5.2-20260226.183513-2",
     "loaders": [
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://maven.gtceu.com/com/gregtechceu/gtceu/gtceu-1.21.1/maven-metadata.xml",
     "confidence": "high",
-    "notes": "1.21.1 maven 元数据含 7.0.2、7.1.0-SNAPSHOT、7.4.1-SNAPSHOT、7.5.0/7.5.2-SNAPSHOT、8.0.0-SNAPSHOT，与本地 1.20.1 7.5.3 基本对齐；Modrinth 仅公开到 7.0.2。",
-    "category": "mc"
+    "notes": "锁定 70f7569，后一个快照包名变化且枚举路径有误。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "gtnn",
     "v1201": "1.3.10",
     "slug": "gtnn",
     "has121": true,
-    "v121": "1.0.8b",
+    "v121": "1.3.10",
     "loaders": [
       "neoforge"
     ],
-    "lastSupportedMc": "1.21",
-    "evidenceUrl": "https://modrinth.com/mod/gtnn/versions",
-    "confidence": "medium",
-    "notes": "同项目（1.20.1 的 1.3.10 与本地版本号完全一致，2026-09-07）；1.21 仅 1.0.8b (2024-06-21)，1.21 线早已弃更，1.20.1 才是主线。",
-    "category": "mc"
+    "lastSupportedMc": "1.21.1",
+    "evidenceUrl": "https://github.com/MineRealms/GTNN/tree/ce8a9714",
+    "confidence": "high",
+    "notes": "fe48707，修复注册时机、矿脉与配方原料。专服与 GTCA 联测通过。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "guideme",
@@ -207,24 +220,25 @@
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://modrinth.com/mod/guideme/versions?g=1.21.1",
     "confidence": "high",
-    "notes": "AE2 文档库；1.21.1 线为 21.1.x。",
-    "category": "mc"
+    "notes": "GCYR NeoForge 开发环境联测通过。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "jade",
     "v1201": "11.13.3+forge",
     "slug": "jade",
     "has121": true,
-    "v121": "15.11.0+neoforge",
+    "v121": "15.10.6+neoforge",
     "loaders": [
-      "neoforge",
-      "fabric"
+      "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://modrinth.com/mod/jade/versions?g=1.21.1",
     "confidence": "high",
-    "notes": "1.21 线大版本号改为 15.x（本地 1.20.1 为 11.x）。",
-    "category": "mc"
+    "notes": "保留联测版本。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "jei",
@@ -233,73 +247,78 @@
     "has121": true,
     "v121": "19.76.1.484",
     "loaders": [
-      "forge",
-      "neoforge",
-      "fabric"
+      "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://modrinth.com/mod/jei/versions?g=1.21.1",
     "confidence": "high",
-    "notes": "1.21 线为 19.x，forge/neoforge/fabric 三加载器同时发布；1.21.1 最新 19.76.1.484 (2026-11-29)。",
-    "category": "mc"
+    "notes": "需要 mezz_config，mezz_config_gui 是客户端可选项。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "kubejs",
     "v1201": "2001.6.5-build.16",
     "slug": "kubejs",
     "has121": true,
-    "v121": "2101.7.2-build.381",
+    "v121": "2101.7.2-build.382",
     "loaders": [
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://modrinth.com/mod/kubejs/versions?g=1.21.1",
     "confidence": "high",
-    "notes": "版本号前缀 2001(1.20.1) → 2101(1.21.1)；1.21 线仅 NeoForge。",
-    "category": "mc"
+    "notes": "配方事件及重载实测通过。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "ldlib",
     "v1201": "1.0.40.b",
     "slug": "ldlib",
     "has121": true,
-    "v121": "mc1.21.1-2.2.49-neoforge",
+    "v121": "mc1.21.1-1.0.35.a-neoforge",
     "loaders": [
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://modrinth.com/mod/ldlib/versions?g=1.21.1",
     "confidence": "high",
-    "notes": "1.21.1 线为 2.2.x；GTCEu 1.21.1 的 POM 另钉 ldlib-neoforge-1.21.1:1.0.35.a（存在 1.0.41），即 1.21 兼容由 1.0.x→2.2.x 两套坐标共同覆盖。",
-    "category": "mc"
+    "notes": "GCYR 使用第一代 API。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "modularui",
     "v1201": "3.3.1-SNAPSHOT",
     "slug": "modularui",
-    "has121": false,
-    "v121": "",
-    "loaders": [],
-    "lastSupportedMc": "1.20.1",
-    "evidenceUrl": "https://modrinth.com/mod/modularui/versions",
-    "confidence": "medium",
-    "notes": "Modrinth 项目 game_versions 全集仅 1.20.1 / 1.12.2 / 1.7.10，1.21 版本数=0；1.20.1 公开最高 3.1.4（本地 3.3.1-SNAPSHOT 属未发布快照）。1.21 侧 GTCEu 改用 LDLib 系 UI。",
-    "category": "mc"
+    "has121": true,
+    "v121": "3.3.1-20261125.110835-9",
+    "loaders": [
+      "neoforge"
+    ],
+    "lastSupportedMc": "1.21.1",
+    "evidenceUrl": "https://maven.gtceu.com/brachy/modularui/modularui-mc1.21.1/3.3.1-SNAPSHOT/",
+    "confidence": "high",
+    "notes": "GCYR NeoForge 开发环境联测通过。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "oculus",
     "v1201": "1.8.0",
     "slug": "neoculus",
     "has121": true,
-    "v121": "NeOculus 1.21.1（社区分支，官方无 1.21）",
+    "v121": "Iris 1.8.14-beta.1",
     "loaders": [
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
-    "evidenceUrl": "https://modrinth.com/mod/neoculus",
+    "evidenceUrl": "https://modrinth.com/mod/iris/version/KduFYu4t",
     "confidence": "medium",
-    "notes": "官方 Oculus(Asek3) 的 Modrinth 项目最高只到 1.20.1（1.21 版本数=0）；1.21.1 同等实现由非官方分支 NeOculus 承接（74k 下载，最后一次更新约 2025-08）；官方路线为 Iris 1.8.14+1.21.1-neoforge。",
-    "category": "mc"
+    "notes": "替换原品牌，须重做管线适配。",
+    "category": "mc",
+    "status1211": "candidate"
   },
   {
     "modId": "patchouli",
@@ -308,106 +327,110 @@
     "has121": true,
     "v121": "1.21.1-93-neoforge",
     "loaders": [
-      "neoforge",
-      "fabric"
+      "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://modrinth.com/mod/patchouli/versions?g=1.21.1",
     "confidence": "high",
-    "notes": "1.21.1 线为 92/93 构建。",
-    "category": "mc"
+    "notes": "GCYR NeoForge 开发环境联测通过。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "pollution",
     "v1201": "1.0.0-port",
     "slug": "(MineRealms 私有移植)",
-    "has121": false,
-    "v121": "",
-    "loaders": [],
-    "lastSupportedMc": "1.20.1",
-    "evidenceUrl": "https://github.com/MineRealms/Pollution-Unofficial-1.20.1",
-    "confidence": "medium",
-    "notes": "上游仓库名即限定 1.20.1，未发现 1.21 分支；注意 GTCEu 自 1.3.0 起已内置 pollution 机制（污染/危害系统），GTCEu 1.21.1 可视为机制级同等实现，但不存在独立的 pollution 模组 1.21 版本。",
-    "category": "mc"
+    "has121": true,
+    "v121": "1.0.0-1.21.1-alpha.1",
+    "loaders": [
+      "neoforge"
+    ],
+    "lastSupportedMc": "1.21.1",
+    "evidenceUrl": "13-local-ports.md",
+    "confidence": "high",
+    "notes": "cdbdd69，本地开发版，四维度、两种燃料生产、魔力仓和物品渲染已测，完整生存流程未验。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "rhino",
     "v1201": "2001.2.3-build.10",
     "slug": "rhino",
     "has121": true,
-    "v121": "2101.2.7-build.81（覆盖到 1.21.11）/ 2101.2.8-build.91（到 1.21.4）",
-    "loaders": [
-      "neoforge",
-      "forge",
-      "fabric"
-    ],
-    "lastSupportedMc": "1.21.11",
-    "evidenceUrl": "https://modrinth.com/mod/rhino/versions",
-    "confidence": "high",
-    "notes": "1.21 线为 2101.2.x；build.81 同时覆盖 1.21~1.21.11 与 26.1.x，build.91 反而只标到 1.21.4+26.1.2。",
-    "category": "mc"
-  },
-  {
-    "modId": "tainted_magic",
-    "v1201": "8.1.1-20769",
-    "slug": "thaumcraft-addons (GitHub)",
-    "has121": true,
-    "v121": "8.1.1-1.21.1-port.0.1.0-20759",
+    "v121": "2101.2.7-build.85",
     "loaders": [
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
-    "evidenceUrl": "https://github.com/thaumcraft-port/thaumcraft-addons",
+    "evidenceUrl": "https://modrinth.com/mod/rhino/versions",
     "confidence": "high",
-    "notes": "与本地 1.20.1-20769 同一 Thaumcraft 4R 分发；1.21.1 构建 20759 已发布（污秽魔法）。",
-    "category": "mc"
+    "notes": "与 GCYR KubeJS 锁定版本配套。",
+    "category": "mc",
+    "status1211": "dev-runtime"
+  },
+  {
+    "modId": "tainted_magic",
+    "v1201": "8.1.1-20769",
+    "slug": "thaumcraft-4r",
+    "has121": true,
+    "v121": "8.1.1-20793",
+    "loaders": [
+      "neoforge"
+    ],
+    "lastSupportedMc": "1.21.1",
+    "evidenceUrl": "https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a",
+    "confidence": "high",
+    "notes": "GCYR NeoForge 开发环境联测通过。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "terrablender",
     "v1201": "3.0.1.10",
     "slug": "terrablender",
     "has121": true,
-    "v121": "21.11.0.0",
+    "v121": "4.1.0.8",
     "loaders": [
-      "forge",
-      "neoforge",
-      "fabric"
+      "neoforge"
     ],
-    "lastSupportedMc": "1.21.11",
+    "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://modrinth.com/mod/terrablender/versions?g=1.21.1",
     "confidence": "high",
-    "notes": "1.21 线版本号改为 21.x，三加载器同发，支持到 1.21.11。",
-    "category": "mc"
+    "notes": "GCYR NeoForge 开发环境联测通过。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "thaumcraft",
     "v1201": "4.2.3.5-20772",
-    "slug": "thaumcraft-addons (GitHub)",
+    "slug": "thaumcraft-4r",
     "has121": true,
-    "v121": "4.2.3.5-1.21.1-port.0.1.0-20759",
+    "v121": "4.2.3.5-20795",
     "loaders": [
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
-    "evidenceUrl": "https://github.com/thaumcraft-port/thaumcraft-addons",
+    "evidenceUrl": "https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a",
     "confidence": "high",
-    "notes": "同分发（本地来自 tc4r-72-set 的 1.20.1-forge-20772）；README 明确 1.21.1 运行包命名 1.21.1-neoforge-<build>.zip，本体 1.21.1 构建 20759。",
-    "category": "mc"
+    "notes": "GCYR NeoForge 开发环境联测通过。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "thaumictinkerer",
     "v1201": "2.5-20772",
-    "slug": "thaumcraft-addons (GitHub)",
+    "slug": "thaumcraft-4r",
     "has121": true,
-    "v121": "2.5-1.21.1-port.0.1.0-20759",
+    "v121": "2.5-20793",
     "loaders": [
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
-    "evidenceUrl": "https://github.com/thaumcraft-port/thaumcraft-addons",
+    "evidenceUrl": "https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a",
     "confidence": "high",
-    "notes": "同分发；1.21.1 构建 20759（神秘工匠）。",
-    "category": "mc"
+    "notes": "官方 Botania 457 联测通过。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "Registrate",
@@ -420,36 +443,40 @@
     "evidenceUrl": "https://maven.ithundxr.dev/snapshots/com/tterrag/registrate/Registrate/maven-metadata.xml",
     "confidence": "high",
     "notes": "库：maven.tterrag.com 只到 MC1.20-1.3.11（本地即此版，被 gtceu jarJar 内嵌）；1.21 制品 MC1.21-1.3.0+61..+67 在 maven.ithundxr.dev/snapshots。",
-    "category": "mc"
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "kotlinforforge",
     "v1201": "(未在 bundle，属 dev 依赖)",
     "slug": "kotlin-for-forge",
     "has121": true,
-    "v121": "6.6.0 (1.21.9~26.4) / 5.13.0 (1.20.6~1.21.8)",
+    "v121": "5.7.0",
     "loaders": [
-      "neoforge",
-      "forge"
+      "neoforge"
     ],
-    "lastSupportedMc": "1.21.8",
+    "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://modrinth.com/mod/kotlin-for-forge/versions",
     "confidence": "high",
-    "notes": "5.13.0 同时覆盖 1.21~1.21.8（forge+neoforge）；1.21.9 起因 MC 26.x 改用 6.x。",
-    "category": "mc"
+    "notes": "5.7.0-all 已与 Pollution 和 GTCA 一起加载。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "mezz_config",
     "v1201": "(JEI 内置)",
-    "slug": "(库，无独立项目)",
-    "has121": null,
-    "v121": "不适用",
-    "loaders": [],
-    "lastSupportedMc": "不适用",
-    "evidenceUrl": "https://github.com/mezz/JustEnoughItems",
+    "slug": "mezzconfig",
+    "has121": true,
+    "v121": "0.7.3",
+    "loaders": [
+      "neoforge"
+    ],
+    "lastSupportedMc": "1.21.1",
+    "evidenceUrl": "https://modrinth.com/mod/mezzconfig",
     "confidence": "high",
-    "notes": "JEI 内置配置库（mezz 自用），随 JEI 19.x（1.21.1）一起提供，不受独立 MC 版本约束。",
-    "category": "library"
+    "notes": "JEI 19.76.1.484 要求独立安装核心。",
+    "category": "mc",
+    "status1211": "dev-runtime"
   },
   {
     "modId": "mixinextras",
@@ -462,7 +489,8 @@
     "evidenceUrl": "https://github.com/LlamaLad7/MixinExtras",
     "confidence": "high",
     "notes": "纯 Java/Mixin 扩展库，与 MC 版本弱耦合，1.21 环境通用（GTCA 1.21.1 节点即通过 forge.mixinExtras.common 使用）。",
-    "category": "library"
+    "category": "library",
+    "status1211": "library"
   },
   {
     "modId": "EvalEx",
@@ -475,20 +503,22 @@
     "evidenceUrl": "https://github.com/ezylang/EvalEx",
     "confidence": "high",
     "notes": "纯 Java 表达式求值库（ezylang/EvalEx），不受 MC 版本约束。",
-    "category": "library"
+    "category": "library",
+    "status1211": "library"
   },
   {
     "modId": "configuration-forge",
     "v1201": "2.2.0",
     "slug": "configuration",
     "has121": null,
-    "v121": "见 configuration 行（4.1.0 覆盖 1.21.11）",
+    "v121": "见 configuration",
     "loaders": [],
     "lastSupportedMc": "不适用",
     "evidenceUrl": "https://modrinth.com/mod/configuration/versions",
     "confidence": "medium",
-    "notes": "Toma Configuration 的 forge 变体库；作为库不受独立 MC 版本约束，其 1.21 实现见 configuration 行（3.1.1/4.1.0）。",
-    "category": "library"
+    "notes": "与 configuration 同一项，不另装 Forge 版本。",
+    "category": "library",
+    "status1211": "library"
   },
   {
     "modId": "orekit",
@@ -501,6 +531,39 @@
     "evidenceUrl": "https://www.orekit.org/",
     "confidence": "high",
     "notes": "纯 Java 航天轨道力学库（Hipparchus 系），不受 MC 版本约束，1.21 迁移无需换版。",
-    "category": "library"
+    "category": "library",
+    "status1211": "library"
+  },
+  {
+    "modId": "observerlib",
+    "v1201": null,
+    "slug": "observerlib",
+    "category": "mc",
+    "v121": "1.10.3",
+    "has121": true,
+    "lastSupportedMc": "1.21.1",
+    "loaders": [
+      "neoforge"
+    ],
+    "confidence": "high",
+    "notes": "GCYR NeoForge 开发环境联测通过。",
+    "evidenceUrl": "https://www.curseforge.com/minecraft/mc-mods/observerlib/files/8726128",
+    "status1211": "dev-runtime"
+  },
+  {
+    "modId": "thaumicenergistics",
+    "v1201": "20711 (Pollution compileOnly)",
+    "slug": "tc_energy",
+    "has121": true,
+    "v121": "tc_energy 2.4.17-alpha",
+    "loaders": [
+      "neoforge"
+    ],
+    "lastSupportedMc": "1.21.1",
+    "evidenceUrl": "https://github.com/thaumcraft-port/thaumcraft-addons/tree/main/mods/1.21.1",
+    "confidence": "high",
+    "notes": "Pollution 可选。实测 tc_energy 在 TC4R 20795 注册阶段缺少 VisChannel，未加入锁文件。",
+    "category": "mc",
+    "status1211": "conflict"
   }
 ]

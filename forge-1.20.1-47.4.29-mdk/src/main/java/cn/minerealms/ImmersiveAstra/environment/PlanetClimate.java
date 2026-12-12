@@ -130,6 +130,10 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
     private static boolean exposed(ServerPlayer player, Profile profile) {
         if ((player.getVehicle() instanceof RocketEntity rocket && rocket.habitableCabin()) || StationService.habitable(player))
             return false;
+        if (cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.thermalProtected(player))
+            return false;
+        var climate = Habitats.local(player.serverLevel(), player.blockPosition());
+        if (climate != null && climate.temperate() && (climate.active() || climate.pressure() > 10)) return false;
         if (profile.shelterDepth() == 0) return true;
         var pos = player.blockPosition();
         var level = player.serverLevel();

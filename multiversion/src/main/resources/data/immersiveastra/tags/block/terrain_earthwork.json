@@ -1,0 +1,27 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:dirt",
+    "minecraft:grass_block",
+    "minecraft:coarse_dirt",
+    "minecraft:podzol",
+    "minecraft:rooted_dirt",
+    "minecraft:gravel",
+    "minecraft:clay",
+    "minecraft:mud",
+    "minecraft:stone",
+    "minecraft:sandstone",
+    "minecraft:red_sandstone",
+    "minecraft:andesite",
+    "minecraft:diorite",
+    "minecraft:granite",
+    {
+      "id": "gcyr:martian_regolith",
+      "required": false
+    },
+    {
+      "id": "gcyr:martian_rock",
+      "required": false
+    }
+  ]
+}

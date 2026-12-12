@@ -1,0 +1,43 @@
+{
+  "type": "forge:conditional",
+  "recipes": [
+    {
+      "conditions": [
+        {
+          "type": "forge:not",
+          "value": {
+            "type": "forge:mod_loaded",
+            "modid": "gtceu"
+          }
+        }
+      ],
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "category": "misc",
+        "pattern": [
+          "GSG",
+          "PFP",
+          "GSG"
+        ],
+        "key": {
+          "G": {
+            "item": "minecraft:tinted_glass"
+          },
+          "S": {
+            "item": "minecraft:slime_block"
+          },
+          "P": {
+            "item": "minecraft:piston"
+          },
+          "F": {
+            "item": "immersiveastra:habitat_regulator"
+          }
+        },
+        "result": {
+          "item": "immersiveastra:habitat_greenhouse",
+          "count": 1
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "immersiveastra:proto_launch_pad",
+    "immersiveastra:light_launch_pad",
+    "immersiveastra:medium_launch_pad",
+    "immersiveastra:mission_control",
+    "immersiveastra:habitat_regulator",
+    "immersiveastra:habitat_greenhouse",
+    "immersiveastra:habitat_oasis",
+    "immersiveastra:habitat_district",
+    "immersiveastra:habitat_field_pylon",
+    "immersiveastra:terrain_road",
+    "immersiveastra:habitat_civic_berth",
+    "immersiveastra:habitat_civic_service",
+    "immersiveastra:habitat_civic_counter"
+  ]
+}

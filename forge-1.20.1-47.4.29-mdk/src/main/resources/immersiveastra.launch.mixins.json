@@ -27,7 +27,8 @@
     "SpaceFurnaceMixin",
     "FluidPipeSignalMixin",
     "ItemPipeSignalMixin",
-    "SignalPipeJacketMixin"
+    "SignalPipeJacketMixin",
+    "HabitatIrrigationMixin"
   ],
   "injectors": {
     "defaultRequire": 1

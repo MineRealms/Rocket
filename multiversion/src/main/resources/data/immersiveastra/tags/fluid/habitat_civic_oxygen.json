@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "gtceu:oxygen",
+      "required": false
+    },
+    {
+      "id": "gtceu:liquid_oxygen",
+      "required": false
+    },
+    {
+      "id": "gcyr:oxygen",
+      "required": false
+    },
+    {
+      "id": "ad_astra:oxygen",
+      "required": false
+    }
+  ]
+}

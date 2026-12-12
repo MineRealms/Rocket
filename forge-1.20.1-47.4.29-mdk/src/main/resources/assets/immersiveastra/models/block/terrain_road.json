@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "immersiveastra:block/terrain_road_side",
+    "top": "immersiveastra:block/terrain_road",
+    "bottom": "immersiveastra:block/terrain_road_side"
+  }
+}

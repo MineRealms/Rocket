@@ -1,0 +1,36 @@
+{
+  "type": "forge:conditional",
+  "recipes": [
+    {
+      "conditions": [
+        {
+          "type": "forge:not",
+          "value": {
+            "type": "forge:mod_loaded",
+            "modid": "gtceu"
+          }
+        }
+      ],
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "category": "misc",
+        "pattern": [
+          "SSS",
+          "SGG"
+        ],
+        "key": {
+          "S": {
+            "item": "minecraft:stone"
+          },
+          "G": {
+            "item": "minecraft:gravel"
+          }
+        },
+        "result": {
+          "item": "immersiveastra:terrain_road",
+          "count": 8
+        }
+      }
+    }
+  ]
+}

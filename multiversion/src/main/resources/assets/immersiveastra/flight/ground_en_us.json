@@ -1,0 +1,8 @@
+{
+  "block.immersiveastra.proto_launch_pad": "LP-0 Prototype Launch Pad",
+  "block.immersiveastra.light_launch_pad": "LP-1 Light Launch Pad",
+  "block.immersiveastra.medium_launch_pad": "LP-2 Crew Launch Pad",
+  "block.immersiveastra.mission_control": "Mission Control",
+  "astra.ground.ready": "%1$s pad ready. Use a fueled kit on the center block.",
+  "astra.ground.incomplete": "%1$s requires a %2$s × %3$s × %4$s steel foundation. Check the ports, console and clearance."
+}

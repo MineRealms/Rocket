@@ -1,5 +1,7 @@
 # 1.21 依赖审计 · 第 3 组：航天/行星核心 mod 与 Astra 深度集成
 
+> 初查存档。版本选型、缺失项与兼容性以[开发服复核](11-runtime-check.md)和[版本矩阵](10-version-matrix.md)为准。
+
 - 审计对象：ROCKET / immersiveastra（Forge 1.20.1-47.4.29），可选后端 GCYR、Ad Astra
 - 审计日期：2026-12-12
 - 范围：GCYR（含 1.21 分支与发布）、Ad Astra、AssimpLoader、GCYR 类级 API/Mixin 命中、改用 Ad Astra 后的内容缺失
@@ -62,7 +64,7 @@
 | 1.21.1 版本序列 | `1.16.19`…`1.16.26`，2026-08-29 → 2026-09-13，**仅 Fabric / NeoForge**（`adastra-1.21.1-1.16.26-neoforge.jar`） | https://www.curseforge.com/minecraft/mc-mods/ad-astra/files |
 | 分支 | `1.21.1` HEAD `45abf0ec`，仓库已有 `1.20.1`、`1.20.4`、`1.21.1`、`new-rework` 等分支 | https://api.github.com/repos/terrarium-earth/Ad-Astra/branches |
 | 1.21.1 `Planet` API | `record Planet(ResourceKey<Level> dimension, boolean oxygen, short temperature, float gravity, int solarPower, ResourceLocation solarSystem, Optional<ResourceKey<Level>> orbit, int tier, List<ResourceKey<Level>> additionalLaunchDimensions)` + `CODEC` + `BYTE_CODEC` | https://raw.githubusercontent.com/terrarium-earth/Ad-Astra/1.21.1/src/main/java/earth/terrarium/adastra/api/planets/Planet.java |
-| 1.20.1 `Planet`（本项目已核对） | 字段完全相同（见 docs/22 §4.1 第 93 行） | https://github.com/terrarium-earth/Ad-Astra/blob/5a986665…/common/src/main/java/earth/terrarium/adastra/api/planets/Planet.java |
+| 1.20.1 `Planet`（本项目已核对） | 字段完全相同（见 docs/22 `4.1 第 93 行） | https://github.com/terrarium-earth/Ad-Astra/blob/5a986665…/common/src/main/java/earth/terrarium/adastra/api/planets/Planet.java |
 | 依赖 | 1.21.1 需 Botarium / Resourceful Lib / Resourceful Config / Common Storage Lib；1.20.1 需 Botarium 等 | 版本页 |
 
 **关键**：Ad Astra 的 `Planet` 记录在 1.20.1 与 1.21.1 之间 **字段零变化**，只把 `Codec` 旁边加了 `ByteCodec`（1.21 网络序列化换代）。这与 GCYR 的 `Planet` 正好相反（见 ③）。因此 **把 Ad Astra 作为 1.21 主后端，比强行复活 GCYR 1.21 便宜得多**。
@@ -149,7 +151,7 @@
 | **A（低，纯符号）** | `GcyrPlanetProvider` 改 `Planet` accessor（`level()/orbitWorld()`）、`GcyrClientSky`、`TelemetrySatellites`、`ClientModSkies` Mixin、`RocketEntity`/`RocketScannerMachine`/`EntityOxygenSystem`/`EntityTemperatureSystem` 四条 Mixin | 1–2 人日（改完还要等 GCYR 有可用 1.21 构建） | 类都在，只换字段名/包名 |
 | **B（中，逻辑重写）** | `RocketGravity` 消失 → 轨道失重改由 `Planet.gravity()` 或自研属性挂钩；`GCYRMaterials` 包路径；行星数据包 `world/orbit_world` 键迁移；`EarthOrbitEffectsMixin` 的 1.21 映射与 `DimensionSpecialEffects` API | 3–5 人日 | 会牵动 `dimension/PlanetRegistry`、`FlightEnvironment` |
 | **C（高，维护分叉）** | 自行把 GCYR 1.21.1 分支打到 GT 7.0.2 / NeoForge 21.1.x 并出构建；或自己维护 `1.21.1` 分支的内容回填（0.2.5–0.2.9 全部内容） | 数周～数月，且需跟随 GT 7.x 破坏性变更 | **不建议**：等于接盘一个上游已停更的 GT 附加组件 |
-| **D（高，但方向正确）** | 改用 Ad Astra 1.21.1 作唯一后端：新增 `AdAstraPlanetProvider`（`Planet` 字段与 1.20.1 一致，`docs/22:93` 已核对；1.21.1 仅加 `ByteCodec`）；需要新的火箭/环境/天空接管 Mixin（Ad Astra 的 launch、oxygen、gravity、sky 全是自有类） | 2–3 周（= docs/22 §6.1 D8 “Ad Astra 单后端” + §185-205 航行架构） | 只能跑 NeoForge；Forge 1.21.1 无 Ad Astra |
+| **D（高，但方向正确）** | 改用 Ad Astra 1.21.1 作唯一后端：新增 `AdAstraPlanetProvider`（`Planet` 字段与 1.20.1 一致，`docs/22:93` 已核对；1.21.1 仅加 `ByteCodec`）；需要新的火箭/环境/天空接管 Mixin（Ad Astra 的 launch、oxygen、gravity、sky 全是自有类） | 2–3 周（= docs/22 `6.1 D8 “Ad Astra 单后端” + `185-205 航行架构） | 只能跑 NeoForge；Forge 1.21.1 无 Ad Astra |
 | **E（极高/否决）** | Cosmic Horizons 作 1.21 后端 | 不可行 | 无 1.21 构建、无 GT、创造模式限定、与 Embeddium/Oculus/DH 冲突 |
 
 ### 4.3 建议路线（供主代理决策）
@@ -164,14 +166,14 @@
 
 | GCYR 内容 | Ad Astra 1.21.1 对应 | 对文档的影响 |
 | --- | --- | --- |
-| 行星 codec（`gcyr/planets/*.json`，含 `translation/galaxy/solar_system/world/orbit_world/rocket_tier/gravity/has_atmosphere/days_in_year/temperature/solar_power/has_oxygen/button_color`） | `ad_astra` 行星数据（`Planet` 记录字段更少：无 `hasAtmosphere`、无 `daysInYear`、无 `galaxy`、无 `translation`） | **docs/25 §5** 六组轨道（overworld/luna/mars/venus/mercury/proxima_centauri_b/black_hole）→ Ad Astra 只有 earth/moon/mars/venus/mercury/**glacio**；**比邻星 b、黑洞轨道无对应**；`hasAtmosphere` 缺失需自建 profile（25 §5 表格的“薄大气/无大气”列要改写） |
+| 行星 codec（`gcyr/planets/*.json`，含 `translation/galaxy/solar_system/world/orbit_world/rocket_tier/gravity/has_atmosphere/days_in_year/temperature/solar_power/has_oxygen/button_color`） | `ad_astra` 行星数据（`Planet` 记录字段更少：无 `hasAtmosphere`、无 `daysInYear`、无 `galaxy`、无 `translation`） | **docs/25 `5** 六组轨道（overworld/luna/mars/venus/mercury/proxima_centauri_b/black_hole）→ Ad Astra 只有 earth/moon/mars/venus/mercury/**glacio**；**比邻星 b、黑洞轨道无对应**；`hasAtmosphere` 缺失需自建 profile（25 `5 表格的“薄大气/无大气”列要改写） |
 | 卫星系统（`SatelliteWorldSavedData`、轨道激光/采矿激光） | **无** | docs/21 卫星产业链、`TelemetrySatellites` 的卫星遥测行全部失效；1.21 只剩自研站点资产 |
-| 火箭扫描仪装配（`RocketScannerMachine.setRocketBuilt` 扫方块→实体、拆解回方块） | Ad Astra 用 Launch Pad + 预制 Rocket（无“扫描建筑变载具”） | docs/24 §3 六个运输家族里的“GCYR 火箭”路线、docs/18 的装配实测记录在 1.21 无对应；本项目 `replacesRockets()` 抑制逻辑失去对象 |
+| 火箭扫描仪装配（`RocketScannerMachine.setRocketBuilt` 扫方块→实体、拆解回方块） | Ad Astra 用 Launch Pad + 预制 Rocket（无“扫描建筑变载具”） | docs/24 `3 六个运输家族里的“GCYR 火箭”路线、docs/18 的装配实测记录在 1.21 无对应；本项目 `replacesRockets()` 抑制逻辑失去对象 |
 | 空间站配方逻辑（`SpaceStationPackagerMachine` + `SpaceStationWorldBorderHelper` + `StationWorldSavedData`） | Ad Astra 有“轨道站”但走自己的配方/维度机制 | docs/29（玩家空间站、隔离区域）、docs/40（S-0 模块化轨道站）里“沿用 GCYR 站体/打包机”的部分要换；**我方 `StationService`/`StationModules` 本身不依赖 GCYR，可保留** |
-| 天空 hook（`ClientModSkies.DIMENSION_SPECIAL_EFFECTS` + `PlanetSkyRenderer`） | Ad Astra 自有 `PlanetRenderer`/行星天空，无同名可写表 | docs/25 §7（原版/Oculus 两路径）、`ShaderpackBridge`、`EarthOrbitVisuals` 需重写接管点；1.21 还要面对 Iris 而非 Oculus |
-| 行星选择 GUI（`gcyr:id_chip` + `PlanetIdChipBehaviour` 存维度坐标） | Ad Astra 用“planet selector”界面 + 火箭目的地字段，无 id_chip | `GcyrPlanetProvider.destination(ItemStack)`（`:52-60`）整段失效；`DestinationResolver.fromItem` 需新物品映射，docs/22 §7 “Ad Astra 航行”已列为 D8 TODO |
-| 氧气/温度（`EntityOxygenSystem`/`EntityTemperatureSystem` + 0.2.9 热防护织物、宇航服热升级） | Ad Astra 有氧气系统（GCYR 反抄自它）与温度，但**无 0.2.9 的热/冷防护织物与 smithing 升级** | docs/24 §2 电压进度里的宇航服门槛、docs/36 EVA 供电、金星/水星/轨道站生存条件在 1.21 需重做装备线 |
-| GCYR 独有矿物/行星岩（`GCYROres`、regolith 变体、`PlanetResources`） | Ad Astra 自有 ores（Desh/Ostrum/Calorite 等） | **docs/41** 星球资源表（月球钛铁矿…比邻星 b 硅岩/沥青铀矿，ZPM 档）**整表需重挂**：Ad Astra 无比邻星 b、无水星？有 mercury 但矿脉种类不同；虚拟矿脉（GT bedrock vein）可按维度重定义，实体矿需重做 worldgen；docs/24 §220 的 Desh/Ostrum/Calorite 条件配方反而更顺 |
+| 天空 hook（`ClientModSkies.DIMENSION_SPECIAL_EFFECTS` + `PlanetSkyRenderer`） | Ad Astra 自有 `PlanetRenderer`/行星天空，无同名可写表 | docs/25 `7（原版/Oculus 两路径）、`ShaderpackBridge`、`EarthOrbitVisuals` 需重写接管点；1.21 还要面对 Iris 而非 Oculus |
+| 行星选择 GUI（`gcyr:id_chip` + `PlanetIdChipBehaviour` 存维度坐标） | Ad Astra 用“planet selector”界面 + 火箭目的地字段，无 id_chip | `GcyrPlanetProvider.destination(ItemStack)`（`:52-60`）整段失效；`DestinationResolver.fromItem` 需新物品映射，docs/22 `7 “Ad Astra 航行”已列为 D8 TODO |
+| 氧气/温度（`EntityOxygenSystem`/`EntityTemperatureSystem` + 0.2.9 热防护织物、宇航服热升级） | Ad Astra 有氧气系统（GCYR 反抄自它）与温度，但**无 0.2.9 的热/冷防护织物与 smithing 升级** | docs/24 `2 电压进度里的宇航服门槛、docs/36 EVA 供电、金星/水星/轨道站生存条件在 1.21 需重做装备线 |
+| GCYR 独有矿物/行星岩（`GCYROres`、regolith 变体、`PlanetResources`） | Ad Astra 自有 ores（Desh/Ostrum/Calorite 等） | **docs/41** 星球资源表（月球钛铁矿…比邻星 b 硅岩/沥青铀矿，ZPM 档）**整表需重挂**：Ad Astra 无比邻星 b、无水星？有 mercury 但矿脉种类不同；虚拟矿脉（GT bedrock vein）可按维度重定义，实体矿需重做 worldgen；docs/24 `220 的 Desh/Ostrum/Calorite 条件配方反而更顺 |
 | Dyson Sphere / 系外行星 / 黑洞（`api/space/dyson`、`new-dyson` 分支） | 无 | 远期内容，docs/21 已列远期，不影响近期 |
 
 **净结论**：1.21 若换 Ad Astra，**保留**：我方任务/物理/站点/发射场/工业（docs/24、29、40、41 的“我方新增”部分）；**丢失**：比邻星 b 与黑洞轨道、卫星、GCYR 装配式火箭、id_chip 选星、GCYR 热防护装备、GCYR 独有矿脉与行星岩；**需重写**：docs/25 全表、docs/41 资源表、docs/40 的 GCYR 站体沿用段。

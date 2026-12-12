@@ -12,7 +12,7 @@ import java.util.Set;
 
 /** Examines bytecode without resolving optional Java types or initializing target classes. */
 public final class GcyrCompatibility {
-    private static Boolean flight, environment, sky, gravity;
+    private static Boolean flight, environment, sky, gravity, distributor;
     private static final List<String> failures = new ArrayList<>();
     private static final Set<String> applied = new LinkedHashSet<>();
 
@@ -70,6 +70,15 @@ public final class GcyrCompatibility {
         if (!present()) return false;
         if (sky == null) sky = methods("argent_matter.gcyr.client.dimension.ClientModSkies", "register()V");
         return sky;
+    }
+
+    public static synchronized boolean distributorAvailable() {
+        if (!present()) return false;
+        if (distributor == null) {
+            distributor = methods("argent_matter.gcyr.common.entity.data.EntityOxygenSystem",
+                    "inDistributorBubble(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;)Z");
+        }
+        return distributor;
     }
 
     public static synchronized boolean allows(String mixin) {

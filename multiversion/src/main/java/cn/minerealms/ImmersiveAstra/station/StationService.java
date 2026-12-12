@@ -1,0 +1,248 @@
+package cn.minerealms.ImmersiveAstra.station;
+
+import cn.minerealms.ImmersiveAstra.station.StationAccess.Role;
+import com.gregtechceu.gtceu.api.capability.IEnergyContainer;
+import com.gregtechceu.gtceu.api.capability.compat.FeCompat;
+import com.gregtechceu.gtceu.data.material.GTMaterials;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.energy.IEnergyStorage;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+final class StationService implements IEnergyContainer, IFluidHandler {
+    static final int CAPACITY = 16_000_000;
+    static final int OXYGEN = 64_000;
+    final StationOrbit orbit = new StationOrbit();
+    final StationIndex index;
+    static cn.minerealms.ImmersiveAstra.core.celestial.CelestialView view(StationService s) {
+        return cn.minerealms.ImmersiveAstra.platform.neo.CelestialService.orbitalView(
+                s.orbit.body,s.orbit.destination,s.orbit.journey / 265d);
+    }
+    final UUID owner;
+    final BlockPos center;
+    final Map<UUID, EnumSet<Role>> roles = new HashMap<>();
+    UUID team;
+    int energy = 2_000_000, oxygen = 16_000, heat, modules, partialFe;
+    int pending, batchSize;
+    int deck = -1;
+    int installed;
+    int gravity = 2, radius;
+    boolean berthGuide;
+    final java.util.List<StationAnnex> annexes = new java.util.ArrayList<>();
+    long inspectedAt = Long.MIN_VALUE;
+    boolean backbone;
+    int coolers;
+    int solar;
+
+    int remainingTicks;
+    boolean gravityDisabled;
+    boolean online = true;
+    private int acceptedAmps;
+    private long ampTick = Long.MIN_VALUE;
+    private ServerLevel attached;
+
+    StationService(StationIndex index, UUID owner, BlockPos center) {
+        this.index = index;
+        this.owner = owner;
+        this.center = center;
+    }
+
+    StationService attach(ServerLevel level) {
+        attached = level;
+        return this;
+    }
+
+    boolean granted(UUID id, Role role) {
+        return owner.equals(id) || roles.containsKey(id) && roles.get(id).contains(role);
+    }
+
+    boolean dock(UUID id) {
+        return granted(id, Role.CREW) || team != null && StationParty.contains(owner, team, id);
+    }
+
+    boolean visit(UUID id) { return dock(id) || roles.containsKey(id); }
+
+    void save(CompoundTag tag) {
+        orbit.save(tag);
+        if (team != null) tag.putUUID("Team", team);
+        tag.putInt("GravityMode",gravity);
+        tag.putInt("GravityRadius",radius);
+        tag.putBoolean("BerthGuide",berthGuide);
+        var extensions = new ListTag();
+        for (var annex : annexes) extensions.add(annex.save());
+        tag.put("Annexes",extensions);
+        tag.putInt("Deck", deck);
+        tag.putInt("WingModules", installed);
+        tag.putInt("Pending", pending);
+        tag.putInt("Batch", batchSize);
+        tag.putInt("Remaining", remainingTicks);
+        tag.putBoolean("GravityDisabled", gravityDisabled);
+        tag.putInt("Energy", energy);
+        tag.putInt("PartialFE", partialFe);
+        tag.putInt("Oxygen", oxygen);
+        tag.putInt("Heat", heat);
+        tag.putInt("Modules", modules);
+        tag.putBoolean("Online", online);
+        var list = new ListTag();
+        roles.forEach((id, rights) -> {
+            var row = new CompoundTag();
+            row.putUUID("Player", id);
+            for (Role role : rights) row.putBoolean(role.name(), true);
+            list.add(row);
+        });
+        tag.put("Grants", list);
+    }
+
+    void load(CompoundTag tag) {
+        orbit.load(tag);
+        if (tag.contains("GravityMode")) gravity = Math.clamp(tag.getInt("GravityMode"),0,3);
+        radius = Math.clamp(tag.getInt("GravityRadius"),0,2);
+        berthGuide = tag.getBoolean("BerthGuide");
+        installed = tag.getInt("WingModules");
+        if (tag.contains("Deck")) deck = Math.clamp(tag.getInt("Deck"), -1, 2);
+        for (var extension : tag.getList("Annexes",Tag.TAG_COMPOUND)) {
+            try {
+                var annex = StationAnnex.load((CompoundTag)extension);
+                if (StationWing.freePort(this,annex.parent().lower()) != null) annexes.add(annex);
+            } catch (IllegalArgumentException | IllegalStateException malformed) {
+                com.mojang.logging.LogUtils.getLogger().warn("Invalid station annex at {}",center,malformed);
+            }
+        }
+        if (tag.hasUUID("Team")) team = tag.getUUID("Team");
+        if (tag.contains("Energy")) energy = Math.clamp(tag.getInt("Energy"), 0, CAPACITY);
+        if (tag.contains("Oxygen")) oxygen = Math.clamp(tag.getInt("Oxygen"), 0, OXYGEN);
+        if (tag.contains("Online")) online = tag.getBoolean("Online");
+        heat = Math.clamp(tag.getInt("Heat"), 0, 2400);
+        modules = tag.getInt("Modules");
+        pending = Math.clamp(tag.getInt("Pending"), 0, 5);
+        batchSize = Math.clamp(tag.getInt("Batch"), 1, 4);
+        remainingTicks = Math.clamp(tag.getInt("Remaining"), 0, 1400);
+        gravityDisabled = tag.getBoolean("GravityDisabled");
+        partialFe = Math.clamp(tag.getInt("PartialFE"), 0, ratio() - 1);
+        for (Tag entry : tag.getList("Grants", Tag.TAG_COMPOUND)) {
+            var row = (CompoundTag) entry;
+            if (!row.hasUUID("Player")) continue;
+            EnumSet<Role> rights = EnumSet.noneOf(Role.class);
+            for (Role role : Role.values()) if (row.getBoolean(role.name())) rights.add(role);
+            if (!rights.isEmpty()) roles.put(row.getUUID("Player"), rights);
+        }
+    }
+
+    void status(ServerPlayer actor) {
+        orbit.status(actor);
+        actor.displayClientMessage(Component.translatable("astra.station.status", center.toShortString(), energy,
+                oxygen, heat, Integer.bitCount(modules | installed), roles.size(), team == null ? "−" : team.toString()), false);
+    }
+
+    boolean draw(int amount) {
+        if (amount < 0 || energy < amount) return false;
+        energy -= amount;
+        index.setDirty();
+        return true;
+    }
+
+    void tick(ServerLevel level) {
+        int before = energy, oldHeat = heat;
+        boolean wasOnline = online;
+        if (deck >= 0) StationWing.inspect(level,this);
+        heat = Math.max(0, heat - 80 - coolers * 40);
+        int users = 0;
+        for (ServerPlayer player : level.players()) {
+            if (!player.isSpectator() && !player.isCreative() && (StationSystems.room(level, center, player.blockPosition()) || StationWing.room(this, player.blockPosition()))) users++;
+        }
+        // The core includes four photovoltaic cells. Only a clear roof can recharge the base load.
+        int roof = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, center.getX(), center.getZ())
+                <= center.getY() + 4 ? 4 : 0;
+        var observer = view(this);
+        double power = observer == null ? 12d * (solar + roof)
+                : cn.minerealms.ImmersiveAstra.platform.neo.CelestialService.photovoltaicPower(observer,solar+roof,.22);
+        energy = Math.min(CAPACITY, energy + 20 * (int)Math.clamp(power,0,480));
+        online = oxygen >= Math.max(1, users) && StationSystems.intact(level, center) && draw(20 * 32);
+        if (online) oxygen -= users;
+        orbit.tick(this);
+        if (online && remainingTicks > 0 && StationModules.canRun(level, this)) {
+            remainingTicks = Math.max(0, remainingTicks - 20);
+            index.setDirty();
+        }
+        StationSystems.syncField(level, center, online && !gravityDisabled);
+        if (before != energy || wasOnline != online || oldHeat != heat || users > 0) index.setDirty();
+    }
+
+    @Override public boolean inputsEnergy(Direction side) { return true; }
+    @Override public long getInputAmperage() { return 4; }
+    @Override public long getInputVoltage() { return (StationModules.Bay.UPGRADE.active(this) || StationWing.has(this, StationModule.EV_WORKSHOP)) ? 2048 : 512; }
+    @Override public long getEnergyStored() { return energy; }
+    @Override public long getEnergyCapacity() { return CAPACITY; }
+    @Override public long acceptEnergyFromNetwork(Direction side, long voltage, long amps) {
+        if (voltage <= 0 || voltage > getInputVoltage() || amps <= 0 || attached == null) return 0;
+        if (ampTick != attached.getGameTime()) {
+            ampTick = attached.getGameTime();
+            acceptedAmps = 0;
+        }
+        long used = Math.min(Math.min(amps, 4 - acceptedAmps), (CAPACITY - energy) / voltage);
+        acceptedAmps += (int) used;
+        changeEnergy(used * voltage);
+        return used;
+    }
+    @Override public long changeEnergy(long eu) {
+        int accepted = Math.clamp(eu, 0, CAPACITY - energy);
+        if (accepted > 0) {
+            energy += accepted;
+            index.setDirty();
+        }
+        return accepted;
+    }
+
+    private static int ratio() { return Math.max(1, FeCompat.ratio(true)); }
+    final IEnergyStorage fe = new IEnergyStorage() {
+        @Override public int getEnergyStored() { return Math.clamp((long) energy * ratio() + partialFe, 0, Integer.MAX_VALUE); }
+        @Override public int receiveEnergy(int amount, boolean simulate) {
+            int ratio = ratio();
+            int accepted = (int) Math.max(0, Math.min(amount, (long) (CAPACITY - energy) * ratio - partialFe));
+            if (accepted > 0 && !simulate) {
+                long total = (long) partialFe + accepted;
+                changeEnergy(total / ratio);
+                partialFe = (int) (total % ratio);
+                index.setDirty();
+            }
+            return accepted;
+        }
+        @Override public int extractEnergy(int amount, boolean simulate) { return 0; }
+        @Override public int getMaxEnergyStored() { return Math.clamp((long) CAPACITY * ratio(), 0, Integer.MAX_VALUE); }
+        @Override public boolean canExtract() { return false; }
+        @Override public boolean canReceive() { return true; }
+    };
+
+    @Override public int getTanks() { return 3; }
+    @Override public FluidStack getFluidInTank(int tank) {
+        if (tank == 1 || tank == 2) return orbit.contents(tank);
+        return tank == 0 && oxygen > 0 ? GTMaterials.Oxygen.getFluid(oxygen) : FluidStack.EMPTY;
+    }
+    @Override public int getTankCapacity(int tank) { return tank == 0 ? OXYGEN : StationOrbit.capacity(tank); }
+    @Override public boolean isFluidValid(int tank, FluidStack stack) {
+        return orbit.accepts(tank,stack) || tank == 0 && !stack.isEmpty() && stack.getFluid() == GTMaterials.Oxygen.getFluid(1).getFluid();
+    }
+    @Override public int fill(FluidStack stack, FluidAction action) {
+        if (!isFluidValid(0, stack)) return orbit.fill(this,stack,action.execute());
+        int amount = Math.min(OXYGEN - oxygen, stack.getAmount());
+        if (amount > 0 && action.execute()) {
+            oxygen += amount;
+            index.setDirty();
+        }
+        return amount;
+    }
+    @Override public FluidStack drain(FluidStack stack, FluidAction action) { return FluidStack.EMPTY; }
+    @Override public FluidStack drain(int amount, FluidAction action) { return FluidStack.EMPTY; }
+}

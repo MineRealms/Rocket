@@ -1,0 +1,8 @@
+{
+  "astra.flight.dimension": "Launch from the Overworld with space travel enabled.",
+  "astra.flight.orbit": "Recover your own chemical L-10 orbital flight first and check the required magic mod.",
+  "astra.flight.clear": "Launch from a solid surface with a clear 3 × 3 column above it.",
+  "astra.flight.launched": "%s launched. Return to this pad to recover the flight data.",
+  "astra.flight.returned": "%s landed at %s. Right-click the rocket to recover the data.",
+  "astra.flight.failed": "%s flight from %s failed."
+}

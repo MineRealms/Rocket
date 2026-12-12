@@ -1,0 +1,42 @@
+{
+  "type": "forge:conditional",
+  "recipes": [
+    {
+      "conditions": [
+        {
+          "type": "forge:not",
+          "value": {
+            "type": "forge:mod_loaded",
+            "modid": "gtceu"
+          }
+        }
+      ],
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "category": "misc",
+        "pattern": [
+          "CCC",
+          "ISI",
+          "IPI"
+        ],
+        "key": {
+          "C": {
+            "item": "minecraft:copper_ingot"
+          },
+          "I": {
+            "item": "minecraft:iron_ingot"
+          },
+          "S": {
+            "item": "minecraft:smoker"
+          },
+          "P": {
+            "item": "minecraft:piston"
+          }
+        },
+        "result": {
+          "item": "immersiveastra:habitat_civic_counter"
+        }
+      }
+    }
+  ]
+}

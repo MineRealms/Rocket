@@ -14,11 +14,6 @@
     "immersiveastra:orbital_essentia_lab",
     "immersiveastra:s0_pressure_bulkhead",
     "immersiveastra:s0_lunar_collar",
-    "immersiveastra:telemetry_shell",
-    "immersiveastra:telemetry_light",
-    "immersiveastra:telemetry_desk",
-    "immersiveastra:telemetry_wall_display",
-    "immersiveastra:telemetry_rack",
     "immersiveastra:station_light_panel",
     "immersiveastra:station_light_industrial",
     "immersiveastra:station_light_deck",
@@ -109,6 +104,35 @@
     "immersiveastra:venus_glaze_kiln",
     "immersiveastra:solar_fire_turret",
     "immersiveastra:biofuel_generator",
-    "immersiveastra:cloning_machine"
+    "immersiveastra:cloning_machine",
+    {
+      "id": "immersiveastra:telemetry_shell",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:telemetry_light",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:telemetry_desk",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:telemetry_wall_display",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:telemetry_rack",
+      "required": false
+    },
+    "immersiveastra:habitat_regulator",
+    "immersiveastra:habitat_greenhouse",
+    "immersiveastra:habitat_oasis",
+    "immersiveastra:habitat_district",
+    "immersiveastra:habitat_field_pylon",
+    "immersiveastra:terrain_road",
+    "immersiveastra:habitat_civic_berth",
+    "immersiveastra:habitat_civic_service",
+    "immersiveastra:habitat_civic_counter"
   ]
 }

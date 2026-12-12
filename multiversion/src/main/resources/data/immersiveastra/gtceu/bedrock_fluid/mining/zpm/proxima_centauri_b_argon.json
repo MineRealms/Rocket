@@ -1,0 +1,15 @@
+{
+  "dimension_filter": [
+    "gcyr:proxima_centauri_b",
+    "gcyr:proxima_centauri_b_orbit"
+  ],
+  "weight": 30,
+  "fluid": "gtceu:argon",
+  "yield": {
+    "min": 240,
+    "max": 330
+  },
+  "depletion_amount": 800,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

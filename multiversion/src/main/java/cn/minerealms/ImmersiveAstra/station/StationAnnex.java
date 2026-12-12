@@ -1,0 +1,126 @@
+package cn.minerealms.ImmersiveAstra.station;
+
+import cn.minerealms.ImmersiveAstra.station.StationTopology.Port;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+final class StationAnnex {
+    enum Kind { NODE, CARGO }
+    private final Kind kind;
+    private final Port parent;
+    private Shape shape;
+
+    private record Shape(Port entrance, List<Port> exits, StationPlan plan) {}
+
+    StationAnnex(Kind kind, Port parent) {
+        this.kind = kind;
+        this.parent = parent;
+    }
+
+    Port parent() { return parent; }
+    Port entrance() { return shape().entrance(); }
+    List<Port> exits() { return shape().exits(); }
+    StationPlan plan() { return shape().plan(); }
+
+    CompoundTag save() {
+        var tag = new CompoundTag();
+        tag.putString("Kind", kind.name());
+        tag.putLong("Socket", parent.lower().asLong());
+        tag.putString("Outward", parent.outward().getName());
+        return tag;
+    }
+
+    static StationAnnex load(CompoundTag tag) {
+        var outward = Direction.byName(tag.getString("Outward"));
+        var pos = BlockPos.of(tag.getLong("Socket"));
+        var kind = Kind.valueOf(tag.getString("Kind"));
+        if (outward == null || !withinSite(pos) || kind == Kind.CARGO && outward.getAxis().isVertical()) {
+            throw new IllegalStateException("Invalid station annex");
+        }
+        return new StationAnnex(kind, new Port(pos, outward));
+    }
+
+    private Shape shape() {
+        if (shape != null) return shape;
+        var cells = new LinkedHashMap<BlockPos, Character>();
+        var rooms = new HashSet<BlockPos>();
+        var exits = new ArrayList<Port>();
+        var heading = parent.outward();
+        var entry = new Port(parent.lower().relative(heading, 4), heading.getOpposite());
+        char hull = 'C';
+        char rib = 'R';
+        char ladder = 'J';
+        for (int depth = 1; depth <= 3; depth++) {
+            var middle = parent.lower().relative(heading, depth);
+            if (heading.getAxis().isVertical()) {
+                for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+                    var pos = middle.offset(x, 0, z);
+                    boolean center = x == 0 && z == 0;
+                    cells.put(pos, center ? ladder : rib);
+                    if (center) rooms.add(pos);
+                }
+            } else {
+                for (int across = -1; across <= 1; across++) for (int y = -1; y <= 2; y++) {
+                    var pos = middle.relative(heading.getClockWise(), across).above(y);
+                    if (across == 0 && (y == 0 || y == 1)) rooms.add(pos);
+                    else cells.put(pos, rib);
+                }
+            }
+        }
+        if (kind == Kind.NODE) {
+            var center = entry.lower().relative(heading, 2);
+            if (heading.getAxis().isHorizontal()) center = center.above();
+            if (entry.outward() == Direction.SOUTH) center = center.east();
+            for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) for (int z = -2; z <= 2; z++) {
+                var pos = center.offset(x, y, z);
+                if (Math.abs(x) < 2 && Math.abs(y) < 2 && Math.abs(z) < 2) rooms.add(pos);
+                else cells.put(pos, Math.abs(y) == 2 ? rib : hull);
+            }
+            for (int y = -1; y <= 1; y++) {
+                var rung = center.above(y);
+                cells.put(rung, ladder);
+                cells.put(rung.south(), rib);
+                rooms.remove(rung.south());
+            }
+            for (var side : Direction.values()) {
+                if (side == entry.outward()) continue;
+                var loc = center.relative(side, 2);
+                if (side.getAxis().isHorizontal()) loc = loc.below();
+                if (side == Direction.SOUTH) loc = loc.west();
+                exits.add(new Port(loc, side));
+            }
+        } else {
+            for (int depth = 0; depth <= 10; depth++) {
+                var section = entry.lower().relative(heading, depth);
+                for (int y = -2; y <= 5; y++) for (int u = -5; u <= 5; u++) {
+                    if ((y == -2 || y == 5) && Math.abs(u) > 4) continue;
+                    var pos = section.relative(heading.getClockWise(), u).above(y);
+                    if (depth > 0 && depth < 10 && Math.abs(u) <= 3 && y >= 0 && y <= 3) rooms.add(pos);
+                    else cells.put(pos, y == -1 ? 'D'
+                            : depth % 5 == 0 ? rib : hull);
+                }
+            }
+            exits.add(new Port(entry.lower().relative(heading, 10), heading));
+        }
+        var ports = new ArrayList<>(exits);
+        ports.add(entry);
+        for (var port : ports) for (var panel : port.panels()) {
+            cells.put(panel, 'P');
+        }
+        shape = new Shape(entry, List.copyOf(exits), new StationPlan(java.util.Collections.unmodifiableMap(cells),Set.copyOf(rooms)));
+        return shape;
+    }
+
+    static boolean withinSite(BlockPos local) {
+        return Math.abs(local.getX()) <= 64 && Math.abs(local.getZ()) <= 64 && Math.abs(local.getY()) <= 45;
+    }
+
+}

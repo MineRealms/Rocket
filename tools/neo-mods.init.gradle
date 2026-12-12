@@ -1,0 +1,51 @@
+import java.security.MessageDigest
+
+// Apply to MineRealms/GCYR multiversion with -I and -PastraNeoMods=<verified directory>.
+// Only the NeoForge development runtime is changed. Never package these jars in GCYR.
+allprojects {
+    afterEvaluate {
+        if (name != '1.21.1-neoforge') return
+        def directory = file(providers.gradleProperty('astraNeoMods').get())
+        def lock = new groovy.json.JsonSlurper().parse(new File(directory, 'neoforge-1.21.1.lock.json'))
+        if (project.property('neoforge_version') != lock.neoforge || project.property('kubejs_version') != lock.kubejs) {
+            throw new GradleException("Expected NeoForge $lock.neoforge and KubeJS $lock.kubejs from $lock.base")
+        }
+        def entries = lock.artifacts.collect { [directory, it] }
+        def extension = providers.gradleProperty('astraNeoServerExtras')
+        def clientExtension = providers.gradleProperty('astraNeoClientExtras')
+        if (extension.isPresent() && clientExtension.isPresent()) {
+            throw new GradleException("Choose either the client or server extension lock, never both.")
+        }
+        if (clientExtension.isPresent()) {
+            if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('server') }) {
+                throw new GradleException("Dedicated servers require -PastraNeoServerExtras instead.")
+            }
+            def extras = file(clientExtension.get())
+            def manifest = new groovy.json.JsonSlurper().parse(new File(extras, 'client-extras.lock.json'))
+            if (manifest.base != lock.base || manifest.neoforge != lock.neoforge) {
+                throw new GradleException("Client extras require $manifest.base / $manifest.neoforge")
+            }
+            entries.addAll(manifest.artifacts.collect { [extras, it] })
+        }
+        if (extension.isPresent()) {
+            def extras = file(extension.get())
+            def manifest = new groovy.json.JsonSlurper().parse(new File(extras, 'server-extras.lock.json'))
+            if (manifest.base != lock.base || manifest.neoforge != lock.neoforge) {
+                throw new GradleException("Server extras require $manifest.base / $manifest.neoforge")
+            }
+            if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('client') }) {
+                throw new GradleException("The server AssimpLoader build bundles LWJGL Core. Omit -PastraNeoServerExtras for clients.")
+            }
+            entries.addAll(manifest.artifacts.collect { [extras, it] })
+        }
+        def jars = entries.collect { folder, artifact ->
+            def jar = new File(folder, artifact.file)
+            if (!jar.isFile() || MessageDigest.getInstance('SHA-256').digest(jar.bytes).encodeHex().toString() != artifact.sha256) {
+                throw new GradleException("Check the Astra 1.21.1 runtime dependency: " + artifact.file)
+            }
+            jar
+        }
+        configurations.localRuntime.dependencies.removeAll { it.group == 'maven.modrinth' && it.name == 'jade' }
+        dependencies.add('localRuntime', files(jars))
+    }
+}

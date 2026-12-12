@@ -1,0 +1,42 @@
+{
+  "type": "forge:conditional",
+  "recipes": [
+    {
+      "conditions": [
+        {
+          "type": "forge:not",
+          "value": {
+            "type": "forge:mod_loaded",
+            "modid": "gtceu"
+          }
+        }
+      ],
+      "recipe": {
+        "type": "minecraft:crafting_shaped",
+        "category": "misc",
+        "pattern": [
+          "WWW",
+          "IRI",
+          "ISI"
+        ],
+        "key": {
+          "W": {
+            "item": "minecraft:white_wool"
+          },
+          "I": {
+            "item": "minecraft:iron_ingot"
+          },
+          "R": {
+            "item": "minecraft:redstone"
+          },
+          "S": {
+            "item": "minecraft:smooth_stone"
+          }
+        },
+        "result": {
+          "item": "immersiveastra:habitat_civic_berth"
+        }
+      }
+    }
+  ]
+}

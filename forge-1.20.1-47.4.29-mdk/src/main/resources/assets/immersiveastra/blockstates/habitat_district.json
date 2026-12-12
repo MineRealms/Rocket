@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/habitat_district"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/habitat_district",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/habitat_district",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/habitat_district",
+      "y": 270
+    }
+  }
+}

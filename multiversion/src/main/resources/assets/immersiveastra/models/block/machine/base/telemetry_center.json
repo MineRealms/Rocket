@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "immersiveastra:block/telemetry_shell",
+    "north": "immersiveastra:block/telemetry_wall_display",
+    "south": "immersiveastra:block/telemetry_shell",
+    "west": "immersiveastra:block/telemetry_shell",
+    "east": "immersiveastra:block/telemetry_shell",
+    "up": "immersiveastra:block/telemetry_shell",
+    "down": "immersiveastra:block/telemetry_shell"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "astra.crew.life_support": "每次载人登舱消耗一套，可供氧和控温 60 分钟。",
+  "astra.crew.need_orbit": "请先完成并回收一次 L-10 入轨任务。",
+  "astra.crew.need_vacuum": "请在主世界右键签署真空环境认证。",
+  "astra.crew.returned": "无人 C-20 返航已确认。请在主世界右键签署乘员认证。",
+  "astra.crew.need_test": "请先让无人 C-20 入轨、返航并完成回收。",
+  "astra.crew.need_crew": "请在主世界右键签署乘员认证。",
+  "astra.crew.need_supply": "背包中还需要一套 HV 生命保障装置。",
+  "astra.crew.earth_only": "只能在主世界办理认证。",
+  "astra.crew.invalid": "这张认证不属于你或签名无效。",
+  "astra.crew.qualified": "乘员认证通过。携带一套 HV 生命保障装置即可登舱。",
+  "astra.crew.vacuum": "真空环境认证通过，可开展无人 C-20 返航试验。",
+  "astra.crew.holder": "持证人 %s",
+  "astra.crew.sign_crew": "完成并回收无人 C-20 入轨任务后，在主世界右键签署。",
+  "astra.crew.sign_vacuum": "完成并回收 L-10 入轨任务后，在主世界右键签署。",
+  "astra.crew.remaining": "舱内供氧剩余 %s 秒。",
+  "astra.crew.warning": "舱内供氧仅剩 %s 秒。手持备用生命保障装置右键补充。"
+}

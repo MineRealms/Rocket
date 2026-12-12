@@ -1,0 +1,8 @@
+{
+  "astra.flight.dimension": "请在已启用太空飞行的主世界发射。",
+  "astra.flight.orbit": "请先亲自回收常规 L-10 轨道任务，并检查所需魔法模组。",
+  "astra.flight.clear": "请在坚固的发射面上发射，并保持上方 3 × 3 空域畅通。",
+  "astra.flight.launched": "%s 已发射，返回此处回收飞行数据。",
+  "astra.flight.returned": "%s 已降落在 %s，右键火箭回收数据。",
+  "astra.flight.failed": "从 %2$s 发射的 %1$s 任务失败。"
+}
