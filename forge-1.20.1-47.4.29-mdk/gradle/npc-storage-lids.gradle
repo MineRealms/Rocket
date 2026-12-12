@@ -1,0 +1,15 @@
+def lidsPackage = [
+        ':': 'cn.minerealms.ImmersiveAstra.storage',
+        ':astra-civilization': 'cn.minerealms.astracivilization.storage',
+        ':astra-thief': 'cn.minerealms.astrathief.storage'
+][project.path]
+
+def lidsSources = tasks.register('generateNpcStorageLids', Copy) {
+    from(rootProject.file('gradle/shared/NpcStorageLids.java.template'))
+    into(layout.buildDirectory.dir('generated/sources/npcStorage'))
+    filteringCharset = 'UTF-8'
+    filter(org.apache.tools.ant.filters.ReplaceTokens, tokens: [PACKAGE: lidsPackage])
+    rename { 'NpcStorageLids.java' }
+}
+
+sourceSets.main.java.srcDir(lidsSources)

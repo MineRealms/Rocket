@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -134,7 +135,13 @@ public final class ZombieChestOwnership {
     }
 
     private static void adoptStorage(ServerLevel level, BlockPos pos) {
-        if (!level.hasChunkAt(pos) || !(level.getBlockEntity(pos) instanceof ChestBlockEntity chest)
+        if (!level.hasChunkAt(pos)) return;
+        if (level.getBlockEntity(pos) instanceof BarrelBlockEntity barrel && pendingLootTable(barrel) == null) {
+            barrel.getPersistentData().putBoolean(OWNED, true);
+            barrel.setChanged();
+            return;
+        }
+        if (!(level.getBlockEntity(pos) instanceof ChestBlockEntity chest)
                 || protectedLoot(chest) || chest.getPersistentData().getBoolean(OWNED)) return;
         if (pendingLootTable(chest) != null) return;
         // Older saves may already have unpacked dungeon loot before provenance was recorded.

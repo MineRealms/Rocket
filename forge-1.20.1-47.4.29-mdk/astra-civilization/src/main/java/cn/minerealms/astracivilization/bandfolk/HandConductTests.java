@@ -12,15 +12,39 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class HandConductTests {
+    @GameTest(template = "hand_meadow")
+    public static void handOpensAndClosesBarrelWhenStoringSupplies(GameTestHelper test) {
+        var pos = new BlockPos(5, 2, 5);
+        test.setBlock(pos.below(), Blocks.STONE);
+        test.setBlock(pos.west().below(), Blocks.STONE);
+        test.setBlock(pos, Blocks.BARREL);
+        var barrel = (BarrelBlockEntity) test.getBlockEntity(pos);
+        var hand = (HandEntity) test.spawnWithNoFreeWill(EntityType.VILLAGER, pos.west());
+        hand.valuables.setItem(0, new ItemStack(Items.EMERALD, 3));
+        var level = test.getLevel();
+        var worldPos = test.absolutePos(pos);
+        test.assertTrue(hand.jobs.storeSupplies(level, hand, null, false)
+                        && barrel.getItem(0).getCount() == 3
+                        && level.getBlockState(worldPos).getValue(BarrelBlock.OPEN),
+                "The hand did not open the barrel when putting away its emeralds");
+        test.runAfterDelay(19, () -> {
+            test.assertTrue(!level.getBlockState(worldPos).getValue(BarrelBlock.OPEN),
+                    "The hand left the barrel open after depositing the emeralds");
+            test.succeed();
+        });
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_resident_self_defense", timeoutTicks = 100)
     public static void onlyTheStruckResidentDefendsAgainstAHiredAttacker(GameTestHelper test) {
         var level = test.getLevel();

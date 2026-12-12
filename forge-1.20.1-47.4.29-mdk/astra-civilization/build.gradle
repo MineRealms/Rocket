@@ -4,6 +4,8 @@ plugins {
     id 'net.minecraftforge.renamer'
 }
 
+apply from: rootProject.file('gradle/npc-storage-lids.gradle')
+
 group = 'cn.minerealms.astracivilization'
 version = rootProject.version
 base.archivesName = 'astra-civilization'

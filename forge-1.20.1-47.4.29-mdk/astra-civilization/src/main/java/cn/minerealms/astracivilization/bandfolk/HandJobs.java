@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcStorageLids;
 import com.mojang.logging.LogUtils;
 import java.util.*;
 import net.minecraft.core.BlockPos;
@@ -135,6 +136,7 @@ public final class HandJobs {
             return true;
         }
         if (!ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
+        NpcStorageLids.open(level, pos, hand);
         insert(storage, item);
         hand.valuables.setChanged();
         ZombieChestOwnership.recordUse(level, pos);
@@ -187,6 +189,7 @@ public final class HandJobs {
                 cargo=chest.removeItem(slot,Math.max(1,BandConfig.get().haulBatch));
                 chest.setChanged();
                 if (cargo.isEmpty()) { reset(); break; }
+                NpcStorageLids.open(level, source.pos(), hand);
                 ZombieChestOwnership.recordUse(level, source.pos());
                 if (BandConfig.get().debugHaul) LogUtils.getLogger().debug("Hauler {} extracted {} from {}",hand.getUUID(),cargo,source);
                 dispatch(level,hand,band);
@@ -224,6 +227,7 @@ public final class HandJobs {
                         ? BandService.container(level,destination):null;
                 if (dest!=null && capacity(dest,cargo)>=cargo.getCount()) {
                     if (BandConfig.get().debugHaul) LogUtils.getLogger().debug("Hauler {} inserts {} at {}",hand.getUUID(),cargo,destination);
+                    NpcStorageLids.open(level, destination.pos(), hand);
                     insert(dest,cargo);
                     ZombieChestOwnership.recordUse(level, destination.pos());
                 }
@@ -353,7 +357,8 @@ public final class HandJobs {
         if (!cargo.isEmpty()) {
             Container origin = accessible(hand,source) && HandStorage.inReach(level, hand, source.pos())
                     ? BandService.container(level,source) : null;
-            if (origin!=null) {
+            if (origin!=null && capacity(origin, cargo) > 0) {
+                NpcStorageLids.open(level, source.pos(), hand);
                 insert(origin,cargo);
                 ZombieChestOwnership.recordUse(level, source.pos());
             }
@@ -413,6 +418,9 @@ public final class HandJobs {
                     && level.setBlockAndUpdate(pos, replanted)) {
                 chest.removeItem(slot, 1);
                 chest.setChanged();
+                if (HandStorage.inReach(level, hand, band.strongbox.pos())) {
+                    NpcStorageLids.open(level, band.strongbox.pos(), hand);
+                }
                 ZombieChestOwnership.recordUse(level, band.strongbox.pos());
             }
             break;

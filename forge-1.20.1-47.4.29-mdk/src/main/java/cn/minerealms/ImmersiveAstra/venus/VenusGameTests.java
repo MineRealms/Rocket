@@ -26,8 +26,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.SmithingRecipe;
+import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -43,6 +45,25 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(ExampleMod.MODID)
 @PrefixGameTestTemplate(false)
 public final class VenusGameTests {
+    @GameTest(template = "venus_underground_base")
+    public static void venusResidentOpensAndClosesSupplyBarrel(GameTestHelper test) {
+        var pos = new BlockPos(4, 2, 11);
+        test.setBlock(pos, Blocks.BARREL);
+        var barrel = (BarrelBlockEntity) test.getBlockEntity(pos);
+        var resident = test.spawnWithNoFreeWill(VenusContent.RESIDENT.get(), pos.west());
+        resident.getInventory().addItem(new ItemStack(Items.EMERALD, 3));
+        new VenusResidentSupplies(resident).accessStore(test.getLevel(), barrel);
+        var worldPos = test.absolutePos(pos);
+        test.assertTrue(barrel.getItem(0).getCount() == 3
+                        && test.getLevel().getBlockState(worldPos).getValue(BarrelBlock.OPEN),
+                "The Venus resident did not open the barrel to put away supplies");
+        test.runAfterDelay(19, () -> {
+            test.assertTrue(!test.getLevel().getBlockState(worldPos).getValue(BarrelBlock.OPEN),
+                    "The Venus resident left the supply barrel open");
+            test.succeed();
+        });
+    }
+
     @GameTest(template = "venus_underground_base")
     public static void venusResidentEggSpawnsResident(GameTestHelper test) {
         var floor = new BlockPos(7, 0, 11);
@@ -88,6 +109,23 @@ public final class VenusGameTests {
         test.assertTrue(offer.take(samples, ItemStack.EMPTY) && samples.isEmpty()
                         && offer.assemble().is(VenusContent.EXCHANGE_VOUCHER.get()),
                 "Default Venus trade did not exchange four Earth samples for one voucher");
+        test.succeed();
+    }
+
+    @GameTest(template = "venus_underground_base")
+    public static void venusResidentSellsBasaltPlateForEightyEmeralds(GameTestHelper test) {
+        var trader = Objects.requireNonNull(VenusContent.RESIDENT.get().create(test.getLevel()));
+        var offer = trader.getOffers().stream().filter(trade -> trade.getResult().is(VenusUnderground.PLATE.get()))
+                .findFirst().orElseThrow();
+        var first = new ItemStack(Items.EMERALD, 64);
+        var second = new ItemStack(Items.EMERALD, 16);
+        test.assertTrue(offer.getBaseCostA().is(Items.EMERALD) && offer.getBaseCostA().getCount() == 64
+                        && offer.getCostB().is(Items.EMERALD) && offer.getCostB().getCount() == 16
+                        && !offer.take(first.copy(), second.copyWithCount(15)),
+                "The basalt plate offer did not require exactly eighty emeralds in two valid stacks");
+        test.assertTrue(offer.take(first, second) && first.isEmpty() && second.isEmpty()
+                        && offer.assemble().is(VenusUnderground.PLATE.get()) && offer.assemble().getCount() == 1,
+                "The Venus resident did not exchange eighty emeralds for one basalt plate");
         test.succeed();
     }
 

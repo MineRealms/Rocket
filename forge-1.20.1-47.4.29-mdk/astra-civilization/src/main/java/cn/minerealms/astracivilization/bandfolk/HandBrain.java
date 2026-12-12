@@ -4,9 +4,12 @@ import java.util.Comparator;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.*;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.*;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.entity.*;
@@ -34,6 +37,8 @@ import net.minecraftforge.event.ForgeEventFactory;
 import cn.minerealms.astracivilization.bandfolk.BandData.*;
 
 final class HandBrain {
+    private static final TagKey<EntityType<?>> CREW_ENEMIES = TagKey.create(Registries.ENTITY_TYPE,
+            ResourceLocation.fromNamespaceAndPath(Bandfolk.ID, "crew_enemies"));
     private static final int SIGHT_GRACE_TICKS = 40;
     private final HandEntity hand;
     private final HandFollow follow;
@@ -298,7 +303,7 @@ final class HandBrain {
     private LivingEntity nearbyMonster(boolean allHostiles, @Nullable Band band, int radius) {
         return hand.level().getEntitiesOfClass(Mob.class,hand.getBoundingBox().inflate(radius),
                 m -> m instanceof Enemy && (allHostiles || m.getTarget() == hand || targetsCrewMember(m, band)
-                        || m instanceof RebelEntity || isZombie(m))
+                        || m instanceof RebelEntity || m.getType().is(CREW_ENEMIES) || isZombie(m))
                         && canEngage(m) && m.isAlive() && hand.distanceToSqr(m) <= radius * radius)
                 .stream().sorted(Comparator.comparing((Mob mob) -> mob.getTarget() != hand)
                         .thenComparing(mob -> !targetsCrewMember(mob, band))

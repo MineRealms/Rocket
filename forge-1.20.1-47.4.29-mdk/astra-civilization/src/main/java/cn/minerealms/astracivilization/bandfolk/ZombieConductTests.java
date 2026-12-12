@@ -39,6 +39,10 @@ public final class ZombieConductTests {
     public static void woundedZombieEquipsWeaponAndSprints(GameTestHelper test) {
         var level = test.getLevel();
         prepareFloor(test, 26);
+        // Keep generated sand and gravel from falling into the measured lane.
+        for (BlockPos roof : BlockPos.betweenClosed(new BlockPos(2, 12, 1), new BlockPos(7, 12, 26))) {
+            test.setBlock(roof, Blocks.STONE);
+        }
         var zombie = test.spawn(EntityType.HUSK, new BlockPos(4, 9, 2));
         zombie.setBaby(false);
         var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(4, 9, 23));

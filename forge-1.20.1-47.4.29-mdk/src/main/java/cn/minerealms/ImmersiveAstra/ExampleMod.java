@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra;
 
+import cn.minerealms.ImmersiveAstra.storage.NpcStorageLids;
 import cn.minerealms.ImmersiveAstra.network.FlightNetwork;
 import cn.minerealms.ImmersiveAstra.network.TerrainNetwork;
 import cn.minerealms.ImmersiveAstra.network.RocketNetwork;
@@ -131,6 +132,7 @@ public class ExampleMod
         CREATIVE_MODE_TABS.register(modEventBus);
 
         // Register ourselves for server and other game events we are interested in
+        NpcStorageLids.register(MinecraftForge.EVENT_BUS);
         MinecraftForge.EVENT_BUS.register(this);
 
         // Register the item to a creative tab

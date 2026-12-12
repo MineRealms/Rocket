@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcStorageLids;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.effect.MobEffect;
@@ -17,6 +18,12 @@ import net.minecraftforge.event.entity.EntityAttributeModificationEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.InterModComms;
+import net.minecraftforge.fml.event.lifecycle.InterModEnqueueEvent;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import java.util.function.ToIntBiFunction;
+import java.util.function.BiPredicate;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -59,7 +66,14 @@ public final class Bandfolk {
             if (!event.has(EntityType.VILLAGER, Attributes.ATTACK_DAMAGE))
                 event.add(EntityType.VILLAGER, Attributes.ATTACK_DAMAGE, 1);
         });
+        bus.addListener((InterModEnqueueEvent event) -> {
+            InterModComms.sendTo("astrathief", "storage_access",
+                    () -> (ToIntBiFunction<ServerLevel, BlockPos>) BandfolkApi::thiefStorageAccess);
+            InterModComms.sendTo("astrathief", "protected_land",
+                    () -> (BiPredicate<ServerLevel, BlockPos>) (level, pos) -> VillageTerritories.at(level, pos) != null);
+        });
         bus.addListener((EntityAttributeCreationEvent event) -> event.put(REBEL.get(), RebelEntity.attributes().build()));
+        NpcStorageLids.register(MinecraftForge.EVENT_BUS);
         MinecraftForge.EVENT_BUS.addListener(Bandfolk::remapOldHand);
         MinecraftForge.EVENT_BUS.addListener(ZombieRaidGoal::keepCurrentTarget);
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, HandFollow::onDamage);

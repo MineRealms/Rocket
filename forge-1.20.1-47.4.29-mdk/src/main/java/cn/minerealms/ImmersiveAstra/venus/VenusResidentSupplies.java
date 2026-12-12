@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.venus;
 
+import cn.minerealms.ImmersiveAstra.storage.NpcStorageLids;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -172,15 +173,25 @@ final class VenusResidentSupplies {
         return false;
     }
 
-    private void deposit(Container store) {
+    private boolean deposit(Container store) {
+        boolean moved = false;
         var inventory = resident.getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             var stack = inventory.getItem(slot);
             if (collectible(stack)) {
                 var remaining = HopperBlockEntity.addItem(inventory, store, stack.copy(), null);
-                if (remaining.getCount() != stack.getCount()) inventory.setItem(slot, remaining);
+                if (remaining.getCount() != stack.getCount()) {
+                    inventory.setItem(slot, remaining);
+                    moved = true;
+                }
             }
         }
+        return moved;
+    }
+
+    void accessStore(ServerLevel level, BarrelBlockEntity barrel) {
+        boolean ate = consumeFrom(barrel);
+        if (deposit(barrel) || ate) NpcStorageLids.open(level, barrel.getBlockPos(), resident);
     }
 
     Goal storeRun() {
@@ -241,8 +252,7 @@ final class VenusResidentSupplies {
             var level = (ServerLevel) resident.level();
             var barrel = availableStore(level, store);
             if (barrel != null && ForgeEventFactory.getMobGriefingEvent(level, resident)) {
-                consumeFrom(barrel);
-                deposit(barrel);
+                accessStore(level, barrel);
             }
             store = null;
         }

@@ -32,7 +32,10 @@ public final class VenusTradeData extends SimpleJsonResourceReloadListener {
 
     private record Trade(Item input, int cost, Item output, int amount, int uses) {
         MerchantOffer offer() {
-            return new MerchantOffer(new ItemStack(input, cost), new ItemStack(output, amount), uses, 0, 0);
+            var payment = new ItemStack(input);
+            int first = Math.min(cost, payment.getMaxStackSize());
+            var extra = cost > first ? payment.copyWithCount(cost - first) : ItemStack.EMPTY;
+            return new MerchantOffer(payment.copyWithCount(first), extra, new ItemStack(output, amount), uses, 0, 0);
         }
     }
 
@@ -54,7 +57,7 @@ public final class VenusTradeData extends SimpleJsonResourceReloadListener {
                 int cost = GsonHelper.getAsInt(data, "input_count", 1);
                 int amount = GsonHelper.getAsInt(data, "output_count", 1);
                 int uses = GsonHelper.getAsInt(data, "daily_uses", 12);
-                if (cost < 1 || cost > input.getMaxStackSize(new ItemStack(input))
+                if (cost < 1 || cost > 2L * new ItemStack(input).getMaxStackSize()
                         || amount < 1 || amount > output.getMaxStackSize(new ItemStack(output))
                         || uses < 1 || uses > 1000) throw new IllegalArgumentException("invalid quantity or daily_uses");
                 parsed.add(new Trade(input, cost, output, amount, uses));
@@ -79,7 +82,8 @@ public final class VenusTradeData extends SimpleJsonResourceReloadListener {
 
     static String signature(List<MerchantOffer> offers) {
         return offers.stream().map(offer -> ForgeRegistries.ITEMS.getKey(offer.getBaseCostA().getItem())
-                + "/" + offer.getBaseCostA().getCount() + "/" + ForgeRegistries.ITEMS.getKey(offer.getResult().getItem())
+                + "/" + (offer.getBaseCostA().getCount() + offer.getCostB().getCount()) + "/"
+                + ForgeRegistries.ITEMS.getKey(offer.getResult().getItem())
                 + "/" + offer.getResult().getCount() + "/" + offer.getMaxUses())
                 .collect(java.util.stream.Collectors.joining(";"));
     }

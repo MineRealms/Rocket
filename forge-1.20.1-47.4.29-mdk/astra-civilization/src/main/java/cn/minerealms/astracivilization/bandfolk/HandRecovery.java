@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcStorageLids;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -122,6 +123,7 @@ final class HandRecovery {
         var container = HandStorage.available(level, team, pos);
         if (container == null || HandStorage.locked(level, pos) || !ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
         if (!take(container)) return false;
+        NpcStorageLids.open(level, pos, hand);
         ZombieChestOwnership.recordUse(level, pos);
         return true;
     }
