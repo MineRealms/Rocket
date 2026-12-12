@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "immersiveastra:block/cover/pipe_signal_meter"
+  }
+}

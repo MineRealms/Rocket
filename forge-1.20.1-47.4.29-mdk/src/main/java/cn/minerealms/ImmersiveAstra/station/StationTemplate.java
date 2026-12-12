@@ -11,9 +11,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 import java.util.*;
@@ -79,8 +77,7 @@ public final class StationTemplate {
         case 'D'->StationBlocks.FLOOR.get().defaultBlockState();case 'W'->StationBlocks.WINDOW.get().defaultBlockState();
         case 'C'->StationBlocks.CASING.get().defaultBlockState();
         case 'R'->GTBlocks.CASING_STEEL_SOLID.get().defaultBlockState();
-        case 'P'->StationBulkhead.panel(Direction.Axis.Z);
-        case 'H'->Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.HALF,y==1?DoubleBlockHalf.LOWER:DoubleBlockHalf.UPPER);
+        case 'P','H'->StationBulkhead.panel(Direction.Axis.Z);
         case 'I'->GTMachines.ITEM_IMPORT_BUS[GTValues.HV].getBlock().defaultBlockState();
         case 'O'->GTMachines.ITEM_EXPORT_BUS[GTValues.HV].getBlock().defaultBlockState();
         case 'F'->GTMachines.FLUID_IMPORT_HATCH[GTValues.HV].getBlock().defaultBlockState();
@@ -171,7 +168,6 @@ public final class StationTemplate {
     private static Map<Item,Integer> buildBill(List<Cell> cells) {
         Map<Item,Integer> bill=new LinkedHashMap<>();
         for(Cell cell:cells){
-            if(cell.state().is(Blocks.IRON_DOOR)&&cell.state().getValue(DoorBlock.HALF)==DoubleBlockHalf.UPPER)continue;
             bill.merge(cell.state().getBlock().asItem(),1,Integer::sum);
         }return Collections.unmodifiableMap(bill);
     }
@@ -215,36 +211,60 @@ public final class StationTemplate {
         return station.anchor().offset(2,1,0);
     }
 
-    static boolean hatchClosed(ServerLevel level,StationData.Station station){
+    public static boolean hatchClosed(ServerLevel level,StationData.Station station){
         BlockPos lower=hatch(station);
         if (station.stacked()) {
             var cap = lower.north(3);
             return StationBulkhead.seals(level.getBlockState(cap), Direction.Axis.Z)
                     && StationBulkhead.seals(level.getBlockState(cap.above()), Direction.Axis.Z);
         }
-        BlockState bottom=level.getBlockState(lower);
-        BlockState top=level.getBlockState(lower.above());
-        return isHatchHalf(bottom,DoubleBlockHalf.LOWER)&&isHatchHalf(top,DoubleBlockHalf.UPPER)
-                &&!bottom.getValue(DoorBlock.OPEN)&&!top.getValue(DoorBlock.OPEN);
-    }
-
-    private static boolean isHatchHalf(BlockState state,DoubleBlockHalf half){
-        return state.is(Blocks.IRON_DOOR)&&state.getValue(DoorBlock.HALF)==half;
+        return StationBulkhead.seals(level.getBlockState(lower), Direction.Axis.Z)
+                && StationBulkhead.seals(level.getBlockState(lower.above()), Direction.Axis.Z);
     }
 
     public static boolean supportsDockExit(ServerLevel level,StationData.Station station,Vec3 feet){
         BlockPos anchor=station.anchor();
         BlockPos floor=BlockPos.containing(feet.x,anchor.getY(),feet.z);
         BlockPos local=floor.subtract(anchor);
-        return (station.stacked() ? local.equals(new BlockPos(2, 0, 2)) : inDockDeck(local.getX(), local.getZ()))
+        return (station.stacked() ? local.getX()==2 && (local.getZ()==2 || local.getZ()==-2) : inDockDeck(local.getX(), local.getZ()))
                 &&cn.minerealms.ImmersiveAstra.station.airlock.PressureSeal.seals(level,floor,net.minecraft.core.Direction.UP);
+    }
+
+    public static Vec3 crewMatingFace(StationData.Station station) {
+        return Vec3.atLowerCornerOf(station.anchor()).add(2.5, 2, -2.625);
+    }
+
+    public static cn.minerealms.ImmersiveAstra.hv.HvRocketEntity sealedCrewCarrier(ServerLevel level, StationData.Station station) {
+        if (station.travel != StationData.Travel.IDLE || !station.stacked() || station.isElevator()) return null;
+        for (var id : station.docked) {
+            if (level.getEntity(id) instanceof cn.minerealms.ImmersiveAstra.hv.HvRocketEntity craft
+                    && craft.sealsStationCollar(station)) return craft;
+        }
+        return null;
+    }
+
+    public static boolean openCrewCollar(ServerLevel level, StationData.Station station, boolean open) {
+        var gate = StationTopology.gate(station, hatch(station).north(3));
+        if (gate == null) return false;
+        if (!StationTopology.cycle(level, station, gate, open)) return false;
+        cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.invalidate(level, station);
+        return true;
+    }
+
+    public static Vec3 crewVestibule(ServerLevel level, StationData.Station station, net.minecraft.world.entity.player.Player player) {
+        if (sealedCrewCarrier(level,station)==null || station.status!=StationData.Status.READY || !station.accessible(player.getUUID())
+                || player.level()!=level || station.energy<=0 || station.oxygen<=0 || station.absorber<=0) return null;
+        var feet=Vec3.atBottomCenterOf(station.anchor().offset(2,1,-2));
+        return cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.habitable(level,station,feet.add(0,1.6,0))
+                && cn.minerealms.ImmersiveAstra.rocket.CapsuleSafety.clearExit(level,player,feet,true) ? feet : null;
     }
 
     /** Pressurized destination of the crew transfer from a ship secured at its berth. */
     public static Vec3 dockTransfer(ServerLevel level, StationData.Station station, net.minecraft.world.entity.player.Player player) {
         if (!station.stacked() || station.status != StationData.Status.READY || station.travel != StationData.Travel.IDLE
                 || !station.accessible(player.getUUID()) || player.level() != level
-                || station.energy <= 0 || station.oxygen <= 0 || station.absorber <= 0 || !hatchClosed(level, station)) return null;
+                || station.energy <= 0 || station.oxygen <= 0 || station.absorber <= 0
+                || !hatchClosed(level, station) && sealedCrewCarrier(level, station) == null) return null;
         var entrance = Vec3.atBottomCenterOf(station.anchor().offset(2, 1, 2));
         return cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.habitable(level, station, entrance.add(0, 1.6, 0))
                 && cn.minerealms.ImmersiveAstra.rocket.CapsuleSafety.clearExit(level, player, entrance, true) ? entrance : null;
@@ -255,6 +275,10 @@ public final class StationTemplate {
     }
 
     static boolean matchesCell(StationData.Station station, Cell cell, BlockState actual) {
+        if (station.lunarCollar && StationLunarPort.replaces(cell.local()))
+            return actual.is(StationBlocks.BULKHEAD.get()) && actual.getValue(BlockStateProperties.AXIS) == Direction.Axis.X;
+        if (actual.is(StationBlocks.BULKHEAD.get()) && cell.state().is(StationBlocks.BULKHEAD.get()))
+            return actual.getValue(BlockStateProperties.AXIS) == cell.state().getValue(BlockStateProperties.AXIS);
         if (actual.is(cell.state().getBlock())) return true;
         var local = cell.local();
         int x = local.getX(), y = local.getY(), z = local.getZ();
@@ -281,7 +305,16 @@ public final class StationTemplate {
         return false;
     }
 
+    static List<Cell> repairCells(StationData.Station station) {
+        if (!station.lunarCollar) return cells(station);
+        var merged = new LinkedHashMap<BlockPos,BlockState>();
+        for (var cell : cells(station)) merged.put(cell.local(),cell.state());
+        merged.putAll(StationLunarPort.maintenanceCells());
+        return merged.entrySet().stream().map(entry -> new Cell(entry.getKey(),entry.getValue())).toList();
+    }
+
     static boolean structureIntact(ServerLevel level,StationData.Station station){
+        if (station.lunarCollar && !StationLunarPort.intact(level,station)) return false;
         for(Cell c:cells(station)){
             BlockPos p=station.anchor().offset(c.local());
             if(!level.hasChunkAt(p))return false;
@@ -290,7 +323,6 @@ public final class StationTemplate {
                 if(c.local().getZ()>=0||c.local().getY()!=0||!c.state().is(StationBlocks.FLOOR.get())
                         ||!cn.minerealms.ImmersiveAstra.station.airlock.PressureSeal.seals(level,p,net.minecraft.core.Direction.UP))return false;
             }
-            if(c.state().is(Blocks.IRON_DOOR)&&!isHatchHalf(placed,c.state().getValue(DoorBlock.HALF)))return false;
             if (c.state().is(StationBlocks.BULKHEAD.get())
                     && placed.getValue(BlockStateProperties.AXIS) != c.state().getValue(BlockStateProperties.AXIS)) return false;
         }

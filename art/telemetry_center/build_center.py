@@ -9,6 +9,9 @@ import bpy
 from mathutils import Matrix, Vector
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from blender_surface import finish_material, project_surface
+
 ART = Path(__file__).resolve().parent
 RESOURCES = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources"
 ASSETS = RESOURCES / "assets/immersiveastra/spacecraft/telemetry_center"
@@ -57,7 +60,7 @@ def write_layout():
     path.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
 
 
-def material(name, rgb, metallic=0.0, roughness=0.52, alpha=1.0, emission=0.0):
+def material(name, rgb, metallic=0.0, roughness=0.52, alpha=1.0, emission=0.0, *, finish=None):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     mat.diffuse_color = (*rgb, alpha)
@@ -68,6 +71,8 @@ def material(name, rgb, metallic=0.0, roughness=0.52, alpha=1.0, emission=0.0):
     shader.inputs["Alpha"].default_value = alpha
     shader.inputs["Emission Color"].default_value = (*rgb, 1)
     shader.inputs["Emission Strength"].default_value = emission
+    if finish:
+        finish_material(mat, shader, rgb, finish)
     return mat
 
 
@@ -100,6 +105,7 @@ class Geometry:
             obj = bpy.data.objects.new(name, mesh)
             self.collection.objects.link(obj)
             obj.data.materials.append(mat)
+            project_surface(mesh, mat)
         return list(self.collection.objects)
 
 
@@ -121,15 +127,15 @@ def structural_volumes(symbol):
 def build():
     shell = Geometry("Exterior")
     hall = Geometry("Control Hall")
-    clad = material("Ceramic alloy · arctic gray", (.49, .56, .61), .30)
-    graphite = material("Structural graphite", (.044, .059, .071), .30)
-    beam = material("Bead-blasted nickel", (.19, .25, .29), .51)
+    clad = material("Ceramic alloy · arctic gray", (.49, .56, .61), .30, finish="ceramic")
+    graphite = material("Structural graphite", (.044, .059, .071), .30, finish="carbon")
+    beam = material("Bead-blasted nickel", (.19, .25, .29), .51, finish="metal")
     orange = material("Safety orange", (.85, .235, .028), .16)
     glass = material("Blue observation glass", (.10, .36, .48), .1, .20, .32)
     blue = material("Instrument glass", (.009, .041, .076), .2, .30)
     signal = material("Cyan displays", (.032, .45, .56), .05, emission=.80)
     white = material("Ceiling LEDs", (.70, .84, .95), emission=1.8)
-    mat_floor = material("Anti-slip aisle", (.073, .106, .12), .07, .71)
+    mat_floor = material("Anti-slip aisle", (.073, .106, .12), .07, .71, finish="mineral")
     for bounds in structural_volumes("C"):
         y = bounds[1]
         shell.box(graphite if y in (0, 8) else clad, *bounds)

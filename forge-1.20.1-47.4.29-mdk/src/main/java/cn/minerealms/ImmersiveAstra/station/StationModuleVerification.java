@@ -217,11 +217,9 @@ final class StationModuleVerification {
             case 'C' -> StationBlocks.CASING.get().defaultBlockState();
             case 'F' -> StationBlocks.FLOOR.get().defaultBlockState();
             case 'R' -> GTBlocks.CASING_STEEL_SOLID.get().defaultBlockState();
-            case 'P' -> StationBulkhead.panel(module.facing(layout).getAxis());
+            case 'P', 'D' -> StationBulkhead.panel(module.facing(layout).getAxis());
             case 'W' -> StationBlocks.WINDOW.get().defaultBlockState();
             case 'G' -> StationEquipment.FIELD_PANEL.get().defaultBlockState();
-            case 'D' -> Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.FACING, module.facing())
-                    .setValue(DoorBlock.HALF, y == 1 ? DoubleBlockHalf.LOWER : DoubleBlockHalf.UPPER);
             case 'E', 'I', 'O', 'L' -> StationModules.part(module, cell).defaultBlockState();
             default -> throw new IllegalArgumentException("Unexpected station module cell " + cell);
         };
@@ -616,10 +614,13 @@ final class StationModuleVerification {
         check(!useAt(crew, site, canister) && moon.getBlockState(site).is(regolith), "sampling requires a nearby landed craft");
         var lander = cn.minerealms.ImmersiveAstra.lunar.LunarEntities.LANDER.get().create(moon);
         check(lander != null, "test lander available");
-        lander.initialize(station.id, station.owner, Vec3.atBottomCenterOf(site.east(8)));
         var landed = lander.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+        landed.putUUID("Station", station.id);
+        landed.putUUID("Owner", station.owner);
         landed.putString("Phase", "LANDED");
+        landed.putDouble("GroundY", site.getY());
         lander.load(landed);
+        lander.setPos(Vec3.atBottomCenterOf(site.east(8)));
         check(moon.addFreshEntity(lander), "parked test craft exists on the Moon");
         try {
             check(useAt(crew, site, canister) && moon.isEmptyBlock(site) && crew.getMainHandItem().is(StationEquipment.LUNAR_CORE.get()),

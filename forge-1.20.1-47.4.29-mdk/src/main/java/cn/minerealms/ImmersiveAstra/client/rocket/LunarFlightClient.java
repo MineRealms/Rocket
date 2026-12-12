@@ -32,6 +32,10 @@ public final class LunarFlightClient {
     }
     static boolean nearHatch(Entity ship) {
         var t=state(ship);
+        if (ship instanceof LunarCraftEntity && t.getString("Phase").equals("DOCKED")) {
+            return Math.hypot(t.getDouble("CabinX"), t.getDouble("CabinZ")) < .85;
+        }
+        if (ship instanceof HvRocketEntity && t.getInt("Docking")==3 && t.getInt("ExitTicks")>=40) return true;
         double x=t.getDouble("CabinX")-(ship instanceof HvRocketEntity?1.7:1.55);
         double y=t.getDouble("CabinY")-(ship instanceof HvRocketEntity?.33:0);
         double z=t.getDouble("CabinZ");
@@ -41,6 +45,8 @@ public final class LunarFlightClient {
         if(!free(ship))return Component.translatable("immersiveastra.egress.seated");
         if(!exitPhase(ship))return Component.translatable("immersiveastra.egress.locked");
         if(!nearHatch(ship))return Component.translatable("immersiveastra.egress.hatch");
+        if (ship instanceof LunarCraftEntity && state(ship).getInt("PressureTicks") > 0)
+            return Component.translatable("immersiveastra.lunar.egress.equalizing");
         return Component.translatable("immersiveastra.lunar.flight.exit",Math.min(3,state(ship).getInt("ExitTicks")/20d));
     }
     private static void select(Entity ship) {
@@ -68,13 +74,15 @@ public final class LunarFlightClient {
         if(!blocked&&free(ship)){
             float right=(mc.options.keyRight.isDown()?1:0)-(mc.options.keyLeft.isDown()?1:0);
             float back=(mc.options.keyDown.isDown()?1:0)-(mc.options.keyUp.isDown()?1:0);
-            double angle=Math.toRadians(mc.player.getYRot());
-            x=(float)(-right*Math.cos(angle)+back*Math.sin(angle));
-            z=(float)(-right*Math.sin(angle)-back*Math.cos(angle));
-            if(ship instanceof HvRocketEntity rocket){
-                var local=new org.joml.Vector3f(x,0,z);
-                rocket.visualRotation().invert().transform(local);x=local.x;z=local.z;
-            }
+            var look=mc.player.getLookAngle();
+            var local=new org.joml.Vector3f((float)look.x,(float)look.y,(float)look.z);
+            var rotation=ship instanceof HvRocketEntity rocket?rocket.visualRotation():((LunarCraftEntity)ship).attitude();
+            rotation.conjugate().transform(local);
+            float planarLength=(float)Math.hypot(local.x,local.z);
+            if(planarLength<.05f){local.x=0;local.z=1;planarLength=1;}
+            float forwardX=local.x/planarLength,forwardZ=local.z/planarLength;
+            x=-right*forwardZ-back*forwardX;
+            z=right*forwardX-back*forwardZ;
         }
         boolean held=!blocked&&RocketClient.EXIT.isDown();
         boolean exit=held&&free(ship)&&exitPhase(ship)&&nearHatch(ship);

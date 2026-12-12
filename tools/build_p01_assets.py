@@ -12,6 +12,9 @@ import struct
 import sys
 import zlib
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from surface_grain import albedo_png, planar_uv
+
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / 'art/spacecraft/proto'
 OUT = ROOT / 'forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/spacecraft/proto'
@@ -28,6 +31,10 @@ COLORS = {'ceramic': (.83,.87,.86), 'carbon': (.045,.061,.066),
           'yellow': (.94,.66,.12), 'fuel': (.65,.36,.12),
           'oxygen': (.16,.54,.66), 'screen': (.05,.20,.17),
           'cloth': (.88,.90,.85), 'refractory': (.20,.23,.24)}
+SURFACES = {
+    'alloy': 'metal', 'carbon': 'carbon', 'ceramic': 'ceramic',
+    'concrete': 'mineral', 'refractory': 'mineral', 'cloth': 'fabric',
+}
 
 
 def mesh(part, name, verts, faces, mat='alloy', collision='solid', hidden=False):
@@ -190,6 +197,9 @@ def pad():
 
 
 def tex_png(path,color):
+    if path.stem in SURFACES:
+        albedo_png(path, color, SURFACES[path.stem])
+        return
     rows=[]
     for y in range(128):
         row=bytearray()
@@ -209,14 +219,21 @@ def normal(verts,face):
     length=math.sqrt(sum(x*x for x in n));return [x/length for x in n]
 
 
-def export_obj(path,pieces,origin=(0,0,0)):
+def face_uv(verts, face, mat, ground):
+    if ground and mat in SURFACES:
+        direction = normal(verts, face)
+        return [planar_uv(verts[index], direction) for index in face]
+    return [((.03,.97,.97,.03)[j%4],(.03,.03,.97,.97)[j%4]) for j in range(len(face))]
+
+
+def export_obj(path,pieces,origin=(0,0,0),*,ground=False):
     lines=['# P01 metre units; OBJ Y up; existing Assimp Z reflection contract','mtllib proto.mtl'];vi=ti=ni=0
     for item in pieces:
         lines += ['o '+item['name'],'usemtl '+item['material']]
         for x,y,z in item['verts']:lines.append('v %.6f %.6f %.6f'%(x-origin[0],z-origin[2],y-origin[1]))
         for face in item['faces']:
             n=normal(item['verts'],face);lines.append('vn %.6f %.6f %.6f'%(n[0],n[2],n[1]));ni+=1
-            for j in range(len(face)):lines.append('vt %.6f %.6f'%((.03,.97,.97,.03)[j%4],(.03,.03,.97,.97)[j%4]))
+            for uv in face_uv(item['verts'], face, item['material'], ground):lines.append('vt %.6f %.6f'%uv)
             lines.append('f '+' '.join(f'{vi+i+1}/{ti+j+1}/{ni}' for j,i in reversed(list(enumerate(face)))))
             ti+=len(face)
         vi+=len(item['verts'])
@@ -231,7 +248,7 @@ def export():
     for name in COLORS:mtl += ['newmtl '+name,'Kd 1 1 1','Ks .15 .15 .15','Ns 32','illum 2','map_Kd '+name+'.png','']
     (OUT/'proto.mtl').write_text('\n'.join(mtl),encoding='ascii')
     for part,pieces in PARTS.items():
-        origin=ORIGINS[part];export_obj(OUT/(part+'.obj'),pieces,origin)
+        origin=ORIGINS[part];export_obj(OUT/(part+'.obj'),pieces,origin,ground=part.startswith('lp0_'))
         boundary=0;volume=0;mesh_validation=[]
         for p in pieces:
             edges=Counter(tuple(sorted((a,b))) for f in p['faces'] for a,b in zip(f,f[1:]+f[:1]))
@@ -257,7 +274,7 @@ def export():
             closed_mesh_edge_errors=boundary,signed_volume=round(volume,6),hidden=pieces[0]['hidden'],
             objects=[p['name'] for p in pieces],mesh_validation=mesh_validation))
     for prefix,name in [('p01','p01_assembled'),('lp0','lp0_assembled')]:
-        export_obj(OUT/(name+'.obj'),[p for part,pieces in PARTS.items() if part.startswith(prefix) for p in pieces if not p['hidden']])
+        export_obj(OUT/(name+'.obj'),[p for part,pieces in PARTS.items() if part.startswith(prefix) for p in pieces if not p['hidden']],ground=prefix=='lp0')
     flight=sum(p['triangles'] for p in manifest if p['id'].startswith('p01') and not p['hidden'])
     ground=sum(p['triangles'] for p in manifest if p['id'].startswith('lp0'))
     assert flight<=2500 and ground<=6000
@@ -305,7 +322,8 @@ def blender_source(contract):
             me=bpy.data.meshes.new(item['name']);me.from_pydata([Vector(p)-origin for p in item['verts']],[],item['faces']);me.update()
             me.materials.append(mats[item['material']]);uv=me.uv_layers.new(name='UVMap')
             for poly in me.polygons:
-                for j,li in enumerate(poly.loop_indices):uv.data[li].uv=((.03,.97,.97,.03)[j%4],(.03,.03,.97,.97)[j%4])
+                for li, coord in zip(poly.loop_indices, face_uv(item['verts'], item['faces'][poly.index], item['material'], part.startswith('lp0_'))):
+                    uv.data[li].uv=coord
             ob=bpy.data.objects.new(item['name'],me);col.objects.link(ob);ob.parent=pivot;ob.hide_render=item['hidden'];ob.hide_set(item['hidden'])
             ob['collision_strategy']=item['collision']
     for part,pivot in pivots.items():

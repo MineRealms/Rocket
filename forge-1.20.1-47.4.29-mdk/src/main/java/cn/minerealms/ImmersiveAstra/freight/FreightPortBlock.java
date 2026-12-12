@@ -78,6 +78,11 @@ final class FreightPortBlock extends BaseEntityBlock {
                                  BlockHitResult hit) {
         if (actor.getItemInHand(hand).is(FreightBlocks.LINKER.get())) return InteractionResult.PASS;
         if (actor instanceof ServerPlayer player && level.getBlockEntity(pos) instanceof FreightPortBlockEntity port) {
+            if (role == FreightBlocks.Role.RELAY) {
+                player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                        "immersiveastra.workflow.wire.legacy_relay"), true);
+                return InteractionResult.CONSUME;
+            }
             if (!port.canOpen(player)) {
                 player.displayClientMessage(net.minecraft.network.chat.Component.translatable("immersiveastra.freight.denied"), true);
                 return InteractionResult.FAIL;

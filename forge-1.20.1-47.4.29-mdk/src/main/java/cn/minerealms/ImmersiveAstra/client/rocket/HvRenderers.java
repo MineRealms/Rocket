@@ -28,7 +28,7 @@ public final class HvRenderers {
     static List<Part> parts(HvVehicle vehicle){return PARTS.computeIfAbsent(vehicle,v->{
         try(var stream=Minecraft.getInstance().getResourceManager().open(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID,"spacecraft/"+v.assetDirectory+"/manifest.json"));var reader=new InputStreamReader(stream,StandardCharsets.UTF_8)){
             JsonObject root=JsonParser.parseReader(reader).getAsJsonObject();List<Part> list=new ArrayList<>();int rocketBit=1;
-            for(JsonElement e:root.getAsJsonArray("parts")){JsonObject p=e.getAsJsonObject();var o=p.getAsJsonArray("origin_minecraft");String id=p.get("id").getAsString();boolean rocket=id.startsWith(v==HvVehicle.C20?"c20_":v==HvVehicle.P01?"p01_":"l10_");list.add(new Part(id,new Vec3(o.get(0).getAsDouble(),o.get(1).getAsDouble(),o.get(2).getAsDouble()),rocket?rocketBit:0));if(rocket)rocketBit<<=1;}
+            for(JsonElement e:root.getAsJsonArray("parts")){JsonObject p=e.getAsJsonObject();var o=p.getAsJsonArray("origin_minecraft");String id=p.get("id").getAsString();boolean rocket=HvMeshData.isRocketPart(v,id);list.add(new Part(id,new Vec3(o.get(0).getAsDouble(),o.get(1).getAsDouble(),o.get(2).getAsDouble()),rocket?rocketBit:0));if(rocket)rocketBit<<=1;}
             return List.copyOf(list);
         }catch(Exception error){com.mojang.logging.LogUtils.getLogger().error("HV render manifest unavailable {}",v,error);return List.of();}
     });}
@@ -43,7 +43,11 @@ public final class HvRenderers {
         @Override public void render(HvRocketEntity entity,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
             HvVehicle vehicle=entity.vehicle();pose.pushPose();pose.mulPose(entity.visualRotation());
             pose.translate(0,-vehicle.payloadOrigin,0);
-            for(Part part:parts(vehicle))if(part.bit()!=0&&(entity.parts()&part.bit())!=0){pose.pushPose();pose.translate(part.origin().x,part.origin().y,part.origin().z);draw(vehicle,part,pose,buffers,light,partial);pose.popPose();}
+            for(Part part:parts(vehicle))if (HvMeshData.visible(entity, part.id(), part.bit())) {
+                var origin = HvMeshData.partOrigin(entity, part.id(), part.origin());
+                pose.pushPose();pose.translate(origin.x,origin.y,origin.z);
+                draw(vehicle,part,pose,buffers,light,partial);pose.popPose();
+            }
             if(entity.throttle()>.001&&!entity.isDebris()){
                 String phase=entity.state().getString("Phase");double nozzle=phase.equals("ASCENT2")||phase.equals("DEORBIT")?(vehicle==HvVehicle.C20?25.22:19.22):0;
                 pose.pushPose();pose.translate(0,nozzle,0);RocketEffects.renderHv(pose,buffers,vehicle==HvVehicle.P01?.83f:phase.equals("ASCENT2")?.8f:1.1f,(float)entity.throttle(),entity.state().getDouble("Altitude")>70_000,entity.tickCount+partial);pose.popPose();

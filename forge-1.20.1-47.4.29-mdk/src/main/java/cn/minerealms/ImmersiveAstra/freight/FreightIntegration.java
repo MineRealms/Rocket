@@ -19,22 +19,22 @@ public final class FreightIntegration {
     static void install(Connector adapter) { connector = adapter; }
 
     static int stock(MinecraftServer server, FreightPort port, FreightFilter filter) {
-        return connector == null ? 0 : connector.stock(server, port, filter);
+        return connector == null || port.sealed ? 0 : connector.stock(server, port, filter);
     }
 
     static void supply(MinecraftServer server, FreightPort port, FreightFilter filter, int amount) {
-        if (connector != null) connector.supply(server, port, filter, amount);
+        if (connector != null && !port.sealed) connector.supply(server, port, filter, amount);
     }
 
     static int unload(MinecraftServer server, FreightPort port) {
-        return connector == null ? 0 : connector.unload(server, port);
+        return connector == null || port.sealed ? 0 : connector.unload(server, port);
     }
 
     static boolean available(MinecraftServer server, FreightPort port) {
-        return connector == null || connector.available(server, port);
+        return connector == null || port.sealed || connector.available(server, port);
     }
 
     static boolean sameNetwork(MinecraftServer server, FreightPort source, FreightPort target) {
-        return connector != null && connector.sameNetwork(server, source, target);
+        return connector != null && !source.sealed && !target.sealed && connector.sameNetwork(server, source, target);
     }
 }

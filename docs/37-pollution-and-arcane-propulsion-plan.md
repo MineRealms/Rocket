@@ -222,18 +222,18 @@ P-01 保持 HV 化学原型，不为每个家族重做所有火箭。先做 L-10
 
 ## 11. 源码索引
 
-这些是本轮核对依据，不是运行测试记录。链接相对于本文件所在目录。
+下面的文件路径相对于各自的上游仓库根目录。Pollution 与 Astral Sorcery 的对应仓库和构建提交见 [固定模组清单](../forge-1.20.1-47.4.29-mdk/libs/bundle.json)。Rocket 源码条目可以在本仓库直接打开。
 
 | 事实 | 依据 |
 | --- | --- |
-| 现代依赖与 TC4R 20772 | [gradle.properties](../../Pollution-Unofficial-1.20.1/gradle.properties)、[mods.toml](../../Pollution-Unofficial-1.20.1/src/main/resources/META-INF/mods.toml) |
-| 三种已有燃料、附属模组门禁 | [MagicFuelRecipes.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/loaders/recipes/MagicFuelRecipes.java)，76、104、133 行；[GCYRRocketFuels.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/loaders/recipes/GCYRRocketFuels.java)，24、33 行；[GTNNRocketFuels.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/loaders/recipes/GTNNRocketFuels.java)，63、81 行 |
-| 魔法设施隐藏成本 | [InfusionRecipes.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/loaders/recipes/InfusionRecipes.java)，363、607、670 行 |
-| 能量要素及供液 | [PollutionAspectMapping.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/api/magic/PollutionAspectMapping.java)，61 行；[CompoundAspectRecipes.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/loaders/recipes/CompoundAspectRecipes.java)，54、117 行；[InfusedExchangeMachine.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/common/machine/multiblock/magic/InfusedExchangeMachine.java)，70 行 |
-| 当前星辉生产、低阶与高阶组件门槛 | [AstralIntegrationRecipes.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/loaders/recipes/AstralIntegrationRecipes.java)，47、71、132、165 行；[PollutionRecipes.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/loaders/recipes/PollutionRecipes.java)，73 行 |
-| 工业光井真实代理逻辑 | [AstralNativeRecipes.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/loaders/recipes/AstralNativeRecipes.java)，39、48 行 |
-| 原生星能注册、光井和天空判断 | [FluidsAS.java](../../AstralSorcery-1.20.1/src/main/java/hellfirepvp/astralsorcery/common/lib/FluidsAS.java)，23 行；[TileWell.java](../../AstralSorcery-1.20.1/src/main/java/hellfirepvp/astralsorcery/common/tile/TileWell.java)，102、126、200 行；[MiscUtils.java](../../AstralSorcery-1.20.1/src/main/java/hellfirepvp/astralsorcery/common/util/MiscUtils.java)，606 行 |
-| 工业污染与 TC4R 区分 | [PollutionEngine.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/api/pollution/PollutionEngine.java)、[TC4RBridge.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/compat/tc4r/TC4RBridge.java)、[WorkableMultiblockPollutionMixin.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/mixin/gregtech/WorkableMultiblockPollutionMixin.java)、[PollutionConfig.java](../../Pollution-Unofficial-1.20.1/src/main/java/meowmel/pollution/PollutionConfig.java) |
+| 现代依赖与 TC4R 20772 | `gradle.properties`、`src/main/resources/META-INF/mods.toml` |
+| 三种已有燃料、附属模组门禁 | `src/main/java/meowmel/pollution/loaders/recipes/MagicFuelRecipes.java`，76、104、133 行；`src/main/java/meowmel/pollution/loaders/recipes/GCYRRocketFuels.java`，24、33 行；`src/main/java/meowmel/pollution/loaders/recipes/GTNNRocketFuels.java`，63、81 行 |
+| 魔法设施隐藏成本 | `src/main/java/meowmel/pollution/loaders/recipes/InfusionRecipes.java`，363、607、670 行 |
+| 能量要素及供液 | `src/main/java/meowmel/pollution/api/magic/PollutionAspectMapping.java`，61 行；`src/main/java/meowmel/pollution/loaders/recipes/CompoundAspectRecipes.java`，54、117 行；`src/main/java/meowmel/pollution/common/machine/multiblock/magic/InfusedExchangeMachine.java`，70 行 |
+| 当前星辉生产、低阶与高阶组件门槛 | `src/main/java/meowmel/pollution/loaders/recipes/AstralIntegrationRecipes.java`，47、71、132、165 行；`src/main/java/meowmel/pollution/loaders/recipes/PollutionRecipes.java`，73 行 |
+| 工业光井真实代理逻辑 | `src/main/java/meowmel/pollution/loaders/recipes/AstralNativeRecipes.java`，39、48 行 |
+| 原生星能注册、光井和天空判断 | `src/main/java/hellfirepvp/astralsorcery/common/lib/FluidsAS.java`，23 行；`src/main/java/hellfirepvp/astralsorcery/common/tile/TileWell.java`，102、126、200 行；`src/main/java/hellfirepvp/astralsorcery/common/util/MiscUtils.java`，606 行 |
+| 工业污染与 TC4R 区分 | `src/main/java/meowmel/pollution/api/pollution/PollutionEngine.java`、`src/main/java/meowmel/pollution/compat/tc4r/TC4RBridge.java`、`src/main/java/meowmel/pollution/mixin/gregtech/WorkableMultiblockPollutionMixin.java`、`src/main/java/meowmel/pollution/PollutionConfig.java` |
 | 需要抽取的 Astra 化学推进与后勤 | [HvVehicle.java](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvVehicle.java)、[HvFlightComputer.java](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvFlightComputer.java)、[HvGroundMachine.java](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvGroundMachine.java)、[StationLogistics.java](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/station/StationLogistics.java) |
 
 ## 12. 首轮设计记录

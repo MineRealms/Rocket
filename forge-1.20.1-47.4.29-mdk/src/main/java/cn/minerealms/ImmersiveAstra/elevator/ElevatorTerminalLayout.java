@@ -69,7 +69,7 @@ public enum ElevatorTerminalLayout {
         return rows;
     }
 
-    private char symbol(int x, int y, int z) {
+    char symbol(int x, int y, int z) {
         if (y == 1 && z == 0 && x == controllerX()) return 'S';
         if (heavy) return heavySymbol(x, y, z);
         if (y == 0 || this == ORBIT && y == 6) return 'C';

@@ -6,12 +6,22 @@ import com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMa
 import com.gregtechceu.gtceu.api.machine.trait.RecipeLogic;
 import com.gregtechceu.gtceu.api.pattern.BlockPattern;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
+import com.lowdragmc.lowdraglib.syncdata.annotation.Persisted;
+import com.lowdragmc.lowdraglib.syncdata.field.ManagedFieldHolder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 
 public final class StationIndustrialBay extends WorkableElectricMultiblockMachine {
+    private static final ManagedFieldHolder FIELDS = new ManagedFieldHolder(StationIndustrialBay.class, MANAGED_FIELD_HOLDER);
+    @Persisted private UUID batchCustody;
+    private boolean invalidatingStructure;
+
+    @Override public ManagedFieldHolder getFieldHolder() { return FIELDS; }
+
     @Override public com.lowdragmc.lowdraglib.gui.widget.Widget createUIWidget() {
         return cn.minerealms.ImmersiveAstra.ui.ControlPanel.recipeDashboard(this);
     }
@@ -32,6 +42,15 @@ public final class StationIndustrialBay extends WorkableElectricMultiblockMachin
 
     @Override protected RecipeLogic createRecipeLogic(Object... args) { return new BayRecipeLogic(this); }
 
+    @Override public void onStructureInvalid() {
+        invalidatingStructure = true;
+        try {
+            super.onStructureInvalid();
+        } finally {
+            invalidatingStructure = false;
+        }
+    }
+
     static Component statusText(String issue) {
         return Component.translatable("immersiveastra.station.module." + (issue == null ? "ready" : issue));
     }
@@ -41,6 +60,7 @@ public final class StationIndustrialBay extends WorkableElectricMultiblockMachin
     private String issue(GTRecipe recipe, boolean fresh) {
         String problem = connectionIssue(fresh);
         if (problem != null) return problem;
+        if (!custodyReady()) return "custody";
         var level = (ServerLevel)getLevel();
         var station = StationModules.station(level, getPos());
         if (station.travel != StationData.Travel.IDLE) return "travel";
@@ -57,13 +77,36 @@ public final class StationIndustrialBay extends WorkableElectricMultiblockMachin
         return StationUtilities.restriction(station, StationUtilities.power(module), StationUtilities.heat(module));
     }
 
+    private boolean custodyReady() {
+        var parts = getParts();
+        if (parts.stream().noneMatch(StationCustodyHatch.class::isInstance)) return true;
+        if (parts.stream().anyMatch(part -> part instanceof com.gregtechceu.gtceu.common.machine.multiblock.part.ItemBusPartMachine
+                || part instanceof com.gregtechceu.gtceu.common.machine.multiblock.part.FluidHatchPartMachine)) return false;
+        var owned = parts.stream().filter(StationCustodyHatch.class::isInstance).map(StationCustodyHatch.class::cast).toList();
+        var network = owned.get(0).network();
+        return network != null && owned.stream().allMatch(hatch -> network.equals(hatch.network()) && hatch.getControllers().size() == 1);
+    }
+
+    private UUID custodyNetwork() {
+        for (var part : getParts()) {
+            if (part instanceof StationCustodyHatch hatch) return hatch.network();
+        }
+        return null;
+    }
+
     private static boolean service(ServerLevel level, StationData.Station station, StationModule module, boolean fresh) {
         var found = StationModules.at(level, station, module, StationServiceModule.class);
         return found != null && found.available(fresh);
     }
 
     @Override public boolean beforeWorking(GTRecipe recipe) {
-        return issue(recipe, true) == null && super.beforeWorking(recipe);
+        if (issue(recipe, true) != null || !super.beforeWorking(recipe)) return false;
+        UUID current = custodyNetwork();
+        if (!Objects.equals(batchCustody, current)) {
+            batchCustody = current;
+            onChanged();
+        }
+        return true;
     }
 
     private boolean powerServices(GTRecipe recipe, boolean fresh) {
@@ -105,7 +148,8 @@ public final class StationIndustrialBay extends WorkableElectricMultiblockMachin
         @Override public void serverTick() {
             if (!isSuspend() && !isIdle() && getLastRecipe() != null) {
                 boolean fresh = getProgress() >= getDuration() - 1;
-                String issue = bay.issue(getLastRecipe(), fresh);
+                String issue = Objects.equals(bay.batchCustody, bay.custodyNetwork())
+                        ? bay.issue(getLastRecipe(), fresh) : "custody";
                 if (issue != null) {
                     setWaiting(statusText(issue));
                     return;
@@ -124,6 +168,14 @@ public final class StationIndustrialBay extends WorkableElectricMultiblockMachin
                 return;
             }
             super.serverTick();
+        }
+
+        @Override public void resetRecipeLogic() {
+            if (bay.invalidatingStructure && bay.batchCustody != null && !isIdle() && getLastRecipe() != null) {
+                updateTickSubscription();
+                return;
+            }
+            super.resetRecipeLogic();
         }
 
         @Override protected void regressRecipe() {

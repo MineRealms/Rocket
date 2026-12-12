@@ -66,6 +66,64 @@ public final class StationBulkhead extends Block {
         return state.getValue(BlockStateProperties.AXIS) == Direction.Axis.Y && state.getValue(BlockStateProperties.OPEN);
     }
 
+    static void migrateLegacy(ServerLevel level, StationData.Station station) {
+        if (station.stacked() || station.isElevator()) return;
+        boolean changed = replaceIronPair(level, StationTemplate.hatch(station), Direction.Axis.Z);
+        for (var module : StationModule.values()) {
+            if (!module.supported(station.layout())) continue;
+            var controller = module.position(station.anchor(), station.layout());
+            if (!level.hasChunkAt(controller) || level.getBlockState(controller).getBlock() != StationModules.machine(module).getBlock()) continue;
+            changed |= replaceIronPair(level, module.cell(station.anchor(), 3, 1, 0, station.layout()),
+                    module.facing(station.layout()).getAxis());
+        }
+        if (changed) StationPressure.invalidate(level, station);
+    }
+
+    private static boolean replaceIronPair(ServerLevel level, BlockPos lower, Direction.Axis axis) {
+        var upper = lower.above();
+        if (!level.hasChunkAt(lower) || !level.getEntities((net.minecraft.world.entity.Entity) null,
+                new net.minecraft.world.phys.AABB(lower).expandTowards(0, 1, 0), e -> e instanceof LivingEntity).isEmpty()) return false;
+        var bottom = level.getBlockState(lower);
+        var top = level.getBlockState(upper);
+        var iron = net.minecraft.world.level.block.Blocks.IRON_DOOR;
+        if (!(bottom.is(iron) || top.is(iron)) || !(bottom.is(iron) || bottom.isAir())
+                || !(top.is(iron) || top.isAir())) return false;
+        // Deferring neighbor shape updates prevents the vanilla upper half from dropping during conversion.
+        level.setBlock(lower, panel(axis), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
+        level.setBlock(upper, panel(axis), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
+        return true;
+    }
+
+    private static boolean cycleLegacy(ServerLevel level, StationData.Station station, BlockPos pos, boolean open) {
+        if (station.isElevator() || open && station.travel != StationData.Travel.IDLE) return false;
+        var lower = StationTemplate.hatch(station);
+        if (pos.equals(lower) || pos.equals(lower.above())) {
+            var lock = cn.minerealms.ImmersiveAstra.station.airlock.StationPorts.dockingAirlock(level, station);
+            return (!open || lock != null && lock.secureForDeparture()) && cyclePair(level, lower, Direction.Axis.Z, open);
+        }
+        for (var module : StationModule.values()) {
+            if (!module.supported(station.layout())) continue;
+            var entrance = module.cell(station.anchor(), 3, 1, 0, station.layout());
+            if (pos.equals(entrance) || pos.equals(entrance.above())) {
+                return (!open || StationModules.formedAtPort(level, station, module))
+                        && cyclePair(level, entrance, module.facing(station.layout()).getAxis(), open);
+            }
+        }
+        return false;
+    }
+
+    private static boolean cyclePair(ServerLevel level, BlockPos lower, Direction.Axis axis, boolean open) {
+        for (var cell : new BlockPos[]{lower, lower.above()}) {
+            var state = level.getBlockState(cell);
+            if (!state.is(StationBlocks.BULKHEAD.get()) || state.getValue(BlockStateProperties.AXIS) != axis
+                    || !open && !level.getEntities((net.minecraft.world.entity.Entity) null,
+                    new net.minecraft.world.phys.AABB(cell), e -> e instanceof LivingEntity).isEmpty()) return false;
+        }
+        for (var cell : new BlockPos[]{lower, lower.above()})
+            level.setBlockAndUpdate(cell, level.getBlockState(cell).setValue(BlockStateProperties.OPEN, open));
+        return true;
+    }
+
     @Override public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                            InteractionHand hand, BlockHitResult hit) {
         if (hand != InteractionHand.MAIN_HAND || player.isSpectator() || !player.getItemInHand(hand).isEmpty()) {
@@ -74,11 +132,17 @@ public final class StationBulkhead extends Block {
         if (!(level instanceof ServerLevel server)) return InteractionResult.SUCCESS;
         var station = StationService.host(server.getServer()).equals(server.dimension())
                 ? StationData.get(server.getServer()).at(pos.getX(), pos.getZ()) : null;
-        if (station == null || !station.stacked() || !station.accessible(player.getUUID())) return InteractionResult.FAIL;
-        var gate = StationTopology.gate(station, pos);
-        if (gate == null) return InteractionResult.FAIL;
+        if (station == null || !station.accessible(player.getUUID())) return InteractionResult.FAIL;
         boolean open = !state.getValue(BlockStateProperties.OPEN);
-        if (!StationTopology.cycle(server, station, gate, open)) {
+        var gate = station.stacked() ? StationTopology.gate(station, pos) : null;
+        if (StationLunarPort.OUTER_GATE.equals(gate) && station.lander != null
+                && server.getEntity(station.lander) instanceof cn.minerealms.ImmersiveAstra.lunar.LunarCraftEntity lander) {
+            lander.boardFromStation(player,station);
+            return InteractionResult.CONSUME;
+        }
+        boolean cycled = station.stacked() ? gate != null && StationTopology.cycle(server, station, gate, open)
+                : cycleLegacy(server, station, pos, open);
+        if (!cycled) {
             player.displayClientMessage(net.minecraft.network.chat.Component.translatable("immersiveastra.station.bulkhead.locked"), true);
             return InteractionResult.FAIL;
         }

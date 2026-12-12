@@ -89,12 +89,12 @@ final class WorkflowInspector {
         int x = left(), y = row.top();
         String key = row.key(), kind = row.kind();
         String data = value == null ? "" : !value.isJsonPrimitive() || kind.equals("json") ? value.toString() : value.getAsString();
-        if (isAsset(kind) || kind.equals("milestone")) {
+        if (isAsset(kind) || kind.equals("milestone") || kind.equals("pipe_metric")) {
             List<WorkflowPicker.Choice> choices = choices(kind);
             String display = choices.stream().filter(option -> option.value().equals(data))
                     .map(WorkflowPicker.Choice::name).findFirst().orElse(data);
             if (display.isBlank() && kind.equals("milestone")) display = screen.tr("milestone.complete");
-            int clearSpace = kind.equals("milestone") ? 0 : 22;
+            int clearSpace = isAsset(kind) ? 22 : 0;
             var choose = screen.button(Component.literal(display.isBlank() ? screen.tr("choose") : display),
                     x, y + 12, fieldWidth() - clearSpace, 17, () ->
                             screen.openPicker(new WorkflowPicker(screen, parameter(key), choices,
@@ -166,11 +166,16 @@ final class WorkflowInspector {
         if (kind.equals("milestone")) return List.of(
                 new WorkflowPicker.Choice("received", screen.tr("milestone.received")),
                 new WorkflowPicker.Choice("complete", screen.tr("milestone.complete")));
+        if (kind.equals("pipe_metric")) {
+            return List.of("connected", "accepted_in", "accepted_out", "rate_in", "rate_out", "fluid_stored", "voltage", "amperage",
+                            "peak_voltage", "peak_amperage").stream()
+                    .map(key -> new WorkflowPicker.Choice(key, screen.tr("pipe_metric." + key))).toList();
+        }
         var choices = new ArrayList<WorkflowPicker.Choice>();
         for (var entry : screen.list("Assets")) {
             var asset = (CompoundTag) entry;
             String type = asset.getString("Kind");
-            if (kind.equals(type) || kind.equals("asset")
+            if (kind.equals(type) || kind.equals("asset") || kind.equals("pipe") && type.equals("gate")
                     || kind.equals("location") && (type.equals("station") || type.equals("elevator"))) {
                 choices.add(new WorkflowPicker.Choice(asset.getString("Id"), asset.getString("Title")));
             }
@@ -180,7 +185,7 @@ final class WorkflowInspector {
     }
 
     static boolean isAsset(String kind) {
-        return Set.of("asset", "pad", "station", "location", "route", "signal", "elevator").contains(kind);
+        return Set.of("asset", "pad", "station", "location", "route", "signal", "elevator", "bus", "pipe", "gate").contains(kind);
     }
 
     private static String selector(JsonObject params, String key) {

@@ -11,12 +11,10 @@ The lander has separate descent and ascent nozzles, four shock-supported legs,
 foot pads, RCS, opening starboard hatch, landing platform and ladder. Its cabin
 uses individual closed wall panels; it is not a filled collision volume.
 Lunar hardpoints and every part-local origin are in lunar_asset_manifest.json.
-Lunar modules total 3108 triangles; S-0 external hardware totals 624.
+Lunar modules total 4,016 triangles. S-0 external hardware totals 1,032 triangles, including the station collar.
 
-S-0 files contain only external solar, radiator and docking equipment. No
-station habitation hull or hollow station mesh is provided: actual placed
-blocks define the station volume in the runtime implementation.
+The S-0 files contain external solar, radiator and docking hardware. The station collar model renders on the constructed berthing block. Placed blocks define the pressure vestibule, and the station collar, C-20 nose and lander upper collar share the same mating profile.
 
 All OBJ components pass manifold-edge, winding and positive-volume checks.
 The Assimp profiles preserve the authored OBJ coordinates and use surface
-fitting. Native fitting and in-game alignment remain runtime acceptance work.
+fitting. Dedicated-server tests exercise both station and ship-to-ship hard capture along the authored mating axis.

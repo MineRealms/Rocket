@@ -63,6 +63,7 @@ public final class TelemetryAssets extends SavedData {
         boolean team;
         UUID craft;
         UUID lastFlight;
+        final java.util.Set<UUID> recoveredCraft = new java.util.HashSet<>();
         double lastElapsed;
         UUID focus;
         Asset(UUID id, UUID owner, ResourceLocation type) { this.id = id; this.owner = owner; this.type = type; }
@@ -128,7 +129,8 @@ public final class TelemetryAssets extends SavedData {
                 }) return id;
         if (id == null || !id.getNamespace().equals(ExampleMod.MODID)) return null;
         return switch (id.getPath()) {
-            case "space_elevator_ground_terminal", "heavy_space_elevator_ground_terminal", "return_dock" -> id;
+            case "space_elevator_ground_terminal", "heavy_space_elevator_ground_terminal", "return_dock",
+                    "workflow_flight", "workflow_logistics", "workflow_signals" -> id;
             default -> null;
         };
     }
@@ -141,7 +143,13 @@ public final class TelemetryAssets extends SavedData {
         var type = trackable(MetaMachine.getMachine(level, pos));
         if (type == null || !event.getPlacedBlock().is(ForgeRegistries.BLOCKS.getValue(type))) return;
         var data = get(level.getServer());
-        data.assets.put(Address.at(level, pos), new Asset(UUID.randomUUID(), player.getUUID(), type));
+        var address = Address.at(level, pos);
+        var previous = data.assets.get(address);
+        if (centerType(type) && previous != null && previous.type.equals(type) && previous.owner.equals(player.getUUID())) {
+            // Rebuilding an owned core at its original address preserves the warehouse and workflow bindings.
+            return;
+        }
+        data.assets.put(address, new Asset(UUID.randomUUID(), player.getUUID(), type));
         data.setDirty();
     }
 
@@ -159,8 +167,20 @@ public final class TelemetryAssets extends SavedData {
         var asset = data.assets.get(Address.at(level, controller));
         if (asset == null || !rocket.getUUID().equals(asset.craft)) return;
         asset.lastFlight = rocket.flightId();
+        asset.recoveredCraft.add(rocket.getUUID());
         asset.lastElapsed = rocket.telemetry().getInt("MissionTicks") / 20.0;
         data.setDirty();
+    }
+
+    public boolean heavyWasRecovered(Registered pad, UUID craft) {
+        var asset = assets.get(new Address(pad.dimension(), pad.pos()));
+        return asset != null && asset.id.equals(pad.id()) && asset.owner.equals(pad.owner())
+                && asset.recoveredCraft.contains(craft);
+    }
+
+    public UUID trackedCraft(Registered pad) {
+        var asset = assets.get(new Address(pad.dimension(), pad.pos()));
+        return asset != null && asset.id.equals(pad.id()) ? asset.craft : null;
     }
 
     Asset at(Address address) { return assets.get(address); }
@@ -174,9 +194,6 @@ public final class TelemetryAssets extends SavedData {
     }
     public static boolean freightTeamsAvailable() { return TelemetryTeams.available(); }
     public static boolean freightTeam(UUID owner, UUID actor) { return TelemetryTeams.sameTeam(owner, actor); }
-    void retire(Address address, Asset asset) {
-        if (assets.remove(address, asset)) setDirty();
-    }
     static boolean mayView(Asset center, UUID viewer) {
         return center != null && centerType(center.type)
                 && (center.owner.equals(viewer) || center.team && TelemetryTeams.sameTeam(viewer, center.owner));
@@ -369,6 +386,7 @@ public final class TelemetryAssets extends SavedData {
             asset.lastFlight = row.hasUUID("LastFlight") ? row.getUUID("LastFlight") : null;
             asset.lastElapsed = row.getDouble("LastElapsed");
             asset.craft = row.hasUUID("Craft") ? row.getUUID("Craft") : null;
+            for (var recovered : row.getList("RecoveredCraft", Tag.TAG_INT_ARRAY)) asset.recoveredCraft.add(net.minecraft.nbt.NbtUtils.loadUUID(recovered));
             asset.focus = row.hasUUID("Focus") ? row.getUUID("Focus") : null;
             storage.assets.put(address, asset);
         }
@@ -387,6 +405,11 @@ public final class TelemetryAssets extends SavedData {
             if (asset.lastFlight != null) {
                 row.putUUID("LastFlight", asset.lastFlight);
                 row.putDouble("LastElapsed", asset.lastElapsed);
+            }
+            if (!asset.recoveredCraft.isEmpty()) {
+                var recovered = new ListTag();
+                asset.recoveredCraft.forEach(craft -> recovered.add(net.minecraft.nbt.NbtUtils.createUUID(craft)));
+                row.put("RecoveredCraft", recovered);
             }
             if (asset.focus != null) row.putUUID("Focus", asset.focus);
             rows.add(row);

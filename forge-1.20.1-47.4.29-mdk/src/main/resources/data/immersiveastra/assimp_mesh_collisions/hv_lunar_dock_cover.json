@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "model": "immersiveastra:assimp_collision_models/hv/lunar_dock_cover.obj",
+  "cubeSize": 0.2,
+  "mergeBoxes": true,
+  "maxBoxes": 4096,
+  "maxVoxels": 4000000,
+  "fill": "surface"
+}

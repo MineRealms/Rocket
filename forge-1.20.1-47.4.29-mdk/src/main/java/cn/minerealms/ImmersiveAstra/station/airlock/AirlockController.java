@@ -171,6 +171,8 @@ public final class AirlockController extends BlockEntity {
                 && PressureSeal.chamberLeak(level, frame(), depth) == null;
     }
 
+    public boolean isolatesOuterVacuum() { return open != Side.OUTER && requested != Side.OUTER; }
+
     public boolean secureForDeparture() {
         if (!seal()) return false;
         requested = Side.NONE;
@@ -249,6 +251,13 @@ public final class AirlockController extends BlockEntity {
             if (side == Side.INNER && player.getMainHandItem().is(com.gregtechceu.gtceu.common.data.GTItems.TOOL_DATA_STICK.get())
                     && openDockedCargo(player)) return;
             message(player, "report", open.name(), pressurized ? 101 : 0);
+            return;
+        }
+        var station = StationService.current(player);
+        if (side == Side.OUTER && station != null && !station.stacked() && !station.isElevator()
+                && StationPorts.dockingAirlock(player.serverLevel(), station) == this
+                && !cn.minerealms.ImmersiveAstra.station.StationTemplate.hatchClosed(player.serverLevel(), station)) {
+            message(player, "interlock");
             return;
         }
         var previous = open;

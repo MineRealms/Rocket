@@ -143,7 +143,7 @@ def export():
     for name,color in g.COLORS.items():g.tex_png(OUT/(name+'.png'),color)
     (OUT/'proto.mtl').write_text('\n'.join(line for name in g.COLORS for line in ['newmtl '+name,'Kd 1 1 1','Ks .15 .15 .15','Ns 32','illum 2','map_Kd '+name+'.png','']),encoding='ascii')
     for part,pieces in g.PARTS.items():
-        g.export_obj(OUT/(part+'.obj'),pieces,ORIGINS[part]);validation=[]
+        g.export_obj(OUT/(part+'.obj'),pieces,ORIGINS[part],ground=part.startswith('lp1_'));validation=[]
         for p in pieces:
             edges=Counter(tuple(sorted((a,b))) for f in p['faces'] for a,b in zip(f,f[1:]+f[:1]))
             bad=sum(v!=2 for v in edges.values());assert bad==0,(p['name'],bad)
@@ -164,7 +164,7 @@ def export():
             bounds_blender=[[min(v[i] for v in pts) for i in range(3)],[max(v[i] for v in pts) for i in range(3)]],
             hidden=part=='l10_parachute',collision='none' if part=='l10_parachute' else 'surface' if part.startswith('lp1') or 'fairing' in part or part=='l10_stage1' else 'solid',
             closed_mesh_edge_errors=0,mesh_validation=validation))
-    for prefix in ('l10','lp1'):g.export_obj(OUT/(prefix+'_assembled.obj'),[p for name,items in g.PARTS.items() if name.startswith(prefix) for p in items if not p['hidden']])
+    for prefix in ('l10','lp1'):g.export_obj(OUT/(prefix+'_assembled.obj'),[p for name,items in g.PARTS.items() if name.startswith(prefix) for p in items if not p['hidden']],ground=prefix=='lp1')
     flight=sum(p['triangles'] for p in parts if p['parent']=='l10' and not p['hidden']);ground=sum(p['triangles'] for p in parts if p['parent']=='lp1')
     assert flight<=5000 and ground<=9000
     manifest=dict(schema=1,technology_tier='HV',units='metres / Minecraft blocks',parts=parts,
@@ -202,7 +202,8 @@ def blender_source():
         for p in pieces:
             me=bpy.data.meshes.new(p['name']);me.from_pydata([Vector(v)-origin for v in p['verts']],[],p['faces']);me.update();me.materials.append(mats[p['material']]);uv=me.uv_layers.new(name='UVMap')
             for poly in me.polygons:
-                for j,li in enumerate(poly.loop_indices):uv.data[li].uv=((.03,.97,.97,.03)[j%4],(.03,.03,.97,.97)[j%4])
+                for li, coord in zip(poly.loop_indices, g.face_uv(p['verts'], p['faces'][poly.index], p['material'], part.startswith('lp1_'))):
+                    uv.data[li].uv=coord
             ob=bpy.data.objects.new(p['name'],me);col.objects.link(ob);ob.parent=pivot;ob.hide_render=p['hidden'];ob.hide_set(p['hidden'])
         pivot.keyframe_insert(data_path='location',frame=1)
         if part.startswith('l10'):pivot.location.x += {'l10_stage1':-7,'l10_stage2':2,'l10_fairing_left':-9,'l10_fairing_right':11,'l10_payload':3,'l10_parachute':0}[part]

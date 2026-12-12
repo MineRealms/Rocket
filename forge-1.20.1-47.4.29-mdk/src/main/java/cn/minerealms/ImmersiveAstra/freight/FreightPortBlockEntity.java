@@ -56,10 +56,7 @@ public final class FreightPortBlockEntity extends BlockEntity implements IUIHold
         if (role() == FreightBlocks.Role.SEND || role() == FreightBlocks.Role.RECEIVE) {
             FreightData.get(server.getServer()).place(address(), actor, role() == FreightBlocks.Role.SEND);
         }
-        exposed.invalidate();
-        exposed = LazyOptional.empty();
-        exposedTank.invalidate();
-        exposedTank = LazyOptional.empty();
+        refreshMaterialCapabilities();
         setChanged();
     }
 
@@ -80,6 +77,7 @@ public final class FreightPortBlockEntity extends BlockEntity implements IUIHold
         if ((capability == ForgeCapabilities.ITEM_HANDLER || capability == ForgeCapabilities.FLUID_HANDLER)
                 && (role() == FreightBlocks.Role.SEND || role() == FreightBlocks.Role.RECEIVE)) {
             var port = port();
+            if (port != null && port.sealed) return LazyOptional.empty();
             if (port != null && port.present) {
                 if (capability == ForgeCapabilities.FLUID_HANDLER) {
                     if (!exposedTank.isPresent()) exposedTank = LazyOptional.of(port::externalTank);
@@ -92,7 +90,23 @@ public final class FreightPortBlockEntity extends BlockEntity implements IUIHold
         return super.getCapability(capability, side);
     }
 
-    @Override public void invalidateCaps() { exposed.invalidate(); exposedTank.invalidate(); super.invalidateCaps(); }
+    void refreshMaterialCapabilities() {
+        var items = exposed;
+        var fluids = exposedTank;
+        exposed = LazyOptional.empty();
+        exposedTank = LazyOptional.empty();
+        items.invalidate();
+        fluids.invalidate();
+        if (level instanceof ServerLevel server) {
+            server.updateNeighborsAt(worldPosition, getBlockState().getBlock());
+        }
+    }
+
+    @Override public void invalidateCaps() {
+        exposed.invalidate();
+        exposedTank.invalidate();
+        super.invalidateCaps();
+    }
     @Override public boolean isInvalid() { return isRemoved(); }
     @Override public boolean isRemote() { return level != null && level.isClientSide; }
     @Override public void markAsDirty() { setChanged(); }
@@ -100,14 +114,6 @@ public final class FreightPortBlockEntity extends BlockEntity implements IUIHold
         return role() == FreightBlocks.Role.PROCESSOR || role() == FreightBlocks.Role.RELAY
                 ? FreightSignalPanel.open(this, player) : FreightPanel.open(this, player);
     }
-
-    @Override public void onLoad() {
-        super.onLoad();
-        if (level instanceof ServerLevel && role() == FreightBlocks.Role.RELAY) FreightSignal.loaded(this);
-    }
-
-    @Override public void onChunkUnloaded() { FreightSignal.unloaded(this); super.onChunkUnloaded(); }
-    @Override public void setRemoved() { FreightSignal.unloaded(this); super.setRemoved(); }
 
     @Override
     public void load(CompoundTag tag) {

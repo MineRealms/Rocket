@@ -127,6 +127,12 @@ public final class StationPressure {
         for (var cell : room.shell()) {
             var pos = origin.offset(cell.pos());
             if (!PressureSeal.seals(level, pos, cell.inward())) {
+                if (!station.isElevator() && cell.pos().getX() == 2 && cell.pos().getZ() == 0
+                        && (cell.pos().getY() == 1 || cell.pos().getY() == 2)
+                        && level.getBlockState(pos).is(cn.minerealms.ImmersiveAstra.station.StationBlocks.BULKHEAD.get())) {
+                    var chamber = StationPorts.dockingAirlock(level, station);
+                    if (chamber != null && chamber.isolatesOuterVacuum()) continue;
+                }
                 breach = pos;
                 break;
             }

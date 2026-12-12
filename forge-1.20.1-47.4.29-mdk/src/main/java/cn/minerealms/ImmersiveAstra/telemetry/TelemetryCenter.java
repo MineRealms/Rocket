@@ -213,7 +213,7 @@ public final class TelemetryCenter {
                 .inputItems(GTItems.SENSOR_EV.asStack()).inputItems(GTItems.BATTERY_HV_LITHIUM.asStack())
                 .inputItems(GTItems.TOOL_DATA_STICK.asStack()).outputItems(PAD.get().getDefaultInstance())
                 .EUt(GTValues.VA[GTValues.EV]).duration(340).save(recipes);
-        assembler.recipeBuilder(id("telemetry/shell")).inputItems(GTBlocks.CASING_STEEL_SOLID.asStack(4))
+        assembler.recipeBuilder(id("telemetry/shell")).inputItems(GTBlocks.CASING_STEEL_SOLID.asStack(4)).circuitMeta(6)
                 .outputItems(SHELL.get().asItem(), 16).EUt(GTValues.VA[GTValues.HV]).duration(160).save(recipes);
         assembler.recipeBuilder(id("telemetry/glass")).inputItems(net.minecraft.world.level.block.Blocks.TINTED_GLASS.asItem(), 8)
                 .inputItems(GTBlocks.CASING_STEEL_SOLID.asStack()).outputItems(GLASS.get().asItem(), 12)
@@ -221,11 +221,11 @@ public final class TelemetryCenter {
         assembler.recipeBuilder(id("telemetry/lights")).inputItems(SHELL.get().asItem(), 4)
                 .inputItems(net.minecraft.world.level.block.Blocks.GLOWSTONE.asItem(), 2).outputItems(LIGHT.get().asItem(), 8)
                 .EUt(GTValues.VA[GTValues.HV]).duration(140).save(recipes);
-        assembler.recipeBuilder(id("telemetry/desks")).inputItems(SHELL.get().asItem(), 6).inputItems(CustomTags.HV_CIRCUITS, 1)
+        assembler.recipeBuilder(id("telemetry/desks")).inputItems(SHELL.get().asItem(), 6).inputItems(CustomTags.HV_CIRCUITS, 1).circuitMeta(7)
                 .outputItems(DESK.get().asItem(), 12).EUt(GTValues.VA[GTValues.HV]).duration(180).save(recipes);
         assembler.recipeBuilder(id("telemetry/displays")).inputItems(GLASS.get().asItem(), 6).inputItems(CustomTags.HV_CIRCUITS, 1)
                 .outputItems(WALL_DISPLAY.get().asItem(), 12).EUt(GTValues.VA[GTValues.HV]).duration(180).save(recipes);
-        assembler.recipeBuilder(id("telemetry/racks")).inputItems(SHELL.get().asItem(), 6).inputItems(CustomTags.HV_CIRCUITS, 1)
+        assembler.recipeBuilder(id("telemetry/racks")).inputItems(SHELL.get().asItem(), 6).inputItems(CustomTags.HV_CIRCUITS, 1).circuitMeta(8)
                 .outputItems(RACK.get().asItem(), 12).EUt(GTValues.VA[GTValues.HV]).duration(200).save(recipes);
     }
 

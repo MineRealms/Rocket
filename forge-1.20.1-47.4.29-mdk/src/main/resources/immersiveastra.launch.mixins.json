@@ -4,6 +4,6 @@
   "package": "cn.minerealms.ImmersiveAstra.mixin.launch",
   "compatibilityLevel": "JAVA_17",
   "mixins": ["MeshMovementMixin", "MeshSupportMixin", "ElevatorSneakMixin", "FormedCasingMixin", "StationPacketMixin", "StationTrackingMixin",
-    "VacuumWeatherMixin", "VacuumPrecipitationMixin", "OrbitalGravityMixin", "OrbitalMovementListenerMixin", "AstralFocalChunkMixin", "RegistryLookupCacheMixin"],
+    "VacuumWeatherMixin", "VacuumPrecipitationMixin", "OrbitalGravityMixin", "OrbitalMovementListenerMixin", "AstralFocalChunkMixin", "RegistryLookupCacheMixin", "FluidPipeSignalMixin", "ItemPipeSignalMixin", "SignalPipeJacketMixin"],
   "injectors": {"defaultRequire": 1}
 }

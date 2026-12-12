@@ -15,9 +15,11 @@ import net.minecraft.network.chat.Component;
 import java.nio.file.*;
 import java.util.*;
 
-public final class WorkflowScreen extends Screen {
+public final class WorkflowScreen extends Screen implements WorkflowPicker.Host {
     private CompoundTag view;
     private JsonObject graph;
+    private String savedGraph, pendingGraph;
+    private String pendingConfirmation = "";
     private final Map<String,CompoundTag> specs = new LinkedHashMap<>();
     private final Deque<String> history = new ArrayDeque<>();
     private final Deque<String> redoHistory = new ArrayDeque<>();
@@ -60,6 +62,8 @@ public final class WorkflowScreen extends Screen {
         String retained = selected;
         try { graph=parse(data.getString("Graph")); }
         catch(RuntimeException ex) { graph=parse("{\"schema\":1,\"name\":\"Workflow\",\"nodes\":[],\"links\":[]}"); }
+        savedGraph = graph.toString();
+        pendingGraph = null;
         history.clear();
         redoHistory.clear();
         selected = node(retained) == null ? "" : retained;
@@ -68,10 +72,27 @@ public final class WorkflowScreen extends Screen {
         status = message(data.getString("Status"));
     }
     private boolean updateProgress(CompoundTag data) {
+        if (data.contains("Status") && !data.hasUUID("Workflow") && !view.hasUUID("Workflow")) {
+            status = message(data.getString("Status"));
+        }
         if (!data.hasUUID("Workflow") || !view.hasUUID("Workflow")
                 || !data.getUUID("Workflow").equals(view.getUUID("Workflow"))) return false;
         view.put("Active", data.getList("Active", Tag.TAG_COMPOUND));
         view.put("Log", data.getList("Log", Tag.TAG_STRING));
+        if (data.contains("Status")) status = message(data.getString("Status"));
+        String update = data.getString("Update");
+        if (data.contains("Revision") && !update.equals("preview")) {
+            view.putLong("Revision", data.getLong("Revision"));
+            view.putBoolean("Enabled", data.getBoolean("Enabled"));
+        }
+        if (update.equals("rejected")) pendingGraph = null;
+        if (update.equals("saved") && pendingGraph != null) {
+            savedGraph = pendingGraph;
+            pendingGraph = null;
+        }
+        for (String key : List.of("Locked", "Assets", "Palette", "Unavailable", "Workflows")) {
+            if (data.contains(key)) view.put(key, data.getList(key, Tag.TAG_COMPOUND));
+        }
         return true;
     }
 
@@ -138,10 +159,23 @@ public final class WorkflowScreen extends Screen {
         refreshWidgets();
     }
     private void send(String action,UUID slot){
+        if (pendingGraph != null && List.of("save", "publish", "select", "refresh", "new", "delete").contains(action)) return;
+        boolean destructive = action.equals("delete") || action.equals("cancel");
+        boolean replacesDraft = List.of("select", "refresh", "new").contains(action);
+        if (destructive || replacesDraft && !graph.toString().equals(savedGraph)) {
+            String choice = action + ":" + slot + ":" + graph;
+            if (!choice.equals(pendingConfirmation)) {
+                pendingConfirmation = choice;
+                status = tr(destructive ? "confirm_" + action : "confirm_discard");
+                return;
+            }
+        }
+        pendingConfirmation = "";
         if (!hint.isEmpty() && List.of("save","preview","publish").contains(action)) return;
         if(List.of("save","preview","publish").contains(action))try{WorkflowGraph.read(graph.toString());}catch(RuntimeException ex){status=ex.getMessage();return;}
         CompoundTag r=new CompoundTag(); if(view.hasUUID("Center"))r.putUUID("Center",view.getUUID("Center"));
         if(slot!=null)r.putUUID("Workflow",slot); else if(view.hasUUID("Workflow"))r.putUUID("Workflow",view.getUUID("Workflow"));
+        if (action.equals("save") || action.equals("publish")) pendingGraph = graph.toString();
         r.putLong("Revision",view.getLong("Revision"));r.putString("Graph",graph.toString());r.putString("Action",action);WorkflowNetwork.edit(r);
     }
     String tr(String key){return Component.translatableWithFallback("astra.workflow."+key,key.equals("canvas_help")?"Drag a node from the palette. Right-click a node to edit.":key.replace('_',' ')).getString();}
@@ -233,7 +267,7 @@ public final class WorkflowScreen extends Screen {
     }
 
     Font font() { return font; }
-    boolean hasJei() { return net.minecraftforge.fml.ModList.get().isLoaded("jei"); }
+    @Override public boolean hasJei() { return net.minecraftforge.fml.ModList.get().isLoaded("jei"); }
     Rect2i editorBounds() { return editor; }
     JsonObject selectedNode() { return node(selected); }
 
@@ -243,12 +277,12 @@ public final class WorkflowScreen extends Screen {
         return x >= area.getX() && x < right(area) && y >= area.getY() && y < bottom(area);
     }
 
-    WorkflowSkin.CommandButton button(Component text, int x, int y, int width, int height, Runnable action) {
+    @Override public WorkflowSkin.CommandButton button(Component text, int x, int y, int width, int height, Runnable action) {
         var button = WorkflowSkin.button(text, b -> action.run()).bounds(x, y, width, height).build();
         return place(button);
     }
 
-    WorkflowSkin.Field field(Component name, int x, int y, int width) {
+    @Override public WorkflowSkin.Field field(Component name, int x, int y, int width) {
         var field = new WorkflowSkin.Field(font, x, y, width, 17, name);
         field.setMaxLength(256);
         return place(field);
@@ -262,7 +296,7 @@ public final class WorkflowScreen extends Screen {
 
     void hint(String text) { hint = text; }
     void clearHint(String text) { if (hint.equals(text)) hint = ""; }
-    void refreshWidgets() {
+    @Override public void refreshWidgets() {
         clearHint("invalid_parameter");
         rebuildWidgets();
     }
@@ -273,9 +307,14 @@ public final class WorkflowScreen extends Screen {
         picker.focusSearch();
     }
 
-    void closePicker() {
+    @Override public void closePicker() {
         picker = null;
         refreshWidgets();
+    }
+
+    @Override public void focusPicker(EditBox field) {
+        setFocused(field);
+        field.setFocused(true);
     }
 
     GhostSlot ingredientTarget() {
@@ -326,12 +365,13 @@ public final class WorkflowScreen extends Screen {
         if(selectedNode==null)return "";
         CompoundTag definition=spec(selectedNode);
         if(definition.isEmpty())return "immersiveastra.workflow.status.unknown_node";
+        if(str(selectedNode,"type").equals("cargo_handoff"))return "immersiveastra.workflow.status.physical_transport_required";
         if(list("Unavailable").contains(definition))return "immersiveastra.workflow.status.not_unlocked";
         JsonObject fields=JsonParser.parseString(definition.getString("Parameters")).getAsJsonObject();
         JsonObject params=selectedNode.getAsJsonObject("params");
         for(var field:fields.entrySet()){
             String type=field.getValue().getAsString();
-            if(!Set.of("pad","station","location","route","signal","elevator","asset").contains(type))continue;
+            if(!Set.of("pad","station","location","route","signal","elevator","asset","bus","pipe","gate").contains(type))continue;
             var value=params.get(field.getKey());
             if(value==null||!value.isJsonPrimitive()||value.getAsString().isBlank())continue;
             boolean found=false;
@@ -676,8 +716,13 @@ public final class WorkflowScreen extends Screen {
                 }else{
                     for(Tag t:list("Workflows"))entries.add(WorkflowScreen.message(((CompoundTag)t).getString("Title")));
                     field.setValue(graph.has("name")?str(graph,"name"):"Workflow");
-                    button(x,52,w/2,tr("new"),()->{if(edit()){back();send("new",null);}});
-                    button(x+w/2,52,w-w/2,tr("rename"),()->{if(edit()&&!value().isEmpty()){remember();graph.addProperty("name",value());back();}});
+                    if (edit()) {
+                        int quarter = w / 4;
+                        button(x,52,quarter,tr("new"),()->{back();send("new",null);});
+                        button(x+quarter,52,quarter,tr("rename"),()->{if(!value().isEmpty()){remember();graph.addProperty("name",value());back();}});
+                        button(x+2*quarter,52,quarter,tr("cancel_runs"),()->{back();send("cancel",null);});
+                        button(x+3*quarter,52,w-3*quarter,tr("delete"),()->{back();send("delete",null);});
+                    }
                 }
             }catch(Exception e){message=e.toString();}
             int count=Math.max(1,(height-115)/19);page=Math.max(0,Math.min(page,(entries.size()+count-1)/count-1));
@@ -691,6 +736,14 @@ public final class WorkflowScreen extends Screen {
         }
         void turn(int delta){String saved=field.getValue();page+=delta;rebuildWidgets();field.setValue(saved);}
         @Override public void render(GuiGraphics g,int x,int y,float t){WorkflowSkin.dialog(g,width,height,Math.min(340,width-20));g.drawCenteredString(font,title,width/2,12,-1);super.render(g,x,y,t);if(message!=null)label(g,message,8,height-34,width-16,0xffffb997);}
+    }
+    @Override public void onClose() {
+        if (!graph.toString().equals(savedGraph) && !pendingConfirmation.equals("close:" + graph)) {
+            pendingConfirmation = "close:" + graph;
+            status = tr("confirm_discard");
+            return;
+        }
+        super.onClose();
     }
     @Override public boolean isPauseScreen(){return false;}
 }

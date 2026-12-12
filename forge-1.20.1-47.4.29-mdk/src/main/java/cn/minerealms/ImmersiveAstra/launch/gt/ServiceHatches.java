@@ -26,9 +26,9 @@ public final class ServiceHatches {
         private final MachineDefinition[] tiers;
         Role(MachineDefinition[] tiers) { this.tiers = tiers; }
 
-        TraceabilityPredicate required(int voltage, int count) {
-            Block[] options = Arrays.stream(tiers).skip(voltage).filter(Objects::nonNull)
-                    .map(MachineDefinition::getBlock).toArray(Block[]::new);
+        TraceabilityPredicate required(int voltage, int count, List<Block> additional) {
+            Block[] options = java.util.stream.Stream.concat(Arrays.stream(tiers).skip(voltage).filter(Objects::nonNull)
+                    .map(MachineDefinition::getBlock), additional.stream()).toArray(Block[]::new);
             return blocks(options).setExactLimit(count).setPreviewCount(count);
         }
 
@@ -53,10 +53,15 @@ public final class ServiceHatches {
     private ServiceHatches() {}
 
     public static TraceabilityPredicate ports(Block casing, int voltage, Role... roles) {
+        return ports(casing, voltage, java.util.Map.of(), roles);
+    }
+
+    public static TraceabilityPredicate ports(Block casing, int voltage, java.util.Map<Role, List<Block>> alternatives,
+                                              Role... roles) {
         var result = blocks(casing);
         for (var role : Role.values()) {
             int count = (int) Arrays.stream(roles).filter(candidate -> candidate == role).count();
-            if (count > 0) result = result.or(role.required(voltage, count));
+            if (count > 0) result = result.or(role.required(voltage, count, alternatives.getOrDefault(role, List.of())));
         }
         return result;
     }

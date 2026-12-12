@@ -45,6 +45,8 @@ final class FreightLinkItem extends Item {
             if (type == FreightData.Transport.ELEVATOR && StationData.get(level.getServer()).all().stream().noneMatch(
                     station -> station.isElevator() && carrier.pos().equals(station.elevatorGround()) && station.owns(player.getUUID())))
                 return reply(player, "denied", false);
+            if (!ledger.compatible(level.getServer(), source, port, player.getUUID(), carrier, type))
+                return reply(player, "link_incompatible", false);
             if (!ledger.link(source, port, player.getUUID(), carrier, type, tag.getBoolean("Backup"))) return reply(player, "link_rejected", false);
             return reply(player, "linked", true);
         }

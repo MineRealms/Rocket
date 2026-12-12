@@ -1,6 +1,6 @@
 package cn.minerealms.ImmersiveAstra.core.progression;
 
-/** Explicit ground/orbital status; X-60 is assembled in orbit and has no surface launch. */
+/** Explicit ground/orbital status for aerospace vehicles. */
 public enum OperationMode {
     SUBORBITAL("suborbital flight, never stable orbit", true),
     ORBITAL_LAUNCH("orbit reached from a surface launch site", true),

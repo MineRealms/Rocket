@@ -7,9 +7,11 @@ import cn.minerealms.ImmersiveAstra.hv.HvFlightComputer;
 import cn.minerealms.ImmersiveAstra.hv.HvRocketEntity;
 import cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine;
 import cn.minerealms.ImmersiveAstra.station.StationData;
+import cn.minerealms.ImmersiveAstra.station.StationCustodyHatch;
 import cn.minerealms.ImmersiveAstra.station.StationService;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -24,7 +26,6 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler.FluidAction;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -50,9 +51,31 @@ public final class FreightData extends SavedData {
     private final Map<UUID, UUID> byShip = new LinkedHashMap<>();
     private final Map<UUID, Shipment> shipments = new LinkedHashMap<>();
     private final Map<UUID, UUID> requestedRoute = new LinkedHashMap<>();
+    private final Map<UUID, HandoffReceipt> handoffs = new LinkedHashMap<>();
+
+    public record BusView(UUID id, FreightAddress address, boolean sending, boolean sealed, boolean present, String industrial) {
+        public UUID workflowId() {
+            return UUID.nameUUIDFromBytes(("freight-bus:" + id).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    private record HandoffReceipt(UUID center, UUID owner, UUID source, UUID target, String filter, int amount, long completedAt) {
+        CompoundTag save(UUID operation) {
+            var tag = new CompoundTag();
+            tag.putUUID("Operation", operation);
+            tag.putUUID("Center", center);
+            tag.putUUID("Owner", owner);
+            tag.putUUID("Source", source);
+            tag.putUUID("Target", target);
+            tag.putString("Filter", filter);
+            tag.putInt("Amount", amount);
+            tag.putLong("CompletedAt", completedAt);
+            return tag;
+        }
+    }
 
     public enum Transport { ROCKET, ELEVATOR }
-    private enum Phase { RESERVED, FLYING, RETURNING, DELIVERED, REFUND }
+    private enum Phase { RESERVED, FLYING, RETURNING, RETURN_TO_SOURCE, DELIVERED, REFUND }
 
     public record ShipmentView(String status, int amount, boolean received, boolean closed, UUID vehicle) {
         public boolean succeeded() { return received && closed && "delivered".equals(status); }
@@ -192,6 +215,7 @@ public final class FreightData extends SavedData {
         UUID ship;
         FreightAddress assigned;
         int lane = -1;
+        long unloadDeadline;
 
         Order(UUID id, UUID route, UUID source, UUID station, boolean fromOrbit, List<ItemStack> cargo, FluidStack fluid) {
             this.id = id;
@@ -229,6 +253,7 @@ public final class FreightData extends SavedData {
             n.putBoolean("FromOrbit", fromOrbit);
             n.putString("Phase", phase.name());
             n.putInt("Lane", lane);
+            if (unloadDeadline > 0) n.putLong("UnloadDeadline", unloadDeadline);
             if (assigned != null) n.put("AssignedPad", assigned.save());
             if (ship != null) n.putUUID("Ship", ship);
             var list = new ListTag();
@@ -257,7 +282,8 @@ public final class FreightData extends SavedData {
 
     FreightPort place(FreightAddress address, UUID owner, boolean sending) {
         for (var port : ports.values()) {
-            if (!port.present && port.owner.equals(owner) && port.address.equals(address) && port.sending == sending) {
+            if (!port.present && port.industrial.isEmpty() && port.owner.equals(owner)
+                    && port.address.equals(address) && port.sending == sending) {
                 port.present = true;
                 byAddress.put(address, port.id);
                 setDirty();
@@ -275,6 +301,9 @@ public final class FreightData extends SavedData {
         var port = ports.get(byAddress.remove(address));
         if (port == null) return;
         port.present = false;
+        port.accessEpoch++;
+        setDirty();
+        if (port.sealed) return;
         for (int slot = 0; slot < port.stock.getSlots(); slot++) {
             var stack = port.stock.extractItem(slot, Integer.MAX_VALUE, false);
             if (!stack.isEmpty()) Containers.dropItemStack(level, address.pos().getX() + .5,
@@ -283,8 +312,156 @@ public final class FreightData extends SavedData {
         setDirty();
     }
 
+    public boolean bindIndustrial(StationCustodyHatch hatch, ServerLevel level, UUID center, UUID actor) {
+        if (!hatch.eligible(actor)) return false;
+        var core = TelemetryAssets.get(level.getServer()).registered(center);
+        if (core == null || !TelemetryAssets.centerType(core.type()) || !actor.equals(core.owner())) return false;
+        var address = new FreightAddress(level, hatch.getPos());
+        var existing = port(address);
+        if (existing != null) return center.equals(existing.center) && actor.equals(existing.owner)
+                && hatch.materialPort().equals(existing.industrial);
+        FreightPort port = ports.values().stream().filter(candidate -> !candidate.present
+                        && candidate.address.equals(address) && candidate.owner.equals(actor)
+                        && center.equals(candidate.center) && hatch.materialPort().equals(candidate.industrial))
+                .findFirst().orElse(null);
+        if (port == null) {
+            if (atBindingLimit(center) || hatch.batchInProgress()) return false;
+            port = new FreightPort(UUID.randomUUID(), actor, address, hatch.input(), this::setDirty);
+            port.industrial = hatch.materialPort();
+            port.center = center;
+            port.sealed = true;
+            ports.put(port.id, port);
+        }
+        port.present = true;
+        byAddress.put(address, port.id);
+        hatch.materialChanged();
+        setDirty();
+        return true;
+    }
+
+    public record FactoryStock(UUID center, net.minecraftforge.items.IItemHandlerModifiable items,
+                               net.minecraftforge.fluids.capability.templates.FluidTank fluids) {}
+
+    public FactoryStock factoryStock(StationCustodyHatch hatch, ServerLevel level) {
+        var port = port(new FreightAddress(level, hatch.getPos()));
+        if (port == null || !port.present || !hatch.materialPort().equals(port.industrial)
+                || !Objects.equals(hatch.getOwnerUUID(), port.owner)) return null;
+        return new FactoryStock(port.center, port.stock, port.tank);
+    }
+
+    public void removeIndustrial(StationCustodyHatch hatch, ServerLevel level) {
+        var address = new FreightAddress(level, hatch.getPos());
+        if (factoryStock(hatch, level) != null) remove(level, address);
+    }
+
+    private boolean atBindingLimit(UUID center) {
+        return ports.values().stream().filter(value -> center.equals(value.center)).count() >= 128;
+    }
+
+    public enum BusBinding {
+        PROTECTED, HANDOFF, RELEASED, BUSY, NOT_EMPTY, REJECTED;
+
+        public boolean changed() { return this == PROTECTED || this == HANDOFF || this == RELEASED; }
+    }
+
+    public BusBinding bindBus(ServerLevel level, BlockPos pos, UUID actor, UUID centerId, boolean alternate) {
+        var center = cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.get(level.getServer()).registered(centerId);
+        var port = port(new FreightAddress(level.dimension(), pos));
+        if (center == null || !TelemetryAssets.centerType(center.type()) || !center.owner().equals(actor)
+                || port == null || !port.present || !port.owner.equals(actor)
+                || !(level.getBlockEntity(pos) instanceof FreightPortBlockEntity tile)
+                || port.center != null && !center.id().equals(port.center)) return BusBinding.REJECTED;
+        if (!alternate && port.sealed) return BusBinding.PROTECTED;
+        if (busy(port)) return BusBinding.BUSY;
+        if (alternate && port.center != null) {
+            if (port.sealed && !port.empty()) return BusBinding.NOT_EMPTY;
+            port.center = null;
+            port.sealed = false;
+        } else {
+            if (alternate && onRoute(port)) return BusBinding.REJECTED;
+            if (port.center == null && atBindingLimit(centerId)) return BusBinding.REJECTED;
+            port.center = centerId;
+            port.sealed = !alternate;
+        }
+        port.accessEpoch++;
+        setDirty();
+        tile.refreshMaterialCapabilities();
+        return port.center == null ? BusBinding.RELEASED : port.sealed ? BusBinding.PROTECTED : BusBinding.HANDOFF;
+    }
+
+    private boolean busy(FreightPort port) {
+        if (orders.values().stream().anyMatch(order -> order.source.equals(port.id) || order.route.equals(port.id))) return true;
+        return routes.values().stream().anyMatch(route -> requestedRoute.containsKey(route.destination)
+                && (route.destination.equals(port.id) || route.sources.contains(port.id)));
+    }
+
+    private boolean onRoute(FreightPort port) {
+        return routes.containsKey(port.id) || routes.values().stream().anyMatch(route -> route.sources.contains(port.id));
+    }
+
+    public List<BusView> workflowBuses(UUID center) {
+        return ports.values().stream().filter(port -> center.equals(port.center))
+                .map(port -> new BusView(port.id, port.address, port.sending, port.sealed, port.present, port.industrial)).toList();
+    }
+
+    public void inspectSignalWires(ServerLevel level, UUID center, UUID owner, BlockPos origin,
+                                   java.util.function.BiConsumer<BlockPos, String> mark) {
+        var red = new java.util.LinkedHashSet<BlockPos>();
+        var green = new java.util.LinkedHashSet<BlockPos>();
+        java.util.function.Consumer<BlockPos> endpoint = pos -> {
+            if (!pos.closerThan(origin, 96)) return;
+            if (level.getBlockEntity(pos) instanceof FreightPortBlockEntity tile && owner.equals(tile.owner())) {
+                if (tile.role() == FreightBlocks.Role.PROCESSOR) mark.accept(pos, "processor");
+                if (tile.role() == FreightBlocks.Role.RELAY) mark.accept(pos, tile.relayReceiver ? "relay_rx" : "relay_tx");
+            }
+        };
+        for (var bus : ports.values()) {
+            if (!center.equals(bus.center) || !bus.owner.equals(owner) || !bus.address.dimension().equals(level.dimension())
+                    || !bus.address.pos().closerThan(origin, 96) || !online(level.getServer(), bus)) continue;
+            FreightSignal.inspect(level, bus.address.pos(), FreightBlocks.RED_WIRE.get(), red, endpoint);
+            if (!bus.sending) FreightSignal.inspect(level, bus.address.pos(), FreightBlocks.GREEN_WIRE.get(), green, endpoint);
+        }
+        red.stream().filter(pos -> pos.closerThan(origin, 96)).forEach(pos -> mark.accept(pos, "red"));
+        green.stream().filter(pos -> pos.closerThan(origin, 96)).forEach(pos -> mark.accept(pos, "green"));
+    }
+
+    public boolean workflowRouteAccess(UUID center, UUID receiver) {
+        var port = ports.get(receiver);
+        return port != null && (!port.sealed || center.equals(port.center));
+    }
+
+    public Long workflowBusStock(UUID center, UUID id, String material) {
+        var port = ports.get(id);
+        var filter = FreightFilter.parse(material);
+        return filter != null && port != null && port.present && center.equals(port.center) ? (long) port.count(filter) : null;
+    }
+
+    /** Reads a receipt recorded by an old save without performing another stock transfer. */
+    @Deprecated(forRemoval = true)
+    public String handoff(MinecraftServer server, UUID center, UUID actor, UUID operation, UUID sourceId,
+                          UUID targetId, String material, int amount) {
+        var filter = FreightFilter.parse(material);
+        if (filter == null || amount < 1 || amount > FreightPort.TANK) return "handoff_invalid";
+        var previous = handoffs.get(operation);
+        if (previous == null) return "physical_transport_required";
+        return previous.equals(new HandoffReceipt(center, actor, sourceId, targetId, filter.toString(), amount,
+                previous.completedAt)) ? "accepted" : "handoff_invalid";
+    }
+
+    private static boolean routePortsMatch(FreightPort source, FreightPort target) {
+        if (!source.sealed && !target.sealed) return source.center == null && target.center == null;
+        return source.sealed && target.sealed && Objects.equals(source.center, target.center);
+    }
+
     Route route(UUID receiver) {
         return routes.get(receiver);
+    }
+
+    boolean compatible(MinecraftServer server, FreightPort source, FreightPort destination, UUID owner,
+                       FreightAddress carrier, Transport transport) {
+        var candidate = new Route(destination.id, owner);
+        candidate.transport = transport;
+        return station(server, candidate, source, destination, carrier) != null;
     }
 
     boolean link(FreightPort source, FreightPort destination, UUID owner, FreightAddress carrier, Transport transport) {
@@ -294,6 +471,7 @@ public final class FreightData extends SavedData {
     boolean link(FreightPort source, FreightPort destination, UUID owner, FreightAddress carrier, Transport transport, boolean backup) {
         if (source == null || destination == null || !source.present || !destination.present || !source.sending
                 || destination.sending || !source.authorizes(owner) || !destination.owner.equals(owner)
+                || !routePortsMatch(source, destination)
                 || source.address.dimension().equals(destination.address.dimension()) || orders.containsKey(destination.id)) return false;
         var route = routes.computeIfAbsent(destination.id, id -> new Route(id, owner));
         if (!route.owner.equals(owner)) return false;
@@ -357,7 +535,10 @@ public final class FreightData extends SavedData {
             return previous.route.equals(receiver) && previous.owner.equals(actor) && previous.amount == amount;
         }
         var route = routes.get(receiver);
+        var destination = ports.get(receiver);
         if (route == null || !route.owner.equals(actor) || route.filter == null || route.sources.isEmpty()
+                || destination != null && destination.sealed && route.sources.stream().map(ports::get)
+                        .noneMatch(source -> source != null && source.authorizes(actor) && routePortsMatch(source, destination))
                 || route.carrier == null || amount < 1 || amount > Math.min(route.maxBatch, capacity(route))
                 || requestedRoute.containsKey(receiver) || orders.containsKey(receiver)) return false;
         if (shipments.size() >= 4096) {
@@ -374,10 +555,41 @@ public final class FreightData extends SavedData {
         return true;
     }
 
+    public boolean cancelShipment(MinecraftServer server, UUID operation, UUID actor) {
+        var request = shipments.get(operation);
+        if (request == null || request.closed || !request.owner.equals(actor)) return false;
+        return stopDispatch(server, routes.get(request.route), request, "request_cancelled");
+    }
+
+    private boolean stopDispatch(MinecraftServer server, Route route, Shipment request, String reason) {
+        if (route == null) return false;
+        var order = orders.get(route.destination);
+        if (order != null && order.phase != Phase.RESERVED) return false;
+        closeShipment(request, reason);
+        if (order != null) {
+            order.phase = Phase.REFUND;
+            if (order.ship != null && order.assigned != null) {
+                var level = order.assigned.level(server);
+                if (level != null && level.hasChunkAt(order.assigned.pos())
+                        && MetaMachine.getMachine(level, order.assigned.pos()) instanceof HvGroundMachine pad
+                        && pad.craft() != null && order.ship.equals(pad.craft().getUUID())) {
+                    pad.action("hold", route.owner);
+                }
+            }
+        }
+        state(route, reason);
+        return true;
+    }
+
     public ShipmentView shipment(UUID operation, UUID actor) {
         var shipment = shipments.get(operation);
         if (shipment == null || !shipment.owner.equals(actor)) return null;
         return new ShipmentView(shipment.status, shipment.amount, shipment.received, shipment.closed, shipment.vehicle);
+    }
+
+    public boolean signedShipment(UUID vehicle, UUID owner) {
+        return shipments.values().stream().anyMatch(receipt ->
+                receipt.received && owner.equals(receipt.owner) && vehicle.equals(receipt.vehicle));
     }
 
     private static int capacity(Route route) {
@@ -466,11 +678,6 @@ public final class FreightData extends SavedData {
         }
     }
 
-    @SubscribeEvent
-    public static void stopped(ServerStoppedEvent event) {
-        FreightSignal.stopped(event.getServer());
-    }
-
     private void update(MinecraftServer server) {
         routes.values().stream().sorted(Comparator.comparingInt((Route route) -> route.priority).reversed())
                 .forEach(route -> update(server, route));
@@ -481,20 +688,34 @@ public final class FreightData extends SavedData {
         var order = orders.get(route.destination);
         var request = shipments.get(requestedRoute.get(route.destination));
         long now = server.overworld().getGameTime();
-        if (request != null && order == null && (now >= request.expires || route.transport != request.transport
+        if (request != null && (order == null || order.phase == Phase.RESERVED)
+                && (now >= request.expires || route.transport != request.transport
                 || !Objects.equals(route.filter, request.filter) || route.carrier == null
                 || destination == null || !destination.present)) {
-            String error = now >= request.expires ? "request_expired" : "configuration_changed";
-            closeShipment(request, error);
-            state(route, error);
+            stopDispatch(server, route, request, now >= request.expires ? "request_expired" : "configuration_changed");
             return;
         }
-        if (destination == null) return;
+        if (destination == null || !destination.present && order == null) {
+            state(route, "destination_offline");
+            return;
+        }
         if (route.carrier == null && order == null) {
             if (route.enabled) { route.enabled = false; state(route, "paused"); setDirty(); }
             return;
         }
         if (order != null && order.phase == Phase.REFUND) {
+            if (order.lane >= 0) {
+                var elevator = StationData.get(server).station(order.station);
+                if (elevator != null) {
+                    var trips = ElevatorTrips.get(server);
+                    boolean stopped = trips.freightAt(server.overworld(), elevator, order.lane, order.id, ElevatorTrips.Dock.GROUND)
+                            || trips.freightAt(server.overworld(), elevator, order.lane, order.id, ElevatorTrips.Dock.ORBIT);
+                    if (!stopped) return;
+                    trips.releaseFreight(elevator, order.lane, order.id);
+                }
+                order.lane = -1;
+                setDirty();
+            }
             refund(route, order);
             return;
         }
@@ -551,7 +772,7 @@ public final class FreightData extends SavedData {
         boolean networkOffline = false;
         for (UUID id : route.sources) {
             var source = ports.get(id);
-            if (source == null || !source.present || !source.authorizes(route.owner)) continue;
+            if (source == null || !source.present || !source.authorizes(route.owner) || !routePortsMatch(source, destination)) continue;
             lease(server, route.destination, source.address, 2);
             if (!online(server, source)) continue;
             if (!FreightIntegration.available(server, source)) {
@@ -563,7 +784,7 @@ public final class FreightData extends SavedData {
             StationData.Station station = null;
             for (var pad : route.carriers()) {
                 var target = station(server, route, source, destination, pad);
-                if (target == null) continue;
+                if (target == null) { carrierOffline = true; continue; }
                 if (route.transport == Transport.ROCKET) {
                     lease(server, route.destination, pad, 3);
                     if (!readyPad(server, pad, route.owner)) { carrierOffline = true; continue; }
@@ -588,13 +809,17 @@ public final class FreightData extends SavedData {
                 if (route.filter.matches(source.tank.getFluid())) {
                     var sample = source.tank.drain(limit, FluidAction.SIMULATE);
                     int accepted = destination.tank.fill(sample, FluidAction.SIMULATE);
-                    destinationFull |= !sample.isEmpty() && accepted == 0;
+                    destinationFull |= !sample.isEmpty() && (request == null
+                            ? accepted < Math.min(route.minimum, sample.getAmount()) : limit == wanted && accepted < wanted);
                     if (accepted > 0) liquid = new FluidStack(sample, accepted);
                 }
             } else {
                 var selected = source.select(route.filter, limit);
                 cargo = destination.fit(selected);
-                destinationFull |= !selected.isEmpty() && cargo.isEmpty();
+                int availableItems = selected.stream().mapToInt(ItemStack::getCount).sum();
+                int acceptableItems = cargo.stream().mapToInt(ItemStack::getCount).sum();
+                destinationFull |= request == null ? acceptableItems < Math.min(route.minimum, availableItems)
+                        : availableItems == wanted && acceptableItems < wanted;
             }
             int amount = liquid.isEmpty() ? cargo.stream().mapToInt(ItemStack::getCount).sum() : liquid.getAmount();
             if (request != null ? amount != request.amount : amount == 0 || amount < Math.min(route.minimum, wanted)
@@ -607,9 +832,11 @@ public final class FreightData extends SavedData {
                     if (machine.busy()) continue;
                     var ship = machine.craft();
                     if (ship == null) ship = machine.assembleFreight(route.owner, station.id);
-                    if (ship == null || !route.owner.equals(ship.owner()) || !station.id.equals(ship.stationId())
+                    if (ship == null || !route.owner.equals(ship.owner())
                             || ship.missionPurpose() != cn.minerealms.ImmersiveAstra.hv.HvMissionPurpose.FREIGHT
                             || ship.computer().phase() != HvFlightComputer.Phase.PAD || byShip.containsKey(ship.getUUID())) continue;
+                    if (!station.id.equals(ship.stationId())
+                            && !ship.configureStation(route.owner, station.id, ship.missionPurpose())) continue;
                     assignedShip = ship;
                     selectedPad = address;
                     break;
@@ -670,8 +897,10 @@ public final class FreightData extends SavedData {
     private static boolean online(MinecraftServer server, FreightPort port) {
         if (port == null || !port.present) return false;
         var level = port.address.level(server);
-        return level != null && level.hasChunkAt(port.address.pos())
-                && level.getBlockEntity(port.address.pos()) instanceof FreightPortBlockEntity;
+        if (level == null || !level.hasChunkAt(port.address.pos())) return false;
+        if (port.industrial.isEmpty()) return level.getBlockEntity(port.address.pos()) instanceof FreightPortBlockEntity;
+        return MetaMachine.getMachine(level, port.address.pos()) instanceof StationCustodyHatch hatch
+                && port.industrial.equals(hatch.materialPort()) && hatch.eligible(port.owner);
     }
 
     private static void lease(MinecraftServer server, UUID route, FreightAddress address, int radius) {
@@ -817,9 +1046,22 @@ public final class FreightData extends SavedData {
         if (order == null || order.phase != Phase.RESERVED) return false;
         var route = routes.get(order.route);
         var station = station(server, route, ports.get(order.source), ports.get(order.route), order.assigned);
-        return dispatchEnabled(route, order) && station != null && station.id.equals(order.station)
+        var shipment = shipments.get(order.id);
+        return (shipment == null || !shipment.closed && server.overworld().getGameTime() < shipment.expires)
+                && dispatchEnabled(route, order) && station != null && station.id.equals(order.station)
                 && ports.get(order.source).authorizes(route.owner)
                 && online(server, ports.get(order.source)) && online(server, ports.get(order.route));
+    }
+
+    public boolean permitsDeparture(MinecraftServer server, HvRocketEntity rocket) {
+        var order = order(rocket);
+        if (order == null) return false;
+        // Older save files recorded the countdown as an in-flight order.
+        if (order.phase == Phase.FLYING) {
+            order.phase = Phase.RESERVED;
+            setDirty();
+        }
+        return permitsLaunch(server, rocket);
     }
 
     public double launchPayload(HvRocketEntity rocket) {
@@ -829,7 +1071,7 @@ public final class FreightData extends SavedData {
 
     public void launched(HvRocketEntity rocket) {
         var order = order(rocket);
-        if (order == null) return;
+        if (order == null || order.phase != Phase.RESERVED) return;
         order.phase = Phase.FLYING;
         state(routes.get(order.route), "in_transit");
         setDirty();
@@ -863,11 +1105,21 @@ public final class FreightData extends SavedData {
                     if (dock != null) rocket.selectFreightDock(dock.getPos(), dock.landing());
                 }
                 order.phase = Phase.RETURNING;
-                cn.minerealms.ImmersiveAstra.hv.HvProgramData.get(server).completeOperation(rocket.missionId());
+                cn.minerealms.ImmersiveAstra.hv.HvProgramData.get(server).pickUpCargo(rocket.missionId());
                 state(route, "returning");
                 setDirty();
             } else {
-                if (!deliver(server, route, order)) return false;
+                if (!deliver(server, route, order, null, rocket.missionId())) {
+                    long now = server.overworld().getGameTime();
+                    if (order.unloadDeadline == 0) {
+                        order.unloadDeadline = now + 2400;
+                        setDirty();
+                    }
+                    if (now < order.unloadDeadline) return false;
+                    order.phase = Phase.RETURN_TO_SOURCE;
+                    state(route, "returning_to_source");
+                    return true;
+                }
                 cn.minerealms.ImmersiveAstra.hv.HvProgramData.get(server).completeOperation(rocket.missionId());
             }
         }
@@ -882,7 +1134,7 @@ public final class FreightData extends SavedData {
         if (order == null) return true;
         var route = routes.get(order.route);
         if (order.phase == Phase.RETURNING) {
-            boolean unloaded = rocket.freightDock() == null ? deliver(server, route, order) : unloadAtDock(server, rocket);
+            boolean unloaded = rocket.freightDock() == null ? deliver(server, route, order, null, rocket.missionId()) : unloadAtDock(server, rocket);
             if (!unloaded) return false;
         }
         if (order.phase == Phase.DELIVERED) close(route, order, "delivered");
@@ -905,10 +1157,10 @@ public final class FreightData extends SavedData {
             dock = ReturnDock.find(port.address.level(server), port, route.owner, rocket.freightDock());
         }
         if (dock == null || !rocket.blockPosition().equals(dock.landing())) {
-            state(route, "return_dock_waiting");
+            state(route, "return_dock_offline");
             return false;
         }
-        return deliver(server, route, order, dock);
+        return deliver(server, route, order, dock, rocket.missionId());
     }
 
     public void lost(HvRocketEntity rocket) {
@@ -923,13 +1175,13 @@ public final class FreightData extends SavedData {
     }
 
     private boolean deliver(MinecraftServer server, Route route, Order order) {
-        return deliver(server, route, order, null);
+        return deliver(server, route, order, null, null);
     }
 
-    private boolean deliver(MinecraftServer server, Route route, Order order, ReturnDockMachine dock) {
+    private boolean deliver(MinecraftServer server, Route route, Order order, ReturnDockMachine dock, UUID mission) {
         var destination = ports.get(order.route);
         if (!online(server, destination) || !order.fits(destination)) {
-            state(route, "waiting_unload");
+            state(route, !online(server, destination) ? "destination_offline" : "destination_full");
             return false;
         }
         if (dock != null && !dock.payForUnload()) {
@@ -937,6 +1189,7 @@ public final class FreightData extends SavedData {
             return false;
         }
         order.deposit(destination);
+        if (mission != null) cn.minerealms.ImmersiveAstra.hv.HvProgramData.get(server).signCargo(mission);
         var request = shipments.get(order.id);
         if (request != null) request.received = true;
         route.delivered += order.amount();
@@ -961,7 +1214,7 @@ public final class FreightData extends SavedData {
         orders.remove(order.route, order);
         if (order.ship != null) byShip.remove(order.ship);
         var request = shipments.get(order.id);
-        if (request != null) closeShipment(request, status);
+        if (request != null && !request.closed) closeShipment(request, status);
         state(route, status);
         setDirty();
     }
@@ -980,11 +1233,23 @@ public final class FreightData extends SavedData {
         var receipts = new ListTag();
         shipments.values().forEach(shipment -> receipts.add(shipment.save()));
         tag.put("Shipments", receipts);
+        var handoffList = new ListTag();
+        handoffs.forEach((operation, receipt) -> handoffList.add(receipt.save(operation)));
+        tag.put("Handoffs", handoffList);
         return tag;
     }
 
     private static FreightData load(CompoundTag tag) {
         var data = new FreightData();
+        for (Tag entry : tag.getList("Handoffs", Tag.TAG_COMPOUND)) {
+            var record = (CompoundTag) entry;
+            if (record.hasUUID("Operation") && record.hasUUID("Center") && record.hasUUID("Owner")
+                    && record.hasUUID("Source") && record.hasUUID("Target")) {
+                data.handoffs.put(record.getUUID("Operation"), new HandoffReceipt(record.getUUID("Center"),
+                        record.getUUID("Owner"), record.getUUID("Source"), record.getUUID("Target"),
+                        record.getString("Filter"), record.getInt("Amount"), record.getLong("CompletedAt")));
+            }
+        }
         for (Tag entry : tag.getList("Ports", Tag.TAG_COMPOUND)) {
             var port = FreightPort.read((CompoundTag) entry, data::setDirty);
             if (port == null) continue;
@@ -1042,6 +1307,7 @@ public final class FreightData extends SavedData {
             try { order.phase = Phase.valueOf(node.getString("Phase")); }
             catch (IllegalArgumentException invalid) { order.phase = Phase.REFUND; }
             order.lane = node.getInt("Lane");
+            order.unloadDeadline = node.getLong("UnloadDeadline");
             if (node.hasUUID("Ship")) {
                 order.ship = node.getUUID("Ship");
                 data.byShip.put(order.ship, route);

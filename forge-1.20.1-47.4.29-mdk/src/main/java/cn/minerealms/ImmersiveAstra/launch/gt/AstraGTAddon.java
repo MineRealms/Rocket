@@ -9,6 +9,9 @@ import com.gregtechceu.gtceu.api.registry.registrate.GTRegistrate;
 public final class AstraGTAddon implements IGTAddon {
     @Override public GTRegistrate getRegistrate() { return LaunchComplexRegistration.REGISTRATE; }
     @Override public void initializeAddon() {}
+    @Override public void registerCovers() {
+        cn.minerealms.ImmersiveAstra.workflow.WorkflowFacilities.registerCovers();
+    }
     @Override public String addonModId() { return ExampleMod.MODID; }
     @Override public void addRecipes(java.util.function.Consumer<net.minecraft.data.recipes.FinishedRecipe> provider) {
         cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.register(provider);
@@ -28,6 +31,7 @@ public final class AstraGTAddon implements IGTAddon {
             cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.LP2);
         cn.minerealms.ImmersiveAstra.station.gt.StationRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.station.gt.StationModuleRecipes.register(provider);
+        cn.minerealms.ImmersiveAstra.station.StationCustodyParts.recipes(provider);
         cn.minerealms.ImmersiveAstra.station.gt.StationRecipes.registerControllers(provider,
             cn.minerealms.ImmersiveAstra.station.StationMachines.CORE);
         cn.minerealms.ImmersiveAstra.elevator.ElevatorTerminals.addRecipes(provider);

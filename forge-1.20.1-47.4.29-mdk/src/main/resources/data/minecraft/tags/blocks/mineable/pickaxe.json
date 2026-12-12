@@ -1,6 +1,8 @@
 {
   "replace": false,
   "values": [
+    "immersiveastra:signal_wire_relay",
+    "immersiveastra:signal_radio_relay",
     "immersiveastra:hv_photovoltaic_panel",
     "immersiveastra:s0_casing",
     "immersiveastra:s0_floor",
@@ -11,6 +13,7 @@
     "immersiveastra:orbital_observatory",
     "immersiveastra:orbital_essentia_lab",
     "immersiveastra:s0_pressure_bulkhead",
+    "immersiveastra:s0_lunar_collar",
     "immersiveastra:telemetry_shell",
     "immersiveastra:telemetry_light",
     "immersiveastra:telemetry_desk",

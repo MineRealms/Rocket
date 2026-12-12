@@ -54,7 +54,7 @@ public final class StationMachines {
         }
         return pattern.where('S', controller(blocks(def.getBlock())))
                 .where('D', blocks(StationBlocks.FLOOR.get())).where('W', blocks(StationBlocks.WINDOW.get()))
-                .where('C', blocks(StationBlocks.CASING.get())).where('H', blocks(Blocks.IRON_DOOR))
+                .where('C', blocks(StationBlocks.CASING.get())).where('H', blocks(StationBlocks.BULKHEAD.get()))
                 .where('R', blocks(GTBlocks.CASING_STEEL_SOLID.get()))
                 .where('P', blocks(StationBlocks.BULKHEAD.get()))
                 .where('T', cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.ports(StationBlocks.CASING.get(),

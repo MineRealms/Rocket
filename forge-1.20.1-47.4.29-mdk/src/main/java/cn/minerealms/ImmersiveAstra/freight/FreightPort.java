@@ -2,7 +2,7 @@ package cn.minerealms.ImmersiveAstra.freight;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.IItemHandler;
+import net.minecraftforge.items.IItemHandlerModifiable;
 import net.minecraftforge.items.ItemStackHandler;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
@@ -24,6 +24,10 @@ final class FreightPort {
     final FluidTank tank;
     boolean present = true;
     boolean team;
+    UUID center;
+    boolean sealed;
+    String industrial = "";
+    long accessEpoch;
     int keep;
     FreightFilter filter;
 
@@ -48,39 +52,61 @@ final class FreightPort {
         };
     }
 
+    boolean publicAccess() { return present && !sealed; }
+
+    boolean empty() {
+        if (!tank.isEmpty()) return false;
+        for (int slot = 0; slot < SLOTS; slot++) {
+            if (!stock.getStackInSlot(slot).isEmpty()) return false;
+        }
+        return true;
+    }
+
+    private boolean externalAccess(long epoch) { return epoch == accessEpoch && publicAccess(); }
+
     IFluidHandler externalTank() {
+        long epoch = accessEpoch;
         return new IFluidHandler() {
             @Override public int getTanks() { return 1; }
-            @Override public FluidStack getFluidInTank(int slot) { return present ? tank.getFluidInTank(slot) : FluidStack.EMPTY; }
-            @Override public int getTankCapacity(int slot) { return tank.getTankCapacity(slot); }
-            @Override public boolean isFluidValid(int slot, FluidStack stack) { return present && sending && tank.isFluidValid(slot, stack); }
-            @Override public int fill(FluidStack stack, FluidAction action) { return present && sending ? tank.fill(stack, action) : 0; }
+            @Override public FluidStack getFluidInTank(int slot) { return externalAccess(epoch) ? tank.getFluidInTank(slot).copy() : FluidStack.EMPTY; }
+            @Override public int getTankCapacity(int slot) { return externalAccess(epoch) ? tank.getTankCapacity(slot) : 0; }
+            @Override public boolean isFluidValid(int slot, FluidStack stack) { return externalAccess(epoch) && sending && tank.isFluidValid(slot, stack); }
+            @Override public int fill(FluidStack stack, FluidAction action) { return externalAccess(epoch) && sending ? tank.fill(stack, action) : 0; }
             @Override public FluidStack drain(FluidStack stack, FluidAction action) {
-                return present && !sending ? tank.drain(stack, action) : FluidStack.EMPTY;
+                return externalAccess(epoch) && !sending ? tank.drain(stack, action) : FluidStack.EMPTY;
             }
             @Override public FluidStack drain(int amount, FluidAction action) {
-                return present && !sending ? tank.drain(amount, action) : FluidStack.EMPTY;
+                return externalAccess(epoch) && !sending ? tank.drain(amount, action) : FluidStack.EMPTY;
             }
         };
     }
 
-    IItemHandler external() {
-        return new IItemHandler() {
+    IItemHandlerModifiable external() { return publicInventory(false); }
+
+    IItemHandlerModifiable menuInventory() { return publicInventory(true); }
+
+    private IItemHandlerModifiable publicInventory(boolean menu) {
+        long epoch = accessEpoch;
+        return new IItemHandlerModifiable() {
             @Override public int getSlots() { return SLOTS; }
-            @Override public ItemStack getStackInSlot(int slot) { return present ? stock.getStackInSlot(slot) : ItemStack.EMPTY; }
-            @Override public int getSlotLimit(int slot) { return stock.getSlotLimit(slot); }
-            @Override public boolean isItemValid(int slot, ItemStack stack) { return present && sending && stock.isItemValid(slot, stack); }
+            @Override public ItemStack getStackInSlot(int slot) { return externalAccess(epoch) ? stock.getStackInSlot(slot).copy() : ItemStack.EMPTY; }
+            @Override public int getSlotLimit(int slot) { return externalAccess(epoch) ? stock.getSlotLimit(slot) : 0; }
+            @Override public boolean isItemValid(int slot, ItemStack stack) { return externalAccess(epoch) && sending && stock.isItemValid(slot, stack); }
             @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-                return present && sending ? stock.insertItem(slot, stack, simulate) : stack;
+                return externalAccess(epoch) && sending ? stock.insertItem(slot, stack.copy(), simulate) : stack;
             }
             @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
-                return present && !sending ? stock.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
+                return externalAccess(epoch) && (menu || !sending) ? stock.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
+            }
+
+            @Override public void setStackInSlot(int slot, ItemStack stack) {
+                if (menu && externalAccess(epoch)) stock.setStackInSlot(slot, stack.copy());
             }
         };
     }
 
     boolean authorizes(UUID actor) {
-        return owner.equals(actor) || team && cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.freightTeam(owner, actor);
+        return owner.equals(actor) || !sealed && team && cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.freightTeam(owner, actor);
     }
 
     int count(FreightFilter selector) {
@@ -163,6 +189,9 @@ final class FreightPort {
         tag.putBoolean("Sending", sending);
         tag.putBoolean("Present", present);
         tag.putBoolean("Team", team);
+        if (center != null) tag.putUUID("Center", center);
+        tag.putBoolean("Sealed", sealed);
+        if (!industrial.isEmpty()) tag.putString("Industrial", industrial);
         tag.putInt("Keep", keep);
         if (filter != null) tag.putString("Filter", filter.toString());
         tag.put("Inventory", stock.serializeNBT());
@@ -176,6 +205,9 @@ final class FreightPort {
         var result = new FreightPort(tag.getUUID("Id"), tag.getUUID("Owner"), address, tag.getBoolean("Sending"), changed);
         result.present = tag.getBoolean("Present");
         result.team = tag.getBoolean("Team");
+        result.center = tag.hasUUID("Center") ? tag.getUUID("Center") : null;
+        result.sealed = tag.getBoolean("Sealed");
+        result.industrial = tag.getString("Industrial");
         result.keep = Math.max(0, tag.getInt("Keep"));
         result.filter = FreightFilter.parse(tag.getString("Filter"));
         result.stock.deserializeNBT(tag.getCompound("Inventory"));

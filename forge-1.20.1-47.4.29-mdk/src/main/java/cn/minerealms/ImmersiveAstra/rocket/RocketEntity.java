@@ -74,6 +74,8 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     private ResourceKey<Level> freightHome;
     private boolean freightServiced;
     public boolean launchCrewReady(){return freightOwner==null?!getPassengers().isEmpty():getPassengers().isEmpty();}
+    public UUID freightTarget() { return freightStation; }
+
     public boolean freightFor(UUID owner, UUID station) {
         return owner != null && owner.equals(freightOwner) && station != null && station.equals(freightStation)
                 && phase == MissionPhase.ORBIT && isPrimaryCraft() && getPassengers().isEmpty();
@@ -379,6 +381,11 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         if(action!=0)sync();
     }
     private static float clamp(float value) { return Float.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0; }
+
+    public double pressureHatchRetraction() {
+        int cycle = level().isClientSide ? telemetry().getInt("ExitTicks") : exitHeldTicks;
+        return net.minecraft.util.Mth.clamp((cycle - 40) / 10d, 0, 1) * 1.8;
+    }
 
     private boolean safeEgress(Player player) {
         return egressStatus(player).equals("ready");

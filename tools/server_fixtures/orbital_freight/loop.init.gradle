@@ -1,0 +1,20 @@
+gradle.afterProject { project ->
+    if (project.plugins.hasPlugin('net.minecraftforge.gradle')) {
+        def scratch = new File(System.getProperty('astra.loop.root'))
+        def stage = System.getProperty('astra.loop.stage')
+        def worldStage = [resume: 'checkpoint', s50resume: 's50first', custodyresume: 'custody', signalresume: 'signal'].getOrDefault(stage, stage)
+        project.sourceSets.main.java.srcDir new File(project.rootDir.parentFile, 'tools/server_fixtures/orbital_freight/fixture')
+        project.minecraft.runs.named('server') {
+            workingDir.set(project.layout.dir(project.provider { new File(scratch, worldStage) }))
+            systemProperty 'astra.loop.stage', stage
+            systemProperty 'astra.loop.root', scratch.absolutePath
+            systemProperty 'java.net.useSystemProxies', 'false'
+        }
+        project.tasks.withType(JavaExec).configureEach {
+            if (name == 'runServer') {
+                minHeapSize = '512m'
+                maxHeapSize = '2500m'
+            }
+        }
+    }
+}

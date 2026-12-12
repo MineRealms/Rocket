@@ -51,6 +51,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
     @Persisted private UUID padId,rocketId;
     @Persisted private boolean loading;
     @Persisted private boolean lastFlightRecovered;
+    @Persisted private UUID constructionTarget;
     @DescSynced private boolean commissioned;
     @DescSynced private String status="invalid",destination="--";
     @DescSynced private int fuelMb,oxidizerMb,cargoStacks;
@@ -252,6 +253,31 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         onChanged();return true;
     }
 
+    private java.util.List<cn.minerealms.ImmersiveAstra.station.StationData.Station> constructionTargets(Player player) {
+        if (!(getLevel() instanceof ServerLevel level) || !level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
+                || !cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.controls(level, getPos(), player.getUUID())) {
+            return java.util.List.of();
+        }
+        return cn.minerealms.ImmersiveAstra.station.StationData.get(level.getServer()).owned(player.getUUID()).stream()
+                .filter(station -> cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.accepts(level, station, player.getUUID()))
+                .toList();
+    }
+
+    private void chooseConstructionTarget(Player player) {
+        if (!(getLevel() instanceof ServerLevel level) || !cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets
+                .controls(level, getPos(), player.getUUID())) return;
+        var targets = constructionTargets(player);
+        int next = 0;
+        for (int index = 0; index < targets.size(); index++) {
+            if (targets.get(index).id.equals(constructionTarget)) {
+                next = index + 1;
+                break;
+            }
+        }
+        constructionTarget = next < targets.size() ? targets.get(next).id : null;
+        onChanged();
+    }
+
     @Override public boolean requestLaunch(RocketEntity craft) {
         if(!commissioned()||craft!=rocket()||craft.phase()!=MissionPhase.PAD)return false;
         if(!craft.groundLoaded()){status="need_resources";return false;}
@@ -370,20 +396,26 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
 
     private ControlPanel.LaunchReadout launchReadout() {
         var craft = rocket();
+        UUID targetId = craft == null || craft.phase() == MissionPhase.PAD && craft.freightTarget() == null
+                ? constructionTarget : craft.freightTarget();
+        var construction = targetId == null || !(getLevel() instanceof ServerLevel level) ? null
+                : cn.minerealms.ImmersiveAstra.station.StationData.get(level.getServer()).station(targetId);
         var title = Component.translatable("immersiveastra.ground.status",
                 Component.translatable("immersiveastra.ground." + status));
         boolean formed = foundationReady();
         var structure = Component.translatable(formed ? "immersiveastra.procedure.formed" : "immersiveastra.procedure.incomplete");
         if (craft == null) {
             return new ControlPanel.LaunchReadout(title, structure,
-                    Component.translatable("immersiveastra.procedure.no_vehicle"), Component.empty(), Component.empty(), formed);
+                    Component.translatable("immersiveastra.procedure.no_vehicle"), Component.empty(),
+                    construction == null ? Component.empty() : Component.translatable("immersiveastra.ground.construction_target", construction.name), formed);
         }
         var readout = craft.telemetry();
         Component motion = readout.getBoolean("NavigationValid")
                 ? Component.translatable("immersiveastra.procedure.motion",
                         Math.round(readout.getDouble("Altitude")), Math.round(readout.getDouble("Speed")))
                 : Component.translatable("immersiveastra.ground.cargo", cargoStacks);
-        var target = craft.destinationOverride() == null ? Component.translatable("immersiveastra.procedure.automatic_orbit")
+        var target = construction != null ? Component.translatable("immersiveastra.ground.construction_target", construction.name)
+                : craft.destinationOverride() == null ? Component.translatable("immersiveastra.procedure.automatic_orbit")
                 : Component.translatable("immersiveastra.procedure.destination", rocketDestination(craft));
         return new ControlPanel.LaunchReadout(title, structure, Component.translatable("immersiveastra.hv.resources",
                 craft.loadedFuel(), craft.loadedOxidizer(), craft.loadedEnergy()), motion, target, formed);
@@ -395,7 +427,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
 
     @Override public ModularUI createUI(Player player) {
         int width = ControlPanel.WIDTH;
-        var ui = ControlPanel.open(width, 218, this, player, "immersiveastra.ground.title")
+        var ui = ControlPanel.open(width, 242, this, player, "immersiveastra.ground.title")
                 .widget(ControlPanel.launchReadout(29, width, getLevel().isClientSide ? null : this::launchReadout))
                 .widget(ControlPanel.diagram(83, width, getLevel().isClientSide ? null : this::procedure));
         String[] keys = {"assemble","fuel","hold","launch","lift_up","lift_down","bridge","recover"};
@@ -406,6 +438,15 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
                         if (player.isAlive() && player.distanceToSqr(Vec3.atCenterOf(getPos())) <= 64) action(command);
                     }));
         }
+        ui.widget(ControlPanel.button(7, 213, 177, 18, "immersiveastra.ground.cycle_construction", () -> {
+            if (player.isAlive() && player.distanceToSqr(Vec3.atCenterOf(getPos())) <= 64) chooseConstructionTarget(player);
+        }));
+        ui.widget(ControlPanel.button(189, 213, 177, 18, "immersiveastra.ground.launch_construction", () -> {
+            if (player.isAlive() && player.distanceToSqr(Vec3.atCenterOf(getPos())) <= 64
+                    && !requestElevatorCargo(player.getUUID(), constructionTarget)) {
+                player.displayClientMessage(Component.translatable("immersiveastra.ground.construction_rejected"), true);
+            }
+        }));
         return ui;
     }
 }

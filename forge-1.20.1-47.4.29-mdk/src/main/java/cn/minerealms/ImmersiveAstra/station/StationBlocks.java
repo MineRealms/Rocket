@@ -44,6 +44,11 @@ public final class StationBlocks {
     public static final RegistryObject<Item> BULKHEAD_ITEM = ExampleMod.ITEMS.register("s0_pressure_bulkhead",
             () -> new BlockItem(BULKHEAD.get(), new Item.Properties()));
 
+    public static final RegistryObject<Block> LUNAR_COLLAR = ExampleMod.BLOCKS.register("s0_lunar_collar", StationLunarPort.CollarBlock::new);
+
+    public static final RegistryObject<Item> LUNAR_COLLAR_ITEM = ExampleMod.ITEMS.register("s0_lunar_collar",
+            () -> new BlockItem(LUNAR_COLLAR.get(), new Item.Properties()));
+
     private StationBlocks() {}
 
     public static void init() {}

@@ -1,13 +1,12 @@
 package cn.minerealms.ImmersiveAstra.core.progression;
 
-/** Identifiers of precisely the six transport families in docs/24 section 3. */
+/** Ids of the surface-launched vehicle families in the aerospace catalog. */
 public enum VehicleId {
     P_01("P-01"),
     L_10("L-10"),
     C_20("C-20"),
     H_40("H-40"),
-    S_50("S-50"),
-    X_60("X-60");
+    S_50("S-50");
 
     private final String symbol;
 
