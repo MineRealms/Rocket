@@ -70,7 +70,9 @@ public class ExampleMod
                 cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.displayItems(output);
                 output.accept(cn.minerealms.ImmersiveAstra.hv.HvBlocks.PHOTOVOLTAIC_PANEL_ITEM.get());
                 cn.minerealms.ImmersiveAstra.lunar.LunarContent.displayItems().forEach(output::accept);
+                cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage.displayItems(output);
                 cn.minerealms.ImmersiveAstra.civilization.Civilization.displayItems(output);
+                cn.minerealms.ImmersiveAstra.venus.VenusContent.displayItems(output);
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.CASING_ITEM.get());
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.FLOOR_ITEM.get());
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.WINDOW_ITEM.get());
@@ -82,6 +84,8 @@ public class ExampleMod
     {
         IEventBus modEventBus = context.getModEventBus();
         cn.minerealms.ImmersiveAstra.civilization.Civilization.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.fauna.PlanetFauna.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.venus.VenusContent.register(modEventBus);
         cn.minerealms.ImmersiveAstra.hv.HvContent.register(modEventBus);
         cn.minerealms.ImmersiveAstra.hv.ArcaneContent.register(modEventBus);
         cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.register(modEventBus);
@@ -89,6 +93,7 @@ public class ExampleMod
         cn.minerealms.ImmersiveAstra.hv.HvEntities.init();
         cn.minerealms.ImmersiveAstra.hv.HvFlightLeases.init();
         cn.minerealms.ImmersiveAstra.lunar.LunarContent.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage.register(modEventBus);
         cn.minerealms.ImmersiveAstra.lunar.EvaRefillRecipe.register(modEventBus);
         cn.minerealms.ImmersiveAstra.lunar.LunarEntities.init();
         cn.minerealms.ImmersiveAstra.station.StationBlocks.init();

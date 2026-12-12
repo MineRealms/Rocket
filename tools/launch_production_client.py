@@ -189,12 +189,14 @@ def quarantine_detached_mods(game):
 
 def stage_mods(game):
     sources = [ROOT / "forge-1.20.1-47.4.29-mdk/build/libs/immersiveastra-1.0.0.jar",
+               ROOT / "forge-1.20.1-47.4.29-mdk/astra-civilization/build/libs/astra-civilization-1.0.0.jar",
                ROOT.parent / "RainJava-work/RosettaRemoteDebugBridge/build/libs/rosetta_remote_debug_bridge-1.0.0.jar"]
     mods = game / "mods"
     mods.mkdir(exist_ok=True)
     record = game / "staged-mods.json"
     previous = read_json(record) if record.exists() else {}
     staged = {}
+    pending = []
     for source in sources:
         target = mods / source.name
         if not source.is_file():
@@ -208,6 +210,8 @@ def stage_mods(game):
         if target.exists() and digest(target) != checksum:
             if previous.get(target.name) != digest(target):
                 raise RuntimeError(f"Refusing to overwrite unmanaged mod: {target}")
+        pending.append((source, target, checksum))
+    for source, target, checksum in pending:
         if not target.exists() or digest(target) != checksum:
             temporary = target.with_suffix(".jar.rocket-stage")
             shutil.copy2(source, temporary)
@@ -385,7 +389,9 @@ def main():
             result.extend(expand(item) for item in (entry if isinstance(entry, list) else [entry]))
         return result
 
-    jvm_args = ["-Xmx4G"] + args.jvm_arg + arguments("jvm")
+    # The integrated server also builds the pack's recipe indexes in the client JVM.
+    default_heap = "-Xmx4G" if args.server else "-Xmx6G"
+    jvm_args = [default_heap] + args.jvm_arg + arguments("jvm")
     game_args = arguments("game")
     all_args = jvm_args + [profile["mainClass"]] + game_args
     # Java argument files avoid Windows' command-line length limit.

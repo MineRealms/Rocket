@@ -1,0 +1,101 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle'
+    id 'net.minecraftforge.renamer'
+}
+
+group = 'cn.minerealms.astracivilization'
+version = rootProject.version
+base.archivesName = 'astra-civilization'
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+def ftbTeams = 'dev.ftb.mods:ftb-teams-forge:2001.3.2'
+def devFtbTeams = providers.gradleProperty('devFtbTeams').map { it.toBoolean() }.getOrElse(false)
+
+minecraft {
+    mappings channel: mapping_channel, version: minecraft_version
+    runs {
+        configureEach {
+            workingDir.convention layout.projectDirectory.dir('run')
+            args '--mixin', 'astra_civilization.mixins.json'
+            systemProperty 'forge.enabledGameTestNamespaces', 'bandfolk'
+        }
+        register('client') {
+            if (providers.gradleProperty('quickPlay').isPresent()) {
+                args '--quickPlaySingleplayer', providers.gradleProperty('quickPlay').get()
+            }
+        }
+        register('server') {
+            workingDir = layout.projectDirectory.dir('run-server')
+            args '--nogui'
+        }
+        register('gameTestServer') { workingDir = layout.projectDirectory.dir('run-gametest') }
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+    maven {
+        url = uri('https://maven.ftb.dev/releases')
+        content { includeGroup 'dev.ftb.mods' }
+    }
+    if (devFtbTeams) {
+        maven {
+            url = uri('https://maven.architectury.dev/')
+            content { includeGroup 'dev.architectury' }
+        }
+    }
+}
+
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:$minecraft_version-$forge_version")
+    compileOnly(ftbTeams) { transitive = false }
+    if (devFtbTeams) {
+        runtimeOnly renamer.dependency("${ftbTeams}@jar")
+        runtimeOnly renamer.dependency('dev.ftb.mods:ftb-library-forge:2001.2.13@jar')
+        runtimeOnly renamer.dependency('dev.architectury:architectury-forge:9.2.14@jar')
+    }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+tasks.named('processResources', ProcessResources) {
+    def properties = [
+            mod_version: project.version, loader_version_range: loader_version_range,
+            forge_version_range: forge_version_range, minecraft_version_range: minecraft_version_range
+    ]
+    inputs.properties(properties)
+    filesMatching('META-INF/mods.toml') { expand properties }
+}
+
+tasks.named('jar', Jar) {
+    archiveClassifier = 'unobfuscated'
+    manifest.attributes('MixinConfigs': 'astra_civilization.mixins.json')
+}
+
+// The host's development runs use named mappings. Published jars use Forge's SRG mappings.
+configurations.create('devMod') {
+    canBeResolved = false
+    canBeConsumed = true
+    outgoing.artifact(tasks.named('jar'))
+}
+renamer.mappings.from minecraft.dependency.toSrgFile
+renamer.classes(tasks.named('jar', Jar)) { archiveClassifier = '' }
+tasks.named('assemble') { dependsOn tasks.named('renameJar') }
+
+if (devFtbTeams) {
+    def refmapMappings = renamer.convert('ftbSrgToNamed', minecraft.dependency.toSrgFile, 'SRG') {
+        reverse = true
+        output = layout.buildDirectory.file('dev-mods/srg-to-named.srg')
+    }
+    minecraft.runs.configureEach {
+        systemProperty 'mixin.env.remapRefMap', 'true'
+        systemProperty 'mixin.env.refMapRemappingFile', refmapMappings.flatMap { it.output }.get().asFile.absolutePath
+    }
+    tasks.matching { it.name in ['runClient', 'runServer', 'runGameTestServer'] }.configureEach {
+        dependsOn refmapMappings
+    }
+}

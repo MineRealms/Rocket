@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "#immersiveastra:venus_surface_biomes",
+    "#immersiveastra:venus_cave_biomes"
+  ]
+}

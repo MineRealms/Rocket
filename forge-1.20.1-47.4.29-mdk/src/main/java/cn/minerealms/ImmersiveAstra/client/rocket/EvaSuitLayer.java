@@ -1,7 +1,7 @@
 package cn.minerealms.ImmersiveAstra.client.rocket;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
-import cn.minerealms.ImmersiveAstra.lunar.LunarContent;
+import cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
@@ -26,7 +26,7 @@ import java.util.IdentityHashMap;
 public final class EvaSuitLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
     private EvaSuitLayer(PlayerRenderer renderer) { super(renderer); }
 
-    static boolean wearing(AbstractClientPlayer player) { return player.getItemBySlot(EquipmentSlot.CHEST).is(LunarContent.EVA_KIT.get()); }
+    static boolean wearing(AbstractClientPlayer player) { return player.getItemBySlot(EquipmentSlot.CHEST).getItem() instanceof EvaSuitItem; }
 
     private static void bone(String asset, ModelPart bone, PoseStack pose, MultiBufferSource buffers, int light) {
         pose.pushPose();

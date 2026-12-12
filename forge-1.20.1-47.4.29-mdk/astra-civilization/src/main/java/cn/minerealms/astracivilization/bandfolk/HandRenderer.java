@@ -1,0 +1,60 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.Map;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
+import net.minecraft.client.renderer.entity.VillagerRenderer;
+import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid = Bandfolk.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+public final class HandRenderer extends HumanoidMobRenderer<Villager, HumanoidModel<Villager>> {
+    private static final ResourceLocation LORD = skin("lord");
+    private static final Map<BandData.Profession, ResourceLocation> UNIFORMS = Map.of(
+            BandData.Profession.TRADER, skin("trader"),
+            BandData.Profession.FARMHAND, skin("farmhand"),
+            BandData.Profession.HAULER, skin("hauler"),
+            BandData.Profession.WARDEN, skin("warden"));
+    private final VillagerRenderer vanilla;
+
+    private HandRenderer(EntityRendererProvider.Context context) {
+        super(context, new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER)), 0.48F);
+        vanilla = new VillagerRenderer(context);
+        addLayer(new HumanoidArmorLayer<>(this,
+                new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
+                new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),
+                context.getModelManager()));
+        addLayer(new ItemInHandLayer<>(this, context.getItemInHandRenderer()));
+    }
+
+    @Override public ResourceLocation getTextureLocation(Villager villager) {
+        if (villager instanceof HandEntity hand)
+            return hand.isVillageLord() ? LORD : UNIFORMS.get(hand.profession());
+        return vanilla.getTextureLocation(villager);
+    }
+
+    @Override public void render(Villager villager, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
+        if (villager instanceof HandEntity)
+            super.render(villager, yaw, partial, pose, buffers, light);
+        else vanilla.render(villager, yaw, partial, pose, buffers, light);
+    }
+
+    private static ResourceLocation skin(String role) {
+        return ResourceLocation.fromNamespaceAndPath(Bandfolk.ID, "textures/entity/hand_" + role + ".png");
+    }
+
+    @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(EntityType.VILLAGER, HandRenderer::new);
+    }
+}

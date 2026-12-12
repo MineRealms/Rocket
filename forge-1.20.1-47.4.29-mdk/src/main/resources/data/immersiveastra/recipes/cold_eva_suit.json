@@ -1,0 +1,15 @@
+{
+  "type": "immersiveastra:eva_thermal_refit",
+  "template": {
+    "item": "minecraft:white_wool"
+  },
+  "base": {
+    "item": "immersiveastra:hv_eva_kit"
+  },
+  "addition": {
+    "item": "minecraft:powder_snow_bucket"
+  },
+  "result": {
+    "item": "immersiveastra:cold_eva_suit"
+  }
+}

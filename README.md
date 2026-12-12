@@ -1,6 +1,6 @@
 # ROCKET
 
-主世界雇佣与派工见[伙计玩家指南](docs/bandfolk/README.md)。月面与火星地下探索见[十处文明遗址](docs/39-lunar-and-martian-sites.md)。
+主世界的伙计、村庄与边境研究所由独立的 Astra 文明模组提供，见[安装与玩家说明书](docs/bandfolk/README.md)。沉浸式火箭负责航天与行星系统，也保留依赖行星设备的月球与火星遗址，见[十处文明遗址](docs/39-lunar-and-martian-sites.md)。
 
 Development runtime bundle: [setup, pinned mods and verification](docs/38-development-runtime-bundle.md).
 

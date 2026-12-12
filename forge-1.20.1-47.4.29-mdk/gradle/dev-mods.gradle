@@ -155,7 +155,7 @@ def refmapMappings = renamer.convert('devSrgToNamed', minecraft.dependency.toSrg
 // Production dependency refmaps still use SRG even after their class files are renamed.
 minecraft.runs.configureEach {
     // Directory-based development mods do not receive the jar manifest's MixinConfigs.
-    ['client', 'vehicle', 'gcyr', 'launch'].each { name ->
+    ['client', 'vehicle', 'gcyr', 'launch', 'venus'].each { name ->
         args '--mixin', "immersiveastra.${name}.mixins.json"
     }
     systemProperty 'mixin.env.remapRefMap', 'true'

@@ -1,0 +1,18 @@
+{
+  "structures": [
+    {
+      "structure": "immersiveastra:lunar_village",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 52,
+    "separation": 32,
+    "salt": 28430197,
+    "exclusion_zone": {
+      "other_set": "immersiveastra:lunar_mirror_array",
+      "chunk_count": 6
+    }
+  }
+}

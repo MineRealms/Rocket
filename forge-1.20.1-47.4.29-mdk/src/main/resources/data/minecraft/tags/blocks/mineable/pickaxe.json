@@ -13,6 +13,10 @@
     "immersiveastra:cloister_tablet",
     "immersiveastra:seismic_recorder",
     "immersiveastra:frost_manifest",
-    "immersiveastra:ventilation_governor"
+    "immersiveastra:ventilation_governor",
+    "immersiveastra:rammed_lunar_regolith",
+    "immersiveastra:lunar_paving",
+    "immersiveastra:anorthosite_plaster",
+    "immersiveastra:lunar_vein_light"
   ]
 }

@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "immersiveastra:rammed_lunar_regolith"
+  },
+  "result": "immersiveastra:lunar_paving",
+  "count": 1
+}

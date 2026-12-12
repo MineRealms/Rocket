@@ -15,6 +15,7 @@ from audit_dev_libs import decode_metadata, manifest_attrs, parse_mods_toml, tom
 ROOT = Path(__file__).resolve().parents[1]
 MDK = ROOT / "forge-1.20.1-47.4.29-mdk"
 LIBS = MDK / "libs"
+AE2_FORGE_RELEASE_SHA256 = "fbfee05c6674cb6b00fe425e945ca4818d41eb34069b60dcb4a36221a0390fcc"
 
 
 def cached(home, group, artifact, version):
@@ -97,6 +98,9 @@ def main():
     astral = workspace / "AstralSorcery-1.20.1"
     LIBS.mkdir(exist_ok=True)
     inputs = []
+    ae2_release = LIBS / "appliedenergistics2-forge-15.4.10.jar"
+    if hashlib.sha256(ae2_release.read_bytes()).hexdigest() != AE2_FORGE_RELEASE_SHA256:
+        raise RuntimeError(f"Expected the published AE2 Forge 15.4.10 JAR at {ae2_release}")
 
     def add(path, scope="runtime", source=None):
         if not path.is_file():
@@ -122,9 +126,9 @@ def main():
     add(workspace / "DIFF/mods/TerraBlender-forge-1.20.1-3.0.1.10.jar")
     add(downloaded / "Botania-1.20.1-456-FORGE.jar", source={"url": "https://modrinth.com/mod/botania/version/npY4sRWF"})
     add(downloaded / "jei-1.20.1-forge-15.74.0.234.jar", "client", {"url": "https://modrinth.com/mod/jei/version/6E4ps2ER"})
+    add(ae2_release, source={"url": "https://modrinth.com/mod/ae2/version/7KVs6HMQ", "kind": "upstream-release"})
     for group, artifact, version in (
         ("vazkii.patchouli", "Patchouli", "1.20.1-85-FORGE"),
-        ("appeng", "appliedenergistics2-forge", "15.4.10"),
         ("org.appliedenergistics", "guideme", "20.1.14"),
         ("maven.modrinth", "jade", "11.13.3+forge"),
         ("dev.latvian.mods", "kubejs-forge", "2001.6.5-build.16"),
