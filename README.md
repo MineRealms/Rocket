@@ -53,6 +53,7 @@ Forge 1.20.1 火箭升空与太空维度项目。
 | [ISS 近地轨道视觉参考](docs/07-ascent-visual-reference.md) | NASA 轨道影像与 ISS 风格近地视野 |
 | [审查逐项核实](docs/08-review-findings.md) | 已确认问题、修复及不成立的推断 |
 | [Voxy 与行星尺度 LOD](docs/09-voxy-and-planet-lod.md) | Forge 1.20.1 兼容结论、真实世界缓存和后续集成边界 |
+| [1.21 依赖审计](docs/42-1.21-dependency-audit.md) | 28 个依赖及传递依赖在 1.21/1.21.1 的同等实现、内容缺失、API 差异与迁移门禁 |
 
 ## 工程入口
 
