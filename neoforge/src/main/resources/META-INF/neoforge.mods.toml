@@ -5,6 +5,8 @@ license="All Rights Reserved"
 modId="immersiveastra"
 version="${file.jarVersion}"
 displayName="Immersive Astra"
+logoFile="immersiveastra-dark.png"
+logoBlur=true
 [[mixins]]
 config="immersiveastra.space.mixins.json"
 [[dependencies.immersiveastra]]

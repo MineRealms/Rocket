@@ -115,6 +115,7 @@ def translations = tasks.register('translations') {
     }
 }
 tasks.named('processResources') {
+    from(rootProject.file('../art/branding/immersiveastra-dark.png'))
     from translations
     from(new File(legacy, 'src/main/resources')) { include 'data/immersiveastra/celestial/**', 'data/immersiveastra/heavy_ground_structure.json' }
     exclude 'assets/immersiveastra/flight/**'

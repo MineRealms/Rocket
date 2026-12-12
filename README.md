@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="art/branding/immersiveastra-dark.png">
+    <img src="art/branding/immersiveastra-light.png" alt="Immersive Astra — A massive realistic GT based space exploration mod" width="780">
+  </picture>
+</p>
+
 # Immersive Astra · 沉浸式火箭
 
 一个给 GregTech CEu 工厂接上太空航线的 Minecraft 模组。
