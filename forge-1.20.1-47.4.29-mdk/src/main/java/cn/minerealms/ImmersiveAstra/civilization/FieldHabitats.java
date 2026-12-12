@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.civilization;
 
+import cn.minerealms.ImmersiveAstra.frontier.biology.BioResources;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
@@ -25,6 +26,7 @@ final class FieldHabitats {
         place(event, Civilization.MENDER.get());
         place(event, Civilization.ICE_PACK_BEAST.get());
         place(event, Civilization.SALT_SWARM.get());
+        place(event, BioResources.CRYSTAL_BUG.get());
     }
 
     private static <T extends Mob> void place(SpawnPlacementRegisterEvent event, EntityType<T> type) {
@@ -37,6 +39,7 @@ final class FieldHabitats {
         var world = level.getLevel();
         boolean lunar = type == Civilization.MENDER.get();
         boolean herd = type == Civilization.ICE_PACK_BEAST.get();
+        boolean crystal = type == BioResources.CRYSTAL_BUG.get();
         if (!world.dimension().location().equals(ResourceLocation.fromNamespaceAndPath("gcyr", lunar ? "luna" : "mars"))
                 || !world.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)
                 || !level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above()) || !level.canSeeSky(pos)) return false;
@@ -50,16 +53,16 @@ final class FieldHabitats {
             }) return false;
         } else if (herd) {
             if (!ground.is(Blocks.SNOW_BLOCK) && !id.toString().equals("gcyr:martian_rock")) return false;
-        } else if (level.getDifficulty() == Difficulty.PEACEFUL || !id.toString().equals("gcyr:martian_rock")) {
+        } else if ((!crystal && level.getDifficulty() == Difficulty.PEACEFUL) || !id.toString().equals("gcyr:martian_rock")) {
             return false;
         }
         // WorldGenRegion cannot query live entities. Sample by chunk for sparse machines
         // so repeated placement attempts in the same chunk do not cancel out the rarity.
         if (reason == MobSpawnType.CHUNK_GENERATION) {
-            return !lunar || (net.minecraft.util.Mth.getSeed(pos.getX() >> 4, 0, pos.getZ() >> 4) & 7) == 0;
+            return !lunar && !crystal || (net.minecraft.util.Mth.getSeed(pos.getX() >> 4, crystal ? 1 : 0, pos.getZ() >> 4) & 7) == 0;
         }
-        return random.nextInt(lunar ? 24 : herd ? 4 : 12) == 0
-                && world.getEntities(type, new AABB(pos).inflate(lunar ? 64 : 36), Mob::isAlive).size()
-                    < (lunar ? 1 : herd ? 4 : 3);
+        return random.nextInt(lunar || crystal ? 24 : herd ? 4 : 12) == 0
+                && world.getEntities(type, new AABB(pos).inflate(lunar || crystal ? 64 : 36), Mob::isAlive).size()
+                    < (lunar ? 1 : crystal ? 2 : herd ? 4 : 3);
     }
 }

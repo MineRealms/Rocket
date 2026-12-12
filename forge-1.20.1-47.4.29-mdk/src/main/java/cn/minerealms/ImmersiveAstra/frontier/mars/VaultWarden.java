@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.frontier.mars;
 
 import static cn.minerealms.ImmersiveAstra.frontier.mars.MarsFrontier.*;
 
+import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.sounds.SoundEvents;
@@ -24,10 +25,15 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
-final class VaultWarden extends PathfinderMob {
+final class VaultWarden extends PathfinderMob implements ResidentBehavior.Resident {
+    private final ResidentBehavior resident = new ResidentBehavior(this, ResidentBehavior.Community.MARTIAN, ResidentBehavior.Role.GUARD);
+
     VaultWarden(EntityType<? extends VaultWarden> type, Level level) {
         super(type, level);
+        resident.install(goalSelector, 2);
     }
+
+    @Override public ResidentBehavior residentBehavior() { return resident; }
 
     static AttributeSupplier.Builder attributes() {
         return createMobAttributes().add(Attributes.MAX_HEALTH, 68).add(Attributes.MOVEMENT_SPEED, .26)
@@ -43,7 +49,7 @@ final class VaultWarden extends PathfinderMob {
         goalSelector.addGoal(4, new LookAtPlayerGoal(this, Player.class, 8));
         targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, 6, true, false,
                 target -> target instanceof Player player && isWithinRestriction(player.blockPosition())
-                        && GuildRecord.embargo(player)));
+                        && (resident.wantsToDefend(player) || GuildRecord.embargo(player))));
         targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Mob.class, 12, true, false,
                 target -> target instanceof Enemy && isWithinRestriction(target.blockPosition())));
     }
@@ -53,7 +59,7 @@ final class VaultWarden extends PathfinderMob {
             if (!hasRestriction()) restrictTo(blockPosition(), 19);
             var target = getTarget();
             if (target != null && (!isWithinRestriction(target.blockPosition())
-                    || target instanceof Player player && !GuildRecord.embargo(player))) {
+                    || target instanceof Player player && !resident.wantsToDefend(player) && !GuildRecord.embargo(player))) {
                 setTarget(null);
                 getNavigation().stop();
             }

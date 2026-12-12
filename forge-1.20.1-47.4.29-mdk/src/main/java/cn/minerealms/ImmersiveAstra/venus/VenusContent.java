@@ -59,6 +59,10 @@ public final class VenusContent {
             () -> EntityType.Builder.of(SulfurGlider::new, MobCategory.MONSTER).sized(1.1f, 0.62f)
                     .fireImmune().clientTrackingRange(8).updateInterval(2).build(id("sulfur_glider").toString()));
 
+    public static EntityType<? extends net.minecraft.world.entity.Mob> mirrorMoth() {
+        return DeepVenus.Kind.MIRROR_MOTH.type.get();
+    }
+
     public static void register(IEventBus bus) {
         ITEMS.register(bus);
         ENTITIES.register(bus);

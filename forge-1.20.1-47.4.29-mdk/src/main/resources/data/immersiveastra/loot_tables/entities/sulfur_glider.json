@@ -1,4 +1,17 @@
 {
   "type": "minecraft:entity",
-  "pools": []
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [{ "type": "minecraft:item", "name": "minecraft:blaze_powder" }]
+    },
+    {
+      "rolls": 1,
+      "entries": [{
+        "type": "minecraft:item",
+        "name": "immersiveastra:magic_sulfur",
+        "functions": [{ "function": "minecraft:set_nbt", "tag": "{AstraDonor:\"sulfur_glider\"}" }]
+      }]
+    }
+  ]
 }

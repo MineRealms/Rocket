@@ -7,6 +7,8 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -34,6 +36,34 @@ public final class FrontierWorldgenTests {
         check(test, "proxima_centauri_b", List.of("proxima_seed_court", "proxima_night_lodge"),
                 List.of("proxima_grove_surface", "proxima_caves"), List.of("proxima_suncrest", "proxima_veil_deer"));
         test.succeed();
+    }
+
+    @GameTest(template = "venus_underground_base")
+    public static void outpostsGenerateTheirSingleTemplate(GameTestHelper test) {
+        var overworld = test.getLevel();
+        if (ModList.get().isLoaded("bandfolk")) {
+            checkInitialPiece(test, overworld, ResourceLocation.fromNamespaceAndPath("bandfolk", "frontier_research_outpost"));
+        }
+        if (ModList.get().isLoaded("gcyr")) {
+            var mercury = overworld.getServer().getLevel(ResourceKey.create(Registries.DIMENSION,
+                    ResourceLocation.fromNamespaceAndPath("gcyr", "mercury")));
+            test.assertTrue(mercury != null, "Mercury was not loaded");
+            checkInitialPiece(test, mercury, id("mercury_solar_dispatch"));
+            checkInitialPiece(test, mercury, id("mercury_sorting_yard"));
+        }
+        test.succeed();
+    }
+
+    private static void checkInitialPiece(GameTestHelper test, ServerLevel level, ResourceLocation id) {
+        var registry = level.registryAccess();
+        var structure = registry.registryOrThrow(Registries.STRUCTURE).get(id);
+        test.assertTrue(structure != null, "Missing outpost structure: " + id);
+        var source = level.getChunkSource();
+        var generator = source.getGenerator();
+        // Exercise the registered Jigsaw configuration, independent of the test world's biome at that chunk.
+        var start = structure.generate(registry, generator, generator.getBiomeSource(), source.randomState(),
+                level.getStructureManager(), level.getSeed(), new ChunkPos(0, 0), 0, level, biome -> true);
+        test.assertTrue(start.isValid() && start.getPieces().size() == 1, "Invalid single-template structure start: " + id);
     }
 
     private static void check(GameTestHelper test, String planet, List<String> structures,

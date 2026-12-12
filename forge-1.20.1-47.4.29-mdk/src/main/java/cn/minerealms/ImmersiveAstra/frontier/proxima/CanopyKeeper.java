@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.frontier.proxima;
 
+import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -11,7 +12,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.*;
-import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -19,17 +19,23 @@ import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ItemLike;
 
-final class CanopyKeeper extends AbstractVillager {
-    CanopyKeeper(EntityType<? extends CanopyKeeper> type, Level level) { super(type, level); }
+final class CanopyKeeper extends AbstractVillager implements ResidentBehavior.Resident {
+    private final ResidentBehavior resident = new ResidentBehavior(this, ResidentBehavior.Community.PROXIMA, ResidentBehavior.Role.CIVILIAN);
+
+    CanopyKeeper(EntityType<? extends CanopyKeeper> type, Level level) {
+        super(type, level);
+        resident.install(goalSelector, 3);
+    }
+
+    @Override public ResidentBehavior residentBehavior() { return resident; }
 
     static AttributeSupplier.Builder attributes() {
         return createMobAttributes().add(Attributes.MAX_HEALTH, 26).add(Attributes.MOVEMENT_SPEED, .26)
-                .add(Attributes.FOLLOW_RANGE, 16);
+                .add(Attributes.FOLLOW_RANGE, 16).add(Attributes.ATTACK_DAMAGE, 2);
     }
 
     @Override protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
-        goalSelector.addGoal(1, new AvoidEntityGoal<>(this, Monster.class, 7, 1.1, 1.25));
         goalSelector.addGoal(2, new TradeWithPlayerGoal(this));
         goalSelector.addGoal(3, new MoveTowardsRestrictionGoal(this, .95));
         goalSelector.addGoal(4, new LookAtPlayerGoal(this, Player.class, 6));
@@ -43,7 +49,7 @@ final class CanopyKeeper extends AbstractVillager {
     }
 
     @Override protected InteractionResult mobInteract(Player player, InteractionHand hand) {
-        if (!isAlive() || isTrading() || player.isSpectator() || hand != InteractionHand.MAIN_HAND)
+        if (!isAlive() || isSleeping() || getTarget() != null || isTrading() || player.isSpectator() || hand != InteractionHand.MAIN_HAND)
             return super.mobInteract(player, hand);
         if (!level().isClientSide) {
             setTradingPlayer(player);

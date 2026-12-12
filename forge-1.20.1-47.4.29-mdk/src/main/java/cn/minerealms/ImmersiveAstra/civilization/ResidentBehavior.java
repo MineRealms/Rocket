@@ -1,0 +1,629 @@
+package cn.minerealms.ImmersiveAstra.civilization;
+
+import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.storage.NpcAid;
+import cn.minerealms.ImmersiveAstra.storage.NpcMedicine;
+import cn.minerealms.ImmersiveAstra.storage.NpcStorageLids;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntitySelector;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.ai.util.DefaultRandomPos;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.npc.AbstractVillager;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.TridentItem;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.HopperBlockEntity;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.Tags;
+import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.event.entity.living.LivingDropsEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid = ExampleMod.MODID)
+public final class ResidentBehavior {
+    public interface Resident {
+        @Nullable ResidentBehavior residentBehavior();
+        default boolean protectsTerritory() { return true; }
+        default void witnessedTrespass(Player player) {}
+    }
+
+    public enum Community { LUNAR, MARTIAN, MERCURY, PROXIMA, VENUS, VENUS_CHOIR }
+    public enum Role { CIVILIAN, CLERK, GUARD, MACHINE, CASTER, TERRITORY_ONLY }
+
+    private static final int REACH = 8;
+    private static final double INTERACTION = 2.75;
+    private static final String SUPPLIES = "AstraResidentItems";
+    private final PathfinderMob mob;
+    private final Community community;
+    private final Role role;
+    private final BooleanSupplier active;
+    private final NpcAid<PathfinderMob> aid;
+    private SimpleContainer supplies;
+    private int useAgain, recoveredAfter, lastInjury;
+    private UUID trespasser;
+    private long alertUntil;
+    private AlienTerritory.Claim claim;
+    private long nextClaim;
+    private BlockPos claimCenter;
+    private boolean busy;
+
+    public ResidentBehavior(PathfinderMob mob, Community community, Role role) {
+        this(mob, community, role, () -> true);
+    }
+
+    public ResidentBehavior(PathfinderMob mob, Community community, Role role, BooleanSupplier active) {
+        this.mob = mob;
+        this.community = community;
+        this.role = role;
+        this.active = active;
+        aid = new NpcAid<>(mob, PathfinderMob.class, other -> of(other).aid);
+    }
+
+    public void install(GoalSelector goals, int carePriority) {
+        if (role == Role.TERRITORY_ONLY) return;
+        if (role == Role.CIVILIAN || role == Role.CLERK || role == Role.MACHINE) {
+            goals.addGoal(1, new Defend());
+            if (mob.getNavigation() instanceof GroundPathNavigation ground) {
+                ground.setCanOpenDoors(true);
+                goals.addGoal(2, new OpenDoorGoal(mob, true));
+            }
+        }
+        if (role == Role.CIVILIAN) goals.addGoal(2, new ResidentRest(mob,
+                () -> active() && mob.getTarget() == null && !trading() && ResidentRest.night(mob.level()),
+                this::claimBed));
+        goals.addGoal(carePriority, new SuppliesRun());
+    }
+
+    @Nullable static ResidentBehavior of(PathfinderMob mob) {
+        return mob instanceof Resident resident ? resident.residentBehavior() : null;
+    }
+
+    boolean active() { return active.getAsBoolean(); }
+    public boolean busy() { return busy; }
+
+    public void claimBed(BlockPos bed) {
+        var home = mob.getPersistentData();
+        home.putLong("AstraResidentBed", bed.asLong());
+        home.putString("AstraResidentBedDimension", mob.level().dimension().location().toString());
+        nextClaim = 0;
+    }
+    boolean trading() { return mob instanceof AbstractVillager villager && villager.isTrading(); }
+    boolean biological() { return role != Role.CLERK && role != Role.MACHINE && role != Role.GUARD; }
+
+    boolean sameGroup(ResidentBehavior other) {
+        if (other == null || other.community != community || mob.level() != other.mob.level()) return false;
+        if (!(mob.level() instanceof ServerLevel level)) return false;
+        var first = claim(level);
+        var second = other.claim(level);
+        if (first != null && second != null && first.structure() != null && second.structure() != null)
+            return first.equals(second);
+        return mob.hasRestriction() && other.mob.hasRestriction()
+                && mob.getRestrictCenter().distSqr(other.mob.getRestrictCenter()) <= 144;
+    }
+
+    @Nullable AlienTerritory.Claim claim(ServerLevel level) {
+        if (level.getGameTime() >= nextClaim || !mob.getRestrictCenter().equals(claimCenter)) {
+            nextClaim = level.getGameTime() + 100 + (mob.getId() & 31);
+            claimCenter = mob.getRestrictCenter().immutable();
+            claim = AlienTerritory.choose(level, mob);
+        }
+        return claim;
+    }
+
+    void report(Player player) {
+        trespasser = player.getUUID();
+        alertUntil = mob.level().getGameTime() + 240;
+        if (mob instanceof Resident resident) resident.witnessedTrespass(player);
+        if ((role == Role.GUARD || role == Role.CASTER) && mob.getTarget() == null && legalTarget(player)) mob.setTarget(player);
+    }
+
+    public boolean reportedPlayer(Player player) { return player.getUUID().equals(trespasser); }
+
+    public boolean wantsToDefend(Player player) {
+        if (!(mob.level() instanceof ServerLevel level) || !reportedPlayer(player)
+                || level.getGameTime() >= alertUntil || !legalTarget(player)) return false;
+        var territory = claim(level);
+        return territory != null && territory.contains(player.blockPosition());
+    }
+
+    private boolean legalTarget(@Nullable LivingEntity target) {
+        return target != null && target.isAlive() && target.level() == mob.level()
+                && EntitySelector.NO_CREATIVE_OR_SPECTATOR.test(target)
+                && !mob.isAlliedTo(target) && mob.isWithinRestriction(target.blockPosition())
+                && mob.distanceToSqr(target) <= REACH * REACH
+                && (!(target instanceof PathfinderMob resident) || !sameGroup(of(resident)));
+    }
+
+    SimpleContainer inventory() {
+        if (mob instanceof AbstractVillager villager) return villager.getInventory();
+        if (supplies == null) {
+            supplies = new SimpleContainer(8);
+            supplies.fromTag(mob.getPersistentData().getList(SUPPLIES, Tag.TAG_COMPOUND));
+            supplies.addListener(changed -> mob.getPersistentData().put(SUPPLIES, supplies.createTag()));
+        }
+        return supplies;
+    }
+
+    private static boolean weapon(ItemStack stack) {
+        return Mob.getEquipmentSlotForItem(stack).isArmor() || stack.getItem() instanceof SwordItem
+                || stack.getItem() instanceof AxeItem || stack.getItem() instanceof TridentItem;
+    }
+
+    private boolean gear(ItemStack stack) {
+        // A caster keeps its issued focus. It can still put on armor.
+        return biological() && (role == Role.CASTER ? Mob.getEquipmentSlotForItem(stack).isArmor() : weapon(stack));
+    }
+
+    private boolean valuable(ItemStack stack) {
+        return biological() && (weapon(stack) || stack.is(Tags.Items.GEMS) || stack.is(Items.ENCHANTED_BOOK)
+                || stack.is(Items.GOLD_INGOT) || stack.is(Items.ENCHANTED_GOLDEN_APPLE));
+    }
+
+    private boolean acceptsDrop(ItemStack stack) {
+        return (valuable(stack) || (biological() ? NpcMedicine.safeFood(stack, mob) || NpcMedicine.healingPotion(stack)
+                : stack.is(Items.COPPER_INGOT))) && inventory().canAddItem(stack);
+    }
+
+    private boolean needsCare() {
+        return mob.tickCount >= useAgain && mob.getMaxHealth() - mob.getHealth() >= (biological() ? 2 : 4)
+                && !mob.hasEffect(MobEffects.REGENERATION);
+    }
+
+    private int medicine(Container box) {
+        if (!needsCare()) return -1;
+        if (biological()) return NpcMedicine.treatmentSlot(box, mob, false);
+        for (int slot = 0; slot < box.getContainerSize(); slot++)
+            if (box.getItem(slot).is(Items.COPPER_INGOT)) return slot;
+        return -1;
+    }
+
+    private boolean treat(Container box) {
+        int slot = medicine(box);
+        if (slot < 0) return false;
+        var dose = box.removeItem(slot, 1);
+        if (dose.isEmpty()) return false;
+        box.setChanged();
+        if (biological()) NpcMedicine.administer(dose, mob);
+        else {
+            mob.heal(6);
+            mob.playSound(net.minecraft.sounds.SoundEvents.IRON_GOLEM_REPAIR, .6f, 1);
+        }
+        useAgain = mob.tickCount + 60;
+        recoveredAfter = 0;
+        return true;
+    }
+
+    private int equipmentSlot(Container box) {
+        return biological() ? NpcMedicine.gearSlot(box, mob, this::gear, inventory()::canAddItem) : -1;
+    }
+
+    private boolean equip(Container box) {
+        int slot = equipmentSlot(box);
+        if (slot < 0) return false;
+        var stack = box.removeItem(slot, 1);
+        var equipment = Mob.getEquipmentSlotForItem(stack);
+        var previous = mob.getItemBySlot(equipment);
+        if (!previous.isEmpty()) inventory().addItem(previous);
+        mob.setItemSlot(equipment, stack);
+        mob.setDropChance(equipment, 2);
+        box.setChanged();
+        return true;
+    }
+
+    @SubscribeEvent
+    public static void tick(LivingEvent.LivingTickEvent event) {
+        if (!(event.getEntity() instanceof PathfinderMob mob) || !(mob.level() instanceof ServerLevel level)
+                || mob.isNoAi() || !mob.isAlive() || mob.tickCount % 20 != (mob.getId() & 15)) return;
+        var mind = of(mob);
+        if (mind != null && mind.active()) mind.tickSupplies(level);
+    }
+
+    private void tickSupplies(ServerLevel level) {
+        if (role == Role.TERRITORY_ONLY) return;
+        if (lastInjury != mob.getLastHurtByMobTimestamp() || mob.getTarget() != null || !needsCare()) recoveredAfter = 0;
+        else if ((recoveredAfter += 20) >= 600) {
+            mob.heal(1);
+            recoveredAfter = 0;
+        }
+        lastInjury = mob.getLastHurtByMobTimestamp();
+        if (mob.isSleeping() || trading()) return;
+        boolean critical = mob.getHealth() <= mob.getMaxHealth() * .4f;
+        boolean treated = (!aid.assigned() || critical) && treat(inventory());
+        equip(inventory());
+        // Under attack, use only the supplies already within arm's reach.
+        if (!treated && critical && mob.getTarget() != null && needsCare() && ForgeEventFactory.getMobGriefingEvent(level, mob)) {
+            for (var pos : boxes(level).stream().limit(4).toList()) {
+                if (!reaches(level, pos)) continue;
+                var box = storage(level, pos);
+                if (box != null && treat(box)) {
+                    NpcStorageLids.open(level, pos, mob);
+                    break;
+                }
+            }
+        }
+        if (mob.getTarget() instanceof Player player && (role == Role.GUARD || role == Role.CASTER)
+                && reportedPlayer(player) && player != mob.getLastHurtByMob() && !wantsToDefend(player)) mob.setTarget(null);
+    }
+
+    @SubscribeEvent
+    public static void dropSupplies(LivingDropsEvent event) {
+        if (!(event.getEntity() instanceof PathfinderMob mob) || mob instanceof AbstractVillager) return;
+        var mind = of(mob);
+        if (mind == null || mind.role == Role.TERRITORY_ONLY) return;
+        var stash = mind.inventory();
+        for (int slot = 0; slot < stash.getContainerSize(); slot++) {
+            var stack = stash.removeItemNoUpdate(slot);
+            if (!stack.isEmpty()) event.getDrops().add(new ItemEntity(mob.level(), mob.getX(), mob.getY(), mob.getZ(), stack));
+        }
+        stash.setChanged();
+    }
+
+    private List<BlockPos> boxes(ServerLevel level) {
+        var center = mob.blockPosition();
+        var territory = claim(level);
+        if (territory == null) return List.of();
+        List<BlockPos> found = new ArrayList<>();
+        for (int x = SectionPos.blockToSectionCoord(center.getX() - REACH);
+                x <= SectionPos.blockToSectionCoord(center.getX() + REACH); x++) {
+            for (int z = SectionPos.blockToSectionCoord(center.getZ() - REACH);
+                    z <= SectionPos.blockToSectionCoord(center.getZ() + REACH); z++) {
+                var chunk = level.getChunkSource().getChunkNow(x, z);
+                if (chunk == null) continue;
+                chunk.getBlockEntities().forEach((pos, entity) -> {
+                    if ((entity instanceof ChestBlockEntity || entity instanceof BarrelBlockEntity)
+                            && territory.contains(pos) && pos.closerToCenterThan(mob.position(), REACH)
+                            && mob.isWithinRestriction(pos)) found.add(pos);
+                });
+            }
+        }
+        found.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(mob.position())));
+        return found;
+    }
+
+    private static boolean unlocked(ServerLevel level, BlockPos pos) {
+        if (!level.hasChunkAt(pos) || !(level.getBlockEntity(pos) instanceof RandomizableContainerBlockEntity container))
+            return false;
+        var data = container.saveWithoutMetadata();
+        return data.getString("Lock").isEmpty() && !data.contains("LootTable")
+                && !container.getPersistentData().getBoolean("astrathief:generated_loot");
+    }
+
+    @Nullable private static Container storage(ServerLevel level, BlockPos pos) {
+        if (!unlocked(level, pos)) return null;
+        var state = level.getBlockState(pos);
+        if (state.getBlock() instanceof ChestBlock chest) {
+            if (state.getValue(ChestBlock.TYPE) != ChestType.SINGLE
+                    && !unlocked(level, pos.relative(ChestBlock.getConnectedDirection(state)))) return null;
+            return ChestBlock.getContainer(chest, state, level, pos, false);
+        }
+        return level.getBlockEntity(pos) instanceof BarrelBlockEntity barrel ? barrel : null;
+    }
+
+    private boolean reaches(ServerLevel level, BlockPos pos) {
+        if (!pos.closerToCenterThan(mob.position(), INTERACTION) || !level.hasChunkAt(pos)) return false;
+        var ray = level.clip(new ClipContext(mob.getEyePosition(), Vec3.atCenterOf(pos),
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mob));
+        return ray.getType() == HitResult.Type.MISS || ray.getBlockPos().equals(pos);
+    }
+
+    private boolean canCarryToStore(Container box) {
+        for (int i = 0; i < box.getContainerSize(); i++) {
+            if (box.getItem(i).isEmpty()) return true;
+        }
+        return false;
+    }
+
+    private boolean deposit(Container box) {
+        var stash = inventory();
+        boolean moved = false;
+        for (int slot = 0; slot < stash.getContainerSize(); slot++) {
+            var stack = stash.getItem(slot);
+            if (!valuable(stack)) continue;
+            var rest = HopperBlockEntity.addItem(stash, box, stack.copy(), null);
+            if (rest.getCount() != stack.getCount()) {
+                stash.setItem(slot, rest);
+                moved = true;
+            }
+        }
+        return moved;
+    }
+
+    private final class SuppliesRun extends Goal {
+        @Nullable private BlockPos box;
+        @Nullable private ItemEntity drop;
+        @Nullable private PathfinderMob patient;
+        @Nullable private Path route;
+        private int nextSearch, deadline;
+        private boolean done;
+
+        SuppliesRun() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
+
+        private boolean calm() {
+            return active() && !mob.isSleeping() && !trading() && mob.getTarget() == null
+                    && (!mob.hasRestriction() || mob.isWithinRestriction());
+        }
+
+        private boolean eligible(PathfinderMob other) {
+            var mind = of(other);
+            return mind != null && mind.active() && mind.role != Role.TERRITORY_ONLY && mind.biological() == biological()
+                    && sameGroup(mind) && !other.isSleeping() && !mind.trading() && other.getTarget() == null
+                    && mind.needsCare() && mob.getHealth() / mob.getMaxHealth() > other.getHealth() / other.getMaxHealth();
+        }
+
+        @Override public boolean canUse() {
+            if (!calm() || mob.tickCount < nextSearch || !(mob.level() instanceof ServerLevel level)) return false;
+            nextSearch = mob.tickCount + 40 + (mob.getId() & 15);
+            boolean allowed = ForgeEventFactory.getMobGriefingEvent(level, mob);
+            List<BlockPos> stores = null;
+            boolean urgent = mob.getHealth() <= mob.getMaxHealth() * .4f;
+            if (urgent && needsCare() && allowed) {
+                stores = boxes(level);
+                if (findBox(level, stores, candidate -> medicine(candidate) >= 0)) return true;
+            }
+            if (!urgent) {
+                patient = aid.select(level, true, this::eligible);
+                if (patient != null) {
+                    var care = of(patient);
+                    if (care.medicine(inventory()) >= 0) return true;
+                    if (stores == null && allowed) stores = boxes(level);
+                    if (stores != null && findBox(level, stores, candidate -> {
+                        int slot = care.medicine(candidate);
+                        return slot >= 0 && inventory().canAddItem(candidate.getItem(slot).copyWithCount(1));
+                    })) return true;
+                    aid.stop();
+                    patient = null;
+                }
+            }
+            boolean carrying = inventory().hasAnyMatching(ResidentBehavior.this::valuable);
+            if (!allowed) return false;
+            if (needsCare() || carrying || needsGear()) {
+                if (stores == null) stores = boxes(level);
+                if (findBox(level, stores, candidate -> medicine(candidate) >= 0
+                        || equipmentSlot(candidate) >= 0 || carrying && canCarryToStore(candidate))) return true;
+            }
+            var items = level.getEntitiesOfClass(ItemEntity.class, mob.getBoundingBox().inflate(6, 2, 6),
+                    item -> validDrop(item) && mob.hasLineOfSight(item));
+            items.sort(Comparator.comparingDouble(mob::distanceToSqr));
+            for (var item : items.stream().limit(3).toList()) {
+                if (mob.distanceToSqr(item) <= 3 || plan(item.blockPosition(), 0)) {
+                    drop = item;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean validDrop(ItemEntity item) {
+            return item.isAlive() && !item.hasPickUpDelay() && mob.isWithinRestriction(item.blockPosition())
+                    && acceptsDrop(item.getItem());
+        }
+
+        private boolean findBox(ServerLevel level, List<BlockPos> stores, Predicate<Container> useful) {
+            int routes = 0;
+            for (var pos : stores.stream().limit(12).toList()) {
+                var inventory = storage(level, pos);
+                if (inventory == null || !useful.test(inventory)) continue;
+                if (reaches(level, pos)) {
+                    box = pos;
+                    return true;
+                }
+                if (routes++ >= 3) break;
+                if (plan(pos, 1)) {
+                    box = pos;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean plan(BlockPos pos, int distance) {
+            var candidate = mob.getNavigation().createPath(pos, distance);
+            if (candidate == null || !candidate.canReach() || candidate.isDone()) return false;
+            route = candidate;
+            return true;
+        }
+
+        @Override public void start() {
+            done = false;
+            busy = true;
+            deadline = mob.tickCount + 145;
+            if (route != null && !mob.getNavigation().moveTo(route, .85)) done = true;
+        }
+
+        @Override public boolean canContinueToUse() {
+            return !done && calm() && mob.tickCount < deadline && (drop == null || validDrop(drop));
+        }
+
+        @Override public void tick() {
+            var level = (ServerLevel) mob.level();
+            if (patient != null && aid.select(level, true, this::eligible) != patient) { done = true; return; }
+            if (box != null) {
+                if (!reaches(level, box)) { done = mob.getNavigation().isDone(); return; }
+                var container = storage(level, box);
+                if (container == null || !ForgeEventFactory.getMobGriefingEvent(level, mob)) { done = true; return; }
+                boolean used;
+                if (patient == null) {
+                    used = treat(container);
+                    used |= equip(container);
+                    used |= deposit(container);
+                    done = true;
+                } else {
+                    int slot = of(patient).medicine(container);
+                    used = slot >= 0 && inventory().canAddItem(container.getItem(slot).copyWithCount(1));
+                    if (used) {
+                        inventory().addItem(container.removeItem(slot, 1));
+                        container.setChanged();
+                    } else done = true;
+                }
+                if (used) NpcStorageLids.open(level, box, mob);
+                releaseRoute();
+                box = null;
+            } else if (patient != null) {
+                if (aid.inReach(patient)) {
+                    if (of(patient).treat(inventory())) {
+                        mob.getLookControl().setLookAt(patient);
+                        mob.swing(InteractionHand.MAIN_HAND);
+                    }
+                    done = true;
+                } else if (!aid.approach(level, patient, true)) done = true;
+            } else if (drop != null) {
+                if (mob.distanceToSqr(drop) <= 3 && mob.hasLineOfSight(drop)
+                        && ForgeEventFactory.getMobGriefingEvent(level, mob)) {
+                    var stack = drop.getItem();
+                    var left = inventory().addItem(stack);
+                    int picked = stack.getCount() - left.getCount();
+                    if (picked > 0) {
+                        mob.take(drop, picked);
+                        if (left.isEmpty()) drop.discard(); else drop.setItem(left);
+                    }
+                    done = true;
+                } else if (mob.getNavigation().isDone()) done = true;
+            }
+        }
+
+        @Override public void stop() {
+            busy = false;
+            releaseRoute();
+            aid.stop();
+            box = null;
+            drop = null;
+            patient = null;
+        }
+
+        private void releaseRoute() {
+            if (route != null && mob.getNavigation().getPath() == route) mob.getNavigation().stop();
+            route = null;
+        }
+    }
+
+    private boolean needsGear() {
+        if (!biological()) return false;
+        if (role != Role.CASTER && !weapon(mob.getMainHandItem())) return true;
+        for (var slot : EquipmentSlot.values()) {
+            if (slot.isArmor() && mob.getItemBySlot(slot).isEmpty()) return true;
+        }
+        return false;
+    }
+
+    private final class Defend extends Goal {
+        private LivingEntity target;
+        private int nextLook, lastSeen, nextMove, nextHit;
+        private boolean retreat, enforcing;
+
+        Defend() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
+
+        @Override public boolean canUse() {
+            if (!active() || mob.isSleeping() || mob.tickCount < nextLook || !(mob.level() instanceof ServerLevel level))
+                return false;
+            nextLook = mob.tickCount + 10 + (mob.getId() & 7);
+            var attacker = mob.getLastHurtByMob();
+            var player = trespasser == null ? null : level.getPlayerByUUID(trespasser);
+            enforcing = false;
+            if (mob.tickCount - mob.getLastHurtByMobTimestamp() <= 120 && legalTarget(attacker)
+                    && mob.hasLineOfSight(attacker)) target = attacker;
+            else if (player != null && wantsToDefend(player) && mob.hasLineOfSight(player)) {
+                target = player;
+                enforcing = true;
+            }
+            else target = level.getEntitiesOfClass(Mob.class, mob.getBoundingBox().inflate(6, 3, 6),
+                            other -> other != mob && threatening(other) && legalTarget(other) && mob.hasLineOfSight(other))
+                    .stream().min(Comparator.comparingDouble(mob::distanceToSqr)).orElse(null);
+            return target != null;
+        }
+
+        private boolean threatening(Mob other) {
+            var victim = other.getTarget();
+            if (victim == mob || victim instanceof PathfinderMob ally && sameGroup(of(ally))) return true;
+            return other instanceof Enemy && mob.distanceToSqr(other) <= 16
+                    && (!(other instanceof NeutralMob neutral) || neutral.isAngryAt(mob));
+        }
+
+        @Override public void start() {
+            mob.setTarget(target);
+            if (mob instanceof AbstractVillager villager && villager.isTrading()) villager.setTradingPlayer(null);
+            lastSeen = mob.tickCount;
+            nextMove = 0;
+            retreat = false;
+        }
+
+        @Override public boolean canContinueToUse() {
+            return active() && legalTarget(target) && (!enforcing || target instanceof Player player && wantsToDefend(player))
+                    && (mob.hasLineOfSight(target) || mob.tickCount - lastSeen < 40);
+        }
+
+        @Override public void tick() {
+            if (mob.hasLineOfSight(target)) lastSeen = mob.tickCount;
+            double danger = target.getAttribute(Attributes.ATTACK_DAMAGE) == null ? 0
+                    : target.getAttributeValue(Attributes.ATTACK_DAMAGE);
+            retreat = role == Role.MACHINE || mob.getHealth() <= mob.getMaxHealth() * (retreat ? .55 : .35) || danger >= mob.getHealth();
+            mob.getLookControl().setLookAt(target, 30, 30);
+            if (!retreat && mob.distanceToSqr(target) <= 4 && mob.hasLineOfSight(target)) {
+                mob.getNavigation().stop();
+                if (mob.tickCount >= nextHit) {
+                    mob.swing(InteractionHand.MAIN_HAND);
+                    mob.doHurtTarget(target);
+                    nextHit = mob.tickCount + 20;
+                }
+            } else if (mob.tickCount >= nextMove) {
+                nextMove = mob.tickCount + 12;
+                if (retreat) {
+                    var escape = DefaultRandomPos.getPosAway(mob, 7, 3, target.position());
+                    if (escape != null) {
+                        var pos = BlockPos.containing(escape);
+                        if (mob.level().hasChunkAt(pos) && mob.level().getFluidState(pos).isEmpty()
+                                && mob.level().getBlockState(pos.below()).isFaceSturdy(mob.level(), pos.below(), Direction.UP))
+                            mob.getNavigation().moveTo(escape.x, escape.y, escape.z, 1.2);
+                    }
+                } else mob.getNavigation().moveTo(target, 1.1);
+            }
+        }
+
+        @Override public void stop() {
+            if (mob.getTarget() == target) mob.setTarget(null);
+            mob.getNavigation().stop();
+            target = null;
+        }
+
+        @Override public boolean requiresUpdateEveryTick() { return true; }
+    }
+}

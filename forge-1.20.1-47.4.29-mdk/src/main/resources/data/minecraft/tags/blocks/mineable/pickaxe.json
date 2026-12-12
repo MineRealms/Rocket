@@ -1,6 +1,9 @@
 {
   "replace": false,
   "values": [
+    "immersiveastra:solar_fire_turret",
+    "immersiveastra:biofuel_generator",
+    "immersiveastra:cloning_machine",
     "immersiveastra:prism_glass",
     "immersiveastra:chant_brick",
     "immersiveastra:well_conduit",

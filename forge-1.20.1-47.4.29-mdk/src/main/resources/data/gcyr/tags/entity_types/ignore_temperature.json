@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "immersiveastra:interstellar_banker",
     "immersiveastra:pump_engineer",
     "immersiveastra:ice_porter",
     "immersiveastra:seam_mender",
@@ -10,6 +11,7 @@
     "immersiveastra:vent_mechanic",
     "immersiveastra:lunar_ward",
     "immersiveastra:salt_swarm",
+    "immersiveastra:crystal_bug",
     "immersiveastra:ice_pack_beast",
     "immersiveastra:archive_guardian",
     "immersiveastra:venus_resident",

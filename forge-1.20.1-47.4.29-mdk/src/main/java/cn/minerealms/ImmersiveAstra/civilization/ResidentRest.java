@@ -1,32 +1,43 @@
-package cn.minerealms.ImmersiveAstra.venus;
+package cn.minerealms.ImmersiveAstra.civilization;
 
 import java.util.EnumSet;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.level.pathfinder.Path;
 
-final class VenusResidentRest extends Goal {
-    private final VenusResident resident;
+public final class ResidentRest extends Goal {
+    private final PathfinderMob resident;
+    private final BooleanSupplier shouldRest;
+    private final Consumer<BlockPos> bedClaimed;
     private BlockPos bed;
     private Path route;
     private long nextSearch;
     private long routeDeadline;
 
-    VenusResidentRest(VenusResident resident) {
+    public ResidentRest(PathfinderMob resident, BooleanSupplier shouldRest, Consumer<BlockPos> bedClaimed) {
         this.resident = resident;
+        this.shouldRest = shouldRest;
+        this.bedClaimed = bedClaimed;
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
-    private boolean shouldRest() {
-        return VenusResident.restTime(resident.level()) && resident.getTarget() == null && !resident.isTrading();
+    public static boolean night(Level level) {
+        long time = Math.floorMod(level.getDayTime(), 24000L);
+        return time >= 12500 && time < 23500;
     }
 
     @Override public boolean canUse() {
-        if (!shouldRest()) return false;
+        if (!resident.hasRestriction() || !shouldRest.getAsBoolean()) return false;
         if (resident.isSleeping()) return true;
         if (!(resident.level() instanceof ServerLevel level) || level.getGameTime() < nextSearch) return false;
         nextSearch = level.getGameTime() + 40 + resident.getRandom().nextInt(20);
@@ -54,7 +65,7 @@ final class VenusResidentRest extends Goal {
     }
 
     @Override public boolean canContinueToUse() {
-        return shouldRest() && (resident.isSleeping() || bed != null && available(bed)
+        return shouldRest.getAsBoolean() && (resident.isSleeping() || bed != null && available(bed)
                 && resident.level().getGameTime() < routeDeadline
                 && (!resident.getNavigation().isDone() || bed.closerToCenterThan(resident.position(), 2)));
     }
@@ -71,10 +82,16 @@ final class VenusResidentRest extends Goal {
     }
 
     private void trySleep() {
-        if (bed == null || !bed.closerToCenterThan(resident.position(), 2) || !available(bed)
-                || !VenusResidentSupplies.canReach(resident, bed, 2)) return;
+        if (bed == null || !bed.closerToCenterThan(resident.position(), 2) || !available(bed)) return;
+        var hit = resident.level().clip(new ClipContext(resident.getEyePosition(), bed.getCenter(),
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, resident));
+        if (hit.getType() != HitResult.Type.MISS && !hit.getBlockPos().equals(bed)) {
+            var foot = bed.relative(resident.level().getBlockState(bed).getValue(BedBlock.FACING).getOpposite());
+            if (!hit.getBlockPos().equals(foot)) return;
+        }
         resident.getNavigation().stop();
         resident.startSleeping(bed);
+        bedClaimed.accept(bed);
     }
 
     private boolean available(BlockPos pos) {

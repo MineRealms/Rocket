@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.venus;
 
+import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
+import cn.minerealms.ImmersiveAstra.civilization.ResidentRest;
 import java.util.Comparator;
 import java.util.EnumSet;
 import net.minecraft.core.BlockPos;
@@ -41,7 +43,7 @@ import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.ForgeEventFactory;
 
-public final class VenusResident extends AbstractVillager {
+public final class VenusResident extends AbstractVillager implements ResidentBehavior.Resident {
     private static final String POST = "VenusPost";
     private static final String CATALOG = "VenusCatalog";
     private static final String RESTOCK = "VenusRestock";
@@ -50,12 +52,22 @@ public final class VenusResident extends AbstractVillager {
     private static final double BASE_ATTACK_DAMAGE = 3.5;
     private static final int POST_RADIUS = 12;
     private final VenusResidentSupplies supplies = new VenusResidentSupplies(this);
+    private final ResidentBehavior resident = new ResidentBehavior(this, ResidentBehavior.Community.VENUS, ResidentBehavior.Role.TERRITORY_ONLY);
     private String catalog = "";
     private long lastRestock = Long.MIN_VALUE;
     private int lastSeenThreat;
     private int spellDelay;
 
     VenusResidentSupplies supplies() { return supplies; }
+    @Override public ResidentBehavior residentBehavior() { return resident; }
+
+    @Override public void witnessedTrespass(Player player) {
+        if (getTarget() == null && canDefendAgainst(player)) {
+            lastSeenThreat = tickCount;
+            setTarget(player);
+            setTradingPlayer(null);
+        }
+    }
 
     void equipFoundGear(ItemStack stack) {
         setItemSlotAndDropWhenKilled(getEquipmentSlotForItem(stack), stack);
@@ -64,6 +76,8 @@ public final class VenusResident extends AbstractVillager {
     VenusResident(EntityType<? extends VenusResident> type, Level level) {
         super(type, level);
         setCanPickUpLoot(true);
+        goalSelector.addGoal(3, new ResidentRest(this,
+                () -> restTime(level()) && getTarget() == null && !isTrading(), resident::claimBed));
         goalSelector.addGoal(5, supplies.storeRun());
         if (getNavigation() instanceof GroundPathNavigation ground) ground.setCanOpenDoors(true);
     }
@@ -82,7 +96,6 @@ public final class VenusResident extends AbstractVillager {
             }
         });
         goalSelector.addGoal(2, new OpenDoorGoal(this, true));
-        goalSelector.addGoal(3, new VenusResidentRest(this));
         goalSelector.addGoal(4, new TradeWithPlayerGoal(this));
         goalSelector.addGoal(5, new MoveTowardsRestrictionGoal(this, 0.8));
         goalSelector.addGoal(6, new Scavenge());
@@ -101,8 +114,7 @@ public final class VenusResident extends AbstractVillager {
     }
 
     static boolean restTime(Level level) {
-        long time = Math.floorMod(level.getDayTime(), 24000L);
-        return time >= 12500 && time < 23500;
+        return ResidentRest.night(level);
     }
 
     @Override protected void customServerAiStep() {
@@ -110,7 +122,9 @@ public final class VenusResident extends AbstractVillager {
         if (!hasRestriction()) restrictTo(blockPosition(), POST_RADIUS);
         var target = getTarget();
         if (target == null || getSensing().hasLineOfSight(target)) lastSeenThreat = tickCount;
-        if (target != null && (!canDefendAgainst(target) || tickCount - lastSeenThreat > 80)) setTarget(null);
+        if (target != null && (!canDefendAgainst(target) || tickCount - lastSeenThreat > 80
+                || target instanceof Player player && target != getLastHurtByMob()
+                && resident.reportedPlayer(player) && !resident.wantsToDefend(player))) setTarget(null);
         if (getTarget() != null && isTrading()) setTradingPlayer(null);
         if (isSleeping() && (!restTime(level()) || getTarget() != null)) stopSleeping();
         if (spellDelay > 0) spellDelay--;
