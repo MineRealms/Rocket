@@ -1,133 +1,155 @@
-# ROCKET / Immersive Astra
+# Immersive Astra · 沉浸式火箭
 
-统一开发分支为 `main`。Forge 1.20.1 是功能基线，NeoForge 1.21.1 仍在移植。两个版本分别生成 Immersive Astra、Astra Civilization 和 Astra Thief 三个模组。参见[构建说明](multiversion/README.md)与[核心玩法联测](docs/audit/1.21/17-logistics.md)。
+一个给 GregTech CEu 工厂接上太空航线的 Minecraft 模组。
 
-Minecraft 1.20.1 / Forge 47.4.29 的航天与工业 Mod。玩家用 GTCEu 生产火箭和舱段，将搭在实际方块上的地面设施、轨道站与轨道工厂连成运输网络。GCYR 提供已经用于实测的地球轨道与月球维度。
+第一枚探空火箭升空时，你得盯着发射台，等返回舱落地，再把飞行数据送去分析。等到轨道工厂开工，你更关心的可能是另一件事——地面仓库里只剩两块热控板了，下一班船什么时候回来？
 
-主世界的伙计、村庄与边境研究所由独立的 Astra 文明模组提供，见[安装与玩家说明书](docs/bandfolk/README.md)。沉浸式火箭负责航天与行星系统，也保留依赖行星设备的月球与火星遗址，见[十处文明遗址](docs/39-lunar-and-martian-sites.md)。
+在 Immersive Astra 里，这两件事用的是同一套发射设施。你可以亲自搭乘 C-20 去空间站接通产线，也可以留在地面，给遥测中心编一张工作流，让它按库存发货、等加工、派船接回成品。
 
-Development runtime bundle: [setup, pinned mods and verification](docs/38-development-runtime-bundle.md).
+![云层上方的发射平台、服务塔和待发火箭](docs/validation/launch-complex-20261208/overview.png)
 
-## 快速开始
+[安装](#安装) · [第一次发射](#第一次发射) · [空间站](#在轨道上建厂) · [自动货运](#让货船跑起来) · [遥测和工作流](#在地面看一条轨道产线) · [登月](#从空间站出发去月球) · [行星探索](#落地以后) · [魔法联动](#把实验室搬上轨道)
 
-开发客户端从仓库根目录运行 `Start-Minecraft.bat`。在 [Forge 工程](forge-1.20.1-47.4.29-mdk/) 内，也可以按下列命令启动客户端、启动专服或构建。初次启动会准备 Gradle、Minecraft 和 Java 工具链。游戏使用 Java 17，开发依赖及其固定版本见 [运行环境](docs/38-development-runtime-bundle.md)。
+## 安装
 
-```powershell
-.\run-client.bat
-.\run-server.bat
-.\build-mod.bat
-```
+| Minecraft | 加载器 | 游戏 Java | 版本说明 |
+| --- | --- | --- | --- |
+| 1.20.1 | Forge 47.4.29 | 17 | 使用 Forge 版 GTCEu 与配套模组 |
+| 1.21.1 | NeoForge 21.1.262 | 21 | Alpha，使用 GTCEu 7.5.2 及对应的 NeoForge 依赖 |
 
-构建完成后，可部署的 Mod 位于 `forge-1.20.1-47.4.29-mdk/build/libs/immersiveastra-1.0.0.jar`。源码以外的固定依赖可查 [模组清单](forge-1.20.1-47.4.29-mdk/libs/bundle.json)。
+**玩航天工业请安装 Immersive Astra 和 GTCEu。** 想去下文的行星寻找遗址，还需要能提供相应维度的 GCYR。多人游戏请让客户端和服务端使用同一套版本。两个加载器之间没有存档转换工具，换版本请另开世界。
 
-GT 多方块按结构预览搭建。从 HV 起可以铺设普通货运航线，EV 起可以把航线接入遥测和节点工作流，IV 起可以在轨道建设工业加工链。AssimpLoader 提供设施模型，AE2 可接入货运库存，JEI 可向节点拖入物品与流体。各档配方、运行依赖和可选集成入口见 [LV–UHV 航天制造](docs/39-lv-uhv-manufacturing.md)。
+- **JEI** 可以查配方、看多方块结构，还能把物品和流体拖进工作流的选材槽。
+- **AE2** 可以给货运总线供货、接收成品，也可以用 ME 标签货运接口直接接入网络。
+- **FTB Teams** 让站主和遥测中心的所有者按队伍共享设施。装好后仍需手动开启共享。
+- **AssimpLoader** 用于部分设施和航天器的模型显示。魔法联动根据已安装的模组开放。
 
-## 玩法进度
+仓库还提供两个可以单独安装的附属。**Astra Civilization** 管理主世界的村庄、雇佣、施工和边境研究所。**Astra Thief** 加入夜间出没的盗贼。月球遗址、火星地下城和金星居民都在航天主模组里。
 
-| 阶段 | 可以做什么 | 看哪里 |
+从源码构建请看 [Forge 开发环境](docs/38-development-runtime-bundle.md) 或 [Stonecutter 双版本工程](multiversion/README.md)。
+
+## 第一次发射
+
+在 MV 阶段先备好密封件和贮箱壁板。到 HV，给发射场留一片上方开阔、方便接管线的地方。先按 GT 结构预览摆好主控、机壳和各个仓口，再从侧面布置供电、燃料、液氧和回收线。塔架上方别架物流管，火箭要从这里出去。
+
+| 发射台 | 航天器 | 任务与准备 |
 | --- | --- | --- |
-| LV–MV | 预制基础材料和零件，准备 HV 航天产线。 | [航天制造](docs/39-lv-uhv-manufacturing.md) |
-| HV 后期 | 由 P-01 探空和 L-10 无人入轨取得前置数据，再用 LP-2、C-20 部署地球轨道 S-0。主服务舱接六向节点，可扩建工坊。普通 C-20 固定航线可按库存自动补货。 | [HV 首航](docs/27-hv-first-flight.md) · [航线](docs/42-freight-dispatch.md) · [S-0 空间站](docs/40-modular-orbital-station.md) |
-| EV | 建造遥测中心和扩展模块，用 Pad 查任务；也可组装独立屏幕和远程指示器。工作流可读取设施状态、发货和记录回执。EV 工坊沿用 HV 工坊的主体。 | [遥测与工作流](docs/43-telemetry-workflows.md) |
-| IV | 接上可穿行的轨道组装舱、轨道冶炼工厂和工艺重力舱，制作热控板、承力环等。红绿信号线可以联动货运端口、AE2 与普通红石。 | [模块化空间站](docs/40-modular-orbital-station.md) · [货运信号](docs/42-freight-dispatch.md#me遥测中心和信号) |
-| LuV–UHV | LuV 可扩建真空、材料和可调重力舱，ZPM 扩建洁净与精密组装舱。遥测中心从 LuV 引入算力和研究数据，后续级别逐步提高要求。 | [站体扩建](docs/40-modular-orbital-station.md#舱室进度与生产分工) · [遥测等级](art/telemetry_center/README.md) |
+| LP-0 | P-01 探空火箭 | 找到返回舱，回收飞行数据，送去分析，取得下一阶段的制导数据。 |
+| LP-1 | L-10 两级火箭 | 完成分离、二级点火、入轨和再入，回收轨道数据。后面的载人和特殊推进任务要用到这段经历。 |
+| LP-2 | C-20 | 先做无人试飞。回收后准备载人资格和生命保障，之后可以送人、运建材、接回轨道产品。 |
+| LP-3 | H-40 | 用重型泊位接大宗货物。安排下行任务前，先在地面建好重型回收坞。 |
 
-空间站主体是实际方块，工坊和大型功能舱预留中央通道。站主可授予访客、船员、工程、货运角色，装有 FTB Teams 时可主动开启队伍共享。工业灯具可接站体供电，持调光器用左右键框选后设定颜色。[空间站权限与照明](docs/40-modular-orbital-station.md)
+**第一次试飞记得亲自回收。** 工厂能替你生产下一枚火箭，个人任务资格还得由你自己取得。多人开荒时，打算上天的队员最好各做一遍前置任务。
 
-## 从地面生产到轨道加工，再把成品运回
+如果控制台不肯点火，先看结构有没有成型，再检查套件型号、燃料和液氧是否接对仓口、电量是否充足，最后沿发射轴往上查看有没有方块挡路。
 
-1. **搭设施。** 在地面建 EV 成型压机、LP-2、返航对接中心和遥测中心；在轨道部署 S-0，接上已供电的 IV 轨道组装舱。给遥测中心绑定飞行控制与轨道物流扩展，给 LP-2 提供 C-20 套件、燃料、液氧和 EU。
-2. **接两条航线。** 用货运航线卡依次点发货总线、LP-2 主控、收货总线。上行把地面压机接到轨道组装舱，下行把轨道成品发货总线接到地面返航对接中心的收货总线。两条航线可保持自动补货关闭，由节点提交固定批量的运单。
-3. **跑生产。** 地面压机用 2 个贮箱壁板、4 块钛板、2 块 PTFE 板产出 4 块承压壳体层压板。第一艘 C-20 送其中 2 块上行。轨道组装舱再消耗 4 块铜板和 4 块铝板，加工成 4 块轨道热控板。第二艘 C-20 升空接货并返航。
-4. **收货与回收。** 返航对接中心是 9×9 GT 结构，收货总线在控制器后 1 格，着陆中心在后 5 格。每次卸货需 8,192 EU。卸货条件不足时，货物留在舱内等待。LP-2 回收的返回舱可在 HV 装配机翻修，用于下一套 C-20。
+[HV 首航与发射台布局](docs/27-hv-first-flight.md) · [航天材料和制造](docs/39-lv-uhv-manufacturing.md) · [舱外服与装备](docs/35-equipment-models-and-eva.md)
 
-### 用节点自动发单
+## 在轨道上建厂
+
+HV 后期就可以动工建造 **S-0 空间站**。站体由能走进去的方块舱室组成。你可以沿配电廊铺线，从舷窗看母星，也可以拆下一块舱壁接管道。拆之前先关好相邻舱门，给自己留一条有氧的退路。
+
+两个版本的首站施工顺序有些不同。
+
+- **Forge 1.20.1** 的新站先用 C-20 分批送建材。基础站体需要 844 个方块和一件部署组件，分三趟送到同一泊位，齐料后施工。
+- **NeoForge 1.21.1** 先完成 C-20 无人回收，取得载人证书。带上生命保障和站点核心，载人入轨后部署 S-0，再扩建工作甲板和工业舱。
+
+第一间舱室优先接电、供氧、检查气密。供暖会影响温度、水和熔炉，人工重力决定你在舱里怎么走。两者都不能补氧。长条灯适合主通道，薄面板适合低矮舱室，机器背面可以补一盏小工业灯。拿调光器用左右键选两个角，就能一起调色。
+
+| 阶段 | 建议留出的位置 | 用途 |
+| --- | --- | --- |
+| HV 后期 | 主服务舱、对接口、工坊 | 接收补给，维护设备，准备舱外活动。 |
+| EV | 原工坊升级、观测窗 | 做月壤取样设备、承压材料和轨道实验。地面可同时开建遥测中心。 |
+| IV | 轨道组装舱、冶炼工厂、工艺重力舱 | 加工月壤矿物，生产承力环和热控板。把收发总线布置在产线两端。 |
+| LuV | 上层甲板、真空舱、材料舱、重力调整舱 | 控制真空与重力条件，生产高级材料。提前给地面装配线留出研究和供料空间。 |
+| ZPM 及以后 | 下层甲板、洁净舱、精密组装舱 | 接入洁净生产，扩充算力和运输能力。 |
+
+多人站可以分别授予访客、船员、工程和货运权限。来送货的队友只需要相应的货运权限。想出去找点旧设备，带上轨道寻迹仪，循失联信号接驳废弃维修站。残骸、断裂的光伏翼和破损货舱都可以拆回来。
+
+[空间站平面图与扩建顺序](docs/40-modular-orbital-station.md) · [人工重力与供暖](docs/orbital-field-control.md) · [漂流维修站](docs/orbital-salvage.md)
+
+## 让货船跑起来
+
+第一条航线可以只送铜板。这样只要在站里取走一叠铜板，就能看出地面的补货规则有没有设对。
+
+1. **放总线。** 把发货总线接到地面仓库，放在 LP-2 主控 96 格内。收货总线装在站内，离站点锚点不超过 128 格。
+2. **绑航线。** 手持货运航线卡，依次点发货总线、发射台主控、收货总线。下行航线把收发两端对调，另绑一条。
+3. **定库存。** 在收货端选择铜板，设定启动库存、目标库存、批量和等待时间。输入 `#` 可以按标签选材。要运流体，数量按 mB 填。
+4. **给发射台供料。** 持续送入套件、燃料、液氧和 EU，留出回收物的输出位置。想让第二座发射台分担任务，潜行点备用主控，再点收货端确认。
+
+普通 C-20 下行可以回 LP-2，也可以在地面建一座 **9×9 返航对接中心**。收货总线放在主控后方一格，后方第五格是落点，记得留空。普通坞每次卸货用 8,192 EU，重型坞用 32,768 EU。船到了却没见货，先查坞站供电和收货库存。没卸完的货还在原运单里。
+
+运量稳定以后，可以把常跑的线路改走太空电梯。地面和轨道终端配对后，货物走货运车道。轿厢停在另一端时，要先等它空载回来。算补货提前量时，别漏掉这段时间。
+
+[固定航线与 ME 接口](docs/42-freight-dispatch.md) · [重型电梯与轨道施工](docs/34-heavy-space-elevator-design.md)
+
+## 在地面看一条轨道产线
+
+EV 遥测中心能追踪发射台、飞行任务和货运状态。用遥测 Pad 右击主控绑定，离开控制室后对空气右击就能查看。想让全厂都看见进度，可以用边框围出一面显示墙，填上屏幕面板，再用绑定好的 Pad 点一下。每座中心最多接两面独立屏幕。
+
+给飞行控制扩展、轨道物流分配器和遥测信号交换站分别供电，用任务设施绑定器先点主控，再点扩展。中心所有者可以发布和运行工作流。到了 LuV，升级时还要准备研究数据和算力。
+
+### 地面发两块层压板，轨道送回四块热控板
+
+在轨道组装舱备好 **4 块铜板和 4 块铝板**，把上行收货总线接到组装舱输入端，输出端接下行发货总线。地面备好 **2 块承压壳体层压板**。这两条航线都可以关掉自动补货，交给工作流按批次下单。
 
 ```text
 手动触发
-  → 发出货运单（上行，2 件）→ 等待这笔运单完成
-  → 等待条件（空间站热控板库存至少 4）
-  → 发出货运单（下行，4 件）→ 等待这笔运单完成 → 记录结果
+  → 发出上行货运单，运 2 块层压板
+  → 等待这笔运单签收
+  → 等待站内热控板库存达到 4 块
+  → 发出下行货运单，运 4 块热控板
+  → 等待卸货和回收完成
 ```
 
-- 每个「发出货运单」的运单编号接到对应「等待货运单」。该节点可在收货后继续，也可等待卸货与回收结单。将失败和超时接入日志分支。
-- 用「物品／流体选择器 → 查询站点库存 → 数值比较」驱动「等待条件」。在等待节点选中空间站，节点运行时会续租对应区块。
-- 右键遥测主控进入工作流。左侧拖出节点，中间连线，单击卡片在右侧调整设置。点击物品／流体槽可从玩家背包取样或搜索全局目录；JEI 可将材料拖到设置槽，或拖到选择面板右上角的槽。流体以 mB 计量。
-- 用「预演」检查连线和能力，「保存」存草稿，「发布」启用流程，「运行」触发已发布的手动入口。模板以 JSON 交换，导入后按当前世界重绑定航线和空间站。缺失的节点和设施可在灰卡上查看并重新编辑。
+下面是第一趟上行用到的三个节点。黄色线决定先后顺序，绿色线把运单编号交给等待节点。两艘船同时在途时，靠这个编号就知道该等哪一艘。
 
-详细建造、权限和操作顺序见 [工作流教程](docs/43-telemetry-workflows.md#地面制造轨道加工返航卸货)。手持巡检器可在世界中查看已绑定设施和线路。旧工厂图里的「移交物料」需迁移到 GT 实体管线。[受控仓、公开交接与信号巡检](docs/47-automation-cargo-custody.md) · [AE2 标签接口、红绿信号与电梯货运](docs/42-freight-dispatch.md) · [三工作流演示与坐标](docs/48-factory-showcase.md)
+![工作流编辑器中的手动触发、发出货运单、等待货运单和连线](docs/images/trajectory-workflow.png)
 
-## GT 实体管线与信号网络
+从左边的卡片库拖出节点，单击卡片，在右边选航线、填数量。用「查询站点库存」和「数值比较」设置等待条件。接好失败和超时分支，点「预演」检查连线。**保存只会写入草稿，发布后才能运行。** 从别的世界导入模板，记得重新绑定设施。
 
-EV 的遥测中心与信号交换站能通过绝缘线卷和陶瓷中继连接 GT 管线检测、执行覆盖板。每段线最多 24 格，渲染为悬链线。IV 主控新增同维度 64 格无线信号，IV 无线中继可续传。有线和无线均使用明确绑定的设备。
+原料在厂内仍然走 GT 管道。计量盖板读取实际流量，闸门控制通断，信号端口能接红石。绝缘线卷配合陶瓷中继，每段最远 24 格。IV 起可以在同一维度内用无线中继，单跳最远 64 格。查线时拿着巡检器沿管道走一遍，看看哪一段没有信号。
 
-节点可以读取端面、管内流体、电缆负载与管口实际计量，也可以开关 GT 端面和切换出口。物资与 EU 由 GT 管网输送，跨维度货物由飞船或太空电梯运输。旧「移交物料」卡保留在导入图中并标记需要改线。[搭建、权限与旧存档迁移](docs/49-pipe-automation-design.md)
+[工作流编辑与分享](docs/43-telemetry-workflows.md) · [仓口与物料权限](docs/47-automation-cargo-custody.md) · [管道信号](docs/49-pipe-automation-design.md)
 
-## 关联设施
+## 从空间站出发去月球
 
-- **遥测中心**有大厅和分体核心两种形式，追踪玩家登记的发射台、航天器、卫星、地面站等设施。启用可选的 FTB Teams 共享后可纳入同队设施。一个中心最多绑定两块独立屏幕，可切换任务并查看执行阶段。自动发射、调度和信号控制各自由已成型且供电的扩展提供。[设施绑定、屏幕控制与升级](docs/43-telemetry-workflows.md)
-- **太空电梯**从地面委托轨道施工。普通 UV 电梯由站主提交结构材料，重型 UHV 电梯用 S-50 分批运送建材，可在发射台面板或工作流发射。料齐后服务端组装轨道 GT 终端。地面主控显示签收量、施工进度及障碍坐标。[当前实现与设计](docs/34-heavy-space-elevator-design.md#当前实现)
-- **月面地形**在新的 GCYR 月面区块中使用下凹的撞击坑和低坑缘。对应的世界生成入口在 [LunarCraterFeature](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/gcyr/worldgen/LunarCraterFeature.java)。
-- **轨道工艺与可选实验**包括 IV 冶炼与工艺重力、LuV 局部重力和真空加工、ZPM 洁净精密组装。装有 Astral Sorcery 或 Thaumcraft 时，EV 工坊可开启对应的星辉观测或源质实验。[配方与舱段](docs/40-modular-orbital-station.md)
+把 S-0 当作母站。先备足去程和回程的推进剂，检查舱外服电量、供氧和着陆器，再让母站转入月球轨道。转移时站内的仓库和机器留在原坐标，舷窗外的天体和日照会随航程变化。
 
-## 给维护者和 Agent
+在 **NeoForge 1.21.1**，工业翼完工后，手持转移级执行 `/station commission`，用生命保障补给筒执行 `/station supply`。从站内接口注入燃料和液氧，执行 `/station moon`。抵达后再部署着陆器。
 
-源码位于 [ImmersiveAstra](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/)。
+月面重力约为地球的六分之一。用 `/astra lunar status` 看任务状态，`exit` 出舱，`sample` 取样，`board` 登舱，`return` 返回母站。后四个子命令同样带上 `/astra lunar` 前缀。等着陆器回收，再用 `/station earth` 返航。C-20 要等母站回到地球轨道才能离站。
 
-| 改哪里 | 主要入口 |
-| --- | --- |
-| 编辑器、选择器、JEI 拖放 | [client/workflow](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/client/workflow/) |
-| 卡片、连线、运行队列与发布权限 | [WorkflowNodes、WorkflowGraph、WorkflowProgram、WorkflowStore、WorkflowNetwork](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/workflow/) |
-| 一次性运单、库存补货、签收及重启恢复 | [FreightData](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightData.java) · [货运端口与 AE2](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/freight/) |
-| C-20 返航交接、GT 对接平台、返回舱翻修 | [HvRocketEntity](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvRocketEntity.java) · [ReturnDock](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/freight/ReturnDock.java) · [Blender 导出脚本](art/return_dock/build_deck.py) |
-| 遥测设施登记、中心升级和大屏 | [telemetry](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/) · [模型和算力表](art/telemetry_center/README.md) |
-| 空间站部署、区块保持与电梯施工 | [StationService](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/station/StationService.java) · [HeavyElevatorConstruction](forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/elevator/HeavyElevatorConstruction.java) |
+## 落地以后
 
-## 技术文档索引
+在装有对应 GCYR 维度的世界里，去新生成的区块找遗址。带上遗址勘测仪和行星调查手册。勘测仪只查已加载的区块，手册可以查看仪器缺什么，修好后再抄录结果。
 
-| 文档 | 内容 |
-| --- | --- |
-| [玩家空间站与静态地月航行](docs/29-player-stations-and-static-lunar-travel.md) | 最新：无人先建站、发射选站、多站隔离、固定坐标母站地月航行与登陆舱 |
-| [HV 无人首航实施与操作](docs/27-hv-first-flight.md) | 地面认证、真实 GT 制造、P-01 探空、L-10 入轨返回、光伏、模型和专服验证 |
-| [HV 基础与天体服务实施记录](docs/26-hv-foundations-implementation.md) | P-01/LP-0 模型、HV 电压目录、离线天体服务、含 GCYR 专服验证及下一批工作 |
-| [航天系列与工业内容](docs/24-space-program-and-industry.md) | LV 无航天、MV 材料、HV 首航至 UV 的进度、六类运输系统、发射场、方块站/太空港、研究配方与专服门禁 |
-| [天体与全行星轨道画面](docs/25-celestial-simulation-and-rendering.md) | 离线星历、自转昼夜、太阳大小、日照/天气、各 GCYR 轨道与原版/RocketFlow 阴影计划 |
-| [D0 解耦实现与验收](docs/23-d0-provider-implementation.md) | 行星目录、世界后端固定、功能 Mixin、客户端握手和 GCYR 往返记录 |
-| [轨道工业与行星任务](docs/21-orbital-industry-roadmap.md) | GCYR/GTNN/GTCA 源码审计、GTOCore 源码与内容吸收、实物空间站、研究与资源闭环、D0-D9 开发顺序 |
-| [可选后端与底层解耦](docs/22-provider-decoupling.md) | 中立航天核心、GCYR/Ad Astra 可选适配、大规模 Mixin 分工、双装内容与存档迁移 |
-| [近期修复与实测](docs/20-launch-refinement.md) | 电梯、材质、轨道天空、尾焰、预载与残骸清理的实际验证和限制 |
-| [GT 发射场](docs/19-launch-complex.md) | 多方块底座、巨构、电梯、登船与任务流程 |
-| [GCYR 阶段接入](docs/18-gcyr-integration.md) | 已实现的单后端集成、历史任务书与当前已验证范围 |
-| [独立飞行实现](docs/17-independent-flight.md) | 有界异步预载、Forge 跨维度交接、实测范围和剩余验收 |
-| [独立构建与迁移](docs/16-independent-build.md) | 无 IP/Cloth 构建、旧依赖隔离和指定存档 NBT 迁移 |
-| [多级火箭与载人近地任务](docs/10-crewed-orbital-mission.md) | 任务设计规格：Y8000、分级、舱内活动、离轨与回收 |
-| [航天器与发射场建模规格](docs/11-spacecraft-asset-spec.md) | 128 方块三级箭、指令舱、发射架、分件/材质/喷流与 Blender 导出 |
-| [P0/P1 实现与验收](docs/05-p0-p1-acceptance.md) | 历史 IP 实现、运行证据和返回保护 |
-| [鞘翅验证版](docs/04-elytra-debug.md) | 早期配置、试玩命令、调试桥与运行证据 |
-| [初始基线](docs/00-project-baseline.md) | 初始能力、历史运行证据和当时的待验证事项 |
-| [架构决策](docs/01-technical-direction.md) | 选型、坐标、状态机、网络与渲染边界 |
-| [IP 核心技术研究](docs/02-immersive-portals-research.md) | 固定版本源码、可复用机制、限制与实验 |
-| [开发路线与验收](docs/03-development-roadmap.md) | 阶段依赖、首批任务、测试与停止条件 |
-| [大气与门户矩形问题](docs/06-atmosphere-research.md) | 固定 IP 源码根因、融合视图、背景绘制策略 |
-| [ISS 近地轨道视觉参考](docs/07-ascent-visual-reference.md) | NASA 轨道影像与 ISS 风格近地视野 |
-| [审查逐项核实](docs/08-review-findings.md) | 已确认问题、修复及不成立的推断 |
-| [Voxy 与行星尺度 LOD](docs/09-voxy-and-planet-lod.md) | Forge 1.20.1 兼容结论、真实世界缓存和后续集成边界 |
-| [1.21 依赖审计](docs/42-1.21-dependency-audit.md) | 28 个依赖及传递依赖在 1.21/1.21.1 的同等实现、内容缺失、API 差异与迁移门禁 |
+| 地点 | 从哪里进 | 到了做什么 |
+| --- | --- | --- |
+| [月球](docs/lunar-resonance.md) | 月海和平原上的双翼、音叉、短天线 | 沿梯井进入弦月古都、月髓鸣廊和异星研究所。别把旧镜阵的光学校准件扔掉，月震测阵还用得上。 |
+| [火星](docs/mars-city-redvault.md) | 荒地和峡谷里的琥珀色灯带方塔 | 下到赤穹城，翻商约簿找作坊。把灯果交给盐井会调卤，再去赤窑坊封釉，最后找驮运盟结算陶币。 |
+| [金星](docs/venus-glaze-city.md) | 孔雀釉嵌砖围住的发光井口 | 沿梯井进琉璃圣城，白天去窑厅找居民交易。地表要隔热，进了地下也别摘氧气面罩。 |
+| [水星](docs/mercury-frontier.md) | 环形集光台和三座平行桁架 | 找巡光书记机换隔热陶瓷套环，再去自动分选矿场。听见掘进机的警告音就离开它锁定的位置。 |
+| [比邻星 b](docs/proxima-frontier.md) | 明暗交界带的红紫色垂帷林 | 采暮光莓，找林帷种庭的育种师。去暗侧和地下岩洞寻找会发光的霜灯菌。 |
 
-工作流的草稿、已发布版本和运行状态保存在世界存档。客户端负责编辑、显示和预演请求；运单、载荷、权限和实际动作由服务端管理。节点按已发布版本运行，选择「货物签收」只等待入库，选择「卸货并结单」等待该笔运单关闭。修改时可沿着「节点 → 运单 → 飞船 → 收货端」检查，避免用界面状态代替真实收货。
+准备长住的话，先把落脚点做成密封舱，装宜居调节器、生活铺位和补给终端。火星上可以逐步建温室、开浅渠、改土，再用绿洲调节器扩大露天耕地。要开矿，先用 GT 勘探工具找基岩矿脉，**采矿机控制器所在的区块决定采哪条矿脉**。机器空闲时可用螺丝刀切换固体和流体模式。
 
-### 已有验收
+[月球与火星遗址图鉴](docs/39-lunar-and-martian-sites.md) · [行星原料](docs/40-planetary-materials.md) · [定居与地表工程](docs/41-planetary-habitats.md) · [太空采矿](docs/41-space-mining.md)
 
-[货运、电梯和遥测专服回归](tools/server_fixtures/orbital_freight/README.md) 可在独立测试世界重跑。
+## 把实验室搬上轨道
 
-- 专服用真实 EV 压机、IV 组装舱和两趟 C-20 飞行跑通了上面的链。上行签收 2 件，下行入库 4 件，LP-2 输出 1 个可翻修返回舱。还验证了无电保货、重启恢复同一航天器及运单、恢复 HV 供电后一次性交付。
-- 开发客户端使用项目的 [Rosetta 调试脚本](tools/flight_probe.py) 验证了节点预演、背包选择、全局流体搜索和 JEI 拖放回调。专服验收可加快飞行步进，正常存档使用游戏的飞行时序。
-- 改动配方、蓝图或底层飞行后，在 Forge 工程内执行 `.\gradlew.bat devBundleStatus verifySpaceFoundations build --no-configuration-cache`。飞行和货运仍需要专服实测；量产、队伍权限与可选模组组合按改动范围各自验证。
+装有神秘时代或星辉魔法时，EV 工坊可以开展相应的轨道实验。给星辉观测台留一扇朝外的窗，日照可见比例至少要有 25%。做要素实验则要带上装有魔力要素的罐子。LuV 真空舱投入运行后，同样一桶星辉液能多做一倍星辉电池，要素实验每次的消耗也从 8 单位降到 4 单位。
 
-当前实现缺口、文档校验和下一批回归用例见 [main 审计与待办](docs/44-main-audit.md)。
+L-10 有 EV 和 IV 两档特殊推进。准备去 Pollution 的亚尔夫海姆时，需要同时装有神秘时代、星辉魔法、植物魔法和 Pollution。两条 IV 推进路线都要由本人完成飞行并回收，再回到主世界使用导航仪。
 
-## 继续阅读
+## 留在主世界的伙伴
 
-[独立跨维度实现](docs/17-independent-flight.md) · [GCYR 接入](docs/18-gcyr-integration.md) · [GT 发射场](docs/19-launch-complex.md) · [地月航行](docs/29-player-stations-and-static-lunar-travel.md) · [轨道采矿](docs/41-space-mining.md) · [后端解耦路线](docs/22-provider-decoupling.md)
+安装 **Astra Civilization** 后，可以去村庄找穿青色外袍的领主，取得雇佣权，再招募田手、搬运工和守箱人。村民白天在钟旁集会，晚上回家休息。当着居民的面翻箱子，可能会招来村卫。
 
-早期 IP 研究及 P0/P1 验收记录保留在 [项目基线](docs/00-project-baseline.md)、[技术选型](docs/01-technical-direction.md) 和 [历史验收](docs/05-p0-p1-acceptance.md)。当时的目标和结论对应各自阶段。
+安装 **Astra Thief** 后，夜里还要留心仓库。盗贼会盯上能接近的箱子和木桶，躲开铁傀儡和醒着的伙计。给仓库周围补足照明，安排守夜的人，比把箱子盖起来管用。
+
+[文明与雇佣指南](docs/bandfolk/README.md) · [伙计、金星人和盗贼](docs/npc-venus-thief-guide.md)
+
+---
+
+[音效来源](docs/rocket-audio-credits.md) · [贴图来源](docs/texture-credits.md) · [航天器素材](docs/third-party-hv-assets.md) · [天体数据](docs/third-party-celestial-data.md)
