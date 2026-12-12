@@ -67,16 +67,16 @@
   {
     "modId": "botania",
     "v1201": "1.20.1-456-FORGE",
-    "slug": "botania-revived",
+    "slug": "botania",
     "has121": true,
-    "v121": "3.0.3",
+    "v121": "457-SNAPSHOT",
     "loaders": [
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
-    "evidenceUrl": "https://www.curseforge.com/minecraft/mc-mods/botania-revived/files/10204715",
+    "evidenceUrl": "https://maven.blamejared.com/vazkii/botania/botania-neoforge-1.21.1/457-SNAPSHOT/",
     "confidence": "high",
-    "notes": "Botania Revived，非官方。替换同 ID，API 包名不同。需要 Patchouli 93。",
+    "notes": "官方 457-20261116.071116-33，需 Patchouli、Curios 和 NeoForge 21.1.262+。",
     "category": "mc",
     "status1211": "dev-runtime"
   },
@@ -140,9 +140,9 @@
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a",
     "confidence": "high",
-    "notes": "NeoForge 实测拒绝 Botania Revived 3.0.3，要求 botania >= 456-SNAPSHOT。",
+    "notes": "官方 Botania 457 联测通过。",
     "category": "mc",
-    "status1211": "conflict"
+    "status1211": "dev-runtime"
   },
   {
     "modId": "gcyr",
@@ -154,9 +154,9 @@
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
-    "evidenceUrl": "https://github.com/MineRealms/GCYR/tree/66f84734",
+    "evidenceUrl": "https://github.com/MineRealms/GCYR/tree/dc42c2d848b12f29035bade831f6c5a336d3cfd5",
     "confidence": "high",
-    "notes": "MineRealms multiversion 66f8473，实测 12 个维度。",
+    "notes": "multiversion 本地 dc42c2d，NeoForge 21.1.262。",
     "category": "mc",
     "status1211": "dev-runtime"
   },
@@ -236,7 +236,7 @@
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://modrinth.com/mod/jade/versions?g=1.21.1",
     "confidence": "high",
-    "notes": "满足 Revived 的可选版本下限。",
+    "notes": "保留联测版本。",
     "category": "mc",
     "status1211": "dev-runtime"
   },
@@ -261,14 +261,14 @@
     "v1201": "2001.6.5-build.16",
     "slug": "kubejs",
     "has121": true,
-    "v121": "2101.7.2-build.381",
+    "v121": "2101.7.2-build.382",
     "loaders": [
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://modrinth.com/mod/kubejs/versions?g=1.21.1",
     "confidence": "high",
-    "notes": "版本号前缀 2001(1.20.1) → 2101(1.21.1)；1.21 线仅 NeoForge。",
+    "notes": "配方事件及重载实测通过。",
     "category": "mc",
     "status1211": "dev-runtime"
   },
@@ -426,9 +426,9 @@
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a",
     "confidence": "high",
-    "notes": "NeoForge 实测拒绝 Botania Revived 3.0.3，要求 botania >= 456-SNAPSHOT。",
+    "notes": "官方 Botania 457 联测通过。",
     "category": "mc",
-    "status1211": "conflict"
+    "status1211": "dev-runtime"
   },
   {
     "modId": "Registrate",

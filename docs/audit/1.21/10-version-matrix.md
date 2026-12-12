@@ -10,19 +10,19 @@
 | [architectury](https://modrinth.com/mod/architectury-api/versions?g=1.21.1) | 9.2.14 | 13.0.12+neoforge / 13.0.12+fabric | 待测 | 1.21 起不再发布 Forge 变体（仅 NeoForge + Fabric），1.21 线最高覆盖 1.21.9。 |
 | [assimploader](https://github.com/MineRealms/AssimpLoader/tree/3887a712) | 1.0.0 | 1.0.0 | 仅核源码 | multiversion，已核对版本节点。原报告的 H 盘制品在此机不可核验。 |
 | [astralsorcery](https://www.curseforge.com/minecraft/mc-mods/astral-sorcery/files/9281073) | 1.20.1.0 | 2.0.3 | 开发服加载 | 发布 JAR 2.0.3.59 要求 ObserverLib 和 Curios，未要求 Gander。 |
-| [botania](https://www.curseforge.com/minecraft/mc-mods/botania-revived/files/10204715) | 1.20.1-456-FORGE | 3.0.3 | 开发服加载 | Botania Revived，非官方。替换同 ID，API 包名不同。需要 Patchouli 93。 |
+| [botania](https://maven.blamejared.com/vazkii/botania/botania-neoforge-1.21.1/457-SNAPSHOT/) | 1.20.1-456-FORGE | 457-SNAPSHOT | 开发服加载 | 官方 457-20261116.071116-33，需 Patchouli、Curios 和 NeoForge 21.1.262+。 |
 | [configuration](https://modrinth.com/mod/configuration/versions?g=1.21.11) | 3.1.0 | 3.1.1-neoforge | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
 | [curios](https://modrinth.com/mod/curios/versions?g=1.21.1) | 5.14.1+1.20.1 | 9.5.1+1.21.1 | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
 | [embeddium](https://modrinth.com/mod/sodium/version/uMOpc5uV) | 0.3.31+mc1.20.1 | Sodium 0.8.13 | 待测 | 本方案换用 Sodium，0.8.15 要求 NeoForge 21.1.262+。 |
-| [forbidden_magic](https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a) | 0.574-20766 | 0.574-20793 | 冲突 | NeoForge 实测拒绝 Botania Revived 3.0.3，要求 botania >= 456-SNAPSHOT。 |
-| [gcyr](https://github.com/MineRealms/GCYR/tree/66f84734) | 0.2.9-SNAPSHOT | 0.2.9 | 开发服加载 | MineRealms multiversion 66f8473，实测 12 个维度。 |
+| [forbidden_magic](https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a) | 0.574-20766 | 0.574-20793 | 开发服加载 | 官方 Botania 457 联测通过。 |
+| [gcyr](https://github.com/MineRealms/GCYR/tree/dc42c2d848b12f29035bade831f6c5a336d3cfd5) | 0.2.9-SNAPSHOT | 0.2.9 | 开发服加载 | multiversion 本地 dc42c2d，NeoForge 21.1.262。 |
 | [gtca](https://github.com/MineRealms/GregTech-Community-Additions/tree/4511a217) | 2.3.0 | 2.3.0 | 仅核源码 | sunlit/gt-addon-linkage-20261112，GTNN 在运行元数据中为可选。 |
 | [gtceu](https://maven.gtceu.com/com/gregtechceu/gtceu/gtceu-1.21.1/maven-metadata.xml) | 7.5.3 | 7.5.2-20260226.183513-2 | 开发服加载 | 锁定 70f7569，后一个快照包名变化且枚举路径有误。 |
 | [gtnn](https://github.com/MineRealms/GTNN/tree/ce8a9714) | 1.3.10 | 1.3.10 | 仅核源码 | main，浮动 GT 快照。需要 KotlinForForge。 |
 | [guideme](https://modrinth.com/mod/guideme/versions?g=1.21.1) | 20.1.14 | 21.1.22 | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
-| [jade](https://modrinth.com/mod/jade/versions?g=1.21.1) | 11.13.3+forge | 15.10.6+neoforge | 开发服加载 | 满足 Revived 的可选版本下限。 |
+| [jade](https://modrinth.com/mod/jade/versions?g=1.21.1) | 11.13.3+forge | 15.10.6+neoforge | 开发服加载 | 保留联测版本。 |
 | [jei](https://modrinth.com/mod/jei/versions?g=1.21.1) | 15.74.0.234 | 19.76.1.484 | 开发服加载 | 需要 mezz_config，mezz_config_gui 是客户端可选项。 |
-| [kubejs](https://modrinth.com/mod/kubejs/versions?g=1.21.1) | 2001.6.5-build.16 | 2101.7.2-build.381 | 开发服加载 | 版本号前缀 2001(1.20.1) → 2101(1.21.1)，1.21 线仅 NeoForge。 |
+| [kubejs](https://modrinth.com/mod/kubejs/versions?g=1.21.1) | 2001.6.5-build.16 | 2101.7.2-build.382 | 开发服加载 | 配方事件及重载实测通过。 |
 | [ldlib](https://modrinth.com/mod/ldlib/versions?g=1.21.1) | 1.0.40.b | mc1.21.1-1.0.35.a-neoforge | 开发服加载 | GCYR 使用第一代 API。 |
 | [modularui](https://maven.gtceu.com/brachy/modularui/modularui-mc1.21.1/3.3.1-SNAPSHOT/) | 3.3.1-SNAPSHOT | 3.3.1-20261125.110835-9 | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
 | [oculus](https://modrinth.com/mod/iris/version/KduFYu4t) | 1.8.0 | Iris 1.8.14-beta.1 | 待测 | 替换原品牌，须重做管线适配。 |
@@ -32,7 +32,7 @@
 | [tainted_magic](https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a) | 8.1.1-20769 | 8.1.1-20793 | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
 | [terrablender](https://modrinth.com/mod/terrablender/versions?g=1.21.1) | 3.0.1.10 | 4.1.0.8 | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
 | [thaumcraft](https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a) | 4.2.3.5-20772 | 4.2.3.5-20795 | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
-| [thaumictinkerer](https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a) | 2.5-20772 | 2.5-20793 | 冲突 | NeoForge 实测拒绝 Botania Revived 3.0.3，要求 botania >= 456-SNAPSHOT。 |
+| [thaumictinkerer](https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a) | 2.5-20772 | 2.5-20793 | 开发服加载 | 官方 Botania 457 联测通过。 |
 | [Registrate](https://maven.ithundxr.dev/snapshots/com/tterrag/registrate/Registrate/maven-metadata.xml) | 1.3.11 | MC1.21-1.3.0+67 | 开发服加载 | 库：maven.tterrag.com 只到 MC1.20-1.3.11（本地即此版，被 gtceu jarJar 内嵌），1.21 制品 MC1.21-1.3.0+61..+67 在 maven.ithundxr.dev/snapshots。 |
 | [kotlinforforge](https://modrinth.com/mod/kotlin-for-forge/versions) | (未在 bundle，属 dev 依赖) | 5.7.0 | 待测 | GTNN 声明必需，当前联测未包含 GTNN。 |
 | [mezz_config](https://modrinth.com/mod/mezzconfig) | (JEI 内置) | 0.7.3 | 开发服加载 | JEI 19.76.1.484 要求独立安装核心。 |

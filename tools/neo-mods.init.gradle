@@ -7,6 +7,9 @@ allprojects {
         if (name != '1.21.1-neoforge') return
         def directory = file(providers.gradleProperty('astraNeoMods').get())
         def lock = new groovy.json.JsonSlurper().parse(new File(directory, 'neoforge-1.21.1.lock.json'))
+        if (project.property('neoforge_version') != lock.neoforge || project.property('kubejs_version') != lock.kubejs) {
+            throw new GradleException("Expected NeoForge $lock.neoforge and KubeJS $lock.kubejs from $lock.base")
+        }
         def jars = lock.artifacts.collect { artifact ->
             def jar = new File(directory, artifact.file)
             if (!jar.isFile() || MessageDigest.getInstance('SHA-256').digest(jar.bytes).encodeHex().toString() != artifact.sha256) {

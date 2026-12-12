@@ -10,7 +10,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "docs/audit/1.21/neoforge-1.21.1.lock.json"
-CACHE = ROOT / ".local-cache/neoforge-1.21.1"
+CACHE = ROOT / ".local-cache/neoforge-1.21.1-official"
 
 
 def verify(path, expected):
