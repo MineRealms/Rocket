@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.frontier.mars;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.civilization.Civilization;
+import cn.minerealms.ImmersiveAstra.frontier.biology.BioResources;
 import net.minecraft.world.InteractionHand;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import com.mojang.authlib.GameProfile;
@@ -58,6 +59,8 @@ public final class RedvaultTests {
                 var offers = trader.getOffers();
                 test.assertTrue(offers.stream().allMatch(o -> !o.getResult().isEmpty() && !o.getCostA().isEmpty()),
                         "Trade references an unregistered item");
+                test.assertTrue(offers.stream().anyMatch(o -> o.getResult().is(BioResources.CLONER_ITEM.get())) == (i == 3),
+                        "The cloning machine should be sold by the Pack Union");
                 var offer = offers.get(0);
                 var extra = switch (i) {
                     case 1 -> new ItemStack(Items.SNOWBALL, 4);

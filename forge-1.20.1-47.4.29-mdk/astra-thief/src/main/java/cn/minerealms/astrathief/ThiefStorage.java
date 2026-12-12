@@ -103,11 +103,11 @@ public final class ThiefStorage {
                 if (chunk == null) continue;
                 chunk.getBlockEntities().forEach((pos, entity) -> {
                     if ((entity instanceof ChestBlockEntity || entity instanceof BarrelBlockEntity)
-                            && Vec3.atCenterOf(pos).distanceToSqr(center) <= radiusSquared) positions.add(pos);
+                            && pos.distToCenterSqr(center) <= radiusSquared) positions.add(pos);
                 });
             }
         }
-        positions.sort(Comparator.comparingDouble(pos -> Vec3.atCenterOf(pos).distanceToSqr(center)));
+        positions.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(center)));
         return positions;
     }
 

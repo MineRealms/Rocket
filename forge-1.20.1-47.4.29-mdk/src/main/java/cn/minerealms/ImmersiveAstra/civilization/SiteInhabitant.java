@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.civilization;
 
+import cn.minerealms.ImmersiveAstra.frontier.gear.FrontierGear;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -26,16 +27,26 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
-public final class SiteInhabitant extends PathfinderMob {
+public final class SiteInhabitant extends PathfinderMob implements ResidentBehavior.Resident {
     private static final ResourceLocation COBBLE = ResourceLocation.fromNamespaceAndPath("gcyr", "cobbled_martian_rock");
 
     private BlockPos workstation;
     private String workstationDimension;
     private long nextStationSearch;
+    private final ResidentBehavior resident;
 
     public SiteInhabitant(EntityType<? extends SiteInhabitant> type, Level level) {
         super(type, level);
+        if (isResident()) resident = new ResidentBehavior(this, ResidentBehavior.Community.MARTIAN, ResidentBehavior.Role.CIVILIAN);
+        else if (type == Civilization.MENDER.get())
+            resident = new ResidentBehavior(this, ResidentBehavior.Community.LUNAR, ResidentBehavior.Role.MACHINE);
+        else if (type == Civilization.SENTRY.get())
+            resident = new ResidentBehavior(this, ResidentBehavior.Community.LUNAR, ResidentBehavior.Role.GUARD);
+        else resident = null;
+        if (resident != null) resident.install(goalSelector, 3);
     }
+
+    @Override public ResidentBehavior residentBehavior() { return resident; }
 
     static AttributeSupplier.Builder attributes(EntityType<?> type) {
         boolean sentry = type == Civilization.SENTRY.get();
@@ -53,8 +64,8 @@ public final class SiteInhabitant extends PathfinderMob {
                     target -> level().getDifficulty() != Difficulty.PEACEFUL));
             goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.1, false));
         } else {
-            goalSelector.addGoal(1, new PanicGoal(this, 1.25));
             if (isResident()) goalSelector.addGoal(3, new MoveTowardsRestrictionGoal(this, 0.8));
+            else goalSelector.addGoal(1, new PanicGoal(this, 1.25));
         }
         if (getType() != Civilization.LURKER.get()) goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.65));
         goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 7));
@@ -64,7 +75,8 @@ public final class SiteInhabitant extends PathfinderMob {
     @Override protected void customServerAiStep() {
         super.customServerAiStep();
         if (isResident() && (tickCount == 1 || (tickCount + getId()) % 40 == 0)) resolveWorkstation();
-        if (tickCount % 100 != 0 || getType() != Civilization.MENDER.get() || getLastHurtByMob() != null) return;
+        if (tickCount % 100 != 0 || getType() != Civilization.MENDER.get() || getTarget() != null || resident.busy()) return;
+        if (!hasRestriction()) restrictTo(blockPosition(), 10);
         BlockPos origin = blockPosition();
         for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-5,-1,-5), origin.offset(5,1,5))) {
             if (!level().hasChunkAt(pos) || !level().getBlockState(pos).is(Civilization.MIRROR.get())) continue;
@@ -77,12 +89,20 @@ public final class SiteInhabitant extends PathfinderMob {
     }
 
     @Override protected InteractionResult mobInteract(Player player, InteractionHand hand) {
-        if (!isResident()) return super.mobInteract(player, hand);
+        if (!isResident() || getTarget() != null || isSleeping()) return super.mobInteract(player, hand);
         if (level().isClientSide) return InteractionResult.SUCCESS;
         var station = resolveWorkstation();
         String reply = "worker_off_duty";
         if (station != null && workstation.closerToCenterThan(position(), 16)) {
-            reply = isSpecialist() ? specialistReply(station, player, hand) : pumpReply(station, player, hand);
+            var payment = player.getItemInHand(hand);
+            if (getType() == Civilization.ENGINEER.get() && hand == InteractionHand.MAIN_HAND
+                    && (payment.is(Items.EMERALD) || player.isShiftKeyDown() && payment.isEmpty())) {
+                reply = "collector_offer";
+                if (payment.getCount() >= 24) {
+                    exchange(player, payment, 24, FrontierGear.COLLECTOR.get(), 1);
+                    reply = "collector_traded";
+                }
+            } else reply = isSpecialist() ? specialistReply(station, player, hand) : pumpReply(station, player, hand);
         }
         player.displayClientMessage(Component.translatable("site.immersiveastra." + reply), true);
         return InteractionResult.CONSUME;

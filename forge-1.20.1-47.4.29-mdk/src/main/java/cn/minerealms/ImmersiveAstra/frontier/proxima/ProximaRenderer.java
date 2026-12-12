@@ -1,6 +1,8 @@
 package cn.minerealms.ImmersiveAstra.frontier.proxima;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.model.ArmedModel;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
@@ -9,8 +11,10 @@ import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
+import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.Mob;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
@@ -24,6 +28,7 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
     private ProximaRenderer(EntityRendererProvider.Context context, String name, boolean upright) {
         super(context, new Body<>(upright, name.equals("veil_deer")), .34f);
         texture = ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "textures/entity/proxima_" + name + ".png");
+        if (upright) addLayer(new ItemInHandLayer<>(this, context.getItemInHandRenderer()));
     }
 
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {
@@ -35,7 +40,7 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
 
     @Override public ResourceLocation getTextureLocation(T entity) { return texture; }
 
-    static final class Body<T extends Mob> extends HierarchicalModel<T> {
+    static final class Body<T extends Mob> extends HierarchicalModel<T> implements ArmedModel {
         private final ModelPart root, head, tail;
         private final ModelPart[] legs = new ModelPart[4];
         private final boolean upright;
@@ -91,6 +96,9 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
         }
 
         @Override public ModelPart root() { return root; }
+        @Override public void translateToHand(HumanoidArm arm, PoseStack pose) {
+            legs[arm == HumanoidArm.RIGHT ? 0 : 1].translateAndRotate(pose);
+        }
 
         @Override public void setupAnim(T entity, float swing, float amount, float time, float yaw, float pitch) {
             head.xRot = pitch * Mth.DEG_TO_RAD * .65f;
@@ -99,6 +107,7 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
                 float gait = Mth.cos(swing*.72f + (i==0 || i==3 ? 0 : Mth.PI)) * amount;
                 legs[i].xRot = upright && i < 2 ? gait*.4f-.26f : gait*.9f;
             }
+            if (upright) legs[entity.getMainArm() == HumanoidArm.RIGHT ? 0 : 1].xRot -= attackTime * 1.8f;
             if (tail != null) tail.yRot = Mth.cos(time*.16f)*(.14f+amount*.35f);
         }
     }

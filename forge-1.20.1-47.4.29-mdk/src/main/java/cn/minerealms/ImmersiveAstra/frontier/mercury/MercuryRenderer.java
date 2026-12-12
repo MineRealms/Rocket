@@ -14,6 +14,7 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -115,6 +116,10 @@ public final class MercuryRenderer extends MobRenderer<DeltaMob, MercuryRenderer
             head.xRot = pitch * Mth.DEG_TO_RAD * .38f;
             if (form == Form.DRILL) tool.zRot = age * (mob.winding() ? .85f : mob.serviced() ? 0 : .055f);
             else tool.zRot = .08f * Mth.sin(age * .16f);
+            if (form == Form.CLERK) {
+                root.getChild("arm-1").xRot = mob.getMainArm() == HumanoidArm.RIGHT ? -attackTime * 1.8f : 0;
+                root.getChild("arm1").xRot = mob.getMainArm() == HumanoidArm.LEFT ? -attackTime * 1.8f : 0;
+            }
             for (int i = 0; i < legs.length; i++) {
                 float stride = Mth.cos(motion * .85f + (i / 2 + i % 2) * Mth.PI) * speed;
                 legs[i].xRot = stride * (form == Form.CLERK ? .95f : .38f);

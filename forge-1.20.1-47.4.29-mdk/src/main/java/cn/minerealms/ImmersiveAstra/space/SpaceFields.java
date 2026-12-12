@@ -4,6 +4,8 @@ import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.Shape;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.HashSet;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -21,7 +23,22 @@ import net.minecraft.world.level.Level;
 @Mod.EventBusSubscriber(modid = ExampleMod.MODID)
 public final class SpaceFields {
     enum Kind { HEAT, GRAVITY }
-    record Field(BlockPos origin, int width, List<Shape> rooms, int strength) {
+    record Field(BlockPos origin, int width, List<Shape> rooms, int strength, Set<BlockPos> cells) {
+        Field(BlockPos origin, int width, List<Shape> rooms, int strength) {
+            this(origin, width, rooms, strength, Set.of());
+        }
+
+        void writeCells(CompoundTag tag) {
+            if (!cells.isEmpty()) tag.putLongArray("SealedCells", cells.stream().mapToLong(BlockPos::asLong).toArray());
+        }
+
+        static Set<BlockPos> readCells(CompoundTag tag) {
+            if (!tag.contains("SealedCells", Tag.TAG_LONG_ARRAY)) return Set.of();
+            var cells = new HashSet<BlockPos>();
+            for (long cell : tag.getLongArray("SealedCells")) cells.add(BlockPos.of(cell));
+            return Set.copyOf(cells);
+        }
+
         int mask() {
             int result = 0;
             for (var room : rooms) result |= 1 << room.ordinal();
@@ -32,13 +49,13 @@ public final class SpaceFields {
         }
         BlockPos min() { int d = 1 - width / 2; return origin.offset(d, d, d); }
         BlockPos max() { int d = width / 2; return origin.offset(d, d, d); }
-        int volume() { return width == 0 ? rooms.stream().mapToInt(Shape::volume).sum() : width * width * width; }
+        int volume() { return width == 0 ? cells.size() + rooms.stream().mapToInt(Shape::volume).sum() : width * width * width; }
 
         boolean contains(BlockPos pos) {
             int x = pos.getX() - origin.getX(), y = pos.getY() - origin.getY(), z = pos.getZ() - origin.getZ();
             if (width == 0) {
                 for (Shape room : rooms) if (room.contains(x, y, z)) return true;
-                return false;
+                return !cells.isEmpty() && cells.contains(new BlockPos(x, y, z));
             }
             int r = width / 2;
             return x > -r && x <= r && y > -r && y <= r && z > -r && z <= r;
@@ -46,7 +63,16 @@ public final class SpaceFields {
 
         void sections(LongConsumer consumer) {
             if (width > 0) visit(min(), max(), consumer);
-            else for (Shape room : rooms) visit(room.min(origin), room.max(origin), consumer);
+            else {
+                for (Shape room : rooms) visit(room.min(origin), room.max(origin), consumer);
+                if (!cells.isEmpty()) {
+                    var keys = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+                    for (var cell : cells) {
+                        long key = SectionPos.asLong(origin.offset(cell));
+                        if (keys.add(key)) consumer.accept(key);
+                    }
+                }
+            }
         }
 
         private static void visit(BlockPos min, BlockPos max, LongConsumer consumer) {
@@ -101,6 +127,7 @@ public final class SpaceFields {
             tag.putBoolean("Heat", entry.kind == Kind.HEAT);
             tag.putInt("Strength", entry.field.strength);
             tag.putInt("Mask", entry.field.mask());
+            entry.field.writeCells(tag);
             list.add(tag);
         }
         packet.putLong("FieldAnchor", anchor.asLong());
@@ -115,7 +142,7 @@ public final class SpaceFields {
         var anchor = BlockPos.of(packet.getLong("FieldAnchor"));
         for (int i = 0; i < list.size(); i++) {
             var tag = list.getCompound(i);
-            var field = new Field(anchor, 0, Field.rooms(tag.getInt("Mask")), tag.getInt("Strength"));
+            var field = new Field(anchor, 0, Field.rooms(tag.getInt("Mask")), tag.getInt("Strength"), Field.readCells(tag));
             distant.add(new Remote(BlockPos.of(tag.getLong("Source")), tag.getBoolean("Heat") ? Kind.HEAT : Kind.GRAVITY, field));
         }
         LEVELS.computeIfAbsent(level, k -> new Index()).distant = List.copyOf(distant);

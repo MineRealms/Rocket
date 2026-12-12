@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
@@ -14,6 +15,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.VillagerProfession;
@@ -22,9 +25,11 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.BlockSnapshot;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.entity.player.FillBucketEvent;
@@ -130,6 +135,58 @@ public final class VillageOutpostTests {
         test.assertTrue(territory.wanted.containsKey(miner.getUUID()) && VillageRules.canPursue(villager, miner),
                 "A witnessed chest opening did not raise an alert");
         test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_village_alarm", timeoutTicks = 150)
+    public static void awakeGuardPursuesAndHitsAReportedPlayerAtNight(GameTestHelper test) {
+        var level = test.getLevel();
+        var chunk = new ChunkPos(test.absolutePos(new BlockPos(5, 3, 5)));
+        long key = chunk.toLong();
+        var village = VillageTerritories.get(level).register(key, Set.of(key));
+        var chest = chunk.getBlockAt(8, 90, 8);
+        var station = chest.west(5);
+        for (var floor : BlockPos.betweenClosed(station.offset(-1, -1, -2), chest.offset(2, -1, 2))) {
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+            for (int height = 1; height <= 3; height++) level.setBlockAndUpdate(floor.above(height), Blocks.AIR.defaultBlockState());
+        }
+        level.setBlockAndUpdate(chest, Blocks.BARREL.defaultBlockState());
+        var guard = resident(test, station);
+        guard.setHomeVillage(village.id);
+        guard.setProfession(BandData.Profession.WARDEN);
+        guard.setPersistenceRequired();
+        guard.setNoAi(false);
+
+        var strikes = new AtomicInteger();
+        var visitor = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "NightIntruder")) {
+            @Override public boolean hurt(DamageSource source, float damage) {
+                if (source.getEntity() == guard && damage > 0 && level.isNight()) strikes.incrementAndGet();
+                return source.getEntity() == guard;
+            }
+        };
+        visitor.setGameMode(GameType.SURVIVAL);
+        visitor.setPos(Vec3.atBottomCenterOf(chest.north()));
+        level.addNewPlayer(visitor);
+        long oldTime = level.getDayTime();
+        level.setDayTime(14000);
+        Runnable restore = () -> {
+            if (visitor.isRemoved()) return;
+            level.removePlayerImmediately(visitor, Entity.RemovalReason.DISCARDED);
+            level.setDayTime(oldTime);
+        };
+        test.runAfterDelay(145, restore);
+        test.onEachTick(() -> {
+            if (!visitor.isRemoved()) level.setDayTime(14000);
+        });
+        test.startSequence().thenIdle(8).thenExecute(() -> {
+            test.assertTrue(level.isNight() && guard.getTarget() == null && strikes.get() == 0,
+                    "A guard attacked a neutral visitor before the alarm");
+            var barrel = (Container) level.getBlockEntity(chest);
+            HandGuard.opened(new PlayerContainerEvent.Open(visitor, ChestMenu.threeRows(103, visitor.getInventory(), barrel)));
+            test.assertTrue(VillageRules.canPursue(guard, visitor), "The witnessed night trespass did not raise an alarm");
+        }).thenWaitUntil(() -> test.assertTrue(strikes.get() > 0, "The awake guard did not reach and hit the reported player at night"))
+                .thenExecute(() -> visitor.setPos(Vec3.atBottomCenterOf(chest.east(16))))
+                .thenWaitUntil(() -> test.assertTrue(guard.getTarget() != visitor, "The guard kept chasing outside the village"))
+                .thenExecute(restore).thenSucceed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_village_license")

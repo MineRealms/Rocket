@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.frontier.mercury;
 
 import static cn.minerealms.ImmersiveAstra.frontier.mercury.MercuryFrontier.*;
 
+import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -18,7 +19,6 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.*;
-import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -26,17 +26,25 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.Vec3;
 
-final class DeltaMob extends PathfinderMob {
+final class DeltaMob extends PathfinderMob implements ResidentBehavior.Resident {
     private static final EntityDataAccessor<Boolean> SERVICED =
             SynchedEntityData.defineId(DeltaMob.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> WINDING =
             SynchedEntityData.defineId(DeltaMob.class, EntityDataSerializers.BOOLEAN);
     private int spin;
     private Vec3 strike;
+    private final ResidentBehavior resident;
 
     DeltaMob(EntityType<? extends DeltaMob> type, Level level) {
         super(type, level);
+        if (type == CLERK.get()) resident = new ResidentBehavior(this, ResidentBehavior.Community.MERCURY, ResidentBehavior.Role.CLERK);
+        else if (type == DRILL.get())
+            resident = new ResidentBehavior(this, ResidentBehavior.Community.MERCURY, ResidentBehavior.Role.MACHINE, this::serviced);
+        else resident = null;
+        if (resident != null) resident.install(goalSelector, 3);
     }
+
+    @Override public ResidentBehavior residentBehavior() { return resident; }
 
     static AttributeSupplier.Builder attributes(int hp, double speed, double damage) {
         return createMobAttributes().add(Attributes.MAX_HEALTH, hp).add(Attributes.MOVEMENT_SPEED, speed)
@@ -58,15 +66,13 @@ final class DeltaMob extends PathfinderMob {
         if (getType() == BEETLE.get()) {
             goalSelector.addGoal(1, new AvoidEntityGoal<>(this, Player.class, 5, 1.25, 1.45));
             goalSelector.addGoal(2, new PanicGoal(this, 1.5));
-        } else {
-            if (getType() == CLERK.get()) {
-                targetSelector.addGoal(1, new HurtByTargetGoal(this));
-            } else {
-                targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false,
-                        target -> !serviced() && (!hasRestriction() || isWithinRestriction(target.blockPosition()))));
+        } else if (getType() != CLERK.get()) {
+            targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false,
+                    target -> !serviced() && (!hasRestriction() || isWithinRestriction(target.blockPosition()))));
+            if (getType() == SPIDER.get()) {
+                goalSelector.addGoal(1, new LeapAtTargetGoal(this, .37f));
+                goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.12, false));
             }
-            if (getType() == SPIDER.get()) goalSelector.addGoal(1, new LeapAtTargetGoal(this, .37f));
-            if (getType() != DRILL.get()) goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.12, false));
         }
         if (machine()) goalSelector.addGoal(3, new MoveTowardsRestrictionGoal(this, 1.0));
         goalSelector.addGoal(4, new WaterAvoidingRandomStrollGoal(this, .7));

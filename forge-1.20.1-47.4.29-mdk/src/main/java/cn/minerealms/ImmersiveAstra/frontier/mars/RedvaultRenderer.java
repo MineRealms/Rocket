@@ -1,7 +1,9 @@
 package cn.minerealms.ImmersiveAstra.frontier.mars;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.frontier.banking.Banking;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.model.ArmedModel;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
@@ -11,8 +13,10 @@ import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
+import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.Mob;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
@@ -34,6 +38,7 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
         super(context, new Suit<>(context.bakeLayer(machine ? WARDEN : CITIZEN)), machine ? .72f : .44f);
         this.texture = MarsFrontier.id("textures/entity/" + key + ".png");
         this.machine = machine;
+        if (!machine) addLayer(new ItemInHandLayer<>(this, context.getItemInHandRenderer()));
     }
 
     @SubscribeEvent public static void layers(EntityRenderersEvent.RegisterLayerDefinitions event) {
@@ -45,6 +50,7 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
         for (var citizen : MarsFrontier.GUILDS)
             event.registerEntityRenderer(citizen.get(), ctx -> new RedvaultRenderer<>(ctx, citizen.getId().getPath(), false));
         event.registerEntityRenderer(MarsFrontier.WARDEN.get(), ctx -> new RedvaultRenderer<>(ctx, "mars_city_warden", true));
+        event.registerEntityRenderer(Banking.BANKER.get(), ctx -> new RedvaultRenderer<>(ctx, "interstellar_banker", false));
     }
 
     @Override public ResourceLocation getTextureLocation(T entity) { return texture; }
@@ -53,7 +59,7 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
         if (machine) pose.scale(1.1f, 1.1f, 1.1f);
     }
 
-    static final class Suit<T extends Mob> extends HierarchicalModel<T> {
+    static final class Suit<T extends Mob> extends HierarchicalModel<T> implements ArmedModel {
         private final ModelPart root, head, leftLeg, rightLeg, leftArm, rightArm;
 
         Suit(ModelPart root) {
@@ -100,6 +106,9 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
         }
 
         @Override public ModelPart root() { return root; }
+        @Override public void translateToHand(HumanoidArm arm, PoseStack pose) {
+            (arm == HumanoidArm.RIGHT ? rightArm : leftArm).translateAndRotate(pose);
+        }
 
         @Override public void setupAnim(T entity, float time, float motion, float age, float yaw, float pitch) {
             head.yRot = yaw * Mth.DEG_TO_RAD;
@@ -110,8 +119,9 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
             rightArm.xRot = leftLeg.xRot * .65f;
             leftArm.zRot = -.065f + .025f * Mth.cos(age * .08f);
             rightArm.zRot = -leftArm.zRot;
-            if (entity instanceof VaultWarden) rightArm.xRot -= entity.getAttackAnim(0) * 1.8f;
-            else if (entity instanceof GuildTrader trader && trader.isTrading()) leftArm.xRot = -1.2f;
+            var hand = entity.getMainArm() == HumanoidArm.RIGHT ? rightArm : leftArm;
+            hand.xRot -= attackTime * 1.8f;
+            if (entity instanceof GuildTrader trader && trader.isTrading()) leftArm.xRot = -1.2f;
         }
     }
 }

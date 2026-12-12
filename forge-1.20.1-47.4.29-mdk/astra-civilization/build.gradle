@@ -36,6 +36,12 @@ minecraft {
 }
 
 repositories {
+    if (providers.gradleProperty('ftbMaven').isPresent()) {
+        maven {
+            url = uri(providers.gradleProperty('ftbMaven').get())
+            content { includeGroup 'dev.ftb.mods' }
+        }
+    }
     minecraft.mavenizer(it)
     maven fg.forgeMaven
     maven fg.minecraftLibsMaven

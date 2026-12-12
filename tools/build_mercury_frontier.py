@@ -118,7 +118,7 @@ def site(mine):
     ref = NS+name
     dump(DATA / ('worldgen/structure/'+name+'.json'), {
         'type':'minecraft:jigsaw','biomes':'#'+NS+'mercury_deltas','step':'surface_structures',
-        'spawn_overrides':{}, 'terrain_adaptation':'beard_thin','start_pool':ref,'size':0,
+        'spawn_overrides':{}, 'terrain_adaptation':'beard_thin','start_pool':ref,'size':1,
         'start_height':{'absolute':-2}, 'project_start_to_heightmap':'WORLD_SURFACE_WG',
         'max_distance_from_center':40,'use_expansion_hack':False})
     dump(DATA / ('worldgen/structure_set/'+name+'.json'), {

@@ -103,6 +103,9 @@
     "immersiveastra:venus_glaze_inlay",
     "immersiveastra:venus_fireclay",
     "immersiveastra:venus_iris_lamp",
-    "immersiveastra:venus_glaze_kiln"
+    "immersiveastra:venus_glaze_kiln",
+    "immersiveastra:solar_fire_turret",
+    "immersiveastra:biofuel_generator",
+    "immersiveastra:cloning_machine"
   ]
 }

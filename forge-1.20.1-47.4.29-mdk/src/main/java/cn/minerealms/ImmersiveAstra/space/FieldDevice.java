@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.space;
 import cn.minerealms.ImmersiveAstra.station.StationBlocks;
 import cn.minerealms.ImmersiveAstra.station.StationData;
 import cn.minerealms.ImmersiveAstra.station.StationService;
+import cn.minerealms.ImmersiveAstra.station.StationTemplate;
 import cn.minerealms.ImmersiveAstra.station.airlock.StationPressure;
 import java.util.List;
 import java.util.Objects;
@@ -81,6 +82,13 @@ final class FieldDevice extends BlockEntity {
         if (owner == null || station == null || !station.owns(owner) || station.status != StationData.Status.READY) return null;
         // A region is several kilometres wide. A panel in a remote outpost is not a station connection.
         BlockPos offset = worldPosition.subtract(station.anchor());
+        if (station.stacked() && !station.isElevator()) {
+            for (var side : Direction.values()) {
+                if (StationTemplate.isLightingMount(server, station, worldPosition.relative(side))) return station;
+            }
+            // A separate Thaumcraft laboratory can share the local station connection.
+            if (offset.getX() < 7 || offset.getX() > 15 || offset.getZ() < -7 || offset.getZ() > 0) return null;
+        }
         int radius = station.isHeavyElevator() ? 96 : 24;
         if (Math.abs(offset.getX()) > radius || Math.abs(offset.getZ()) > radius
                 || offset.getY() < -2 || offset.getY() > (station.isHeavyElevator() ? 67 : 12)) return null;
@@ -105,10 +113,11 @@ final class FieldDevice extends BlockEntity {
         if (central && station == null) { stop(Status.LINK); return; }
         if (target == null || (central && (server.getGameTime() % 10 == 0 || !target.origin().equals(station.anchor())))) {
             var rooms = central ? StationPressure.sealedRooms(server, station) : List.<StationPressure.Shape>of();
-            target = new SpaceFields.Field(central ? station.anchor() : worldPosition, tier.width, rooms, percent);
+            var cells = central ? StationPressure.sealedCells(server, station) : java.util.Set.<BlockPos>of();
+            target = new SpaceFields.Field(central ? station.anchor() : worldPosition, tier.width, rooms, percent, cells);
             demand = tier.demand(kind == SpaceFields.Kind.HEAT, percent, target.volume());
         }
-        if (central && target.rooms().isEmpty()) { stop(Status.LEAK); return; }
+        if (central && target.rooms().isEmpty() && target.cells().isEmpty()) { stop(Status.LEAK); return; }
 
         // Charge only the shortfall. A five-tick restart margin avoids repeated on/off updates on weak grids.
         int missing = Math.max(0, demand - energy);
@@ -191,7 +200,7 @@ final class FieldDevice extends BlockEntity {
             int strength = tag.getInt("FieldStrength");
             var rooms = SpaceFields.Field.rooms(tag.getInt("Rooms"));
             if (level != null && level.isClientSide) publish(strength == 0 ? null : new SpaceFields.Field(
-                    BlockPos.of(tag.getLong("Origin")), tier.width, rooms, strength));
+                    BlockPos.of(tag.getLong("Origin")), tier.width, rooms, strength, SpaceFields.Field.readCells(tag)));
             return;
         }
         energy = Math.max(0, Math.min(tier.capacity(), tag.getInt("StoredEU")));
@@ -210,6 +219,7 @@ final class FieldDevice extends BlockEntity {
         if (active != null) {
             tag.putLong("Origin", active.origin().asLong());
             tag.putInt("Rooms", active.mask());
+            active.writeCells(tag);
         }
         return tag;
     }

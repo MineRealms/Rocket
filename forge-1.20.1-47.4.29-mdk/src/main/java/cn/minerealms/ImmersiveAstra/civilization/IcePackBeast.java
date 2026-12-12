@@ -73,6 +73,22 @@ public final class IcePackBeast extends Animal {
         return Civilization.ICE_PACK_BEAST.get().create(level);
     }
 
+    @Override public void spawnChildFromBreeding(ServerLevel level, Animal partner) {
+        if (!(partner instanceof IcePackBeast)) return;
+        if (getRandom().nextInt(5) != 0) {
+            setAge(12000);
+            partner.setAge(12000);
+            resetLove();
+            partner.resetLove();
+            return;
+        }
+        super.spawnChildFromBreeding(level, partner);
+        if (getAge() >= 6000) {
+            setAge(36000);
+            partner.setAge(36000);
+        }
+    }
+
     @Override public boolean hurt(DamageSource source, float amount) {
         if (!super.hurt(source, amount)) return false;
         if (isBaby() && level() instanceof ServerLevel server && source.getEntity() instanceof LivingEntity attacker

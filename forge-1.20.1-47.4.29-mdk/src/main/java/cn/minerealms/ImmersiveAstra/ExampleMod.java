@@ -84,6 +84,10 @@ public class ExampleMod
                 SpaceDevices.displayItems(output);
                 MartianAgriculture.displayItems(output);
                 MarsFrontier.displayItems(output);
+                cn.minerealms.ImmersiveAstra.frontier.biology.BioResources.displayItems(output);
+                cn.minerealms.ImmersiveAstra.frontier.gear.FrontierGear.displayItems(output);
+                cn.minerealms.ImmersiveAstra.frontier.banking.Banking.displayItems(output);
+                cn.minerealms.ImmersiveAstra.frontier.vehicle.ArmoredVehicles.displayItems(output);
                 MercuryFrontier.displayItems(output);
                 ProximaFrontier.displayItems(output);
                 LunarResonance.displayItems(output);
@@ -135,6 +139,10 @@ public class ExampleMod
         SpaceDevices.register(modEventBus);
         MartianAgriculture.register(modEventBus);
         MarsFrontier.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.frontier.biology.BioResources.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.frontier.gear.FrontierGear.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.frontier.banking.Banking.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.frontier.vehicle.ArmoredVehicles.register(modEventBus);
         MercuryFrontier.register(modEventBus);
         ProximaFrontier.register(modEventBus);
         LunarResonance.register(modEventBus);

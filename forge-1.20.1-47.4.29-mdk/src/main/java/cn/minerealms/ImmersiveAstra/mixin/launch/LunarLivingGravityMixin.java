@@ -11,6 +11,9 @@ abstract class LunarLivingGravityMixin {
     // Forge reads its gravity attribute after assigning the vanilla default in travel.
     @ModifyVariable(method = {"travel", "m_7023_"}, at = @At("STORE"), ordinal = 0)
     private double astra$lunarGravity(double gravity) {
-        return gravity * PlanetRegistry.gravityScale(((LivingEntity) (Object) this));
+        var living = (LivingEntity) (Object) this;
+        // The station chamber already supplies a calibrated Forge gravity attribute.
+        if (cn.minerealms.ImmersiveAstra.station.StationGravity.hasField(living)) return gravity;
+        return gravity * PlanetRegistry.gravityScale(living);
     }
 }

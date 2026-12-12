@@ -1,6 +1,8 @@
 package cn.minerealms.astrathief;
 
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -18,7 +20,7 @@ final class ThiefClimb {
     private final BlockPos base;
     private final Direction wallSide;
     private final BlockPos top;
-    private final int deadline;
+    private int deadline;
     private boolean gripping;
     private boolean mounting;
 
@@ -53,6 +55,10 @@ final class ThiefClimb {
         return base;
     }
 
+    void allowApproachTime(int ticks) {
+        deadline += ticks;
+    }
+
     @Nullable static ThiefClimb fromLedge(ServerLevel level, ThiefEntity thief, BlockPos top, Direction side) {
         var outside = top.relative(side.getOpposite());
         if (!level.hasChunkAt(outside) || !clear(level, outside) || !clear(level, outside.above())) return null;
@@ -70,10 +76,15 @@ final class ThiefClimb {
     }
 
     @Nullable static Approach reachable(ThiefEntity thief, Map<BlockPos, ThiefClimb> choices) {
+        return reachable(thief, choices, targets -> thief.getNavigation().createPath(targets, 0));
+    }
+
+    @Nullable static Approach reachable(ThiefEntity thief, Map<BlockPos, ThiefClimb> choices,
+                                        Function<Set<BlockPos>, Path> findPath) {
         var current = choices.get(thief.blockPosition());
         if (current != null) return new Approach(current, null);
         if (choices.isEmpty()) return null;
-        var path = thief.getNavigation().createPath(choices.keySet(), 0);
+        var path = findPath.apply(choices.keySet());
         if (path == null || !path.canReach()) return null;
         var climb = choices.get(path.getTarget());
         return climb == null ? null : new Approach(climb, path);

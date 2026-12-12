@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " P ",
+    "PHP",
+    " P "
+  ],
+  "key": {
+    "P": {
+      "item": "minecraft:ender_pearl"
+    },
+    "H": {
+      "item": "immersiveastra:veil_deer_night_horn"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:wall_pass_device"
+  }
+}

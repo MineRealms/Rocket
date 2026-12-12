@@ -2,6 +2,8 @@ package cn.minerealms.ImmersiveAstra.frontier.mars;
 
 import static cn.minerealms.ImmersiveAstra.frontier.mars.MarsFrontier.*;
 
+import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
+import cn.minerealms.ImmersiveAstra.frontier.biology.BioResources;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -12,13 +14,11 @@ import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.AvoidEntityGoal;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.MoveTowardsRestrictionGoal;
 import net.minecraft.world.entity.ai.goal.TradeWithPlayerGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
-import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -28,21 +28,24 @@ import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.registries.ForgeRegistries;
 
-final class GuildTrader extends AbstractVillager {
+final class GuildTrader extends AbstractVillager implements ResidentBehavior.Resident {
+    private final ResidentBehavior resident = new ResidentBehavior(this, ResidentBehavior.Community.MARTIAN, ResidentBehavior.Role.CIVILIAN);
     private long marketDay = -1;
 
     GuildTrader(EntityType<? extends GuildTrader> type, Level level) {
         super(type, level);
+        resident.install(goalSelector, 3);
     }
+
+    @Override public ResidentBehavior residentBehavior() { return resident; }
 
     static AttributeSupplier.Builder attributes() {
         return createMobAttributes().add(Attributes.MAX_HEALTH, 28).add(Attributes.MOVEMENT_SPEED, .27)
-                .add(Attributes.FOLLOW_RANGE, 16);
+                .add(Attributes.FOLLOW_RANGE, 16).add(Attributes.ATTACK_DAMAGE, 2);
     }
 
     @Override protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
-        goalSelector.addGoal(1, new AvoidEntityGoal<>(this, Monster.class, 6, 1.12, 1.3));
         goalSelector.addGoal(2, new TradeWithPlayerGoal(this));
         goalSelector.addGoal(3, new MoveTowardsRestrictionGoal(this, .95));
         goalSelector.addGoal(4, new WaterAvoidingRandomStrollGoal(this, .6));
@@ -64,13 +67,15 @@ final class GuildTrader extends AbstractVillager {
     }
 
     @Override protected InteractionResult mobInteract(Player player, InteractionHand hand) {
-        if (player.isSpectator() || !isAlive() || isTrading() || hand != InteractionHand.MAIN_HAND)
+        if (player.isSpectator() || !isAlive() || isSleeping() || getTarget() != null || isTrading() || hand != InteractionHand.MAIN_HAND)
             return InteractionResult.PASS;
         if (level().isClientSide) return InteractionResult.SUCCESS;
         if (GuildRecord.embargo(player)) {
             player.displayClientMessage(message("closed"), true);
             return InteractionResult.CONSUME;
         }
+        if (guild() == 3 && getOffers().stream().noneMatch(offer -> offer.getResult().is(BioResources.CLONER_ITEM.get())))
+            offerCloner();
         long today = level().getGameTime() / 24000L;
         if (today > marketDay) {
             getOffers().forEach(MerchantOffer::resetUses);
@@ -127,8 +132,13 @@ final class GuildTrader extends AbstractVillager {
                 exchange(mark, 2, FRIEZE.get(), 8);
                 exchange(mark, 1, FLOOR.get(), 12);
                 exchange(mark, 3, BOARD.get(), 1);
+                offerCloner();
             }
         }
+    }
+
+    private void offerCloner() {
+        exchange(MARK.get(), 16, BioResources.CLONER_ITEM.get(), 1);
     }
 
     @Override protected void rewardTradeXp(MerchantOffer offer) {

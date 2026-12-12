@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.venus;
 
+import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
 import static cn.minerealms.ImmersiveAstra.venus.DeepVenus.Kind.*;
 import cn.minerealms.ImmersiveAstra.venus.DeepVenus.Kind;
 import net.minecraft.core.BlockPos;
@@ -37,7 +38,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-class VenusActor extends PathfinderMob {
+class VenusActor extends PathfinderMob implements ResidentBehavior.Resident {
     static final class Foe extends VenusActor implements Enemy {
         Foe(EntityType<? extends VenusActor> type, Level level, Kind kind) { super(type, level, kind); }
         @Override protected boolean shouldDespawnInPeaceful() { return true; }
@@ -54,10 +55,14 @@ class VenusActor extends PathfinderMob {
     private int revealed;
     private int distracted;
     private int cycle;
+    private final ResidentBehavior resident;
 
     VenusActor(EntityType<? extends VenusActor> type, Level level, Kind kind) {
         super(type, level);
         this.kind = kind;
+        resident = kind.wild() || kind == BLIND_PRELATE ? null : new ResidentBehavior(this,
+                kind.friendly() ? ResidentBehavior.Community.VENUS : ResidentBehavior.Community.VENUS_CHOIR,
+                ResidentBehavior.Role.CASTER, () -> !casting() && distracted == 0);
         bar = kind == BLIND_PRELATE ? new ServerBossEvent(getDisplayName(), BossEvent.BossBarColor.PURPLE,
                 BossEvent.BossBarOverlay.NOTCHED_10) : null;
         if (kind.focus != null) {
@@ -78,7 +83,10 @@ class VenusActor extends PathfinderMob {
             goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 7));
         }
         targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, LivingEntity.class, 10, true, false, this::hostileTo));
+        if (resident != null) resident.install(goalSelector, 4);
     }
+
+    @Override public ResidentBehavior residentBehavior() { return resident; }
 
     static AttributeSupplier.Builder attributes(Kind kind) {
         return createMobAttributes().add(Attributes.MAX_HEALTH, kind.health)
@@ -105,7 +113,7 @@ class VenusActor extends PathfinderMob {
 
     private boolean hostileTo(LivingEntity other) {
         if (distracted > 0 || !isWithinRestriction(other.blockPosition()) || other == this) return false;
-        if (kind.friendly()) return other instanceof Enemy;
+        if (kind.friendly()) return other instanceof Enemy || other instanceof Player player && resident.wantsToDefend(player);
         if (other instanceof Player player) return !player.isCreative() && !player.isSpectator();
         if (bar != null) return false;
         if (other instanceof VenusActor actor)

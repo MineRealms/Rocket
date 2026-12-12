@@ -138,6 +138,13 @@ public final class SiteGameTests {
         for (BlockPos pos : BlockPos.betweenClosed(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())) {
             var state = level.getBlockState(pos);
             if (state.is(console) && FieldSite.forStation(state) == FieldSite.forStructure(key.location())) {
+                var resident = Civilization.PORTER.get().create(level);
+                resident.restrictTo(pos, 6);
+                var claim = AlienTerritory.choose(level, resident);
+                test.assertTrue(claim != null && key.location().equals(claim.structure()) && claim.contains(pos)
+                                && !claim.contains(new BlockPos(pos.getX(), box.minY() - 1, pos.getZ())),
+                        "Resident did not bind to the actual structure and its underground boundary: " + site);
+                resident.discard();
                 found = true;
                 break;
             }

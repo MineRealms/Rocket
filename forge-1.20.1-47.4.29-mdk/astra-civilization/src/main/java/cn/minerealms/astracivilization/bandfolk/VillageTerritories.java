@@ -107,8 +107,8 @@ final class VillageTerritories extends SavedData {
                 setDirty();
                 continue;
             }
-            var suspect = level.getServer().getPlayerList().getPlayer(entry.getKey());
-            if (suspect == null || !targetable(level, territory, suspect) || !VillageRules.canSeeSuspect(resident, suspect)) continue;
+            if (!(level.getEntity(entry.getKey()) instanceof ServerPlayer suspect)
+                    || !targetable(level, territory, suspect) || !VillageRules.canSeeSuspect(resident, suspect)) continue;
             if (nearest == null || resident.distanceToSqr(suspect) < resident.distanceToSqr(nearest)) nearest = suspect;
         }
         return nearest;

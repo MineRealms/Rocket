@@ -391,13 +391,12 @@ public final class SpaceGameTests {
         station.status = StationData.Status.READY;
         station.energy = FieldDevice.RESERVE + 50_000;
         var base = station.anchor();
-        var pos = base.offset(2, 5, 3);
+        var pos = base.offset(2, 6, 3);
         var shell = StationBlocks.CASING.get().defaultBlockState();
         var cells = new java.util.ArrayList<BlockPos>();
         try {
-            for (int x = 0; x <= 4; x++) for (int y = 0; y <= 4; y++) for (int z = 0; z <= 6; z++) {
-                if (x > 0 && x < 4 && y > 0 && y < 4 && z > 0 && z < 6) continue;
-                var p = base.offset(x, y, z);
+            for (var entry : cn.minerealms.ImmersiveAstra.station.StationTemplate.cells(station)) {
+                var p = base.offset(entry.local());
                 cells.add(p);
                 level.setBlockAndUpdate(p, shell);
             }
@@ -407,15 +406,17 @@ public final class SpaceGameTests {
             test.assertTrue(device.status == FieldDevice.Status.LINK, "Unowned core drew station EU");
             device.assign(owner);
             device.tick();
-            test.assertTrue(device.status == FieldDevice.Status.STATION && device.demand == 4097
-                    && station.energy == FieldDevice.RESERVE + 50_000 - 4097
+            var network = StationPressure.sealedCells(level, station);
+            int expected = FieldTier.LuV.demand(false, 100, network.size());
+            test.assertTrue(device.status == FieldDevice.Status.STATION && device.demand == expected
+                    && station.energy == FieldDevice.RESERVE + 50_000 - expected
                     && SpaceFields.gravity(level, base.offset(1, 1, 1)) && !SpaceFields.gravity(level, pos),
                     "Central core charged incorrectly or reached the exterior");
             var snapshot = new CompoundTag();
             SpaceFields.writeStation(level, base, snapshot);
             var remote = snapshot.getList("CentralFields", 10);
             test.assertTrue(remote.size() == 1 && remote.getCompound(0).getInt("Strength") == 100
-                    && SpaceFields.Field.rooms(remote.getCompound(0).getInt("Mask")).equals(List.of(StationPressure.Shape.STATION)),
+                    && SpaceFields.Field.readCells(remote.getCompound(0)).equals(network),
                     "Station snapshot lost its sealed rooms");
             station.energy = FieldDevice.RESERVE + 1;
             device.tick();
@@ -424,11 +425,12 @@ public final class SpaceGameTests {
             station.energy += 50_000;
             device.tick();
             test.assertTrue(device.active != null, "Station power did not recover");
-            level.removeBlock(base.offset(0, 2, 3), false);
+            level.removeBlock(base.offset(-1, 2, 3), false);
             StationPressure.invalidate(level, station);
             device.command(2);
             device.tick();
-            test.assertTrue(device.status == FieldDevice.Status.LEAK && device.active == null, "Leaking cabin stayed powered");
+            test.assertTrue(!SpaceFields.gravity(level, base.offset(1, 1, 1))
+                    && SpaceFields.gravity(level, base.offset(1, 1, 24)), "Breach crossed a sealed bulkhead");
         } finally {
             level.removeBlock(pos, false);
             cells.forEach(p -> level.removeBlock(p, false));
