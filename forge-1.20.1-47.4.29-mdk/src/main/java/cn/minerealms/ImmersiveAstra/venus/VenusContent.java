@@ -4,6 +4,7 @@ import cn.minerealms.ImmersiveAstra.ExampleMod;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.Difficulty;
@@ -29,6 +30,8 @@ import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.event.entity.SpawnPlacementRegisterEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.level.SleepFinishedTimeEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -110,6 +113,19 @@ public final class VenusContent {
         }
         event.setCancellationResult(InteractionResult.sidedSuccess(level.isClientSide));
         event.setCanceled(true);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void finishSleep(SleepFinishedTimeEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !VENUS.equals(level.dimension())) return;
+
+        // The overworld may already have skipped the night earlier in this server tick.
+        level.updateSkyBrightness();
+        if (level.isDay()) return;
+
+        // Dimensions that use DerivedLevelData read the overworld clock but cannot write it.
+        var overworld = level.getServer().overworld();
+        if (event.getNewTime() > overworld.getDayTime()) overworld.setDayTime(event.getNewTime());
     }
 
     static ResourceLocation id(String name) {

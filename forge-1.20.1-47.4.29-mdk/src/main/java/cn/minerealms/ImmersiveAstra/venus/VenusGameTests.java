@@ -26,10 +26,14 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.SmithingRecipe;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.fml.ModList;
@@ -222,6 +226,64 @@ public final class VenusGameTests {
                     "Resident did not land a melee strike");
             test.succeed();
         });
+    }
+
+    @GameTest(template = "venus_underground_base", batch = "venus_player_sleep")
+    public static void playersUseBedsOnVenus(GameTestHelper test) {
+        if (!ModList.get().isLoaded("gcyr")) {
+            test.succeed();
+            return;
+        }
+
+        var overworld = test.getLevel().getServer().overworld();
+        var venus = Objects.requireNonNull(overworld.getServer().getLevel(VenusContent.VENUS));
+        test.assertTrue(venus.dimensionType().bedWorks() && !venus.dimensionType().hasFixedTime(),
+                "Venus needs working beds and a daylight cycle");
+
+        var head = new BlockPos(8, venus.getMaxBuildHeight() - 7, 8);
+        var foot = head.south();
+        var bed = Blocks.WHITE_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
+        venus.setBlockAndUpdate(head.below(), Blocks.STONE.defaultBlockState());
+        venus.setBlockAndUpdate(foot.below(), Blocks.STONE.defaultBlockState());
+        venus.setBlockAndUpdate(head, bed.setValue(BedBlock.PART, BedPart.HEAD));
+        venus.setBlockAndUpdate(foot, bed.setValue(BedBlock.PART, BedPart.FOOT));
+
+        var player = new FakePlayer(venus, new GameProfile(UUID.randomUUID(), "VenusSleeper"));
+        player.setPos(foot.getX() + 0.5, foot.getY(), foot.getZ() + 1.5);
+        var hit = new BlockHitResult(Vec3.atCenterOf(foot), Direction.UP, foot, false);
+        long savedTime = overworld.getDayTime();
+        try {
+            overworld.setDayTime(1000);
+            venus.updateSkyBrightness();
+            venus.getBlockState(foot).use(venus, player, InteractionHand.MAIN_HAND, hit);
+            test.assertTrue(!player.isSleeping() && head.equals(player.getRespawnPosition())
+                            && VenusContent.VENUS.equals(player.getRespawnDimension()),
+                    "A daytime bed use should set a Venus respawn point without starting sleep");
+
+            overworld.setDayTime(18000);
+            venus.updateSkyBrightness();
+            venus.getBlockState(foot).use(venus, player, InteractionHand.MAIN_HAND, hit);
+            test.assertTrue(player.isSleeping() && player.getSleepingPos().orElseThrow().equals(head)
+                            && venus.getBlockState(head).is(Blocks.WHITE_BED)
+                            && venus.getBlockState(foot).is(Blocks.WHITE_BED),
+                    "A player could not sleep without destroying the Venus bed");
+
+            ForgeEventFactory.onSleepFinished(venus, 24000, 18000);
+            test.assertTrue(overworld.getDayTime() == 24000 && venus.getDayTime() == 24000,
+                    "Completing Venus sleep did not advance the shared clock to dawn");
+            ForgeEventFactory.onSleepFinished(venus, 48000, 24000);
+            test.assertTrue(overworld.getDayTime() == 24000,
+                    "A second sleep completion at dawn skipped a full day");
+        } finally {
+            if (player.isSleeping()) player.stopSleepInBed(true, false);
+            overworld.setDayTime(savedTime);
+            venus.updateSkyBrightness();
+            for (BlockPos part : new BlockPos[]{head, foot}) {
+                venus.removeBlock(part, false);
+                venus.removeBlock(part.below(), false);
+            }
+        }
+        test.succeed();
     }
 
     @GameTest(template = "venus_underground_base", batch = "venus_resident_rest", timeoutTicks = 240)
