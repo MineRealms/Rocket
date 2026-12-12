@@ -1,6 +1,7 @@
 {
-  "parent": "immersiveastra:block/orbital_thermoregulator",
+  "parent": "minecraft:block/cube_column",
   "textures": {
-    "side": "minecraft:block/observer_back_on"
+    "end": "immersiveastra:block/orbital_magic/thermoregulator_cap",
+    "side": "immersiveastra:block/orbital_magic/thermoregulator_armed"
   }
 }

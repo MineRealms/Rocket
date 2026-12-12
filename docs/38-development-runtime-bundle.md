@@ -17,6 +17,7 @@
 不依赖作者机器的其他源码仓库或 `.local-cache/gcyr-client/mods`。
 Gradle、Minecraft 和工具链本身仍需正常缓存或联网下载；JAR 入库不等于全工程首次构建可以离线。
 游戏/源码工具链是 Java 17；Gradle 启动 JVM 以 wrapper 要求为准。
+开发客户端的 Java 堆上限默认是 4 GiB，可用 `run-client.bat -PdevClientHeap=5g` 覆盖。
 
 ## 2. 固定集合
 

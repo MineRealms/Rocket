@@ -1,11 +1,11 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "particle": "minecraft:block/polished_blackstone",
-    "shell": "minecraft:block/polished_blackstone",
-    "case": "minecraft:block/smooth_basalt",
-    "copper": "minecraft:block/oxidized_cut_copper",
-    "optic": "minecraft:block/amethyst_block"
+    "particle": "immersiveastra:block/orbital_magic/station_plate",
+    "shell": "immersiveastra:block/orbital_magic/station_plate",
+    "case": "immersiveastra:block/orbital_magic/observatory_case",
+    "copper": "immersiveastra:block/orbital_magic/observatory_rim",
+    "optic": "immersiveastra:block/orbital_magic/observatory_lens"
   },
   "elements": [
     {
@@ -34,7 +34,7 @@
     {
       "from": [4, 15, 4], "to": [12, 16, 12],
       "faces": {
-        "up": {"texture": "#optic"}, "north": {"texture": "#optic"}, "south": {"texture": "#optic"},
+        "up": {"uv": [0, 0, 16, 16], "texture": "#optic"}, "north": {"texture": "#optic"}, "south": {"texture": "#optic"},
         "west": {"texture": "#optic"}, "east": {"texture": "#optic"}
       }
     },
@@ -48,7 +48,7 @@
     {
       "from": [4, 6, 0], "to": [12, 10, 0],
       "faces": {
-        "north": {"uv": [3, 6, 13, 10], "texture": "#screen"}
+        "north": {"uv": [0, 4, 16, 12], "texture": "#screen"}
       }
     }
   ]

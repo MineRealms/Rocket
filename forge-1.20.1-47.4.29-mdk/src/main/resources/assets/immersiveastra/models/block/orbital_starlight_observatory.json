@@ -1,4 +1,4 @@
 {
   "parent": "immersiveastra:block/orbital_observatory_frame",
-  "textures": {"screen": "minecraft:block/cyan_terracotta"}
+  "textures": {"screen": "immersiveastra:block/orbital_magic/observatory_display"}
 }
