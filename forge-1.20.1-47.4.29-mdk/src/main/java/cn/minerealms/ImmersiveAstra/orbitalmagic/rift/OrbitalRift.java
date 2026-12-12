@@ -103,11 +103,14 @@ public final class OrbitalRift {
         Item thaumium=ForgeRegistries.ITEMS.getValue(ResourceLocation.parse("thaumcraft:thaumium_ingot"));
         Item pearl=ForgeRegistries.ITEMS.getValue(ResourceLocation.parse("thaumcraft:primordial_pearl"));
         if(missing(voidIngot)||missing(thaumium)||missing(pearl))return;
-        GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(id("orbital/rift_gate"))
+        GTRecipeTypes.ASSEMBLY_LINE_RECIPES.recipeBuilder(id("orbital/rift_gate"))
+                .scannerResearch(new net.minecraft.world.item.ItemStack(voidIngot))
                 .inputItems(voidIngot,4).inputItems(thaumium,8).inputItems(GTItems.FIELD_GENERATOR_LuV.asStack())
                 .inputItems(Items.ENDER_EYE,4).inputItems(Items.NETHER_STAR).outputItems(GATE_ITEM.get())
                 .EUt(GTValues.VA[GTValues.LuV]).duration(600).save(provider);
-        GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(id("orbital/rift_reagent"))
+        GTRecipeTypes.ASSEMBLY_LINE_RECIPES.recipeBuilder(id("orbital/rift_reagent"))
+                .scannerResearch(new net.minecraft.world.item.ItemStack(pearl))
+                .inputItems(GTItems.SENSOR_IV.get()).inputItems(thaumium, 2)
                 .inputItems(voidIngot,2).inputItems(Items.ENDER_PEARL,4).notConsumable(pearl)
                 .outputItems(REAGENT.get()).EUt(GTValues.VA[GTValues.LuV]).duration(400).save(provider);
     }

@@ -11,6 +11,6 @@ abstract class LunarLivingGravityMixin {
     // Forge reads its gravity attribute after assigning the vanilla default in travel.
     @ModifyVariable(method = {"travel", "m_7023_"}, at = @At("STORE"), ordinal = 0)
     private double astra$lunarGravity(double gravity) {
-        return gravity * PlanetRegistry.gravityScale(((LivingEntity) (Object) this).level());
+        return gravity * PlanetRegistry.gravityScale(((LivingEntity) (Object) this));
     }
 }

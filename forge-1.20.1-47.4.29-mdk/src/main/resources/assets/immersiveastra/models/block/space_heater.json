@@ -1,6 +1,8 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/cube_bottom_top",
   "textures": {
-    "all": "immersiveastra:block/space_heater"
+    "bottom": "immersiveastra:block/s0_floor",
+    "top": "immersiveastra:block/field_shell_0",
+    "side": "immersiveastra:block/field_space_heater"
   }
 }

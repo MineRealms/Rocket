@@ -51,6 +51,13 @@ public final class PlanetRegistry {
                 && !SpaceFields.gravity(entity.level(), entity.blockPosition());
     }
 
+    public static double gravityScale(Entity entity) {
+        Level level = entity.level();
+        if (!weightless(level) || entity.getType().is(GRAVITY_ANCHORED)) return gravityScale(level);
+        int percent = SpaceFields.gravityPercent(level, entity.blockPosition());
+        return percent == 0 ? 1.0 : percent / 100.0;
+    }
+
     public static double gravityScale(Level level) {
         return LUNAR_SURFACE.equals(level.dimension()) ? LUNAR_GRAVITY_SCALE : 1.0;
     }

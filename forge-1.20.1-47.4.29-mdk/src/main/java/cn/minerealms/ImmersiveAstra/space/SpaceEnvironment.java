@@ -7,6 +7,7 @@ import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
@@ -60,10 +61,15 @@ public final class SpaceEnvironment {
         return state;
     }
 
-    static void exposeField(Level level, BlockPos center) {
+    static void exposeField(Level level, SpaceFields.Field field) {
         if (!(level instanceof ServerLevel server) || !inSpace(level)) return;
-        for (BlockPos pos : BlockPos.betweenClosed(center.offset(SpaceFields.LOWER, SpaceFields.LOWER, SpaceFields.LOWER),
-                center.offset(SpaceFields.UPPER, SpaceFields.UPPER, SpaceFields.UPPER))) {
+        // Large fields share the bounded chunk queue with world loads. Never request an unloaded chunk.
+        if (field.width() != 8) {
+            var queue = PENDING_CHUNKS.computeIfAbsent(server, key -> new LongLinkedOpenHashSet());
+            field.sections(key -> queue.add(ChunkPos.asLong(SectionPos.x(key), SectionPos.z(key))));
+            return;
+        }
+        for (BlockPos pos : BlockPos.betweenClosed(field.min(), field.max())) {
             if (server.isOutsideBuildHeight(pos)) continue;
             var chunk = server.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
             if (chunk != null) reconcile(server, pos, chunk.getBlockState(pos));
@@ -86,7 +92,7 @@ public final class SpaceEnvironment {
     @SubscribeEvent public static void levelTick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)) return;
         var pending = PENDING_CHUNKS.get(level);
-        if (pending == null) return;
+        if (pending == null || pending.isEmpty()) return;
         long next = pending.removeFirstLong();
         if (pending.isEmpty()) PENDING_CHUNKS.remove(level);
         if (!inSpace(level)) return;

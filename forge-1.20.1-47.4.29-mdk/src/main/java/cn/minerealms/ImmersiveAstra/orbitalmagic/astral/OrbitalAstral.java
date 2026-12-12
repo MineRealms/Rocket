@@ -82,7 +82,8 @@ public final class OrbitalAstral {
         Item lens = item("pollution:astral_lens_advanced");
         Item wafer = item("pollution:attuned_crystal_wafer");
         if (lens == null || lens == Items.AIR || wafer == null || wafer == Items.AIR) return;
-        GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(id("orbital/astral/observatory_pollution"))
+        GTRecipeTypes.ASSEMBLY_LINE_RECIPES.recipeBuilder(id("orbital/astral/observatory_pollution"))
+                .scannerResearch(new net.minecraft.world.item.ItemStack(lens))
                 .inputItems(lens)
                 .inputItems(wafer, 2)
                 .inputItems(GTItems.SENSOR_IV.get())

@@ -58,6 +58,7 @@ public final class StationNetwork {
         }
         root.put("Stations",list);
         if(current!=null){
+            cn.minerealms.ImmersiveAstra.space.SpaceFields.writeStation(player.level(),current.anchor(),root);
             root.putUUID("Current",current.id);
             root.putInt("CurrentSlot",current.slot);
             root.putLong("Revision",current.revision);

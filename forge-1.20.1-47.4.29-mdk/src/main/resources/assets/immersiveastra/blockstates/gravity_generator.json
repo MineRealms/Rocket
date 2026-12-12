@@ -1,7 +1,10 @@
 {
   "variants": {
-    "": {
+    "lit=false": {
       "model": "immersiveastra:block/gravity_generator"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/gravity_generator_on"
     }
   }
 }

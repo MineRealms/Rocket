@@ -34,7 +34,7 @@ public final class StationPressure {
 
     private StationPressure() {}
 
-    private enum Shape {
+    public enum Shape {
         STATION(1, 3, 1, 3, 1, 5),
         LAB(9, 13, 1, 4, -5, -2),
         ELEVATOR(-11, 11, 1, 5, -7, 7),
@@ -53,7 +53,22 @@ public final class StationPressure {
             this.maxZ = maxZ;
         }
 
-        boolean contains(int x, int y, int z) {
+        private int volume;
+
+        public BlockPos min(BlockPos origin) { return origin.offset(minX, minY, minZ); }
+        public BlockPos max(BlockPos origin) { return origin.offset(maxX, maxY, maxZ); }
+
+        public int volume() {
+            if (volume == 0) {
+                int columns = 0;
+                for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++)
+                    if (contains(x, minY, z)) columns++;
+                volume = columns * (maxY - minY + 1);
+            }
+            return volume;
+        }
+
+        public boolean contains(int x, int y, int z) {
             if (x < minX || x > maxX || y < minY || y > maxY || z < minZ || z > maxZ) return false;
             if (this != RING) return true;
             int rx = x < 0 ? -x - 1 : x, rz = z < 0 ? -z - 1 : z;
@@ -98,10 +113,18 @@ public final class StationPressure {
         return room != null && inspect(level, station, room).breach() == null;
     }
 
-    public static List<BlockPos> leaks(ServerLevel level, StationData.Station station) {
-        var shapes = station.isHeavyElevator() ? List.of(Shape.RING, Shape.HALL)
+    private static List<Shape> rooms(ServerLevel level, StationData.Station station) {
+        return station.isHeavyElevator() ? List.of(Shape.RING, Shape.HALL)
                 : station.isElevator() ? List.of(Shape.ELEVATOR)
                 : hasLab(level, station) ? List.of(Shape.STATION, Shape.LAB) : List.of(Shape.STATION);
+    }
+
+    public static List<Shape> sealedRooms(ServerLevel level, StationData.Station station) {
+        return rooms(level, station).stream().filter(room -> inspect(level, station, room).breach() == null).toList();
+    }
+
+    public static List<BlockPos> leaks(ServerLevel level, StationData.Station station) {
+        var shapes = rooms(level, station);
         var holes = new ArrayList<BlockPos>();
         for (var shape : shapes) {
             var result = inspect(level, station, shape);

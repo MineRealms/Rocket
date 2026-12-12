@@ -1,140 +1,142 @@
 package cn.minerealms.ImmersiveAstra.space;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
-import java.util.HashSet;
-import java.util.Set;
+import cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.Shape;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
+import java.util.function.LongConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
-import net.minecraft.world.level.Level;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraft.world.level.Level;
 
+/** Immutable fields, indexed only in intersecting sections. No block scans on the entity tick path. */
 @Mod.EventBusSubscriber(modid = ExampleMod.MODID)
 public final class SpaceFields {
-    // An even-width cube covers offsets -3 through +4, including the device block.
-    static final int LOWER = -3;
-    static final int UPPER = 4;
-    private static final int SECTION_WIDTH = 16;
-    private static final int LAST_LOCAL = SECTION_WIDTH - 1;
-    private static final ConcurrentMap<Level, Index> LEVELS = new ConcurrentHashMap<>();
-
     enum Kind { HEAT, GRAVITY }
+    record Field(BlockPos origin, int width, List<Shape> rooms, int strength) {
+        int mask() {
+            int result = 0;
+            for (var room : rooms) result |= 1 << room.ordinal();
+            return result;
+        }
+        static List<Shape> rooms(int mask) {
+            return java.util.Arrays.stream(Shape.values()).filter(s -> (mask & (1 << s.ordinal())) != 0).toList();
+        }
+        BlockPos min() { int d = 1 - width / 2; return origin.offset(d, d, d); }
+        BlockPos max() { int d = width / 2; return origin.offset(d, d, d); }
+        int volume() { return width == 0 ? rooms.stream().mapToInt(Shape::volume).sum() : width * width * width; }
 
-    private static final class Index {
-        private final ConcurrentMap<Long, Coverage> heat = new ConcurrentHashMap<>();
-        private final ConcurrentMap<Long, Coverage> gravity = new ConcurrentHashMap<>();
-
-        private ConcurrentMap<Long, Coverage> sections(Kind kind) {
-            return kind == Kind.HEAT ? heat : gravity;
+        boolean contains(BlockPos pos) {
+            int x = pos.getX() - origin.getX(), y = pos.getY() - origin.getY(), z = pos.getZ() - origin.getZ();
+            if (width == 0) {
+                for (Shape room : rooms) if (room.contains(x, y, z)) return true;
+                return false;
+            }
+            int r = width / 2;
+            return x > -r && x <= r && y > -r && y <= r && z > -r && z <= r;
         }
 
-        private boolean isEmpty() {
-            return heat.isEmpty() && gravity.isEmpty();
+        void sections(LongConsumer consumer) {
+            if (width > 0) visit(min(), max(), consumer);
+            else for (Shape room : rooms) visit(room.min(origin), room.max(origin), consumer);
+        }
+
+        private static void visit(BlockPos min, BlockPos max, LongConsumer consumer) {
+            for (int x = min.getX() >> 4; x <= max.getX() >> 4; x++)
+                for (int y = min.getY() >> 4; y <= max.getY() >> 4; y++)
+                    for (int z = min.getZ() >> 4; z <= max.getZ() >> 4; z++)
+                        consumer.accept(SectionPos.asLong(x, y, z));
         }
     }
 
-    private static final class Coverage {
-        private final Set<BlockPos> sources = new HashSet<>();
-        // Each entry covers one X row at a local Y and Z. Readers see only complete snapshots.
-        private volatile short[] rows = new short[SECTION_WIDTH * SECTION_WIDTH];
-
-        private boolean contains(BlockPos pos) {
-            return (rows[row(pos.getY() & LAST_LOCAL, pos.getZ() & LAST_LOCAL)] & (1 << (pos.getX() & LAST_LOCAL))) != 0;
-        }
-
-        private void add(BlockPos center, int x, int y, int z) {
-            if (!sources.add(center)) return;
-            var next = rows.clone();
-            mark(next, center, x, y, z);
-            rows = next;
-        }
-
-        private Coverage remove(BlockPos center, int x, int y, int z) {
-            if (!sources.remove(center)) return this;
-            if (sources.isEmpty()) return null;
-            var next = new short[SECTION_WIDTH * SECTION_WIDTH];
-            for (var source : sources) mark(next, source, x, y, z);
-            rows = next;
-            return this;
-        }
-
-        private static void mark(short[] rows, BlockPos center, int sectionX, int sectionY, int sectionZ) {
-            int x = center.getX() - SectionPos.sectionToBlockCoord(sectionX);
-            int y = center.getY() - SectionPos.sectionToBlockCoord(sectionY);
-            int z = center.getZ() - SectionPos.sectionToBlockCoord(sectionZ);
-            int minX = Math.max(0, x + LOWER);
-            int maxX = Math.min(LAST_LOCAL, x + UPPER);
-            int mask = ((1 << (maxX - minX + 1)) - 1) << minX;
-            int maxY = Math.min(LAST_LOCAL, y + UPPER);
-            int minZ = Math.max(0, z + LOWER);
-            int maxZ = Math.min(LAST_LOCAL, z + UPPER);
-            for (int localY = Math.max(0, y + LOWER); localY <= maxY; localY++) {
-                for (int localZ = minZ; localZ <= maxZ; localZ++) {
-                    rows[row(localY, localZ)] |= (short) mask;
-                }
-            }
-        }
-
-        private static int row(int y, int z) {
-            return y * SECTION_WIDTH + z;
-        }
+    private static final Map<Level, Index> LEVELS = new ConcurrentHashMap<>();
+    private record Remote(BlockPos source, Kind kind, Field field) {}
+    private static final class Index {
+        final Map<BlockPos, Remote> central = new ConcurrentHashMap<>();
+        volatile List<Remote> distant = List.of();
+        final Map<Long, Map<BlockPos, Field>> heat = new ConcurrentHashMap<>();
+        final Map<Long, Map<BlockPos, Field>> gravity = new ConcurrentHashMap<>();
+        Map<Long, Map<BlockPos, Field>> sections(Kind kind) { return kind == Kind.HEAT ? heat : gravity; }
     }
 
     private SpaceFields() {}
 
-    public static boolean heated(Level level, BlockPos pos) {
-        return contains(level, Kind.HEAT, pos);
-    }
+    public static boolean heated(Level level, BlockPos pos) { return strength(level, Kind.HEAT, pos) > 0; }
+    public static boolean gravity(Level level, BlockPos pos) { return gravityPercent(level, pos) > 0; }
+    public static int gravityPercent(Level level, BlockPos pos) { return strength(level, Kind.GRAVITY, pos); }
 
-    public static boolean gravity(Level level, BlockPos pos) {
-        return contains(level, Kind.GRAVITY, pos);
-    }
-
-    private static boolean contains(Level level, Kind kind, BlockPos pos) {
+    private static int strength(Level level, Kind kind, BlockPos pos) {
         var index = LEVELS.get(level);
-        if (index == null) return false;
-        var coverage = index.sections(kind).get(SectionPos.asLong(pos));
-        return coverage != null && coverage.contains(pos);
+        if (index == null) return 0;
+        var sources = index.sections(kind).get(SectionPos.asLong(pos));
+        int max = 0;
+        if (sources != null) for (var field : sources.values()) {
+            if (field.strength > max && field.contains(pos)) max = field.strength;
+            if (max == 100) break;
+        }
+        // The far side of the elevator can be watched without the core's chunk being in view.
+        for (var remote : index.distant) {
+            if (remote.kind == kind && remote.field.strength > max && remote.field.contains(pos)
+                    && !level.hasChunkAt(remote.source)) max = remote.field.strength;
+        }
+        return max;
     }
 
-    static void add(Level level, Kind kind, BlockPos center) {
-        LEVELS.compute(level, (ignored, existing) -> {
-            var index = existing == null ? new Index() : existing;
-            update(index.sections(kind), center.immutable(), true);
-            return index;
-        });
+    public static void writeStation(Level level, BlockPos anchor, CompoundTag packet) {
+        var index = LEVELS.get(level);
+        if (index == null || index.central.isEmpty()) return;
+        var list = new ListTag();
+        for (var entry : index.central.values()) {
+            if (!entry.field.origin.equals(anchor)) continue;
+            var tag = new CompoundTag();
+            tag.putLong("Source", entry.source.asLong());
+            tag.putBoolean("Heat", entry.kind == Kind.HEAT);
+            tag.putInt("Strength", entry.field.strength);
+            tag.putInt("Mask", entry.field.mask());
+            list.add(tag);
+        }
+        packet.putLong("FieldAnchor", anchor.asLong());
+        packet.put("CentralFields", list);
     }
 
-    static void remove(Level level, Kind kind, BlockPos center) {
-        LEVELS.computeIfPresent(level, (ignored, index) -> {
-            update(index.sections(kind), center, false);
-            return index.isEmpty() ? null : index;
-        });
+    public static void readStation(Level level, CompoundTag packet) {
+        if (level == null || !level.isClientSide || !level.dimension().location().toString().equals(packet.getString("Dimension"))) return;
+        var list = packet.getList("CentralFields", Tag.TAG_COMPOUND);
+        if (list.isEmpty() && !LEVELS.containsKey(level)) return;
+        var distant = new ArrayList<Remote>();
+        var anchor = BlockPos.of(packet.getLong("FieldAnchor"));
+        for (int i = 0; i < list.size(); i++) {
+            var tag = list.getCompound(i);
+            var field = new Field(anchor, 0, Field.rooms(tag.getInt("Mask")), tag.getInt("Strength"));
+            distant.add(new Remote(BlockPos.of(tag.getLong("Source")), tag.getBoolean("Heat") ? Kind.HEAT : Kind.GRAVITY, field));
+        }
+        LEVELS.computeIfAbsent(level, k -> new Index()).distant = List.copyOf(distant);
+    }
+
+    static void replace(Level level, Kind kind, BlockPos source, Field old, Field next) {
+        if (next == null && !LEVELS.containsKey(level)) return;
+        var index = LEVELS.computeIfAbsent(level, key -> new Index());
+        if (!level.isClientSide && old != null && old.width == 0) index.central.remove(source);
+        if (!level.isClientSide && next != null && next.width == 0) index.central.put(source, new Remote(source, kind, next));
+        var sections = index.sections(kind);
+        if (old != null) old.sections(key -> sections.computeIfPresent(key, (k, fields) -> {
+            fields.remove(source);
+            return fields.isEmpty() ? null : fields;
+        }));
+        if (next != null) next.sections(key ->
+                sections.computeIfAbsent(key, k -> new ConcurrentHashMap<>()).put(source, next));
+        if (kind == Kind.HEAT && old != null) SpaceEnvironment.exposeField(level, old);
     }
 
     @SubscribeEvent public static void levelUnloaded(LevelEvent.Unload event) {
         if (event.getLevel() instanceof Level level) LEVELS.remove(level);
-    }
-
-    private static void update(ConcurrentMap<Long, Coverage> sections, BlockPos center, boolean add) {
-        int maxX = SectionPos.blockToSectionCoord(center.getX() + UPPER);
-        int maxY = SectionPos.blockToSectionCoord(center.getY() + UPPER);
-        int maxZ = SectionPos.blockToSectionCoord(center.getZ() + UPPER);
-        for (int x = SectionPos.blockToSectionCoord(center.getX() + LOWER); x <= maxX; x++) {
-            for (int y = SectionPos.blockToSectionCoord(center.getY() + LOWER); y <= maxY; y++) {
-                for (int z = SectionPos.blockToSectionCoord(center.getZ() + LOWER); z <= maxZ; z++) {
-                    long section = SectionPos.asLong(x, y, z);
-                    if (add) {
-                        sections.computeIfAbsent(section, ignored -> new Coverage()).add(center, x, y, z);
-                    } else {
-                        var coverage = sections.get(section);
-                        if (coverage != null && coverage.remove(center, x, y, z) == null) sections.remove(section);
-                    }
-                }
-            }
-        }
     }
 }

@@ -10,6 +10,6 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 abstract class LunarArrowGravityMixin {
     @ModifyConstant(method = {"tick", "m_8119_"}, constant = @Constant(doubleValue = (double) 0.05f))
     private double astra$lunarGravity(double gravity) {
-        return gravity * PlanetRegistry.gravityScale(((AbstractArrow) (Object) this).level());
+        return gravity * PlanetRegistry.gravityScale(((AbstractArrow) (Object) this));
     }
 }

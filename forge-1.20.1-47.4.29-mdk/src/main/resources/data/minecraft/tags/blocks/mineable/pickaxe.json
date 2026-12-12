@@ -25,6 +25,12 @@
     "immersiveastra:anorthosite_plaster",
     "immersiveastra:lunar_vein_light",
     "immersiveastra:space_heater",
-    "immersiveastra:gravity_generator"
+    "immersiveastra:gravity_generator",
+    "immersiveastra:gravity_generator_ev",
+    "immersiveastra:space_heater_ev",
+    "immersiveastra:gravity_generator_iv",
+    "immersiveastra:space_heater_iv",
+    "immersiveastra:gravity_generator_luv",
+    "immersiveastra:space_heater_luv"
   ]
 }

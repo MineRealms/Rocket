@@ -27,7 +27,7 @@ abstract class LunarThrowableGravityMixin {
     @Unique
     private double astra$scaledVelocity(double newY) {
         var projectile = (ThrowableProjectile) (Object) this;
-        double scale = PlanetRegistry.gravityScale(projectile.level());
+        double scale = PlanetRegistry.gravityScale(projectile);
         if (scale == 1.0) return newY;
         double previousY = projectile.getDeltaMovement().y;
         return previousY + (newY - previousY) * scale;

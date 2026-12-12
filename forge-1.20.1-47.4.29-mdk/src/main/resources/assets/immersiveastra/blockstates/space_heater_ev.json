@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/space_heater_ev"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/space_heater_ev_on"
+    }
+  }
+}
