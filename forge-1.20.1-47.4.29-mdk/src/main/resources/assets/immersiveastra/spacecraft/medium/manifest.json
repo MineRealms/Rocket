@@ -1084,7 +1084,7 @@
         0
       ],
       "parent": "c20",
-      "triangles": 828,
+      "triangles": 972,
       "bounds_blender": [
         [
           -2.7499999999999996,
@@ -1494,6 +1494,102 @@
           "explicit_obj_normals": true
         },
         {
+          "name": "station_seal_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.002267,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "station_seal_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0197,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "station_seal_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.002973,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "station_seal_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0138,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "station_seal_4",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.002973,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "station_seal_5",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0197,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "station_seal_6",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.002267,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "station_seal_7",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.0152,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "station_collar_latch_0",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00432,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "station_collar_latch_1",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00432,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "station_collar_latch_2",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00432,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "station_collar_latch_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.00432,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
           "name": "rcs_valve_(46.3, -1, -1)",
           "boundary_errors": 0,
           "inconsistent_winding_edges": 0,
@@ -1758,17 +1854,17 @@
         0
       ],
       "parent": "c20",
-      "triangles": 168,
+      "triangles": 428,
       "bounds_blender": [
         [
-          -1.02,
-          -1.02,
-          47.65
+          -1.07,
+          -1.07,
+          47.629999999999995
         ],
         [
-          1.02,
-          1.02,
-          48.11
+          1.07,
+          1.07,
+          48.05
         ]
       ],
       "hidden": false,
@@ -1776,71 +1872,272 @@
       "closed_mesh_edge_errors": 0,
       "mesh_validation": [
         {
-          "name": "pressure_collar_x_-1",
+          "name": "guide_ring_0",
           "boundary_errors": 0,
           "inconsistent_winding_edges": 0,
-          "positive_signed_volume": 0.104832,
+          "positive_signed_volume": 0.010133,
           "uv": true,
           "explicit_obj_normals": true
         },
         {
-          "name": "pressure_collar_y_-1",
+          "name": "inner_gasket_0",
           "boundary_errors": 0,
           "inconsistent_winding_edges": 0,
-          "positive_signed_volume": 0.077184,
+          "positive_signed_volume": 0.001852,
           "uv": true,
           "explicit_obj_normals": true
         },
         {
-          "name": "pressure_collar_x_1",
+          "name": "capture_shoe_0",
           "boundary_errors": 0,
           "inconsistent_winding_edges": 0,
-          "positive_signed_volume": 0.104832,
+          "positive_signed_volume": 0.005022,
           "uv": true,
           "explicit_obj_normals": true
         },
         {
-          "name": "pressure_collar_y_1",
+          "name": "guide_ring_1",
           "boundary_errors": 0,
           "inconsistent_winding_edges": 0,
-          "positive_signed_volume": 0.077184,
+          "positive_signed_volume": 0.010133,
           "uv": true,
           "explicit_obj_normals": true
         },
         {
-          "name": "docking_face_x_-1",
+          "name": "inner_gasket_1",
           "boundary_errors": 0,
           "inconsistent_winding_edges": 0,
-          "positive_signed_volume": 0.11424,
+          "positive_signed_volume": 0.001852,
           "uv": true,
           "explicit_obj_normals": true
         },
         {
-          "name": "docking_face_y_-1",
+          "name": "guide_ring_2",
           "boundary_errors": 0,
           "inconsistent_winding_edges": 0,
-          "positive_signed_volume": 0.07504,
+          "positive_signed_volume": 0.010133,
           "uv": true,
           "explicit_obj_normals": true
         },
         {
-          "name": "docking_face_x_1",
+          "name": "inner_gasket_2",
           "boundary_errors": 0,
           "inconsistent_winding_edges": 0,
-          "positive_signed_volume": 0.11424,
+          "positive_signed_volume": 0.001852,
           "uv": true,
           "explicit_obj_normals": true
         },
         {
-          "name": "docking_face_y_1",
+          "name": "guide_ring_3",
           "boundary_errors": 0,
           "inconsistent_winding_edges": 0,
-          "positive_signed_volume": 0.07504,
+          "positive_signed_volume": 0.010133,
           "uv": true,
           "explicit_obj_normals": true
         },
         {
-          "name": "sealed_docking_pressure_cover",
+          "name": "inner_gasket_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001852,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_shoe_3",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.005022,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "guide_ring_4",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.010133,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "inner_gasket_4",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001852,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "guide_ring_5",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.010133,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "inner_gasket_5",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001852,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "guide_ring_6",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.010133,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "inner_gasket_6",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001852,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_shoe_6",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.005022,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "guide_ring_7",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.010133,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "inner_gasket_7",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001852,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "guide_ring_8",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.010133,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "inner_gasket_8",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001852,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "guide_ring_9",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.010133,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "inner_gasket_9",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001852,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "capture_shoe_9",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.005022,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "guide_ring_10",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.010133,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "inner_gasket_10",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001852,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "guide_ring_11",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.010133,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "inner_gasket_11",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.001852,
+          "uv": true,
+          "explicit_obj_normals": true
+        },
+        {
+          "name": "pressure_flange",
+          "boundary_errors": 0,
+          "inconsistent_winding_edges": 0,
+          "positive_signed_volume": 0.31486,
+          "uv": true,
+          "explicit_obj_normals": true
+        }
+      ]
+    },
+    {
+      "id": "c20_return_cover",
+      "obj": "c20_return_cover.obj",
+      "origin_blender": [
+        0,
+        0,
+        47.65
+      ],
+      "origin_minecraft": [
+        0,
+        47.65,
+        0
+      ],
+      "parent": "c20",
+      "triangles": 24,
+      "bounds_blender": [
+        [
+          -0.67,
+          -0.67,
+          47.69
+        ],
+        [
+          0.67,
+          0.67,
+          47.8625
+        ]
+      ],
+      "hidden": false,
+      "collision": "surface",
+      "closed_mesh_edge_errors": 0,
+      "mesh_validation": [
+        {
+          "name": "sealed_pressure_cover",
           "boundary_errors": 0,
           "inconsistent_winding_edges": 0,
           "positive_signed_volume": 0.143648,
@@ -1848,42 +2145,10 @@
           "explicit_obj_normals": true
         },
         {
-          "name": "docking_cover_handle",
+          "name": "pressure_cover_handle",
           "boundary_errors": 0,
           "inconsistent_winding_edges": 0,
           "positive_signed_volume": 0.002112,
-          "uv": true,
-          "explicit_obj_normals": true
-        },
-        {
-          "name": "capture_latch_(-1, -1)",
-          "boundary_errors": 0,
-          "inconsistent_winding_edges": 0,
-          "positive_signed_volume": 0.007776,
-          "uv": true,
-          "explicit_obj_normals": true
-        },
-        {
-          "name": "capture_latch_(-1, 1)",
-          "boundary_errors": 0,
-          "inconsistent_winding_edges": 0,
-          "positive_signed_volume": 0.007776,
-          "uv": true,
-          "explicit_obj_normals": true
-        },
-        {
-          "name": "capture_latch_(1, -1)",
-          "boundary_errors": 0,
-          "inconsistent_winding_edges": 0,
-          "positive_signed_volume": 0.007776,
-          "uv": true,
-          "explicit_obj_normals": true
-        },
-        {
-          "name": "capture_latch_(1, 1)",
-          "boundary_errors": 0,
-          "inconsistent_winding_edges": 0,
-          "positive_signed_volume": 0.007776,
           "uv": true,
           "explicit_obj_normals": true
         }
@@ -4907,7 +5172,7 @@
       ],
       "dock": [
         0,
-        9.6,
+        9.66,
         0
       ],
       "dock_direction": [
@@ -4917,6 +5182,7 @@
       ]
     }
   },
+  "lunar_rcs": [],
   "animation": {
     "c20_hatch": {
       "rotation_axis_minecraft": [
@@ -4974,7 +5240,7 @@
   },
   "collision_note": "All authored components closed with positive volume. Surface fitting required to retain cabin, windows, door apertures, shaft and nozzle cavities. No inhabited station mesh is supplied.",
   "triangles": {
-    "c20": 4636,
+    "c20": 5064,
     "lp2": 3336
   },
   "lod": "LOD0",

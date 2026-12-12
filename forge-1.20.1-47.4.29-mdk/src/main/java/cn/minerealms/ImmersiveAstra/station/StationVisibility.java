@@ -158,8 +158,7 @@ public final class StationVisibility {
         }
         if (station.canBuild(actor)) return;
         var state = player.level().getBlockState(pos);
-        boolean door = state.is(net.minecraft.world.level.block.Blocks.IRON_DOOR)
-                || state.is(StationBlocks.BULKHEAD.get())
+        boolean door = state.is(StationBlocks.BULKHEAD.get())
                 || state.is(cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.CONTROLLER.get())
                 || state.is(cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.PANEL.get())
                 || state.is(cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.FRAME.get());

@@ -138,7 +138,7 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
         if (tier >= GTValues.ZPM) compute = 48 << (tier - GTValues.ZPM);
         else if (tier == GTValues.LuV && !local) compute = 16;
         boolean hasPower = false;
-        if (isFormed()) {
+        if (isFormed() && (tier < GTValues.LuV || hasTargetResearch())) {
             for (var part : getParts()) {
                 if (part instanceof EnergyHatchPartMachine hatch && hatch.isWorkingEnabled()
                         && hatch.energyContainer.getEnergyStored() >= draw
@@ -187,9 +187,15 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
 
     TelemetryAssets.Address address() { return TelemetryAssets.Address.at((ServerLevel)getLevel(), getPos()); }
 
+    String serviceStatus() {
+        if (!isFormed()) return "incomplete";
+        if (powered) return "online";
+        return tier >= GTValues.LuV && !hasTargetResearch() ? "research_required" : "unpowered";
+    }
+
     @Override public void addDisplayText(List<Component> text) {
         text.add(TelemetryAssets.status("title"));
-        text.add(TelemetryAssets.status(!isFormed() ? "incomplete" : powered ? "online" : "unpowered"));
+        text.add(TelemetryAssets.status(serviceStatus()));
     }
 
     @Override public ModularUI createUI(Player player) {

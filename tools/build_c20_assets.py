@@ -27,7 +27,8 @@ ORIGINS = {
     'lp2_umbilical': (9,2.2,25),
     'lunar_transfer': (0,0,0), 'lunar_descent': (0,0,0),
     'lunar_ascent': (0,0,3.32), 'lunar_hatch': (2.10,.675,5.0),
-    'lunar_docking': (0,0,9.20),
+    'lunar_docking': (0,0,9.20), 'lunar_dock_cover': (0,0,9.20),
+    'c20_return_cover': (0,0,47.65), 's0_lunar_berth': (0,0,0),
     's0_solar': (0,0,0), 's0_radiator': (0,0,0), 's0_docking': (0,0,0),
 }
 HIDDEN = {'c20_parachute'}
@@ -53,7 +54,7 @@ HARDPOINTS = {
         'descent_engine_exit': [0,.2,0], 'ascent_engine_exit': [0,3.32,0],
         'ascent_floor': [0,5,0], 'seat': [0,5.75,-.35], 'eye': [0,7.25,-.35],
         'hatch_inside': [1.55,5.05,0], 'hatch_outside': [2.85,5.05,0],
-        'dock': [0,9.60,0], 'dock_direction': [0,1,0]},
+        'dock': [0,9.66,0], 'dock_direction': [0,1,0]},
 }
 
 
@@ -71,6 +72,44 @@ def engine(part, name, base, radius, height):
         beam(part,name+'_feed_'+str(sign),(sign*radius*.7,.3,height+.5),(sign*radius*.7,.3,height*.65),.13,'fuel' if sign<0 else 'oxygen')
         beam(part,name+'_mount_'+str(sign),(sign*radius,0,height+.55),(sign*radius*.3,0,height),.14)
     translated_new(part, first, base)
+
+
+def lunar_jets():
+    """Body frame +Y is up, with the ascent stage origin at authored height 5."""
+    axes = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+    center = (0, 1.82, 0)
+    arm = 2.28
+
+    def offset(axis, thrust, sign, recess):
+        return [center[i] + axis[i]*arm*sign - thrust[i]*recess for i in range(3)]
+
+    jets = []
+    for index, axis in enumerate(axes):
+        position_axis = axes[2] if index == 0 else axes[0]
+        couple_axis = axes[2] if index != 2 else axes[0]
+        moment_thrust = tuple(axis[(i+1)%3]*couple_axis[(i+2)%3] -
+                              axis[(i+2)%3]*couple_axis[(i+1)%3] for i in range(3))
+        for separation, direction, recess in ((position_axis, axis, .12), (couple_axis, moment_thrust, .16)):
+            for sign in (1, -1):
+                for side in (1, -1):
+                    thrust = [direction[i]*sign*(side if recess == .16 else 1) for i in range(3)]
+                    jets.append({"nozzle": offset(separation, thrust, side, recess), "thrust": thrust})
+    return jets
+
+
+def lunar_thrusters(part):
+    for jet_index, jet in enumerate(lunar_jets()):
+        x, y, z = jet['nozzle']
+        a, b, c = jet['thrust']
+        outlet = (x, -z, y + 5)
+        inlet = (x+a*.19, -z-c*.19, y+5+b*.19)
+        mount = (x*.88, -z*.88, y + 5)
+        beam(part, f'rcs_nozzle_{jet_index}', inlet, outlet, .15, 'alloy')
+        beam(part, f'rcs_mount_{jet_index}', mount, inlet, .17, 'carbon')
+        axis = next(i for i, value in enumerate((a, -c, b)) if value)
+        size = [.12, .12, .12]
+        size[axis] = .032
+        box(part, f'rcs_exit_{jet_index}', outlet, size, 'carbon')
 
 
 def collar(part, z, radius):
@@ -98,14 +137,58 @@ def ring(part, name, center, outer, inner, depth, mat='alloy'):
         box(part,name+'_y_'+str(side),(x,y+side*(outer+inner)/2,z),(inner*2,outer-inner,depth),mat)
 
 
-def docking(part,z):
+def docking(part,z,cover=None):
     ring(part,'pressure_collar',(0,0,z+.12),.91,.67,.24,'carbon')
     ring(part,'docking_face',(0,0,z+.32),1.02,.67,.16)
-    box(part,'sealed_docking_pressure_cover',(0,0,z+.04),(1.34,1.34,.08),'alloy')
-    beam(part,'docking_cover_handle',(-.25,0,z+.13),(.25,0,z+.13),.065,'yellow')
+    box(cover or part,'sealed_docking_pressure_cover',(0,0,z+.04),(1.34,1.34,.08),'alloy')
+    beam(cover or part,'docking_cover_handle',(-.25,0,z+.13),(.25,0,z+.13),.065,'yellow')
     for x in (-1,1):
         for y in (-1,1):
             box(part,'capture_latch_'+str((x,y)),(x*.88,y*.88,z+.34),(.18,.18,.24),'orange')
+
+
+def station_seal(part):
+    # Form an exterior gasket around the real side opening, leaving the tunnel free.
+    outline = ((-.76, 43.59), (-.91, 43.76), (-.91, 45.73), (-.69, 45.93),
+               (.69, 45.93), (.91, 45.73), (.91, 43.76), (.76, 43.59))
+    for i, a in enumerate(outline):
+        b = outline[(i+1) % len(outline)]
+        beam(part, f'station_seal_{i}', (2.48, *a), (2.48, *b), .10, 'carbon')
+    for i, (side, height) in enumerate(((-1,44.06), (1,44.06), (-1,45.28), (1,45.28))):
+        box(part, f'station_collar_latch_{i}', (2.51, side*.89, height), (.12, .20, .18), 'alloy')
+
+
+def mating_ring(part, point):
+    for i in range(12):
+        angle = i*math.tau/12
+        following = (i+1)*math.tau/12
+        beam(part, f'guide_ring_{i}', point(.87,angle,.075), point(.87,following,.075), .15, 'alloy')
+        beam(part, f'inner_gasket_{i}', point(.73,angle,.04), point(.73,following,.04), .07, 'carbon')
+        if i % 3 == 0:
+            beam(part, f'capture_shoe_{i}', point(.98,angle,.17), point(.98,angle,.015), .18, 'orange')
+
+
+def axial_docking(part, cover, plane):
+    def point(radius, angle, inset):
+        return (math.sin(angle)*radius, math.cos(angle)*radius, plane-inset)
+    mating_ring(part, point)
+    tube(part, 'pressure_flange', [(plane-.42,.92),(plane-.14,.91)],
+         inner=[(plane-.42,.68),(plane-.14,.68)], segments=12)
+    box(cover, 'sealed_pressure_cover', (0,0,plane-.32), (1.34,1.34,.08), 'alloy')
+    beam(cover, 'pressure_cover_handle', (-.25,0,plane-.22), (.25,0,plane-.22), .065, 'yellow')
+
+
+def station_lunar_berth():
+    part = 's0_lunar_berth'
+    # Render origin is the station collar base block. x = -.22 is the actual mating plane.
+    def point(radius, angle, inset):
+        return (-.22+inset, -.5+math.cos(angle)*radius, 2+math.sin(angle)*radius)
+    mating_ring(part, point)
+    for y in (-1.48, .48):
+        beam(part, 'flange_bolt_'+str(y), (.11,y,.93), (.11,y,3.07), .18, 'alloy')
+        beam(part, 'pressure_sensor_cable_'+str(y), (-.08,y,1.13), (-.08,y,2.84), .065, 'oxygen')
+    for z in (.88, 3.12):
+        beam(part, 'flange_crossbar_'+str(z), (.1,-1.48,z), (.1,.48,z), .16, 'carbon')
 
 
 def cabin(part, hatch, z, radius, height):
@@ -189,8 +272,9 @@ def rocket():
         box(p,'service_equipment_'+str(s),(0,s*2.44,41.4),(1.60,.08,1.7),'carbon')
     rcs(p,42.2,2.45)
     cabin('c20_capsule','c20_hatch',43.02,2.30,4.63)
+    station_seal('c20_capsule')
     rcs('c20_capsule',46.30,2.28)
-    docking('c20_docking',47.65)
+    axial_docking('c20_docking','c20_return_cover',48.05)
     p='c20_escape'
     for x in (-1,1):
         for y in (-1,1):beam(p,'escape_tower_leg_'+str((x,y)),(x*.78,y*.78,48.05),(x*.42,y*.42,50.55),.12,'alloy')
@@ -327,7 +411,7 @@ def lunar():
             box(p,'landing_foot_'+str((x,y)),(x*3.9,y*3.9,.12),(1.05,1.05,.24),'alloy')
     engine('lunar_ascent','separate_ascent',(0,0,3.32),.78,1.05)
     cabin('lunar_ascent','lunar_hatch',4.67,2.10,4.53)
-    rcs('lunar_ascent',8.20,2.10);docking('lunar_docking',9.20)
+    lunar_thrusters('lunar_ascent');axial_docking('lunar_docking','lunar_dock_cover',9.66)
     # A landing platform and ladder leave the hatch swinging outward above them.
     box('lunar_descent','hatch_egress_platform',(2.8,0,4.72),(1.6,1.6,.16),'alloy')
     for y in (-.48,.48):beam('lunar_descent','ladder_side_'+str(y),(3.5,y,.35),(3.5,y,4.75),.09,'alloy')
@@ -344,6 +428,7 @@ def lunar():
     beam('s0_radiator','thermal_loop_inlet',(-.4,0,-.15),(-.4,0,-1.2),.14,'oxygen')
     beam('s0_radiator','thermal_loop_outlet',(.4,0,-.15),(.4,0,-1.2),.14,'fuel')
     docking('s0_docking',0)
+    station_lunar_berth()
 
 
 def validate(p):
@@ -364,6 +449,8 @@ def validate(p):
 def export():
     rocket();pad();lunar();manifests={}
     lp2_only='--lp2-only' in sys.argv
+    docking_only='--docking-only' in sys.argv
+    docking_parts={'lunar_docking', 'lunar_dock_cover', 'c20_docking', 's0_lunar_berth', 'c20_return_cover', 'c20_capsule', 'lunar_ascent'}
     bake_spec=importlib.util.spec_from_file_location('c20_render_bake',ROOT/'tools/build_hv_render_json.py')
     bake=importlib.util.module_from_spec(bake_spec);bake_spec.loader.exec_module(bake)
     models=RES/'data/immersiveastra/assimp_collision_models/hv'
@@ -374,18 +461,18 @@ def export():
         out=RES/'assets/immersiveastra/spacecraft'/family
         art=ROOT/'art/spacecraft'/('medium' if family=='medium' else 'orbit')
         out.mkdir(parents=True,exist_ok=True);art.mkdir(parents=True,exist_ok=True)
-        if not lp2_only:
+        if not lp2_only and not docking_only:
             for name,color in g.COLORS.items():g.tex_png(out/(name+'.png'),color)
             (out/'proto.mtl').write_text('\n'.join(line for name in g.COLORS for line in ['newmtl '+name,'Kd 1 1 1','Ks .15 .15 .15','Ns 32','illum 2',*(['d 0.24'] if name=='glass' else []),'map_Kd '+name+'.png','']),encoding='ascii')
-        preserved={p['id']:p for p in json.loads((out/'manifest.json').read_text())['parts']} if lp2_only else {}
+        preserved={p['id']:p for p in json.loads((out/'manifest.json').read_text())['parts']} if lp2_only or docking_only else {}
         parts=[];collision_records=[]
         for part,pieces in g.PARTS.items():
             if not part.startswith(prefixes):continue
-            if lp2_only and not part.startswith('lp2_'):
+            if lp2_only and not part.startswith('lp2_') or docking_only and part not in docking_parts:
                 info=preserved[part];parts.append(info)
                 if info['collision']!='none':collision_records.append(dict(part=part,center=info['origin_minecraft'],collision=True))
                 continue
-            origin=ORIGINS[part];g.export_obj(out/(part+'.obj'),pieces,origin)
+            origin=ORIGINS[part];g.export_obj(out/(part+'.obj'),pieces,origin,ground=part.startswith('lp2_'))
             points=[v for p in pieces for v in p['verts']]
             fill='none' if part in HIDDEN else 'surface'
             info=dict(id=part,obj=part+'.obj',origin_blender=list(origin),origin_minecraft=[origin[0],origin[2],-origin[1]],
@@ -397,7 +484,9 @@ def export():
             render['materials']['glass']['color']=[1,1,1,.24]
             render_path.write_text(json.dumps(render,separators=(',',':'))+'\n',encoding='ascii')
             if fill!='none':
-                lines=[line for line in (out/info['obj']).read_text().splitlines() if not line.startswith(('mtllib ','usemtl '))]
+                collision = models/(part+'.obj')
+                g.export_obj(collision, pieces, origin)
+                lines=[line for line in collision.read_text().splitlines() if not line.startswith(('mtllib ','usemtl '))]
                 (models/(part+'.obj')).write_text('\n'.join(lines)+'\n',encoding='ascii')
                 cube_size={'lp2_elevator':.125,'lp2_gate_front':.125,'lp2_gate_side':.125,
                     'lp2_walkway':.125,'lp2_tower':.25}.get(part,.5 if part.startswith('lp2') else .20)
@@ -408,13 +497,14 @@ def export():
                 (profiles/('hv_'+part+'.json')).write_text(json.dumps(profile,indent=2)+'\n',encoding='ascii')
                 collision_records.append(dict(part=part,center=info['origin_minecraft'],collision=True))
         for prefix in prefixes:
-            if lp2_only and prefix!='lp2_':continue
-            g.export_obj(out/(prefix.rstrip('_')+'_assembled.obj'),[p for name,items in g.PARTS.items() if name.startswith(prefix) for p in items if not p['hidden']])
+            if lp2_only and prefix!='lp2_' or docking_only and prefix not in ('c20_', 'lunar_', 's0_'):continue
+            g.export_obj(out/(prefix.rstrip('_')+'_assembled.obj'),[p for name,items in g.PARTS.items() if name.startswith(prefix) for p in items if not p['hidden']],ground=prefix=='lp2_')
         manifest=dict(schema=1,technology_tier='HV',units='metres / Minecraft blocks',parts=parts,
             coordinates='Blender (x,y,z) -> OBJ (x,z,y), reverse winding; Assimp Z reflection -> MC (x,z,-y)',
             obj_coordinates='Each part rebased to listed origin. C20 engine exit/pad underside; lunar modules independent origins.',
             dimensions={'c20_height':52,'c20_core_width':7,'lp2_base':[29,25,5],'lunar_transfer':[5,5,8],'lunar_lander':[8.85,8.85,9.6]},
             assembly={'rocket_foot_minecraft':[0,5.3,0]},hardpoints=HARDPOINTS,
+            lunar_rcs=lunar_jets() if family=='lunar' else [],
             animation={'c20_hatch':{'rotation_axis_minecraft':[0,1,0],'open_degrees':105},
                 'lunar_hatch':{'rotation_axis_minecraft':[0,1,0],'open_degrees':105},
                 'lp2_elevator':{'translation_minecraft':[0,43.65,0]},
@@ -514,14 +604,19 @@ def blender_source():
             for p in pieces:
                 me=bpy.data.meshes.new(p['name']);me.from_pydata([Vector(v)-origin for v in p['verts']],[],p['faces']);me.update();me.materials.append(mats[p['material']]);uv=me.uv_layers.new(name='UVMap')
                 for poly in me.polygons:
-                    for j,li in enumerate(poly.loop_indices):uv.data[li].uv=((.03,.97,.97,.03)[j%4],(.03,.03,.97,.97)[j%4])
+                    for li, coord in zip(poly.loop_indices, g.face_uv(p['verts'], p['faces'][poly.index], p['material'], part.startswith('lp2_'))):
+                        uv.data[li].uv=coord
                 ob=bpy.data.objects.new(p['name'],me);col.objects.link(ob);ob.parent=pivot;ob.hide_render=p['hidden'];ob.hide_set(p['hidden'])
             pivot.keyframe_insert(data_path='location',frame=1);pivot.keyframe_insert(data_path='rotation_euler',frame=1)
-            if part in ('c20_hatch','lunar_hatch'):pivot.rotation_euler.z=math.radians(105)
+            if part=='lunar_hatch':pivot.rotation_euler.z=math.radians(105)
+            elif part=='c20_hatch':pivot.location.z+=1.95
+            elif part in ('c20_return_cover','lunar_dock_cover'):pivot.location.x+=1.43
             if part=='lp2_elevator':pivot.location.z+=43.65
             pivot.keyframe_insert(data_path='location',frame=40);pivot.keyframe_insert(data_path='rotation_euler',frame=40)
             pivot.location=origin+offset
-            if part in ('c20_hatch','lunar_hatch'):pivot.rotation_euler.z=math.radians(105)
+            if part=='lunar_hatch':pivot.rotation_euler.z=math.radians(105)
+            elif part=='c20_hatch':pivot.location.z+=1.95
+            elif part in ('c20_return_cover','lunar_dock_cover'):pivot.location.x+=1.43
             elif part=='lp2_elevator':pivot.location.z+=43.65
             elif part=='lp2_walkway':pivot.location.x+=5.5
             elif part=='lp2_umbilical':pivot.location.x+=5.5

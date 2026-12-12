@@ -24,7 +24,10 @@
     "SpaceFirePlacementMixin",
     "SpaceIgnitionItemMixin",
     "SpaceBucketMixin",
-    "SpaceFurnaceMixin"
+    "SpaceFurnaceMixin",
+    "FluidPipeSignalMixin",
+    "ItemPipeSignalMixin",
+    "SignalPipeJacketMixin"
   ],
   "injectors": {
     "defaultRequire": 1

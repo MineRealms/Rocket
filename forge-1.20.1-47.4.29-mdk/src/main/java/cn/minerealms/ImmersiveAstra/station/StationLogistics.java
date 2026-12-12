@@ -12,8 +12,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler.FluidAction;
@@ -52,7 +50,7 @@ public final class StationLogistics extends SavedData {
     }
     public double payloadMass(HvRocketEntity rocket){
         var s=shipments.get(rocket.getUUID());
-        if(!matches(s,rocket))return Double.POSITIVE_INFINITY;
+        if(!matches(s,rocket)||s.cargo==null)return Double.POSITIVE_INFINITY;
         int items=0;for(int slot=0;slot<s.cargo.getSlots();slot++)items+=s.cargo.getStackInSlot(slot).getCount();
         return HvCargo.payload(items,s.fuel,s.oxidizer);
     }
@@ -88,21 +86,23 @@ public final class StationLogistics extends SavedData {
         if(matches(existing,rocket)&&existing.phase==Phase.RECOVERED&&existing.mission==null){shipments.remove(rocket.getUUID());existing=null;}
         if(existing!=null)return prepared(rocket);
         var station=StationData.get(home.getServer()).station(rocket.stationId());
-        if(shipments.size()>=4096||!targetAllowed(station,rocket.missionPurpose(),rocket.owner())||incoming(station.id)
+        if(incomingByStation.size()>=4096||!targetAllowed(station,rocket.missionPurpose(),rocket.owner())||incoming(station.id)
                 ||StationService.hasServiceFlight(home.getServer(),station.id,rocket.getUUID()))return false;
         var orbit=home.getServer().getLevel(StationService.host(home.getServer()));if(orbit==null)return false;
-        for(var cell:StationTemplate.cells(station))orbit.getChunk(station.anchor().offset(cell.local()));
+        var cells = StationTemplate.repairCells(station);
+        var chunks = new java.util.LinkedHashSet<net.minecraft.world.level.ChunkPos>();
+        for (var cell : cells) chunks.add(new net.minecraft.world.level.ChunkPos(station.anchor().offset(cell.local())));
+        for (var chunk : chunks) orbit.getChunk(chunk.x, chunk.z);
         Shipment shipment=new Shipment();shipment.ship=rocket.getUUID();shipment.owner=rocket.owner();shipment.station=station.id;shipment.purpose=rocket.missionPurpose();shipment.fuelId=fuelId;
         Map<Item,Integer> needed=new LinkedHashMap<>();
         if(shipment.purpose==HvMissionPurpose.SUPPLY){
             needed.put(LunarContent.SUPPLY_CARTRIDGE.get(),4);shipment.energy=1_000_000;shipment.fuel=HvCargo.SUPPLY_FUEL;shipment.oxidizer=HvCargo.SUPPLY_LOX;
         }else{
-            for(var cell:StationTemplate.cells(station)){
+            for(var cell:cells){
                 var actual=orbit.getBlockState(station.anchor().offset(cell.local()));
                 if(StationTemplate.matchesCell(station,cell,actual))continue;
                 if(!actual.isAir())return false;
-                if(cell.state().is(Blocks.IRON_DOOR))needed.put(Items.IRON_DOOR,1);
-                else needed.merge(cell.state().getBlock().asItem(),1,Integer::sum);
+                needed.merge(cell.state().getBlock().asItem(),1,Integer::sum);
             }
             if(needed.isEmpty()&&StationTemplate.structureIntact(orbit,station))return false;
             needed.merge(HvContent.SEAL.get(),4,Integer::sum);shipment.energy=500_000;
@@ -176,26 +176,24 @@ public final class StationLogistics extends SavedData {
     private static boolean repair(ServerLevel level,StationData.Station station,Shipment cargo){
         if(!cargo.toolsUsed){if(!take(cargo.cargo,HvContent.SEAL.get(),4)){cargo.failure="Repair seals missing";return false;}cargo.toolsUsed=true;}
         int work=0;
-        for(var cell:StationTemplate.cells(station)){
+        for(var cell:StationTemplate.repairCells(station)){
             var pos=station.anchor().offset(cell.local());if(!level.hasChunkAt(pos)){cargo.failure="Repair area not loaded";return false;}
             var actual=level.getBlockState(pos);
             if(StationTemplate.matchesCell(station,cell,actual)){
-                if(actual.is(Blocks.IRON_DOOR)&&actual.getValue(DoorBlock.OPEN))((DoorBlock)actual.getBlock()).setOpen(null,level,actual,pos,false);
                 continue;
             }
             if(!actual.isAir()){cargo.failure="Repair obstructed at "+pos.toShortString();return false;}
             if(cargo.energy<1000){cargo.failure="Repair work energy exhausted";return false;}
-            if(cell.state().is(Blocks.IRON_DOOR)){
-                var lower=cell.state().getValue(DoorBlock.HALF)==DoubleBlockHalf.UPPER?pos.below():pos;
-                if((!level.getBlockState(lower).isAir()&&!level.getBlockState(lower).is(Blocks.IRON_DOOR))
-                        ||(!level.getBlockState(lower.above()).isAir()&&!level.getBlockState(lower.above()).is(Blocks.IRON_DOOR))){cargo.failure="Repair hatch obstructed";return false;}
-                if(!take(cargo.cargo,Items.IRON_DOOR,1)){cargo.failure="Missing hatch replacement";return false;}
-                level.setBlock(lower,Blocks.IRON_DOOR.defaultBlockState(),2);
-                level.setBlock(lower.above(),Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.HALF,DoubleBlockHalf.UPPER),2);
-            }else{
-                if(!take(cargo.cargo,cell.state().getBlock().asItem(),1)){cargo.failure="Missing replacement at "+pos.toShortString();return false;}
-                level.setBlock(pos,cell.state(),2);var machine=MetaMachine.getMachine(level,pos);if(machine!=null)machine.setFrontFacing(Direction.NORTH);
+            if(!take(cargo.cargo,cell.state().getBlock().asItem(),1)){
+                var lower = StationTemplate.hatch(station);
+                if (station.stacked() || !(pos.equals(lower) || pos.equals(lower.above()))
+                        || !StationService.takeLegacyDoor(cargo.cargo)) {
+                    cargo.failure="Missing replacement at "+pos.toShortString();return false;
+                }
+                var other = pos.equals(lower) ? lower.above() : lower;
+                if (level.getBlockState(other).isAir()) level.setBlock(other,cell.state(),2);
             }
+            level.setBlock(pos,cell.state(),2);var machine=MetaMachine.getMachine(level,pos);if(machine!=null)machine.setFrontFacing(Direction.NORTH);
             cargo.energy-=1000;
             if(++work>=8){cargo.failure="Repair in progress";return false;}
         }
@@ -229,11 +227,11 @@ public final class StationLogistics extends SavedData {
     }
     public void recovered(HvRocketEntity rocket){
         Shipment s=shipments.get(rocket.getUUID());if(!matches(s,rocket))return;
-        if(s.phase==Phase.PREPARED||s.phase==Phase.DELIVERED){s.phase=Phase.RECOVERED;s.cargo=new ItemStackHandler(64);incomingByStation.remove(s.station,s);setDirty();}
+        if(s.phase==Phase.PREPARED||s.phase==Phase.DELIVERED){s.phase=Phase.RECOVERED;s.cargo=null;incomingByStation.remove(s.station,s);setDirty();}
     }
     public void lost(HvRocketEntity rocket){
         Shipment s=shipments.get(rocket.getUUID());if(!matches(s,rocket)||s.phase==Phase.RECOVERED||s.phase==Phase.LOST)return;
-        s.phase=Phase.LOST;s.cargo=new ItemStackHandler(64);s.energy=0;s.fuel=0;s.oxidizer=0;s.failure="Vehicle lost";incomingByStation.remove(s.station,s);setDirty();
+        s.phase=Phase.LOST;s.cargo=null;s.energy=0;s.fuel=0;s.oxidizer=0;s.failure="Vehicle lost";incomingByStation.remove(s.station,s);setDirty();
     }
     public void abort(HvRocketEntity rocket,String reason){
         Shipment s=shipments.get(rocket.getUUID());
@@ -245,9 +243,11 @@ public final class StationLogistics extends SavedData {
         StationLogistics data=new StationLogistics();
         for(Tag value:root.getList("Shipments",Tag.TAG_COMPOUND)){
             CompoundTag t=(CompoundTag)value;Shipment s=new Shipment();s.ship=t.getUUID("Ship");s.owner=t.getUUID("Owner");s.station=t.getUUID("Station");s.mission=t.hasUUID("Mission")?t.getUUID("Mission"):null;
-            s.purpose=HvMissionPurpose.valueOf(t.getString("Purpose"));s.phase=Phase.valueOf(t.getString("Phase"));s.fuelId=t.getString("FuelId");s.failure=t.getString("Failure");s.energy=t.getLong("Energy");s.fuel=t.getInt("Fuel");s.oxidizer=t.getInt("Oxidizer");s.attempts=t.getInt("Attempts");s.toolsUsed=t.getBoolean("ToolsUsed");s.cargo.deserializeNBT(t.getCompound("Cargo"));
+            s.purpose=HvMissionPurpose.valueOf(t.getString("Purpose"));s.phase=Phase.valueOf(t.getString("Phase"));s.fuelId=t.getString("FuelId");s.failure=t.getString("Failure");s.energy=t.getLong("Energy");s.fuel=t.getInt("Fuel");s.oxidizer=t.getInt("Oxidizer");s.attempts=t.getInt("Attempts");s.toolsUsed=t.getBoolean("ToolsUsed");
+            if (s.phase == Phase.RECOVERED || s.phase == Phase.LOST) s.cargo = null;
+            else s.cargo.deserializeNBT(t.getCompound("Cargo"));
             if(!s.purpose.logistics()||s.energy<0||s.energy>1_000_000||s.fuel<0||s.fuel>8000||s.oxidizer<0||s.oxidizer>14400
-                    ||s.attempts<0||s.cargo.getSlots()!=64||data.shipments.putIfAbsent(s.ship,s)!=null)throw new IllegalStateException("Invalid station shipment");
+                    ||s.attempts<0||s.cargo!=null&&s.cargo.getSlots()!=64||data.shipments.putIfAbsent(s.ship,s)!=null)throw new IllegalStateException("Invalid station shipment");
             if((s.phase==Phase.PREPARED||s.phase==Phase.FLYING)&&data.incomingByStation.putIfAbsent(s.station,s)!=null)throw new IllegalStateException("Overlapping station shipments");
         }
         return data;
@@ -256,7 +256,9 @@ public final class StationLogistics extends SavedData {
         root.putInt("Schema",1);ListTag list=new ListTag();
         for(Shipment s:shipments.values()){
             CompoundTag t=new CompoundTag();t.putUUID("Ship",s.ship);t.putUUID("Owner",s.owner);t.putUUID("Station",s.station);if(s.mission!=null)t.putUUID("Mission",s.mission);
-            t.putString("Purpose",s.purpose.name());t.putString("Phase",s.phase.name());t.putString("FuelId",s.fuelId);t.putString("Failure",s.failure);t.putLong("Energy",s.energy);t.putInt("Fuel",s.fuel);t.putInt("Oxidizer",s.oxidizer);t.putInt("Attempts",s.attempts);t.putBoolean("ToolsUsed",s.toolsUsed);t.put("Cargo",s.cargo.serializeNBT());list.add(t);
+            t.putString("Purpose",s.purpose.name());t.putString("Phase",s.phase.name());t.putString("FuelId",s.fuelId);t.putString("Failure",s.failure);t.putLong("Energy",s.energy);t.putInt("Fuel",s.fuel);t.putInt("Oxidizer",s.oxidizer);t.putInt("Attempts",s.attempts);t.putBoolean("ToolsUsed",s.toolsUsed);
+            if (s.cargo != null) t.put("Cargo", s.cargo.serializeNBT());
+            list.add(t);
         }
         root.put("Shipments",list);return root;
     }

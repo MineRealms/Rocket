@@ -30,8 +30,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraftforge.eventbus.api.IEventBus;
 
 import java.util.EnumMap;
@@ -78,6 +76,7 @@ public final class StationModules {
     }
 
     private static void registerMachines(GTCEuAPI.RegisterEvent<ResourceLocation, MachineDefinition> event) {
+        StationCustodyParts.register();
         for (var module : StationModule.values()) {
             var builder = LaunchComplexRegistration.REGISTRATE.multiblock(module.id,
                             holder -> module.isProcessor() ? new StationIndustrialBay(holder, module)
@@ -97,7 +96,8 @@ public final class StationModules {
 
     static boolean accepts(StationModule module, Block block) {
         return !module.workshop() && POWER_IN.matches(block, module.tier) || module.isProcessor()
-                && (INPUT.matches(block, module.tier) || OUTPUT.matches(block, module.tier))
+                && (INPUT.matches(block, module.tier) || OUTPUT.matches(block, module.tier)
+                || StationCustodyParts.accepts(module, block))
                 || module == StationModule.MATERIALS && FLUID_IN.matches(block, module.tier);
     }
 
@@ -128,11 +128,12 @@ public final class StationModules {
         if (module == StationModule.MATERIALS) roles.add(FLUID_IN);
         return pattern.where('S', controller(blocks(definition.getBlock())))
                 .where('C', blocks(StationBlocks.CASING.get())).where('F', blocks(StationBlocks.FLOOR.get()))
-                .where('W', blocks(StationBlocks.WINDOW.get())).where('D', blocks(Blocks.IRON_DOOR))
+                .where('W', blocks(StationBlocks.WINDOW.get())).where('D', blocks(StationBlocks.BULKHEAD.get()))
                 .where('R', blocks(GTBlocks.CASING_STEEL_SOLID.get()))
                 .where('P', blocks(StationBlocks.BULKHEAD.get()))
                 .where('G', blocks(StationEquipment.FIELD_PANEL.get()))
-                .where('T', ServiceHatches.ports(StationBlocks.CASING.get(), module.tier, roles.toArray(ServiceHatches.Role[]::new)))
+                .where('T', ServiceHatches.ports(StationBlocks.CASING.get(), module.tier, StationCustodyParts.alternatives(module),
+                        roles.toArray(ServiceHatches.Role[]::new)))
                 .where('A', any()).where(' ', any()).build();
     }
 
@@ -190,9 +191,7 @@ public final class StationModules {
                 }
                 continue;
             }
-            if (!door.is(Blocks.IRON_DOOR) || door.getValue(DoorBlock.OPEN)
-                    || door.getValue(DoorBlock.FACING).getAxis() != module.facing().getAxis()
-                    || door.getValue(DoorBlock.HALF) != (y == 1 ? DoubleBlockHalf.LOWER : DoubleBlockHalf.UPPER)) return false;
+            if (!StationBulkhead.seals(door, module.facing(station.layout()).getAxis())) return false;
         }
         return true;
     }

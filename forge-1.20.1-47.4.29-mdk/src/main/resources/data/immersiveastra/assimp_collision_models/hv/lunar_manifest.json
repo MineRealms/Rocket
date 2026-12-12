@@ -45,6 +45,15 @@
     "collision": true
   },
   {
+    "part": "lunar_dock_cover",
+    "center": [
+      0,
+      9.2,
+      0
+    ],
+    "collision": true
+  },
+  {
     "part": "s0_solar",
     "center": [
       0,
@@ -64,6 +73,15 @@
   },
   {
     "part": "s0_docking",
+    "center": [
+      0,
+      0,
+      0
+    ],
+    "collision": true
+  },
+  {
+    "part": "s0_lunar_berth",
     "center": [
       0,
       0,

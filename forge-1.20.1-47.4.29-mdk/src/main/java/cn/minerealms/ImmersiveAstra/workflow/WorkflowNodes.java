@@ -91,6 +91,11 @@ public final class WorkflowNodes {
                 "asset:route,pad:pad,enabled:boolean", "enabled=true");
         define("freight_request", "Freight", "logistics", "route", "in:exec,asset:text,value:number",
                 "next:exec,failed:exec,request:text", "asset:route,value:number,timeout:number", "value=4,timeout=24000");
+        define("bus_stock", "Freight", "logistics", "bus", "asset:text,item:item", "value:number",
+                "asset:bus,item:item", "item=minecraft:iron_ingot");
+        define("cargo_handoff", "Freight", "logistics", "bus", "in:exec,asset:text,destination:text,item:item,value:number",
+                "next:exec,waiting:exec,failed:exec,moved:number",
+                "asset:bus,destination:bus,item:item,value:number", "item=minecraft:iron_ingot,value=4");
         define("freight_wait", "Freight", "logistics", "route", "in:exec,request:text",
                 "next:exec,failed:exec,value:number,ship:text", "milestone:milestone,timeout:number", "milestone=complete,timeout=36000");
         define("wait_delivery", "Freight", "logistics", "route", "in:exec,asset:text", "next:exec,failed:exec",
@@ -99,6 +104,15 @@ public final class WorkflowNodes {
                 "asset:elevator", "");
         define("elevator_dispatch", "Elevator", "logistics", "elevator", "in:exec,asset:text", "next:exec,failed:exec",
                 "asset:elevator,route:route", "");
+        define("pipe_threshold", "Events", "signals", "pipe", "", "next:exec,value:number",
+                "asset:pipe,metric:pipe_metric,item:item,operator:text,value:number,tolerance:number",
+                "metric=connected,operator=at_least,value=1,tolerance=0");
+        define("pipe_metric", "Signals", "signals", "pipe", "asset:text,item:item", "value:number",
+                "asset:pipe,metric:pipe_metric,item:item", "metric=connected");
+        define("pipe_gate", "Signals", "signals", "gate", "in:exec,asset:text",
+                "next:exec,failed:exec", "asset:gate,enabled:bool", "enabled=true");
+        define("pipe_switch", "Signals", "signals", "gate", "in:exec,asset:text,destination:text",
+                "next:exec,failed:exec", "asset:gate,destination:gate,enabled:bool", "enabled=false");
         define("read_signal", "Signals", "signals", "signal", "asset:text", "value:number", "asset:signal", "");
         define("emit_signal", "Signals", "signals", "signal", "in:exec,asset:text,value:number", "next:exec,failed:exec",
                 "asset:signal,value:number,ticks:number", "value=15,ticks=40");

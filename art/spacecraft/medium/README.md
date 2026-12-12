@@ -12,8 +12,8 @@ established P-01 geometry helpers into a private module and never regenerates
 P-01 or L-10 resources.
 
 - Frame 1: assembled and closed.
-- Frame 40: doors open 105 degrees outboard; lift at boarding elevation.
-- Frame 80: stage/service separation and open doors, lift raised, service arms retracted.
+- Frame 40: the side and nose pressure covers retract, with the lift at boarding elevation.
+- Frame 80: stage and service separation, with the covers retracted and the lift raised.
 - Named cameras: assembly, separation, pad_detail, cabin_open, cabin_interior.
 
 All units are metres / Minecraft blocks. Each OBJ is local to its manifest
@@ -26,15 +26,13 @@ Rocket engine exit sits 5.3 above pad base. Capsule floor is at rocket Y 43.35;
 the side hatch aperture is 1.35 wide x 2.30 high. A one-block-wide route lies
 along the starboard side of the seat and console. Each wall, door, roof panel,
 pressure tank, and nozzle wall is a closed component with consistent winding
-and positive volume. Dock collars have sealed pressure covers.
+and positive volume. The forward C-20 nose collar and the lander share mating-ring geometry. The C-20 side collar is the station boarding interface.
 
 Manifests include per-component validation, explicit triangles, origins,
-hardpoints, animation pivots and seams. Flight C-20: 4636 triangles; recovery
-parachute: 332; LP-2: 2628. Glass has MTL opacity and fallback material alpha.
+hardpoints, animation pivots and seams. The current C-20 family has 5,064 triangles including recovery hardware. Glass has MTL opacity and fallback material alpha.
 All collision profiles use surface fitting to preserve cabin, engine bell,
 pad channel, equipment room and elevator shaft clearance.
 
-Source closedness and Blender renders are verified. Native collision fitting,
-in-game transparency, animation and player movement require runtime review.
+Add `--docking-only` after the `--` separator to rebuild the collars, ascent shell and related manifests. Blender exports and dedicated-server collision fitting have been verified. Client rendering and camera inspection are separate.
 These are original procedurally authored project assets; no external model or
 texture download is used.

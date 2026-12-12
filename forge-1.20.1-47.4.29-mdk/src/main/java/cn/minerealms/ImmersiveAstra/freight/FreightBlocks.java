@@ -61,7 +61,7 @@ public final class FreightBlocks {
 
     public static List<Item> displayItems() {
         var items = new java.util.ArrayList<Item>();
-        for (var block : List.of(SEND, RECEIVE, CONSOLE, PROCESSOR, RELAY, RED_WIRE, GREEN_WIRE)) items.add(block.get().asItem());
+        for (var block : List.of(SEND, RECEIVE, CONSOLE, PROCESSOR, RED_WIRE, GREEN_WIRE)) items.add(block.get().asItem());
         items.add(LINKER.get());
         if (net.minecraftforge.fml.ModList.get().isLoaded("ae2")) items.add(FreightAe2.BRIDGE.get().asItem());
         return List.copyOf(items);
@@ -86,9 +86,6 @@ public final class FreightBlocks {
         assembler.recipeBuilder(id("signal_processor")).inputItems(GTMachines.HULL[GTValues.IV].asStack())
                 .inputItems(CustomTags.IV_CIRCUITS, 2).inputItems(LINKER.get())
                 .outputItems(PROCESSOR.get().asItem()).EUt(GTValues.VA[GTValues.IV]).duration(280).save(provider);
-        assembler.recipeBuilder(id("signal_relay")).inputItems(GTMachines.HULL[GTValues.LuV].asStack())
-                .inputItems(CustomTags.LuV_CIRCUITS, 2).inputItems(PROCESSOR.get().asItem())
-                .outputItems(RELAY.get().asItem()).EUt(GTValues.VA[GTValues.LuV]).duration(320).save(provider);
         assembler.recipeBuilder(id("red_signal_wire")).inputItems(net.minecraft.world.item.Items.REDSTONE, 2)
                 .inputItems(net.minecraft.world.item.Items.COPPER_INGOT, 2).outputItems(RED_WIRE.get().asItem(), 16)
                 .EUt(GTValues.VA[GTValues.HV]).duration(80).save(provider);

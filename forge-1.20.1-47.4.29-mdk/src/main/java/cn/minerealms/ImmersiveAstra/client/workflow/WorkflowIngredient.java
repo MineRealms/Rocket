@@ -34,16 +34,15 @@ record WorkflowIngredient(String value, Component name, ItemStack item, FluidSta
     static WorkflowIngredient resolve(String value) {
         var filter = FreightFilter.parse(value);
         if (filter == null) return null;
-        if (!filter.tag()) {
-            if (filter.fluid()) {
-                var fluid = ForgeRegistries.FLUIDS.getValue(filter.id());
-                if (fluid != null && fluid != Fluids.EMPTY) return from(new FluidStack(fluid, 1000));
-            } else {
-                var item = ForgeRegistries.ITEMS.getValue(filter.id());
-                if (item != null) {
-                    var ingredient = from(item.getDefaultInstance());
-                    if (ingredient != null) return ingredient;
-                }
+        if (filter.tag()) return tagged(filter);
+        if (filter.fluid()) {
+            var fluid = ForgeRegistries.FLUIDS.getValue(filter.id());
+            if (fluid != null && fluid != Fluids.EMPTY) return from(new FluidStack(fluid, 1000));
+        } else {
+            var item = ForgeRegistries.ITEMS.getValue(filter.id());
+            if (item != null) {
+                var ingredient = from(item.getDefaultInstance());
+                if (ingredient != null) return ingredient;
             }
         }
         return new WorkflowIngredient(value, Component.literal(filter.id().getPath()), ItemStack.EMPTY, FluidStack.EMPTY);
@@ -68,6 +67,42 @@ record WorkflowIngredient(String value, Component name, ItemStack item, FluidSta
         results.sort(Comparator.comparing(WorkflowIngredient::nameText, String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(WorkflowIngredient::value));
         return results;
+    }
+
+    static List<WorkflowIngredient> tags(boolean fluids) {
+        var result = new ArrayList<WorkflowIngredient>();
+        if (fluids) {
+            var tags = ForgeRegistries.FLUIDS.tags();
+            if (tags != null) tags.getTagNames().forEach(key ->
+                    result.add(tagged(new FreightFilter(key.location(), true, true))));
+        } else {
+            var tags = ForgeRegistries.ITEMS.tags();
+            if (tags != null) tags.getTagNames().forEach(key ->
+                    result.add(tagged(new FreightFilter(key.location(), true, false))));
+        }
+        result.sort(Comparator.comparing(WorkflowIngredient::value));
+        return result;
+    }
+
+    private static WorkflowIngredient tagged(FreightFilter filter) {
+        ItemStack item = ItemStack.EMPTY;
+        FluidStack fluid = FluidStack.EMPTY;
+        if (filter.fluid()) {
+            var tags = ForgeRegistries.FLUIDS.tags();
+            if (tags != null) {
+                fluid = tags.getTag(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.FLUID, filter.id()))
+                        .stream().filter(value -> value != Fluids.EMPTY).findFirst()
+                        .map(value -> new FluidStack(value, 1000)).orElse(FluidStack.EMPTY);
+            }
+        } else {
+            var tags = ForgeRegistries.ITEMS.tags();
+            if (tags != null) {
+                item = tags.getTag(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, filter.id()))
+                        .stream().map(net.minecraft.world.item.Item::getDefaultInstance)
+                        .filter(value -> !value.isEmpty()).findFirst().orElse(ItemStack.EMPTY);
+            }
+        }
+        return new WorkflowIngredient(filter.toString(), Component.literal("#" + filter.id()), item, fluid);
     }
 
     static List<WorkflowIngredient> inventory(boolean fluids) {

@@ -57,6 +57,15 @@ final class WorkflowProgram {
                         trigger = match && !observed.equals(previous);
                     }
                 }
+                case "pipe_threshold" -> {
+                    value = world.pipeMetric(asset, node.text("metric", "connected"), inputs.text(node, "item"));
+                    if (value != null) {
+                        boolean match = compare(value, node.number("value", 1), node.text("operator", "at_least"),
+                                node.number("tolerance", 0));
+                        observed = match ? "on" : "off";
+                        trigger = match && !observed.equals(previous);
+                    }
+                }
                 case "when_signal" -> {
                     var signal = world.signal(asset);
                     if (signal != null) {
@@ -95,6 +104,20 @@ final class WorkflowProgram {
         return changed;
     }
 
+    static void cancel(WorkflowStore.Slot slot, WorkflowEnvironment world) {
+        for (var run : slot.runs) {
+            for (String key : run.values.getAllKeys()) {
+                if (key.endsWith(".request")) world.cancelShipment(WorkflowEnvironment.uuid(run.values.getString(key)));
+            }
+            for (var step : run.queue) {
+                world.cancelShipment(step.request);
+                world.cancelShipment(step.shipment);
+            }
+        }
+        slot.runs.clear();
+        slot.log("runs_cancelled");
+    }
+
     static boolean manual(WorkflowStore.Slot slot) {
         if (slot.published == null || !slot.enabled) return false;
         boolean started = false;
@@ -121,19 +144,22 @@ final class WorkflowProgram {
     private static void evaluate(Inputs in, WorkflowStore.Step step, long time) {
         var node = in.run.graph.node(step.id);
         if (node == null) return;
+        if (step.deadline == 0) {
+            long defaultTimeout = node.type().equals("freight_wait") ? 36_000 : 1200;
+            step.deadline = time + bounded(node.number("timeout", defaultTimeout), 1, 1_728_000);
+        }
         String blocked = in.world.lock(node, in.run.graph);
         if (blocked != null) {
-            if (!in.run.graph.outputs(node.id(), "failed").isEmpty()) {
-                in.slot.log(node.id() + " · " + blocked);
-                next(in.run, node.id(), "failed");
-            } else suspend(in.run, step, time, 20);
+            if (time < step.deadline) suspend(in.run, step, time, 20);
+            else unavailable(in, node, blocked);
             return;
         }
         String output = "next";
         var spec = WorkflowNodes.find(node.type());
         if (spec != null && !node.type().equals("branch") && !node.type().equals("wait_until")
                 && !node.type().equals("freight_wait") && in.connectedDataMissing(node, spec)) {
-            suspend(in.run, step, time, 10);
+            if (time < step.deadline) suspend(in.run, step, time, 10);
+            else unavailable(in, node, "input_timeout");
             return;
         }
         switch (node.type()) {
@@ -141,7 +167,8 @@ final class WorkflowProgram {
                 var test = in.read(node, "condition");
                 output = test instanceof Boolean pass ? pass ? "yes" : "no" : "waiting";
                 if (output.equals("waiting") && in.run.graph.outputs(node.id(), output).isEmpty()) {
-                    suspend(in.run, step, time, 5);
+                    if (time < step.deadline) suspend(in.run, step, time, 5);
+                    else unavailable(in, node, "input_timeout");
                     return;
                 }
             }
@@ -153,7 +180,6 @@ final class WorkflowProgram {
                 }
             }
             case "wait_until", "wait_phase", "wait_delivery" -> {
-                if (step.deadline == 0) step.deadline = time + bounded(node.number("timeout", 1200), 1, 1_728_000);
                 if (node.type().equals("wait_until")) in.world.keepStation(node.text("station", ""));
                 String asset = in.text(node, "asset");
                 var flight = WorkflowEnvironment.uuid(in.text(node, "flight"));
@@ -177,7 +203,6 @@ final class WorkflowProgram {
                 if (!pass) output = node.type().equals("wait_until") ? "timeout" : "failed";
             }
             case "freight_wait" -> {
-                if (step.deadline == 0) step.deadline = time + bounded(node.number("timeout", 36_000), 20, 1_728_000);
                 if (step.shipment == null) step.shipment = WorkflowEnvironment.uuid(in.text(node, "request"));
                 var receipt = in.world.shipment(step.shipment);
                 boolean received = node.text("milestone", "complete").equals("received");
@@ -192,7 +217,8 @@ final class WorkflowProgram {
                     in.slot.log(node.id() + " · " + (received ? "received" : "delivered") + " · " + receipt.amount());
                 } else {
                     output = "failed";
-                    in.slot.log(node.id() + " · " + (receipt == null ? "shipment_timeout" : receipt.status()));
+                    if (time >= step.deadline) in.world.cancelShipment(step.shipment);
+                    in.slot.log(node.id() + " · " + (receipt == null || !receipt.closed() ? "shipment_timeout" : receipt.status()));
                 }
             }
             case "join" -> {
@@ -248,10 +274,23 @@ final class WorkflowProgram {
                 if (!accepted) output = "failed";
                 in.slot.log(node.id() + " · " + (accepted ? "accepted" : reason));
             }
+            case "pipe_gate", "pipe_switch" -> {
+                String target = in.text(node, "asset");
+                boolean accepted = node.type().equals("pipe_gate")
+                        ? in.world.gate(target, enabled(node))
+                        : in.world.switchGate(target, in.text(node, "destination"), enabled(node));
+                if (!accepted) output = "failed";
+                in.slot.log(node.id() + " · " + (accepted ? "accepted" : "pipe_unavailable"));
+            }
             case "notice" -> in.slot.log(in.text(node, "message"));
             default -> {}
         }
         next(in.run, node.id(), output);
+    }
+
+    private static void unavailable(Inputs in, WorkflowGraph.Node node, String reason) {
+        in.slot.log(node.id() + " · " + reason);
+        next(in.run, node.id(), node.type().equals("wait_until") ? "timeout" : "failed");
     }
 
     private static void suspend(WorkflowStore.Run run, WorkflowStore.Step step, long time, long duration) {
@@ -347,12 +386,13 @@ final class WorkflowProgram {
                 case "item" -> node.text("item", "minecraft:iron_ingot");
                 case "asset" -> node.text("asset", "");
                 case "text" -> node.text("value", "");
-                case "metric", "stock", "status", "flight", "ready", "read_signal", "elevator_progress" -> {
+                case "metric", "stock", "bus_stock", "status", "flight", "ready", "read_signal", "pipe_metric", "elevator_progress" -> {
                     Object connected = read(node, "asset", depth);
                     String asset = string(connected, node.text("asset", ""));
                     yield switch (node.type()) {
                         case "metric" -> world.metric(asset, node.text("metric", "oxygen"));
                         case "stock" -> world.stock(asset, string(read(node, "item", depth), node.text("item", "")));
+                        case "bus_stock" -> world.busStock(asset, string(read(node, "item", depth), node.text("item", "")));
                         case "status" -> world.status(asset);
                         case "flight" -> {
                             var ship = world.ship(asset);
@@ -360,6 +400,8 @@ final class WorkflowProgram {
                         }
                         case "ready" -> world.ready(asset);
                         case "read_signal" -> world.signal(asset);
+                        case "pipe_metric" -> world.pipeMetric(asset, node.text("metric", "connected"),
+                                string(read(node, "item", depth), node.text("item", "")));
                         default -> world.elevatorProgress(asset);
                     };
                 }

@@ -2,17 +2,21 @@
 
 from collections import defaultdict
 from pathlib import Path
+import sys
 
 import bpy
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "tools"))
+from blender_surface import finish_material, project_surface
+
 ASSET = HERE.parents[1] / (
     "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/"
     "spacecraft/return_dock/deck.glb"
 )
 
 
-def material(name, color, metal=0.25, light=0):
+def material(name, color, metal=0.25, light=0, *, finish=None):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     mat.diffuse_color = (*color, 1)
@@ -22,6 +26,8 @@ def material(name, color, metal=0.25, light=0):
     shader.inputs["Roughness"].default_value = 0.48
     shader.inputs["Emission Color"].default_value = (*color, 1)
     shader.inputs["Emission Strength"].default_value = light
+    if finish:
+        finish_material(mat, shader, color, finish)
     return mat
 
 
@@ -53,14 +59,15 @@ class Deck:
             obj = bpy.data.objects.new(mat.name, mesh)
             bpy.context.scene.collection.objects.link(obj)
             mesh.materials.append(mat)
+            project_surface(mesh, mat)
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 deck = Deck()
-graphite = material("Embossed graphite", (0.043, 0.057, 0.075))
-alloy = material("Brushed steel heat tiles", (0.29, 0.37, 0.44), 0.66)
-titanium = material("Fastener and grate", (0.14, 0.20, 0.25), 0.65)
-charcoal = material("Thermal panel channels", (0.019, 0.024, 0.030))
+graphite = material("Embossed graphite", (0.043, 0.057, 0.075), finish="carbon")
+alloy = material("Brushed steel heat tiles", (0.29, 0.37, 0.44), 0.66, finish="metal")
+titanium = material("Fastener and grate", (0.14, 0.20, 0.25), 0.65, finish="metal")
+charcoal = material("Thermal panel channels", (0.019, 0.024, 0.030), finish="carbon")
 paint = material("Safety ochre", (0.95, 0.44, 0.052))
 white = material("Landing stencil", (0.73, 0.86, 0.90))
 guide = material("Blue runway indicators", (0.079, 0.71, 0.98), 0.04, 1.9)

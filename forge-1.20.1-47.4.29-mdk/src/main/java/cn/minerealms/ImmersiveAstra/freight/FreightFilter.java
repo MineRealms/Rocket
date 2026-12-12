@@ -19,6 +19,23 @@ public record FreightFilter(ResourceLocation id, boolean tag, boolean fluid) {
         return id == null ? null : new FreightFilter(id, tag, fluid);
     }
 
+    public boolean registered() {
+        if (fluid) {
+            if (!tag) {
+                var value = ForgeRegistries.FLUIDS.getValue(id);
+                return value != null && value != net.minecraft.world.level.material.Fluids.EMPTY;
+            }
+            var tags = ForgeRegistries.FLUIDS.tags();
+            return tags != null && tags.getTagNames().anyMatch(key -> key.location().equals(id));
+        }
+        if (!tag) {
+            var value = ForgeRegistries.ITEMS.getValue(id);
+            return value != null && value != net.minecraft.world.item.Items.AIR;
+        }
+        var tags = ForgeRegistries.ITEMS.tags();
+        return tags != null && tags.getTagNames().anyMatch(key -> key.location().equals(id));
+    }
+
     public boolean matches(ItemStack stack) {
         if (fluid || stack.isEmpty()) return false;
         return tag ? stack.is(TagKey.create(Registries.ITEM, id))

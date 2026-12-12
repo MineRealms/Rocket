@@ -24,6 +24,7 @@ final class TelemetryDashboard {
     private static final TicketType<UUID> PAD_VIEW =
             TicketType.create("astra_telemetry_pad_view", Comparator.<UUID>naturalOrder(), 60);
     private int page;
+    private boolean signals;
     private FlightProcedure procedure = FlightProcedure.EMPTY;
     private long nextRefresh;
     private List<Component> last = List.of();
@@ -42,7 +43,6 @@ final class TelemetryDashboard {
         var level = viewer.server.getLevel(address.dimension());
         if (level != null && pad) {
             if (level.hasChunkAt(address.pos()) && !(MetaMachine.getMachine(level, address.pos()) instanceof TelemetryCenterMachine)) {
-                storage.retire(address, owner);
                 return null;
             }
             level.getChunkSource().addRegionTicket(PAD_VIEW, new ChunkPos(address.pos()), 3, owner.id);
@@ -65,6 +65,11 @@ final class TelemetryDashboard {
         ui.widget(button(81, "next_page", () -> { dashboard.page++; dashboard.nextRefresh = 0; }));
         ui.widget(button(153, "previous_task", () -> dashboard.select(player, address, -1)));
         ui.widget(button(225, "next_task", () -> dashboard.select(player, address, 1)));
+        ui.widget(ControlPanel.button(211, 8, 74, 17, "immersiveastra.telemetry.signals_toggle", () -> {
+            dashboard.signals = !dashboard.signals;
+            dashboard.page = 0;
+            dashboard.nextRefresh = 0;
+        }));
         if (fixed) ui.widget(ControlPanel.button(293, 8, 72, 17, "immersiveastra.workflow.open", () -> {
             if (player instanceof ServerPlayer server) {
                 var current = access(server, address.get());
@@ -113,8 +118,16 @@ final class TelemetryDashboard {
         var access = access(player, address, pad);
         if (access == null) text.add(TelemetryAssets.status("denied"));
         else if (access.machine == null) text.add(TelemetryAssets.status("offline"));
-        else if (!access.machine.powered()) text.add(TelemetryAssets.status(access.machine.isFormed() ? "unpowered" : "incomplete"));
-        else {
+        else if (!access.machine.powered()) text.add(TelemetryAssets.status(access.machine.serviceStatus()));
+        else if (signals) {
+            var endpoints = cn.minerealms.ImmersiveAstra.workflow.SignalNetworkInspector.dashboard(
+                    player, access.storage.registered(access.center.id));
+            int pages = Math.max(1, (endpoints.size() + ROWS - 1) / ROWS);
+            page = Math.min(page, pages - 1);
+            text.add(Component.translatable("immersiveastra.telemetry.signals_title"));
+            text.add(Component.translatable("immersiveastra.telemetry.page", page + 1, pages, endpoints.size()));
+            text.addAll(endpoints.subList(page * ROWS, Math.min(endpoints.size(), (page + 1) * ROWS)));
+        } else {
             var center = access.center;
             text.add(TelemetryAssets.status(center.team && TelemetryTeams.available() ? "team" : "personal"));
             var task = TelemetryAssets.focused(center, access.storage.tasks(player.server, center, player.getUUID()));

@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.freight;
 
+import cn.minerealms.ImmersiveAstra.client.workflow.FreightMaterialWidget;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
 import com.lowdragmc.lowdraglib.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
@@ -40,18 +41,6 @@ final class FreightPanel {
         status.textSupplier(lines -> lines.addAll(panel.lines()));
         ui.widget(status);
         if (send) {
-            field(ui, 10, 75, 258, "filter", () -> {
-                var port = panel.port();
-                return port == null || port.filter == null ? "" : port.filter.toString();
-            }, value -> {
-                var port = panel.port();
-                var ledger = panel.ledger();
-                var filter = FreightFilter.parse(value);
-                if (port != null && ledger != null && (filter != null || value.isBlank())) {
-                    port.filter = filter;
-                    ledger.setDirty();
-                }
-            });
             field(ui, 10, 113, 120, "keep", () -> panel.port() == null ? "0" : Integer.toString(panel.port().keep),
                     value -> {
                         var port = panel.port();
@@ -65,13 +54,6 @@ final class FreightPanel {
         } else {
             field(ui, 10, 80, 133, "route_name", () -> panel.route() == null ? "" : panel.route().name,
                     v -> panel.change(route -> route.name = v.length() > 32 ? v.substring(0, 32) : v));
-            field(ui, 152, 80, 147, "filter", () -> {
-                var route = panel.route();
-                return route == null || route.filter == null ? "" : route.filter.toString();
-            }, value -> {
-                var filter = FreightFilter.parse(value);
-                if (filter != null) panel.change(route -> route.filter = filter);
-            });
             field(ui, 10, 118, 52, "low", () -> panel.value("low"),
                     value -> panel.numeric(value, "low", 1, 1000000));
             field(ui, 70, 118, 52, "target", () -> panel.value("target"),
@@ -94,7 +76,7 @@ final class FreightPanel {
         }
         if (!console) {
             var port = panel.port();
-            var stock = port == null ? new ItemStackHandler(FreightPort.SLOTS) : port.stock;
+            var stock = port == null ? new ItemStackHandler(FreightPort.SLOTS) : port.menuInventory();
             var transfer = com.lowdragmc.lowdraglib.side.item.forge.ItemTransferHelperImpl.toItemTransfer(stock);
             for (int i = 0; i < stock.getSlots(); i++) {
                 ui.widget(new SlotWidget(transfer, i, 73 + (i % 9) * 18, 196 + (i / 9) * 18, true, send));
@@ -107,7 +89,35 @@ final class FreightPanel {
                 ui.widget(slot);
             }
         }
+        int filterX = send ? 10 : 152;
+        int filterY = send ? 75 : 80;
+        label(ui, filterX, filterY, "filter");
+        ui.widget(new FreightMaterialWidget(filterX, filterY + 12, send ? 258 : 147, send,
+                panel::selectedMaterial, panel::selectMaterial).setId("freight_material_filter"));
         return ui;
+    }
+
+    private FreightMaterialWidget.Selection selectedMaterial() {
+        if (block.role() == FreightBlocks.Role.SEND) {
+            var supply = port();
+            return supply == null ? null : new FreightMaterialWidget.Selection(supply.id,
+                    supply.filter == null ? "" : supply.filter.toString());
+        }
+        var route = route();
+        return route == null ? null : new FreightMaterialWidget.Selection(route.destination,
+                route.filter == null ? "" : route.filter.toString());
+    }
+
+    private void selectMaterial(FreightFilter filter) {
+        if (block.role() == FreightBlocks.Role.SEND) {
+            var supply = port();
+            if (supply != null) {
+                supply.filter = filter;
+                ledger().setDirty();
+            }
+        } else if (filter != null) {
+            change(route -> route.filter = filter);
+        }
     }
 
     private FreightData ledger() {
@@ -174,12 +184,19 @@ final class FreightPanel {
         if (ledger == null) return List.of();
         if (block.role() == FreightBlocks.Role.SEND) {
             var supply = port();
-            return List.of(t("hint_send"), t(supply != null && supply.team ? "team_supply" : "private_supply"),
+            return List.of(t("hint_send"), t(custodyLabel(supply)),
                     Component.translatable(key("tank"), supply == null ? 0 : supply.tank.getFluidAmount(), FreightPort.TANK));
         }
         var route = route();
-        if (route == null) return List.of(t("hint_link"));
         var result = new ArrayList<Component>();
+        var receivingPort = port();
+        if (receivingPort != null && receivingPort.center != null) result.add(t(custodyLabel(receivingPort)));
+        if (route == null) {
+            result.add(t("hint_link"));
+            if (receivingPort != null && receivingPort.tank.getFluidAmount() > 0)
+                result.add(Component.translatable(key("tank"), receivingPort.tank.getFluidAmount(), FreightPort.TANK));
+            return result;
+        }
         for (var view : ownRoutes(ledger)) {
             if (!view.id().equals(route.destination)) continue;
             result.add(Component.translatable(key("summary"), view.name(),
@@ -193,6 +210,12 @@ final class FreightPanel {
             break;
         }
         return result;
+    }
+
+    private static String custodyLabel(FreightPort port) {
+        if (port != null && port.sealed) return "sealed";
+        if (port != null && port.center != null) return "handoff";
+        return port != null && port.team ? "team_supply" : "private_supply";
     }
 
     private String value(String field) {
@@ -231,7 +254,7 @@ final class FreightPanel {
     private static void field(ModularUI ui, int x, int y, int width, String key,
                               Supplier<String> read, Consumer<String> write) {
         label(ui, x, y, key);
-        int length = key.equals("filter") ? 128 : key.equals("route_name") ? 32 : 7;
+        int length = key.equals("route_name") ? 32 : 7;
         ui.widget(new TextFieldWidget(x, y + 13, width, 15, read, write).setMaxStringLength(length));
     }
 

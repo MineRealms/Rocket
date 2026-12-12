@@ -28,7 +28,7 @@ public final class StationData extends SavedData {
         public double phaseSeconds,journeySeconds,propellantUsed,energy=0,oxygen=0,absorber=0;
         public double fuel,oxidizer;
         public boolean commissioned;
-        public boolean berthGuide;
+        public boolean berthGuide, lunarCollar;
         private boolean elevator;
         private boolean heavyElevator;
         private BlockPos elevatorGround;
@@ -108,6 +108,7 @@ public final class StationData extends SavedData {
             t.putInt("GravityMode", gravityMode);
             t.putInt("GravityRadius", gravityRadius);
             t.putBoolean("BerthGuide", berthGuide);
+            t.putBoolean("LunarCollar", lunarCollar);
             ListTag wings = new ListTag();
             for (var annex : annexes) wings.add(annex.save());
             t.put("Annexes", wings);
@@ -147,6 +148,7 @@ public final class StationData extends SavedData {
             s.layout = t.contains("HullLayout", Tag.TAG_INT) ? StationLayout.byId(t.getInt("HullLayout"))
                     : t.getBoolean("CylindricalHull") ? StationLayout.CYLINDRICAL : StationLayout.LEGACY;
             s.completedDecks = t.getInt("CompletedDecks");
+            s.lunarCollar = t.getBoolean("LunarCollar");
             s.expansionJob = t.getInt("ExpansionJob");
             s.expansionCursor = t.getInt("ExpansionCursor");
             s.industrialHeat = t.getInt("IndustrialHeat");

@@ -214,8 +214,9 @@ public final class StationTopology {
 
     private static List<Gate> gates(StationData.Station station) {
         var base = form(station.layout());
-        if (station.annexes.isEmpty()) return base.gates();
+        if (station.annexes.isEmpty() && !station.lunarCollar) return base.gates();
         var result = new ArrayList<>(base.gates());
+        if (station.lunarCollar) { result.add(StationLunarPort.INNER_GATE); result.add(StationLunarPort.OUTER_GATE); }
         for (var annex : station.annexes) {
             var parent = annex.parent();
             result.removeIf(gate -> !gate.connected() && gate.panels().contains(parent.lower()));
@@ -246,7 +247,9 @@ public final class StationTopology {
     }
 
     static boolean cycle(ServerLevel level, StationData.Station station, Gate gate, boolean open) {
-        if (open && (!gate.connected() || !StationTemplate.structureIntact(level, station)
+        boolean sealedBerth = dockingCap(gate) && StationTemplate.sealedCrewCarrier(level, station) != null
+                || gate.equals(StationLunarPort.OUTER_GATE) && StationLunarPort.sealedByLander(level, station);
+        if (open && (!gate.connected() && !sealedBerth || !StationTemplate.structureIntact(level, station)
                 || gate.module() != null && !StationModules.formedAtPort(level, station, gate.module()))) return false;
         var anchor = station.anchor();
         for (var cell : gate.panels()) {
@@ -279,6 +282,7 @@ public final class StationTopology {
             if (station.hasDeck(deck(station.layout(), cell))) volume.add(cell);
         }
         for (var annex : station.annexes) volume.addAll(annex.interior());
+        if (station.lunarCollar) volume.addAll(StationLunarPort.VOLUME);
         for (var gate : gates(station)) {
             if (gate.module() != null && StationModules.formedAtPort(level, station, gate.module())) {
                 gate.module().addInterior(volume, station.layout());
@@ -293,6 +297,8 @@ public final class StationTopology {
                 }
             }
         }
+        boolean sealedBerth = volume.contains(new BlockPos(2, 1, -3)) && StationTemplate.sealedCrewCarrier(level, station) != null;
+        boolean sealedLunar = volume.contains(StationLunarPort.OUTER) && StationLunarPort.sealedByLander(level, station);
         var remaining = new HashSet<>(volume);
         var safe = new HashSet<BlockPos>();
         var leaks = new ArrayList<BlockPos>();
@@ -307,6 +313,9 @@ public final class StationTopology {
                 var current = queue.removeFirst();
                 room.add(current);
                 for (Direction side : Direction.values()) {
+                    if (sealedBerth && side == Direction.NORTH && current.getX() == 2 && current.getZ() == -3
+                            && (current.getY() == 1 || current.getY() == 2)) continue;
+                    if (sealedLunar && side == Direction.WEST && StationLunarPort.OUTER_GATE.panels().contains(current)) continue;
                     var next = current.relative(side);
                     if (remaining.remove(next)) queue.add(next);
                     else if (leak == null && !volume.contains(next)
@@ -319,6 +328,10 @@ public final class StationTopology {
             else leaks.add(leak);
         }
         return new Pressure(Set.copyOf(safe), List.copyOf(leaks));
+    }
+
+    private static boolean dockingCap(Gate gate) {
+        return gate.panels().contains(new BlockPos(2, 1, -3)) && !gate.connected();
     }
 
     private static boolean gateAvailable(StationData.Station station, Gate gate, BlockPos cell) {

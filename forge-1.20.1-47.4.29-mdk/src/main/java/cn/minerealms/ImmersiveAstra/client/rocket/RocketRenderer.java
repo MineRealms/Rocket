@@ -34,9 +34,12 @@ public class RocketRenderer extends EntityRenderer<RocketEntity> {
         pose.popPose();super.render(rocket,yaw,partial,pose,buffers,light);
     }
     private static void animate(RocketEntity rocket,String part,PoseStack pose,float partial){
-        boolean hatch=part.equals("hatch");
-        if(!hatch&&(part.length()!=8 || !part.startsWith("adapter") || part.charAt(7)<'1' || part.charAt(7)>'4'))return;
-        float opening=hatch?(rocket.isCabinFree() && (rocket.phase()==MissionPhase.PAD||rocket.phase()==MissionPhase.LANDED)?1:0):rocket.adapterOpening(partial);
+        if (part.equals("hatch")) {
+            pose.translate(0, 0, rocket.pressureHatchRetraction());
+            return;
+        }
+        if(part.length()!=8 || !part.startsWith("adapter") || part.charAt(7)<'1' || part.charAt(7)>'4')return;
+        float opening=rocket.adapterOpening(partial);
         var hinge=SpacecraftMesh.hinge(part);
         if(hinge==null)return;
         var p=hinge.pivot();var a=hinge.axis();

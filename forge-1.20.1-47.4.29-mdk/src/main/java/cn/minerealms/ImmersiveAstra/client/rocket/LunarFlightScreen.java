@@ -11,7 +11,7 @@ import java.util.Locale;
 public final class LunarFlightScreen extends Screen {
     private final Entity ship;
     private int left,top,panelWidth;
-    private Button restraints,primary;
+    private Button restraints,primary,lunarPort;
     public LunarFlightScreen(Entity ship) { super(Component.translatable("immersiveastra.lunar.flight.title"));this.ship=ship; }
     @Override public boolean isPauseScreen(){return false;}
     @Override protected void init(){
@@ -19,6 +19,8 @@ public final class LunarFlightScreen extends Screen {
         int w=(panelWidth-30)/2;
         restraints=addRenderableWidget(Button.builder(Component.translatable("immersiveastra.restraints"),b->{LunarFlightClient.action(2);onClose();}).bounds(left+12,top+158,w,20).build());
         primary=addRenderableWidget(Button.builder(Component.empty(),b->{LunarFlightClient.action(primaryAction());onClose();}).bounds(left+18+w,top+158,w,20).build());
+        lunarPort=addRenderableWidget(Button.builder(Component.translatable("immersiveastra.lunar.carrier.transfer"),
+                b->{LunarFlightClient.action(4);onClose();}).bounds(left+12,top+182,w,20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.done"),b->onClose()).bounds(left+18+w,top+182,w,20).build());
         refreshControls();
     }
@@ -31,6 +33,8 @@ public final class LunarFlightScreen extends Screen {
         boolean owner=minecraft!=null&&minecraft.player!=null&&t.hasUUID("Owner")&&t.getUUID("Owner").equals(minecraft.player.getUUID());
         restraints.active=owner&&LunarFlightClient.exitPhase(ship);
         boolean c20=ship instanceof HvRocketEntity;
+        lunarPort.visible=c20&&t.getBoolean("LunarPort");
+        lunarPort.active=owner&&LunarFlightClient.free(ship);
         primary.setMessage(Component.translatable(c20?phase.equals("PAD")?"immersiveastra.hv.action.launch":"immersiveastra.station.action.earth":phase.equals("LANDED")?"immersiveastra.lunar.flight.ascent":"immersiveastra.lunar.flight.descent"));
         primary.active=owner&&(c20?(phase.equals("PAD")&&t.getBoolean("Loaded")&&!t.getBoolean("Free"))||t.getInt("Docking")==3:phase.equals("DOCKED")||phase.equals("LANDED"));
         if(!c20&&phase.equals("LANDED")&&!t.getBoolean("Sampled"))primary.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("immersiveastra.lunar.surface.sample_hint")));
@@ -54,7 +58,13 @@ public final class LunarFlightScreen extends Screen {
         line(g,Component.translatable("immersiveastra.lunar.flight.fuel",number(t,"Propellant")),59,0xFFD1D7DA);
         line(g,Component.translatable("immersiveastra.lunar.flight.energy",number(t,"Energy")),73,0xFFD1D7DA);
         line(g,Component.translatable("immersiveastra.lunar.flight.oxygen",number(t,ship instanceof HvRocketEntity?"CabinOxygen":"Oxygen")),87,0xFFD1D7DA);
-        String docking=ship instanceof HvRocketEntity?switch(t.getInt("Docking")){case 1->"approach";case 2->"capture";case 3->"docked";default->"free";}:t.getString("Phase").equals("DOCKED")?"docked":"free";
+        String docking=ship instanceof HvRocketEntity?switch(t.getInt("Docking")){case 1->"approach";case 2->"capture";case 3->"docked";default->"free";}:switch(t.getString("Capture")){
+            case "TURN"->t.getString("Phase").equals("APPROACH")?"turn":"free";
+            case "APPROACH"->"approach";
+            case "CAPTURE"->"capture";
+            case "LOCKED"->t.getString("Phase").equals("DOCKED")?"docked":"free";
+            default->"free";
+        };
         line(g,Component.translatable("immersiveastra.lunar.flight.docking."+docking),101,0xFF6BD6AC);
         line(g,Component.translatable(LunarFlightClient.free(ship)?"immersiveastra.free":"immersiveastra.seated"),115,0xFFD1D7DA);
         line(g,LunarFlightClient.exitMessage(ship),129,0xFFD1D7DA);

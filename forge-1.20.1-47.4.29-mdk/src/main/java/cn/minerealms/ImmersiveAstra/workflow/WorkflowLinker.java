@@ -12,8 +12,14 @@ import net.minecraft.world.item.context.UseOnContext;
 final class WorkflowLinker extends Item {
     WorkflowLinker() { super(new Properties().stacksTo(1)); }
 
+    @Override public void appendHoverText(ItemStack stack, net.minecraft.world.level.Level level,
+                                          java.util.List<Component> lines, net.minecraft.world.item.TooltipFlag flags) {
+        lines.add(Component.translatable("immersiveastra.workflow.linker.custody"));
+    }
+
     @Override public InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
-        if (!(context.getLevel() instanceof ServerLevel level) || context.getPlayer() == null) return InteractionResult.PASS;
+        if (!(context.getLevel() instanceof ServerLevel level) || context.getPlayer() == null
+                || context.getPlayer().isSpectator()) return InteractionResult.PASS;
         var actor = context.getPlayer();
         var ledger = TelemetryAssets.get(level.getServer());
         var reference = ledger.registered(level, context.getClickedPos());
@@ -22,15 +28,33 @@ final class WorkflowLinker extends Item {
             actor.displayClientMessage(Component.translatable("immersiveastra.workflow.linker.selected"), true);
             return InteractionResult.CONSUME;
         }
+        var endpoint = SignalEndpoint.clicked(level, context.getClickedPos(), actor);
+        var machine = MetaMachine.getMachine(level, context.getClickedPos());
+        if (actor.isShiftKeyDown() && (endpoint != null || machine instanceof WorkflowExtension)) {
+            boolean detached = endpoint != null ? endpoint.detach(actor.getUUID())
+                    : ((WorkflowExtension) machine).detach(level, actor.getUUID());
+            actor.displayClientMessage(Component.translatable("immersiveastra.workflow.wire."
+                    + (detached ? "detached" : "unavailable")), true);
+            return detached ? InteractionResult.CONSUME : InteractionResult.FAIL;
+        }
         var tag = stack.getTag();
         var center = tag != null && tag.hasUUID("WorkflowCenter") ? ledger.registered(tag.getUUID("WorkflowCenter")) : null;
         if (center == null || !TelemetryAssets.centerType(center.type())) return InteractionResult.PASS;
-        var machine = MetaMachine.getMachine(level, context.getClickedPos());
         var tile = level.getBlockEntity(context.getClickedPos());
         boolean result;
         if (machine instanceof WorkflowExtension extension) result = extension.bind(level, center, actor.getUUID());
-        else if (tile instanceof WorkflowSignalPort.Port port) result = port.bind(center, actor.getUUID());
-        else return InteractionResult.PASS;
+        else if (machine instanceof cn.minerealms.ImmersiveAstra.station.StationCustodyHatch hatch) {
+            result = cn.minerealms.ImmersiveAstra.freight.FreightData.get(level.getServer())
+                    .bindIndustrial(hatch, level, center.id(), actor.getUUID());
+        }
+        else if (endpoint != null) result = endpoint.bind(center, actor.getUUID());
+        else if (tile instanceof cn.minerealms.ImmersiveAstra.freight.FreightPortBlockEntity) {
+            var change = cn.minerealms.ImmersiveAstra.freight.FreightData.get(level.getServer())
+                    .bindBus(level, context.getClickedPos(), actor.getUUID(), center.id(), actor.isShiftKeyDown());
+            actor.displayClientMessage(Component.translatable("immersiveastra.workflow.linker.bus."
+                    + change.name().toLowerCase(java.util.Locale.ROOT)), true);
+            return change.changed() ? InteractionResult.CONSUME : InteractionResult.FAIL;
+        } else return InteractionResult.PASS;
         actor.displayClientMessage(Component.translatable("immersiveastra.workflow.linker." + (result ? "bound" : "rejected")), true);
         return result ? InteractionResult.CONSUME : InteractionResult.FAIL;
     }

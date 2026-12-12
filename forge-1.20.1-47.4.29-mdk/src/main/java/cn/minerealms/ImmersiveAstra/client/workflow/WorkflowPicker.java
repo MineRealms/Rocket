@@ -1,6 +1,9 @@
 package cn.minerealms.ImmersiveAstra.client.workflow;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 
@@ -11,7 +14,16 @@ import java.util.function.Consumer;
 final class WorkflowPicker {
     record Choice(String value, String name) {}
 
-    private final WorkflowScreen screen;
+    interface Host {
+        AbstractWidget button(Component text, int x, int y, int width, int height, Runnable action);
+        EditBox field(Component description, int x, int y, int width);
+        void focusPicker(EditBox field);
+        void refreshWidgets();
+        void closePicker();
+        boolean hasJei();
+    }
+
+    private final Host host;
     private final Component title;
     private final Consumer<String> pick;
     private final List<Choice> choices;
@@ -20,23 +32,23 @@ final class WorkflowPicker {
     private String query = "";
     private int first;
     private Rect2i bounds;
-    private WorkflowSkin.Field filter;
-    private List<WorkflowIngredient> items, liquids;
+    private EditBox filter;
+    private List<WorkflowIngredient> items, liquids, itemTags, fluidTags;
     private List<WorkflowIngredient> matchedIngredients = List.of();
     private List<Choice> matchedChoices = List.of();
 
-    WorkflowPicker(WorkflowScreen screen, Component title, String current, Consumer<String> pick) {
-        this(screen, title, pick, List.of(), true);
+    WorkflowPicker(Host host, Component title, String current, Consumer<String> pick) {
+        this(host, title, pick, List.of(), true);
         fluids = current.startsWith("fluid:");
     }
 
-    WorkflowPicker(WorkflowScreen screen, Component title, List<Choice> choices, Consumer<String> pick) {
-        this(screen, title, pick, choices, false);
+    WorkflowPicker(Host host, Component title, List<Choice> choices, Consumer<String> pick) {
+        this(host, title, pick, choices, false);
     }
 
-    private WorkflowPicker(WorkflowScreen screen, Component title, Consumer<String> pick, List<Choice> choices,
+    private WorkflowPicker(Host host, Component title, Consumer<String> pick, List<Choice> choices,
                            boolean ingredients) {
-        this.screen = screen;
+        this.host = host;
         this.title = title;
         this.pick = pick;
         this.choices = choices;
@@ -49,7 +61,7 @@ final class WorkflowPicker {
         bounds = new Rect2i(editor.getX() + editor.getWidth() - width - 9,
                 editor.getY() + (editor.getHeight() - height) / 2, width, height);
         int x = bounds.getX(), y = bounds.getY();
-        screen.button(Component.literal("×"), x + width - 24, y + 6, 17, 16, screen::closePicker);
+        host.button(Component.literal("×"), x + width - 24, y + 6, 17, 16, host::closePicker);
         if (ingredients) {
             int buttonWidth = Math.min(77, (width - 26) / 4);
             tab("picker.catalog", x + 8, y + 29, buttonWidth, !inventory, () -> inventory = false);
@@ -57,9 +69,10 @@ final class WorkflowPicker {
             tab("picker.items", x + width - 10 - buttonWidth * 2, y + 29, buttonWidth, !fluids, () -> fluids = false);
             tab("picker.fluids", x + width - 8 - buttonWidth, y + 29, buttonWidth, fluids, () -> fluids = true);
         }
-        filter = screen.field(Component.translatable("astra.workflow.search"), x + 8, y + (ingredients ? 50 : 30), width - 16);
+        Component searchHint = Component.translatable(ingredients ? "immersiveastra.material_picker.search" : "astra.workflow.search");
+        filter = host.field(searchHint, x + 8, y + (ingredients ? 50 : 30), width - 16);
         filter.setValue(query);
-        filter.setHint(Component.translatable("astra.workflow.search"));
+        filter.setHint(searchHint);
         filter.setResponder(value -> {
             query = value;
             first = 0;
@@ -69,10 +82,11 @@ final class WorkflowPicker {
     }
 
     private void tab(String key, int x, int y, int width, boolean selected, Runnable change) {
-        var button = screen.button(Component.translatable("astra.workflow." + key), x, y, width, 16, () -> {
+        var button = host.button(Component.translatable("astra.workflow." + key), x, y, width, 16, () -> {
             change.run();
             first = 0;
-            screen.refreshWidgets();
+            host.refreshWidgets();
+            focusSearch();
         });
         button.active = !selected;
     }
@@ -80,16 +94,12 @@ final class WorkflowPicker {
     private void match() {
         String term = query.strip().toLowerCase(Locale.ROOT);
         if (ingredients) {
-            List<WorkflowIngredient> source;
-            if (inventory) source = WorkflowIngredient.inventory(fluids);
-            else if (fluids) {
-                if (liquids == null) liquids = WorkflowIngredient.catalog(true);
-                source = liquids;
-            } else {
-                if (items == null) items = WorkflowIngredient.catalog(false);
-                source = items;
-            }
-            matchedIngredients = source.stream().filter(value -> value.matches(term)).toList();
+            boolean tags = term.startsWith("#") || term.startsWith("fluid:#");
+            String search = tags ? term.substring(term.indexOf('#') + 1) : term;
+            var matches = source(tags).stream().filter(value -> value.matches(search));
+            if (!search.isEmpty()) matches = matches.sorted(java.util.Comparator.comparing(ingredient ->
+                    !ingredient.value().equalsIgnoreCase(term) && !ingredient.nameText().equalsIgnoreCase(term)));
+            matchedIngredients = matches.toList();
         } else {
             matchedChoices = choices.stream().filter(choice -> choice.name.toLowerCase(Locale.ROOT).contains(term)
                     || choice.value.toLowerCase(Locale.ROOT).contains(term)).toList();
@@ -97,13 +107,33 @@ final class WorkflowPicker {
         first = Math.min(first, lastPage());
     }
 
-    void focusSearch() {
-        screen.setFocused(filter);
-        filter.setFocused(true);
+    private List<WorkflowIngredient> source(boolean tags) {
+        if (tags) {
+            if (fluids) {
+                if (fluidTags == null) fluidTags = WorkflowIngredient.tags(true);
+                return fluidTags;
+            }
+            if (itemTags == null) itemTags = WorkflowIngredient.tags(false);
+            return itemTags;
+        }
+        if (inventory) return WorkflowIngredient.inventory(fluids);
+        if (fluids) {
+            if (liquids == null) liquids = WorkflowIngredient.catalog(true);
+            return liquids;
+        }
+        if (items == null) items = WorkflowIngredient.catalog(false);
+        return items;
+    }
+
+    void focusSearch() { host.focusPicker(filter); }
+
+    private static void label(GuiGraphics graphics, String text, int x, int y, int width, int color) {
+        var font = Minecraft.getInstance().font;
+        graphics.drawString(font, font.plainSubstrByWidth(text, Math.max(0, width)), x, y, color, false);
     }
 
     Rect2i ingredientSlot() {
-        return ingredients ? new Rect2i(bounds.getX() + bounds.getWidth() - 54, bounds.getY() + 5, 20, 20) : null;
+        return ingredients && host.hasJei() ? new Rect2i(bounds.getX() + bounds.getWidth() - 54, bounds.getY() + 5, 20, 20) : null;
     }
 
     boolean contains(double x, double y) { return WorkflowScreen.contains(bounds, x, y); }
@@ -136,11 +166,11 @@ final class WorkflowPicker {
     void render(GuiGraphics g, int mx, int my) {
         int x = bounds.getX(), y = bounds.getY(), w = bounds.getWidth(), h = bounds.getHeight();
         WorkflowSkin.panel(g, bounds, 0xff142633);
-        screen.label(g, title.getString(), x + 9, y + 10, w - (ingredients ? 72 : 35), WorkflowSkin.TEXT);
+        label(g, title.getString(), x + 9, y + 10, w - (ingredients ? 72 : 35), WorkflowSkin.TEXT);
         var slot = ingredientSlot();
         if (slot != null) {
             WorkflowSkin.slot(g, slot, WorkflowScreen.contains(slot, mx, my));
-            g.drawCenteredString(screen.font(), "↓", slot.getX() + 10, slot.getY() + 6, 0xff8cdbcf);
+            g.drawCenteredString(Minecraft.getInstance().font, "↓", slot.getX() + 10, slot.getY() + 6, 0xff8cdbcf);
         }
         int hover = index(mx, my);
         for (int i = 0; i < rows() * columns(); i++) {
@@ -154,22 +184,22 @@ final class WorkflowPicker {
             } else {
                 var choice = matchedChoices.get(n);
                 g.fill(left, top, x + w - 15, top + 21, n == hover ? 0xff31535a : 0xff233947);
-                screen.label(g, choice.name(), left + 5, top + 6, w - 30, WorkflowSkin.TEXT);
+                label(g, choice.name(), left + 5, top + 6, w - 30, WorkflowSkin.TEXT);
             }
         }
         int totalRows = (size() + columns() - 1) / columns();
         WorkflowSkin.scrollbar(g, x + w - 10, top(), rows() * cell(), first, rows(), totalRows);
-        if (size() == 0) screen.label(g, screen.tr("picker.empty"), x + 9, top() + 5, w - 18, 0xff87a3af);
+        if (size() == 0) label(g, Component.translatable("astra.workflow.picker.empty").getString(), x + 9, top() + 5, w - 18, 0xff87a3af);
         if (ingredients) {
             int base = y + h - 28;
             g.fill(x + 8, base - 3, x + w - 8, base - 2, 0xff405766);
             if (hover >= 0 && hover < size()) {
                 var ingredient = matchedIngredients.get(hover);
-                screen.label(g, ingredient.nameText(), x + 9, base + 1, w - 18, WorkflowSkin.TEXT);
+                label(g, ingredient.nameText(), x + 9, base + 1, w - 18, WorkflowSkin.TEXT);
                 String count = ingredient.fluid().isEmpty() ? " ×" + ingredient.item().getCount()
                         : " · " + ingredient.fluid().getAmount() + " mB";
-                screen.label(g, ingredient.value() + (inventory ? count : ""), x + 9, base + 13, w - 18, 0xff9ab8c5);
-            } else screen.label(g, screen.tr(screen.hasJei() ? "picker.drag" : "picker.select"), x + 9, base + 4, w - 18, 0xff9ab8c5);
+                label(g, ingredient.value() + (inventory ? count : ""), x + 9, base + 13, w - 18, 0xff9ab8c5);
+            } else label(g, Component.translatable(host.hasJei() ? "astra.workflow.picker.drag" : "astra.workflow.picker.select").getString(), x + 9, base + 4, w - 18, 0xff9ab8c5);
         }
     }
 }

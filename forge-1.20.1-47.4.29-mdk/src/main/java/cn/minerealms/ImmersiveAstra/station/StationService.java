@@ -24,7 +24,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.*;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.phys.*;
 import net.minecraftforge.common.world.ForgeChunkManager;
 import net.minecraftforge.event.TickEvent;
@@ -162,7 +161,7 @@ public final class StationService {
         if(!s.commissioned){s.failure="Install transfer stage and qualify vacuum engine";return false;}
         if(StationLogistics.get(level.getServer()).incoming(s.id)||hasServiceFlight(level.getServer(),s.id,null)){s.failure="Wait for the uncrewed service flight to return";return false;}
         var lander=LunarCraftEntity.forStation(level,s.id);
-        if((s.lander!=null||lander!=null)&&(lander==null||lander.level()!=level||lander.phase()!=LunarCraftEntity.Phase.DOCKED)){
+        if((s.lander!=null||lander!=null)&&(lander==null||lander.level()!=level||!lander.secureForStationTravel())){
             s.failure="Wait for the lander to dock";return false;
         }
         double prop=s.fuel*.8+s.oxidizer*1.14;
@@ -235,13 +234,23 @@ public final class StationService {
         StationData.get(level.getServer()).setDirty();
     }
     public static boolean deployLander(StationData.Station s,Player actor,ServerLevel level){
+        return deployLander(s,actor,level,s!=null&&!s.stacked());
+    }
+    public static boolean deployLander(StationData.Station s,Player actor,ServerLevel level, boolean shipDock){
         if(s==null||actor.level()!=level||!level.dimension().equals(host(level.getServer()))||!s.owns(actor.getUUID())||s.status!=StationData.Status.READY||!s.orbiting("moon"))return false;
         if(!HvProgramData.get(level.getServer()).mayCrew(actor.getUUID())){s.failure="Crew safety qualification required";return false;}
-        if(s.lander!=null||LunarCraftEntity.forStation(level,s.id)!=null){s.failure="Lander already deployed";return false;}
+        var previous = LunarCraftEntity.forStation(level,s.id);
+        if((s.lander != null || previous != null) && (previous == null || previous.phase() != LunarCraftEntity.Phase.PARKED)){
+            s.failure="Lander already deployed";return false;
+        }
+        var carrier = shipDock ? cn.minerealms.ImmersiveAstra.lunar.LunarCarrierPort.find(level, s, actor.getUUID()) : null;
+        if(shipDock && carrier == null){s.failure="A crewed C-20 must be hard-docked at this station";return false;}
         var inventory=actor.getInventory();int slot=inventory.findSlotMatchingItem(new ItemStack(LunarContent.LANDER.get()));
         if(slot<0||s.fuel<1600||s.oxidizer<2880||s.energy<200000||s.oxygen<900){s.failure="Need lander, 1600 fuel, 2880 LOX, 200000 EU and 900 oxygen";return false;}
         LunarCraftEntity craft=LunarEntities.LANDER.get().create(level);if(craft==null)return false;
-        craft.initialize(s.id,s.owner,s.berth().add(12,0,0));if(!level.addFreshEntity(craft))return false;
+        if (!shipDock && !StationLunarPort.install(level,s)) {s.failure="Clear or repair the station's side docking port";return false;}
+        craft.initialize(s.id,s.owner,carrier);if(!level.addFreshEntity(craft))return false;
+        if (previous != null) previous.discard();
         s.lander=craft.getUUID();inventory.removeItem(slot,1);s.fuel-=1600;s.oxidizer-=2880;s.energy-=200000;s.oxygen-=900;StationData.get(level.getServer()).setDirty();return true;
     }
     private static void build(ServerLevel level,StationData.Station s){
@@ -250,10 +259,17 @@ public final class StationService {
             var cell=cells.get(s.cursor);BlockPos pos=s.anchor().offset(cell.local());level.getChunk(pos);
             var old=level.getBlockState(pos);
             if(!old.isAir()&&!StationTemplate.matchesCell(s,cell,old)){s.failure="Construction obstructed at "+pos.toShortString();return;}
-            boolean upper=cell.state().is(Blocks.IRON_DOOR)&&cell.state().getValue(DoorBlock.HALF)==net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER;
             if(old.isAir()){
-                if(!upper){int slot=-1;for(int i=0;i<storage.getSlots();i++)if(storage.getStackInSlot(i).is(cell.state().getBlock().asItem())){slot=i;break;}
-                    if(slot<0){s.failure="Construction material missing";return;}storage.extractItem(slot,1,false);}
+                int slot=-1;
+                for(int i=0;i<storage.getSlots();i++)if(storage.getStackInSlot(i).is(cell.state().getBlock().asItem())){slot=i;break;}
+                if(slot>=0)storage.extractItem(slot,1,false);
+                else if (!s.stacked() && (pos.equals(StationTemplate.hatch(s)) || pos.equals(StationTemplate.hatch(s).above()))) {
+                    var other = pos.equals(StationTemplate.hatch(s)) ? pos.above() : pos.below();
+                    var otherState = level.getBlockState(other);
+                    if ((!otherState.isAir() && !otherState.is(cell.state().getBlock()))
+                            || !takeLegacyDoor(storage)) {s.failure="Construction pressure panels missing";return;}
+                    if (otherState.isAir()) level.setBlock(other,cell.state(),2);
+                } else {s.failure="Construction material missing";return;}
                 level.setBlock(pos,cell.state(),2);var machine=MetaMachine.getMachine(level,pos);if(machine!=null)machine.setFrontFacing(Direction.NORTH);
             }
             s.cursor++;s.escrow=storage.serializeNBT();StationData.get(level.getServer()).setDirty();
@@ -268,6 +284,15 @@ public final class StationService {
             StationTemplate.installLights(level,s);
             s.status=StationData.Status.READY;s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();
         }
+    }
+    static boolean takeLegacyDoor(ItemStackHandler cargo) {
+        for (int slot = 0; slot < cargo.getSlots(); slot++) {
+            if (cargo.getStackInSlot(slot).is(net.minecraft.world.item.Items.IRON_DOOR)) {
+                cargo.extractItem(slot, 1, false);
+                return true;
+            }
+        }
+        return false;
     }
     private static void resources(ServerLevel level,StationData.Station s){
         var machine = MetaMachine.getMachine(level, s.core());
@@ -395,6 +420,7 @@ public final class StationService {
                 }
                 continue;
             }
+            if (tick % resourceInterval == 0 && level.hasChunkAt(s.anchor())) StationBulkhead.migrateLegacy(level, s);
             if(s.status==StationData.Status.BUILDING){build(level,s);continue;}
             if (s.phased()) {
                 if (tick % 20 == 0 && level.hasChunkAt(s.anchor())) StationUtilities.measure(level, s);
@@ -402,6 +428,9 @@ public final class StationService {
                 StationExpansion.tick(level, s);
             }
             if(tick%resourceInterval==0&&level.hasChunkAt(s.anchor())&&(s.status==StationData.Status.READY||s.status==StationData.Status.DAMAGED)){
+                if (s.stacked() && !StationTemplate.hatchClosed(level,s) && StationTemplate.sealedCrewCarrier(level,s)==null)
+                    StationTemplate.openCrewCollar(level,s,false);
+                if (s.lunarCollar && !StationLunarPort.sealedByLander(level,s)) StationLunarPort.cycle(level,s,false);
                 boolean intact=StationTemplate.structureIntact(level,s);
                 var status=intact?StationData.Status.READY:StationData.Status.DAMAGED;
                 if(s.status!=status){s.status=status;s.revision++;StationData.get(server).setDirty();}
@@ -479,18 +508,7 @@ public final class StationService {
     @SubscribeEvent public static void door(PlayerInteractEvent.RightClickBlock event){
         if(event.getUseBlock()==net.minecraftforge.eventbus.api.Event.Result.DENY || !(event.getEntity() instanceof ServerPlayer p)||!p.level().dimension().equals(host(p.server)))return;
         var s=current(p);if(s==null||!s.accessible(p.getUUID())){event.setCanceled(true);return;}
-        var state=p.level().getBlockState(event.getPos());if(state.is(Blocks.IRON_DOOR)){
-            BlockPos pos=event.getPos();
-            BlockPos hatch=StationTemplate.hatch(s);
-            boolean stationHatch=!s.isElevator()&&(pos.equals(hatch)||pos.equals(hatch.above()));
-            if(stationHatch&&pos.equals(hatch.above())&&p.level().getBlockState(hatch).is(Blocks.IRON_DOOR)){
-                pos=hatch;state=p.level().getBlockState(pos);
-            }
-            boolean open=state.getValue(DoorBlock.OPEN);
-            if(s.travel==StationData.Travel.IDLE||(stationHatch&&open))
-                ((DoorBlock)state.getBlock()).setOpen(p,p.level(),state,pos,!open);
-            event.setCanceled(true);
-        }
+
     }
     @SubscribeEvent public static void stopped(ServerStoppedEvent event){evacuationRetry.clear();LEASES.clear();StationVisibility.clear();StationNetwork.clear();verificationSteps=1;}
 }

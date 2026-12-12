@@ -54,6 +54,15 @@
     "collision": true
   },
   {
+    "part": "c20_return_cover",
+    "center": [
+      0,
+      47.65,
+      0
+    ],
+    "collision": true
+  },
+  {
     "part": "c20_escape",
     "center": [
       0,

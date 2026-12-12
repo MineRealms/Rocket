@@ -102,9 +102,15 @@ public final class ElevatorTerminalMachine extends MultiblockControllerMachine
             return;
         }
         text.add(Component.literal("轨道主控坐标  " + ElevatorTerminalLayout.orbitalController(route.anchor(), layout.heavy).toShortString()));
-        if (layout.heavy && !layout.ground && getLevel() instanceof ServerLevel server) {
+        if (getLevel() instanceof ServerLevel server) {
+            if (layout.heavy) text.add(Component.translatable("immersiveastra.elevator.control.signed_materials",
+                    HeavyElevatorConstruction.delivered(server, route), HeavyElevatorConstruction.PRICE));
             double progress = HeavyElevatorConstruction.progress(server, route);
-            text.add(Component.literal("轨道压力甲板施工 " + (int) (progress * 100) + "%"));
+            if (layout.heavy || progress > 0) text.add(Component.translatable(
+                    "immersiveastra.elevator.control.orbital_progress", (int) (progress * 100)));
+            var obstruction = HeavyElevatorConstruction.obstruction(server, route);
+            if (obstruction != null) text.add(Component.translatable(
+                    "immersiveastra.elevator.control.obstruction", obstruction.toShortString()));
         }
         text.add(Component.literal(relayActive() ? "两端可配对传输" : "等待轨道站成型并启用"));
     }
@@ -179,9 +185,9 @@ public final class ElevatorTerminalMachine extends MultiblockControllerMachine
     @Override
     public ModularUI createUI(Player player) {
         int width = ControlPanel.WIDTH;
-        var ui = ControlPanel.open(width, 223, this, player, getDefinition().getBlock().getDescriptionId())
-                .widget(ControlPanel.details(7, 31, width - 14, 80, getLevel().isClientSide ? null : this::addDisplayText))
-                .widget(ControlPanel.meters(115, width, 2, getLevel().isClientSide ? null : this::laneMeters));
+        var ui = ControlPanel.open(width, 246, this, player, getDefinition().getBlock().getDescriptionId())
+                .widget(ControlPanel.details(7, 31, width - 14, 90, getLevel().isClientSide ? null : this::addDisplayText))
+                .widget(ControlPanel.meters(125, width, 2, getLevel().isClientSide ? null : this::laneMeters));
         String key = "immersiveastra.elevator.control.";
         ui.widget(ControlPanel.button(7, 176, 176, 20, key + (layout.ground ? "register" : "activate"), () -> activate(player)));
         ui.widget(ControlPanel.button(190, 176, 176, 20, key + "board", () -> {
@@ -196,6 +202,14 @@ public final class ElevatorTerminalMachine extends MultiblockControllerMachine
             else if (player instanceof ServerPlayer server && player.distanceToSqr(Vec3.atCenterOf(getPos())) <= 64)
                 cn.minerealms.ImmersiveAstra.station.airlock.StationPorts.install(server, route());
         }));
+        if (layout == ElevatorTerminalLayout.GROUND) {
+            ui.widget(ControlPanel.button(7, 222, 359, 20, key + "commission_standard", () -> {
+                if (!(player instanceof ServerPlayer actor) || !(getLevel() instanceof ServerLevel level)
+                        || !actor.isAlive() || actor.distanceToSqr(Vec3.atCenterOf(getPos())) > 64 || !isFormed()) return;
+                var route = route();
+                if (route != null) HeavyElevatorConstruction.commissionStandard(level, route, actor);
+            }));
+        }
         return ui;
     }
 }

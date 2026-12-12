@@ -71,7 +71,7 @@ GTNN 火箭发动机和 Pollution 其他配方保留。**这两种燃料的新�
 
 `-PdevBundledMods=false` 可以关闭整套运行宿主，编译宿主仍保留；本轮不验收无 GCYR 启动。
 `-PdevShaders=false` 可以停用开发客户端 Oculus/Embeddium。
-JEI 和光影组合不进入专服 classpath。
+固定版本 JEI 随 `runtime` 进入开发专服。Oculus 与 Embeddium 随 `shader` 进入开发客户端。
 
 ## 4. 默认光影
 
@@ -97,7 +97,7 @@ Pollution 构建时需将 `ProcessResources.filteringCharset` 固定为 UTF-8，
 Python 审计验证文件路径、字节数、哈希、真实 modId/版本、JarJar 和强制依赖存在性。
 它不验证 Maven 版本范围、方法/字段 ABI、Mixin 命中及玩法正确性；这些由真实启动/运行另外验证。
 
-## 6. 本轮验收记录
+## 6. 2026-12-10 依赖包首次验收
 
 - 14 个依赖检查脚本测试通过。
 - 文件/哈希/依赖存在性审计通过：28 个 JAR，0 个问题；25 项版本范围留给 Forge 验证。
@@ -106,7 +106,7 @@ Python 审计验证文件路径、字节数、哈希、真实 modId/版本、Jar
 - 整包 `runServer --offline --no-configuration-cache --console=plain` 到达
   `Done (62.749s)!`，GCYR provider 就绪，14 个路线绑定。Pollution 旧燃料保护 Mixin 实际命中。
   `list` 返回 `There are 0 of a max of 20 players online:`；`stop` 正常保存所有维度并退出 0。
-- 客户端依赖重映射与光影准备任务通过；**尚未启动这套开发客户端验证画面、JEI/Jade 界面或玩法**。
+- 首次验收完成了客户端依赖重映射与光影准备。2026-12-11 后续验收启动了关闭光影的开发客户端，验证了工作流、JEI 拖放与返航平台画面。对应玩法见 [工作流教程](43-telemetry-workflows.md)。
 - 已知非阻塞问题：第三方专服类扫描仍有客户端类警告、联网公钥拉取失败；
   部分 GT/TC4R 配方为空或冲突，日志还包含 Astra 的 `hv/seal`、`station/s0_floor`、
   `lunar_industrial/gtca/lunar_lander_dural` 等配方未加入查询库的警告。

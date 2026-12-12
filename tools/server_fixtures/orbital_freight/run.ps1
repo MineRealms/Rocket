@@ -1,0 +1,81 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$RunRoot,
+    [string]$Gradle,
+    [Parameter(Mandatory)][switch]$AcceptEula,
+    [ValidateSet('all','dock','supplydemo','checkpoint','resume','faults','s50first','s50resume','custody','custodyresume','showcase','signal','signalresume','pipeworkshop')][string]$Stage = 'all',
+    [string]$SeedWorld,
+    [int]$Port = 25648,
+    [string]$JavaInstallations
+)
+$ErrorActionPreference = 'Stop'
+$repository = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
+$project = Join-Path $repository 'forge-1.20.1-47.4.29-mdk'
+$init = Join-Path $PSScriptRoot 'loop.init.gradle'
+$runDirectory = [IO.Path]::GetFullPath($RunRoot)
+if (!$AcceptEula) { throw 'Pass -AcceptEula only if you accept the Minecraft server EULA.' }
+if (!$Gradle) { $Gradle = Join-Path $project 'gradlew.bat' }
+$stages = if ($Stage -eq 'all') { @('checkpoint','resume','faults','s50first','s50resume') } else { @($Stage) }
+New-Item -ItemType Directory -Force $runDirectory | Out-Null
+
+foreach ($phase in $stages) {
+    $worldStage = switch ($phase) { 'resume' { 'checkpoint' } 's50resume' { 's50first' } 'custodyresume' { 'custody' } 'signalresume' { 'signal' } default { $phase } }
+    $stageRoot = Join-Path $runDirectory $worldStage
+    $resuming = $phase -in @('resume','s50resume','custodyresume','signalresume')
+    if ($resuming -and !(Test-Path -LiteralPath (Join-Path $stageRoot 'world/level.dat'))) {
+        throw "Missing checkpoint world at $stageRoot"
+    }
+    if (!$resuming -and (Test-Path -LiteralPath (Join-Path $stageRoot 'world/level.dat'))) {
+        throw "Choose a fresh RunRoot for $phase. Existing world preserved at $stageRoot"
+    }
+    New-Item -ItemType Directory -Force $stageRoot | Out-Null
+    if ($phase -eq 'showcase') {
+        if (!$SeedWorld -or !(Test-Path -LiteralPath (Join-Path $SeedWorld 'level.dat'))) {
+            throw 'Provide the world directory of a completed custody test with -SeedWorld.'
+        }
+        Copy-Item -LiteralPath (Resolve-Path -LiteralPath $SeedWorld).Path -Destination (Join-Path $stageRoot 'world') -Recurse
+    }
+    'eula=true' | Set-Content -Encoding ascii (Join-Path $stageRoot 'eula.txt')
+    $layers = if ($phase -eq 'pipeworkshop') {
+        '{"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:stone","height":139},{"block":"minecraft:dirt","height":3},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}'
+    } else {
+        '{"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}'
+    }
+    @(
+        'server-ip=127.0.0.1', "server-port=$Port", 'level-name=world',
+        'level-type=minecraft\:flat', "generator-settings=$layers",
+        'generate-structures=false', 'allow-flight=true', 'online-mode=false',
+        'spawn-protection=0', 'view-distance=5', 'simulation-distance=5', 'max-tick-time=-1'
+    ) | Set-Content -Encoding ascii (Join-Path $stageRoot 'server.properties')
+
+    if ($phase -in @('faults','s50first','s50resume')) {
+        $configDir = Join-Path $stageRoot 'config'
+        New-Item -ItemType Directory -Force $configDir | Out-Null
+        $gtConfig = Join-Path $configDir 'gtceu.yaml'
+        if (Test-Path -LiteralPath $gtConfig) {
+            $yaml = Get-Content -Raw -LiteralPath $gtConfig
+            $yaml -replace '(?m)^(\s+highTierContent:\s*)false\s*$', '${1}true' |
+                Set-Content -Encoding utf8 -LiteralPath $gtConfig
+        } else {
+            @('machines:', '  highTierContent: true') | Set-Content -Encoding ascii -LiteralPath $gtConfig
+        }
+    }
+
+    $log = Join-Path $runDirectory "$phase.log"
+    $gradleArguments = @('--offline','--max-workers=2','--no-configuration-cache','--console=plain','-PdevShaders=false',
+        '-I',$init,"-Dastra.loop.root=$runDirectory","-Dastra.loop.stage=$phase",'runServer')
+    if ($JavaInstallations) { $gradleArguments = @("-Porg.gradle.java.installations.paths=$JavaInstallations") + $gradleArguments }
+    Push-Location $project
+    try { & $Gradle @gradleArguments *> $log }
+    finally { Pop-Location }
+    if ($LASTEXITCODE) { throw "Server failed in $phase. See $log" }
+
+    $marker = if ($phase.StartsWith('s50')) { 'S50 PASS' } elseif ($phase -eq 'showcase') {
+        'FACTORY SHOWCASE PASS'
+    } elseif ($phase.StartsWith('signal')) { 'ASTRA SIGNAL PASS' }
+    elseif ($phase -eq 'pipeworkshop') { 'PIPE WORKSHOP PASS' } else { 'ORBITAL_LOOP PASS' }
+    if (!(Select-String -Quiet -SimpleMatch -LiteralPath $log -Pattern $marker)) {
+        throw "Missing pass marker for $phase. See $log"
+    }
+    Write-Output "Passed $phase. Log at $log"
+}

@@ -64,5 +64,6 @@ public final class HvFlightAssertions {
             check(Math.abs(ship.usedPropellant()+ship.snapshot().jettisonedPropellant()-profile.propellantMass(HvVehicle.L10))<.001,"arcane fuel conserved");
         }
         System.out.println("HV flight assertions passed: "+assertions);
+        cn.minerealms.ImmersiveAstra.lunar.RendezvousAssertions.verify();
     }
 }

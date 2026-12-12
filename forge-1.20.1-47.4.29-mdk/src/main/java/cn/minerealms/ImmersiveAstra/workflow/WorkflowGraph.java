@@ -97,7 +97,7 @@ public final class WorkflowGraph {
                 links.add(link);
             }
             return new WorkflowGraph(name, nodes, links);
-        } catch (NullPointerException | IllegalStateException | com.google.gson.JsonParseException error) {
+        } catch (NullPointerException | IllegalStateException | ClassCastException | UnsupportedOperationException | NumberFormatException | com.google.gson.JsonParseException error) {
             throw new IllegalArgumentException("invalid_json", error);
         }
     }
@@ -170,7 +170,60 @@ public final class WorkflowGraph {
         return JSON.toJson(object);
     }
 
-    /** Unknown nodes stay editable. Known-node wiring errors are reported by node ID. */
+    /** Unconnected cards stay in the draft without taking part in execution. */
+    Set<String> executionNodes() {
+        Set<String> reached = new HashSet<>();
+        var queue = new java.util.ArrayDeque<Node>();
+        for (var node : nodes) {
+            var spec = WorkflowNodes.find(node.type());
+            if (spec != null && spec.event() && !outputs(node.id(), "next").isEmpty()) queue.add(node);
+        }
+        while (!queue.isEmpty()) {
+            var node = queue.removeFirst();
+            if (!reached.add(node.id())) continue;
+            var spec = WorkflowNodes.find(node.type());
+            if (spec == null) continue;
+            spec.outputs().forEach((pin, type) -> {
+                if (type.equals("exec")) outputs(node.id(), pin).forEach(link -> queue.add(node(link.to())));
+            });
+            spec.inputs().forEach((pin, type) -> {
+                var link = input(node.id(), pin);
+                if (link != null && !type.equals("exec")) queue.add(node(link.from()));
+            });
+        }
+        return reached;
+    }
+
+    Map<String, String> publishIssues() {
+        var issues = new LinkedHashMap<>(wiringIssues());
+        var executable = executionNodes();
+        issues.keySet().retainAll(executable);
+        for (var node : nodes) {
+            if (!executable.contains(node.id())) continue;
+            var spec = WorkflowNodes.find(node.type());
+            if (spec == null) continue;
+            var required = new java.util.ArrayList<String>();
+            if (spec.parameters().containsKey("asset")) required.add("asset");
+            switch (node.type()) {
+                case "branch", "wait_until", "not" -> required.add("condition");
+                case "join" -> required.addAll(List.of("first", "second"));
+                case "and", "or" -> required.addAll(List.of("a", "b"));
+                case "compare", "equal_text", "math" -> required.add("a");
+                case "freight_wait" -> required.add("request");
+                case "cargo_handoff" -> required.addAll(List.of("destination", "item"));
+                case "pipe_switch" -> required.add("destination");
+                case "route_carrier" -> required.add("pad");
+                case "elevator_dispatch" -> required.add("route");
+                case "when_stock" -> required.add("item");
+                default -> { }
+            }
+            if (required.stream().anyMatch(key -> input(node.id(), key) == null && node.text(key, "").isBlank())) {
+                issues.putIfAbsent(node.id(), "missing_input");
+            }
+        }
+        return issues;
+    }
+
     public Map<String, String> wiringIssues() {
         var issues = new LinkedHashMap<String, String>();
         var dataInputs = new HashSet<Port>();

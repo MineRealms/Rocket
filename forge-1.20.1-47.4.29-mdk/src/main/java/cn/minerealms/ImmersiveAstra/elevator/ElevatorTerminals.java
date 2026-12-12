@@ -33,6 +33,8 @@ import java.util.function.Consumer;
 import static com.gregtechceu.gtceu.api.pattern.Predicates.*;
 
 public final class ElevatorTerminals {
+    private static final PartAbility[] PORTS = {PartAbility.IMPORT_ITEMS, PartAbility.EXPORT_ITEMS,
+            PartAbility.IMPORT_FLUIDS, PartAbility.EXPORT_FLUIDS, PartAbility.INPUT_ENERGY, PartAbility.OUTPUT_ENERGY};
     private static MultiblockMachineDefinition ground;
     private static MultiblockMachineDefinition orbit;
     private static MultiblockMachineDefinition heavyGround;
@@ -63,7 +65,18 @@ public final class ElevatorTerminals {
             var expected = station.isHeavyElevator() ? heavyGround : ground;
             if (expected != null && anchor != null && level.hasChunkAt(anchor)
                     && !level.getBlockState(anchor).is(expected.getBlock())) {
-                stations.retireElevator(station);
+                if (station.status == StationData.Status.READY) {
+                    station.status = StationData.Status.DAMAGED;
+                    station.revision++;
+                    stations.setDirty();
+                }
+            } else if (anchor != null && level.hasChunkAt(anchor) && station.status == StationData.Status.DAMAGED
+                    && com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(level, anchor)
+                    instanceof ElevatorTerminalMachine terminal && terminal.isFormed()
+                    && terminal.layout().heavy == station.isHeavyElevator()) {
+                station.status = StationData.Status.READY;
+                station.revision++;
+                stations.setDirty();
             }
         }
     }
@@ -91,10 +104,7 @@ public final class ElevatorTerminals {
                     return pattern.where('S', controller(blocks(definition.getBlock())))
                             .where('C', casing)
                             .where('R', blocks(interfaceBlock))
-                            .where('P', ports.or(abilities(
-                                    PartAbility.IMPORT_ITEMS, PartAbility.EXPORT_ITEMS,
-                                    PartAbility.IMPORT_FLUIDS, PartAbility.EXPORT_FLUIDS,
-                                    PartAbility.INPUT_ENERGY, PartAbility.OUTPUT_ENERGY)))
+                            .where('P', ports.or(abilities(PORTS)))
                             .where(' ', any()).build();
                 })
                 .workableCasingModel(ResourceLocation.parse("gtceu:block/casings/solid/machine_casing_solid_steel"),
@@ -109,6 +119,27 @@ public final class ElevatorTerminals {
             heavyRecipe(provider, "heavy_space_elevator_ground_terminal", heavyGround, GTItems.ELECTRIC_MOTOR_UV.asStack());
             heavyRecipe(provider, "heavy_space_elevator_orbit_terminal", heavyOrbit, GTItems.FIELD_GENERATOR_UV.asStack());
         }
+    }
+
+    static boolean acceptsExistingPort(ElevatorTerminalLayout layout, Block block) {
+        if (block == (layout.heavy ? heavyFrame() : GTBlocks.CASING_STAINLESS_CLEAN.get())) return true;
+        for (var ability : PORTS) if (ability.isApplicable(block)) return true;
+        return layout == ElevatorTerminalLayout.ORBIT
+                && (block == cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.FRAME.get()
+                || block == cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.CONTROLLER.get());
+    }
+
+    static Block orbitalControllerBlock(boolean heavy) {
+        var definition = heavy ? heavyOrbit : orbit;
+        return definition == null ? Blocks.AIR : definition.getBlock();
+    }
+
+    static boolean groundPresent(StationData.Station route, net.minecraft.server.MinecraftServer server) {
+        var anchor = route.elevatorGround();
+        var definition = route.isHeavyElevator() ? heavyGround : ground;
+        var level = server.overworld();
+        return anchor != null && definition != null
+                && (!level.hasChunkAt(anchor) || level.getBlockState(anchor).is(definition.getBlock()));
     }
 
     public static Block heavyShell() {

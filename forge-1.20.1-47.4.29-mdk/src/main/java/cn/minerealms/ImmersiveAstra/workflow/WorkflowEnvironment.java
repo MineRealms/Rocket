@@ -84,11 +84,30 @@ final class WorkflowEnvironment {
             }
         }
         for (var route : freight.views(owner -> ledger.shares(center, owner))) {
-            add("route", route.name(), route.id(), route);
+            if (freight.workflowRouteAccess(center, route.id())) add("route", route.name(), route.id(), route);
         }
-        for (var port : WorkflowSignalPort.list(server, center)) {
-            if (level != null && (!port.remote(level) || tier >= GTValues.LuV)) {
-                add("signal", (port.outputMode() ? "OUT" : "IN") + " · " + port.getBlockPos().toShortString(), port.id(), port);
+        for (var bus : freight.workflowBuses(center)) {
+            if (!bus.present()) continue;
+            var pos = bus.address().pos();
+            var name = net.minecraft.network.chat.Component.translatable("immersiveastra.workflow.bus."
+                    + (!bus.industrial().isEmpty() ? bus.industrial()
+                            : (bus.sealed() ? "sealed_" : "public_") + (bus.sending() ? "send" : "receive"))).getString();
+            add("bus", name + " · " + bus.address().dimension().location() + " " + pos.toShortString(), bus.workflowId(), bus);
+        }
+        if (level != null) {
+            var network = SignalLinks.get(server).reachable(level, core);
+            for (var entry : WorkflowStore.get(server).endpoints(center).entrySet()) {
+                if (!network.contains(entry.getKey())) continue;
+                var pos = net.minecraft.core.BlockPos.of(entry.getValue().getLong("Pos"));
+                var endpoint = SignalEndpoint.at(level, pos, entry.getKey());
+                if (endpoint instanceof WorkflowSignalPort.Port port && !port.relay()) {
+                    add("signal", (port.outputMode() ? "OUT" : "IN") + " · " + pos.toShortString(), port.id(), port);
+                } else if (endpoint instanceof SignalPipeCover cover) {
+                    String title = net.minecraft.network.chat.Component.translatable(cover.actuator()
+                            ? "item.immersiveastra.pipe_signal_gate" : "item.immersiveastra.pipe_signal_meter").getString();
+                    add(cover.actuator() ? "gate" : "pipe", title + " · " + pos.toShortString()
+                            + " / " + cover.attachedSide.getName(), cover.id(), cover);
+                }
             }
         }
     }
@@ -129,10 +148,11 @@ final class WorkflowEnvironment {
     }
 
     boolean available(WorkflowNodes.Spec spec) {
+        if (spec.id().equals("cargo_handoff")) return false;
         boolean enabled = spec.capability().isEmpty()
                 || modules.stream().anyMatch(kind -> kind.id.equals(spec.capability()));
         return enabled && (spec.assetKind().isEmpty()
-                || assets.values().stream().anyMatch(asset -> asset.kind.equals(spec.assetKind())));
+                || assets.values().stream().anyMatch(asset -> matchesKind(spec.assetKind(), asset.kind)));
     }
 
     String lock(WorkflowGraph.Node node) { return lock(node, null); }
@@ -140,6 +160,7 @@ final class WorkflowEnvironment {
     String lock(WorkflowGraph.Node node, WorkflowGraph graph) {
         var spec = WorkflowNodes.find(node.type());
         if (spec == null) return "unknown_node";
+        if (node.type().equals("cargo_handoff")) return "physical_transport_required";
         if (!spec.capability().isEmpty() && modules.stream().noneMatch(kind -> kind.id.equals(spec.capability()))) {
             return "missing_" + spec.capability();
         }
@@ -147,15 +168,19 @@ final class WorkflowEnvironment {
         for (var field : spec.parameters().entrySet()) {
             String name = field.getKey(), kind = field.getValue();
             if (graph != null && graph.input(node.id(), name) != null) continue;
-            if (!java.util.Set.of("asset", "station", "location", "pad", "route", "signal", "elevator").contains(kind)) continue;
+            if (!java.util.Set.of("asset", "station", "location", "pad", "route", "signal", "elevator", "bus", "pipe", "gate").contains(kind)) continue;
             String value = node.text(name, "");
             var asset = asset(value);
-            if (!value.isEmpty() && (asset == null || !kind.equals("asset") && !asset.kind.equals(kind)
-                    && !(kind.equals("location") && (asset.kind.equals("station") || asset.kind.equals("elevator"))))) {
+            if (!value.isEmpty() && (asset == null || !matchesKind(kind, asset.kind))) {
                 return "asset_unavailable";
             }
         }
         return null;
+    }
+
+    static boolean matchesKind(String expected, String actual) {
+        return expected.equals(actual) || expected.equals("asset") || expected.equals("pipe") && actual.equals("gate")
+                || expected.equals("location") && (actual.equals("station") || actual.equals("elevator"));
     }
 
     Boolean ready(String id) {
@@ -178,6 +203,7 @@ final class WorkflowEnvironment {
         if (machine(id) instanceof LaunchComplexMachine pad && pad.rocket() != null) return pad.rocket().getUUID();
         var asset = asset(id);
         if (asset == null || !(asset.value instanceof TelemetryAssets.Registered ref)) return null;
+        if (ref.type().getPath().equals("launch_complex")) return TelemetryAssets.get(server).trackedCraft(ref);
         UUID latest = null;
         for (var mission : HvProgramData.get(server).missions()) {
             if (mission.homeDimension.equals(ref.dimension()) && mission.site.equals(ref.pos())
@@ -204,8 +230,15 @@ final class WorkflowEnvironment {
 
     Long stock(String id, String item) {
         var asset = asset(id);
-        return asset != null && asset.value instanceof StationData.Station station
-                ? freight.workflowStock(server, station, actor, item) : null;
+        if (asset == null || !(asset.value instanceof StationData.Station station)) return null;
+        if (station.canAccessCargo(actor)) StationService.keepForWorkflow(server, station);
+        return freight.workflowStock(server, station, actor, item);
+    }
+
+    Long busStock(String id, String item) {
+        var asset = asset(id);
+        return asset != null && asset.value instanceof FreightData.BusView bus
+                ? freight.workflowBusStock(center, bus.id(), item) : null;
     }
 
     Long metric(String id, String metric) {
@@ -257,7 +290,9 @@ final class WorkflowEnvironment {
                 case "arrived" -> mission.transfers > 0 && mission.station != null;
                 case "docked" -> mission.dockedEver;
                 case "departure" -> mission.leftDock;
-                case "signed" -> mission.operationComplete && mission.purpose == cn.minerealms.ImmersiveAstra.hv.HvMissionPurpose.FREIGHT;
+                case "picked_up" -> mission.cargoPickedUp;
+                case "signed" -> mission.cargoReceived || mission.purpose == cn.minerealms.ImmersiveAstra.hv.HvMissionPurpose.FREIGHT
+                        && freight.signedShipment(ship, mission.owner);
                 case "recovered" -> mission.collected;
                 case "orbit" -> mission.orbit;
                 case "landed" -> mission.landed;
@@ -268,6 +303,9 @@ final class WorkflowEnvironment {
         if (machine(pad) instanceof HvGroundMachine controller && controller.craft() != null
                 && controller.craft().getUUID().equals(ship)) return false;
         if (ref.type().getPath().equals("launch_complex")) {
+            boolean recovered = TelemetryAssets.get(server).heavyWasRecovered(ref, ship);
+            if (phase.equals("recovered")) return recovered;
+            if (recovered && (phase.equals("landed") || phase.equals("lift_off"))) return true;
             var orbital = server.getLevel(StationService.host(server));
             boolean signed = orbital != null && assets.values().stream().anyMatch(candidate -> candidate.kind.equals("elevator")
                     && HeavyElevatorConstruction.signed(orbital, candidate.id, ref.owner(), ship));
@@ -327,6 +365,10 @@ final class WorkflowEnvironment {
                 && freight.requestShipment(server, asset.id, actor, operation, amount, timeout);
     }
 
+    void cancelShipment(UUID id) {
+        if (id != null) freight.cancelShipment(server, id, actor);
+    }
+
     FreightData.ShipmentView shipment(UUID id) {
         return id == null ? null : freight.shipment(id, actor);
     }
@@ -360,13 +402,46 @@ final class WorkflowEnvironment {
         return level == null ? null : Math.round(100 * HeavyElevatorConstruction.progress(level, station));
     }
 
+    Long pipeMetric(String id, String metric, String material) {
+        var cover = pipeCover(id);
+        return cover == null ? null : cover.sample(SignalPipeCover.Metric.parse(metric), material);
+    }
+
+    boolean gate(String id, boolean open) {
+        var cover = pipeCover(id);
+        return cover != null && cover.setGate(open);
+    }
+
+    boolean switchGate(String first, String second, boolean selectSecond) {
+        var a = pipeCover(first);
+        var b = pipeCover(second);
+        if (a == null || b == null || a == b || !a.actuator() || !b.actuator()) return false;
+        var close = selectSecond ? a : b;
+        var open = selectSecond ? b : a;
+        return close.setGate(false) && open.setGate(true);
+    }
+
+    private SignalPipeCover pipeCover(String id) {
+        var asset = asset(id);
+        if (!online || !modules.contains(WorkflowFacilities.Kind.SIGNALS)
+                || asset == null || !(asset.value instanceof SignalPipeCover cover)) return null;
+        var core = TelemetryAssets.get(server).registered(center);
+        if (core == null) return null;
+        var level = server.getLevel(core.dimension());
+        return level != null && cover.registered(level, core)
+                && SignalEndpoint.at(level, cover.position(), cover.id()) == cover
+                && SignalLinks.get(server).reachable(level, core).contains(cover.id()) ? cover : null;
+    }
+
     Integer signal(String id) {
         var asset = asset(id);
-        return asset != null && asset.value instanceof WorkflowSignalPort.Port port ? port.sample() : null;
+        return online && asset != null && asset.value instanceof WorkflowSignalPort.Port port && port.connected()
+                ? port.sample() : null;
     }
 
     boolean emit(String id, UUID request, int value, int ticks) {
         var asset = asset(id);
-        return asset != null && asset.value instanceof WorkflowSignalPort.Port port && port.emit(request, value, ticks);
+        return online && modules.contains(WorkflowFacilities.Kind.SIGNALS)
+                && asset != null && asset.value instanceof WorkflowSignalPort.Port port && port.emit(request, value, ticks);
     }
 }

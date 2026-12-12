@@ -21,7 +21,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 public final class WorkflowNetwork {
-    private static final String VERSION = "1";
+    private static final String VERSION = "4";
     private static final net.minecraftforge.network.simple.SimpleChannel NETWORK = NetworkRegistry.newSimpleChannel(
             WorkflowFacilities.id("workflow"), () -> VERSION, VERSION::equals, VERSION::equals);
     private static final Map<ServerPlayer, UUID> SESSIONS = new WeakHashMap<>();
@@ -29,6 +29,9 @@ public final class WorkflowNetwork {
     private static final Map<MinecraftServer, Integer> TICK_CURSOR = new WeakHashMap<>();
     private static java.util.function.Consumer<CompoundTag> display = ignored -> {};
     private static java.util.function.Consumer<CompoundTag> refresh = ignored -> {};
+    private static java.util.function.Consumer<CompoundTag> inspect = ignored -> {};
+    private static java.util.function.Consumer<CompoundTag> renderWires = ignored -> {};
+    private static final Map<ServerPlayer, CompoundTag> WIRE_VIEWS = new WeakHashMap<>();
 
     private WorkflowNetwork() {}
 
@@ -46,7 +49,21 @@ public final class WorkflowNetwork {
                     var sender = context.get().getSender();
                     if (sender != null && packet.data != null) handle(sender, packet.data);
                 }).add();
+        NETWORK.messageBuilder(Inspection.class, 2, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder((packet, buffer) -> buffer.writeNbt(packet.data))
+                .decoder(buffer -> new Inspection(buffer.readNbt()))
+                .consumerMainThread((packet, context) -> {
+                    if (packet.data != null) inspect.accept(packet.data);
+                }).add();
+        NETWORK.messageBuilder(WireView.class, 3, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder((packet, buffer) -> buffer.writeNbt(packet.data))
+                .decoder(buffer -> new WireView(buffer.readNbt()))
+                .consumerMainThread((packet, context) -> {
+                    if (packet.data != null) renderWires.accept(packet.data);
+                }).add();
         MinecraftForge.EVENT_BUS.addListener(WorkflowNetwork::tick);
+        MinecraftForge.EVENT_BUS.addListener(WorkflowNetwork::wireTick);
+        MinecraftForge.EVENT_BUS.addListener(SignalNetworkInspector::tick);
     }
 
     public static void client(java.util.function.Consumer<CompoundTag> open, java.util.function.Consumer<CompoundTag> update) {
@@ -55,6 +72,24 @@ public final class WorkflowNetwork {
     }
 
     public static void edit(CompoundTag request) { NETWORK.sendToServer(new Edit(request)); }
+
+    public static void inspectionClient(java.util.function.Consumer<CompoundTag> listener) { inspect = listener; }
+    public static void wireClient(java.util.function.Consumer<CompoundTag> listener) { renderWires = listener; }
+
+    private static void wireTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.getServer().getTickCount() % 20 != 0) return;
+        var links = SignalLinks.get(event.getServer());
+        for (var player : event.getServer().getPlayerList().getPlayers()) {
+            var snapshot = links.snapshot(player.serverLevel(), player.blockPosition());
+            if (!snapshot.equals(WIRE_VIEWS.put(player, snapshot)) || event.getServer().getTickCount() % 100 == 0) {
+                NETWORK.send(PacketDistributor.PLAYER.with(() -> player), new WireView(snapshot));
+            }
+        }
+    }
+
+    static void inspection(ServerPlayer player, CompoundTag snapshot) {
+        NETWORK.send(PacketDistributor.PLAYER.with(() -> player), new Inspection(snapshot));
+    }
 
     public static void open(ServerPlayer player, TelemetryCenterMachine machine) {
         if (!(machine.getLevel() instanceof ServerLevel level)) return;
@@ -113,14 +148,14 @@ public final class WorkflowNetwork {
                     var explanation = Component.Serializer.fromJson(summary);
                     if (explanation != null) summary = Component.Serializer.toJson(explanation.append(" · " + reading));
                 }
-                send(player, center, slot, summary, false, graph);
+                send(player, center, slot, summary, false, graph, "preview");
             } catch (IllegalArgumentException error) {
-                send(player, center, slot, error(error), false);
+                reply(player, slot, error(error), "");
             }
             return;
         }
         if (!owner.equals(player.getUUID())) {
-            send(player, center, slot, message("read_only"), false);
+            reply(player, slot, message("read_only"), "");
             return;
         }
         if (action.equals("new")) {
@@ -129,18 +164,24 @@ public final class WorkflowNetwork {
             return;
         }
         if (slot == null || request.getLong("Revision") != slot.revision) {
-            send(player, center, slot, message("stale_revision"), false);
+            reply(player, slot, message("stale_revision"), "");
             return;
         }
         String status;
+        String update = "state";
+        var world = new WorkflowEnvironment(player.server, center, owner);
         try {
             switch (action) {
                 case "save", "publish" -> {
                     var graph = WorkflowGraph.read(request.getString("Graph"));
                     slot.draft = graph;
                     slot.revision++;
-                    if (action.equals("publish") && !graph.wiringIssues().isEmpty()) {
-                        status = message("invalid_wires", graph.wiringIssues().size());
+                    var issues = graph.publishIssues();
+                    var executable = graph.executionNodes();
+                    var locked = graph.nodes.stream().filter(node -> executable.contains(node.id()) && world.lock(node, graph) != null).count();
+                    update = "saved";
+                    if (action.equals("publish") && (!issues.isEmpty() || locked > 0)) {
+                        status = message("invalid_program_nodes", issues.size(), locked);
                     } else if (action.equals("publish")) {
                         slot.publish();
                         status = message("published");
@@ -152,13 +193,41 @@ public final class WorkflowNetwork {
                     status = message(slot.enabled ? "resumed" : "paused");
                 }
                 case "run" -> status = message(WorkflowProgram.manual(slot) ? "started" : "no_manual");
+                case "cancel" -> {
+                    WorkflowProgram.cancel(slot, world);
+                    status = message("runs_cancelled");
+                }
+                case "delete" -> {
+                    WorkflowProgram.cancel(slot, world);
+                    store.slots.remove(slot.id);
+                    store.setDirty();
+                    send(player, center, store.slot(center, null), message("deleted"), false);
+                    return;
+                }
                 default -> { return; }
             }
         } catch (IllegalArgumentException error) {
+            update = "";
             status = error(error);
         }
         store.setDirty();
-        send(player, center, slot, status, false);
+        if (update.equals("saved")) send(player, center, slot, status, false, slot.draft, update);
+        else reply(player, slot, status, update);
+    }
+
+    private static void reply(ServerPlayer player, WorkflowStore.Slot slot, String status, String update) {
+        var data = new CompoundTag();
+        data.putBoolean("Progress", true);
+        data.putString("Status", status);
+        if (update.isEmpty()) data.putString("Update", "rejected");
+        if (slot != null) {
+            addProgress(data, slot, player.server.overworld().getGameTime());
+            if (update.equals("state")) {
+                data.putLong("Revision", slot.revision);
+                data.putBoolean("Enabled", slot.enabled);
+            }
+        }
+        NETWORK.send(PacketDistributor.PLAYER.with(() -> player), new View(data));
     }
 
     private static String error(IllegalArgumentException error) {
@@ -172,16 +241,18 @@ public final class WorkflowNetwork {
     }
 
     private static void send(ServerPlayer player, UUID center, WorkflowStore.Slot slot, String status, boolean open) {
-        send(player, center, slot, status, open, slot == null ? WorkflowGraph.blank() : slot.draft);
+        send(player, center, slot, status, open, slot == null ? WorkflowGraph.blank() : slot.draft, "");
     }
 
-    private static void send(ServerPlayer player, UUID center, WorkflowStore.Slot slot, String status, boolean open, WorkflowGraph graph) {
+    private static void send(ServerPlayer player, UUID center, WorkflowStore.Slot slot, String status, boolean open, WorkflowGraph graph, String update) {
         var data = new CompoundTag();
         var ledger = TelemetryAssets.get(player.server);
         var env = new WorkflowEnvironment(player.server, center, player.getUUID());
         var definition = ledger.registered(center);
         data.putUUID("Center", center);
         data.putBoolean("Open", open);
+        data.putString("Update", update);
+        if (!update.isEmpty()) data.putBoolean("Progress", true);
         data.putBoolean("CanEdit", definition != null && definition.owner().equals(player.getUUID()));
         data.putString("Graph", graph.write());
         if (slot != null) {
@@ -197,7 +268,7 @@ public final class WorkflowNetwork {
         var assets = new ListTag();
         var workflows = new ListTag();
         for (var spec : WorkflowNodes.all()) (env.available(spec) ? available : unavailable).add(spec.view());
-        var wiring = graph.wiringIssues();
+        var wiring = graph.publishIssues();
         for (var node : graph.nodes) {
             String reason = wiring.getOrDefault(node.id(), env.lock(node, graph));
             if (reason == null) continue;
@@ -239,6 +310,41 @@ public final class WorkflowNetwork {
         data.put("Log", log);
     }
 
+    private static final net.minecraft.server.level.TicketType<UUID> LEASE = net.minecraft.server.level.TicketType.create(
+            "astra_workflow", java.util.Comparator.<UUID>naturalOrder(), 160);
+
+    static void keep(ServerLevel level, net.minecraft.core.BlockPos pos, UUID center) {
+        level.getChunkSource().addRegionTicket(LEASE, new net.minecraft.world.level.ChunkPos(pos), 2, center);
+        level.resetEmptyTime();
+    }
+
+    private static void keep(WorkflowStore store, MinecraftServer server, WorkflowStore.Slot slot) {
+        var ledger = TelemetryAssets.get(server);
+        var core = ledger.registered(slot.center);
+        if (core == null || !core.owner().equals(slot.owner)) return;
+        var world = server.getLevel(core.dimension());
+        if (world == null) return;
+        if (world.hasChunkAt(core.pos()) && !core.type().equals(net.minecraftforge.registries.ForgeRegistries.BLOCKS
+                .getKey(world.getBlockState(core.pos()).getBlock()))) return;
+        keep(world, core.pos(), slot.center);
+        store.keepEndpoints(server, slot.center);
+        var references = slot.published.nodes.stream()
+                .flatMap(node -> java.util.stream.Stream.of(node.text("asset", ""), node.text("pad", ""), node.text("destination", "")))
+                .map(WorkflowEnvironment::uuid).filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
+        cn.minerealms.ImmersiveAstra.freight.FreightData.get(server).workflowBuses(slot.center).stream()
+                .filter(bus -> bus.present() && references.contains(bus.workflowId())).limit(12).forEach(bus -> {
+                    var level = bus.address().level(server);
+                    if (level != null) keep(level, bus.address().pos(), slot.center);
+                });
+        references.stream()
+                .map(ledger::registered).filter(java.util.Objects::nonNull)
+                .filter(ref -> ledger.shares(slot.center, ref.owner())).limit(8).forEach(ref -> {
+                    var level = server.getLevel(ref.dimension());
+                    if (level != null) keep(level, ref.pos(), slot.center);
+                });
+    }
+
     private static void tick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.getServer().getTickCount() % 5 != 0) return;
         var server = event.getServer();
@@ -250,6 +356,7 @@ public final class WorkflowNetwork {
         int count = Math.min(active.size(), 12);
         for (int index = 0; index < count; index++) {
             var slot = active.get((cursor + index) % active.size());
+            keep(store, server, slot);
             var env = new WorkflowEnvironment(server, slot.center, slot.owner);
             if (WorkflowProgram.tick(slot, env, server.overworld().getGameTime(), 32)) store.setDirty();
         }
@@ -258,4 +365,6 @@ public final class WorkflowNetwork {
 
     private record View(CompoundTag data) {}
     private record Edit(CompoundTag data) {}
+    private record Inspection(CompoundTag data) {}
+    private record WireView(CompoundTag data) {}
 }

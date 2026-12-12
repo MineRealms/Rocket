@@ -79,6 +79,7 @@ public final class StationMachine extends MultiblockControllerMachine implements
             case "moon"->StationService.depart(s,player.getUUID(),"moon",level);
             case "earth"->StationService.depart(s,player.getUUID(),"earth",level);
             case "lander"->StationService.deployLander(s,player,level);
+            case "lander_carrier"->StationService.deployLander(s,player,level,true);
             case "supply"->StationService.supplyFromPlayer(s,player,level);
             case "qualify"->StationService.qualify(s,player,level);
             case "charge_suit"->StationService.chargeSuit(s,player,level);
@@ -129,7 +130,7 @@ public final class StationMachine extends MultiblockControllerMachine implements
                 .widget(ControlPanel.details(7, 31, width - 14, 75, getLevel().isClientSide ? null : this::addDisplayText))
                 .widget(ControlPanel.meters(110, width, 1, getLevel().isClientSide ? null : this::supplies));
         String[] commands = {"moon","earth","lander","supply","qualify","charge_suit","airlocks","board_c20",
-                "board_lander","expand_upper","expand_lower"};
+                "board_lander","expand_upper","expand_lower","lander_carrier"};
         for (int i = 0; i < commands.length; i++) {
             String command = commands[i];
             ui.widget(ControlPanel.button(7 + (i % 4) * 91, 145 + (i / 4) * 23, 86, 19,

@@ -40,7 +40,7 @@ import java.util.UUID;
 /** Builds the heavy station's real pressure decks without replacing player blocks. */
 public final class HeavyElevatorConstruction extends SavedData {
     private static final int SCHEMA = 1;
-    private static final int PRICE = 128;
+    public static final int PRICE = 128;
     private static final int PLACEMENTS_PER_TICK = 640;
     private static final int DECK_MIN_Y = -13;
     private static final int DECK_MAX_Y = 67;
@@ -81,6 +81,10 @@ public final class HeavyElevatorConstruction extends SavedData {
         int chunk;
         int block;
         int walkwayChunk;
+        int terminalCell;
+        boolean operational;
+        boolean verifyDeck;
+        BlockPos obstruction;
     }
 
     // Deferred until the first request. No GT or Forge registry references are
@@ -139,7 +143,7 @@ public final class HeavyElevatorConstruction extends SavedData {
         return available-left;
     }
     public static boolean accepts(ServerLevel level,StationData.Station route,UUID actor) {
-        if(route==null || !route.isHeavyElevator() || route.elevatorGround()==null || !route.owns(actor))return false;
+        if(route==null || !route.isHeavyElevator() || !route.owns(actor) || !ElevatorTerminals.groundPresent(route,level.getServer()))return false;
         var host=level.getServer().getLevel(StationService.host(level.getServer()));
         return host!=null && route.anchor().getY()+DECK_MIN_Y>=host.getMinBuildHeight()
                 && route.anchor().getY()+DECK_MAX_Y<host.getMaxBuildHeight() && delivered(level,route)<PRICE;
@@ -229,14 +233,25 @@ public final class HeavyElevatorConstruction extends SavedData {
     }
 
     public static boolean complete(ServerLevel level, StationData.Station route) {
-        return progress(level, route) >= 1.0;
+        var ticket = storage(level).tickets.get(route.id);
+        return ticket != null && ticket.operational;
+    }
+
+    public static BlockPos obstruction(ServerLevel level, StationData.Station route) {
+        var ticket = storage(level).tickets.get(route.id);
+        return ticket == null ? null : ticket.obstruction;
     }
 
     public static double progress(ServerLevel level, StationData.Station route) {
         Ticket ticket = storage(level).tickets.get(route.id);
         if (ticket == null) return 0.0;
-        if (ticket.chunk >= Plans.ORBITAL.size()) return 1.0;
-        return (ticket.chunk + (double) ticket.block / Plans.ORBITAL.get(ticket.chunk).placements.length)
+        if (ticket.operational) return 1.0;
+        if (ticket.chunk >= Plans.ORBITAL.size()) {
+            var layout = route.isHeavyElevator() ? ElevatorTerminalLayout.HEAVY_ORBIT : ElevatorTerminalLayout.ORBIT;
+            double terminal = Math.min(1, (double) ticket.terminalCell / (layout.depth * layout.width * layout.height));
+            return route.isHeavyElevator() ? 0.95 + 0.045 * terminal : 0.995 * terminal;
+        }
+        return 0.95 * (ticket.chunk + (double) ticket.block / Plans.ORBITAL.get(ticket.chunk).placements.length)
                 / Plans.ORBITAL.size();
     }
 
@@ -296,20 +311,25 @@ public final class HeavyElevatorConstruction extends SavedData {
         var stations = StationData.get(server);
         var active = data.tickets.entrySet().stream()
                 .filter(entry -> entry.getValue().chunk < Plans.ORBITAL.size()
-                        || entry.getValue().walkwayChunk < Plans.WALKWAYS.size()).toList();
+                        || entry.getValue().walkwayChunk < Plans.WALKWAYS.size()
+                        || !entry.getValue().operational).toList();
         if (active.isEmpty()) return;
         var entry = active.get(Math.floorMod(data.turn++, active.size()));
         var route = stations.station(entry.getKey());
-        if (route == null || route.elevatorGround() == null || !route.isHeavyElevator()) {
-            data.tickets.remove(entry.getKey());
-            data.setDirty();
-            return;
-        }
+        if (route == null || !route.isElevator() || !ElevatorTerminals.groundPresent(route, server)) return;
         Ticket ticket = entry.getValue();
-        if (ticket.chunk < Plans.ORBITAL.size()) {
+        if (ticket.verifyDeck) {
+            if (route.isHeavyElevator() && route.status != StationData.Status.READY) ticket.chunk = ticket.block = 0;
+            ticket.verifyDeck = false;
+            data.setDirty();
+        }
+        level.resetEmptyTime();
+        if (route.isHeavyElevator() && ticket.chunk < Plans.ORBITAL.size()) {
             data.buildOneChunk(level, route, ticket);
-        } else {
+        } else if (ticket.walkwayChunk < Plans.WALKWAYS.size()) {
             data.replaceWalkwayChunk(level, route, ticket);
+        } else {
+            data.buildTerminal(level, route, ticket);
         }
     }
 
@@ -349,11 +369,21 @@ public final class HeavyElevatorConstruction extends SavedData {
             int cell = batch.placements[ticket.block];
             position.set(anchor.getX() + (byte) cell,
                     anchor.getY() + (byte) (cell >>> 8), anchor.getZ() + (byte) (cell >>> 16));
-            if (level.isEmptyBlock(position)) {
-                AABB block = new AABB(position);
-                if (level.players().stream().anyMatch(player -> player.getBoundingBox().intersects(block))) break;
-                level.setBlock(position, Plans.MATERIALS[cell >>> 24].state(), UPDATE_FLAGS);
+            var expected = Plans.MATERIALS[cell >>> 24].state();
+            var actual = level.getBlockState(position);
+            if (actual != expected && !actual.isAir()) {
+                blocked(ticket, position);
+                break;
             }
+            if (actual.isAir()) {
+                AABB block = new AABB(position);
+                if (level.players().stream().anyMatch(player -> player.getBoundingBox().intersects(block))) {
+                    blocked(ticket, position);
+                    break;
+                }
+                if (!level.setBlock(position, expected, UPDATE_FLAGS)) break;
+            }
+            blocked(ticket, null);
             ticket.block++;
         }
         if (ticket.block == start) return;
@@ -361,12 +391,119 @@ public final class HeavyElevatorConstruction extends SavedData {
             ticket.block = 0;
             ticket.chunk++;
             level.getChunkSource().removeRegionTicket(BUILD_TICKET, wanted, 1, station.id);
-            if (ticket.chunk == Plans.ORBITAL.size()) {
-                var owner = level.getServer().getPlayerList().getPlayer(station.owner);
-                if (owner != null) owner.displayClientMessage(Component.literal("巨型轨道站施工完成。"), false);
-            }
         }
         setDirty();
+    }
+
+    private void blocked(Ticket ticket, BlockPos position) {
+        if (java.util.Objects.equals(ticket.obstruction, position)) return;
+        ticket.obstruction = position == null ? null : position.immutable();
+        setDirty();
+    }
+
+    private void buildTerminal(ServerLevel level, StationData.Station station, Ticket ticket) {
+        boolean heavy = station.isHeavyElevator();
+        var layout = heavy ? ElevatorTerminalLayout.HEAVY_ORBIT : ElevatorTerminalLayout.ORBIT;
+        var controller = ElevatorTerminalLayout.orbitalController(station.anchor(), heavy);
+        var controllerBlock = ElevatorTerminals.orbitalControllerBlock(heavy);
+        if (controllerBlock == Blocks.AIR) return;
+        var first = new ChunkPos(controller.offset(-layout.controllerX(), 0, 0));
+        var last = new ChunkPos(controller.offset(layout.width - 1 - layout.controllerX(), 0, layout.depth - 1));
+        boolean loaded = true;
+        for (int z = first.z; z <= last.z; z++) for (int x = first.x; x <= last.x; x++) {
+            var chunk = new ChunkPos(x, z);
+            level.getChunkSource().addRegionTicket(BUILD_TICKET, chunk, 1, station.id);
+            loaded &= level.getChunkSource().getChunkNow(x, z) != null;
+        }
+        if (!loaded) return;
+        var existing = com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(level, controller);
+        if (existing instanceof ElevatorTerminalMachine terminal && terminal.getFrontFacing() == Direction.NORTH
+                && (terminal.isFormed() || terminal.checkPatternWithLock())) {
+            if (!terminal.isFormed()) terminal.onStructureFormed();
+            if (!terminal.isFormed()) return;
+            blocked(ticket, null);
+            ticket.operational = true;
+            station.status = StationData.Status.READY;
+            station.revision++;
+            StationData.get(level.getServer()).setDirty();
+            setDirty();
+            return;
+        }
+        int layer = layout.width * layout.height;
+        if (ticket.terminalCell >= layout.depth * layer && level.getGameTime() % 40 == 0) ticket.terminalCell = 0;
+        int end = Math.min(ticket.terminalCell + 128, layout.depth * layer);
+        while (ticket.terminalCell < end) {
+            int cell = ticket.terminalCell;
+            int x = cell % layout.width, y = cell / layout.width % layout.height, z = cell / layer;
+            char symbol = layout.symbol(x, y, z);
+            if (symbol != ' ') {
+                var pos = controller.offset(x - layout.controllerX(), y - 1, z);
+                var block = terminalBlock(layout, symbol, z, x, y);
+                var state = level.getBlockState(pos);
+                if (state.is(block) || symbol == 'P' && ElevatorTerminals.acceptsExistingPort(layout, state.getBlock())) {
+                    if (symbol == 'S' && existing instanceof ElevatorTerminalMachine terminal
+                            && terminal.getFrontFacing() != Direction.NORTH) {
+                        blocked(ticket, pos);
+                        return;
+                    }
+                } else {
+                    var local = pos.subtract(station.anchor());
+                    var shell = heavy ? orbitalCell(local.getX(), local.getY(), local.getZ()) : null;
+                    if (!state.isAir() && (shell == null || shell.state() != state)) {
+                        blocked(ticket, pos);
+                        return;
+                    }
+                    if (level.players().stream().anyMatch(player -> player.getBoundingBox().intersects(new AABB(pos)))) return;
+                    if (!level.setBlock(pos, block.defaultBlockState(), Block.UPDATE_CLIENTS)) return;
+                    var part = com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(level, pos);
+                    if (part != null) part.setFrontFacing(Direction.NORTH);
+                }
+            }
+            blocked(ticket, null);
+            ticket.terminalCell++;
+            setDirty();
+        }
+    }
+
+    private static Block terminalBlock(ElevatorTerminalLayout layout, char symbol, int z, int x, int y) {
+        if (symbol == 'S') return ElevatorTerminals.orbitalControllerBlock(layout.heavy);
+        if (symbol == 'C') return layout.heavy ? ElevatorTerminals.heavyShell() : GTBlocks.CASING_STEEL_SOLID.get();
+        if (layout.heavy && symbol == 'P' && z == 0 && x == 1) {
+            var part = y == 2 ? com.gregtechceu.gtceu.common.data.GTMachines.ITEM_IMPORT_BUS[com.gregtechceu.gtceu.api.GTValues.UHV]
+                    : com.gregtechceu.gtceu.common.data.GTMachines.ITEM_EXPORT_BUS[com.gregtechceu.gtceu.api.GTValues.UHV];
+            if (part != null) return part.getBlock();
+        }
+        return layout.heavy ? ElevatorTerminals.heavyFrame() : GTBlocks.CASING_STAINLESS_CLEAN.get();
+    }
+
+    static boolean commissionStandard(ServerLevel ground, StationData.Station route, ServerPlayer actor) {
+        if (!route.owns(actor.getUUID()) || route.isHeavyElevator() || route.status == StationData.Status.READY) return false;
+        var data = storage(ground);
+        if (data.tickets.containsKey(route.id)) return true;
+        var layout = ElevatorTerminalLayout.ORBIT;
+        Map<Item, Integer> materials = new LinkedHashMap<>();
+        for (int z = 0; z < layout.depth; z++) for (int y = 0; y < layout.height; y++) for (int x = 0; x < layout.width; x++) {
+            char symbol = layout.symbol(x, y, z);
+            if (symbol != ' ') materials.merge(terminalBlock(layout, symbol, z, x, y).asItem(), 1, Integer::sum);
+        }
+        if (!actor.isCreative()) {
+            var missing = materials.entrySet().stream().filter(entry -> actor.getInventory().items.stream()
+                    .filter(stack -> stack.is(entry.getKey())).mapToInt(net.minecraft.world.item.ItemStack::getCount).sum() < entry.getValue())
+                    .map(entry -> Component.literal(entry.getValue() + " × ").append(entry.getKey().getDescription()).getString())
+                    .toList();
+            if (!missing.isEmpty()) {
+                actor.displayClientMessage(Component.translatable("immersiveastra.elevator.control.missing_materials",
+                        String.join(", ", missing)), false);
+                return false;
+            }
+            materials.forEach((item, count) -> consumeMaterial(actor.getInventory(), item, count));
+        }
+        var ticket = new Ticket();
+        ticket.chunk = Plans.ORBITAL.size();
+        ticket.walkwayChunk = Plans.WALKWAYS.size();
+        data.tickets.put(route.id, ticket);
+        data.setDirty();
+        return true;
     }
 
     private static List<BuildChunk> createPlan() {
@@ -466,6 +603,10 @@ public final class HeavyElevatorConstruction extends SavedData {
             ticket.chunk = entry.getInt("Chunk");
             ticket.block = entry.getInt("Block");
             ticket.walkwayChunk = entry.getInt("WalkwayChunk");
+            ticket.terminalCell = Math.max(0, entry.getInt("TerminalCell"));
+            ticket.operational = entry.getBoolean("Operational");
+            ticket.verifyDeck = entry.getBoolean("RecheckLegacyDeck") || !entry.contains("TerminalCell", Tag.TAG_INT);
+            if (entry.contains("Obstruction", Tag.TAG_LONG)) ticket.obstruction = BlockPos.of(entry.getLong("Obstruction"));
             if (ticket.chunk < 0 || ticket.chunk > Plans.ORBITAL.size() || ticket.block < 0
                     || ticket.walkwayChunk < 0 || ticket.walkwayChunk > Plans.WALKWAYS.size()
                     || ticket.chunk == Plans.ORBITAL.size() && ticket.block != 0
@@ -490,6 +631,10 @@ public final class HeavyElevatorConstruction extends SavedData {
             entry.putInt("Chunk", ticket.chunk);
             entry.putInt("Block", ticket.block);
             entry.putInt("WalkwayChunk", ticket.walkwayChunk);
+            entry.putInt("TerminalCell", ticket.terminalCell);
+            entry.putBoolean("Operational", ticket.operational);
+            if (ticket.verifyDeck) entry.putBoolean("RecheckLegacyDeck", true);
+            if (ticket.obstruction != null) entry.putLong("Obstruction", ticket.obstruction.asLong());
             entries.add(entry);
         });
         root.put("Tickets", entries);

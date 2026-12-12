@@ -17,6 +17,82 @@ import java.util.UUID;
 final class WorkflowStore extends SavedData {
     static final int MAX_SLOTS = 12, MAX_RUNS = 6, MAX_QUEUE = 64;
     final Map<UUID, Slot> slots = new LinkedHashMap<>();
+    private final Map<UUID, Map<UUID, CompoundTag>> endpoints = new LinkedHashMap<>();
+
+    boolean bind(UUID center, UUID id, net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos) {
+        var locations = endpoints.computeIfAbsent(center, ignored -> new LinkedHashMap<>());
+        var existing = locations.get(id);
+        if (existing != null && (existing.getLong("Pos") != pos.asLong()
+                || !existing.getString("Dimension").equals(level.dimension().location().toString()))) return false;
+        boolean hasLiveBinding = existing != null && !existing.getBoolean("Missing");
+        if (!hasLiveBinding && locations.values().stream().filter(endpoint -> !endpoint.getBoolean("Missing")).count() >= 32)
+            return false;
+        locations.entrySet().removeIf(entry -> entry.getValue().getBoolean("Missing")
+                && entry.getValue().getString("Dimension").equals(level.dimension().location().toString())
+                && entry.getValue().getLong("Pos") == pos.asLong());
+        var endpoint = new CompoundTag();
+        endpoint.putString("Dimension", level.dimension().location().toString());
+        endpoint.putLong("Pos", pos.asLong());
+        endpoint.putString("Block", net.minecraftforge.registries.ForgeRegistries.BLOCKS
+                .getKey(level.getBlockState(pos).getBlock()).toString());
+        endpoint.putBoolean("Signal", SignalEndpoint.at(level, pos, id) != null);
+        if (!endpoint.equals(locations.put(id, endpoint))) setDirty();
+        return true;
+    }
+
+    void unbind(UUID center, UUID id) {
+        var locations = endpoints.get(center);
+        if (locations == null || locations.remove(id) == null) return;
+        if (locations.isEmpty()) endpoints.remove(center);
+        setDirty();
+    }
+
+    Map<UUID, CompoundTag> endpoints(UUID center) {
+        return endpoints.getOrDefault(center, Map.of());
+    }
+
+    static boolean matchesAddress(CompoundTag endpoint, net.minecraft.server.level.ServerLevel level,
+                                  net.minecraft.core.BlockPos pos) {
+        return endpoint != null && !endpoint.getBoolean("Missing") && endpoint.getLong("Pos") == pos.asLong()
+                && endpoint.getString("Dimension").equals(level.dimension().location().toString());
+    }
+
+    void keepEndpoints(MinecraftServer server, UUID center) {
+        var locations = endpoints.get(center);
+        if (locations == null) return;
+        var core = cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.get(server).registered(center);
+        if (core == null) return;
+        for (var entry : List.copyOf(locations.entrySet())) {
+            var endpoint = entry.getValue();
+            if (endpoint.getBoolean("Missing")) continue;
+            var dimension = net.minecraft.resources.ResourceLocation.tryParse(endpoint.getString("Dimension"));
+            if (dimension == null) continue;
+            var level = server.getLevel(net.minecraft.resources.ResourceKey.create(
+                    net.minecraft.core.registries.Registries.DIMENSION, dimension));
+            if (level == null) continue;
+            var pos = net.minecraft.core.BlockPos.of(endpoint.getLong("Pos"));
+            if (level.hasChunkAt(pos) && !stillBound(level, pos, endpoint.getString("Block"), center, entry.getKey())) {
+                endpoint.putBoolean("Missing", true);
+                SignalLinks.get(server).forget(center, entry.getKey());
+                var missing = locations.entrySet().stream().filter(value -> value.getValue().getBoolean("Missing")).toList();
+                if (missing.size() > 16) locations.remove(missing.get(0).getKey());
+                setDirty();
+            } else if (core.dimension().equals(level.dimension()) || !endpoint.getBoolean("Signal")
+                    && !endpoint.getString("Block").startsWith("immersiveastra:workflow_signal_port")) {
+                WorkflowNetwork.keep(level, pos, center);
+            }
+        }
+    }
+
+    static boolean stillBound(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos,
+                                      String block, UUID center, UUID id) {
+        if (!block.equals(String.valueOf(net.minecraftforge.registries.ForgeRegistries.BLOCKS
+                .getKey(level.getBlockState(pos).getBlock())))) return false;
+        var endpoint = SignalEndpoint.at(level, pos, id);
+        if (endpoint != null) return center.equals(endpoint.center());
+        return com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(level, pos) instanceof WorkflowExtension extension
+                && extension.boundTo(center);
+    }
 
     static WorkflowStore get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(WorkflowStore::load, WorkflowStore::new,
@@ -189,6 +265,12 @@ final class WorkflowStore extends SavedData {
                 com.mojang.logging.LogUtils.getLogger().error("Unable to load a saved Astra workflow", error);
             }
         }
+        for (var tag : root.getList("Endpoints", Tag.TAG_COMPOUND)) {
+            var endpoint = (CompoundTag) tag;
+            if (!endpoint.hasUUID("Center") || !endpoint.hasUUID("Id")) continue;
+            var group = store.endpoints.computeIfAbsent(endpoint.getUUID("Center"), ignored -> new LinkedHashMap<>());
+            if (group.size() < 48) group.put(endpoint.getUUID("Id"), endpoint);
+        }
         return store;
     }
 
@@ -197,6 +279,14 @@ final class WorkflowStore extends SavedData {
         var data = new ListTag();
         slots.values().forEach(slot -> data.add(slot.save()));
         root.put("Workflows", data);
+        var addresses = new ListTag();
+        endpoints.forEach((center, group) -> group.forEach((id, endpoint) -> {
+            var entry = endpoint.copy();
+            entry.putUUID("Center", center);
+            entry.putUUID("Id", id);
+            addresses.add(entry);
+        }));
+        root.put("Endpoints", addresses);
         return root;
     }
 }

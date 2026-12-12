@@ -6,7 +6,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -31,37 +30,48 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.WeakHashMap;
 
 public final class WorkflowSignalPort extends BaseEntityBlock {
     private static final DeferredRegister<BlockEntityType<?>> TILES =
             DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, ExampleMod.MODID);
     public static final RegistryObject<Block> PORT = ExampleMod.BLOCKS.register("workflow_signal_port", WorkflowSignalPort::new);
+    static final RegistryObject<Block> RELAY = ExampleMod.BLOCKS.register("signal_wire_relay", WorkflowSignalPort::new);
+    static final RegistryObject<Block> RADIO = ExampleMod.BLOCKS.register("signal_radio_relay", WorkflowSignalPort::new);
     private static final RegistryObject<BlockEntityType<Port>> TYPE = TILES.register("workflow_signal_port",
-            () -> BlockEntityType.Builder.of(Port::new, PORT.get()).build(null));
-    private static final Map<MinecraftServer, Map<UUID, Port>> ONLINE = new WeakHashMap<>();
+            () -> BlockEntityType.Builder.of(Port::new, PORT.get(), RELAY.get(), RADIO.get()).build(null));
 
-    private WorkflowSignalPort() { super(Properties.of().strength(3).requiresCorrectToolForDrops().sound(SoundType.METAL)); }
+    private WorkflowSignalPort() {
+        super(Properties.of().strength(3).requiresCorrectToolForDrops().sound(SoundType.METAL).noOcclusion());
+    }
 
     static void register(IEventBus bus) {
         ExampleMod.ITEMS.register("workflow_signal_port", () -> new BlockItem(PORT.get(), new Item.Properties()));
+        ExampleMod.ITEMS.register("signal_wire_relay", () -> new BlockItem(RELAY.get(), new Item.Properties()));
+        ExampleMod.ITEMS.register("signal_radio_relay", () -> new BlockItem(RADIO.get(), new Item.Properties()));
         TILES.register(bus);
     }
 
     @Override public RenderShape getRenderShape(BlockState state) { return RenderShape.MODEL; }
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new Port(pos, state); }
-    @Override public boolean isSignalSource(BlockState state) { return true; }
+    @Override public boolean isSignalSource(BlockState state) { return state.is(PORT.get()); }
+    @Override public net.minecraft.world.phys.shapes.VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos,
+            net.minecraft.world.phys.shapes.CollisionContext context) {
+        return state.is(RELAY.get()) ? box(3, 0, 3, 13, 13, 13) : state.is(RADIO.get()) ? box(2, 0, 2, 14, 15, 14)
+                : super.getShape(state, level, pos, context);
+    }
     @Override public int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
         return level.getBlockEntity(pos) instanceof Port port ? port.output() : 0;
     }
 
     @Override public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
         if (!level.isClientSide && placer instanceof Player player && level.getBlockEntity(pos) instanceof Port port) {
+            port.id = UUID.randomUUID();
             port.owner = player.getUUID();
+            port.center = null;
+            port.until = 0;
+            port.strength = 0;
+            port.lastCommand = null;
             port.setChanged();
         }
     }
@@ -70,6 +80,12 @@ public final class WorkflowSignalPort extends BaseEntityBlock {
                                            InteractionHand hand, BlockHitResult hit) {
         if (hand != InteractionHand.MAIN_HAND || player.isSpectator()) return InteractionResult.PASS;
         if (!level.isClientSide && level.getBlockEntity(pos) instanceof Port port) {
+            if (port.relay()) {
+                var live = port.connected();
+                player.displayClientMessage(Component.translatable("immersiveastra.workflow.wire."
+                        + (live ? "online" : "offline")), true);
+                return InteractionResult.CONSUME;
+            }
             if (player.isShiftKeyDown() && player.getUUID().equals(port.owner)) port.switchMode();
             player.displayClientMessage(Component.translatable("immersiveastra.workflow.port." + (port.outputMode ? "output" : "input"),
                     port.center == null ? Component.translatable("immersiveastra.workflow.extension.unlinked")
@@ -79,7 +95,12 @@ public final class WorkflowSignalPort extends BaseEntityBlock {
     }
 
     @Override public void onRemove(BlockState state, Level level, BlockPos pos, BlockState next, boolean moving) {
-        if (!state.is(next.getBlock()) && !level.isClientSide) level.updateNeighborsAt(pos, this);
+        if (!state.is(next.getBlock()) && level instanceof ServerLevel world) {
+            if (level.getBlockEntity(pos) instanceof Port port) port.detach(port.owner());
+            super.onRemove(state, level, pos, next, moving);
+            world.updateNeighborsAt(pos, this);
+            return;
+        }
         super.onRemove(state, level, pos, next, moving);
     }
 
@@ -87,11 +108,7 @@ public final class WorkflowSignalPort extends BaseEntityBlock {
         return level.isClientSide ? null : createTickerHelper(type, TYPE.get(), (world, pos, block, port) -> port.tick());
     }
 
-    static List<Port> list(MinecraftServer server, UUID center) {
-        return ONLINE.getOrDefault(server, Map.of()).values().stream().filter(port -> center.equals(port.center)).toList();
-    }
-
-    static final class Port extends BlockEntity {
+    static final class Port extends BlockEntity implements SignalEndpoint {
         private UUID id = UUID.randomUUID(), owner, center;
         private boolean outputMode;
         private long until;
@@ -99,54 +116,58 @@ public final class WorkflowSignalPort extends BaseEntityBlock {
         private UUID lastCommand;
 
         Port(BlockPos pos, BlockState state) { super(TYPE.get(), pos, state); }
-        UUID id() { return id; }
-        boolean outputMode() { return outputMode; }
-        boolean remote(ServerLevel world) { return level != world; }
-
         @Override public void onLoad() {
             super.onLoad();
-            if (level instanceof ServerLevel world) {
-                ONLINE.computeIfAbsent(world.getServer(), ignored -> new LinkedHashMap<>()).put(id, this);
-                tick();
-            }
+            if (level instanceof ServerLevel && strength > 0) setOutput(0, 0);
         }
 
-        @Override public void setRemoved() {
-            forget();
-            super.setRemoved();
-        }
+        @Override public UUID id() { return id; }
+        @Override public UUID owner() { return owner; }
+        @Override public UUID center() { return center; }
+        @Override public BlockPos position() { return worldPosition; }
+        @Override public boolean relay() { return !getBlockState().is(PORT.get()); }
+        @Override public boolean radioRelay() { return getBlockState().is(RADIO.get()); }
+        boolean outputMode() { return outputMode && !relay(); }
 
-        @Override public void onChunkUnloaded() {
-            forget();
-            super.onChunkUnloaded();
-        }
-
-        private void forget() {
-            if (level instanceof ServerLevel world) {
-                var entries = ONLINE.get(world.getServer());
-                if (entries != null) {
-                    entries.remove(id, this);
-                    if (entries.isEmpty()) ONLINE.remove(world.getServer());
-                }
-            }
-        }
-
-        boolean bind(TelemetryAssets.Registered target, UUID actor) {
-            if (!target.owner().equals(actor) || !actor.equals(owner)) return false;
-            if (!target.id().equals(center)) setOutput(0, 0);
+        @Override public boolean bind(TelemetryAssets.Registered target, UUID actor) {
+            if (!(level instanceof ServerLevel world) || !actor.equals(owner) || !actor.equals(target.owner())
+                    || !world.dimension().equals(target.dimension())
+                    || center != null && !center.equals(target.id())) return false;
+            var store = WorkflowStore.get(world.getServer());
+            if (!store.bind(target.id(), id, world, worldPosition)) return false;
             this.center = target.id();
             setChanged();
             return true;
         }
 
+        @Override public boolean detach(UUID actor) {
+            if (!(level instanceof ServerLevel world) || actor == null || !actor.equals(owner) || center == null) return false;
+            if (WorkflowStore.matchesAddress(WorkflowStore.get(world.getServer()).endpoints(center).get(id), world, worldPosition)) {
+                SignalLinks.get(world.getServer()).forget(center, id);
+                WorkflowStore.get(world.getServer()).unbind(center, id);
+            }
+            center = null;
+            lastCommand = null;
+            setOutput(0, 0);
+            return true;
+        }
+
+        boolean connected() {
+            if (!(level instanceof ServerLevel world) || center == null || isRemoved()) return false;
+            var core = TelemetryAssets.get(world.getServer()).registered(center);
+            return core != null && registered(world, core) && SignalLinks.get(world.getServer()).reachable(world, core).contains(id);
+        }
+
         int sample() { return level == null ? 0 : outputMode ? output() : level.getBestNeighborSignal(worldPosition); }
 
         int output() {
-            return outputMode && level instanceof ServerLevel world && (until == 0 || now(world) < until) ? strength : 0;
+            return outputMode() && level instanceof ServerLevel world && (until == 0 || now(world) < until) ? strength : 0;
         }
 
         private void tick() {
-            if (level instanceof ServerLevel world && until != 0 && now(world) >= until) setOutput(0, 0);
+            if (strength > 0 && level instanceof ServerLevel world
+                    && (until != 0 && now(world) >= until || !connected()
+                    || !WorkflowExtension.online(world, center).contains(WorkflowFacilities.Kind.SIGNALS))) setOutput(0, 0);
         }
 
         void switchMode() {
@@ -155,7 +176,7 @@ public final class WorkflowSignalPort extends BaseEntityBlock {
         }
 
         boolean emit(UUID request, int value, int ticks) {
-            if (!outputMode || !(level instanceof ServerLevel world)) return false;
+            if (!outputMode() || !(level instanceof ServerLevel world) || !connected()) return false;
             if (request.equals(lastCommand)) return true;
             lastCommand = request;
             setOutput(value, ticks <= 0 ? 0 : now(world) + ticks);

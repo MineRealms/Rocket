@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "immersiveastra:block/station_custody_side",
+    "down": "immersiveastra:block/station_custody_side",
+    "up": "immersiveastra:block/station_custody_side",
+    "south": "immersiveastra:block/station_custody_side",
+    "west": "immersiveastra:block/station_custody_side",
+    "east": "immersiveastra:block/station_custody_side",
+    "north": "immersiveastra:block/station_custody_fluid_input"
+  }
+}

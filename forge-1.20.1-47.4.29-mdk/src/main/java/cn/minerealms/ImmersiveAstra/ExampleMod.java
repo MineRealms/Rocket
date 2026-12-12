@@ -153,6 +153,7 @@ public class ExampleMod
         cn.minerealms.ImmersiveAstra.station.StationEquipment.init();
         cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.register(modEventBus);
         cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.station.StationLunarPort.register(modEventBus);
         cn.minerealms.ImmersiveAstra.freight.FreightBlocks.register(modEventBus);
         if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
             cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenter.initBlocks();

@@ -153,6 +153,10 @@ public final class RocketClient {
                 cn.minerealms.ImmersiveAstra.workflow.WorkflowNetwork.client(
                         cn.minerealms.ImmersiveAstra.client.workflow.WorkflowScreen::open,
                         cn.minerealms.ImmersiveAstra.client.workflow.WorkflowScreen::update);
+                cn.minerealms.ImmersiveAstra.workflow.WorkflowNetwork.inspectionClient(
+                        cn.minerealms.ImmersiveAstra.client.workflow.SignalNetworkOverlay::receive);
+                cn.minerealms.ImmersiveAstra.workflow.WorkflowNetwork.wireClient(
+                        cn.minerealms.ImmersiveAstra.client.workflow.SignalWireRenderer::receive);
             }
             RocketNetwork.setEgressReceiver(flight->{
             var player=Minecraft.getInstance().player;
