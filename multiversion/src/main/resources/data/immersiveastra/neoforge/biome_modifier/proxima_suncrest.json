@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_spawns",
+  "biomes": "#immersiveastra:proxima_suncrest",
+  "spawners": {
+    "type": "immersiveastra:proxima_suncrest",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 1
+  }
+}

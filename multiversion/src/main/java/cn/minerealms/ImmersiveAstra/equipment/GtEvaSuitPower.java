@@ -13,7 +13,8 @@ public final class GtEvaSuitPower implements IElectricItem {
 
     public static void register(RegisterCapabilitiesEvent event) {
         event.registerItem(GTCapability.CAPABILITY_ELECTRIC_ITEM,
-                (stack, context) -> new GtEvaSuitPower(stack), LunarSystems.EVA_KIT.get());
+                (stack, context) -> new GtEvaSuitPower(stack), LunarSystems.EVA_KIT.get(),
+                LunarSystems.COLD_EVA_SUIT.get(), LunarSystems.HEAT_EVA_SUIT.get());
     }
 
     @Override public boolean isDischargeMode() { return false; }

@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.lunar;
 
 import cn.minerealms.ImmersiveAstra.crew.CrewSystems;
+import cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem;
 import cn.minerealms.ImmersiveAstra.equipment.EvaSuitPower;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import cn.minerealms.ImmersiveAstra.station.StationSystems;
@@ -28,7 +29,7 @@ public final class LunarEVA {
     private LunarEVA() {}
 
     public static int remainingSeconds(ItemStack suit) {
-        if (!suit.is(LunarSystems.EVA_KIT.get())) return 0;
+        if (!(suit.getItem() instanceof EvaSuitItem)) return 0;
         var tag = suit.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
         return CAPACITY_SECONDS - Math.clamp(tag.getInt("UsedSeconds"), 0, CAPACITY_SECONDS);
     }
@@ -60,7 +61,9 @@ public final class LunarEVA {
 
     private static boolean exposed(ServerPlayer player) {
         var level = player.serverLevel();
-        if (SpaceRuntime.inSpace(level) && StationSystems.breathable(level, player.blockPosition())) return false;
+        if (StationSystems.breathable(level, player.blockPosition())) return false;
+        var local = cn.minerealms.ImmersiveAstra.environment.Habitats.local(level, BlockPos.containing(player.getEyePosition()));
+        if (local != null && local.breathable()) return false;
         if (Oxygen.QUERY != null) {
             try {
                 return !Boolean.TRUE.equals(Oxygen.QUERY.invoke(null, level, player));
@@ -68,7 +71,8 @@ public final class LunarEVA {
                 // A missing provider must not grant protection in unrelated dimensions.
             }
         }
-        return SpaceRuntime.inSpace(level) || level.dimension().equals(LunarSystems.MOON);
+        return SpaceRuntime.inSpace(level) || level.dimension().equals(LunarSystems.MOON)
+                || cn.minerealms.ImmersiveAstra.environment.PlanetClimate.lacksOxygen(level);
     }
 
     static void tick(PlayerTickEvent.Post event) {

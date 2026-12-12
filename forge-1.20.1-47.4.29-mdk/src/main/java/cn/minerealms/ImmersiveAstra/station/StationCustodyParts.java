@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.station;
 
+import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration;
 import cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.Role;
@@ -83,10 +84,13 @@ public final class StationCustodyParts {
                     case GTValues.LuV -> CustomTags.LuV_CIRCUITS;
                     default -> CustomTags.ZPM_CIRCUITS;
                 };
-                GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(machine.getId())
+                var recipe = tier == GTValues.LuV
+                        ? AstraIndustryRecipes.luvLine(machine.getId(), part.regular[tier].asStack(), 300)
+                        : GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(machine.getId()).duration(300).EUt(GTValues.VA[tier]);
+                recipe
                         .inputItems(part.regular[tier].asStack()).inputItems(circuit, 1)
                         .inputItems(cn.minerealms.ImmersiveAstra.freight.FreightBlocks.PROCESSOR.get().asItem())
-                        .outputItems(machine.asStack()).duration(300).EUt(GTValues.VA[tier]).save(provider);
+                        .outputItems(machine.asStack()).save(provider);
             });
         }
     }

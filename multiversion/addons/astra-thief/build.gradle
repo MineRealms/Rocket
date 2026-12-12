@@ -1,0 +1,3 @@
+neoForge.mods {
+    astrathief { sourceSet sourceSets.main }
+}

@@ -1,0 +1,14 @@
+{
+  "structures": [
+    {
+      "structure": "immersiveastra:proxima_night_lodge",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 25,
+    "separation": 10,
+    "salt": 8845408
+  }
+}

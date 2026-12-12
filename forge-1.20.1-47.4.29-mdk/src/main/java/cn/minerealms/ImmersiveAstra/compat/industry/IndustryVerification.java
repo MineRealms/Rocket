@@ -2,6 +2,9 @@ package cn.minerealms.ImmersiveAstra.compat.industry;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.core.progression.Tier;
+import cn.minerealms.ImmersiveAstra.station.StationModule;
+import cn.minerealms.ImmersiveAstra.station.StationModules;
+import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
 import com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability;
 import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
@@ -33,6 +36,9 @@ import java.util.Set;
 
 /** Audits the actual loaded recipes after Forge and GT tags have been bound. */
 public final class IndustryVerification {
+    private static final Set<String> MATERIAL_BATCHES = Set.of("station_modules/vacuum_baffles",
+            "station_modules/microgravity_substrate", "station_modules/cryogenic_manifolds", "station_engineering/brazed_blank");
+
     private static final Map<Tier, List<String>> MILESTONES = Map.of(
             Tier.LV, List.of("industry/lv/seal"),
             Tier.MV, List.of("hv/seal", "hv/tank_panel"),
@@ -44,7 +50,8 @@ public final class IndustryVerification {
                     "station_modules/station_iv_gravity_chamber", "station_modules/mount", "station_modules/calibrated_rail",
                     "station_modules/load_ring", "station_modules/thermal_panel", "station_modules/bulkhead_batch"),
             Tier.LuV, List.of("industry/luv/cryogenic_manifold", "station_modules/station_luv_vacuum_chamber",
-                    "station_modules/station_luv_orbital_materials", "station_modules/vacuum_baffles",
+                    "station_modules/station_luv_orbital_materials", "station_modules/station_luv_gravity_control",
+                    "station_engineering/brazed_blank", "station_modules/vacuum_baffles",
                     "station_modules/microgravity_substrate", "station_modules/cryogenic_manifolds"),
             Tier.ZPM, List.of("industry/zpm/linear_drive", "station_modules/station_zpm_cleanroom",
                     "station_modules/station_zpm_precision_assembly", "station_modules/precision_linear_drive"),
@@ -84,6 +91,24 @@ public final class IndustryVerification {
                         }))));
     }
 
+    private static boolean matchesMilestone(GTRecipe recipe, String path, Tier tier) {
+        if (recipe == null) return false;
+        var power = recipe.getInputEUt();
+        if (MATERIAL_BATCHES.contains(path)) {
+            return recipe.getType() == StationModules.recipes(StationModule.MATERIALS)
+                    && power.amperage() == 4 && power.voltage() == Tier.IV.conventionalRecipeEuPerTick()
+                    && power.getTotalEU() == tier.conventionalRecipeEuPerTick();
+        }
+        return power.voltage() == tier.conventionalRecipeEuPerTick()
+                && (tier != Tier.LuV || recipe.getType() == GTRecipeTypes.ASSEMBLY_LINE_RECIPES);
+    }
+
+    // Only the LuV materials bay accepts these four-channel processes.
+    private static int productionTier(GTRecipe recipe) {
+        return recipe.getType() == StationModules.recipes(StationModule.MATERIALS)
+                ? StationModule.MATERIALS.tier : RecipeHelper.getRecipeEUtTier(recipe);
+    }
+
     private static int verify(CommandSourceStack source) {
         var server = source.getServer();
         List<GTRecipe> astra = new ArrayList<>();
@@ -102,7 +127,7 @@ public final class IndustryVerification {
                     if (type.startsWith("elevator_orbital_") || type.startsWith("heavy_elevator_orbital_")) continue;
                 }
                 if (!gt.recipeType.getRecipesInCategory(gt.recipeCategory).contains(gt)) continue;
-                int tier = RecipeHelper.getRecipeEUtTier(gt);
+                int tier = productionTier(gt);
                 for (var output : RecipeHelper.getOutputContents(gt, ItemRecipeCapability.CAP)) {
                     for (var stack : output.getItems()) {
                         if (!stack.isEmpty()) itemProducers.merge(stack.getItem(), tier, Math::min);
@@ -125,7 +150,7 @@ public final class IndustryVerification {
             if (tier == Tier.UHV && !highTier) continue;
             for (String path : entry.getValue()) {
                 GTRecipe recipe = astraByPath.get(path);
-                if (recipe == null || recipe.getInputEUt().voltage() != tier.conventionalRecipeEuPerTick()) {
+                if (!matchesMilestone(recipe, path, tier)) {
                     failures.add(path + " missing or wrong voltage for " + tier);
                 } else {
                     tiers.merge(tier, 1, Integer::sum);
@@ -179,7 +204,7 @@ public final class IndustryVerification {
                 || fluidOutputs.stream().anyMatch(output -> Arrays.stream(output.getStacks()).allMatch(FluidStack::isEmpty))) {
             failures.add(id + " has an empty output, an invalid duration or too many IO slots");
         }
-        int tier = RecipeHelper.getRecipeEUtTier(recipe);
+        int tier = productionTier(recipe);
         for (var input : itemInputs) {
             ItemStack[] choices = input.getItems();
             if (Arrays.stream(choices).noneMatch(stack -> !stack.isEmpty() && accessible(stack, tier, items))) {

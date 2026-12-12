@@ -107,6 +107,7 @@ public final class SpaceMining {
                 .inputItems(GTMachines.HULL[rig.tier].asStack()).inputItems(CustomTags.CIRCUITS_ARRAY[rig.tier], 2)
                 .EUt(GTValues.VA[rig.tier]).duration(720);
         if (!line) return recipe.circuitMeta(19);
+        if (rig == MiningRig.LUV) recipe.scannerResearch(machine(MiningRig.IV).asStack());
         return recipe.inputFluids(GTMaterials.SolderingAlloy.getFluid(rig == MiningRig.LUV ? 576 : 1152))
                 .inputFluids(GTMaterials.Lubricant.getFluid(rig == MiningRig.LUV ? 1000 : 2000));
     }

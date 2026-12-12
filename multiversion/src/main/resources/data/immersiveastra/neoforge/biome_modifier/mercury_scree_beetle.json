@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_spawns",
+  "biomes": "#immersiveastra:mercury_deltas",
+  "spawners": {
+    "type": "immersiveastra:mercury_scree_beetle",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 3
+  }
+}

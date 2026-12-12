@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_spawns",
+  "biomes": "#immersiveastra:wild_salt_swarm",
+  "spawners": {
+    "type": "immersiveastra:salt_swarm",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 2
+  }
+}

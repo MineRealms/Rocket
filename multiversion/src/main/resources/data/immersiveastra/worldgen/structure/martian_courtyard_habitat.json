@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:jigsaw",
+  "biomes": "#immersiveastra:has_structure/martian_courtyard_habitat",
+  "step": "surface_structures",
+  "spawn_overrides": {},
+  "terrain_adaptation": "none",
+  "start_pool": "immersiveastra:martian_courtyard_habitat",
+  "size": 1,
+  "start_height": {
+    "absolute": -13
+  },
+  "project_start_to_heightmap": "WORLD_SURFACE_WG",
+  "max_distance_from_center": 48,
+  "use_expansion_hack": false
+}

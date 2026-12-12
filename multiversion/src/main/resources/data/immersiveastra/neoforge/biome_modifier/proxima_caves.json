@@ -1,0 +1,8 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#immersiveastra:proxima_caves",
+  "features": [
+    "immersiveastra:proxima_caves"
+  ],
+  "step": "vegetal_decoration"
+}

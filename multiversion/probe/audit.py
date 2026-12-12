@@ -16,6 +16,7 @@ def main():
     for line in log.splitlines():
         if "immersiveastra:" in line and ("Attempted to add GTRecipe" in line or "failed to add recipe" in line):
             raise SystemExit(line)
+    gaps = []
     for name, folder in [("item", "models/item"), ("block", "blockstates"), ("entity_type", None)]:
         ids = set(re.findall(r"REGISTRY " + name + " ([a-z0-9_./-]+)", log))
         print(name, len(ids))
@@ -29,8 +30,8 @@ def main():
             # Kits retain the original names. Formed GT machines have distinct block IDs.
             missing = {key for key in missing if not (key.startswith("station_") and key + "_controller" in ids)}
         if missing:
-            raise SystemExit(f"Unmapped {name} assets: {sorted(missing)}")
-        print(f"  {len(old)} legacy static names accounted for")
+            gaps.append(f"Unmapped {name} assets: {sorted(missing)}")
+        print(f"  {len(old) - len(missing)}/{len(old)} legacy static names accounted for")
     print("recipes", len(set(re.findall(r"ASTRA_RECIPE (immersiveastra:[a-z0-9_./-]+)", log))))
     for marker in ("ASTRA_STATION_ANNEX_OK", "ASTRA_STATION_AIRLOCK_OK", "ASTRA_DOCK_OK",
                    "ASTRA_STATION_FULL_OK", "ASTRA_ORBIT_OK moon", "ASTRA_ORBIT_OK earth"):
@@ -38,6 +39,8 @@ def main():
             raise SystemExit("Missing " + marker)
     if log.count("ASTRA_RECOVERED ") != 9 or log.count("ASTRA_CROSS ") != 18:
         raise SystemExit("Unexpected number of flight recoveries or dimension crossings")
+    if gaps:
+        raise SystemExit("\n".join(gaps))
 
 
 if __name__ == "__main__":

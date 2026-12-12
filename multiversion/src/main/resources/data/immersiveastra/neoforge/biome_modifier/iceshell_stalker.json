@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_spawns",
+  "biomes": "#immersiveastra:proxima_dark_side",
+  "spawners": {
+    "type": "immersiveastra:iceshell_stalker",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 1
+  }
+}

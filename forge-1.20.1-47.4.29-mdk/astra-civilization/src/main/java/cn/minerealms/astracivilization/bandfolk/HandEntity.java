@@ -192,6 +192,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             }
         }
         brain.tick();
+        recovery.tickApproach();
         brain.usePathDoors();
         if (tickCount % 20 == 0 && profession() == Profession.TRADER) trades.tick();
     }

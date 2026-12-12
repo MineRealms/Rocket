@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.lunar;
 
+import cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.CustomData;
@@ -36,7 +37,7 @@ public final class EvaRefillRecipe extends CustomRecipe {
         for (int slot = 0; slot < grid.size(); slot++) {
             ItemStack stack = grid.getItem(slot);
             if (stack.isEmpty()) continue;
-            if (stack.is(LunarSystems.EVA_KIT.get()) && suit.isEmpty()
+            if (stack.getItem() instanceof EvaSuitItem && suit.isEmpty()
                     && LunarEVA.remainingSeconds(stack) < LunarEVA.CAPACITY_SECONDS) {
                 suit = stack;
             } else if (stack.is(LunarSystems.SUPPLY_CARTRIDGE.get()) && !cartridge) {

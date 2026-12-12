@@ -31,7 +31,8 @@ final class StationEngineeringRecipes {
         assembler("annex_cargo", EV, 320).inputItems(StationBlocks.FLOOR_ITEM.get(), 4)
                 .inputItems(AstraIndustryRecipes.PRESSURE_LAMINATE.get(), 2)
                 .inputItems(GTItems.CONVEYOR_MODULE_EV.get()).outputItems(StationEquipment.CARGO_KIT.get()).save(provider);
-        assembler("deck_upper", LuV, 600).inputItems(AstraIndustryRecipes.ORBITAL_LOAD_RING.get(), 2)
+        AstraIndustryRecipes.luvLine(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "station_engineering/deck_upper"),
+                AstraIndustryRecipes.ORBITAL_LOAD_RING.get().getDefaultInstance(), 600).inputItems(AstraIndustryRecipes.ORBITAL_LOAD_RING.get(), 2)
                 .inputItems(AstraIndustryRecipes.CRYOGENIC_MANIFOLD.get())
                 .inputItems(GTItems.ELECTRIC_PISTON_LuV.get(), 2).outputItems(StationEquipment.UPPER_DECK.get()).save(provider);
         assembler("deck_lower", ZPM, 800).inputItems(AstraIndustryRecipes.ORBITAL_LOAD_RING.get(), 4)
@@ -43,7 +44,8 @@ final class StationEngineeringRecipes {
         assembler("power_coupler", IV, 500).inputItems(AstraIndustryRecipes.ORBITAL_LOAD_RING.get())
                 .inputItems(GTItems.VOLTAGE_COIL_IV.get(), 2).inputItems(GTItems.SENSOR_IV.get())
                 .inputItems(plate, GTMaterials.TungstenSteel, 4).outputItems(StationEquipment.POWER_COUPLER_ITEM.get()).save(provider);
-        assembler("field_panel", LuV, 670).inputItems(AstraIndustryRecipes.CRYOGENIC_MANIFOLD.get())
+        AstraIndustryRecipes.luvLine(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "station_engineering/field_panel"),
+                StationEquipment.POWER_COUPLER_ITEM.get().getDefaultInstance(), 670).inputItems(AstraIndustryRecipes.CRYOGENIC_MANIFOLD.get())
                 .inputItems(GTItems.FIELD_GENERATOR_LuV.get()).inputItems(GTItems.SENSOR_LuV.get())
                 .inputItems(plate, GTMaterials.NiobiumTitanium, 4).outputItems(StationEquipment.FIELD_PANEL_ITEM.get()).save(provider);
         assembler("diagnostic", HV, 240).inputItems(GTItems.SENSOR_HV.get()).inputItems(GTItems.BATTERY_HV_LITHIUM.get())
@@ -58,7 +60,8 @@ final class StationEngineeringRecipes {
         process(StationModules.recipes(SMELTERY), "refined_alloy", IV, 680).inputItems(StationEquipment.CONCENTRATE.get(), 2)
                 .inputItems(plate, GTMaterials.Titanium, 2).inputItems(plate, GTMaterials.Molybdenum, 2)
                 .outputItems(StationEquipment.ORBITAL_ALLOY.get(), 2).save(provider);
-        process(StationModules.recipes(MATERIALS), "brazed_blank", LuV, 740).inputItems(StationEquipment.ORBITAL_ALLOY.get(), 2)
+        StationModules.recipes(MATERIALS).recipeBuilder(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID,
+                        "station_engineering/brazed_blank")).EUt(VA[IV], 4).duration(740).inputItems(StationEquipment.ORBITAL_ALLOY.get(), 2)
                 .inputItems(AstraIndustryRecipes.ORBITAL_THERMAL_PANEL.get(), 2)
                 .inputFluids(GTMaterials.Polybenzimidazole.getFluid(288))
                 .outputItems(StationEquipment.VACUUM_BLANK.get(), 2).save(provider);

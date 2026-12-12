@@ -1,0 +1,35 @@
+plugins {
+    id 'net.neoforged.moddev' version '2.0.148' apply false
+}
+
+subprojects {
+    apply plugin: 'java'
+    apply plugin: 'net.neoforged.moddev'
+    group = 'cn.minerealms'
+    version = '1.0.0-1.21.1-alpha.1'
+    java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+    neoForge {
+        version = '21.1.262'
+        parchment {
+            minecraftVersion = '1.21.1'
+            mappingsVersion = '2024.11.17'
+        }
+    }
+    repositories {
+        exclusiveContent {
+            forRepository { mavenCentral() }
+            filter {
+                includeGroup('it.unimi.dsi')
+                includeGroup('org.lwjgl')
+                includeGroupAndSubgroups('io.netty')
+                includeGroup('com.google.guava')
+            }
+        }
+        mavenCentral()
+    }
+    tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+    tasks.named('processResources') {
+        inputs.property 'version', project.version
+        filesMatching('META-INF/neoforge.mods.toml') { expand mod_version: project.version }
+    }
+}

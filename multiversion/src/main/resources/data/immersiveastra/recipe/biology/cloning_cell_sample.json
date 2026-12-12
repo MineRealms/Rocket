@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "immersiveastra:crystal_bug_crystal"
+    },
+    {
+      "item": "immersiveastra:crystal_bug_crystal"
+    },
+    {
+      "item": "immersiveastra:crystal_bug_crystal"
+    },
+    {
+      "item": "immersiveastra:crystal_bug_crystal"
+    },
+    {
+      "item": "minecraft:slime_ball"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "immersiveastra:cloning_cell_sample"
+  }
+}

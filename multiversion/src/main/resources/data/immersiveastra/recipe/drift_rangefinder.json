@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " GL",
+    "PCP"
+  ],
+  "key": {
+    "G": {
+      "item": "immersiveastra:ground_optical_glass"
+    },
+    "L": {
+      "item": "minecraft:redstone_torch"
+    },
+    "P": {
+      "item": "immersiveastra:ferric_panel"
+    },
+    "C": {
+      "item": "minecraft:compass"
+    }
+  },
+  "result": {
+    "id": "immersiveastra:drift_rangefinder"
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "gcyr"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " S ",
+    "S C",
+    " P "
+  ],
+  "key": {
+    "S": {
+      "item": "immersiveastra:singing_lunar_shard"
+    },
+    "C": {
+      "item": "minecraft:copper_ingot"
+    },
+    "P": {
+      "item": "immersiveastra:lunar_paving"
+    }
+  },
+  "result": {
+    "count": 1,
+    "id": "immersiveastra:lunar_echo_whistle"
+  }
+}

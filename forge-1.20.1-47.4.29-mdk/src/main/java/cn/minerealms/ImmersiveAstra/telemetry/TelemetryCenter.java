@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.telemetry;
 
+import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
 import com.gregtechceu.gtceu.common.data.machines.GTResearchMachines;
 import com.gregtechceu.gtceu.api.pattern.MultiblockShapeInfo;
 import com.gregtechceu.gtceu.api.pattern.BlockPattern;
@@ -182,11 +183,13 @@ public final class TelemetryCenter {
                 .inputItems(CustomTags.EV_CIRCUITS, 4).inputItems(GTItems.SENSOR_EV.asStack(2))
                 .inputItems(cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.TELEMETRY.asStack())
                 .outputItems(controller.asStack()).EUt(GTValues.VA[GTValues.EV]).duration(560).save(recipes);
-        assembler.recipeBuilder(id("telemetry/local_computer")).inputItems(GTMachines.HULL[GTValues.LuV].asStack())
+        AstraIndustryRecipes.luvLine(id("telemetry/local_computer"), controller.asStack(), 1200)
+                .inputItems(GTMachines.HULL[GTValues.LuV].asStack())
                 .inputItems(CustomTags.LuV_CIRCUITS, 4).inputItems(GTItems.FIELD_GENERATOR_LuV.asStack())
                 .inputItems(GTItems.EMITTER_LuV.asStack(2)).outputItems(LOCAL_COMPUTER.get().asItem())
-                .EUt(GTValues.VA[GTValues.LuV]).duration(1200).save(recipes);
+                .save(recipes);
         assembler.recipeBuilder(id("telemetry/processor_iv")).inputItems(GTMachines.HULL[GTValues.IV].asStack())
+                .inputItems(GTItems.EMITTER_IV.asStack())
                 .inputItems(CustomTags.IV_CIRCUITS, 4).inputItems(GTItems.SENSOR_IV.asStack(2))
                 .outputItems(PROCESSORS.get(0).get().asItem()).EUt(GTValues.VA[GTValues.IV]).duration(600).save(recipes);
         for (int t = GTValues.LuV; t <= GTValues.UHV; t++) {

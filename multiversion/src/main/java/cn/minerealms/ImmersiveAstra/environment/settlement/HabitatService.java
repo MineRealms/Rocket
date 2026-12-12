@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.environment.settlement;
 
 import net.neoforged.neoforge.capabilities.Capabilities;
+import cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem;
 import cn.minerealms.ImmersiveAstra.equipment.EvaSuitPower;
 import cn.minerealms.ImmersiveAstra.environment.HabitatGtPower;
 import cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment;
@@ -60,7 +61,7 @@ public final class HabitatService extends BaseEntityBlock {
         InteractionHand hand = InteractionHand.MAIN_HAND;
         ItemStack held = player.getItemInHand(hand);
         boolean gear = HabitatEquipment.isRechargeable(held);
-        if (!held.isEmpty() && !gear && !held.is(LunarSystems.EVA_KIT.get()) && !held.is(LunarSystems.SUPPLY_CARTRIDGE.get())) {
+        if (!held.isEmpty() && !gear && !(held.getItem() instanceof EvaSuitItem) && !held.is(LunarSystems.SUPPLY_CARTRIDGE.get())) {
             return InteractionResult.PASS;
         }
         if (!(level instanceof ServerLevel server) || !(player instanceof ServerPlayer actor)
@@ -131,7 +132,7 @@ public final class HabitatService extends BaseEntityBlock {
         }
 
         ServiceResult service(ItemStack suit) {
-            if (!suit.is(LunarSystems.EVA_KIT.get()) || suit.getCount() != 1) return new ServiceResult(0, 0);
+            if (!(suit.getItem() instanceof EvaSuitItem) || suit.getCount() != 1) return new ServiceResult(0, 0);
             int chargeEu = charge(suit) / powerRatio();
             int used = LunarEVA.CAPACITY_SECONDS - LunarEVA.remainingSeconds(suit);
             int seconds = 0;

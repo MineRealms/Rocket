@@ -1,0 +1,90 @@
+{
+  "tier0": [
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 1
+      },
+      "sell": {
+        "item": "minecraft:baked_potato",
+        "count": 4
+      },
+      "maxUses": 6,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 1
+      },
+      "sell": {
+        "item": "minecraft:cookie",
+        "count": 6
+      },
+      "maxUses": 6,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 1
+      },
+      "sell": {
+        "item": "minecraft:cooked_cod",
+        "count": 3
+      },
+      "maxUses": 5,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 1
+      },
+      "sell": {
+        "item": "minecraft:cooked_chicken",
+        "count": 3
+      },
+      "maxUses": 5,
+      "priceMultiplier": 0.0
+    }
+  ],
+  "tier1": [
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 2
+      },
+      "sell": {
+        "item": "minecraft:cooked_beef",
+        "count": 3
+      },
+      "maxUses": 4,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 2
+      },
+      "sell": {
+        "item": "minecraft:cooked_porkchop",
+        "count": 3
+      },
+      "maxUses": 4,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 2
+      },
+      "sell": {
+        "item": "minecraft:cooked_salmon",
+        "count": 4
+      },
+      "maxUses": 4,
+      "priceMultiplier": 0.0
+    }
+  ]
+}

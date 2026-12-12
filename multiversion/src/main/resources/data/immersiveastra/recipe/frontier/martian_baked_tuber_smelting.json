@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:smelting",
+  "category": "food",
+  "ingredient": {
+    "item": "immersiveastra:martian_salt_tuber"
+  },
+  "result": {
+    "id": "immersiveastra:martian_baked_tuber",
+    "count": 1
+  },
+  "experience": 0.3,
+  "cookingtime": 200
+}

@@ -1,0 +1,90 @@
+{
+  "tier0": [
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 1
+      },
+      "sell": {
+        "item": "minecraft:coal",
+        "count": 4
+      },
+      "maxUses": 6,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 1
+      },
+      "sell": {
+        "item": "minecraft:copper_ingot",
+        "count": 2
+      },
+      "maxUses": 6,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 1
+      },
+      "sell": {
+        "item": "minecraft:redstone",
+        "count": 4
+      },
+      "maxUses": 6,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 3
+      },
+      "sell": {
+        "item": "minecraft:iron_ingot",
+        "count": 1
+      },
+      "maxUses": 3,
+      "priceMultiplier": 0.0
+    }
+  ],
+  "tier1": [
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 3
+      },
+      "sell": {
+        "item": "minecraft:coal_block",
+        "count": 1
+      },
+      "maxUses": 3,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 5
+      },
+      "sell": {
+        "item": "minecraft:copper_block",
+        "count": 1
+      },
+      "maxUses": 3,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 6
+      },
+      "sell": {
+        "item": "minecraft:iron_ingot",
+        "count": 2
+      },
+      "maxUses": 2,
+      "priceMultiplier": 0.0
+    }
+  ]
+}

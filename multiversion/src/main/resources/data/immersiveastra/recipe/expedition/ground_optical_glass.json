@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "minecraft:glass"
+    },
+    {
+      "item": "minecraft:flint"
+    },
+    {
+      "item": "immersiveastra:lunar_rock_flour"
+    }
+  ],
+  "result": {
+    "id": "immersiveastra:ground_optical_glass"
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "gcyr"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.environment;
 
+import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.common.data.GTBlocks;
@@ -32,10 +33,10 @@ public final class HabitatGtRecipes {
                 .inputItems(GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.asStack(2)).inputItems(CustomTags.IV_CIRCUITS, 1)
                 .inputItems(GTItems.EMITTER_IV.asStack())
                 .outputItems(HabitatBlocks.PYLON.get().asItem(), 2).EUt(GTValues.VA[GTValues.IV]).duration(360).save(out);
-        assembler.recipeBuilder(id("oasis"))
+        AstraIndustryRecipes.luvLine(id("oasis"), HabitatBlocks.GREENHOUSE.get().asItem().getDefaultInstance(), 640)
                 .inputItems(HabitatBlocks.GREENHOUSE.get().asItem()).inputItems(CustomTags.LuV_CIRCUITS, 4)
                 .inputItems(GTItems.FIELD_GENERATOR_LuV.asStack(2)).inputItems(GTItems.SENSOR_LuV.asStack())
-                .outputItems(HabitatBlocks.OASIS.get().asItem()).EUt(GTValues.VA[GTValues.LuV]).duration(640).save(out);
+                .outputItems(HabitatBlocks.OASIS.get().asItem()).save(out);
         assembler.recipeBuilder(id("district"))
                 .inputItems(HabitatBlocks.OASIS.get().asItem()).inputItems(CustomTags.ZPM_CIRCUITS, 4)
                 .inputItems(GTItems.FIELD_GENERATOR_ZPM.asStack(2)).inputItems(GTItems.ELECTRIC_PUMP_ZPM.asStack())

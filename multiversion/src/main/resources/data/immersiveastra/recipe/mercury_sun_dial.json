@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "immersiveastra:mercury_iridescent_tile"
+  },
+  "result": {
+    "id": "immersiveastra:mercury_sun_dial",
+    "count": 1
+  }
+}

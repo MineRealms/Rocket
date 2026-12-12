@@ -1,0 +1,30 @@
+{
+  "type": "immersiveastra:ferric_mold",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "immersiveastra:ceramic_membrane"
+    },
+    {
+      "item": "immersiveastra:martian_rock_flour"
+    },
+    {
+      "item": "immersiveastra:martian_rock_flour"
+    },
+    {
+      "item": "immersiveastra:sintered_regolith_binder"
+    },
+    {
+      "item": "minecraft:clay_ball"
+    }
+  ],
+  "result": {
+    "id": "immersiveastra:ferric_head_blank"
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "gcyr"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "immersiveastra:venus_echo_glass"
+    },
+    {
+      "item": "immersiveastra:venus_fireclay"
+    },
+    {
+      "item": "immersiveastra:venus_fireclay"
+    },
+    {
+      "item": "immersiveastra:venus_fireclay"
+    },
+    {
+      "item": "immersiveastra:venus_fireclay"
+    }
+  ],
+  "result": {
+    "count": 4,
+    "id": "immersiveastra:venus_glaze_inlay"
+  }
+}

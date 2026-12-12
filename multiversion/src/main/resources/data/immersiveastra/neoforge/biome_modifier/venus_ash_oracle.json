@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_spawns",
+  "biomes": "#immersiveastra:venus_cave_biomes",
+  "spawners": {
+    "type": "immersiveastra:venus_ash_oracle",
+    "weight": 2,
+    "minCount": 1,
+    "maxCount": 1
+  }
+}

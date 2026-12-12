@@ -61,3 +61,6 @@ config="immersiveastra.crew.mixins.json"
 
 [[mixins]]
 config="immersiveastra.station.mixins.json"
+
+[[mixins]]
+config="immersiveastra.venus.mixins.json"

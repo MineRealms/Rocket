@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "THT"
+  ],
+  "key": {
+    "T": {
+      "item": "immersiveastra:armored_vehicle_track"
+    },
+    "H": {
+      "item": "immersiveastra:armored_vehicle_hull"
+    }
+  },
+  "result": {
+    "id": "immersiveastra:armored_vehicle_kit"
+  }
+}

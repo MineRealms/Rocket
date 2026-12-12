@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "immersiveastra:proxima_reed_lattice"
+    },
+    {
+      "item": "immersiveastra:proxima_dusk_berry"
+    },
+    {
+      "item": "immersiveastra:proxima_frost_cap"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "immersiveastra:proxima_pollen_lantern"
+  }
+}

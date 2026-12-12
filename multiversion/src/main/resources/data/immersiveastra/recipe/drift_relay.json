@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " T ",
+    "PCP"
+  ],
+  "key": {
+    "T": {
+      "item": "minecraft:redstone_torch"
+    },
+    "C": {
+      "tag": "gtceu:circuits/lv"
+    },
+    "P": {
+      "tag": "c:plates/copper"
+    }
+  },
+  "result": {
+    "id": "immersiveastra:drift_relay"
+  }
+}

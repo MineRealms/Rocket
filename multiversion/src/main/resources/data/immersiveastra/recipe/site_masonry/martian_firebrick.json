@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "immersiveastra:dense_martian_rock"
+    },
+    {
+      "item": "immersiveastra:dense_martian_rock"
+    },
+    {
+      "item": "immersiveastra:sintered_regolith_binder"
+    }
+  ],
+  "result": {
+    "count": 2,
+    "id": "immersiveastra:martian_firebrick"
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "gcyr"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_spawns",
+  "biomes": "#immersiveastra:proxima_meadow",
+  "spawners": {
+    "type": "immersiveastra:mossback",
+    "weight": 1,
+    "minCount": 2,
+    "maxCount": 2
+  }
+}

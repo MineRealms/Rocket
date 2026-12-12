@@ -1,0 +1,12 @@
+{
+  "structures": [
+    { "structure": "bandfolk:frontier_research_outpost", "weight": 1 }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 42,
+    "separation": 16,
+    "salt": 16429263,
+    "exclusion_zone": { "other_set": "minecraft:villages", "chunk_count": 8 }
+  }
+}

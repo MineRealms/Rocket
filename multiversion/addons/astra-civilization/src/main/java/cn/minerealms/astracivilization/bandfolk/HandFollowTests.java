@@ -1,0 +1,245 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import com.mojang.authlib.GameProfile;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder(Bandfolk.ID)
+@PrefixGameTestTemplate(false)
+public final class HandFollowTests {
+    @GameTest(template = "hand_meadow", batch = "bandfolk_follow_offline", timeoutTicks = 180)
+    public static void waitsForTheAbsentLeaderUntilOrderedBackToWork(GameTestHelper test) {
+        int siteY = test.getLevel().getMaxBuildHeight() - test.absolutePos(BlockPos.ZERO).getY() - 12;
+        var start = new BlockPos(4, siteY, 5);
+        var post = start.east(6);
+        for (BlockPos pos : BlockPos.betweenClosed(start.offset(-1, -1, -2), post.offset(1, -1, 2))) {
+            test.setBlock(pos, Blocks.STONE);
+            for (int height = 1; height <= 3; height++) test.setBlock(pos.above(height), Blocks.AIR);
+        }
+        var hand = (HandEntity)test.spawn(EntityType.VILLAGER, start);
+        var owner = player(test, "OfflineCaptain", start);
+        var team = recruit(test, hand, owner);
+        var member = team.hands.get(hand.getUUID());
+        member.profession = BandData.Profession.WARDEN;
+        hand.syncBand(team, member);
+        hand.setHunger(95);
+        test.setBlock(post, Blocks.BARREL);
+        team.strongbox = GlobalPos.of(test.getLevel().dimension(), test.absolutePos(post));
+
+        var staying = hand.position();
+        test.startSequence().thenIdle(50).thenExecute(() -> {
+            test.assertTrue(hand.distanceToSqr(staying) < 1 && hand.getNavigation().isDone(),
+                    "A hungry guard abandoned its follow order while the leader was away");
+            hand.setHunger(20);
+            owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Bandfolk.LEDGER.get()));
+            test.assertTrue(BandService.action(owner, "personal", hand.getUUID(), "WORK"),
+                    "The captain could not resume the guard's usual work");
+        }).thenWaitUntil(() -> test.assertTrue(hand.distanceToSqr(staying) > 4,
+                "The guard did not return to its work post at " + test.absolutePos(post) + " from " + hand.position()
+                        + ", order " + team.effectiveOrder(hand.getUUID()))).thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_follow_travel", timeoutTicks = 220)
+    public static void followsQuicklyAndCatchesUpOnlyOnSafeGround(GameTestHelper test) {
+        var level = test.getLevel();
+        int siteY = level.getMaxBuildHeight() - test.absolutePos(BlockPos.ZERO).getY() - 14;
+        var start = new BlockPos(4, siteY, 5);
+        var distant = start.east(30);
+        floor(test, start.offset(-2, -1, -3), start.offset(10, -1, 3));
+        for (BlockPos pos : BlockPos.betweenClosed(distant.offset(-4, -1, -4), distant.offset(4, -1, 4))) {
+            test.setBlock(pos, Blocks.STONE);
+            for (int y = 1; y <= 10; y++) test.setBlock(pos.above(y), Blocks.AIR);
+        }
+        for (int x = -2; x <= 10; x++) {
+            for (int y = 0; y <= 1; y++) {
+                test.setBlock(start.offset(x, y, -1), Blocks.STONE);
+                test.setBlock(start.offset(x, y, 1), Blocks.STONE);
+            }
+        }
+        var hand = (HandEntity) test.spawn(EntityType.VILLAGER, start);
+        var owner = player(test, "FollowCaptain", start.east(8));
+        var band = recruit(test, hand, owner);
+        level.addNewPlayer(owner);
+        var landingArea = test.absolutePos(distant);
+        var forced = ChunkPos.rangeClosed(new ChunkPos(landingArea.offset(-5, 0, -5)),
+                        new ChunkPos(landingArea.offset(5, 0, 5)))
+                .filter(chunk -> level.setChunkForced(chunk.x, chunk.z, true)).toList();
+        Runnable cleanup = () -> {
+            level.removePlayerImmediately(owner, Entity.RemovalReason.DISCARDED);
+            forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false));
+        };
+
+        test.runAfterDelay(45, () -> {
+            try {
+                test.assertTrue(level.getPlayerByUUID(owner.getUUID()) == owner
+                                && hand.distanceToSqr(owner) < 25 && hand.getY() >= test.absolutePos(start).getY(),
+                        "The hand did not close an ordinary gap on foot, hand at " + hand.position() + ", owner at " + owner.position());
+                movePlayer(test, owner, distant.above(7));
+            } catch (RuntimeException failure) {
+                cleanup.run();
+                throw failure;
+            }
+        });
+        test.runAfterDelay(94, () -> {
+            try {
+                test.assertTrue(hand.distanceToSqr(owner) > 12 * 12, "The hand teleported into thin air");
+                movePlayer(test, owner, distant);
+            } catch (RuntimeException failure) {
+                cleanup.run();
+                throw failure;
+            }
+        });
+        test.runAfterDelay(164, () -> {
+            try {
+                test.assertTrue(hand.distanceToSqr(owner) < 25 && level.getBlockState(hand.blockPosition().below()).is(Blocks.STONE),
+                        "The hand did not catch up onto the safe platform: " + hand.position() + ", owner at " + owner.position());
+                band.order = BandData.Order.STAY;
+                movePlayer(test, owner, start);
+            } catch (RuntimeException failure) {
+                cleanup.run();
+                throw failure;
+            }
+        });
+        test.runAfterDelay(207, () -> {
+            try {
+                test.assertTrue(hand.distanceToSqr(owner) > 12 * 12, "A waiting hand still followed its captain");
+                test.succeed();
+            } finally {
+                cleanup.run();
+            }
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_follow_damage", timeoutTicks = 120)
+    public static void followsAPlayersAttackAgainstAnOtherwiseIdleMonster(GameTestHelper test) {
+        var start = new BlockPos(6, 85, 5);
+        floor(test, start.offset(-2, -1, -2), start.offset(3, -1, 2));
+        var hand = (HandEntity) test.spawn(EntityType.VILLAGER, start);
+        var owner = player(test, "MonsterFightCaptain", start.north(2));
+        var band = recruit(test, hand, owner);
+        test.assertTrue(BandService.quickFollowCombat(owner, hand.getId()) && band.followCombat,
+                "The captain could not enable follower combat");
+        var skeleton = test.spawnWithNoFreeWill(EntityType.SKELETON, start.east(1));
+        skeleton.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        test.assertTrue(skeleton.hurt(test.getLevel().damageSources().playerAttack(owner), 1),
+                "The captain could not hit the test skeleton");
+        float healthAfterOwnerHit = skeleton.getHealth();
+        test.succeedWhen(() -> {
+            test.assertTrue(hand.getTarget() == skeleton && skeleton.getHealth() < healthAfterOwnerHit,
+                    "The following farmhand did not join its captain's attack");
+            test.assertTrue(hand.getAttackAnim(1.0F) > 0, "The farmhand hit without advancing its arm swing");
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_follow_pvp")
+    public static void followsCurrentManagersCombatWithinTeamRules(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = new BlockPos(6, 2, 5);
+        var hand = (HandEntity) test.spawn(EntityType.VILLAGER, start);
+        var owner = player(test, "TestCaptain", start);
+        var manager = player(test, "TestManager", start.north(1));
+        var ally = player(test, "TestAlly", start.south(2));
+        var outsider = player(test, "TestOutsider", start.east(3));
+        var band = recruit(test, hand, owner);
+        band.playerMembers.add(manager.getUUID());
+        band.playerMembers.add(ally.getUUID());
+        band.administrators.add(manager.getUUID());
+        band.hands.get(hand.getUUID()).followPlayer = manager.getUUID();
+
+        strike(test, manager, ally);
+        hand.brain.tick();
+        test.assertTrue(hand.getTarget() == null, "The hand accepted an order to attack a teammate");
+
+        strike(test, manager, outsider);
+        hand.brain.tick();
+        test.assertTrue(hand.getTarget() == null, "A following hand copied an attack before combat was enabled");
+
+        test.assertTrue(BandService.quickFollowCombat(manager, hand.getId()), "The manager could not enable follower combat");
+        strike(test, outsider, manager);
+        hand.brain.tick();
+        test.assertTrue(hand.getTarget() == null, "The hand retaliated against a player during ceasefire");
+
+        var otherHire = (HandEntity) test.spawnWithNoFreeWill(EntityType.VILLAGER, start.west(2));
+        recruit(test, otherHire, outsider);
+        strike(test, manager, otherHire);
+        strike(test, ally, outsider);
+        strike(test, manager, ally);
+        hand.brain.tick();
+        test.assertTrue(hand.getTarget() == null, "Ceasefire allowed an attack on a hire or ally, or an order from a regular member");
+
+        strike(test, manager, outsider);
+        hand.brain.tick();
+        test.assertTrue(hand.getTarget() == outsider, "Ceasefire blocked a manager's deliberate attack order");
+
+        band.administrators.remove(manager.getUUID());
+        strike(test, manager, outsider);
+        test.runAfterDelay(25, () -> {
+            test.assertTrue(hand.getTarget() == null, "The hand kept a player target ordered by a revoked manager");
+            var cow = test.spawnWithNoFreeWill(EntityType.COW, start.east(1));
+            strike(test, owner, cow);
+            hand.brain.tick();
+            test.assertTrue(hand.getTarget() == cow, "The captain could not order an attack on a neutral creature during ceasefire");
+            band.order = BandData.Order.STAY;
+            hand.syncBand(band, band.hands.get(hand.getUUID()));
+            hand.brain.tick();
+            test.assertTrue(hand.getTarget() == null, "A waiting hand continued following an attack order");
+            test.succeed();
+        });
+    }
+
+    private static void strike(GameTestHelper test, Player attacker, LivingEntity victim) {
+        HandFollow.handleDamage(victim,
+                test.getLevel().damageSources().playerAttack(attacker), 1);
+    }
+
+    private static FakePlayer player(GameTestHelper test, String name, BlockPos pos) {
+        var player = new FakePlayer(test.getLevel(), new GameProfile(UUID.randomUUID(), name)) {
+            @Override public boolean canHarmPlayer(Player target) {
+                return true;
+            }
+        };
+        movePlayer(test, player, pos);
+        return player;
+    }
+
+    private static void movePlayer(GameTestHelper test, Player player, BlockPos pos) {
+        player.setPos(test.absoluteVec(Vec3.atBottomCenterOf(pos)));
+    }
+
+    private static void floor(GameTestHelper test, BlockPos from, BlockPos to) {
+        for (BlockPos pos : BlockPos.betweenClosed(from, to)) {
+            test.setBlock(pos, Blocks.STONE);
+            for (int height = 1; height <= 2; height++) test.setBlock(pos.above(height), Blocks.AIR);
+            test.setBlock(pos.above(3), Blocks.STONE);
+        }
+    }
+
+    private static BandData.Band recruit(GameTestHelper test, HandEntity hand, FakePlayer owner) {
+        var data = BandData.get(test.getLevel());
+        var band = new BandData.Band(owner.getUUID());
+        band.order = BandData.Order.FOLLOW;
+        var member = new BandData.Member("Follower", BandData.Profession.FARMHAND, BandData.TradeTheme.FIELD);
+        data.add(band);
+        data.addHand(band, hand.getUUID(), member);
+        hand.syncBand(band, member);
+        return band;
+    }
+}

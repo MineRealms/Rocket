@@ -218,7 +218,14 @@ minecraft.runs.named('client') {
     if (shaders) extraLibraries configurations.devBundleShaders
 }
 minecraft.runs.named('server') { workingDir = serverDirectory }
-minecraft.runs.named('gameTestServer') { workingDir = layout.projectDirectory.dir('run-gametest') }
+// Keep integration reruns isolated from villagers, inventories and saved data left by earlier batches.
+def gameTestInstance = providers.gradleProperty('gameTestInstance').orNull
+if (gameTestInstance != null && !(gameTestInstance ==~ /[a-zA-Z0-9_-]+/)) {
+    throw new GradleException('gameTestInstance must be an alphanumeric name with optional - or _')
+}
+minecraft.runs.named('gameTestServer') {
+    workingDir = layout.projectDirectory.dir(gameTestInstance == null ? 'run-gametest' : "build/gametests/${gameTestInstance}")
+}
 tasks.named('compileJava') { dependsOn bundleStatus }
 tasks.matching { it.name == 'runClient' }.configureEach { dependsOn prepareClient, refmapMappings }
 tasks.matching { it.name in ['runServer', 'runGameTestServer'] }.configureEach { dependsOn bundleStatus, refmapMappings }

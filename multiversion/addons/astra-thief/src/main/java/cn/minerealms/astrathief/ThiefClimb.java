@@ -1,0 +1,161 @@
+package cn.minerealms.astrathief;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
+
+final class ThiefClimb {
+    private static final int MAX_HEIGHT = 16;
+    private static final double RISE_SPEED = 0.38;
+    private static final double LIP_CLEARANCE = 0.04;
+    private final BlockPos base;
+    private final Direction wallSide;
+    private final BlockPos top;
+    private int deadline;
+    private boolean gripping;
+    private boolean mounting;
+
+    record Approach(ThiefClimb climb, @Nullable Path path) {}
+
+    private ThiefClimb(BlockPos base, Direction wallSide, BlockPos top, int deadline) {
+        this.base = base;
+        this.wallSide = wallSide;
+        this.top = top;
+        this.deadline = deadline;
+    }
+
+    @Nullable static ThiefClimb find(ServerLevel level, ThiefEntity thief, BlockPos base, Direction side) {
+        var wall = base.relative(side);
+        if (!level.hasChunkAt(base) || !level.hasChunkAt(wall)) return null;
+        int height = 0;
+        while (height < MAX_HEIGHT && face(level, wall.above(height), side.getOpposite())) {
+            if (!clear(level, base.above(height))) return null;
+            height++;
+        }
+        var top = wall.above(height);
+        if (height == 0 || !clear(level, base.above(height)) || !clear(level, base.above(height + 1))
+                || !walkableTop(level, top)) return null;
+        return new ThiefClimb(base.immutable(), side, top, thief.tickCount + 40 + height * 4);
+    }
+
+    BlockPos top() {
+        return top;
+    }
+
+    BlockPos base() {
+        return base;
+    }
+
+    void allowApproachTime(int ticks) {
+        deadline += ticks;
+    }
+
+    @Nullable static ThiefClimb fromLedge(ServerLevel level, ThiefEntity thief, BlockPos top, Direction side) {
+        var outside = top.relative(side.getOpposite());
+        if (!level.hasChunkAt(outside) || !clear(level, outside) || !clear(level, outside.above())) return null;
+        for (int height = 1; height <= MAX_HEIGHT; height++) {
+            var base = outside.below(height);
+            if (!clear(level, base) || !face(level, top.below(height), side.getOpposite())) return null;
+            var floor = base.below();
+            var state = level.getBlockState(floor);
+            if (state.getFluidState().isEmpty() && !state.is(Blocks.MAGMA_BLOCK)
+                    && state.isFaceSturdy(level, floor, Direction.UP)) {
+                return new ThiefClimb(base, side, top, thief.tickCount + 40 + height * 4);
+            }
+        }
+        return null;
+    }
+
+    @Nullable static Approach reachable(ThiefEntity thief, Map<BlockPos, ThiefClimb> choices) {
+        return reachable(thief, choices, targets -> thief.getNavigation().createPath(targets, 0));
+    }
+
+    @Nullable static Approach reachable(ThiefEntity thief, Map<BlockPos, ThiefClimb> choices,
+                                        Function<Set<BlockPos>, Path> findPath) {
+        var current = choices.get(thief.blockPosition());
+        if (current != null) return new Approach(current, null);
+        if (choices.isEmpty()) return null;
+        var path = findPath.apply(choices.keySet());
+        if (path == null || !path.canReach()) return null;
+        var climb = choices.get(path.getTarget());
+        return climb == null ? null : new Approach(climb, path);
+    }
+
+    boolean reachedTop(ThiefEntity thief) {
+        var feet = thief.position();
+        var center = Vec3.atBottomCenterOf(top);
+        return feet.y >= center.y && feet.subtract(center).horizontalDistanceSqr() < 0.025;
+    }
+
+    boolean tick(ServerLevel level, ThiefEntity thief, double approachSpeed) {
+        if (thief.tickCount >= deadline || !walkableTop(level, top) || reachedTop(thief)) return false;
+        var feet = thief.position();
+        var center = Vec3.atBottomCenterOf(top);
+
+        var edge = Vec3.atBottomCenterOf(base).relative(wallSide, 0.49 - thief.getBbWidth() / 2);
+        if (!gripping) {
+            var offset = edge.subtract(feet);
+            if (Math.abs(offset.y) > 0.8 || offset.horizontalDistanceSqr() > 0.45
+                    || thief.getBlockX() != base.getX() || thief.getBlockZ() != base.getZ()) {
+                if (!thief.getNavigation().isDone()) return true;
+                if (offset.lengthSqr() > 2.25) return false;
+                thief.getMoveControl().setWantedPosition(edge.x, edge.y, edge.z, approachSpeed);
+                return true;
+            }
+            thief.getNavigation().stop();
+            thief.getMoveControl().setWantedPosition(feet.x, feet.y, feet.z, 0);
+            thief.setYRot(wallSide.toYRot());
+            if (offset.horizontalDistanceSqr() > 0.0225) {
+                guide(thief, offset, thief.getDeltaMovement().y);
+                return true;
+            }
+            gripping = true;
+        }
+        if (!mounting && feet.y < center.y
+                && !face(level, base.relative(wallSide).atY(thief.getBlockY()), wallSide.getOpposite())) return false;
+        mounting |= feet.y >= center.y + LIP_CLEARANCE;
+        var aim = mounting ? center : edge;
+        double rise = mounting && feet.y >= center.y ? 0.02
+                : Math.min(RISE_SPEED, center.y + LIP_CLEARANCE - feet.y + 0.015);
+        thief.climbing(true);
+        thief.setYRot(wallSide.toYRot());
+        thief.fallDistance = 0;
+        guide(thief, aim.subtract(feet), rise);
+        return true;
+    }
+
+    private static void guide(ThiefEntity thief, Vec3 offset, double rise) {
+        thief.setDeltaMovement(Mth.clamp(offset.x, -0.23, 0.23), rise, Mth.clamp(offset.z, -0.23, 0.23));
+    }
+
+    static void release(ThiefEntity thief) {
+        if (thief.climbing()) {
+            thief.climbing(false);
+            thief.setDeltaMovement(0, Math.min(0, thief.getDeltaMovement().y), 0);
+        }
+    }
+
+    static boolean walkableTop(ServerLevel level, BlockPos pos) {
+        return level.hasChunkAt(pos) && clear(level, pos) && clear(level, pos.above())
+                && !level.getBlockState(pos.below()).is(Blocks.MAGMA_BLOCK) && face(level, pos.below(), Direction.UP);
+    }
+
+    private static boolean clear(ServerLevel level, BlockPos pos) {
+        var state = level.getBlockState(pos);
+        return state.getFluidState().isEmpty() && !state.is(BlockTags.FIRE) && !state.is(Blocks.POWDER_SNOW)
+                && state.getCollisionShape(level, pos).isEmpty();
+    }
+
+    private static boolean face(ServerLevel level, BlockPos pos, Direction side) {
+        return level.getBlockState(pos).isFaceSturdy(level, pos, side);
+    }
+}

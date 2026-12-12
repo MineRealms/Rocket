@@ -134,13 +134,26 @@ public final class StationModuleRecipes {
     }
 
     private static GTRecipeBuilder controller(StationModule module, int circuit) {
+        if (module.tier == GTValues.LuV) {
+            var sample = switch (module) {
+                case VACUUM -> mount.asStack();
+                case MATERIALS -> rail.asStack();
+                case GRAVITY_CONTROL -> StationModules.machine(GRAVITY).asStack();
+                default -> throw new IllegalArgumentException("Missing research for " + module.id);
+            };
+            return AstraIndustryRecipes.luvLine(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID,
+                            "station_modules/" + module.id), sample, 400)
+                    .inputItems(GTMachines.HULL[module.tier].asStack()).outputItems(StationModules.machine(module));
+        }
         return craft(GTRecipeTypes.ASSEMBLER_RECIPES, module.id, module, 400).circuitMeta(circuit)
                 .inputItems(GTMachines.HULL[module.tier].asStack()).outputItems(StationModules.machine(module));
     }
 
     private static GTRecipeBuilder craft(GTRecipeType type, String path, StationModule module, int duration) {
-        return type.recipeBuilder(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "station_modules/" + path))
-                .EUt(GTValues.VA[module.tier]).duration(duration);
+        var builder = type.recipeBuilder(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "station_modules/" + path))
+                .duration(duration);
+        // The LuV bay runs four IV circuits in parallel. Assembly of the bay itself requires a LuV line.
+        return module == MATERIALS ? builder.EUt(GTValues.VA[GTValues.IV], 4) : builder.EUt(GTValues.VA[module.tier]);
     }
 
     private static ItemEntry<Item> component(String id, String name) {

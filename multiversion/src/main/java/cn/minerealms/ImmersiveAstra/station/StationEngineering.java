@@ -99,7 +99,8 @@ final class StationEngineering {
         assembler("annex_cargo", EV, 320).inputItems(StationSystems.CASING_ITEM.get(), 4)
                 .inputItems(AstraIndustryRecipes.PRESSURE_LAMINATE.get(), 2)
                 .inputItems(GTItems.CONVEYOR_MODULE_EV.get()).outputItems(CARGO_KIT.get()).save(provider);
-        line("field_panel", LuV, 670).inputItems(AstraIndustryRecipes.CRYOGENIC_MANIFOLD.get())
+        line("field_panel", LuV, 670).scannerResearch(POWER_COUPLER_ITEM.get().getDefaultInstance())
+                .inputItems(AstraIndustryRecipes.CRYOGENIC_MANIFOLD.get())
                 .inputItems(GTItems.FIELD_GENERATOR_LuV.get()).inputItems(GTItems.SENSOR_LuV.get())
                 .inputItems(plate, GTMaterials.NiobiumTitanium,4).outputItems(FIELD_PANEL_ITEM.get()).save(provider);
         assembler("diagnostic", HV, 240).inputItems(GTItems.SENSOR_HV.get()).inputItems(GTItems.BATTERY_HV_LITHIUM.get())
@@ -112,7 +113,8 @@ final class StationEngineering {
                 .inputItems(StationParts.CORE.get())
                 .inputItems(GTMachines.HULL[HV].asStack()).inputItems(GTItems.SENSOR_HV.get(), 2)
                 .inputItems(CustomTags.HV_CIRCUITS, 4).outputItems(KIT.get()).save(provider);
-        line("deck_upper", LuV, 600).inputItems(AstraIndustryRecipes.ORBITAL_LOAD_RING.get(), 2)
+        line("deck_upper", LuV, 600).scannerResearch(AstraIndustryRecipes.ORBITAL_LOAD_RING.get().getDefaultInstance())
+                .inputItems(AstraIndustryRecipes.ORBITAL_LOAD_RING.get(), 2)
                 .inputItems(AstraIndustryRecipes.CRYOGENIC_MANIFOLD.get())
                 .inputItems(GTItems.ELECTRIC_PISTON_LuV.get(), 2).outputItems(UPPER_DECK.get()).save(provider);
         line("deck_lower", ZPM, 800).inputItems(AstraIndustryRecipes.ORBITAL_LOAD_RING.get(), 4)
@@ -200,8 +202,10 @@ final class StationEngineering {
     }
 
     private static GTRecipeBuilder craft(GTRecipeType type, String path, StationModule module, int duration) {
-        return GTRecipeBuilder.of(ResourceLocation.fromNamespaceAndPath("immersiveastra", "station_modules/" + path), type)
-                .EUt(GTValues.VA[module.tier]).duration(duration);
+        var batch = GTRecipeBuilder.of(ResourceLocation.fromNamespaceAndPath("immersiveastra", "station_modules/" + path), type)
+                .duration(duration);
+        // The LuV materials bay runs four IV channels at a combined 30,720 EU/t.
+        return module == MATERIALS ? batch.EUt(VA[IV], 4) : batch.EUt(VA[module.tier]);
     }
 
 }

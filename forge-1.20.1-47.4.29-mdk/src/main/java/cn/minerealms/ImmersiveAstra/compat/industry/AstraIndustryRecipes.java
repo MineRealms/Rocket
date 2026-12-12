@@ -53,6 +53,14 @@ public final class AstraIndustryRecipes {
                 ORBITAL_LOAD_RING, ORBITAL_THERMAL_PANEL);
     }
 
+    /** LuV equipment always needs a researched line, including orbital controllers. */
+    public static GTRecipeBuilder luvLine(ResourceLocation id, ItemStack sample, int duration) {
+        return GTRecipeTypes.ASSEMBLY_LINE_RECIPES.recipeBuilder(id)
+                .scannerResearch(sample)
+                .inputFluids(GTMaterials.SolderingAlloy.getFluid(576))
+                .EUt(VA[LuV]).duration(duration);
+    }
+
     public static void register(Consumer<FinishedRecipe> provider) {
         // MV assembly still saves both a rubber plate and 140 ticks per four seals.
         recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "lv/seal", LV, 240)
@@ -112,7 +120,8 @@ public final class AstraIndustryRecipes {
                 .inputItems(HvContent.SEAL.get(), 8)
                 .outputItems(StationBlocks.CASING_ITEM.get(), 32).save(provider);
 
-        recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "luv/cryogenic_manifold", LuV, 1000)
+        luvLine(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "industry/luv/cryogenic_manifold"),
+                new ItemStack(VACUUM_BAFFLE.get()), 1000)
                 .inputItems(VACUUM_BAFFLE.get(), 2)
                 .inputItems(GTItems.ELECTRIC_PUMP_LuV.get(), 2)
                 .inputItems(plate, GTMaterials.NiobiumTitanium, 4)

@@ -1,0 +1,30 @@
+{
+  "structures": [
+    {
+      "structure": "immersiveastra:martian_pumping_station",
+      "weight": 4
+    },
+    {
+      "structure": "immersiveastra:martian_ventilation_works",
+      "weight": 3
+    },
+    {
+      "structure": "immersiveastra:martian_ice_exchange",
+      "weight": 3
+    },
+    {
+      "structure": "immersiveastra:martian_courtyard_habitat",
+      "weight": 2
+    },
+    {
+      "structure": "immersiveastra:martian_root_cellar",
+      "weight": 2
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 20,
+    "separation": 10,
+    "salt": 18429502
+  }
+}

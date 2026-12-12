@@ -108,7 +108,7 @@ public final class WorkflowFacilities {
             var recipe = assembler.recipeBuilder(id("workflow/" + kind.id))
                     .inputItems(GTMachines.HULL[kind.tier].asStack()).inputItems(TelemetryCenter.RACK.get().asItem(), 4);
             switch (kind) {
-                case FLIGHT -> recipe.inputItems(CustomTags.EV_CIRCUITS, 4).inputItems(GTItems.SENSOR_EV.asStack(2));
+                case FLIGHT -> recipe.inputItems(CustomTags.EV_CIRCUITS, 4).inputItems(GTItems.EMITTER_EV.asStack(2));
                 case LOGISTICS -> recipe.inputItems(CustomTags.EV_CIRCUITS, 4)
                         .inputItems(cn.minerealms.ImmersiveAstra.freight.FreightBlocks.CONSOLE.get().asItem(), 2);
                 case SIGNALS -> recipe.inputItems(CustomTags.EV_CIRCUITS, 4).inputItems(GTItems.SENSOR_EV.asStack(2));

@@ -1,0 +1,311 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.Container;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder("bandfolk")
+@PrefixGameTestTemplate(false)
+public final class HandRecoveryTests {
+    @GameTest(template = "hand_meadow", batch = "bandfolk_food_recovery", timeoutTicks = 280)
+    public static void hiredAndUnhiredHandsEatFromNearbyChests(GameTestHelper test) {
+        var residentPos = new BlockPos(4, 45, 3);
+        var hiredPos = residentPos.east(5);
+        var resident = patient(test, residentPos);
+        var hired = patient(test, hiredPos);
+        var team = hire(test, hired);
+        var residentChest = pantry(test, residentPos.south(2));
+        var hiredChest = pantry(test, hiredPos.south(2));
+        team.marks.put(GlobalPos.of(test.getLevel().dimension(), test.absolutePos(hiredPos.south(2))), BandData.ChestMode.SORT_FOOD);
+        test.succeedWhen(() -> {
+            test.assertTrue(resident.getHealth() >= 10.5F && hired.getHealth() >= 10.5F,
+                    "Both hired and unhired NPCs must heal after eating from a chest");
+            for (var chest : new Container[]{residentChest, hiredChest}) {
+                test.assertTrue(chest.getItem(0).is(Items.ENCHANTED_GOLDEN_APPLE) && chest.getItem(0).getCount() == 2,
+                        "A hand used an enchanted golden apple");
+                test.assertTrue(chest.getItem(1).is(Items.BREAD) && chest.getItem(1).getCount() < 3,
+                        "The hand healed without taking any bread");
+            }
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_potion_recovery", timeoutTicks = 360)
+    public static void hiredAndUnhiredHandsFindAndDrinkHealingPotions(GameTestHelper test) {
+        var residentPos = new BlockPos(4, 45, 3);
+        var hiredPos = residentPos.east(5);
+        var resident = patient(test, residentPos);
+        var hired = patient(test, hiredPos);
+        hire(test, hired).order = BandData.Order.WORK;
+        var harmful = drop(test, residentPos.south(2), PotionContents.createItemStack(Items.POTION, Potions.HARMING));
+        var health = drop(test, residentPos.south(5), PotionContents.createItemStack(Items.POTION, Potions.HEALING));
+        var regeneration = drop(test, hiredPos.south(5), PotionContents.createItemStack(Items.POTION, Potions.REGENERATION));
+        test.succeedWhen(() -> {
+            test.assertTrue(!health.isAlive() && resident.getHealth() == 12, "The resident did not drink the healing potion");
+            test.assertTrue(!regeneration.isAlive() && hired.hasEffect(MobEffects.REGENERATION) && hired.getHealth() > 8,
+                    "The hired hand did not gain and benefit from regeneration");
+            test.assertTrue(harmful.isAlive(), "A hand drank a harming potion");
+            for (var hand : new HandEntity[]{resident, hired}) {
+                var bottles = test.getLevel().getEntitiesOfClass(ItemEntity.class, hand.getBoundingBox().inflate(4),
+                        item -> item.getItem().is(Items.GLASS_BOTTLE));
+                test.assertTrue(!bottles.isEmpty(), "Drinking the potion did not leave a glass bottle");
+            }
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_standby_supplies", timeoutTicks = 230)
+    public static void waitingHandsUseReachableSuppliesWithoutLeavingTheirPosts(GameTestHelper test) {
+        var pos = new BlockPos(4, 45, 3);
+        var hired = patient(test, pos);
+        hire(test, hired);
+        var start = hired.position();
+        var chest = pantry(test, pos.south());
+        chest.setItem(1, new ItemStack(Items.BREAD));
+        var distantPotion = drop(test, pos.south(5), PotionContents.createItemStack(Items.POTION, Potions.HEALING));
+        test.runAfterDelay(200, () -> {
+            test.assertTrue(hired.getHealth() == 10.5F && chest.getItem(1).isEmpty(),
+                    "The waiting hand did not use the reachable food");
+            test.assertTrue(hired.position().distanceToSqr(start) < 0.25 && distantPotion.isAlive(),
+                    "The waiting hand left its post for a distant potion");
+            test.succeed();
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_slow_recovery", timeoutTicks = 660)
+    public static void hiredAndUnhiredHandsRecoverSlowlyWithoutUsableSupplies(GameTestHelper test) {
+        var residentPos = new BlockPos(4, 45, 3);
+        var hiredPos = residentPos.east(5);
+        var resident = patient(test, residentPos);
+        var hired = patient(test, hiredPos);
+        hire(test, hired);
+        for (var hand : new HandEntity[]{resident, hired})
+            hand.provisions.setItem(0, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE));
+        var apple = drop(test, residentPos.south(2), new ItemStack(Items.ENCHANTED_GOLDEN_APPLE));
+        var reserved = pantry(test, hiredPos.south(2));
+        var otherTeam = new BandData.Band(UUID.randomUUID());
+        otherTeam.strongbox = GlobalPos.of(test.getLevel().dimension(), test.absolutePos(hiredPos.south(2)));
+        BandData.get(test.getLevel()).add(otherTeam);
+        test.runAfterDelay(570, () -> test.assertTrue(resident.getHealth() == 8 && hired.getHealth() == 8,
+                "Hands without supplies should not recover before the resting interval"));
+        test.runAfterDelay(620, () -> {
+            test.assertTrue(resident.getHealth() == 9 && hired.getHealth() == 9, "Both hands should slowly recover one health");
+            test.assertTrue(apple.isAlive() && resident.provisions.getItem(0).is(Items.ENCHANTED_GOLDEN_APPLE)
+                    && hired.provisions.getItem(0).is(Items.ENCHANTED_GOLDEN_APPLE), "An enchanted apple was consumed");
+            test.assertTrue(reserved.getItem(1).getCount() == 3, "A hand took supplies from another team's chest");
+            test.succeed();
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_arming", timeoutTicks = 240)
+    public static void unarmedHandsEquipWeaponsAndArmorFromChests(GameTestHelper test) {
+        var residentPos = new BlockPos(4, 45, 3);
+        var hiredPos = residentPos.east(5);
+        var resident = patient(test, residentPos);
+        var hired = patient(test, hiredPos);
+        var team = hire(test, hired);
+        var residentChest = pantry(test, residentPos.south(2));
+        var hiredChest = pantry(test, hiredPos.south(2));
+        team.marks.put(GlobalPos.of(test.getLevel().dimension(), test.absolutePos(hiredPos.south(2))), BandData.ChestMode.SORT_GEAR);
+        var sword = new ItemStack(Items.IRON_SWORD);
+        sword.setDamageValue(7);
+        for (var chest : new Container[]{residentChest, hiredChest}) {
+            chest.setItem(1, sword.copy());
+            chest.setItem(2, new ItemStack(Items.IRON_CHESTPLATE));
+        }
+        resident.setHealth(resident.getMaxHealth());
+        hired.setHealth(hired.getMaxHealth());
+        test.succeedWhen(() -> {
+            for (var hand : new HandEntity[]{resident, hired}) {
+                test.assertTrue(ItemStack.matches(hand.getMainHandItem(), sword)
+                                && hand.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE),
+                        "A hand did not equip its sword and chestplate");
+            }
+            test.assertTrue(residentChest.getItem(1).isEmpty() && hiredChest.getItem(1).isEmpty()
+                    && residentChest.getItem(2).isEmpty() && hiredChest.getItem(2).isEmpty(),
+                    "Equipment was duplicated while arming");
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_village_aid", timeoutTicks = 150)
+    public static void villagerTreatsTheWorstInjuryInItsOwnVillage(GameTestHelper test) {
+        var pos = new BlockPos(5, 49, 5);
+        clinic(test, pos);
+        var helper = (HandEntity) test.spawn(EntityType.VILLAGER, pos);
+        var severe = stillPatient(test, pos.east(2), 4);
+        var mild = stillPatient(test, pos.north(2), 13);
+        var outsider = stillPatient(test, pos.west(2), 2);
+        long village = test.absolutePos(pos).asLong();
+        helper.setHomeVillage(village);
+        helper.setHealth(18);
+        severe.setHomeVillage(village);
+        mild.setHomeVillage(village);
+        outsider.setHomeVillage(village + 1);
+        helper.provisions.setItem(0, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE));
+        helper.provisions.setItem(1, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
+        test.succeedWhen(() -> test.assertTrue(severe.getHealth() == 8 && helper.getHealth() == 18
+                        && mild.getHealth() == 13 && outsider.getHealth() == 2
+                        && helper.provisions.getItem(1).isEmpty() && helper.provisions.getItem(0).is(Items.ENCHANTED_GOLDEN_APPLE),
+                "The helper did not prioritise its own village's most seriously injured resident"));
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_crew_aid", timeoutTicks = 170)
+    public static void waitingHandFetchesNearbyMedicineForTeammateWithoutLeavingPost(GameTestHelper test) {
+        var pos = new BlockPos(5, 49, 5);
+        clinic(test, pos);
+        var helper = (HandEntity) test.spawn(EntityType.VILLAGER, pos);
+        var patient = stillPatient(test, pos.south(2), 4);
+        var outsider = stillPatient(test, pos.east(2), 2);
+        var crew = hire(test, helper);
+        hire(test, outsider);
+        var member = new BandData.Member("Patient", BandData.Profession.FARMHAND, BandData.TradeTheme.FIELD);
+        BandData.get(test.getLevel()).addHand(crew, patient.getUUID(), member);
+        patient.syncBand(crew, member);
+        var chestPos = pos.north();
+        var chest = pantry(test, chestPos);
+        chest.setItem(1, PotionContents.createItemStack(Items.POTION, Potions.HARMING));
+        chest.setItem(2, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
+        crew.marks.put(GlobalPos.of(test.getLevel().dimension(), test.absolutePos(chestPos)), BandData.ChestMode.SORT_FOOD);
+        var start = helper.position();
+        test.succeedWhen(() -> test.assertTrue(patient.getHealth() == 8 && outsider.getHealth() == 2 && chest.getItem(2).isEmpty()
+                        && !chest.getItem(1).isEmpty() && chest.getItem(0).getCount() == 2 && helper.distanceToSqr(start) < 0.25,
+                "The waiting hand did not treat its teammate from the accessible medicine chest"));
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_aid_coordination", timeoutTicks = 170)
+    public static void onlyOneCrewHandApproachesAndTreatsTheSamePatient(GameTestHelper test) {
+        var pos = new BlockPos(5, 49, 5);
+        clinic(test, pos);
+        var first = (HandEntity) test.spawn(EntityType.VILLAGER, pos.west(3));
+        var second = (HandEntity) test.spawn(EntityType.VILLAGER, pos.north(3));
+        var patient = stillPatient(test, pos.offset(2, 0, 2), 4);
+        var crew = hire(test, first);
+        crew.order = BandData.Order.WORK;
+        for (var hand : new HandEntity[]{second, patient}) {
+            var member = new BandData.Member("Medic crew", BandData.Profession.FARMHAND, BandData.TradeTheme.FIELD);
+            BandData.get(test.getLevel()).addHand(crew, hand.getUUID(), member);
+            hand.syncBand(crew, member);
+        }
+        for (var helper : new HandEntity[]{first, second}) {
+            helper.setHealth(helper.getMaxHealth());
+            helper.provisions.setItem(0, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
+        }
+        test.runAfterDelay(140, () -> test.assertTrue(patient.getHealth() >= 8,
+                "The casualty was not reached. Positions " + first.position() + ", " + second.position()
+                        + ", casualty " + patient.position() + ", health " + patient.getHealth()
+                        + ", navigation " + first.getNavigation().getTargetPos() + " and " + second.getNavigation().getTargetPos()));
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(patient.getHealth() == 8, "Neither crew medic reached the casualty"))
+                .thenIdle(25)
+                .thenExecute(() -> test.assertTrue(patient.getHealth() == 8
+                                && first.provisions.countItem(Items.POTION) + second.provisions.countItem(Items.POTION) == 1,
+                        "Multiple helpers used supplies on the same patient during one treatment interval"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_aid_routing", timeoutTicks = 250)
+    public static void crewHelperTreatsReachableAllyAndReturnsWhenEntranceOpens(GameTestHelper test) {
+        var pos = new BlockPos(5, 49, 5);
+        clinic(test, pos);
+        var helper = (HandEntity) test.spawn(EntityType.VILLAGER, pos);
+        var trappedPos = pos.east(2);
+        for (var side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            for (int y = 0; y <= 2; y++) {
+                test.setBlock(trappedPos.relative(side).above(y), Blocks.STONE);
+            }
+        }
+        var trapped = stillPatient(test, trappedPos, 2);
+        var reachable = stillPatient(test, pos.north(3), 6);
+        var crew = hire(test, helper);
+        crew.order = BandData.Order.WORK;
+        helper.setHealth(helper.getMaxHealth());
+        for (var hand : new HandEntity[]{trapped, reachable}) {
+            var member = new BandData.Member("Routing patient", BandData.Profession.FARMHAND, BandData.TradeTheme.FIELD);
+            BandData.get(test.getLevel()).addHand(crew, hand.getUUID(), member);
+            hand.syncBand(crew, member);
+        }
+        for (int slot = 0; slot < 2; slot++)
+            helper.provisions.setItem(slot, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(reachable.getHealth() == 10 && trapped.getHealth() == 2
+                                && helper.provisions.countItem(Items.POTION) == 1,
+                        "The medic did not skip the enclosed patient and reach the exposed teammate"))
+                .thenExecute(() -> {
+                    test.setBlock(trappedPos.west(), Blocks.AIR);
+                    test.setBlock(trappedPos.west().above(), Blocks.AIR);
+                })
+                .thenWaitUntil(() -> test.assertTrue(trapped.getHealth() == 6 && reachable.getHealth() == 10
+                                && helper.provisions.countItem(Items.POTION) == 0,
+                        "The medic failed to retry the more seriously injured teammate once the entrance opened"))
+                .thenSucceed();
+    }
+
+    private static void clinic(GameTestHelper test, BlockPos center) {
+        for (var pos : BlockPos.betweenClosed(center.offset(-4, -1, -4), center.offset(4, 3, 4))) {
+            test.setBlock(pos, pos.getY() == center.getY() - 1 || pos.getY() == center.getY() + 3 ? Blocks.STONE : Blocks.AIR);
+        }
+    }
+
+    private static HandEntity stillPatient(GameTestHelper test, BlockPos pos, float health) {
+        var hand = (HandEntity) test.spawnWithNoFreeWill(EntityType.VILLAGER, pos);
+        hand.setNoAi(true);
+        hand.setHealth(health);
+        return hand;
+    }
+
+    private static HandEntity patient(GameTestHelper test, BlockPos start) {
+        for (int z = -1; z <= 6; z++) {
+            for (int x = -1; x <= 1; x++) {
+                for (int y = -1; y <= 3; y++) {
+                    boolean wall = x != 0 || z == -1 || z == 6 || y == -1 || y == 3;
+                    test.setBlock(start.offset(x, y, z), wall ? Blocks.STONE : Blocks.AIR);
+                }
+            }
+        }
+        var hand = (HandEntity)test.spawn(EntityType.VILLAGER, start);
+        hand.setProfession(BandData.Profession.FARMHAND);
+        hand.setHealth(8);
+        return hand;
+    }
+
+    private static BandData.Band hire(GameTestHelper test, HandEntity hand) {
+        var data = BandData.get(test.getLevel());
+        var team = new BandData.Band(UUID.randomUUID());
+        team.order = BandData.Order.STAY;
+        var member = new BandData.Member("Medic test", BandData.Profession.FARMHAND, BandData.TradeTheme.FIELD);
+        data.add(team);
+        data.addHand(team, hand.getUUID(), member);
+        hand.syncBand(team, member);
+        return team;
+    }
+
+    private static Container pantry(GameTestHelper test, BlockPos pos) {
+        test.setBlock(pos, Blocks.CHEST);
+        var container = (Container)test.getBlockEntity(pos);
+        container.setItem(0, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 2));
+        container.setItem(1, new ItemStack(Items.BREAD, 3));
+        return container;
+    }
+
+    private static ItemEntity drop(GameTestHelper test, BlockPos pos, ItemStack stack) {
+        var level = test.getLevel();
+        Vec3 p = Vec3.atBottomCenterOf(test.absolutePos(pos));
+        var item = new ItemEntity(level, p.x, p.y, p.z, stack);
+        item.setDeltaMovement(Vec3.ZERO);
+        item.setNoPickUpDelay();
+        level.addFreshEntity(item);
+        return item;
+    }
+}

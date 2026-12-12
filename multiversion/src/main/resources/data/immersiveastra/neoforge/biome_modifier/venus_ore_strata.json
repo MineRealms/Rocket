@@ -1,0 +1,21 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#immersiveastra:venus_biomes",
+  "features": [
+    "immersiveastra:venus_olivine",
+    "immersiveastra:venus_iron",
+    "immersiveastra:venus_core_nickel",
+    "immersiveastra:venus_core_invar"
+  ],
+  "step": "underground_ores",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "gcyr"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "gtceu"
+    }
+  ]
+}

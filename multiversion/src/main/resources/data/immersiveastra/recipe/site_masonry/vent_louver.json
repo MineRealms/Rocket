@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "immersiveastra:duct_grate"
+    },
+    {
+      "item": "immersiveastra:fired_ferric_head"
+    },
+    {
+      "item": "immersiveastra:dense_martian_rock"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "immersiveastra:vent_louver"
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "gcyr"
+    }
+  ]
+}

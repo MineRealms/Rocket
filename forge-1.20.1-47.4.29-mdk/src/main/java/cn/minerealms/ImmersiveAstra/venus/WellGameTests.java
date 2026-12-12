@@ -104,6 +104,15 @@ public final class WellGameTests {
     public static void echoAndInterruption(GameTestHelper test) {
         var level = test.getLevel();
         BlockPos center = test.absolutePos(new BlockPos(7, 2, 7));
+        // Both actors need the same ticking window, even when the chamber straddles a chunk border.
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(
+                level.isPositionEntityTicking(center.east(2).south(2))
+                        && level.isPositionEntityTicking(center.west(2).south(2)),
+                "Waiting for both echo-test chunks to tick")).thenExecute(() -> beginEcho(test, center));
+    }
+
+    private static void beginEcho(GameTestHelper test, BlockPos center) {
+        var level = test.getLevel();
         WellChamber.build(level, center, CHOIR.get());
         var caster = ECHO_GUARD.type.get().create(level);
         var target = WELL_PATROL.type.get().create(level);

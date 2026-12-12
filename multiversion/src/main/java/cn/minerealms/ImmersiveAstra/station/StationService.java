@@ -21,16 +21,19 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-final class StationService implements IEnergyContainer, IFluidHandler {
+public final class StationService implements IEnergyContainer, IFluidHandler {
     static final int CAPACITY = 16_000_000;
     static final int OXYGEN = 64_000;
     final StationOrbit orbit = new StationOrbit();
     final StationIndex index;
-    static cn.minerealms.ImmersiveAstra.core.celestial.CelestialView view(StationService s) {
+    public static cn.minerealms.ImmersiveAstra.core.celestial.CelestialView view(StationService s) {
         return cn.minerealms.ImmersiveAstra.platform.neo.CelestialService.orbitalView(
                 s.orbit.body,s.orbit.destination,s.orbit.journey / 265d);
     }
-    final UUID owner;
+    public final UUID owner;
+    public final UUID id;
+    private long fieldSnapshot = Long.MIN_VALUE;
+    private java.util.Set<BlockPos> fieldCells = java.util.Set.of();
     final BlockPos center;
     final Map<UUID, EnumSet<Role>> roles = new HashMap<>();
     UUID team;
@@ -56,12 +59,47 @@ final class StationService implements IEnergyContainer, IFluidHandler {
     StationService(StationIndex index, UUID owner, BlockPos center) {
         this.index = index;
         this.owner = owner;
+        this.id = UUID.nameUUIDFromBytes((owner.toString() + "/" + center.asLong()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         this.center = center;
     }
 
     StationService attach(ServerLevel level) {
         attached = level;
         return this;
+    }
+
+    public BlockPos anchor() { return center; }
+    public BlockPos core() { return center.below(); }
+    public boolean owns(UUID id) { return owner.equals(id); }
+    public int energy() { return energy; }
+    public boolean operational() {
+        return orbit.commissioned && !orbit.moving() && online && backbone && oxygen > 0 && orbit.scrubber > 0;
+    }
+    public boolean spend(long amount, int reserve) {
+        return online && amount > 0 && amount <= energy - Math.max(0,reserve) && draw((int)amount);
+    }
+    public java.util.Set<BlockPos> sealedCells(ServerLevel level) {
+        if (!online || oxygen <= 0) return java.util.Set.of();
+        if (fieldSnapshot == level.getGameTime()) return fieldCells;
+        fieldSnapshot = level.getGameTime();
+        var cells = new java.util.HashSet<BlockPos>();
+        if (StationSystems.intact(level,center)) {
+            for (var p : BlockPos.betweenClosed(-2,0,-2,2,2,2)) cells.add(p.immutable());
+            for (var bay : StationModules.Bay.values()) if (bay.active(this)
+                    && StationModules.sealed(level,this,bay.center(this))) {
+                for (var p : BlockPos.betweenClosed(-2,0,-2,2,2,2)) cells.add(p.offset(bay.offset));
+            }
+            if (backbone) {
+                var delta = StationWing.anchor(this).subtract(center);
+                for (int d=0;d<=deck;d++) for (var pos : StationPlan.DECKS.get(d).rooms()) cells.add(pos.offset(delta));
+                for (var entry : StationPlan.MODULES.entrySet()) {
+                    if (StationWing.has(this,entry.getKey()) && StationMachines.at(level,this,entry.getKey()) != null)
+                        for (var pos : entry.getValue().rooms()) cells.add(pos.offset(delta));
+                }
+                for (var annex : annexes) for (var pos : annex.plan().rooms()) cells.add(pos.offset(delta));
+            }
+        }
+        return fieldCells = java.util.Set.copyOf(cells);
     }
 
     boolean granted(UUID id, Role role) {

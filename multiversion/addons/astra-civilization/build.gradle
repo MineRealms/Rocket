@@ -1,0 +1,20 @@
+neoForge.mods {
+    bandfolk { sourceSet sourceSets.main }
+}
+
+repositories {
+    if (providers.gradleProperty('ftbMaven').isPresent()) {
+        maven {
+            url = uri(providers.gradleProperty('ftbMaven').get())
+            content { includeGroup 'dev.ftb.mods' }
+        }
+    }
+    maven {
+        url = 'https://maven.ftb.dev/releases'
+        content { includeGroup 'dev.ftb.mods' }
+    }
+}
+
+dependencies {
+    compileOnly('dev.ftb.mods:ftb-teams-neoforge:2101.1.12') { transitive = false }
+}

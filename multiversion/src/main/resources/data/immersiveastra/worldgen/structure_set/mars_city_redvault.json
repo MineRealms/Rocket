@@ -1,0 +1,18 @@
+{
+  "structures": [
+    {
+      "structure": "immersiveastra:mars_city_redvault",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 40,
+    "separation": 22,
+    "salt": 18429533,
+    "exclusion_zone": {
+      "other_set": "immersiveastra:martian_pumping_station",
+      "chunk_count": 4
+    }
+  }
+}

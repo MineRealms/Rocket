@@ -1,0 +1,14 @@
+{
+  "structures": [
+    {
+      "structure": "immersiveastra:proxima_seed_court",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 23,
+    "separation": 10,
+    "salt": 8845407
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_spawns",
+  "biomes": "#immersiveastra:proxima_meadow",
+  "spawners": {
+    "type": "immersiveastra:redlight_skimmer",
+    "weight": 1,
+    "minCount": 2,
+    "maxCount": 2
+  }
+}

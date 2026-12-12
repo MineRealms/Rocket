@@ -116,6 +116,7 @@ final class StationModules {
                 .inputItems(CustomTags.ZPM_CIRCUITS, 2).inputFluids(GTMaterials.SolderingAlloy.getFluid(576))
                 .outputItems(FEED.get()).duration(1400).EUt(VA[ZPM]).save(output);
         GTRecipeBuilder.of(MATRIX.getId(), GTRecipeTypes.ASSEMBLY_LINE_RECIPES)
+                .scannerResearch(RAIL.get().getDefaultInstance())
                 .inputItems(plate, GTMaterials.NiobiumTitanium, 4)
                 .inputItems(RAIL.get(), 2).inputFluids(GTMaterials.Polybenzimidazole.getFluid(576))
                 .outputItems(MATRIX.get()).duration(700).EUt(VA[LuV]).save(output);
@@ -147,6 +148,15 @@ final class StationModules {
             if (bay.tier < LuV) recipe.circuitMeta(11 + bay.ordinal());
             else {
                 recipe.inputItems(RAIL.get(), 2).inputFluids(GTMaterials.SolderingAlloy.getFluid(576));
+                if (bay.tier == LuV) {
+                    var sample = switch (bay) {
+                        case VACUUM -> MOUNT.get();
+                        case MATERIALS -> MATRIX.get();
+                        case CONTROL -> Bay.GRAVITY.kit.get();
+                        default -> throw new IllegalArgumentException("Missing research for " + bay);
+                    };
+                    recipe.scannerResearch(sample.getDefaultInstance());
+                }
                 if (bay.tier >= ZPM) recipe.inputItems(SUBSTRATE.get(), 2);
             }
             recipe.save(output);

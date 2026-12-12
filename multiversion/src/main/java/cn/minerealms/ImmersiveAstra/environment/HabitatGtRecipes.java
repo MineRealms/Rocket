@@ -33,6 +33,8 @@ public final class HabitatGtRecipes {
                 .inputItems(GTItems.EMITTER_IV.asStack())
                 .outputItems(HabitatBlocks.PYLON.get().asItem(), 2).EUt(GTValues.VA[GTValues.IV]).duration(360).save(out);
         GTRecipeTypes.ASSEMBLY_LINE_RECIPES.recipeBuilder(id("oasis"))
+                .scannerResearch(HabitatBlocks.GREENHOUSE.get().asItem().getDefaultInstance())
+                .inputFluids(com.gregtechceu.gtceu.data.material.GTMaterials.SolderingAlloy.getFluid(576))
                 .inputItems(HabitatBlocks.GREENHOUSE.get().asItem()).inputItems(CustomTags.LuV_CIRCUITS, 4)
                 .inputItems(GTItems.FIELD_GENERATOR_LuV.asStack(2)).inputItems(GTItems.SENSOR_LuV.asStack())
                 .outputItems(HabitatBlocks.OASIS.get().asItem()).EUt(GTValues.VA[GTValues.LuV]).duration(640).save(out);

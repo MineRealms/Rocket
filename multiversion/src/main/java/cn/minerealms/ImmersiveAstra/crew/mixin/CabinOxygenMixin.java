@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.crew.mixin;
 
 import cn.minerealms.ImmersiveAstra.crew.CrewSystems;
 import cn.minerealms.ImmersiveAstra.environment.Habitats;
+import cn.minerealms.ImmersiveAstra.environment.PlanetClimate;
 import cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment;
 import cn.minerealms.ImmersiveAstra.platform.neo.IntegrationService;
 import cn.minerealms.ImmersiveAstra.station.StationSystems;
@@ -33,6 +34,11 @@ abstract class CabinOxygenMixin {
 
     @Inject(method = "temperatureTick", at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private static void astra$climate(LivingEntity entity, ServerLevel level, CallbackInfo ci) {
+        // Only player climate is replaced. Mobs still use GCYR's temperature tags and protections.
+        if (entity instanceof ServerPlayer && PlanetClimate.controlsTemperature(level)) {
+            ci.cancel();
+            return;
+        }
         if (!IntegrationService.adaptsCabin()) return;
         var climate = Habitats.local(level, BlockPos.containing(entity.getEyePosition()));
         if ((climate != null && climate.temperate() && (climate.active() || climate.pressure() > 10))

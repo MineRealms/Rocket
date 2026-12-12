@@ -52,6 +52,8 @@ public final class LunarSystems {
     public static final DeferredItem<Item> TRANSFER_STAGE = ITEMS.registerSimpleItem("lunar_transfer_stage");
     public static final DeferredItem<Item> LANDER = ITEMS.registerSimpleItem("lunar_lander");
     public static final DeferredItem<Item> EVA_KIT = ITEMS.register("hv_eva_kit", EvaSuitItem::new);
+    public static final DeferredItem<Item> COLD_EVA_SUIT = ITEMS.register("cold_eva_suit", EvaSuitItem::new);
+    public static final DeferredItem<Item> HEAT_EVA_SUIT = ITEMS.register("heat_eva_suit", EvaSuitItem::new);
     public static final DeferredItem<Item> SUPPLY_CARTRIDGE = ITEMS.registerSimpleItem("eva_life_support_cartridge");
     public static final DeferredItem<Item> LUNAR_DATA = ITEMS.registerSimpleItem("lunar_data", new Item.Properties().stacksTo(1));
     public static final DeferredItem<Item> ANALYSIS_CELL = ITEMS.registerSimpleItem("lunar_analysis_cell");
@@ -65,10 +67,11 @@ public final class LunarSystems {
         ITEMS.register(bus);
         TYPES.register(bus);
         EvaRefillRecipe.register(bus);
+        EvaThermalRefitRecipe.register(bus);
         if (ModList.get().isLoaded("gtceu")) bus.addListener(GtEvaSuitPower::register);
         bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
             if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES && ModList.get().isLoaded("gcyr")) {
-                for (var item : List.of(TRANSFER_STAGE, LANDER, FUELED, EVA_KIT, SUPPLY_CARTRIDGE, ANALYSIS_CELL))
+                for (var item : List.of(TRANSFER_STAGE, LANDER, FUELED, EVA_KIT, COLD_EVA_SUIT, HEAT_EVA_SUIT, SUPPLY_CARTRIDGE, ANALYSIS_CELL))
                     event.accept(item.get());
             }
         });

@@ -1,0 +1,24 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "#c:crops", "required": false },
+    { "id": "#c:crops", "required": false },
+    "minecraft:attached_melon_stem",
+    "minecraft:attached_pumpkin_stem",
+    "minecraft:cactus",
+    "minecraft:cave_vines",
+    "minecraft:cave_vines_plant",
+    "minecraft:cocoa",
+    "minecraft:kelp",
+    "minecraft:kelp_plant",
+    "minecraft:melon",
+    "minecraft:melon_stem",
+    "minecraft:nether_wart",
+    "minecraft:pitcher_crop",
+    "minecraft:pumpkin",
+    "minecraft:pumpkin_stem",
+    "minecraft:sugar_cane",
+    "minecraft:sweet_berry_bush",
+    "minecraft:torchflower_crop"
+  ]
+}

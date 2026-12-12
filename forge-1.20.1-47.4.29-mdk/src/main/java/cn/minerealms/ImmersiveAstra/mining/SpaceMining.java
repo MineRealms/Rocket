@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.mining;
 
+import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration;
 import com.gregtechceu.gtceu.api.GTCEuAPI;
@@ -90,10 +91,15 @@ public final class SpaceMining {
         var tiers = MiningRig.values();
         for (int i = 0; i < tiers.length; i++) {
             var rig = tiers[i];
-            var recipe = GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(id("space_mining/" + rig.id))
+            var key = id("space_mining/" + rig.id);
+            int duration = 360 + i * 120;
+            var recipe = rig == MiningRig.LUV
+                    ? AstraIndustryRecipes.luvLine(key, machine(MiningRig.IV).asStack(), duration)
+                    : GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(key).circuitMeta(19)
+                            .EUt(GTValues.VA[rig.tier]).duration(duration);
+            recipe
                     .inputItems(GTMachines.HULL[rig.tier].asStack()).inputItems(plate, alloys[i], 4 << i)
-                    .inputItems(CustomTags.CIRCUITS_ARRAY[rig.tier], 2).circuitMeta(19)
-                    .EUt(GTValues.VA[rig.tier]).duration(360 + i * 120).outputItems(machine(rig));
+                    .inputItems(CustomTags.CIRCUITS_ARRAY[rig.tier], 2).outputItems(machine(rig));
             if (i > 0) recipe.inputItems(machine(tiers[i - 1]));
             recipe.save(out);
         }

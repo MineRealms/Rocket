@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "gcyr:proxima_centauri_b_middle",
+      "required": false
+    },
+    {
+      "id": "gcyr:proxima_centauri_b_light_side",
+      "required": false
+    },
+    {
+      "id": "gcyr:proxima_centauri_b_dark_side",
+      "required": false
+    }
+  ]
+}

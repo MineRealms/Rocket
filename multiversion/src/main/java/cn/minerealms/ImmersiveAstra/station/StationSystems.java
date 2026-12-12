@@ -243,7 +243,15 @@ public final class StationSystems {
                 && (interior(center, pos) || StationModules.sealed(level, service, pos));
     }
 
-    static StationService stationAt(ServerLevel level, BlockPos pos) {
+    public static StationService fieldLink(ServerLevel level, BlockPos pos, UUID owner) {
+        if (!level.hasChunkAt(pos)) return null;
+        var station = stationAt(level,pos);
+        if (station == null || !station.owns(owner) || !station.online) return null;
+        return StationWing.fixed(station,pos) || StationModules.fixed(station,pos)
+                || SHELL.stream().anyMatch(tile -> tile.at(station.center).equals(pos)) ? station : null;
+    }
+
+    public static StationService stationAt(ServerLevel level, BlockPos pos) {
         if (!SpaceRuntime.inSpace(level)) return null;
         var index = StationIndex.get(level);
         var wing = index.wing(pos);

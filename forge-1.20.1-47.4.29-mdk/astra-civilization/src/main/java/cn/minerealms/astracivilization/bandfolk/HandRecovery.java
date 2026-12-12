@@ -31,6 +31,10 @@ final class HandRecovery {
     private BlockPos box;
     private Errand errand;
     private HandEntity patient;
+    private HandEntity approaching;
+    private java.util.UUID stalledPatient;
+    private int retryAfter, progressTick;
+    private double bestDistance;
 
     HandRecovery(HandEntity hand) {
         this.hand = hand;
@@ -69,6 +73,9 @@ final class HandRecovery {
             stopSupply();
         }
         if (patient != null && help(level, team, canLeave)) return true;
+        // Spawned mobs have no ground contact on the first AI tick. A failed route then
+        // consumes both search cooldowns and lets an unrelated WORK errand move the medic away.
+        if (team != null && canLeave && hand.tickCount <= 1 && !hand.onGround() && !hand.isInWater()) return true;
         if (hand.tickCount < nextSearch) return false;
         nextSearch = hand.tickCount + 40 + hand.getRandom().nextInt(20);
 
@@ -99,14 +106,74 @@ final class HandRecovery {
     }
 
     private boolean canTreat(HandEntity other, BandData.Band team) {
+        if (hand.tickCount < retryAfter && other.getUUID().equals(stalledPatient)) return false;
         if (other.getTarget() != null || other.isSleeping() || other.getTradingPlayer() != null
                 || other.tickCount < other.recovery.nextUse
                 || !other.recovery.needsFood() && !other.recovery.needsPotion()) return false;
         if (needsFood() && hand.getHealth() / hand.getMaxHealth() <= other.getHealth() / other.getMaxHealth()
                 && hand.hunger() >= other.hunger()) return false;
+        if (!hand.hasLineOfSight(other) && enclosed(other)) return false;
         if (team != null) return team.commander.equals(other.commander()) && team.hands.containsKey(other.getUUID());
         return hand.commander() == null && other.commander() == null && !hand.wasHired() && !other.wasHired()
                 && hand.homeVillage() != null && Objects.equals(hand.homeVillage(), other.homeVillage());
+    }
+
+    // A path to the patient's occupied cell is not a treatment position when all four walls are closed.
+    private static boolean enclosed(HandEntity other) {
+        var level = other.level();
+        var feet = other.blockPosition();
+        for (var side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            var wall = feet.relative(side);
+            if (!level.getBlockState(wall).isCollisionShapeFullBlock(level, wall)
+                    || !level.getBlockState(wall.above()).isCollisionShapeFullBlock(level, wall.above())) return false;
+        }
+        return true;
+    }
+
+    // Navigation ticks every game tick, while a hired hand normally makes a new decision once a second.
+    // Keep the walk on a clear, level floor responsive between decisions. Leave bends, doors and steps to pathfinding.
+    void tickApproach() {
+        if (approaching == null || approaching != patient || !patient.isAlive() || !aid.assigned()) return;
+        if (hand.getTarget() != null || hand.isSleeping() || hand.getTradingPlayer() != null) return;
+        double distance = hand.distanceTo(patient);
+        if (distance < bestDistance - 0.25) {
+            progressTick = hand.tickCount;
+            bestDistance = distance;
+        }
+        if (aid.inReach(patient)) {
+            hand.getNavigation().stop();
+            // Resolve a short-lived line of sight now, rather than waiting another brain interval.
+            var level = (ServerLevel) hand.level();
+            var team = BandData.get(level).owned(hand.commander());
+            if (team != null && team.hands.containsKey(hand.getUUID()) && canTreat(patient, team)) {
+                help(level, team, false);
+            } else stopSeeking();
+            return;
+        }
+        if (hand.tickCount - progressTick >= 40) {
+            // Release the exclusive reservation before another helper's next search.
+            stalledPatient = patient.getUUID();
+            retryAfter = hand.tickCount + 60;
+            stopSeeking();
+            nextSearch = hand.tickCount;
+            return;
+        }
+        if (!hand.onGround() || Math.abs(patient.getY() - hand.getY()) > 0.1 || !hand.hasLineOfSight(patient)) return;
+        var delta = patient.position().subtract(hand.position());
+        var level = hand.level();
+        int steps = (int) Math.ceil(distance * 2);
+        for (int step = 1; step < steps; step++) {
+            var offset = delta.scale((double) step / steps);
+            var feet = BlockPos.containing(hand.position().add(offset));
+            var floor = feet.below();
+            if (!level.getBlockState(floor).isFaceSturdy(level, floor, net.minecraft.core.Direction.UP)
+                    || !level.getFluidState(feet).isEmpty()
+                    || level.getBlockCollisions(hand, hand.getBoundingBox().move(offset)).iterator().hasNext()) return;
+        }
+        // Align before MoveControl applies forward input. A newly spawned helper may face
+        // directly away, and a turn capped at 90 degrees otherwise starts against a wall.
+        hand.setYRot((float) Math.toDegrees(Math.atan2(-delta.x, delta.z)));
+        hand.getMoveControl().setWantedPosition(patient.getX(), patient.getY(), patient.getZ(), 0.87);
     }
 
     private boolean help(ServerLevel level, BandData.Band team, boolean canLeave) {
@@ -131,7 +198,14 @@ final class HandRecovery {
             }
         } else {
             hand.brain.stopScavenging();
-            if (aid.approach(level, patient, canLeave)) return true;
+            if (aid.approach(level, patient, canLeave)) {
+                if (approaching != patient) {
+                    approaching = patient;
+                    progressTick = hand.tickCount;
+                    bestDistance = hand.distanceTo(patient);
+                }
+                return true;
+            }
         }
         stopSeeking();
         return false;
@@ -192,6 +266,7 @@ final class HandRecovery {
     void stopSeeking() {
         aid.stop();
         patient = null;
+        approaching = null;
         stopSupply();
     }
 

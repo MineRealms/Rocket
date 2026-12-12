@@ -7,7 +7,12 @@
     "OrbitalMovementListenerMixin",
     "VacuumOxygenMixin",
     "VacuumWeatherMixin",
-    "HabitatIrrigationMixin"
+    "HabitatIrrigationMixin",
+    "SpaceBlockChangeMixin",
+    "SpaceBucketMixin",
+    "SpaceFirePlacementMixin",
+    "SpaceFurnaceMixin",
+    "SpaceIgnitionItemMixin"
   ],
   "injectors": {
     "defaultRequire": 1

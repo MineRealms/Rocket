@@ -32,19 +32,28 @@ public final class GlazeCityGameTests {
     @GameTest(template = "venus_glaze_hall", batch = "venus_glaze")
     public static void twoOrdersWitnessTheVigil(GameTestHelper test) {
         var level = test.getLevel();
-        var player = test.makeMockSurvivalPlayer();
-        var hand = InteractionHand.MAIN_HAND;
         // GameTest's structure block occupies Y=0. The three altars are at template Y=2.
         var amber = test.absolutePos(new BlockPos(5, 3, 28));
         var jade = test.absolutePos(new BlockPos(51, 3, 28));
         var vigil = test.absolutePos(new BlockPos(28, 3, 5));
         test.assertTrue(level.getBlockState(amber).is(AMBER.get()) && level.getBlockState(jade).is(JADE.get())
                 && level.getBlockState(vigil).is(VIGIL.get()), "The three sanctuary altars must be accessible");
-        test.assertEntityPresent(VenusContent.RESIDENT.get());
-        test.assertEntityPresent(DeepVenus.Kind.LIGHT_GATHERER.type.get());
-        test.assertEntityPresent(DeepVenus.Kind.WELL_PATROL.type.get());
+        // The hall spans 57 blocks. Its eastern patrols and northern chamber can become
+        // visible a tick later than the central residents. Never repeat a paid altar action.
+        test.startSequence().thenWaitUntil(() -> {
+            test.assertEntityPresent(VenusContent.RESIDENT.get());
+            test.assertEntityPresent(DeepVenus.Kind.LIGHT_GATHERER.type.get());
+            test.assertEntityPresent(DeepVenus.Kind.WELL_PATROL.type.get());
+            var foes = level.getEntitiesOfClass(TempleHorror.class, new AABB(vigil).inflate(8));
+            test.assertTrue(foes.size() == 4, "Missing vigil chamber hostiles");
+        }).thenExecute(() -> witnessVigil(test, amber, jade, vigil)).thenSucceed();
+    }
+
+    private static void witnessVigil(GameTestHelper test, BlockPos amber, BlockPos jade, BlockPos vigil) {
+        var level = test.getLevel();
+        var player = test.makeMockSurvivalPlayer();
+        var hand = InteractionHand.MAIN_HAND;
         var foes = level.getEntitiesOfClass(TempleHorror.class, new AABB(vigil).inflate(8));
-        test.assertTrue(foes.size() == 4, "Missing vigil chamber hostiles");
         player.setItemInHand(hand, new ItemStack(GLASS.get()));
         use(test, player, amber);
         test.assertTrue(player.getMainHandItem().isEmpty(), "The amber altar waived its glass cost");
@@ -66,7 +75,6 @@ public final class GlazeCityGameTests {
         use(test, player, vigil);
         test.assertTrue(player.getInventory().countItem(LAMP.get().asItem()) == 8
                 && player.getMainHandItem().is(DeepVenus.PASS.get()), "Missing or duplicate vigil prize, or lost pass");
-        test.succeed();
     }
 
     @GameTest(template = "venus_underground_base")

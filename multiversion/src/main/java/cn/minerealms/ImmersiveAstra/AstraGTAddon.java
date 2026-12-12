@@ -19,6 +19,10 @@ public final class AstraGTAddon implements IGTAddon {
 
     @Override
     public void addRecipes(RecipeOutput output) {
+        cn.minerealms.ImmersiveAstra.civilization.gt.ExpeditionRecipes.register(output);
+        cn.minerealms.ImmersiveAstra.frontier.agriculture.FarmRecipes.register(output);
+        cn.minerealms.ImmersiveAstra.space.FieldRecipes.register(output);
+        cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.recipes(output);
         cn.minerealms.ImmersiveAstra.launch.LaunchSystems.addRecipes(output);
         cn.minerealms.ImmersiveAstra.telemetry.TelemetrySystems.addRecipes(output);
         cn.minerealms.ImmersiveAstra.lunar.LunarSystems.addRecipes(output);

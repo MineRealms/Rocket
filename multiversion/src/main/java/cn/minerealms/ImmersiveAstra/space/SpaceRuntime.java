@@ -56,6 +56,8 @@ public final class SpaceRuntime {
     public static void init(IEventBus bus) {
         ModList.get().getModContainerById("immersiveastra").orElseThrow()
                 .registerConfig(ModConfig.Type.SERVER, CONFIG, "immersiveastra-flight.toml");
+        SpaceDevices.register(bus);
+        cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.register(bus);
         NeoForge.EVENT_BUS.addListener(SpaceRuntime::tick);
         NeoForge.EVENT_BUS.addListener(SpaceRuntime::preventVoidDamage);
         NeoForge.EVENT_BUS.addListener(SpaceRuntime::protectLanding);
@@ -77,8 +79,10 @@ public final class SpaceRuntime {
         gravityField = Objects.requireNonNull(field);
     }
 
+    public static boolean stationField(LivingEntity entity) { return gravityField.test(entity); }
+
     public static boolean hasGravityField(LivingEntity entity) {
-        return gravityField.test(entity);
+        return gravityField.test(entity) || SpaceFields.gravity(entity.level(),entity.blockPosition());
     }
 
     private static void tick(ServerTickEvent.Post event) {

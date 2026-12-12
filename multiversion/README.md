@@ -1,9 +1,12 @@
 # Rocket 多版本工程
 
+合并后的功能范围见[统一分支验收](../docs/audit/1.21/16-unified.md)。NeoForge 的两个独立附属由 `addons` 工程构建。编译轨道魔法前将 TC4R 和 Astral Sorcery 的 NeoForge 开发依赖放入仓库根目录的 `.local-cache/neoforge-1.21.1-official/mods`，文件名匹配 `thaumcraft-neoforge-*.jar` 和 `AstralSorcery-*.jar`。
+
 Stonecutter 0.9.8 管理两个节点。在此目录用 JDK 21 启动 Gradle。
 
 ```powershell
 .\gradlew.bat :1.20.1-forge:assemble :1.21.1-neoforge:build --max-workers=1
+.\gradlew.bat -p addons build --max-workers=1
 .\gradlew.bat :1.21.1-neoforge:verifyFlight
 ```
 

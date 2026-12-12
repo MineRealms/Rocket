@@ -54,6 +54,9 @@ repositories {
     maven { url = 'https://maven.blamejared.com/' }
 }
 dependencies {
+    compileOnly fileTree(rootProject.file('../.local-cache/neoforge-1.21.1-official/mods')) {
+        include 'thaumcraft-neoforge-*.jar', 'AstralSorcery-*.jar'
+    }
     compileOnly('dev.latvian.mods:kubejs-neoforge:2101.7.2-build.382') { transitive = false }
     compileOnly('dev.latvian.mods:rhino:2101.2.7-build.85') { transitive = false }
     compileOnly('maven.modrinth:ldlib:mc1.21.1-1.0.35.a-neoforge') { transitive = false }
@@ -116,6 +119,7 @@ tasks.named('processResources') {
     exclude 'assets/immersiveastra/flight/**'
     from(assets) {
         into 'assets/immersiveastra'
+        include rootProject.file('civilization-assets.txt').readLines('UTF-8')
         include 'mining/*.glb','spacecraft/elevator/compiled/**','spacecraft/elevator/*_station/palette/*.png'
         include 'spacecraft/elevator/*_modules/*_pod_*.obj', 'shaders/**', 'textures/environment/**',
                 'textures/effect/**','sounds/**','sounds.json'

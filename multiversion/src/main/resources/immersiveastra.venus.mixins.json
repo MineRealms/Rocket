@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "cn.minerealms.ImmersiveAstra.mixin.venus",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "VenusAnvilMixin",
+    "VenusEnchantingMixin",
+    "VenusPlayerAttackMixin",
+    "VenusRapidHitMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

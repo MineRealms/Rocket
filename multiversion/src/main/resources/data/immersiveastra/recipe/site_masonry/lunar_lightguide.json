@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "immersiveastra:dense_lunar_stone"
+    },
+    {
+      "item": "immersiveastra:ground_optical_glass"
+    },
+    {
+      "item": "immersiveastra:sintered_regolith_binder"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "immersiveastra:lunar_lightguide"
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "gcyr"
+    }
+  ]
+}

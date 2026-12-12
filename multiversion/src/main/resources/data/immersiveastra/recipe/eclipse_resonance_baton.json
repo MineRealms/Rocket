@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "  H",
+    " P ",
+    "S  "
+  ],
+  "key": {
+    "H": {
+      "item": "immersiveastra:etched_resonance_plate"
+    },
+    "P": {
+      "item": "immersiveastra:selenic_panel"
+    },
+    "S": {
+      "item": "minecraft:stick"
+    }
+  },
+  "result": {
+    "id": "immersiveastra:eclipse_resonance_baton"
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "gcyr"
+    },
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "gtceu"
+    }
+  ]
+}

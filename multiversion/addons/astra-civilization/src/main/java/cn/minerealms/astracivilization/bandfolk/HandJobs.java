@@ -1,0 +1,460 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import cn.minerealms.astracivilization.storage.NpcStorageLids;
+import com.mojang.logging.LogUtils;
+import java.util.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.*;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.pathfinder.Path;
+import net.neoforged.neoforge.event.EventHooks;
+import static cn.minerealms.astracivilization.bandfolk.BandData.*;
+
+/** One carried stack belongs to the entity, even while its chunk is on disk. */
+public final class HandJobs {
+    enum Step { SEEK_SOURCE, GOTO_SOURCE, EXTRACT, GOTO_DEST, INSERT, SEEK_GROUND, PICKUP, IDLE }
+    private record Lease(UUID holder, long end) {}
+    private static final Map<ServerLevel,Map<BlockPos,Lease>> LOCKS = new WeakHashMap<>();
+    private static final List<TagKey<Item>> ORE = tags("ores","raw_materials","ingots","nuggets","gems","dusts");
+    private static final List<TagKey<Item>> SEEDS = tags("seeds","crops");
+    private static final TagKey<Item> CROPS = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("minecraft","crops"));
+
+    private Step step = Step.SEEK_SOURCE;
+    private ItemStack cargo = ItemStack.EMPTY;
+    private GlobalPos source, destination;
+    private UUID ground;
+    private int travel, farmCursor;
+    private long nextWorkTick;
+    private long nextSupplyCheck;
+    private BlockPos supplyStorage;
+    private Path supplyPath;
+    private int supplySlot;
+    private BlockPos farmTarget;
+
+    private static List<TagKey<Item>> tags(String... names) {
+        List<TagKey<Item>> result = new ArrayList<>();
+        for (String ns : List.of("forge","c"))
+            for (String n : names) result.add(TagKey.create(Registries.ITEM,ResourceLocation.fromNamespaceAndPath(ns,n)));
+        return List.copyOf(result);
+    }
+
+    private static ChestMode category(ItemStack stack) {
+        if (stack.getFoodProperties(null) != null) return ChestMode.SORT_FOOD;
+        if (HandEntity.isValuable(stack) || ORE.stream().anyMatch(stack::is) || stack.is(Blocks.COBBLESTONE.asItem()))
+            return ChestMode.SORT_ORE;
+        if (HandEntity.isStorableGear(stack)) return ChestMode.SORT_GEAR;
+        if (stack.is(CROPS) || SEEDS.stream().anyMatch(stack::is)) return ChestMode.SORT_CROP;
+        return null;
+    }
+
+    private static boolean lease(ServerLevel level, GlobalPos pos, HandEntity hand) {
+        Map<BlockPos,Lease> locks = LOCKS.computeIfAbsent(level, x -> new HashMap<>());
+        long now = level.getGameTime();
+        locks.values().removeIf(l -> l.end <= now);
+        Lease prior = locks.get(pos.pos());
+        if (prior != null && !prior.holder.equals(hand.getUUID())) return false;
+        locks.put(pos.pos(),new Lease(hand.getUUID(), now+40));
+        return true;
+    }
+
+    public void work(HandEntity hand) {
+        if (!(hand.level() instanceof ServerLevel level)) return;
+        var band = BandData.get(level).forHand(hand.getUUID());
+        if (band == null || !band.commander.equals(hand.commander()) || band.effectiveOrder(hand.getUUID()) != Order.WORK
+                || hand.hunger() >= 80 || !band.hands.containsKey(hand.getUUID())) {
+            interrupt(hand);
+            return;
+        }
+        if (level.getGameTime()<nextWorkTick) return;
+        nextWorkTick=level.getGameTime()+20;
+        Profession profession = band.hands.get(hand.getUUID()).profession;
+        if (profession == Profession.HAULER) haul(level,hand,band);
+        else {
+            if (!cargo.isEmpty()) returnCargo(hand);
+            if (profession == Profession.FARMHAND) farm(level,hand,band);
+        }
+    }
+
+    boolean storeSupplies(ServerLevel level, HandEntity hand, Band band, boolean canWalk) {
+        if (!cargo.isEmpty() || hand.valuables.isEmpty()) {
+            stopStoring(hand);
+            return false;
+        }
+        if (supplyStorage != null) {
+            if (HandStorage.inReach(level, hand, supplyStorage)) {
+                if (storeAt(level, hand, band, supplySlot, supplyStorage, false)) return true;
+            } else if (canWalk && hand.getNavigation().getPath() == supplyPath && !supplyPath.isDone()) {
+                return true;
+            }
+            stopStoring(hand);
+        }
+        if (level.getGameTime() < nextSupplyCheck) return false;
+        nextSupplyCheck = level.getGameTime() + 20;
+        if (!EventHooks.canEntityGrief(level, hand)) return false;
+        var nearby = new LinkedHashSet<BlockPos>();
+        HandStorage.nearby(level, hand, canWalk ? 8 : 3, nearby);
+        var boxes = nearby.stream().sorted(Comparator.comparingDouble(pos -> pos.distToCenterSqr(hand.position()))).toList();
+        for (int i = 0; i < hand.valuables.getContainerSize(); i++) {
+            ItemStack item = hand.valuables.getItem(i);
+            if (item.isEmpty()) continue;
+            if (band != null) {
+                var assigned = storageFor(level, hand, band, item, 1);
+                if (assigned != null && storeAt(level, hand, band, i, assigned.pos(), canWalk)) return true;
+            }
+            for (var pos : boxes) if (storeAt(level, hand, band, i, pos, canWalk)) return true;
+        }
+        return false;
+    }
+
+    private boolean storeAt(ServerLevel level, HandEntity hand, Band band, int slot, BlockPos pos, boolean canWalk) {
+        boolean inReach = HandStorage.inReach(level, hand, pos);
+        var item = hand.valuables.getItem(slot);
+        if ((!inReach && !canWalk) || item.isEmpty()) return false;
+        if (band != null) {
+            var key = BandService.canonical(level, pos);
+            var mark = band.marks.get(key);
+            if (mark != null && mark != category(item) && !key.equals(band.strongbox)) return false;
+        }
+        var storage = HandStorage.available(level, band, pos);
+        if (storage == null || capacity(storage, item) == 0 || HandStorage.locked(level, pos)) return false;
+        if (!inReach) {
+            if (!hand.walkTo(pos, 0.9)) return false;
+            supplyStorage = pos;
+            supplySlot = slot;
+            supplyPath = hand.getNavigation().getPath();
+            return true;
+        }
+        if (!EventHooks.canEntityGrief(level, hand)) return false;
+        NpcStorageLids.open(level, pos, hand);
+        insert(storage, item);
+        hand.valuables.setChanged();
+        ZombieChestOwnership.recordUse(level, pos);
+        stopStoring(hand);
+        return true;
+    }
+
+    void stopStoring(HandEntity hand) {
+        if (supplyPath != null && hand.getNavigation().getPath() == supplyPath) hand.getNavigation().stop();
+        supplyPath = null;
+        supplyStorage = null;
+    }
+
+    private void haul(ServerLevel level, HandEntity hand, Band band) {
+        switch (step) {
+            case IDLE -> {
+                var marks=nearbyMarks(hand,band,ChestMode.INTAKE);
+                GlobalPos post=marks.isEmpty()?band.strongbox:marks.get(0);
+                if(accessible(hand,post) && !near(hand,post.pos())) hand.walkTo(post.pos(),0.75);
+                step=Step.SEEK_SOURCE;
+            }
+            case SEEK_SOURCE -> {
+                source = null;
+                for (GlobalPos pos : nearbyMarks(hand,band,ChestMode.INTAKE)) {
+                    Container chest = BandService.container(level,pos);
+                    if (chest == null) {
+                        BandService.cleanMark(level,band,pos);
+                        continue;
+                    }
+                    if (firstSlot(chest)>=0 && lease(level,pos,hand)) {
+                        source = pos;
+                        break;
+                    }
+                }
+                travel=0;
+                step = source == null ? Step.SEEK_GROUND : Step.GOTO_SOURCE;
+            }
+            case GOTO_SOURCE -> {
+                if (!accessible(hand,source) || band.marks.get(source)!=ChestMode.INTAKE || !lease(level,source,hand) || travel++>18) reset();
+                else if (HandStorage.inReach(level, hand, source.pos())) step=Step.EXTRACT;
+                else hand.walkTo(source.pos(),1.0);
+            }
+            case EXTRACT -> {
+                Container chest = accessible(hand,source) && band.marks.get(source)==ChestMode.INTAKE
+                        && HandStorage.inReach(level, hand, source.pos())
+                        && lease(level,source,hand) ? BandService.container(level,source) : null;
+                int slot=chest==null?-1:firstSlot(chest);
+                if (slot<0) { reset(); break; }
+                // Single server thread. removeItem is the sole extraction and returns ownership of the removed stack.
+                cargo=chest.removeItem(slot,Math.max(1,BandConfig.get().haulBatch));
+                chest.setChanged();
+                if (cargo.isEmpty()) { reset(); break; }
+                NpcStorageLids.open(level, source.pos(), hand);
+                ZombieChestOwnership.recordUse(level, source.pos());
+                if (BandConfig.get().debugHaul) LogUtils.getLogger().debug("Hauler {} extracted {} from {}",hand.getUUID(),cargo,source);
+                dispatch(level,hand,band);
+            }
+            case SEEK_GROUND -> {
+                ground=level.getEntitiesOfClass(ItemEntity.class,hand.getBoundingBox().inflate(8),item ->
+                        available(item) && item.distanceToSqr(hand)<=64).stream()
+                        .sorted(Comparator.comparingDouble(item->item.distanceToSqr(hand))).limit(6)
+                        .filter(item -> storageFor(level, hand, band, item.getItem(), 1) != null)
+                        .map(ItemEntity::getUUID).findFirst().orElse(null);
+                travel=0;
+                step=ground==null?Step.IDLE:Step.PICKUP;
+            }
+            case PICKUP -> {
+                if (!(level.getEntity(ground) instanceof ItemEntity item) || !available(item)
+                        || item.distanceToSqr(hand)>64 || travel++>12) { reset(); break; }
+                if (item.distanceToSqr(hand)>5 || !hand.hasLineOfSight(item)) {hand.walkTo(item.blockPosition(),1.0);break;}
+                var remaining=item.getItem().copy();
+                destination = storageFor(level, hand, band, remaining, 1);
+                Container storage = BandService.container(level, destination);
+                if (storage == null) { reset(); break; }
+                cargo=remaining.split(Math.min(Math.max(1,BandConfig.get().haulBatch), capacity(storage, remaining)));
+                if (remaining.isEmpty()) item.discard(); else item.setItem(remaining);
+                source=null;
+                travel=0;
+                step=Step.GOTO_DEST;
+            }
+            case GOTO_DEST -> {
+                if (!accessible(hand,destination) || !allowedDestination(band) || travel++>18) returnCargo(hand);
+                else if (HandStorage.inReach(level, hand, destination.pos())) step=Step.INSERT;
+                else hand.walkTo(destination.pos(),1.0);
+            }
+            case INSERT -> {
+                Container dest=accessible(hand,destination) && HandStorage.inReach(level, hand, destination.pos()) && allowedDestination(band)
+                        ? BandService.container(level,destination):null;
+                if (dest!=null && capacity(dest,cargo)>=cargo.getCount()) {
+                    if (BandConfig.get().debugHaul) LogUtils.getLogger().debug("Hauler {} inserts {} at {}",hand.getUUID(),cargo,destination);
+                    NpcStorageLids.open(level, destination.pos(), hand);
+                    insert(dest,cargo);
+                    ZombieChestOwnership.recordUse(level, destination.pos());
+                }
+                if (!cargo.isEmpty()) returnCargo(hand); else reset();
+            }
+        }
+    }
+
+    private boolean allowedDestination(Band band) {
+        ChestMode mode=category(cargo);
+        return destination!=null && (destination.equals(band.strongbox) || (mode!=null && mode==band.marks.get(destination)));
+    }
+
+    private static boolean available(ItemEntity item) {
+        if (!item.isAlive() || item.getItem().isEmpty() || item.hasPickUpDelay() || item.getAge()<=BandConfig.get().pickupDelayTicks) return false;
+        return unreserved(item);
+    }
+
+    static boolean unreserved(ItemEntity item) {
+        // Mojang 1.20.1 exposes the thrower as getOwner(). The private pickup target is saved under Owner.
+        var nbt = new CompoundTag();
+        item.addAdditionalSaveData(nbt);
+        return !nbt.hasUUID("Owner");
+    }
+
+    private static boolean accessible(HandEntity hand, GlobalPos pos) {
+        return pos!=null && pos.dimension().equals(hand.level().dimension()) && pos.pos().closerToCenterThan(hand.position(),48)
+                && hand.level().hasChunkAt(pos.pos());
+    }
+
+    private static boolean near(HandEntity hand, BlockPos pos) { return pos.closerToCenterThan(hand.position(),3); }
+
+    private static List<GlobalPos> nearbyMarks(HandEntity hand, Band band, ChestMode mode) {
+        if (mode==null) return List.of();
+        return band.marks.entrySet().stream().filter(e->e.getValue()==mode && !e.getKey().equals(band.strongbox) && accessible(hand,e.getKey()))
+                .map(Map.Entry::getKey).sorted(Comparator.comparingDouble(p->p.pos().distSqr(hand.blockPosition()))).toList();
+    }
+
+    private void dispatch(ServerLevel level, HandEntity hand, Band band) {
+        destination = storageFor(level, hand, band, cargo, cargo.getCount());
+        travel=0;
+        step=Step.GOTO_DEST;
+        if (BandConfig.get().debugHaul) LogUtils.getLogger().debug("Hauler {} carries {} toward {}",hand.getUUID(),cargo,destination);
+        if (destination==null) returnCargo(hand);
+    }
+
+    private static GlobalPos storageFor(ServerLevel level, HandEntity hand, Band band, ItemStack stack, int needed) {
+        GlobalPos vacant=null;
+        for (GlobalPos p:nearbyMarks(hand,band,category(stack))) {
+            Container c=HandStorage.available(level,band,p.pos());
+            if (c==null) {
+                BandService.cleanMark(level,band,p);
+                continue;
+            }
+            if (capacity(c,stack)<needed || HandStorage.locked(level,p.pos())) continue;
+            if (contains(c,stack)) return p;
+            if (vacant==null) vacant=p;
+        }
+        if (vacant != null) return vacant;
+        if (!accessible(hand,band.strongbox)) return null;
+        Container common = HandStorage.available(level, band, band.strongbox.pos());
+        return common != null && capacity(common,stack)>=needed && !HandStorage.locked(level,band.strongbox.pos())
+                ? band.strongbox : null;
+    }
+
+    private static boolean contains(Container container, ItemStack stack) {
+        for(int i=0;i<container.getContainerSize();i++) if (ItemStack.isSameItemSameComponents(stack,container.getItem(i))) return true;
+        return false;
+    }
+
+    private static int firstSlot(Container c) {
+        for(int i=0;i<c.getContainerSize();i++) if (!c.getItem(i).isEmpty()) return i;
+        return -1;
+    }
+
+    private static int space(Container c,int i,ItemStack item) {
+        if(!c.canPlaceItem(i,item)) return 0;
+        var in=c.getItem(i);
+        if (!in.isEmpty() && !ItemStack.isSameItemSameComponents(in,item)) return 0;
+        return Math.max(0,Math.min(c.getMaxStackSize(),item.getMaxStackSize())-in.getCount());
+    }
+
+    static int capacity(Container c,ItemStack item) {
+        int total=0;
+        for(int i=0;i<c.getContainerSize() && total<item.getCount();i++) total+=space(c,i,item);
+        return total;
+    }
+
+    static void insert(Container c, ItemStack item) {
+        for(int pass=0;pass<2;pass++) {
+            for(int i=0;i<c.getContainerSize() && !item.isEmpty();i++) {
+                var in=c.getItem(i);
+                if ((pass==1)!=in.isEmpty()) continue;
+                int move=Math.min(space(c,i,item),item.getCount());
+                if (move<=0) continue;
+                ItemStack result=item.copyWithCount(in.getCount()+move);
+                c.setItem(i,result);
+                item.shrink(move);
+                c.setChanged();
+            }
+        }
+    }
+
+    public void interrupt(HandEntity hand) {
+        stopStoring(hand);
+        interruptWork();
+    }
+
+    boolean isCarrying() { return !cargo.isEmpty(); }
+
+    void interruptWork() {
+        farmTarget=null;
+        if (isCarrying()) {
+            step = Step.GOTO_DEST;
+            travel = 0;
+        } else if (step != Step.SEEK_SOURCE) reset();
+    }
+
+    public void dropCargo(HandEntity hand) {
+        if (hand.level().isClientSide) return;
+        if (!cargo.isEmpty()) hand.spawnAtLocation(cargo.copy());
+        reset();
+    }
+
+    public void returnCargo(HandEntity hand) {
+        if (!(hand.level() instanceof ServerLevel level)) return;
+        if (!cargo.isEmpty()) {
+            Container origin = accessible(hand,source) && HandStorage.inReach(level, hand, source.pos())
+                    ? BandService.container(level,source) : null;
+            if (origin!=null && capacity(origin, cargo) > 0) {
+                NpcStorageLids.open(level, source.pos(), hand);
+                insert(origin,cargo);
+                ZombieChestOwnership.recordUse(level, source.pos());
+            }
+            if (!cargo.isEmpty()) {
+                if (BandConfig.get().debugHaul) LogUtils.getLogger().debug("Hauler {} drops undelivered {}",hand.getUUID(),cargo);
+                hand.spawnAtLocation(cargo.copy());
+            }
+        }
+        reset();
+    }
+
+    private void reset() {
+        cargo=ItemStack.EMPTY;
+        source=null;
+        destination=null;
+        ground=null;
+        travel=0;
+        step=Step.SEEK_SOURCE;
+    }
+
+    private void farm(ServerLevel level, HandEntity hand, Band band) {
+        if (!accessible(hand,band.farmCenter)) {
+            farmTarget=null;
+            if(accessible(hand,band.strongbox) && !near(hand,band.strongbox.pos())) hand.walkTo(band.strongbox.pos(),0.75);
+            return;
+        }
+        if (!accessible(hand,band.strongbox) || !EventHooks.canEntityGrief(level,hand)) {
+            farmTarget=null;
+            return;
+        }
+        Container chest=BandService.container(level,band.strongbox);
+        if(chest==null) return;
+        BlockPos center=band.farmCenter.pos().above();
+        int radius=Math.min(4, Math.max(0, BandConfig.get().farmRadius)), width=radius*2+1;
+        if(farmTarget==null) {
+            int index=Math.floorMod(farmCursor++,width*width);
+            farmTarget=center.offset(index%width-radius,0,index/width-radius);
+            travel=0;
+        }
+        var pos=farmTarget;
+        if(!level.hasChunkAt(pos) || pos.getY()!=center.getY() || Math.abs(pos.getX()-center.getX())>radius
+                || Math.abs(pos.getZ()-center.getZ())>radius || !level.getBlockState(pos.below()).is(Blocks.FARMLAND)) {farmTarget=null;return;}
+        var state=level.getBlockState(pos);
+        if(!(state.getBlock() instanceof CropBlock crop) || !crop.isMaxAge(state) || travel++>15) {
+            farmTarget=null;
+            if(!near(hand,center))hand.walkTo(center,0.75);
+            return;
+        }
+        if (!HandStorage.inReach(level, hand, pos)) {hand.walkTo(pos,0.85);return;}
+        farmTarget=null;
+        var seed=crop.getCloneItemStack(level,pos,state);
+        var replanted = crop.getStateForAge(0);
+        if (!replanted.canSurvive(level, pos)) return;
+        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+            if (!chest.getItem(slot).is(seed.getItem())) continue;
+            if (level.destroyBlock(pos, true, hand) && level.isEmptyBlock(pos) && replanted.canSurvive(level, pos)
+                    && level.setBlockAndUpdate(pos, replanted)) {
+                chest.removeItem(slot, 1);
+                chest.setChanged();
+                if (HandStorage.inReach(level, hand, band.strongbox.pos())) {
+                    NpcStorageLids.open(level, band.strongbox.pos(), hand);
+                }
+                ZombieChestOwnership.recordUse(level, band.strongbox.pos());
+            }
+            break;
+        }
+    }
+
+    public void save(CompoundTag tag, net.minecraft.core.HolderLookup.Provider access) {
+        tag.putString("JobState",step.name());
+        if (!cargo.isEmpty()) tag.put("HeldStack",cargo.save(access));
+        putPos(tag,"HaulSource",source);
+        putPos(tag,"HaulDestination",destination);
+    }
+
+    public void load(CompoundTag tag, net.minecraft.core.HolderLookup.Provider access) {
+        reset();
+        cargo=ItemStack.parseOptional(access, tag.getCompound("HeldStack"));
+        source=getPos(tag,"HaulSource");
+        destination=getPos(tag,"HaulDestination");
+        // Discard transient claims and path targets. A carried stack always resumes on the delivery side.
+        if (!cargo.isEmpty()) step=Step.GOTO_DEST;
+    }
+
+    private static void putPos(CompoundTag tag,String key,GlobalPos pos) {
+        if(pos==null)return;
+        var point=new CompoundTag();
+        point.putString("Dimension",pos.dimension().location().toString());
+        point.putLong("Pos",pos.pos().asLong());
+        tag.put(key,point);
+    }
+
+    private static GlobalPos getPos(CompoundTag tag,String key) {
+        if(!tag.contains(key))return null;
+        var point=tag.getCompound(key);
+        var id=ResourceLocation.tryParse(point.getString("Dimension"));
+        return id==null?null:GlobalPos.of(ResourceKey.create(Registries.DIMENSION,id),BlockPos.of(point.getLong("Pos")));
+    }
+}

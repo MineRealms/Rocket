@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "DQD",
+    "QEQ",
+    " Q "
+  ],
+  "key": {
+    "D": {
+      "item": "minecraft:diamond"
+    },
+    "Q": {
+      "item": "immersiveastra:crystal_bug_crystal"
+    },
+    "E": {
+      "item": "immersiveastra:solar_energy_collector"
+    }
+  },
+  "result": {
+    "id": "immersiveastra:solar_fire_laser"
+  }
+}

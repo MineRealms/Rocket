@@ -137,6 +137,8 @@ public final class AstraIndustryRecipes {
                 .outputItems(item("s0_casing"), 32).save(provider);
 
         recipe(GTRecipeTypes.ASSEMBLY_LINE_RECIPES, "luv/cryogenic_manifold", LuV, 1000)
+                .scannerResearch(VACUUM_BAFFLE.get().getDefaultInstance())
+                .inputFluids(GTMaterials.SolderingAlloy.getFluid(576))
                 .inputItems(VACUUM_BAFFLE.get(), 2)
                 .inputItems(GTItems.ELECTRIC_PUMP_LuV.get(), 2)
                 .inputItems(plate, GTMaterials.NiobiumTitanium, 4)

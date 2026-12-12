@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SGS",
+    "GCG",
+    "SGS"
+  ],
+  "key": {
+    "S": {
+      "item": "immersiveastra:rammed_lunar_regolith"
+    },
+    "G": {
+      "item": "minecraft:glowstone_dust"
+    },
+    "C": {
+      "item": "immersiveastra:silvermoss"
+    }
+  },
+  "result": {
+    "count": 4,
+    "id": "immersiveastra:lunar_vein_light"
+  }
+}

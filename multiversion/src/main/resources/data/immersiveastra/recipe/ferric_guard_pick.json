@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "  H",
+    " P ",
+    "S  "
+  ],
+  "key": {
+    "H": {
+      "item": "immersiveastra:fired_ferric_head"
+    },
+    "P": {
+      "item": "immersiveastra:ferric_panel"
+    },
+    "S": {
+      "item": "minecraft:stick"
+    }
+  },
+  "result": {
+    "id": "immersiveastra:ferric_guard_pick"
+  },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "gcyr"
+    }
+  ]
+}
