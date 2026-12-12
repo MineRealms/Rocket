@@ -1,6 +1,6 @@
 package cn.minerealms.ImmersiveAstra.station;
 
-import com.gregtechceu.gtceu.api.gui.GuiTextures;
+import cn.minerealms.ImmersiveAstra.gui.ConsoleSkin;
 import com.gregtechceu.gtceu.api.machine.*;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IDisplayUIMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
@@ -13,6 +13,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import java.util.*;
+import java.util.function.Consumer;
 
 public final class StationMachine extends MultiblockControllerMachine implements IDisplayUIMachine, StationRelayController {
     private static final ManagedFieldHolder FIELDS=new ManagedFieldHolder(StationMachine.class,MultiblockControllerMachine.MANAGED_FIELD_HOLDER);
@@ -62,13 +63,88 @@ public final class StationMachine extends MultiblockControllerMachine implements
             default->{}
         }
     }
-    @Override public ModularUI createUI(Player player){
-        var screen=new WidgetGroup(8,8,306,136);
-        screen.setBackground(GuiTextures.DISPLAY);
-        screen.addWidget(new ComponentPanelWidget(6,6,this::addDisplayText).textSupplier(getLevel().isClientSide?null:this::addDisplayText).setMaxWidthLimit(294));
-        ModularUI ui=new ModularUI(322,244,this,player).background(GuiTextures.BACKGROUND).widget(screen);
-        String[] commands={"moon","earth","lander","supply","qualify","charge_suit","airlocks"};
-        for(int i=0;i<commands.length;i++){String command=commands[i];ui.widget(new ButtonWidget(8+(i%3)*103,151+(i/3)*30,99,26,click->{if(!click.isRemote)action(command,player);}).setButtonTexture(GuiTextures.BUTTON,new TextTexture("immersiveastra.station.action."+command).setWidth(93)));}
+    @Override
+    public ModularUI createUI(Player player) {
+        var ui = new ModularUI(318, 232, this, player).background(ConsoleSkin.shell());
+        ui.widget(new ImageWidget(7, 6, 304, 24, ConsoleSkin.header()));
+        ui.widget(new ComponentPanelWidget(17, 14, List.of(colored(ConsoleSkin.TEXT, "immersiveastra.station.title"))));
+        ui.widget(new ImageWidget(9, 36, 148, 84, ConsoleSkin.inset()));
+        ui.widget(new ImageWidget(161, 36, 148, 84, ConsoleSkin.inset()));
+        ui.widget(telemetry(17, 43, 132, this::stationOverview));
+        ui.widget(telemetry(169, 43, 132, this::stationStores));
+        ui.widget(new ImageWidget(9, 124, 300, 26, ConsoleSkin.inset()));
+        ui.widget(telemetry(17, 128, 284, this::stationAlerts));
+
+        ui.widget(operation(9, 156, 96, "moon", true, player));
+        ui.widget(operation(111, 156, 96, "earth", true, player));
+        ui.widget(operation(213, 156, 96, "lander", true, player));
+        ui.widget(operation(9, 181, 96, "supply", false, player));
+        ui.widget(operation(111, 181, 96, "qualify", false, player));
+        ui.widget(operation(213, 181, 96, "charge_suit", false, player));
+        ui.widget(operation(9, 206, 300, "airlocks", false, player));
         return ui;
+    }
+
+    private ComponentPanelWidget telemetry(int x, int y, int width, Consumer<List<Component>> contents) {
+        return new ComponentPanelWidget(x, y, contents)
+                .textSupplier(getLevel().isClientSide ? null : contents).setMaxWidthLimit(width).setSpace(2);
+    }
+
+    private ButtonWidget operation(int x, int y, int width, String command, boolean navigation, Player player) {
+        String key = "immersiveastra.station.action." + command;
+        // ButtonWidget draws the hover skin as an overlay, so both layers carry the label.
+        var label = new TextTexture(key, ConsoleSkin.TEXT).setDropShadow(false).setWidth(width - 12);
+        return new ButtonWidget(x, y, width, 21, click -> {
+            if (!click.isRemote) action(command, player);
+        }).setButtonTexture(ConsoleSkin.button(navigation ? "button_primary" : "button"), label)
+                .setHoverTexture(ConsoleSkin.button(navigation ? "button_primary_hover" : "button_hover"), label)
+                .setClickedTexture(ConsoleSkin.button("button_pressed"), label);
+    }
+
+    private void stationOverview(List<Component> lines) {
+        lines.add(colored(ConsoleSkin.TEAL, "immersiveastra.console.station.overview"));
+        lines.add(colored(isFormed() ? ConsoleSkin.MUTED : ConsoleSkin.FAULT,
+                isFormed() ? "immersiveastra.station.formed" : "gtceu.multiblock.invalid_structure"));
+        var s = station();
+        if (s == null) {
+            lines.add(colored(ConsoleSkin.AMBER, "immersiveastra.station.pending"));
+            return;
+        }
+        lines.add(Component.literal(s.name).withStyle(style -> style.withColor(ConsoleSkin.TEXT & 0xFFFFFF)));
+        lines.add(colored(ConsoleSkin.MUTED, "immersiveastra.station.body." + s.body));
+        lines.add(colored(ConsoleSkin.TEXT, "immersiveastra.station.travel." + s.travel.name().toLowerCase(Locale.ROOT)));
+        lines.add(colored(s.status == StationData.Status.READY ? ConsoleSkin.TEAL : ConsoleSkin.AMBER,
+                "immersiveastra.station.status." + s.status.name().toLowerCase(Locale.ROOT)));
+    }
+
+    private void stationStores(List<Component> lines) {
+        lines.add(colored(ConsoleSkin.TEAL, "immersiveastra.console.station.stores"));
+        var s = station();
+        if (s == null) {
+            lines.add(Component.literal("--").withStyle(style -> style.withColor(ConsoleSkin.MUTED & 0xFFFFFF)));
+            return;
+        }
+        lines.add(colored(ConsoleSkin.TEXT, "immersiveastra.console.station.oxygen", reserve(s.oxygen)));
+        lines.add(colored(ConsoleSkin.TEXT, "immersiveastra.console.station.scrubber", reserve(s.absorber)));
+        lines.add(colored(ConsoleSkin.TEXT, "immersiveastra.console.station.energy", reserve(s.energy)));
+        lines.add(colored(ConsoleSkin.TEXT, "immersiveastra.console.station.fuel", reserve(s.fuel)));
+        lines.add(colored(ConsoleSkin.TEXT, "immersiveastra.console.station.oxidizer", reserve(s.oxidizer)));
+    }
+
+    private void stationAlerts(List<Component> lines) {
+        var s = station();
+        if (s != null && !s.failure.isEmpty()) {
+            lines.add(Component.literal(s.failure).withStyle(style -> style.withColor(ConsoleSkin.FAULT & 0xFFFFFF)));
+        } else if (s != null && s.status == StationData.Status.READY && isFormed()) {
+            lines.add(colored(ConsoleSkin.MUTED, "immersiveastra.console.station.nominal"));
+        }
+    }
+
+    private static String reserve(double value) {
+        return String.format(Locale.ROOT, "%,d", (long) value);
+    }
+
+    private static Component colored(int color, String key, Object... arguments) {
+        return Component.translatable(key, arguments).withStyle(style -> style.withColor(color & 0xFFFFFF));
     }
 }

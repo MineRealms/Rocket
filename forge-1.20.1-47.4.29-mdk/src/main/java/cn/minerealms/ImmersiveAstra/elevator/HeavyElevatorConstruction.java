@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.elevator;
 import cn.minerealms.ImmersiveAstra.station.StationBlocks;
 import cn.minerealms.ImmersiveAstra.station.StationData;
 import cn.minerealms.ImmersiveAstra.station.StationService;
+import cn.minerealms.ImmersiveAstra.station.lighting.StationLighting;
 import com.gregtechceu.gtceu.common.data.GTBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -25,6 +26,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.level.ChunkEvent;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
@@ -42,6 +44,7 @@ public final class HeavyElevatorConstruction extends SavedData {
     private static final int PLACEMENTS_PER_TICK = 640;
     private static final int DECK_MIN_Y = -13;
     private static final int DECK_MAX_Y = 67;
+    private static final int[] LAMP_DECKS = {44, 65};
     private static final int UPDATE_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
     private static final ResourceLocation GTCA_CASING =
             ResourceLocation.fromNamespaceAndPath("gtca", "space_elevator_base_casing");
@@ -59,7 +62,7 @@ public final class HeavyElevatorConstruction extends SavedData {
                 case WALKWAY -> GTBlocks.CASING_STAINLESS_CLEAN.get().defaultBlockState();
                 case CASING -> StationBlocks.CASING.get().defaultBlockState();
                 case GLASS -> StationBlocks.WINDOW.get().defaultBlockState();
-                case LAMP -> Blocks.SEA_LANTERN.defaultBlockState();
+                case LAMP -> StationLighting.DECK.get().facing(Direction.DOWN);
                 case LADDER_NORTH -> ladder(Direction.NORTH);
                 case LADDER_SOUTH -> ladder(Direction.SOUTH);
                 case LADDER_EAST -> ladder(Direction.EAST);
@@ -92,6 +95,10 @@ public final class HeavyElevatorConstruction extends SavedData {
                 .toList();
     }
 
+    private record LegacyChunk(ServerLevel level, ChunkPos pos) {}
+    private static final java.util.Queue<LegacyChunk> LEGACY =
+            new java.util.concurrent.ConcurrentLinkedQueue<>();
+
     private final Map<UUID, Ticket> tickets = new LinkedHashMap<>();
     private int turn;
 
@@ -103,6 +110,7 @@ public final class HeavyElevatorConstruction extends SavedData {
 
     public static void init() {
         MinecraftForge.EVENT_BUS.addListener(HeavyElevatorConstruction::tick);
+        MinecraftForge.EVENT_BUS.addListener(HeavyElevatorConstruction::loadedChunk);
         HeavyElevatorGroundStructure.init();
     }
 
@@ -161,11 +169,53 @@ public final class HeavyElevatorConstruction extends SavedData {
                 / Plans.ORBITAL.size();
     }
 
+    public static boolean lampPosition(StationData.Station route, BlockPos pos) {
+        var local = pos.subtract(route.anchor());
+        return orbitalCell(local.getX(), local.getY(), local.getZ()) == Material.LAMP;
+    }
+
+    public static boolean isHull(StationData.Station route, BlockPos pos) {
+        var local = pos.subtract(route.anchor());
+        Material cell = orbitalCell(local.getX(), local.getY(), local.getZ());
+        return cell == Material.FLOOR || cell == Material.WALKWAY || cell == Material.CASING
+                || cell == Material.GLASS || cell == Material.LAMP;
+    }
+
+    private static void loadedChunk(ChunkEvent.Load event) {
+        if (event.getLevel() instanceof ServerLevel level
+                && event.getChunk() instanceof net.minecraft.world.level.chunk.LevelChunk
+                && level.dimension().equals(StationService.host(level.getServer()))) {
+            LEGACY.add(new LegacyChunk(level, event.getChunk().getPos()));
+        }
+    }
+
+    private static void replaceLegacyLamps(ServerLevel level) {
+        for (int budget = 0; budget < 8; budget++) {
+            LegacyChunk next = LEGACY.poll();
+            if (next == null) return;
+            if (next.level() != level || level.getChunkSource().getChunkNow(next.pos().x, next.pos().z) == null)
+                continue;
+            int minX = next.pos().getMinBlockX(), minZ = next.pos().getMinBlockZ();
+            var route = StationData.get(level.getServer()).at(minX + 8, minZ + 8);
+            if (route == null || !route.isHeavyElevator()) continue;
+            var anchor = route.anchor();
+            var pos = new BlockPos.MutableBlockPos();
+            for (int x = minX; x < minX + 16; x++) for (int z = minZ; z < minZ + 16; z++) {
+                for (int deck : LAMP_DECKS) {
+                    if (orbitalCell(x - anchor.getX(), deck, z - anchor.getZ()) != Material.LAMP) continue;
+                    pos.set(x, anchor.getY() + deck, z);
+                    if (level.getBlockState(pos).is(Blocks.SEA_LANTERN)) level.setBlock(pos, Material.LAMP.state(), UPDATE_FLAGS);
+                }
+            }
+        }
+    }
+
     private static void tick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         var server = event.getServer();
         ServerLevel level = server.getLevel(StationService.host(server));
         if (level == null) return;
+        replaceLegacyLamps(level);
         var data = storage(level);
         if (data.tickets.isEmpty()) return;
         var stations = StationData.get(server);

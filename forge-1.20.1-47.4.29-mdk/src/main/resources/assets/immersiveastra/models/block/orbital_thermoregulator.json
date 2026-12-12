@@ -1,7 +1,7 @@
 {
   "parent": "minecraft:block/cube_column",
   "textures": {
-    "end": "minecraft:block/blast_furnace_top",
-    "side": "minecraft:block/observer_back"
+    "end": "immersiveastra:block/orbital_magic/thermoregulator_cap",
+    "side": "immersiveastra:block/orbital_magic/thermoregulator_inactive"
   }
 }

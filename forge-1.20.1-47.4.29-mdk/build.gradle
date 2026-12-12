@@ -65,6 +65,11 @@ minecraft {
     }
 }
 
+def devClientHeap = providers.gradleProperty('devClientHeap').orElse('4g')
+tasks.withType(JavaExec).matching { it.name == 'runClient' }.configureEach {
+    maxHeapSize = devClientHeap.get()
+}
+
 repositories {
     if (providers.gradleProperty('rosettaBridgeDir').isPresent()) {
         flatDir { dirs providers.gradleProperty('rosettaBridgeDir').get() }

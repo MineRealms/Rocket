@@ -92,6 +92,16 @@ def vacuum_patches(pack, changes):
     return changes
 
 
+def station_lighting_source(lighting):
+    hook = '    blockLighting += rocketLighting(playerPos, worldGeoNormal, lightmap.x);'
+    if hook in lighting:
+        return lighting
+    lighting = replace_once(lighting, "void DoLighting(", '#include "/lib/rocket/station_lighting.glsl"\n\nvoid DoLighting(',
+                            "station lighting include")
+    return replace_once(lighting, "    blockLighting *= XLIGHT_I;", hook + "\n    blockLighting *= XLIGHT_I;",
+                        "station lamp diffuse")
+
+
 def patches(pack):
     common_path = pack / "shaders/lib/common.glsl"
     deferred_path = pack / "shaders/program/deferred1.glsl"
@@ -233,8 +243,10 @@ def patches(pack):
         "    if (texture2D(depthtex0, texCoord).r >= 0.999999 && isEyeInWater == 0) {\n"
         "        color = rocketAtmosphere(color, rocketViewRay(texCoord), rocketSunVector());\n"
         "    }\n\n    DoBSLTonemap(color);")
+    lighting_path = pack / "shaders/lib/lighting/mainLighting.glsl"
     return vacuum_patches(pack, {common_path: common, deferred_path: deferred, composite_path: composite,
-            fog_path: fog, cave_path: cave, entities_path: entities, entity_ids_path: entity_ids})
+            fog_path: fog, cave_path: cave, entities_path: entities, entity_ids_path: entity_ids,
+            lighting_path: station_lighting_source(lighting_path.read_text(encoding="utf-8"))})
 
 
 def main():

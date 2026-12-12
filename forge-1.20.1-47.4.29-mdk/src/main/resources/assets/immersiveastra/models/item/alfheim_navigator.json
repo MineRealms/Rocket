@@ -1,4 +1,4 @@
 {
   "parent": "minecraft:item/generated",
-  "textures": { "layer0": "minecraft:item/recovery_compass_00" }
+  "textures": { "layer0": "immersiveastra:item/orbital_magic/alfheim_navigator" }
 }

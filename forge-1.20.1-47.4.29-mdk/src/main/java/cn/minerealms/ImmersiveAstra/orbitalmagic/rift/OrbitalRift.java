@@ -38,7 +38,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -72,6 +74,11 @@ public final class OrbitalRift {
 
     private static final DeferredRegister<Item> ITEMS=DeferredRegister.create(ForgeRegistries.ITEMS,ExampleMod.MODID);
     public static final RegistryObject<Block> GATE=ExampleMod.BLOCKS.register("orbital_rift_gate",GateBlock::new);
+    private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
+            DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, ExampleMod.MODID);
+    public static final RegistryObject<BlockEntityType<RiftGateVisual>> GATE_VISUAL =
+            BLOCK_ENTITIES.register("orbital_rift_gate",
+                    () -> BlockEntityType.Builder.of(RiftGateVisual::new, GATE.get()).build(null));
     public static final RegistryObject<Item> GATE_ITEM=ITEMS.register("orbital_rift_gate",
             ()->new BlockItem(GATE.get(),new Item.Properties().rarity(Rarity.RARE)));
     public static final RegistryObject<Item> REAGENT=ITEMS.register("orbital_rift_reagent",
@@ -86,6 +93,7 @@ public final class OrbitalRift {
 
     public static void register(IEventBus bus) {
         ITEMS.register(bus);
+        BLOCK_ENTITIES.register(bus);
         MinecraftForge.EVENT_BUS.register(OrbitalRift.class);
     }
 
@@ -377,7 +385,7 @@ public final class OrbitalRift {
                         }))));
     }
 
-    private static final class GateBlock extends Block {
+    private static final class GateBlock extends Block implements EntityBlock {
         GateBlock(){
             super(BlockBehaviour.Properties.of().strength(4).sound(SoundType.AMETHYST)
                     .lightLevel(state->state.getValue(BlockStateProperties.LIT)?15:4));
@@ -386,13 +394,16 @@ public final class OrbitalRift {
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder) {
             builder.add(BlockStateProperties.LIT);
         }
+        @Override public RiftGateVisual newBlockEntity(BlockPos pos, BlockState state) {
+            return new RiftGateVisual(pos, state);
+        }
         @Override public void tick(BlockState state,ServerLevel level,BlockPos pos,RandomSource random) {
             if(state.getValue(BlockStateProperties.LIT))
                 level.setBlock(pos,state.setValue(BlockStateProperties.LIT,false),Block.UPDATE_CLIENTS);
         }
         @Override public void animateTick(BlockState state,Level level,BlockPos pos,RandomSource random) {
             if(!state.getValue(BlockStateProperties.LIT))return;
-            for(int particle=0;particle<6;particle++){
+            for(int particle=0;particle<3;particle++){
                 double angle=random.nextDouble()*Math.PI*2.0;
                 double radius=0.38+random.nextDouble()*0.32;
                 level.addParticle(ParticleTypes.REVERSE_PORTAL,pos.getX()+0.5+Math.cos(angle)*radius,

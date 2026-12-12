@@ -189,6 +189,15 @@ public final class ShaderpackBridge {
                 Minecraft client = Minecraft.getInstance();
                 return client.level != null && (EarthOrbitVisuals.supported(client.level.dimension())||lunarSurface(client.level.dimension())) ? 1 : 0;
             });
+            integer.invoke(holder, perFrame, "rocketFixtureCount",
+                    (IntSupplier) cn.minerealms.ImmersiveAstra.client.lighting.LampShaderLights::count);
+            for (int slot = 0; slot < cn.minerealms.ImmersiveAstra.client.lighting.LampShaderLights.MAX_LIGHTS; slot++) {
+                final int index = slot;
+                vector.invoke(holder, perFrame, "rocketFixturePos" + slot, (Supplier<Vector3f>) () ->
+                        cn.minerealms.ImmersiveAstra.client.lighting.LampShaderLights.position(index));
+                vector.invoke(holder, perFrame, "rocketFixtureColor" + slot, (Supplier<Vector3f>) () ->
+                        cn.minerealms.ImmersiveAstra.client.lighting.LampShaderLights.color(index));
+            }
             vector.invoke(holder, perFrame, "rocketMapInfo", (Supplier<Vector3f>) OrbitalTerrainRenderer::mapInfo);
             vector.invoke(holder, perFrame, "rocketMapOrigin", (Supplier<Vector3f>) OrbitalTerrainRenderer::mapOrigin);
             vector.invoke(holder, perFrame, "rocketWorldMapInfo", (Supplier<Vector3f>) WorldTerrainAtlas::info);

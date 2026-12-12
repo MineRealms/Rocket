@@ -259,6 +259,7 @@ public final class StationService {
             int tool=-1;for(int i=0;i<storage.getSlots();i++)if(storage.getStackInSlot(i).is(LunarContent.STATION_KIT.get()))tool=i;
             if(tool<0){s.failure="Deployment equipment missing";return;}storage.extractItem(tool,1,false);s.escrow=storage.serializeNBT();
             s.energy=400000;s.oxygen=3600;s.absorber=3600;
+            StationTemplate.installLights(level,s);
             s.status=StationData.Status.READY;s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();
         }
     }

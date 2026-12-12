@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "SPS",
+    "PPP"
+  ],
+  "key": {
+    "S": [
+      {
+        "tag": "forge:plates/steel"
+      },
+      {
+        "item": "minecraft:iron_ingot"
+      }
+    ],
+    "P": {
+      "item": "immersiveastra:station_light_panel"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:station_light_strip_4",
+    "count": 1
+  }
+}

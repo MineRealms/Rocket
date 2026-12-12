@@ -79,6 +79,22 @@ public final class StationTemplate {
                 &&cn.minerealms.ImmersiveAstra.station.airlock.PressureSeal.seals(level,floor,net.minecraft.core.Direction.UP);
     }
 
+    public static boolean isHullPanel(BlockPos relative) {
+        int x = relative.getX(), y = relative.getY(), z = relative.getZ();
+        if (y == 0 && x >= DECK_MIN_X && x <= DECK_MAX_X && z >= DECK_MIN_Z && z <= DECK_MAX_Z) return true;
+        if (x < 0 || x >= 5 || y < 0 || y >= 5 || z < 0 || z >= 7) return false;
+        char material = symbol(x, y, z);
+        return material == 'C' || material == 'D' || material == 'W';
+    }
+
+    static void installLights(ServerLevel level, StationData.Station station) {
+        var panel = cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.PANEL.get().facing(net.minecraft.core.Direction.DOWN);
+        for (var local : List.of(new BlockPos(2, 3, 2), new BlockPos(2, 3, 4))) {
+            var pos = station.anchor().offset(local);
+            if (level.isEmptyBlock(pos)) level.setBlockAndUpdate(pos, panel);
+        }
+    }
+
     public static boolean matches(ServerLevel level,StationData.Station station){
         return structureIntact(level,station)&&hatchClosed(level,station);
     }
@@ -94,7 +110,10 @@ public final class StationTemplate {
             }
             if(c.state().is(Blocks.IRON_DOOR)&&!isHatchHalf(placed,c.state().getValue(DoorBlock.HALF)))return false;
         }
-        for(int x=1;x<4;x++)for(int y=1;y<4;y++)for(int z=1;z<6;z++)if(!level.getBlockState(station.anchor().offset(x,y,z)).isAir())return false;
+        for(int x=1;x<4;x++)for(int y=1;y<4;y++)for(int z=1;z<6;z++){
+            var state=level.getBlockState(station.anchor().offset(x,y,z));
+            if(!state.isAir() && !cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.isMountedLight(state))return false;
+        }
         return true;
     }
 }

@@ -65,3 +65,11 @@ Rocket and launch-pad entity IDs 52010/52011 retain authored model normals and
 continuous shadow bias. The rocket's emissive exhaust path writes depth so the
 late atmospheric sky pass cannot replace visible flames. Other entity materials
 keep the pack's normal handling. The installer rejects conflicting entity IDs.
+
+## Station fixtures
+
+The installer adds station lighting to RocketFlow's diffuse pass. Oculus reads
+up to six nearby powered fixture segments and their configured colors. The
+extra diffuse light is limited by the existing block lightmap and by a client
+line-of-sight check. In other packs, the fixtures retain normal block light,
+tinted lenses and the LabPBR emissive mask.
