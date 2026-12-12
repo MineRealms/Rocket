@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.Container;
 import net.minecraft.world.CompoundContainer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
@@ -17,6 +18,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.util.BlockSnapshot;
+import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.fml.event.lifecycle.InterModProcessEvent;
 import net.minecraftforge.registries.ForgeRegistries;
 
@@ -28,6 +31,8 @@ import java.util.function.BiPredicate;
 
 public final class ThiefStorage {
     private static final String GENERATED = AstraThief.ID + ":generated_loot";
+    private static final String BAIT_GRACE_UNTIL = AstraThief.ID + ":placement_grace_until";
+    private static final int BAIT_GRACE_TICKS = 60 * 20;
     private static final TagKey<Block> PROTECTED = TagKey.create(Registries.BLOCK, AstraThief.id("protected_storage"));
     private static BiPredicate<ServerLevel, BlockPos> bandfolkProtectedLand = (level, pos) -> false;
     private static ToIntBiFunction<ServerLevel, BlockPos> bandfolkStorage = (level, pos) -> 0;
@@ -48,6 +53,22 @@ public final class ThiefStorage {
 
     static boolean protectedLand(ServerLevel level, BlockPos pos) {
         return bandfolkProtectedLand.test(level, pos);
+    }
+
+    static void playerPlaced(BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !(event.getEntity() instanceof Player)) return;
+        if (event instanceof BlockEvent.EntityMultiPlaceEvent multi) {
+            for (var placed : multi.getReplacedBlockSnapshots()) markNewStorage(level, placed);
+        } else markNewStorage(level, event.getBlockSnapshot());
+    }
+
+    private static void markNewStorage(ServerLevel level, BlockSnapshot placed) {
+        var pos = placed.getPos();
+        if (placed.getReplacedBlock().is(level.getBlockState(pos).getBlock())) return;
+        if (level.getBlockEntity(pos) instanceof RandomizableContainerBlockEntity box && supported(box)) {
+            box.getPersistentData().putLong(BAIT_GRACE_UNTIL, level.getGameTime() + BAIT_GRACE_TICKS);
+            box.setChanged();
+        }
     }
 
     public static void rememberGeneratedLoot(RandomizableContainerBlockEntity container) {
@@ -78,8 +99,13 @@ public final class ThiefStorage {
     }
 
     private static boolean protectedStorage(ServerLevel level, BlockPos pos, RandomizableContainerBlockEntity container) {
-        return generated(container) || LootEvidence.locked(container) || protectedBlock(container.getBlockState())
+        return recentlyPlaced(level, container) || generated(container) || LootEvidence.locked(container)
+                || protectedBlock(container.getBlockState())
                 || bandfolkStorage.applyAsInt(level, pos) < 0;
+    }
+
+    private static boolean recentlyPlaced(ServerLevel level, RandomizableContainerBlockEntity box) {
+        return box.getPersistentData().getLong(BAIT_GRACE_UNTIL) > level.getGameTime();
     }
 
     private static boolean supported(RandomizableContainerBlockEntity container) {
@@ -102,8 +128,8 @@ public final class ThiefStorage {
                 var chunk = level.getChunkSource().getChunkNow(x, z);
                 if (chunk == null) continue;
                 chunk.getBlockEntities().forEach((pos, entity) -> {
-                    if ((entity instanceof ChestBlockEntity || entity instanceof BarrelBlockEntity)
-                            && pos.distToCenterSqr(center) <= radiusSquared) positions.add(pos);
+                    if (entity instanceof RandomizableContainerBlockEntity box && supported(box)
+                            && pos.distToCenterSqr(center) <= radiusSquared && !recentlyPlaced(level, box)) positions.add(pos);
                 });
             }
         }

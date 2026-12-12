@@ -36,7 +36,7 @@ import javax.annotation.Nullable;
 public final class ThiefEntity extends Monster {
     private static final EntityDataAccessor<Boolean> CLIMBING =
             SynchedEntityData.defineId(ThiefEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final int THEFT_SLOTS = 5;
+    static final int THEFT_SLOTS = 5;
     private static final int LEGACY_SLOTS = 9;
     private final SimpleContainer stolen = new SimpleContainer(LEGACY_SLOTS);
     private long nextThreatScan;

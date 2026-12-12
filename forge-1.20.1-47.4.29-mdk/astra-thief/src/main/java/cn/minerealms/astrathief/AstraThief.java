@@ -16,6 +16,7 @@ import net.minecraftforge.common.world.BiomeModifier;
 import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.event.entity.SpawnPlacementRegisterEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -48,6 +49,7 @@ public final class AstraThief {
         bus.addListener(AstraThief::spawnPlacements);
         bus.addListener(AstraThief::creativeItems);
         bus.addListener(ThiefStorage::connectBandfolk);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, ThiefStorage::playerPlaced);
         NpcStorageLids.register(MinecraftForge.EVENT_BUS);
         context.registerConfig(ModConfig.Type.COMMON, ThiefConfig.SPEC);
     }

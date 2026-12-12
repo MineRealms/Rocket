@@ -23,6 +23,8 @@ final class ThiefClimb {
     private int deadline;
     private boolean gripping;
     private boolean mounting;
+    @Nullable private BlockPos landing;
+    private boolean descending;
 
     record Approach(ThiefClimb climb, @Nullable Path path) {}
 
@@ -57,6 +59,12 @@ final class ThiefClimb {
 
     void allowApproachTime(int ticks) {
         deadline += ticks;
+    }
+
+    ThiefClimb crossingTo(BlockPos ground) {
+        landing = ground.immutable();
+        deadline += 16 + 4 * (top.getY() - ground.getY());
+        return this;
     }
 
     @Nullable static ThiefClimb fromLedge(ServerLevel level, ThiefEntity thief, BlockPos top, Direction side) {
@@ -96,8 +104,18 @@ final class ThiefClimb {
         return feet.y >= center.y && feet.subtract(center).horizontalDistanceSqr() < 0.025;
     }
 
+    boolean completed(ThiefEntity thief) {
+        if (landing == null) return reachedTop(thief);
+        var offset = thief.position().subtract(Vec3.atBottomCenterOf(landing));
+        return Math.abs(offset.y) < .16 && offset.horizontalDistanceSqr() < .04;
+    }
+
     boolean tick(ServerLevel level, ThiefEntity thief, double approachSpeed) {
-        if (thief.tickCount >= deadline || !walkableTop(level, top) || reachedTop(thief)) return false;
+        if (thief.tickCount >= deadline || !walkableTop(level, top) || completed(thief)) return false;
+        if (landing != null && (descending || reachedTop(thief))) {
+            descending = true;
+            return descend(level, thief, landing);
+        }
         var feet = thief.position();
         var center = Vec3.atBottomCenterOf(top);
 
@@ -130,6 +148,19 @@ final class ThiefClimb {
         thief.setYRot(wallSide.toYRot());
         thief.fallDistance = 0;
         guide(thief, aim.subtract(feet), rise);
+        return true;
+    }
+
+    private boolean descend(ServerLevel level, ThiefEntity thief, BlockPos ground) {
+        if (!walkableTop(level, ground)) return false;
+        var feet = thief.position();
+        var offset = Vec3.atBottomCenterOf(ground).subtract(feet);
+        boolean crossingCrest = feet.y >= top.getY() && offset.horizontalDistanceSqr() > .025;
+        var next = ground.atY(Math.max(ground.getY(), Mth.floor(feet.y - .30)));
+        if (!crossingCrest && (!clear(level, next) || !clear(level, next.above()))) return false;
+        thief.climbing(true);
+        thief.fallDistance = 0;
+        guide(thief, offset, crossingCrest ? .018 : Math.max(-.30, offset.y));
         return true;
     }
 
