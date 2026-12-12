@@ -16,5 +16,6 @@
 | `07-platform-migration.md` | Forge 1.21 vs NeoForge 21.x、元数据、API、构建链 | 平台差异清单、ModDevGradle 迁移、`dev-mods.gradle` 不可用 |
 | `08-astra-code.md` | Astra 272 个 Java、42 个 Mixin | 代码层破坏点、Mixin 目标清单、可保留/必重写 |
 | `09-astra-resources.md` | 资源/数据格式 | pack_format、目录去复数、`forge:`→`c:`/`neoforge:`、资产可复用性 |
-| [10-version-matrix](10-version-matrix.md) | 35 条依赖记录 | [机器可读清单](10-version-matrix.json) |
+| [10-version-matrix](10-version-matrix.md) | 36 条依赖记录 | [机器可读清单](10-version-matrix.json) |
 | [11-runtime-check](11-runtime-check.md) | NeoForge 1.21.1 联测 | [补充包锁文件](neoforge-1.21.1.lock.json) |
+| [12-pollution](12-pollution.md) | Pollution 必需及可选前置 | 源码核对及神秘能源独立试载 |

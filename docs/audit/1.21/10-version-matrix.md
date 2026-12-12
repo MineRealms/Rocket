@@ -2,7 +2,7 @@
 
 [复核记录](11-runtime-check.md) · [JSON](10-version-matrix.json) · [补充包](neoforge-1.21.1.lock.json)
 
-35 条记录含基础依赖、替代项、库和别名。按 `status1211` 判断组合兼容性。`has121` 只描述是否有相关实现。开发服加载不代表每项功能均验证。
+36 条记录含基础依赖、替代项、库和别名。按 `status1211` 判断组合兼容性。`has121` 只描述是否有相关实现。开发服加载不代表每项功能均验证。
 
 | 依赖与来源 | 1.20.1 | 1.21.1 目标 | 状态 | 说明 |
 |---|---|---|---|---|
@@ -41,3 +41,6 @@
 | [configuration-forge](https://modrinth.com/mod/configuration/versions) | 2.2.0 | 见 configuration | 库或别名 | 与 configuration 同一项，不另装 Forge 版本。 |
 | [orekit](https://www.orekit.org/) | 12.2.1 | 12.2.1（当前版本，与 MC 无关） | 库或别名 | 纯 Java 航天轨道力学库（Hipparchus 系），不受 MC 版本约束，1.21 迁移无需换版。 |
 | [observerlib](https://www.curseforge.com/minecraft/mc-mods/observerlib/files/8726128) | — | 1.10.3 | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
+| [thaumicenergistics](https://github.com/thaumcraft-port/thaumcraft-addons/tree/main/mods/1.21.1) | 20711 (Pollution compileOnly) | tc_energy 2.4.17-alpha | 冲突 | Pollution 可选。实测 tc_energy 在 TC4R 20795 注册阶段缺少 VisChannel，未加入锁文件。 |
+
+详见 [Pollution 直接依赖复核](12-pollution.md)。

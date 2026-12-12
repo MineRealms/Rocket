@@ -547,5 +547,21 @@
     "notes": "GCYR NeoForge 开发环境联测通过。",
     "evidenceUrl": "https://www.curseforge.com/minecraft/mc-mods/observerlib/files/8726128",
     "status1211": "dev-runtime"
+  },
+  {
+    "modId": "thaumicenergistics",
+    "v1201": "20711 (Pollution compileOnly)",
+    "slug": "tc_energy",
+    "has121": true,
+    "v121": "tc_energy 2.4.17-alpha",
+    "loaders": [
+      "neoforge"
+    ],
+    "lastSupportedMc": "1.21.1",
+    "evidenceUrl": "https://github.com/thaumcraft-port/thaumcraft-addons/tree/main/mods/1.21.1",
+    "confidence": "high",
+    "notes": "Pollution 可选。实测 tc_energy 在 TC4R 20795 注册阶段缺少 VisChannel，未加入锁文件。",
+    "category": "mc",
+    "status1211": "conflict"
   }
 ]
