@@ -32,11 +32,11 @@ final class ThiefSpawn {
         @Override public void modify(Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
             if (phase != Phase.AFTER_EVERYTHING) return;
             var spawns = builder.getMobSpawnSettings().getSpawner(MobCategory.MONSTER);
-            int skeletonWeight = spawns.stream().filter(entry -> entry.type == EntityType.SKELETON)
+            int creeperWeight = spawns.stream().filter(entry -> entry.type == EntityType.CREEPER)
                     .mapToInt(entry -> entry.getWeight().asInt()).sum();
-            if (skeletonWeight > 0) {
+            if (creeperWeight > 0) {
                 spawns.add(new MobSpawnSettings.SpawnerData(AstraThief.THIEF.get(),
-                        Math.max(1, Math.round(skeletonWeight / 5.0f)), 1, 1));
+                        Math.max(1, Math.round(creeperWeight / 2.0f)), 1, 1));
             }
         }
 

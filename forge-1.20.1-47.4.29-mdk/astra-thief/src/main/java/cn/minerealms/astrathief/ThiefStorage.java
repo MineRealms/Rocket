@@ -7,8 +7,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.Container;
 import net.minecraft.world.CompoundContainer;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
@@ -19,11 +17,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.player.PlayerContainerEvent;
-import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.InterModProcessEvent;
 import net.minecraftforge.registries.ForgeRegistries;
 
@@ -33,10 +26,7 @@ import java.util.List;
 import java.util.function.ToIntBiFunction;
 import java.util.function.BiPredicate;
 
-@Mod.EventBusSubscriber(modid = AstraThief.ID)
 public final class ThiefStorage {
-    private static final String PLAYER_PLACED = AstraThief.ID + ":player_placed";
-    private static final String USED = AstraThief.ID + ":used";
     private static final String GENERATED = AstraThief.ID + ":generated_loot";
     private static final TagKey<Block> PROTECTED = TagKey.create(Registries.BLOCK, AstraThief.id("protected_storage"));
     private static BiPredicate<ServerLevel, BlockPos> bandfolkProtectedLand = (level, pos) -> false;
@@ -60,36 +50,6 @@ public final class ThiefStorage {
         return bandfolkProtectedLand.test(level, pos);
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onPlaced(BlockEvent.EntityPlaceEvent event) {
-        if (!(event.getLevel() instanceof ServerLevel level) || !(event.getEntity() instanceof Player)) return;
-        if (level.getBlockEntity(event.getPos()) instanceof RandomizableContainerBlockEntity container
-                && supported(container) && !generated(container)) {
-            container.getPersistentData().putBoolean(PLAYER_PLACED, true);
-            container.setChanged();
-        }
-    }
-
-    @SubscribeEvent
-    public static void onOpen(PlayerContainerEvent.Open event) {
-        if (event.getEntity().level().isClientSide || event.getEntity().isSpectator()
-                || !(event.getContainer() instanceof ChestMenu menu)) return;
-        if (menu.getContainer() instanceof CompoundContainer pair) {
-            rememberOpened(LootEvidence.firstHalf(pair));
-            rememberOpened(LootEvidence.secondHalf(pair));
-        } else {
-            rememberOpened(menu.getContainer());
-        }
-    }
-
-    static void rememberOpened(Container inventory) {
-        if (inventory instanceof RandomizableContainerBlockEntity container && supported(container)
-                && container.getPersistentData().getBoolean(PLAYER_PLACED) && !generated(container)) {
-            container.getPersistentData().putBoolean(USED, true);
-            container.setChanged();
-        }
-    }
-
     public static void rememberGeneratedLoot(RandomizableContainerBlockEntity container) {
         if (!supported(container) || !(container.getLevel() instanceof ServerLevel)
                 || container.getPersistentData().getBoolean(GENERATED)) return;
@@ -105,25 +65,21 @@ public final class ThiefStorage {
     static Container available(ServerLevel level, BlockPos pos) {
         if (!level.hasChunkAt(pos) || !(level.getBlockEntity(pos) instanceof RandomizableContainerBlockEntity container)
                 || !supported(container)) return null;
-        int status = status(level, pos, container);
+        if (protectedStorage(level, pos, container)) return null;
         var state = level.getBlockState(pos);
         if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
             var other = pos.relative(ChestBlock.getConnectedDirection(state));
             if (!level.hasChunkAt(other) || !(level.getBlockEntity(other) instanceof ChestBlockEntity half)) return null;
-            int partnerStatus = status(level, other, half);
-            if (status < 0 || partnerStatus < 0 || Math.max(status, partnerStatus) == 0) return null;
+            if (protectedStorage(level, other, half)) return null;
             return state.getValue(ChestBlock.TYPE) == ChestType.LEFT
                     ? new CompoundContainer(container, half) : new CompoundContainer(half, container);
         }
-        return status > 0 ? container : null;
+        return container;
     }
 
-    private static int status(ServerLevel level, BlockPos pos, RandomizableContainerBlockEntity container) {
-        if (generated(container) || LootEvidence.locked(container)
-                || protectedBlock(container.getBlockState())) return -1;
-        int bandfolk = bandfolkStorage.applyAsInt(level, pos);
-        if (bandfolk < 0) return -1;
-        return bandfolk > 0 || container.getPersistentData().getBoolean(USED) ? 1 : 0;
+    private static boolean protectedStorage(ServerLevel level, BlockPos pos, RandomizableContainerBlockEntity container) {
+        return generated(container) || LootEvidence.locked(container) || protectedBlock(container.getBlockState())
+                || bandfolkStorage.applyAsInt(level, pos) < 0;
     }
 
     private static boolean supported(RandomizableContainerBlockEntity container) {
@@ -170,7 +126,11 @@ public final class ThiefStorage {
     }
 
     static boolean visible(ThiefEntity thief, ServerLevel level, BlockPos pos) {
-        var hit = level.clip(new ClipContext(thief.getEyePosition(), Vec3.atCenterOf(pos),
+        return visibleFrom(thief, level, thief.getEyePosition(), pos);
+    }
+
+    static boolean visibleFrom(ThiefEntity thief, ServerLevel level, Vec3 eyes, BlockPos pos) {
+        var hit = level.clip(new ClipContext(eyes, Vec3.atCenterOf(pos),
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, thief));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
     }

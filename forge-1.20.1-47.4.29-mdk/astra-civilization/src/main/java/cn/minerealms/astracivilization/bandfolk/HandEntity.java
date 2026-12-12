@@ -165,7 +165,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             }
             boolean night = level().isNight();
             boolean canRunErrands = !night && brain.villageCanRunErrands();
-            if (tickVillageDefense(night) || recovery.seek(level, null, canRunErrands)) {
+            if (tickVillageDefense(night) || recovery.seek(level, null, !night && (canRunErrands || recovery.urgent()))) {
                 brain.usePathDoors();
                 return;
             }
@@ -230,6 +230,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         brain.stopScavenging();
         jobs.stopStoring(this);
         recovery.stopSeeking();
+        recovery.combatSupplies((ServerLevel) level(), null, !villageRetreat);
         if (villageRetreat) brain.flee(villageTarget);
         else brain.defendVillage(villageTarget);
         return true;
@@ -367,12 +368,16 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             }
         }
         var equipped = stack.split(1);
-        setItemSlotAndDropWhenKilled(slot, equipped);
+        equipFoundGear(equipped);
         finishPickup(item, stack, 1);
     }
 
     boolean canGather(ItemEntity item) {
         return item.isAlive() && !item.hasPickUpDelay() && wantsToPickUp(item.getItem()) && HandJobs.unreserved(item);
+    }
+
+    void equipFoundGear(ItemStack stack) {
+        setItemSlotAndDropWhenKilled(getEquipmentSlotForItem(stack), stack);
     }
 
     void finishPickup(ItemEntity item, ItemStack remaining, int pickedUp) {

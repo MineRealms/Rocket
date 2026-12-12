@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -22,16 +23,16 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.util.BlockSnapshot;
 import net.minecraftforge.common.util.FakePlayer;
-import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 import net.minecraftforge.fml.ModList;
@@ -66,13 +67,55 @@ public final class ThiefGameTests {
             level.updateSkyBrightness();
         }
         var spawnEntries = level.getBiome(surface).value().getMobSettings().getMobs(MobCategory.MONSTER).unwrap();
-        int skeletonWeight = spawnEntries.stream().filter(entry -> entry.type == EntityType.SKELETON)
+        int creeperWeight = spawnEntries.stream().filter(entry -> entry.type == EntityType.CREEPER)
                 .mapToInt(entry -> entry.getWeight().asInt()).sum();
-        test.assertTrue(skeletonWeight > 0 && spawnEntries.stream().anyMatch(entry ->
+        test.assertTrue(creeperWeight > 0 && spawnEntries.stream().anyMatch(entry ->
                         entry.type == AstraThief.THIEF.get() && entry.minCount == 1 && entry.maxCount == 1
-                                && entry.getWeight().asInt() == Math.max(1, Math.round(skeletonWeight / 5.0f))),
-                "The thief was not added with one fifth of the skeleton spawn weight");
+                                && entry.getWeight().asInt() == Math.max(1, Math.round(creeperWeight / 2.0f))),
+                "The thief was not added with half the creeper spawn weight");
         test.succeed();
+    }
+
+    @GameTest(template = "thief_field", timeoutTicks = 200)
+    public static void thiefIgnoresSleepingVillagerAndEscapesWithOneStack(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(7, 2, 7)).atY(level.getMaxBuildHeight() - 44);
+        for (var floor : BlockPos.betweenClosed(start.offset(-16, -1, -4), start.offset(16, -1, 4))) {
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        }
+        var head = start.north(2);
+        var bed = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
+        level.setBlock(head, bed.setValue(BedBlock.PART, BedPart.HEAD), Block.UPDATE_CLIENTS);
+        level.setBlockAndUpdate(head.south(), bed.setValue(BedBlock.PART, BedPart.FOOT));
+        var box = start.east(2);
+        level.setBlockAndUpdate(box, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity) level.getBlockEntity(box);
+        chest.setItem(0, new ItemStack(Items.EMERALD, 3));
+        chest.setItem(1, new ItemStack(Items.COBBLESTONE, 5));
+
+        var villager = EntityType.VILLAGER.create(level);
+        villager.setNoAi(true);
+        villager.setPos(Vec3.atBottomCenterOf(head));
+        level.addFreshEntity(villager);
+        var thief = AstraThief.THIEF.get().create(level);
+        thief.setPersistenceRequired();
+        thief.setPos(Vec3.atBottomCenterOf(start));
+        level.addFreshEntity(thief);
+        if (ModList.get().isLoaded("bandfolk")) {
+            test.assertTrue(thief.danger() != null, "The thief ignored an awake Bandfolk villager");
+        }
+        villager.startSleeping(head);
+        test.assertTrue(villager.isSleeping() && thief.danger() == null,
+                "The thief still saw the sleeping villager as a threat");
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(chest.getItem(0).isEmpty() && thief.lootEscapeOrigin() != null,
+                        "The thief did not take the valuables and start its retreat beside the sleeping villager"))
+                .thenWaitUntil(() -> test.assertTrue(villager.isSleeping() && chest.getItem(1).getCount() == 5
+                                && thief.hasFreeSlot() && thief.getMainHandItem().is(Items.EMERALD)
+                                && thief.lootEscapeOrigin() == null && thief.distanceToSqr(Vec3.atCenterOf(box)) >= 49,
+                        "The thief did not escape with the stolen stack while the villager slept"))
+                .thenExecute(villager::stopSleeping)
+                .thenSucceed();
     }
 
     @GameTest(template = "thief_field")
@@ -87,10 +130,8 @@ public final class ThiefGameTests {
         ChestBlockEntity ownerChest = (ChestBlockEntity) test.getBlockEntity(owned);
         ChestBlockEntity treasure = (ChestBlockEntity) test.getBlockEntity(generated);
         var player = test.makeMockSurvivalPlayer();
-        ThiefStorage.onPlaced(new BlockEvent.EntityPlaceEvent(
-                BlockSnapshot.create(level.dimension(), level, ownedWorld), Blocks.STONE.defaultBlockState(), player));
-        test.assertTrue(ThiefStorage.available(level, ownedWorld) == null, "An unopened chest was classified as used");
-        ThiefStorage.rememberOpened(ownerChest);
+        test.assertTrue(ThiefStorage.available(level, ownedWorld) == ownerChest,
+                "An ordinary storage chest should be detectable before any player opens it");
         var locked = ownerChest.saveWithoutMetadata();
         locked.putString("Lock", "warehouse key");
         ownerChest.load(locked);
@@ -102,7 +143,6 @@ public final class ThiefGameTests {
         treasure.setLootTable(ResourceLocation.parse("minecraft:chests/simple_dungeon"), 123);
         test.assertTrue(ThiefStorage.available(level, generatedWorld) == null, "An unopened loot table could be stolen from");
         treasure.unpackLootTable(player);
-        ThiefStorage.rememberOpened(treasure);
         treasure.setItem(0, new ItemStack(Items.DIAMOND, 5));
         test.assertTrue(ThiefStorage.available(level, generatedWorld) == null, "An opened dungeon chest lost its provenance");
         var thief = test.spawn(AstraThief.THIEF.get(), new BlockPos(4, 2, 5));
@@ -111,13 +151,13 @@ public final class ThiefGameTests {
         };
         observer.setPos(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(4, 2, 3))));
         level.addNewPlayer(observer);
+        test.assertTrue(thief.distanceToSqr(observer) < 25, "The observer is too far away to test the fear range");
         test.runAfterDelay(38, () -> {
             try {
-                test.assertTrue(thief.distanceToSqr(observer) < 25 && thief.danger() == null,
-                        "A nearby creative observer scared the thief away");
+                test.assertTrue(thief.danger() == null, "A creative observer scared the thief away");
                 test.assertTrue(ownerChest.getItem(0).isEmpty() && ownerChest.getItem(1).getCount() == 5
                                 && treasure.getItem(0).getCount() == 5,
-                        "The thief did not restrict theft to valuable contents of the used chest");
+                        "The thief did not restrict theft to valuable contents of the ordinary chest");
                 test.assertTrue(thief.saveWithoutId(new CompoundTag()).getList("StolenItems", Tag.TAG_COMPOUND).size() == 1,
                         "Transferred items were not recorded in the thief's stash");
                 test.assertTrue(thief.hurt(level.damageSources().playerAttack(observer), 1) && thief.danger() != null,
@@ -182,8 +222,87 @@ public final class ThiefGameTests {
         var thief = test.spawn(AstraThief.THIEF.get(), new BlockPos(8, 2, 7));
         test.spawnWithNoFreeWill(EntityType.IRON_GOLEM, new BlockPos(6, 2, 7));
         double startY = thief.getY();
-        test.succeedWhen(() -> test.assertTrue(thief.getY() >= startY + 2.0,
-                "The thief did not climb the reachable ledge while cornered: " + thief.position()));
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(thief.climbing() && thief.getY() >= startY + 1.0,
+                        "The cornered thief did not grip the ledge wall: " + thief.position()))
+                .thenIdle(6)
+                .thenExecute(() -> test.assertTrue(thief.getY() >= startY + 2.9,
+                        "The thief did not climb the remaining ledge faster than a spider: " + thief.position()))
+                .thenWaitUntil(() -> test.assertTrue(!thief.climbing() && thief.getY() >= startY + 2.9,
+                        "The thief failed to finish mounting the ledge: " + thief.position()))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "thief_field", timeoutTicks = 150)
+    public static void thiefClimbsToValuablesInsteadOfSearchingAJunkChest(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(7, 2, 7)).atY(level.getMaxBuildHeight() - 55);
+        for (var pos : BlockPos.betweenClosed(start.offset(-4, -1, -4), start.offset(10, -1, 4))) {
+            level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        for (var pos : BlockPos.betweenClosed(start.offset(3, 0, -3), start.offset(8, 3, 3))) {
+            level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        var junkPos = start.north(2);
+        level.setBlockAndUpdate(junkPos, Blocks.BARREL.defaultBlockState());
+        var junk = (BarrelBlockEntity) level.getBlockEntity(junkPos);
+        junk.setItem(0, new ItemStack(Items.COBBLESTONE, 5));
+
+        var target = start.offset(5, 4, 0);
+        level.setBlockAndUpdate(target, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity) level.getBlockEntity(target);
+        chest.setItem(0, new ItemStack(Items.EMERALD, 3));
+        var dropPos = Vec3.atBottomCenterOf(start.south(2));
+        var droppedDiamond = new ItemEntity(level, dropPos.x, dropPos.y, dropPos.z, new ItemStack(Items.DIAMOND));
+        level.addFreshEntity(droppedDiamond);
+
+        var thief = AstraThief.THIEF.get().create(level);
+        thief.setPersistenceRequired();
+        thief.setPos(Vec3.atBottomCenterOf(start));
+        level.addFreshEntity(thief);
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(thief.climbing() && thief.getY() >= start.getY() + 1,
+                        "The thief did not climb toward the valuables: " + thief.position()))
+                .thenWaitUntil(() -> test.assertTrue(chest.getItem(0).isEmpty() && thief.getMainHandItem().is(Items.EMERALD)
+                                && droppedDiamond.isAlive() && junk.getItem(0).getCount() == 5
+                                && !level.getBlockState(junkPos).getValue(BarrelBlock.OPEN),
+                        "The thief did not stay focused on the elevated chest: " + thief.position()))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_diagonal_wall", timeoutTicks = 125)
+    public static void thiefLinesUpWithTheFaceOfADiagonalTower(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(7, 2, 7)).atY(level.getMaxBuildHeight() - 61);
+        for (var pos : BlockPos.betweenClosed(start.offset(-3, -1, -3), start.offset(9, -1, 9))) {
+            level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        for (var pos : BlockPos.betweenClosed(start.offset(3, 0, 3), start.offset(6, 3, 6))) {
+            level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        var target = start.offset(4, 4, 4);
+        level.setBlockAndUpdate(target, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity) level.getBlockEntity(target);
+        chest.setItem(0, new ItemStack(Items.EMERALD, 3));
+
+        var thief = AstraThief.THIEF.get().create(level);
+        thief.setPersistenceRequired();
+        thief.setPos(Vec3.atBottomCenterOf(start).add(0.22, 0, -0.24));
+        level.addFreshEntity(thief);
+        test.startSequence()
+                .thenIdle(8)
+                .thenExecute(() -> {
+                    var foot = thief.getNavigation().getTargetPos();
+                    test.assertTrue(foot != null && foot.getY() == start.getY()
+                                    && (foot.getX() == start.getX() + 2 && foot.getZ() >= start.getZ() + 3
+                                            || foot.getZ() == start.getZ() + 2 && foot.getX() >= start.getX() + 3),
+                            "The thief did not choose a wall foot on the diagonal tower: " + foot);
+                })
+                .thenWaitUntil(() -> test.assertTrue(thief.climbing() && thief.getY() >= start.getY() + 1,
+                        "The thief could not line up and climb after reaching the wall: " + thief.position()))
+                .thenWaitUntil(() -> test.assertTrue(chest.getItem(0).isEmpty() && thief.getMainHandItem().is(Items.EMERALD),
+                        "The thief failed to reach the chest after mounting the tower: " + thief.position()))
+                .thenSucceed();
     }
 
     @GameTest(template = "thief_field", timeoutTicks = 200)
@@ -200,8 +319,6 @@ public final class ThiefGameTests {
         level.setBlockAndUpdate(outsidePos, Blocks.BARREL.defaultBlockState());
         var barrel = (BarrelBlockEntity) level.getBlockEntity(worldPos);
         var outside = (BarrelBlockEntity) level.getBlockEntity(outsidePos);
-        rememberPlayerStorage(test, barrel);
-        rememberPlayerStorage(test, outside);
         outside.setItem(0, new ItemStack(Items.NETHER_STAR));
         var held = new ItemStack(Items.GOLDEN_AXE);
         barrel.setItem(0, new ItemStack(Items.COBBLESTONE, 7));
@@ -218,6 +335,11 @@ public final class ThiefGameTests {
         var nearby = ThiefStorage.nearby(level, thief, 8);
         test.assertTrue(nearby.contains(worldPos) && !nearby.contains(outsidePos),
                 "Chest detection did not include exactly eight blocks and exclude nine");
+        test.runAfterDelay(165, () -> test.assertTrue(barrel.getItem(1).isEmpty(),
+                "The thief could not reach the barrel eight blocks away. Position: " + thief.position()
+                        + ", destination: " + thief.getNavigation().getTargetPos() + ", box: " + worldPos
+                        + ", age: " + thief.tickCount + ", on ground: " + thief.onGround()
+                        + ", next to threat: " + (thief.danger() != null)));
         test.startSequence()
                 .thenWaitUntil(() -> test.assertTrue(level.getBlockState(worldPos).getValue(BarrelBlock.OPEN),
                         "The thief did not seek and open the barrel eight blocks away"))
@@ -234,6 +356,43 @@ public final class ThiefGameTests {
                 .thenIdle(12)
                 .thenExecute(() -> test.assertTrue(!level.getBlockState(worldPos).getValue(BarrelBlock.OPEN),
                         "The barrel stayed open after the thief left"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "thief_field", timeoutTicks = 170)
+    public static void thiefSprintsAroundWallToUnopenedElevatedChest(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(3, 2, 5)).atY(level.getMaxBuildHeight() - 31);
+        for (var floor : BlockPos.betweenClosed(start.offset(-2, -1, -4), start.offset(10, -1, 4))) {
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        }
+        for (var wall : BlockPos.betweenClosed(start.offset(3, 0, -2), start.offset(3, 2, 2))) {
+            level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+        }
+        var target = start.offset(7, 1, 0);
+        level.setBlockAndUpdate(target.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(target, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity) level.getBlockEntity(target);
+        chest.setItem(0, new ItemStack(Items.DIAMOND, 3));
+        chest.setItem(1, new ItemStack(Items.COBBLESTONE, 4));
+
+        var thief = AstraThief.THIEF.get().create(level);
+        thief.setPersistenceRequired();
+        thief.setPos(Vec3.atBottomCenterOf(start));
+        level.addFreshEntity(thief);
+        test.assertTrue(!ThiefStorage.visible(thief, level, target),
+                "The wall did not hide the chest from the thief's starting position");
+        test.runAfterDelay(150, () -> test.assertTrue(chest.getItem(0).isEmpty(),
+                "The hidden chest kept its diamonds. Position: " + thief.position() + ", destination: "
+                        + thief.getNavigation().getTargetPos() + ", box: " + target + ", held: " + thief.getMainHandItem()));
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(thief.isSprinting() && !thief.getNavigation().isDone()
+                                && thief.getNavigation().getTargetPos().distSqr(target) <= 2
+                                && thief.position().distanceToSqr(Vec3.atBottomCenterOf(start)) > 1,
+                        "The thief did not start running toward the hidden chest"))
+                .thenWaitUntil(() -> test.assertTrue(chest.getItem(0).isEmpty() && chest.getItem(1).getCount() == 4
+                                && thief.getMainHandItem().is(Items.DIAMOND),
+                        "The thief failed to go around the wall and take only the valuable stack"))
                 .thenSucceed();
     }
 
@@ -305,14 +464,13 @@ public final class ThiefGameTests {
     }
 
     @GameTest(template = "thief_field", timeoutTicks = 120)
-    public static void thiefBreaksABlockedUsedChestForItsValuables(GameTestHelper test) {
+    public static void thiefBreaksABlockedChestForItsValuables(GameTestHelper test) {
         var level = test.getLevel();
         var target = new BlockPos(5, 2, 5);
         var worldPos = test.absolutePos(target);
         test.setBlock(target, Blocks.CHEST);
         test.setBlock(target.above(), Blocks.STONE);
         var chest = (ChestBlockEntity) test.getBlockEntity(target);
-        rememberPlayerStorage(test, chest);
         chest.setItem(0, new ItemStack(Items.EMERALD, 3));
         chest.setItem(1, new ItemStack(Items.COBBLESTONE, 2));
         var thief = test.spawn(AstraThief.THIEF.get(), new BlockPos(3, 2, 5));
@@ -326,14 +484,6 @@ public final class ThiefGameTests {
                                     .mapToInt(item -> item.getItem().getCount()).sum() == 2,
                     "Breaking a chest failed to drop the box and leave the ordinary contents");
         });
-    }
-
-    private static void rememberPlayerStorage(GameTestHelper test, RandomizableContainerBlockEntity box) {
-        var level = test.getLevel();
-        ThiefStorage.onPlaced(new BlockEvent.EntityPlaceEvent(
-                BlockSnapshot.create(level.dimension(), level, box.getBlockPos()),
-                Blocks.STONE.defaultBlockState(), test.makeMockSurvivalPlayer()));
-        ThiefStorage.rememberOpened(box);
     }
 
     @GameTest(template = "thief_field")

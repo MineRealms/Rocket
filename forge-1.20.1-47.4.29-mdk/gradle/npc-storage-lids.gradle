@@ -6,10 +6,14 @@ def lidsPackage = [
 
 def lidsSources = tasks.register('generateNpcStorageLids', Copy) {
     from(rootProject.file('gradle/shared/NpcStorageLids.java.template'))
+    if (project.path != ':astra-thief') {
+        from(rootProject.file('gradle/shared/NpcMedicine.java.template'))
+        from(rootProject.file('gradle/shared/NpcAid.java.template'))
+    }
     into(layout.buildDirectory.dir('generated/sources/npcStorage'))
     filteringCharset = 'UTF-8'
     filter(org.apache.tools.ant.filters.ReplaceTokens, tokens: [PACKAGE: lidsPackage])
-    rename { 'NpcStorageLids.java' }
+    rename { it.replace('.template', '') }
 }
 
 sourceSets.main.java.srcDir(lidsSources)

@@ -205,6 +205,7 @@ final class HandBrain {
         if (opponent != null) {
             stopScavenging();
             hand.recovery.stopSeeking();
+            hand.recovery.combatSupplies(level, band, true);
             hand.jobs.interrupt(hand); fight(opponent); return;
         }
         if (hand.getTarget() != null) stopVillageDefense();

@@ -55,6 +55,12 @@ public final class VenusResident extends AbstractVillager {
     private int lastSeenThreat;
     private int spellDelay;
 
+    VenusResidentSupplies supplies() { return supplies; }
+
+    void equipFoundGear(ItemStack stack) {
+        setItemSlotAndDropWhenKilled(getEquipmentSlotForItem(stack), stack);
+    }
+
     VenusResident(EntityType<? extends VenusResident> type, Level level) {
         super(type, level);
         setCanPickUpLoot(true);
@@ -170,7 +176,7 @@ public final class VenusResident extends AbstractVillager {
                     return;
                 }
             }
-            setItemSlotAndDropWhenKilled(slot, stack.split(1));
+            equipFoundGear(stack.split(1));
             remaining = stack;
         } else {
             remaining = getInventory().addItem(stack);

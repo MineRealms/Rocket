@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.venus;
 
+import cn.minerealms.ImmersiveAstra.storage.NpcAid;
+import cn.minerealms.ImmersiveAstra.storage.NpcMedicine;
 import cn.minerealms.ImmersiveAstra.storage.NpcStorageLids;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -11,7 +13,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
-import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -20,16 +22,17 @@ import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.TieredItem;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.TridentItem;
-import net.minecraft.world.item.UseAnim;
-import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.HitResult;
@@ -42,11 +45,14 @@ final class VenusResidentSupplies {
             ResourceKey.create(Registries.STRUCTURE, VenusContent.id("venus_underground_base"));
     private static final int STORAGE_RADIUS = 8;
     private final VenusResident resident;
+    private final NpcAid<VenusResident> aid;
     private int nextMeal;
+    private int nextEmergencySupplies;
     private int restingTicks;
 
     VenusResidentSupplies(VenusResident resident) {
         this.resident = resident;
+        aid = new NpcAid<>(resident, VenusResident.class, other -> other.supplies().aid);
     }
 
     static boolean combatGear(ItemStack stack) {
@@ -72,23 +78,7 @@ final class VenusResidentSupplies {
     }
 
     boolean acceptsSupply(ItemStack stack) {
-        return food(stack) || healingPotion(stack);
-    }
-
-    private boolean food(ItemStack stack) {
-        if (stack.isEmpty() || stack.is(Items.ENCHANTED_GOLDEN_APPLE)) return false;
-        var food = stack.getFoodProperties(resident);
-        return food != null && food.getNutrition() > 0 && food.getEffects().stream()
-                .noneMatch(effect -> effect.getFirst() != null
-                        && effect.getFirst().getEffect().getCategory() == MobEffectCategory.HARMFUL);
-    }
-
-    private static boolean healingPotion(ItemStack stack) {
-        if (!(stack.getItem() instanceof PotionItem) || stack.getUseAnimation() != UseAnim.DRINK) return false;
-        var effects = PotionUtils.getMobEffects(stack);
-        return effects.stream().noneMatch(effect -> effect.getEffect().getCategory() == MobEffectCategory.HARMFUL)
-                && effects.stream().anyMatch(effect -> effect.getEffect() == MobEffects.HEAL
-                        || effect.getEffect() == MobEffects.REGENERATION);
+        return NpcMedicine.safeFood(stack, resident) || NpcMedicine.healingPotion(stack);
     }
 
     void damaged() {
@@ -98,60 +88,90 @@ final class VenusResidentSupplies {
     void tick() {
         if (resident.getHealth() >= resident.getMaxHealth() || resident.hasEffect(MobEffects.REGENERATION)) {
             restingTicks = 0;
-            return;
-        }
-        if (!resident.isSleeping() && !resident.isTrading() && resident.tickCount % 20 == 0
-                && consumeFrom(resident.getInventory())) return;
-        if (resident.getTarget() == null && ++restingTicks >= 600) {
+        } else if (resident.getTarget() == null && ++restingTicks >= 600) {
             resident.heal(1);
             restingTicks = 0;
         }
+        if (resident.isSleeping() || resident.isTrading() || resident.tickCount % 20 != 0) return;
+        if ((!aid.assigned() || resident.getHealth() <= resident.getMaxHealth() * 0.4F)
+                && consumeFrom(resident.getInventory())) return;
+        if (equipFrom(resident.getInventory())) return;
+        if (resident.getTarget() != null && resident.level() instanceof ServerLevel level) combatSupplies(level);
     }
 
-    private int mealSlot(Container container) {
-        if (resident.tickCount < nextMeal || resident.hasEffect(MobEffects.REGENERATION)) return -1;
-        float missing = resident.getMaxHealth() - resident.getHealth();
-        if (missing < 2) return -1;
-        for (int slot = 0; slot < container.getContainerSize(); slot++) {
-            var stack = container.getItem(slot);
-            if (missing >= 4 && healingPotion(stack) || food(stack)) return slot;
+    private void combatSupplies(ServerLevel level) {
+        boolean needsMedicine = needsTreatment() && resident.getHealth() <= resident.getMaxHealth() * 0.4F;
+        boolean needsWeapon = !combatGear(resident.getMainHandItem());
+        if (resident.tickCount < nextEmergencySupplies || !needsMedicine && !needsWeapon
+                || !ForgeEventFactory.getMobGriefingEvent(level, resident)) return;
+        nextEmergencySupplies = resident.tickCount + 45;
+        for (var pos : stores(level).stream().limit(8).toList()) {
+            if (!canReach(resident, pos, 2.75)) continue;
+            var container = availableStore(level, pos);
+            if (container == null) continue;
+            if (needsMedicine && consumeFrom(container) || needsWeapon && equipFrom(container)) {
+                NpcStorageLids.open(level, pos, resident);
+                return;
+            }
         }
-        return -1;
+    }
+
+    private boolean needsTreatment() {
+        return resident.getHealth() <= resident.getMaxHealth() - 2 && resident.tickCount >= nextMeal
+                && !resident.hasEffect(MobEffects.REGENERATION);
+    }
+
+    private int mealSlot(Container inventory) {
+        return needsTreatment() ? NpcMedicine.treatmentSlot(inventory, resident, false) : -1;
     }
 
     private boolean consumeFrom(Container source) {
         int slot = mealSlot(source);
         if (slot < 0) return false;
-        var meal = source.removeItem(slot, 1);
-        var food = meal.getFoodProperties(resident);
-        var item = meal.getItem();
-        var remaining = meal.finishUsingItem(resident.level(), resident);
-        if (item instanceof PotionItem && remaining.is(item)) remaining = Items.GLASS_BOTTLE.getDefaultInstance();
-        if (!remaining.isEmpty() && !remaining.is(item)) resident.spawnAtLocation(remaining);
-        if (food != null) resident.heal(Math.max(1, food.getNutrition() * 0.5f));
+        var dose = source.removeItem(slot, 1);
+        if (dose.isEmpty()) return false;
         source.setChanged();
+        consume(dose);
+        return true;
+    }
+
+    private void consume(ItemStack dose) {
+        NpcMedicine.administer(dose, resident);
         nextMeal = resident.tickCount + 60;
         restingTicks = 0;
+    }
+
+    private int gearSlot(Container inventory) {
+        return NpcMedicine.gearSlot(inventory, resident, VenusResidentSupplies::combatGear,
+                resident.getInventory()::canAddItem);
+    }
+
+    private boolean equipFrom(Container supply) {
+        int slot = gearSlot(supply);
+        if (slot < 0) return false;
+        var gear = supply.removeItem(slot, 1);
+        if (gear.isEmpty()) return false;
+        var equipment = Mob.getEquipmentSlotForItem(gear);
+        var old = resident.getItemBySlot(equipment);
+        if (!old.isEmpty()) resident.getInventory().addItem(old);
+        resident.equipFoundGear(gear);
+        supply.setChanged();
         return true;
     }
 
     private List<BlockPos> stores(ServerLevel level) {
-        var home = resident.getRestrictCenter();
-        if (!level.hasChunkAt(home)) return List.of();
-        var base = level.structureManager().getStructureWithPieceAt(home, BASE);
-        if (!base.isValid()) return List.of();
+        var origin = resident.blockPosition();
         List<BlockPos> result = new ArrayList<>();
-        var pieces = base.getPieces();
-        int maxChunkX = SectionPos.blockToSectionCoord(home.getX() + STORAGE_RADIUS);
-        int maxChunkZ = SectionPos.blockToSectionCoord(home.getZ() + STORAGE_RADIUS);
-        for (int x = SectionPos.blockToSectionCoord(home.getX() - STORAGE_RADIUS); x <= maxChunkX; x++) {
-            for (int z = SectionPos.blockToSectionCoord(home.getZ() - STORAGE_RADIUS); z <= maxChunkZ; z++) {
+        int maxChunkX = SectionPos.blockToSectionCoord(origin.getX() + STORAGE_RADIUS);
+        int maxChunkZ = SectionPos.blockToSectionCoord(origin.getZ() + STORAGE_RADIUS);
+        for (int x = SectionPos.blockToSectionCoord(origin.getX() - STORAGE_RADIUS); x <= maxChunkX; x++) {
+            for (int z = SectionPos.blockToSectionCoord(origin.getZ() - STORAGE_RADIUS); z <= maxChunkZ; z++) {
                 var chunk = level.getChunkSource().getChunkNow(x, z);
                 if (chunk == null) continue;
                 chunk.getBlockEntities().forEach((pos, entity) -> {
-                    if (entity instanceof BarrelBlockEntity && pos.distSqr(home) <= STORAGE_RADIUS * STORAGE_RADIUS
-                            && pieces.stream().anyMatch(piece -> piece.getBoundingBox().isInside(pos)))
-                        result.add(pos);
+                    if ((entity instanceof BarrelBlockEntity || entity instanceof ChestBlockEntity)
+                            && pos.closerToCenterThan(resident.position(), STORAGE_RADIUS)
+                            && resident.isWithinRestriction(pos)) result.add(pos);
                 });
             }
         }
@@ -159,10 +179,33 @@ final class VenusResidentSupplies {
         return result;
     }
 
-    private BarrelBlockEntity availableStore(ServerLevel level, BlockPos pos) {
-        if (!level.hasChunkAt(pos) || !(level.getBlockEntity(pos) instanceof BarrelBlockEntity barrel)) return null;
-        var state = barrel.saveWithoutMetadata();
-        return state.getString("Lock").isEmpty() && !state.contains("LootTable") ? barrel : null;
+    private static boolean unlocked(ServerLevel level, BlockPos pos) {
+        if (!level.hasChunkAt(pos) || !(level.getBlockEntity(pos) instanceof RandomizableContainerBlockEntity container))
+            return false;
+        var state = container.saveWithoutMetadata();
+        return state.getString("Lock").isEmpty() && !state.contains("LootTable");
+    }
+
+    private Container availableStore(ServerLevel level, BlockPos pos) {
+        if (!unlocked(level, pos)) return null;
+        var state = level.getBlockState(pos);
+        if (state.getBlock() instanceof ChestBlock chest) {
+            if (state.getValue(ChestBlock.TYPE) != ChestType.SINGLE
+                    && !unlocked(level, pos.relative(ChestBlock.getConnectedDirection(state)))) return null;
+            return ChestBlock.getContainer(chest, state, level, pos, false);
+        }
+        return level.getBlockEntity(pos) instanceof BarrelBlockEntity barrel ? barrel : null;
+    }
+
+    private boolean sameSettlement(ServerLevel level, VenusResident other) {
+        if (!resident.hasRestriction() || !other.hasRestriction()) return false;
+        var home = resident.getRestrictCenter();
+        var otherHome = other.getRestrictCenter();
+        if (home.distSqr(otherHome) > 144 || !level.hasChunkAt(home) || !level.hasChunkAt(otherHome)) return false;
+        var base = level.structureManager().getStructureWithPieceAt(home, BASE);
+        var otherBase = level.structureManager().getStructureWithPieceAt(otherHome, BASE);
+        if (!base.isValid()) return !otherBase.isValid();
+        return otherBase.isValid() && base.getChunkPos().equals(otherBase.getChunkPos());
     }
 
     private boolean carryValuables() {
@@ -190,8 +233,13 @@ final class VenusResidentSupplies {
     }
 
     void accessStore(ServerLevel level, BarrelBlockEntity barrel) {
-        boolean ate = consumeFrom(barrel);
-        if (deposit(barrel) || ate) NpcStorageLids.open(level, barrel.getBlockPos(), resident);
+        accessStore(level, barrel.getBlockPos(), barrel);
+    }
+
+    private void accessStore(ServerLevel level, BlockPos pos, Container store) {
+        boolean ate = consumeFrom(store);
+        boolean armed = equipFrom(store);
+        if (deposit(store) || ate || armed) NpcStorageLids.open(level, pos, resident);
     }
 
     Goal storeRun() {
@@ -200,12 +248,14 @@ final class VenusResidentSupplies {
 
     private final class StoreRun extends Goal {
         private BlockPos store;
+        private VenusResident patient;
         private Path path;
         private int nextSearch;
         private int deadline;
+        private boolean finished;
 
         StoreRun() {
-            setFlags(EnumSet.of(Flag.MOVE));
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
         }
 
         private boolean calm() {
@@ -215,17 +265,47 @@ final class VenusResidentSupplies {
 
         @Override public boolean canUse() {
             if (!calm() || resident.tickCount < nextSearch || !(resident.level() instanceof ServerLevel level)) return false;
-            nextSearch = resident.tickCount + 100 + resident.getRandom().nextInt(40);
+            nextSearch = resident.tickCount + 45 + (resident.getId() & 15);
+            boolean canUseBoxes = ForgeEventFactory.getMobGriefingEvent(level, resident);
+            List<BlockPos> boxes = canUseBoxes ? stores(level) : List.of();
+            boolean urgent = resident.getHealth() <= resident.getMaxHealth() * 0.4F;
+            if (urgent && needsTreatment() && findStore(level, boxes, candidate -> mealSlot(candidate) >= 0)) return true;
+            if (!urgent) {
+                patient = aid.select(level, true, other -> eligiblePatient(level, other));
+                if (patient != null) {
+                    if (patient.supplies().mealSlot(resident.getInventory()) >= 0
+                            || findStore(level, boxes, candidate -> medicineSlot(candidate) >= 0)) return true;
+                    clearCare();
+                }
+            }
+            if (!urgent && needsTreatment() && findStore(level, boxes, candidate -> mealSlot(candidate) >= 0)) return true;
             boolean deposit = carryValuables();
-            if (!deposit && resident.getMaxHealth() - resident.getHealth() < 2) return false;
-            if (!ForgeEventFactory.getMobGriefingEvent(level, resident)) return false;
-            for (BlockPos candidate : stores(level).stream().limit(4).toList()) {
-                var barrel = availableStore(level, candidate);
-                if (barrel == null || (!deposit && mealSlot(barrel) < 0)) continue;
+            return (deposit || NpcMedicine.needsGear(resident, VenusResidentSupplies::combatGear))
+                    && findStore(level, boxes, candidate -> gearSlot(candidate) >= 0 || deposit);
+        }
+
+        private boolean eligiblePatient(ServerLevel level, VenusResident other) {
+            return !other.isSleeping() && !other.isTrading() && other.getTarget() == null
+                    && other.supplies().needsTreatment()
+                    && resident.getHealth() / resident.getMaxHealth() > other.getHealth() / other.getMaxHealth()
+                    && sameSettlement(level, other);
+        }
+
+        private int medicineSlot(Container candidate) {
+            int slot = patient.supplies().mealSlot(candidate);
+            return slot >= 0 && resident.getInventory().canAddItem(candidate.getItem(slot).copyWithCount(1)) ? slot : -1;
+        }
+
+        private boolean findStore(ServerLevel level, List<BlockPos> boxes, java.util.function.Predicate<Container> accepts) {
+            int routeAttempts = 0;
+            for (BlockPos candidate : boxes.stream().limit(16).toList()) {
+                var container = availableStore(level, candidate);
+                if (container == null || !accepts.test(container)) continue;
                 if (canReach(resident, candidate, 2.75)) {
                     store = candidate;
                     return true;
                 }
+                if (routeAttempts++ >= 4) break;
                 var route = resident.getNavigation().createPath(candidate, 1);
                 if (route != null && route.canReach() && !route.isDone()) {
                     store = candidate;
@@ -237,30 +317,75 @@ final class VenusResidentSupplies {
         }
 
         @Override public void start() {
-            deadline = resident.tickCount + 100;
+            finished = false;
+            deadline = resident.tickCount + 145;
             if (path != null) resident.getNavigation().moveTo(path, 0.85);
-            else tick();
         }
 
         @Override public boolean canContinueToUse() {
-            return store != null && calm() && resident.tickCount < deadline
-                    && (!resident.getNavigation().isDone() || canReach(resident, store, 2.75));
+            return !finished && calm() && resident.tickCount < deadline
+                    && (patient != null || store != null && (!resident.getNavigation().isDone() || canReach(resident, store, 2.75)));
         }
 
         @Override public void tick() {
-            if (store == null || !canReach(resident, store, 2.75)) return;
             var level = (ServerLevel) resident.level();
-            var barrel = availableStore(level, store);
-            if (barrel != null && ForgeEventFactory.getMobGriefingEvent(level, resident)) {
-                accessStore(level, barrel);
+            if (patient != null && aid.select(level, true, other -> eligiblePatient(level, other)) != patient) {
+                finished = true;
+                return;
             }
-            store = null;
+            if (store != null) {
+                if (!canReach(resident, store, 2.75)) {
+                    finished = resident.getNavigation().isDone();
+                    return;
+                }
+                var container = availableStore(level, store);
+                if (container == null || !ForgeEventFactory.getMobGriefingEvent(level, resident)) {
+                    finished = true;
+                    return;
+                }
+                if (patient == null) {
+                    accessStore(level, store, container);
+                    finished = true;
+                } else {
+                    int slot = medicineSlot(container);
+                    if (slot < 0) finished = true;
+                    else {
+                        resident.getInventory().addItem(container.removeItem(slot, 1));
+                        container.setChanged();
+                        NpcStorageLids.open(level, store, resident);
+                    }
+                }
+                stopStorePath();
+            } else if (patient != null) {
+                if (aid.inReach(patient)) {
+                    var supply = resident.getInventory();
+                    int slot = patient.supplies().mealSlot(supply);
+                    if (slot >= 0) {
+                        var dose = supply.removeItem(slot, 1);
+                        supply.setChanged();
+                        resident.getLookControl().setLookAt(patient, 30, 30);
+                        resident.swing(InteractionHand.MAIN_HAND);
+                        patient.supplies().consume(dose);
+                    }
+                    finished = true;
+                } else if (!aid.approach(level, patient, true)) finished = true;
+            }
         }
 
         @Override public void stop() {
+            stopStorePath();
+            clearCare();
+        }
+
+        private void stopStorePath() {
             if (path != null && resident.getNavigation().getPath() == path) resident.getNavigation().stop();
             path = null;
             store = null;
+        }
+
+        private void clearCare() {
+            aid.stop();
+            patient = null;
         }
     }
 }

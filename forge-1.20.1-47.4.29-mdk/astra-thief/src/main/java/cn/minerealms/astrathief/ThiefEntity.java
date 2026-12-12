@@ -39,6 +39,7 @@ public final class ThiefEntity extends Monster {
     private long nextThreatScan;
     private long threatUntil;
     @Nullable private Vec3 threat;
+    @Nullable private Mob seenPursuer;
     @Nullable private BlockPos lootEscapeOrigin;
     private boolean lootEscapeComplete;
 
@@ -64,7 +65,19 @@ public final class ThiefEntity extends Monster {
         goalSelector.addGoal(1, new ThiefEscapeGoal(this));
         goalSelector.addGoal(2, new OpenDoorGoal(this, true));
         goalSelector.addGoal(3, new ThiefTheftGoal(this));
-        goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.9));
+        var searchPatrol = new WaterAvoidingRandomStrollGoal(this, 0.9) {
+            @Override public void start() {
+                ThiefEntity.this.setSprinting(ThiefEntity.this.hasFreeSlot());
+                super.start();
+            }
+
+            @Override public void stop() {
+                ThiefEntity.this.setSprinting(false);
+                super.stop();
+            }
+        };
+        searchPatrol.setInterval(45);
+        goalSelector.addGoal(5, searchPatrol);
         goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8));
         goalSelector.addGoal(7, new RandomLookAroundGoal(this));
     }
@@ -76,13 +89,19 @@ public final class ThiefEntity extends Monster {
     @Override public boolean hurt(DamageSource source, float amount) {
         boolean accepted = super.hurt(source, amount);
         if (accepted && !level().isClientSide() && source.getEntity() instanceof LivingEntity attacker) {
-            rememberThreat(attacker.position());
+            rememberThreat(attacker.position(), null);
         }
         return accepted;
     }
 
     @Nullable Vec3 danger() {
         long time = level().getGameTime();
+        if (seenPursuer != null && seenPursuer.isSleeping()) {
+            seenPursuer = null;
+            threat = null;
+            threatUntil = 0;
+            nextThreatScan = 0;
+        }
         if (time >= nextThreatScan) {
             nextThreatScan = time + 5;
             LivingEntity nearest = null;
@@ -98,7 +117,7 @@ public final class ThiefEntity extends Monster {
                 double radius = 8;
                 best = radius * radius;
                 for (Mob mob : level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(radius),
-                        target -> target.isAlive() && isPursuer(target))) {
+                        target -> target.isAlive() && !target.isSleeping() && isPursuer(target))) {
                     double distance = distanceToSqr(mob);
                     if (distance < best && hasLineOfSight(mob)) {
                         nearest = mob;
@@ -106,7 +125,7 @@ public final class ThiefEntity extends Monster {
                     }
                 }
             }
-            if (nearest != null) rememberThreat(nearest.position());
+            if (nearest != null) rememberThreat(nearest.position(), nearest instanceof Mob mob ? mob : null);
         }
         return time < threatUntil ? threat : null;
     }
@@ -116,13 +135,18 @@ public final class ThiefEntity extends Monster {
                 || (mob.getType() == EntityType.VILLAGER && ModList.get().isLoaded("bandfolk"));
     }
 
-    private void rememberThreat(Vec3 position) {
+    private void rememberThreat(Vec3 position, @Nullable Mob pursuer) {
         threat = position;
+        seenPursuer = pursuer;
         threatUntil = level().getGameTime() + 70;
     }
 
     @Override public boolean onClimbable() {
-        return entityData.get(CLIMBING) || super.onClimbable();
+        return climbing() || super.onClimbable();
+    }
+
+    boolean climbing() {
+        return entityData.get(CLIMBING);
     }
 
     void climbing(boolean climbing) {
@@ -164,8 +188,13 @@ public final class ThiefEntity extends Monster {
 
     private void beginLootEscape() {
         if (!lootEscapeComplete && lootEscapeOrigin == null && !hasFreeSlot()) {
-            lootEscapeOrigin = blockPosition();
+            retreatWithLoot();
         }
+    }
+
+    void retreatWithLoot() {
+        lootEscapeOrigin = blockPosition();
+        lootEscapeComplete = false;
     }
 
     @Nullable BlockPos lootEscapeOrigin() {

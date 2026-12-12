@@ -1,11 +1,14 @@
 package cn.minerealms.astrathief;
 
 import cn.minerealms.astrathief.storage.NpcStorageLids;
+import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -21,33 +24,44 @@ import net.minecraftforge.event.ForgeEventFactory;
 final class ThiefTheftGoal extends Goal {
     private static final int BOX_RADIUS = 8;
     private static final int DROP_RADIUS = 7;
-    private static final int PATH_BUDGET = 8;
+    private static final int PATH_BUDGET = 4;
+    private static final int BOX_INSPECTION_BUDGET = 12;
+    private static final int LEDGE_SEARCH_BUDGET = 64;
+    private static final int SEARCH_TICKS = 12;
+    private static final int ROUTE_CHECK_TICKS = 16;
+    private static final int MAX_ROUTE_RETRIES = 2;
     private static final int REVISIT_TICKS = 160;
+    private static final int FAILED_REVISIT_TICKS = 40;
     private static final int RUMMAGE_TICKS = 8;
     private static final int BREAK_TICKS = 18;
     private static final double REACH = 2.6;
+    private static final double APPROACH_SPEED = 1.05;
 
     private final ThiefEntity thief;
     private final Map<BlockPos, Integer> visitedBoxes = new HashMap<>();
+    private final Set<BlockPos> failedClimbBases = new HashSet<>();
     private int nextSearch;
     private int deadline;
     private int stealAfter = -1;
+    private int nextRouteCheck;
+    private int routeRetries;
+    private Vec3 lastRoutePosition = Vec3.ZERO;
     @Nullable private ItemEntity loot;
     @Nullable private BlockPos targetBox;
     @Nullable private BlockPos digging;
     @Nullable private Path route;
+    @Nullable private ThiefClimb climb;
     private boolean finished;
 
     ThiefTheftGoal(ThiefEntity thief) {
         this.thief = thief;
-        nextSearch = thief.getId() & 15;
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
     @Override public boolean canUse() {
-        if (thief.tickCount < nextSearch || !thief.hasFreeSlot() || thief.danger() != null
+        if (thief.tickCount < nextSearch || !thief.onGround() || !thief.hasFreeSlot() || thief.danger() != null
                 || !(thief.level() instanceof ServerLevel level)) return false;
-        nextSearch = thief.tickCount + 30 + (thief.getId() & 7);
+        nextSearch = thief.tickCount + SEARCH_TICKS + (thief.getId() & 7);
         if (!ForgeEventFactory.getMobGriefingEvent(level, thief)) return false;
         visitedBoxes.values().removeIf(until -> until <= thief.tickCount);
         return findBox(level) || findDrop(level);
@@ -55,27 +69,97 @@ final class ThiefTheftGoal extends Goal {
 
     private boolean findBox(ServerLevel level) {
         int pathsLeft = PATH_BUDGET;
-        var navigation = thief.getNavigation();
+        int boxesLeft = BOX_INSPECTION_BUDGET;
         for (var pos : ThiefStorage.nearby(level, thief, BOX_RADIUS)) {
-            if (visitedBoxes.containsKey(pos) || ThiefStorage.available(level, pos) == null) continue;
+            if (visitedBoxes.containsKey(pos)) continue;
+            var storage = ThiefStorage.available(level, pos);
+            if (storage == null) continue;
+            if (boxesLeft-- <= 0) break;
+            if (!hasValuables(storage)) {
+                remember(pos, FAILED_REVISIT_TICKS);
+                continue;
+            }
             if (canReach(level, pos)) {
                 targetBox = pos;
                 return true;
             }
-            for (var direction : Direction.Plane.HORIZONTAL) {
-                var stand = pos.relative(direction);
-                if (!ThiefEscapeGoal.walkable(level, stand)) continue;
-                if (pathsLeft-- <= 0) return false;
-                var path = navigation.createPath(stand, 0);
-                if (path != null && path.canReach()) {
-                    targetBox = pos;
-                    route = path;
-                    return true;
-                }
+            if (pathsLeft-- <= 0) break;
+            if (planBoxApproach(level, pos)) {
+                targetBox = pos;
+                return true;
             }
-            remember(pos);
+            remember(pos, FAILED_REVISIT_TICKS);
         }
         return false;
+    }
+
+    private boolean planBoxApproach(ServerLevel level, BlockPos box) {
+        var stands = approachPositions(level, box);
+        var navigation = thief.getNavigation();
+        var path = stands.isEmpty() ? null : navigation.createPath(stands, 0);
+        if (path != null && path.canReach()) {
+            route = path;
+            return true;
+        }
+        if (box.getY() - thief.getBlockY() < 2) return false;
+        var approach = ThiefClimb.reachable(thief, climbBases(level, box, stands));
+        if (approach == null) return false;
+        route = approach.path();
+        climb = approach.climb();
+        return true;
+    }
+
+    private Map<BlockPos, ThiefClimb> climbBases(ServerLevel level, BlockPos box, Set<BlockPos> stands) {
+        var pending = new ArrayDeque<BlockPos>();
+        var visited = new HashSet<BlockPos>();
+        Map<BlockPos, ThiefClimb> bases = new HashMap<>();
+        for (var stand : stands) {
+            if (ThiefClimb.walkableTop(level, stand)) {
+                pending.add(stand);
+                visited.add(stand);
+            }
+        }
+        // Search from the chest over its connected ledges, then look down each exposed face for a foothold.
+        for (int checked = 0; checked < LEDGE_SEARCH_BUDGET && !pending.isEmpty(); checked++) {
+            var top = pending.remove();
+            for (var side : Direction.Plane.HORIZONTAL) {
+                var ascent = ThiefClimb.fromLedge(level, thief, top, side);
+                if (ascent != null && !failedClimbBases.contains(ascent.base())
+                        && ascent.base().distToCenterSqr(thief.position()) <= 100
+                        && Math.abs(ascent.base().getY() - thief.getBlockY()) <= 3) {
+                    bases.putIfAbsent(ascent.base(), ascent);
+                }
+                var neighbor = top.relative(side);
+                for (int step = -1; step <= 1; step++) {
+                    var ledge = neighbor.above(step);
+                    if (Math.abs(ledge.getY() - box.getY()) <= 2 && ledge.distSqr(box) <= 36
+                            && !visited.contains(ledge) && ThiefClimb.walkableTop(level, ledge)) {
+                        visited.add(ledge);
+                        pending.add(ledge);
+                    }
+                }
+            }
+        }
+        return bases;
+    }
+
+    private Set<BlockPos> approachPositions(ServerLevel level, BlockPos box) {
+        Set<BlockPos> positions = new HashSet<>();
+        for (var direction : Direction.Plane.HORIZONTAL) {
+            var side = box.relative(direction);
+            for (int height = -1; height <= 1; height++) {
+                var stand = side.above(height);
+                if (!level.hasChunkAt(stand)) continue;
+                var floor = stand.below();
+                if (level.getBlockState(floor).getCollisionShape(level, floor).isEmpty()) continue;
+                var feet = Vec3.atBottomCenterOf(stand);
+                if (level.noCollision(thief, thief.getBoundingBox().move(feet.subtract(thief.position())))
+                        && ThiefStorage.visibleFrom(thief, level, feet.add(0, thief.getEyeHeight(), 0), box)) {
+                    positions.add(stand);
+                }
+            }
+        }
+        return positions;
     }
 
     private boolean findDrop(ServerLevel level) {
@@ -105,12 +189,17 @@ final class ThiefTheftGoal extends Goal {
     @Override public void start() {
         finished = false;
         deadline = thief.tickCount + 110;
-        if (route != null) thief.getNavigation().moveTo(route, 1.05);
+        nextRouteCheck = thief.tickCount + ROUTE_CHECK_TICKS;
+        routeRetries = 0;
+        lastRoutePosition = thief.position();
+        boolean runningToBox = targetBox != null && (route != null || climb != null);
+        thief.setSprinting(runningToBox);
+        if (route != null) thief.getNavigation().moveTo(route, APPROACH_SPEED);
         else thief.getNavigation().stop();
     }
 
     @Override public void stop() {
-        if (targetBox != null) remember(targetBox);
+        if (targetBox != null) remember(targetBox, stealAfter < 0 ? FAILED_REVISIT_TICKS : REVISIT_TICKS);
         loot = null;
         targetBox = null;
         if (digging != null && thief.level() instanceof ServerLevel level) {
@@ -118,9 +207,13 @@ final class ThiefTheftGoal extends Goal {
             digging = null;
         }
         route = null;
+        climb = null;
+        failedClimbBases.clear();
+        ThiefClimb.release(thief);
         stealAfter = -1;
+        thief.setSprinting(false);
         thief.getNavigation().stop();
-        nextSearch = thief.tickCount + 30;
+        nextSearch = thief.tickCount + SEARCH_TICKS;
     }
 
     @Override public boolean requiresUpdateEveryTick() {
@@ -139,9 +232,11 @@ final class ThiefTheftGoal extends Goal {
             if (loot.distanceToSqr(thief) <= REACH * REACH && thief.hasLineOfSight(loot)
                     && ForgeEventFactory.getMobGriefingEvent(level, thief)) {
                 var leftover = loot.getItem().copy();
-                leftover.shrink(thief.keep(loot.getItem()));
+                int taken = thief.keep(loot.getItem());
+                leftover.shrink(taken);
                 if (leftover.isEmpty()) loot.discard();
                 else loot.setItem(leftover);
+                if (taken > 0) thief.retreatWithLoot();
                 finished = true;
             } else {
                 finished = thief.getNavigation().isDone();
@@ -152,12 +247,20 @@ final class ThiefTheftGoal extends Goal {
     }
 
     private void tryBox(ServerLevel level, BlockPos pos) {
-        var look = Vec3.atCenterOf(pos);
-        thief.getLookControl().setLookAt(look.x, look.y, look.z);
+        if (climb != null) {
+            if (climb.tick(level, thief, APPROACH_SPEED)) return;
+            if (!climb.reachedTop(thief)) failedClimbBases.add(climb.base());
+            climb = null;
+            ThiefClimb.release(thief);
+            nextRouteCheck = thief.tickCount + 4;
+        }
         if (!canReach(level, pos)) {
-            finished = stealAfter >= 0 || thief.getNavigation().isDone();
+            if (stealAfter >= 0) finished = true;
+            else checkBoxRoute(level, pos);
             return;
         }
+        var look = Vec3.atCenterOf(pos);
+        thief.getLookControl().setLookAt(look.x, look.y, look.z);
         if (stealAfter < 0) {
             beginSearch(level, pos);
             return;
@@ -170,10 +273,33 @@ final class ThiefTheftGoal extends Goal {
         }
         var storage = ThiefStorage.available(level, pos);
         if (storage != null && ForgeEventFactory.getMobGriefingEvent(level, thief)
-                && Objects.equals(digging, ThiefStorage.blockedHalf(level, pos))) {
-            if (takeValuables(storage) && digging != null) level.destroyBlock(digging, true, thief);
+                && Objects.equals(digging, ThiefStorage.blockedHalf(level, pos)) && takeValuables(storage)) {
+            if (digging != null) level.destroyBlock(digging, true, thief);
+            thief.retreatWithLoot();
         }
         finished = true;
+    }
+
+    private void checkBoxRoute(ServerLevel level, BlockPos pos) {
+        if (thief.tickCount < nextRouteCheck) return;
+        nextRouteCheck = thief.tickCount + ROUTE_CHECK_TICKS;
+        var navigation = thief.getNavigation();
+        var feet = thief.position();
+        boolean progressing = !navigation.isDone() && feet.distanceToSqr(lastRoutePosition) > 0.36;
+        lastRoutePosition = feet;
+        if (progressing) return;
+
+        if (routeRetries++ >= MAX_ROUTE_RETRIES || ThiefStorage.available(level, pos) == null) {
+            finished = true;
+            return;
+        }
+        navigation.stop();
+        route = null;
+        if (!planBoxApproach(level, pos) || route != null && !navigation.moveTo(route, APPROACH_SPEED)) {
+            finished = true;
+            return;
+        }
+        thief.setSprinting(true);
     }
 
     private void beginSearch(ServerLevel level, BlockPos pos) {
@@ -183,6 +309,9 @@ final class ThiefTheftGoal extends Goal {
             return;
         }
         thief.getNavigation().stop();
+        thief.setSprinting(false);
+        var velocity = thief.getDeltaMovement();
+        thief.setDeltaMovement(0, velocity.y, 0);
         var blocked = ThiefStorage.blockedHalf(level, pos);
         if (blocked == null) {
             NpcStorageLids.open(level, pos, thief);
@@ -221,8 +350,8 @@ final class ThiefTheftGoal extends Goal {
         return pos.closerToCenterThan(thief.position(), REACH) && ThiefStorage.visible(thief, level, pos);
     }
 
-    private void remember(BlockPos pos) {
-        visitedBoxes.put(pos, thief.tickCount + REVISIT_TICKS);
+    private void remember(BlockPos pos, int ticks) {
+        visitedBoxes.put(pos, thief.tickCount + ticks);
     }
 
     private static boolean valid(ItemEntity item) {

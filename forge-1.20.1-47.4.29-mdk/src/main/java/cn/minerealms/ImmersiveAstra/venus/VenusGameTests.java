@@ -1,5 +1,8 @@
 package cn.minerealms.ImmersiveAstra.venus;
 
+import argent_matter.gcyr.common.data.tag.GCYRTags;
+import argent_matter.gcyr.common.entity.data.EntityOxygenSystem;
+import argent_matter.gcyr.common.entity.data.EntityTemperatureSystem;
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.environment.PlanetClimate;
 import cn.minerealms.ImmersiveAstra.equipment.EvaSuitPower;
@@ -25,11 +28,14 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.crafting.SmithingRecipe;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -45,6 +51,110 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(ExampleMod.MODID)
 @PrefixGameTestTemplate(false)
 public final class VenusGameTests {
+    @GameTest(template = "venus_underground_base", batch = "venus_resident_aid", timeoutTicks = 350)
+    public static void venusResidentsArmAndTreatEachOtherFromLocalStorage(GameTestHelper test) {
+        var pos = new BlockPos(7, 45, 7);
+        for (var block : BlockPos.betweenClosed(pos.offset(-5, -1, -4), pos.offset(5, 3, 4))) {
+            test.setBlock(block, block.getY() == pos.getY() - 1 || block.getY() == pos.getY() + 3 ? Blocks.STONE : Blocks.AIR);
+        }
+        var resident = test.spawn(VenusContent.RESIDENT.get(), pos);
+        var patient = test.spawnWithNoFreeWill(VenusContent.RESIDENT.get(), pos.south(3));
+        var outsider = test.spawnWithNoFreeWill(VenusContent.RESIDENT.get(), pos.east(3));
+        var trappedPos = pos.offset(2, 0, -2);
+        for (var side : Direction.Plane.HORIZONTAL) {
+            for (int y = 0; y <= 2; y++) {
+                test.setBlock(trappedPos.relative(side).above(y), Blocks.STONE);
+            }
+        }
+        var trapped = test.spawnWithNoFreeWill(VenusContent.RESIDENT.get(), trappedPos);
+        trapped.setNoAi(true);
+        var home = test.absolutePos(pos);
+        resident.restrictTo(home, 12);
+        patient.restrictTo(home, 12);
+        outsider.restrictTo(home.east(40), 12);
+        trapped.restrictTo(home, 12);
+        patient.setHealth(4);
+        outsider.setHealth(2);
+        trapped.setHealth(2);
+        var chestPos = pos.west(3);
+        test.setBlock(chestPos, Blocks.CHEST);
+        var chest = (ChestBlockEntity) test.getBlockEntity(chestPos);
+        chest.setItem(0, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 2));
+        chest.setItem(1, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.HEALING));
+        chest.setItem(2, new ItemStack(Items.IRON_SWORD));
+        chest.setItem(3, new ItemStack(Items.IRON_CHESTPLATE));
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(patient.getHealth() == 8 && trapped.getHealth() == 2
+                                && outsider.getHealth() == 2 && chest.getItem(1).isEmpty(),
+                        "Venus resident failed to carry medicine to its own settlement's patient"))
+                .thenWaitUntil(() -> test.assertTrue(resident.getMainHandItem().is(Items.IRON_SWORD)
+                                && resident.getItemBySlot(EquipmentSlot.CHEST).is(Items.IRON_CHESTPLATE)
+                                && chest.getItem(2).isEmpty() && chest.getItem(3).isEmpty(),
+                        "Venus resident failed to arm from the nearby chest"))
+                .thenExecute(() -> {
+                    chest.setItem(4, new ItemStack(Items.BREAD));
+                    patient.setHealth(patient.getMaxHealth());
+                    resident.setHealth(8);
+                })
+                .thenWaitUntil(() -> test.assertTrue(resident.getHealth() == 10.5F && chest.getItem(4).isEmpty()
+                                && chest.getItem(0).is(Items.ENCHANTED_GOLDEN_APPLE) && chest.getItem(0).getCount() == 2,
+                        "Venus resident failed to recover with ordinary food. Health " + resident.getHealth()
+                                + ", bread " + chest.getItem(4) + ", apple " + chest.getItem(0)))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "venus_underground_base")
+    public static void venusResidentsIgnoreFireLavaAndMagma(GameTestHelper test) {
+        var resident = test.spawnWithNoFreeWill(VenusContent.RESIDENT.get(), new BlockPos(4, 2, 11));
+        var damage = test.getLevel().damageSources();
+        float health = resident.getHealth();
+        test.assertTrue(resident.fireImmune() && !resident.hurt(damage.inFire(), 4)
+                        && !resident.hurt(damage.onFire(), 4) && !resident.hurt(damage.lava(), 4)
+                        && !resident.hurt(damage.hotFloor(), 4) && resident.getHealth() == health,
+                "A Venus resident took damage from fire, lava or magma");
+        test.succeed();
+    }
+
+    @GameTest(template = "venus_underground_base", batch = "venus_native_environment")
+    public static void venusResidentsTolerateHeatAndAnoxia(GameTestHelper test) {
+        if (!ModList.get().isLoaded("gcyr")) {
+            test.succeed();
+            return;
+        }
+
+        var venus = Objects.requireNonNull(test.getLevel().getServer().getLevel(VenusContent.VENUS));
+        var surface = new BlockPos(8, venus.getMaxBuildHeight() - 16, 8);
+        venus.getChunkAt(surface);
+        test.assertTrue(!EntityOxygenSystem.levelHasOxygen(venus)
+                        && !EntityOxygenSystem.inDistributorBubble(venus, surface),
+                "The Venus exposure site should have no breathable atmosphere");
+
+        var heatControl = Objects.requireNonNull(EntityType.COW.create(venus));
+        var airControl = Objects.requireNonNull(EntityType.COW.create(venus));
+        heatControl.setPos(Vec3.atBottomCenterOf(surface));
+        airControl.setPos(Vec3.atBottomCenterOf(surface));
+        test.assertTrue(!EntityOxygenSystem.entityHasOxygen(venus, airControl),
+                "The oxygen control needs to stand in the loaded, unpressurized Venus environment");
+        EntityTemperatureSystem.temperatureTick(heatControl, venus);
+        EntityOxygenSystem.oxygenTick(airControl, venus);
+        test.assertTrue(heatControl.getRemainingFireTicks() > 0, "The unprotected animal did not experience Venus heat");
+        test.assertTrue(airControl.getAirSupply() < airControl.getMaxAirSupply(),
+                "The unprotected animal did not lose air in the Venus atmosphere");
+
+        var resident = Objects.requireNonNull(VenusContent.RESIDENT.get().create(venus));
+        resident.setPos(Vec3.atBottomCenterOf(surface));
+        test.assertTrue(resident.getType().is(GCYRTags.EntityTypes.IGNORE_TEMPERATURE)
+                        && resident.getType().is(GCYRTags.EntityTypes.IGNORE_OXYGEN),
+                "The Venus resident needs both native environmental exemptions");
+        float health = resident.getHealth();
+        EntityTemperatureSystem.temperatureTick(resident, venus);
+        EntityOxygenSystem.oxygenTick(resident, venus);
+        test.assertTrue(resident.getHealth() == health && !resident.isOnFire()
+                        && resident.getAirSupply() == resident.getMaxAirSupply(),
+                "Venus heat or lack of oxygen hurt an unarmored native");
+        test.succeed();
+    }
+
     @GameTest(template = "venus_underground_base")
     public static void venusResidentOpensAndClosesSupplyBarrel(GameTestHelper test) {
         var pos = new BlockPos(4, 2, 11);

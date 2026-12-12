@@ -35,6 +35,7 @@ public final class AstraThief {
                     .clientTrackingRange(8).build(id("thief").toString()));
     static final RegistryObject<Item> EGG = ITEMS.register("thief_spawn_egg",
             () -> new ForgeSpawnEggItem(THIEF, 0x30342b, 0xa8835f, new Item.Properties()));
+    // Keep this serialized ID for data packs that refer to the original modifier.
     static final RegistryObject<Codec<ThiefSpawn.Modifier>> SPAWN_MODIFIER =
             BIOME_MODIFIERS.register("skeleton_ratio", () -> Codec.unit(new ThiefSpawn.Modifier()));
 
