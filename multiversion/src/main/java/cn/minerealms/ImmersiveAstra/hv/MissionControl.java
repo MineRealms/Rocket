@@ -96,7 +96,7 @@ public final class MissionControl {
             var pad = GroundSystems.pad(level, console, vehicle);
             if (pad == null) continue;
             for (var ship : level.getEntitiesOfClass(FlightRocket.class, new AABB(pad.above()))) {
-                if (ship.vehicle() != vehicle || !ship.atPad(pad) || !ship.ownedBy(player)
+                if (ship.isFreight() || ship.vehicle() != vehicle || !ship.atPad(pad) || !ship.ownedBy(player)
                         || (mode != OPEN && ship.getId() != entityId)) continue;
                 var engine = ship.propulsion();
                 if (mode == OPEN) {

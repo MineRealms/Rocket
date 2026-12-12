@@ -153,7 +153,9 @@ final class StationWing {
     private static boolean intact(ServerLevel level, BlockPos anchor, StationPlan p, StationModule m) {
         for (var entry : p.walls().entrySet()) {
             BlockPos pos = anchor.offset(entry.getKey());
-            if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(block(m,entry.getValue()))) return false;
+            if (!level.hasChunkAt(pos)) return false;
+            var state = level.getBlockState(pos);
+            if (!state.is(block(m,entry.getValue())) && !StationCustodyParts.accepts(m, entry.getValue(), state.getBlock())) return false;
         }
         return true;
     }

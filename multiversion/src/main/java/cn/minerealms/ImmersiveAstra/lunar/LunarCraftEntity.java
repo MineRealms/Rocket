@@ -264,12 +264,12 @@ public final class LunarCraftEntity extends Entity {
                 var host = pilot.server.getLevel(SpaceRuntime.SPACE);
                 var arrival = host == null ? null : home(pilot, host);
                 if (arrival == null) { LunarSystems.tell(pilot, "station"); return; }
-                transfer(pilot, host, arrival.add(24, 0, 0), Phase.APPROACH);
+                transfer(pilot, host, targetPort(pilot, arrival).add(-10, 0, 0), Phase.APPROACH);
             }
         } else if (phase == Phase.APPROACH) {
             var exit = home(pilot, level);
             if (exit == null || transfers != 2) return;
-            Vec3 delta = exit.add(12, 0, 0).subtract(position());
+            Vec3 delta = targetPort(pilot, exit).subtract(position());
             if (delta.lengthSqr() > .04) {
                 setPos(position().add(delta.normalize().scale(Math.min(delta.length(), dt * 5))));
                 return;
@@ -300,6 +300,11 @@ public final class LunarCraftEntity extends Entity {
         } finally {
             moving = false;
         }
+    }
+
+    private Vec3 targetPort(ServerPlayer pilot, Vec3 exit) {
+        var origin = LunarResearchData.get(pilot.server).origin(getUUID());
+        return origin == null ? exit.add(12,0,0) : cn.minerealms.ImmersiveAstra.station.StationLunarPort.berth(origin);
     }
 
     private Vec3 home(ServerPlayer pilot, ServerLevel host) {

@@ -24,6 +24,10 @@ public final class AstraGTAddon implements IGTAddon {
         cn.minerealms.ImmersiveAstra.space.FieldRecipes.register(output);
         cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.recipes(output);
         cn.minerealms.ImmersiveAstra.launch.LaunchSystems.addRecipes(output);
+        cn.minerealms.ImmersiveAstra.freight.FreightBlocks.recipes(output);
+        cn.minerealms.ImmersiveAstra.freight.ReturnDock.recipes(output);
+        cn.minerealms.ImmersiveAstra.workflow.WorkflowFacilities.recipes(output);
+        cn.minerealms.ImmersiveAstra.station.StationCustodyParts.recipes(output);
         cn.minerealms.ImmersiveAstra.telemetry.TelemetrySystems.addRecipes(output);
         cn.minerealms.ImmersiveAstra.lunar.LunarSystems.addRecipes(output);
         cn.minerealms.ImmersiveAstra.elevator.ElevatorSystems.addRecipes(output);

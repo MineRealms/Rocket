@@ -300,6 +300,14 @@ final class ElevatorConstruction extends SavedData {
         text.add(Component.translatable("astra.lift.progress", progress));
     }
 
+    static double progress(ServerLevel level, BlockPos controller) {
+        var job = get(level).jobs.get(controller);
+        if (job == null || !job.heavy) return 0;
+        if (job.done) return 1;
+        int total = job.orbit ? Plans.ORBITAL.size() : Ground.CELLS.length;
+        return Math.clamp((double) job.index / Math.max(1, total), 0.0, 1.0);
+    }
+
     static boolean finished(ServerLevel level, BlockPos controller) {
         var job = get(level).jobs.get(controller);
         return job != null && job.done && job.heavy;

@@ -64,3 +64,6 @@ config="immersiveastra.station.mixins.json"
 
 [[mixins]]
 config="immersiveastra.venus.mixins.json"
+
+[[mixins]]
+config="immersiveastra.signal.mixins.json"

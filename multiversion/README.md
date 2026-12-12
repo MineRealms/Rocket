@@ -1,6 +1,6 @@
 # Rocket 多版本工程
 
-合并后的功能范围见[统一分支验收](../docs/audit/1.21/16-unified.md)。NeoForge 的两个独立附属由 `addons` 工程构建。编译轨道魔法前将 TC4R 和 Astral Sorcery 的 NeoForge 开发依赖放入仓库根目录的 `.local-cache/neoforge-1.21.1-official/mods`，文件名匹配 `thaumcraft-neoforge-*.jar` 和 `AstralSorcery-*.jar`。
+货运、遥测和工作流的搭建、测试与覆盖范围见[核心玩法联测](../docs/audit/1.21/17-logistics.md)。NeoForge 的两个独立附属由 `addons` 工程构建。编译前将 TC4R、Astral Sorcery、AE2 和 JEI 的 NeoForge 开发依赖放入仓库根目录的 `.local-cache/neoforge-1.21.1-official/mods`，文件名匹配 `thaumcraft-neoforge-*.jar`、`AstralSorcery-*.jar`、`appliedenergistics2-*.jar` 和 `jei-*-neoforge-*.jar`。本次使用 AE2 19.2.20 与 JEI 19.76.1.484。
 
 Stonecutter 0.9.8 管理两个节点。在此目录用 JDK 21 启动 Gradle。
 
@@ -32,4 +32,4 @@ Stonecutter 0.9.8 管理两个节点。在此目录用 JDK 21 启动 Gradle。
 
 `check` 包含 `verifyFlight`、`verifyHeavy`、`verifyCelestial` 和 `verifyModelTextures`。完整联测说明、覆盖边界和截图见[第二阶段记录](../docs/audit/1.21/15-rocket.md)。
 
-`probe/FlightProbe.java` 仅用于 GCYR 开发服。将该目录追加到 GCYR 的 Java 编译源，将 Rocket JAR 加入 compileOnly 与 localRuntime。探针会改变地形、使用测试玩家并加速任务，只能用于全新的一次性存档。探针不打入发行包。运行结束后用 `py -3 probe/audit.py <服务器日志路径>` 检查静态资源映射和关键测试标记。
+`probe/FlightProbe.java` 仅用于 GCYR 开发服。将该目录追加到 GCYR 的 Java 编译源，将 Rocket JAR 加入 compileOnly 与 localRuntime，并保留 GTCEu 与 LDLib 的编译类路径。探针会改变地形、使用测试玩家并加速任务，只能用于全新的一次性存档。探针不打入发行包。运行结束后用 `py -3 probe/audit.py <服务器日志路径>` 检查静态资源映射和关键测试标记。

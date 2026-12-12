@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.telemetry;
 
+import com.gregtechceu.gtceu.api.GTValues;
 import com.google.gson.Gson;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -30,7 +31,21 @@ public final class TelemetryLayout {
         }
     }
 
-    public static String[] aisle(int depth) { return AISLES[depth].clone(); }
+    static String[] fullAisle(int depth) { return AISLES[depth].clone(); }
+
+    public static String[] aisle(int depth) {
+        var rows = fullAisle(depth);
+        for (int y = 1; y <= 3; y++) {
+            var row = new StringBuilder(rows[y]);
+            for (int x = 0; x < row.length(); x++) {
+                if (row.charAt(x) == 'R' && !TelemetrySystems.rackRequired(GTValues.EV, x - WIDTH / 2, depth)) {
+                    row.setCharAt(x, ' ');
+                }
+            }
+            rows[y] = row.toString();
+        }
+        return rows;
+    }
 
     public static BlockPos origin(BlockPos controller, Direction facing) {
         return controller.relative(facing.getClockWise(), -CONTROLLER_X).below(CONTROLLER_Y);

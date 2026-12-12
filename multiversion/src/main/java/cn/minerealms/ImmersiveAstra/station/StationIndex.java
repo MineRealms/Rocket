@@ -29,6 +29,13 @@ final class StationIndex extends SavedData {
 
     StationService service(UUID owner) { return services.get(owner); }
 
+    java.util.List<StationService> all() { return java.util.List.copyOf(services.values()); }
+
+    StationService byId(UUID id) {
+        for (var station : services.values()) if (station.id.equals(id)) return station;
+        return null;
+    }
+
     StationService local(BlockPos center) { return services.get(at(center)); }
 
     StationService wing(BlockPos pos) {

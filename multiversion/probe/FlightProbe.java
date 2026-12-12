@@ -33,6 +33,14 @@ public class FlightProbe {
     private static int waiting;
     private static java.util.UUID id;
     private static boolean done;
+    private static final java.util.List<Throwable> failures = new java.util.ArrayList<>();
+    private static void checkModule(Runnable test) {
+        try { test.run(); }
+        catch (AssertionError | RuntimeException error) {
+            failures.add(error);
+            error.printStackTrace();
+        }
+    }
     private static int deployed;
     private static int timeout;
     private static net.minecraft.server.level.ServerPlayer pilot;
@@ -43,7 +51,7 @@ public class FlightProbe {
             var server = event.getServer();
             var level = server.overworld();
             var space = server.getLevel(SpaceRuntime.SPACE);
-            if (++timeout > 1200) throw new AssertionError("Probe timed out on flight " + i);
+            if (++timeout > 4000) throw new AssertionError("Probe timed out on flight " + i);
             // NeoForge FakePlayer refuses startRiding. Use the native player logic with no network peer.
             if (pilot == null) {
                 pilot = new ServerPlayer(server, level, new GameProfile(java.util.UUID.randomUUID(),"AstraProbe"),
@@ -56,6 +64,9 @@ public class FlightProbe {
                     @Override public void send(Packet<?> packet) {}
                 };
                 level.addNewPlayer(pilot);
+                checkModule(() -> FreightProbe.test(level,pilot));
+                checkModule(() -> WorkflowProbe.test(level,pilot));
+                checkModule(() -> TelemetryProbe.test(level,pilot));
                 var root = server.getCommands().getDispatcher().getRoot().getChild("astra");
                 var source = pilot.createCommandSourceStack().withPermission(0);
                 if (!root.canUse(source) || !root.getChild("return").canUse(source)
@@ -146,6 +157,7 @@ public class FlightProbe {
                 id = null;
                 return;
             }
+            if (!FreightProbe.testFlights(level,pilot)) return;
             done = true;
             for (var registry : java.util.List.of(net.minecraft.core.registries.BuiltInRegistries.ITEM,
                     net.minecraft.core.registries.BuiltInRegistries.BLOCK, net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE)) {
@@ -155,6 +167,7 @@ public class FlightProbe {
             server.getRecipeManager().getRecipes().stream().map(recipe -> recipe.id().toString())
                     .filter(name -> name.startsWith("immersiveastra:")).sorted()
                     .forEach(name -> System.out.println("ASTRA_RECIPE " + name));
+            if (!failures.isEmpty()) throw new AssertionError("Subsystem failures: " + failures);
             System.out.println("ASTRA_PROBE_PASS");
         } catch (Throwable error) {
             done = true;

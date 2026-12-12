@@ -30,6 +30,7 @@ final class StationMachines {
 
     static void register(RegisterEvent event) {
         if (core != null) return;
+        StationCustodyParts.register();
         for (var m : StationModule.values()) if (m.isProcessor())
             recipes.put(m, GTRecipeTypes.register(m.id, "immersiveastra")
                     .setMaxIOSize(5, 1, m == StationModule.MATERIALS ? 1 : 0, 0).setEUIO(IO.IN));
@@ -104,8 +105,8 @@ final class StationMachines {
                 .where('R', blocks(GTBlocks.CASING_STEEL_SOLID.get()))
                 .where('P', blocks(StationSystems.LOCK.get()))
                 .where('G', blocks(StationSystems.FIELD.get()))
-                .where('E', blocks(part(module, 'E'))).where('I', blocks(part(module, 'I')))
-                .where('O', blocks(part(module, 'O'))).where('L', blocks(part(module, 'L')))
+                .where('E', blocks(StationCustodyParts.alternatives(module, 'E'))).where('I', blocks(StationCustodyParts.alternatives(module, 'I')))
+                .where('O', blocks(StationCustodyParts.alternatives(module, 'O'))).where('L', blocks(StationCustodyParts.alternatives(module, 'L')))
                 .where('A', any()).where(' ', any()).build();
     }
 

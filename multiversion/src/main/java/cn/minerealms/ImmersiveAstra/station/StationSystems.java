@@ -251,6 +251,28 @@ public final class StationSystems {
                 || SHELL.stream().anyMatch(tile -> tile.at(station.center).equals(pos)) ? station : null;
     }
 
+    public static Vec3 cargoBerth(ServerLevel level, UUID id, UUID actor, boolean heavy) {
+        var station = byId(level.getServer(), id);
+        if (station == null || !station.canAccessCargo(actor) || !station.orbiting("earth")
+                || !SpaceRuntime.inSpace(level)) return null;
+        for (int x : new int[]{-1, 1}) for (int z : new int[]{-1, 1})
+            level.getChunkAt(station.anchor().offset(x, 0, z));
+        if (!intact(level, station.anchor()) || !station.ready()) return null;
+        if (!heavy) return station.berth();
+        level.getChunkAt(HeavyCargoBerth.collar(station));
+        return HeavyCargoBerth.ready(level, station) ? HeavyCargoBerth.shipPosition(station) : null;
+    }
+
+    public static java.util.List<StationService> all(net.minecraft.server.MinecraftServer server) {
+        var space = server.getLevel(SpaceRuntime.SPACE);
+        return space == null ? java.util.List.of() : StationIndex.get(space).all();
+    }
+
+    public static StationService byId(net.minecraft.server.MinecraftServer server, UUID id) {
+        var level = server.getLevel(SpaceRuntime.SPACE);
+        return level == null || id == null ? null : StationIndex.get(level).byId(id);
+    }
+
     public static StationService stationAt(ServerLevel level, BlockPos pos) {
         if (!SpaceRuntime.inSpace(level)) return null;
         var index = StationIndex.get(level);

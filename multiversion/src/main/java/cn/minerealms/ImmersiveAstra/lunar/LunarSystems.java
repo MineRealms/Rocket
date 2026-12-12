@@ -169,10 +169,11 @@ public final class LunarSystems {
         var home = StationSystems.arrival(pilot, level);
         if (home == null || pilot.distanceToSqr(home) > 64) return tell(pilot, "station");
         if (!LunarEVA.equipped(pilot)) return tell(pilot, "suit");
-        var spawn = home.add(12, 0, 0);
+        var spawn = cn.minerealms.ImmersiveAstra.station.StationLunarPort.berth(center);
         var box = new AABB(spawn.add(-5, -5, -5), spawn.add(5, 6, 5));
         if (!level.getWorldBorder().isWithinBounds(box) || !level.noCollision(box)
                 || !level.getEntities(pilot, box).isEmpty()) return tell(pilot, "blocked");
+        if (!cn.minerealms.ImmersiveAstra.station.StationLunarPort.install(pilot,center)) return tell(pilot, "blocked");
         var craft = CRAFT.get().create(level);
         if (craft == null) return false;
         craft.initialize(pilot, spawn);

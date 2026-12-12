@@ -26,8 +26,18 @@ public final class StationIndustrialBay extends WorkableElectricMultiblockMachin
         return Component.translatable("immersiveastra.station.module." + (issue == null ? "ready" : issue));
     }
 
+    private boolean custodyReady() {
+        var parts = getParts();
+        if (parts.stream().noneMatch(StationCustodyHatch.class::isInstance)) return true;
+        if (parts.stream().anyMatch(part -> part instanceof com.gregtechceu.gtceu.common.machine.multiblock.part.ItemBusPartMachine
+                || part instanceof com.gregtechceu.gtceu.common.machine.multiblock.part.FluidHatchPartMachine)) return false;
+        var owned = parts.stream().filter(StationCustodyHatch.class::isInstance).map(StationCustodyHatch.class::cast).toList();
+        var network = owned.get(0).network();
+        return network != null && owned.stream().allMatch(hatch -> network.equals(hatch.network()) && hatch.getControllers().size() == 1);
+    }
+
     private boolean connected(GTRecipe recipe, boolean supply) {
-        if (!(getLevel() instanceof ServerLevel level)) return false;
+        if (!(getLevel() instanceof ServerLevel level) || !custodyReady()) return false;
         var s = StationWing.find(level,getPos());
         if (s == null || !StationWing.ready(level,s,module) || s.heat > 2380) return false;
         if (module == MATERIALS) return service(level,s,VACUUM,supply);

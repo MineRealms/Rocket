@@ -1,0 +1,10 @@
+{
+  "block.immersiveastra.heavy_return_dock": "重型回收坞",
+  "block.immersiveastra.iv_station_custody_item_input": "IV 受保护物品输入总线",
+  "block.immersiveastra.iv_station_custody_item_output": "IV 受保护物品输出总线",
+  "block.immersiveastra.luv_station_custody_item_input": "LuV 受保护物品输入总线",
+  "block.immersiveastra.luv_station_custody_item_output": "LuV 受保护物品输出总线",
+  "block.immersiveastra.luv_station_custody_fluid_input": "LuV 受保护流体输入仓",
+  "block.immersiveastra.zpm_station_custody_item_input": "ZPM 受保护物品输入总线",
+  "block.immersiveastra.zpm_station_custody_item_output": "ZPM 受保护物品输出总线"
+}

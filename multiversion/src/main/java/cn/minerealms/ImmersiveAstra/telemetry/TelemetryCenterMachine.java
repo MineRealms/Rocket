@@ -1,5 +1,12 @@
 package cn.minerealms.ImmersiveAstra.telemetry;
 
+import com.gregtechceu.gtceu.api.machine.trait.NotifiableComputationContainer;
+import com.gregtechceu.gtceu.common.machine.multiblock.part.OpticalComputationHatchMachine;
+import com.gregtechceu.gtceu.data.recipe.GTRecipeTypes;
+import com.gregtechceu.gtceu.api.capability.IDataAccessHatch;
+import com.gregtechceu.gtceu.api.multiblock.BlockPattern;
+import com.gregtechceu.gtceu.api.GTValues;
+import net.minecraft.core.BlockPos;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.TickableSubscription;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IDisplayUIMachine;
@@ -25,7 +32,9 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
     private static final ManagedFieldHolder FIELDS =
             new ManagedFieldHolder(TelemetryCenterMachine.class, MANAGED_FIELD_HOLDER);
     private static final Map<Level, List<TelemetryCenterMachine>> LOADED = new WeakHashMap<>();
-    private static final int DRAW = 192;
+    @DescSynced private int tier = GTValues.EV;
+    @DescSynced private boolean modelFormed;
+    private final Map<Integer, BlockPattern> patterns = new java.util.concurrent.ConcurrentHashMap<>();
     @DescSynced private boolean clear;
     @DescSynced private int output;
     @Persisted @DescSynced private long generated;
@@ -42,8 +51,46 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
         this.solar = solar;
     }
 
+    public boolean modularCore() { return getDefinition() == TelemetrySystems.compact; }
+    public int workflowTier() { return tier; }
+    private int selectedTier() {
+        var level = getLevel();
+        if (level != null) {
+            var marker = level.getBlockState(getPos().relative(getFrontFacing().getClockWise()));
+            for (int t = GTValues.IV; t <= GTValues.UHV; t++) {
+                var hull = TelemetrySystems.PROCESSORS.get(t - GTValues.IV);
+                if (marker.is(hull.get()) && com.gregtechceu.gtceu.data.machine.GTMachines.ENERGY_INPUT_HATCH[t] != null) return t;
+            }
+        }
+        return GTValues.EV;
+    }
+
+    @Override public BlockPattern getPattern() {
+        if (solar) return super.getPattern();
+        int selected = selectedTier();
+        return patterns.computeIfAbsent(selected, t -> TelemetrySystems.pattern(getDefinition(), modularCore(), t));
+    }
+
     @Override public ManagedFieldHolder getFieldHolder() { return FIELDS; }
+    public boolean renderFormed() { return !solar && modelFormed; }
     public boolean powered() { return powered; }
+
+    public static boolean freightAccess(net.minecraft.server.level.ServerPlayer player, BlockPos console) {
+        if (console.distSqr(player.blockPosition()) > 64) return false;
+        var level = player.serverLevel();
+        var ledger = TelemetryAssets.get(player.server);
+        for (var center : loaded(level)) {
+            if (center.solar || center.modularCore() || !center.powered() || !TelemetryAssets.mayView(ledger.at(center.address()), player.getUUID())) continue;
+            var facing = center.getFrontFacing();
+            var delta = console.subtract(TelemetryLayout.origin(center.getPos(), facing));
+            var right = facing.getClockWise();
+            var back = facing.getOpposite();
+            int x = delta.getX() * right.getStepX() + delta.getZ() * right.getStepZ();
+            int z = delta.getX() * back.getStepX() + delta.getZ() * back.getStepZ();
+            if (x >= -13 && x <= -5 && z == 23 && delta.getY() >= 1 && delta.getY() <= 3) return true;
+        }
+        return false;
+    }
 
     public static List<TelemetryCenterMachine> loaded(Level level) {
         synchronized (LOADED) {
@@ -53,7 +100,7 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
 
     @Override public void onLoad() {
         super.onLoad();
-        if (getLevel() instanceof ServerLevel) synchronized (LOADED) {
+        if (getLevel() != null) synchronized (LOADED) {
             LOADED.computeIfAbsent(getLevel(), ignored -> new ArrayList<>()).add(this);
         }
         if (getLevel() instanceof ServerLevel && subscription == null) subscription = subscribeServerTick(this::runCenter);
@@ -77,12 +124,15 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
 
     @Override public void onStructureFormed() {
         super.onStructureFormed();
+        if (!solar) tier = selectedTier();
+        modelFormed = true;
         output = 0;
     }
 
     @Override public void onStructureInvalid() {
         output = 0;
         powered = false;
+        modelFormed = false;
         super.onStructureInvalid();
     }
 
@@ -94,18 +144,73 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
     private void runCenter() {
         if (!(getLevel() instanceof ServerLevel level)) return;
         if (solar) { generate(level); return; }
+        int draw = switch (tier - GTValues.EV) {
+            case 0 -> 192;
+            case 1 -> 480;
+            case 2 -> 1920;
+            case 3 -> 7680;
+            case 4 -> 30720;
+            default -> 122880;
+        };
+        boolean local = localComputation();
+        if (local) draw += 8192;
+        int compute = 0;
+        if (tier >= GTValues.ZPM) compute = 48 << (tier - GTValues.ZPM);
+        else if (tier == GTValues.LuV && !local) compute = 16;
         boolean hasPower = false;
-        if (isFormed()) {
+        if (isFormed() && (tier < GTValues.LuV || hasTargetResearch())) {
             for (var part : getParts()) {
                 if (part instanceof EnergyHatchPartMachine hatch && hatch.isWorkingEnabled()
-                        && hatch.energyContainer.getEnergyStored() >= DRAW
-                        && hatch.energyContainer.removeEnergy(DRAW) == DRAW) {
+                        && hatch.energyContainer.getEnergyStored() >= draw
+                        && receiveComputation(compute) && hatch.energyContainer.removeEnergy(draw) == draw) {
                     hasPower = true;
                     break;
                 }
             }
         }
         powered = hasPower;
+        if (isFormed() && level.getGameTime() % 20 == 0) TelemetryAssets.get(level.getServer()).ensure(this);
+    }
+
+    public boolean localComputation() {
+        if (!isFormed() || tier != GTValues.LuV) return false;
+        var front = getFrontFacing();
+        var bay = modularCore() ? getPos().relative(front.getOpposite(), 2).relative(front.getClockWise())
+                : getPos().relative(front.getClockWise(), 11);
+        return getLevel().getBlockState(bay).is(TelemetrySystems.LOCAL_COMPUTER.get());
+    }
+
+    public boolean hasTargetResearch() {
+        if (!isFormed() || tier < GTValues.LuV) return false;
+        var recipes = GTRecipeTypes.ASSEMBLY_LINE_RECIPES
+                .getDataStickEntry(TelemetrySystems.targetResearchId(tier));
+        if (recipes == null || recipes.isEmpty()) return false;
+        for (var part : getParts()) {
+            if (part instanceof IDataAccessHatch data
+                    && recipes.stream().anyMatch(data::isRecipeAvailable)) return true;
+        }
+        return false;
+    }
+
+    private boolean receiveComputation(int required) {
+        if (required == 0) return true;
+        for (var part : getParts()) {
+            if (part instanceof OpticalComputationHatchMachine optical) {
+                for (var trait : optical.getTraits()) {
+                    if (trait instanceof NotifiableComputationContainer input
+                            && input.requestCWUt(required, true) >= required) return input.requestCWUt(required, false) >= required;
+                }
+            }
+        }
+        return false;
+    }
+
+    TelemetryAssets.Address address() { return TelemetryAssets.Address.at((ServerLevel)getLevel(), getPos()); }
+
+    String serviceStatus() {
+        if (!isFormed()) return "incomplete";
+        if (powered) return "online";
+        return tier >= GTValues.LuV && !hasTargetResearch() ? "research_required" : "unpowered";
     }
 
     private void generate(ServerLevel level) {
@@ -149,7 +254,7 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
 
     @Override public void addDisplayText(List<Component> text) {
         if (!isFormed()) text.add(message("incomplete"));
-        else if (!solar) text.add(message(powered ? "online" : "unpowered"));
+        else if (!solar) text.add(message(serviceStatus()));
         else {
             text.add(message(!clear ? "obstructed" : output == 0 ? "dark" : "generating", output));
             text.add(message("generated", generated));

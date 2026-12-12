@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/machine/luv_station_custody_item_input"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/machine/luv_station_custody_item_input",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/machine/luv_station_custody_item_input",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/machine/luv_station_custody_item_input",
+      "y": 270
+    }
+  }
+}

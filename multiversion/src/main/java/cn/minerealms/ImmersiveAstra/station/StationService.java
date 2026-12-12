@@ -71,6 +71,26 @@ public final class StationService implements IEnergyContainer, IFluidHandler {
     public BlockPos anchor() { return center; }
     public BlockPos core() { return center.below(); }
     public boolean owns(UUID id) { return owner.equals(id); }
+    public boolean canAccessCargo(UUID actor) { return granted(actor, Role.CARGO); }
+    public boolean orbiting(String body) { return !orbit.moving() && orbit.body.equals(body); }
+    public boolean ready() { return online && backbone && !orbit.moving(); }
+    public boolean stacked() { return deck >= 0; }
+    public net.minecraft.world.phys.Vec3 berth() { return net.minecraft.world.phys.Vec3.atBottomCenterOf(center.west(13)); }
+    public int oxygen() { return oxygen; }
+    public int fuel() { return (int)orbit.fuel; }
+    public String name() { return "S-0 " + center.toShortString(); }
+    public boolean docked() {
+        if (attached == null) return false;
+        var area = new net.minecraft.world.phys.AABB(center).inflate(52, 28, 12);
+        return !attached.getEntitiesOfClass(cn.minerealms.ImmersiveAstra.hv.FlightRocket.class,
+                area, ship -> ship.docked() && (!ship.isFreight() || id.equals(ship.stationId()))).isEmpty();
+    }
+    private static final net.minecraft.server.level.TicketType<UUID> WORKFLOW =
+            net.minecraft.server.level.TicketType.create("astra_station_workflow", java.util.Comparator.<UUID>naturalOrder(), 100);
+    public void keepForWorkflow(ServerLevel space) {
+        if (StationIndex.get(space).byId(id) != this) return;
+        space.getChunkSource().addRegionTicket(WORKFLOW, new net.minecraft.world.level.ChunkPos(center), 3, id);
+    }
     public int energy() { return energy; }
     public boolean operational() {
         return orbit.commissioned && !orbit.moving() && online && backbone && oxygen > 0 && orbit.scrubber > 0;
@@ -192,6 +212,7 @@ public final class StationService implements IEnergyContainer, IFluidHandler {
     }
 
     void tick(ServerLevel level) {
+        attached = level;
         int before = energy, oldHeat = heat;
         boolean wasOnline = online;
         if (deck >= 0) StationWing.inspect(level,this);

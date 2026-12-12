@@ -2,6 +2,8 @@ package cn.minerealms.ImmersiveAstra.elevator;
 
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import cn.minerealms.ImmersiveAstra.station.StationSystems;
+import cn.minerealms.ImmersiveAstra.station.StationService;
+import net.minecraft.server.MinecraftServer;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.capability.recipe.IO;
 import net.minecraft.core.BlockPos;
@@ -31,8 +33,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Persist links in the overworld. Occupied lanes are leases, released on disconnect or restart. */
-final class ElevatorRoutes extends SavedData {
+/** Persist links in the overworld. Passenger leases are transient. Cargo leases persist until the receiving bus accepts delivery. */
+public final class ElevatorRoutes extends SavedData {
     private static final List<BlockPos> HEAVY_LANES = List.of(
             new BlockPos(41, 0, 17), new BlockPos(17, 0, 41), new BlockPos(-17, 0, 41),
             new BlockPos(-41, 0, 17), new BlockPos(-41, 0, -17), new BlockPos(-17, 0, -41),
@@ -62,6 +64,12 @@ final class ElevatorRoutes extends SavedData {
     record Route(UUID owner, BlockPos center, BlockPos orbit, BlockPos ground, boolean heavy) {}
     private record Trip(Route route, int lane, boolean up, long end) {}
     private record Shipment(Trip trip, FreightCargo cargo) {}
+    // FreightData owns the manifest. This index owns only the cabin, keyed by the same dispatch ID.
+    private final Map<UUID, Trip> orders = new HashMap<>();
+    // Odd-numbered freight cabins start in orbit, as on the Forge lifts.
+    private final Map<Route, Integer> groundedCabins = new HashMap<>();
+    private static final int CARGO_LANES = 0xAA;
+    private static final int DOCK_TICKS = 60;
     private final List<Shipment> shipments = new ArrayList<>();
     final List<Route> routes = new ArrayList<>();
     private final Map<UUID, Trip> passengers = new HashMap<>();
@@ -85,8 +93,17 @@ final class ElevatorRoutes extends SavedData {
                     BlockPos.of(row.getLong("Orbit")), row.contains("Ground", Tag.TAG_LONG)
                     ? BlockPos.of(row.getLong("Ground")) : null, row.getBoolean("Heavy"));
             data.routes.add(route);
+            data.groundedCabins.put(route, row.getInt("GroundedCabins") & CARGO_LANES);
             if (row.contains("Power")) data.relay(route).load(row);
             if (route.ground == null) continue;
+            for (Tag valueOrder : row.getList("Orders", Tag.TAG_COMPOUND)) {
+                var order = (CompoundTag) valueOrder;
+                int lane = order.getInt("Lane");
+                if (!order.hasUUID("Id") || lane < 0 || lane >= 8 || lane % 2 == 0
+                        || (data.occupied(route) & 1 << lane) != 0) continue;
+                data.orders.putIfAbsent(order.getUUID("Id"), new Trip(route, lane,
+                        order.getBoolean("Up"), order.getLong("End")));
+            }
             for (Tag manifest : row.getList("Cargo", Tag.TAG_COMPOUND)) {
                 var payload = (CompoundTag) manifest;
                 int lane = payload.getInt("Lane");
@@ -108,6 +125,7 @@ final class ElevatorRoutes extends SavedData {
             row.putLong("Orbit", route.orbit.asLong());
             if (route.ground != null) row.putLong("Ground", route.ground.asLong());
             row.putBoolean("Heavy", route.heavy);
+            row.putInt("GroundedCabins", groundedCabins.getOrDefault(route, 0));
             var manifests = new ListTag();
             for (var shipment : shipments) {
                 if (shipment.trip.route != route) continue;
@@ -117,6 +135,17 @@ final class ElevatorRoutes extends SavedData {
                 manifests.add(payload);
             }
             row.put("Cargo", manifests);
+            var dispatched = new ListTag();
+            orders.forEach((id, trip) -> {
+                if (trip.route != route) return;
+                var order = new CompoundTag();
+                order.putUUID("Id", id);
+                order.putInt("Lane", trip.lane);
+                order.putLong("End", trip.end);
+                order.putBoolean("Up", trip.up);
+                dispatched.add(order);
+            });
+            row.put("Orders", dispatched);
             if (relays.containsKey(route)) relays.get(route).save(row);
             rows.add(row);
         }
@@ -204,6 +233,7 @@ final class ElevatorRoutes extends SavedData {
             } else {
                 data.routes.remove(route);
                 data.relays.remove(route);
+                data.groundedCabins.remove(route);
                 data.setDirty();
                 message(player, "removed");
             }
@@ -213,6 +243,7 @@ final class ElevatorRoutes extends SavedData {
     private int occupied(Route route) {
         int mask = 0;
         for (var trip : passengers.values()) if (trip.route == route) mask |= 1 << trip.lane;
+        for (var order : orders.values()) if (order.route == route) mask |= 1 << order.lane;
         for (var cargo : shipments) if (cargo.trip.route == route) mask |= 1 << cargo.trip.lane;
         return mask;
     }
@@ -231,10 +262,112 @@ final class ElevatorRoutes extends SavedData {
         }
         text.add(Component.translatable("astra.lift.target", (terminal.layout.ground ? r.orbit : r.ground).toShortString()));
         text.add(Component.translatable("astra.lift.lanes", Integer.bitCount(data.occupied(r)),
-                data.shipments.stream().filter(s -> s.trip.route == r).count()));
+                data.shipments.stream().filter(s -> s.trip.route == r).count()
+                        + data.orders.values().stream().filter(t -> t.route == r).count()));
     }
 
-    static boolean owned(ServerLevel level, BlockPos controller, UUID owner) {
+    private static boolean serves(Route route, StationService station) {
+        return station != null && route.ground != null && route.center.equals(station.anchor())
+                && station.owns(route.owner);
+    }
+
+    public static boolean paired(MinecraftServer server, StationService station) {
+        return get(server.overworld()).routes.stream().anyMatch(r -> serves(r, station));
+    }
+
+    public static boolean paired(MinecraftServer server, StationService station, BlockPos ground) {
+        return get(server.overworld()).routes.stream().anyMatch(r -> serves(r, station) && r.ground.equals(ground));
+    }
+
+    public static double progress(MinecraftServer server, StationService station) {
+        var space = server.getLevel(SpaceRuntime.SPACE);
+        if (space == null || station == null) return 0;
+        return get(server.overworld()).routes.stream().filter(r -> r.heavy && r.center.equals(station.anchor())
+                        && station.owns(r.owner))
+                .mapToDouble(r -> ElevatorConstruction.progress(space, r.orbit)).max().orElse(0);
+    }
+
+    public static boolean finished(MinecraftServer server, StationService station) {
+        var space = server.getLevel(SpaceRuntime.SPACE);
+        return space != null && get(server.overworld()).routes.stream()
+                .anyMatch(r -> serves(r, station) && (!r.heavy || ElevatorConstruction.finished(space, r.orbit)));
+    }
+
+    private static boolean available(ServerLevel ground, ServerLevel space, Route route) {
+        return space != null && terminal(ground, route.ground, true, route.heavy, true) != null
+                && terminal(space, route.orbit, false, route.heavy, true) != null
+                && (!route.heavy || ElevatorConstruction.finished(space, route.orbit));
+    }
+
+    public static int dispatchOrder(MinecraftServer server, StationService station, BlockPos controller, UUID id, boolean up) {
+        var ground = server.overworld();
+        var data = get(ground);
+        var existing = data.orders.get(id);
+        var space = server.getLevel(SpaceRuntime.SPACE);
+        if (existing != null) {
+            if (!serves(existing.route, station) || !existing.route.ground.equals(controller)) return -1;
+            if (existing.up == up || ground.getGameTime() < existing.end + DOCK_TICKS) return existing.lane;
+            // The empty car has reached the loading side. Its own drive must pay again for the loaded leg.
+            if (!available(ground, space, existing.route)) return existing.lane;
+            int laneMask = 1 << existing.lane;
+            if (existing.route.heavy && drive(ground, controller,
+                    data.occupied(existing.route) & ~laneMask, true, laneMask, true) < 0) return existing.lane;
+            data.discard(existing);
+            data.orders.put(id, new Trip(existing.route, existing.lane, up,
+                    ground.getGameTime() + (existing.route.heavy ? 900 : 500)));
+            data.setDirty();
+            return existing.lane;
+        }
+        for (var route : data.routes) {
+            if (!serves(route, station) || !controller.equals(route.ground)) continue;
+            int mask = data.occupied(route);
+            int free = ~mask & CARGO_LANES;
+            if (free == 0 || !available(ground, space, route)) return -1;
+            int grounded = data.groundedCabins.getOrDefault(route, 0);
+            int nearby = free & (up ? grounded : ~grounded);
+            int lane = route.heavy ? drive(ground, route.ground, mask, true, nearby)
+                    : Integer.numberOfTrailingZeros(nearby == 0 ? free : nearby);
+            if (lane < 0) return -1;
+            boolean fromGround = (grounded & 1 << lane) != 0;
+            data.orders.put(id, new Trip(route, lane, fromGround, ground.getGameTime() + (route.heavy ? 900 : 500)));
+            data.setDirty();
+            return lane;
+        }
+        return -1;
+    }
+
+    public static boolean loadedLeg(MinecraftServer server, UUID id, boolean up) {
+        var trip = get(server.overworld()).orders.get(id);
+        return trip != null && trip.up == up;
+    }
+
+    public static boolean arrived(MinecraftServer server, StationService station, UUID id, int lane, boolean up) {
+        var ground = server.overworld();
+        var trip = get(ground).orders.get(id);
+        return trip != null && trip.lane == lane && trip.up == up && serves(trip.route, station)
+                && ground.getGameTime() >= trip.end + DOCK_TICKS && available(ground, server.getLevel(SpaceRuntime.SPACE), trip.route);
+    }
+
+    private void recordDock(Trip trip) {
+        if ((trip.lane & 1) == 0) return;
+        int previous = groundedCabins.getOrDefault(trip.route, 0);
+        groundedCabins.put(trip.route, trip.up ? previous & ~(1 << trip.lane) : previous | 1 << trip.lane);
+        setDirty();
+    }
+
+    public static boolean releaseOrder(MinecraftServer server, UUID id) {
+        var data = get(server.overworld());
+        var trip = data.orders.get(id);
+        if (trip == null) return true;
+        if (server.overworld().getGameTime() < trip.end + DOCK_TICKS) return false;
+        data.discard(trip);
+        data.recordDock(trip);
+        data.orders.remove(id);
+        data.setDirty();
+        return true;
+    }
+
+    public static boolean owned(ServerLevel level, BlockPos controller, UUID owner) {
         boolean ground = level.dimension() == Level.OVERWORLD;
         if (!ground && !SpaceRuntime.inSpace(level)) return false;
         for (var route : get(level).routes)
@@ -328,6 +461,7 @@ final class ElevatorRoutes extends SavedData {
                 if (FreightCargo.port(part, IO.OUT) && part instanceof MetaMachine port && shipment.cargo.deliver(port))
                     setDirty();
                 if (shipment.cargo.empty()) {
+                    recordDock(trip);
                     it.remove();
                     setDirty();
                     break;
@@ -365,6 +499,7 @@ final class ElevatorRoutes extends SavedData {
                 }
                 routes.remove(existing);
                 relays.remove(existing);
+                groundedCabins.remove(existing);
             }
             routes.add(new Route(player.getUUID(), center, pos, null, layout.heavy));
             message(player, "pair");
@@ -454,6 +589,14 @@ final class ElevatorRoutes extends SavedData {
     }
 
     private static int drive(ServerLevel ground, BlockPos controller, int occupied, boolean freight) {
+        return drive(ground, controller, occupied, freight, 0);
+    }
+
+    private static int drive(ServerLevel ground, BlockPos controller, int occupied, boolean freight, int preferred) {
+        return drive(ground, controller, occupied, freight, preferred, false);
+    }
+
+    private static int drive(ServerLevel ground, BlockPos controller, int occupied, boolean freight, int preferred, boolean requirePreferred) {
         var datum = ElevatorTerminalLayout.heavyGroundDatum(controller);
         int best = 0;
         var wells = new BlockPos[4];
@@ -464,10 +607,13 @@ final class ElevatorRoutes extends SavedData {
             best = Math.max(best, HeavyElevatorModules.prepareDrive(ground, wells[i]));
         }
         if (Integer.bitCount(occupied) >= best * 2) return -1;
-        for (int i = 0; i < 4; i++) {
-            int lane = 2 * i;
-            if (freight || (occupied & 1 << lane) != 0) lane++;
-            if ((occupied & 1 << lane) == 0 && HeavyElevatorModules.drawDriveEnergy(ground, wells[i], 16_777_216L)) return lane;
+        for (int pass = preferred == 0 ? 1 : 0; pass < (requirePreferred ? 1 : 2); pass++) {
+            for (int i = 0; i < 4; i++) {
+                int lane = 2 * i;
+                if (freight || (occupied & 1 << lane) != 0) lane++;
+                if (((preferred & 1 << lane) != 0) != (pass == 0)) continue;
+                if ((occupied & 1 << lane) == 0 && HeavyElevatorModules.drawDriveEnergy(ground, wells[i], 16_777_216L)) return lane;
+            }
         }
         return -1;
     }
@@ -576,6 +722,11 @@ final class ElevatorRoutes extends SavedData {
         ElevatorConstruction.tick(event.getServer().getLevel(SpaceRuntime.SPACE));
         var space = event.getServer().getLevel(SpaceRuntime.SPACE);
         data.relays.forEach((route, relay) -> relay.tick(route, ground, space));
+        if (space != null) for (var trip : data.orders.values()) {
+            if (ground.getGameTime() >= trip.end) data.discard(trip);
+            else if (data.vehicles.containsKey(trip) || ground.getGameTime() % 20 == 0)
+                data.advance(trip, ground, space, null);
+        }
         if (data.passengers.isEmpty() && data.shipments.isEmpty()) return;
         if (space != null && !data.shipments.isEmpty()) {
             for (var shipment : data.shipments) {
@@ -623,6 +774,7 @@ final class ElevatorRoutes extends SavedData {
                 recover(player);
                 continue;
             }
+            data.recordDock(trip);
             player.getPersistentData().remove(RECOVERY);
             player.teleportTo(trip.up ? space : ground, point.x, point.y, point.z, player.getYRot(), player.getXRot());
             player.setDeltaMovement(Vec3.ZERO);

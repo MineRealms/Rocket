@@ -1,0 +1,10 @@
+{
+  "block.immersiveastra.heavy_return_dock": "Heavy Return Dock",
+  "block.immersiveastra.iv_station_custody_item_input": "IV Protected Item Input",
+  "block.immersiveastra.iv_station_custody_item_output": "IV Protected Item Output",
+  "block.immersiveastra.luv_station_custody_item_input": "LuV Protected Item Input",
+  "block.immersiveastra.luv_station_custody_item_output": "LuV Protected Item Output",
+  "block.immersiveastra.luv_station_custody_fluid_input": "LuV Protected Fluid Input",
+  "block.immersiveastra.zpm_station_custody_item_input": "ZPM Protected Item Input",
+  "block.immersiveastra.zpm_station_custody_item_output": "ZPM Protected Item Output"
+}

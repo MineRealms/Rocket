@@ -1,0 +1,128 @@
+package cn.minerealms.ImmersiveAstra.freight;
+
+import com.lowdragmc.lowdraglib.gui.modular.IUIHolder;
+import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+
+public final class FreightPortBlockEntity extends BlockEntity implements IUIHolder {
+    private UUID owner;
+    FreightSignal.Metric metric = FreightSignal.Metric.STOCK;
+    FreightSignal.Operation operation = FreightSignal.Operation.AT_LEAST;
+    int operand = 1;
+    int threshold = 1;
+    String channel = "";
+    boolean relayReceiver;
+    private int redstone;
+
+    FreightPortBlockEntity(BlockPos pos, BlockState state) {
+        super(FreightBlocks.PORT.get(), pos, state);
+    }
+
+    FreightBlocks.Role role() { return ((FreightPortBlock) getBlockState().getBlock()).role; }
+    UUID owner() { return owner; }
+    int redstone() { return redstone; }
+
+    static void updateOutput(net.minecraft.world.level.Level level, BlockPos pos, BlockState state, FreightPortBlockEntity tile) {
+        if (Math.floorMod(level.getGameTime() + pos.asLong(), 20) != 0) return;
+        int output = Math.max(0, Math.min(15, FreightSignal.output(tile)));
+        if (output != tile.redstone) {
+            tile.redstone = output;
+            level.updateNeighborsAt(pos, state.getBlock());
+        }
+    }
+    FreightAddress address() { return new FreightAddress(level.dimension(), worldPosition); }
+    FreightPort port() {
+        return level instanceof ServerLevel server ? FreightData.get(server.getServer()).port(address()) : null;
+    }
+
+    void claim(UUID actor) {
+        if (!(level instanceof ServerLevel server) || owner != null) return;
+        owner = actor;
+        if (role() == FreightBlocks.Role.SEND || role() == FreightBlocks.Role.RECEIVE) {
+            FreightData.get(server.getServer()).place(address(), actor, role() == FreightBlocks.Role.SEND);
+        }
+        refreshMaterialCapabilities();
+        setChanged();
+    }
+
+    boolean canOpen(ServerPlayer player) {
+        if (worldPosition.distSqr(player.blockPosition()) > 64) return false;
+        if (role() == FreightBlocks.Role.CONSOLE) {
+            return owner != null && owner.equals(player.getUUID())
+                    && cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenterMachine.freightAccess(player, worldPosition);
+        }
+        if (role() == FreightBlocks.Role.PROCESSOR || role() == FreightBlocks.Role.RELAY)
+            return owner != null && owner.equals(player.getUUID());
+        var port = port();
+        return port != null && port.owner.equals(player.getUUID());
+    }
+
+    static void registerCapabilities(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK,
+                FreightBlocks.PORT.get(), (tile, side) -> {
+                    var port = tile.externalPort();
+                    return port == null ? null : port.external();
+                });
+        event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.BLOCK,
+                FreightBlocks.PORT.get(), (tile, side) -> {
+                    var port = tile.externalPort();
+                    return port == null ? null : port.externalTank();
+                });
+    }
+
+    private FreightPort externalPort() {
+        if (role() != FreightBlocks.Role.SEND && role() != FreightBlocks.Role.RECEIVE) return null;
+        var port = port();
+        return port != null && port.present && !port.sealed ? port : null;
+    }
+
+    void refreshMaterialCapabilities() {
+        if (level instanceof ServerLevel server) {
+            server.invalidateCapabilities(worldPosition);
+            server.updateNeighborsAt(worldPosition, getBlockState().getBlock());
+        }
+    }
+
+    @Override public boolean isInvalid() { return isRemoved(); }
+    @Override public boolean isRemote() { return level != null && level.isClientSide; }
+    @Override public void markAsDirty() { setChanged(); }
+    @Override public ModularUI createUI(Player player) {
+        return role() == FreightBlocks.Role.PROCESSOR || role() == FreightBlocks.Role.RELAY
+                ? FreightSignalPanel.open(this, player) : FreightPanel.open(this, player);
+    }
+
+    @Override
+    protected void loadAdditional(CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        if (tag.hasUUID("Owner")) owner = tag.getUUID("Owner");
+        if (tag.contains("SignalMetric")) {
+            metric = FreightSignal.Metric.values()[Math.floorMod(tag.getInt("SignalMetric"), FreightSignal.Metric.values().length)];
+            operation = FreightSignal.Operation.values()[Math.floorMod(tag.getInt("SignalOperation"), FreightSignal.Operation.values().length)];
+            operand = tag.getInt("Operand");
+            threshold = tag.getInt("Threshold");
+            channel = tag.getString("Channel");
+            relayReceiver = tag.getBoolean("Receiver");
+        }
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        if (owner != null) tag.putUUID("Owner", owner);
+        if (role() == FreightBlocks.Role.PROCESSOR || role() == FreightBlocks.Role.RELAY) {
+            tag.putInt("SignalMetric", metric.ordinal());
+            tag.putInt("SignalOperation", operation.ordinal());
+            tag.putInt("Operand", operand);
+            tag.putInt("Threshold", threshold);
+            tag.putString("Channel", channel);
+            tag.putBoolean("Receiver", relayReceiver);
+        }
+    }
+}

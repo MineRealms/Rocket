@@ -77,6 +77,10 @@ public final class Astra {
             cn.minerealms.ImmersiveAstra.frontier.luna.LunarResonance.displayItems(event);
             cn.minerealms.ImmersiveAstra.frontier.orbit.OrbitalSalvage.displayItems(event);
         });
+        cn.minerealms.ImmersiveAstra.freight.FreightBlocks.register(bus);
+        cn.minerealms.ImmersiveAstra.freight.ReturnDock.init(bus);
+        cn.minerealms.ImmersiveAstra.workflow.WorkflowFacilities.init(bus);
+        cn.minerealms.ImmersiveAstra.station.StationLunarPort.register(bus);
         AstraGTAddon.REGISTRATE.registerEventListeners(bus);
         cn.minerealms.ImmersiveAstra.rocket.RocketSounds.SOUNDS.register(bus);
         cn.minerealms.ImmersiveAstra.station.StationScience.init(bus);
@@ -96,6 +100,7 @@ public final class Astra {
         cn.minerealms.ImmersiveAstra.ground.GroundSystems.init(bus);
         bus.addListener((net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) -> {
             if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
+                cn.minerealms.ImmersiveAstra.freight.FreightBlocks.displayItems().forEach(event::accept);
                 cn.minerealms.ImmersiveAstra.environment.HabitatBlocks.creative().forEach(event::accept);
                 cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic.display(event);
                 cn.minerealms.ImmersiveAstra.environment.terrain.TerrainEngineering.display(event::accept);

@@ -59,6 +59,16 @@ public final class RocketEntity extends FlightRocket {
     @Override public float throttle() { return stage().thrusting() ? 1 : 0; }
     @Override public int parts() { return level().isClientSide ? state().getInt("Parts") : flight.parts; }
     @Override public boolean isCrewed() { return level().isClientSide ? state().getBoolean("Crew") : crew; }
+    @Override public boolean holdCountdown() {
+        if (crew || flight.phase != COUNTDOWN || !getPersistentData().getList("AstraHeavyCargo", 10).isEmpty()) return false;
+        flight.enter(PAD);
+        update();
+        return true;
+    }
+    @Override public boolean docked() { return docked; }
+    @Override public BlockPos pad() { return deck == null ? null : deck.below(); }
+    @Override public boolean staged() { return stage() == PAD; }
+    @Override public int transfers() { return crossings; }
     @Override public UUID owner() { return owner; }
     @Override public HvVehicle vehicle() { return HvVehicle.C20; }
     @Override public HvPropulsion propulsion() { return HvPropulsion.CHEMICAL; }
@@ -117,6 +127,9 @@ public final class RocketEntity extends FlightRocket {
                 || !getPersistentData().getList("AstraHeavyCargo", 10).isEmpty()) return InteractionResult.FAIL;
         var data = new ItemStack(Propulsion.ORBITAL_DATA.get());
         if (!LaunchSystems.routeProof(this, data) && !pilot.addItem(data)) pilot.drop(data, false);
+        if (getPersistentData().contains("AstraSite"))
+            cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.heavyRecovered(pilot.serverLevel(),
+                    BlockPos.of(getPersistentData().getLong("AstraSite")), this);
         discard();
         return InteractionResult.CONSUME;
     }

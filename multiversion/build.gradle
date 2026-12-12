@@ -55,7 +55,7 @@ repositories {
 }
 dependencies {
     compileOnly fileTree(rootProject.file('../.local-cache/neoforge-1.21.1-official/mods')) {
-        include 'thaumcraft-neoforge-*.jar', 'AstralSorcery-*.jar'
+        include 'thaumcraft-neoforge-*.jar', 'AstralSorcery-*.jar', 'appliedenergistics2-*.jar', 'jei-*-neoforge-*.jar'
     }
     compileOnly('dev.latvian.mods:kubejs-neoforge:2101.7.2-build.382') { transitive = false }
     compileOnly('dev.latvian.mods:rhino:2101.2.7-build.85') { transitive = false }
@@ -104,7 +104,8 @@ def translations = tasks.register('translations') {
              new File(assets,"lang/station_${lang}.json"), new File(assets,"lang/lunar_${lang}.json"), new File(extra,"ground_${lang}.json"),
              new File(extra,"crew_${lang}.json"), new File(extra,"station_${lang}.json"),
              new File(extra,"control_${lang}.json"), new File(extra,"lunar_port_${lang}.json"),
-             new File(extra,"elevator_${lang}.json"), new File(extra,"habitat_${lang}.json"), new File(extra,"launch_port_${lang}.json"), new File(extra,"telemetry_${lang}.json")].each { file ->
+             new File(extra,"elevator_${lang}.json"), new File(extra,"habitat_${lang}.json"), new File(extra,"launch_port_${lang}.json"), new File(extra,"telemetry_${lang}.json"),
+             new File(extra,"workflow_${lang}.json"), new File(extra,"freight_${lang}.json"), new File(extra,"cargo_${lang}.json")].each { file ->
                 if (file.exists()) entries.putAll(new groovy.json.JsonSlurper().parse(file,'UTF-8'))
             }
             def out = new File(dir.get().asFile, "assets/immersiveastra/lang/${lang}.json")
@@ -124,6 +125,12 @@ tasks.named('processResources') {
         include 'spacecraft/elevator/*_modules/*_pod_*.obj', 'shaders/**', 'textures/environment/**',
                 'textures/effect/**','textures/item/orbital_magic/**','sounds/**','sounds.json'
         include 'spacecraft/native/rocket_*.obj','spacecraft/native/square_atlas.png','spacecraft/native/square_panels.png'
+        include 'textures/block/cover/pipe_signal_*', 'textures/block/station_custody_*', 'models/block/station_custody_*',
+                'spacecraft/return_dock/**', 'spacecraft/telemetry_center/**', 'spacecraft/equipment/docking_collar.*'
+        ['freight_*','signal_*','pipe_signal_*','workflow_*','return_dock','c20_recovered_capsule','s0_lunar_collar'].each { family ->
+            include "models/item/${family}.json", "models/block/${family}.json", "blockstates/${family}.json",
+                    "textures/item/${family}.png", "textures/block/${family}.png"
+        }
         include 'spacecraft/heavy/*.obj', 'spacecraft/heavy/*.png', 'textures/item/h40_*', 'spacecraft/proto/*.obj','spacecraft/light/*.obj','spacecraft/medium/*.obj','spacecraft/*/manifest.json',
                 'spacecraft/proto/*.png','spacecraft/light/*.png','spacecraft/medium/*.png', 'models/item/thaumic_injector.json','models/item/starlight_focus.json',
                 'models/item/alfheim_navigator.json', 'models/block/*propellant.json',
