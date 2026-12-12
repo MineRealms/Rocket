@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "immersiveastra:item/c20_kit",
+    "layer1": "immersiveastra:item/chemical_badge"
+  }
+}

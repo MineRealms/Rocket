@@ -1,0 +1,15 @@
+{
+  "item.immersiveastra.station_core": "S-0 轨道站芯",
+  "item.immersiveastra.s0_station_frame": "S-0 空间站框架",
+  "block.immersiveastra.s0_casing": "S-0 气密舱壁",
+  "block.immersiveastra.s0_floor": "S-0 甲板",
+  "block.immersiveastra.s0_window": "S-0 观察窗",
+  "block.immersiveastra.s0_light_panel": "S-0 条形照明板",
+  "block.immersiveastra.gravity_adjustment_module": "S-0 重力调节模块",
+  "block.immersiveastra.s0_pressure_bulkhead": "S-0 双向气闸",
+  "astra.station.orbit": "先回收 L-10 入轨数据，再前往太空使用站芯。",
+  "astra.station.duplicate": "你已拥有一座 S-0 空间站，可乘 C-20 回访。",
+  "astra.station.deployed": "S-0 已部署于 %s, %s, %s。右键西侧气闸进出停泊平台。",
+  "astra.station.blocked": "站点空间不足、受保护或通道被阻挡。",
+  "astra.station.private": "只有站主能操作这座空间站。"
+}

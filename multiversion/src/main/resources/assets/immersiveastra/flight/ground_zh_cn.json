@@ -1,0 +1,8 @@
+{
+  "block.immersiveastra.proto_launch_pad": "LP-0 原型发射台",
+  "block.immersiveastra.light_launch_pad": "LP-1 轻型发射台",
+  "block.immersiveastra.medium_launch_pad": "LP-2 载人发射台",
+  "block.immersiveastra.mission_control": "任务控制中心",
+  "astra.ground.ready": "%1$s 发射台已就绪。请在中心方块上使用预加注套件。",
+  "astra.ground.incomplete": "%1$s 需要 %2$s × %3$s × %4$s 钢制基座。请检查舱口、控制中心与上方净空。"
+}

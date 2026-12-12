@@ -40,6 +40,10 @@ public final class Astra {
         ITEMS.register(bus);
         Propulsion.init(bus);
         SpaceRuntime.init(bus);
+        cn.minerealms.ImmersiveAstra.hv.MissionControl.init(bus);
+        cn.minerealms.ImmersiveAstra.station.StationSystems.init(bus);
+        cn.minerealms.ImmersiveAstra.crew.CrewSystems.init(bus);
+        cn.minerealms.ImmersiveAstra.ground.GroundSystems.init(bus);
         bus.addListener((net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) -> {
             if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES && AlfheimTravel.enabled())
                 event.accept(NAVIGATOR.get());

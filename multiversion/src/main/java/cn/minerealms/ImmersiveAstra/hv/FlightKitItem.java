@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.hv;
 
 import cn.minerealms.ImmersiveAstra.Astra;
+import cn.minerealms.ImmersiveAstra.ground.GroundSystems;
 import cn.minerealms.ImmersiveAstra.propulsion.Propulsion;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import net.minecraft.core.Direction;
@@ -37,18 +38,19 @@ public final class FlightKitItem extends Item {
         if (profile.arcane() && (!Propulsion.enabled(profile.name().startsWith("THAUMIC"))
                 || !player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getBoolean(ORBITAL)))
             return deny(player, "orbit");
+        if (!GroundSystems.ready(level, pad, vehicle)) return deny(player, "pad");
         if (!level.mayInteract(player, pad) || !player.mayBuild()
                 || !level.getBlockState(pad).isFaceSturdy(level, pad, Direction.UP))
             return deny(player, "clear");
         var rocket = new FlightRocket(Astra.ROCKET.get(), level);
-        rocket.launch(player, pad.above(), vehicle, profile);
+        rocket.prepare(player, pad.above(), vehicle, profile);
         var column = rocket.getBoundingBox().expandTowards(0, level.getMaxBuildHeight() - pad.getY(), 0);
         if (!level.getWorldBorder().isWithinBounds(column) || !level.noCollision(rocket, column)
                 || !level.getEntitiesOfClass(FlightRocket.class, column).isEmpty())
             return deny(player, "clear");
         if (!level.addFreshEntity(rocket)) return InteractionResult.FAIL;
         if (!player.hasInfiniteMaterials()) context.getItemInHand().shrink(1);
-        player.displayClientMessage(Component.translatable("astra.flight.launched", vehicle.display), false);
+        player.displayClientMessage(Component.translatable("astra.flight.staged", vehicle.display), false);
         return InteractionResult.CONSUME;
     }
 

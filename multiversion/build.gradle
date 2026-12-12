@@ -87,7 +87,10 @@ def translations = tasks.register('translations') {
         ['en_us','zh_cn'].each { lang ->
             def entries = [:]
             [new File(assets,"lang/${lang}.json"), new File(assets,"lang/hv_${lang}.json"),
-             new File(extra,"${lang}.json"), new File(extra,"launch_${lang}.json")].each { file ->
+             new File(extra,"${lang}.json"), new File(extra,"launch_${lang}.json"),
+             new File(assets,"lang/lunar_${lang}.json"), new File(extra,"ground_${lang}.json"),
+             new File(extra,"crew_${lang}.json"), new File(extra,"station_${lang}.json"),
+             new File(extra,"control_${lang}.json")].each { file ->
                 if (file.exists()) entries.putAll(new groovy.json.JsonSlurper().parse(file,'UTF-8'))
             }
             def out = new File(dir.get().asFile, "assets/immersiveastra/lang/${lang}.json")
@@ -103,7 +106,7 @@ tasks.named('processResources') {
         into 'assets/immersiveastra'
         include 'spacecraft/proto/p01_assembled.obj','spacecraft/light/l10_assembled.obj','spacecraft/medium/c20_assembled.obj','spacecraft/proto/*.png','spacecraft/light/*.png','spacecraft/medium/*.png', 'models/item/thaumic_injector.json','models/item/starlight_focus.json',
                 'models/item/alfheim_navigator.json', 'models/block/*propellant.json',
-                'blockstates/*propellant.json', 'textures/**/*propellant*', 'textures/item/hv_*'
+                'blockstates/*propellant.json', 'textures/**/*propellant*', 'textures/item/hv_*', 'textures/item/c20_*', 'textures/item/docking_collar.png'
         exclude 'models/item/*propellant_bucket.json'
     }
 }

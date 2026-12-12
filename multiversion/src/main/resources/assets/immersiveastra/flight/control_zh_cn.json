@@ -1,0 +1,15 @@
+{
+  "item.immersiveastra.c20_fueled": "C-20 中型火箭（已加注）",
+  "astra.flight.pad": "请先完成对应的发射台、控制中心和上方净空。",
+  "astra.flight.staged": "%s 已装配。请前往地面控制中心选择任务。",
+  "astra.flight.empty": "找不到你的待发射火箭，请检查发射台结构。",
+  "astra.flight.orbit_ready": "轨道已确认。持站芯右键部署，或输入 /astra return 返航。",
+  "astra.flight.docked": "已进入空间站，出气闸后右键飞船返航。",
+  "astra.flight.returning": "%s 已开始离轨。",
+  "astra.flight.telemetry": "%s   高度 %s m   速度 %s m/s",
+  "astra.flight.control": "地面控制中心",
+  "astra.flight.test": "无人试飞",
+  "astra.flight.crew": "载人发射",
+  "astra.flight.unload": "卸回已加注套件",
+  "astra.flight.link": "控制台   %s"
+}

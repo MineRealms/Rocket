@@ -28,6 +28,93 @@ final class FlightRecipes {
     static void register(RecipeOutput provider) {
         int hv = GTValues.VA[GTValues.HV];
         loading(provider);
+        assembler("docking_collar")
+                .inputItems(plate, GTMaterials.Steel, 4)
+                .inputItems(plate, GTMaterials.StainlessSteel, 2)
+                .inputItems(ring, GTMaterials.Steel, 2)
+                .inputItems(Propulsion.SEAL.get(), 4)
+                .inputItems(GTItems.ELECTRIC_MOTOR_HV.get())
+                .inputItems(GTItems.INTEGRATED_CIRCUIT_HV.get())
+                .outputItems(Propulsion.DOCKING_COLLAR.get())
+                .EUt(hv).duration(500)
+                .save(provider);
+
+        assembler("hv_thermal_shield")
+                .circuitMeta(20)
+                .inputItems(dust, GTMaterials.Carbon, 6)
+                .inputItems(plate, GTMaterials.Steel, 2)
+                .inputItems(plate, GTMaterials.StainlessSteel, 2)
+                .inputItems(Propulsion.SEAL.get(), 2)
+                .inputItems(plate, GTMaterials.Copper, 2)
+                .outputItems(Propulsion.THERMAL_SHIELD.get())
+                .EUt(hv).duration(700)
+                .save(provider);
+
+        assembler("c20_stage1")
+                .inputItems(plate, GTMaterials.Steel, 6)
+                .inputItems(plate, GTMaterials.Aluminium, 4)
+                .inputItems(Propulsion.TANK_PANEL.get(), 4)
+                .inputItems(Propulsion.SEAL.get(), 4)
+                .inputItems(GTItems.ELECTRIC_MOTOR_HV.get())
+                .inputItems(ingot, GTMaterials.Aluminium, 2)
+                .outputItems(Propulsion.C20_STAGE1.get())
+                .EUt(hv).duration(800)
+                .save(provider);
+
+        assembler("c20_stage2")
+                .inputItems(plate, GTMaterials.Aluminium, 6)
+                .inputItems(plate, GTMaterials.StainlessSteel, 2)
+                .inputItems(Propulsion.TANK_PANEL.get(), 4)
+                .inputItems(Propulsion.SEAL.get(), 4)
+                .inputItems(GTItems.ELECTRIC_PUMP_HV.get())
+                .inputItems(GTItems.INTEGRATED_CIRCUIT_HV.get(), 2)
+                .outputItems(Propulsion.C20_STAGE2.get())
+                .EUt(hv).duration(800)
+                .save(provider);
+
+        assembler("c20_escape")
+                .inputItems(plate, GTMaterials.Steel, 2)
+                .inputItems(plate, GTMaterials.Rubber, 2)
+                .inputItems(Propulsion.SEAL.get(), 4)
+                .inputItems(new ItemStack(Items.GLASS))
+                .inputItems(GTItems.ELECTRIC_MOTOR_HV.get())
+                .inputItems(GTItems.INTEGRATED_CIRCUIT_HV.get())
+                .outputItems(Propulsion.C20_ESCAPE.get())
+                .EUt(hv).duration(600)
+                .save(provider);
+
+        assembler("c20_capsule")
+                .inputItems(Propulsion.THERMAL_SHIELD.get())
+                .inputItems(cn.minerealms.ImmersiveAstra.crew.CrewSystems.LIFE_SUPPORT.get())
+                .inputItems(Propulsion.DOCKING_COLLAR.get())
+                .inputItems(plate, GTMaterials.StainlessSteel, 4)
+                .inputItems(plate, GTMaterials.Copper, 2)
+                .inputItems(dust, GTMaterials.Redstone, 2)
+                .outputItems(Propulsion.C20_CAPSULE.get())
+                .EUt(hv).duration(900)
+                .save(provider);
+
+        assembler("c20_service")
+                .inputItems(GTItems.ELECTRIC_PUMP_HV.get())
+                .inputItems(GTItems.BATTERY_HV_LITHIUM.get(), 2)
+                .inputItems(Propulsion.TANK_PANEL.get(), 4)
+                .inputItems(Propulsion.SEAL.get(), 4)
+                .inputItems(plate, GTMaterials.Aluminium, 4)
+                .inputItems(GTItems.ELECTRONIC_CIRCUIT_MV.get(), 2)
+                .outputItems(Propulsion.C20_SERVICE.get())
+                .EUt(hv).duration(750)
+                .save(provider);
+
+        assembler("c20_kit")
+                .inputItems(Propulsion.C20_STAGE1.get())
+                .inputItems(Propulsion.C20_STAGE2.get())
+                .inputItems(Propulsion.C20_CAPSULE.get())
+                .inputItems(Propulsion.C20_SERVICE.get())
+                .inputItems(Propulsion.C20_ESCAPE.get())
+                .notConsumable(Propulsion.ORBITAL_DATA.get())
+                .outputItems(Propulsion.C20_KIT.get())
+                .EUt(hv).duration(1000)
+                .save(provider);
         assembler("pv_cell")
                 .inputItems(dust, GTMaterials.Silicon, 2)
                 .inputItems(plate, GTMaterials.Copper)
@@ -155,6 +242,7 @@ final class FlightRecipes {
                     .inputItems(Propulsion.GROUND_ARTICLE.get())
                     .inputFluids(new FluidStack(fuel.get(), 200), new FluidStack(oxygen, 400))
                     .outputItems(Propulsion.GROUND_CERTIFICATE.get()).duration(400).EUt(250).save(output);
+            fill(output, name, HvVehicle.C20, HvPropulsion.CHEMICAL, fuel.get(), oxygen, null);
             fill(output, name, HvVehicle.P01, HvPropulsion.CHEMICAL, fuel.get(), oxygen, null);
             fill(output, name, HvVehicle.L10, HvPropulsion.CHEMICAL, fuel.get(), oxygen, null);
         }
@@ -174,9 +262,13 @@ final class FlightRecipes {
 
     private static void fill(RecipeOutput output, String route, HvVehicle vehicle, HvPropulsion profile,
                              Fluid fuel, Fluid oxygen, Item engine) {
-        String path = vehicle == HvVehicle.P01 ? "p01/" : "l10/";
+        String path = vehicle.name().toLowerCase(java.util.Locale.ROOT) + "/";
         var recipe = GTRecipeBuilder.of(id("fuel/" + path + route), GTRecipeTypes.LARGE_CHEMICAL_RECIPES)
-                .inputItems(vehicle == HvVehicle.P01 ? Propulsion.P01_KIT.get() : Propulsion.L10_KIT.get())
+                .inputItems(switch (vehicle) {
+                    case P01 -> Propulsion.P01_KIT.get();
+                    case L10 -> Propulsion.L10_KIT.get();
+                    case C20 -> Propulsion.C20_KIT.get();
+                })
                 .inputFluids(new FluidStack(fuel, profile.fuelMb(vehicle)));
         int oxidizer = profile.oxygenMb(vehicle);
         if (oxidizer > 0) recipe.inputFluids(new FluidStack(oxygen, oxidizer));

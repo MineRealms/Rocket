@@ -55,3 +55,9 @@ type="optional"
 versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"
+
+[[mixins]]
+config="immersiveastra.crew.mixins.json"
+
+[[mixins]]
+config="immersiveastra.station.mixins.json"

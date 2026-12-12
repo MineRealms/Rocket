@@ -1,0 +1,15 @@
+{
+  "item.immersiveastra.station_core": "S-0 Orbital Station Core",
+  "item.immersiveastra.s0_station_frame": "S-0 Station Frame",
+  "block.immersiveastra.s0_casing": "S-0 Pressure Hull",
+  "block.immersiveastra.s0_floor": "S-0 Deck",
+  "block.immersiveastra.s0_window": "S-0 Viewport",
+  "block.immersiveastra.s0_light_panel": "S-0 Strip Light",
+  "block.immersiveastra.gravity_adjustment_module": "S-0 Gravity Module",
+  "block.immersiveastra.s0_pressure_bulkhead": "S-0 Airlock",
+  "astra.station.orbit": "Recover L-10 orbital data before deploying a station in space.",
+  "astra.station.duplicate": "You already own an S-0 station. Return aboard a C-20.",
+  "astra.station.deployed": "S-0 deployed at %s, %s, %s. Use the west airlock to access the berth.",
+  "astra.station.blocked": "Station site or airlock blocked or protected.",
+  "astra.station.private": "Only the station owner can access these controls."
+}

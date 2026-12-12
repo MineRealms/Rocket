@@ -64,6 +64,16 @@ public final class Propulsion {
 
     private static final DeferredItem<FlightKitItem> P01_FUELED = ITEMS.register(
             "hv_p01_fueled", () -> new FlightKitItem(HvVehicle.P01, HvPropulsion.CHEMICAL));
+    public static final DeferredItem<Item> DOCKING_COLLAR = single("docking_collar", Rarity.COMMON);
+    public static final DeferredItem<Item> THERMAL_SHIELD = single("hv_thermal_shield", Rarity.COMMON);
+    public static final DeferredItem<Item> C20_STAGE1 = single("c20_stage1", Rarity.COMMON);
+    public static final DeferredItem<Item> C20_STAGE2 = single("c20_stage2", Rarity.COMMON);
+    public static final DeferredItem<Item> C20_ESCAPE = single("c20_escape", Rarity.COMMON);
+    public static final DeferredItem<Item> C20_CAPSULE = single("c20_capsule", Rarity.COMMON);
+    public static final DeferredItem<Item> C20_SERVICE = single("c20_service", Rarity.COMMON);
+    public static final DeferredItem<Item> C20_KIT = single("c20_kit", Rarity.COMMON);
+    private static final DeferredItem<FlightKitItem> C20_FUELED = ITEMS.register(
+            "c20_fueled", () -> new FlightKitItem(HvVehicle.C20, HvPropulsion.CHEMICAL));
     private static final DeferredItem<FlightKitItem> L10_FUELED = ITEMS.register(
             "hv_l10_fueled", () -> new FlightKitItem(HvVehicle.L10, HvPropulsion.CHEMICAL));
     private static final DeferredItem<FlightKitItem> L10_THAUMIC_EV_FUELED = ITEMS.register(
@@ -77,6 +87,7 @@ public final class Propulsion {
 
     public static FlightKitItem flightKit(HvVehicle vehicle, HvPropulsion profile) {
         if (vehicle == HvVehicle.P01 && profile == HvPropulsion.CHEMICAL) return P01_FUELED.get();
+        if (vehicle == HvVehicle.C20 && profile == HvPropulsion.CHEMICAL) return C20_FUELED.get();
         if (vehicle != HvVehicle.L10) throw new IllegalArgumentException("Unsupported flight kit " + vehicle + "/" + profile);
         return switch (profile) {
             case CHEMICAL -> L10_FUELED.get();
@@ -143,7 +154,16 @@ public final class Propulsion {
             event.accept(ORBITAL_DATA.get());
             event.accept(PV_CELL.get());
             event.accept(P01_FUELED.get());
+            event.accept(DOCKING_COLLAR.get());
+            event.accept(THERMAL_SHIELD.get());
+            event.accept(C20_STAGE1.get());
+            event.accept(C20_STAGE2.get());
+            event.accept(C20_ESCAPE.get());
+            event.accept(C20_CAPSULE.get());
+            event.accept(C20_SERVICE.get());
+            event.accept(C20_KIT.get());
             event.accept(L10_FUELED.get());
+            event.accept(C20_FUELED.get());
             event.accept(SEAL.get());
             event.accept(TANK_PANEL.get());
         }

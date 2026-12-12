@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "immersiveastra:proto_launch_pad",
+    "immersiveastra:light_launch_pad",
+    "immersiveastra:medium_launch_pad",
+    "immersiveastra:mission_control"
+  ]
+}

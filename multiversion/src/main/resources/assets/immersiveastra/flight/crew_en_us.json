@@ -1,0 +1,18 @@
+{
+  "astra.crew.life_support": "One unit provides oxygen and thermal control for 60 minutes on a crewed flight.",
+  "astra.crew.need_orbit": "Complete and recover an L-10 orbital mission first.",
+  "astra.crew.need_vacuum": "Use a vacuum certificate in the Overworld to sign it.",
+  "astra.crew.returned": "Uncrewed C-20 recovered. Sign a crew certificate in the Overworld.",
+  "astra.crew.need_test": "Complete and recover an uncrewed C-20 orbital round trip first.",
+  "astra.crew.need_crew": "Use a crew certificate in the Overworld to sign it.",
+  "astra.crew.need_supply": "Carry an HV life support unit to board.",
+  "astra.crew.earth_only": "Certificates can only be signed in the Overworld.",
+  "astra.crew.invalid": "This certificate belongs to another pilot or has an invalid signature.",
+  "astra.crew.qualified": "Crew clearance granted. Bring one HV life support unit to board.",
+  "astra.crew.vacuum": "Vacuum clearance granted. You can now fly an uncrewed C-20 test.",
+  "astra.crew.holder": "Certified pilot %s",
+  "astra.crew.sign_crew": "Use in the Overworld after recovering an uncrewed C-20 orbital mission.",
+  "astra.crew.sign_vacuum": "Use in the Overworld after recovering an L-10 orbital mission.",
+  "astra.crew.remaining": "Cabin oxygen remaining: %s seconds.",
+  "astra.crew.warning": "Cabin oxygen runs out in %s seconds. Use a spare life support unit now."
+}

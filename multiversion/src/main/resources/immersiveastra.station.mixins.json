@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "cn.minerealms.ImmersiveAstra.station.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "StationOxygenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
