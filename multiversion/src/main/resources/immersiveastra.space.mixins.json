@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "cn.minerealms.ImmersiveAstra.space.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "OrbitalGravityMixin",
+    "OrbitalMovementListenerMixin",
+    "VacuumOxygenMixin",
+    "VacuumWeatherMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

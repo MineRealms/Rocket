@@ -1,0 +1,121 @@
+plugins {
+    id 'java'
+    id 'dev.kikugie.stonecutter'
+    id 'net.neoforged.moddev' version '2.0.148' apply false
+}
+
+group = 'cn.minerealms'
+version = '1.0.0-1.21.1-alpha.1'
+def legacy = rootProject.file('../forge-1.20.1-47.4.29-mdk')
+if (minecraft_version == '1.20.1') {
+    def forge = tasks.register('forgeBuild', Exec) {
+        workingDir legacy
+        def windows = System.getProperty('os.name').startsWith('Windows')
+        def args = windows ? ['cmd', '/c', 'gradlew.bat'] : ['sh', 'gradlew']
+        if (gradle.startParameter.offline) args += '--offline'
+        def paths = ['JAVA8_HOME', 'JAVA17_HOME', 'JAVA25_HOME'].collect { System.getenv(it) }.findAll()
+        if (paths) args += "-Dorg.gradle.java.installations.paths=${paths.join(',')}"
+        commandLine(args + ['--max-workers=1', 'build'])
+    }
+    tasks.named('assemble') { dependsOn forge }
+    tasks.withType(JavaCompile).configureEach { enabled = false }
+    tasks.withType(Jar).configureEach { enabled = false }
+    return
+}
+
+apply plugin: 'net.neoforged.moddev'
+base.archivesName = 'immersiveastra-neoforge'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+neoForge {
+    version = neoforge_version
+    parchment {
+        minecraftVersion = '1.21.1'
+        mappingsVersion = '2024.11.17'
+    }
+    mods { immersiveastra { sourceSet sourceSets.main } }
+}
+repositories {
+    exclusiveContent {
+        forRepository { mavenCentral() }
+        filter {
+            includeGroup('it.unimi.dsi')
+            includeGroup('org.lwjgl')
+            includeGroupAndSubgroups('io.netty')
+            includeGroup('com.google.guava')
+        }
+    }
+    mavenCentral()
+    maven { url = 'https://maven.gtceu.com/' }
+    maven { url = 'https://maven.latvian.dev/releases/' }
+    maven { url = 'https://api.modrinth.com/maven/' }
+    maven { url = 'https://maven.ithundxr.dev/snapshots/' }
+    maven { url = 'https://maven.blamejared.com/' }
+}
+dependencies {
+    compileOnly('dev.latvian.mods:kubejs-neoforge:2101.7.2-build.382') { transitive = false }
+    compileOnly('dev.latvian.mods:rhino:2101.2.7-build.85') { transitive = false }
+    compileOnly('maven.modrinth:ldlib:mc1.21.1-1.0.35.a-neoforge') { transitive = false }
+    compileOnly("com.gregtechceu.gtceu:gtceu-1.21.1:${gtceu_version}") { transitive = false }
+    compileOnly('com.tterrag.registrate:Registrate:MC1.21-1.3.0+67') { transitive = false }
+    ['core','geometry','ode'].each { module ->
+        def lib = "org.hipparchus:hipparchus-${module}"
+        implementation("${lib}:3.1") { transitive = false }
+        configurations.jarJar.resolutionStrategy.force("${lib}:3.1")
+        jarJar(lib) {
+            version { strictly '[3.1,4)'; prefer '3.1' }
+            transitive = false
+        }
+    }
+}
+
+def sharedSources = tasks.register('sharedSources', Sync) {
+    from(new File(legacy, 'src/main/java')) {
+        include '**/hv/HvVehicle.java', '**/hv/HvPropulsion.java', '**/hv/HvFlightComputer.java',
+                '**/hv/HvMissionPurpose.java', '**/hv/HvCargo.java'
+    }
+    into layout.buildDirectory.dir('generated/shared')
+}
+tasks.named('compileJava') { source sharedSources }
+
+def assets = new File(legacy, 'src/main/resources/assets/immersiveastra')
+def extra = rootProject.file('src/main/resources/assets/immersiveastra/flight')
+def translations = tasks.register('translations') {
+    inputs.files(fileTree(new File(assets,'lang')), fileTree(extra))
+    def dir = layout.buildDirectory.dir('generated/languages')
+    outputs.dir(dir)
+    doLast {
+        ['en_us','zh_cn'].each { lang ->
+            def entries = [:]
+            [new File(assets,"lang/${lang}.json"), new File(assets,"lang/hv_${lang}.json"),
+             new File(extra,"${lang}.json"), new File(extra,"launch_${lang}.json")].each { file ->
+                if (file.exists()) entries.putAll(new groovy.json.JsonSlurper().parse(file,'UTF-8'))
+            }
+            def out = new File(dir.get().asFile, "assets/immersiveastra/lang/${lang}.json")
+            out.parentFile.mkdirs()
+            out.setText(groovy.json.JsonOutput.toJson(entries),'UTF-8')
+        }
+    }
+}
+tasks.named('processResources') {
+    from translations
+    exclude 'assets/immersiveastra/flight/**'
+    from(assets) {
+        into 'assets/immersiveastra'
+        include 'spacecraft/proto/p01_assembled.obj','spacecraft/light/l10_assembled.obj','spacecraft/medium/c20_assembled.obj','spacecraft/proto/*.png','spacecraft/light/*.png','spacecraft/medium/*.png', 'models/item/thaumic_injector.json','models/item/starlight_focus.json',
+                'models/item/alfheim_navigator.json', 'models/block/*propellant.json',
+                'blockstates/*propellant.json', 'textures/**/*propellant*', 'textures/item/hv_*'
+        exclude 'models/item/*propellant_bucket.json'
+    }
+}
+
+tasks.named('jar') { manifest.attributes('Implementation-Version': project.version) }
+
+def verifyFlight = tasks.register('verifyFlight', JavaExec) {
+    dependsOn testClasses
+    classpath = files(sourceSets.test.output, sourceSets.main.output, configurations.runtimeClasspath.filter {
+        it.name.startsWith('hipparchus-')
+    })
+    mainClass = 'FlightRegression'
+}
+// The regression runner is a standalone main, not a JUnit suite.
+tasks.named('test') { dependsOn verifyFlight; failOnNoDiscoveredTests = false }

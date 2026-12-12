@@ -1,0 +1,24 @@
+package cn.minerealms.ImmersiveAstra;
+
+import com.gregtechceu.gtceu.api.addon.GTAddon;
+import com.gregtechceu.gtceu.api.addon.IGTAddon;
+import com.gregtechceu.gtceu.api.registry.registrate.GTRegistrate;
+import net.minecraft.data.recipes.RecipeOutput;
+
+@GTAddon(Astra.MOD_ID)
+public final class AstraGTAddon implements IGTAddon {
+    public static final GTRegistrate REGISTRATE = GTRegistrate.create(Astra.MOD_ID);
+
+    @Override
+    public GTRegistrate getRegistrate() {
+        return REGISTRATE;
+    }
+
+    @Override
+    public void gtInitComplete() {}
+
+    @Override
+    public void addRecipes(RecipeOutput output) {
+        cn.minerealms.ImmersiveAstra.propulsion.Propulsion.addRecipes(output);
+    }
+}
