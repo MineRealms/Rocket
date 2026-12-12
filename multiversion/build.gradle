@@ -122,7 +122,7 @@ tasks.named('processResources') {
         include rootProject.file('civilization-assets.txt').readLines('UTF-8')
         include 'mining/*.glb','spacecraft/elevator/compiled/**','spacecraft/elevator/*_station/palette/*.png'
         include 'spacecraft/elevator/*_modules/*_pod_*.obj', 'shaders/**', 'textures/environment/**',
-                'textures/effect/**','sounds/**','sounds.json'
+                'textures/effect/**','textures/item/orbital_magic/**','sounds/**','sounds.json'
         include 'spacecraft/native/rocket_*.obj','spacecraft/native/square_atlas.png','spacecraft/native/square_panels.png'
         include 'spacecraft/heavy/*.obj', 'spacecraft/heavy/*.png', 'textures/item/h40_*', 'spacecraft/proto/*.obj','spacecraft/light/*.obj','spacecraft/medium/*.obj','spacecraft/*/manifest.json',
                 'spacecraft/proto/*.png','spacecraft/light/*.png','spacecraft/medium/*.png', 'models/item/thaumic_injector.json','models/item/starlight_focus.json',
@@ -172,4 +172,23 @@ def verifyHeavy = tasks.register('verifyHeavy', JavaExec) {
     classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
     mainClass = 'cn.minerealms.ImmersiveAstra.rocket.HeavyFlightAssertions'
 }
-tasks.named('check') { dependsOn verifyCelestial, verifyHeavy }
+def verifyModelTextures = tasks.register('verifyModelTextures') {
+    def resources = tasks.named('processResources')
+    dependsOn resources
+    inputs.files(resources)
+    doLast {
+        def root = new File(resources.get().destinationDir, 'assets/immersiveastra')
+        def models = fileTree(new File(root, 'models')) { include '**/*.json' }
+        if (models.empty) throw new GradleException("No Immersive Astra models in processed resources")
+        def parser = new groovy.json.JsonSlurper()
+        models.each { model ->
+            parser.parse(model).textures?.values()?.each { id ->
+                if (id instanceof String && id.startsWith('immersiveastra:')) {
+                    def png = new File(root, "textures/" + id.substring('immersiveastra:'.length()) + ".png")
+                    if (!png.isFile()) throw new GradleException("Missing texture $id in $model")
+                }
+            }
+        }
+    }
+}
+tasks.named('check') { dependsOn verifyCelestial, verifyHeavy, verifyModelTextures }

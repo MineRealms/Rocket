@@ -1,5 +1,7 @@
 # 1.21 依赖审计 · 分组证据（2026-12-12）
 
+最新结果见[统一分支验收](16-unified.md)。旧报告的功能覆盖率只适用于各自当时的分支。
+
 Rocket 本体已建立 [Stonecutter 双版本工程](../../../multiversion/README.md)，见[第二阶段验证记录](15-rocket.md)和[第一阶段历史记录](14-rocket.md)。
 
 优先阅读[开发服复核](11-runtime-check.md)、[版本矩阵](10-version-matrix.md)与[总报告](../../42-1.21-dependency-audit.md)。01 至 09 保留初次调查过程，部分结论已被发布包和联测结果修正。

@@ -30,6 +30,6 @@ Stonecutter 0.9.8 管理两个节点。在此目录用 JDK 21 启动 Gradle。
 
 ## 验证
 
-`check` 包含 `verifyFlight`、`verifyHeavy` 和 `verifyCelestial`。完整联测说明、覆盖边界和截图见[第二阶段记录](../docs/audit/1.21/15-rocket.md)。
+`check` 包含 `verifyFlight`、`verifyHeavy`、`verifyCelestial` 和 `verifyModelTextures`。完整联测说明、覆盖边界和截图见[第二阶段记录](../docs/audit/1.21/15-rocket.md)。
 
 `probe/FlightProbe.java` 仅用于 GCYR 开发服。将该目录追加到 GCYR 的 Java 编译源，将 Rocket JAR 加入 compileOnly 与 localRuntime。探针会改变地形、使用测试玩家并加速任务，只能用于全新的一次性存档。探针不打入发行包。运行结束后用 `py -3 probe/audit.py <服务器日志路径>` 检查静态资源映射和关键测试标记。

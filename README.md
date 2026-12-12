@@ -1,5 +1,7 @@
 # ROCKET / Immersive Astra
 
+统一开发分支为 `main`。Forge 1.20.1 是功能基线，NeoForge 1.21.1 仍在移植。两个版本分别生成 Immersive Astra、Astra Civilization 和 Astra Thief 三个模组。参见[构建说明](multiversion/README.md)与[整合验收和差异](docs/audit/1.21/16-unified.md)。
+
 Minecraft 1.20.1 / Forge 47.4.29 的航天与工业 Mod。玩家用 GTCEu 生产火箭和舱段，将搭在实际方块上的地面设施、轨道站与轨道工厂连成运输网络。GCYR 提供已经用于实测的地球轨道与月球维度。
 
 主世界的伙计、村庄与边境研究所由独立的 Astra 文明模组提供，见[安装与玩家说明书](docs/bandfolk/README.md)。沉浸式火箭负责航天与行星系统，也保留依赖行星设备的月球与火星遗址，见[十处文明遗址](docs/39-lunar-and-martian-sites.md)。
