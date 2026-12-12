@@ -10,8 +10,21 @@ allprojects {
         if (project.property('neoforge_version') != lock.neoforge || project.property('kubejs_version') != lock.kubejs) {
             throw new GradleException("Expected NeoForge $lock.neoforge and KubeJS $lock.kubejs from $lock.base")
         }
-        def jars = lock.artifacts.collect { artifact ->
-            def jar = new File(directory, artifact.file)
+        def entries = lock.artifacts.collect { [directory, it] }
+        def extension = providers.gradleProperty('astraNeoServerExtras')
+        if (extension.isPresent()) {
+            def extras = file(extension.get())
+            def manifest = new groovy.json.JsonSlurper().parse(new File(extras, 'server-extras.lock.json'))
+            if (manifest.base != lock.base || manifest.neoforge != lock.neoforge) {
+                throw new GradleException("Server extras require $manifest.base / $manifest.neoforge")
+            }
+            if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('client') }) {
+                throw new GradleException("The server AssimpLoader build bundles LWJGL Core. Omit -PastraNeoServerExtras for clients.")
+            }
+            entries.addAll(manifest.artifacts.collect { [extras, it] })
+        }
+        def jars = entries.collect { folder, artifact ->
+            def jar = new File(folder, artifact.file)
             if (!jar.isFile() || MessageDigest.getInstance('SHA-256').digest(jar.bytes).encodeHex().toString() != artifact.sha256) {
                 throw new GradleException("Check the Astra 1.21.1 runtime dependency: " + artifact.file)
             }

@@ -1,5 +1,7 @@
 # Pollution 直接依赖复核 · 2026-12-12
 
+> 这是移植前的源码审计。后续已构建并运行 NeoForge 开发版，见[第 13 组](13-local-ports.md)。
+
 核对 [MineRealms 源码 e2a6b8b](https://github.com/MineRealms/Pollution-Unofficial-1.20.1/tree/e2a6b8b4f04f48adac73a6187eaeee193482146d) 与 Rocket 现有 Pollution JAR 的 mods.toml，两者直接依赖 ID 和必需标志一致。下表排除 Minecraft 和加载器。联测指在 [GCYR 组合](11-runtime-check.md) 内加载，Pollution 本身未移植。
 
 | 1.20.1 运行声明 | 依赖 | 1.21.1 结果 |

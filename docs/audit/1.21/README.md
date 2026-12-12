@@ -19,3 +19,4 @@
 | [10-version-matrix](10-version-matrix.md) | 36 条依赖记录 | [机器可读清单](10-version-matrix.json) |
 | [11-runtime-check](11-runtime-check.md) | NeoForge 1.21.1 联测 | [补充包锁文件](neoforge-1.21.1.lock.json) |
 | [12-pollution](12-pollution.md) | Pollution 必需及可选前置 | 源码核对及神秘能源独立试载 |
+| [13-local-ports](13-local-ports.md) | 后续本地移植 | 1.21.1 专服扩展组合与验证范围 |

@@ -44,9 +44,9 @@
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://github.com/MineRealms/AssimpLoader/tree/3887a712",
     "confidence": "high",
-    "notes": "multiversion，已核对版本节点。原报告的 H 盘制品在此机不可核验。",
+    "notes": "6f76d32，专服加载成功。客户端包不含 LWJGL Core，未进游戏。",
     "category": "mc",
-    "status1211": "source"
+    "status1211": "dev-runtime"
   },
   {
     "modId": "astralsorcery",
@@ -172,9 +172,9 @@
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://github.com/MineRealms/GregTech-Community-Additions/tree/4511a217",
     "confidence": "high",
-    "notes": "sunlit/gt-addon-linkage-20261112，GTNN 在运行元数据中为可选。",
+    "notes": "adf491f，带 GTNN 和不带 GTNN 均通过专服启动。",
     "category": "mc",
-    "status1211": "source"
+    "status1211": "dev-runtime"
   },
   {
     "modId": "gtceu",
@@ -204,9 +204,9 @@
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://github.com/MineRealms/GTNN/tree/ce8a9714",
     "confidence": "high",
-    "notes": "main，浮动 GT 快照。需要 KotlinForForge。",
+    "notes": "17e98ca，修复注册时机、矿脉与配方原料。专服与 GTCA 联测通过。",
     "category": "mc",
-    "status1211": "source"
+    "status1211": "dev-runtime"
   },
   {
     "modId": "guideme",
@@ -340,15 +340,17 @@
     "modId": "pollution",
     "v1201": "1.0.0-port",
     "slug": "(MineRealms 私有移植)",
-    "has121": false,
-    "v121": "",
-    "loaders": [],
-    "lastSupportedMc": "1.20.1",
-    "evidenceUrl": "https://github.com/MineRealms/Pollution-Unofficial-1.20.1/branches",
-    "confidence": "medium",
-    "notes": "仅核到 MineRealms master 的 1.20.1 实现。",
+    "has121": true,
+    "v121": "1.0.0-1.21.1-alpha.1",
+    "loaders": [
+      "neoforge"
+    ],
+    "lastSupportedMc": "1.21.1",
+    "evidenceUrl": "13-local-ports.md",
+    "confidence": "high",
+    "notes": "07630c3，本地开发版，亚尔夫海姆与火箭联动已测，完整内容未迁完。",
     "category": "mc",
-    "status1211": "missing"
+    "status1211": "dev-runtime"
   },
   {
     "modId": "rhino",
@@ -456,9 +458,9 @@
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://modrinth.com/mod/kotlin-for-forge/versions",
     "confidence": "high",
-    "notes": "GTNN 声明必需，当前联测未包含 GTNN。",
+    "notes": "5.7.0-all 已与 Pollution 和 GTCA 一起加载。",
     "category": "mc",
-    "status1211": "candidate"
+    "status1211": "dev-runtime"
   },
   {
     "modId": "mezz_config",
