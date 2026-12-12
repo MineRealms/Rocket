@@ -15,7 +15,7 @@ abstract class OrbitalMovementListenerMixin {
 
     @Inject(method = {"tick", "m_9933_"}, at = @At("HEAD"), remap = false)
     private void astra$orbitalFloatingIsExpected(CallbackInfo info) {
-        if (!PlanetRegistry.weightless(((ServerGamePacketListenerImpl) (Object) this).player.serverLevel())) return;
+        if (!PlanetRegistry.weightless(((ServerGamePacketListenerImpl) (Object) this).player)) return;
         clientIsFloating = false;
         clientVehicleIsFloating = false;
     }

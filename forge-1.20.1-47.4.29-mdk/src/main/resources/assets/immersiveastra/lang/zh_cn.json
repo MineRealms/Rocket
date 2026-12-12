@@ -669,5 +669,8 @@
   "item.immersiveastra.singing_lunar_shard": "鸣月碎晶",
   "item.immersiveastra.venus_cave_axe.debuffs": "近战命中施加虚弱 II、缓慢 II，持续 8 秒",
   "item.immersiveastra.moonshade_prism.usage": "右键获得 15 秒夜视，冷却 30 秒。",
-  "item.immersiveastra.lunar_echo_whistle.usage": "吹响后，附近看得见你的月球村民会回头。"
+  "item.immersiveastra.lunar_echo_whistle.usage": "吹响后，附近看得见你的月球村民会回头。",
+  "block.immersiveastra.space_heater": "太空加热器",
+  "block.immersiveastra.gravity_generator": "防失重装置",
+  "item.immersiveastra.gravity_chip": "防失重芯片"
 }

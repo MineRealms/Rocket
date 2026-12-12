@@ -4,6 +4,7 @@ import cn.minerealms.ImmersiveAstra.network.FlightNetwork;
 import cn.minerealms.ImmersiveAstra.network.TerrainNetwork;
 import cn.minerealms.ImmersiveAstra.network.RocketNetwork;
 import cn.minerealms.ImmersiveAstra.rocket.RocketRegistry;
+import cn.minerealms.ImmersiveAstra.space.SpaceDevices;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
@@ -71,6 +72,7 @@ public class ExampleMod
                 output.accept(cn.minerealms.ImmersiveAstra.hv.HvBlocks.PHOTOVOLTAIC_PANEL_ITEM.get());
                 cn.minerealms.ImmersiveAstra.lunar.LunarContent.displayItems().forEach(output::accept);
                 cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage.displayItems(output);
+                SpaceDevices.displayItems(output);
                 cn.minerealms.ImmersiveAstra.civilization.Civilization.displayItems(output);
                 cn.minerealms.ImmersiveAstra.venus.VenusContent.displayItems(output);
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.CASING_ITEM.get());
@@ -94,6 +96,7 @@ public class ExampleMod
         cn.minerealms.ImmersiveAstra.hv.HvFlightLeases.init();
         cn.minerealms.ImmersiveAstra.lunar.LunarContent.register(modEventBus);
         cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage.register(modEventBus);
+        SpaceDevices.register(modEventBus);
         cn.minerealms.ImmersiveAstra.lunar.EvaRefillRecipe.register(modEventBus);
         cn.minerealms.ImmersiveAstra.lunar.LunarEntities.init();
         cn.minerealms.ImmersiveAstra.station.StationBlocks.init();

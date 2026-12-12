@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.transition;
 
+import cn.minerealms.ImmersiveAstra.dimension.EntityGravityState;
 import cn.minerealms.ImmersiveAstra.Config;
 import cn.minerealms.ImmersiveAstra.dimension.FlightRoute;
 import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
@@ -401,7 +402,7 @@ public final class FlightTransferCoordinator {
         double brakingDistance = Math.max(12, towardSpeed * towardSpeed / 0.3 + towardSpeed * 6);
         if (session.holding || distanceToBoundary(player) <= brakingDistance) {
             if (!session.holding) {
-                session.oldNoGravity = subject.isNoGravity();
+                session.oldNoGravity = EntityGravityState.explicitNoGravity(subject);
                 session.holding = true;
                 double boundary = session.route.sourceBoundaryY();
                 double safeY = boundary - sign * 12 - player.getEyeHeight();

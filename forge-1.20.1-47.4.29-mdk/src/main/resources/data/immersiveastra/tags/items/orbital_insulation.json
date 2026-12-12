@@ -1,0 +1,6 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "gcyr:space_chestplate", "required": false }
+  ]
+}
