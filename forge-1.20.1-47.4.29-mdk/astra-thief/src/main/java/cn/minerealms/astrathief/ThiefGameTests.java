@@ -26,9 +26,11 @@ import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -386,6 +388,10 @@ public final class ThiefGameTests {
                 }
             }
         }
+        var doorway = start.offset(corners[1], 0, passages[1]);
+        var door = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST);
+        level.setBlockAndUpdate(doorway, door);
+        level.setBlockAndUpdate(doorway.above(), door.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
         level.setBlockAndUpdate(target, Blocks.CHEST.defaultBlockState());
         var chest = (ChestBlockEntity) level.getBlockEntity(target);
         chest.setItem(0, new ItemStack(Items.DIAMOND));
@@ -424,11 +430,11 @@ public final class ThiefGameTests {
         var level = test.getLevel();
         var start = test.absolutePos(new BlockPos(3, 2, 6)).atY(level.getMaxBuildHeight() - 125);
         var target = start.east(39);
-        int wallDistance = 34;
+        int wallDistance = 3;
         for (var floor : BlockPos.betweenClosed(start.offset(-1, -1, -3), target.offset(2, -1, 3))) {
             level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
         }
-        for (var wall : BlockPos.betweenClosed(start.offset(wallDistance, 0, -3), start.offset(wallDistance + 1, 6, 3))) {
+        for (var wall : BlockPos.betweenClosed(start.offset(wallDistance, 0, -3), start.offset(wallDistance + 31, 6, 3))) {
             level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
         }
         level.setBlockAndUpdate(target, Blocks.CHEST.defaultBlockState());
@@ -448,6 +454,95 @@ public final class ThiefGameTests {
                         "The thief did not climb down inside and steal the diamond: " + thief.position()))
                 .thenExecute(() -> test.assertTrue(level.getBlockState(start.east(wallDistance)).is(Blocks.STONE),
                         "The thief tried to mine the wall instead of climbing over it"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_route_blocked", timeoutTicks = 195)
+    public static void thiefAbandonsAChestWhenTheOnlyRouteIsSealed(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(4, 2, 6)).atY(level.getMaxBuildHeight() - 166);
+        for (var floor : BlockPos.betweenClosed(start.offset(-4, -1, -2), start.offset(18, -1, 2))) {
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        }
+        var first = start.east(15);
+        var alternate = start.west(3);
+        level.setBlockAndUpdate(first, Blocks.BARREL.defaultBlockState());
+        var inaccessible = (BarrelBlockEntity) level.getBlockEntity(first);
+        inaccessible.setItem(0, new ItemStack(Items.NETHERITE_INGOT));
+        var thief = AstraThief.THIEF.get().create(level);
+        thief.setPersistenceRequired();
+        thief.setPos(Vec3.atBottomCenterOf(start));
+        level.addFreshEntity(thief);
+        test.startSequence().thenWaitUntil(() -> {
+            var path = thief.getNavigation().getPath();
+            test.assertTrue(path != null && path.canReach() && path.getTarget().distSqr(first) <= 2,
+                    "The thief did not commit to the first barrel");
+        }).thenExecute(() -> {
+            for (var block : BlockPos.betweenClosed(start.offset(6, 0, -2), start.offset(7, 17, 2))) {
+                level.setBlockAndUpdate(block, Blocks.STONE.defaultBlockState());
+            }
+            level.setBlockAndUpdate(alternate, Blocks.BARREL.defaultBlockState());
+            ((BarrelBlockEntity)level.getBlockEntity(alternate)).setItem(0, new ItemStack(Items.EMERALD));
+        }).thenWaitUntil(() -> test.assertTrue(thief.getMainHandItem().is(Items.EMERALD)
+                        && inaccessible.getItem(0).is(Items.NETHERITE_INGOT) && thief.tickCount < 125,
+                "The thief kept trying the sealed route instead of selecting another box: " + thief.position()))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_fall_immunity", timeoutTicks = 100)
+    public static void thiefTakesNoDamageFromAnUncontrolledFall(GameTestHelper test) {
+        var level = test.getLevel();
+        var ground = test.absolutePos(new BlockPos(4, 2, 6)).atY(level.getMaxBuildHeight() - 98);
+        for (var floor : BlockPos.betweenClosed(ground.offset(-2, -1, -2), ground.offset(2, -1, 2))) {
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        }
+        var thief = AstraThief.THIEF.get().create(level);
+        thief.setPersistenceRequired();
+        thief.setPos(Vec3.atBottomCenterOf(ground.above(26)));
+        level.addFreshEntity(thief);
+        test.succeedWhen(() -> test.assertTrue(thief.onGround() && thief.blockPosition().distSqr(ground) <= 8
+                        && thief.getHealth() == thief.getMaxHealth(),
+                "The thief did not land from a 26-block fall at full health: " + thief.position()
+                        + ", health " + thief.getHealth()));
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_ten_block_jump", timeoutTicks = 145)
+    public static void thiefJumpsDirectlyDownTenBlocksForLoot(GameTestHelper test) {
+        verifyDescentToLoot(test, 10);
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_tall_wall_descent", timeoutTicks = 160)
+    public static void thiefSlidesDownATallerWallForLootWithoutHesitating(GameTestHelper test) {
+        verifyDescentToLoot(test, 14);
+    }
+
+    private static void verifyDescentToLoot(GameTestHelper test, int height) {
+        var level = test.getLevel();
+        var ground = test.absolutePos(new BlockPos(4, 2, 6)).atY(level.getMaxBuildHeight() - 121);
+        for (var floor : BlockPos.betweenClosed(ground.offset(1, -1, -2), ground.offset(8, -1, 2))) {
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        }
+        for (var wall : BlockPos.betweenClosed(ground.offset(0, 0, -2), ground.offset(0, height - 1, 2))) {
+            level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+        }
+        for (var roof : BlockPos.betweenClosed(ground.offset(-2, height - 1, -2), ground.offset(-1, height - 1, 2))) {
+            level.setBlockAndUpdate(roof, Blocks.STONE.defaultBlockState());
+        }
+        var target = ground.east(5);
+        level.setBlockAndUpdate(target, Blocks.CHEST.defaultBlockState());
+        var box = (ChestBlockEntity) level.getBlockEntity(target);
+        box.setItem(0, new ItemStack(Items.DIAMOND));
+        var start = ground.offset(-1, height, 0);
+        var thief = AstraThief.THIEF.get().create(level);
+        thief.setPersistenceRequired();
+        thief.setPos(Vec3.atBottomCenterOf(start));
+        level.addFreshEntity(thief);
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(thief.getY() < start.getY() - 2
+                        && thief.getY() > ground.getY() + 2 && thief.tickCount < 65
+                        && thief.getDeltaMovement().y < -.31 && thief.climbing() == (height > 10),
+                "The thief did not promptly use the correct descent at height " + height + ": " + thief.position()))
+                .thenWaitUntil(() -> test.assertTrue(box.getItem(0).isEmpty() && thief.getHealth() == thief.getMaxHealth(),
+                        "The thief did not land safely and complete the theft: " + thief.position()))
                 .thenSucceed();
     }
 

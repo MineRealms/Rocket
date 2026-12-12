@@ -28,10 +28,10 @@ final class ThiefTheftGoal extends Goal {
     private static final int DROP_RADIUS = 7;
     private static final int PATH_BUDGET = 2;
     private static final int BOX_INSPECTION_BUDGET = 12;
-    private static final int LEDGE_SEARCH_BUDGET = 128;
-    private static final int MAX_WALL_WIDTH = 3;
+    private static final int LEDGE_SEARCH_BUDGET = 184;
+    private static final int WALL_SEARCH_SIZE = 32;
     private static final int SEARCH_TICKS = 16;
-    private static final int ROUTE_CHECK_TICKS = 16;
+    private static final int ROUTE_CHECK_TICKS = 12;
     private static final int MAX_ROUTE_RETRIES = 2;
     private static final int REVISIT_TICKS = 160;
     private static final int FAILED_REVISIT_TICKS = 40;
@@ -160,11 +160,19 @@ final class ThiefTheftGoal extends Goal {
             var top = pending.remove();
             for (var side : Direction.Plane.HORIZONTAL) {
                 addClimbBase(bases, ThiefClimb.fromLedge(level, thief, top, side), wallSearchRange);
-                addClimbBase(bases, crossingFromOutside(level, top, side), wallSearchRange);
+                if (thief.getBlockY() - top.getY() > ThiefClimb.MAX_JUMP_DOWN) {
+                    var crest = top.relative(side).atY(thief.getBlockY());
+                    for (int height = -1; height <= 1; height++) {
+                        var descent = ThiefClimb.downFromLedge(level, thief, crest.above(height), side.getOpposite());
+                        if (descent != null && top.equals(descent.landing())) addClimbBase(bases, descent, wallSearchRange);
+                    }
+                } else {
+                    addClimbBase(bases, crossingFromOutside(level, top, side), wallSearchRange);
+                }
                 var neighbor = top.relative(side);
                 for (int step = -1; step <= 1; step++) {
                     var ledge = neighbor.above(step);
-                    if (Math.abs(ledge.getY() - box.getY()) <= 2 && ledge.distSqr(box) <= 100
+                    if (inClimbSearch(ledge, box)
                             && !visited.contains(ledge) && ThiefClimb.walkableTop(level, ledge)) {
                         visited.add(ledge);
                         pending.add(ledge);
@@ -175,11 +183,18 @@ final class ThiefTheftGoal extends Goal {
         return bases;
     }
 
+    private static boolean inClimbSearch(BlockPos ledge, BlockPos box) {
+        int half = WALL_SEARCH_SIZE / 2;
+        return ledge.getX() >= box.getX() - half && ledge.getX() < box.getX() + half
+                && ledge.getY() >= box.getY() - half && ledge.getY() < box.getY() + half
+                && ledge.getZ() >= box.getZ() - half && ledge.getZ() < box.getZ() + half;
+    }
+
     @Nullable private ThiefClimb crossingFromOutside(ServerLevel level, BlockPos inside, Direction towardWall) {
         var insideFace = ThiefClimb.find(level, thief, inside, towardWall);
         if (insideFace == null) return null;
         var crest = insideFace.top();
-        for (int width = 0; width < MAX_WALL_WIDTH && ThiefClimb.walkableTop(level, crest); width++) {
+        for (int width = 0; width < WALL_SEARCH_SIZE && ThiefClimb.walkableTop(level, crest); width++) {
             var outside = ThiefClimb.fromLedge(level, thief, crest, towardWall.getOpposite());
             if (outside != null) return outside.crossingTo(inside);
             crest = crest.relative(towardWall);
@@ -241,6 +256,7 @@ final class ThiefTheftGoal extends Goal {
     @Override public void start() {
         finished = false;
         deadline = thief.tickCount + 140 + (targetBox != null && route != null ? approachTicks(route) : 0);
+        if (climb != null) deadline = Math.max(deadline, climb.deadline() + 60);
         nextRouteCheck = thief.tickCount + ROUTE_CHECK_TICKS;
         routeRetries = 0;
         lastRoutePosition = thief.position();
@@ -370,6 +386,7 @@ final class ThiefTheftGoal extends Goal {
             finished = true;
             return;
         }
+        if (climb != null) deadline = Math.max(deadline, climb.deadline() + 60);
         thief.setSprinting(true);
     }
 

@@ -29,11 +29,13 @@ final class ThiefEscapeGoal extends Goal {
     private static final double FLEE_SPEED = 1.35;
     private static final int REPLAN_TICKS = 12;
     private static final int SHELTER_REPLAN_TICKS = 24;
+    private static final int FAILED_LEDGE_RETRY_TICKS = 80;
     private static final double MIN_LOOT_DISTANCE_SQUARED = 100;
     private static final int[] ESCAPE_HEIGHTS = {0, 1, -1, 2, -2};
     private static final int[] SHELTER_RADII = {4, 8, 12, 16, 20};
     private final ThiefEntity thief;
     private final PathNavigation navigation;
+    private final Map<BlockPos, Integer> failedLedges = new HashMap<>();
     private int nextPlan;
     private int nextClimbCheck;
     @Nullable private Vec3 lastThreat;
@@ -74,12 +76,14 @@ final class ThiefEscapeGoal extends Goal {
         lastThreat = null;
         darkTarget = null;
         seekingShelter = false;
+        failedLedges.clear();
     }
 
     @Override public void tick() {
         if (!(thief.level() instanceof ServerLevel level)) return;
         if (climb != null) {
             if (climb.tick(level, thief, FLEE_SPEED)) return;
+            if (!climb.completed(thief)) failedLedges.put(climb.base(), thief.tickCount + FAILED_LEDGE_RETRY_TICKS);
             climb = null;
             ThiefClimb.release(thief);
             nextPlan = thief.tickCount;
@@ -123,7 +127,8 @@ final class ThiefEscapeGoal extends Goal {
             navigation.moveTo(best, FLEE_SPEED);
         } else if (navigation.isDone() || changedMode) {
             navigation.stop();
-            if (!planClimb(level, direction, reference, true)) planDig(level, direction);
+            if (!planDescent(level, direction, reference) && !planClimb(level, direction, reference, true))
+                planDig(level, direction);
         }
     }
 
@@ -195,7 +200,35 @@ final class ThiefEscapeGoal extends Goal {
         return away.horizontalDistanceSqr() < 1e-4 ? thief.getDirection() : Direction.getNearest(away.x, 0, away.z);
     }
 
+    private boolean planDescent(ServerLevel level, Direction away, Vec3 threat) {
+        if (!thief.onGround()) return false;
+        var from = thief.blockPosition();
+        double currentDistance = thief.position().distanceToSqr(threat);
+        Map<BlockPos, ThiefClimb> exits = new HashMap<>();
+        var directions = new Direction[]{away, away.getClockWise(), away.getCounterClockWise()};
+        for (var crest : BlockPos.withinManhattan(from, 2, 1, 2)) {
+            if (retryBlocked(crest) || !ThiefClimb.walkableTop(level, crest)) continue;
+            for (var direction : directions) {
+                var descent = ThiefClimb.downFromLedge(level, thief, crest, direction);
+                if (descent != null && descent.landing().distToCenterSqr(threat) > currentDistance) {
+                    exits.put(crest.immutable(), descent);
+                    break;
+                }
+            }
+        }
+        var selected = ThiefClimb.reachable(thief, exits);
+        if (selected == null || selected.path() != null && !navigation.moveTo(selected.path(), FLEE_SPEED)) return false;
+        climb = selected.climb();
+        if (selected.path() != null) climb.allowApproachTime(selected.path().getNodeCount() * 6);
+        return true;
+    }
+
+    private boolean retryBlocked(BlockPos ledge) {
+        return failedLedges.getOrDefault(ledge, 0) > thief.tickCount;
+    }
+
     private boolean planClimb(ServerLevel level, Direction direction, Vec3 threat, boolean searchNearby) {
+        failedLedges.values().removeIf(until -> until <= thief.tickCount);
         BlockPos foot = thief.blockPosition();
         for (Direction face : new Direction[]{direction, direction.getClockWise(), direction.getCounterClockWise()}) {
             var candidate = escapeClimb(level, foot, face, threat);
@@ -222,6 +255,7 @@ final class ThiefEscapeGoal extends Goal {
     }
 
     @Nullable private ThiefClimb escapeClimb(ServerLevel level, BlockPos base, Direction side, Vec3 threat) {
+        if (retryBlocked(base)) return null;
         var candidate = ThiefClimb.find(level, thief, base, side);
         return candidate != null && walkable(level, candidate.top(), side.getOpposite())
                 && Vec3.atBottomCenterOf(candidate.top()).distanceToSqr(threat) > thief.position().distanceToSqr(threat)

@@ -14,8 +14,11 @@ import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 final class ThiefClimb {
+    static final int MAX_JUMP_DOWN = 10;
     private static final int MAX_HEIGHT = 16;
+    private static final int STALL_TICKS = 12;
     private static final double RISE_SPEED = 0.38;
+    private static final double DESCENT_SPEED = 0.56;
     private static final double LIP_CLEARANCE = 0.04;
     private final BlockPos base;
     private final Direction wallSide;
@@ -24,7 +27,11 @@ final class ThiefClimb {
     private boolean gripping;
     private boolean mounting;
     @Nullable private BlockPos landing;
+    private boolean startsOnLedge;
     private boolean descending;
+    @Nullable private Vec3 movementCheckpoint;
+    private int movementPhase;
+    private int stalledAt;
 
     record Approach(ThiefClimb climb, @Nullable Path path) {}
 
@@ -57,6 +64,14 @@ final class ThiefClimb {
         return base;
     }
 
+    @Nullable BlockPos landing() {
+        return landing;
+    }
+
+    int deadline() {
+        return deadline;
+    }
+
     void allowApproachTime(int ticks) {
         deadline += ticks;
     }
@@ -64,7 +79,26 @@ final class ThiefClimb {
     ThiefClimb crossingTo(BlockPos ground) {
         landing = ground.immutable();
         deadline += 16 + 4 * (top.getY() - ground.getY());
+        deadline += 6 * (Math.abs(top.getX() - ground.getX()) + Math.abs(top.getZ() - ground.getZ()));
         return this;
+    }
+
+    @Nullable static ThiefClimb downFromLedge(ServerLevel level, ThiefEntity thief, BlockPos crest, Direction outward) {
+        var column = crest.relative(outward);
+        if (!ThiefClimb.walkableTop(level, crest) || !level.hasChunkAt(column)
+                || !clear(level, column) || !clear(level, column.above())) return null;
+        boolean continuousFace = true;
+        for (int y = crest.getY() - 1; y > level.getMinBuildHeight(); y--) {
+            int drop = crest.getY() - y;
+            var feet = column.atY(y);
+            continuousFace &= face(level, crest.atY(y), outward);
+            if (!clear(level, feet) || drop > MAX_JUMP_DOWN && !continuousFace) return null;
+            if (!walkableTop(level, feet)) continue;
+            var descent = new ThiefClimb(crest.immutable(), outward, crest.immutable(), thief.tickCount + 30);
+            descent.startsOnLedge = true;
+            return descent.crossingTo(feet);
+        }
+        return null;
     }
 
     @Nullable static ThiefClimb fromLedge(ServerLevel level, ThiefEntity thief, BlockPos top, Direction side) {
@@ -111,10 +145,16 @@ final class ThiefClimb {
     }
 
     boolean tick(ServerLevel level, ThiefEntity thief, double approachSpeed) {
-        if (thief.tickCount >= deadline || !walkableTop(level, top) || completed(thief)) return false;
+        if (thief.tickCount >= deadline || !walkableTop(level, top) || completed(thief) || hasStalled(thief)) return false;
         if (landing != null && (descending || reachedTop(thief))) {
+            if (!descending) thief.getNavigation().stop();
             descending = true;
             return descend(level, thief, landing);
+        }
+        if (startsOnLedge) {
+            if (!thief.getNavigation().isDone()) return true;
+            var offset = Vec3.atBottomCenterOf(top).subtract(thief.position());
+            return Math.abs(offset.y) < .35 && align(level, thief, offset);
         }
         var feet = thief.position();
         var center = Vec3.atBottomCenterOf(top);
@@ -125,9 +165,7 @@ final class ThiefClimb {
             if (Math.abs(offset.y) > 0.8 || offset.horizontalDistanceSqr() > 0.45
                     || thief.getBlockX() != base.getX() || thief.getBlockZ() != base.getZ()) {
                 if (!thief.getNavigation().isDone()) return true;
-                if (offset.lengthSqr() > 2.25) return false;
-                thief.getMoveControl().setWantedPosition(edge.x, edge.y, edge.z, approachSpeed);
-                return true;
+                return Math.abs(offset.y) < .35 && align(level, thief, offset);
             }
             thief.getNavigation().stop();
             thief.getMoveControl().setWantedPosition(feet.x, feet.y, feet.z, 0);
@@ -156,16 +194,61 @@ final class ThiefClimb {
         var feet = thief.position();
         var offset = Vec3.atBottomCenterOf(ground).subtract(feet);
         boolean crossingCrest = feet.y >= top.getY() && offset.horizontalDistanceSqr() > .025;
-        var next = ground.atY(Math.max(ground.getY(), Mth.floor(feet.y - .30)));
+        boolean jumpDown = top.getY() - ground.getY() <= MAX_JUMP_DOWN;
+        var next = ground.atY(Math.max(ground.getY(), Mth.floor(feet.y - DESCENT_SPEED)));
         if (!crossingCrest && (!clear(level, next) || !clear(level, next.above()))) return false;
-        thief.climbing(true);
-        thief.fallDistance = 0;
-        guide(thief, offset, crossingCrest ? .018 : Math.max(-.30, offset.y));
+        if (jumpDown) {
+            thief.climbing(false);
+            guide(thief, offset, thief.getDeltaMovement().y, .34);
+        } else {
+            if (!crossingCrest && !face(level, next.relative(wallSide.getOpposite()), wallSide)) return false;
+            thief.slideDownWall(!crossingCrest);
+            thief.setYRot(wallSide.getOpposite().toYRot());
+            thief.fallDistance = 0;
+            guide(thief, offset, crossingCrest ? .018 : Math.max(-DESCENT_SPEED, offset.y), .28);
+        }
+        return true;
+    }
+
+    private boolean hasStalled(ThiefEntity thief) {
+        var feet = thief.position();
+        int phase = descending ? (feet.y >= top.getY() ? 3 : 4) : gripping ? (mounting ? 2 : 1) : 0;
+        boolean advancing = movementCheckpoint == null || phase != movementPhase;
+        if (!advancing) {
+            advancing = switch (phase) {
+                case 1 -> feet.y - movementCheckpoint.y >= .15;
+                case 2, 3 -> {
+                    var goal = Vec3.atBottomCenterOf(phase == 2 ? top : landing);
+                    yield movementCheckpoint.subtract(goal).horizontalDistance()
+                            - feet.subtract(goal).horizontalDistance() >= .15;
+                }
+                case 4 -> movementCheckpoint.y - feet.y >= .15;
+                default -> feet.distanceToSqr(movementCheckpoint) >= .04;
+            };
+        }
+        if (advancing) {
+            movementCheckpoint = feet;
+            movementPhase = phase;
+            stalledAt = thief.tickCount;
+        }
+        return thief.tickCount - stalledAt >= STALL_TICKS;
+    }
+
+    private static boolean align(ServerLevel level, ThiefEntity thief, Vec3 offset) {
+        if (offset.horizontalDistanceSqr() > 1.44) return false;
+        var step = new Vec3(Mth.clamp(offset.x, -.23, .23), 0, Mth.clamp(offset.z, -.23, .23));
+        if (!level.noCollision(thief, thief.getBoundingBox().move(step))) return false;
+        guide(thief, offset, thief.getDeltaMovement().y);
         return true;
     }
 
     private static void guide(ThiefEntity thief, Vec3 offset, double rise) {
-        thief.setDeltaMovement(Mth.clamp(offset.x, -0.23, 0.23), rise, Mth.clamp(offset.z, -0.23, 0.23));
+        guide(thief, offset, rise, .23);
+    }
+
+    private static void guide(ThiefEntity thief, Vec3 offset, double vertical, double horizontalLimit) {
+        thief.setDeltaMovement(Mth.clamp(offset.x, -horizontalLimit, horizontalLimit),
+                vertical, Mth.clamp(offset.z, -horizontalLimit, horizontalLimit));
     }
 
     static void release(ThiefEntity thief) {

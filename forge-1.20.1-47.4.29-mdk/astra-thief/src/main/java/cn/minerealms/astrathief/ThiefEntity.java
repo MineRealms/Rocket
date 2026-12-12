@@ -45,6 +45,7 @@ public final class ThiefEntity extends Monster {
     @Nullable private Mob seenPursuer;
     @Nullable private BlockPos lootEscapeOrigin;
     private boolean lootEscapeComplete;
+    private boolean slidingDownWall;
 
     ThiefEntity(EntityType<? extends ThiefEntity> type, Level level) {
         super(type, level);
@@ -62,6 +63,10 @@ public final class ThiefEntity extends Monster {
         return new StorageNavigation(this, level);
     }
 
+    @Override public int getMaxFallDistance() {
+        return ThiefClimb.MAX_JUMP_DOWN;
+    }
+
     @Nullable Path pathToStorage(Set<BlockPos> destinations, BlockPos storage) {
         return ((StorageNavigation) getNavigation()).findApproach(destinations, storage);
     }
@@ -73,8 +78,8 @@ public final class ThiefEntity extends Monster {
 
         @Nullable Path findApproach(Set<BlockPos> destinations, BlockPos storage) {
             if (destinations.isEmpty()) return null;
-            float detour = (float) Math.min(96, Math.max(48, Math.sqrt(storage.distToCenterSqr(mob.position())) * 2 + 16));
-            setMaxVisitedNodesMultiplier(4);
+            float detour = (float) Math.min(128, Math.max(96, Math.sqrt(storage.distToCenterSqr(mob.position())) * 2 + 32));
+            setMaxVisitedNodesMultiplier(6);
             try {
                 return createPath(destinations, 0, false, 0, detour);
             } finally {
@@ -172,7 +177,8 @@ public final class ThiefEntity extends Monster {
     }
 
     @Override public boolean onClimbable() {
-        return climbing() || super.onClimbable();
+        // A controlled descent supplies its own vertical speed instead of vanilla's ladder limit.
+        return !slidingDownWall && (climbing() || super.onClimbable());
     }
 
     boolean climbing() {
@@ -181,6 +187,12 @@ public final class ThiefEntity extends Monster {
 
     void climbing(boolean climbing) {
         entityData.set(CLIMBING, climbing);
+        if (!climbing) slidingDownWall = false;
+    }
+
+    void slideDownWall(boolean sliding) {
+        climbing(true);
+        slidingDownWall = sliding;
     }
 
     boolean hasFreeSlot() {
