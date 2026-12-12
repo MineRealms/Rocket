@@ -1,11 +1,24 @@
 package cn.minerealms.ImmersiveAstra.dimension;
 
 import cn.minerealms.ImmersiveAstra.Config;
+import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.platform.forge.IntegrationService;
+import cn.minerealms.ImmersiveAstra.space.SpaceFields;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 
 public final class PlanetRegistry {
+    public static final ResourceKey<Level> LUNAR_SURFACE = ResourceKey.create(Registries.DIMENSION,
+            ResourceLocation.fromNamespaceAndPath("gcyr", "luna"));
+    public static final double LUNAR_GRAVITY_SCALE = 1.0 / 6.0;
+    public static final TagKey<EntityType<?>> GRAVITY_ANCHORED = TagKey.create(Registries.ENTITY_TYPE,
+            ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "gravity_anchored"));
+
     private PlanetRegistry() {}
 
     public static FlightRoute route(ResourceKey<Level> dimension) {
@@ -31,6 +44,15 @@ public final class PlanetRegistry {
     public static boolean vacuum(Level level) {
         var environment = level.isClientSide ? clientEnvironment(level.dimension()) : environment(level.dimension());
         return environment != null && !environment.atmosphere();
+    }
+
+    public static boolean weightless(Entity entity) {
+        return weightless(entity.level()) && !entity.getType().is(GRAVITY_ANCHORED)
+                && !SpaceFields.gravity(entity.level(), entity.blockPosition());
+    }
+
+    public static double gravityScale(Level level) {
+        return LUNAR_SURFACE.equals(level.dimension()) ? LUNAR_GRAVITY_SCALE : 1.0;
     }
 
     public static boolean weightless(Level level) {

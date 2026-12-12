@@ -1,9 +1,12 @@
 package cn.minerealms.ImmersiveAstra.environment;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem;
 import cn.minerealms.ImmersiveAstra.fauna.VenusFireBatVent;
 import cn.minerealms.ImmersiveAstra.rocket.RocketEntity;
 import cn.minerealms.ImmersiveAstra.station.StationService;
+import cn.minerealms.ImmersiveAstra.space.SpaceEnvironment;
+import cn.minerealms.ImmersiveAstra.space.SpaceFields;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.mojang.logging.LogUtils;
@@ -37,6 +40,7 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final TagKey<Item> HEAT_PROTECTION = equipmentTag("heat_protection");
     private static final TagKey<Item> COLD_PROTECTION = equipmentTag("cold_protection");
+    private static final TagKey<Item> ORBITAL_INSULATION = equipmentTag("orbital_insulation");
     private static volatile Map<ResourceLocation, Profile> profiles = Map.of();
 
     private enum Regime { HOT, COLD, TEMPERATE }
@@ -73,7 +77,7 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
     }
 
     public static boolean controlsTemperature(Level level) {
-        return profiles.containsKey(level.dimension().location());
+        return SpaceEnvironment.inSpace(level) || profiles.containsKey(level.dimension().location());
     }
 
     public static boolean lacksOxygen(Level level) {
@@ -99,6 +103,16 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player) || !player.isAlive()) return;
         if (player.getRemainingFireTicks() > 0 && wearsHeatProtection(player)) player.clearFire();
         if (player.isCreative() || player.isSpectator() || player.tickCount % 10 != 0) return;
+        if (SpaceEnvironment.inSpace(player.level())) {
+            var suit = player.getItemBySlot(EquipmentSlot.CHEST);
+            if (suit.is(COLD_PROTECTION) || suit.is(ORBITAL_INSULATION) || suit.getItem() instanceof EvaSuitItem
+                    || SpaceFields.heated(player.level(), player.blockPosition())) {
+                if (!player.isInPowderSnow && player.getTicksFrozen() > 0) player.setTicksFrozen(0);
+            } else {
+                freeze(player);
+            }
+            return;
+        }
         var profile = profiles.get(player.level().dimension().location());
         if (profile == null || profile.regime() == Regime.TEMPERATE) return;
 
@@ -106,7 +120,11 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         var suit = player.getItemBySlot(EquipmentSlot.CHEST);
         if (suit.is(hot ? HEAT_PROTECTION : COLD_PROTECTION) || !exposed(player, profile)) return;
         if (hot) player.setSecondsOnFire(2);
-        else player.setTicksFrozen(Math.max(player.getTicksFrozen(), player.getTicksRequiredToFreeze() + 20));
+        else freeze(player);
+    }
+
+    private static void freeze(ServerPlayer player) {
+        player.setTicksFrozen(Math.max(player.getTicksFrozen(), player.getTicksRequiredToFreeze() + 20));
     }
 
     private static boolean exposed(ServerPlayer player, Profile profile) {

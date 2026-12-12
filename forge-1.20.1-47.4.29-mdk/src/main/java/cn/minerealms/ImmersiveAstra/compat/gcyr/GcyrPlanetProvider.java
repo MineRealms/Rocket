@@ -4,6 +4,7 @@ import argent_matter.gcyr.api.space.planet.Planet;
 import argent_matter.gcyr.data.loader.PlanetData;
 import cn.minerealms.ImmersiveAstra.core.body.*;
 import cn.minerealms.ImmersiveAstra.dimension.FlightEnvironment;
+import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
@@ -27,8 +28,10 @@ public final class GcyrPlanetProvider implements PlanetProvider {
                 .sorted(Comparator.comparing(value -> value.dimension().location().toString())).toList()) {
             BodyId bodyId = bodyId(planet);
             // Preserve D0's existing orbital dynamics; per-body SI calibration is D1.
+            double gravity = PlanetRegistry.LUNAR_SURFACE.equals(planet.dimension())
+                    ? FlightEnvironment.overworld().gravity() * PlanetRegistry.LUNAR_GRAVITY_SCALE : planet.gravity();
             BodyDefinition body = new BodyDefinition(bodyId, FlightEnvironment.EARTH_RADIUS,
-                    FlightEnvironment.EARTH_MU, planet.gravity(), planet.hasAtmosphere(), planet.hasOxygen(),
+                    FlightEnvironment.EARTH_MU, gravity, planet.hasAtmosphere(), planet.hasOxygen(),
                     planet.temperature(), !bodyId.equals(BodyId.EARTH));
             boolean earth = bodyId.equals(BodyId.EARTH);
             result.add(new DimensionBinding(id(), body, planet.dimension(), planet.orbitDimension(),

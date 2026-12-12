@@ -599,5 +599,8 @@
   "item.immersiveastra.singing_lunar_shard": "Singing Lunar Shard",
   "item.immersiveastra.venus_cave_axe.debuffs": "Melee hits inflict Weakness II and Slowness II for 8 seconds",
   "item.immersiveastra.moonshade_prism.usage": "Use for 15 seconds of night vision. Recharges in 30 seconds.",
-  "item.immersiveastra.lunar_echo_whistle.usage": "Use to chime and draw the attention of nearby lunar villagers who can see you."
+  "item.immersiveastra.lunar_echo_whistle.usage": "Use to chime and draw the attention of nearby lunar villagers who can see you.",
+  "block.immersiveastra.space_heater": "Space Heater",
+  "block.immersiveastra.gravity_generator": "Gravity Generator",
+  "item.immersiveastra.gravity_chip": "Gravity Chip"
 }
