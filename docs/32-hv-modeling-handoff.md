@@ -85,7 +85,7 @@ H-40 重型货运、S-50 超重型扩展、EV 大型驻留站、月球车、月�
 
 - 包名固定为 `a1_docking_airlock`、`a2_cargo_payload`、`a3_station_propulsion`、`a4_cockpit_equipment`、`a5_power_thermal`、`a6_lunar_sampling`；精修任务使用对应 `b1`–`b4` 前缀。
 - 新 Blender 源文件：`art/spacecraft/hv-expansion/<package>/<package>.blend`，预览和源 manifest 也放该包目录。
-- 新运行资源：`forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/spacecraft/hv_expansion/<package>/`，每包独立 `manifest.json`，禁止互相覆盖。
+- 新运行资源：`forge/src/main/resources/assets/immersiveastra/spacecraft/hv_expansion/<package>/`，每包独立 `manifest.json`，禁止互相覆盖。
 - 每包独立可复现脚本 `tools/build_<package>_assets.py`；不修改现有资产生成脚本，也不共用一个并行编辑的生成脚本。
 - 每个活动部件一个 OBJ；同时给 MTL、PNG、装配预览、打开/收拢/分离状态预览与 manifest。
 - manifest 记录文件名、三角面数、局部原点、父子关系、安装点、门轴、运动方向/行程、喷口方向、座椅/眼睛/地板/舱口净空。

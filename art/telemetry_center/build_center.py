@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from blender_surface import finish_material, project_surface
 
 ART = Path(__file__).resolve().parent
-RESOURCES = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources"
+RESOURCES = ROOT / "forge/src/main/resources"
 ASSETS = RESOURCES / "assets/immersiveastra/spacecraft/telemetry_center"
 WIDTH, DEPTH, HEIGHT = 33, 25, 9
 MIN_X = -(WIDTH // 2)

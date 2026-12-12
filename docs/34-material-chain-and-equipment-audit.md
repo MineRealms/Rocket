@@ -18,7 +18,7 @@
 | 研究完整性 | 无人实飞证明有世界账本和单次分析；载人、真空和月球研究内容尚不完整 | 三个登记物品未形成生产/消费链，见第 4 节 |
 | 装备与补给 | 本轮增加独立补给芯、实际穿戴和三维模型，并补生命保障初始资源 | GCYR 客户端内置服务器通过 22 项装备/合成/补给检查，月面自然耗尽通过；充电/维修链尚未完成 |
 
-源码根目录下文简称 `src`：`forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/`。
+源码根目录下文简称 `src`：`forge/src/main/java/cn/minerealms/ImmersiveAstra/`。
 
 ## 2. 制造依赖表
 
@@ -52,7 +52,7 @@
 | 站壳 / 地板 / 窗 ×4 | 站壳：钢板 4、铝板 2、密封件 2；地板：钢板 3、铝板；窗：玻璃 4、钢板 2、密封件 2 | HV / 各 200 | 对应真实可放置方块 |
 | 地面 GT 控制器 | LP-0 / LP-1 / LP-2、试车架、遥测台、光伏台均有配方 | HV / 600 或 900 | 多方块外壳、HV 总线、能源仓、流体仓不包含在控制器配方里 |
 
-依据：[HvRecipes](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvRecipes.java)、[LunarRecipes](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/lunar/gt/LunarRecipes.java)、[StationRecipes](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/station/gt/StationRecipes.java)。
+依据：[HvRecipes](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvRecipes.java)、[LunarRecipes](../forge/src/main/java/cn/minerealms/ImmersiveAstra/lunar/gt/LunarRecipes.java)、[StationRecipes](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/gt/StationRecipes.java)。
 
 ### 上游机器和材料门槛
 
@@ -62,7 +62,7 @@
 
 ## 3. 配方数量、槽位和可选联动
 
-`AstraGTAddon.addRecipes` 已调用全部四个入口及三个控制器入口，见 [AstraGTAddon.java:14](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/launch/gt/AstraGTAddon.java#L14)。基础配方共 40 条：HV 包 19、月球包 17、站体包 4；审计初始为 39 条，本轮新增一条补给芯。旧 GTCA 替代 2 条另计。
+`AstraGTAddon.addRecipes` 已调用全部四个入口及三个控制器入口，见 [AstraGTAddon.java:14](../forge/src/main/java/cn/minerealms/ImmersiveAstra/launch/gt/AstraGTAddon.java#L14)。基础配方共 40 条：HV 包 19、月球包 17、站体包 4；审计初始为 39 条，本轮新增一条补给芯。旧 GTCA 替代 2 条另计。
 
 GTM 7.5.3 实际 jar 的组装机配置是 `setMaxIOSize(9, 1, 1, 0)`：最多 9 个物品输入、1 个物品输出、1 个流体输入、无流体输出。维护前四类配方最多 6 个物品输入；本轮生命保障和 EVA 均增至 7 个物品输入，生命保障另有 1 个流体输入，补给芯为 3 个物品及 1 个流体输入；仍未超限。不消耗的认证也按输入槽核算。一次产出 4 个相同物品占一个输出槽。
 
@@ -104,7 +104,7 @@ GTM 7.5.3 实际 jar 的组装机配置是 `setMaxIOSize(9, 1, 1, 0)`：最多 9
 | 月球样本 | 着陆器 LANDED、未采过、靠近时签发，实体 `sampled` 持久化；物品写 Station / Flight UUID | 有实体级一次采样约束，尚无全局签发/提交/研究账本；当前也无样本研究配方，不能称完整研究闭环 |
 | 长期存档容量 | 世界账本保留任务且 `missions.size() < 4096` 才能创建新任务 | 终结任务没有归档清理路线，长期服最终会停止新发射；需要保留防重放记录的归档设计 |
 
-依据：[HvProgramData.java:37](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvProgramData.java#L37)、[HvGroundMachine.java:205](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvGroundMachine.java#L205)、[StationService.java:108](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/station/StationService.java#L108)、[LunarCraftEntity.java:63](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/lunar/LunarCraftEntity.java#L63)。
+依据：[HvProgramData.java:37](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvProgramData.java#L37)、[HvGroundMachine.java:205](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvGroundMachine.java#L205)、[StationService.java:108](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationService.java#L108)、[LunarCraftEntity.java:63](../forge/src/main/java/cn/minerealms/ImmersiveAstra/lunar/LunarCraftEntity.java#L63)。
 
 ## 5. 真实 BOM 与最低预算
 
@@ -123,7 +123,7 @@ GTM 7.5.3 实际 jar 的组装机配置是 `setMaxIOSize(9, 1, 1, 0)`：最多 9
 | 铁门 | 1 个物品、2 个单元 | 上半门不重复收费 |
 | 部署站包 | 另加 1 | `escrow` 明确在 `StationTemplate.bill()` 外收取 |
 
-依据：[StationTemplate.java:20](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/station/StationTemplate.java#L20)、[StationService.java:56](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/station/StationService.java#L56)。
+依据：[StationTemplate.java:20](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationTemplate.java#L20)、[StationService.java:56](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationService.java#L56)。
 
 仅地板/站壳/窗就需要钢板 214、铝板 84、密封件 46、玻璃 8，HV 组装 13000 tick = 6240000 EU；密封件另做 12 批，144000 EU。16 个光伏板连同其电池片另需 14400 tick = 6912000 EU、钢板 32、铜板 64、硅粉 64、玻璃 48。这还没算核心、站包、GT 接口、地面设施、金属冶炼、元件制造和首次货运。
 
@@ -136,7 +136,7 @@ GTM 7.5.3 实际 jar 的组装机配置是 `setMaxIOSize(9, 1, 1, 0)`：最多 9
 | 最少发射次数 | P-01、L-10、无人建站 C-20、载人 C-20，共 4 次 | 试飞、安全认证补充任务、失败重飞和后续补给 |
 | 上述 4 次完全加注 | 纯燃料 136800 mB、液氧 246160 mB、电池装入 17000000 EU | 地面试验额外 200 / 400 mB、100000 EU；两次遥测另 192000 EU；母站与着陆器另计 |
 
-飞行装入量依据 [HvVehicle.java:5](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvVehicle.java#L5)。这是上限装填要求，不是声称每次实际燃烧量相同。`loaded()` 要求燃料、液氧、能量全部填满，不能按“理论刚够入轨”少带资源绕过当前装填门槛。
+飞行装入量依据 [HvVehicle.java:5](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvVehicle.java#L5)。这是上限装填要求，不是声称每次实际燃烧量相同。`loaded()` 要求燃料、液氧、能量全部填满，不能按“理论刚够入轨”少带资源绕过当前装填门槛。
 
 母站建成自动获得 400000 EU、3600 氧气、3600 吸收剂；应将它明确记为站包初始储备。站调试再扣 100000 EU 和转移级。出发检查至少 300000 EU、400 氧气、400 吸收剂以及按当前干质量和 8800 m/s 计算的去回程燃料储备；干质量依赖模板格数和停泊船数，因此不能给所有站写一个固定燃料小数。释放着陆器另扣纯燃料 1600、液氧 2880、200000 EU、900 氧气，着陆器实体从对应 4563.2 kg 推进剂和资源开始，不能漏算这份站内库存。
 
@@ -152,7 +152,7 @@ GTM 7.5.3 实际 jar 的组装机配置是 `setMaxIOSize(9, 1, 1, 0)`：最多 9
 | 样本与研究 | 采样产物与若干证书 ID | 样本容器/保存、服务端提交证明、分析配方、研究产物用途和 HV 后续升级消费 |
 | 普通装备制造 | EVA 整套配方与补给芯有实际材料/流体成本；GTCA 增塑服已补相同初装成本 | 能量和磨损尚无独立维修流程；完整上游生存制造仍未验收 |
 
-站体资源处理依据 [StationService.java:117](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/station/StationService.java#L117) 与 `resources`。审计开始时的“生命保障整包当耗材、无流体输入、补给越界”已修复，运行边界证据见第 8 节。
+站体资源处理依据 [StationService.java:117](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationService.java#L117) 与 `resources`。审计开始时的“生命保障整包当耗材、无流体输入、补给越界”已修复，运行边界证据见第 8 节。
 
 GTCA `hv_eva_kit_plasticized` 已同步加入 `LunarContent.SUPPLY_CARTRIDGE`。工业替代静态检查通过，实际安装 GTCA 后制造这件装备仍待验证。
 
@@ -177,6 +177,6 @@ GTCA `hv_eva_kit_plasticized` 已同步加入 `LunarContent.SUPPLY_CARTRIDGE`。
 - 站体数量按当前 `StationTemplate` 循环复算，预算按当前源码的数量、批量产出和 `duration × EU/t` 计算。预算没有计入全部 GT 原料上游和地面结构，不是整合包最终平衡值。
 - 初始材料审计阶段未开客户端或专服；后续装备专项验收见下文。未执行完整上游生存制造；28 号历史真实玩家记录不能填补本次发现的制造与研究缺口。
 - 本轮有限维护再次调用 Hy4 提供 Java 修改方案。其 Windows `apply_patch` 调用失败，随后读取补丁工具目录被自动权限检查拒绝；没有重复启动模型。主代理子任务人工应用并复核了两份 Java 补丁，使用 `Oxygen.getFluid(1000)`、共享补给 helper、独立上限和生产库存提取。未执行 build、客户端或专服。
-- 补充 `EvaRefillRecipe`、`data/immersiveastra/recipes/eva_refill.json` 及 `ExampleMod` 单行 serializer 注册；先比对本地 Minecraft 1.20.1 映射 jar 中 `CustomRecipe` / `SimpleCraftingRecipeSerializer` API。`git diff --check` 无空白错误（仅 Git 的 LF/CRLF 提示）；没有把这些源码检查写成编译或运行通过。
+- 补充 `EvaRefillRecipe`、`data/immersiveastra/recipes/eva_refill.json` 及 `IA` 单行 serializer 注册；先比对本地 Minecraft 1.20.1 映射 jar 中 `CustomRecipe` / `SimpleCraftingRecipeSerializer` API。`git diff --check` 无空白错误（仅 Git 的 LF/CRLF 提示）；没有把这些源码检查写成编译或运行通过。
 - 主代理后续完成装备渲染与实际穿戴，`gradlew build --offline` 通过；GCYR 生产客户端内置服务器的 `tools/equipment_runtime_suite.py` 通过 22 项检查。另在 `gcyr:luna` 以自然 tick 将 UsedSeconds 从 1798 耗至 1800，确认保护失效后恢复原服和位置。
 - 已检查原版/RocketFlow 的三维器材、穿戴、第一人称手套、物品栏及备用网格截图。资产、补给行为和进一步限制见 [35-equipment-models-and-eva.md](35-equipment-models-and-eva.md)。

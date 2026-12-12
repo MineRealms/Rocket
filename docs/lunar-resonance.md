@@ -41,4 +41,4 @@
 /execute in gcyr:luna run locate structure immersiveastra:lunar_alien_laboratory
 ```
 
-[生成工具](../tools/build_lunar_resonance.py)需要 Pillow。工具生成 NBT、世界生成配置和方块资源，核查入口到各操作点的两格净高路径、实体落脚点和模板边界。共享语言和挖掘标签片段输出到 `.local-cache/p1/luna/`。运行期验证见 [LunarResonanceTests](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/frontier/luna/LunarResonanceTests.java)。
+[生成工具](../tools/build_lunar_resonance.py)需要 Pillow。工具生成 NBT、世界生成配置和方块资源，核查入口到各操作点的两格净高路径、实体落脚点和模板边界。共享语言和挖掘标签片段输出到 `.local-cache/p1/luna/`。运行期验证见 [LunarResonanceTests](../forge/src/main/java/cn/minerealms/ImmersiveAstra/frontier/luna/LunarResonanceTests.java)。

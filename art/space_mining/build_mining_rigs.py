@@ -8,7 +8,7 @@ from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(__file__).resolve().parent
-ASSETS = ROOT / 'forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/mining'
+ASSETS = ROOT / 'forge/src/main/resources/assets/immersiveastra/mining'
 RIGS = [('ev', 5, 5, (0.92, 0.41, 0.08)), ('iv', 15, 7, (0.16, 0.62, 0.77)),
         ('luv', 25, 9, (0.64, 0.24, 0.82)), ('zpm', 35, 13, (0.50, 0.72, 0.23))]
 

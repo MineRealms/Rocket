@@ -38,7 +38,7 @@ def main():
             metadata = execute((ROOT / "tools/probes/client_state.java").read_text(encoding="utf-8"))
             execute(CAPTURE.replace("@H@", str(altitude)))
             frames.append({"fixtureH": altitude, "client": metadata,
-                           "file": f"forge-1.20.1-47.4.29-mdk/run/screenshots/rocket-H-{altitude}.png"})
+                           "file": f"forge/run/screenshots/rocket-H-{altitude}.png"})
             print(f"CAPTURE H={altitude}: {metadata}", flush=True)
     finally:
         execute("net.minecraft.client.Minecraft.getInstance().execute(() -> net.minecraft.client.Minecraft.getInstance().options.hideGui=false); return \"HUD restored\";")

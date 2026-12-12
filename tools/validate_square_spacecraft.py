@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RESOURCES = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra"
+RESOURCES = ROOT / "forge/src/main/resources/assets/immersiveastra"
 ASSET = RESOURCES / "spacecraft/saturn_square.json"
 PARTS = set("s1 interstage12 s2 interstage23 s3 iu adapter sm cm cabin les hatch "
             "chute_drogue chute_pilot chute_main recovery adapter1 adapter2 adapter3 adapter4".split())

@@ -11,7 +11,7 @@ import math
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-RES = ROOT / 'forge-1.20.1-47.4.29-mdk/src/main/resources'
+RES = ROOT / 'forge/src/main/resources'
 spec = importlib.util.spec_from_file_location('c20_geometry', ROOT/'tools/build_p01_assets.py')
 g = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(g)

@@ -6,7 +6,7 @@ from math import radians
 
 root=Path(__file__).resolve().parents[2]
 work=root/'.local-cache/p1'
-assets=root/'forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/textures/entity'
+assets=root/'forge/src/main/resources/assets/immersiveastra/textures/entity'
 data=json.loads((work/'geometry.json').read_text())
 scene=bpy.context.scene
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -121,7 +121,7 @@ for index,(page,items) in enumerate(pages.items()):
         mesh=geometry(name,*data[name])
         folders=(root/'art/fauna32/original',assets)
         if page=='bandfolk':
-            folders=(root/'art/fauna32/bandfolk',root/'forge-1.20.1-47.4.29-mdk/astra-civilization/src/main/resources/assets/bandfolk/textures/entity')
+            folders=(root/'art/fauna32/bandfolk',root/'forge/astra-civilization/src/main/resources/assets/bandfolk/textures/entity')
         for k,folder in enumerate(folders):
             if page=='new':
                 tag=' / dorsal' if k else ' / front'

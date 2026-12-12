@@ -31,7 +31,7 @@ GTCA 可参考的是「控制器、独立模块、机位、升级、电力分配
 | 蹲行卡顿、靠近边缘停住 | `MeshMovementMixin` 在 `Entity.collideBoundingBox` 的返回阶段补扫掠碰撞。原版玩家在更早的 `maybeBackOffFromEdge` 阶段另查脚下空间。现有 `MeshSupportMixin` 只补专服的反浮空判定，`supported` 用接近点状的脚下探针 | 复用原版可见的静态支撑查询。移动舱与平台另接脚印支撑和蹲行防跌落判定，客户端预测和专服使用相同几何及阈值 |
 | 甲板上浮、局部小台阶挡人 | LP-2 的 `lp2_base` 包括装饰盖板、导流边、压紧座和灯。现行 Assimp 配置以 0.5 格完整体素包住相交三角面，`surface` 也会保留整个被命中的体素，装饰件能把整层实碰撞抬高 | 平整甲板改成精确承重面，非承重装饰剥离碰撞。通行台阶按 Forge 有效步高测试，动态几何另做贴面支撑与净空校验 |
 
-**实测。** 从当前 `New World` 的 `assimploader_mesh_collisions.dat` 只读提取 `immersiveastra:hv_lp2_base`。它使用的 OBJ 指纹与当前客户端 JAR 和仓库资产一致。拟合网格为 `58 × 18 × 51`，合并成 45 个碰撞盒。甲板样点取局部 X=±8.20 和 Z=-8、-3、2、7 的八个组合。装饰盖板可见顶面全部是局部 Y=5.03，原生碰撞顶面全部到 Y=5.50，差 **0.47 格**。两侧大平台中部的主体顶面 Y=5.00，碰撞顶面同样到 Y=5.50。图中红框没有世界坐标，实测给出了 LP-2 同类浮空的量值，现场踩点仍需定位。 [LP-2 碰撞配置](../forge-1.20.1-47.4.29-mdk/src/main/resources/data/immersiveastra/assimp_mesh_collisions/hv_lp2_base.json) · [原版方块判定](https://mappings.dev/1.20.1/net/minecraft/world/level/block/state/BlockBehaviour%24BlockStateBase.html) · [射线模式](https://mappings.dev/1.20.1/net/minecraft/world/level/ClipContext%24Block.html) · [原版蹲行入口](https://mappings.dev/1.20.1/net/minecraft/world/entity/player/Player.html)
+**实测。** 从当前 `New World` 的 `assimploader_mesh_collisions.dat` 只读提取 `immersiveastra:hv_lp2_base`。它使用的 OBJ 指纹与当前客户端 JAR 和仓库资产一致。拟合网格为 `58 × 18 × 51`，合并成 45 个碰撞盒。甲板样点取局部 X=±8.20 和 Z=-8、-3、2、7 的八个组合。装饰盖板可见顶面全部是局部 Y=5.03，原生碰撞顶面全部到 Y=5.50，差 **0.47 格**。两侧大平台中部的主体顶面 Y=5.00，碰撞顶面同样到 Y=5.50。图中红框没有世界坐标，实测给出了 LP-2 同类浮空的量值，现场踩点仍需定位。 [LP-2 碰撞配置](../forge/src/main/resources/data/immersiveastra/assimp_mesh_collisions/hv_lp2_base.json) · [原版方块判定](https://mappings.dev/1.20.1/net/minecraft/world/level/block/state/BlockBehaviour%24BlockStateBase.html) · [射线模式](https://mappings.dev/1.20.1/net/minecraft/world/level/ClipContext%24Block.html) · [原版蹲行入口](https://mappings.dev/1.20.1/net/minecraft/world/entity/player/Player.html)
 
 ## 3. 成型模板、模型与碰撞的合约
 
@@ -44,7 +44,7 @@ GTCA 可参考的是「控制器、独立模块、机位、升级、电力分配
 | 净空格 | 明确用 `air()` 检查。导流槽纵向出口、门洞、站台门前、井道和检修通道覆盖到真实通行断面 | 纯空气不参与选中或窒息。运营过程中堵到舱道或检修通道的方块会停机并标出坐标 |
 | 结构外忽略格 | 只在模板外或无功能空白使用 `any()` | 可做玩家装饰。模型和运动线路按实际净空另验收 |
 
-旧存档迁移按已知模板版本校验，确实落在新净空里的旧壳块由玩家通过位置提示拆除，或由显式升级操作回收到库存。对超重型发射台已经留出的槽体，先把功能净空从 `any()` 收紧。LP-2 保留已有有效空气区，再把最外侧墙与装备间门洞对齐。真实承重格的碰撞和正常可选中的 Hatch 一直保留其语义。 [LP-2 布局](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvLayout.java) · [超重型发射台布局](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/launch/FoundationLayout.java)
+旧存档迁移按已知模板版本校验，确实落在新净空里的旧壳块由玩家通过位置提示拆除，或由显式升级操作回收到库存。对超重型发射台已经留出的槽体，先把功能净空从 `any()` 收紧。LP-2 保留已有有效空气区，再把最外侧墙与装备间门洞对齐。真实承重格的碰撞和正常可选中的 Hatch 一直保留其语义。 [LP-2 布局](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvLayout.java) · [超重型发射台布局](../forge/src/main/java/cn/minerealms/ImmersiveAstra/launch/FoundationLayout.java)
 
 旧场可过渡采用按位置的遮罩修复，明确区分只换外观的承重格和由模型代理完全接管的壳格。前者继续提供支撑，后者才清理旧轮廓与遗留的判定。Forge 的 `RenderBlockScreenEffectEvent` 也能按具体位置抑制旧墙纹，适合单独确认遮眼来源。该事件只处理客户端覆盖层，选中、实际墙内伤害与气密仍走各自的世界判定。成型时把整套壳块临时搬进库存会牵涉 GT 失效检查、存档和拆除回收，可留作独立机制评估。新结构优先靠真实空气与明确承重格解决。
 
@@ -54,7 +54,7 @@ GTCA 可参考的是「控制器、独立模块、机位、升级、电力分配
 2. **纯模型方案可用于斜面和悬空平台。** 建模单独输出走行斜面、踏步、墙和阻挡体。AssimpLoader 可以提供三角面或复用其物理网格导出，Rocket 仍需将精确可站面接入玩家的支撑、步进、相机碰撞和网络校正。现有 Rocket 的 `LaunchMeshes` 消费的是拟合盒，单改配置里的物理模式不会把玩家自动切换到三角面碰撞。这个方向先挑一段需要精确斜率的坡道试验。
 3. **缩小体素可用于局部复杂轮廓。** 关掉小灯、螺栓、装饰盖板的拟合，再把剩余复杂部件单独分区。边长从 0.5 收到 0.125 格时，同体积的网格候选约增至 64 倍，而且仍有量化误差。平面与台阶采用明确的解析高度更稳定。
 
-当前 Forge 仍会为步进反复调用已注入的 `collideBoundingBox`，条件包括有效步高、着地和碰撞情况。因此先验证原版踏步何处失效，再决定是否为动态几何补一条候选路径。步进从同一候选几何得到「正常位移」与「抬升、横移、落回」两条结果，抬升上限取实体生效的步高。整条路径校验头部净空、侧墙、落点和前向收益。蹲行用玩家脚印范围探测未来支撑，延续原版边缘护栏体验，区分载人乘坐、自由走动和移动平台托举。移动平台上踏步、边缘与服务器反浮空共享一个支撑判定。微小装饰凸起可忽略，设计为真实障碍的护墙和门槛单独建代理。 [Rocket 移动碰撞](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/mixin/launch/MeshMovementMixin.java) · [支撑查询](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/launch/physics/LaunchCollisions.java) · [原版移动接口](https://mappings.dev/1.20.1/net/minecraft/world/entity/Entity.html)
+当前 Forge 仍会为步进反复调用已注入的 `collideBoundingBox`，条件包括有效步高、着地和碰撞情况。因此先验证原版踏步何处失效，再决定是否为动态几何补一条候选路径。步进从同一候选几何得到「正常位移」与「抬升、横移、落回」两条结果，抬升上限取实体生效的步高。整条路径校验头部净空、侧墙、落点和前向收益。蹲行用玩家脚印范围探测未来支撑，延续原版边缘护栏体验，区分载人乘坐、自由走动和移动平台托举。移动平台上踏步、边缘与服务器反浮空共享一个支撑判定。微小装饰凸起可忽略，设计为真实障碍的护墙和门槛单独建代理。 [Rocket 移动碰撞](../forge/src/main/java/cn/minerealms/ImmersiveAstra/mixin/launch/MeshMovementMixin.java) · [支撑查询](../forge/src/main/java/cn/minerealms/ImmersiveAstra/launch/physics/LaunchCollisions.java) · [原版移动接口](https://mappings.dev/1.20.1/net/minecraft/world/entity/Entity.html)
 
 责任归属按复用范围定。GT 格子语义、玩家交互与旧存档兼容归 Rocket。可复用的「显式精确代理、表面分类、拟合材料排除与预算」可扩展 AssimpLoader。碰撞定义与模型版本进入服务端快照指纹，客户端用同版服务端数据，替换后从隔离存档重启验收。
 
@@ -62,7 +62,7 @@ GTCA 可参考的是「控制器、独立模块、机位、升级、电力分配
 
 在主体模板使用结构级钢壳，墙面带、设备环带以及部分齐平平台使用接口级壳块。例如不锈钢壳代表可替换面，每个这类格子都可以换成允许的 GT Hatch。在地面接口使用承重的齐平箱面与检修框架，在墙面接口使用内嵌接线框。给玩家显示该格可放的能力、接入法向和位置。GT 模板的能力计数约束能量、物品、流体输入输出以及维护端口的必需数量与上限，数量约束应用于整个结构或对应功能区域。同一个接口位置由 GT 的实际匹配结果产生，实现从 `getParts()` 取本次 GT 参与的部件，按能力建立服务端端口表。
 
-现有 LP-2 和大型发射场分别用固定 `E/I/F/O/D` 位置匹配，业务逻辑又按写死的坐标找机件。切换时须同时改 GT Pattern、能力访问和渲染快照。多个流体入口允许玩家在机台界面指定燃料、液氧或其他角色，以实际流体及能力校验。设备按角色和确定的优先级从端口取料。旧位置自然包含在新版合法接口带。 [LP-2 端口读取](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvGroundMachine.java#L64) · [大型发射台模板](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/launch/gt/LaunchComplexRegistration.java#L40)
+现有 LP-2 和大型发射场分别用固定 `E/I/F/O/D` 位置匹配，业务逻辑又按写死的坐标找机件。切换时须同时改 GT Pattern、能力访问和渲染快照。多个流体入口允许玩家在机台界面指定燃料、液氧或其他角色，以实际流体及能力校验。设备按角色和确定的优先级从端口取料。旧位置自然包含在新版合法接口带。 [LP-2 端口读取](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvGroundMachine.java#L64) · [大型发射台模板](../forge/src/main/java/cn/minerealms/ImmersiveAstra/launch/gt/LaunchComplexRegistration.java#L40)
 
 **程序化嵌入。** Blender 保存可平铺的墙面和甲板补板，并提供以格中心为原点的 `control_interface_wall`、`control_interface_deck` 两个 1 格接口件。运行时按真实 Hatch 的位置与朝向批量实例化。接口板根据该格状态在无 Hatch 的齐平补板与有 Hatch 的镂空框之间切换，结构整块网格预留接口带。服务端同步实际 Hatch 的位置、BlockState 与结构版本，按区块做局部重绘。
 
@@ -102,7 +102,7 @@ GTCA 可参考的是「控制器、独立模块、机位、升级、电力分配
 
 **轨道空间。** 复用 Rocket 的 GCYR 地球轨道宿主和私有区域制，与现有空间站共用一个分区占用账本，轨道锚点独立于地面来路坐标。第一版沿用现有 `StationRegions` 几何，每个区域 **32,768 × 32,768 格**，邻区额外 **4,096 格**间隔，预留区域本身不加载区块。电梯轨道站、进站走廊、所有模块、渲染可见范围与应急接收泊位都归同一私有分区，轨道端固着在地球。空间站可接受的成员访问权由服务器检查。
 
-现有 `StationVisibility` 按普通站主与当前位置过滤。纳入电梯后，目标区块与实体、远景站体、声音和粒子都按本线路授权过滤。跨界准备时只给该行程临时发它自己的目标区块，旧世界包在提交时撤销。进入与回收逻辑应识别电梯站台，否则当前普通站的兜底传送会把玩家从电梯端点移走。待机线路不保活整条路线。只给活动舱附近及两端必要泊位设置有时限的区块票据。 [现有站点区域规则](29-player-stations-and-static-lunar-travel.md) · [分区尺寸](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/core/station/StationRegions.java) · [站点可见性过滤](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/station/StationVisibility.java)
+现有 `StationVisibility` 按普通站主与当前位置过滤。纳入电梯后，目标区块与实体、远景站体、声音和粒子都按本线路授权过滤。跨界准备时只给该行程临时发它自己的目标区块，旧世界包在提交时撤销。进入与回收逻辑应识别电梯站台，否则当前普通站的兜底传送会把玩家从电梯端点移走。待机线路不保活整条路线。只给活动舱附近及两端必要泊位设置有时限的区块票据。 [现有站点区域规则](29-player-stations-and-static-lunar-travel.md) · [分区尺寸](../forge/src/main/java/cn/minerealms/ImmersiveAstra/core/station/StationRegions.java) · [站点可见性过滤](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationVisibility.java)
 
 ## 8. 缆绳视觉、跨界连续性与加载
 
@@ -110,7 +110,7 @@ GTCA 可参考的是「控制器、独立模块、机位、升级、电力分配
 
 **同一个逻辑轴。** 全线用一个从地面泊位到轨道泊位的逻辑里程 `s`。车道的横向偏移固定。舱姿态、远景站体、缆段索引、纹理相位、灯带与阴影都在这个坐标系中计算。维度内位置用与线路同向的局部坐标映射。对某个活动窗口，取其世界原点 `A`、同向基底 `R` 和对应里程 `s0`，局部点映射为 `A + R · (x, s − s0, z)`。跨界重叠段采用相同尺度，在同一里程把世界原点从源端映射改到目标端。车窗、缆段和相邻舱在交接帧的相对位置由同一套坐标计算。地球图集和太阳时钟继续绑定地面出发锚点，轨道站远处的 XZ 坐标只用于其物理分区。
 
-中段的长距离用逻辑里程和相机相对渲染表达。玩家、舱体及物理碰撞只需要活动窗口附近的合法世界坐标，中段无需在每个高度上布满方块。预载客户端准备信号、目的区块光照、实体挂载数据与 RocketFlow 相机历史的平移值得复用。现有火箭跨界协调器主要围绕第一乘员、单次飞行会话和火箭目标，绑定了单舱位置与专用移交。电梯应增加以「线路、车道、行程」为主键的协调层，在同一提交点切换有效舱体、乘客、缆段视景和附近其他舱的映射。准备失败时制动，成功时单帧切换。 [飞行预载与移交原型](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/transition/FlightTransferCoordinator.java) · [RocketFlow 光影连续性](../shaderpack-extension/README.md)
+中段的长距离用逻辑里程和相机相对渲染表达。玩家、舱体及物理碰撞只需要活动窗口附近的合法世界坐标，中段无需在每个高度上布满方块。预载客户端准备信号、目的区块光照、实体挂载数据与 RocketFlow 相机历史的平移值得复用。现有火箭跨界协调器主要围绕第一乘员、单次飞行会话和火箭目标，绑定了单舱位置与专用移交。电梯应增加以「线路、车道、行程」为主键的协调层，在同一提交点切换有效舱体、乘客、缆段视景和附近其他舱的映射。准备失败时制动，成功时单帧切换。 [飞行预载与移交原型](../forge/src/main/java/cn/minerealms/ImmersiveAstra/transition/FlightTransferCoordinator.java) · [RocketFlow 光影连续性](../shaderpack-extension/README.md)
 
 **程序化缆段。** 以 32 m 为首轮标准段，段号取自全线 `s`。远距离只切换横截面精度、连接件与材质复杂度。所有级别共用段端位置、拼接边和 UV 相位，俯仰、远近切换或跨界时保持连续。位置批量实例化，用视锥、到实际包围盒的距离、屏幕投影尺寸剔除。端点只在进出站范围内加载全套资产，夹紧器、占用车道和相机附近的实际交互部件独立于渲染 LOD 保持适当物理。远处只用低精度站体或图集，地面和轨道都处在数千米外时，仅保留在视野里有像素贡献的剪影或直接剔除。地面或轨道视景只需要其对应的一方，而缆段资源跨两端复用。
 

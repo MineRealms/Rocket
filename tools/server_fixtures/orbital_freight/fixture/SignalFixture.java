@@ -1,6 +1,6 @@
 package cn.minerealms.ImmersiveAstra.workflow;
 
-import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.freight.LoopFacility;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenter;
@@ -34,7 +34,7 @@ import java.util.UUID;
 
 import static com.gregtechceu.gtceu.api.data.tag.TagPrefix.*;
 
-@Mod.EventBusSubscriber(modid = ExampleMod.MODID)
+@Mod.EventBusSubscriber(modid = IA.MODID)
 public final class SignalFixture {
     private static final UUID OWNER = UUID.fromString("c552cc18-c146-4151-b3de-1d557fce41cb");
     private static final UUID OTHER = UUID.fromString("7ab67820-6252-4c41-b504-b44bb9fb7bdd");

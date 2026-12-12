@@ -68,7 +68,7 @@ flowchart LR
 
 ## GTCEu 7.5.3 的接入顺序
 
-已核对仓库开发包中的 GTCEu 7.5.3。现有物品探测覆盖板汇总槽位数量，流体探测覆盖板汇总储罐含量。管道端面已有覆盖板和连接控制接口，电缆实体提供整段统计。工作流现有的红石信号端口可直接复用，继续为普通红石设备提供 0–15 电平。物料计数和电力指标走可保留完整数值的遥测读数。[现有信号端口](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowSignalPort.java)
+已核对仓库开发包中的 GTCEu 7.5.3。现有物品探测覆盖板汇总槽位数量，流体探测覆盖板汇总储罐含量。管道端面已有覆盖板和连接控制接口，电缆实体提供整段统计。工作流现有的红石信号端口可直接复用，继续为普通红石设备提供 0–15 电平。物料计数和电力指标走可保留完整数值的遥测读数。[现有信号端口](../forge/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowSignalPort.java)
 
 1. **物品管**先把管网入口和出口做准确。在 GT 实际接收物品的端面取成功量，排除模拟插入和被退回的部分。GT 物品管按管网路径将物品送到出口；中段夹装的方向计数要等该版本的生效路径可可靠归属后启用。首版对中段可提供连接和阀门状态。关断或改线走 GT 连接与覆盖板接口，并专门验证缓存过旧路径的下一批也会服从新状态。单独变更一个覆盖板开关字段不足以当作路由已切换的回执。[GT 物品管路由](https://gregtechceu.github.io/GregTech-Modern/1.20.1/Gameplay/Logistics/Pipes/)
 2. **流体管**按选定端面实际提交的流量计数。每节 GT 流体管有自己的暂存，可能分批吐出或回流。流速用滚动窗口求和，库存变化独立显示。优先复用 GT 泵、过滤和单向机制，按该版本的实际传输路径测试普通管与多联管。[GT 流体管](https://gregtechceu.github.io/GregTech-Modern/1.20.1/Gameplay/Logistics/Pipes/#fluid-pipes)

@@ -9,7 +9,7 @@ import math
 import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
-RES = ROOT / 'forge-1.20.1-47.4.29-mdk/src/main/resources'
+RES = ROOT / 'forge/src/main/resources'
 DATA = RES / 'data/immersiveastra'
 MODELS = DATA / 'assimp_collision_models/hv'
 DEFINITIONS = DATA / 'assimp_mesh_collisions'

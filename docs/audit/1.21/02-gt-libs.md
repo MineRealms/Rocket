@@ -2,7 +2,7 @@
 
 > 初查存档。版本选型、缺失项与兼容性以[开发服复核](11-runtime-check.md)和[版本矩阵](10-version-matrix.md)为准。
 
-- 审计对象：`H:/MinecraftMods/ROCKET`（Forge 1.20.1 / 47.4.29，mod id `immersiveastra`），固定 28 个 JAR 见 `forge-1.20.1-47.4.29-mdk/libs/bundle.json`
+- 审计对象：`H:/MinecraftMods/ROCKET`（Forge 1.20.1 / 47.4.29，mod id `immersiveastra`），固定 28 个 JAR 见 `forge/libs/bundle.json`
 - 审计日期：2026-12-12
 - 只做调查，**未修改任何项目源码 / 构建脚本**
 - 取证方式（本轮实测可用，比上一轮更硬）：
@@ -145,7 +145,7 @@
 
 | 事实 | 证据 |
 |---|---|
-| 本项目声明：`spaceDynamics 'org.orekit:orekit:12.2.1'`（`implementation.extendsFrom(spaceDynamics)`），并 JarJar 进成品 | `forge-1.20.1-47.4.29-mdk/build.gradle:120`、`:81-83` `[本地]` |
+| 本项目声明：`spaceDynamics 'org.orekit:orekit:12.2.1'`（`implementation.extendsFrom(spaceDynamics)`），并 JarJar 进成品 | `forge/build.gradle:120`、`:81-83` `[本地]` |
 | 成品实际内嵌 `orekit-12.2.1.jar` + `hipparchus-{core,filtering,fitting,geometry,ode,optim,stat}-3.1.jar` 共 8 个 | `build/libs/immersiveastra-1.0.0.jar!/META-INF/jarjar/*` `[实测jar]` |
 | Astra 用到 23 个 Orekit 类（`orbits` / `propagation(.analytical|.numerical)` / `forces.radiation|.maneuvers` / `frames` / `time` / `bodies` / `data` / `attitudes` / `utils`）＋ 7 个 Hipparchus 类（`geometry.euclidean.threed.Vector3D`、`ode`、`ode.nonstiff`）；两类 import 合计 43 行 | `grep -rh "^import org.orekit\.\|^import org.hipparchus\."` 实测 `[本地]` |
 | **纯 Java，与 MC 版本无关**：Hipparchus 3.1 字节码 major=52（Java 8），Orekit 12.x 同为 Java 8 目标 → Java 21 运行无碍 | 字节码实测 `[实测jar]` |

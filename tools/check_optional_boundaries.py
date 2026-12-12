@@ -15,7 +15,7 @@ import sys
 
 
 DEFAULT_ROOT = (Path(__file__).resolve().parents[1]
-                / "forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra")
+                / "forge/src/main/java/cn/minerealms/ImmersiveAstra")
 OPTIONAL_PACKAGES = (
     "argent_matter.gcyr", "earth.terrarium.adastra",
     "com.gregtechceu", "com.gtolib",

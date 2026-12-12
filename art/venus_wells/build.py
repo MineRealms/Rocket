@@ -4,7 +4,7 @@ from math import radians
 import bpy
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]/'forge-1.20.1-47.4.29-mdk/src/main'
+ROOT = HERE.parents[1]/'forge/src/main'
 JAVA = ROOT/'java/cn/minerealms/ImmersiveAstra/venus/WellMeshes.java'
 NAMES = ['well_patrol','light_gatherer','silent_priest','echo_guard','blind_prelate','mirror_moth','rift_borer','well_listener']
 

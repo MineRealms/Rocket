@@ -3,7 +3,7 @@ from pathlib import Path
 from random import Random
 from PIL import Image, ImageDraw
 
-ROOT = Path(__file__).resolve().parents[1] / 'forge-1.20.1-47.4.29-mdk/src/main'
+ROOT = Path(__file__).resolve().parents[1] / 'forge/src/main'
 SKINS = ROOT / 'resources/assets/immersiveastra/textures/entity'
 JAVA = ROOT / 'java/cn/minerealms/ImmersiveAstra/civilization/SiteFaunaMeshes.java'
 # Each bone has a pivot relative to its parent. Box coordinates start at the upper NW corner.

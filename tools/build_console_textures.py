@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 
 ROOT = (
     Path(__file__).resolve().parents[1]
-    / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/textures/gui/console"
+    / "forge/src/main/resources/assets/immersiveastra/textures/gui/console"
 )
 
 

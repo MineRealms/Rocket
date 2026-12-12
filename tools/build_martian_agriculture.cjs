@@ -1,6 +1,6 @@
 // Original 32px art. Run with Node, no external packages or source images.
 const fs = require("node:fs"), path = require("node:path"), zlib = require("node:zlib");
-const output = path.join(__dirname, "../forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/textures");
+const output = path.join(__dirname, "../forge/src/main/resources/assets/immersiveastra/textures");
 const pixels = Buffer.alloc(4096);
 const images = [];
 function u32(n) { let b = Buffer.alloc(4); b.writeUInt32BE(n >>> 0); return b; }

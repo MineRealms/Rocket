@@ -2,7 +2,7 @@
 
 ## 开发包中能采到什么
 
-本表以仓库固定的 GCYR 1.20.1 构建 `2c5f875` 为准。地层取自 JAR 中的 `data/gcyr/worldgen/noise_settings`，矿物取自 `argent_matter.gcyr.common.worldgen.GCYROres` 内各行星矿脉的生成定义。表内列的是游戏生成器的配置，实际在何处出矿取决于种子、群系和整合包覆盖。机器模拟的小行星采矿使用另一套产物表。[开发包清单](../forge-1.20.1-47.4.29-mdk/libs/bundle.json)
+本表以仓库固定的 GCYR 1.20.1 构建 `2c5f875` 为准。地层取自 JAR 中的 `data/gcyr/worldgen/noise_settings`，矿物取自 `argent_matter.gcyr.common.worldgen.GCYROres` 内各行星矿脉的生成定义。表内列的是游戏生成器的配置，实际在何处出矿取决于种子、群系和整合包覆盖。机器模拟的小行星采矿使用另一套产物表。[开发包清单](../forge/libs/bundle.json)
 
 | 天体 | 本包地表与地层 | 矿物及对建材的影响 |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ GCYR 另有太阳系外的比邻星 b 地表和各类轨道维度。这里按太
 
 ## 从原岩到建筑
 
-四块同一颗星球的原岩或圆石压成两块致密岩，可混用原岩与圆石。切石机用一块致密岩加工一块相应饰材。月球的镜阵镶片还可切成两块半砖。火星修复与交易消耗玩家实际可取得的雪样或圆石。[建材配方](../forge-1.20.1-47.4.29-mdk/src/main/resources/data/immersiveastra/recipes/site_masonry)
+四块同一颗星球的原岩或圆石压成两块致密岩，可混用原岩与圆石。切石机用一块致密岩加工一块相应饰材。月球的镜阵镶片还可切成两块半砖。火星修复与交易消耗玩家实际可取得的雪样或圆石。[建材配方](../forge/src/main/resources/data/immersiveastra/recipes/site_masonry)
 
 | 原岩 | 承重材料 | 切割与铺面 |
 | --- | --- | --- |

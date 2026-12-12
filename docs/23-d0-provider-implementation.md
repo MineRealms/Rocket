@@ -12,7 +12,7 @@ Ad Astra、双装融合、实物空间站和科研任务仍按 [21 号路线](21
 
 ## 代码边界
 
-路径相对 `forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/`。
+路径相对 `forge/src/main/java/cn/minerealms/ImmersiveAstra/`。
 
 | 入口 | 职责 |
 | --- | --- |

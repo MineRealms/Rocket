@@ -12,7 +12,7 @@ from collections import Counter
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / 'art/spacecraft/square'
-OUT = ROOT / 'forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/spacecraft'
+OUT = ROOT / 'forge/src/main/resources/assets/immersiveastra/spacecraft'
 spec = importlib.util.spec_from_file_location('curved_contract', ROOT / 'tools/build_spacecraft_assets.py')
 legacy = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(legacy)

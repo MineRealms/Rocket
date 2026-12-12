@@ -1,7 +1,7 @@
 // Draw the derelict station kit and Corona Jelly from scratch. Run with Node 22+.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { gzipSync, deflateSync, crc32 } from "node:zlib";
-const root = new URL("../forge-1.20.1-47.4.29-mdk/src/main/resources/",import.meta.url);
+const root = new URL("../forge/src/main/resources/",import.meta.url);
 const id = "immersiveastra:", assets = "assets/immersiveastra/", data = "data/immersiveastra/";
 function save(path, contents) {
   const target = new URL(path,root);

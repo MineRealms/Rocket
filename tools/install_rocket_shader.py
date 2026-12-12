@@ -263,7 +263,7 @@ def main():
         path.write_text(contents, encoding="utf-8", newline="\n")
     overrides = ROOT / "shaderpack-extension/overrides"
     shutil.copytree(overrides, pack, dirs_exist_ok=True)
-    shared_sky = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/shaders/include/station_sky.glsl"
+    shared_sky = ROOT / "forge/src/main/resources/assets/immersiveastra/shaders/include/station_sky.glsl"
     shutil.copy2(shared_sky, pack / "shaders/lib/rocket/station_sky.glsl")
     if pack != destination:
         shutil.copytree(pack, destination, dirs_exist_ok=True)

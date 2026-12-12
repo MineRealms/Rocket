@@ -11,7 +11,7 @@ Source: `tools/build_equipment_assets.py`. Rebuild with Blender 5.3:
 - `eva_equipment.blend`: editable scene, 38 handhelds in a row, suit with six named Humanoid bones and rigid bone parenting. Frame 1 is neutral, frame 30 demonstrates opposing arm/leg motion, frame 60 returns to neutral.
 - `overview.png`, `equipment_detail.png`, `suit_front.png`, `suit_back.png`, `suit_closeup.png`, `suit_articulation.png`, `cartridge_detail.png`: Cycles renders. The articulation render is captured at frame 30. The refill cartridge also has a transparent 128x128 item icon at `textures/item/eva_life_support_cartridge.png`.
 - `asset_manifest.json`: exact per-model dimensions, runtime bounds, triangle counts, bone assignment, presentation origin, and per-solid validation.
-- Runtime directory: `forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/spacecraft/equipment/`. Each of 46 models has its own `.obj`, `.mtl`, 96x96 `.png` color atlas, and SpacecraftMesh-compatible `.json` fallback. A copy of the manifest is present there.
+- Runtime directory: `forge/src/main/resources/assets/immersiveastra/spacecraft/equipment/`. Each of 46 models has its own `.obj`, `.mtl`, 96x96 `.png` color atlas, and SpacecraftMesh-compatible `.json` fallback. A copy of the manifest is present there.
 
 ## Coordinate Contract
 

@@ -4,7 +4,7 @@
 
 ## 配置与入口
 
-开发客户端配置：`forge-1.20.1-47.4.29-mdk/run/config/rocketmod-common.toml`。
+开发客户端配置：`forge/run/config/rocketmod-common.toml`。
 普通客户端/专用服务器：各自游戏目录的 `config/rocketmod-common.toml`；跨界资格由服务端配置决定。
 
 ```toml
@@ -39,12 +39,12 @@ flightTransitionAltitude = 1600.0
 
 ## 构建与调试桥
 
-`build-mod.bat` 构建；`run-client.bat` 或根目录 `Start-Minecraft.bat` 启动。使用已安装 JDK/JAVA_HOME，可通过 `ROCKET_JAVA_HOME` 覆盖。机器代理配置使用外部环境或用户 Gradle 属性，不再在仓库写死端口。
+在仓库根目录运行 `ia.bat forge` 构建，运行 `ia.bat client` 启动。使用已安装 JDK/JAVA_HOME，可通过 `ROCKET_JAVA_HOME` 覆盖。机器代理配置使用外部环境或用户 Gradle 属性，不再在仓库写死端口。
 
 开发时可选接入已有 Rosetta jar，并由 Renamer 转换到开发环境名称：
 
 ```powershell
-.\run-client.bat "-ProsettaBridgeDir=H:/MinecraftMods/RainJava-work/RosettaRemoteDebugBridge/build/libs" "-PquickPlay=ROCKET-Flight-Test"
+.\ia.bat client "-ProsettaBridgeDir=H:/MinecraftMods/RainJava-work/RosettaRemoteDebugBridge/build/libs" "-PquickPlay=ROCKET-Flight-Test"
 ```
 
 进入世界后可使用本地工具，不输出 token：
@@ -73,7 +73,7 @@ C 盘空间不足时，将资源和本次 Forge 工具缓存迁至项目 `.local
 
 该目录已被 Git 忽略，仍用于本机后续构建和启动。不要把它当成可随意移除的单次测试输出；移动工程时需要同步调整 junction。
 
-`run-client.bat` 禁用 Gradle configuration cache，确保 IP refmap 路径在首次工具缓存建立后重新解析。
+`ia.bat client` 禁用 Gradle configuration cache，确保 IP refmap 路径在首次工具缓存建立后重新解析。
 
 ## 首轮历史证据
 
@@ -82,7 +82,7 @@ C 盘空间不足时，将资源和本次 Forge 工具缓存迁至项目 `.local
 2026-11-23，Forge 47.4.29 + IP 3.0.7 + Cloth 11.1.136 + 可选 Rosetta，Java 17.0.18：
 
 - `build` / `renameJar` 成功。没有 JUnit 用例；本轮通过游戏内探针验收行为。
-- 默认 `build-mod.bat --offline`（不传 Rosetta 参数、不注入代理）也成功；Java 编译目标仍为 17。发行 jar 的 SHA-256 为 `f3d2e5ba91e12e758a5543b1f239d46268e8fa6791691cd703a395ad4328ac93`。
+- 默认 `ia.bat forge --offline`（不传 Rosetta 参数、不注入代理）也成功；Java 编译目标仍为 17。发行 jar 的 SHA-256 为 `f3d2e5ba91e12e758a5543b1f239d46268e8fa6791691cd703a395ad4328ac93`。
 - 集成服务器实际进入 `ROCKET-Flight-Test`，客户端创建 `rocketmod:space`，同步两个自定义全局门户。
 - `tools/probes/eligibility.java` 返回 PASS：重复协调维持两个门户、非滑翔拒绝、滑翔允许、单位平移映射正确、运行开关关闭立即拒绝且协调后清理门户/租约。
 - 修改真实 TOML 为 false 并重启客户端，Rosetta 返回 `debug=false portals=0 leases=0`，确认文件开关实际生效；交付时恢复 true。

@@ -188,8 +188,8 @@ def quarantine_detached_mods(game):
 
 
 def stage_mods(game):
-    sources = [ROOT / "forge-1.20.1-47.4.29-mdk/build/libs/immersiveastra-1.0.0.jar",
-               ROOT / "forge-1.20.1-47.4.29-mdk/astra-civilization/build/libs/astra-civilization-1.0.0.jar",
+    sources = [ROOT / "forge/build/libs/immersiveastra-1.0.0.jar",
+               ROOT / "forge/astra-civilization/build/libs/astra-civilization-1.0.0.jar",
                ROOT.parent / "RainJava-work/RosettaRemoteDebugBridge/build/libs/rosetta_remote_debug_bridge-1.0.0.jar"]
     mods = game / "mods"
     mods.mkdir(exist_ok=True)

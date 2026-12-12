@@ -4,7 +4,7 @@
 
 ## 现有包里有什么
 
-以文明 NPC 分支的 Forge 47.4.29 整合包为基准，GCYR 固定构建为 `2c5f875`。核对 JAR 的 `data/gcyr/gcyr/planets`、`dimension`、`worldgen/biome` 和 `worldgen/noise_settings`。**五个可登陆的地外世界共 12 个地表世界群系，GCYR 的基础自然刷怪表全部为空。** 月球和火星已经有结构放置的居民、机器和敌怪。自然刷怪、设施居民和轨道遭遇可以各自扩充。[整合包清单](../forge-1.20.1-47.4.29-mdk/libs/bundle.json) · [月球与火星遗址](39-lunar-and-martian-sites.md)
+以文明 NPC 分支的 Forge 47.4.29 整合包为基准，GCYR 固定构建为 `2c5f875`。核对 JAR 的 `data/gcyr/gcyr/planets`、`dimension`、`worldgen/biome` 和 `worldgen/noise_settings`。**五个可登陆的地外世界共 12 个地表世界群系，GCYR 的基础自然刷怪表全部为空。** 月球和火星已经有结构放置的居民、机器和敌怪。自然刷怪、设施居民和轨道遭遇可以各自扩充。[整合包清单](../forge/libs/bundle.json) · [月球与火星遗址](39-lunar-and-martian-sites.md)
 
 | 世界 | 已有群系与生态位 | GCYR 环境设定 | 已有生物 |
 | --- | --- | --- | --- |
@@ -42,7 +42,7 @@
 
 ## 怎么实现和验证
 
-1. 沉浸式火箭负责各行星生态和设施遭遇。Astra 文明保有伙计、村庄领地、雇佣与 FTB Teams 权限。行星野生动物、现场人员、机器使用各自的实体 ID 和行为标签。殖民地若有人类 NPC，先接 GCYR 的实际供氧区域并验证缺氧规则；原生耐受生物按物种处理氧气和温度。现有遗址已有 `gcyr:ignore_oxygen` 的精确实体名单，可沿用这个粒度。[现有供氧标签](../forge-1.20.1-47.4.29-mdk/src/main/resources/data/gcyr/tags/entity_types/ignore_oxygen.json)
+1. 沉浸式火箭负责各行星生态和设施遭遇。Astra 文明保有伙计、村庄领地、雇佣与 FTB Teams 权限。行星野生动物、现场人员、机器使用各自的实体 ID 和行为标签。殖民地若有人类 NPC，先接 GCYR 的实际供氧区域并验证缺氧规则；原生耐受生物按物种处理氧气和温度。现有遗址已有 `gcyr:ignore_oxygen` 的精确实体名单，可沿用这个粒度。[现有供氧标签](../forge/src/main/resources/data/gcyr/tags/entity_types/ignore_oxygen.json)
 2. 开放地表物种用 Forge `forge:add_spawns` 加入指定群系，再检查维度、区块已加载状态、地表、净空、种类上限和落点保护。固定时间的世界按群系和岩层区分栖息地。轨道共用群系，废站遭遇按结构和房间生成。旧存档的既有区块可验证自然生成，新增遗址在新区块验收；已有设施的新增遭遇需要独立的存档标记。[Forge 1.20.1 刷怪定义](https://github.com/MinecraftForge/MinecraftForge/blob/1.20.1/src/main/java/net/minecraftforge/common/world/ForgeBiomeModifiers.java#L807-L936)
 3. 首轮把地下或机械遭遇设为单只，低威胁动物小群起测。**空刷怪表里给唯一物种设低权重，仍可能占满该类别。** 用出生点条件、随机通过率和局部数量上限共同控制密度。AI 使用短视距和短路径，限制飞行单位数量，保留自然清理。设施刷怪依照已加载区块和存档状态，保护基地、箱子和氧气设备，并覆盖难度、`doMobSpawning` 与 `mobGriefing` 的行为。
 4. 第一批做比邻星 b 的苔背兽、红光掠虫、冰膜伏兽，再做金星硫甲蟹和热泉火蝠遭遇。水星优先做一个采样站与无人机，然后补其他物种。每批用整合包专服测自然生成、缺氧、温度、难度、基地保护、重启存档和客户端同步。用同一存档副本记录改动前后的实体数量、TPS 和 MSPT，两名玩家分别在同一群系和不同星球活动，再与开启太空采矿机时的情况对照。

@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('p01_geometry',ROOT/'tools/build_p01_assets.py')
 g=importlib.util.module_from_spec(spec);spec.loader.exec_module(g)
 ART=ROOT/'art/spacecraft/light'
-OUT=ROOT/'forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/spacecraft/light'
+OUT=ROOT/'forge/src/main/resources/assets/immersiveastra/spacecraft/light'
 ORIGINS={'l10_stage1':(0,0,0),'l10_stage2':(0,0,19.22),
          'l10_fairing_left':(0,0,29.02),'l10_fairing_right':(0,0,29.02),
          'l10_payload':(0,0,29.05),'l10_parachute':(0,0,33),

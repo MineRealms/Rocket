@@ -2,7 +2,7 @@
 
 > 初查存档。版本选型、缺失项与兼容性以[开发服复核](11-runtime-check.md)和[版本矩阵](10-version-matrix.md)为准。
 
-- 审计对象：`H:/MinecraftMods/ROCKET`（immersiveastra，Forge 1.20.1-47.4.29），28 个 JAR 见 `forge-1.20.1-47.4.29-mdk/libs/bundle.json`
+- 审计对象：`H:/MinecraftMods/ROCKET`（immersiveastra，Forge 1.20.1-47.4.29），28 个 JAR 见 `forge/libs/bundle.json`
 - 审计日期：2026-12-12（所有"最新版本"以该日为准）
 - 只做调查，未改动任何源码
 - 证据等级：`[官方]`（Modrinth/CurseForge/NeoForged/Forge 官方页面、GitHub 官方仓库）、`[本地]`（直接解包 `libs/` 与下载的 1.21.1 jar 校验）、`[三方]`（镜像站/索引站/博客）
@@ -119,7 +119,7 @@ neoforge 版：loaderVersion="[1,)" ; neoforge [20.4,)
 
 ## ③ `gradle/dev-mods.gradle` 的重映射 workaround 在 1.21 是否仍适用
 
-Astra 现有 workaround 共三块（`forge-1.20.1-47.4.29-mdk/gradle/dev-mods.gradle`）：
+Astra 现有 workaround 共三块（`forge/gradle/dev-mods.gradle`）：
 
 ### 3.1 `rewriteWildcardAccess`（TerraBlender AT `*()` 通配符重写，第 7–31、84–91、114–123 行）
 

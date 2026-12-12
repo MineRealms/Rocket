@@ -5,7 +5,7 @@ from pathlib import Path
 import bpy
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra"
+ASSETS = ROOT / "forge/src/main/resources/assets/immersiveastra"
 SOURCE = ROOT / "art/station-lighting.blend"
 
 # Coordinates are in sixteenths of a metre. Blender Z is the light's outward normal.

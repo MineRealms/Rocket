@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/spacecraft"
+ASSETS = ROOT / "forge/src/main/resources/assets/immersiveastra/spacecraft"
 
 
 def bake(directory, part):

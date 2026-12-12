@@ -1,7 +1,7 @@
 // Draw original 32 px Mercury sprites from pixel primitives. No image inputs or external packages.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
-const atlas = new URL("../forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/textures/", import.meta.url);
+const atlas = new URL("../forge/src/main/resources/assets/immersiveastra/textures/", import.meta.url);
 const preview = new URL("../.local-cache/p0/mercury/", import.meta.url);
 function uint(n) { const b=Buffer.alloc(4); b.writeUInt32BE(n>>>0); return b; }
 function chunk(kind,data=Buffer.alloc(0)){

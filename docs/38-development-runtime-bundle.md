@@ -4,20 +4,20 @@
 
 ## 1. 使用入口
 
-工程：`forge-1.20.1-47.4.29-mdk`，Forge 47.4.29 / Minecraft 1.20.1。
+工程：`forge`，Forge 47.4.29 / Minecraft 1.20.1。
 进入工程目录后运行：
 
 ```powershell
 .\gradlew.bat devBundleStatus --offline --no-configuration-cache
-.\run-client.bat
-.\run-server.bat
+..\ia.bat client
+..\ia.bat server
 ```
 
 客户端使用 `run/`，专服使用 `run-server/`，GameTest 使用 `run-gametest/`。
 不依赖作者机器的其他源码仓库或 `.local-cache/gcyr-client/mods`。
 Gradle、Minecraft 和工具链本身仍需正常缓存或联网下载；JAR 入库不等于全工程首次构建可以离线。
 游戏/源码工具链是 Java 17；Gradle 启动 JVM 以 wrapper 要求为准。
-开发客户端的 Java 堆上限默认是 4 GiB，可用 `run-client.bat -PdevClientHeap=5g` 覆盖。
+开发客户端的 Java 堆上限默认是 4 GiB，可用 `..\ia.bat client -PdevClientHeap=5g` 覆盖。
 
 ## 2. 固定集合
 
@@ -87,7 +87,7 @@ AssimpLoader 扩展及仓库内最新 Astra overrides，保留原始许可证与
 ```powershell
 python -m pip install tomli # 仅 Python 3.10 需要；3.11+ 使用标准库 tomllib
 python -B tools/package_dev_libs.py
-python -B tools/audit_dev_libs.py --manifest forge-1.20.1-47.4.29-mdk/libs/bundle.json --shaders
+python -B tools/audit_dev_libs.py --manifest forge/libs/bundle.json --shaders
 python -B -m unittest discover -s tools/tests -p test_audit_dev_libs.py -v
 ```
 

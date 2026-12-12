@@ -4,7 +4,7 @@ from random import Random
 import json
 from PIL import Image, ImageDraw
 
-ROOT = Path(__file__).resolve().parents[1] / "forge-1.20.1-47.4.29-mdk/src/main/resources"
+ROOT = Path(__file__).resolve().parents[1] / "forge/src/main/resources"
 ASSETS = ROOT / "assets/immersiveastra"
 NS = "immersiveastra:"
 

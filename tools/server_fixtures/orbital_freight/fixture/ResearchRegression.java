@@ -1,6 +1,6 @@
 package cn.minerealms.ImmersiveAstra.telemetry;
 
-import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.freight.LoopFacility;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
@@ -19,7 +19,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-@Mod.EventBusSubscriber(modid = ExampleMod.MODID)
+@Mod.EventBusSubscriber(modid = IA.MODID)
 public final class ResearchRegression {
     private static final BlockPos CORE = new BlockPos(180, 81, 111);
     private static TelemetryCenterMachine core;

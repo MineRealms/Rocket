@@ -8,7 +8,7 @@ from launch_foundation_suite import request, srg
 
 
 def position_methods():
-    mapping = ROOT / 'forge-1.20.1-47.4.29-mdk/.gradle/mavenizer/repo/net/minecraft/mappings_official/1.20.1-20230612.114412/mappings_official-1.20.1-20230612.114412-map2srg.tsrg.gz'
+    mapping = ROOT / 'forge/.gradle/mavenizer/repo/net/minecraft/mappings_official/1.20.1-20230612.114412/mappings_official-1.20.1-20230612.114412-map2srg.tsrg.gz'
     wanted = {
         ('net/minecraft/core/Vec3i', 'getX', '()I'),
         ('net/minecraft/core/Vec3i', 'getY', '()I'),

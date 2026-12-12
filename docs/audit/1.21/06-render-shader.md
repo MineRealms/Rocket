@@ -32,7 +32,7 @@
 
 | 事实 | 证据位置 |
 |---|---|
-| Oculus 1.8.0，`provides=iris`，依赖 `embeddium [0.3.1,)`（`mandatory=false`，side CLIENT），`minecraft [1.20.1]` | `forge-1.20.1-47.4.29-mdk/libs/oculus-mc1.20.1-1.8.0.jar!/META-INF/mods.toml` |
+| Oculus 1.8.0，`provides=iris`，依赖 `embeddium [0.3.1,)`（`mandatory=false`，side CLIENT），`minecraft [1.20.1]` | `forge/libs/oculus-mc1.20.1-1.8.0.jar!/META-INF/mods.toml` |
 | Embeddium 0.3.31+mc1.20.1，附 `rubidium 0.7.1` 桩模块，`META-INF/jarjar/mixinextras-forge-0.3.5.jar` | `libs/embeddium-0.3.31+mc1.20.1.jar`（mods.toml、jarjar 列表） |
 | Oculus 内部签名：`Iris.getCurrentDimension()` → `shaderpack.materialmap.NamespacedId`；`Iris.destroyEverything()` 为 private static；`DimensionId.OVERWORLD` 是 `NamespacedId` 静态字段；`CommonUniforms.generalCommonUniforms(UniformHolder, FrameUpdateNotifier, PackDirectives)`；`IrisSamplers.addCompositeSamplers(SamplerHolder, RenderTargets)`；`pipeline/SodiumTerrainPipeline.class` 存在 | `javap -p` 直接读取上述 jar |
 | 桥接层实际依赖面 | `client/render/ShaderpackBridge.java:78-217`（反射 `Iris.isPackInUseQuick`、`getCurrentPackName`、`DimensionId.OVERWORLD`、`UniformHolder.uniform1f/1i/3f`、`SamplerHolder.addDynamicSampler(IntSupplier,String[])`） |

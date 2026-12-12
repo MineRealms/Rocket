@@ -1,7 +1,7 @@
 
 package cn.minerealms.ImmersiveAstra.freight;
 
-import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.hv.HvEntities;
 import cn.minerealms.ImmersiveAstra.hv.HvProgramData;
 import cn.minerealms.ImmersiveAstra.hv.HvMissionPurpose;

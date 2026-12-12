@@ -20,9 +20,9 @@
 
 ## 复测方法
 
-按[多版本构建说明](../../../multiversion/README.md)构建，在独立 GCYR 开发环境使用一次性存档。服务端只加入 `multiversion/probe`，客户端只加入 `multiversion/probe-client`，两个目录都不进入玩家用 JAR。客户端测试使用 1920×1080、GUI 比例 2，绘制注册物品和一张示例工作流。示例没有绑定实际航线。
+按[多版本构建说明](../../../neoforge/README.md)构建，在独立 GCYR 开发环境使用一次性存档。服务端只加入 `neoforge/probe`，客户端只加入 `neoforge/probe-client`，两个目录都不进入玩家用 JAR。客户端测试使用 1920×1080、GUI 比例 2，绘制注册物品和一张示例工作流。示例没有绑定实际航线。
 
-服务端结束后执行 `py -3 multiversion/probe/audit.py <日志>`。脚本核对实际注册名、配方、航行次数和测试标记，并将 GT 冲突视为失败。GT 的十种站内机器保留旧套件名，成型控制器名带 `_controller` 后缀。
+服务端结束后执行 `py -3 neoforge/probe/audit.py <日志>`。脚本核对实际注册名、配方、航行次数和测试标记，并将 GT 冲突视为失败。GT 的十种站内机器保留旧套件名，成型控制器名带 `_controller` 后缀。
 
 ## 验收范围
 

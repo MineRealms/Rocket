@@ -24,7 +24,7 @@
 | `elevator_orbital_assembler`、`elevator_orbital_extractor`、`elevator_orbital_miner`、`heavy_elevator_orbital_assembler`、`heavy_elevator_orbital_extractor`、`heavy_elevator_orbital_miner` | 6 | 普通与重型电梯的生产舱各自使用 GT 配方。 | 六个主控都没有自己的设备项、加工状态、产出事件或启停。 |
 | `space_miner_ev`、`space_miner_iv`、`space_miner_luv`、`space_miner_zpm` | 4 | 本地按矿脉、能量、钻井液与 GT 仓口运行。用螺丝刀在停机时切换采矿和抽液。 | 四级都没有设备项。流程读不到矿种、剩余储量、当前模式、仓口缺料或矿脉耗尽，也不能请求切换模式。 |
 
-关键调用在 [WorkflowEnvironment](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowEnvironment.java)、[WorkflowNodes](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowNodes.java) 和 [TelemetryAssets](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/TelemetryAssets.java)。其中 `TelemetryAssets.trackable()` 决定哪些 GT 方块会登记，`WorkflowEnvironment` 还会从登记结果中筛选。任务设施绑定器只接扩展和任务信号端口。[WorkflowLinker](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowLinker.java)
+关键调用在 [WorkflowEnvironment](../forge/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowEnvironment.java)、[WorkflowNodes](../forge/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowNodes.java) 和 [TelemetryAssets](../forge/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/TelemetryAssets.java)。其中 `TelemetryAssets.trackable()` 决定哪些 GT 方块会登记，`WorkflowEnvironment` 还会从登记结果中筛选。任务设施绑定器只接扩展和任务信号端口。[WorkflowLinker](../forge/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowLinker.java)
 
 ## 功能方块、仓口与附属设备
 
@@ -43,7 +43,7 @@
 | `telemetry_local_computer`、`telemetry_processor_iv`、`telemetry_processor_luv`、`telemetry_processor_zpm`、`telemetry_processor_uv`、`telemetry_processor_uhv`、`telemetry_rack`、`telemetry_shell`、`telemetry_glass`、`telemetry_light`、`hv_photovoltaic_panel` | 主控的计算、等级、形状或外观部件。相关工作流信息适合由所属主控提供，比如合计计算能力、机柜与光伏阵列状态。 |
 | `s0_casing`、`s0_floor`、`s0_window`、`example_block`、`starlight_propellant`、`thaumic_propellant` | 结构件、示例块和燃料流体方块。与设备相关的读数可从结构主控或燃料仓获取。 |
 
-外部 GT 的物品、流体和能源仓可作为本地机器接口。S-0 和电梯还可通过已有仓口中继配对传输。外部 GT、GTCA、GTNN、Pollution 和 AE2 的整机没有任务编辑器绑定入口。标准红石可通过任务信号端口衔接，具体能力取决于机器、覆盖板或总线。当前 AE2 路径提供库存及物料搬运，AE2 自动合成任务的提交、剩余量和合成完成事件没有现成节点。 [仓口中继](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/station/StationHatchRelay.java) · [货运库存](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightData.java) · [AE2 接口](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightAe2.java)
+外部 GT 的物品、流体和能源仓可作为本地机器接口。S-0 和电梯还可通过已有仓口中继配对传输。外部 GT、GTCA、GTNN、Pollution 和 AE2 的整机没有任务编辑器绑定入口。标准红石可通过任务信号端口衔接，具体能力取决于机器、覆盖板或总线。当前 AE2 路径提供库存及物料搬运，AE2 自动合成任务的提交、剩余量和合成完成事件没有现成节点。 [仓口中继](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationHatchRelay.java) · [货运库存](../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightData.java) · [AE2 接口](../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightAe2.java)
 
 开发顺序、节点接口与首批验收见 [Rocket 原生机器自动化方案](46-native-automation-plan.md)。
 

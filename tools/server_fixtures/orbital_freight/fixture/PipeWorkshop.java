@@ -1,6 +1,6 @@
 package cn.minerealms.ImmersiveAstra.workflow;
 
-import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
 import cn.minerealms.ImmersiveAstra.freight.LoopFacility;
 import cn.minerealms.ImmersiveAstra.hv.HvContent;
@@ -54,7 +54,7 @@ import static com.gregtechceu.gtceu.api.data.tag.TagPrefix.pipeSmallItem;
 import static com.gregtechceu.gtceu.api.data.tag.TagPrefix.plate;
 
 /** A playable EV workshop. The fixture stocks the input chests and pushes the start button. */
-@Mod.EventBusSubscriber(modid = ExampleMod.MODID)
+@Mod.EventBusSubscriber(modid = IA.MODID)
 public final class PipeWorkshop {
     private static final UUID OWNER = UUID.nameUUIDFromBytes("OfflinePlayer:Dev".getBytes(StandardCharsets.UTF_8));
     private static final BlockPos CORE = LoopFacility.CORE, PRESS = new BlockPos(100, 82, 99), INLET = PRESS.east();

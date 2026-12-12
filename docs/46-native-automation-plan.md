@@ -8,13 +8,13 @@
 
 ## 代码与参考资料给出的约束
 
-- 当前图已拥有发布版本、持久化运行队列、操作编号、超时分支和实物运单。现有设备发现集中在发射台、站点、信号端口及航线。先扩设备绑定和数据来源，继续使用现有解释器和货运账本。 [WorkflowEnvironment](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowEnvironment.java) [WorkflowProgram](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowProgram.java) [FreightData](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightData.java)
-- 核对开发包中的 GTCEu 7.5.3，机器可以提供运行状态、配方进度和等待原因。运行中的普通配方调用 `setWorkingEnabled(false)` 时，当前实现会请求完成本批再暂停。普通 GT 的 `afterWorking()` 发生在尝试写出产物之前。加工事件要按真实输出确认，普通 GT 机在第一批提供状态、启用及停接新批次。Rocket 的 IV 装配舱有自己的 `BayRecipeLogic`，可以在保留环境检查的情况下接入实物产出回执。太空采矿机也有单独的满仓处理和矿脉消耗逻辑。产出事件需要由实际写仓成功路径记录数量与批次号。仅能提供状态的设备会显示其状态或库存变化。 [GTCEu RecipeLogic](https://github.com/GregTechCEu/GregTech-Modern/blob/1.20.1/src/main/java/com/gregtechceu/gtceu/api/machine/trait/recipe/RecipeLogic.java) [轨道装配舱](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/station/StationIndustrialBay.java) [太空采矿机](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/mining/SpaceMiningMachine.java)
+- 当前图已拥有发布版本、持久化运行队列、操作编号、超时分支和实物运单。现有设备发现集中在发射台、站点、信号端口及航线。先扩设备绑定和数据来源，继续使用现有解释器和货运账本。 [WorkflowEnvironment](../forge/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowEnvironment.java) [WorkflowProgram](../forge/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowProgram.java) [FreightData](../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightData.java)
+- 核对开发包中的 GTCEu 7.5.3，机器可以提供运行状态、配方进度和等待原因。运行中的普通配方调用 `setWorkingEnabled(false)` 时，当前实现会请求完成本批再暂停。普通 GT 的 `afterWorking()` 发生在尝试写出产物之前。加工事件要按真实输出确认，普通 GT 机在第一批提供状态、启用及停接新批次。Rocket 的 IV 装配舱有自己的 `BayRecipeLogic`，可以在保留环境检查的情况下接入实物产出回执。太空采矿机也有单独的满仓处理和矿脉消耗逻辑。产出事件需要由实际写仓成功路径记录数量与批次号。仅能提供状态的设备会显示其状态或库存变化。 [GTCEu RecipeLogic](https://github.com/GregTechCEu/GregTech-Modern/blob/1.20.1/src/main/java/com/gregtechceu/gtceu/api/machine/trait/recipe/RecipeLogic.java) [轨道装配舱](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationIndustrialBay.java) [太空采矿机](../forge/src/main/java/cn/minerealms/ImmersiveAstra/mining/SpaceMiningMachine.java)
 - 《异星工厂》的成熟做法是由目的地表达缺口，运输系统匹配供给并安排发运。它还用条件中断和优先级处理缺油、目的站不可用等问题。Rocket 可沿用这些思路来设置库存目标、选择备用运力和保留阻塞原因。轨道满仓会阻断施工或生产，因此收货容量和预留量要进入发运决策。 [Wube 太空平台](https://factorio.com/blog/post/fff-381) [Wube 运输优先级](https://factorio.com/blog/post/fff-395) [Wube 太空物流与满仓问题](https://factorio.com/blog/post/fff-441)
 
 ## 设备接入
 
-沿用任务设施绑定器。玩家从遥测中心选定控制范围，再对具体主控、仓口或缓冲箱绑定。设备以持久 ID 关联维度、坐标、设备定义和权限。采样后到执行前若机器发生替换、拆除或转交，服务端重新核对身份。空间站的机器由已有站点管理和货运权限授权。旧设施通过现场认领与可验证的归属重新登记。FTB Teams 的查看权限沿用现有规则，调度和写操作需要设备明确授权。 [绑定器](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowLinker.java) [遥测归属](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/TelemetryAssets.java) [站点权限](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/station/StationData.java)
+沿用任务设施绑定器。玩家从遥测中心选定控制范围，再对具体主控、仓口或缓冲箱绑定。设备以持久 ID 关联维度、坐标、设备定义和权限。采样后到执行前若机器发生替换、拆除或转交，服务端重新核对身份。空间站的机器由已有站点管理和货运权限授权。旧设施通过现场认领与可验证的归属重新登记。FTB Teams 的查看权限沿用现有规则，调度和写操作需要设备明确授权。 [绑定器](../forge/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowLinker.java) [遥测归属](../forge/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/TelemetryAssets.java) [站点权限](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationData.java)
 
 | 节点 | 玩家操作 | 可复用范围 |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ flowchart LR
 
 每个动作保留操作编号、设备、发起者、对象版本和回执。调度先核对实际库存、接收容量和平台可用性，再走现有运单入口。取消释放尚未发射的预约，已离架的飞行走现有卸货或返货流程。对外部 GT 仓口、世界账本和实体之间的崩溃窗口，用各端保存的操作号和货态对账。无法确认时标记待核对，避免重复扣料或再次发射。
 
-本地生产和运输各有自己的等待队列。玩家可以从设施上接管，处理时保留已经开工的批次。两个流程写同一设备时按授权、优先级和既有占用仲裁。服务端缓存有订阅的设备读数，在状态变化时唤醒程序，给空闲设备用较低频率的核对。沿用区块续租机制，按有效设备与当前活动归并区块并限制总预算。节点遇到超出预算或厂区离线时等候并报告原因。 [运行队列](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowStore.java) [区块续租与执行预算](../forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowNetwork.java)
+本地生产和运输各有自己的等待队列。玩家可以从设施上接管，处理时保留已经开工的批次。两个流程写同一设备时按授权、优先级和既有占用仲裁。服务端缓存有订阅的设备读数，在状态变化时唤醒程序，给空闲设备用较低频率的核对。沿用区块续租机制，按有效设备与当前活动归并区块并限制总预算。节点遇到超出预算或厂区离线时等候并报告原因。 [运行队列](../forge/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowStore.java) [区块续租与执行预算](../forge/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowNetwork.java)
 
 ## 开发顺序
 

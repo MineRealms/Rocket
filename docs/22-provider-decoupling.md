@@ -27,7 +27,7 @@ GTOCore 的空间站、太阳能、研究和工业内容作为源码与资源吸
 
 以下是 D0 前的源码审计快照与迁移目标。已落地的目录、解析器、服务端快照/客户端 ACK、世界固定、功能委托与 GT 装填端口见 [23 号实现](23-d0-provider-implementation.md)；本文件中的完整任务、站点、研究与多后端契约仍含未来设计。
 
-路径相对 `forge-1.20.1-47.4.29-mdk/src/main/`。
+路径相对 `forge/src/main/`。
 
 | 当前入口 | 耦合 | 迁移目标 |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ GTOCore 的空间站、太阳能、研究和工业内容作为源码与资源吸
 | `java/.../client/render/EarthOrbitVisuals.java:6,34` | 视觉知道 GCYR 轨道 ID 和到达高度 | 按服务端 `DimensionBinding` 和 `VisualProfile` 识别地球，不依赖后端类 |
 | `java/.../rocket/OrbitalNavigation.java:20` | 半径/MU/安全轨道固定为地球 | 导航状态持有 BodyId 和物理参数快照 |
 | `resources/immersiveastra.gcyr.mixins.json` | 已有旧火箭、舱内环境、地球天空接管 | 扩展为有依赖、可诊断的功能组，避免“装了就全部覆盖” |
-| `java/.../ExampleMod.java:73` 与 `launch/gt/*` | 已按 `gtceu` 存在注册，但只适配 stock GTM | 保持可选注册；新增独立 GT 端口和版本/profile 选择 |
+| `java/.../IA.java:73` 与 `launch/gt/*` | 已按 `gtceu` 存在注册，但只适配 stock GTM | 保持可选注册；新增独立 GT 端口和版本/profile 选择 |
 
 现有 `GcyrBridge` 和 Mixin plugin 已提供装载门禁，本轮没有证据说明这些直接调用已导致无后端崩溃。改造的原因是单后端业务耦合和未来组合扩展，不能把可选声明当成已经彻底解耦。
 

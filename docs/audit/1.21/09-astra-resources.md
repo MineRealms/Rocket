@@ -2,7 +2,7 @@
 
 > 初查存档。版本选型、缺失项与兼容性以[开发服复核](11-runtime-check.md)和[版本矩阵](10-version-matrix.md)为准。
 
-- 审计对象：`forge-1.20.1-47.4.29-mdk/src/main/resources` + `shaderpack-extension/` + `art/`
+- 审计对象：`forge/src/main/resources` + `shaderpack-extension/` + `art/`
 - 审计日期：2026-12-12
 - 方法：全量文件枚举/分类 + 代表性 JSON 抽读 + 与 1.21/1.21.1 数据包/资源包格式对照（引用 07 组官方证据）
 - 只读审计，未修改任何源文件

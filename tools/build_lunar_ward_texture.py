@@ -3,7 +3,7 @@ from pathlib import Path
 from random import Random
 from PIL import Image, ImageDraw
 
-out = Path(__file__).resolve().parents[1] / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/textures/entity/lunar_ward.png"
+out = Path(__file__).resolve().parents[1] / "forge/src/main/resources/assets/immersiveastra/textures/entity/lunar_ward.png"
 random = Random(803)
 skin = Image.new("RGB", (64, 64))
 draw = ImageDraw.Draw(skin)

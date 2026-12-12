@@ -20,7 +20,7 @@ def main():
                 execute(CAPTURE.replace("@H@", label))
                 state = snapshot()
                 report["frames"].append({"altitude": altitude, "direction": direction, "client": state,
-                    "file": f"forge-1.20.1-47.4.29-mdk/run/screenshots/rocket-H-{label}.png"})
+                    "file": f"forge/run/screenshots/rocket-H-{label}.png"})
                 if not state["shaderPresent"] or not state.get("skyShaderPresent", False):
                     raise RuntimeError("Surface or atmosphere shader unavailable")
                 print(f"CAPTURE H={altitude} {direction}", flush=True)

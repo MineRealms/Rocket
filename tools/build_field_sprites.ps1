@@ -1,7 +1,7 @@
 # Generate original 32px orbital equipment sprites from integer geometry.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
-$root = Join-Path $PSScriptRoot '../forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/textures'
+$root = Join-Path $PSScriptRoot '../forge/src/main/resources/assets/immersiveastra/textures'
 function New-FieldCanvas {
     $script:canvas = [Drawing.Bitmap]::new(32, 32)
     $script:draw = [Drawing.Graphics]::FromImage($canvas)

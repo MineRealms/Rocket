@@ -1,6 +1,6 @@
 package cn.minerealms.ImmersiveAstra.freight;
 
-import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.hv.HvEntities;
 import cn.minerealms.ImmersiveAstra.hv.HvVehicle;
 import cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine;
@@ -19,7 +19,7 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.util.List;
 
-@Mod.EventBusSubscriber(modid = ExampleMod.MODID)
+@Mod.EventBusSubscriber(modid = IA.MODID)
 public final class PadHatchFixture {
     private record Move(HvGroundMachine pad, BlockPos from, BlockPos to, Block hatch, Block casing) {}
     private static List<Move> pads;

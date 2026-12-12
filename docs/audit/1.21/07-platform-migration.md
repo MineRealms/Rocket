@@ -187,7 +187,7 @@
 | B6 | 物品栈 NBT 全面 Data Components 化（涉及装备能量、火箭/货物/舱段数据等所有 `getOrCreateTag` 路径） | 本地 `src` 中 `CompoundTag`/`getOrCreateTag` 广泛出现；`https://neoforged.net/news/20.5release/` |
 | B7 | `ITeleporter` + 自研有界预载握手需按 `DimensionTransition`/`Portal` 重写 | `src/main/java/cn/minerealms/ImmersiveAstra/transition/FlightTeleporter.java`、`FlightTransferCoordinator.java`、`src/main/java/cn/minerealms/ImmersiveAstra/FlightDimensionTransition.java`（注意后者是 Astra 自研类，与原版 1.21 `DimensionTransition` 同名不同物） |
 | B8 | 网络层从 `SimpleChannel`/`ChannelBuilder` 改为 Payload 注册，涉及 `RocketNetwork`/`FlightNetwork`/`TerrainNetwork`/`IntegrationNetwork`/`StationNetwork`/`TelemetryScreenNetwork` 等 | 本地 `src/main/java/cn/minerealms/ImmersiveAstra/network/*`、`station/StationNetwork.java`、`telemetry/TelemetryScreenNetwork.java` |
-| B9 | 注册表/事件总线/扩展接口包名与类型全量改写；`FMLJavaModLoadingContext`/`DistExecutor` 等移除 | `src/main/java/cn/minerealms/ImmersiveAstra/ExampleMod.java` 等 |
+| B9 | 注册表/事件总线/扩展接口包名与类型全量改写；`FMLJavaModLoadingContext`/`DistExecutor` 等移除 | `src/main/java/cn/minerealms/ImmersiveAstra/IA.java` 等 |
 | B10 | 4 个 mixin 配置的声明方式与 refmap 模型；`MixinConfigs` manifest 属性 | `build.gradle:187`；`gradle/dev-mods.gradle:189-196`；`src/main/resources/*.mixins.json` |
 
 ### 需改写（有等价物，工作量可控但需逐项验证）

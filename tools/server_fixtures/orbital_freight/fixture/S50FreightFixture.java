@@ -1,6 +1,6 @@
 package cn.minerealms.ImmersiveAstra.rocket;
 
-import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction;
 import cn.minerealms.ImmersiveAstra.freight.LoopFacility;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets;
@@ -21,7 +21,7 @@ import net.minecraftforge.fml.common.Mod;
 import java.util.*;
 
 /** Restores real staged coast vehicles and drives their actual entity ticks. Build only in scratch server. */
-@Mod.EventBusSubscriber(modid=ExampleMod.MODID)
+@Mod.EventBusSubscriber(modid=IA.MODID)
 public class S50FreightFixture {
     static final UUID OWNER=UUID.fromString("ae235553-c135-4a28-8056-fc954db4a4fc");
     static final BlockPos PAD=new BlockPos(48,68,32);

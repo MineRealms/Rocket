@@ -63,6 +63,6 @@ def volumes():
 
 
 if __name__ == "__main__":
-    destination = (Path(__file__).resolve().parents[2] / "forge-1.20.1-47.4.29-mdk/src/main/resources"
+    destination = (Path(__file__).resolve().parents[2] / "forge/src/main/resources"
                    / "data/immersiveastra/heavy_ground_structure.json")
     destination.write_text(json.dumps(list(volumes()), separators=(",", ":")) + "\n", encoding="utf-8")

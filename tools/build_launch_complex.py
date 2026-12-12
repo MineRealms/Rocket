@@ -10,7 +10,7 @@ import shutil
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-RES = ROOT / 'forge-1.20.1-47.4.29-mdk/src/main/resources'
+RES = ROOT / 'forge/src/main/resources'
 ASSETS = RES / 'assets/immersiveastra/spacecraft/native'
 DATA = RES / 'data/immersiveastra'
 PARTS = {}

@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-JAVA = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra"
+JAVA = ROOT / "forge/src/main/java/cn/minerealms/ImmersiveAstra"
 SOURCE = JAVA / "compat/industry/LunarIndustrialRecipes.java"
 MAINLINE = JAVA / "lunar/gt/LunarRecipes.java"
 

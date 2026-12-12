@@ -10,7 +10,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
-$project = Join-Path $repository 'forge-1.20.1-47.4.29-mdk'
+$project = Join-Path $repository 'forge'
 $init = Join-Path $PSScriptRoot 'loop.init.gradle'
 $runDirectory = [IO.Path]::GetFullPath($RunRoot)
 if (!$AcceptEula) { throw 'Pass -AcceptEula only if you accept the Minecraft server EULA.' }

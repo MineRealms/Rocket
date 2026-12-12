@@ -42,7 +42,7 @@
 | 最近 CI（全仓库） | 5 条全部在 `1.20.1` 分支，最新 2026-09-08，`Latest Build` / `Java Formatting check` 均 success（对应 PR #123 Rocket Flight Mechanics Rework） | https://api.github.com/repos/Argent-Matter/gcyr/actions/runs?per_page=5 |
 | 1.21.1 发布史 | `1.21.1-0.2.2`（2024-09-14，GT 1.4.1）→ `0.2.3`（09-26）→ `0.2.4`（09-29，GT 1.4.4）；此后 **无 1.21.1 发布** | https://modrinth.com/mod/gcyr/changelog |
 | 1.20.1 发布史（对照） | 0.2.5（2024-11-14）→ 0.2.6（2024-12-23）→ 0.2.7（2025-09-16）→ 0.2.8（2026-02-10）→ **0.2.9（2026-07-01）** | 同上 |
-| 本项目固定 jar 元数据 | `version="0.2.9-SNAPSHOT+2c5f875"`、`loaderVersion="47"`、`gtceu [7.5,8)`、`modularui [3,)`、`kubejs [2001.6,)`(optional) | `forge-1.20.1-47.4.29-mdk/libs/gcyr-...-2c5f875.jar!/META-INF/mods.toml` |
+| 本项目固定 jar 元数据 | `version="0.2.9-SNAPSHOT+2c5f875"`、`loaderVersion="47"`、`gtceu [7.5,8)`、`modularui [3,)`、`kubejs [2001.6,)`(optional) | `forge/libs/gcyr-...-2c5f875.jar!/META-INF/mods.toml` |
 
 > 判断：`1.21.1` 分支自 2025-09-04 起无提交、无 CI、无发布；与 1.20.1 的 0.2.9 相比落后约 5 个内容版本（0.2.5–0.2.9 的热防护织物、矿石生成调整、regolith 下落、磁箔配方等全部只在 1.20.1）。
 
@@ -85,11 +85,11 @@
 
 | 用途 | 文件 |
 | --- | --- |
-| 行星 provider（`Planet`、`PlanetData`） | `forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/compat/gcyr/GcyrPlanetProvider.java:3-4`，`discover()` 在 `:24-40`，`destination()` 在 `:52` |
+| 行星 provider（`Planet`、`PlanetData`） | `forge/src/main/java/cn/minerealms/ImmersiveAstra/compat/gcyr/GcyrPlanetProvider.java:3-4`，`discover()` 在 `:24-40`，`destination()` 在 `:52` |
 | 天空表接管 | `.../compat/gcyr/client/GcyrClientSky.java:16`（`ClientModSkies.DIMENSION_SPECIAL_EFFECTS`，用点在 `:29`、`:34`） |
 | 卫星遥测 | `.../telemetry/TelemetrySatellites.java:3`、`:17-22` |
 | 反射式预检 | `.../compat/GcyrCompatibility.java:51-107`（按类名+方法描述符探测，1.21 分支可继续用来自证“不可用”） |
-| Mixin manifest | `forge-1.20.1-47.4.29-mdk/src/main/resources/immersiveastra.gcyr.mixins.json:7-8` |
+| Mixin manifest | `forge/src/main/resources/immersiveastra.gcyr.mixins.json:7-8` |
 
 ---
 

@@ -6,7 +6,7 @@
 - Verified local repository: `H:/MinecraftMods/GTOCoreGithub/GTOCore`.
 - Commit: `b58618ffdc40741b2b70091e4385bb71e6935d20`.
 - Original path: `src/main/resources/assets/gtocore/textures/block/energetic_photovoltaic_block.png`.
-- Project destination: `forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/textures/block/hv_photovoltaic_panel.png`.
+- Project destination: `forge/src/main/resources/assets/immersiveastra/textures/block/hv_photovoltaic_panel.png`.
 - SHA256, identical source and destination: `566b52112132b2278a7240daff19e252d78aa84a6428358eeb74831df439aaf0`.
 - Modification: none; the PNG is copied byte-for-byte under a project-specific filename.
 - Attribution: GTOCore contributors. The upstream repository distributes this asset under its GNU Lesser General Public License, version 3.

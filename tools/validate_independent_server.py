@@ -19,7 +19,7 @@ def main():
         if sock.connect_ex(("127.0.0.1", 25572)) == 0:
             raise RuntimeError("Dedicated validation port 25572 is already occupied")
     quarantine = quarantine_detached_mods(PROFILE)
-    source = ROOT / "forge-1.20.1-47.4.29-mdk/build/libs/immersiveastra-1.0.0.jar"
+    source = ROOT / "forge/build/libs/immersiveastra-1.0.0.jar"
     shutil.copy2(source, PROFILE / "mods" / source.name)
     output = ROOT / ".local-cache/validation/independent-server-console.log"
     output.parent.mkdir(parents=True, exist_ok=True)

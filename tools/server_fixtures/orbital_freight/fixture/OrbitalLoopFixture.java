@@ -1,6 +1,6 @@
 package cn.minerealms.ImmersiveAstra.freight;
 
-import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
 import cn.minerealms.ImmersiveAstra.hv.HvContent;
 import cn.minerealms.ImmersiveAstra.hv.HvEntities;
@@ -46,7 +46,7 @@ import java.util.UUID;
 
 import static com.gregtechceu.gtceu.api.data.tag.TagPrefix.plate;
 
-@Mod.EventBusSubscriber(modid=ExampleMod.MODID)
+@Mod.EventBusSubscriber(modid=IA.MODID)
 public final class OrbitalLoopFixture {
     private static final UUID OWNER = UUID.nameUUIDFromBytes("OfflinePlayer:Dev".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     private static final BlockPos PAD = new BlockPos(128,81,128);

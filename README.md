@@ -26,7 +26,25 @@
 
 仓库还提供两个可以单独安装的附属。**Astra Civilization** 管理主世界的村庄、雇佣、施工和边境研究所。**Astra Thief** 加入夜间出没的盗贼。月球遗址、火星地下城和金星居民都在航天主模组里。
 
-从源码构建请看 [Forge 开发环境](docs/38-development-runtime-bundle.md) 或 [Stonecutter 双版本工程](multiversion/README.md)。
+<details>
+<summary>从源码构建和启动开发环境</summary>
+
+Windows 下双击仓库根目录的 `ia.bat` 打开菜单，也可以在 PowerShell 里直接运行。
+
+| 命令 | 用途 |
+| --- | --- |
+| `.\ia.bat client` | 启动 Forge 1.20.1 开发客户端 |
+| `.\ia.bat server` | 启动 Forge 1.20.1 开发服务器 |
+| `.\ia.bat shaders` | 用 Python 3 准备 Oculus 环境，进入光影测试存档 |
+| `.\ia.bat forge` | 构建 Forge 1.20.1 |
+| `.\ia.bat neoforge` | 构建 NeoForge 1.21.1 和两个附属 |
+| `.\ia.bat build` | 构建两个版本及附属 |
+
+[forge/](forge/) 存放 1.20.1 源码、开发依赖和两套附属源码。[neoforge/](neoforge/) 存放 1.21.1 源码、附属和 Stonecutter 双版本构建配置。美术源文件在 `art/`，生成和调试脚本在 `tools/`。
+
+首次构建前请按 [Forge 开发环境](docs/38-development-runtime-bundle.md) 和 [Stonecutter 构建说明](neoforge/README.md) 准备 JDK 与依赖。构建命令用 JDK 21 启动 Stonecutter。其他系统可以进入对应目录使用 Gradle Wrapper。
+
+</details>
 
 ## 第一次发射
 

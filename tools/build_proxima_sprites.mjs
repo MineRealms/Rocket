@@ -2,7 +2,7 @@
 // Run from the repository root with Node 24.
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {deflateSync, crc32} from 'node:zlib';
-const base = 'forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/textures/';
+const base = 'forge/src/main/resources/assets/immersiveastra/textures/';
 const pack = [];
 let width, height, pixels, seed = 373921;
 const rand = n => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296 * n | 0;

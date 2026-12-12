@@ -31,7 +31,7 @@
 
 | 事实 | 证据 |
 |---|---|
-| GTCEu JAR | `forge-1.20.1-47.4.29-mdk/libs/gtceu-1.20.1-7.5.3.jar`，`META-INF/mods.toml`：`modId=gtceu`、`version=7.5.3`、`modLoader=javafml`、`loaderVersion="[47,)"`、依赖 `forge [47,)`、`minecraft 1.20.1`、内嵌 `ldlib [1.0.40.b,)` 与 `configuration [2.2.0,)` |
+| GTCEu JAR | `forge/libs/gtceu-1.20.1-7.5.3.jar`，`META-INF/mods.toml`：`modId=gtceu`、`version=7.5.3`、`modLoader=javafml`、`loaderVersion="[47,)"`、依赖 `forge [47,)`、`minecraft 1.20.1`、内嵌 `ldlib [1.0.40.b,)` 与 `configuration [2.2.0,)` |
 | GTCA JAR | `gtca-1.20.1-2.3.0.jar`：`modId=gtca`、`version=2.3.0`、依赖 `gtceu [7.2.0,)`、`minecraft 1.20.1` |
 | GTNN JAR | `gtnn-1.3.10.jar`：`modId=gtnn`、`version=1.3.10`、依赖 `gtceu [1.4.1,)`、可选 `ad_astra [1.15.18,)` |
 | 源码 import 实测 | `grep -rn "com.gregtechceu" src --include=*.java` → **426 行 / 69 文件**（含 static import 与通配 import）。任务书给的"388 处 / 64 文件"应为只计 `^import` 精确匹配的口径，两者不矛盾；本报告以实测 426/69 为准 |

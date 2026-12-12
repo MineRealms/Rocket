@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra"
+ASSETS = ROOT / "forge/src/main/resources/assets/immersiveastra"
 EQUIPMENT = ASSETS / "spacecraft/equipment"
 ICONS = ASSETS / "textures/item"
 MODELS = ASSETS / "models/item"

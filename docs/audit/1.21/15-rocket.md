@@ -1,6 +1,6 @@
 # Rocket 1.21.1 本体迁移与联测
 
-基线为 Rocket 的 1.20.1 主线提交 `60713c7`，新实现位于 `feature/stonecutter-1.21.1`。使用 [Stonecutter 构建与操作说明](../../../multiversion/README.md)。[最初的无人飞行验证](14-rocket.md)仅记录历史阶段。
+基线为 Rocket 的 1.20.1 主线提交 `60713c7`，新实现位于 `feature/stonecutter-1.21.1`。使用 [Stonecutter 构建与操作说明](../../../neoforge/README.md)。[最初的无人飞行验证](14-rocket.md)仅记录历史阶段。
 
 ## 实现范围
 
@@ -60,8 +60,8 @@ ASTRA_PROBE_PASS
 
 - Forge 节点委托原 MDK。飞行 176,757 项、天体 2,076 项、进度 157 项、电梯碰撞 4 种场景通过。
 - NeoForge 节点运行七条飞行回归、2,076 项天体检查以及 9,341 步重型飞行。开发服使用锁定的 GCYR、GTCEu、TC4R、星辉、官方植物魔法、KubeJS 和 Pollution 等依赖。
-- [FlightProbe](../../../multiversion/probe/FlightProbe.java) 用无网络对端的 ServerPlayer，在新世界加速 8 次任务与 16 次维度交接。调轨测试通过实际流体能力、指令和耗材启动，同时直接调用每秒推进方法缩短等待。飞往月球途中和月轨均须拒绝 C-20 返航。
-- [注册表复核](../../../multiversion/probe/audit.py) 对照 MDK 的物品模型与方块状态，仅排除示例资源。158 个物品和 75 个方块状态均有映射，其中 10 个模块对应带 `_controller` 后缀的控制器，原名用于套件。此对照无法证明所有交互、动态注册或配方的等价性。
+- [FlightProbe](../../../neoforge/probe/FlightProbe.java) 用无网络对端的 ServerPlayer，在新世界加速 8 次任务与 16 次维度交接。调轨测试通过实际流体能力、指令和耗材启动，同时直接调用每秒推进方法缩短等待。飞往月球途中和月轨均须拒绝 C-20 返航。
+- [注册表复核](../../../neoforge/probe/audit.py) 对照 MDK 的物品模型与方块状态，仅排除示例资源。158 个物品和 75 个方块状态均有映射，其中 10 个模块对应带 `_controller` 后缀的控制器，原名用于套件。此对照无法证明所有交互、动态注册或配方的等价性。
 - 客户端截图来自测试界面，使用实际物品渲染器和模拟控制台数据。未连接远程玩家，也未加载光影包。
 
 ![物品及地面控制中心](rocket-modules.png)

@@ -1,0 +1,201 @@
+plugins {
+    id 'java'
+    id 'dev.kikugie.stonecutter'
+    id 'net.neoforged.moddev' version '2.0.148' apply false
+}
+
+group = 'cn.minerealms'
+version = '1.0.0-1.21.1-alpha.1'
+def legacy = rootProject.file('../forge')
+if (minecraft_version == '1.20.1') {
+    def forge = tasks.register('forgeBuild', Exec) {
+        workingDir legacy
+        def windows = System.getProperty('os.name').startsWith('Windows')
+        def args = windows ? ['cmd', '/c', 'gradlew.bat'] : ['sh', 'gradlew']
+        if (gradle.startParameter.offline) args += '--offline'
+        def paths = ['JAVA8_HOME', 'JAVA17_HOME', 'JAVA25_HOME'].collect { System.getenv(it) }.findAll()
+        if (paths) args += "-Dorg.gradle.java.installations.paths=${paths.join(',')}"
+        def ftb = providers.gradleProperty('ftbMaven').orNull
+        if (ftb) args += "-PftbMaven=${ftb}"
+        commandLine(args + ['--max-workers=1', 'build'])
+    }
+    tasks.named('assemble') { dependsOn forge }
+    tasks.withType(JavaCompile).configureEach { enabled = false }
+    tasks.withType(Jar).configureEach { enabled = false }
+    return
+}
+
+apply plugin: 'net.neoforged.moddev'
+base.archivesName = 'immersiveastra-neoforge'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+neoForge {
+    version = neoforge_version
+    parchment {
+        minecraftVersion = '1.21.1'
+        mappingsVersion = '2024.11.17'
+    }
+    mods { immersiveastra { sourceSet sourceSets.main } }
+}
+repositories {
+    exclusiveContent {
+        forRepository { mavenCentral() }
+        filter {
+            includeGroup('it.unimi.dsi')
+            includeGroup('org.lwjgl')
+            includeGroupAndSubgroups('io.netty')
+            includeGroup('com.google.guava')
+        }
+    }
+    mavenCentral()
+    maven { url = 'https://maven.gtceu.com/' }
+    maven { url = 'https://maven.latvian.dev/releases/' }
+    maven { url = 'https://api.modrinth.com/maven/' }
+    maven { url = 'https://maven.ithundxr.dev/snapshots/' }
+    maven { url = 'https://maven.blamejared.com/' }
+}
+dependencies {
+    compileOnly fileTree(rootProject.file('../.local-cache/neoforge-1.21.1-official/mods')) {
+        include 'thaumcraft-neoforge-*.jar', 'AstralSorcery-*.jar', 'appliedenergistics2-*.jar', 'jei-*-neoforge-*.jar'
+    }
+    compileOnly('dev.latvian.mods:kubejs-neoforge:2101.7.2-build.382') { transitive = false }
+    compileOnly('dev.latvian.mods:rhino:2101.2.7-build.85') { transitive = false }
+    compileOnly('maven.modrinth:ldlib:mc1.21.1-1.0.35.a-neoforge') { transitive = false }
+    compileOnly("com.gregtechceu.gtceu:gtceu-1.21.1:${gtceu_version}") { transitive = false }
+    compileOnly('com.tterrag.registrate:Registrate:MC1.21-1.3.0+67') { transitive = false }
+    implementation('org.orekit:orekit:12.2.1') { transitive = false }
+    configurations.jarJar.resolutionStrategy.force("org.orekit:orekit:12.2.1")
+    jarJar('org.orekit:orekit') {
+        version { strictly '[12.2.1,13)'; prefer '12.2.1' }
+        transitive = false
+    }
+    ['core','geometry','ode','optim','stat','fitting','filtering'].each { module ->
+        def lib = "org.hipparchus:hipparchus-${module}"
+        implementation("${lib}:3.1") { transitive = false }
+        configurations.jarJar.resolutionStrategy.force("${lib}:3.1")
+        jarJar(lib) {
+            version { strictly '[3.1,4)'; prefer '3.1' }
+            transitive = false
+        }
+    }
+}
+
+def sharedSources = tasks.register('sharedSources', Sync) {
+    from(new File(legacy, 'src/main/java')) {
+        include '**/hv/HvVehicle.java', '**/hv/HvPropulsion.java', '**/hv/HvFlightComputer.java',
+                '**/hv/HvMissionPurpose.java', '**/hv/HvCargo.java',
+                '**/core/celestial/*.java', '**/core/progression/*.java', '**/core/body/*.java',
+                '**/core/feature/*.java', '**/ImmersiveAstra/flight/*.java', '**/dimension/Flight*.java'
+    }
+    into layout.buildDirectory.dir('generated/shared')
+}
+tasks.named('compileJava') { source sharedSources }
+
+def assets = new File(legacy, 'src/main/resources/assets/immersiveastra')
+def extra = rootProject.file('src/main/resources/assets/immersiveastra/flight')
+def translations = tasks.register('translations') {
+    inputs.files(fileTree(new File(assets,'lang')), fileTree(extra))
+    def dir = layout.buildDirectory.dir('generated/languages')
+    outputs.dir(dir)
+    doLast {
+        ['en_us','zh_cn'].each { lang ->
+            def entries = [:]
+            [new File(assets,"lang/${lang}.json"), new File(assets,"lang/hv_${lang}.json"),
+             new File(extra,"${lang}.json"), new File(extra,"launch_${lang}.json"),
+             new File(assets,"lang/station_${lang}.json"), new File(assets,"lang/lunar_${lang}.json"), new File(extra,"ground_${lang}.json"),
+             new File(extra,"crew_${lang}.json"), new File(extra,"station_${lang}.json"),
+             new File(extra,"control_${lang}.json"), new File(extra,"lunar_port_${lang}.json"),
+             new File(extra,"elevator_${lang}.json"), new File(extra,"habitat_${lang}.json"), new File(extra,"launch_port_${lang}.json"), new File(extra,"telemetry_${lang}.json"),
+             new File(extra,"workflow_${lang}.json"), new File(extra,"freight_${lang}.json"), new File(extra,"cargo_${lang}.json")].each { file ->
+                if (file.exists()) entries.putAll(new groovy.json.JsonSlurper().parse(file,'UTF-8'))
+            }
+            def out = new File(dir.get().asFile, "assets/immersiveastra/lang/${lang}.json")
+            out.parentFile.mkdirs()
+            out.setText(groovy.json.JsonOutput.toJson(entries),'UTF-8')
+        }
+    }
+}
+tasks.named('processResources') {
+    from translations
+    from(new File(legacy, 'src/main/resources')) { include 'data/immersiveastra/celestial/**', 'data/immersiveastra/heavy_ground_structure.json' }
+    exclude 'assets/immersiveastra/flight/**'
+    from(assets) {
+        into 'assets/immersiveastra'
+        include rootProject.file('civilization-assets.txt').readLines('UTF-8')
+        include 'mining/*.glb','spacecraft/elevator/compiled/**','spacecraft/elevator/*_station/palette/*.png'
+        include 'spacecraft/elevator/*_modules/*_pod_*.obj', 'shaders/**', 'textures/environment/**',
+                'textures/effect/**','textures/item/orbital_magic/**','sounds/**','sounds.json'
+        include 'spacecraft/native/rocket_*.obj','spacecraft/native/square_atlas.png','spacecraft/native/square_panels.png'
+        include 'textures/block/cover/pipe_signal_*', 'textures/block/station_custody_*', 'models/block/station_custody_*',
+                'spacecraft/return_dock/**', 'spacecraft/telemetry_center/**', 'spacecraft/equipment/docking_collar.*'
+        ['freight_*','signal_*','pipe_signal_*','workflow_*','return_dock','c20_recovered_capsule','s0_lunar_collar'].each { family ->
+            include "models/item/${family}.json", "models/block/${family}.json", "blockstates/${family}.json",
+                    "textures/item/${family}.png", "textures/block/${family}.png"
+        }
+        include 'spacecraft/heavy/*.obj', 'spacecraft/heavy/*.png', 'textures/item/h40_*', 'spacecraft/proto/*.obj','spacecraft/light/*.obj','spacecraft/medium/*.obj','spacecraft/*/manifest.json',
+                'spacecraft/proto/*.png','spacecraft/light/*.png','spacecraft/medium/*.png', 'models/item/thaumic_injector.json','models/item/starlight_focus.json',
+                'models/item/alfheim_navigator.json', 'models/block/*propellant.json',
+                'blockstates/*propellant.json', 'textures/**/*propellant*', 'textures/item/hv_*', 'textures/item/c20_*', 'spacecraft/lunar/*.png','spacecraft/lunar/lunar_*.obj',
+                'textures/item/lunar_*.png','textures/item/eva_life_support_cartridge.png', 'textures/item/docking_collar.png'
+        include 'blockstates/telemetry_*.json','models/block/telemetry_*.json','models/item/telemetry_*.json',
+                'textures/block/telemetry*','textures/item/telemetry*','blockstates/hv_photovoltaic*.json',
+                'models/block/hv_photovoltaic*.json','models/item/hv_photovoltaic*.json','textures/block/hv_photovoltaic*.png',
+                'textures/item/heavy_elevator_rail_laminate.png','**/habitat_*','**/terrain_*'
+        ['pressure_laminate','vacuum_baffle','cryogenic_manifold','linear_drive','guidance_carriage',
+         'orbital_load_ring','orbital_thermal_panel'].each { key ->
+            include "models/item/${key}.json","textures/item/${key}.png"
+        }
+        exclude 'models/item/*propellant_bucket.json'
+    }
+    from(assets) {
+        include 'spacecraft/elevator/*_modules/palette/*.png'
+        eachFile { path = 'assets/immersiveastra/' + path.replace('/palette/', '/') }
+        includeEmptyDirs = false
+    }
+}
+
+tasks.named('jar') { manifest.attributes('Implementation-Version': project.version) }
+
+def verifyFlight = tasks.register('verifyFlight', JavaExec) {
+    dependsOn testClasses
+    classpath = files(sourceSets.test.output, sourceSets.main.output, configurations.runtimeClasspath.filter {
+        it.name.startsWith('hipparchus-')
+    })
+    mainClass = 'FlightRegression'
+}
+// The regression runner is a standalone main, not a JUnit suite.
+tasks.named('test') { dependsOn verifyFlight; failOnNoDiscoveredTests = false }
+
+tasks.named('compileTestJava') {
+    classpath += sourceSets.main.compileClasspath
+    source fileTree(new File(legacy,'src/test/java')) { include '**/CelestialAssertions.java' }
+}
+def verifyCelestial = tasks.register('verifyCelestial', JavaExec) {
+    dependsOn testClasses
+    classpath = files(sourceSets.test.runtimeClasspath, configurations.compileClasspath.filter { it.name.startsWith("gson-") })
+    mainClass = 'cn.minerealms.ImmersiveAstra.core.celestial.CelestialAssertions'
+}
+def verifyHeavy = tasks.register('verifyHeavy', JavaExec) {
+    dependsOn testClasses
+    classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.rocket.HeavyFlightAssertions'
+}
+def verifyModelTextures = tasks.register('verifyModelTextures') {
+    def resources = tasks.named('processResources')
+    dependsOn resources
+    inputs.files(resources)
+    doLast {
+        def root = new File(resources.get().destinationDir, 'assets/immersiveastra')
+        def models = fileTree(new File(root, 'models')) { include '**/*.json' }
+        if (models.empty) throw new GradleException("No Immersive Astra models in processed resources")
+        def parser = new groovy.json.JsonSlurper()
+        models.each { model ->
+            parser.parse(model).textures?.values()?.each { id ->
+                if (id instanceof String && id.startsWith('immersiveastra:')) {
+                    def png = new File(root, "textures/" + id.substring('immersiveastra:'.length()) + ".png")
+                    if (!png.isFile()) throw new GradleException("Missing texture $id in $model")
+                }
+            }
+        }
+    }
+}
+tasks.named('check') { dependsOn verifyCelestial, verifyHeavy, verifyModelTextures }

@@ -88,7 +88,7 @@ Astra 文明是 Forge 1.20.1 模组。主世界的村庄、雇佣、队伍、施
 
 ## 开发与联动
 
-在 `forge-1.20.1-47.4.29-mdk` 下执行 Gradle 命令。发布时使用无 `-unobfuscated` 后缀的 JAR。
+在 `forge` 下执行 Gradle 命令。发布时使用无 `-unobfuscated` 后缀的 JAR。
 
 | 操作 | 命令 |
 | --- | --- |

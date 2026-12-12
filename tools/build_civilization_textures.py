@@ -3,7 +3,7 @@ from pathlib import Path
 from random import Random
 from PIL import Image, ImageDraw
 
-OUT = Path(__file__).resolve().parents[1] / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/textures"
+OUT = Path(__file__).resolve().parents[1] / "forge/src/main/resources/assets/immersiveastra/textures"
 
 
 def save(img, folder, name):

@@ -8,7 +8,7 @@ from mathutils import Vector
 
 
 HERE = Path(__file__).resolve().parent
-DESTINATION = (HERE.parents[1] / "forge-1.20.1-47.4.29-mdk/src/main/resources"
+DESTINATION = (HERE.parents[1] / "forge/src/main/resources"
                / "data/immersiveastra/elevator_collision.json")
 LAYOUTS = (
     ("space_elevator.blend", "Space Elevator | Live", (

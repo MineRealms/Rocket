@@ -13,7 +13,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "art/spacecraft"
-OUT = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/spacecraft"
+OUT = ROOT / "forge/src/main/resources/assets/immersiveastra/spacecraft"
 PALETTE = {
     "ivory": (.83, .85, .84, 1), "white": (.94, .95, .93, 1),
     "black": (.035, .045, .045, 1), "structure": (.13, .16, .17, 1),

@@ -13,7 +13,7 @@ import zipfile
 from audit_dev_libs import decode_metadata, manifest_attrs, parse_mods_toml, tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-MDK = ROOT / "forge-1.20.1-47.4.29-mdk"
+MDK = ROOT / "forge"
 LIBS = MDK / "libs"
 AE2_FORGE_RELEASE_SHA256 = "fbfee05c6674cb6b00fe425e945ca4818d41eb34069b60dcb4a36221a0390fcc"
 

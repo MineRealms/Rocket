@@ -1,6 +1,6 @@
 # Rocket 双版本第一阶段 · 2026-12-13
 
-构建入口和玩法见 [multiversion](../../../multiversion/README.md)。此次测试在本机通过离线缓存完成，未验证空缓存下载。Forge 和 NeoForge 使用不同运行目录。
+构建入口和玩法见 [NeoForge](../../../neoforge/README.md)。此次测试在本机通过离线缓存完成，未验证空缓存下载。Forge 和 NeoForge 使用不同运行目录。
 
 | 验证 | 结果 |
 | --- | --- |

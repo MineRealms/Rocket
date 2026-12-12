@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-RES = Path(__file__).resolve().parents[1] / "forge-1.20.1-47.4.29-mdk/src/main/resources"
+RES = Path(__file__).resolve().parents[1] / "forge/src/main/resources"
 ASSETS = RES / "assets/immersiveastra"
 RECIPES = RES / "data/immersiveastra/recipes/expedition"
 NS = "immersiveastra:"

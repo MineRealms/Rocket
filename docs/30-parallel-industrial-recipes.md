@@ -10,14 +10,14 @@
 
 ## 独占文件
 
-Java 包根目录为 `forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/`。
+Java 包根目录为 `forge/src/main/java/cn/minerealms/ImmersiveAstra/`。
 
 - 新增 `compat/industry/LunarIndustrialRecipes.java`，普通配方注册代码。
 - 新增 `compat/industry/IndustrialRecipeLookup.java`，只在确有重复时提取注册表查询。
 - 新增 `docs/31-lunar-industrial-recipes.md`，实际材料 ID、来源、配方数量和验证记录。
 - 新增独立的配方检查脚本或测试，文件名以 `lunar_industrial` 区分。
 
-不要修改 `LunarRecipes.java`、`AstraGTAddon.java`、`ExampleMod.java`、公共语言文件、Gradle、Mixin 配置、飞行/站点代码。主线合并时负责加入唯一注册调用。
+不要修改 `LunarRecipes.java`、`AstraGTAddon.java`、`IA.java`、公共语言文件、Gradle、Mixin 配置、飞行/站点代码。主线合并时负责加入唯一注册调用。
 
 ## 固定注册接口
 

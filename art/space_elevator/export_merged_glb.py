@@ -15,7 +15,7 @@ from mathutils import Vector
 
 
 ROOT = Path(__file__).resolve().parents[2]
-ASSETS = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/spacecraft/elevator"
+ASSETS = ROOT / "forge/src/main/resources/assets/immersiveastra/spacecraft/elevator"
 
 
 def blender_xyz(game):

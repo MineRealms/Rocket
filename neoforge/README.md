@@ -1,0 +1,35 @@
+# Rocket 多版本工程
+
+货运、遥测和工作流的搭建、测试与覆盖范围见[核心玩法联测](../docs/audit/1.21/17-logistics.md)。NeoForge 的两个独立附属由 `addons` 工程构建。编译前将 TC4R、Astral Sorcery、AE2 和 JEI 的 NeoForge 开发依赖放入仓库根目录的 `.local-cache/neoforge-1.21.1-official/mods`，文件名匹配 `thaumcraft-neoforge-*.jar`、`AstralSorcery-*.jar`、`appliedenergistics2-*.jar` 和 `jei-*-neoforge-*.jar`。本次使用 AE2 19.2.20 与 JEI 19.76.1.484。
+
+Stonecutter 0.9.8 管理两个节点。在此目录用 JDK 21 启动 Gradle。
+
+```powershell
+.\gradlew.bat :1.20.1-forge:assemble :1.21.1-neoforge:build --max-workers=1
+.\gradlew.bat -p addons build --max-workers=1
+.\gradlew.bat :1.21.1-neoforge:verifyFlight
+```
+
+* Forge 节点委托`forge/` 工程 执行完整 build，产物仍在 `../forge/build/libs`。需要旧版 libs。可设置 JAVA8_HOME、JAVA17_HOME、JAVA25_HOME，分别供重映射、编译和 Forge 构建工具使用。
+* NeoForge 节点输出到 `versions/1.21.1-neoforge/build/libs`。使用 NeoForge 21.1.262 和 GTCEu 7.5.2。开发联测使用 [锁定依赖](../docs/audit/1.21/README.md)。运行时不需要单独放置 Hipparchus。
+* 飞行计算、载具和推进参数由 Gradle 从 `forge/src`同步。编辑原文件即可，两边使用同一套物理算法。平台注册、实体、存档、配方和 Mixin 分开实现。
+
+## 1.21.1 操作路径
+
+请用独立存档测试。当前没有 Forge 世界、旧实体 NBT、任务证明或玩家资格的跨加载器转换器。
+
+1. 在主世界完成地面试车、组装和加注。P-01、L-10、C-20 分别使用 LP-0、LP-1、LP-2。用套件右键发射台顶面，再从地面控制中心选择试飞、载人或卸回。塔上方必须畅通。GT 机器和配方见游戏配方查看器，基础结构规则见 [GroundSystems](src/main/java/cn/minerealms/ImmersiveAstra/ground/GroundSystems.java)。
+2. 本人回收 P-01，分析飞行数据后进入 L-10。常规轨道任务解锁个人轨道进度。神秘与星辉推进各有 EV、IV 两档。两种 IV 任务都需要本人完成并回收。前往亚尔夫海姆还需载入神秘、星辉、植物魔法与 Pollution。
+3. C-20 先签发真空证书，完成无人试飞并回收，再签载人证书，准备生命保障。载人入轨后可用站点核心部署 S-0。地球轨道可在座舱或对接舱中心附近用 `/astra return` 返航。
+4. `/station` 查看站况。用 `/station grant`、`revoke` 管理访客、乘员、工程和货运权限。FTB Teams 可用时可启用 `/station team on`。站体需要供电、氧气和完好的气密结构。舱段按主干、工坊、轨道加工和上下甲板逐步扩建。
+5. 工业翼完成后，手持转移级执行 `/station commission`，用生命保障补给筒执行 `/station supply`。通过站内流体接口输入 120,000 mB 轻燃油、煤油或 RP-1 中的一种，以及 216,000 mB 液氧。用 `/station moon` 和 `/station earth` 调轨。站体保留在太空维度，轨道状态决定视野、日照和对接条件。
+6. 到达月球轨道后部署着陆器。月面操作使用 `/astra lunar status`、`exit`、`board`、`sample` 和 `return`。回收着陆器后才能调动母站。C-20 须等母站返回地球轨道后再离站。
+7. EV 工坊开放轨道观测台和要素实验室。观测台要能透过站窗观测，日照可见比例至少 25%。使用 1,000 mB 星辉液或含有 8 单位魔力要素的 TC4R 罐。LuV 真空舱就绪时星辉电池产量翻倍，要素需求降为 4，单次耗电从 4,000 EU 降到 2,000 EU。
+
+组装机生产储箱板、遥测外壳时，分别选择电路 18、19。轨道组装机生产校准导轨用电路 1，承载环不加电路。这样 GT 能区分使用同类材料的配方。
+
+## 验证
+
+`check` 包含 `verifyFlight`、`verifyHeavy`、`verifyCelestial` 和 `verifyModelTextures`。完整联测说明、覆盖边界和截图见[第二阶段记录](../docs/audit/1.21/15-rocket.md)。
+
+`probe/FlightProbe.java` 仅用于 GCYR 开发服。将该目录追加到 GCYR 的 Java 编译源，将 Rocket JAR 加入 compileOnly 与 localRuntime，并保留 GTCEu 与 LDLib 的编译类路径。探针会改变地形、使用测试玩家并加速任务，只能用于全新的一次性存档。探针不打入发行包。运行结束后用 `py -3 probe/audit.py <服务器日志路径>` 检查静态资源映射和关键测试标记。

@@ -57,7 +57,7 @@ When GTM is present, the suit exposes its electric-item capability. It accepts H
 
 - `gradlew.bat compileJava --offline`：通过。
 - 最终源码执行 `gradlew.bat renameJar --offline`：通过，17 秒；执行编译、资源处理、jar 与重映射任务。
-- 产物：`forge-1.20.1-47.4.29-mdk/build/libs/immersiveastra-1.0.0.jar`。
+- 产物：`forge/build/libs/immersiveastra-1.0.0.jar`。
 - **未运行验证**：没有执行 `test`、`check`、`verifyProgression`、`verifyHvFlights`、`verifyCelestial`，没有启动或操作新版客户端、专服、Rosetta 测试。
 
 ### 首次研究顺序
@@ -68,7 +68,7 @@ HV 装配机的地面试验件使用模式 22，S-0 站框架使用模式 23。�
 
 月球研究数据用于两条后续 HV 加速制造配方，不会反过来锁住首登。新服和旧服都应先补足电量，再离开安全舱；换氧气芯不会给电池充电。
 
-Primary implementation files beneath `forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/`:
+Primary implementation files beneath `forge/src/main/java/cn/minerealms/ImmersiveAstra/`:
 
 - `hv/HvProgramData.java`, `hv/HvMissionPurpose.java`, `hv/HvRocketEntity.java`, `hv/gt/HvGroundMachine.java`.
 - `lunar/LunarCraftEntity.java`, `lunar/LunarResearchData.java`, `lunar/LunarEVA.java`.

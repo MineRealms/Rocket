@@ -3,7 +3,7 @@ from pathlib import Path
 import json, re, subprocess, tempfile
 
 ART = Path(__file__).resolve().parent
-MAIN = ART.parents[1] / "forge-1.20.1-47.4.29-mdk/src/main"
+MAIN = ART.parents[1] / "forge/src/main"
 SRC = MAIN / "java/cn/minerealms/ImmersiveAstra"
 OUT = MAIN / "resources/assets/immersiveastra/textures/entity"
 

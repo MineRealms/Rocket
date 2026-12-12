@@ -49,7 +49,7 @@
 | 前置版本核对日期 **2026-10-27**：Curios `9.5.1+1.21.1`（本体必需）、TerraBlender `4.1.0.8`（本体必需）、JEI `19.36.0.360–19.70.0.460`、Jade `15.10.5–15.10.6`、Crafting Tweaks `21.1.1–21.1.11`、KubeJS `2101.7.2-build.270–377`、Rhino `2101.2.7-build.81–91`、AE2 `19.2.17–19.2.18`、Botania **「No matching published release」**、CC:T `1.120.2`（上游 Alpha）、Blood Magic→**NeoVitae 1.1.34–1.1.48**、Mana and Artifice **仅 1.20.1** | `https://github.com/thaumcraft-port/thaumcraft-4r/blob/main/README.zh-CN.md`（同 En README）`[官方]` |
 | 附属 1.21.1 版本号形如 `X-1.21.1-port.0.1.0-20759`（与 1.20.1 的 `…-20772` 同一版本方案，仅平台段不同）；索引快照 2026-11-04T05:54Z | `https://github.com/thaumcraft-port/thaumcraft-addons`（含 `catalog/mods.json`）`[官方]` |
 | ThaumicEnergistics 1.21.1 = `2.4.17-alpha`（文件名 `2.4.18-alpha`）；Thaumic Bases 1.21.1 **仅实验通道** | 同上 `[官方]` |
-| 本地 1.20.1 工件依赖声明：`curios [5.14.1+1.20.1,6)`、`terrablender [3.0.1.10,4)`，均 `mandatory=true` | `[本地]` `forge-1.20.1-47.4.29-mdk/libs/thaumcraft-forge-4.2.3.5-1.20.1-port.0.1.0-20772.jar` 内 `META-INF/mods.toml`；bundle 记录见 `libs/bundle.json:378-392` |
+| 本地 1.20.1 工件依赖声明：`curios [5.14.1+1.20.1,6)`、`terrablender [3.0.1.10,4)`，均 `mandatory=true` | `[本地]` `forge/libs/thaumcraft-forge-4.2.3.5-1.20.1-port.0.1.0-20772.jar` 内 `META-INF/mods.toml`；bundle 记录见 `libs/bundle.json:378-392` |
 | 许可证：bundle 记为 **All Rights Reserved**；本地 JAR 内无 LICENSE/NOTICE 文件，仓库只分发编译产物（无公开 `src/`） | `[本地]` `libs/bundle.json:387`；`[官方]` 仓库页文件列表 |
 | **未找到证据**：1.21.1 dev 包内部包名（1.20.1 为 `dev.tc4port.thaumcraft.*`）是否完全同名；有无 1.21.x（非 1.21.1）构件；附属 API 与 ASTRA 反射调用点的逐项对照 | — |
 

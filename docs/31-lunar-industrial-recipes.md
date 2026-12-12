@@ -95,4 +95,4 @@
 cn.minerealms.ImmersiveAstra.compat.industry.LunarIndustrialRecipes.register(provider);
 ```
 
-原工业分支没有改 `AstraGTAddon`、`LunarRecipes`、`ExampleMod`、语言文件、Gradle 或 Mixin 配置，也未新增 `IndustrialRecipeLookup`（注册表查询只在单个类中使用，没有重复）。主线接线不代表可选扩展运行验收：仍需在含 GCYR 的专服按第 5 节补 GTNN / GTCA 组合冒烟，并把结果记入本文。
+原工业分支没有改 `AstraGTAddon`、`LunarRecipes`、`IA`、语言文件、Gradle 或 Mixin 配置，也未新增 `IndustrialRecipeLookup`（注册表查询只在单个类中使用，没有重复）。主线接线不代表可选扩展运行验收：仍需在含 GCYR 的专服按第 5 节补 GTNN / GTCA 组合冒烟，并把结果记入本文。

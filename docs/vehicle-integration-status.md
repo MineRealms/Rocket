@@ -2,7 +2,7 @@
 
 The compile-only handoff below is superseded by [current runtime status and TODO](12-crewed-runtime-status.md), updated 2026-12-07. Orekit packaging, Mixin integration and Y8000 vehicle transfer are implemented; the offline release build now passes. The historical remaining-work and build-failure statements below are no longer current. Use the linked status document for open capsule, performance, exhaust and validation issues.
 
-The new vehicle sources are implemented. Entry points in ExampleMod already reference RocketRegistry.register and RocketNetwork.register.
+The new vehicle sources are implemented. Entry points in IA already reference RocketRegistry.register and RocketNetwork.register.
 
 Remaining root integration:
 
@@ -14,7 +14,7 @@ Remaining root integration:
 
 Verification completed:
 
-- Isolated compilation of all new vehicle/client/network sources against mapped Minecraft/Forge plus Orekit 12.2.1 succeeds with Java release 17. Only ExampleMod.MODID and Config.flightTransitionAltitude were represented by compile-only stubs because the shared Gradle cache failed before compilation.
+- Isolated compilation of all new vehicle/client/network sources against mapped Minecraft/Forge plus Orekit 12.2.1 succeeds with Java release 17. Only IA.MODID and Config.flightTransitionAltitude were represented by compile-only stubs because the shared Gradle cache failed before compilation.
 - Actual Orekit coast at 350 km retains a safe orbit: periapsis 349999.90 m after 60 s.
 - Actual Orekit ConstantThrustManeuver at 2.5 m/s2 retrograde for 50 s lowers periapsis to -77694.21 m.
 - Final asset triangles have outward winding matching normals: 106606 positive, zero negative or degenerate at inspection.

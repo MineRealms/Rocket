@@ -66,7 +66,7 @@
 
 集成客户端往返、故障、返回、资源重载与连续录像均使用本轮最终源码，对应运行逻辑提交 `6862b1e` 与渲染提交 `5a457cd`。发行网络回归使用下列相同 SHA-256 的客户端与服务器 JAR，不使用旧版网络记录证明新版本通过。来源维度断言曾揭示旧轮询夹具在两次观察之间自动掉回，失败记录保留为 `p0-production-polling-fixture-failed.json`；当前夹具逐次记录真实跨界事件，4 次均通过。
 
-上述历史验收使用的发行 JAR：`forge-1.20.1-47.4.29-mdk/build/libs/rocketmod-1.0.0.jar`。
+上述历史验收使用的发行 JAR：`forge/build/libs/rocketmod-1.0.0.jar`。
 SHA-256：`9981894c18640bd5c39e2a85307e494a8e3e08a3a1bf821d3223480c97cdf61d`。
 
 ## 本轮验证：Oculus 与轨道光照

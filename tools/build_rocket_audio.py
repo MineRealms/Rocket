@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FFMPEG = Path("H:/MinecraftMods/tools/ffmpeg-9.0.2-full_build/bin/ffmpeg.exe")
 FFPROBE = FFMPEG.with_name("ffprobe.exe")
 SOURCE = ROOT / ".local-cache/audio-sources/nasa-sts131-launch-original.mp3"
-OUTPUT = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/sounds/rocket"
+OUTPUT = ROOT / "forge/src/main/resources/assets/immersiveastra/sounds/rocket"
 SAMPLE_RATE = 44100
 CROSSFADE = 0.2
 

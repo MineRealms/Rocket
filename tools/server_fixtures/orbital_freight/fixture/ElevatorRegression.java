@@ -1,6 +1,6 @@
 package cn.minerealms.ImmersiveAstra.elevator;
 
-import cn.minerealms.ImmersiveAstra.ExampleMod;
+import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.hv.HvProgramData;
 import cn.minerealms.ImmersiveAstra.hv.HvVehicle;
 import cn.minerealms.ImmersiveAstra.station.StationData;
@@ -27,7 +27,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 import java.util.LinkedHashMap;
 import java.util.UUID;
 
-@Mod.EventBusSubscriber(modid = ExampleMod.MODID)
+@Mod.EventBusSubscriber(modid = IA.MODID)
 public final class ElevatorRegression {
     private static final UUID OWNER = UUID.nameUUIDFromBytes("Astra elevator regression".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     private static final BlockPos STANDARD = new BlockPos(2048, 81, 2048);

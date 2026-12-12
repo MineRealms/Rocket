@@ -18,13 +18,13 @@
 
 ## 验收方法
 
-按[多版本说明](../../../multiversion/README.md)构建。Forge 在 MDK 目录执行 `./gradlew.bat build runGameTestServer -PgameTestInstance=unified04 --max-workers=1`。每轮更换实例名，避免上一轮实体、区块和设施污染后续测试。测试覆盖舱门净空、月轨交会、重型飞行、工业进度以及行星和聚落行为。
+按[多版本说明](../../../neoforge/README.md)构建。Forge 在 MDK 目录执行 `./gradlew.bat build runGameTestServer -PgameTestInstance=unified04 --max-workers=1`。每轮更换实例名，避免上一轮实体、区块和设施污染后续测试。测试覆盖舱门净空、月轨交会、重型飞行、工业进度以及行星和聚落行为。
 
 NeoForge 使用独立的 GCYR 开发环境及一次性存档，同时载入三个模组。开发服探针验证空间站扩展和气闸、停靠、地月飞行及回收。探针使用测试玩家和加速流程，不覆盖所有生存进度，也没有验证旧存档升级。
 
 ## 版本差异
 
-Forge 包含完整的重型货运和遥测源码。NeoForge 已有 H-40 飞行和 LP-3，不能据此认定整条货运链已移植。按 Forge 静态资源名比对 NeoForge 注册表，物品匹配 344/377，方块匹配 188/213。方块及对应物品会重复计数，匹配名称也不能证明行为相同。严格检查 `py -3 multiversion/probe/audit.py <日志>` 会报告两组差异并返回非零。
+Forge 包含完整的重型货运和遥测源码。NeoForge 已有 H-40 飞行和 LP-3，不能据此认定整条货运链已移植。按 Forge 静态资源名比对 NeoForge 注册表，物品匹配 344/377，方块匹配 188/213。方块及对应物品会重复计数，匹配名称也不能证明行为相同。严格检查 `py -3 neoforge/probe/audit.py <日志>` 会报告两组差异并返回非零。
 
 | 尚未匹配的物品名 | 数量 |
 | --- | ---: |

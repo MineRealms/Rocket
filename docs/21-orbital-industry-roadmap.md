@@ -47,7 +47,7 @@ GTOCore 是源码、设计与内容的吸收来源。空间站、太阳能、研
 
 以下是 `b163d57` 审计时的实现快照。D0 已迁出消费者的 GCYR 读取，实现目录/快照/握手与功能委托；当前实现及 GCYR 地球往返证据见 [23 号记录](23-d0-provider-implementation.md)，不据此改变本表对后续玩法的缺口判断。
 
-以下 Java 路径相对 `forge-1.20.1-47.4.29-mdk/src/main/java/cn/minerealms/ImmersiveAstra/`。
+以下 Java 路径相对 `forge/src/main/java/cn/minerealms/ImmersiveAstra/`。
 
 | 能力 | 当前状态 | 证据与限制 |
 | --- | --- | --- |

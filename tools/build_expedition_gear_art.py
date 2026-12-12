@@ -2,7 +2,7 @@
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-OUT = Path(__file__).resolve().parents[1] / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/textures/item"
+OUT = Path(__file__).resolve().parents[1] / "forge/src/main/resources/assets/immersiveastra/textures/item"
 
 
 def tool(name, pick):

@@ -4,7 +4,7 @@ from copy import deepcopy
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RESOURCES = ROOT / "forge-1.20.1-47.4.29-mdk/src/main/resources"
+RESOURCES = ROOT / "forge/src/main/resources"
 ASSETS = RESOURCES / "assets/immersiveastra"
 
 STATES = {

@@ -13,8 +13,8 @@ from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / 'art/equipment'
-OUT = ROOT / 'forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/spacecraft/equipment'
-ICON = ROOT / 'forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/textures/item/eva_life_support_cartridge.png'
+OUT = ROOT / 'forge/src/main/resources/assets/immersiveastra/spacecraft/equipment'
+ICON = ROOT / 'forge/src/main/resources/assets/immersiveastra/textures/item/eva_life_support_cartridge.png'
 COLORS = {'ivory':(.77,.83,.85), 'metal':(.38,.47,.51), 'dark':(.035,.049,.058),
           'orange':(.96,.24,.045), 'blue':(.025,.36,.49), 'gold':(.64,.37,.055),
           'visor':(.085,.16,.18), 'screen':(.06,.56,.47), 'white':(.94,.96,.96)}

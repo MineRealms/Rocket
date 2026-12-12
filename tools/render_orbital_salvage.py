@@ -9,7 +9,7 @@ import bpy
 from mathutils import Vector
 
 repo = Path(__file__).resolve().parents[1]
-source = repo / 'forge-1.20.1-47.4.29-mdk/src/main'
+source = repo / 'forge/src/main'
 cache = repo / '.local-cache/p1/orbit'
 out = repo / 'docs/validation/frontier-p1'
 cache.mkdir(parents=True, exist_ok=True)

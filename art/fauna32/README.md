@@ -24,4 +24,4 @@ py -3 art/fauna32/plates.py
 
 ## 素材来源
 
-新皮肤按部件和 UV 面绘制。旧皮肤按原路径归档以便比较。月球村民沿用原项目中的 Galacticraft Legacy 几何，保留 [MIT 许可](../../forge-1.20.1-47.4.29-mdk/src/main/resources/META-INF/licenses/Galacticraft-Legacy.txt)。
+新皮肤按部件和 UV 面绘制。旧皮肤按原路径归档以便比较。月球村民沿用原项目中的 Galacticraft Legacy 几何，保留 [MIT 许可](../../forge/src/main/resources/META-INF/licenses/Galacticraft-Legacy.txt)。

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @lru_cache(maxsize=1)
 def members():
-    mapping = ROOT / "forge-1.20.1-47.4.29-mdk/.gradle/mavenizer/repo/net/minecraft/mappings_official/1.20.1-20230612.114412/mappings_official-1.20.1-20230612.114412-map2srg.tsrg.gz"
+    mapping = ROOT / "forge/.gradle/mavenizer/repo/net/minecraft/mappings_official/1.20.1-20230612.114412/mappings_official-1.20.1-20230612.114412-map2srg.tsrg.gz"
     selected = {
         "net/minecraft/server/MinecraftServer", "net/minecraft/server/level/ServerPlayer",
         "net/minecraft/server/level/ServerLevel", "net/minecraft/server/level/ServerChunkCache", "net/minecraft/world/entity/Entity",

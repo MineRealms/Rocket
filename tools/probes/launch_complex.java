@@ -14,7 +14,7 @@ Runnable operation=()->{
   cn.minerealms.ImmersiveAstra.rocket.RocketEntity rocket=site.rocket();
   if(action.equals("seed")) {
    var bus=(com.gregtechceu.gtceu.common.machine.multiblock.part.ItemBusPartMachine)com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(level,new net.minecraft.core.BlockPos(25,206,0));
-   if(bus.getInventory().getStackInSlot(1).m_41619_())bus.getInventory().insertItemInternal(1,new net.minecraft.world.item.ItemStack(cn.minerealms.ImmersiveAstra.ExampleMod.LAUNCH_VEHICLE_KIT.get()),false);
+   if(bus.getInventory().getStackInSlot(1).m_41619_())bus.getInventory().insertItemInternal(1,new net.minecraft.world.item.ItemStack(cn.minerealms.ImmersiveAstra.IA.LAUNCH_VEHICLE_KIT.get()),false);
    for(int x:new int[]{27,29}) {
     var hatch=(com.gregtechceu.gtceu.common.machine.multiblock.part.FluidHatchPartMachine)com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(level,new net.minecraft.core.BlockPos(x,206,0));
     var fluid=net.minecraftforge.registries.ForgeRegistries.FLUIDS.getValue(new net.minecraft.resources.ResourceLocation("gtceu",x==27?"rocket_fuel":"liquid_oxygen"));

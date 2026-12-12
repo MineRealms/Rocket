@@ -2,7 +2,7 @@
 
 ## JPL DE430
 
-- Included file: `forge-1.20.1-47.4.29-mdk/src/main/resources/data/immersiveastra/celestial/de430/lnxp1990.430`
+- Included file: `forge/src/main/resources/data/immersiveastra/celestial/de430/lnxp1990.430`
 - Size: 7,459,904 bytes.
 - SHA-256: `ba8eb46bc7ac6af0b9d1dd7b3f8f5ab072ad921d01e80d1f15ce2ec4c750f036`.
 - Producer: NASA Jet Propulsion Laboratory, DE430 planetary/lunar ephemeris. Data file, not copied Orekit implementation.

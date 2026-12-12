@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw
 
 ASSETS = (
     Path(__file__).resolve().parents[1]
-    / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/textures"
+    / "forge/src/main/resources/assets/immersiveastra/textures"
 )
 STEEL = ("#141622", "#233044", "#36475c", "#667f89")
 BRASS = ("#241b25", "#4c3136", "#875344", "#cd9362")

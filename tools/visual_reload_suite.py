@@ -101,7 +101,7 @@ return completion.join().toString();
 
 def capture(label):
     filename = f"rocket-H-{label}.png"
-    path = ROOT / "forge-1.20.1-47.4.29-mdk/run/screenshots" / filename
+    path = ROOT / "forge/run/screenshots" / filename
     execute(CAPTURE.replace("@H@", label))
     began = time.monotonic()
     while time.monotonic() - began < 15:

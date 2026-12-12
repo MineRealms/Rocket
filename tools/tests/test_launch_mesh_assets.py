@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-RES = ROOT / 'forge-1.20.1-47.4.29-mdk/src/main/resources'
+RES = ROOT / 'forge/src/main/resources'
 ASSETS = RES / 'assets/immersiveastra/spacecraft/native'
 COLL = RES / 'data/immersiveastra/assimp_collision_models/launch'
 PROFILES = RES / 'data/immersiveastra/assimp_mesh_collisions'

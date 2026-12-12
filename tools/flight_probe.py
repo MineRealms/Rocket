@@ -7,7 +7,7 @@ import socket
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-TOKEN = Path(os.environ.get("ROCKET_BRIDGE_TOKEN_FILE", ROOT / "forge-1.20.1-47.4.29-mdk/run/RosettaRemoteDebugBridge/remote-token.txt"))
+TOKEN = Path(os.environ.get("ROCKET_BRIDGE_TOKEN_FILE", ROOT / "forge/run/RosettaRemoteDebugBridge/remote-token.txt"))
 PORT = int(os.environ.get("ROCKET_BRIDGE_PORT", "48790"))
 STATE = """
 net.minecraft.server.MinecraftServer server = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();

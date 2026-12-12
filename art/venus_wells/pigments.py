@@ -3,7 +3,7 @@ from pathlib import Path
 from random import Random
 from PIL import Image, ImageDraw
 
-ROOT = Path(__file__).resolve().parents[2]/'forge-1.20.1-47.4.29-mdk/src/main'
+ROOT = Path(__file__).resolve().parents[2]/'forge/src/main'
 TEX = ROOT/'resources/assets/immersiveastra/textures'
 INK = '#171626'
 GOLD = '#dda658'

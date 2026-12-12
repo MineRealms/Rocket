@@ -11,7 +11,7 @@ sys.path.insert(0, str(HERE.parents[1] / "tools"))
 from blender_surface import finish_material, project_surface
 
 ASSET = HERE.parents[1] / (
-    "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/"
+    "forge/src/main/resources/assets/immersiveastra/"
     "spacecraft/return_dock/deck.glb"
 )
 

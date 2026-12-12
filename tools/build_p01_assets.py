@@ -17,7 +17,7 @@ from surface_grain import albedo_png, planar_uv
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / 'art/spacecraft/proto'
-OUT = ROOT / 'forge-1.20.1-47.4.29-mdk/src/main/resources/assets/immersiveastra/spacecraft/proto'
+OUT = ROOT / 'forge/src/main/resources/assets/immersiveastra/spacecraft/proto'
 PARTS = {}
 ORIGINS = {'p01_propulsion': (0, 0, 0), 'p01_tank': (0, 0, 3.0),
            'p01_interstage': (0, 0, 13.6), 'p01_instrument_return': (0, 0, 14.2),

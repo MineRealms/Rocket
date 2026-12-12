@@ -12,7 +12,7 @@ from flight_probe import request
 from srg_probe import srg
 
 
-ASSETS = (Path(__file__).resolve().parents[1] / "forge-1.20.1-47.4.29-mdk/src/main/resources"
+ASSETS = (Path(__file__).resolve().parents[1] / "forge/src/main/resources"
           / "assets/immersiveastra/spacecraft/elevator/compiled")
 
 

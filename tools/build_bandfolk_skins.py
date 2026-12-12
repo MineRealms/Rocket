@@ -2,7 +2,7 @@
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-OUT = Path(__file__).resolve().parents[1] / "forge-1.20.1-47.4.29-mdk/src/main/resources/assets/bandfolk/textures/entity"
+OUT = Path(__file__).resolve().parents[1] / "forge/src/main/resources/assets/bandfolk/textures/entity"
 COLORS = {"trader": (55, 65, 115), "farmhand": (73, 101, 58), "hauler": (157, 88, 49),
           "warden": (115, 51, 54), "lord": (44, 108, 92)}
 
