@@ -393,7 +393,15 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         if (transferFrozen) { sync(); return; }
         if(phase==MissionPhase.COUNTDOWN&&groundController!=null) {
             var site=cn.minerealms.ImmersiveAstra.launch.GroundOperations.get(level(),groundController);
-            if(site==null||!site.siteId().equals(groundSite)||!site.commissioned()||site.pad()==null||!site.pad().bridgeStowed()||!site.pad().parked()||getPassengers().isEmpty()||!groundLoaded())holdGround();
+            boolean abort=site==null||!site.siteId().equals(groundSite)||!site.commissioned()||site.pad()==null||!site.pad().bridgeStowed()||!site.pad().parked()||getPassengers().isEmpty()||!groundLoaded();
+            // Re-check the shaft during the countdown: a block placed after commissioning
+            // would otherwise be flown through, since ascent moves by setPos without block collision.
+            if(!abort&&(phaseTicks%10==0||phaseTicks>=190)&&!site.pad().clearAirspace()) {
+                abort=true;
+                for(var rider:getPassengers())if(rider instanceof ServerPlayer p)
+                    p.displayClientMessage(net.minecraft.network.chat.Component.translatable("immersiveastra.ground.airspace"),true);
+            }
+            if(abort)holdGround();
         }
         if(phase!=MissionPhase.PAD&&phase!=MissionPhase.LANDED)missionTicks++;
         phaseTicks++;

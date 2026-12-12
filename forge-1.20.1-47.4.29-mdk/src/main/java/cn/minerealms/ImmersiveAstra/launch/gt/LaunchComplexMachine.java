@@ -133,13 +133,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
     }
     private boolean clearAirspace(LaunchPadEntity pad) {
         // Scan the rocket and tower envelopes once on commissioning/launch, never each render or tick.
-        for(AABB envelope:List.of(new AABB(-9,8.5,-9,9,137,9),new AABB(18,8.5,-2,26,137,6))) {
-            AABB world=pad.localBounds(envelope);
-            for(BlockPos p:BlockPos.betweenClosed(BlockPos.containing(world.minX,world.minY,world.minZ),BlockPos.containing(world.maxX,world.maxY,world.maxZ))) {
-                if(!getLevel().hasChunkAt(p)||!getLevel().getBlockState(p).isAir())return false;
-            }
-        }
-        return true;
+        return pad.clearAirspace();
     }
     private void decommission() {
         commissioned=false;pendingLaunch=false;loading=false;status="invalid";

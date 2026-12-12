@@ -73,6 +73,16 @@ public class LaunchPadEntity extends Entity {
         Vec3 a=local(new Vec3(box.minX,box.minY,box.minZ)),b=local(new Vec3(box.maxX,box.maxY,box.maxZ));
         return new AABB(a,b);
     }
+    /** Whether the launch vehicle and tower envelopes hold only air, from the pad's own frame. */
+    public boolean clearAirspace() {
+        for(AABB envelope:List.of(new AABB(-9,8.5,-9,9,137,9),new AABB(18,8.5,-2,26,137,6))) {
+            AABB world=localBounds(envelope);
+            for(BlockPos p:BlockPos.betweenClosed(BlockPos.containing(world.minX,world.minY,world.minZ),BlockPos.containing(world.maxX,world.maxY,world.maxZ))) {
+                if(!level().hasChunkAt(p)||!level().getBlockState(p).isAir())return false;
+            }
+        }
+        return true;
+    }
     public void configure(BlockPos controller,Direction facing,UUID site) {
         change(t->{t.putLong("Controller",controller.asLong());t.putInt("Facing",facing.get2DDataValue());t.putUUID("Site",site);t.putBoolean("Active",true);});
     }
