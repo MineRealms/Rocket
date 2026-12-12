@@ -1,0 +1,26 @@
+{
+  "structures": [
+    {
+      "structure": "immersiveastra:lunar_ancient_city",
+      "weight": 2
+    },
+    {
+      "structure": "immersiveastra:lunar_resonance_hall",
+      "weight": 3
+    },
+    {
+      "structure": "immersiveastra:lunar_alien_laboratory",
+      "weight": 3
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 24,
+    "separation": 12,
+    "salt": 18429562,
+    "exclusion_zone": {
+      "other_set": "immersiveastra:lunar_mirror_array",
+      "chunk_count": 4
+    }
+  }
+}

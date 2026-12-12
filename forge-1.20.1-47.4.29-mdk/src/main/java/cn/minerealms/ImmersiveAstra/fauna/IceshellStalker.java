@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.fauna;
 
+import cn.minerealms.ImmersiveAstra.frontier.proxima.ProximaFrontier;
+import cn.minerealms.ImmersiveAstra.frontier.proxima.VeilFauna;
 import java.util.EnumSet;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -45,6 +47,21 @@ public final class IceshellStalker extends Monster {
         goalSelector.addGoal(1, new Pounce());
         goalSelector.addGoal(2, new WaterAvoidingRandomStrollGoal(this, 0.65));
         targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, 12, true, false, null));
+        targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, VeilFauna.class, 22, true, false,
+                prey -> tickCount >= fedUntil && prey.getType() == ProximaFrontier.DEER.get()));
+        targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, Mossback.class, 35, true, false,
+                prey -> tickCount >= fedUntil));
+    }
+
+    private int fedUntil;
+
+    @Override public boolean doHurtTarget(net.minecraft.world.entity.Entity target) {
+        boolean hit = super.doHurtTarget(target);
+        if (hit && !target.isAlive() && (target instanceof VeilFauna || target instanceof Mossback)) {
+            heal(5);
+            fedUntil = tickCount + 2400;
+        }
+        return hit;
     }
 
     private final class Pounce extends Goal {

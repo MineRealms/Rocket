@@ -1,0 +1,15 @@
+{
+  "name": "immersiveastra:proxima_night_lodge",
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "immersiveastra:proxima_night_lodge",
+        "processors": "minecraft:empty",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

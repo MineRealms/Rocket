@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/drift_relay"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/drift_relay_lit"
+    }
+  }
+}

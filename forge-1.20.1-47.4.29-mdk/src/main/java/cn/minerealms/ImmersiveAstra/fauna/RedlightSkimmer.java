@@ -37,6 +37,7 @@ public final class RedlightSkimmer extends AmbientCreature {
                 yHeadRot = getYRot();
             }
         }
+        cn.minerealms.ImmersiveAstra.frontier.proxima.Forage.visit(this, false);
         setDeltaMovement(glide);
     }
 

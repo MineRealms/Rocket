@@ -1,0 +1,14 @@
+{
+  "structures": [
+    {
+      "structure": "immersiveastra:mercury_solar_dispatch",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 19,
+    "separation": 10,
+    "salt": 9160723
+  }
+}

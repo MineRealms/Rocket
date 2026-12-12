@@ -21,6 +21,11 @@ public final class Mossback extends PathfinderMob {
                 .add(Attributes.MOVEMENT_SPEED, 0.22).add(Attributes.FOLLOW_RANGE, 8);
     }
 
+    @Override protected void customServerAiStep() {
+        super.customServerAiStep();
+        cn.minerealms.ImmersiveAstra.frontier.proxima.Forage.visit(this, false);
+    }
+
     @Override protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
         goalSelector.addGoal(1, new PanicGoal(this, 1.35));

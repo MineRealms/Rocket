@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "stage=0": {
+      "model": "immersiveastra:block/venus_glaze_kiln_0"
+    },
+    "stage=1": {
+      "model": "immersiveastra:block/venus_glaze_kiln_1"
+    },
+    "stage=2": {
+      "model": "immersiveastra:block/venus_glaze_kiln_2"
+    },
+    "stage=3": {
+      "model": "immersiveastra:block/venus_glaze_kiln_3"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "structures": [
+    {
+      "structure": "immersiveastra:venus_glaze_hall",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 32,
+    "separation": 14,
+    "salt": 81123426,
+    "exclusion_zone": {
+      "other_set": "immersiveastra:venus_underground_base",
+      "chunk_count": 3
+    }
+  }
+}

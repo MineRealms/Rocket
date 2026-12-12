@@ -1,0 +1,14 @@
+{
+  "structures": [
+    {
+      "structure": "immersiveastra:mercury_sorting_yard",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 23,
+    "separation": 10,
+    "salt": 9160722
+  }
+}

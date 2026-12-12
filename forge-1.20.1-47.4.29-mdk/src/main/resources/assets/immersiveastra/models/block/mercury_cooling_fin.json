@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "bottom": "immersiveastra:block/mercury_cermet_plate",
+    "top": "immersiveastra:block/mercury_cooling_fin_top",
+    "side": "immersiveastra:block/mercury_cooling_fin"
+  }
+}

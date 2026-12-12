@@ -85,6 +85,7 @@ public final class Civilization {
         ITEMS.register(bus);
         ENTITIES.register(bus);
         bus.addListener(Civilization::attributes);
+        bus.addListener(FieldHabitats::register);
     }
 
     public static void displayItems(CreativeModeTab.Output output) {

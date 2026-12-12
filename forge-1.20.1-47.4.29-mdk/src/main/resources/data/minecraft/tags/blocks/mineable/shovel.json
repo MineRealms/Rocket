@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "immersiveastra:cultivated_regolith"
+    "immersiveastra:cultivated_regolith",
+    "immersiveastra:martian_salt_marl"
   ]
 }

@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "age=0": {
+      "model": "immersiveastra:block/proxima_frost_colony_0"
+    },
+    "age=1": {
+      "model": "immersiveastra:block/proxima_frost_colony_1"
+    },
+    "age=2": {
+      "model": "immersiveastra:block/proxima_frost_colony_2"
+    }
+  }
+}

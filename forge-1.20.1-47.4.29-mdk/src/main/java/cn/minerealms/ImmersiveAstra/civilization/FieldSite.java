@@ -17,7 +17,10 @@ enum FieldSite {
     SCRIPTORIUM("lunar_shadow_scriptorium", CLOISTER),
     FOUNDRY("lunar_beacon_foundry", MIRRORS),
     HABITAT("martian_courtyard_habitat", VENT),
-    CELLAR("martian_root_cellar", ICE);
+    CELLAR("martian_root_cellar", ICE),
+    HARMONICS("lunar_resonance_hall", "lunar_sounding_table"),
+    CITY("lunar_ancient_city", "lunar_city_atlas"),
+    XENOBOTANY("lunar_alien_laboratory", "lunar_xenobotany_bench");
 
     static final BooleanProperty ANNEX = BooleanProperty.create("annex");
 

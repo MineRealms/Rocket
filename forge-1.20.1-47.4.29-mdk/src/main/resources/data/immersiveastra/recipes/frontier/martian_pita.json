@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "minecraft:bread"
+    },
+    {
+      "item": "immersiveastra:martian_baked_tuber"
+    },
+    {
+      "item": "immersiveastra:martian_lantern_fruit"
+    }
+  ],
+  "result": {
+    "item": "immersiveastra:martian_pita",
+    "count": 1
+  }
+}

@@ -120,7 +120,7 @@ enum Resonance {
     @SubscribeEvent
     public static void tick(LivingEvent.LivingTickEvent event) {
         LivingEntity caster = event.getEntity();
-        if (!(caster.level() instanceof ServerLevel level) || !(caster instanceof VenusActor || caster instanceof VenusResident
+        if (!(caster.level() instanceof ServerLevel level) || !(caster instanceof VenusActor || caster instanceof TempleHorror || caster instanceof VenusResident
                 || caster instanceof Player)) return;
         var data = caster.getPersistentData();
         if (data.contains(WARD_UNTIL)) {

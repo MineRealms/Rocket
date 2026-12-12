@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:basalt",
+    "minecraft:blackstone",
+    {
+      "id": "gcyr:mercurian_rock",
+      "required": false
+    }
+  ]
+}

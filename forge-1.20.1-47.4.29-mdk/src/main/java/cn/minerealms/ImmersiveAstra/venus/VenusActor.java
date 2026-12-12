@@ -116,6 +116,8 @@ class VenusActor extends PathfinderMob {
     @Override protected void customServerAiStep() {
         super.customServerAiStep();
         if (!(level() instanceof ServerLevel level)) return;
+        // Structure templates have no absolute world position until their first server tick.
+        if (home == null && kind.friendly() && isPersistenceRequired()) station(blockPosition());
         if (home != null && !level.hasChunkAt(home)) return;
         if (bar != null && home != null) {
             if (!level.getBlockState(home).is(DeepVenus.ALTAR.get()) || level.getDifficulty() == Difficulty.PEACEFUL) {

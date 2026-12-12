@@ -28,6 +28,7 @@ import org.slf4j.Logger;
 public final class VenusTradeData extends SimpleJsonResourceReloadListener {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final TagKey<Item> EARTH_EXPORT = TagKey.create(Registries.ITEM, VenusContent.id("earth_exports"));
+    private static final TagKey<Item> WORKSHOP = TagKey.create(Registries.ITEM, VenusContent.id("venus_glaze_inputs"));
     private static volatile List<Trade> trades = List.of();
 
     private record Trade(Item input, int cost, Item output, int amount, int uses) {
@@ -76,7 +77,8 @@ public final class VenusTradeData extends SimpleJsonResourceReloadListener {
 
     static List<MerchantOffer> offers() {
         // Item tags are bound after the JSON reload listener runs.
-        return trades.stream().filter(trade -> new ItemStack(trade.input()).is(EARTH_EXPORT))
+        return trades.stream().filter(trade -> trade.input().getDefaultInstance().is(EARTH_EXPORT)
+                || trade.input().getDefaultInstance().is(WORKSHOP))
                 .map(Trade::offer).toList();
     }
 

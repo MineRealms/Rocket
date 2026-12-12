@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "immersiveastra:martian_lantern_fruit"
+    }
+  ],
+  "result": {
+    "item": "immersiveastra:martian_lantern_seeds",
+    "count": 2
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "immersiveastra:proxima_veilwood_planks"
+    },
+    {
+      "item": "immersiveastra:proxima_veil_fronds"
+    }
+  ],
+  "result": {
+    "item": "immersiveastra:proxima_reed_lattice",
+    "count": 2
+  }
+}

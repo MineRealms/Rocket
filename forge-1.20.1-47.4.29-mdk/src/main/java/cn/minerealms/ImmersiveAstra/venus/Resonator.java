@@ -211,7 +211,7 @@ final class Resonator extends Block {
         return activeCount(level, center) == 1 ? "open" : "one_more";
     }
 
-    private static CompoundTag flags(Player player) {
+    static CompoundTag flags(Player player) {
         var data = player.getPersistentData();
         if (!data.contains(Player.PERSISTED_NBT_TAG)) data.put(Player.PERSISTED_NBT_TAG, new CompoundTag());
         return data.getCompound(Player.PERSISTED_NBT_TAG);
@@ -259,6 +259,7 @@ final class Resonator extends Block {
         boolean gatherer = role == LIGHT_GATHERER;
         String key = gatherer ? "gatherer" : "patrol";
         if (home != null && present(level, home, MIRROR_MOTH)) key = "moth";
+        else if (TempleAltar.redeem(player, hand, gatherer)) return;
         else if (flags(player).getBoolean("AstraWellResearch") && exchange(player, hand, SHARD.get(),
                 VenusContent.EXCHANGE_VOUCHER.get(), Resonance.SEAL.item.get())) key = "repaired";
         else if (exchange(player, hand, gatherer ? VenusUnderground.LENS.get() : VenusUnderground.CALIBRATOR.get(),

@@ -2,6 +2,8 @@
   "replace": false,
   "values": [
     "immersiveastra:dustroot_crop",
-    "immersiveastra:silvermoss_crop"
+    "immersiveastra:silvermoss_crop",
+    "immersiveastra:martian_lantern_crop",
+    "immersiveastra:martian_tuber_crop"
   ]
 }

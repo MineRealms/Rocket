@@ -1,5 +1,7 @@
 # 行星生物扩充报告
 
+> 截至 2026-12-12，最新进度、13 种自然生成生物及美术对照见[行星文明与生态路线图](42-planetary-frontier.md)。
+
 ## 现有包里有什么
 
 以文明 NPC 分支的 Forge 47.4.29 整合包为基准，GCYR 固定构建为 `2c5f875`。核对 JAR 的 `data/gcyr/gcyr/planets`、`dimension`、`worldgen/biome` 和 `worldgen/noise_settings`。**五个可登陆的地外世界共 12 个地表世界群系，GCYR 的基础自然刷怪表全部为空。** 月球和火星已经有结构放置的居民、机器和敌怪。自然刷怪、设施居民和轨道遭遇可以各自扩充。[整合包清单](../forge-1.20.1-47.4.29-mdk/libs/bundle.json) · [月球与火星遗址](39-lunar-and-martian-sites.md)
