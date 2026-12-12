@@ -1,0 +1,10 @@
+{
+  "type": "forge:add_spawns",
+  "biomes": "#immersiveastra:mercury_deltas",
+  "spawners": {
+    "type": "immersiveastra:mercury_rift_spider",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 1
+  }
+}

@@ -1,0 +1,31 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="MIT"
+
+[[mods]]
+modId="bandfolk"
+version="${mod_version}"
+displayName="Astra Civilization"
+authors="MineRealms"
+description="Living villages, hireable crews, the frontier research outpost, and zombie raids."
+
+[[dependencies.bandfolk]]
+modId="forge"
+mandatory=true
+versionRange="${forge_version_range}"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.bandfolk]]
+modId="minecraft"
+mandatory=true
+versionRange="${minecraft_version_range}"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.bandfolk]]
+modId="ftbteams"
+mandatory=false
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"

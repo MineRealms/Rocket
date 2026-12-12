@@ -1,9 +1,17 @@
 package cn.minerealms.ImmersiveAstra;
 
+import cn.minerealms.ImmersiveAstra.storage.NpcStorageLids;
 import cn.minerealms.ImmersiveAstra.network.FlightNetwork;
 import cn.minerealms.ImmersiveAstra.network.TerrainNetwork;
 import cn.minerealms.ImmersiveAstra.network.RocketNetwork;
 import cn.minerealms.ImmersiveAstra.rocket.RocketRegistry;
+import cn.minerealms.ImmersiveAstra.frontier.agriculture.MartianAgriculture;
+import cn.minerealms.ImmersiveAstra.frontier.mars.MarsFrontier;
+import cn.minerealms.ImmersiveAstra.frontier.mercury.MercuryFrontier;
+import cn.minerealms.ImmersiveAstra.frontier.luna.LunarResonance;
+import cn.minerealms.ImmersiveAstra.frontier.orbit.OrbitalSalvage;
+import cn.minerealms.ImmersiveAstra.frontier.proxima.ProximaFrontier;
+import cn.minerealms.ImmersiveAstra.space.SpaceDevices;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
@@ -69,8 +77,19 @@ public class ExampleMod
                 cn.minerealms.ImmersiveAstra.hv.ArcaneContent.displayItems().forEach(output::accept);
                 if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu"))
                     cn.minerealms.ImmersiveAstra.freight.FreightBlocks.displayItems().forEach(output::accept);
+                cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.displayItems(output);
                 output.accept(cn.minerealms.ImmersiveAstra.hv.HvBlocks.PHOTOVOLTAIC_PANEL_ITEM.get());
                 cn.minerealms.ImmersiveAstra.lunar.LunarContent.displayItems().forEach(output::accept);
+                cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage.displayItems(output);
+                SpaceDevices.displayItems(output);
+                MartianAgriculture.displayItems(output);
+                MarsFrontier.displayItems(output);
+                MercuryFrontier.displayItems(output);
+                ProximaFrontier.displayItems(output);
+                LunarResonance.displayItems(output);
+                OrbitalSalvage.displayItems(output);
+                cn.minerealms.ImmersiveAstra.civilization.Civilization.displayItems(output);
+                cn.minerealms.ImmersiveAstra.venus.VenusContent.displayItems(output);
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.CASING_ITEM.get());
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.FLOOR_ITEM.get());
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.WINDOW_ITEM.get());
@@ -101,13 +120,25 @@ public class ExampleMod
     public ExampleMod(FMLJavaModLoadingContext context)
     {
         IEventBus modEventBus = context.getModEventBus();
+        cn.minerealms.ImmersiveAstra.civilization.Civilization.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.fauna.PlanetFauna.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.venus.VenusContent.register(modEventBus);
         cn.minerealms.ImmersiveAstra.hv.HvContent.register(modEventBus);
         cn.minerealms.ImmersiveAstra.hv.ArcaneContent.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.register(modEventBus);
         cn.minerealms.ImmersiveAstra.hv.HvBlocks.init();
         cn.minerealms.ImmersiveAstra.hv.HvEntities.init();
         cn.minerealms.ImmersiveAstra.hv.HvFlightLeases.init();
         cn.minerealms.ImmersiveAstra.lunar.LunarContent.register(modEventBus);
         cn.minerealms.ImmersiveAstra.gcyr.worldgen.LunarCraterFeature.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage.register(modEventBus);
+        SpaceDevices.register(modEventBus);
+        MartianAgriculture.register(modEventBus);
+        MarsFrontier.register(modEventBus);
+        MercuryFrontier.register(modEventBus);
+        ProximaFrontier.register(modEventBus);
+        LunarResonance.register(modEventBus);
+        OrbitalSalvage.register(modEventBus);
         cn.minerealms.ImmersiveAstra.lunar.EvaRefillRecipe.register(modEventBus);
         cn.minerealms.ImmersiveAstra.lunar.LunarEntities.init();
         cn.minerealms.ImmersiveAstra.station.StationBlocks.init();
@@ -156,6 +187,7 @@ public class ExampleMod
         CREATIVE_MODE_TABS.register(modEventBus);
 
         // Register ourselves for server and other game events we are interested in
+        NpcStorageLids.register(MinecraftForge.EVENT_BUS);
         MinecraftForge.EVENT_BUS.register(this);
 
         // Register the item to a creative tab

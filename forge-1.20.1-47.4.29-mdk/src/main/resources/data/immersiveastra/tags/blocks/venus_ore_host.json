@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:basalt",
+    "minecraft:deepslate",
+    {
+      "id": "gcyr:venusian_rock",
+      "required": false
+    },
+    {
+      "id": "gcyr:venusian_regolith",
+      "required": false
+    }
+  ]
+}

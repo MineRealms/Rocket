@@ -1,0 +1,15 @@
+{
+  "name": "immersiveastra:lunar_resonance_hall",
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "immersiveastra:lunar_resonance_hall",
+        "processors": "immersiveastra:lunar_masonry",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

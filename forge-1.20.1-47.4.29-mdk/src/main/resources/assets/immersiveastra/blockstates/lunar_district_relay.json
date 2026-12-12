@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/lunar_district_relay"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/lunar_district_relay_on"
+    }
+  }
+}

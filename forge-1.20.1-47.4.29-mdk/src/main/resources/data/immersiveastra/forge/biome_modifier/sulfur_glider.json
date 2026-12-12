@@ -1,0 +1,10 @@
+{
+  "type": "forge:add_spawns",
+  "biomes": "#immersiveastra:venus_surface_biomes",
+  "spawners": {
+    "type": "immersiveastra:sulfur_glider",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 1
+  }
+}

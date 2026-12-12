@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.client.flight;
 
+import cn.minerealms.ImmersiveAstra.dimension.EntityGravityState;
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.dimension.FlightRoute;
 import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
@@ -201,7 +202,7 @@ public final class ClientFlightState {
                 if (heldPosition == null) {
                     heldEntity = subject;
                     heldVelocity = subject.getDeltaMovement();
-                    oldNoGravity = subject.isNoGravity();
+                    oldNoGravity = EntityGravityState.explicitNoGravity(subject);
                     double safeY = (upward ? sourceBoundary - 12 : sourceBoundary + 12) - player.getEyeHeight();
                     heldPosition = new Vec3(subject.getX(), subject.getY() + safeY - player.getY(), subject.getZ());
                 }

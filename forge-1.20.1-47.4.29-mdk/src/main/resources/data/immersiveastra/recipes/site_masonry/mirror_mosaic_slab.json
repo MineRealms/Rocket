@@ -1,0 +1,14 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "gcyr"
+    }
+  ],
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "immersiveastra:mirror_mosaic"
+  },
+  "result": "immersiveastra:mirror_mosaic_slab",
+  "count": 2
+}

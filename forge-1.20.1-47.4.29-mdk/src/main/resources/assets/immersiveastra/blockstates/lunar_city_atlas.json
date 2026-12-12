@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/lunar_city_atlas"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/lunar_city_atlas_on"
+    }
+  }
+}

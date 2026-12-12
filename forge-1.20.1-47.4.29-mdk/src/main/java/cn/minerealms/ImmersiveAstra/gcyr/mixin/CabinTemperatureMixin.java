@@ -1,5 +1,8 @@
 package cn.minerealms.ImmersiveAstra.gcyr.mixin;
 
+import cn.minerealms.ImmersiveAstra.fauna.VenusFireBatVent;
+import cn.minerealms.ImmersiveAstra.environment.PlanetClimate;
+import net.minecraft.world.entity.player.Player;
 import cn.minerealms.ImmersiveAstra.rocket.RocketEntity;
 import cn.minerealms.ImmersiveAstra.platform.forge.IntegrationService;
 import net.minecraft.server.level.ServerLevel;
@@ -15,6 +18,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class CabinTemperatureMixin {
     @Inject(method="temperatureTick",at=@At("HEAD"),cancellable=true,remap=false)
     private static void astra$cabin(LivingEntity entity,ServerLevel level,CallbackInfo callback) {
+        if ((entity instanceof Player && PlanetClimate.controlsTemperature(level))
+                || VenusFireBatVent.toleratesVenus(entity, level)) {
+            callback.cancel();
+            return;
+        }
         if(IntegrationService.adaptsCabin()&&(entity.getVehicle() instanceof RocketEntity rocket&&rocket.habitableCabin()||cn.minerealms.ImmersiveAstra.station.StationService.habitable(entity)||cn.minerealms.ImmersiveAstra.lunar.LunarEVA.protectedEntity(entity)))callback.cancel();
     }
 }

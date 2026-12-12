@@ -1,0 +1,7 @@
+{
+  "type": "immersiveastra:venus_cave_site",
+  "config": {
+    "style": "basalt",
+    "relic_cache": true
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "type": "forge:add_spawns",
+  "biomes": "#immersiveastra:wild_seam_mender",
+  "spawners": {
+    "type": "immersiveastra:seam_mender",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 1
+  }
+}

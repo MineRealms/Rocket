@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "gcyr:grassy_proximian_turf",
+      "required": false
+    },
+    {
+      "id": "gcyr:proximian_turf",
+      "required": false
+    }
+  ]
+}

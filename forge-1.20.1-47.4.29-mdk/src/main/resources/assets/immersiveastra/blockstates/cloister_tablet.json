@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/cloister_tablet"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/cloister_tablet_lit"
+    }
+  }
+}

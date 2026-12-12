@@ -1,0 +1,94 @@
+{
+  "tier0": [
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 1
+      },
+      "sell": {
+        "item": "minecraft:arrow",
+        "count": 8
+      },
+      "maxUses": 6,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 2
+      },
+      "sell": {
+        "item": "minecraft:leather_helmet",
+        "count": 1
+      },
+      "maxUses": 3,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 1
+      },
+      "sell": {
+        "item": "minecraft:stone_axe",
+        "count": 1
+      },
+      "maxUses": 4,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 3
+      },
+      "sell": {
+        "item": "minecraft:shield",
+        "count": 1
+      },
+      "maxUses": 3,
+      "priceMultiplier": 0.0
+    }
+  ],
+  "tier1": [
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 6
+      },
+      "buyB": {
+        "item": "minecraft:iron_ingot",
+        "count": 1
+      },
+      "sell": {
+        "item": "minecraft:iron_pickaxe",
+        "count": 1
+      },
+      "maxUses": 2,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 3
+      },
+      "sell": {
+        "item": "minecraft:iron_shovel",
+        "count": 1
+      },
+      "maxUses": 3,
+      "priceMultiplier": 0.0
+    },
+    {
+      "buy": {
+        "item": "minecraft:emerald",
+        "count": 6
+      },
+      "sell": {
+        "item": "minecraft:iron_sword",
+        "count": 1
+      },
+      "maxUses": 2,
+      "priceMultiplier": 0.0
+    }
+  ]
+}

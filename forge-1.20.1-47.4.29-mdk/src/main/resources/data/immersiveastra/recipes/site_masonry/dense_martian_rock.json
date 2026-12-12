@@ -1,0 +1,28 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "gcyr"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "SS",
+    "SS"
+  ],
+  "key": {
+    "S": [
+      {
+        "item": "gcyr:martian_rock"
+      },
+      {
+        "item": "gcyr:cobbled_martian_rock"
+      }
+    ]
+  },
+  "result": {
+    "item": "immersiveastra:dense_martian_rock",
+    "count": 2
+  }
+}

@@ -1,0 +1,62 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle'
+    id 'net.minecraftforge.renamer'
+}
+
+apply from: rootProject.file('gradle/npc-storage-lids.gradle')
+
+group = 'cn.minerealms.astrathief'
+version = rootProject.version
+base.archivesName = 'astra-thief'
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: mapping_channel, version: minecraft_version
+    runs {
+        configureEach {
+            workingDir.convention layout.projectDirectory.dir('run')
+            args '--mixin', 'astra_thief.mixins.json'
+            systemProperty 'forge.enabledGameTestNamespaces', 'astrathief'
+        }
+        register('client')
+        register('server') { args '--nogui' }
+        register('gameTestServer') { workingDir = layout.projectDirectory.dir('run-gametest') }
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:$minecraft_version-$forge_version")
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+tasks.named('processResources', ProcessResources) {
+    def properties = [
+            mod_version: project.version, loader_version_range: loader_version_range,
+            forge_version_range: forge_version_range, minecraft_version_range: minecraft_version_range
+    ]
+    inputs.properties(properties)
+    filesMatching('META-INF/mods.toml') { expand properties }
+}
+
+tasks.named('jar', Jar) {
+    archiveClassifier = 'unobfuscated'
+    manifest.attributes('MixinConfigs': 'astra_thief.mixins.json')
+}
+
+configurations.create('devMod') {
+    canBeResolved = false
+    canBeConsumed = true
+    outgoing.artifact(tasks.named('jar'))
+}
+renamer.mappings.from minecraft.dependency.toSrgFile
+renamer.classes(tasks.named('jar', Jar)) { archiveClassifier = '' }
+tasks.named('assemble') { dependsOn tasks.named('renameJar') }

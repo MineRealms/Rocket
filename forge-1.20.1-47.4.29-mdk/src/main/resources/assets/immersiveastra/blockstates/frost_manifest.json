@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/frost_manifest"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/frost_manifest_lit"
+    }
+  }
+}

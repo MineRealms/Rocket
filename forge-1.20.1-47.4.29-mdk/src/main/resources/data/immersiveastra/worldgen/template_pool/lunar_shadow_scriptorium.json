@@ -1,0 +1,15 @@
+{
+  "name": "immersiveastra:lunar_shadow_scriptorium",
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "immersiveastra:lunar_shadow_scriptorium",
+        "processors": "immersiveastra:lunar_masonry",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

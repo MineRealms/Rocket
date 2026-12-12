@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:campfire_cooking",
+  "category": "food",
+  "ingredient": {
+    "item": "immersiveastra:martian_salt_tuber"
+  },
+  "result": "immersiveastra:martian_baked_tuber",
+  "experience": 0.3,
+  "cookingtime": 600
+}

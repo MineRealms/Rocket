@@ -1,0 +1,14 @@
+{
+  "type": "forge:add_features",
+  "biomes": "#immersiveastra:martian_seep",
+  "features": [
+    "immersiveastra:martian_seep"
+  ],
+  "step": "vegetal_decoration",
+  "forge:conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "gcyr"
+    }
+  ]
+}

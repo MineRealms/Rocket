@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SD",
+    "DS"
+  ],
+  "key": {
+    "S": {
+      "item": "immersiveastra:rammed_lunar_regolith"
+    },
+    "D": {
+      "item": "minecraft:calcite"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:anorthosite_plaster",
+    "count": 4
+  }
+}

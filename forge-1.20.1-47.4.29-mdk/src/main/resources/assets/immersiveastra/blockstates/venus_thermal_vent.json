@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "released=false": {
+      "model": "immersiveastra:block/venus_thermal_vent"
+    },
+    "released=true": {
+      "model": "immersiveastra:block/venus_thermal_vent_spent"
+    }
+  }
+}

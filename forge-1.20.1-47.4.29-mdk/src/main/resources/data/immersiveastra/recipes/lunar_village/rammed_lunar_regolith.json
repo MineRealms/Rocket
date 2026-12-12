@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SS",
+    "SS"
+  ],
+  "key": {
+    "S": {
+      "item": "immersiveastra:dense_lunar_stone"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:rammed_lunar_regolith",
+    "count": 4
+  }
+}

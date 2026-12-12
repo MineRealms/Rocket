@@ -1,0 +1,14 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "gcyr"
+    }
+  ],
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "immersiveastra:dense_lunar_stone"
+  },
+  "result": "immersiveastra:selenoglyph_tile",
+  "count": 1
+}

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "moisture=0": {
+      "model": "immersiveastra:block/martian_hydroponic_bed_0"
+    },
+    "moisture=1": {
+      "model": "immersiveastra:block/martian_hydroponic_bed_1"
+    },
+    "moisture=2": {
+      "model": "immersiveastra:block/martian_hydroponic_bed_2"
+    },
+    "moisture=3": {
+      "model": "immersiveastra:block/martian_hydroponic_bed_3"
+    },
+    "moisture=4": {
+      "model": "immersiveastra:block/martian_hydroponic_bed_4"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/lunar_sounding_table"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/lunar_sounding_table_on"
+    }
+  }
+}

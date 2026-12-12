@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "gcyr:hardened_proximian_turf",
+      "required": false
+    },
+    {
+      "id": "gcyr:proximian_regolith",
+      "required": false
+    },
+    {
+      "id": "gcyr:proximian_stone",
+      "required": false
+    }
+  ]
+}

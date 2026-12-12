@@ -92,6 +92,7 @@ public final class GcyrCompatibility {
             return modMethods("gtnn", "dev.arbor.gtnn.data.recipes.NaquadahReactor",
                     "machine(Ljava/util/function/Consumer;)V");
         }
+        if (mixin.endsWith("LunarCraterMixin")) return present();
         if (mixin.endsWith("PollutionLegacyGcyrFuelMixin")) {
             if (!present()) return false;
             var gcyr = FMLLoader.getLoadingModList().getModFileById("gcyr").getFile();

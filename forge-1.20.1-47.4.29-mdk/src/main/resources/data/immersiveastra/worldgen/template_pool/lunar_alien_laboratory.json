@@ -1,0 +1,15 @@
+{
+  "name": "immersiveastra:lunar_alien_laboratory",
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "immersiveastra:lunar_alien_laboratory",
+        "processors": "minecraft:empty",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

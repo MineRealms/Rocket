@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "immersiveastra:block/mirror_mosaic_slab"
+    },
+    "type=top": {
+      "model": "immersiveastra:block/mirror_mosaic_slab_top"
+    },
+    "type=double": {
+      "model": "immersiveastra:block/mirror_mosaic"
+    }
+  }
+}

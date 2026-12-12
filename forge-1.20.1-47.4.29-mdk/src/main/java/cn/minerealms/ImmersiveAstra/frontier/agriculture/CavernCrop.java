@@ -1,0 +1,87 @@
+package cn.minerealms.ImmersiveAstra.frontier.agriculture;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraftforge.common.ForgeHooks;
+
+final class CavernCrop extends CropBlock {
+    private final boolean lantern;
+
+    CavernCrop(boolean lantern) {
+        super(Properties.copy(Blocks.WHEAT).noOcclusion().lightLevel(s -> lantern ? s.getValue(AGE) : 0));
+        this.lantern = lantern;
+    }
+
+    @Override protected ItemLike getBaseSeedId() {
+        return lantern ? MartianAgriculture.SEED.get() : MartianAgriculture.TUBER.get();
+    }
+
+    @Override protected boolean mayPlaceOn(BlockState soil, BlockGetter level, BlockPos pos) {
+        return soil.is(MartianAgriculture.BED.get()) || soil.is(MartianAgriculture.MARL.get()) || soil.is(Blocks.FARMLAND);
+    }
+
+    @Override public boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
+        return mayPlaceOn(level.getBlockState(pos.below()), level, pos.below());
+    }
+
+    private boolean fertile(LevelReader level, BlockPos pos) {
+        BlockState soil = level.getBlockState(pos.below());
+        if (soil.is(MartianAgriculture.MARL.get())) {
+            return level instanceof Level world && MartianSeep.isMars(world) && !level.canSeeSky(pos);
+        }
+        if (level.getRawBrightness(pos, 0) < 9) return false;
+        return soil.is(MartianAgriculture.BED.get()) && soil.getValue(HydroponicBed.MOISTURE) > 0
+                || soil.is(Blocks.FARMLAND) && soil.getValue(FarmBlock.MOISTURE) > 0;
+    }
+
+    private void advance(Level level, BlockPos pos, BlockState state, int amount) {
+        int age = Math.min(getMaxAge(), getAge(state) + amount);
+        if (!level.setBlock(pos, getStateForAge(age), Block.UPDATE_CLIENTS)) return;
+        var soil = level.getBlockState(pos.below());
+        if (age == getMaxAge() && soil.is(MartianAgriculture.BED.get())) {
+            level.setBlockAndUpdate(pos.below(), soil.setValue(HydroponicBed.MOISTURE, soil.getValue(HydroponicBed.MOISTURE) - 1));
+        }
+    }
+
+    @Override public void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        if (isMaxAge(state) || !level.isAreaLoaded(pos, 1) || !fertile(level, pos)) return;
+        var soil = level.getBlockState(pos.below());
+        int interval = soil.is(MartianAgriculture.BED.get()) ? 3 : soil.is(Blocks.FARMLAND) ? 6 : 12;
+        if (ForgeHooks.onCropsGrowPre(level, pos, state, random.nextInt(interval) == 0)) {
+            advance(level, pos, state, 1);
+            ForgeHooks.onCropsGrowPost(level, pos, state);
+        }
+    }
+
+    @Override public boolean isValidBonemealTarget(LevelReader level, BlockPos pos, BlockState state, boolean client) {
+        return !isMaxAge(state) && fertile(level, pos);
+    }
+
+    @Override public void growCrops(Level level, BlockPos pos, BlockState state) {
+        if (!isMaxAge(state) && fertile(level, pos)) advance(level, pos, state, getBonemealAgeIncrease(level));
+    }
+
+    @Override public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
+                                           InteractionHand hand, BlockHitResult hit) {
+        if (!isMaxAge(state) || !player.getItemInHand(hand).isEmpty()) return InteractionResult.PASS;
+        if (!level.isClientSide) {
+            level.setBlockAndUpdate(pos, getStateForAge(lantern ? 2 : 0));
+            var produce = lantern ? MartianAgriculture.FRUIT.get() : MartianAgriculture.TUBER.get();
+            popResource(level, pos, new ItemStack(produce, 1 + level.random.nextInt(2)));
+            if (lantern && level.random.nextInt(3) == 0) popResource(level, pos, new ItemStack(getBaseSeedId()));
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+}

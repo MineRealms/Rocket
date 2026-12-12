@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "group": "venus_relic_gear",
+  "pattern": [
+    "II",
+    "IL",
+    " S"
+  ],
+  "key": {
+    "I": {"item": "minecraft:iron_ingot"},
+    "L": {"item": "immersiveastra:venus_inscribed_plate"},
+    "S": {"item": "minecraft:stick"}
+  },
+  "result": {"item": "immersiveastra:venus_cave_axe"}
+}

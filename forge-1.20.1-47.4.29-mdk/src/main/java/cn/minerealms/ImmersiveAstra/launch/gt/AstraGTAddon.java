@@ -14,6 +14,7 @@ public final class AstraGTAddon implements IGTAddon {
         cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.hv.gt.HvRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.hv.gt.ArcaneRecipes.register(provider);
+        cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.recipes(provider);
         cn.minerealms.ImmersiveAstra.hv.gt.HvRecipes.registerControllers(provider,
             cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.LP0,cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.LP1,
             cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.TEST_STAND,cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.TELEMETRY,
@@ -23,11 +24,14 @@ public final class AstraGTAddon implements IGTAddon {
         cn.minerealms.ImmersiveAstra.freight.FreightBlocks.recipes(provider);
         cn.minerealms.ImmersiveAstra.freight.ReturnDock.recipes(provider);
         cn.minerealms.ImmersiveAstra.lunar.gt.LunarRecipes.register(provider);
+        cn.minerealms.ImmersiveAstra.civilization.gt.ExpeditionRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.compat.industry.LunarIndustrialRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.lunar.gt.LunarRecipes.registerControllers(provider,
             cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.LP2);
         cn.minerealms.ImmersiveAstra.station.gt.StationRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.station.gt.StationModuleRecipes.register(provider);
+        cn.minerealms.ImmersiveAstra.space.FieldRecipes.register(provider);
+        cn.minerealms.ImmersiveAstra.frontier.agriculture.FarmRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.station.gt.StationRecipes.registerControllers(provider,
             cn.minerealms.ImmersiveAstra.station.StationMachines.CORE);
         cn.minerealms.ImmersiveAstra.elevator.ElevatorTerminals.addRecipes(provider);

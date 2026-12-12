@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "side": "immersiveastra:block/proxima_veilwood",
+    "end": "immersiveastra:block/proxima_veilwood_top"
+  }
+}

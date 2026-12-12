@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "immersiveastra:block/pump_casing",
+    "top": "immersiveastra:block/frost_manifest",
+    "bottom": "immersiveastra:block/dense_martian_rock"
+  }
+}

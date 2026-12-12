@@ -20,7 +20,7 @@ Gradle、Minecraft 和工具链本身仍需正常缓存或联网下载；JAR 入
 
 ## 2. 固定集合
 
-28 个原始 JAR，173,002,053 字节。版本、哈希、来源和许可证以
+28 个原始 JAR，173,080,250 字节。版本、哈希、来源和许可证以
 `libs/bundle.json` 为机器可读的权威记录，不使用模糊版本或实时更新。
 
 | 内容 | 固定版本/范围 |
@@ -31,6 +31,7 @@ Gradle、Minecraft 和工具链本身仍需正常缓存或联网下载；JAR 入
 | Pollution | 当前源码 e2a6b8b 构建，发布版本 1.0.0-1.20.1-port.0.1.0 |
 | TC4R | 20772；禁忌魔法 20766、污秽魔法 20769、神秘工匠 20772 |
 | 星辉 / 植物魔法 | Astral Sorcery 1.20.1.0（源码 869ce1c）/ Botania 456 |
+| AE2 | 15.4.10 Forge 官方发行 JAR |
 | JEI / Jade | 15.74.0.234 / 11.13.3+forge |
 | Oculus / Embeddium | 1.8.0 / 0.3.31+mc1.20.1 |
 | 其他完整依赖/集成 | Curios、TerraBlender、Patchouli、AE2、GuideME、KubeJS、Rhino、Architectury、ModularUI、Configuration 3.1.0 |
@@ -47,6 +48,10 @@ Configuration 3.1.0 则明确作为根依赖提供：GCYR 实际使用其 YAML A
 
 `build.gradle` 引入 `gradle/dev-mods.gradle`，用本地 Ivy 坐标和 Renamer 重映射生产 JAR。
 所有重映射输出进入 `build/dev-mods`，不会替换/重打包提交在 `libs` 中的原始 JAR。
+
+AE2 使用保留 Forge SRG 字段名的官方发行 JAR，Gradle 只重映射开发副本。
+打包脚本验证发行包的 SHA-256，避免将 Gradle 缓存里的开发版带入专服并触发 AE2 空间存储 Mixin 错误。
+[AE2 15.4.10 Forge 发布页](https://modrinth.com/mod/ae2/version/7KVs6HMQ)
 
 TerraBlender 原始 AT 含 Forge 合法的 `*()` 通配符，Renamer 2.2.3 的 ASM 描述符解析会报错。
 脚本只对构建副本临时补返回类型，重映射后恢复 `*()`，保留通配权限语义。

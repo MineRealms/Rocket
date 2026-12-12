@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "immersiveastra:block/martian_hoofprints",
+    "side": "immersiveastra:block/martian_compacted_soil",
+    "bottom": "immersiveastra:block/martian_compacted_soil"
+  }
+}

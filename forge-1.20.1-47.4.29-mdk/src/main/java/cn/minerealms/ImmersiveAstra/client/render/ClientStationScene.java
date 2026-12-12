@@ -31,6 +31,7 @@ public final class ClientStationScene {
     private static Vec3 vector(CompoundTag tag,String name){return new Vec3(tag.getDouble(name+"X"),tag.getDouble(name+"Y"),tag.getDouble(name+"Z"));}
     private static boolean finite(Vec3 v){return Double.isFinite(v.x)&&Double.isFinite(v.y)&&Double.isFinite(v.z);}
     private static void receive(CompoundTag packet){
+        cn.minerealms.ImmersiveAstra.space.SpaceFields.readStation(Minecraft.getInstance().level,packet);
         cn.minerealms.ImmersiveAstra.client.rocket.ElevatorClientMeshes.receive(packet);
         CompoundTag tag=packet.getCompound("View");
         ResourceLocation dimension=ResourceLocation.tryParse(packet.getString("Dimension"));

@@ -1,0 +1,55 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "minecraft:block/polished_blackstone",
+    "shell": "minecraft:block/polished_blackstone",
+    "case": "minecraft:block/smooth_basalt",
+    "copper": "minecraft:block/oxidized_cut_copper",
+    "optic": "minecraft:block/amethyst_block"
+  },
+  "elements": [
+    {
+      "from": [0, 0, 0], "to": [16, 3, 16],
+      "faces": {
+        "down": {"texture": "#shell", "cullface": "down"}, "up": {"texture": "#shell"},
+        "north": {"texture": "#shell", "cullface": "north"}, "south": {"texture": "#shell", "cullface": "south"},
+        "west": {"texture": "#shell", "cullface": "west"}, "east": {"texture": "#shell", "cullface": "east"}
+      }
+    },
+    {
+      "from": [1, 3, 1], "to": [15, 13, 15],
+      "faces": {
+        "north": {"texture": "#case"}, "south": {"texture": "#case"},
+        "west": {"texture": "#case"}, "east": {"texture": "#case"}
+      }
+    },
+    {
+      "from": [0, 13, 0], "to": [16, 15, 16],
+      "faces": {
+        "down": {"texture": "#copper"}, "up": {"texture": "#copper"},
+        "north": {"texture": "#copper", "cullface": "north"}, "south": {"texture": "#copper", "cullface": "south"},
+        "west": {"texture": "#copper", "cullface": "west"}, "east": {"texture": "#copper", "cullface": "east"}
+      }
+    },
+    {
+      "from": [4, 15, 4], "to": [12, 16, 12],
+      "faces": {
+        "up": {"texture": "#optic"}, "north": {"texture": "#optic"}, "south": {"texture": "#optic"},
+        "west": {"texture": "#optic"}, "east": {"texture": "#optic"}
+      }
+    },
+    {
+      "from": [2, 4, 0.125], "to": [14, 12, 1],
+      "faces": {
+        "up": {"texture": "#shell"}, "down": {"texture": "#shell"}, "north": {"texture": "#shell"},
+        "west": {"texture": "#shell"}, "east": {"texture": "#shell"}
+      }
+    },
+    {
+      "from": [4, 6, 0], "to": [12, 10, 0],
+      "faces": {
+        "north": {"uv": [3, 6, 13, 10], "texture": "#screen"}
+      }
+    }
+  ]
+}

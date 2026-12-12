@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "group": "venus_relic_gear",
+  "pattern": [
+    "ILI",
+    "I I"
+  ],
+  "key": {
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "L": {
+      "item": "immersiveastra:venus_sulfur_lens"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:venus_survey_helmet"
+  }
+}

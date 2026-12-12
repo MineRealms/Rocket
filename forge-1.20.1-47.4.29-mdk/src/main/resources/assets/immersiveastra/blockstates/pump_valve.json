@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/pump_valve",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/pump_valve",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/pump_valve",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/pump_valve",
+      "y": 270
+    }
+  }
+}

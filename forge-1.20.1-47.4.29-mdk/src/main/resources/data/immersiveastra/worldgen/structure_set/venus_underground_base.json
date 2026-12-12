@@ -1,0 +1,14 @@
+{
+  "structures": [
+    {
+      "structure": "immersiveastra:venus_underground_base",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 36,
+    "separation": 18,
+    "salt": 7139901
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "immersiveastra:martian_salt_tuber"
+    }
+  ],
+  "result": {
+    "item": "immersiveastra:martian_tuber_slices",
+    "count": 2
+  }
+}

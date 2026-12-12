@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "gcyr:martian_wastelands",
+      "required": false
+    },
+    {
+      "id": "gcyr:martian_canyon_creek",
+      "required": false
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "immersiveastra:dense_lunar_stone",
+    "immersiveastra:selenic_panel",
+    "immersiveastra:selenoglyph_tile",
+    "immersiveastra:mirror_mosaic",
+    "immersiveastra:dense_martian_rock",
+    "immersiveastra:ferric_panel",
+    "immersiveastra:kiln_brick",
+    "immersiveastra:duct_grate",
+    "immersiveastra:mirror_mosaic_slab",
+    "#immersiveastra:site_fittings"
+  ]
+}

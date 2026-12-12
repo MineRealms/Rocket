@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/lunar_tuning_fork"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/lunar_tuning_fork_on"
+    }
+  }
+}

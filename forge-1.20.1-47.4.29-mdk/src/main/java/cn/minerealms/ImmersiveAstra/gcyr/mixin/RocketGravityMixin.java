@@ -12,6 +12,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class RocketGravityMixin {
     @Inject(method = "get", at = @At("HEAD"), cancellable = true)
     private static void astra$orbitalRocketGravity(Level level, CallbackInfoReturnable<Double> info) {
-        if (PlanetRegistry.weightless(level)) info.setReturnValue(0d);
+        if (PlanetRegistry.LUNAR_SURFACE.equals(level.dimension())) {
+            info.setReturnValue(RocketGravity.DEFAULT_GRAVITY * PlanetRegistry.LUNAR_GRAVITY_SCALE);
+        } else if (PlanetRegistry.weightless(level)) {
+            info.setReturnValue(0d);
+        }
     }
 }

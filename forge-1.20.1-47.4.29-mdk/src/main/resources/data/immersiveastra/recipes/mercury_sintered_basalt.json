@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "immersiveastra:mercury_iridescent_tile"
+  },
+  "result": "immersiveastra:mercury_sintered_basalt",
+  "count": 1
+}

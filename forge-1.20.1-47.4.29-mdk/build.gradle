@@ -11,11 +11,16 @@ plugins {
 }
 
 version = '1.0.0'
+apply from: rootProject.file('gradle/npc-storage-lids.gradle')
+
 group = 'cn.minerealms.immersiveastra'
 base.archivesName = 'immersiveastra'
 
 // Mojang ships Java 17 to end users in 1.18+, so your mod should target Java 17.
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+def devCivilization = providers.gradleProperty('devCivilization').map { it.toBoolean() }.getOrElse(true)
+def devThief = providers.gradleProperty('devThief').map { it.toBoolean() }.getOrElse(true)
+def devTestNamespaces = ([mod_id] + (devCivilization ? ['bandfolk'] : []) + (devThief ? ['astrathief'] : [])).join(',')
 
 println "Java: ${providers.systemProperty('java.version').get()}, " +
         "JVM: ${providers.systemProperty('java.vm.version').get()} (${providers.systemProperty('java.vendor').get()}), " +
@@ -35,6 +40,7 @@ minecraft {
     runs {
         configureEach {
             workingDir.convention layout.projectDirectory.dir('run')
+            if (devThief) args '--mixin', 'astra_thief.mixins.json'
 
             //systemProperty 'forge.logging.markers', 'REGISTRIES'
 
@@ -42,19 +48,19 @@ minecraft {
         }
 
         register('client') {
-            systemProperty 'forge.enabledGameTestNamespaces', mod_id
+            systemProperty 'forge.enabledGameTestNamespaces', devTestNamespaces
             if (providers.gradleProperty('quickPlay').isPresent()) {
                 args '--quickPlaySingleplayer', providers.gradleProperty('quickPlay').get()
             }
         }
 
         register('server') {
-            systemProperty 'forge.enabledGameTestNamespaces', mod_id
+            systemProperty 'forge.enabledGameTestNamespaces', devTestNamespaces
             args '--nogui'
         }
 
         register('gameTestServer') {
-            systemProperty 'forge.enabledGameTestNamespaces', mod_id
+            systemProperty 'forge.enabledGameTestNamespaces', devTestNamespaces
         }
 
         register('data') {
@@ -110,6 +116,10 @@ tasks.named('test', Test) { failOnNoDiscoveredTests = false }
 tasks.named('check') { dependsOn verifyCelestial, verifyProgression, verifyHvFlights, verifyElevatorMesh }
 
 dependencies {
+    if (devThief) runtimeOnly project(path: ':astra-thief', configuration: 'devMod')
+    if (devCivilization) {
+        runtimeOnly project(path: ':astra-civilization', configuration: 'devMod')
+    }
     if (providers.gradleProperty('rosettaBridgeDir').isPresent()) {
         runtimeOnly renamer.dependency('local:rosetta_remote_debug_bridge:1.0.0')
     }
@@ -123,6 +133,8 @@ dependencies {
 
 // Development hosts are pinned locally; none are embedded in the distributable mod.
 apply from: 'gradle/dev-mods.gradle'
+
+tasks.named('assemble') { dependsOn ':astra-civilization:assemble', ':astra-thief:assemble' }
 
 abstract class DynamicsMetadata extends DefaultTask {
     @Input abstract Property<String> getMetadata()
@@ -184,7 +196,7 @@ tasks.named('jar', Jar) {
                 'Implementation-Version'  : project.jar.archiveVersion,
                 'Implementation-Vendor'   : mod_authors
         ])
-        attributes['MixinConfigs'] = 'immersiveastra.client.mixins.json,immersiveastra.vehicle.mixins.json,immersiveastra.gcyr.mixins.json,immersiveastra.launch.mixins.json'
+        attributes['MixinConfigs'] = 'immersiveastra.client.mixins.json,immersiveastra.vehicle.mixins.json,immersiveastra.gcyr.mixins.json,immersiveastra.launch.mixins.json,immersiveastra.venus.mixins.json'
     }
     // This artifact will not be renamed. While this will not launch in production
     // the artifact may be helpful for other developers if your mod is used as a library.

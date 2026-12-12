@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/mirror_dial",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/mirror_dial",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/mirror_dial",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/mirror_dial",
+      "y": 270
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/rift_chime"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/rift_chime_lit"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "immersiveastra:proxima_dusk_berry"
+    },
+    {
+      "item": "immersiveastra:martian_lantern_fruit"
+    },
+    {
+      "item": "minecraft:sugar"
+    }
+  ],
+  "result": {
+    "item": "immersiveastra:dusk_fruit_leather",
+    "count": 2
+  }
+}

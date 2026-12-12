@@ -2,6 +2,10 @@
 
 Minecraft 1.20.1 / Forge 47.4.29 的航天与工业 Mod。玩家用 GTCEu 生产火箭和舱段，将搭在实际方块上的地面设施、轨道站与轨道工厂连成运输网络。GCYR 提供已经用于实测的地球轨道与月球维度。
 
+主世界的伙计、村庄与边境研究所由独立的 Astra 文明模组提供，见[安装与玩家说明书](docs/bandfolk/README.md)。沉浸式火箭负责航天与行星系统，也保留依赖行星设备的月球与火星遗址，见[十处文明遗址](docs/39-lunar-and-martian-sites.md)。
+
+Development runtime bundle: [setup, pinned mods and verification](docs/38-development-runtime-bundle.md).
+
 ## 快速开始
 
 开发客户端从仓库根目录运行 `Start-Minecraft.bat`。在 [Forge 工程](forge-1.20.1-47.4.29-mdk/) 内，也可以按下列命令启动客户端、启动专服或构建。初次启动会准备 Gradle、Minecraft 和 Java 工具链。游戏使用 Java 17，开发依赖及其固定版本见 [运行环境](docs/38-development-runtime-bundle.md)。

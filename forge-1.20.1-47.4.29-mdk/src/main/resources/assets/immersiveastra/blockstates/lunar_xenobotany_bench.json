@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/lunar_xenobotany_bench"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/lunar_xenobotany_bench_on"
+    }
+  }
+}

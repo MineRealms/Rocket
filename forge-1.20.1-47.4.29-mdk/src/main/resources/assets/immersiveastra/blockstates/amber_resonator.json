@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/amber_resonator"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/amber_resonator_lit"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "end": "immersiveastra:block/mars_city_paver",
+    "side": "immersiveastra:block/mars_city_pillar"
+  }
+}

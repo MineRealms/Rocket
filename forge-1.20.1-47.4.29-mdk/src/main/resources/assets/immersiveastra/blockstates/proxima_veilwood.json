@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=y": {
+      "model": "immersiveastra:block/proxima_veilwood"
+    },
+    "axis=x": {
+      "model": "immersiveastra:block/proxima_veilwood",
+      "x": 90,
+      "y": 90
+    },
+    "axis=z": {
+      "model": "immersiveastra:block/proxima_veilwood",
+      "x": 90
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "type": "forge:add_spawns",
+  "biomes": "#immersiveastra:proxima_veil_deer",
+  "spawners": {
+    "type": "immersiveastra:proxima_veil_deer",
+    "weight": 1,
+    "minCount": 2,
+    "maxCount": 2
+  }
+}

@@ -1,0 +1,65 @@
+package cn.minerealms.ImmersiveAstra.civilization;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.SpawnPlacements;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.event.entity.SpawnPlacementRegisterEvent;
+import net.minecraftforge.registries.ForgeRegistries;
+
+/** The biome modifiers choose the regions. Natural groups must also be on native terrain.
+ * Site placement and pump encounters do not use these rules. */
+final class FieldHabitats {
+    private FieldHabitats() {}
+
+    static void register(SpawnPlacementRegisterEvent event) {
+        place(event, Civilization.MENDER.get());
+        place(event, Civilization.ICE_PACK_BEAST.get());
+        place(event, Civilization.SALT_SWARM.get());
+    }
+
+    private static <T extends Mob> void place(SpawnPlacementRegisterEvent event, EntityType<T> type) {
+        event.register(type, SpawnPlacements.Type.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                FieldHabitats::canSpawn, SpawnPlacementRegisterEvent.Operation.REPLACE);
+    }
+
+    private static <T extends Mob> boolean canSpawn(EntityType<T> type, ServerLevelAccessor level, MobSpawnType reason,
+                                                   BlockPos pos, RandomSource random) {
+        var world = level.getLevel();
+        boolean lunar = type == Civilization.MENDER.get();
+        boolean herd = type == Civilization.ICE_PACK_BEAST.get();
+        if (!world.dimension().location().equals(ResourceLocation.fromNamespaceAndPath("gcyr", lunar ? "luna" : "mars"))
+                || !world.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)
+                || !level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above()) || !level.canSeeSky(pos)) return false;
+        var ground = level.getBlockState(pos.below());
+        var id = ForgeRegistries.BLOCKS.getKey(ground.getBlock());
+        if (id == null) return false;
+        if (lunar) {
+            if (!id.getNamespace().equals("gcyr") || !switch (id.getPath()) {
+                case "lunar_stone", "lunar_mare_regolith", "lunar_sand" -> true;
+                default -> false;
+            }) return false;
+        } else if (herd) {
+            if (!ground.is(Blocks.SNOW_BLOCK) && !id.toString().equals("gcyr:martian_rock")) return false;
+        } else if (level.getDifficulty() == Difficulty.PEACEFUL || !id.toString().equals("gcyr:martian_rock")) {
+            return false;
+        }
+        // WorldGenRegion cannot query live entities. Sample by chunk for sparse machines
+        // so repeated placement attempts in the same chunk do not cancel out the rarity.
+        if (reason == MobSpawnType.CHUNK_GENERATION) {
+            return !lunar || (net.minecraft.util.Mth.getSeed(pos.getX() >> 4, 0, pos.getZ() >> 4) & 7) == 0;
+        }
+        return random.nextInt(lunar ? 24 : herd ? 4 : 12) == 0
+                && world.getEntities(type, new AABB(pos).inflate(lunar ? 64 : 36), Mob::isAlive).size()
+                    < (lunar ? 1 : herd ? 4 : 3);
+    }
+}

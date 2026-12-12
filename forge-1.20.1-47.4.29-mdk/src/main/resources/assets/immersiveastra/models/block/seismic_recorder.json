@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "immersiveastra:block/archive_casing",
+    "top": "immersiveastra:block/seismic_recorder",
+    "bottom": "immersiveastra:block/dense_lunar_stone"
+  }
+}

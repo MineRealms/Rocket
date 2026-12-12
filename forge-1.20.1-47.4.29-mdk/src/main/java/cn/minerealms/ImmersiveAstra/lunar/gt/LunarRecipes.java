@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.lunar.gt;
 
+import cn.minerealms.ImmersiveAstra.civilization.Civilization;
 import cn.minerealms.ImmersiveAstra.hv.HvContent;
 import cn.minerealms.ImmersiveAstra.lunar.LunarContent;
 import com.gregtechceu.gtceu.api.GTValues;
@@ -30,6 +31,18 @@ public final class LunarRecipes {
 
     public static void register(Consumer<FinishedRecipe> provider) {
         int hv = GTValues.VA[GTValues.HV];
+
+        if (net.minecraftforge.fml.ModList.get().isLoaded("gcyr")) {
+            assembler("survey_reader")
+                    .notConsumable(Civilization.STANDARD.get())
+                    .inputItems(Civilization.MEMBRANE.get())
+                    .inputItems(new ItemStack(Items.SPYGLASS))
+                    .inputItems(GTItems.SENSOR_HV.get())
+                    .inputItems(plate, GTMaterials.StainlessSteel, 2)
+                    .outputItems(Civilization.READER.get())
+                    .EUt(GTValues.VA[GTValues.EV]).duration(400)
+                    .save(provider);
+        }
 
         assembler("c20_stage1")
                 .inputItems(plate, GTMaterials.Steel, 6)
