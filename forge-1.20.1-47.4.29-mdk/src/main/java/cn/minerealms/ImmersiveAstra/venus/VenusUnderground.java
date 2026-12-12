@@ -51,6 +51,7 @@ public final class VenusUnderground {
     static {
         BIOME_SOURCES.register("venus_strata", () -> VenusStrataBiomeSource.CODEC);
         FEATURES.register("venus_cave_site", VenusCaveFeature::new);
+        FEATURES.register("venus_well_chamber", WellChamber::new);
     }
 
     static void register(IEventBus bus) {

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/slate_resonator"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/slate_resonator_lit"
+    }
+  }
+}

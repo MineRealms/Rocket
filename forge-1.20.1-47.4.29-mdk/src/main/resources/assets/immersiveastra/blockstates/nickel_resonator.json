@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/nickel_resonator"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/nickel_resonator_lit"
+    }
+  }
+}

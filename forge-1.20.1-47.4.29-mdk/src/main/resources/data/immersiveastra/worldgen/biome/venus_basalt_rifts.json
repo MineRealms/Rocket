@@ -33,6 +33,7 @@
     [
       "minecraft:dripstone_cluster",
       "minecraft:pointed_dripstone",
+      "immersiveastra:venus_well_chamber",
       "immersiveastra:venus_basalt_formation",
       "immersiveastra:venus_basalt_relic_cache"
     ],

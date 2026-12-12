@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/prism_station"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/prism_station_lit"
+    }
+  }
+}

@@ -63,6 +63,7 @@ public final class VenusContent {
         ITEMS.register(bus);
         ENTITIES.register(bus);
         VenusUnderground.register(bus);
+        DeepVenus.register(bus);
         bus.addListener(VenusContent::attributes);
         bus.addListener(VenusContent::placements);
         bus.addListener(VenusContent::addSpawnEgg);
@@ -73,6 +74,7 @@ public final class VenusContent {
         output.accept(EXCHANGE_VOUCHER.get());
         output.accept(RESIDENT_SPAWN_EGG.get());
         VenusUnderground.displayItems(output);
+        DeepVenus.display(output);
     }
 
     private static void addSpawnEgg(BuildCreativeModeTabContentsEvent event) {

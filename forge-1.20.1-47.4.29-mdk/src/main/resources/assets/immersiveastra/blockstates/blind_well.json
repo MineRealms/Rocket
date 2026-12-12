@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/blind_well"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/blind_well_lit"
+    }
+  }
+}

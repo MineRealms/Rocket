@@ -19,7 +19,7 @@ import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
 import net.minecraft.world.level.levelgen.feature.configurations.FeatureConfiguration;
 
 final class VenusCaveFeature extends Feature<VenusCaveFeature.Config> {
-    private static final TagKey<Block> HOST = TagKey.create(Registries.BLOCK, VenusContent.id("venus_ore_host"));
+    static final TagKey<Block> HOST = TagKey.create(Registries.BLOCK, VenusContent.id("venus_ore_host"));
     private static final int SCAN_DOWN = 19;
 
     record Config(Style style, boolean relicCache) implements FeatureConfiguration {

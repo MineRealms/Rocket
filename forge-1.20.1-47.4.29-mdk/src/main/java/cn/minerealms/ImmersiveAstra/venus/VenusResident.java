@@ -53,6 +53,7 @@ public final class VenusResident extends AbstractVillager {
     private String catalog = "";
     private long lastRestock = Long.MIN_VALUE;
     private int lastSeenThreat;
+    private int spellDelay;
 
     VenusResident(EntityType<? extends VenusResident> type, Level level) {
         super(type, level);
@@ -106,6 +107,11 @@ public final class VenusResident extends AbstractVillager {
         if (target != null && (!canDefendAgainst(target) || tickCount - lastSeenThreat > 80)) setTarget(null);
         if (getTarget() != null && isTrading()) setTradingPlayer(null);
         if (isSleeping() && (!restTime(level()) || getTarget() != null)) stopSleeping();
+        if (spellDelay > 0) spellDelay--;
+        if (spellDelay == 0 && getTarget() != null && !isSleeping() && !isTrading()
+                && getHealth() > getMaxHealth() * .35f && Resonance.castHeld(this)) {
+            spellDelay = ((Resonance.Focus) getMainHandItem().getItem()).spell.cooldown;
+        }
         supplies.tick();
     }
 
@@ -145,6 +151,7 @@ public final class VenusResident extends AbstractVillager {
     private boolean canEquipLoot(ItemStack stack) {
         if (!VenusResidentSupplies.combatGear(stack)) return false;
         var old = getItemBySlot(getEquipmentSlotForItem(stack));
+        if (stack.getItem() instanceof Resonance.Focus && old.isEmpty()) return true;
         return canReplaceCurrentItem(stack, old) && (old.isEmpty() || getInventory().canAddItem(old));
     }
 

@@ -51,7 +51,7 @@ final class VenusResidentSupplies {
     static boolean combatGear(ItemStack stack) {
         return !stack.isEmpty() && (Mob.getEquipmentSlotForItem(stack).isArmor()
                 || stack.getItem() instanceof SwordItem || stack.getItem() instanceof AxeItem
-                || stack.getItem() instanceof TridentItem);
+                || stack.getItem() instanceof TridentItem || stack.getItem() instanceof Resonance.Focus);
     }
 
     static boolean collectible(ItemStack stack) {
