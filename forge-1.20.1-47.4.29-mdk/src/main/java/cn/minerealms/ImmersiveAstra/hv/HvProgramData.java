@@ -41,9 +41,16 @@ public final class HvProgramData extends SavedData {
     public Progress progress(UUID owner){return players.computeIfAbsent(owner,k->new Progress());}
     public UUID certifyGround(UUID owner){var p=progress(owner);if(p.groundProof==null)p.groundProof=UUID.randomUUID();setDirty();return p.groundProof;}
     public UUID certifyVacuum(UUID owner){var p=progress(owner);if(p.vacuumProof==null){p.vacuumProof=UUID.randomUUID();setDirty();}return p.vacuumProof;}
+    public boolean canCertifyCrew(UUID owner) {
+        var progress = progress(owner);
+        return progress.crewProof != null || progress.vacuumProof != null && missions.values().stream().anyMatch(m ->
+                owner.equals(m.owner) && m.vehicle == HvVehicle.C20 && m.purpose == HvMissionPurpose.UNCREWED_TEST
+                        && !m.crewed && !m.active && m.collected && m.landed && m.flight && m.orbit
+                        && Objects.equals(m.homeDimension, m.dimension));
+    }
     public UUID certifyCrew(UUID owner){
         var p=progress(owner);if(p.crewProof!=null)return p.crewProof;
-        if(p.vacuumProof==null||missions.values().stream().noneMatch(m->owner.equals(m.owner)&&m.vehicle==HvVehicle.C20&&m.purpose==HvMissionPurpose.UNCREWED_TEST&&!m.crewed&&!m.active&&m.collected&&m.landed&&m.flight&&m.orbit&&m.homeDimension.equals(m.dimension)))return null;
+        if(!canCertifyCrew(owner))return null;
         p.crewProof=UUID.randomUUID();setDirty();return p.crewProof;
     }
     public boolean mayCrew(UUID owner){return progress(owner).crewProof!=null;}
@@ -60,7 +67,14 @@ public final class HvProgramData extends SavedData {
         var tag=stack.getTag();UUID proof=crew?progress(owner).crewProof:progress(owner).vacuumProof;
         return proof!=null&&tag.hasUUID("AstraOwner")&&owner.equals(tag.getUUID("AstraOwner"))&&tag.hasUUID("AstraProof")&&proof.equals(tag.getUUID("AstraProof"));
     }
-    public boolean mayLaunch(UUID owner,HvVehicle vehicle){var p=progress(owner);return p.groundProof!=null&&(vehicle==HvVehicle.P01||p.guidance)&&(vehicle!=HvVehicle.C20||p.orbital);}
+    public boolean mayLaunch(UUID owner, HvVehicle vehicle) {
+        var p = progress(owner);
+        if (p.groundProof == null || vehicle != HvVehicle.P01 && !p.guidance
+                || vehicle.orbitalDelivery() && !p.orbital) return false;
+        return vehicle != HvVehicle.H40 || missions().stream().anyMatch(m -> m.owner.equals(owner)
+                && m.vehicle == HvVehicle.C20 && m.purpose == HvMissionPurpose.FREIGHT
+                && m.cargoReceived && m.landed && m.collected);
+    }
     public Collection<Mission> missions(){return Collections.unmodifiableCollection(missions.values());}
 
     public void pickUpCargo(UUID id) {
@@ -83,7 +97,15 @@ public final class HvProgramData extends SavedData {
                 &&m.vehicle==HvVehicle.L10&&m.propulsion==profile&&!m.active&&!m.crewed&&m.landed&&m.flight&&m.orbit
                 &&m.collected&&m.transfers==2&&Level.OVERWORLD.equals(m.homeDimension)&&m.homeDimension.equals(m.dimension));
     }
-    public boolean capacity(){return missions.values().stream().filter(m -> m.active && !m.phase.equals("PAD")).limit(16).count() < 16;}
+    public boolean capacity() {
+        return missions.values().stream().filter(HvProgramData::usesFlightSlot).limit(16).count() < 16;
+    }
+
+    private static boolean usesFlightSlot(Mission mission) {
+        boolean parkedConstruction = mission.purpose == HvMissionPurpose.CONSTRUCTION
+                && mission.operationComplete && mission.docked && mission.phase.equals("ORBIT");
+        return mission.active && !mission.phase.equals("PAD") && !parkedConstruction;
+    }
     public Mission create(UUID owner,UUID entity,HvVehicle vehicle,ResourceKey<Level> home,BlockPos site){
         if(!capacity())throw new IllegalStateException("HV concurrent flight limit reached");
         Mission m=new Mission();m.id=UUID.randomUUID();m.owner=owner;m.entity=entity;m.vehicle=vehicle;m.homeDimension=home;m.dimension=home;m.site=site.immutable();missions.put(m.id,m);setDirty();return m;

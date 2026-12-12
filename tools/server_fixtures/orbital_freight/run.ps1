@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)][string]$RunRoot,
     [string]$Gradle,
     [Parameter(Mandatory)][switch]$AcceptEula,
-    [ValidateSet('all','dock','supplydemo','checkpoint','resume','faults','s50first','s50resume','custody','custodyresume','showcase','signal','signalresume','pipeworkshop')][string]$Stage = 'all',
+    [ValidateSet('all','dock','supplydemo','heavy','heavyresume','hatches','checkpoint','resume','faults','s50first','s50resume','custody','custodyresume','showcase','signal','signalresume','pipeworkshop')][string]$Stage = 'all',
     [string]$SeedWorld,
     [int]$Port = 25648,
     [string]$JavaInstallations
@@ -29,9 +29,9 @@ foreach ($phase in $stages) {
         throw "Choose a fresh RunRoot for $phase. Existing world preserved at $stageRoot"
     }
     New-Item -ItemType Directory -Force $stageRoot | Out-Null
-    if ($phase -eq 'showcase') {
+    if ($phase -in @('showcase','heavyresume')) {
         if (!$SeedWorld -or !(Test-Path -LiteralPath (Join-Path $SeedWorld 'level.dat'))) {
-            throw 'Provide the world directory of a completed custody test with -SeedWorld.'
+            throw 'Provide the custody or heavy freight world directory with -SeedWorld.'
         }
         Copy-Item -LiteralPath (Resolve-Path -LiteralPath $SeedWorld).Path -Destination (Join-Path $stageRoot 'world') -Recurse
     }
@@ -73,7 +73,7 @@ foreach ($phase in $stages) {
     $marker = if ($phase.StartsWith('s50')) { 'S50 PASS' } elseif ($phase -eq 'showcase') {
         'FACTORY SHOWCASE PASS'
     } elseif ($phase.StartsWith('signal')) { 'ASTRA SIGNAL PASS' }
-    elseif ($phase -eq 'pipeworkshop') { 'PIPE WORKSHOP PASS' } else { 'ORBITAL_LOOP PASS' }
+    elseif ($phase -eq 'pipeworkshop') { 'PIPE WORKSHOP PASS' } elseif ($phase -eq 'hatches') { 'PAD HATCHES PASS' } else { 'ORBITAL_LOOP PASS' }
     if (!(Select-String -Quiet -SimpleMatch -LiteralPath $log -Pattern $marker)) {
         throw "Missing pass marker for $phase. See $log"
     }

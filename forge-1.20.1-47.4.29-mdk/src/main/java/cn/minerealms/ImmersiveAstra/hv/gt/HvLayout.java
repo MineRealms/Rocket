@@ -8,7 +8,7 @@ import java.util.List;
 public record HvLayout(int width,int depth,int height,boolean fluids,boolean solar, Apron side) {
     public enum Apron { NONE, LEFT, RIGHT }
     public record Cell(int x,int y,int z,char symbol) {}
-    public static HvLayout pad(HvVehicle vehicle){return new HvLayout(vehicle.foundationWidth(),vehicle==HvVehicle.C20?25:vehicle.foundationWidth(),vehicle.foundationHeight(),true,false,vehicle == HvVehicle.C20 ? Apron.LEFT : Apron.RIGHT);}
+    public static HvLayout pad(HvVehicle vehicle){return new HvLayout(vehicle.foundationWidth(),vehicle.foundationDepth(),vehicle.foundationHeight(),true,false,vehicle.orbitalDelivery() ? Apron.LEFT : Apron.RIGHT);}
     public static HvLayout testStand(){return new HvLayout(9,5,3,true,false,Apron.NONE);}
     public static HvLayout telemetry(){return new HvLayout(5,3,3,false,false,Apron.NONE);}
     public static HvLayout photovoltaic(){return new HvLayout(9,9,2,false,true,Apron.NONE);}
@@ -41,6 +41,11 @@ public record HvLayout(int width,int depth,int height,boolean fluids,boolean sol
             if(x==width-2)return 'E';
             if(fluids&&(x==1||x==2))return 'F';
             return 'H';
+        }
+        if (width == HvVehicle.H40.foundationWidth()) {
+            int dx = Math.abs(x - width / 2), dz = Math.abs(z - depth / 2);
+            if (dx >= 7 && dx <= 8 && dz <= 5) return 'C';
+            if (dx >= 6 && dx <= 7 && dz <= 3 && y == height - 1) return 'C';
         }
         if(solar&&y==height-1&&x>0&&x<width-1&&z>0&&z<depth-1)return 'P';
         return y==0||x==0||z==0||x==width-1||z==depth-1?'C':' ';

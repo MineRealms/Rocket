@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "model": "immersiveastra:assimp_collision_models/hv/h40_capsule.obj",
+  "cubeSize": 0.25,
+  "mergeBoxes": true,
+  "maxBoxes": 4096,
+  "maxVoxels": 4000000,
+  "fill": "surface"
+}

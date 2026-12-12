@@ -52,7 +52,7 @@ final class FreightLinkItem extends Item {
         }
         if (!level.dimension().equals(Level.OVERWORLD)) return InteractionResult.PASS;
         var machine = MetaMachine.getMachine(level, address.pos());
-        if (machine instanceof HvGroundMachine pad && pad.kind() == HvGroundMachine.Kind.LP2 && pad.isFormed()) {
+        if (machine instanceof HvGroundMachine pad && pad.freightCarrier() && pad.isFormed()) {
             if (!TelemetryAssets.controls(level, address.pos(), player.getUUID())) return reply(player, "denied", false);
             tag.put("Carrier", address.save());
             tag.putBoolean("Elevator", false);

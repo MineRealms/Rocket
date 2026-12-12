@@ -2,6 +2,8 @@ package cn.minerealms.ImmersiveAstra.client.rocket;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.hv.*;
+import cn.minerealms.ImmersiveAstra.launch.LaunchMeshes;
+import cn.minerealms.ImmersiveAstra.launch.physics.HatchClearance;
 import com.google.gson.*;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
@@ -14,6 +16,7 @@ import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Quaternionf;
+import org.joml.Matrix4f;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -49,10 +52,24 @@ public final class HvRenderers {
                 draw(vehicle,part,pose,buffers,light,partial);pose.popPose();
             }
             if(entity.throttle()>.001&&!entity.isDebris()){
-                String phase=entity.state().getString("Phase");double nozzle=phase.equals("ASCENT2")||phase.equals("DEORBIT")?(vehicle==HvVehicle.C20?25.22:19.22):0;
-                pose.pushPose();pose.translate(0,nozzle,0);RocketEffects.renderHv(pose,buffers,vehicle==HvVehicle.P01?.83f:phase.equals("ASCENT2")?.8f:1.1f,(float)entity.throttle(),entity.state().getDouble("Altitude")>70_000,entity.tickCount+partial);pose.popPose();
+                String phase=entity.state().getString("Phase");double nozzle=phase.equals("ASCENT2")||phase.equals("DEORBIT")?vehicle.upperEngineHeight():0;
+                float scale = vehicle == HvVehicle.P01 ? .83f : phase.equals("ASCENT2") ? .8f : 1.1f;
+                if (vehicle == HvVehicle.H40 && nozzle == 0) {
+                    for (int x = -2; x <= 2; x += 4) for (int z = -2; z <= 2; z += 4)
+                        enginePlume(entity, pose, buffers, partial, x, 0, z, 1);
+                }
+                enginePlume(entity, pose, buffers, partial, 0, nozzle, 0, scale);
             }
-            if(vehicle==HvVehicle.C20&&entity.state().getInt("Docking")==1)renderDockingJets(entity,pose,buffers,partial);
+            if(vehicle.orbitalDelivery()&&entity.state().getInt("Docking")==1)renderDockingJets(entity,pose,buffers,partial);
+            pose.popPose();
+        }
+
+        private void enginePlume(HvRocketEntity entity, PoseStack pose, MultiBufferSource buffers,
+                                 float partial, int x, double y, int z, float scale) {
+            pose.pushPose();
+            pose.translate(x, y, z);
+            RocketEffects.renderHv(pose, buffers, scale, (float) entity.throttle(),
+                    entity.state().getDouble("Altitude") > 70_000, entity.tickCount + partial);
             pose.popPose();
         }
 
@@ -60,23 +77,27 @@ public final class HvRenderers {
             var translation=entity.dockingForce();
             var rotation=entity.dockingTorque();
             if(translation.lengthSqr()+rotation.lengthSqr()<.0025)return;
-            renderJetRing(42.20,2.45,translation,rotation,entity.tickCount+partial,pose,buffers);
-            renderJetRing(46.30,2.28,translation,rotation,entity.tickCount+partial,pose,buffers);
-        }
-
-        private void renderJetRing(double height,double radius,Vec3 translation,Vec3 rotation,float time,
-                                   PoseStack pose,MultiBufferSource buffers) {
-            // These are the two thruster rings authored by build_c20_assets.py.
-            for(int x=-1;x<=1;x+=2)for(int z=-1;z<=1;z+=2){
-                renderJet(new Vec3(x*(radius+.47),height,z*radius),new Vec3(x,0,0),translation,rotation,time,pose,buffers);
-                renderJet(new Vec3(x*radius,height,z*(radius+.47)),new Vec3(0,0,z),translation,rotation,time,pose,buffers);
+            if (entity.vehicle() == HvVehicle.H40) {
+                renderJetRing(67.8, 3.42, HvVehicle.H40.payloadOrigin, translation, rotation, entity.tickCount + partial, pose, buffers);
+            } else {
+                renderJetRing(42.20, 2.45, HvVehicle.C20.payloadOrigin, translation, rotation, entity.tickCount + partial, pose, buffers);
+                renderJetRing(46.30, 2.28, HvVehicle.C20.payloadOrigin, translation, rotation, entity.tickCount + partial, pose, buffers);
             }
         }
 
-        private void renderJet(Vec3 outlet,Vec3 exhaust,Vec3 translation,Vec3 rotation,float time,
+        private void renderJetRing(double height,double radius,double origin,Vec3 translation,Vec3 rotation,float time,
+                                   PoseStack pose,MultiBufferSource buffers) {
+            // These are the two thruster rings authored by build_c20_assets.py.
+            for(int x=-1;x<=1;x+=2)for(int z=-1;z<=1;z+=2){
+                renderJet(new Vec3(x*(radius+.47),height,z*radius),new Vec3(x,0,0),origin,translation,rotation,time,pose,buffers);
+                renderJet(new Vec3(x*radius,height,z*(radius+.47)),new Vec3(0,0,z),origin,translation,rotation,time,pose,buffers);
+            }
+        }
+
+        private void renderJet(Vec3 outlet,Vec3 exhaust,double origin,Vec3 translation,Vec3 rotation,float time,
                                PoseStack pose,MultiBufferSource buffers) {
             var thrust=exhaust.scale(-1);
-            var lever=outlet.subtract(0,HvVehicle.C20.payloadOrigin+1,0);
+            var lever=outlet.subtract(0,origin+1,0);
             double command=translation.dot(thrust)*.55+rotation.dot(lever.cross(thrust))*.22;
             if(command<=.08)return;
             pose.pushPose();
@@ -90,8 +111,24 @@ public final class HvRenderers {
         public Pad(EntityRendererProvider.Context context){super(context);shadowRadius=0;}
         @Override public ResourceLocation getTextureLocation(HvPadEntity entity){return RocketRenderer.WHITE;}
         @Override public void render(HvPadEntity entity,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
-            if(!entity.state().getBoolean("Active"))return;pose.pushPose();pose.mulPose(new Quaternionf().rotationY((float)Math.toRadians(180-entity.state().getFloat("Yaw"))));
-            for(Part part:parts(entity.vehicle()))if(part.bit()==0){pose.pushPose();Vec3 point=part.origin().add(entity.partOffset(part.id(),partial));pose.translate(point.x,point.y,point.z);draw(entity.vehicle(),part,pose,buffers,light,partial);pose.popPose();}pose.popPose();
+            if (!entity.active()) return;
+            var facing = entity.orientation();
+            var hatches = HatchClearance.local(entity.hatchClearance(), entity.position(), facing, new Vec3(1, 1, 1));
+            pose.pushPose();
+            pose.mulPose(facing);
+            for (var part : parts(entity.vehicle())) {
+                if (part.bit() != 0) continue;
+                Vec3 point = part.origin().add(entity.partOffset(part.id(), partial));
+                var transform = new Matrix4f().translation((float) point.x, (float) point.y, (float) point.z);
+                String asset = entity.vehicle().assetDirectory + "/" + part.id();
+                pose.pushPose();
+                pose.translate(point.x, point.y, point.z);
+                if (!LaunchMeshes.available() || !NativeLaunchRenderer.drawPad(entity, asset, transform, hatches, pose, buffers, light, partial)) {
+                    for (var batch : SpacecraftMesh.batches(asset)) batch.drawPad(entity, transform, hatches, pose.last(), buffers, light);
+                }
+                pose.popPose();
+            }
+            pose.popPose();
         }
     }
 }

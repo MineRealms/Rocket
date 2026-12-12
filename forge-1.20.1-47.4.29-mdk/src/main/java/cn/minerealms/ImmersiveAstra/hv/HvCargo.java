@@ -1,6 +1,6 @@
 package cn.minerealms.ImmersiveAstra.hv;
 
-/** C20 gameplay mass budget in kilograms. The crewless bus replaces the crew capsule on cargo missions. */
+/** Payload and service-bus budgets in kilograms. */
 public final class HvCargo {
     public static final double BUS_MASS = 1100;
     public static final double MAX_PAYLOAD = 4000;
@@ -13,5 +13,21 @@ public final class HvCargo {
 
     public static double payload(int items,int fuel,int oxidizer) {
         return BUS_MASS+items*ITEM_MASS+fuel*.8+oxidizer*1.14;
+    }
+
+    public static double busMass(HvVehicle vehicle) {
+        return vehicle == HvVehicle.H40 ? 2600 : BUS_MASS;
+    }
+
+    public static double limit(HvVehicle vehicle) {
+        return vehicle == HvVehicle.H40 ? 16_000 : MAX_PAYLOAD;
+    }
+
+    public static double freightMass(HvVehicle vehicle, int units, boolean fluid) {
+        return busMass(vehicle) + units * (fluid ? 1 : ITEM_MASS);
+    }
+
+    public static int freightUnits(HvVehicle vehicle, boolean fluid) {
+        return (int) ((limit(vehicle) - busMass(vehicle)) / (fluid ? 1 : ITEM_MASS));
     }
 }

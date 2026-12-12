@@ -179,9 +179,9 @@ public final class HvRocketEntity extends Entity {
         return configureStation(actor,id,delivery?HvMissionPurpose.CONSTRUCTION:HvMissionPurpose.CREW);
     }
     public boolean configureStation(UUID actor,UUID id,HvMissionPurpose purpose){
-        if(!(level() instanceof ServerLevel level)||vehicle()!=HvVehicle.C20||computer.phase()!=HvFlightComputer.Phase.PAD||!Objects.equals(owner,actor))return false;
+        if(!(level() instanceof ServerLevel level)||!vehicle().orbitalDelivery()||computer.phase()!=HvFlightComputer.Phase.PAD||!Objects.equals(owner,actor))return false;
         var s=StationData.get(level.getServer()).station(id);
-        if(purpose==null||!StationLogistics.targetAllowed(s,purpose,actor))return false;
+        if(purpose==null||vehicle()==HvVehicle.H40&&purpose!=HvMissionPurpose.FREIGHT||!StationLogistics.targetAllowed(s,purpose,actor))return false;
         if (!id.equals(stationId) || purpose != missionPurpose) invitedPassenger = null;
         stationId=id;missionPurpose=purpose;stationDelivery=purpose==HvMissionPurpose.CONSTRUCTION;synchronize();return true;
     }
@@ -320,6 +320,7 @@ public final class HvRocketEntity extends Entity {
 
     private float berthYaw(){
         if(!(level() instanceof ServerLevel server))return launchYaw;
+        if (vehicle() == HvVehicle.H40) return 180;
         var station=crewDockingStation(server);
         // Align the +X hatch with the deck at the fixed S-0 berth.
         return station != null && station.stacked() && missionPurpose == HvMissionPurpose.CREW && !legacyCollarBerth ? 270
@@ -330,7 +331,7 @@ public final class HvRocketEntity extends Entity {
     public BlockPos freightDock() { return freightDock; }
 
     public void selectFreightDock(BlockPos dock, BlockPos landing) {
-        if (missionPurpose == HvMissionPurpose.FREIGHT && vehicle() == HvVehicle.C20
+        if (missionPurpose == HvMissionPurpose.FREIGHT && vehicle().orbitalDelivery()
                 && computer.phase() == HvFlightComputer.Phase.ORBIT) {
             freightDock = dock.immutable();
             freightLanding = landing.immutable();
@@ -370,11 +371,16 @@ public final class HvRocketEntity extends Entity {
     }
     public boolean launch(UUID actor){
         if(!(level() instanceof ServerLevel server)||!home.equals(Level.OVERWORLD)||!Objects.equals(owner,actor)||debris||!loaded()||computer.phase()!=HvFlightComputer.Phase.PAD)return false;
-        if(vehicle()==HvVehicle.C20){var ground=com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(server,controller);if(!(ground instanceof cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine pad)||pad.craft()!=this||pad.pad()==null||!pad.pad().launchReady())return false;}
+        if (vehicle().orbitalDelivery()) {
+            var ground = com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(server, controller);
+            if (!(ground instanceof cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine pad)
+                    || pad.vehicle() != vehicle() || !pad.isFormed() || pad.craft() != this || pad.pad() == null
+                    || !pad.pad().launchReady()) return false;
+        }
         var data=HvProgramData.get(server.getServer());if(!data.mayLaunch(actor,vehicle()))return false;
         if(computer.propulsion().arcane()&&(!ArcaneContent.enabled(computer.propulsion())||!data.progress(actor).orbital
                 ||!computer.propulsion().fuelId().equals(fuelId)||!getPassengers().isEmpty()))return false;
-        if(vehicle()==HvVehicle.C20){var s=StationData.get(server.getServer()).station(stationId);
+        if(vehicle().orbitalDelivery()){var s=StationData.get(server.getServer()).station(stationId);
             if(!StationLogistics.targetAllowed(s,missionPurpose,actor)||stationDelivery&&!StationService.hasPreparedConstruction(s,getUUID()))return false;
             if(missionPurpose.uncrewed()&&!getPassengers().isEmpty())return false;
             if(missionPurpose.returnsAutomatically()&&StationService.hasServiceFlight(server.getServer(),stationId,getUUID()))return false;
@@ -386,12 +392,12 @@ public final class HvRocketEntity extends Entity {
             if(missionPurpose==HvMissionPurpose.FREIGHT&&!FreightData.get(server.getServer()).permitsLaunch(server.getServer(),this))return false;
         }
         var route=flightRoute();if(route==null||!route.targetEnv().orbitLike())return false;
-        if(vehicle()==HvVehicle.C20){
+        if(vehicle().orbitalDelivery()){
             double payload=vehicle().payloadMass;
             if(stationDelivery)payload=StationService.constructionPayload(StationData.get(server.getServer()).station(stationId));
             else if(missionPurpose.logistics())payload=StationLogistics.get(server.getServer()).payloadMass(this);
             else if(missionPurpose==HvMissionPurpose.FREIGHT)payload=FreightData.get(server.getServer()).launchPayload(this);
-            if(payload>HvCargo.MAX_PAYLOAD)return false;
+            if(payload>HvCargo.limit(vehicle()))return false;
             computer.loadPayload(payload);
         }
         if(mission==null){if(!data.capacity())return false;mission=data.create(owner,getUUID(),vehicle(),home,controller).id;}
@@ -500,7 +506,7 @@ public final class HvRocketEntity extends Entity {
         }
         var route=flightRoute();
         if(route==null){computer.fail("route_missing");finishUpdate();return false;}
-        if(vehicle()==HvVehicle.C20&&computer.phase()==HvFlightComputer.Phase.ORBIT){
+        if(vehicle().orbitalDelivery()&&computer.phase()==HvFlightComputer.Phase.ORBIT){
             var s=StationData.get(server.getServer()).station(stationId);if(s==null){computer.fail("station_missing");finishUpdate();return false;}
             // Grants may change during ascent or while a ship is moored. Preserve the
             // mission and its unused cargo; return the pilot's craft to its own pad.
@@ -522,6 +528,12 @@ public final class HvRocketEntity extends Entity {
                 approachLeg=0;approachSpeed=0;docking=1;
             }
             Vec3 target=orbitBerth(s),delta=target.subtract(position());
+            if (vehicle() == HvVehicle.H40 && docking < 3
+                    && !cn.minerealms.ImmersiveAstra.station.HeavyCargoBerth.ready(server, s)) {
+                setDeltaMovement(Vec3.ZERO);
+                if ((dockingSeconds += dt) >= 120) returnAutomatically(server, s);
+                return false;
+            }
             if(freight&&docking<3&&!missionPurpose.returnsAutomatically()){
                 boolean occupied=s.docked.stream().filter(id->!id.equals(getUUID())).map(server::getEntity)
                         .anyMatch(entity->entity instanceof HvRocketEntity other&&!other.stationDelivery&&other.docked());
@@ -565,6 +577,11 @@ public final class HvRocketEntity extends Entity {
             }
             if(docking==3&&missionPurpose.returnsAutomatically()){
                 if(missionPurpose==HvMissionPurpose.FREIGHT){
+                    if (vehicle() == HvVehicle.H40
+                            && !cn.minerealms.ImmersiveAstra.station.HeavyCargoBerth.ready(server, s)) {
+                        if ((dockingSeconds += dt) >= 120) returnAutomatically(server, s);
+                        return false;
+                    }
                     if(tickCount%20!=0)return false;
                     if(!FreightData.get(server.getServer()).docked(server.getServer(),this))return false;
                     s.dock(getUUID(),computer.totalMass());StationData.get(server.getServer()).setDirty();
@@ -608,7 +625,7 @@ public final class HvRocketEntity extends Entity {
             Vec3 position=scenePosition(target);ServerLevel destination=server.getServer().getLevel(target);
             if(destination==null){computer.fail("destination_missing");finishUpdate();return false;}
             Vec3 velocity=position.subtract(position());
-            Entity moved=vehicle()==HvVehicle.C20?SpaceTransit.move(this,destination,position):changeDimension(destination,new ITeleporter(){
+            Entity moved=vehicle().orbitalDelivery()?SpaceTransit.move(this,destination,position):changeDimension(destination,new ITeleporter(){
                 @Override public PortalInfo getPortalInfo(Entity entity,ServerLevel level,Function<ServerLevel,PortalInfo> fallback){return new PortalInfo(position,velocity,getYRot(),0);}
                 @Override public boolean isVanilla(){return false;}
                 @Override public boolean playTeleportSound(net.minecraft.server.level.ServerPlayer player,ServerLevel a,ServerLevel b){return false;}
@@ -688,6 +705,7 @@ public final class HvRocketEntity extends Entity {
     private Vec3 orbitBerth(StationData.Station station){
         Vec3 crewBerth=station.berth();
         if(stationDelivery)return crewBerth.add(24,0,0);
+        if (vehicle() == HvVehicle.H40) return cn.minerealms.ImmersiveAstra.station.HeavyCargoBerth.shipPosition(station);
         if(missionPurpose.returnsAutomatically())return crewBerth.add(-16,0,0);
         if (station.stacked() && missionPurpose == HvMissionPurpose.CREW) {
             var localHatch = HvMeshData.hardpoint(HvVehicle.C20, "c20", "hatch_center")
@@ -712,7 +730,7 @@ public final class HvRocketEntity extends Entity {
             double anchor=computer.payloadReleased()?vehicle().payloadOrigin*Math.min(1,h/5000):vehicle().payloadOrigin;
             y=homeFootY+anchor+h*(boundary-homeFootY-vehicle().payloadOrigin)/100_000;
         }else {var route=flightRoute();y=(route==null?600:route.targetBoundaryY())+(h-100_000)*.005;}
-        if(vehicle()==HvVehicle.C20&&!dimension.equals(home)&&level() instanceof ServerLevel server){var s=StationData.get(server.getServer()).station(stationId);if(s!=null){
+        if(vehicle().orbitalDelivery()&&!dimension.equals(home)&&level() instanceof ServerLevel server){var s=StationData.get(server.getServer()).station(stationId);if(s!=null){
             // A service craft may be at the outer berth or returning from an aborted approach.
             if(returnAltitude>0)return new Vec3(getX(),s.berth().y+(h-returnAltitude)*.001,getZ());
             return s.approach().add(0,Math.max(0,h-100000)*.0005,0);
@@ -743,7 +761,7 @@ public final class HvRocketEntity extends Entity {
         HvFlightLeases.prepare(this,target,center);
         var list=new ArrayList<CompletableFuture<?>>();for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)list.add(destination.getChunkSource().getChunkFuture(center.x+x,center.z+z,ChunkStatus.FULL,true));preparation=List.copyOf(list);
     }
-    private cn.minerealms.ImmersiveAstra.dimension.FlightRoute flightRoute(){return vehicle()==HvVehicle.C20&&level() instanceof ServerLevel level?PlanetRegistry.route(home,StationService.host(level.getServer())):PlanetRegistry.route(home);}
+    private cn.minerealms.ImmersiveAstra.dimension.FlightRoute flightRoute(){return vehicle().orbitalDelivery()&&level() instanceof ServerLevel level?PlanetRegistry.route(home,StationService.host(level.getServer())):PlanetRegistry.route(home);}
     private boolean prepared(ResourceKey<Level> target){return target.equals(preparing)&&!preparation.isEmpty()&&preparation.stream().allMatch(f->f.isDone()&&!f.isCompletedExceptionally());}
     private boolean waitForPreparation(){if(tickCount-preparationStarted>600){computer.fail("world_preparation_timeout");finishUpdate();}setDeltaMovement(Vec3.ZERO);synchronize();return false;}
     public void keepTickets(){HvFlightLeases.keep(this);}
@@ -824,7 +842,7 @@ public final class HvRocketEntity extends Entity {
         Vec3 p=localToWorld(local);move.accept(passenger,p.x,p.y,p.z);passenger.fallDistance=0;}}
     @Override public boolean shouldRiderSit(){return !isCabinFree();}
     @Override public boolean isInvulnerableTo(net.minecraft.world.damagesource.DamageSource source){return true;}
-    @Override public AABB getBoundingBoxForCulling(){return new AABB(getX()-24,getY()-vehicle().height,getZ()-24,getX()+24,getY()+12,getZ()+24);}
+    @Override public AABB getBoundingBoxForCulling(){return new AABB(getX()-24,getY()-vehicle().height,getZ()-24,getX()+24,getY()+(vehicle()==HvVehicle.H40?16:12),getZ()+24);}
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket(){return NetworkHooks.getEntitySpawningPacket(this);}
     @Override protected void addAdditionalSaveData(CompoundTag tag){
         if (freightDock != null && freightLanding != null) {

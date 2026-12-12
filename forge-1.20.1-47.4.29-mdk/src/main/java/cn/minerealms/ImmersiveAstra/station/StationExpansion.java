@@ -37,7 +37,7 @@ final class StationExpansion {
         player.displayClientMessage(Component.translatable("immersiveastra.station.expansion.started"), true);
     }
 
-    static boolean pay(Player player, Map<Item, Integer> bill) {
+    static boolean canPay(Player player, Map<Item, Integer> bill) {
         if (player.isCreative()) return true;
         var inventory = player.getInventory().items;
         var missing = Component.translatable("immersiveastra.station.expansion.materials");
@@ -55,6 +55,13 @@ final class StationExpansion {
             player.displayClientMessage(missing, false);
             return false;
         }
+        return true;
+    }
+
+    static boolean pay(Player player, Map<Item, Integer> bill) {
+        if (player.isCreative()) return true;
+        if (!canPay(player, bill)) return false;
+        var inventory = player.getInventory().items;
         for (var entry : bill.entrySet()) {
             int remaining = entry.getValue();
             for (var stack : inventory) {

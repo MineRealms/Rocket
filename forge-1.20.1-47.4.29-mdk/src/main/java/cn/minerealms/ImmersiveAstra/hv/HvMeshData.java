@@ -36,7 +36,7 @@ public final class HvMeshData {
         return new Vec3(point.get(0).getAsDouble(),point.get(1).getAsDouble(),point.get(2).getAsDouble());
     }
     public static boolean isRocketPart(HvVehicle vehicle, String id) {
-        return id.startsWith(vehicle == HvVehicle.C20 ? "c20_" : vehicle == HvVehicle.P01 ? "p01_" : "l10_")
+        return id.startsWith(vehicle.partPrefix())
                 && !isNoseCover(id);
     }
 
@@ -68,10 +68,11 @@ public final class HvMeshData {
         if(!LaunchMeshes.available())return;Set<String> active=new HashSet<>();
         if(entity.state().getBoolean("Active")){
             Quaternionf rotation=entity.orientation();
+            var cuts = entity.hatchClearance();
             for(Part p:parts(entity.vehicle()))if(p.bit()==0&&!isNoseCover(p.id())&&p.collision()){
                 Vec3 origin=p.origin().add(entity.partOffset(p.id(),1));
                 org.joml.Vector3f local=new org.joml.Vector3f((float)origin.x,(float)origin.y,(float)origin.z);rotation.transform(local);
-                LaunchCollisions.update(entity,p.id(),entity.position().add(local.x,local.y,local.z),rotation,new Vec3(1,1,1));active.add(p.id());
+                LaunchCollisions.update(entity,p.id(),entity.position().add(local.x,local.y,local.z),rotation,new Vec3(1,1,1),cuts);active.add(p.id());
             }
         }
         LaunchCollisions.retain(entity,active);

@@ -78,8 +78,11 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         super.onUnload();
     }
 
+    private long[] hatchCells;
+
     @Override public void onStructureFormed() {
         super.onStructureFormed();
+        hatchCells = ServiceHatches.positions(getParts(), GTValues.EV);
         foundationBlocks = FoundationLayout.requiredCells().size();
         advanceRevision();
     }
@@ -88,6 +91,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         decommission();
         super.onStructureInvalid();
         foundationBlocks = 0;
+        hatchCells = null;
         advanceRevision();
     }
 
@@ -190,18 +194,21 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
     private void tickGround() {
         if(!foundationReady()||!chunksLoaded()) { if(commissioned)decommission();return; }
         if(!LaunchMeshes.ready(getLevel())) { status="no_model";return; }
+        if (hatchCells == null) hatchCells = ServiceHatches.positions(getParts(), GTValues.EV);
         LaunchPadEntity pad=pad();
         if(pad==null) {
             if(padId!=null&&++missingEntityTicks<100)return;
             pad=RocketRegistry.PAD.get().create(getLevel());if(pad==null)return;
             pad.setPos(origin());pad.configure(getPos(),getFrontFacing(),siteId);
             if(!clearAirspace(pad)){status="airspace";return;}
+            pad.setHatchCells(hatchCells);
             getLevel().addFreshEntity(pad);padId=pad.getUUID();missingEntityTicks=0;onChanged();
         }
         if(!commissioned) {
             if(!clearAirspace(pad)){status="airspace";return;}
             commissioned=true;pad.configure(getPos(),getFrontFacing(),siteId);pad.activate(true);status="ready";spawnControls(pad);
         }
+        pad.setHatchCells(hatchCells);
         RocketEntity craft=rocket();
         if(craft!=null) {
             pad.attach(craft);fuelMb=craft.loadedFuel();oxidizerMb=craft.loadedOxidizer();energyEu=craft.loadedEnergy();

@@ -51,6 +51,11 @@ public final class StationMachine extends MultiblockControllerMachine implements
         text.add(Component.translatable("immersiveastra.station.resources.b",(int)s.fuel,(int)s.oxidizer));
         text.add(Component.translatable("immersiveastra.station.module.anchor", s.anchor().toShortString()));
         if (s.status == StationData.Status.READY && getLevel() instanceof ServerLevel level) {
+            if (s.stacked()) {
+                text.add(Component.translatable(HeavyCargoBerth.ready(level, s)
+                        ? "immersiveastra.h40.berth.ready" : "immersiveastra.h40.berth.required",
+                        HeavyCargoBerth.collar(s).toShortString()));
+            }
             text.add(Component.translatable("immersiveastra.station.stage." + StationModules.installedStage(level, s)));
             if (s.phased()) text.add(Component.translatable("immersiveastra.station.grid_status",
                     s.industrialHeat, StationUtilities.HEAT_LIMIT, StationUtilities.busLimit(s), s.radiatorCount));
@@ -71,7 +76,7 @@ public final class StationMachine extends MultiblockControllerMachine implements
             case "board_c20" -> s.accessible(actor);
             case "supply" -> s.canAccessCargo(actor);
             case "airlocks" -> s.stacked() ? s.canAccessCargo(actor) || s.canDock(actor) : s.owns(actor);
-            case "expand_upper", "expand_lower" -> s.canBuild(actor);
+            case "expand_upper", "expand_lower", "assemble_heavy_bay" -> s.canBuild(actor);
             default -> s.owns(actor);
         };
         if (!permitted) return;
@@ -85,6 +90,7 @@ public final class StationMachine extends MultiblockControllerMachine implements
             case "charge_suit"->StationService.chargeSuit(s,player,level);
             case "expand_upper"->StationExpansion.order(level,s,player,1);
             case "expand_lower"->StationExpansion.order(level,s,player,2);
+            case "assemble_heavy_bay" -> HeavyBayAssembly.order(level, s, player);
             case "airlocks"->{
                 if (!(player instanceof net.minecraft.server.level.ServerPlayer server)) return;
                 if (!s.stacked()) {
@@ -126,11 +132,11 @@ public final class StationMachine extends MultiblockControllerMachine implements
 
     @Override public ModularUI createUI(Player player) {
         int width = ControlPanel.WIDTH;
-        var ui = ControlPanel.open(width, 219, this, player, getDefinition().getBlock().getDescriptionId())
+        var ui = ControlPanel.open(width, 242, this, player, getDefinition().getBlock().getDescriptionId())
                 .widget(ControlPanel.details(7, 31, width - 14, 75, getLevel().isClientSide ? null : this::addDisplayText))
                 .widget(ControlPanel.meters(110, width, 1, getLevel().isClientSide ? null : this::supplies));
         String[] commands = {"moon","earth","lander","supply","qualify","charge_suit","airlocks","board_c20",
-                "board_lander","expand_upper","expand_lower","lander_carrier"};
+                "board_lander","expand_upper","expand_lower","lander_carrier","assemble_heavy_bay"};
         for (int i = 0; i < commands.length; i++) {
             String command = commands[i];
             ui.widget(ControlPanel.button(7 + (i % 4) * 91, 145 + (i / 4) * 23, 86, 19,

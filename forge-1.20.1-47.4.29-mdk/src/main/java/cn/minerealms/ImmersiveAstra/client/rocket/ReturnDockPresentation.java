@@ -34,7 +34,7 @@ public final class ReturnDockPresentation {
             pose.pushPose();
             pose.translate(offset.x, offset.y, offset.z);
             pose.mulPose(Axis.YP.rotationDegrees(180 - dock.getFrontFacing().toYRot()));
-            NativeLaunchRenderer.drawModel("return_dock/deck.glb", pose, client.renderBuffers().bufferSource(),
+            if (!dock.heavy()) NativeLaunchRenderer.drawModel("return_dock/deck.glb", pose, client.renderBuffers().bufferSource(),
                     LevelRenderer.getLightColor(world, dock.landing()), event.getPartialTick());
             pose.popPose();
         }

@@ -10,7 +10,7 @@ public final class HvFlightAssertions {
             boolean commandedReturn=false;
             for(int step=0;step<48_100&&!f.terminal();step++){
                 f.step(.05);
-                if(vehicle==HvVehicle.C20&&f.phase()==HvFlightComputer.Phase.ORBIT&&f.snapshot().phaseTime()>=60){
+                if(vehicle.orbitalDelivery()&&f.phase()==HvFlightComputer.Phase.ORBIT&&f.snapshot().phaseTime()>=60){
                     check(f.verifiedOrbit(),"C20 reaches verified orbit before crew command");
                     check(f.returnFromOrbit(),"C20 accepts explicit deorbit command");
                     check(!f.returnFromOrbit(),"duplicate deorbit rejected");commandedReturn=true;
@@ -25,7 +25,7 @@ public final class HvFlightAssertions {
             check(f.snapshot().peakAltitude()<500_000,"bounded mission altitude");
             check(f.usedPropellant()>0,"consumes actual fuel");
             check(f.verifiedOrbit()==(vehicle!=HvVehicle.P01),"L10 and C20 certify orbit");
-            if(vehicle==HvVehicle.C20)check(commandedReturn,"C20 waited for explicit return");
+            if(vehicle.orbitalDelivery())check(commandedReturn,"C20 waited for explicit return");
         }
         var loaded=new HvFlightComputer(HvVehicle.C20);
         loaded.loadPayload(HvCargo.MAX_PAYLOAD);
@@ -46,6 +46,17 @@ public final class HvFlightAssertions {
             for(int i=0;i<48_100&&!ship.terminal();i++)ship.step(.05);
             check(ship.phase()==HvFlightComputer.Phase.LANDED,"loaded or unloaded cargo return: "+ship.snapshot());
         }
+        check(HvCargo.freightUnits(HvVehicle.C20, false) == 290, "C20 legacy freight capacity");
+        check(HvCargo.freightUnits(HvVehicle.H40, false) == 1340, "H40 heavy item capacity");
+        var fullHeavy = new HvFlightComputer(HvVehicle.H40);
+        fullHeavy.loadPayload(HvCargo.limit(HvVehicle.H40));
+        check(fullHeavy.begin(), "H40 launches at the cargo limit");
+        for(int i=0;i<24_000&&!fullHeavy.terminal()&&fullHeavy.phase()!=HvFlightComputer.Phase.ORBIT;i++)fullHeavy.step(.05);
+        check(fullHeavy.verifiedOrbit(), "H40 can orbit at the cargo limit: " + fullHeavy.snapshot());
+        check(fullHeavy.hasReturnReserve(HvCargo.limit(HvVehicle.H40)), "H40 has full-cargo return reserve");
+        check(fullHeavy.returnFromOrbit(), "H40 can return at the cargo limit");
+        for(int i=0;i<48_100&&!fullHeavy.terminal();i++)fullHeavy.step(.05);
+        check(fullHeavy.phase()==HvFlightComputer.Phase.LANDED, "H40 returns at the cargo limit: " + fullHeavy.snapshot());
         for(HvPropulsion profile:HvPropulsion.values()){
             if(!profile.arcane())continue;
             check(!profile.supports(HvVehicle.P01)&&!profile.supports(HvVehicle.C20),"arcane modules only fit the L-10");

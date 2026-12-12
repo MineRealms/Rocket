@@ -21,6 +21,8 @@ import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import com.mojang.logging.LogUtils;
 import org.joml.Matrix3f;
@@ -36,6 +38,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashMap;
+import java.util.WeakHashMap;
 
 final class SpacecraftMesh {
     static final String CRAFT="saturn_square";
@@ -67,15 +70,56 @@ final class SpacecraftMesh {
         for(Mesh mesh:meshes(file))groups.computeIfAbsent(new BatchKey(mesh.part,mesh.texture,mesh.a<.99f),Batch::new).meshes.add(mesh);
         return List.copyOf(groups.values());
     }
+    private record ClippedBatch(List<AABB> hatches, Matrix4f transform, List<Box> boxes, List<Mesh> meshes,
+                                List<Mesh> generated) {
+        boolean changed() { return boxes != null; }
+    }
+
     static final class Batch {
         private final BatchKey key;
         private final List<Box> boxes=new ArrayList<>();
         private final List<Mesh> meshes=new ArrayList<>();
+        private final Map<Entity, ClippedBatch> padVariants = new WeakHashMap<>();
         private VertexBuffer buffer;
         private boolean shaderpack;
         Batch(BatchKey key){this.key=key;}
         String part(){return key.part;}
         boolean translucent(){return key.translucent;}
+        void drawPad(Entity pad, Matrix4f transform, List<AABB> hatches, PoseStack.Pose pose,
+                     MultiBufferSource source, int light) {
+            if (hatches.isEmpty()) { draw(pose, source, light); return; }
+            var trimmed = padVariants.get(pad);
+            if (trimmed == null || !trimmed.hatches.equals(hatches) || !trimmed.transform.equals(transform)) {
+                trimmed = clip(transform, hatches);
+                padVariants.put(pad, trimmed);
+            }
+            if (!trimmed.changed()) { draw(pose, source, light); return; }
+            var type = key.translucent ? RenderType.entityTranslucent(key.texture) : RenderType.entitySolid(key.texture);
+            var vertices = source.getBuffer(type);
+            for (var box : trimmed.boxes) box(pose, vertices, box, light);
+            for (var mesh : trimmed.meshes) mesh(pose, vertices, mesh, light);
+            for (var mesh : trimmed.generated) emitMesh(pose, vertices, mesh, light);
+        }
+
+        private ClippedBatch clip(Matrix4f transform, List<AABB> hatches) {
+            var remainingBoxes = new ArrayList<Box>();
+            var remainingMeshes = new ArrayList<Mesh>();
+            var generated = new ArrayList<Mesh>();
+            for (var box : boxes) {
+                var trimmed = cutMesh(boxMesh(box), transform, hatches);
+                if (trimmed == null) remainingBoxes.add(box);
+                else if (trimmed.indices.length > 0) generated.add(trimmed);
+            }
+            for (var mesh : meshes) {
+                var trimmed = cutMesh(mesh, transform, hatches);
+                if (trimmed == null) remainingMeshes.add(mesh);
+                else if (trimmed.indices.length > 0) generated.add(trimmed);
+            }
+            if (remainingBoxes.size() == boxes.size() && remainingMeshes.size() == meshes.size())
+                return new ClippedBatch(hatches, new Matrix4f(transform), null, null, null);
+            return new ClippedBatch(hatches, new Matrix4f(transform), remainingBoxes, remainingMeshes, generated);
+        }
+
         void draw(PoseStack.Pose pose,MultiBufferSource source,int light){
             RenderType type=key.translucent?RenderType.entityTranslucent(key.texture):RenderType.entitySolid(key.texture);
             if(key.translucent){
@@ -171,6 +215,27 @@ final class SpacecraftMesh {
         }
         return boxes;
     }
+    private static Mesh cutMesh(Mesh mesh, Matrix4f transform, List<AABB> hatches) {
+        var cut = HatchMeshClipper.clip(flatten(mesh.positions, 3), flatten(mesh.normals, 3),
+                flatten(mesh.uv, 2), mesh.indices, transform, hatches);
+        if (cut == null) return null;
+        return new Mesh(mesh.part, mesh.texture, mesh.r, mesh.g, mesh.b, mesh.a, vectors(cut.positions(), 3),
+                vectors(cut.normals(), 3), vectors(cut.uv(), 2), cut.triangles());
+    }
+
+    private static float[] flatten(float[][] vectors, int width) {
+        if (vectors.length == 0) return null;
+        float[] output = new float[vectors.length * width];
+        for (int i = 0; i < vectors.length; i++) System.arraycopy(vectors[i], 0, output, i * width, width);
+        return output;
+    }
+
+    private static float[][] vectors(float[] values, int width) {
+        float[][] output = new float[values.length / width][width];
+        for (int i = 0; i < output.length; i++) System.arraycopy(values, i * width, output[i], 0, width);
+        return output;
+    }
+
     private static float[][] vectors(JsonArray array){float[][] result=new float[array.size()][];for(int i=0;i<result.length;i++){JsonArray vector=array.get(i).getAsJsonArray();result[i]=new float[vector.size()];for(int j=0;j<result[i].length;j++)result[i][j]=vector.get(j).getAsFloat();}return result;}
     private static Vec3 vector(JsonArray array){return new Vec3(array.get(0).getAsDouble(),array.get(1).getAsDouble(),array.get(2).getAsDouble());}
     static void mesh(PoseStack.Pose pose,VertexConsumer v,Mesh mesh,int light){
@@ -178,6 +243,10 @@ final class SpacecraftMesh {
             for(BakedQuad quad:BAKED_MESHES.computeIfAbsent(mesh,SpacecraftMesh::bake))v.putBulkData(pose,quad,mesh.r,mesh.g,mesh.b,light,OverlayTexture.NO_OVERLAY);
             return;
         }
+        emitMesh(pose, v, mesh, light);
+    }
+
+    private static void emitMesh(PoseStack.Pose pose, VertexConsumer v, Mesh mesh, int light) {
         for(int i=0;i+2<mesh.indices.length;i+=3)for(int corner=0;corner<4;corner++){
             int index=mesh.indices[i+Math.min(corner,2)];
             if(index<0||index>=mesh.positions.length)continue;
@@ -212,19 +281,44 @@ final class SpacecraftMesh {
         if(b.a>=.99f){for(BakedQuad quad:BAKED_BOXES.computeIfAbsent(b,SpacecraftMesh::bake))v.putBulkData(pose,quad,b.r,b.g,b.b,light,OverlayTexture.NO_OVERLAY);}
         else box(pose,v,b.x0,b.y0,b.z0,b.x1,b.y1,b.z1,b.r,b.g,b.b,b.a,light,b.uv);
     }
-    private static List<BakedQuad> bake(Box b){
+    private static float[][] boxFaces(Box b){
         float x0=b.x0,y0=b.y0,z0=b.z0,x1=b.x1,y1=b.y1,z1=b.z1;
-        float[][] faces={
+        return new float[][]{
             {x0,y0,z0,x0,y1,z0,x1,y1,z0,x1,y0,z0},{x1,y0,z1,x1,y1,z1,x0,y1,z1,x0,y0,z1},
             {x0,y0,z1,x0,y1,z1,x0,y1,z0,x0,y0,z0},{x1,y0,z0,x1,y1,z0,x1,y1,z1,x1,y0,z1},
             {x0,y1,z0,x0,y1,z1,x1,y1,z1,x1,y1,z0},{x0,y0,z1,x0,y0,z0,x1,y0,z0,x1,y0,z1}};
-        float[][] normals={{0,0,-1},{0,0,1},{-1,0,0},{1,0,0},{0,1,0},{0,-1,0}};
+    }
+
+    private static final float[][] BOX_NORMALS={{0,0,-1},{0,0,1},{-1,0,0},{1,0,0},{0,1,0},{0,-1,0}};
+    private static Mesh boxMesh(Box b) {
+        var faces = boxFaces(b);
+        float[][] points = new float[24][3], normals = new float[24][], uv = new float[24][];
+        int[] indices = new int[36];
+        for (int face = 0; face < faces.length; face++) {
+            int vertex = face * 4, triangle = face * 6;
+            for (int i = 0; i < 4; i++) {
+                System.arraycopy(faces[face], i * 3, points[vertex + i], 0, 3);
+                normals[vertex + i] = BOX_NORMALS[face];
+                uv[vertex + i] = boxUv(b, i);
+            }
+            int[] corners = {0, 1, 2, 0, 2, 3};
+            for (int i = 0; i < corners.length; i++) indices[triangle + i] = vertex + corners[i];
+        }
+        return new Mesh(b.part, b.texture, b.r, b.g, b.b, b.a, points, normals, uv, indices);
+    }
+
+    private static float[] boxUv(Box b, int index) {
+        return new float[]{index < 2 ? b.uv[2] : b.uv[0], index == 0 || index == 3 ? b.uv[3] : b.uv[1]};
+    }
+
+    private static List<BakedQuad> bake(Box b) {
+        var faces = boxFaces(b);
         List<BakedQuad> quads=new ArrayList<>(6);
         for(int face=0;face<6;face++){
             float[][] positions=new float[4][3],vertexNormals=new float[4][],uv=new float[4][2];
             for(int i=0;i<4;i++){
-                System.arraycopy(faces[face],i*3,positions[i],0,3);vertexNormals[i]=normals[face];
-                uv[i][0]=i<2?b.uv[2]:b.uv[0];uv[i][1]=i==0||i==3?b.uv[3]:b.uv[1];
+                System.arraycopy(faces[face],i*3,positions[i],0,3);vertexNormals[i]=BOX_NORMALS[face];
+                uv[i]=boxUv(b, i);
             }
             quads.add(quad(positions,vertexNormals,uv));
         }

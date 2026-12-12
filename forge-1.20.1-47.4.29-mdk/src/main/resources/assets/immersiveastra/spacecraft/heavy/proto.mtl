@@ -1,0 +1,28 @@
+newmtl ceramic
+Kd 1 1 1
+map_Kd ceramic.png
+
+newmtl alloy
+Kd 1 1 1
+map_Kd alloy.png
+
+newmtl carbon
+Kd 1 1 1
+map_Kd carbon.png
+
+newmtl concrete
+Kd 1 1 1
+map_Kd concrete.png
+
+newmtl cargo
+Kd 1 1 1
+map_Kd cargo.png
+
+newmtl yellow
+Kd 1 1 1
+map_Kd yellow.png
+
+newmtl cloth
+Kd 1 1 1
+map_Kd cloth.png
+

@@ -23,6 +23,11 @@ public final class HvContent {
     public static final RegistryObject<Item> L10_STAGE2 = normal("hv_l10_stage2");
     public static final RegistryObject<Item> L10_PAYLOAD = normal("hv_l10_payload");
     public static final RegistryObject<Item> L10_KIT = single("hv_l10_kit");
+    public static final RegistryObject<Item> H40_STAGE1 = normal("h40_stage1");
+    public static final RegistryObject<Item> H40_STAGE2 = normal("h40_stage2");
+    public static final RegistryObject<Item> H40_CAPSULE = normal("h40_capsule");
+    public static final RegistryObject<Item> H40_RECOVERED = normal("h40_recovered_capsule");
+    public static final RegistryObject<Item> H40_KIT = single("h40_kit");
     public static final RegistryObject<Item> GROUND_ARTICLE = normal("hv_ground_article");
     public static final RegistryObject<Item> GROUND_CERTIFICATE = single("hv_ground_certificate");
     public static final RegistryObject<Item> FLIGHT_DATA = single("hv_flight_data");
@@ -58,6 +63,11 @@ public final class HvContent {
                 L10_STAGE2.get().getDefaultInstance(),
                 L10_PAYLOAD.get().getDefaultInstance(),
                 L10_KIT.get().getDefaultInstance(),
+                H40_STAGE1.get().getDefaultInstance(),
+                H40_STAGE2.get().getDefaultInstance(),
+                H40_CAPSULE.get().getDefaultInstance(),
+                H40_RECOVERED.get().getDefaultInstance(),
+                H40_KIT.get().getDefaultInstance(),
                 GROUND_ARTICLE.get().getDefaultInstance(),
                 GROUND_CERTIFICATE.get().getDefaultInstance(),
                 FLIGHT_DATA.get().getDefaultInstance(),

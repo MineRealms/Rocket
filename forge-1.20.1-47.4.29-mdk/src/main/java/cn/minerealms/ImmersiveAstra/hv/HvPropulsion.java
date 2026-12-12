@@ -38,6 +38,12 @@ public enum HvPropulsion {
     public double firstStagePropellant(HvVehicle vehicle) { return arcane() ? firstMass : vehicle.firstStagePropellant(); }
     public double firstStageThrust(HvVehicle vehicle) { return arcane() ? firstThrust : vehicle.thrust1; }
     public double firstStageIsp(HvVehicle vehicle) { return arcane() ? firstIsp : vehicle.isp1; }
-    public double secondStageThrust(HvVehicle vehicle) { return arcane() ? secondThrust : vehicle == HvVehicle.C20 ? 840_000 : 210_000; }
+    public double secondStageThrust(HvVehicle vehicle) {
+        return arcane() ? secondThrust : switch (vehicle) {
+            case C20 -> 840_000;
+            case H40 -> 2_772_000;
+            default -> 210_000;
+        };
+    }
     public double secondStageIsp() { return arcane() ? secondIsp : 350; }
 }

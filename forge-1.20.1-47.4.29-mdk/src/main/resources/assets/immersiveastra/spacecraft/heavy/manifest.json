@@ -1,0 +1,141 @@
+{
+  "parts": [
+    {
+      "id": "h40_stage1",
+      "obj": "h40_stage1.obj",
+      "origin_minecraft": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 1128,
+      "collision": "surface"
+    },
+    {
+      "id": "h40_stage2",
+      "obj": "h40_stage2.obj",
+      "origin_minecraft": [
+        0,
+        39.25,
+        0
+      ],
+      "triangles": 424,
+      "collision": "surface"
+    },
+    {
+      "id": "h40_fairing_left",
+      "obj": "h40_fairing_left.obj",
+      "origin_minecraft": [
+        -3,
+        62,
+        0
+      ],
+      "triangles": 56,
+      "collision": "surface"
+    },
+    {
+      "id": "h40_fairing_right",
+      "obj": "h40_fairing_right.obj",
+      "origin_minecraft": [
+        3,
+        62,
+        0
+      ],
+      "triangles": 56,
+      "collision": "surface"
+    },
+    {
+      "id": "h40_capsule",
+      "obj": "h40_capsule.obj",
+      "origin_minecraft": [
+        0,
+        65,
+        0
+      ],
+      "triangles": 248,
+      "collision": "surface"
+    },
+    {
+      "id": "h40_parachute",
+      "obj": "h40_parachute.obj",
+      "origin_minecraft": [
+        0,
+        75,
+        0
+      ],
+      "triangles": 236,
+      "collision": "none"
+    },
+    {
+      "id": "lp3_base",
+      "obj": "lp3_base.obj",
+      "origin_minecraft": [
+        0,
+        0,
+        0
+      ],
+      "triangles": 720,
+      "collision": "surface"
+    },
+    {
+      "id": "lp3_service",
+      "obj": "lp3_service.obj",
+      "origin_minecraft": [
+        16,
+        1,
+        0
+      ],
+      "triangles": 288,
+      "collision": "surface"
+    },
+    {
+      "id": "lp3_umbilical",
+      "obj": "lp3_umbilical.obj",
+      "origin_minecraft": [
+        12,
+        19,
+        0
+      ],
+      "triangles": 48,
+      "collision": "surface"
+    },
+    {
+      "id": "lp3_clamp_left",
+      "obj": "lp3_clamp_left.obj",
+      "origin_minecraft": [
+        -6,
+        6,
+        0
+      ],
+      "triangles": 24,
+      "collision": "surface"
+    },
+    {
+      "id": "lp3_clamp_right",
+      "obj": "lp3_clamp_right.obj",
+      "origin_minecraft": [
+        6,
+        6,
+        0
+      ],
+      "triangles": 24,
+      "collision": "surface"
+    }
+  ],
+  "hardpoints": {
+    "h40": {
+      "freight_collar": [
+        4.75,
+        66,
+        0
+      ]
+    },
+    "lp3": {
+      "launch_axis": [
+        0,
+        6,
+        0
+      ]
+    }
+  }
+}

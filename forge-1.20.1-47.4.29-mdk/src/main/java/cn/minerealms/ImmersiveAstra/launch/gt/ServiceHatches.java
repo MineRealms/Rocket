@@ -52,6 +52,19 @@ public final class ServiceHatches {
 
     private ServiceHatches() {}
 
+    /** Called after GT has matched the structure and selected its real multiblock parts. */
+    public static long[] positions(Iterable<? extends IMultiPart> parts, int voltage) {
+        var positions = java.util.stream.LongStream.builder();
+        for (var part : parts) {
+            if (!(part instanceof MetaMachine machine)) continue;
+            var block = machine.getDefinition().getBlock();
+            if (Arrays.stream(Role.values()).anyMatch(role -> role.matches(block, voltage))) {
+                positions.add(machine.getPos().asLong());
+            }
+        }
+        return positions.build().sorted().toArray();
+    }
+
     public static TraceabilityPredicate ports(Block casing, int voltage, Role... roles) {
         return ports(casing, voltage, java.util.Map.of(), roles);
     }
