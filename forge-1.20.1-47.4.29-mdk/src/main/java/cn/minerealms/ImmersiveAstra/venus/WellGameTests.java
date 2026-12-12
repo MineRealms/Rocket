@@ -100,7 +100,7 @@ public final class WellGameTests {
         test.succeed();
     }
 
-    @GameTest(template="venus_underground_base")
+    @GameTest(template = "venus_underground_base", batch = "venus_resonance_echo")
     public static void echoAndInterruption(GameTestHelper test) {
         var level = test.getLevel();
         BlockPos center = test.absolutePos(new BlockPos(7, 2, 7));
@@ -111,20 +111,23 @@ public final class WellGameTests {
         target.moveTo(center.west(2).south(2), 0, 0);
         caster.setNoAi(true);
         target.setNoAi(true);
-        level.addFreshEntity(caster);
-        level.addFreshEntity(target);
+        test.assertTrue(level.addFreshEntity(caster) && level.addFreshEntity(target), "Could not spawn resonance test actors");
         caster.setTarget(target);
         float initial = target.getHealth();
         test.assertTrue(Resonance.castHeld(caster), "Echo could not start");
-        test.runAfterDelay(22, () -> test.assertTrue(target.getHealth() == initial-5, "Initial seal did not hit"));
+        test.runAfterDelay(22, () -> {
+            test.assertTrue(level.getEntity(caster.getUUID()) == caster && level.getEntity(target.getUUID()) == target,
+                    "Resonance test actors were removed before the initial seal");
+            test.assertTrue(target.getHealth() == initial - 5, "Initial seal did not deal five damage");
+        });
         test.runAfterDelay(40, () -> {
-            test.assertTrue(target.getHealth() == initial-8 && !Resonance.busy(caster), "Echo not repeated exactly once");
+            test.assertTrue(target.getHealth() == initial - 8 && !Resonance.busy(caster), "Echo not repeated exactly once");
             caster.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Resonance.BELL.item.get()));
             test.assertTrue(Resonance.castHeld(caster), "Bell could not start");
             level.setBlockAndUpdate(center.south(2).above(), TILE.get().defaultBlockState());
         });
         test.runAfterDelay(64, () -> {
-            test.assertTrue(target.getHealth() == initial-8 && !Resonance.busy(caster), "Bell hit through cover");
+            test.assertTrue(target.getHealth() == initial - 8 && !Resonance.busy(caster), "Bell hit through cover");
             test.succeed();
         });
     }
