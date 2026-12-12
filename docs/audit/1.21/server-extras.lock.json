@@ -1,11 +1,11 @@
 {
-  "base": "MineRealms/GCYR@dc42c2d848b12f29035bade831f6c5a336d3cfd5",
+  "base": "MineRealms/GCYR@59856bcc0e3aef09b16eb823bef78c6706c5f901",
   "neoforge": "21.1.262",
   "artifacts": [
     {
       "modId": "pollution",
-      "file": "pollution-neoforge-1.0.0-1.21.1-alpha.1.jar",
-      "sha256": "ddf37fab8769a87d7b6f733c50cba8fefd251c29279938b7b6f35d3883a91108"
+      "file": "pollution-neoforge-1.0.0-1.21.1-alpha.1-5D23265D.jar",
+      "sha256": "5d23265d1e51b54f2733aaaf7ad8b7e724f7ec5dc05bd74e1264d4aa30c51cd2"
     },
     {
       "modId": "assimploader",
@@ -19,13 +19,13 @@
     },
     {
       "modId": "gtca",
-      "file": "gtca-1.21.1-2.3.0-neoforge.jar",
-      "sha256": "1bb03601f1561d04407edd6079323367f0640c5061b687cb4415dae3aaebc466"
+      "file": "gtca-1.21.1-2.3.0-neoforge-C689D06A.jar",
+      "sha256": "c689d06aa377b10b277be91b94c2d68d0c05e0f686992e0939e8c54a05477f81"
     },
     {
       "modId": "gtnn",
-      "file": "gtnn-1.21.1-neoforge-1.3.10-A835EF9E.jar",
-      "sha256": "a835ef9e5a001db48a0c2d4f8a7f0e86d9efeecb03eadd4391e5ebf346eba023"
+      "file": "gtnn-1.21.1-neoforge-1.3.10-7E14D284.jar",
+      "sha256": "7e14d2843ea946060cb9b1670669a67242cafbf70f53fff677a570a2c4afa84f"
     }
   ]
 }

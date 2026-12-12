@@ -1,7 +1,7 @@
 {
   "minecraft": "1.21.1",
   "neoforge": "21.1.262",
-  "base": "MineRealms/GCYR@dc42c2d848b12f29035bade831f6c5a336d3cfd5",
+  "base": "MineRealms/GCYR@59856bcc0e3aef09b16eb823bef78c6706c5f901",
   "exclude": [
     "pollution",
     "oculus",

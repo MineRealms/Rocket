@@ -12,6 +12,21 @@ allprojects {
         }
         def entries = lock.artifacts.collect { [directory, it] }
         def extension = providers.gradleProperty('astraNeoServerExtras')
+        def clientExtension = providers.gradleProperty('astraNeoClientExtras')
+        if (extension.isPresent() && clientExtension.isPresent()) {
+            throw new GradleException("Choose either the client or server extension lock, never both.")
+        }
+        if (clientExtension.isPresent()) {
+            if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('server') }) {
+                throw new GradleException("Dedicated servers require -PastraNeoServerExtras instead.")
+            }
+            def extras = file(clientExtension.get())
+            def manifest = new groovy.json.JsonSlurper().parse(new File(extras, 'client-extras.lock.json'))
+            if (manifest.base != lock.base || manifest.neoforge != lock.neoforge) {
+                throw new GradleException("Client extras require $manifest.base / $manifest.neoforge")
+            }
+            entries.addAll(manifest.artifacts.collect { [extras, it] })
+        }
         if (extension.isPresent()) {
             def extras = file(extension.get())
             def manifest = new groovy.json.JsonSlurper().parse(new File(extras, 'server-extras.lock.json'))

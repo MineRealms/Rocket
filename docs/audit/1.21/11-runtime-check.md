@@ -1,6 +1,6 @@
 # 1.21.1 开发服复核  ·  2026-12-12
 
-使用 GCYR multiversion 本地提交 `dc42c2d`、NeoForge 21.1.262、KubeJS 2101.7.2-build.382、Rhino 2101.2.7-build.85 和 Java 21 加载[锁定的 14 个补充包](neoforge-1.21.1.lock.json)。Rocket 本体仍为 Forge 1.20.1，其 28 个原始 JAR 已按 bundle.json 核对长度及 SHA-256。详见[依赖矩阵](10-version-matrix.md)。
+使用 GCYR multiversion 本地提交 `59856bc`、NeoForge 21.1.262、KubeJS 2101.7.2-build.382、Rhino 2101.2.7-build.85 和 Java 21 加载[锁定的 14 个补充包](neoforge-1.21.1.lock.json)。Rocket 本体仍为 Forge 1.20.1，其 28 个原始 JAR 已按 bundle.json 核对长度及 SHA-256。详见[依赖矩阵](10-version-matrix.md)。
 
 ## 植物魔法选型
 
@@ -55,7 +55,7 @@ ServerEvents.recipes(event => {
 - 首次探测发现 `thaumictinkerer:aspect_analyzer` 有模型但未通过物品查询，未将其计为可用物品。改用注册表中的烟晶方块复测。
 - 锁定组合在测试世界重启时出现 `Done (8.495s)`。启动及重载各打印一次 `ASTRA_REGISTRY_OK`，并出现 `Reloaded with no KubeJS errors!`。
 - 依次执行 `setblock` 和 `execute if block`，七个方块全部回读成功。另执行 `execute in gcyr:luna run forceload add 0 0`，正常存盘停服。
-- 基础环境仍有 LowDragLib 和 RuntimeDistCleaner 的客户端类扫描报错。未验证客户端、完整魔法进度、所有跨模组配方或 Rocket 本体移植。
+- 基础环境仍有 LowDragLib 和 RuntimeDistCleaner 的客户端类扫描报错。客户端物品渲染见第 13 组。未验证完整魔法进度、所有跨模组配方或 Rocket 本体移植。
 
 ### 重载对照
 

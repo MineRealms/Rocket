@@ -15,10 +15,10 @@
 | [curios](https://modrinth.com/mod/curios/versions?g=1.21.1) | 5.14.1+1.20.1 | 9.5.1+1.21.1 | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
 | [embeddium](https://modrinth.com/mod/sodium/version/uMOpc5uV) | 0.3.31+mc1.20.1 | Sodium 0.8.13 | 待测 | 本方案换用 Sodium，0.8.15 要求 NeoForge 21.1.262+。 |
 | [forbidden_magic](https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a) | 0.574-20766 | 0.574-20793 | 开发服加载 | 官方 Botania 457 联测通过。 |
-| [gcyr](https://github.com/MineRealms/GCYR/tree/dc42c2d848b12f29035bade831f6c5a336d3cfd5) | 0.2.9-SNAPSHOT | 0.2.9 | 开发服加载 | multiversion 本地 dc42c2d，NeoForge 21.1.262。 |
-| [gtca](https://github.com/MineRealms/GregTech-Community-Additions/tree/4511a217) | 2.3.0 | 2.3.0 | 开发服加载 | adf491f，带 GTNN 和不带 GTNN 均通过专服启动。 |
+| [gcyr](13-local-ports.md) | 0.2.9-SNAPSHOT | 0.2.9 | 开发服加载 | multiversion 本地 59856bc，NeoForge 21.1.262。 |
+| [gtca](https://github.com/MineRealms/GregTech-Community-Additions/tree/4511a217) | 2.3.0 | 2.3.0 | 开发服加载 | 89c4805，与 GTNN 同服通过，已修复研究样本冲突与水处理槽位。 |
 | [gtceu](https://maven.gtceu.com/com/gregtechceu/gtceu/gtceu-1.21.1/maven-metadata.xml) | 7.5.3 | 7.5.2-20260226.183513-2 | 开发服加载 | 锁定 70f7569，后一个快照包名变化且枚举路径有误。 |
-| [gtnn](https://github.com/MineRealms/GTNN/tree/ce8a9714) | 1.3.10 | 1.3.10 | 开发服加载 | 17e98ca，修复注册时机、矿脉与配方原料。专服与 GTCA 联测通过。 |
+| [gtnn](https://github.com/MineRealms/GTNN/tree/ce8a9714) | 1.3.10 | 1.3.10 | 开发服加载 | fe48707，修复注册时机、矿脉与配方原料。专服与 GTCA 联测通过。 |
 | [guideme](https://modrinth.com/mod/guideme/versions?g=1.21.1) | 20.1.14 | 21.1.22 | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
 | [jade](https://modrinth.com/mod/jade/versions?g=1.21.1) | 11.13.3+forge | 15.10.6+neoforge | 开发服加载 | 保留联测版本。 |
 | [jei](https://modrinth.com/mod/jei/versions?g=1.21.1) | 15.74.0.234 | 19.76.1.484 | 开发服加载 | 需要 mezz_config，mezz_config_gui 是客户端可选项。 |
@@ -27,7 +27,7 @@
 | [modularui](https://maven.gtceu.com/brachy/modularui/modularui-mc1.21.1/3.3.1-SNAPSHOT/) | 3.3.1-SNAPSHOT | 3.3.1-20261125.110835-9 | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
 | [oculus](https://modrinth.com/mod/iris/version/KduFYu4t) | 1.8.0 | Iris 1.8.14-beta.1 | 待测 | 替换原品牌，须重做管线适配。 |
 | [patchouli](https://modrinth.com/mod/patchouli/versions?g=1.21.1) | 1.20.1-85-FORGE | 1.21.1-93-neoforge | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
-| [pollution](13-local-ports.md) | 1.0.0-port | 1.0.0-1.21.1-alpha.1 | 开发服加载 | 3177f68，本地开发版，双维度、火箭配方与魔法涡轮已测，完整内容未迁完。 |
+| [pollution](13-local-ports.md) | 1.0.0-port | 1.0.0-1.21.1-alpha.1 | 开发服加载 | cdbdd69，本地开发版，四维度、两种燃料生产、魔力仓和物品渲染已测，完整生存流程未验。 |
 | [rhino](https://modrinth.com/mod/rhino/versions) | 2001.2.3-build.10 | 2101.2.7-build.85 | 开发服加载 | 与 GCYR KubeJS 锁定版本配套。 |
 | [tainted_magic](https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a) | 8.1.1-20769 | 8.1.1-20793 | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
 | [terrablender](https://modrinth.com/mod/terrablender/versions?g=1.21.1) | 3.0.1.10 | 4.1.0.8 | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |

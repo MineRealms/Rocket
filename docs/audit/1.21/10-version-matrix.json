@@ -154,9 +154,9 @@
       "neoforge"
     ],
     "lastSupportedMc": "1.21.1",
-    "evidenceUrl": "https://github.com/MineRealms/GCYR/tree/dc42c2d848b12f29035bade831f6c5a336d3cfd5",
+    "evidenceUrl": "13-local-ports.md",
     "confidence": "high",
-    "notes": "multiversion 本地 dc42c2d，NeoForge 21.1.262。",
+    "notes": "multiversion 本地 59856bc，NeoForge 21.1.262。",
     "category": "mc",
     "status1211": "dev-runtime"
   },
@@ -172,7 +172,7 @@
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://github.com/MineRealms/GregTech-Community-Additions/tree/4511a217",
     "confidence": "high",
-    "notes": "adf491f，带 GTNN 和不带 GTNN 均通过专服启动。",
+    "notes": "89c4805，与 GTNN 同服通过，已修复研究样本冲突与水处理槽位。",
     "category": "mc",
     "status1211": "dev-runtime"
   },
@@ -204,7 +204,7 @@
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "https://github.com/MineRealms/GTNN/tree/ce8a9714",
     "confidence": "high",
-    "notes": "17e98ca，修复注册时机、矿脉与配方原料。专服与 GTCA 联测通过。",
+    "notes": "fe48707，修复注册时机、矿脉与配方原料。专服与 GTCA 联测通过。",
     "category": "mc",
     "status1211": "dev-runtime"
   },
@@ -348,7 +348,7 @@
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "13-local-ports.md",
     "confidence": "high",
-    "notes": "3177f68，本地开发版，双维度、火箭配方与魔法涡轮已测，完整内容未迁完。",
+    "notes": "cdbdd69，本地开发版，四维度、两种燃料生产、魔力仓和物品渲染已测，完整生存流程未验。",
     "category": "mc",
     "status1211": "dev-runtime"
   },
