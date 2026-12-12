@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.freight;
 
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.hv.HvContent;
+import cn.minerealms.ImmersiveAstra.hv.HvVehicle;
 import cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration;
 import cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches;
 import cn.minerealms.ImmersiveAstra.lunar.LunarContent;
@@ -44,7 +45,8 @@ public final class ReturnDock {
     public static final long UNLOAD_EU = 8_192;
     public static final RegistryObject<Item> RECOVERED_CAPSULE =
             ExampleMod.ITEMS.register("c20_recovered_capsule", () -> new Item(new Item.Properties().stacksTo(16)));
-    private static MultiblockMachineDefinition definition;
+    private static final ResourceLocation HEAVY_ID = ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "heavy_return_dock");
+    private static MultiblockMachineDefinition definition, heavyDefinition;
 
     private ReturnDock() {}
 
@@ -56,12 +58,24 @@ public final class ReturnDock {
         return definition;
     }
 
+    public static MultiblockMachineDefinition heavyDefinition() { return heavyDefinition; }
+
     private static void registerMachine(GTCEuAPI.RegisterEvent<ResourceLocation, MachineDefinition> event) {
-        definition = LaunchComplexRegistration.REGISTRATE.multiblock(ID.getPath(), ReturnDockMachine::new)
-                .langValue("Orbital Freight Recovery Dock").tier(GTValues.HV).rotationState(RotationState.NON_Y_AXIS)
+        definition = registerDock(ID, false);
+        heavyDefinition = registerDock(HEAVY_ID, true);
+    }
+
+    private static MultiblockMachineDefinition registerDock(ResourceLocation id, boolean heavy) {
+        return LaunchComplexRegistration.REGISTRATE.multiblock(id.getPath(), holder -> new ReturnDockMachine(holder, heavy))
+                .langValue(heavy ? "Heavy Orbital Freight Recovery Dock" : "Orbital Freight Recovery Dock")
+                .tier(heavy ? GTValues.IV : GTValues.HV).rotationState(RotationState.NON_Y_AXIS)
                 .allowFlip(false).allowExtendedFacing(false)
-                .pattern(ReturnDock::pattern)
-                .shapeInfos(def -> List.of(new MultiblockShapeInfo(pattern(def).getPreview(new int[]{1,1,1,1,1,1,1,1,1}))))
+                .pattern(def -> pattern(def, heavy))
+                .shapeInfos(def -> {
+                    int[] aisles = new int[heavy ? 13 : DEPTH];
+                    java.util.Arrays.fill(aisles, 1);
+                    return List.of(new MultiblockShapeInfo(pattern(def, heavy).getPreview(aisles)));
+                })
                 .workableCasingModel(ResourceLocation.parse("gtceu:block/casings/solid/machine_casing_solid_steel"),
                         ResourceLocation.parse("gtceu:block/multiblock/assembly_line"))
                 .register();
@@ -81,18 +95,27 @@ public final class ReturnDock {
         return new String[]{deck, ground, clearance, clearance, clearance, clearance, clearance};
     }
 
-    private static BlockPattern pattern(MultiblockMachineDefinition def) {
+    public static String[] heavyAisle(int depth) {
+        String deck = depth >= 3 && depth <= 11 ? "CCDDDDDDDDDCC" : "CCCCCCCCCCCCC";
+        String ground = depth == 0 ? "  PP  S  PP  " : depth == 1 ? "      B      " : "             ";
+        String clearance = depth >= 3 && depth <= 11 ? "  AAAAAAAAA  " : "             ";
+        if (depth >= 3 && depth <= 11) ground = depth == 3 || depth == 11 ? " LAAAAAAAAAL " : clearance;
+        return new String[]{deck, ground, clearance, clearance, clearance, clearance, clearance,
+                clearance, clearance, clearance, clearance};
+    }
+
+    private static BlockPattern pattern(MultiblockMachineDefinition def, boolean heavy) {
         var shape = FactoryBlockPattern.start(RelativeDirection.RIGHT, RelativeDirection.UP, RelativeDirection.BACK);
-        for (int depth = 0; depth < DEPTH; depth++) {
-            shape.aisle(aisle(depth));
+        for (int depth = 0; depth < (heavy ? 13 : DEPTH); depth++) {
+            shape.aisle(heavy ? heavyAisle(depth) : aisle(depth));
         }
-        var steel = GTBlocks.CASING_STEEL_SOLID.get();
+        var steel = heavy ? GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.get() : GTBlocks.CASING_STEEL_SOLID.get();
         return shape.where('S', controller(blocks(def.getBlock())))
                 .where('B', blocks(FreightBlocks.RECEIVE.get()))
                 .where('C', blocks(steel))
                 .where('D', blocks(GTBlocks.CASING_STAINLESS_CLEAN.get()))
                 .where('L', blocks(TelemetryCenter.LIGHT.get()))
-                .where('P', ServiceHatches.ports(steel, GTValues.HV, ServiceHatches.Role.POWER_IN))
+                .where('P', ServiceHatches.ports(steel, heavy ? GTValues.IV : GTValues.HV, ServiceHatches.Role.POWER_IN))
                 .where('A', air()).where(' ', any()).build();
     }
 
@@ -104,22 +127,28 @@ public final class ReturnDock {
         return controller.relative(front.getOpposite(), LANDING_DEPTH);
     }
 
-    static ReturnDockMachine find(ServerLevel level, FreightPort port, UUID operator, BlockPos expected) {
+    static ReturnDockMachine find(ServerLevel level, FreightPort port, UUID operator, BlockPos expected, HvVehicle vehicle) {
         if (level == null) return null;
         var telemetry = TelemetryAssets.get(level.getServer());
         for (Direction front : Direction.Plane.HORIZONTAL) {
             BlockPos controller = port.address.pos().relative(front);
             if ((expected != null && !expected.equals(controller)) || !level.hasChunkAt(controller)) continue;
             if (!(MetaMachine.getMachine(level, controller) instanceof ReturnDockMachine dock)
-                    || dock.getFrontFacing() != front || !dock.isFormed()) continue;
+                    || dock.heavy() != (vehicle == HvVehicle.H40) || dock.getFrontFacing() != front || !dock.isFormed()) continue;
             var registration = telemetry.registered(level, controller);
-            if (registration != null && registration.type().equals(ID)
+            if (registration != null && registration.type().equals(dock.heavy() ? HEAVY_ID : ID)
                     && (registration.owner().equals(operator) || registration.owner().equals(port.owner))) return dock;
         }
         return null;
     }
 
     public static void recipes(Consumer<FinishedRecipe> recipes) {
+        GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "freight/heavy_return_dock"))
+                .inputItems(GTMachines.HULL[GTValues.IV].asStack())
+                .inputItems(CustomTags.IV_CIRCUITS, 4)
+                .inputItems(GTItems.SENSOR_IV.asStack(4))
+                .inputItems(GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.asStack(8))
+                .outputItems(heavyDefinition.asStack()).EUt(GTValues.VA[GTValues.IV]).duration(720).save(recipes);
         GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(ResourceLocation.fromNamespaceAndPath(ExampleMod.MODID, "freight/return_dock"))
                 .inputItems(GTMachines.HULL[GTValues.HV].asStack())
                 .inputItems(CustomTags.HV_CIRCUITS, 2)

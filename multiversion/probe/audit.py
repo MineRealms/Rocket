@@ -36,7 +36,7 @@ def main():
                    "ASTRA_STATION_FULL_OK", "ASTRA_ORBIT_OK moon", "ASTRA_ORBIT_OK earth"):
         if marker not in log:
             raise SystemExit("Missing " + marker)
-    if log.count("ASTRA_RECOVERED ") != 8 or log.count("ASTRA_CROSS ") != 16:
+    if log.count("ASTRA_RECOVERED ") != 9 or log.count("ASTRA_CROSS ") != 18:
         raise SystemExit("Unexpected number of flight recoveries or dimension crossings")
 
 

@@ -116,6 +116,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
             case P01 -> Propulsion.P01_KIT.get();
             case L10 -> Propulsion.L10_KIT.get();
             case C20 -> Propulsion.C20_KIT.get();
+            case H40 -> Propulsion.H40_KIT.get();
         };
     }
 

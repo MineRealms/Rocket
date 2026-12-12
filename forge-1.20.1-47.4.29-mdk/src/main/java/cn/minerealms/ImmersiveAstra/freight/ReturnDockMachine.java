@@ -29,13 +29,19 @@ public final class ReturnDockMachine extends MultiblockControllerMachine impleme
     @DescSynced private boolean renderFormed;
     @DescSynced private boolean hasUnloadPower;
     private TickableSubscription recovery;
+    private final boolean heavy;
 
-    public ReturnDockMachine(IMachineBlockEntity holder) {
+    public ReturnDockMachine(IMachineBlockEntity holder, boolean heavy) {
         super(holder);
+        this.heavy = heavy;
     }
 
+    public boolean heavy() { return heavy; }
+
+    private long unloadEu() { return heavy ? 32_768 : ReturnDock.UNLOAD_EU; }
+
     public BlockPos landing() {
-        return ReturnDock.landing(getPos(), getFrontFacing());
+        return heavy ? getPos().relative(getFrontFacing().getOpposite(), 7) : ReturnDock.landing(getPos(), getFrontFacing());
     }
 
     @Override public ManagedFieldHolder getFieldHolder() { return FIELDS; }
@@ -98,8 +104,8 @@ public final class ReturnDockMachine extends MultiblockControllerMachine impleme
     private EnergyHatchPartMachine recoveryPower() {
         for (var part : getParts()) {
             if (part instanceof EnergyHatchPartMachine hatch
-                    && POWER_IN.matches(hatch.getDefinition().getBlock(), GTValues.HV)
-                    && hatch.isWorkingEnabled() && hatch.energyContainer.getEnergyStored() >= ReturnDock.UNLOAD_EU) {
+                    && POWER_IN.matches(hatch.getDefinition().getBlock(), heavy ? GTValues.IV : GTValues.HV)
+                    && hatch.isWorkingEnabled() && hatch.energyContainer.getEnergyStored() >= unloadEu()) {
                 return hatch;
             }
         }
@@ -108,7 +114,7 @@ public final class ReturnDockMachine extends MultiblockControllerMachine impleme
 
     boolean payForUnload() {
         var hatch = recoveryPower();
-        return isFormed() && hatch != null && hatch.energyContainer.removeEnergy(ReturnDock.UNLOAD_EU) == ReturnDock.UNLOAD_EU;
+        return isFormed() && hatch != null && hatch.energyContainer.removeEnergy(unloadEu()) == unloadEu();
     }
 
     @Override
@@ -117,6 +123,6 @@ public final class ReturnDockMachine extends MultiblockControllerMachine impleme
         text.add(Component.translatable("immersiveastra.return_dock." +
                 (!renderFormed ? "incomplete" : hasUnloadPower ? "ready" : "no_power")));
         text.add(Component.translatable("immersiveastra.return_dock.socket", socket.getX(), socket.getY(), socket.getZ()));
-        text.add(Component.translatable("immersiveastra.return_dock.power", ReturnDock.UNLOAD_EU));
+        text.add(Component.translatable("immersiveastra.return_dock.power", unloadEu()));
     }
 }

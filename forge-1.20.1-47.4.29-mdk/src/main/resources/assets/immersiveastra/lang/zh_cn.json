@@ -1706,5 +1706,21 @@
   "immersiveastra.console.station.energy": "电能 · %s EU",
   "immersiveastra.console.station.fuel": "燃料 · %s mB",
   "immersiveastra.console.station.oxidizer": "液氧 · %s mB",
-  "immersiveastra.console.station.nominal": "当前无站点告警"
+  "immersiveastra.console.station.nominal": "当前无站点告警",
+  "block.immersiveastra.heavy_launch_pad": "LP-3 重型货运发射台",
+  "block.immersiveastra.heavy_return_dock": "重型轨道货运回收台",
+  "item.immersiveastra.h40_stage1": "H-40 一级助推器",
+  "item.immersiveastra.h40_stage2": "H-40 轨道上面级",
+  "item.immersiveastra.h40_capsule": "H-40 工业货运返回舱",
+  "item.immersiveastra.h40_recovered_capsule": "回收的 H-40 货运返回舱",
+  "item.immersiveastra.h40_kit": "H-40 重型货运火箭套件",
+  "immersiveastra.h40.berth.required": "重型货口未就绪，中心坐标 %s",
+  "immersiveastra.h40.berth.ready": "重型货口就绪，中心坐标 %s",
+  "immersiveastra.station.action.assemble_heavy_bay": "装配 IV 轨道舱",
+  "immersiveastra.h40.assembly.unavailable": "装配前须建成并启用 EV 工坊和重型货口。",
+  "immersiveastra.h40.assembly.no_receipt": "须先在本站完成一趟 H-40 上行签收。",
+  "immersiveastra.h40.assembly.energy": "装配舱段需要空间站储存 %s EU。",
+  "immersiveastra.h40.assembly.already_built": "IV 装配舱已经建成。",
+  "immersiveastra.h40.assembly.obstructed": "施工区域受阻或尚未加载，坐标 %s。",
+  "immersiveastra.h40.assembly.complete": "IV 轨道装配舱已装好，请接入 IV 供电和物料总线。"
 }

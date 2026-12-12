@@ -34,7 +34,8 @@ public final class LaunchCollisions {
             return new Vec3(v.x/scale.x,v.y/scale.y,v.z/scale.z);
         }
     }
-    private record Body(Entity entity,Pose pose,List<SweptBox.Box> boxes,AABB bounds) {}
+    private record Body(Entity entity,Pose pose,List<SweptBox.Box> boxes,AABB bounds,
+                        List<AABB> cutouts,boolean clipped) {}
     private static final Map<Level,Map<Key,Body>> WORLDS=Collections.synchronizedMap(new WeakHashMap<>());
     private static final ThreadLocal<Key> IGNORED_BODY=new ThreadLocal<>();
     private LaunchCollisions() {}
@@ -43,29 +44,56 @@ public final class LaunchCollisions {
         synchronized(WORLDS) { return WORLDS.computeIfAbsent(level,k->new ConcurrentHashMap<>()); }
     }
     public static void update(Entity entity,String part,Vec3 origin,Quaternionf orientation,Vec3 scale) {
+        update(entity, part, origin, orientation, scale, List.of());
+    }
+
+    public static void update(Entity entity,String part,Vec3 origin,Quaternionf orientation,Vec3 scale,List<AABB> cutouts) {
         Key key=new Key(entity.getUUID(),part);
         Pose pose=new Pose(origin,new Quaternionf(orientation),scale);
         Map<Key,Body> index=world(entity.level());
         Body prior=index.get(key);
-        if(prior!=null&&prior.pose.equals(pose)) return;
+        if(prior!=null&&prior.pose.equals(pose)&&prior.cutouts.equals(cutouts)) return;
         List<LaunchMeshes.LocalBox> fit=LaunchMeshes.boxes(entity.level(),part);
         if(fit.isEmpty()) { index.remove(key); return; }
         SweptBox.V x=axis(orientation,1,0,0),y=axis(orientation,0,1,0),z=axis(orientation,0,0,1);
         List<SweptBox.Box> boxes=new ArrayList<>(fit.size());
-        double minX=Double.POSITIVE_INFINITY,minY=minX,minZ=minX,maxX=-minX,maxY=-minX,maxZ=-minX;
-        for(var local:fit) {
-            Vec3 c=pose.world(vec(local.center()));
-            var half=local.half();
-            var box=new SweptBox.Box(v(c),new SweptBox.V(half.x()*scale.x,half.y()*scale.y,half.z()*scale.z),x,y,z,key);
-            boxes.add(box);
-            double rx=box.radius(new SweptBox.V(1,0,0)),ry=box.radius(new SweptBox.V(0,1,0)),rz=box.radius(new SweptBox.V(0,0,1));
-            minX=Math.min(minX,c.x-rx);minY=Math.min(minY,c.y-ry);minZ=Math.min(minZ,c.z-rz);
-            maxX=Math.max(maxX,c.x+rx);maxY=Math.max(maxY,c.y+ry);maxZ=Math.max(maxZ,c.z+rz);
+        var localCuts = HatchClearance.local(cutouts, origin, orientation, scale);
+        boolean clipped = false;
+        for (var local : fit) {
+            if (!localCuts.isEmpty()) {
+                Vec3 center = vec(local.center()), half = vec(local.half());
+                var bounds = new AABB(center.subtract(half), center.add(half));
+                var remainder = HatchClearance.subtract(bounds, localCuts);
+                if (remainder.size() != 1 || !remainder.get(0).equals(bounds)) {
+                    clipped = true;
+                    for (var piece : remainder) {
+                        Vec3 size = new Vec3(piece.getXsize(), piece.getYsize(), piece.getZsize());
+                        boxes.add(solid(pose, piece.getCenter(), v(size.scale(.5)), x, y, z, key));
+                    }
+                    continue;
+                }
+            }
+            boxes.add(solid(pose, vec(local.center()), local.half(), x, y, z, key));
         }
-        Body next=new Body(entity,pose,List.copyOf(boxes),new AABB(minX,minY,minZ,maxX,maxY,maxZ));
+        if (boxes.isEmpty()) { index.remove(key); return; }
+        double minX=Double.POSITIVE_INFINITY,minY=minX,minZ=minX,maxX=-minX,maxY=-minX,maxZ=-minX;
+        for (var box : boxes) {
+            var c = box.center();
+            double rx=box.radius(new SweptBox.V(1,0,0)),ry=box.radius(new SweptBox.V(0,1,0)),rz=box.radius(new SweptBox.V(0,0,1));
+            minX=Math.min(minX,c.x()-rx);minY=Math.min(minY,c.y()-ry);minZ=Math.min(minZ,c.z()-rz);
+            maxX=Math.max(maxX,c.x()+rx);maxY=Math.max(maxY,c.y()+ry);maxZ=Math.max(maxZ,c.z()+rz);
+        }
+        Body next = new Body(entity, pose, List.copyOf(boxes), new AABB(minX,minY,minZ,maxX,maxY,maxZ), cutouts, clipped);
         index.put(key,next);
-        if(prior!=null&&entity.tickCount>1)moveContacts(key,prior,next);
+        // Clipping can change the number and ordering of boxes. Only sweep corresponding solids.
+        if(prior!=null&&entity.tickCount>1&&!prior.clipped&&!next.clipped)moveContacts(key,prior,next);
     }
+    private static SweptBox.Box solid(Pose pose, Vec3 center, SweptBox.V half, SweptBox.V x,
+                                      SweptBox.V y, SweptBox.V z, Key key) {
+        return new SweptBox.Box(v(pose.world(center)),
+                new SweptBox.V(half.x()*pose.scale.x, half.y()*pose.scale.y, half.z()*pose.scale.z), x, y, z, key);
+    }
+
     public static void retain(Entity entity,Set<String> active) {
         world(entity.level()).keySet().removeIf(k->k.entity.equals(entity.getUUID())&&!active.contains(k.part));
     }

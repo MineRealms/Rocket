@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/machine/gt_heavy_launch_pad"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/machine/gt_heavy_launch_pad",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/machine/gt_heavy_launch_pad",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/machine/gt_heavy_launch_pad",
+      "y": 270
+    }
+  }
+}

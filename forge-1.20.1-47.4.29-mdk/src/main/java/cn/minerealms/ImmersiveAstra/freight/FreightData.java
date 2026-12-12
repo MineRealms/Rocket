@@ -3,6 +3,8 @@ package cn.minerealms.ImmersiveAstra.freight;
 import cn.minerealms.ImmersiveAstra.ExampleMod;
 import cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips;
 import cn.minerealms.ImmersiveAstra.hv.HvCargo;
+import cn.minerealms.ImmersiveAstra.hv.HvVehicle;
+import cn.minerealms.ImmersiveAstra.station.HeavyCargoBerth;
 import cn.minerealms.ImmersiveAstra.hv.HvFlightComputer;
 import cn.minerealms.ImmersiveAstra.hv.HvRocketEntity;
 import cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine;
@@ -231,8 +233,8 @@ public final class FreightData extends SavedData {
             return fluid.isEmpty() ? cargo.stream().mapToInt(ItemStack::getCount).sum() : fluid.getAmount();
         }
 
-        double payload() {
-            return fluid.isEmpty() ? HvCargo.payload(amount(), 0, 0) : HvCargo.BUS_MASS + amount();
+        double payload(HvVehicle vehicle) {
+            return HvCargo.freightMass(vehicle, amount(), !fluid.isEmpty());
         }
 
         boolean fits(FreightPort port) {
@@ -539,7 +541,7 @@ public final class FreightData extends SavedData {
         if (route == null || !route.owner.equals(actor) || route.filter == null || route.sources.isEmpty()
                 || destination != null && destination.sealed && route.sources.stream().map(ports::get)
                         .noneMatch(source -> source != null && source.authorizes(actor) && routePortsMatch(source, destination))
-                || route.carrier == null || amount < 1 || amount > Math.min(route.maxBatch, capacity(route))
+                || route.carrier == null || amount < 1 || amount > Math.min(route.maxBatch, capacity(server, route, route.carriers()))
                 || requestedRoute.containsKey(receiver) || orders.containsKey(receiver)) return false;
         if (shipments.size() >= 4096) {
             var oldest = shipments.values().stream().filter(request -> request.closed).findFirst();
@@ -592,10 +594,15 @@ public final class FreightData extends SavedData {
                 receipt.received && owner.equals(receipt.owner) && vehicle.equals(receipt.vehicle));
     }
 
-    private static int capacity(Route route) {
-        return route.filter.fluid()
-                ? route.transport == Transport.ELEVATOR ? FreightPort.TANK : (int) (HvCargo.MAX_PAYLOAD - HvCargo.BUS_MASS)
-                : BATCH_LIMIT;
+    private static int capacity(MinecraftServer server, Route route, List<FreightAddress> carriers) {
+        if (route.transport == Transport.ELEVATOR) return route.filter.fluid() ? FreightPort.TANK : BATCH_LIMIT;
+        return carriers.stream().mapToInt(address -> {
+            var world = address.level(server);
+            var registered = world == null ? null : TelemetryAssets.get(server).registered(world, address.pos());
+            var vehicle = registered != null && registered.type().getPath().equals("heavy_launch_pad")
+                    ? HvVehicle.H40 : HvVehicle.C20;
+            return HvCargo.freightUnits(vehicle, route.filter.fluid());
+        }).max().orElse(0);
     }
 
     private void closeShipment(Shipment shipment, String status) {
@@ -798,7 +805,7 @@ public final class FreightData extends SavedData {
             }
             if (station == null) continue;
             int wanted = request == null
-                    ? (int) Math.min(capacity(route), Math.min(route.maxBatch, route.target - count)) : request.amount;
+                    ? (int) Math.min(capacity(server, route, candidates), Math.min(route.maxBatch, route.target - count)) : request.amount;
             FreightIntegration.supply(server, source, route.filter, wanted);
             long countAvailable = Math.max(0, (long) source.count(route.filter)
                     + FreightIntegration.stock(server, source, route.filter) - source.keep);
@@ -829,7 +836,7 @@ public final class FreightData extends SavedData {
             if (route.transport == Transport.ROCKET) {
                 for (var address : candidates) {
                     var machine = (HvGroundMachine) MetaMachine.getMachine(address.level(server), address.pos());
-                    if (machine.busy()) continue;
+                    if (machine.busy() || amount > HvCargo.freightUnits(machine.vehicle(), route.filter.fluid())) continue;
                     var ship = machine.craft();
                     if (ship == null) ship = machine.assembleFreight(route.owner, station.id);
                     if (ship == null || !route.owner.equals(ship.owner())
@@ -867,7 +874,7 @@ public final class FreightData extends SavedData {
         var level = address == null ? null : address.level(server);
         return level != null && level.hasChunkAt(address.pos())
                 && MetaMachine.getMachine(level, address.pos()) instanceof HvGroundMachine pad
-                && pad.kind() == HvGroundMachine.Kind.LP2 && pad.isFormed()
+                && pad.freightCarrier() && pad.isFormed()
                 && TelemetryAssets.controls(level, address.pos(), owner);
     }
 
@@ -926,7 +933,17 @@ public final class FreightData extends SavedData {
         if (route.transport == Transport.ELEVATOR) {
             return station.isElevator() && carrier.pos().equals(station.elevatorGround()) ? station : null;
         }
-        return !station.isElevator() ? station : null;
+        if (station.isElevator()) return null;
+        var world = carrier.level(server);
+        if (world != null && world.hasChunkAt(carrier.pos())
+                && MetaMachine.getMachine(world, carrier.pos()) instanceof HvGroundMachine pad
+                && pad.vehicle() == HvVehicle.H40) {
+            var orbitalLevel = orbit.level(server);
+            if (orbitalLevel == null || !HeavyCargoBerth.ready(orbitalLevel, station)) return null;
+            if (fromOrbit && ReturnDock.find(destination.address.level(server), destination, route.owner, null, pad.vehicle()) == null)
+                return null;
+        }
+        return station;
     }
 
     private boolean dispatchEnabled(Route route, Order order) {
@@ -958,6 +975,11 @@ public final class FreightData extends SavedData {
             return;
         }
         if (order.ship == null) {
+            if (order.amount() > HvCargo.freightUnits(pad.vehicle(), route.filter.fluid())) {
+                order.phase = Phase.REFUND;
+                setDirty();
+                return;
+            }
             var ready = station(server, route, ports.get(order.source), ports.get(order.route), order.assigned);
             if (ready == null || !ready.id.equals(order.station)) {
                 order.phase = Phase.REFUND;
@@ -1066,7 +1088,7 @@ public final class FreightData extends SavedData {
 
     public double launchPayload(HvRocketEntity rocket) {
         var order = order(rocket);
-        return order == null ? Double.POSITIVE_INFINITY : order.fromOrbit ? HvCargo.BUS_MASS : order.payload();
+        return order == null ? Double.POSITIVE_INFINITY : order.fromOrbit ? HvCargo.busMass(rocket.vehicle()) : order.payload(rocket.vehicle());
     }
 
     public void launched(HvRocketEntity rocket) {
@@ -1095,14 +1117,24 @@ public final class FreightData extends SavedData {
             if (order.fromOrbit) {
                 var source = ports.get(order.source);
                 if (!online(server, source) || !source.authorizes(route.owner)
-                        || !rocket.computer().hasReturnReserve(order.payload())) {
+                        || !rocket.computer().hasReturnReserve(order.payload(rocket.vehicle()))) {
                     state(route, "returning_without_cargo");
                     return true;
                 }
                 var destination = ports.get(order.route);
                 if (destination != null && destination.authorizes(route.owner) && destination.address.dimension().equals(Level.OVERWORLD)) {
-                    var dock = ReturnDock.find(destination.address.level(server), destination, route.owner, null);
+                    var dock = ReturnDock.find(destination.address.level(server), destination, route.owner, null, rocket.vehicle());
                     if (dock != null) rocket.selectFreightDock(dock.getPos(), dock.landing());
+                }
+                if (rocket.vehicle() == HvVehicle.H40 && rocket.freightDock() == null) {
+                    state(route, "return_dock_offline");
+                    long now = server.overworld().getGameTime();
+                    if (order.unloadDeadline == 0) {
+                        order.unloadDeadline = now + 2400;
+                        setDirty();
+                    }
+                    // The uncollected cargo stays with the orbital source and is released on recovery.
+                    return now >= order.unloadDeadline;
                 }
                 order.phase = Phase.RETURNING;
                 cn.minerealms.ImmersiveAstra.hv.HvProgramData.get(server).pickUpCargo(rocket.missionId());
@@ -1124,7 +1156,7 @@ public final class FreightData extends SavedData {
             }
         }
         if (order.phase == Phase.RETURNING || order.phase == Phase.DELIVERED) {
-            rocket.computer().setOrbitalCargo(order.phase == Phase.RETURNING ? order.payload() : HvCargo.BUS_MASS);
+            rocket.computer().setOrbitalCargo(order.phase == Phase.RETURNING ? order.payload(rocket.vehicle()) : HvCargo.busMass(rocket.vehicle()));
         }
         return true;
     }
@@ -1154,7 +1186,7 @@ public final class FreightData extends SavedData {
         var port = ports.get(order.route);
         ReturnDockMachine dock = null;
         if (port != null && port.authorizes(route.owner)) {
-            dock = ReturnDock.find(port.address.level(server), port, route.owner, rocket.freightDock());
+            dock = ReturnDock.find(port.address.level(server), port, route.owner, rocket.freightDock(), rocket.vehicle());
         }
         if (dock == null || !rocket.blockPosition().equals(dock.landing())) {
             state(route, "return_dock_offline");

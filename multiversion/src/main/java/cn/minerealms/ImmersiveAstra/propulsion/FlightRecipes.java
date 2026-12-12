@@ -26,6 +26,7 @@ final class FlightRecipes {
     private FlightRecipes() {}
 
     static void register(RecipeOutput provider) {
+        heavyRecipes(provider);
         int hv = GTValues.VA[GTValues.HV];
         loading(provider);
         assembler("docking_collar")
@@ -219,6 +220,42 @@ final class FlightRecipes {
                 .save(provider);
     }
 
+    public static void heavyRecipes(RecipeOutput provider) {
+        int voltage = GTValues.VA[GTValues.IV];
+        assembler("heavy_launch_pad")
+                .inputItems(com.gregtechceu.gtceu.data.machine.GTMachines.HULL[GTValues.IV])
+                .inputItems(com.gregtechceu.gtceu.data.tag.CustomTags.IV_CIRCUITS, 4)
+                .inputItems(GTItems.ROBOT_ARM_IV.get(), 4)
+                .inputItems(plate, GTMaterials.TungstenSteel, 16)
+                .outputItems(cn.minerealms.ImmersiveAstra.ground.GroundSystems.LP3.get().asItem()).EUt(voltage).duration(1200).save(provider);
+        assembler("h40_booster")
+                .inputItems(Propulsion.L10_STAGE1.get(), 3)
+                .inputItems(plate, GTMaterials.TungstenSteel, 32)
+                .inputItems(cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.PRESSURE_LAMINATE.get(), 16)
+                .outputItems(Propulsion.H40_STAGE1.get()).EUt(voltage).duration(1800).save(provider);
+        assembler("h40_upper_stage")
+                .inputItems(Propulsion.L10_STAGE2.get(), 2)
+                .inputItems(GTItems.ELECTRIC_PUMP_IV.get(), 4)
+                .inputItems(cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.VACUUM_BAFFLE.get(), 8)
+                .outputItems(Propulsion.H40_STAGE2.get()).EUt(voltage).duration(1500).save(provider);
+        assembler("h40_capsule")
+                .inputItems(Propulsion.C20_CAPSULE.get())
+                .inputItems(Propulsion.THERMAL_SHIELD.get(), 4)
+                .inputItems(cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.PRESSURE_LAMINATE.get(), 12)
+                .outputItems(Propulsion.H40_CAPSULE.get()).EUt(voltage).duration(1000).save(provider);
+        assembler("h40_refurbish_capsule")
+                .inputItems(Propulsion.H40_RECOVERED.get())
+                .inputItems(Propulsion.THERMAL_SHIELD.get(), 2)
+                .inputItems(Propulsion.SEAL.get(), 8)
+                .outputItems(Propulsion.H40_CAPSULE.get()).EUt(voltage).duration(720).save(provider);
+        assembler("h40_kit")
+                .inputItems(Propulsion.H40_STAGE1.get())
+                .inputItems(Propulsion.H40_STAGE2.get())
+                .inputItems(Propulsion.H40_CAPSULE.get())
+                .inputItems(com.gregtechceu.gtceu.data.tag.CustomTags.IV_CIRCUITS, 4)
+                .outputItems(Propulsion.H40_KIT.get()).EUt(voltage).duration(1800).save(provider);
+    }
+
     private static GTRecipeBuilder assembler(String path) {
         return GTRecipeBuilder.of(id(path), GTRecipeTypes.ASSEMBLER_RECIPES);
     }
@@ -242,6 +279,7 @@ final class FlightRecipes {
                     .inputItems(Propulsion.GROUND_ARTICLE.get())
                     .inputFluids(new FluidStack(fuel.get(), 200), new FluidStack(oxygen, 400))
                     .outputItems(Propulsion.GROUND_CERTIFICATE.get()).duration(400).EUt(250).save(output);
+            fill(output, name, HvVehicle.H40, HvPropulsion.CHEMICAL, fuel.get(), oxygen, null);
             fill(output, name, HvVehicle.C20, HvPropulsion.CHEMICAL, fuel.get(), oxygen, null);
             fill(output, name, HvVehicle.P01, HvPropulsion.CHEMICAL, fuel.get(), oxygen, null);
             fill(output, name, HvVehicle.L10, HvPropulsion.CHEMICAL, fuel.get(), oxygen, null);
@@ -268,6 +306,7 @@ final class FlightRecipes {
                     case P01 -> Propulsion.P01_KIT.get();
                     case L10 -> Propulsion.L10_KIT.get();
                     case C20 -> Propulsion.C20_KIT.get();
+                    case H40 -> Propulsion.H40_KIT.get();
                 })
                 .inputFluids(new FluidStack(fuel, profile.fuelMb(vehicle)));
         int oxidizer = profile.oxygenMb(vehicle);

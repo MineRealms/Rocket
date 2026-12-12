@@ -36,6 +36,7 @@ public final class GroundSystems {
     public static final DeferredBlock<Block> LP0 = register("proto_launch_pad", HvVehicle.P01);
     public static final DeferredBlock<Block> LP1 = register("light_launch_pad", HvVehicle.L10);
     public static final DeferredBlock<Block> LP2 = register("medium_launch_pad", HvVehicle.C20);
+    public static final DeferredBlock<Block> LP3 = register("heavy_launch_pad", HvVehicle.H40);
     public static final DeferredBlock<Block> CONSOLE = register("mission_control", null);
 
     private GroundSystems() {}
@@ -57,6 +58,7 @@ public final class GroundSystems {
             event.accept(LP0.get());
             event.accept(LP1.get());
             event.accept(LP2.get());
+            event.accept(LP3.get());
             event.accept(CONSOLE.get());
         }
     }
@@ -70,11 +72,12 @@ public final class GroundSystems {
             case P01 -> LP0.get();
             case L10 -> LP1.get();
             case C20 -> LP2.get();
+            case H40 -> LP3.get();
         };
     }
 
     private static int radius(HvVehicle vehicle) {
-        return (vehicle == HvVehicle.C20 ? 25 : vehicle.foundationWidth()) / 2;
+        return vehicle.foundationDepth() / 2;
     }
 
     private static Block gt(String name) {

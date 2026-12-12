@@ -8,6 +8,7 @@ import com.gregtechceu.gtceu.common.data.GTMachines;
 import com.gregtechceu.gtceu.common.data.GTMaterials;
 import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
 import com.gregtechceu.gtceu.data.recipe.builder.GTRecipeBuilder;
+import com.gregtechceu.gtceu.data.recipe.CustomTags;
 import net.minecraft.data.recipes.FinishedRecipe;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -201,6 +202,42 @@ public final class HvRecipes {
                 .outputItems(photovoltaicStation)
                 .EUt(hv).duration(600)
                 .save(provider);
+    }
+
+    public static void heavyRecipes(Consumer<FinishedRecipe> provider) {
+        int voltage = GTValues.VA[GTValues.IV];
+        assembler("heavy_launch_pad")
+                .inputItems(GTMachines.HULL[GTValues.IV])
+                .inputItems(CustomTags.IV_CIRCUITS, 4)
+                .inputItems(GTItems.ROBOT_ARM_IV.asStack(4))
+                .inputItems(plate, GTMaterials.TungstenSteel, 16)
+                .outputItems(HvMachines.LP3).EUt(voltage).duration(1200).save(provider);
+        assembler("h40_booster")
+                .inputItems(HvContent.L10_STAGE1.get(), 3)
+                .inputItems(plate, GTMaterials.TungstenSteel, 32)
+                .inputItems(cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.PRESSURE_LAMINATE.get(), 16)
+                .outputItems(HvContent.H40_STAGE1.get()).EUt(voltage).duration(1800).save(provider);
+        assembler("h40_upper_stage")
+                .inputItems(HvContent.L10_STAGE2.get(), 2)
+                .inputItems(GTItems.ELECTRIC_PUMP_IV.asStack(4))
+                .inputItems(cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.VACUUM_BAFFLE.get(), 8)
+                .outputItems(HvContent.H40_STAGE2.get()).EUt(voltage).duration(1500).save(provider);
+        assembler("h40_capsule")
+                .inputItems(cn.minerealms.ImmersiveAstra.lunar.LunarContent.C20_CAPSULE.get())
+                .inputItems(cn.minerealms.ImmersiveAstra.lunar.LunarContent.THERMAL_SHIELD.get(), 4)
+                .inputItems(cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.PRESSURE_LAMINATE.get(), 12)
+                .outputItems(HvContent.H40_CAPSULE.get()).EUt(voltage).duration(1000).save(provider);
+        assembler("h40_refurbish_capsule")
+                .inputItems(HvContent.H40_RECOVERED.get())
+                .inputItems(cn.minerealms.ImmersiveAstra.lunar.LunarContent.THERMAL_SHIELD.get(), 2)
+                .inputItems(HvContent.SEAL.get(), 8)
+                .outputItems(HvContent.H40_CAPSULE.get()).EUt(voltage).duration(720).save(provider);
+        assembler("h40_kit")
+                .inputItems(HvContent.H40_STAGE1.get())
+                .inputItems(HvContent.H40_STAGE2.get())
+                .inputItems(HvContent.H40_CAPSULE.get())
+                .inputItems(CustomTags.IV_CIRCUITS, 4)
+                .outputItems(HvContent.H40_KIT.get()).EUt(voltage).duration(1800).save(provider);
     }
 
     private static GTRecipeBuilder assembler(String name) {

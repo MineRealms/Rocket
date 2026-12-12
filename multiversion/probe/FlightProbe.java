@@ -66,12 +66,12 @@ public class FlightProbe {
 
             var hand = InteractionHand.MAIN_HAND;
             var hit = new BlockHitResult(Vec3.atCenterOf(pad), Direction.UP, pad, false);
-            if (i <= 6) {
-                var vehicle = i < 0 ? HvVehicle.P01 : i < 5 ? HvVehicle.L10 : HvVehicle.C20;
+            if (i <= 7) {
+                var vehicle = i < 0 ? HvVehicle.P01 : i < 5 ? HvVehicle.L10 : i == 7 ? HvVehicle.H40 : HvVehicle.C20;
                 var profile = i < 0 || i >= 5 ? HvPropulsion.CHEMICAL : HvPropulsion.values()[i];
                 var kit = Propulsion.flightKit(vehicle, profile);
                 if (id == null) {
-                    if (i == -1 || i == 0 || i == 5) {
+                    if (i == -1 || i == 0 || i == 5 || i == 7) {
                         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) level.getChunk(x,z);
                         var front = i == 0 ? Direction.EAST : Direction.NORTH;
                         GroundSystems.layout(pad, vehicle, front).forEach((pos, block) ->
@@ -83,7 +83,7 @@ public class FlightProbe {
                     }
                     var console = GroundSystems.console(level, pad, vehicle);
                     pilot.setPos(console.getCenter().add(0, 2, 0));
-                    if (i >= 5) {
+                    if (i == 5 || i == 6) {
                         var card = i == 5 ? CrewSystems.VACUUM_CERTIFICATE.get() : CrewSystems.CREW_CERTIFICATE.get();
                         pilot.setItemInHand(hand, new ItemStack(card));
                         if (!card.use(level,pilot,hand).getResult().consumesAction()) throw new AssertionError("Certificate");
@@ -137,6 +137,8 @@ public class FlightProbe {
                 if (changes != 2 || !rocket.interact(pilot,hand).consumesAction() || !rocket.isRemoved()
                         || rocket.interact(pilot,hand).consumesAction())
                     throw new AssertionError("Recovery " + vehicle + profile);
+                if (i == 7 && pilot.getInventory().countItem(Propulsion.H40_RECOVERED.get()) != 1)
+                    throw new AssertionError("H-40 capsule recovery");
                 System.out.println("ASTRA_RECOVERED " + vehicle + " " + profile + " transfers=" + changes);
                 if (AlfheimTravel.qualified(pilot) != (i >= HvPropulsion.values().length-1))
                     throw new AssertionError("Unexpected permits " + profile);

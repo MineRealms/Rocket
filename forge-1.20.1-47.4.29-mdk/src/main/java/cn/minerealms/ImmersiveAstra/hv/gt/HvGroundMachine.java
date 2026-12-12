@@ -39,7 +39,7 @@ import java.util.*;
 
 /** Actual GT structures own inventories/power; mission state is not an assembler recipe. */
 public final class HvGroundMachine extends MultiblockControllerMachine implements IDisplayUIMachine {
-    public enum Kind { LP0, LP1, LP2, TEST, TELEMETRY, SOLAR }
+    public enum Kind { LP0, LP1, LP2, LP3, TEST, TELEMETRY, SOLAR }
     private static final ManagedFieldHolder FIELDS=new ManagedFieldHolder(HvGroundMachine.class,MultiblockControllerMachine.MANAGED_FIELD_HOLDER);
     private final Kind kind;
     private TickableSubscription subscription;
@@ -60,7 +60,17 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     public HvGroundMachine(IMachineBlockEntity holder,Kind kind){super(holder);this.kind=kind;}
     @Override public ManagedFieldHolder getFieldHolder(){return FIELDS;}
     public Kind kind(){return kind;}
-    public HvVehicle vehicle(){return kind==Kind.LP2?HvVehicle.C20:kind==Kind.LP1?HvVehicle.L10:HvVehicle.P01;}
+    public HvVehicle vehicle() {
+        return switch (kind) {
+            case LP1 -> HvVehicle.L10;
+            case LP2 -> HvVehicle.C20;
+            case LP3 -> HvVehicle.H40;
+            default -> HvVehicle.P01;
+        };
+    }
+    public boolean freightCarrier() { return kind == Kind.LP2 || kind == Kind.LP3; }
+    public boolean launchPad() { return kind == Kind.LP0 || kind == Kind.LP1 || freightCarrier(); }
+    static int portTier(Kind kind) { return kind == Kind.LP3 ? GTValues.IV : GTValues.HV; }
     private com.gregtechceu.gtceu.api.pattern.BlockPattern legacyPattern;
     private com.gregtechceu.gtceu.api.pattern.BlockPattern rightApronPattern;
     public HvLayout layout() {
@@ -79,6 +89,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
                 }
                 yield pad;
             }
+            case LP3 -> HvLayout.pad(HvVehicle.H40);
             case TEST -> HvLayout.testStand();
             case TELEMETRY -> HvLayout.telemetry();
             case SOLAR -> HvLayout.photovoltaic();
@@ -114,13 +125,13 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     }
     public Vec3 padOrigin(){BlockPos middle=world(layout().width()/2,0,layout().depth()/2);return new Vec3(middle.getX()+.5,middle.getY(),middle.getZ()+.5);}
     private <T extends MetaMachine> T part(ServiceHatches.Role role, Class<T> type) {
-        return role.installed(getParts(), GTValues.HV).stream().filter(type::isInstance).map(type::cast).findFirst().orElse(null);
+        return role.installed(getParts(), portTier(kind)).stream().filter(type::isInstance).map(type::cast).findFirst().orElse(null);
     }
     public ItemBusPartMachine input() { return part(INPUT, ItemBusPartMachine.class); }
     public ItemBusPartMachine output() { return part(OUTPUT, ItemBusPartMachine.class); }
     public EnergyHatchPartMachine energy() { return part(kind == Kind.SOLAR ? POWER_OUT : POWER_IN, EnergyHatchPartMachine.class); }
     public FluidHatchPartMachine fluid(int index) {
-        var ports = FLUID_IN.installed(getParts(), GTValues.HV).stream().map(FluidHatchPartMachine.class::cast).toList();
+        var ports = FLUID_IN.installed(getParts(), portTier(kind)).stream().map(FluidHatchPartMachine.class::cast).toList();
         if (ports.size() != 2) return null;
         var left = ports.get(0);
         var right = ports.get(1);
@@ -149,7 +160,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
 
     /** Uses the ordinary pad assembly path and its research, inventory and clearance checks. */
     public HvRocketEntity assembleFreight(UUID owner, UUID station) {
-        if (kind != Kind.LP2 || !isFormed() || busy() || craftId != null
+        if (!freightCarrier() || !isFormed() || busy() || craftId != null
                 || !(getLevel() instanceof ServerLevel level)
                 || !StationLogistics.targetAllowed(StationData.get(level.getServer()).station(station),
                         HvMissionPurpose.FREIGHT, owner)) return null;
@@ -165,12 +176,15 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     public WorkflowReceipt workflowCommand(String command, UUID owner, UUID destination, UUID request) {
         if (!(getLevel() instanceof ServerLevel level) || !isFormed()
                 || !cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.controls(level, getPos(), owner)
-                || kind != Kind.LP0 && kind != Kind.LP1 && kind != Kind.LP2) {
+                || !launchPad()) {
             return new WorkflowReceipt(false, null, "unauthorized");
         }
         String key = request.toString();
         if (workflowReceipts.hasUUID(key)) return new WorkflowReceipt(true, workflowReceipts.getUUID(key), "accepted");
         var ship = craft();
+        if ("assemble".equals(command) && kind == Kind.LP3) {
+            return new WorkflowReceipt(false, null, "freight_not_authorized");
+        }
         if ("assemble".equals(command) && kind == Kind.LP2) {
             if (ship != null || destination == null || !StationLogistics.targetAllowed(
                     StationData.get(level.getServer()).station(destination), HvMissionPurpose.UNCREWED_TEST, owner)) {
@@ -181,7 +195,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
             serviceMission = HvMissionPurpose.UNCREWED_TEST.name();
         } else if ("launch".equals(command)) {
             if (ship == null || !ship.missionPurpose().uncrewed()
-                    || kind == Kind.LP2 && (destination == null || !destination.equals(ship.stationId()))) {
+                    || freightCarrier() && (destination == null || !destination.equals(ship.stationId()))) {
                 return new WorkflowReceipt(false, null, "target_or_crew");
             }
         }
@@ -203,14 +217,19 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     public HvPadEntity pad(){return padId!=null&&getLevel() instanceof ServerLevel server&&server.getEntity(padId) instanceof HvPadEntity p?p:null;}
     @Override public void onLoad(){super.onLoad();if(!getLevel().isClientSide&&subscription==null)subscription=subscribeServerTick(this::tickMachine);}
     @Override public void onUnload(){if(subscription!=null){subscription.unsubscribe();subscription=null;}if(pad()!=null)pad().activate(false);super.onUnload();}
-    @Override public void onStructureFormed(){super.onStructureFormed();status="ready";onChanged();}
+    private long[] hatchCells;
+    @Override public void onStructureFormed(){
+        super.onStructureFormed();
+        hatchCells = launchPad() ? ServiceHatches.positions(getParts(), portTier(kind)) : null;
+        status="ready";onChanged();
+    }
     @Override public void onStructureInvalid(){
-        loading=false;pendingLaunch=false;if(craft()!=null)craft().hold();if(pad()!=null)pad().activate(false);status="unformed";onChanged();super.onStructureInvalid();
+        hatchCells=null;loading=false;pendingLaunch=false;if(craft()!=null)craft().hold();if(pad()!=null)pad().activate(false);status="unformed";onChanged();super.onStructureInvalid();
     }
     @Override public void onPartUnload(){if(isFormed())onStructureInvalid();super.onPartUnload();}
     private void tickMachine(){
         if(!isFormed())return;
-        if(kind==Kind.LP0||kind==Kind.LP1||kind==Kind.LP2){
+        if(launchPad()){
             ensurePad();HvRocketEntity craft=craft();
             if(releaseCompletedDelivery(craft))return;
             if(craft!=null){
@@ -254,13 +273,15 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         clearVehicle("ready");return true;
     }
     private void ensurePad(){
-        HvPadEntity pad=pad();if(pad!=null){pad.activate(true);return;}
+        if (hatchCells == null) hatchCells = ServiceHatches.positions(getParts(), portTier(kind));
+        HvPadEntity pad=pad();if(pad!=null){pad.setHatchCells(hatchCells);pad.activate(true);return;}
         if(padId!=null&&getLevel().getGameTime()%100!=0)return;
         pad=HvEntities.PAD.get().create(getLevel());if(pad==null)return;pad.setPos(padOrigin());pad.configure(vehicle(),getPos(),getFrontFacing().toYRot());
+        pad.setHatchCells(hatchCells);
         if(getLevel().addFreshEntity(pad)){padId=pad.getUUID();onChanged();}
     }
     private boolean clearAirspace(){
-        Vec3 origin=padOrigin();int half=vehicle()==HvVehicle.P01?3:4;
+        Vec3 origin=padOrigin();int half=vehicle()==HvVehicle.H40?6:vehicle()==HvVehicle.P01?3:4;
         for(BlockPos p:BlockPos.betweenClosed(BlockPos.containing(origin.x-half,origin.y+vehicle().padHeight+.3,origin.z-half),BlockPos.containing(origin.x+half,origin.y+vehicle().padHeight+vehicle().height+3,origin.z+half)))
             if(!getLevel().hasChunkAt(p)||!getLevel().getBlockState(p).isAir())return false;
         return true;
@@ -271,7 +292,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         if(busy())return false;
         switch(command){
             case "assemble", "assemble_thaumic_ev", "assemble_starlight_ev", "assemble_thaumic_iv", "assemble_starlight_iv": {
-                if(kind!=Kind.LP0&&kind!=Kind.LP1&&kind!=Kind.LP2)return false;
+                if(!launchPad())return false;
                 if(!getLevel().dimension().equals(net.minecraft.world.level.Level.OVERWORLD)){status="earth_only";return false;}
                 if(craftId!=null||!clearAirspace()||!HvProgramData.get(server.getServer()).mayLaunch(actor,vehicle())){status="need_research_or_clearance";return false;}
                 HvPropulsion propulsion=switch(command){
@@ -289,10 +310,16 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
                     engineSlot=find(ArcaneContent.engine(propulsion));
                     if(engineSlot<0){status="need_arcane_engine";onChanged();return false;}
                 }
-                Item kit=vehicle()==HvVehicle.C20?LunarContent.C20_KIT.get():vehicle()==HvVehicle.P01?HvContent.P01_KIT.get():HvContent.L10_KIT.get();int slot=find(kit);if(slot<0){status="need_kit";return false;}
+                Item kit = switch (vehicle()) {
+                    case H40 -> HvContent.H40_KIT.get();
+                    case C20 -> LunarContent.C20_KIT.get();
+                    case L10 -> HvContent.L10_KIT.get();
+                    case P01 -> HvContent.P01_KIT.get();
+                };
+                int slot=find(kit);if(slot<0){status="need_kit";return false;}
                 HvRocketEntity rocket=HvEntities.ROCKET.get().create(server);if(rocket==null)return false;
                 rocket.initialize(vehicle(),actor,getPos(),padOrigin().add(0,vehicle().padHeight,0),getFrontFacing().toYRot(),propulsion);
-                if(vehicle()==HvVehicle.C20&&!rocket.configureStation(actor,targetStation,purpose())){status="select_station";return false;}
+                if(freightCarrier()&&!rocket.configureStation(actor,targetStation,purpose())){status="select_station";return false;}
                 if(!server.addFreshEntity(rocket))return false;
                 input().getInventory().extractItemInternal(slot,1,false);
                 if(engineSlot>=0)input().getInventory().extractItemInternal(engineSlot,1,false);
@@ -359,7 +386,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
             case "crew_certify": {
                 if(kind!=Kind.TELEMETRY)return false;
                 if(!server.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)){status="earth_only";onChanged();return false;}
-                if(!crewQualified(HvProgramData.get(server.getServer()),actor)){status="need_uncrewed_c20_return";onChanged();return false;}
+                if(!HvProgramData.get(server.getServer()).canCertifyCrew(actor)){status="need_uncrewed_c20_return";onChanged();return false;}
                 startResearch(actor,"crew","crew_certifying");return true;
             }
             case "analyze_sample": {
@@ -398,10 +425,10 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         var propulsion=craft.computer().propulsion();
         if(!ArcaneContent.enabled(propulsion)){loading=false;status="need_arcane_research";onChanged();return;}
         String fuel=propulsion.arcane()?propulsion.fuelId():craft.fuelLoaded()>0?craft.fuelId():selectedFuel();
-        int requested=Math.min(200,craft.fuelCapacity()-craft.fuelLoaded());
+        int requested=Math.min(kind == Kind.LP3 ? 600 : 200,craft.fuelCapacity()-craft.fuelLoaded());
         int f=propulsion.arcane()?drainArcanePropellant(fuel,requested):drain(0,fuel,requested,false);
-        int o=drain(1,"gtceu:liquid_oxygen",Math.min(400,craft.oxygenCapacity()-craft.oxygenLoaded()),false);
-        long e=takeEnergy(Math.min(7680,vehicle().batteryEu-craft.batteryLoaded()));
+        int o=drain(1,"gtceu:liquid_oxygen",Math.min(kind == Kind.LP3 ? 1200 : 400,craft.oxygenCapacity()-craft.oxygenLoaded()),false);
+        long e=takeEnergy(Math.min(kind == Kind.LP3 ? 30_720 : 7680,vehicle().batteryEu-craft.batteryLoaded()));
         if(!craft.addResources(f,o,e,fuel))throw new IllegalStateException("Ground loading transaction rejected");
         spentFuel+=f;spentOxygen+=o;
         if(craft.loaded()){loading=false;status="loaded";}
@@ -454,7 +481,6 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     private void startResearch(UUID owner,String mode,String state){this.actor=owner;researchMode=mode;workTicks=0;running=true;status=state;onChanged();}
     private int countInput(Item item){int count=0;for(int slot=0;slot<input().getInventory().getSlots();slot++){ItemStack stack=input().getInventory().getStackInSlot(slot);if(stack.is(item))count+=stack.getCount();}return count;}
     private void consumeInput(Item item,int count){for(int slot=0;slot<input().getInventory().getSlots()&&count>0;slot++)if(input().getInventory().getStackInSlot(slot).is(item))count-=input().getInventory().extractItemInternal(slot,count,false).getCount();if(count!=0)throw new IllegalStateException("HV research input transaction changed");}
-    private boolean crewQualified(HvProgramData ledger,UUID owner){return ledger.hasVacuum(owner)&&ledger.missions().stream().anyMatch(m->owner.equals(m.owner)&&m.vehicle==HvVehicle.C20&&!m.crewed&&!m.active&&m.collected&&m.landed&&m.flight&&m.orbit&&m.homeDimension.equals(m.dimension));}
     private void tickVacuum(){
         if(actor==null){running=false;status="invalid_data";onChanged();return;}
         if(workTicks<600){
@@ -468,7 +494,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     private void tickResearchAnalysis(){
         var level=(ServerLevel)getLevel();var ledger=HvProgramData.get(level.getServer());boolean sample="sample".equals(researchMode);
         ItemStack proof=ItemStack.of(analysisStack);var lunar=LunarResearchData.get(level.getServer());
-        if(actor==null||(sample? !lunar.validSample(proof,actor):!crewQualified(ledger,actor))){running=false;status=sample?"invalid_sample":"need_uncrewed_c20_return";onChanged();return;}
+        if(actor==null||(sample? !lunar.validSample(proof,actor):!ledger.canCertifyCrew(actor))){running=false;status=sample?"invalid_sample":"need_uncrewed_c20_return";onChanged();return;}
         if(!level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)){status="earth_only";onChanged();return;}
         if(workTicks<200){if(energy()==null||energy().energyContainer.getEnergyStored()<480){status="analysis_wait_power";onChanged();return;}takeEnergy(480);workTicks++;status=sample?"sample_analyzing":"crew_certifying";onChanged();return;}
         ItemStack preview=new ItemStack(sample?LunarContent.LUNAR_DATA.get():LunarContent.CREW_CERTIFICATE.get());
@@ -492,7 +518,8 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         if(remoteDock&&!FreightData.get(server).unloadAtDock(server,craft)){status="freight_waiting_unload";onChanged();return false;}
         var cargo=StationLogistics.get(server);
         List<ItemStack> results=new ArrayList<>(cargo.returnItems(craft));
-        if(remoteDock)results.add(new ItemStack(cn.minerealms.ImmersiveAstra.freight.ReturnDock.RECOVERED_CAPSULE.get()));
+        if (remoteDock) results.add(new ItemStack(craft.vehicle() == HvVehicle.H40
+                ? HvContent.H40_RECOVERED.get() : cn.minerealms.ImmersiveAstra.freight.ReturnDock.RECOVERED_CAPSULE.get()));
         if(mission.landed&&mission.flight&&!mission.collected){
             results.add(data.flightProof(mission));results.add(new ItemStack(HvContent.THERMAL_SAMPLE.get()));
         }
@@ -569,7 +596,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
                     Math.round(craft.computer().altitude()), Math.round(craft.computer().speed()));
         }
         Component destination = Component.empty();
-        if (kind == Kind.LP2 && getLevel() instanceof ServerLevel level) {
+        if (freightCarrier() && getLevel() instanceof ServerLevel level) {
             var station = targetStation == null ? null : StationData.get(level.getServer()).station(targetStation);
             destination = station == null ? Component.translatable("immersiveastra.procedure.no_destination")
                     : Component.translatable("immersiveastra.procedure.destination", station.name);
@@ -582,12 +609,13 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     }
 
     @Override public ModularUI createUI(Player player) {
-        boolean hasFlight = kind == Kind.LP0 || kind == Kind.LP1 || kind == Kind.LP2;
+        boolean hasFlight = launchPad();
         String[] commands = switch (kind) {
             case LP0 -> new String[]{"assemble","load","launch","hold","recover"};
             case LP1 -> lightPadCommands();
             case LP2 -> new String[]{"assemble","load","launch","hold","recover","new_station","next_station",
                     "uncrewed_test","supply_station","repair_station","cancel_cargo"};
+            case LP3 -> new String[]{"hold","recover"};
             case TEST, TELEMETRY -> researchCommands();
             case SOLAR -> new String[0];
         };

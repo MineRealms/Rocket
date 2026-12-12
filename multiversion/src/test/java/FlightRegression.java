@@ -10,7 +10,7 @@ public final class FlightRegression {
                 if (!flight.begin()) throw new AssertionError();
                 int crossings = 0;
                 for (int i = 0; i < 240000 && !flight.terminal(); i++) {
-                    if (vehicle == HvVehicle.C20 && flight.verifiedOrbit()) flight.returnFromOrbit();
+                    if (vehicle.orbitalDelivery() && flight.verifiedOrbit()) flight.returnFromOrbit();
                     flight.step(.05);
                     if ((flight.altitude() >= 100000) != (crossings % 2 == 1)) {
                         crossings++;

@@ -1698,5 +1698,21 @@
   "immersiveastra.console.station.energy": "Power · %s EU",
   "immersiveastra.console.station.fuel": "Fuel · %s mB",
   "immersiveastra.console.station.oxidizer": "LOX · %s mB",
-  "immersiveastra.console.station.nominal": "No station alarms"
+  "immersiveastra.console.station.nominal": "No station alarms",
+  "block.immersiveastra.heavy_launch_pad": "LP-3 Heavy Freight Launch Pad",
+  "block.immersiveastra.heavy_return_dock": "Heavy Orbital Freight Recovery Dock",
+  "item.immersiveastra.h40_stage1": "H-40 Booster",
+  "item.immersiveastra.h40_stage2": "H-40 Upper Stage",
+  "item.immersiveastra.h40_capsule": "H-40 Industrial Freight Capsule",
+  "item.immersiveastra.h40_recovered_capsule": "Recovered H-40 Freight Capsule",
+  "item.immersiveastra.h40_kit": "H-40 Heavy Freight Rocket Kit",
+  "immersiveastra.h40.berth.required": "Heavy freight berth missing at %s",
+  "immersiveastra.h40.berth.ready": "Heavy freight berth ready at %s",
+  "immersiveastra.station.action.assemble_heavy_bay": "Build IV Cargo Bay",
+  "immersiveastra.h40.assembly.unavailable": "The orbital bay needs an operational EV workshop and a heavy freight berth.",
+  "immersiveastra.h40.assembly.no_receipt": "A successful H-40 delivery must first be signed at this station.",
+  "immersiveastra.h40.assembly.energy": "The station must hold %s EU to assemble the bay.",
+  "immersiveastra.h40.assembly.already_built": "The IV bay is already in place.",
+  "immersiveastra.h40.assembly.obstructed": "Construction area obstructed or unavailable at %s.",
+  "immersiveastra.h40.assembly.complete": "IV orbital assembly bay installed. Connect IV power and stock the hatches."
 }

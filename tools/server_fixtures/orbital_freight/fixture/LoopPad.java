@@ -48,8 +48,17 @@ import java.util.UUID;
 
 final class LoopPad {
     static HvGroundMachine setupPad(ServerLevel level,BlockPos at) {
-        var layout = cn.minerealms.ImmersiveAstra.hv.gt.HvLayout.pad(HvVehicle.C20).legacy();
-        for(int x=-1;x<=2;x++)for(int z=-1;z<=2;z++)level.setChunkForced((at.getX()>>4)+x,(at.getZ()>>4)+z,true);
+        boolean heavy = OrbitalLoopFixture.heavy();
+        return setupPad(level, at, heavy ? HvVehicle.H40 : HvVehicle.C20, !heavy);
+    }
+
+    static HvGroundMachine setupPad(ServerLevel level, BlockPos at, HvVehicle vehicle, boolean legacy) {
+        boolean heavy = vehicle == HvVehicle.H40;
+        var layout = cn.minerealms.ImmersiveAstra.hv.gt.HvLayout.pad(vehicle);
+        if (legacy) layout = layout.legacy();
+        int tier = heavy ? GTValues.IV : GTValues.HV;
+        var casing = heavy ? GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.get() : GTBlocks.CASING_STEEL_SOLID.get();
+        for(int x=heavy?-3:-1;x<=2;x++)for(int z=-1;z<=3;z++)level.setChunkForced((at.getX()>>4)+x,(at.getZ()>>4)+z,true);
         for (int z=0;z<layout.depth();z++) for(int x=0;x<layout.width();x++) {
             BlockPos floor=at.offset(x-layout.controllerX(),-2,z);
             level.getChunk(floor);
@@ -57,12 +66,12 @@ final class LoopPad {
         }
         for (var c : layout.cells()) {
             var block = switch (c.symbol()) {
-                case 'S' -> HvMachines.LP2.getBlock();
-                case 'C','H' -> GTBlocks.CASING_STEEL_SOLID.get();
-                case 'I' -> GTMachines.ITEM_IMPORT_BUS[GTValues.HV].getBlock();
-                case 'O' -> GTMachines.ITEM_EXPORT_BUS[GTValues.HV].getBlock();
-                case 'F' -> GTMachines.FLUID_IMPORT_HATCH[GTValues.HV].getBlock();
-                case 'E' -> GTMachines.ENERGY_INPUT_HATCH["ready".equals(System.getProperty("astra.loop.stage")) ? GTValues.IV : GTValues.HV].getBlock();
+                case 'S' -> (heavy ? HvMachines.LP3 : HvMachines.LP2).getBlock();
+                case 'C','H' -> casing;
+                case 'I' -> GTMachines.ITEM_IMPORT_BUS[tier].getBlock();
+                case 'O' -> GTMachines.ITEM_EXPORT_BUS[tier].getBlock();
+                case 'F' -> GTMachines.FLUID_IMPORT_HATCH[tier].getBlock();
+                case 'E' -> GTMachines.ENERGY_INPUT_HATCH["ready".equals(System.getProperty("astra.loop.stage")) ? GTValues.IV : tier].getBlock();
                 default -> Blocks.AIR;
             };
             var pos = at.offset(c.x()-layout.controllerX(),c.y()-1,c.z()-layout.controllerZ());

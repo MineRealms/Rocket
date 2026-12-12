@@ -72,6 +72,13 @@ public final class Propulsion {
     public static final DeferredItem<Item> C20_CAPSULE = single("c20_capsule", Rarity.COMMON);
     public static final DeferredItem<Item> C20_SERVICE = single("c20_service", Rarity.COMMON);
     public static final DeferredItem<Item> C20_KIT = single("c20_kit", Rarity.COMMON);
+    public static final DeferredItem<Item> H40_STAGE1 = single("h40_stage1", Rarity.RARE);
+    public static final DeferredItem<Item> H40_STAGE2 = single("h40_stage2", Rarity.RARE);
+    public static final DeferredItem<Item> H40_CAPSULE = single("h40_capsule", Rarity.RARE);
+    public static final DeferredItem<Item> H40_RECOVERED = single("h40_recovered_capsule", Rarity.RARE);
+    public static final DeferredItem<Item> H40_KIT = single("h40_kit", Rarity.RARE);
+    private static final DeferredItem<FlightKitItem> H40_FUELED = ITEMS.register(
+            "h40_fueled", () -> new FlightKitItem(HvVehicle.H40, HvPropulsion.CHEMICAL));
     private static final DeferredItem<FlightKitItem> C20_FUELED = ITEMS.register(
             "c20_fueled", () -> new FlightKitItem(HvVehicle.C20, HvPropulsion.CHEMICAL));
     private static final DeferredItem<FlightKitItem> L10_FUELED = ITEMS.register(
@@ -87,6 +94,7 @@ public final class Propulsion {
 
     public static FlightKitItem flightKit(HvVehicle vehicle, HvPropulsion profile) {
         if (vehicle == HvVehicle.P01 && profile == HvPropulsion.CHEMICAL) return P01_FUELED.get();
+        if (vehicle == HvVehicle.H40 && profile == HvPropulsion.CHEMICAL) return H40_FUELED.get();
         if (vehicle == HvVehicle.C20 && profile == HvPropulsion.CHEMICAL) return C20_FUELED.get();
         if (vehicle != HvVehicle.L10) throw new IllegalArgumentException("Unsupported flight kit " + vehicle + "/" + profile);
         return switch (profile) {
@@ -164,6 +172,12 @@ public final class Propulsion {
             event.accept(C20_KIT.get());
             event.accept(L10_FUELED.get());
             event.accept(C20_FUELED.get());
+        event.accept(H40_STAGE1.get());
+        event.accept(H40_STAGE2.get());
+        event.accept(H40_CAPSULE.get());
+        event.accept(H40_RECOVERED.get());
+        event.accept(H40_KIT.get());
+        event.accept(H40_FUELED.get());
             event.accept(SEAL.get());
             event.accept(TANK_PANEL.get());
         }

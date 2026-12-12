@@ -113,12 +113,17 @@ def verifyElevatorMesh = tasks.register('verifyElevatorMesh', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'cn.minerealms.ImmersiveAstra.launch.physics.SweptTriangleTest'
 }
+def verifyPadHatches = tasks.register('verifyPadHatches', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'cn.minerealms.ImmersiveAstra.client.rocket.HatchClearanceAssertions'
+}
 tasks.register('verifySpaceFoundations') {
     dependsOn verifyCelestial, verifyProgression
 }
 // These contracts are standalone Java entry points, not JUnit-discovered methods.
 tasks.named('test', Test) { failOnNoDiscoveredTests = false }
-tasks.named('check') { dependsOn verifyCelestial, verifyProgression, verifyHvFlights, verifyElevatorMesh }
+tasks.named('check') { dependsOn verifyCelestial, verifyProgression, verifyHvFlights, verifyElevatorMesh, verifyPadHatches }
 
 dependencies {
     if (devThief) runtimeOnly project(path: ':astra-thief', configuration: 'devMod')

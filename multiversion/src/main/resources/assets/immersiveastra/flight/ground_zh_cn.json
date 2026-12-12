@@ -4,5 +4,8 @@
   "block.immersiveastra.medium_launch_pad": "LP-2 载人发射台",
   "block.immersiveastra.mission_control": "任务控制中心",
   "astra.ground.ready": "%1$s 发射台已就绪。请在中心方块上使用预加注套件。",
-  "astra.ground.incomplete": "%1$s 需要 %2$s × %3$s × %4$s 钢制基座。请检查舱口、控制中心与上方净空。"
+  "astra.ground.incomplete": "%1$s 需要 %2$s × %3$s × %4$s 钢制基座。请检查舱口、控制中心与上方净空。",
+  "block.immersiveastra.heavy_launch_pad": "LP-3 重型发射台",
+  "block.immersiveastra.gt_heavy_launch_pad": "H-40 加注台",
+  "item.immersiveastra.h40_fueled": "H-40（已加注）"
 }

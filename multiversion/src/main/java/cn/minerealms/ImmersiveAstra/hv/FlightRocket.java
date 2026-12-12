@@ -146,7 +146,7 @@ public class FlightRocket extends Entity {
         // Keep the same 50 ms integration steps even during unmanned time acceleration.
         for (int step = 0; step < 20 && !computer.terminal(); step++) {
             computer.step(.05);
-            if (vehicle() == HvVehicle.C20 && computer.phase() == HvFlightComputer.Phase.ORBIT) {
+            if (vehicle().orbitalDelivery() && computer.phase() == HvFlightComputer.Phase.ORBIT) {
                 if (isCrewed()) {
                     sync();
                     orbitPosition = positionFor(true);
@@ -255,6 +255,10 @@ public class FlightRocket extends Entity {
         var proof = new ItemStack((orbital ? Propulsion.ORBITAL_DATA : Propulsion.FLIGHT_DATA).get());
         boolean delivered = cn.minerealms.ImmersiveAstra.launch.LaunchSystems.routeProof(this, proof);
         discard();
+        if (vehicle() == HvVehicle.H40) {
+            var capsule = new ItemStack(Propulsion.H40_RECOVERED.get());
+            if (!pilot.addItem(capsule)) pilot.drop(capsule, false);
+        }
         if (!delivered && !pilot.addItem(proof)) pilot.drop(proof, false);
         return InteractionResult.CONSUME;
     }

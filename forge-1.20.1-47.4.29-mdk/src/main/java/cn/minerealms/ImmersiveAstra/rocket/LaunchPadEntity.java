@@ -4,6 +4,7 @@ import cn.minerealms.ImmersiveAstra.launch.*;
 import cn.minerealms.ImmersiveAstra.launch.physics.LaunchCollisions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import cn.minerealms.ImmersiveAstra.launch.physics.HatchClearance;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -30,6 +31,16 @@ public class LaunchPadEntity extends Entity {
     @Override protected void defineSynchedData() {
         CompoundTag t=new CompoundTag();t.putFloat("Lift",LOWER);t.putFloat("LiftTarget",LOWER);entityData.define(STATE,t);
     }
+    private final HatchClearance hatchClearance = new HatchClearance();
+
+    public java.util.List<AABB> hatchClearance() { return hatchClearance.volumes(state()); }
+
+    public void setHatchCells(long[] cells) {
+        if (!java.util.Arrays.equals(state().getLongArray("Hatches"), cells)) {
+            change(tag -> HatchClearance.write(tag, cells));
+        }
+    }
+
     public CompoundTag state() { return entityData.get(STATE); }
     private void change(java.util.function.Consumer<CompoundTag> edit) { var t=state().copy();edit.accept(t);entityData.set(STATE,t); }
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket() { return NetworkHooks.getEntitySpawningPacket(this); }
@@ -159,6 +170,7 @@ public class LaunchPadEntity extends Entity {
     }
     private void updateCollision() {
         Set<String> activeParts=new HashSet<>();Quaternionf q=orientation();
+        var cuts = hatchClearance();
         for(var mesh:LaunchMeshes.all()) {
             String part=mesh.part();if(part.startsWith("rocket_")||!mesh.collision())continue;
             Vec3 center=mesh.origin(),scale=new Vec3(1,1,1);
@@ -172,7 +184,7 @@ public class LaunchPadEntity extends Entity {
             Vec3 pivot=mechanismPivot(part);
             Vector3f offset=mechanism.transform(new Vector3f((float)(center.x-pivot.x),(float)(center.y-pivot.y),(float)(center.z-pivot.z)));
             center=pivot.add(offset.x,offset.y,offset.z);
-            activeParts.add(part);LaunchCollisions.update(this,part,local(center),new Quaternionf(q).mul(mechanism),scale);
+            activeParts.add(part);LaunchCollisions.update(this,part,local(center),new Quaternionf(q).mul(mechanism),scale,cuts);
         }
         LaunchCollisions.retain(this,activeParts);
     }

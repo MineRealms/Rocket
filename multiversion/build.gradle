@@ -120,7 +120,7 @@ tasks.named('processResources') {
         include 'spacecraft/elevator/*_modules/*_pod_*.obj', 'shaders/**', 'textures/environment/**',
                 'textures/effect/**','sounds/**','sounds.json'
         include 'spacecraft/native/rocket_*.obj','spacecraft/native/square_atlas.png','spacecraft/native/square_panels.png'
-        include 'spacecraft/proto/*.obj','spacecraft/light/*.obj','spacecraft/medium/*.obj','spacecraft/*/manifest.json',
+        include 'spacecraft/heavy/*.obj', 'spacecraft/heavy/*.png', 'textures/item/h40_*', 'spacecraft/proto/*.obj','spacecraft/light/*.obj','spacecraft/medium/*.obj','spacecraft/*/manifest.json',
                 'spacecraft/proto/*.png','spacecraft/light/*.png','spacecraft/medium/*.png', 'models/item/thaumic_injector.json','models/item/starlight_focus.json',
                 'models/item/alfheim_navigator.json', 'models/block/*propellant.json',
                 'blockstates/*propellant.json', 'textures/**/*propellant*', 'textures/item/hv_*', 'textures/item/c20_*', 'spacecraft/lunar/*.png','spacecraft/lunar/lunar_*.obj',

@@ -4,5 +4,8 @@
   "block.immersiveastra.medium_launch_pad": "LP-2 Crew Launch Pad",
   "block.immersiveastra.mission_control": "Mission Control",
   "astra.ground.ready": "%1$s pad ready. Use a fueled kit on the center block.",
-  "astra.ground.incomplete": "%1$s requires a %2$s × %3$s × %4$s steel foundation. Check the ports, console and clearance."
+  "astra.ground.incomplete": "%1$s requires a %2$s × %3$s × %4$s steel foundation. Check the ports, console and clearance.",
+  "block.immersiveastra.heavy_launch_pad": "LP-3 Heavy Launch Pad",
+  "block.immersiveastra.gt_heavy_launch_pad": "H-40 Fueling Pad",
+  "item.immersiveastra.h40_fueled": "H-40 (Fueled)"
 }

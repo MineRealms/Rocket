@@ -118,7 +118,7 @@ final class WorkflowEnvironment {
 
     private static boolean isPad(TelemetryAssets.Registered ref) {
         return switch (ref.type().getPath()) {
-            case "proto_launch_pad", "light_launch_pad", "medium_launch_pad", "launch_complex" -> true;
+            case "proto_launch_pad", "light_launch_pad", "medium_launch_pad", "heavy_launch_pad", "launch_complex" -> true;
             default -> false;
         };
     }

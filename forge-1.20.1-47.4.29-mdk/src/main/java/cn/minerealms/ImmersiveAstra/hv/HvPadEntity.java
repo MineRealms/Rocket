@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.hv;
 
 import net.minecraft.core.BlockPos;
+import cn.minerealms.ImmersiveAstra.launch.physics.HatchClearance;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -29,9 +30,19 @@ public final class HvPadEntity extends Entity {
     private void change(java.util.function.Consumer<CompoundTag> edit){var t=state().copy();edit.accept(t);if(!t.equals(state()))entityData.set(STATE,t);}
     public void retract(boolean value){change(t->t.putBoolean("Retract",value));}
     public void activate(boolean value){change(t->{t.putBoolean("Active",value);if(!value){t.putBoolean("LaunchLock",false);t.putBoolean("Retract",false);t.putFloat("LiftTarget",t.getFloat("Lift"));t.putInt("LiftDelay",0);}});if(!value){cn.minerealms.ImmersiveAstra.launch.SiteMasks.remove(level(),getUUID());cn.minerealms.ImmersiveAstra.launch.physics.LaunchCollisions.remove(this);clearControls();}}
+    private final HatchClearance hatchClearance = new HatchClearance();
+
+    public java.util.List<AABB> hatchClearance() { return hatchClearance.volumes(state()); }
+
+    public void setHatchCells(long[] cells) {
+        if (!java.util.Arrays.equals(state().getLongArray("Hatches"), cells)) {
+            change(tag -> HatchClearance.write(tag, cells));
+        }
+    }
+
     public CompoundTag state(){return entityData.get(STATE);}
     public boolean active(){return state().getBoolean("Active");}
-    public HvVehicle vehicle(){return state().getString("Vehicle").equals("C20")?HvVehicle.C20:state().getString("Vehicle").equals("L10")?HvVehicle.L10:HvVehicle.P01;}
+    public HvVehicle vehicle(){String id = state().getString("Vehicle"); return id.isEmpty() ? HvVehicle.P01 : HvVehicle.parse(id);}
     public Quaternionf orientation(){return new Quaternionf().rotationY((float)Math.toRadians(180-state().getFloat("Yaw")));}
     public Vec3 local(Vec3 point){var v=orientation().transform(new Vector3f((float)point.x,(float)point.y,(float)point.z));return position().add(v.x,v.y,v.z);}
     public Vec3 localPosition(Vec3 point){var d=point.subtract(position());var v=orientation().conjugate().transform(new Vector3f((float)d.x,(float)d.y,(float)d.z));return new Vec3(v.x,v.y,v.z);}
@@ -42,6 +53,13 @@ public final class HvPadEntity extends Entity {
     public boolean liftMoving(){return Math.abs(liftHeight()-state().getFloat("LiftTarget"))>.001f;}
     public boolean liftBlocked(){return state().getBoolean("LiftBlocked");}
     public Vec3 partOffset(String part,float partial){
+        if (vehicle() == HvVehicle.H40) {
+            double release = renderValue("Release", previousRelease, clientRelease, partial);
+            if (part.endsWith("umbilical")) return new Vec3(5 * release, 0, 0);
+            if (part.endsWith("clamp_left")) return new Vec3(-3 * release, 0, 0);
+            if (part.endsWith("clamp_right")) return new Vec3(3 * release, 0, 0);
+            return Vec3.ZERO;
+        }
         if(vehicle()!=HvVehicle.C20)return part.endsWith("umbilical")&&state().getBoolean("Retract")?new Vec3(2.2,0,0):Vec3.ZERO;
         float lift=liftRender(partial),front=renderValue("FrontOpen",previousFront,clientFront,partial),side=renderValue("SideOpen",previousSide,clientSide,partial);
         if(part.equals("lp2_elevator"))return new Vec3(0,lift,0);
@@ -79,6 +97,7 @@ public final class HvPadEntity extends Entity {
     }
     public void resetAccess(){change(t->{t.putBoolean("LaunchLock",false);t.putBoolean("Retract",false);t.putFloat("LiftTarget",t.getFloat("Lift"));});}
     public boolean launchReady(){
+        if (vehicle() == HvVehicle.H40) return active() && state().getBoolean("Retract") && state().getFloat("Release") >= .999f;
         return active()&&HvMeshData.padReady(this,vehicle())&&liftHeight()<.001&&state().getFloat("FrontOpen")<.001&&state().getFloat("SideOpen")<.001
                 &&state().getFloat("Bridge")>.999&&state().getFloat("Release")>.999&&!liftBlocked()&&!liftOccupied()&&!doorOccupied()&&!bridgeOccupied();
     }
@@ -125,11 +144,13 @@ public final class HvPadEntity extends Entity {
         }else{
             previousLift=state().getFloat("Lift");previousFront=state().getFloat("FrontOpen");previousSide=state().getFloat("SideOpen");previousBridge=state().getFloat("Bridge");previousRelease=state().getFloat("Release");
             if(active()&&host()==null)activate(false);
-            if(active()&&vehicle()==HvVehicle.C20)tickMechanisms();
+            if (active() && vehicle() == HvVehicle.C20) tickMechanisms();
+            else if (active() && vehicle() == HvVehicle.H40)
+                change(t -> t.putFloat("Release", approach(t.getFloat("Release"), t.getBoolean("Retract") ? 1 : 0, .05f)));
             HvMeshData.pad(this);ensureControls();
         }
         boolean fitted=state().getBoolean("Active")&&HvMeshData.padReady(this,vehicle());
-        boolean changed=fitted?cn.minerealms.ImmersiveAstra.launch.SiteMasks.activateHv(level(),getUUID(),BlockPos.containing(position()),net.minecraft.core.Direction.fromYRot(state().getFloat("Yaw")),vehicle())
+        boolean changed=fitted&&vehicle()!=HvVehicle.H40?cn.minerealms.ImmersiveAstra.launch.SiteMasks.activateHv(level(),getUUID(),BlockPos.containing(position()),net.minecraft.core.Direction.fromYRot(state().getFloat("Yaw")),vehicle())
                 :cn.minerealms.ImmersiveAstra.launch.SiteMasks.remove(level(),getUUID());
         if(changed&&level().isClientSide){
             BlockPos origin=BlockPos.of(state().getLong("Controller"));level().sendBlockUpdated(origin,level().getBlockState(origin),level().getBlockState(origin),8);

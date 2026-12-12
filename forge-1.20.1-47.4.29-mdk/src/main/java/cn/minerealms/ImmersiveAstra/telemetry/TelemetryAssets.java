@@ -124,12 +124,12 @@ public final class TelemetryAssets extends SavedData {
         var id = ForgeRegistries.BLOCKS.getKey(machine.getDefinition().getBlock());
         if (machine instanceof TelemetryCenterMachine || machine instanceof LaunchComplexMachine
                 || machine instanceof HvGroundMachine hv && switch (hv.kind()) {
-                    case LP0, LP1, LP2, TEST, TELEMETRY -> true;
+                    case LP0, LP1, LP2, LP3, TEST, TELEMETRY -> true;
                     default -> false;
                 }) return id;
         if (id == null || !id.getNamespace().equals(ExampleMod.MODID)) return null;
         return switch (id.getPath()) {
-            case "space_elevator_ground_terminal", "heavy_space_elevator_ground_terminal", "return_dock",
+            case "space_elevator_ground_terminal", "heavy_space_elevator_ground_terminal", "return_dock", "heavy_return_dock",
                     "workflow_flight", "workflow_logistics", "workflow_signals" -> id;
             default -> null;
         };
@@ -306,7 +306,7 @@ public final class TelemetryAssets extends SavedData {
             boolean formed = machine instanceof com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine ctrl
                     && ctrl.isFormed();
             boolean pad = switch (asset.type.getPath()) {
-                case "proto_launch_pad", "light_launch_pad", "medium_launch_pad", "launch_complex" -> true;
+                case "proto_launch_pad", "light_launch_pad", "medium_launch_pad", "heavy_launch_pad", "launch_complex" -> true;
                 default -> false;
             };
             if (pad) seenPads.add(address);
