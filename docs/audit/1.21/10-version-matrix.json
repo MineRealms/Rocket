@@ -348,7 +348,7 @@
     "lastSupportedMc": "1.21.1",
     "evidenceUrl": "13-local-ports.md",
     "confidence": "high",
-    "notes": "07630c3，本地开发版，亚尔夫海姆与火箭联动已测，完整内容未迁完。",
+    "notes": "3177f68，本地开发版，双维度、火箭配方与魔法涡轮已测，完整内容未迁完。",
     "category": "mc",
     "status1211": "dev-runtime"
   },

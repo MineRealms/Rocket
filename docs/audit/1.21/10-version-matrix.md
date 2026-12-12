@@ -27,7 +27,7 @@
 | [modularui](https://maven.gtceu.com/brachy/modularui/modularui-mc1.21.1/3.3.1-SNAPSHOT/) | 3.3.1-SNAPSHOT | 3.3.1-20261125.110835-9 | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
 | [oculus](https://modrinth.com/mod/iris/version/KduFYu4t) | 1.8.0 | Iris 1.8.14-beta.1 | 待测 | 替换原品牌，须重做管线适配。 |
 | [patchouli](https://modrinth.com/mod/patchouli/versions?g=1.21.1) | 1.20.1-85-FORGE | 1.21.1-93-neoforge | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
-| [pollution](13-local-ports.md) | 1.0.0-port | 1.0.0-1.21.1-alpha.1 | 开发服加载 | 07630c3，本地开发版，亚尔夫海姆与火箭联动已测，完整内容未迁完。 |
+| [pollution](13-local-ports.md) | 1.0.0-port | 1.0.0-1.21.1-alpha.1 | 开发服加载 | 3177f68，本地开发版，双维度、火箭配方与魔法涡轮已测，完整内容未迁完。 |
 | [rhino](https://modrinth.com/mod/rhino/versions) | 2001.2.3-build.10 | 2101.2.7-build.85 | 开发服加载 | 与 GCYR KubeJS 锁定版本配套。 |
 | [tainted_magic](https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a) | 8.1.1-20769 | 8.1.1-20793 | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
 | [terrablender](https://modrinth.com/mod/terrablender/versions?g=1.21.1) | 3.0.1.10 | 4.1.0.8 | 开发服加载 | GCYR NeoForge 开发环境联测通过。 |
