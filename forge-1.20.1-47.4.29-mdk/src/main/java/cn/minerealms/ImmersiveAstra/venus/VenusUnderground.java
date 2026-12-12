@@ -9,6 +9,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ArmorMaterials;
+import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -37,7 +38,9 @@ public final class VenusUnderground {
     static final RegistryObject<PickaxeItem> SURVEY_PICK = ITEMS.register("venus_survey_pick",
             () -> new PickaxeItem(Tiers.IRON, 0, -2.8f, new Item.Properties().durability(190)));
     static final RegistryObject<SwordItem> CAVE_BLADE = ITEMS.register("venus_cave_blade",
-            () -> new SwordItem(Tiers.IRON, 2, -2.25f, new Item.Properties().durability(180)));
+            () -> new SwordItem(Tiers.IRON, 2, 0, new Item.Properties().durability(180)));
+    static final RegistryObject<AxeItem> CAVE_AXE = ITEMS.register("venus_cave_axe",
+            () -> new AxeItem(Tiers.IRON, 5.5f, -3.5f, new Item.Properties().durability(185)));
     static final RegistryObject<ArmorItem> SURVEY_HELMET = ITEMS.register("venus_survey_helmet",
             () -> new ArmorItem(ArmorMaterials.IRON, ArmorItem.Type.HELMET, new Item.Properties().durability(132)) {
                 @Override public String getArmorTexture(ItemStack stack, Entity entity, EquipmentSlot slot, String layer) {
@@ -62,6 +65,7 @@ public final class VenusUnderground {
         output.accept(CALIBRATOR.get());
         output.accept(SURVEY_PICK.get());
         output.accept(CAVE_BLADE.get());
+        output.accept(CAVE_AXE.get());
         output.accept(SURVEY_HELMET.get());
     }
 

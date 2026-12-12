@@ -191,7 +191,7 @@ tasks.named('jar', Jar) {
                 'Implementation-Version'  : project.jar.archiveVersion,
                 'Implementation-Vendor'   : mod_authors
         ])
-        attributes['MixinConfigs'] = 'immersiveastra.client.mixins.json,immersiveastra.vehicle.mixins.json,immersiveastra.gcyr.mixins.json,immersiveastra.launch.mixins.json'
+        attributes['MixinConfigs'] = 'immersiveastra.client.mixins.json,immersiveastra.vehicle.mixins.json,immersiveastra.gcyr.mixins.json,immersiveastra.launch.mixins.json,immersiveastra.venus.mixins.json'
     }
     // This artifact will not be renamed. While this will not launch in production
     // the artifact may be helpful for other developers if your mod is used as a library.

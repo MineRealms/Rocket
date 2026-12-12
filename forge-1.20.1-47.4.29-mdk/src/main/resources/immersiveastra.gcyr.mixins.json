@@ -4,7 +4,7 @@
   "package": "cn.minerealms.ImmersiveAstra.gcyr.mixin",
   "plugin": "cn.minerealms.ImmersiveAstra.gcyr.mixin.GcyrMixinPlugin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["RocketScannerMachineMixin", "RocketEntityLaunchMixin", "CabinOxygenMixin", "CabinTemperatureMixin", "RocketGravityMixin", "PollutionLegacyGcyrFuelMixin"],
+  "mixins": ["RocketScannerMachineMixin", "RocketEntityLaunchMixin", "CabinOxygenMixin", "CabinTemperatureMixin", "RocketGravityMixin", "LunarCraterMixin", "PollutionLegacyGcyrFuelMixin"],
   "client": ["EarthOrbitSkyMixin", "EarthOrbitEffectsMixin"],
   "injectors": {"defaultRequire": 1}
 }

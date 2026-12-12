@@ -1,0 +1,34 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_relic": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "immersiveastra:venus_inscribed_plate"
+            ]
+          }
+        ]
+      }
+    },
+    "has_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "immersiveastra:venus_cave_axe"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_relic",
+      "has_recipe"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "immersiveastra:venus_cave_axe"
+    ]
+  }
+}

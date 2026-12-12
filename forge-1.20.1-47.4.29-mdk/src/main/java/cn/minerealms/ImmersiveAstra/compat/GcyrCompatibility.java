@@ -73,6 +73,7 @@ public final class GcyrCompatibility {
     }
 
     public static synchronized boolean allows(String mixin) {
+        if (mixin.endsWith("LunarCraterMixin")) return present();
         if (mixin.endsWith("PollutionLegacyGcyrFuelMixin")) {
             if (!present()) return false;
             var gcyr = FMLLoader.getLoadingModList().getModFileById("gcyr").getFile();
