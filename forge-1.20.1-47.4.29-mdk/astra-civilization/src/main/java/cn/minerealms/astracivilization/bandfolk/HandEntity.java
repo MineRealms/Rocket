@@ -42,6 +42,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     private static final EntityDataAccessor<Integer> NAME = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> HIRED = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> VILLAGE_LORD = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> RANGED_STANCE = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.BOOLEAN);
     private static final UUID CREW_ATTRIBUTE = UUID.fromString("9c676652-e106-4376-a255-cac7aea0892f");
     private TradeTheme theme = TradeTheme.FIELD;
     private UUID commander;
@@ -84,6 +85,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         super.defineSynchedData(); entityData.define(JOB, 0); entityData.define(NAME, 0);
         entityData.define(HIRED, false);
         entityData.define(VILLAGE_LORD, false);
+        entityData.define(RANGED_STANCE, false);
     }
 
     Component crewName() {
@@ -347,51 +349,87 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     @Override public boolean wantsToPickUp(ItemStack stack) {
-        if (isCombatGear(stack)) {
-            if (isBaby()) return false;
-            var equipped = getItemBySlot(getEquipmentSlotForItem(stack));
-            if (canReplaceCurrentItem(stack, equipped) && (equipped.isEmpty() || valuables.canAddItem(equipped))) return true;
-            return !brain.isWorkingHauler() && valuables.canAddItem(stack);
-        }
-        if (isCollectible(stack))
-            return !brain.isWorkingHauler() && valuables.canAddItem(stack);
+        if (isCombatGear(stack) && isBaby()) return false;
+        if (canEquipDrop(stack)) return true;
+        if (isCollectible(stack)) return !brain.isWorkingHauler() && valuables.canAddItem(stack);
         return commander == null && super.wantsToPickUp(stack);
+    }
+
+    private boolean canEquipDrop(ItemStack stack) {
+        if (isBaby()) return false;
+        if (stack.getItem() instanceof BowItem)
+            return getOffhandItem().isEmpty() && !(getMainHandItem().getItem() instanceof BowItem);
+        if (!isCombatGear(stack)) return false;
+        var worn = getItemBySlot(getEquipmentSlotForItem(stack));
+        return canStowReplacedGear(worn) && (isMeleeWeapon(stack) && needsWeapon() || canReplaceCurrentItem(stack, worn));
     }
 
     @Override protected void pickUpItem(ItemEntity item) {
         var stack = item.getItem();
-        boolean gear = isCombatGear(stack);
         if (!isCollectible(stack)) {
             if (commander == null) super.pickUpItem(item);
             return;
         }
         if (!canGather(item)) return;
-        var slot = getEquipmentSlotForItem(stack);
-        var old = getItemBySlot(slot);
-        if (!gear || !canReplaceCurrentItem(stack, old) || !old.isEmpty() && !valuables.canAddItem(old)) {
-            int originalCount = stack.getCount();
-            ItemStack remaining = valuables.addItem(stack);
-            finishPickup(item, remaining, originalCount - remaining.getCount());
+        if (canEquipDrop(stack)) {
+            equipFoundGear(stack.split(1));
+            finishPickup(item, stack, 1);
             return;
         }
-        if (!old.isEmpty()) {
-            ItemStack remaining = valuables.addItem(old);
-            if (!remaining.isEmpty()) {
-                setItemSlot(slot, remaining);
-                return;
-            }
-        }
-        var equipped = stack.split(1);
-        equipFoundGear(equipped);
-        finishPickup(item, stack, 1);
+        int originalCount = stack.getCount();
+        ItemStack remaining = valuables.addItem(stack);
+        finishPickup(item, remaining, originalCount - remaining.getCount());
     }
 
     boolean canGather(ItemEntity item) {
         return item.isAlive() && !item.hasPickUpDelay() && wantsToPickUp(item.getItem()) && HandJobs.unreserved(item);
     }
 
+    boolean rangedStance() { return entityData.get(RANGED_STANCE); }
+    void setRangedStance(boolean ranged) { entityData.set(RANGED_STANCE, ranged); }
+
+    boolean keepsArrows(ItemStack stack) {
+        return stack.getItem() instanceof ArrowItem
+                && (NpcCombat.usesCarriedArrows(getMainHandItem()) || NpcCombat.usesCarriedArrows(getOffhandItem()));
+    }
+
+    boolean needsWeapon() {
+        return !isMeleeWeapon(getMainHandItem()) && !isMeleeWeapon(getOffhandItem());
+    }
+
+    void readyMeleeWeapon() {
+        var main = getMainHandItem();
+        var off = getOffhandItem();
+        if (isMeleeWeapon(main) || !isMeleeWeapon(off)) return;
+        float mainDrop = getEquipmentDropChance(EquipmentSlot.MAINHAND);
+        float offDrop = getEquipmentDropChance(EquipmentSlot.OFFHAND);
+        setItemSlot(EquipmentSlot.MAINHAND, off);
+        setItemSlot(EquipmentSlot.OFFHAND, main);
+        setDropChance(EquipmentSlot.MAINHAND, offDrop);
+        setDropChance(EquipmentSlot.OFFHAND, mainDrop);
+    }
+
+    boolean canStowReplacedGear(ItemStack worn) {
+        return worn.isEmpty() || canReserveBow(worn) || valuables.canAddItem(worn);
+    }
+
+    private boolean canReserveBow(ItemStack worn) {
+        var offhand = getOffhandItem();
+        return worn == getMainHandItem() && worn.getItem() instanceof BowItem
+                && (offhand.isEmpty() || offhand.getItem() instanceof ArrowItem && getInventory().canAddItem(offhand));
+    }
+
     void equipFoundGear(ItemStack stack) {
-        setItemSlotAndDropWhenKilled(getEquipmentSlotForItem(stack), stack);
+        var slot = stack.getItem() instanceof BowItem ? EquipmentSlot.OFFHAND : getEquipmentSlotForItem(stack);
+        var worn = getItemBySlot(slot);
+        if (canReserveBow(worn)) {
+            if (!getOffhandItem().isEmpty()) getInventory().addItem(getOffhandItem());
+            setItemSlot(EquipmentSlot.OFFHAND, worn);
+            setDropChance(EquipmentSlot.OFFHAND, getEquipmentDropChance(EquipmentSlot.MAINHAND));
+        } else if (!worn.isEmpty()) {
+            valuables.addItem(worn);
+        }
+        setItemSlotAndDropWhenKilled(slot, stack);
     }
 
     void finishPickup(ItemEntity item, ItemStack remaining, int pickedUp) {
@@ -419,8 +457,11 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     public static boolean isCombatGear(ItemStack stack) {
-        return getEquipmentSlotForItem(stack).isArmor() || stack.getItem() instanceof SwordItem
-                || stack.getItem() instanceof AxeItem || stack.getItem() instanceof TridentItem;
+        return getEquipmentSlotForItem(stack).isArmor() || isMeleeWeapon(stack);
+    }
+
+    static boolean isMeleeWeapon(ItemStack stack) {
+        return stack.getItem() instanceof SwordItem || stack.getItem() instanceof AxeItem || stack.getItem() instanceof TridentItem;
     }
 
     private boolean crewTrading() { return commander != null && profession() == Profession.TRADER; }

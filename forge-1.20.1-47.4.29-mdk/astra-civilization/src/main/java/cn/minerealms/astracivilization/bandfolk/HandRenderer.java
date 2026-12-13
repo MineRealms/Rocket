@@ -9,12 +9,16 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.VillagerRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -33,6 +37,8 @@ public final class HandRenderer extends HumanoidMobRenderer<Villager, HumanoidMo
     private HandRenderer(EntityRendererProvider.Context context) {
         super(context, new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER)), 0.48F);
         vanilla = new VillagerRenderer(context);
+        layers.removeIf(ItemInHandLayer.class::isInstance);
+        addLayer(new HeldGearLayer(this, context));
         addLayer(new HumanoidArmorLayer<>(this,
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),
@@ -58,6 +64,22 @@ public final class HandRenderer extends HumanoidMobRenderer<Villager, HumanoidMo
             else model.rightArmPose = HumanoidModel.ArmPose.BOW_AND_ARROW;
         }
         super.render(villager, yaw, partial, pose, buffers, light);
+    }
+
+    private static final class HeldGearLayer extends ItemInHandLayer<Villager, HumanoidModel<Villager>> {
+        HeldGearLayer(HandRenderer renderer, EntityRendererProvider.Context context) {
+            super(renderer, context.getItemInHandRenderer());
+        }
+
+        @Override protected void renderArmWithItem(LivingEntity entity, ItemStack stack,
+                ItemDisplayContext perspective, HumanoidArm arm, PoseStack pose, MultiBufferSource buffers, int light) {
+            if (entity instanceof HandEntity hand) {
+                var other = arm == hand.getMainArm() ? hand.getOffhandItem() : hand.getMainHandItem();
+                if (hand.rangedStance() && HandEntity.isMeleeWeapon(stack) && other.getItem() instanceof BowItem
+                        || !hand.rangedStance() && stack.getItem() instanceof BowItem && HandEntity.isMeleeWeapon(other)) return;
+            }
+            super.renderArmWithItem(entity, stack, perspective, arm, pose, buffers, light);
+        }
     }
 
     private static ResourceLocation skin(String role) {

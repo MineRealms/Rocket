@@ -54,7 +54,7 @@ final class HandBrain {
     private long angerDeathCount;
     private int angerTicks, defenseTicks, pathFailures;
     private long nextDecision, nextPath, lastAttack;
-    private long nextLootScan, lootDeadline, nextShelterSearch, nextVillageDuty;
+    private long nextLootScan, nextWeaponScan, lootDeadline, nextShelterSearch, nextVillageDuty;
     private BlockPos destination, stay;
     private ItemEntity supply;
     private LivingEntity lockedTarget, lastLostTarget;
@@ -65,7 +65,7 @@ final class HandBrain {
     HandBrain(HandEntity hand) {
         this.hand = hand;
         this.follow = new HandFollow(hand);
-        this.combat = new NpcCombat(hand, () -> List.of(hand.valuables, hand.getInventory()), this::canClearCover, false);
+        this.combat = new NpcCombat(hand, () -> List.of(hand.valuables, hand.getInventory()), this::canClearCover);
     }
 
     private boolean canClearCover(LivingEntity target, BlockPos pos) {
@@ -82,7 +82,15 @@ final class HandBrain {
     }
 
     boolean scavenge() {
-        if (supply != null) {
+        return scavenge(false, true);
+    }
+
+    boolean armFromGround(boolean canLeave) {
+        return hand.needsWeapon() && scavenge(true, canLeave);
+    }
+
+    private boolean scavenge(boolean weaponsOnly, boolean canLeave) {
+        if (canLeave && supply != null && (!weaponsOnly || HandEntity.isMeleeWeapon(supply.getItem()))) {
             if (hand.tickCount < lootDeadline && hand.canGather(supply) && hand.distanceToSqr(supply) <= 36
                     && !hand.getNavigation().isDone()) {
                 hand.getLookControl().setLookAt(supply, 30, 30);
@@ -90,22 +98,34 @@ final class HandBrain {
             }
             stopScavenging();
         }
-        if (hand.tickCount < nextLootScan) return false;
-        nextLootScan = hand.tickCount + 20 + hand.getRandom().nextInt(12);
-        if (!ForgeEventFactory.getMobGriefingEvent(hand.level(), hand)) return false;
-        var nearby = hand.level().getEntitiesOfClass(ItemEntity.class, hand.getBoundingBox().inflate(6, 2, 6), item -> {
+        if (hand.tickCount < (weaponsOnly ? nextWeaponScan : nextLootScan)
+                || !ForgeEventFactory.getMobGriefingEvent(hand.level(), hand)) return false;
+        if (weaponsOnly) nextWeaponScan = hand.tickCount + 16;
+        else nextLootScan = hand.tickCount + 20 + hand.getRandom().nextInt(12);
+        double reach = canLeave ? 6 : 1.5;
+        var nearby = hand.level().getEntitiesOfClass(ItemEntity.class, hand.getBoundingBox().inflate(reach, 2, reach), item -> {
             var stack = item.getItem();
-            return hand.distanceToSqr(item) <= 36
-                    && HandEntity.isCollectible(stack)
+            return hand.distanceToSqr(item) <= reach * reach
+                    && (weaponsOnly ? HandEntity.isMeleeWeapon(stack) : HandEntity.isCollectible(stack))
                     && hand.hasLineOfSight(item) && hand.canGather(item);
-        }).stream().min(Comparator.comparing((ItemEntity item) -> !HandEntity.isCombatGear(item.getItem()))
-                .thenComparingDouble(hand::distanceToSqr)).orElse(null);
-        if (nearby == null) return false;
-        var path = hand.getNavigation().createPath(nearby.blockPosition(), 0);
-        if (path == null || !path.canReach() || !hand.getNavigation().moveTo(path, 0.9)) return false;
-        supply = nearby;
-        lootDeadline = hand.tickCount + 65;
-        return true;
+        }).stream().sorted(Comparator.comparing((ItemEntity item) -> !HandEntity.isCombatGear(item.getItem()))
+                .thenComparingDouble(hand::distanceToSqr)).limit(4).toList();
+        for (var candidate : nearby) {
+            if (weaponsOnly && hand.distanceToSqr(candidate) <= 2.25) {
+                hand.pickUpItem(candidate);
+                if (!hand.needsWeapon()) {
+                    stopScavenging();
+                    return true;
+                }
+            } else if (canLeave) {
+                var path = hand.getNavigation().createPath(candidate.blockPosition(), 0);
+                if (path == null || !path.canReach() || !hand.getNavigation().moveTo(path, 0.9)) continue;
+                supply = candidate;
+                lootDeadline = hand.tickCount + 65;
+                return true;
+            }
+        }
+        return false;
     }
 
     void stopScavenging() {
@@ -516,9 +536,11 @@ final class HandBrain {
         if (!withinMeleeReach(target)) {
             var level = (ServerLevel)hand.level();
             if (combat.shoot(level, target)) {
+                hand.setRangedStance(true);
                 combat.stopDig();
                 return;
             }
+            stopRangedAttack();
             if (!canAdvance) {
                 combat.stopDig();
                 hand.getNavigation().stop();
@@ -529,9 +551,10 @@ final class HandBrain {
             else if (!combat.dig(level, target)) combat.approachPillar(target, 1.15);
             return;
         }
-        combat.stopBow();
+        stopRangedAttack();
         combat.stopDig();
         hand.getNavigation().stop();
+        hand.readyMeleeWeapon();
         strike(target);
     }
 
@@ -547,6 +570,7 @@ final class HandBrain {
             fight(target, true);
             return;
         }
+        stopRangedAttack();
         var toward = target.position().subtract(hand.position()).normalize().scale(24);
         walk(BlockPos.containing(hand.position().add(toward)), 1.15);
         hand.setTarget(target);
@@ -591,6 +615,7 @@ final class HandBrain {
     }
 
     void flee(LivingEntity danger) {
+        stopRangedAttack();
         if (!hand.getNavigation().isDone() && destination != null) {
             if (safer(Vec3.atBottomCenterOf(destination), danger)) return;
             hand.getNavigation().stop();
@@ -697,7 +722,7 @@ final class HandBrain {
         follow.clearAssistance();
         if (lockedFromAssistance) {
             lockOn(null);
-            combat.stopBow();
+            stopRangedAttack();
             combat.stopDig();
             hand.setTarget(null);
             hand.getNavigation().stop();
@@ -706,8 +731,13 @@ final class HandBrain {
         nextDecision = 0;
     }
 
-    private void clearCombat() {
+    private void stopRangedAttack() {
         combat.stopBow();
+        hand.setRangedStance(false);
+    }
+
+    private void clearCombat() {
+        stopRangedAttack();
         combat.stopDig();
         anger = threat = null;
         angerOrigin = null;

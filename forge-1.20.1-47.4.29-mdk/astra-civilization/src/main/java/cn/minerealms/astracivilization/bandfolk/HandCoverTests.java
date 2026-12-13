@@ -6,6 +6,8 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -348,11 +350,15 @@ public final class HandCoverTests {
         });
     }
 
-    @GameTest(template = "hand_meadow", batch = "bandfolk_cover_bow", timeoutTicks = 115)
+    @GameTest(template = "hand_meadow", batch = "bandfolk_cover_bow", timeoutTicks = 150)
     public static void armedGuardDrawsBowAndSpendsAnArrowOnTheRaisedEnemy(GameTestHelper test) {
         var center = platform(test);
         var hand = guard(test, center);
         var target = target(test, center.offset(5, 3, 0));
+        var sword = new ItemStack(Items.IRON_SWORD);
+        sword.setDamageValue(7);
+        sword.setHoverName(Component.literal("Guard's sword"));
+        hand.setItemInHand(InteractionHand.MAIN_HAND, sword.copy());
         hand.valuables.setItem(0, new ItemStack(Items.BOW));
         hand.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.ARROW, 3));
         test.onEachTick(() -> hand.brain.defendVillage(target));
@@ -360,9 +366,29 @@ public final class HandCoverTests {
                 .thenWaitUntil(() -> {
                     var arrows = test.getLevel().getEntitiesOfClass(AbstractArrow.class, hand.getBoundingBox().inflate(12),
                             arrow -> arrow.getOwner() == hand && arrow.getDeltaMovement().y > 0);
-                    test.assertTrue(hand.getOffhandItem().getCount() == 2 && !arrows.isEmpty(),
-                            "The guard did not fire an arrow upwards at the enemy");
-                }).thenSucceed();
+                    test.assertTrue(hand.valuables.countItem(Items.ARROW) == 2 && !arrows.isEmpty()
+                                    && hand.rangedStance() && ItemStack.matches(hand.getMainHandItem(), sword),
+                            "The guard could not shoot upward while keeping its sword ready");
+                })
+                .thenExecute(() -> {
+                    var chest = center.west();
+                    test.getLevel().setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState());
+                    test.assertTrue(!hand.jobs.storeSupplies(test.getLevel(), hand, null, false)
+                                    && hand.valuables.countItem(Items.ARROW) == 2,
+                            "The guard filed the arrows it still needed into a supply chest");
+                    target.setPos(hand.position().add(1, 0, 0));
+                })
+                .thenWaitUntil(() -> {
+                    test.assertTrue(!hand.isUsingItem() && !hand.rangedStance()
+                                    && ItemStack.matches(hand.getMainHandItem(), sword) && hand.getOffhandItem().is(Items.BOW),
+                            "The guard did not switch back to its original sword when the enemy closed in");
+                    var reload = (HandEntity) EntityType.VILLAGER.create(test.getLevel());
+                    reload.load(hand.saveWithoutId(new CompoundTag()));
+                    test.assertTrue(ItemStack.matches(reload.getMainHandItem(), sword)
+                                    && ItemStack.matches(reload.getOffhandItem(), hand.getOffhandItem()),
+                            "The sword or bow changed after saving and loading");
+                })
+                .thenSucceed();
     }
 
     private static BlockPos platform(GameTestHelper test) {

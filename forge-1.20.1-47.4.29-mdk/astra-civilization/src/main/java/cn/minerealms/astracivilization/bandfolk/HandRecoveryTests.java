@@ -6,6 +6,7 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -64,6 +65,54 @@ public final class HandRecoveryTests {
                 test.assertTrue(!bottles.isEmpty(), "Drinking the potion did not leave a glass bottle");
             }
         });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_carried_and_chest_medicine", timeoutTicks = 320)
+    public static void handsUseCarriedFoodAndChestPotions(GameTestHelper test) {
+        var residentPos = new BlockPos(4, 45, 3);
+        var hiredPos = residentPos.east(5);
+        var resident = patient(test, residentPos);
+        var hired = patient(test, hiredPos);
+        var crew = hire(test, hired);
+        resident.getInventory().setItem(0, new ItemStack(Items.BREAD));
+        var chest = pantry(test, hiredPos.south(2));
+        chest.setItem(1, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.HEALING));
+        crew.marks.put(GlobalPos.of(test.getLevel().dimension(), test.absolutePos(hiredPos.south(2))),
+                BandData.ChestMode.SORT_FOOD);
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(resident.getHealth() == 10.5F && resident.getInventory().getItem(0).isEmpty()
+                                && hired.getHealth() == 12 && chest.getItem(1).isEmpty(),
+                        "The resident did not eat its carried food, or the hired hand did not drink from its chest"))
+                .thenExecute(() -> {
+                    resident.provisions.setItem(0, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.HEALING));
+                    chest.setItem(1, new ItemStack(Items.BREAD));
+                })
+                .thenWaitUntil(() -> test.assertTrue(resident.getHealth() == 14.5F && resident.provisions.getItem(0).isEmpty()
+                                && hired.getHealth() == 14.5F && chest.getItem(1).isEmpty()
+                                && chest.getItem(0).is(Items.ENCHANTED_GOLDEN_APPLE),
+                        "The resident did not drink its carried medicine, or the hired hand did not eat from its chest"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_dropped_weapon_priority", timeoutTicks = 150)
+    public static void unarmedHandKeepsItsBowAndApproachesDroppedSword(GameTestHelper test) {
+        var start = new BlockPos(4, 45, 3);
+        var hand = patient(test, start);
+        hire(test, hand).order = BandData.Order.WORK;
+        hand.setHealth(hand.getMaxHealth());
+        hand.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
+        hand.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.ARROW, 3));
+        var gem = drop(test, start.south(2), new ItemStack(Items.EMERALD));
+        var sword = drop(test, start.south(4), new ItemStack(Items.IRON_SWORD));
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(test.absolutePos(start.south(4)).equals(hand.getNavigation().getTargetPos())
+                                || !sword.isAlive() && hand.getMainHandItem().is(Items.IRON_SWORD),
+                        "The unarmed hand did not prioritize the dropped sword over an emerald"))
+                .thenWaitUntil(() -> test.assertTrue(hand.getMainHandItem().is(Items.IRON_SWORD) && !sword.isAlive()
+                                && hand.getOffhandItem().is(Items.BOW) && hand.getInventory().countItem(Items.ARROW) == 3,
+                        "Picking up the sword did not preserve the held bow and its ammunition"))
+                .thenExecute(gem::discard)
+                .thenSucceed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_standby_supplies", timeoutTicks = 230)

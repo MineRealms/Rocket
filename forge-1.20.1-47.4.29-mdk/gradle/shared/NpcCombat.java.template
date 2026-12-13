@@ -43,7 +43,6 @@ public final class NpcCombat {
     private final PathfinderMob mob;
     private final Supplier<List<Container>> supplies;
     private final BiPredicate<LivingEntity, BlockPos> mayBreak;
-    private final boolean preserveMainHand;
     private LivingEntity drawingAt;
     private int nextShot;
     private int nextPillarPath;
@@ -60,12 +59,10 @@ public final class NpcCombat {
         }
     }
 
-    public NpcCombat(PathfinderMob mob, Supplier<List<Container>> supplies, BiPredicate<LivingEntity, BlockPos> mayBreak,
-                     boolean preserveMainHand) {
+    public NpcCombat(PathfinderMob mob, Supplier<List<Container>> supplies, BiPredicate<LivingEntity, BlockPos> mayBreak) {
         this.mob = mob;
         this.supplies = supplies;
         this.mayBreak = mayBreak;
-        this.preserveMainHand = preserveMainHand;
     }
 
     public boolean hasUsableBow() {
@@ -175,13 +172,11 @@ public final class NpcCombat {
         var off = mob.getOffhandItem();
         if (usableBow(main, hasAmmo)) return new ReadyBow(InteractionHand.MAIN_HAND, main, null, -1);
         if (usableBow(off, hasAmmo)) return new ReadyBow(InteractionHand.OFF_HAND, off, null, -1);
-        var readyHand = preserveMainHand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-        var held = mob.getItemInHand(readyHand);
-        if (preserveMainHand && !held.isEmpty() && !(held.getItem() instanceof ArrowItem)) return null;
+        if (!off.isEmpty() && !(off.getItem() instanceof ArrowItem)) return null;
         for (var inventory : supplies.get()) {
             for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
                 var bow = inventory.getItem(slot);
-                if (usableBow(bow, hasAmmo)) return new ReadyBow(readyHand, bow, inventory, slot);
+                if (usableBow(bow, hasAmmo)) return new ReadyBow(InteractionHand.OFF_HAND, bow, inventory, slot);
             }
         }
         return null;
@@ -189,6 +184,10 @@ public final class NpcCombat {
 
     private static boolean usableBow(ItemStack stack, boolean hasAmmo) {
         return stack.getItem() instanceof BowItem && (hasAmmo || infinite(stack));
+    }
+
+    public static boolean usesCarriedArrows(ItemStack stack) {
+        return stack.getItem() instanceof BowItem && !infinite(stack);
     }
 
     private static boolean infinite(ItemStack stack) {
