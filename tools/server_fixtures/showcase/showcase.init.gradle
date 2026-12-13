@@ -1,0 +1,17 @@
+gradle.afterProject { project ->
+    if (project == project.rootProject && project.plugins.hasPlugin('net.minecraftforge.gradle')) {
+        def run = new File(System.getProperty('astra.showcase.root'))
+        project.sourceSets.main.java.srcDir new File(project.rootDir.parentFile, 'tools/server_fixtures/showcase/fixture')
+        project.minecraft.runs.named('server') {
+            workingDir.set(project.layout.dir(project.provider { run }))
+            systemProperty 'astra.showcase', 'true'
+            systemProperty 'astra.showcase.root', run.absolutePath
+            systemProperty 'astra.loop.root', run.absolutePath
+            systemProperty 'rosetta.remote.port', '48796'
+            systemProperty 'java.net.useSystemProxies', 'false'
+        }
+        project.tasks.withType(JavaExec).configureEach {
+            if (name == 'runServer') { minHeapSize = '1g'; maxHeapSize = '6g' }
+        }
+    }
+}

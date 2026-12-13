@@ -1,0 +1,12 @@
+var s=net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+var l=s.overworld();
+var pos=new net.minecraft.core.BlockPos(145,82,101);
+l.getChunkAt(pos);
+Object machine=null;
+for(var m:Class.forName("com.gregtechceu.gtceu.api.machine.MetaMachine").getMethods())if(m.getName().equals("getMachine")&&m.getParameterCount()==2&&m.getParameterTypes()[0].isInstance(l)&&m.getParameterTypes()[1].isInstance(pos))machine=m.invoke(null,l,pos);
+if(machine==null)throw new IllegalStateException("Copper mill missing");
+var circuit=(net.minecraft.world.item.ItemStack)Class.forName("com.gregtechceu.gtceu.common.item.IntCircuitBehaviour").getMethod("stack",int.class).invoke(null,1);
+var inventory=machine.getClass().getMethod("getCircuitInventory").invoke(machine);
+var storage=(net.minecraftforge.items.IItemHandlerModifiable)inventory.getClass().getField("storage").get(inventory);
+storage.setStackInSlot(0,circuit);
+return "Installed native programmed circuit 1; no output items inserted";

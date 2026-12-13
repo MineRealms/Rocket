@@ -1,0 +1,11 @@
+var s=net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+var l=s.overworld();var p=s.getPlayerList().getPlayers().get(0);
+var commandPos=new net.minecraft.core.BlockPos(28,80,9);
+var command=l.getBlockEntity(commandPos);
+var logic=command.getClass().getMethod("m_59141_").invoke(command);
+net.minecraft.world.level.BaseCommandBlock.class.getMethod("m_6590_",String.class).invoke(logic,"execute as @p in gcyr:overworld_orbit run tp @s 110592.5 135 36864.5");
+command.m_6596_();
+for(int x=-15;x<=3;x++)for(int z=-5;z<=5;z++)l.setChunkForced(x,z,false);
+l.setChunkForced(5,28,false);
+p.teleportTo(l,0.5,81,8.5,180,0);
+return "Mother-port arrival raised to Y135; temporary catalog and lander chunk tickets released; player at hub";
