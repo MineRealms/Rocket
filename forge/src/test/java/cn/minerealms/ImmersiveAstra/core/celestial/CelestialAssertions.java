@@ -116,10 +116,52 @@ public final class CelestialAssertions {
         }
     }
 
+    private static void checkEnvironments(CelestialEngine engine) {
+        var lowSun=new SolarPower.Credit(0,0);
+        long total=0;
+        for(int i=0;i<200;i++){
+            lowSun=SolarPower.credit(1.25,1,lowSun.remainder());
+            total+=lowSun.whole();
+        }
+        near(total+lowSun.remainder(),12.5,1e-6,"Dim sun fractional energy");
+        check(SolarPower.credit(1e6,20,0).whole()==9600,"Mercury voltage cap");
+        check(PlanetEnvironment.profiles().size()==17,"Earth + 16 expedition profiles");
+        for (String id:PlanetEnvironment.profiles().keySet()) {
+            var p=PlanetEnvironment.profile(id);
+            double low=Double.MAX_VALUE,high=0;
+            for (double tt:new double[]{-86400,0,12345,43200,1e7,1e9}) {
+                var s=PlanetEnvironment.sample(engine,id,tt);
+                check(s.skyBrightness()>=0 && s.skyBrightness()<=1,"brightness "+id);
+                check(s.surfaceWattsPerSquareMetre()>=0 && s.surfaceWattsPerSquareMetre()<=s.light().irradiance()+1e-7,"energy "+id);
+                check(s.detector(0,false)==0 && s.detector(15,false)+s.detector(15,true)==15,"Sensor "+id);
+                near(s.watts(Vector3D.PLUS_J,49,.2,0),0,0,"covered "+id);
+                near(s.light().starDirection().getNorm(),1,1e-9,"orientation "+id);
+                low=Math.min(low,s.light().irradiance()); high=Math.max(high,s.light().irradiance());
+            }
+            System.out.printf(java.util.Locale.ROOT,"IA_SUN %s flux=%.3f..%.3f solarDayHours=%.3f%n",id,low,high,p.solarDayHours());
+        }
+        var earth=PlanetEnvironment.sample(engine,"minecraft:overworld",0);
+        var pluto=PlanetEnvironment.sample(engine,"immersiveastra:pluto",0);
+        check(earth.light().irradiance()>1300 && earth.light().irradiance()<1430,"Earth TSI");
+        check(pluto.light().irradiance()<2 && pluto.light().irradiance()>.4,"Pluto TSI");
+        near(PlanetEnvironment.profile("gcyr:venus").solarDayHours(),116.75*24,3,"retrograde solar day");
+        var titan=PlanetEnvironment.sample(engine,"immersiveastra:titan",0);
+        var enceladus=PlanetEnvironment.sample(engine,"immersiveastra:enceladus",0);
+        check(titan.relativeTo(enceladus).getNorm()<1.47e9,"Saturn common frame");
+        rejected(()->earth.relativeTo(PlanetEnvironment.sample(engine,"immersiveastra:barnarda_c",0)),"Different stars");
+        rejected(()->PlanetEnvironment.sample(engine,"gcyr:black_hole_orbit",0),"No invented fallback");
+        PlanetEnvironment.acceptClient("gcyr:mars",1,0,0,.7);
+        near(PlanetEnvironment.daylight("gcyr:mars",1),.7,0,"Network");
+        check(PlanetEnvironment.clientSun("gcyr:venus")==null,"Stale dimension");
+        PlanetEnvironment.acceptClient("gcyr:mars",Double.NaN,0,0,1);
+        check(PlanetEnvironment.clientSun("gcyr:mars")==null,"Invalid direction rejected");
+    }
+
     public static void main(String[] args) throws Exception {
         var engine = CelestialEngine.bundled();
         var defs = engine.definitions();
         checkViewsAndTransfers(engine);
+        checkEnvironments(engine);
         check(defs.bodies().size() == 6, "six ordinary GCYR bodies");
         check(defs.body("gcyr:luna").id().equals("immersiveastra:moon"), "moon explicit alias");
         rejected(() -> defs.body("gcyr:black_hole_orbit"), "black hole must not become Earth");

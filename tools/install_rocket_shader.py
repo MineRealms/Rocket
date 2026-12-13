@@ -102,6 +102,72 @@ def station_lighting_source(lighting):
                         "station lamp diffuse")
 
 
+def planet_patches(pack, changes):
+    shaders = pack / "shaders"
+    common_path = shaders / "lib/common.glsl"
+    light_path = shaders / "lib/lighting/mainLighting.glsl"
+    fog_path = shaders / "lib/atmospherics/fog/mainFog.glsl"
+    properties_path = shaders / "shaders.properties"
+    language_path = shaders / "lang/en_US.lang"
+    common, lighting, fog, properties, labels = (
+        changes[path] if path in changes else path.read_text(encoding="utf-8")
+        for path in (common_path, light_path, fog_path, properties_path, language_path)
+    )
+    option = "ASTRA_PLANET_ENVIRONMENT"
+    if f"#define {option}" not in common:
+        anchor = "    uniform int rocketSpacePass;"
+        common = replace_once(common, anchor, anchor + """
+    #define ASTRA_PLANET_ENVIRONMENT
+    #define ASTRA_PLANET_UNIFORMS
+    uniform float AstraPlanetActive;
+    uniform vec3 AstraPlanetSky;
+    uniform vec3 AstraPlanetFog;
+    uniform vec3 AstraPlanetSun;
+    uniform vec3 AstraPlanetSunDirection;
+    uniform float AstraPlanetDaylight;
+    uniform float AstraPlanetAmbient;
+    uniform float AstraPlanetExposure;
+    uniform float AstraPlanetOrbitalExposure;""", "planet uniforms")
+    if "uniform vec3 AstraPlanetSunDisc;" not in common:
+        anchor = "    uniform float AstraPlanetDaylight;"
+        common = replace_once(common, anchor, anchor + """
+    uniform vec3 AstraPlanetSunDisc;
+    uniform vec3 AstraPlanetParentDirection;
+    uniform vec3 AstraPlanetSkyBody;
+    uniform float AstraPlanetHaze;""", "planet sky discs")
+    if "// ASTRA_PLANET_DIFFUSE" not in lighting:
+        anchor = "    vec3 finalDiffuse ="
+        lighting = replace_once(lighting, anchor, """    // ASTRA_PLANET_DIFFUSE
+    #ifdef ASTRA_PLANET_ENVIRONMENT
+        if (AstraPlanetActive > 0.5) {
+            float exposed = max(smoothstep(0.05, 0.92, lightmap.y), AstraPlanetOrbitalExposure);
+            float exposure = 0.7 + 0.3 * sqrt(clamp(AstraPlanetExposure, 0.1, 4.0));
+            float gain = exposure * mix(0.72, 1.0, AstraPlanetDaylight);
+            vec3 tint = mix(vec3(1.0), AstraPlanetSun, 0.22 * AstraPlanetDaylight);
+            vec3 outside = max(sceneLighting * gain * tint, vec3(clamp(AstraPlanetAmbient, 0.08, 0.35)));
+            sceneLighting = mix(sceneLighting, outside, exposed);
+        }
+    #endif
+""" + anchor, "planet diffuse floor")
+    if "// ASTRA_PLANET_FOG" not in fog:
+        anchor = "            color = mix(color, fogColorM, fog);\n\n            #ifndef GBUFFERS_WATER"
+        fog = replace_once(fog, anchor, """            // ASTRA_PLANET_FOG
+            #ifdef ASTRA_PLANET_ENVIRONMENT
+                if (AstraPlanetActive > 0.5 && isEyeInWater == 0)
+                    fogColorM = pow(AstraPlanetFog, vec3(2.2)) * mix(0.19, 1.0, AstraPlanetDaylight);
+            #endif
+""" + anchor, "planet fog palette")
+    if option not in properties:
+        anchor = next(line for line in properties.splitlines() if line.strip().startswith("screen.FOG_SETTINGS="))
+        properties = replace_once(properties, anchor, anchor + " " + option, "planet settings")
+    if f"option.{option}=" not in labels:
+        labels += (f"\noption.{option}=Astra Planet Lighting\n"
+                   f"option.{option}.comment=Uses each planet's own sky, fog and outdoor light.\n")
+    changes.update({common_path: common, light_path: lighting, fog_path: fog,
+                    properties_path: properties, language_path: labels})
+    return changes
+
+
 def patches(pack):
     common_path = pack / "shaders/lib/common.glsl"
     deferred_path = pack / "shaders/program/deferred1.glsl"
@@ -244,9 +310,10 @@ def patches(pack):
         "        color = rocketAtmosphere(color, rocketViewRay(texCoord), rocketSunVector());\n"
         "    }\n\n    DoBSLTonemap(color);")
     lighting_path = pack / "shaders/lib/lighting/mainLighting.glsl"
-    return vacuum_patches(pack, {common_path: common, deferred_path: deferred, composite_path: composite,
+    changes = vacuum_patches(pack, {common_path: common, deferred_path: deferred, composite_path: composite,
             fog_path: fog, cave_path: cave, entities_path: entities, entity_ids_path: entity_ids,
             lighting_path: station_lighting_source(lighting_path.read_text(encoding="utf-8"))})
+    return planet_patches(pack, changes)
 
 
 def main():
@@ -263,8 +330,9 @@ def main():
         path.write_text(contents, encoding="utf-8", newline="\n")
     overrides = ROOT / "shaderpack-extension/overrides"
     shutil.copytree(overrides, pack, dirs_exist_ok=True)
-    shared_sky = ROOT / "forge/src/main/resources/assets/immersiveastra/shaders/include/station_sky.glsl"
-    shutil.copy2(shared_sky, pack / "shaders/lib/rocket/station_sky.glsl")
+    shared_sky = ROOT / "forge/src/main/resources/assets/immersiveastra/shaders/include"
+    for name in ("station_sky.glsl", "planet_sky.glsl"):
+        shutil.copy2(shared_sky / name, pack / "shaders/lib/rocket" / name)
     if pack != destination:
         shutil.copytree(pack, destination, dirs_exist_ok=True)
     print(f"Installed ROCKET atmosphere: {destination}")

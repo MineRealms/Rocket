@@ -1,0 +1,15 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "gtceu"
+    }
+  ],
+  "type": "neoforge:add_features",
+  "biomes": "#immersiveastra:planet_mining/ganymede",
+  "features": [
+    "immersiveastra:planet_mining/ganymede_magnetite_ore",
+    "immersiveastra:planet_mining/ganymede_chromite_ore"
+  ],
+  "step": "underground_ores"
+}

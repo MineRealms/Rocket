@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.platform.forge;
 
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.core.celestial.CelestialEngine;
+import cn.minerealms.ImmersiveAstra.core.celestial.PlanetEnvironment;
 import cn.minerealms.ImmersiveAstra.core.celestial.CelestialObservation;
 import cn.minerealms.ImmersiveAstra.core.celestial.CelestialView;
 import cn.minerealms.ImmersiveAstra.core.progression.ProgressionCatalog;
@@ -34,6 +35,35 @@ public final class CelestialService {
     private static UniverseClockSavedData saved;
     private static boolean active;
     private static volatile Map<ResourceLocation, CelestialObservation> referenceObservations = Map.of();
+    private static volatile Map<ResourceLocation,PlanetEnvironment.Sample> environments=Map.of();
+    /** Immutable one-second samples for machines, sensors and server-side addons. */
+    public static PlanetEnvironment.Sample environment(ResourceLocation dimension) {
+        return environments.get(dimension);
+    }
+    /** Vacuum orbits have no vanilla sky-light channel. Check the loaded column instead. */
+    public static boolean exposed(net.minecraft.world.level.Level level,net.minecraft.core.BlockPos pos) {
+        if (!level.hasChunkAt(pos)) return false;
+        if (level.dimensionType().hasSkyLight()) return level.canSeeSky(pos);
+        var profile=PlanetEnvironment.profile(level.dimension().location().toString());
+        return profile!=null && profile.orbital() && level.getHeight(
+                net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,pos.getX(),pos.getZ())<=pos.getY();
+    }
+    public static boolean writeLighting(ResourceLocation dimension,net.minecraft.nbt.CompoundTag packet) {
+        var snapshot=environment(dimension);
+        if (snapshot==null) return false;
+        var sun=snapshot.light().starDirection();
+        packet.putDouble("SolarX",sun.getX());
+        packet.putDouble("SolarY",sun.getY());
+        packet.putDouble("SolarZ",sun.getZ());
+        packet.putDouble("SolarBrightness",snapshot.skyBrightness());
+        packet.putDouble("StarRadiusRad",snapshot.light().starAngularRadius());
+        packet.putDouble("StarVisible",snapshot.light().visibleFraction());
+        packet.putDouble("ParentRadiusRad",snapshot.parentAngularRadius());
+        packet.putDouble("ParentDirX",snapshot.parentDirection().getX());
+        packet.putDouble("ParentDirY",snapshot.parentDirection().getY());
+        packet.putDouble("ParentDirZ",snapshot.parentDirection().getZ());
+        return true;
+    }
     private static volatile String diagnostic = "not started";
 
     private CelestialService() {}
@@ -50,6 +80,26 @@ public final class CelestialService {
             return engine.view(seconds, observer);
         } catch (IllegalArgumentException unsupported) { return null; }
     }
+    /** Game ticks for a freighter leg at the current ephemeris date, or zero if unsupported. */
+    public static long freightTransferTicks(String origin, String destination) {
+        if (!active || engine == null || saved == null || origin.equals(destination)) return 0;
+        try {
+            double at = saved.clock().seconds();
+            var from = environments.values().stream().filter(sample -> origin.equals(sample.light().bodyId()))
+                    .findFirst().orElse(null);
+            var to = environments.values().stream().filter(sample -> destination.equals(sample.light().bodyId()))
+                    .findFirst().orElse(null);
+            if (from != null && to != null && !from.light().starId().equals(to.light().starId())) return 24_000;
+            double metres = from != null && to != null ? from.positionFromStar().distance(to.positionFromStar())
+                    : engine.position(origin, at).distance(engine.position(destination, at));
+            // Compress astronomical distances into playable leg lengths.
+            return !Double.isFinite(metres) || metres <= 0 ? 0
+                    : Math.min(24_000, 1200 + Math.round(2800 * Math.sqrt(metres / 149_597_870_700d)));
+        } catch (IllegalArgumentException unsupported) {
+            return 0;
+        }
+    }
+
     public static CelestialView surfaceView(String body, double altitude) {
         if (!active || engine == null || saved == null) return null;
         try {
@@ -71,6 +121,8 @@ public final class CelestialService {
     }
     public static double photovoltaicPower(ResourceLocation dimension,double area,double efficiency) {
         if(!active||engine==null||saved==null)return 0;
+        var frame=environment(dimension);
+        if(frame!=null)return frame.watts(org.hipparchus.geometry.euclidean.threed.Vector3D.PLUS_J,area,efficiency,1);
         var binding=IntegrationService.serverCatalog().bindings().stream().filter(b->b.dimension().location().equals(dimension)).findFirst().orElse(null);
         if(binding==null)return 0;
         try {
@@ -94,7 +146,7 @@ public final class CelestialService {
             diagnostic = "ready; model=JPL-DE430; hash=" + engine.definitions().hash();
             LogUtils.getLogger().info("Immersive Astra celestial {}", diagnostic);
         } catch (Exception error) {
-            engine = null; saved = null; active = false; referenceObservations = Map.of();
+            engine = null; saved = null; active = false; environments=Map.of(); referenceObservations = Map.of();
             diagnostic = "blocked: " + error.getClass().getSimpleName() + ": " + error.getMessage();
             LogUtils.getLogger().error("Immersive Astra celestial {}", diagnostic, error);
         }
@@ -108,7 +160,7 @@ public final class CelestialService {
             saved.advanceTick();
             if (event.getServer().getTickCount() % 20 == 0) sample();
         } catch (RuntimeException error) {
-            saved.pause(true); active = false; referenceObservations = Map.of();
+            saved.pause(true); active = false; environments=Map.of(); referenceObservations = Map.of();
             diagnostic = "paused: " + error.getMessage();
             LogUtils.getLogger().error("Immersive Astra celestial {}", diagnostic);
         }
@@ -128,11 +180,19 @@ public final class CelestialService {
                 // An unmodeled provider body remains on its existing rendering/environment path.
             }
         }
+        var frames=new LinkedHashMap<ResourceLocation,PlanetEnvironment.Sample>();
+        for (String id : PlanetEnvironment.profiles().keySet()) {
+            var dimension=ResourceLocation.parse(id);
+            var frame=PlanetEnvironment.sample(engine,id,seconds);
+            frames.put(dimension,frame);
+            observations.put(dimension,frame.light());
+        }
+        environments=Map.copyOf(frames);
         referenceObservations = Map.copyOf(observations);
     }
 
     @SubscribeEvent public static void stopped(ServerStoppedEvent event) {
-        engine = null; saved = null; active = false; referenceObservations = Map.of(); diagnostic = "stopped";
+        engine = null; saved = null; active = false; environments=Map.of(); referenceObservations = Map.of(); diagnostic = "stopped";
     }
 
     private static int output(CommandSourceStack source, String message) {
@@ -159,6 +219,17 @@ public final class CelestialService {
     @SubscribeEvent public static void commands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("astra").requires(source -> source.hasPermission(2))
                 .then(Commands.literal("celestial")
+                        .then(Commands.literal("environment").executes(c -> {
+                            var id=c.getSource().getLevel().dimension().location();
+                            var frame=environment(id);
+                            if (frame==null) return output(c.getSource(), "No surface profile for "+id);
+                            var p=frame.profile();
+                            return output(c.getSource(),String.format(Locale.ROOT,
+                                    "%s TT=%f star=%s distance=%.0f m flux=%.3f W/m² horizontal=%.3f W/m² visible=%.3f daylight=%.3f spin=%.3f h solarDay=%.3f h B=%.3f nT P=%.6g Pa estimated=%b gases=%s",
+                                    id,frame.light().seconds(),frame.light().starId(),frame.light().starDistance(),frame.light().irradiance(),
+                                    frame.surfaceWattsPerSquareMetre(),frame.light().visibleFraction(),frame.skyBrightness(),p.spinHours(),
+                                    p.solarDayHours(),p.fieldNanoTesla(),p.pressurePa(),p.estimated(),p.gases()));
+                        }))
                         .then(Commands.literal("status").executes(c -> {
                             String clock = saved == null ? "" : "; clock=" + saved.clock().snapshot().id()
                                     + "; ttSeconds=" + saved.clock().seconds() + "; paused=" + saved.clock().snapshot().paused();

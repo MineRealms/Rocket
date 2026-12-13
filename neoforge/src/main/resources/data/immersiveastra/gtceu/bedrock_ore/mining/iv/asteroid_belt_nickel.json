@@ -1,0 +1,21 @@
+{
+  "dimension_filter": [
+    "immersiveastra:asteroid_belt"
+  ],
+  "weight": 65,
+  "size": 1,
+  "yield": 2,
+  "depletion_amount": 1000,
+  "depletion_chance": 100,
+  "depleted_yield": 0,
+  "materials": [
+    {
+      "material": "gtceu:nickel",
+      "weight": 75
+    },
+    {
+      "material": "gtceu:magnetite",
+      "weight": 25
+    }
+  ]
+}

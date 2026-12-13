@@ -1,0 +1,21 @@
+{
+  "dimension_filter": [
+    "immersiveastra:ganymede"
+  ],
+  "weight": 35,
+  "size": 1,
+  "yield": 2,
+  "depletion_amount": 1100,
+  "depletion_chance": 100,
+  "depleted_yield": 0,
+  "materials": [
+    {
+      "material": "gtceu:chromite",
+      "weight": 75
+    },
+    {
+      "material": "gtceu:pentlandite",
+      "weight": 25
+    }
+  ]
+}

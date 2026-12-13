@@ -1,0 +1,21 @@
+{
+  "dimension_filter": [
+    "immersiveastra:io"
+  ],
+  "weight": 25,
+  "size": 1,
+  "yield": 2,
+  "depletion_amount": 1200,
+  "depletion_chance": 100,
+  "depleted_yield": 0,
+  "materials": [
+    {
+      "material": "gtceu:chalcocite",
+      "weight": 75
+    },
+    {
+      "material": "gtceu:galena",
+      "weight": 25
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "dimension_filter": [
+    "immersiveastra:ceres"
+  ],
+  "weight": 70,
+  "size": 1,
+  "yield": 3,
+  "depletion_amount": 900,
+  "depletion_chance": 100,
+  "depleted_yield": 0,
+  "materials": [
+    {
+      "material": "gtceu:rock_salt",
+      "weight": 75
+    },
+    {
+      "material": "gtceu:salt",
+      "weight": 25
+    }
+  ]
+}

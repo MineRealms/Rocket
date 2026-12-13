@@ -73,3 +73,15 @@ up to six nearby powered fixture segments and their configured colors. The
 extra diffuse light is limited by the existing block lightmap and by a client
 line-of-sight check. In other packs, the fixtures retain normal block light,
 tinted lenses and the LabPBR emissive mask.
+
+## Planet environments
+
+The **Astra Planet Lighting** option under Fog Settings uses the dimension's
+sky and fog palette and the synchronized sunlight reading. Outdoor diffuse
+light gets a configurable floor proportional to skylight. The pack retains
+local block light, shadows, cave fog, and underwater effects. Both renderers
+use the reported solar angular radius and eclipse fraction. Very small
+stars keep a minimum display size. Jupiter's procedural belts and Saturn's
+rings are drawn around the synchronized parent direction. The ring plane
+uses a fixed tilt for presentation. Earth's ascent and Earth-orbit path
+continue to use the existing atmospheric scattering shader.

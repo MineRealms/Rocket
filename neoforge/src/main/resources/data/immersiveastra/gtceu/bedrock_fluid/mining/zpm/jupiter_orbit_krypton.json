@@ -1,0 +1,14 @@
+{
+  "dimension_filter": [
+    "immersiveastra:jupiter_orbit"
+  ],
+  "weight": 20,
+  "fluid": "gtceu:krypton",
+  "yield": {
+    "min": 85,
+    "max": 125
+  },
+  "depletion_amount": 1200,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

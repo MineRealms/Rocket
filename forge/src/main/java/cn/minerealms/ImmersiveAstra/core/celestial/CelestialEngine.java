@@ -72,6 +72,21 @@ public final class CelestialEngine {
     public static CelestialEngine bundled() throws IOException { return new CelestialEngine(CelestialDefinitions.bundled()); }
     public CelestialDefinitions definitions() { return definitions; }
 
+    // Keep the legacy body catalog/hash stable. Giant planets anchor externally described sites.
+    private final Map<String,CelestialBody> anchors = new HashMap<>();
+    private final Map<String,Vector3D> centers = new HashMap<>();
+    private double anchorEpoch = Double.NaN;
+
+    synchronized Vector3D solarCenter(String name, double seconds) {
+        Epoch epoch = at(seconds);
+        if (seconds != anchorEpoch) { centers.clear(); anchorEpoch = seconds; }
+        if (name.equals("Sun")) return Vector3D.ZERO;
+        return centers.computeIfAbsent(name, k -> {
+            CelestialBody body = anchors.computeIfAbsent(k, id -> context.getCelestialBodies().getBody(id));
+            return body.getPosition(epoch.date(), inertial).subtract(epoch.sun());
+        });
+    }
+
     public double mu(String bodyId) {
         var body = definitions.body(bodyId);
         CelestialBody nativeBody = solarBodies.get(body.id());

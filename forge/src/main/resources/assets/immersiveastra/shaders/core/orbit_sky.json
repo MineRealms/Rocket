@@ -29,6 +29,16 @@
     {"name": "AstraLocalBody", "type": "float", "count": 3, "values": [0,-2,0]},
     {"name": "AstraLocalRadius", "type": "float", "count": 1, "values": [0]},
     {"name": "AstraLocalColor", "type": "float", "count": 3, "values": [0.35,0.32,0.28]},
-    {"name": "AstraSurfaceAir", "type": "float", "count": 3, "values": [0,0,0]}
+    {"name": "AstraSurfaceAir", "type": "float", "count": 3, "values": [0,0,0]},
+    {"name": "AstraPlanetActive", "type": "float", "count": 1, "values": [0]},
+    {"name": "AstraPlanetSky", "type": "float", "count": 3, "values": [0,0,0]},
+    {"name": "AstraPlanetFog", "type": "float", "count": 3, "values": [0,0,0]},
+    {"name": "AstraPlanetSun", "type": "float", "count": 3, "values": [1,1,1]},
+    {"name": "AstraPlanetSunDirection", "type": "float", "count": 3, "values": [0,1,0]},
+    {"name": "AstraPlanetDaylight", "type": "float", "count": 1, "values": [0]},
+    {"name": "AstraPlanetSunDisc", "type": "float", "count": 3, "values": [0.00465,1,0.0015]},
+    {"name": "AstraPlanetParentDirection", "type": "float", "count": 3, "values": [0,0,0]},
+    {"name": "AstraPlanetSkyBody", "type": "float", "count": 3, "values": [0,0,0]},
+    {"name": "AstraPlanetHaze", "type": "float", "count": 1, "values": [0]}
   ]
 }

@@ -45,6 +45,7 @@ public final class SpaceMining {
     public static MultiblockMachineDefinition machine(MiningRig rig) { return MACHINES.get(rig); }
 
     public static void init(IEventBus bus) {
+        PlanetMiningFluids.init(bus);
         bus.addGenericListener(GTRecipeType.class, SpaceMining::registerType);
         bus.addGenericListener(MachineDefinition.class, SpaceMining::registerMachines);
         if (Boolean.getBoolean("astra.mining.fixture")) {
@@ -87,16 +88,23 @@ public final class SpaceMining {
 
     public static void addRecipes(Consumer<FinishedRecipe> out) {
         var alloys = new com.gregtechceu.gtceu.api.data.chemical.material.Material[]{
-                GTMaterials.Titanium, GTMaterials.TungstenSteel, GTMaterials.HastelloyX, GTMaterials.HastelloyC276};
+                GTMaterials.Titanium, GTMaterials.TungstenSteel, GTMaterials.HastelloyX, GTMaterials.HastelloyC276,
+                GTMaterials.NaquadahAlloy};
         var tiers = MiningRig.values();
         for (int i = 0; i < tiers.length; i++) {
             var rig = tiers[i];
             var key = id("space_mining/" + rig.id);
             int duration = 360 + i * 120;
-            var recipe = rig == MiningRig.LUV
-                    ? AstraIndustryRecipes.luvLine(key, machine(MiningRig.IV).asStack(), duration)
-                    : GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(key).circuitMeta(19)
-                            .EUt(GTValues.VA[rig.tier]).duration(duration);
+            var recipe = switch (rig) {
+                case LUV -> AstraIndustryRecipes.luvLine(key, machine(MiningRig.IV).asStack(), duration);
+                case UV -> GTRecipeTypes.ASSEMBLY_LINE_RECIPES.recipeBuilder(key)
+                        .inputFluids(GTMaterials.SolderingAlloy.getFluid(2304), GTMaterials.Lubricant.getFluid(3000))
+                        .stationResearch(research -> research.researchStack(machine(MiningRig.ZPM).asStack())
+                                .CWUt(32).EUt(GTValues.VA[GTValues.ZPM]))
+                        .EUt(GTValues.VA[GTValues.UV]).duration(duration);
+                default -> GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(key).circuitMeta(19)
+                        .EUt(GTValues.VA[rig.tier]).duration(duration);
+            };
             recipe
                     .inputItems(GTMachines.HULL[rig.tier].asStack()).inputItems(plate, alloys[i], 4 << i)
                     .inputItems(CustomTags.CIRCUITS_ARRAY[rig.tier], 2).outputItems(machine(rig));

@@ -1,0 +1,14 @@
+{
+  "dimension_filter": [
+    "immersiveastra:barnarda_c"
+  ],
+  "weight": 70,
+  "fluid": "immersiveastra:barnard_c_unknown_liquid",
+  "yield": {
+    "min": 55,
+    "max": 90
+  },
+  "depletion_amount": 1350,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

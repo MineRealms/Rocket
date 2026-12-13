@@ -126,11 +126,11 @@ public final class StationService implements IEnergyContainer, IFluidHandler {
         return owner.equals(id) || roles.containsKey(id) && roles.get(id).contains(role);
     }
 
-    boolean dock(UUID id) {
+    public boolean dock(UUID id) {
         return granted(id, Role.CREW) || team != null && StationParty.contains(owner, team, id);
     }
 
-    boolean visit(UUID id) { return dock(id) || roles.containsKey(id); }
+    public boolean visit(UUID id) { return dock(id) || roles.containsKey(id); }
 
     void save(CompoundTag tag) {
         orbit.save(tag);

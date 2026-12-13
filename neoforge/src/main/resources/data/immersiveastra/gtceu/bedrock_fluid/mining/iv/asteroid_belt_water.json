@@ -1,0 +1,14 @@
+{
+  "dimension_filter": [
+    "immersiveastra:asteroid_belt"
+  ],
+  "weight": 100,
+  "fluid": "minecraft:water",
+  "yield": {
+    "min": 75,
+    "max": 120
+  },
+  "depletion_amount": 1000,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

@@ -81,7 +81,7 @@ dependencies {
 
 def sharedSources = tasks.register('sharedSources', Sync) {
     from(new File(legacy, 'src/main/java')) {
-        include '**/hv/HvVehicle.java', '**/hv/HvPropulsion.java', '**/hv/HvFlightComputer.java',
+        include '**/expedition/Belt*.java', '**/expedition/Expeditions.java', '**/planetary/shared/*.java', '**/expedition/Outer*.java', '**/hv/HvVehicle.java', '**/hv/HvPropulsion.java', '**/hv/HvFlightComputer.java',
                 '**/hv/HvMissionPurpose.java', '**/hv/HvCargo.java',
                 '**/core/celestial/*.java', '**/core/progression/*.java', '**/core/body/*.java',
                 '**/core/feature/*.java', '**/ImmersiveAstra/flight/*.java', '**/dimension/Flight*.java'
@@ -117,11 +117,27 @@ def translations = tasks.register('translations') {
 tasks.named('processResources') {
     from(rootProject.file('../art/branding/immersiveastra-dark.png'))
     from translations
-    from(new File(legacy, 'src/main/resources')) { include 'data/immersiveastra/celestial/**', 'data/immersiveastra/heavy_ground_structure.json' }
+    from(new File(legacy, 'src/main/resources')) { include 'data/immersiveastra/**/asteroid_belt.json', 'data/immersiveastra/celestial/**', 'data/immersiveastra/heavy_ground_structure.json' }
+    from(new File(legacy, 'src/main/resources')) {
+        ['ceres', 'jupiter_orbit', 'io', 'europa', 'ganymede', 'saturn_rings',
+         'enceladus', 'titan', 'pluto', 'barnarda_c'].each { target ->
+            ['dimension','worldgen/biome','worldgen/noise','worldgen/noise_settings','worldgen/configured_feature',
+             'worldgen/placed_feature','planet_climate/immersiveastra'].each { kind ->
+                include "data/immersiveastra/${kind}/${target}.json"
+            }
+        }
+        include 'data/immersiveastra/dimension_type/outer_*.json', 'data/immersiveastra/worldgen/noise_settings/outer_world_orbit.json'
+    }
     exclude 'assets/immersiveastra/flight/**'
     from(assets) {
         into 'assets/immersiveastra'
         include rootProject.file('civilization-assets.txt').readLines('UTF-8')
+        ['carbon_crust', 'silicate_crust', 'meteoric_iron', 'frost_breccia', 'void_breccia', 'carbon_seam', 'olivine_seam', 'nickel_seam', 'ice_seam', 'resonant_seam', 'salvage_bulkhead', 'salvage_deck', 'salvage_rib', 'relay_strip', 'relay_console', 'survey_cache', 'corsair_skiff', 'transfer_pod', 'orbital_atlas', 'belt_pack', 'argon_drive', 'xenon_drive', 'helium_drive', 'argon_cell', 'xenon_cell', 'helium_cell', 'survey_record', 'phase_sample'].each { name ->
+            include "models/item/${name}.json", "blockstates/${name}.json"
+        }
+        include 'blockstates/geo_*.json', 'models/block/geo_*.json', 'models/item/geo_*.json',
+                'models/item/krypton_*.json', 'textures/block/geo_*.png', 'textures/item/geo_*.png', 'textures/item/krypton_*.png'
+        include 'models/block/belt_*.json', 'textures/block/belt_*.png', 'textures/item/belt_*.png'
         include 'mining/*.glb','spacecraft/elevator/compiled/**','spacecraft/elevator/*_station/palette/*.png'
         include 'spacecraft/elevator/*_modules/*_pod_*.obj', 'shaders/**', 'textures/environment/**',
                 'textures/effect/**','textures/item/orbital_magic/**','sounds/**','sounds.json'
@@ -168,7 +184,13 @@ tasks.named('test') { dependsOn verifyFlight; failOnNoDiscoveredTests = false }
 
 tasks.named('compileTestJava') {
     classpath += sourceSets.main.compileClasspath
-    source fileTree(new File(legacy,'src/test/java')) { include '**/CelestialAssertions.java' }
+    classpath += sourceSets.main.compileClasspath
+    source fileTree(new File(legacy,'src/test/java')) { include '**/CelestialAssertions.java', '**/BeltAssertions.java', '**/PlanetIndustryAssertions.java' }
+}
+def verifyBelt = tasks.register('verifyBelt', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output)
+    mainClass = 'cn.minerealms.ImmersiveAstra.expedition.BeltAssertions'
 }
 def verifyCelestial = tasks.register('verifyCelestial', JavaExec) {
     dependsOn testClasses
@@ -199,4 +221,10 @@ def verifyModelTextures = tasks.register('verifyModelTextures') {
         }
     }
 }
-tasks.named('check') { dependsOn verifyCelestial, verifyHeavy, verifyModelTextures }
+def verifyPlanetIndustry = tasks.register('verifyPlanetIndustry', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.planetary.shared.PlanetIndustryAssertions'
+    systemProperty 'java.awt.headless', 'true'
+}
+tasks.named('check') { dependsOn verifyPlanetIndustry, verifyBelt, verifyCelestial, verifyHeavy, verifyModelTextures }

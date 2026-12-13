@@ -80,6 +80,7 @@ public final class StationNetwork {
                 }
             }
         }
+        CelestialService.writeLighting(player.level().dimension().location(),root);
         root.putString("Dimension",player.level().dimension().location().toString());
         root.putString("Host",StationService.host(player.server).location().toString());
         if(net.minecraftforge.fml.ModList.get().isLoaded("gtceu"))

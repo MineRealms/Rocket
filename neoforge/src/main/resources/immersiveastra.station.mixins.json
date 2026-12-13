@@ -3,7 +3,8 @@
   "package": "cn.minerealms.ImmersiveAstra.station.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "StationOxygenMixin"
+    "StationOxygenMixin",
+    "ExpeditionBedrockTierMixin"
   ],
   "injectors": {
     "defaultRequire": 1

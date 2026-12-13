@@ -6,6 +6,16 @@ import org.hipparchus.geometry.euclidean.threed.Vector3D;
 public final class SolarPower {
     private SolarPower() {}
 
+    /** 1 J = 1 EU for IA ground arrays. Keep fractions below 1 EU/t, never buffer rejected energy. */
+    public record Credit(long whole,double remainder) {}
+    public static Credit credit(double watts,int ticks,double carry) {
+        if (ticks<1 || ticks>20 || !(carry>=0 && carry<1)) throw new IllegalArgumentException("Invalid integration interval");
+        if (!Double.isFinite(watts) || watts<=0) return new Credit(0,carry);
+        double amount=Math.min(480,watts/20)*ticks+carry;
+        long units=(long)Math.floor(amount);
+        return new Credit(units,amount-units);
+    }
+
     public static double watts(CelestialObservation sky, Vector3D normal, double area, double efficiency,
                                double localVisibility) {
         if (sky == null || normal == null || normal.isNaN() || normal.isInfinite() || normal.getNormSq() == 0

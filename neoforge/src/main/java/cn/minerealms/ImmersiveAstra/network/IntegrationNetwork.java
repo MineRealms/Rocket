@@ -60,7 +60,16 @@ public final class IntegrationNetwork {
         if (!IntegrationService.ready(player)) return;
         var level = player.serverLevel();
         var binding = IntegrationService.serverCatalog().binding(level.dimension());
-        if (binding == null || (binding.surface() && level.dimension() == net.minecraft.world.level.Level.OVERWORLD)) return;
+        if (level.dimension() == net.minecraft.world.level.Level.OVERWORLD) return;
+        if (binding == null) {
+            var packet=new CompoundTag();
+            var id=level.dimension().location();
+            if (CelestialService.writeLighting(id,packet)) {
+                packet.putString("Dimension",id.toString());
+                PacketDistributor.sendToPlayer(player,new Sky(packet));
+            }
+            return;
+        }
         String body = binding.body().id().toString();
         var view = StationSystems.viewAt(level, player.blockPosition());
         if (view != null) {
@@ -72,6 +81,7 @@ public final class IntegrationNetwork {
         if (view == null) return;
         var root = new CompoundTag();
         root.putString("Dimension",level.dimension().location().toString());
+        CelestialService.writeLighting(level.dimension().location(),root);
         putView(root,view,binding.surface(),body);
         PacketDistributor.sendToPlayer(player,new Sky(root));
     }

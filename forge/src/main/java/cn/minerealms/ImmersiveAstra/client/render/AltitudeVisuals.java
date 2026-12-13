@@ -84,8 +84,17 @@ public final class AltitudeVisuals {
 
         @SubscribeEvent
         public static void fogColor(ViewportEvent.ComputeFogColor event) {
-            if (event.getCamera().getFluidInCamera() != FogType.NONE) return;
+            if (!PlanetVisuals.clearView(event.getCamera())) return;
             var level = Minecraft.getInstance().level;
+            var profile = PlanetVisuals.profile(level);
+            if (profile != null) {
+                if (ShaderpackBridge.isActive() || !level.canSeeSky(event.getCamera().getBlockPosition())) return;
+                var fog = PlanetVisuals.rgb(profile.fog()).mul(Mth.lerp(PlanetVisuals.daylight(level), 0.35f, 1f));
+                event.setRed(fog.x);
+                event.setGreen(fog.y);
+                event.setBlue(fog.z);
+                return;
+            }
             if (level != null && VenusContent.VENUS.equals(level.dimension())) {
                 if (VenusUnderground.isCave(level.getBiome(event.getCamera().getBlockPosition()))) return;
                 if (event.getCamera().getEntity() instanceof net.minecraft.world.entity.LivingEntity viewer
@@ -154,6 +163,14 @@ public final class AltitudeVisuals {
             if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
             Camera camera = event.getCamera();
             var level = Minecraft.getInstance().level;
+            if (PlanetVisuals.profile(level) != null && OrbitShaders.sky() != null) {
+                if (!ShaderpackBridge.isActive() && PlanetVisuals.clearView(camera)) {
+                    try (RenderState ignored = new RenderState()) {
+                        AtmosphereRenderer.render(event.getPoseStack(), camera.getPosition().y, event.getPartialTick(), 1);
+                    }
+                }
+                return;
+            }
             if (level != null && VenusContent.VENUS.equals(level.dimension())) {
                 VenusEffects.drawSky(event.getPoseStack(), camera);
                 return;

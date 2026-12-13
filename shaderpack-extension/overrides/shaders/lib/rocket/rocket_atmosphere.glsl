@@ -13,6 +13,7 @@ uniform sampler2D rocketTerrain;
 uniform sampler2D rocketWorldTerrain;
 #define AstraEarthMap rocketWorldTerrain
 #include "/lib/rocket/station_sky.glsl"
+#include "/lib/rocket/planet_sky.glsl"
 
 vec4 rocketSurfaceSample(sampler2D terrainMap, vec2 uv, int size) {
     vec2 pixel = clamp(uv * float(size) - 0.5, vec2(0.0), vec2(float(size - 1)));
@@ -141,6 +142,11 @@ vec3 rocketScattering(vec3 ray, vec3 sun, out vec3 transmission) {
 }
 
 vec3 rocketAtmosphere(vec3 original, vec3 ray, vec3 sun) {
+    if (AstraPlanetActive < -.5) return original;
+    #ifdef ASTRA_PLANET_ENVIRONMENT
+        if (AstraPlanetActive > .5 && isEyeInWater == 0)
+            return astraPlanetSky(ray, AstraSceneActive > .5);
+    #endif
     if (AstraSceneActive > .5 && isEyeInWater == 0) return astraStationSky(ray);
     #ifndef OVERWORLD
         return original;

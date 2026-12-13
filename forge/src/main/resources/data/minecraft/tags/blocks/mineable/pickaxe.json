@@ -133,6 +133,25 @@
     "immersiveastra:terrain_road",
     "immersiveastra:habitat_civic_berth",
     "immersiveastra:habitat_civic_service",
-    "immersiveastra:habitat_civic_counter"
+    "immersiveastra:habitat_civic_counter",
+    "immersiveastra:carbon_crust",
+    "immersiveastra:silicate_crust",
+    "immersiveastra:meteoric_iron",
+    "immersiveastra:frost_breccia",
+    "immersiveastra:void_breccia",
+    "immersiveastra:carbon_seam",
+    "immersiveastra:olivine_seam",
+    "immersiveastra:nickel_seam",
+    "immersiveastra:ice_seam",
+    "immersiveastra:resonant_seam",
+    "immersiveastra:salvage_bulkhead",
+    "immersiveastra:salvage_deck",
+    "immersiveastra:salvage_rib",
+    "immersiveastra:relay_strip",
+    "immersiveastra:relay_console",
+    "immersiveastra:survey_cache",
+    "immersiveastra:corsair_skiff",
+    "immersiveastra:transfer_pod",
+    "#immersiveastra:planetary_pickaxe"
   ]
 }

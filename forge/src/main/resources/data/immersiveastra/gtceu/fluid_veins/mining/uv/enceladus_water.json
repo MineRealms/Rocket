@@ -1,0 +1,14 @@
+{
+  "dimension_filter": [
+    "immersiveastra:enceladus"
+  ],
+  "weight": 70,
+  "fluid": "minecraft:water",
+  "yield": {
+    "min": 330,
+    "max": 480
+  },
+  "depletion_amount": 800,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

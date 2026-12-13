@@ -93,6 +93,11 @@ configurations {
     implementation.extendsFrom(spaceDynamics)
 }
 
+def verifyBelt = tasks.register('verifyBelt', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output)
+    mainClass = 'cn.minerealms.ImmersiveAstra.expedition.BeltAssertions'
+}
 def verifyCelestial = tasks.register('verifyCelestial', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
@@ -123,7 +128,13 @@ tasks.register('verifySpaceFoundations') {
 }
 // These contracts are standalone Java entry points, not JUnit-discovered methods.
 tasks.named('test', Test) { failOnNoDiscoveredTests = false }
-tasks.named('check') { dependsOn verifyCelestial, verifyProgression, verifyHvFlights, verifyElevatorMesh, verifyPadHatches }
+def verifyPlanetIndustry = tasks.register('verifyPlanetIndustry', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.planetary.shared.PlanetIndustryAssertions'
+    systemProperty 'java.awt.headless', 'true'
+}
+tasks.named('check') { dependsOn verifyPlanetIndustry, verifyBelt, verifyCelestial, verifyProgression, verifyHvFlights, verifyElevatorMesh, verifyPadHatches }
 
 dependencies {
     if (devThief) runtimeOnly project(path: ':astra-thief', configuration: 'devMod')

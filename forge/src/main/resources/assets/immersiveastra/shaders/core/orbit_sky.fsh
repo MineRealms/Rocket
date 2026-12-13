@@ -18,6 +18,7 @@ in vec3 worldDirection;
 out vec4 fragColor;
 #define AstraEarthMap Sampler1
 #moj_import <immersiveastra:station_sky.glsl>
+#moj_import <immersiveastra:planet_sky.glsl>
 
 const float PI = 3.14159265359;
 const float EARTH = 25000.0;
@@ -124,8 +125,10 @@ vec3 groundScene(vec3 view, float hitDistance, float sceneHeight, vec3 sun) {
 
 void main() {
     vec3 view = normalize(worldDirection), sun = normalize(SunDirection);
-    if (AstraSceneActive > .5) {
-        vec3 color = astraStationSky(view);
+    if (AstraPlanetActive > .5 || AstraSceneActive > .5) {
+        vec3 color = AstraPlanetActive > .5
+                ? astraPlanetSky(view, AstraSceneActive > .5)
+                : astraStationSky(view);
         color = pow(max(vec3(1.0) - exp(-color * 1.4), vec3(0.0)), vec3(1.0/2.2));
         fragColor = vec4(color, SkyOpacity);
         return;

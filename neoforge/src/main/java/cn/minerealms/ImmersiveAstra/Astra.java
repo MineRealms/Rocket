@@ -60,6 +60,16 @@ public final class Astra {
         cn.minerealms.ImmersiveAstra.frontier.proxima.ProximaFrontier.register(bus);
         cn.minerealms.ImmersiveAstra.frontier.luna.LunarResonance.register(bus);
         cn.minerealms.ImmersiveAstra.frontier.orbit.OrbitalSalvage.register(bus);
+        cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.register(bus);
+        cn.minerealms.ImmersiveAstra.planetary.PlanetContent.register(bus);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                (net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock e) -> {
+                    if (e.getEntity() instanceof net.minecraft.server.level.ServerPlayer player &&
+                            cn.minerealms.ImmersiveAstra.planetary.shared.FieldStation.use(player,e.getPos(),e.getHand())) {
+                        e.setCanceled(true);
+                        e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+                    }
+                });
         cn.minerealms.ImmersiveAstra.storage.NpcStorageLids.register(net.neoforged.neoforge.common.NeoForge.EVENT_BUS);
         bus.addListener((net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) -> {
             if (event.getTabKey() != CreativeModeTabs.FUNCTIONAL_BLOCKS) return;
@@ -76,6 +86,8 @@ public final class Astra {
             cn.minerealms.ImmersiveAstra.frontier.proxima.ProximaFrontier.displayItems(event);
             cn.minerealms.ImmersiveAstra.frontier.luna.LunarResonance.displayItems(event);
             cn.minerealms.ImmersiveAstra.frontier.orbit.OrbitalSalvage.displayItems(event);
+            cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.display(event);
+            cn.minerealms.ImmersiveAstra.planetary.PlanetContent.display(event);
         });
         cn.minerealms.ImmersiveAstra.freight.FreightBlocks.register(bus);
         cn.minerealms.ImmersiveAstra.freight.ReturnDock.init(bus);
@@ -88,6 +100,7 @@ public final class Astra {
         TYPES.register(bus);
         BLOCKS.register(bus);
         ITEMS.register(bus);
+        cn.minerealms.ImmersiveAstra.mining.PlanetMiningFluids.init(bus);
         Propulsion.init(bus);
         SpaceRuntime.init(bus);
         cn.minerealms.ImmersiveAstra.network.TerrainNetwork.register(bus);

@@ -1,0 +1,15 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "gtceu"
+    }
+  ],
+  "type": "neoforge:add_features",
+  "biomes": "#immersiveastra:planet_mining/titan",
+  "features": [
+    "immersiveastra:planet_mining/titan_coal_ore",
+    "immersiveastra:planet_mining/titan_magnesite_ore"
+  ],
+  "step": "underground_ores"
+}

@@ -1,0 +1,21 @@
+{
+  "dimension_filter": [
+    "immersiveastra:europa"
+  ],
+  "weight": 30,
+  "size": 1,
+  "yield": 2,
+  "depletion_amount": 1100,
+  "depletion_chance": 100,
+  "depleted_yield": 0,
+  "materials": [
+    {
+      "material": "gtceu:magnesite",
+      "weight": 75
+    },
+    {
+      "material": "gtceu:barite",
+      "weight": 25
+    }
+  ]
+}

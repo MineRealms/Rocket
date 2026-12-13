@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "immersiveastra:block/geo_proxima_centauri_b_06_side",
+    "north": "immersiveastra:block/geo_proxima_centauri_b_06_front",
+    "south": "immersiveastra:block/geo_proxima_centauri_b_06_side",
+    "west": "immersiveastra:block/geo_proxima_centauri_b_06_side",
+    "east": "immersiveastra:block/geo_proxima_centauri_b_06_side",
+    "up": "immersiveastra:block/geo_proxima_centauri_b_06_top",
+    "down": "immersiveastra:block/geo_proxima_centauri_b_06_bottom"
+  }
+}

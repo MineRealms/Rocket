@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.environment;
 
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem;
+import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import cn.minerealms.ImmersiveAstra.fauna.VenusFireBatVent;
 import cn.minerealms.ImmersiveAstra.rocket.RocketEntity;
 import cn.minerealms.ImmersiveAstra.station.StationService;
@@ -83,6 +84,19 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
     public static boolean lacksOxygen(Level level) {
         var profile = profiles.get(level.dimension().location());
         return profile != null && !profile.oxygen();
+    }
+
+    static Habitats.Snapshot expeditionAmbient(Level level) {
+        if (!Expeditions.isOuterWorld(level)) return null;
+        var profile = profiles.get(level.dimension().location());
+        if (profile == null) return null;
+        int temperature = switch (profile.regime()) {
+            case HOT -> 55;
+            case COLD -> -60;
+            case TEMPERATE -> 20;
+        };
+        return new Habitats.Snapshot(null, profile.oxygen(), temperature, profile.oxygen(),
+                profile.oxygen() ? 101 : 0, false);
     }
 
     @SubscribeEvent public static void preventFireDamage(LivingAttackEvent event) {

@@ -1,0 +1,14 @@
+{
+  "dimension_filter": [
+    "immersiveastra:pluto"
+  ],
+  "weight": 75,
+  "fluid": "gtceu:nitrogen",
+  "yield": {
+    "min": 190,
+    "max": 300
+  },
+  "depletion_amount": 950,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

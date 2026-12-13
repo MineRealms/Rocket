@@ -96,6 +96,8 @@ public class IA
                 ProximaFrontier.displayItems(output);
                 LunarResonance.displayItems(output);
                 OrbitalSalvage.displayItems(output);
+            cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.display(output);
+            cn.minerealms.ImmersiveAstra.planetary.PlanetContent.display(output);
                 cn.minerealms.ImmersiveAstra.civilization.Civilization.displayItems(output);
                 cn.minerealms.ImmersiveAstra.venus.VenusContent.displayItems(output);
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.CASING_ITEM.get());
@@ -151,6 +153,16 @@ public class IA
         ProximaFrontier.register(modEventBus);
         LunarResonance.register(modEventBus);
         OrbitalSalvage.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.planetary.PlanetContent.register(modEventBus);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
+                (net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock e) -> {
+                    if (e.getEntity() instanceof net.minecraft.server.level.ServerPlayer player &&
+                            cn.minerealms.ImmersiveAstra.planetary.shared.FieldStation.use(player,e.getPos(),e.getHand())) {
+                        e.setCanceled(true);
+                        e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+                    }
+                });
         cn.minerealms.ImmersiveAstra.lunar.EvaRefillRecipe.register(modEventBus);
         cn.minerealms.ImmersiveAstra.lunar.LunarEntities.init();
         cn.minerealms.ImmersiveAstra.station.StationBlocks.init();

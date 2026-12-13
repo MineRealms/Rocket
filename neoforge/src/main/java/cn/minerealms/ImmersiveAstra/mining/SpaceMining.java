@@ -66,7 +66,8 @@ public final class SpaceMining {
 
     public static void addRecipes(RecipeOutput out) {
         var alloys = new com.gregtechceu.gtceu.api.material.material.Material[]{
-                GTMaterials.Titanium, GTMaterials.TungstenSteel, GTMaterials.HastelloyX, GTMaterials.HastelloyC276};
+                GTMaterials.Titanium, GTMaterials.TungstenSteel, GTMaterials.HastelloyX, GTMaterials.HastelloyC276,
+                GTMaterials.NaquadahAlloy};
         var tiers = MiningRig.values();
         for (int i = 0; i < tiers.length; i++) {
             var rig = tiers[i];
@@ -108,6 +109,11 @@ public final class SpaceMining {
                 .EUt(GTValues.VA[rig.tier]).duration(720);
         if (!line) return recipe.circuitMeta(19);
         if (rig == MiningRig.LUV) recipe.scannerResearch(machine(MiningRig.IV).asStack());
+        if (rig == MiningRig.UV) {
+            return recipe.inputFluids(GTMaterials.SolderingAlloy.getFluid(2304), GTMaterials.Lubricant.getFluid(3000))
+                    .stationResearch(research -> research.researchStack(machine(MiningRig.ZPM).asStack())
+                            .CWUt(32).EUt(GTValues.VA[GTValues.ZPM]));
+        }
         return recipe.inputFluids(GTMaterials.SolderingAlloy.getFluid(rig == MiningRig.LUV ? 576 : 1152))
                 .inputFluids(GTMaterials.Lubricant.getFluid(rig == MiningRig.LUV ? 1000 : 2000));
     }

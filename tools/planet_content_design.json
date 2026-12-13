@@ -1,0 +1,530 @@
+{
+  "luna": {
+    "base": "555662",
+    "accent": "dce0ed",
+    "deep": "41444d",
+    "materials": [
+      "breccia",
+      "layers",
+      "arch",
+      "interlock"
+    ],
+    "machines": [
+      "anneal",
+      "mirror"
+    ],
+    "items": [
+      "vial",
+      "grit",
+      "prism",
+      "ruler"
+    ],
+    "names": [
+      "Impact Glass Breccia",
+      "Lunar Mare Core Layer",
+      "Sintered Regolith Arch Brick",
+      "Dust-Lock Floor",
+      "Solar Annealing Rack",
+      "Ancient Mirror Polarimeter",
+      "Layered Regolith Sample Tube",
+      "Impact Glass Grit",
+      "Low-Scatter Glass Strip",
+      "Mirror Polarization Ruler"
+    ]
+  },
+  "mars": {
+    "base": "91513d",
+    "accent": "eacbb2",
+    "deep": "66342c",
+    "materials": [
+      "salt",
+      "layers",
+      "brick",
+      "wainscot"
+    ],
+    "machines": [
+      "pan",
+      "valve"
+    ],
+    "items": [
+      "bottle",
+      "grit",
+      "dual_tube",
+      "scroll"
+    ],
+    "names": [
+      "Salt-Fuzz Red Rock",
+      "Iron-Stained Brine Beds",
+      "Capillary Terracotta Brick",
+      "Salt-Blocking Wainscot",
+      "Stepped Evaporation Pan",
+      "Wellhead Salt Separator",
+      "Redvault Brine Vial",
+      "Washed Ceramic Grit",
+      "Twin-Bore Filter Tube",
+      "Well Pressure Scroll"
+    ]
+  },
+  "asteroid_belt": {
+    "base": "404348",
+    "accent": "ddbc61",
+    "deep": "292d35",
+    "materials": [
+      "breccia",
+      "vesicles",
+      "brick",
+      "impact"
+    ],
+    "machines": [
+      "target",
+      "chute"
+    ],
+    "items": [
+      "reflector",
+      "sack",
+      "core_case",
+      "file"
+    ],
+    "names": [
+      "Nickel-Iron Vein Breccia",
+      "Honeycomb Meteorite Core",
+      "Sintered Meteor Sand Brick",
+      "Impact-Resistant Hull Panel",
+      "Drift Target Mount",
+      "Core Recovery Chute",
+      "Ranging Reflector",
+      "Meteoritic Ballast Sack",
+      "Core Recovery Case",
+      "Main Belt Drift Record"
+    ]
+  },
+  "venus": {
+    "base": "a1813d",
+    "accent": "8fd5af",
+    "deep": "655638",
+    "materials": [
+      "salt",
+      "vesicles",
+      "glaze",
+      "window"
+    ],
+    "machines": [
+      "bell",
+      "scrubber"
+    ],
+    "items": [
+      "vial",
+      "shard",
+      "exchanger",
+      "cartridge"
+    ],
+    "names": [
+      "Sulfur Bloom Tuff",
+      "Acid-Etched Pore Stone",
+      "Gradient-Glazed Brick",
+      "Acid-Resistant Window Frame",
+      "Vent Mist Collector Bell",
+      "Bypass Scrubber Section",
+      "Sulfur Mist Sample Tube",
+      "Spent Glaze Chip",
+      "Glaze-Sealed Heat Exchanger Plate",
+      "Droplet Classifier Core"
+    ]
+  },
+  "mercury": {
+    "base": "828c96",
+    "accent": "f7ac5c",
+    "deep": "57616e",
+    "materials": [
+      "crystal",
+      "rime",
+      "slats",
+      "louver"
+    ],
+    "machines": [
+      "trough",
+      "buffer"
+    ],
+    "items": [
+      "plate",
+      "grit",
+      "stack",
+      "chip"
+    ],
+    "names": [
+      "Sun-Scorched Crystal Rock",
+      "Shadow Cold-Trap Layer",
+      "Reflective Porcelain Strip Brick",
+      "Sunshade Louver Panel",
+      "Steerable Solar Trough",
+      "Phase Buffer Tile Mount",
+      "Sun Exposure Coupon",
+      "Annealed Crystal Sand",
+      "Thermal Insulation Laminate",
+      "Thermal Cycling Reference Plate"
+    ]
+  },
+  "proxima_centauri_b": {
+    "base": "483348",
+    "accent": "a3e7d7",
+    "deep": "31253e",
+    "materials": [
+      "veins",
+      "rime",
+      "fiber",
+      "mesh"
+    ],
+    "machines": [
+      "light_rack",
+      "bed"
+    ],
+    "items": [
+      "paper",
+      "pouch",
+      "cloth",
+      "nursery"
+    ],
+    "names": [
+      "Duskroot Conglomerate",
+      "Frostdew Mycelium Bed",
+      "Pressed Fiber Partition",
+      "Translucent Fiber Grille",
+      "Dual-Face Photoperiod Rack",
+      "Dormant Seedling Bed",
+      "Twilight Pollen Paper",
+      "Cold-Sealed Spore Pouch",
+      "Light-Diffusing Mycelium Cloth",
+      "Dual-Phase Seedling Box"
+    ]
+  },
+  "ceres": {
+    "base": "838a89",
+    "accent": "ebf0f2",
+    "deep": "546779",
+    "materials": [
+      "salt",
+      "crystal",
+      "brick",
+      "seal"
+    ],
+    "machines": [
+      "well",
+      "crystallizer"
+    ],
+    "items": [
+      "vial",
+      "crystals",
+      "seal_strip",
+      "crate"
+    ],
+    "names": [
+      "Bright-Spot Salt Crust",
+      "Ice-Fissure Rock",
+      "Pressed Salt Insulation Brick",
+      "Cold Store Seal Wall",
+      "Low-Pressure Brine Well",
+      "Brine Crystallizer Tray",
+      "Salt Dome Drill Cuttings Tube",
+      "Washed Salt Crystals",
+      "Frost-Resistant Seal Strip",
+      "Insulated Cold Store Box"
+    ]
+  },
+  "jupiter_orbit": {
+    "base": "a38870",
+    "accent": "f3d28a",
+    "deep": "594b44",
+    "materials": [
+      "frame",
+      "laminate",
+      "deck",
+      "duct"
+    ],
+    "machines": [
+      "winch",
+      "manifold"
+    ],
+    "items": [
+      "gas_bag",
+      "plate",
+      "ring",
+      "canister"
+    ],
+    "names": [
+      "High-Orbit Thermal Frame",
+      "Laminated Shield Liner",
+      "Recovery Deck",
+      "Duct Service Grille",
+      "Layered Gas Sampling Winch",
+      "Return Pressure Manifold",
+      "Gas Sampling Bladder",
+      "Differential Pressure Reference Plate",
+      "Recovery Guide Ring",
+      "High-Pressure Mixed Gas Cylinder"
+    ]
+  },
+  "io": {
+    "base": "86702b",
+    "accent": "eb9648",
+    "deep": "2f2828",
+    "materials": [
+      "veins",
+      "vesicles",
+      "brick",
+      "thermal"
+    ],
+    "machines": [
+      "siphon",
+      "splitter"
+    ],
+    "items": [
+      "probe",
+      "grit",
+      "ceramic_core",
+      "sleeve"
+    ],
+    "names": [
+      "Sulfur Curtain Crust",
+      "Vesicular Hot Basalt",
+      "Scorched Basalt Brick",
+      "Radiant Heat Break Panel",
+      "Waste Heat Siphon Well",
+      "Lava Flow Splitter",
+      "Hot Spring Survey Probe",
+      "Scorched Crust Powder",
+      "Thermal Shock Ceramic Core",
+      "Heat-Resistant Probe Sleeve"
+    ]
+  },
+  "europa": {
+    "base": "7597b8",
+    "accent": "d4eefa",
+    "deep": "536f93",
+    "materials": [
+      "layers",
+      "crystal",
+      "glaze",
+      "window"
+    ],
+    "machines": [
+      "drill",
+      "lock"
+    ],
+    "items": [
+      "reel",
+      "vial",
+      "diaphragm",
+      "water_box"
+    ],
+    "names": [
+      "Banded Blue Ice",
+      "Saline Ice Vein",
+      "Aerated Ice Brick",
+      "Double-Glazed Inspection Window",
+      "Directional Ice Melter Mount",
+      "Pressure-Balanced Sampling Lock",
+      "Crevasse Depth Tape",
+      "Layered Ice Core Tube",
+      "Check-Valve Diaphragm",
+      "Sealed Water Sample Box"
+    ]
+  },
+  "ganymede": {
+    "base": "596f82",
+    "accent": "b0d5e9",
+    "deep": "3a4357",
+    "materials": [
+      "breccia",
+      "veins",
+      "slats",
+      "shield"
+    ],
+    "machines": [
+      "magnetic",
+      "receiver"
+    ],
+    "items": [
+      "dial",
+      "grit",
+      "laminations",
+      "antenna"
+    ],
+    "names": [
+      "Magnetically Banded Breccia",
+      "Ancient Furrow Ice",
+      "Grooved Stone Masonry",
+      "Magnetic Shield Panel",
+      "Three-Axis Magnetometer Column",
+      "Phase Receiver Mount",
+      "Magnetic Declination Dial",
+      "Aligned Magnetic Sand",
+      "Staggered Laminated Core",
+      "Low-Noise Receiver Plate"
+    ]
+  },
+  "saturn_rings": {
+    "base": "777f94",
+    "accent": "d4dcf2",
+    "deep": "454a5f",
+    "materials": [
+      "crystal",
+      "breccia",
+      "glaze",
+      "mesh"
+    ],
+    "machines": [
+      "wheel",
+      "anchor"
+    ],
+    "items": [
+      "reflector",
+      "net_bag",
+      "canister",
+      "card"
+    ],
+    "names": [
+      "Dusty Ring Ice",
+      "Loose Ice Gravel",
+      "Compressed Ring Ice Block",
+      "Soft Capture Net",
+      "Ice Particle Grading Wheel",
+      "Capture Net Anchor",
+      "Trajectory Tracer Plate",
+      "Replaceable Capture Net Bag",
+      "Clean Ice Pellet Cylinder",
+      "Ring Inclination Record Card"
+    ]
+  },
+  "enceladus": {
+    "base": "9ab2be",
+    "accent": "f1f8fa",
+    "deep": "587c9a",
+    "materials": [
+      "rime",
+      "layers",
+      "brick",
+      "thermal"
+    ],
+    "machines": [
+      "mist_dish",
+      "timed_wheel"
+    ],
+    "items": [
+      "clock_chip",
+      "shard",
+      "cartridge",
+      "core_case"
+    ],
+    "names": [
+      "Spray Frost Crust",
+      "Plume Deposit Ridge",
+      "Frost Aggregate Composite Brick",
+      "Frost Collector Fin Panel",
+      "Pulse Mist Collector Dish",
+      "Timed Sampling Wheel",
+      "Time-Marked Ice Chip",
+      "Salt Grain Flake",
+      "Segmented Collector Core",
+      "Plume Sample Case"
+    ]
+  },
+  "titan": {
+    "base": "a96c43",
+    "accent": "e4aa66",
+    "deep": "29384d",
+    "materials": [
+      "sand",
+      "layers",
+      "deck",
+      "wainscot"
+    ],
+    "machines": [
+      "float",
+      "exchanger"
+    ],
+    "items": [
+      "buoy",
+      "canister",
+      "gasket",
+      "ceramic_core"
+    ],
+    "names": [
+      "Orange Haze Sand Beds",
+      "Hydrocarbon-Soaked Ice Rock",
+      "Frozen Sand Paving",
+      "Cryogenic Bund Panel",
+      "Floating Liquid Intake",
+      "Fractionation Heat Exchanger",
+      "Floating Level Marker",
+      "Hydrocarbon Sea Sample Cylinder",
+      "Flexible Cryogenic Seal",
+      "Cryogenic Valve Core"
+    ]
+  },
+  "pluto": {
+    "base": "565470",
+    "accent": "ecb7cf",
+    "deep": "3a354f",
+    "materials": [
+      "rime",
+      "crystal",
+      "brick",
+      "fold"
+    ],
+    "machines": [
+      "logger",
+      "locker"
+    ],
+    "items": [
+      "shard",
+      "chip",
+      "pouch",
+      "file"
+    ],
+    "names": [
+      "Nitrogen Frost Crust",
+      "Polygonal Ice Field",
+      "Frost Heave Buffer Brick",
+      "Folding Frost-Shield Panel",
+      "Low-Power Recorder Mount",
+      "Hibernation Sample Cabinet",
+      "Phase-Change Frost Flake",
+      "Sealed Storage Plate",
+      "Insulated Sample Pouch",
+      "Distant Sun Observation Case"
+    ]
+  },
+  "barnarda_c": {
+    "base": "404247",
+    "accent": "dfb76e",
+    "deep": "241f2d",
+    "materials": [
+      "layers",
+      "veins",
+      "glaze",
+      "window"
+    ],
+    "machines": [
+      "seep",
+      "phase"
+    ],
+    "items": [
+      "tag",
+      "bottle",
+      "prism",
+      "file"
+    ],
+    "names": [
+      "Inktide Sedimentary Rock",
+      "Opalescent Seep Layer",
+      "Sealed Obsidian-Glazed Brick",
+      "Amber Inspection Window",
+      "Seep Collector Mount",
+      "Phase Identification Trough",
+      "Inktide Sample Tag",
+      "Unknown Liquid Phase Vial",
+      "Luminous Separation Plate",
+      "Phase Anomaly Record Case"
+    ]
+  }
+}

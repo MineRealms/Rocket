@@ -119,6 +119,19 @@ public final class AtmosphereRenderer {
         ShaderInstance shader = OrbitShaders.sky();
         Minecraft client = Minecraft.getInstance();
         if (shader == null || client.level == null) return;
+        var profile = PlanetVisuals.profile(client.level);
+        shader.getUniform("AstraPlanetActive").set(profile == null ? 0f : 1f);
+        if (profile != null) {
+            shader.getUniform("AstraPlanetSky").set(PlanetVisuals.rgb(profile.sky()));
+            shader.getUniform("AstraPlanetFog").set(PlanetVisuals.rgb(profile.fog()));
+            shader.getUniform("AstraPlanetSun").set(PlanetVisuals.rgb(profile.sun()));
+            shader.getUniform("AstraPlanetSunDirection").set(PlanetVisuals.sunDirection(client.level));
+            shader.getUniform("AstraPlanetDaylight").set(PlanetVisuals.daylight(client.level));
+            shader.getUniform("AstraPlanetSunDisc").set(PlanetVisuals.sunDisc(client));
+            shader.getUniform("AstraPlanetParentDirection").set(PlanetVisuals.parentDirection(client.level));
+            shader.getUniform("AstraPlanetSkyBody").set(PlanetVisuals.skyBody(client.level));
+            shader.getUniform("AstraPlanetHaze").set(PlanetVisuals.skyHaze(client.level));
+        }
         Vector3f sun = sunDirection(partialTick, height);
         ClientLevel clock = visualLevel();
         shader.getUniform("SkyViewMat").set(pose.last().pose());

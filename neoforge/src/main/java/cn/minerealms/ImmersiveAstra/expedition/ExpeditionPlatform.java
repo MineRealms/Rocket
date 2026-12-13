@@ -1,0 +1,95 @@
+package cn.minerealms.ImmersiveAstra.expedition;
+
+import cn.minerealms.ImmersiveAstra.Astra;
+import cn.minerealms.ImmersiveAstra.environment.Habitats;
+import cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment;
+import cn.minerealms.ImmersiveAstra.station.*;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Supplier;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.*;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.levelgen.feature.Feature;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+
+public final class ExpeditionPlatform {
+    private static final Map<String,Supplier<? extends Block>> blocks = new LinkedHashMap<>();
+    private static final Map<String,Supplier<? extends Item>> items = new LinkedHashMap<>();
+
+    public static void register(IEventBus bus) {
+        DeferredRegister<Feature<?>> features = DeferredRegister.create(Registries.FEATURE, "immersiveastra");
+        features.register("asteroid_belt", BeltFeature::new);
+        features.register("outer_orbit", OuterOrbitFeature::new);
+        features.register(bus);
+        for(String id : new String[]{"carbon_crust", "silicate_crust", "meteoric_iron", "frost_breccia", "void_breccia", "carbon_seam", "olivine_seam", "nickel_seam", "ice_seam", "resonant_seam", "salvage_bulkhead", "salvage_deck", "salvage_rib", "relay_strip", "relay_console", "survey_cache", "corsair_skiff", "transfer_pod"}) {
+            boolean metal = id.startsWith("salvage_") || id.startsWith("relay_") || id.equals("survey_cache");
+            var ref = Astra.BLOCKS.register(id, () -> new Block(Block.Properties.of()
+                    .strength(metal ? 3 : 2, 6).sound(metal ? SoundType.METAL : SoundType.STONE)
+                    .lightLevel(s -> id.equals("relay_strip") ? 14 : id.equals("resonant_seam") ? 6 : 0)));
+            blocks.put(id, ref);
+            items.put(id, Astra.ITEMS.register(id, () -> new BlockItem(ref.get(),new Item.Properties())));
+        }
+        for(String id : new String[]{"orbital_atlas", "belt_pack", "argon_drive", "xenon_drive", "helium_drive", "argon_cell", "xenon_cell", "helium_cell", "krypton_drive", "krypton_cell", "survey_record", "phase_sample"}) {
+            items.put(id, Astra.ITEMS.register(id, () -> id.equals("orbital_atlas") || id.equals("belt_pack")
+                    ? new Expeditions.Instrument(id.equals("orbital_atlas"))
+                    : new Item(new Item.Properties().stacksTo(id.endsWith("_drive") ? 1 : 16))));
+        }
+        var events = NeoForge.EVENT_BUS;
+        events.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent e) -> Expeditions.stopped(e.getServer()));
+        events.addListener((RegisterCommandsEvent e) -> Expeditions.commands(e.getDispatcher()));
+        events.addListener((PlayerInteractEvent.RightClickBlock e) -> {
+            if (e.getEntity() instanceof ServerPlayer player &&
+                    Expeditions.use(player,e.getPos(),e.getHand())) {
+                e.setCanceled(true);
+                e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+            }
+        });
+        events.addListener((ServerTickEvent.Post e) -> {
+            Expeditions.tick(e.getServer());
+        });
+    }
+    public static void display(CreativeModeTab.Output output) {
+        items.values().forEach(it -> output.accept(it.get()));
+    }
+    public static Block block(String id) { return blocks.get(id).get(); }
+    public static Item item(String id) { return items.get(id).get(); }
+    static ItemStack label(ItemStack stack,Component name) {
+        stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, name);
+        return stack;
+    }
+    static boolean suited(ServerPlayer p) {
+        return p.isCreative() || cn.minerealms.ImmersiveAstra.lunar.LunarEVA.equipped(p);
+    }
+    static boolean supplied(ServerPlayer player) {
+        var eye = net.minecraft.core.BlockPos.containing(player.getEyePosition());
+        return HabitatEquipment.oxygenProtected(player)
+                || Habitats.sample(player.serverLevel(), eye).breathable()
+                || cn.minerealms.ImmersiveAstra.crew.CrewSystems.supplied(player)
+                || (player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.lunar.LunarCraftEntity lander
+                    && lander.habitableCabin());
+    }
+    static boolean loaded(String mod) { return net.neoforged.fml.ModList.get().isLoaded(mod); }
+
+    static Expeditions.Home station(ServerPlayer p) {
+        var site = StationSystems.stationAt(p.serverLevel(),p.blockPosition());
+        if (site == null || !site.dock(p.getUUID()) || !site.orbiting("earth")
+                || !site.anchor().closerThan(p.blockPosition(), 24)
+                || !site.ready()) return null;
+        return new Expeditions.Home(site.id, site.anchor());
+    }
+
+    static boolean canReturn(ServerPlayer p, java.util.UUID id, net.minecraft.core.BlockPos anchor) {
+        var site = StationSystems.byId(p.server,id);
+        return site != null && site.anchor().equals(anchor) && site.orbiting("earth")
+                && site.visit(p.getUUID()) && site.ready();
+    }
+}

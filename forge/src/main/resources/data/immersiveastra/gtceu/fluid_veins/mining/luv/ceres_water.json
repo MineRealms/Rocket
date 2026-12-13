@@ -1,0 +1,14 @@
+{
+  "dimension_filter": [
+    "immersiveastra:ceres"
+  ],
+  "weight": 100,
+  "fluid": "minecraft:water",
+  "yield": {
+    "min": 170,
+    "max": 250
+  },
+  "depletion_amount": 850,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

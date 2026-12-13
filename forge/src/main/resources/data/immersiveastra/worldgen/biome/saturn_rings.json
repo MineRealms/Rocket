@@ -1,0 +1,29 @@
+{
+  "has_precipitation": false,
+  "temperature": 0.1,
+  "downfall": 0,
+  "effects": {
+    "fog_color": 2830147,
+    "sky_color": 1775397,
+    "water_color": 1847928,
+    "water_fog_color": 598823
+  },
+  "spawners": {},
+  "spawn_costs": {},
+  "carvers": {},
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [
+      "immersiveastra:saturn_rings"
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    []
+  ]
+}

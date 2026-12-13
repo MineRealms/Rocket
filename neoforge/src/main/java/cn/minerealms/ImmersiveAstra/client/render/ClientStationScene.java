@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.client.render;
 
+import cn.minerealms.ImmersiveAstra.core.celestial.PlanetEnvironment;
 import cn.minerealms.ImmersiveAstra.Astra;
 
 
@@ -31,6 +32,14 @@ public final class ClientStationScene {
     private static Vec3 vector(CompoundTag tag,String name){return new Vec3(tag.getDouble(name+"X"),tag.getDouble(name+"Y"),tag.getDouble(name+"Z"));}
     private static boolean finite(Vec3 v){return Double.isFinite(v.x)&&Double.isFinite(v.y)&&Double.isFinite(v.z);}
     public static void receive(CompoundTag packet){
+        if (packet.contains("SolarBrightness",Tag.TAG_DOUBLE)) {
+            PlanetEnvironment.acceptClient(packet.getString("Dimension"),packet.getDouble("SolarX"),
+                    packet.getDouble("SolarY"),packet.getDouble("SolarZ"),packet.getDouble("SolarBrightness"),
+                    new PlanetEnvironment.Disc(packet.getDouble("StarRadiusRad"),packet.getDouble("StarVisible"),
+                            new org.hipparchus.geometry.euclidean.threed.Vector3D(packet.getDouble("ParentDirX"),
+                                    packet.getDouble("ParentDirY"),packet.getDouble("ParentDirZ")),
+                            packet.getDouble("ParentRadiusRad")));
+        } else PlanetEnvironment.clearClient();
 
         CompoundTag tag=packet.getCompound("View");
         ResourceLocation dimension=ResourceLocation.tryParse(packet.getString("Dimension"));
@@ -99,5 +108,5 @@ public final class ClientStationScene {
         return active()?(float)net.minecraft.util.Mth.lerp(blend(),previous.groundLight,current.groundLight):0;
     }
     @SubscribeEvent public static void tick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event){if(!Minecraft.getInstance().isPaused())ticks++;}
-    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){clear();cn.minerealms.ImmersiveAstra.platform.neo.IntegrationService.clearClient();ticks=received=0;}
+    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){PlanetEnvironment.clearClient();clear();cn.minerealms.ImmersiveAstra.platform.neo.IntegrationService.clearClient();ticks=received=0;}
 }

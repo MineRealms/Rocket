@@ -142,6 +142,25 @@
     "immersiveastra:luv_station_custody_fluid_input",
     "immersiveastra:zpm_station_custody_item_input",
     "immersiveastra:zpm_station_custody_item_output",
-    "immersiveastra:heavy_return_dock"
+    "immersiveastra:heavy_return_dock",
+    "immersiveastra:carbon_crust",
+    "immersiveastra:silicate_crust",
+    "immersiveastra:meteoric_iron",
+    "immersiveastra:frost_breccia",
+    "immersiveastra:void_breccia",
+    "immersiveastra:carbon_seam",
+    "immersiveastra:olivine_seam",
+    "immersiveastra:nickel_seam",
+    "immersiveastra:ice_seam",
+    "immersiveastra:resonant_seam",
+    "immersiveastra:salvage_bulkhead",
+    "immersiveastra:salvage_deck",
+    "immersiveastra:salvage_rib",
+    "immersiveastra:relay_strip",
+    "immersiveastra:relay_console",
+    "immersiveastra:survey_cache",
+    "immersiveastra:corsair_skiff",
+    "immersiveastra:transfer_pod",
+    "#immersiveastra:planetary_pickaxe"
   ]
 }

@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.environment;
 
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem;
+import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import cn.minerealms.ImmersiveAstra.fauna.VenusFireBatVent;
 import cn.minerealms.ImmersiveAstra.crew.CrewSystems;
 import cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity;
@@ -88,6 +89,19 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         return profile != null && !profile.oxygen();
     }
 
+    static Habitats.Snapshot expeditionAmbient(Level level) {
+        if (!Expeditions.isOuterWorld(level)) return null;
+        var profile = profiles.get(level.dimension().location());
+        if (profile == null) return null;
+        int temperature = switch (profile.regime()) {
+            case HOT -> 55;
+            case COLD -> -60;
+            case TEMPERATE -> 20;
+        };
+        return new Habitats.Snapshot(null, profile.oxygen(), temperature, profile.oxygen(),
+                profile.oxygen() ? 101 : 0, false);
+    }
+
     @SubscribeEvent public static void preventFireDamage(LivingIncomingDamageEvent event) {
         var entity = event.getEntity();
         if (!(entity.level() instanceof ServerLevel level) || !event.getSource().is(DamageTypeTags.IS_FIRE)) return;
@@ -134,7 +148,6 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
     private static boolean sheltered(ServerPlayer player) {
         if (CrewSystems.supplied(player)
                 || player.getVehicle() instanceof LunarCraftEntity craft && craft.habitableCabin()
-                || player.getVehicle() instanceof ElevatorCabinEntity cabin && !cabin.cargo()
                 || StationSystems.breathable(player.serverLevel(), player.blockPosition())
                 || cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.thermalProtected(player)) return true;
         var climate = Habitats.local(player.serverLevel(), BlockPos.containing(player.getEyePosition()));
