@@ -17,7 +17,6 @@ import net.minecraft.world.phys.*;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.entity.player.PlayerContainerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
@@ -62,7 +61,8 @@ public final class HandGuardTests {
         HandGuard.clicked(click); HandGuard.opened(opened);
         test.assertTrue(anger(guard)==BandConfig.get().wardDurationTicks,"outsider opening right half must alert");
         test.assertTrue(anger(wanderer)==0,"unhired warden must ignore ward event");
-        HandGuard.broken(new BlockEvent.BreakEvent(level,right,level.getBlockState(right),actor));
+        test.assertTrue(actor.gameMode.destroyBlock(right) && level.isEmptyBlock(right),
+                "The test player failed to finish mining the marked storage");
         test.assertTrue(anger(guard)==BandConfig.get().wardBreakDurationTicks,"breaking the other half extends the alert");
 
         band.marks.clear(); data.refreshWards(band);

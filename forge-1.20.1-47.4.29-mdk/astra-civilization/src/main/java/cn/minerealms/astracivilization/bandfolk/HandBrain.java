@@ -1,11 +1,14 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcCombat;
 import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.*;
 import net.minecraft.tags.BlockTags;
@@ -40,22 +43,37 @@ final class HandBrain {
     private static final TagKey<EntityType<?>> CREW_ENEMIES = TagKey.create(Registries.ENTITY_TYPE,
             ResourceLocation.fromNamespaceAndPath(Bandfolk.ID, "crew_enemies"));
     private static final int SIGHT_GRACE_TICKS = 40;
+    private static final int INTRUDER_RADIUS = 8;
     private final HandEntity hand;
     private final HandFollow follow;
+    private final NpcCombat combat;
     private final BehaviorControl<LivingEntity> doors = InteractWithDoor.create();
     private UUID anger, threat;
+    private GlobalPos angerOrigin;
+    private long angerDeathCount;
     private int angerTicks, defenseTicks, pathFailures;
     private long nextDecision, nextPath, lastAttack;
     private long nextLootScan, lootDeadline, nextShelterSearch, nextVillageDuty;
     private BlockPos destination, stay;
     private ItemEntity supply;
     private LivingEntity lockedTarget, lastLostTarget;
+    private Vec3 intruderPost;
     private boolean lockedFromAssistance;
     private int lastSeen;
     private Order order;
     HandBrain(HandEntity hand) {
         this.hand = hand;
         this.follow = new HandFollow(hand);
+        this.combat = new NpcCombat(hand, () -> List.of(hand.valuables, hand.getInventory()), this::canClearCover, false);
+    }
+
+    private boolean canClearCover(LivingEntity target, BlockPos pos) {
+        if (hand.commander() != null) return false;
+        var home = VillageRules.home(hand);
+        if (target instanceof ServerPlayer player && home != null && VillageRules.withinPursuit(hand, player))
+            return home.contains(pos);
+        var village = VillageTerritories.at((ServerLevel)hand.level(), pos);
+        return village == null || village == home;
     }
 
     boolean isWorkingHauler() {
@@ -162,7 +180,12 @@ final class HandBrain {
         if (hand.tickCount % 600 == 0) hand.setHunger(hand.hunger()+1);
         if (anger != null) {
             var player = level.getPlayerByUUID(anger);
-            if (--angerTicks <= 0 || !outsider(player,band)) anger = null;
+            if (--angerTicks <= 0 || !outsider(player,band) || !withinWard(level, player, angerOrigin)
+                    || angerDeathCount != VillageTerritories.get(level).deathCount(anger)) {
+                anger = null;
+                angerTicks = 0;
+                angerOrigin = null;
+            }
         }
         if (defenseTicks > 0) defenseTicks--;
         if (hand.tickCount < nextDecision) return;
@@ -187,6 +210,12 @@ final class HandBrain {
         boolean guard = hand.profession() == Profession.WARDEN;
         LivingEntity assisted = follow.target(band, lockedTarget);
         LivingEntity opponent = retainTarget(assisted);
+        Vec3 defensePost = order == Order.STAY && stay != null ? Vec3.atBottomCenterOf(stay)
+                : order == Order.FOLLOW && leader != null ? leader.position()
+                : intruderPost == null ? hand.position() : intruderPost;
+        if (opponent != assisted && isIntruder(opponent) && !withinMeleeReach(opponent)
+                && (hand.distanceToSqr(defensePost) > INTRUDER_RADIUS * INTRUDER_RADIUS
+                || opponent.distanceToSqr(defensePost) > INTRUDER_RADIUS * INTRUDER_RADIUS)) opponent = null;
         boolean selectedAssistance = false;
         boolean canFollowOrder = inCombatRange(assisted) && canAcquire(assisted);
         if (opponent == null || (lockedFromAssistance && opponent != assisted)
@@ -198,17 +227,29 @@ final class HandBrain {
                 selectedAssistance = true;
             } else if (defenseTicks > 0 && canDefendAgainst(danger)) opponent = danger;
             else if (canDefendAgainst(current)) opponent = current;
-            else opponent = nearbyMonster(true, band, 2);
+            else {
+                opponent = nearbyMonster(true, band, 2);
+                if (opponent == null && hand.distanceToSqr(defensePost) <= INTRUDER_RADIUS * INTRUDER_RADIUS)
+                    opponent = visibleIntruder(defensePost);
+            }
         }
         lockOn(opponent);
         lockedFromAssistance |= selectedAssistance;
         if (opponent != null) {
+            intruderPost = isIntruder(opponent) && !lockedFromAssistance ? defensePost : null;
             stopScavenging();
             hand.recovery.stopSeeking();
             hand.recovery.combatSupplies(level, band, true);
             hand.jobs.interrupt(hand); fight(opponent); return;
         }
+        var returnPost = intruderPost;
         if (hand.getTarget() != null) stopVillageDefense();
+        if (returnPost != null && order != Order.FOLLOW && hand.distanceToSqr(returnPost) > 2.25
+                && walk(BlockPos.containing(returnPost), 0.9)) {
+            intruderPost = returnPost;
+            return;
+        }
+        intruderPost = null;
         if (hand.recovery.seek(level, band, order == Order.WORK || order == Order.PATROL)) {
             hand.jobs.interrupt(hand);
             return;
@@ -279,17 +320,26 @@ final class HandBrain {
         }
     }
 
-    boolean markAngry(Player player,int duration) {
+    boolean markAngry(ServerPlayer player, int duration, GlobalPos origin) {
         if (hand.commander()==null || hand.profession()!=Profession.WARDEN) return false;
-        var band=BandData.get((ServerLevel)hand.level()).owned(hand.commander());
-        if (band==null || !outsider(player,band)) return false;
-        return rememberAnger(player, duration);
+        var level = (ServerLevel)hand.level();
+        var band=BandData.get(level).owned(hand.commander());
+        if (band==null || !outsider(player,band) || !withinWard(level, player, origin)) return false;
+        long deathCount = VillageTerritories.get(level).deathCount(player.getUUID());
+        boolean changed = !player.getUUID().equals(anger) || !origin.equals(angerOrigin) || deathCount != angerDeathCount;
+        anger = player.getUUID();
+        angerOrigin = origin;
+        angerDeathCount = deathCount;
+        angerTicks = Math.max(duration, changed ? 0 : angerTicks);
+        nextDecision = 0;
+        return changed;
     }
 
-    private boolean rememberAnger(Player player, int duration) {
-        boolean changed=!player.getUUID().equals(anger);
-        anger=player.getUUID(); angerTicks=Math.max(duration,changed?0:angerTicks); nextDecision=0;
-        return changed;
+    private boolean withinWard(ServerLevel level, Player suspect, @Nullable GlobalPos origin) {
+        if (origin == null || suspect.level() != level || !level.dimension().equals(origin.dimension())) return false;
+        var region = VillageTerritories.at(level, origin.pos());
+        return region != null ? region.contains(hand.blockPosition()) && region.contains(suspect.blockPosition())
+                : origin.pos().closerThan(hand.blockPosition(), 16) && origin.pos().closerThan(suspect.blockPosition(), 16);
     }
 
     private static boolean outsider(Player p,Band band) {
@@ -302,10 +352,12 @@ final class HandBrain {
     }
 
     private LivingEntity nearbyMonster(boolean allHostiles, @Nullable Band band, int radius) {
-        return hand.level().getEntitiesOfClass(Mob.class,hand.getBoundingBox().inflate(radius),
+        double height = radius > 2 ? Math.max(radius, 16) : radius;
+        return hand.level().getEntitiesOfClass(Mob.class,hand.getBoundingBox().inflate(radius, height, radius),
                 m -> m instanceof Enemy && (allHostiles || m.getTarget() == hand || targetsCrewMember(m, band)
                         || m instanceof RebelEntity || m.getType().is(CREW_ENEMIES) || isZombie(m))
-                        && canEngage(m) && m.isAlive() && hand.distanceToSqr(m) <= radius * radius)
+                        && canEngage(m) && m.isAlive()
+                        && (radius > 2 ? NpcCombat.inReachOfPursuit(hand, m, radius) : hand.distanceToSqr(m) <= radius * radius))
                 .stream().sorted(Comparator.comparing((Mob mob) -> mob.getTarget() != hand)
                         .thenComparing(mob -> !targetsCrewMember(mob, band))
                         .thenComparingDouble(hand::distanceToSqr))
@@ -333,12 +385,14 @@ final class HandBrain {
     private LivingEntity retainTarget(@Nullable LivingEntity assisted) {
         var target = lockedTarget;
         if (!inCombatRange(target) || target != assisted && !canEngage(target)) return null;
-        if (hand.hasLineOfSight(target)) {
+        if (NpcCombat.canSee(hand, target)) {
             lastSeen = hand.tickCount;
             return target;
         }
         int hiddenTicks = hand.tickCount - lastSeen;
-        if (hiddenTicks < SIGHT_GRACE_TICKS || hiddenTicks < SIGHT_GRACE_TICKS * 2 && closedDoorBetween(target))
+        int memory = NpcCombat.isRaised(hand, target) ? NpcCombat.RAISED_TARGET_MEMORY_TICKS : SIGHT_GRACE_TICKS;
+        if (combat.diggingFor(target) || hiddenTicks < memory
+                || hiddenTicks < SIGHT_GRACE_TICKS * 2 && closedDoorBetween(target))
             return target;
         lastLostTarget = target;
         lockOn(null);
@@ -346,7 +400,9 @@ final class HandBrain {
     }
 
     boolean canAcquire(LivingEntity target) {
-        if (hand.hasLineOfSight(target)) return true;
+        if (NpcCombat.canSee(hand, target)) return true;
+        if (target == hand.getLastHurtByMob() && NpcCombat.isRaised(hand, target)
+                && hand.tickCount - hand.getLastHurtByMobTimestamp() <= SIGHT_GRACE_TICKS) return true;
         return target != lastLostTarget && closedDoorBetween(target);
     }
 
@@ -360,10 +416,23 @@ final class HandBrain {
     }
 
     LivingEntity immediateThreat() {
-        return hand.level().getEntitiesOfClass(Mob.class, hand.getBoundingBox().inflate(6),
+        return hand.level().getEntitiesOfClass(Mob.class, hand.getBoundingBox().inflate(6, 16, 6),
                         mob -> mob instanceof Enemy && mob.isAlive() && mob.getTarget() == hand
-                                && hand.distanceToSqr(mob) <= 36 && hand.hasLineOfSight(mob))
+                                && NpcCombat.inReachOfPursuit(hand, mob, 6) && NpcCombat.canSee(hand, mob))
                 .stream().min(Comparator.comparingDouble(hand::distanceToSqr)).orElse(null);
+    }
+
+    @Nullable LivingEntity visibleIntruder(Vec3 post) {
+        double reach = INTRUDER_RADIUS * INTRUDER_RADIUS;
+        return hand.level().getEntitiesOfClass(Mob.class, hand.getBoundingBox().inflate(INTRUDER_RADIUS),
+                        mob -> isIntruder(mob) && mob.isAlive() && canEngage(mob)
+                                && hand.distanceToSqr(mob) <= reach && mob.distanceToSqr(post) <= reach
+                                && hand.hasLineOfSight(mob))
+                .stream().min(Comparator.comparingDouble(hand::distanceToSqr)).orElse(null);
+    }
+
+    static boolean isIntruder(@Nullable LivingEntity target) {
+        return target instanceof Enemy && target.getType().is(CREW_ENEMIES);
     }
 
     private static boolean isZombie(LivingEntity mob) { return mob instanceof Zombie && !(mob instanceof ZombifiedPiglin); }
@@ -392,12 +461,20 @@ final class HandBrain {
 
     private void fight(LivingEntity target) {
         hand.getLookControl().setLookAt(target,30,30);
+        hand.setTarget(target);
         if (!withinMeleeReach(target)) {
-            hand.setTarget(target);
-            walk(target.blockPosition(), 1.15);
+            var level = (ServerLevel)hand.level();
+            if (combat.shoot(level, target)) {
+                combat.stopDig();
+                return;
+            }
+            if (combat.diggingFor(target) && combat.dig(level, target)) return;
+            if (walk(target.blockPosition(), 1.15)) combat.stopDig();
+            else if (!combat.dig(level, target)) combat.approachPillar(target, 1.15);
             return;
         }
-        hand.setTarget(target);
+        combat.stopBow();
+        combat.stopDig();
         hand.getNavigation().stop();
         strike(target);
     }
@@ -534,6 +611,7 @@ final class HandBrain {
     void updateOrder(Order current) {
         if(current!=order){
             order=current; stay=current==Order.STAY?hand.blockPosition():null;
+            intruderPost = null;
             if (current != Order.FOLLOW) stopAssisting();
             hand.getNavigation().stop(); nextDecision=nextPath=0;
         }
@@ -555,8 +633,12 @@ final class HandBrain {
     }
 
     private void clearCombat() {
+        combat.stopBow();
+        combat.stopDig();
         anger = threat = null;
+        angerOrigin = null;
         angerTicks = defenseTicks = 0;
+        intruderPost = null;
         lockOn(null);
         hand.setTarget(null);
     }
@@ -564,10 +646,19 @@ final class HandBrain {
     void reset(){clearCombat(); follow.clearAssistance(); order=null; stay=null; hand.getNavigation().stop(); nextDecision=nextPath=0;}
     void save(CompoundTag t){
         if(anger!=null)t.putUUID("angerTarget",anger);t.putInt("angerTicks",angerTicks);
+        if (angerOrigin != null) {
+            t.putLong("angerOrigin", angerOrigin.pos().asLong());
+            t.putString("angerDimension", angerOrigin.dimension().location().toString());
+            t.putLong("angerDeathCount", angerDeathCount);
+        }
         if(stay!=null)t.putLong("stayPos",stay.asLong()); if(order!=null)t.putString("effectiveOrder",order.name());
     }
     void load(CompoundTag t){
         anger=t.hasUUID("angerTarget")?t.getUUID("angerTarget"):null; angerTicks=Math.max(0,t.getInt("angerTicks"));
+        var dimension = ResourceLocation.tryParse(t.getString("angerDimension"));
+        angerOrigin = dimension == null || !t.contains("angerOrigin") ? null
+                : GlobalPos.of(ResourceKey.create(Registries.DIMENSION, dimension), BlockPos.of(t.getLong("angerOrigin")));
+        angerDeathCount = t.getLong("angerDeathCount");
         stay=t.contains("stayPos")?BlockPos.of(t.getLong("stayPos")):null;
         try{order=Order.valueOf(t.getString("effectiveOrder"));}catch(IllegalArgumentException ignored){order=null;}
     }

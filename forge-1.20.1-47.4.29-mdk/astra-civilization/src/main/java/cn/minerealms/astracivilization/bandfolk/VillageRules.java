@@ -1,5 +1,8 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcCombat;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -15,13 +18,16 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.FillBucketEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = Bandfolk.ID)
@@ -29,19 +35,45 @@ public final class VillageRules {
     static final int HIRING_FEE = 64;
     private static final int ALERT_TICKS = 1200;
     private static final double WITNESS_RANGE = 16;
+    private static final ThreadLocal<Deque<MiningFrame>> MINING = new ThreadLocal<>();
+
+    private static final class MiningFrame {
+        final BlockPos pos;
+        MiningAttempt attempt;
+
+        MiningFrame(BlockPos pos) { this.pos = pos.immutable(); }
+    }
 
     static void assignHome(HandEntity resident) {
         if (!(resident.level() instanceof ServerLevel level) || resident.homeVillage() != null || resident.wasHired()) return;
         var village = VillageTerritories.at(level, resident.blockPosition());
         if (village == null) return;
         resident.setHomeVillage(village.id);
-        if (village.lord == null && !resident.isBaby()) appointLord(level, village, resident);
+        appointIfVacant(level, village, resident);
     }
 
     private static void appointLord(ServerLevel level, VillageTerritories.Territory village, HandEntity resident) {
         village.lord = resident.getUUID();
+        village.lordDead = false;
         resident.setVillageLord(true);
         VillageTerritories.get(level).setDirty();
+    }
+
+    private static void appointIfVacant(ServerLevel level, VillageTerritories.Territory village, HandEntity resident) {
+        if (village.lord != null || !eligibleLord(village, resident)) return;
+        if (village.lordDead) electSuccessor(level, village, null);
+        else appointLord(level, village, resident);
+    }
+
+    private static void electSuccessor(ServerLevel level, VillageTerritories.Territory village, HandEntity fallen) {
+        var candidates = level.getEntitiesOfClass(HandEntity.class, village.bounds(level),
+                hand -> hand != fallen && eligibleLord(village, hand));
+        if (!candidates.isEmpty()) appointLord(level, village, candidates.get(level.getRandom().nextInt(candidates.size())));
+    }
+
+    private static boolean eligibleLord(VillageTerritories.Territory village, HandEntity hand) {
+        return hand.isAlive() && !hand.isBaby() && hand.commander() == null && !hand.wasHired()
+                && Objects.equals(hand.homeVillage(), village.id) && village.contains(hand.blockPosition());
     }
 
     static VillageTerritories.Territory home(HandEntity resident) {
@@ -51,13 +83,20 @@ public final class VillageRules {
     }
 
     static ServerPlayer enemy(HandEntity resident) {
-        if (resident.wasHired()) return null;
+        return enemy(resident, false);
+    }
+
+    static ServerPlayer vengeanceEnemy(HandEntity resident) {
+        return enemy(resident, true);
+    }
+
+    private static ServerPlayer enemy(HandEntity resident, boolean vengeanceOnly) {
+        if (resident.wasHired() || vengeanceOnly && resident.isBaby()) return null;
         var village = home(resident);
         if (village == null) return null;
         var level = (ServerLevel)resident.level();
-        if (village.lord == null && !resident.isBaby() && village.contains(resident.blockPosition()))
-            appointLord(level, village, resident);
-        return VillageTerritories.get(level).enemy(level, village, resident);
+        appointIfVacant(level, village, resident);
+        return VillageTerritories.get(level).enemy(level, village, resident, vengeanceOnly);
     }
 
     static boolean canPursue(HandEntity resident, ServerPlayer suspect) {
@@ -68,7 +107,14 @@ public final class VillageRules {
         var village = home(resident);
         return !resident.wasHired() && village != null && village.contains(resident.blockPosition())
                 && VillageTerritories.targetable((ServerLevel)resident.level(), village, suspect)
-                && resident.distanceToSqr(suspect) <= WITNESS_RANGE * WITNESS_RANGE;
+                && (village.wanted.getOrDefault(suspect.getUUID(), 0L) == Long.MAX_VALUE
+                    || NpcCombat.inReachOfPursuit(resident, suspect, WITNESS_RANGE));
+    }
+
+    static boolean avengesLord(HandEntity resident, ServerPlayer suspect) {
+        var village = home(resident);
+        return village != null && village.wanted.getOrDefault(suspect.getUUID(), 0L) == Long.MAX_VALUE
+                && withinPursuit(resident, suspect);
     }
 
     static boolean canRecruit(ServerPlayer player, HandEntity resident) {
@@ -107,6 +153,7 @@ public final class VillageRules {
         if (village == null || village.lordDead || !lord.getUUID().equals(village.lord)) return;
         var level = (ServerLevel)lord.level();
         village.lordDead = true;
+        village.lord = null;
         for (var player : level.getServer().getPlayerList().getPlayers()) {
             if (village.permits.contains(player.getUUID())) {
                 player.removeEffect(Bandfolk.HIRING_RIGHT.get());
@@ -118,6 +165,7 @@ public final class VillageRules {
             village.wanted.put(player.getUUID(), Long.MAX_VALUE);
             player.displayClientMessage(Component.translatable("village.bandfolk.lord_killed"), true);
         }
+        electSuccessor(level, village, lord);
         VillageTerritories.get(level).setDirty();
     }
 
@@ -168,8 +216,8 @@ public final class VillageRules {
     }
 
     static boolean canSeeSuspect(HandEntity resident, ServerPlayer player) {
-        return resident.isAlive() && !resident.isSleeping() && resident.distanceToSqr(player) <= WITNESS_RANGE * WITNESS_RANGE
-                && resident.hasLineOfSight(player);
+        return resident.isAlive() && !resident.isSleeping() && NpcCombat.inReachOfPursuit(resident, player, WITNESS_RANGE)
+                && NpcCombat.canSee(resident, player);
     }
 
     static boolean canWitness(HandEntity resident, ServerPlayer player, BlockPos pos) {
@@ -191,8 +239,57 @@ public final class VillageRules {
         else if (player.hasEffect(Bandfolk.HIRING_RIGHT.get())) player.removeEffect(Bandfolk.HIRING_RIGHT.get());
     }
 
-    @SubscribeEvent public static void breakBlock(BlockEvent.BreakEvent event) {
-        if (event.getPlayer() instanceof ServerPlayer player && protectedLand(player, event.getPos())) event.setCanceled(true);
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void playerDied(LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player)
+            VillageTerritories.get(player.serverLevel()).clearAfterDeath(player.getUUID());
+    }
+
+    record MiningAttempt(ServerLevel level, BlockState state, Runnable report) {
+        void finish(BlockPos pos, boolean completed) {
+            if (completed && report != null && !level.getBlockState(pos).is(state.getBlock())) report.run();
+        }
+    }
+
+    public static void startMining(BlockPos pos) {
+        var frames = MINING.get();
+        if (frames == null) {
+            frames = new ArrayDeque<>();
+            MINING.set(frames);
+        }
+        frames.push(new MiningFrame(pos));
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void miningAboutToComplete(BlockEvent.BreakEvent event) {
+        var frames = MINING.get();
+        if (frames == null || !(event.getPlayer() instanceof ServerPlayer player)) return;
+        var frame = frames.peek();
+        if (frame != null && frame.pos.equals(event.getPos())) frame.attempt = beginMining(player, event.getPos());
+    }
+
+    public static void finishMining(BlockPos pos, boolean completed) {
+        var frames = MINING.get();
+        if (frames == null) return;
+        var frame = frames.pop();
+        if (frames.isEmpty()) MINING.remove();
+        if (frame.attempt != null && frame.pos.equals(pos)) frame.attempt.finish(pos, completed);
+    }
+
+    static MiningAttempt beginMining(ServerPlayer player, BlockPos pos) {
+        var level = player.serverLevel();
+        var state = level.getBlockState(pos);
+        if (state.isAir()) return new MiningAttempt(level, state, null);
+        var village = bypass(player) ? null : VillageTerritories.at(level, pos);
+        boolean witnessed = village != null && witnessed(level, village, pos, player);
+        var storage = HandGuard.watchMining(level, pos, state, player);
+        return new MiningAttempt(level, state, witnessed || storage != null ? () -> {
+            if (witnessed) {
+                report(level, village, player);
+                message(player, "mining_alarm");
+            }
+            if (storage != null) storage.run();
+        } : null);
     }
 
     @SubscribeEvent public static void placeBlock(BlockEvent.EntityPlaceEvent event) {
@@ -205,7 +302,8 @@ public final class VillageRules {
     }
 
     @SubscribeEvent public static void useTool(BlockEvent.BlockToolModificationEvent event) {
-        if (event.getPlayer() instanceof ServerPlayer player && protectedLand(player, event.getPos())) event.setCanceled(true);
+        if (!event.isSimulated() && event.getPlayer() instanceof ServerPlayer player
+                && protectedLand(player, event.getPos())) event.setCanceled(true);
     }
 
     @SubscribeEvent public static void useBucket(FillBucketEvent event) {

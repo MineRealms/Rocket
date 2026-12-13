@@ -202,9 +202,10 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             villageRetreat = false;
             brain.stopVillageDefense();
         }
-        if (night && isSleeping()) return false;
+        ServerPlayer avenged = tickCount % 10 == 0 ? VillageRules.vengeanceEnemy(this) : null;
+        if (night && isSleeping() && avenged == null) return false;
         if (tickCount % 10 == 0) {
-            LivingEntity suspect = brain.retainTarget();
+            LivingEntity suspect = avenged == null ? brain.retainTarget() : avenged;
             if (suspect != null && !canDefendAgainst(suspect, night)) suspect = null;
             if (suspect == null) suspect = VillageRules.enemy(this);
             LivingEntity attacker = getLastHurtByMob();
@@ -214,7 +215,9 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                     && brain.canAcquire(attacker))
                 suspect = attacker;
             if (suspect == null) suspect = night ? brain.immediateThreat() : brain.nearbyMonster(false, null);
-            boolean retreat = suspect != null && (night && !(suspect instanceof ServerPlayer)
+            if (suspect == null && night) suspect = brain.visibleIntruder(position());
+            boolean retreat = suspect != null && avenged == null
+                    && (night && !(suspect instanceof ServerPlayer) && !HandBrain.isIntruder(suspect)
                     || brain.shouldRetreat(suspect, suspect == villageTarget && villageRetreat));
             if (villageTarget != null && (suspect != villageTarget || retreat != villageRetreat)) brain.stopVillageDefense();
             if (suspect != null && villageTarget == null) {
@@ -241,7 +244,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (!target.isAlive() || target.level() != level()) return false;
         if (target instanceof ServerPlayer player) return !isSleeping() && VillageRules.withinPursuit(this, player);
         if (target instanceof HandEntity && !isHiredAggressor(target)) return false;
-        if (night) return villageRetreat && !isSleeping() && (target instanceof Enemy || isHiredAggressor(target))
+        if (night) return !isSleeping() && (HandBrain.isIntruder(target)
+                || villageRetreat && (target instanceof Enemy || isHiredAggressor(target)))
                 && distanceToSqr(target) <= 64;
         return distanceToSqr(target) <= 16 * 16;
     }
@@ -402,7 +406,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
 
     static boolean isStorableGear(ItemStack stack) {
         var item = stack.getItem();
-        return isCombatGear(stack) || stack.is(Items.ENCHANTED_BOOK) || item instanceof TieredItem
+        return isCombatGear(stack) || stack.is(Items.ENCHANTED_BOOK) || item instanceof TieredItem || item instanceof ArrowItem
                 || item instanceof ShieldItem || item instanceof BowItem || item instanceof CrossbowItem || item instanceof ShearsItem;
     }
 

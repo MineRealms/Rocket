@@ -70,7 +70,7 @@ public final class Bandfolk {
             InterModComms.sendTo("astrathief", "storage_access",
                     () -> (ToIntBiFunction<ServerLevel, BlockPos>) BandfolkApi::thiefStorageAccess);
             InterModComms.sendTo("astrathief", "protected_land",
-                    () -> (BiPredicate<ServerLevel, BlockPos>) (level, pos) -> VillageTerritories.at(level, pos) != null);
+                    () -> (BiPredicate<ServerLevel, BlockPos>) VillageTerritories::protectsTerrain);
         });
         bus.addListener((EntityAttributeCreationEvent event) -> event.put(REBEL.get(), RebelEntity.attributes().build()));
         NpcStorageLids.register(MinecraftForge.EVENT_BUS);

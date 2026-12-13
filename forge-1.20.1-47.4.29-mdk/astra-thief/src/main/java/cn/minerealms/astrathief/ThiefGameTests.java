@@ -81,10 +81,13 @@ public final class ThiefGameTests {
         test.succeed();
     }
 
-    @GameTest(template = "thief_field", timeoutTicks = 200)
+    @GameTest(template = "thief_field", batch = "thief_sleeping_villager", timeoutTicks = 200)
     public static void thiefIgnoresSleepingVillagerAndEscapesWithOneStack(GameTestHelper test) {
         var level = test.getLevel();
-        var start = test.absolutePos(new BlockPos(7, 2, 7)).atY(level.getMaxBuildHeight() - 44);
+        var start = test.absolutePos(new BlockPos(7, 2, 7)).atY(level.getMinBuildHeight() + 88);
+        for (var air : BlockPos.betweenClosed(start.offset(-16, 0, -4), start.offset(16, 3, 4))) {
+            level.setBlock(air, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
         for (var floor : BlockPos.betweenClosed(start.offset(-16, -1, -4), start.offset(16, -1, 4))) {
             level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
         }
@@ -118,7 +121,8 @@ public final class ThiefGameTests {
                 .thenWaitUntil(() -> test.assertTrue(villager.isSleeping() && chest.getItem(1).getCount() == 5
                                 && thief.hasFreeSlot() && thief.getMainHandItem().is(Items.EMERALD)
                                 && thief.lootEscapeOrigin() == null && thief.distanceToSqr(Vec3.atCenterOf(box)) >= 49,
-                        "The thief did not escape with the stolen stack while the villager slept"))
+                        "The thief did not escape with the stolen stack while the villager slept: "
+                                + thief.position() + ", retreat=" + thief.lootEscapeOrigin()))
                 .thenExecute(villager::stopSleeping)
                 .thenSucceed();
     }
@@ -713,11 +717,10 @@ public final class ThiefGameTests {
         level.setBlockAndUpdate(theft.offset(20, 0, 2), Blocks.TORCH.defaultBlockState());
         var thief = AstraThief.THIEF.get().create(level);
         test.startSequence()
-                .thenIdle(10)
+                .thenWaitUntil(() -> test.assertTrue(level.getBrightness(LightLayer.BLOCK, theft) > 0
+                                && level.getBrightness(LightLayer.BLOCK, theft.east(12)) > 0,
+                        "The thief's start and the eastern route must be artificially lit"))
                 .thenExecute(() -> {
-                    test.assertTrue(level.getBrightness(LightLayer.BLOCK, theft) > 0
-                                    && level.getBrightness(LightLayer.BLOCK, theft.east(12)) > 0,
-                            "The thief's start and the eastern route must be artificially lit");
                     thief.setPos(Vec3.atBottomCenterOf(theft));
                     level.addFreshEntity(thief);
                     for (var item : List.of(Items.EMERALD, Items.DIAMOND, Items.GOLD_INGOT,
@@ -746,18 +749,35 @@ public final class ThiefGameTests {
     }
 
     @GameTest(template = "thief_field", timeoutTicks = 120)
-    public static void thiefBreaksABlockedChestForItsValuables(GameTestHelper test) {
+    public static void thiefClearsAChestLidAndLeavesTheBoxIntact(GameTestHelper test) {
+        var target = new BlockPos(5, 2, 5);
+        test.setBlock(target, Blocks.CHEST);
+        test.setBlock(target.above(), Blocks.STONE);
+        var box = (ChestBlockEntity) test.getBlockEntity(target);
+        box.setItem(0, new ItemStack(Items.EMERALD));
+        box.setItem(1, new ItemStack(Items.COBBLESTONE, 2));
+        var thief = test.spawn(AstraThief.THIEF.get(), new BlockPos(3, 2, 5));
+        test.succeedWhen(() -> {
+            test.assertBlockPresent(Blocks.AIR, target.above());
+            test.assertBlockPresent(Blocks.CHEST, target);
+            test.assertTrue(box.getItem(0).isEmpty() && box.getItem(1).getCount() == 2
+                    && thief.getMainHandItem().is(Items.EMERALD), "The cleared lid did not lead to selective theft");
+        });
+    }
+
+    @GameTest(template = "thief_field", timeoutTicks = 120)
+    public static void thiefBreaksTheBoxIfItCannotClearItsLid(GameTestHelper test) {
         var level = test.getLevel();
         var target = new BlockPos(5, 2, 5);
         var worldPos = test.absolutePos(target);
         test.setBlock(target, Blocks.CHEST);
-        test.setBlock(target.above(), Blocks.STONE);
+        test.setBlock(target.above(), Blocks.OBSIDIAN);
         var chest = (ChestBlockEntity) test.getBlockEntity(target);
         chest.setItem(0, new ItemStack(Items.EMERALD, 3));
         chest.setItem(1, new ItemStack(Items.COBBLESTONE, 2));
         var thief = test.spawn(AstraThief.THIEF.get(), new BlockPos(3, 2, 5));
         test.succeedWhen(() -> {
-            test.assertTrue(level.getBlockState(worldPos).isAir() && level.getBlockState(worldPos.above()).is(Blocks.STONE)
+            test.assertTrue(level.getBlockState(worldPos).isAir() && level.getBlockState(worldPos.above()).is(Blocks.OBSIDIAN)
                             && thief.getMainHandItem().is(Items.EMERALD),
                     "The thief could not break the blocked chest and take its valuables");
             var drops = level.getEntitiesOfClass(ItemEntity.class, new AABB(worldPos).inflate(2));
@@ -766,6 +786,91 @@ public final class ThiefGameTests {
                                     .mapToInt(item -> item.getItem().getCount()).sum() == 2,
                     "Breaking a chest failed to drop the box and leave the ordinary contents");
         });
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_storage_breach", timeoutTicks = 145)
+    public static void thiefOpensAShortBreachToAScreenedBarrel(GameTestHelper test) {
+        var start = raidPlatform(test);
+        var level = test.getLevel();
+        var box = start.east(3);
+        level.setBlockAndUpdate(box, Blocks.BARREL.defaultBlockState());
+        for (var pos : new BlockPos[]{box.north(), box.south(), box.east(), box.above(), box.west().above()})
+            level.setBlockAndUpdate(pos, Blocks.BEDROCK.defaultBlockState());
+        level.setBlockAndUpdate(box.west(), Blocks.OAK_PLANKS.defaultBlockState());
+        var storage = (BarrelBlockEntity)level.getBlockEntity(box);
+        storage.setItem(0, new ItemStack(Items.DIAMOND));
+        var thief = spawnRaider(test, start);
+        test.succeedWhen(() -> test.assertTrue(storage.getItem(0).isEmpty() && thief.getMainHandItem().is(Items.DIAMOND)
+                        && level.isEmptyBlock(box.west()) && level.getBlockState(box.west().above()).is(Blocks.BEDROCK),
+                "The thief did not clear the wooden screen, or damaged the hard enclosure: " + thief.position()));
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_storage_floating", timeoutTicks = 550)
+    public static void thiefBuildsAColumnUnderAnUnsupportedChest(GameTestHelper test) {
+        var start = raidPlatform(test);
+        var level = test.getLevel();
+        for (var floor : BlockPos.betweenClosed(start.offset(12, -1, -4), start.offset(46, -1, 4)))
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        var box = start.east(41).above(13);
+        test.assertTrue(box.distSqr(start) > 42 * 42, "The fixture did not extend beyond the former 3D search sphere");
+        level.setBlockAndUpdate(box, Blocks.CHEST.defaultBlockState());
+        var storage = (ChestBlockEntity)level.getBlockEntity(box);
+        storage.setItem(0, new ItemStack(Items.EMERALD));
+        var thief = spawnRaider(test, start);
+        test.succeedWhen(() -> {
+            test.assertTrue(storage.getItem(0).isEmpty() && thief.getMainHandItem().is(Items.EMERALD),
+                    "The thief never reached the floating box: " + thief.position() + ", supply=" + thief.scaffoldBlocks());
+            test.assertTrue(level.isEmptyBlock(box.below()) && ThiefScaffold.CAPACITY - thief.scaffoldBlocks() > 8,
+                    "The elevated chest lost its air gap or the thief did not build past its former limit");
+            var restored = AstraThief.THIEF.get().create(level);
+            restored.load(thief.saveWithoutId(new CompoundTag()));
+            test.assertTrue(restored.scaffoldBlocks() == thief.scaffoldBlocks(), "The scaffold supply renewed on reload");
+            var legacy = thief.saveWithoutId(new CompoundTag());
+            legacy.remove("ScaffoldBlocksUsed");
+            legacy.putInt("ScaffoldBlocks", 5);
+            restored.load(legacy);
+            test.assertTrue(restored.scaffoldBlocks() == ThiefScaffold.CAPACITY - 3,
+                    "An old thief's spent scaffold was not carried forward");
+        });
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_mushroom_chest", timeoutTicks = 380)
+    public static void thiefPillarsBesideAMushroomCapAndCrossesTheLedge(GameTestHelper test) {
+        var start = raidPlatform(test);
+        var level = test.getLevel();
+        var cap = start.east(6).above(11);
+        for (var pos : BlockPos.betweenClosed(cap.north(4).west(4), cap.south(4).east(4)))
+            level.setBlockAndUpdate(pos, Blocks.BROWN_MUSHROOM_BLOCK.defaultBlockState());
+        for (int y = 1; y <= 11; y++)
+            level.setBlockAndUpdate(cap.below(y), Blocks.MUSHROOM_STEM.defaultBlockState());
+        var box = cap.above();
+        level.setBlockAndUpdate(box, Blocks.CHEST.defaultBlockState());
+        var storage = (ChestBlockEntity)level.getBlockEntity(box);
+        storage.setItem(0, new ItemStack(Items.DIAMOND));
+        var thief = spawnRaider(test, start);
+        test.succeedWhen(() -> test.assertTrue(storage.getItem(0).isEmpty()
+                        && thief.getMainHandItem().is(Items.DIAMOND)
+                        && level.getBlockState(cap.west(4)).is(Blocks.BROWN_MUSHROOM_BLOCK)
+                        && thief.scaffoldBlocks() < ThiefScaffold.CAPACITY,
+                "The thief did not build to the mushroom's edge and cross the cap: " + thief.position()
+                        + ", supply=" + thief.scaffoldBlocks()));
+    }
+
+    private static BlockPos raidPlatform(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(4, 2, 6)).atY(level.getMaxBuildHeight() - 150);
+        for (var floor : BlockPos.betweenClosed(start.offset(-4, -1, -6), start.offset(12, -1, 6)))
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        return start;
+    }
+
+    private static ThiefEntity spawnRaider(GameTestHelper test, BlockPos start) {
+        var level = test.getLevel();
+        var thief = AstraThief.THIEF.get().create(level);
+        thief.setPersistenceRequired();
+        thief.setPos(Vec3.atBottomCenterOf(start));
+        level.addFreshEntity(thief);
+        return thief;
     }
 
     @GameTest(template = "thief_field")

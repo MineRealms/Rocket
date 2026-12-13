@@ -23,6 +23,7 @@
   "village.bandfolk.lord_killed": "The village is hunting you for killing its lord!",
   "village.bandfolk.storage_alarm": "Opening village storage alerted its residents!",
   "village.bandfolk.protected_land": "A villager saw you building or using a bucket on village land.",
+  "village.bandfolk.mining_alarm": "A resident saw you break a block. You are now wanted in this village!",
   "key.categories.bandfolk": "Bandfolk",
   "key.bandfolk.ceasefire": "Toggle follower combat",
   "bandfolk.status.follow_combat_enabled": "%s: Follower combat enabled.",

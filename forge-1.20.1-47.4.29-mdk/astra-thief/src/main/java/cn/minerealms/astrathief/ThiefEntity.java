@@ -38,7 +38,9 @@ public final class ThiefEntity extends Monster {
             SynchedEntityData.defineId(ThiefEntity.class, EntityDataSerializers.BOOLEAN);
     static final int THEFT_SLOTS = 5;
     private static final int LEGACY_SLOTS = 9;
+    private static final int LEGACY_SCAFFOLD_BLOCKS = 8;
     private final SimpleContainer stolen = new SimpleContainer(LEGACY_SLOTS);
+    private int scaffoldBlocks = ThiefScaffold.CAPACITY;
     private long nextThreatScan;
     private long threatUntil;
     @Nullable private Vec3 threat;
@@ -202,6 +204,14 @@ public final class ThiefEntity extends Monster {
         return false;
     }
 
+    int scaffoldBlocks() {
+        return scaffoldBlocks;
+    }
+
+    void useScaffoldBlock() {
+        scaffoldBlocks--;
+    }
+
     private int availableInSlot(ItemStack carried, ItemStack incoming) {
         int limit = Math.min(incoming.getMaxStackSize(), stolen.getMaxStackSize());
         if (carried.isEmpty()) return limit;
@@ -280,6 +290,7 @@ public final class ThiefEntity extends Monster {
     @Override public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.put("StolenItems", stolen.createTag());
+        tag.putInt("ScaffoldBlocksUsed", ThiefScaffold.CAPACITY - scaffoldBlocks);
         if (lootEscapeOrigin != null) tag.putLong("LootEscapeOrigin", lootEscapeOrigin.asLong());
         if (lootEscapeComplete) tag.putBoolean("LootEscapeComplete", true);
     }
@@ -288,6 +299,9 @@ public final class ThiefEntity extends Monster {
         super.readAdditionalSaveData(tag);
         // Older thieves can already have more than five stacks; retain them for their death drops.
         stolen.fromTag(tag.getList("StolenItems", Tag.TAG_COMPOUND));
+        int spentBlocks = tag.contains("ScaffoldBlocksUsed", Tag.TAG_INT) ? tag.getInt("ScaffoldBlocksUsed")
+                : tag.contains("ScaffoldBlocks", Tag.TAG_INT) ? LEGACY_SCAFFOLD_BLOCKS - tag.getInt("ScaffoldBlocks") : 0;
+        scaffoldBlocks = ThiefScaffold.CAPACITY - Math.max(0, Math.min(ThiefScaffold.CAPACITY, spentBlocks));
         lootEscapeComplete = tag.getBoolean("LootEscapeComplete");
         lootEscapeOrigin = !lootEscapeComplete && tag.contains("LootEscapeOrigin", Tag.TAG_LONG)
                 ? BlockPos.of(tag.getLong("LootEscapeOrigin")) : null;

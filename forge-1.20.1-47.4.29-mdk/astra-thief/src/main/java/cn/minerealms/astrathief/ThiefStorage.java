@@ -1,5 +1,6 @@
 package cn.minerealms.astrathief;
 
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
@@ -119,7 +120,6 @@ public final class ThiefStorage {
     static List<BlockPos> nearby(ServerLevel level, ThiefEntity thief, int radius) {
         BlockPos origin = thief.blockPosition();
         Vec3 center = thief.position().add(0, 0.5, 0);
-        double radiusSquared = (double) radius * radius;
         List<BlockPos> positions = new ArrayList<>();
         for (int x = SectionPos.blockToSectionCoord(origin.getX() - radius);
                 x <= SectionPos.blockToSectionCoord(origin.getX() + radius); x++) {
@@ -129,12 +129,17 @@ public final class ThiefStorage {
                 if (chunk == null) continue;
                 chunk.getBlockEntities().forEach((pos, entity) -> {
                     if (entity instanceof RandomizableContainerBlockEntity box && supported(box)
-                            && pos.distToCenterSqr(center) <= radiusSquared && !recentlyPlaced(level, box)) positions.add(pos);
+                            && inRange(pos, center, radius) && !recentlyPlaced(level, box)) positions.add(pos);
                 });
             }
         }
         positions.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(center)));
         return positions;
+    }
+
+    static boolean inRange(BlockPos pos, Vec3 center, int radius) {
+        double x = pos.getX() + .5 - center.x, z = pos.getZ() + .5 - center.z;
+        return x * x + z * z <= (double)radius * radius && Math.abs(pos.getY() + .5 - center.y) <= radius;
     }
 
     static BlockPos blockedHalf(ServerLevel level, BlockPos pos) {
@@ -155,10 +160,23 @@ public final class ThiefStorage {
         return visibleFrom(thief, level, thief.getEyePosition(), pos);
     }
 
+    static boolean visibleForTheft(ThiefEntity thief, ServerLevel level, Vec3 feet, BlockPos pos) {
+        return visibleFrom(thief, level, feet.add(0, thief.getEyeHeight(), 0), pos)
+                || visibleFrom(thief, level, lowerEyePosition(feet), pos);
+    }
+
+    static Vec3 lowerEyePosition(Vec3 feet) {
+        return feet.add(0, .8, 0);
+    }
+
     static boolean visibleFrom(ThiefEntity thief, ServerLevel level, Vec3 eyes, BlockPos pos) {
+        return obstruction(thief, level, eyes, pos) == null;
+    }
+
+    @Nullable static BlockPos obstruction(ThiefEntity thief, ServerLevel level, Vec3 eyes, BlockPos pos) {
         var hit = level.clip(new ClipContext(eyes, Vec3.atCenterOf(pos),
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, thief));
-        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+        return hit.getType() == HitResult.Type.BLOCK && !hit.getBlockPos().equals(pos) ? hit.getBlockPos() : null;
     }
 
     private ThiefStorage() {}
