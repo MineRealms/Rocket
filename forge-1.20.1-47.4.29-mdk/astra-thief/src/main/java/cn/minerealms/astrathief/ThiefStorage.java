@@ -33,7 +33,7 @@ import java.util.function.BiPredicate;
 public final class ThiefStorage {
     private static final String GENERATED = AstraThief.ID + ":generated_loot";
     private static final String BAIT_GRACE_UNTIL = AstraThief.ID + ":placement_grace_until";
-    private static final int BAIT_GRACE_TICKS = 60 * 20;
+    private static final int BAIT_GRACE_TICKS = 12 * 20;
     private static final TagKey<Block> PROTECTED = TagKey.create(Registries.BLOCK, AstraThief.id("protected_storage"));
     private static BiPredicate<ServerLevel, BlockPos> bandfolkProtectedLand = (level, pos) -> false;
     private static ToIntBiFunction<ServerLevel, BlockPos> bandfolkStorage = (level, pos) -> 0;
@@ -138,8 +138,9 @@ public final class ThiefStorage {
     }
 
     static boolean inRange(BlockPos pos, Vec3 center, int radius) {
-        double x = pos.getX() + .5 - center.x, z = pos.getZ() + .5 - center.z;
-        return x * x + z * z <= (double)radius * radius && Math.abs(pos.getY() + .5 - center.y) <= radius;
+        return Math.abs(pos.getX() + .5 - center.x) <= radius
+                && Math.abs(pos.getY() + .5 - center.y) <= radius
+                && Math.abs(pos.getZ() + .5 - center.z) <= radius;
     }
 
     static BlockPos blockedHalf(ServerLevel level, BlockPos pos) {

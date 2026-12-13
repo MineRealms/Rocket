@@ -1,4 +1,4 @@
 {
   "replace": false,
-  "values": ["astrathief:thief"]
+  "values": ["astrathief:thief", "astrathief:martian_thief", "astrathief:venusian_thief"]
 }

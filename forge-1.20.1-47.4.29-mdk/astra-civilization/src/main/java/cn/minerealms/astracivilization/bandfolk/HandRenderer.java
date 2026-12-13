@@ -9,10 +9,12 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.VillagerRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
-import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.item.BowItem;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -35,7 +37,6 @@ public final class HandRenderer extends HumanoidMobRenderer<Villager, HumanoidMo
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),
                 context.getModelManager()));
-        addLayer(new ItemInHandLayer<>(this, context.getItemInHandRenderer()));
     }
 
     @Override public ResourceLocation getTextureLocation(Villager villager) {
@@ -45,9 +46,18 @@ public final class HandRenderer extends HumanoidMobRenderer<Villager, HumanoidMo
     }
 
     @Override public void render(Villager villager, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
-        if (villager instanceof HandEntity)
-            super.render(villager, yaw, partial, pose, buffers, light);
-        else vanilla.render(villager, yaw, partial, pose, buffers, light);
+        if (!(villager instanceof HandEntity hand)) {
+            vanilla.render(villager, yaw, partial, pose, buffers, light);
+            return;
+        }
+        model.leftArmPose = HumanoidModel.ArmPose.EMPTY;
+        model.rightArmPose = HumanoidModel.ArmPose.EMPTY;
+        if (hand.isUsingItem() && hand.getUseItem().getItem() instanceof BowItem) {
+            var arm = hand.getUsedItemHand() == InteractionHand.MAIN_HAND ? hand.getMainArm() : hand.getMainArm().getOpposite();
+            if (arm == HumanoidArm.LEFT) model.leftArmPose = HumanoidModel.ArmPose.BOW_AND_ARROW;
+            else model.rightArmPose = HumanoidModel.ArmPose.BOW_AND_ARROW;
+        }
+        super.render(villager, yaw, partial, pose, buffers, light);
     }
 
     private static ResourceLocation skin(String role) {

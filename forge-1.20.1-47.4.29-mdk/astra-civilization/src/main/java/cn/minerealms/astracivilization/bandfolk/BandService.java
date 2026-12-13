@@ -14,6 +14,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
@@ -456,6 +457,12 @@ public final class BandService {
     @SubscribeEvent
     public static void preventCrewTrample(BlockEvent.FarmlandTrampleEvent event) {
         if (event.getEntity() instanceof HandEntity hand && hand.commander() != null) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void equipReturningHands(EntityJoinLevelEvent event) {
+        if (event.loadedFromDisk() && !event.getLevel().isClientSide() && event.getEntity() instanceof HandEntity hand)
+            hand.equipStartingGear();
     }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;

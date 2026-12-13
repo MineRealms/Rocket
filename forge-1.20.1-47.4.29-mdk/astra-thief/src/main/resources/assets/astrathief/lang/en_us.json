@@ -1,4 +1,8 @@
 {
   "entity.astrathief.thief": "Thief",
-  "item.astrathief.thief_spawn_egg": "Thief Spawn Egg"
+  "item.astrathief.thief_spawn_egg": "Thief Spawn Egg",
+  "entity.astrathief.martian_thief": "Martian Thief",
+  "item.astrathief.martian_thief_spawn_egg": "Martian Thief Spawn Egg",
+  "entity.astrathief.venusian_thief": "Venusian Thief",
+  "item.astrathief.venusian_thief_spawn_egg": "Venusian Thief Spawn Egg"
 }

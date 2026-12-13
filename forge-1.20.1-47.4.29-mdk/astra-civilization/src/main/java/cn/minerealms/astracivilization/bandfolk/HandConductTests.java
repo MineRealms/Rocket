@@ -366,10 +366,15 @@ public final class HandConductTests {
         long previousTime = level.getDayTime();
         level.setDayTime(14000);
         test.runAfterDelay(172, () -> level.setDayTime(previousTime));
-        test.startSequence().thenWaitUntil(() -> {
+        test.startSequence().thenIdle(25).thenExecute(() -> {
+            test.assertTrue(first.getHealth() == first.getMaxHealth() && second.getHealth() == second.getMaxHealth(),
+                    "An awake resident or waiting guard detected a quiet thief from five blocks away");
+            first.setPos(resident.position().add(0, 0, 1.25));
+            second.setPos(guard.position().add(0, 0, 1.25));
+        }).thenWaitUntil(() -> {
             test.assertTrue(level.isNight() && first.getHealth() < first.getMaxHealth()
                             && second.getHealth() < second.getMaxHealth(),
-                    "An awake resident or waiting guard failed to reach the thief before it attacked anyone");
+                    "An awake resident or waiting guard did not defend itself against a nearby thief");
         }).thenExecute(() -> level.setDayTime(previousTime)).thenSucceed();
     }
 

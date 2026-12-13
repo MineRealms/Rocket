@@ -8,17 +8,25 @@ import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -29,6 +37,9 @@ import net.minecraftforge.event.ForgeEventFactory;
 
 public final class NpcCombat {
     public static final int RAISED_TARGET_MEMORY_TICKS = 100;
+    public static final int THIEF_SIGHT_MEMORY_TICKS = 10;
+    private static final TagKey<EntityType<?>> STEALTHY_THIEVES = TagKey.create(Registries.ENTITY_TYPE,
+            ResourceLocation.fromNamespaceAndPath("astrathief", "stealthy_thieves"));
     private final PathfinderMob mob;
     private final Supplier<List<Container>> supplies;
     private final BiPredicate<LivingEntity, BlockPos> mayBreak;
@@ -41,6 +52,13 @@ public final class NpcCombat {
     private BlockState diggingState;
     private int digStart, digTicks;
     private record Support(BlockPos pos, BlockState state) {}
+    private record ReadyBow(InteractionHand hand, ItemStack stack, @Nullable Container inventory, int slot) {
+        void equip(PathfinderMob mob) {
+            if (inventory == null) return;
+            inventory.setItem(slot, mob.getItemInHand(hand));
+            mob.setItemInHand(hand, stack);
+        }
+    }
 
     public NpcCombat(PathfinderMob mob, Supplier<List<Container>> supplies, BiPredicate<LivingEntity, BlockPos> mayBreak,
                      boolean preserveMainHand) {
@@ -50,19 +68,33 @@ public final class NpcCombat {
         this.preserveMainHand = preserveMainHand;
     }
 
+    public boolean hasUsableBow() {
+        return !mob.isBaby() && (usableBow(mob.getMainHandItem(), false) || usableBow(mob.getOffhandItem(), false)
+                || findBow(!arrows().isEmpty()) != null);
+    }
+
+    public boolean inBowRange(LivingEntity target) {
+        return mob.distanceToSqr(target) <= 18 * 18;
+    }
+
     public boolean shoot(ServerLevel level, LivingEntity target) {
-        var distance = mob.distanceToSqr(target);
-        if (mob.isBaby() || distance <= 4 || distance > 18 * 18) {
+        if (mob.isBaby() || mob.distanceToSqr(target) <= 4 || !inBowRange(target)
+                || isStealthyThief(target) && !canSee(mob, target)) {
             stopBow();
             return false;
         }
-        var arrows = arrows();
-        var aim = arrows.isEmpty() ? null : clearShot(level, target);
-        var bow = aim == null ? null : bowHand();
-        if (bow == null) {
+        var carriedArrows = arrows();
+        var choice = findBow(!carriedArrows.isEmpty());
+        var aim = choice == null ? null : clearShot(level, target);
+        if (aim == null) {
             stopBow();
             return false;
         }
+        choice.equip(mob);
+        var bow = choice.hand();
+        var weapon = choice.stack();
+        boolean infinite = infinite(weapon);
+        var arrows = infinite ? Items.ARROW.getDefaultInstance() : carriedArrows;
         mob.getNavigation().stop();
         if (mob.tickCount < nextShot) return true;
         if (drawingAt != target || !mob.isUsingItem() || mob.getUsedItemHand() != bow) {
@@ -72,14 +104,16 @@ public final class NpcCombat {
             return true;
         }
         if (mob.getTicksUsingItem() < 16) return true;
-        var weapon = mob.getItemInHand(bow);
         var shot = ProjectileUtil.getMobArrow(mob, arrows.copyWithCount(1), .9f);
+        if (infinite) shot.pickup = AbstractArrow.Pickup.DISALLOWED;
         var dx = aim.x - shot.getX();
         var dz = aim.z - shot.getZ();
         shot.shoot(dx, aim.y - shot.getY() + Math.sqrt(dx * dx + dz * dz) * .14, dz, 1.55f, 1.5f);
         if (level.addFreshEntity(shot)) {
-            arrows.shrink(1);
-            supplies.get().forEach(Container::setChanged);
+            if (!infinite) {
+                arrows.shrink(1);
+                supplies.get().forEach(Container::setChanged);
+            }
             weapon.hurtAndBreak(1, mob, npc -> npc.broadcastBreakEvent(bow));
             mob.playSound(SoundEvents.ARROW_SHOOT, 1, 1);
             mob.swing(bow);
@@ -111,8 +145,13 @@ public final class NpcCombat {
     }
 
     public static boolean canSee(PathfinderMob mob, LivingEntity target) {
+        if (isStealthyThief(target)) return NpcSight.spotsThief(mob, target);
         return mob.hasLineOfSight(target) || isRaised(mob, target) && mob.level() instanceof ServerLevel level
                 && rayClear(level, mob, mob.getEyePosition(), new Vec3(target.getX(), target.getY(.68), target.getZ()));
+    }
+
+    public static boolean isStealthyThief(LivingEntity target) {
+        return target != null && target.getType().is(STEALTHY_THIEVES);
     }
 
     private static boolean rayClear(ServerLevel level, PathfinderMob mob, Vec3 from, Vec3 to) {
@@ -131,22 +170,29 @@ public final class NpcCombat {
         return ItemStack.EMPTY;
     }
 
-    @Nullable private InteractionHand bowHand() {
-        if (mob.getMainHandItem().getItem() instanceof BowItem) return InteractionHand.MAIN_HAND;
-        if (mob.getOffhandItem().getItem() instanceof BowItem) return InteractionHand.OFF_HAND;
+    @Nullable private ReadyBow findBow(boolean hasAmmo) {
+        var main = mob.getMainHandItem();
+        var off = mob.getOffhandItem();
+        if (usableBow(main, hasAmmo)) return new ReadyBow(InteractionHand.MAIN_HAND, main, null, -1);
+        if (usableBow(off, hasAmmo)) return new ReadyBow(InteractionHand.OFF_HAND, off, null, -1);
         var readyHand = preserveMainHand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         var held = mob.getItemInHand(readyHand);
         if (preserveMainHand && !held.isEmpty() && !(held.getItem() instanceof ArrowItem)) return null;
         for (var inventory : supplies.get()) {
             for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
                 var bow = inventory.getItem(slot);
-                if (!(bow.getItem() instanceof BowItem)) continue;
-                inventory.setItem(slot, held);
-                mob.setItemInHand(readyHand, bow);
-                return readyHand;
+                if (usableBow(bow, hasAmmo)) return new ReadyBow(readyHand, bow, inventory, slot);
             }
         }
         return null;
+    }
+
+    private static boolean usableBow(ItemStack stack, boolean hasAmmo) {
+        return stack.getItem() instanceof BowItem && (hasAmmo || infinite(stack));
+    }
+
+    private static boolean infinite(ItemStack stack) {
+        return EnchantmentHelper.getItemEnchantmentLevel(Enchantments.INFINITY_ARROWS, stack) > 0;
     }
 
     public void stopBow() {

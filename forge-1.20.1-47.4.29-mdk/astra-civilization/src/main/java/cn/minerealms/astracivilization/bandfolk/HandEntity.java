@@ -1,5 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcCombat;
+import cn.minerealms.astracivilization.storage.NpcLoadout;
 import java.util.Locale;
 import java.util.UUID;
 import javax.annotation.Nullable;
@@ -132,7 +134,12 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         setProfession(Profession.values()[random.nextInt(Profession.values().length)]);
         setTheme(TradeTheme.values()[random.nextInt(TradeTheme.values().length)]);
         entityData.set(NAME, random.nextInt(24));
+        equipStartingGear();
         return group;
+    }
+
+    void equipStartingGear() {
+        NpcLoadout.equip(this, profession() == Profession.WARDEN, true);
     }
 
     @Override protected void registerGoals() {
@@ -210,15 +217,15 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             if (suspect == null) suspect = VillageRules.enemy(this);
             LivingEntity attacker = getLastHurtByMob();
             if (suspect == null && (attacker instanceof Enemy || isHiredAggressor(attacker))
-                    && attacker.isAlive() && attacker.level() == level()
-                    && tickCount - getLastHurtByMobTimestamp() <= 160 && distanceToSqr(attacker) <= (night ? 64 : 256)
+                    && attacker.isAlive() && attacker.level() == level() && brain.canEngage(attacker)
+                    && tickCount - getLastHurtByMobTimestamp() <= 160
+                    && NpcCombat.inReachOfPursuit(this, attacker, night ? brain.supportRadius() : brain.watchRadius())
                     && brain.canAcquire(attacker))
                 suspect = attacker;
-            if (suspect == null) suspect = night ? brain.immediateThreat() : brain.nearbyMonster(false, null);
+            if (suspect == null) suspect = night ? brain.immediateThreat() : brain.nearbyMonster();
             if (suspect == null && night) suspect = brain.visibleIntruder(position());
             boolean retreat = suspect != null && avenged == null
-                    && (night && !(suspect instanceof ServerPlayer) && !HandBrain.isIntruder(suspect)
-                    || brain.shouldRetreat(suspect, suspect == villageTarget && villageRetreat));
+                    && brain.shouldRetreat(suspect, suspect == villageTarget && villageRetreat);
             if (villageTarget != null && (suspect != villageTarget || retreat != villageRetreat)) brain.stopVillageDefense();
             if (suspect != null && villageTarget == null) {
                 brain.stopScavenging();
@@ -244,10 +251,11 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (!target.isAlive() || target.level() != level()) return false;
         if (target instanceof ServerPlayer player) return !isSleeping() && VillageRules.withinPursuit(this, player);
         if (target instanceof HandEntity && !isHiredAggressor(target)) return false;
+        if (target instanceof Enemy && !brain.canEngage(target)) return false;
         if (night) return !isSleeping() && (HandBrain.isIntruder(target)
-                || villageRetreat && (target instanceof Enemy || isHiredAggressor(target)))
-                && distanceToSqr(target) <= 64;
-        return distanceToSqr(target) <= 16 * 16;
+                || target == villageTarget && (target instanceof Enemy || isHiredAggressor(target)))
+                && NpcCombat.inReachOfPursuit(this, target, HandBrain.isIntruder(target) ? 8 : brain.supportRadius());
+        return !isSleeping() && NpcCombat.inReachOfPursuit(this, target, brain.watchRadius());
     }
 
     private boolean isHiredAggressor(@Nullable LivingEntity attacker) {

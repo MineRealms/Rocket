@@ -1,19 +1,24 @@
 package cn.minerealms.astrathief;
 
+import cn.minerealms.astrathief.storage.NpcSight;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -27,9 +32,11 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.fml.ModList;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
 
@@ -117,6 +124,23 @@ public final class ThiefEntity extends Monster {
         goalSelector.addGoal(7, new RandomLookAroundGoal(this));
     }
 
+    @Override public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty,
+            MobSpawnType reason, @Nullable SpawnGroupData group, @Nullable CompoundTag tag) {
+        var result = super.finalizeSpawn(level, difficulty, reason, group, tag);
+        if (getItemBySlot(EquipmentSlot.CHEST).isEmpty()) {
+            String suit = getType() == AstraThief.MARTIAN_THIEF.get() ? "hv_eva_kit"
+                    : getType() == AstraThief.VENUSIAN_THIEF.get() ? "heat_eva_suit" : null;
+            if (suit != null) {
+                var item = ForgeRegistries.ITEMS.getValue(ResourceLocation.fromNamespaceAndPath("immersiveastra", suit));
+                if (item != null) {
+                    setItemSlot(EquipmentSlot.CHEST, item.getDefaultInstance());
+                    setDropChance(EquipmentSlot.CHEST, 0);
+                }
+            }
+        }
+        return result;
+    }
+
     @Override public boolean doHurtTarget(Entity target) {
         return false;
     }
@@ -124,7 +148,7 @@ public final class ThiefEntity extends Monster {
     @Override public boolean hurt(DamageSource source, float amount) {
         boolean accepted = super.hurt(source, amount);
         if (accepted && !level().isClientSide() && source.getEntity() instanceof LivingEntity attacker) {
-            rememberThreat(attacker.position(), null);
+            rememberThreat(attacker.position(), attacker instanceof Mob mob ? mob : null);
         }
         return accepted;
     }
@@ -152,11 +176,12 @@ public final class ThiefEntity extends Monster {
                 double radius = 8;
                 best = radius * radius;
                 for (Mob mob : level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(radius),
-                        target -> target.isAlive() && !target.isSleeping() && isPursuer(target))) {
+                        target -> target.isAlive() && !target.isSleeping() && (target.getTarget() == this || isGuard(target)))) {
                     double distance = distanceToSqr(mob);
-                    // A villager passing by is a risk only up close. Keep a bigger lead on anyone giving chase.
-                    double risk = mob instanceof IronGolem ? 64 : mob.getTarget() == this ? 36 : 9;
-                    if (distance <= risk && distance < best && hasLineOfSight(mob)) {
+                    double pursuit = mob instanceof IronGolem ? 64 : mob.getTarget() == this ? 36 : 0;
+                    boolean noticed = distance < best && (pursuit > 0 ? distance <= pursuit && hasLineOfSight(mob)
+                            : NpcSight.spotsThief(mob, this));
+                    if (noticed) {
                         nearest = mob;
                         best = distance;
                     }
@@ -167,7 +192,7 @@ public final class ThiefEntity extends Monster {
         return time < threatUntil ? threat : null;
     }
 
-    private static boolean isPursuer(Mob mob) {
+    private static boolean isGuard(Mob mob) {
         return mob.getType() == EntityType.IRON_GOLEM
                 || (mob.getType() == EntityType.VILLAGER && ModList.get().isLoaded("bandfolk"));
     }

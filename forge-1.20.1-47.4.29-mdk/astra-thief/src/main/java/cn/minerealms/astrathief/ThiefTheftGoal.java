@@ -32,15 +32,15 @@ import net.minecraftforge.event.ForgeEventFactory;
 final class ThiefTheftGoal extends Goal {
     private static final int DROP_RADIUS = 7;
     private static final int PATH_BUDGET = 2;
-    private static final int BOX_INSPECTION_BUDGET = 12;
+    private static final int BOX_INSPECTION_BUDGET = 18;
     private static final int LEDGE_SEARCH_BUDGET = 184;
     private static final int WALL_SEARCH_SIZE = 32;
-    private static final int SEARCH_TICKS = 16;
+    private static final int SEARCH_TICKS = 12;
     private static final int ROUTE_CHECK_TICKS = 12;
     private static final int MAX_ROUTE_RETRIES = 2;
     private static final int REVISIT_TICKS = 160;
     private static final int FAILED_REVISIT_TICKS = 40;
-    private static final int EMPTY_REVISIT_TICKS = 85;
+    private static final int EMPTY_REVISIT_TICKS = 40;
     private static final int BLOCKED_REVISIT_TICKS = 240;
     private static final int RUMMAGE_TICKS = 8;
     private static final int MAX_ACCESS_CUTS = 3;
@@ -96,7 +96,7 @@ final class ThiefTheftGoal extends Goal {
     }
 
     private BoxSearch findBox(ServerLevel level) {
-        int radius = ThiefConfig.CHEST_RADIUS.get();
+        int radius = ThiefConfig.chestRadius();
         var center = thief.position().add(0, .5, 0);
         if (queuedBoxes.isEmpty()) inspectBoxes(level, radius, center);
         int pathsLeft = PATH_BUDGET;
@@ -139,7 +139,10 @@ final class ThiefTheftGoal extends Goal {
 
     private boolean planBoxApproach(ServerLevel level, BlockPos box) {
         var stands = approachPositions(level, box);
-        var path = thief.pathToStorage(stands, box);
+        var nearby = new HashSet<>(stands);
+        nearby.removeIf(stand -> stand.distSqr(box) > 2);
+        var path = thief.pathToStorage(nearby, box);
+        if ((path == null || !path.canReach()) && nearby.size() != stands.size()) path = thief.pathToStorage(stands, box);
         if (path != null && path.canReach()) {
             route = path;
             return true;
@@ -196,7 +199,7 @@ final class ThiefTheftGoal extends Goal {
         var pending = new ArrayDeque<BlockPos>();
         var visited = new HashSet<BlockPos>();
         Map<BlockPos, ThiefClimb> bases = new HashMap<>();
-        int wallSearchRange = ThiefConfig.CHEST_RADIUS.get() + 2;
+        int wallSearchRange = ThiefConfig.chestRadius() + 2;
         for (var stand : stands) {
             if (ThiefClimb.walkableTop(level, stand)) {
                 pending.add(stand);
@@ -252,7 +255,7 @@ final class ThiefTheftGoal extends Goal {
 
     private void addClimbBase(Map<BlockPos, ThiefClimb> bases, @Nullable ThiefClimb ascent, int range) {
         if (ascent != null && !failedAscentBases.contains(ascent.base())
-                && ascent.base().distToCenterSqr(thief.position()) <= range * range
+                && ThiefStorage.inRange(ascent.base(), thief.position().add(0, .5, 0), range)
                 && Math.abs(ascent.base().getY() - thief.getBlockY()) <= 3) {
             bases.putIfAbsent(ascent.base(), ascent);
         }
@@ -260,19 +263,14 @@ final class ThiefTheftGoal extends Goal {
 
     private Set<BlockPos> approachPositions(ServerLevel level, BlockPos box) {
         Set<BlockPos> positions = new HashSet<>();
-        for (var direction : Direction.Plane.HORIZONTAL) {
-            var side = box.relative(direction);
-            for (int height = -1; height <= 1; height++) {
-                var stand = side.above(height);
-                if (!level.hasChunkAt(stand)) continue;
-                var floor = stand.below();
-                if (level.getBlockState(floor).getCollisionShape(level, floor).isEmpty()) continue;
-                var feet = Vec3.atBottomCenterOf(stand);
-                if (level.noCollision(thief, thief.getBoundingBox().move(feet.subtract(thief.position())))
-                        && ThiefStorage.visibleForTheft(thief, level, feet, box)) {
-                    positions.add(stand);
-                }
-            }
+        for (var stand : BlockPos.withinManhattan(box, 2, 1, 2)) {
+            if (!level.hasChunkAt(stand) || stand.equals(box)) continue;
+            var feet = Vec3.atBottomCenterOf(stand);
+            if (!box.closerToCenterThan(feet, REACH)) continue;
+            var floor = stand.below();
+            if (level.getBlockState(floor).getCollisionShape(level, floor).isEmpty()) continue;
+            if (level.noCollision(thief, thief.getBoundingBox().move(feet.subtract(thief.position())))
+                    && ThiefStorage.visibleForTheft(thief, level, feet, box)) positions.add(stand.immutable());
         }
         return positions;
     }

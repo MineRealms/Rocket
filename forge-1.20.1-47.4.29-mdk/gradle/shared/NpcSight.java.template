@@ -1,0 +1,19 @@
+package @PACKAGE@;
+
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+
+public final class NpcSight {
+    public static boolean spotsThief(LivingEntity watcher, LivingEntity thief) {
+        if (watcher.isSleeping()) return false;
+        double range = thief.isSprinting() ? 3.5 : 2.5;
+        double distance = watcher.distanceToSqr(thief);
+        if (distance > range * range) return false;
+        var offset = thief.getEyePosition().subtract(watcher.getEyePosition());
+        var gaze = Vec3.directionFromRotation(watcher.getXRot(), watcher.getYHeadRot());
+        if (distance > 1.5 * 1.5 && gaze.dot(offset.normalize()) < .25) return false;
+        return watcher.hasLineOfSight(thief);
+    }
+
+    private NpcSight() {}
+}

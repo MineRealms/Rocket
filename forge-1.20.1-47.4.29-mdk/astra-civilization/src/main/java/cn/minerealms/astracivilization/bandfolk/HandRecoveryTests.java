@@ -252,6 +252,38 @@ public final class HandRecoveryTests {
                 .thenSucceed();
     }
 
+    @GameTest(template = "hand_meadow", batch = "bandfolk_distant_medical_aid", timeoutTicks = 260)
+    public static void medicCanReachAnInjuredTeammateFourteenBlocksAway(GameTestHelper test) {
+        var level = test.getLevel();
+        var origin = test.absolutePos(BlockPos.ZERO);
+        var start = new BlockPos((origin.getX() & ~15) + 1, level.getMaxBuildHeight() - 32, (origin.getZ() & ~15) + 8);
+        for (var floor : BlockPos.betweenClosed(start.offset(-1, -1, -2), start.offset(14, -1, 2)))
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+
+        var medic = (HandEntity) EntityType.VILLAGER.create(level);
+        medic.setPos(Vec3.atBottomCenterOf(start));
+        level.addFreshEntity(medic);
+        var patient = (HandEntity) EntityType.VILLAGER.create(level);
+        patient.setNoAi(true);
+        patient.setPos(Vec3.atBottomCenterOf(start.east(14)));
+        patient.setHealth(4);
+        level.addFreshEntity(patient);
+        var crew = hire(test, medic);
+        crew.order = BandData.Order.WORK;
+        medic.setHealth(medic.getMaxHealth());
+        var member = new BandData.Member("Distant patient", BandData.Profession.FARMHAND, BandData.TradeTheme.FIELD);
+        BandData.get(test.getLevel()).addHand(crew, patient.getUUID(), member);
+        patient.syncBand(crew, member);
+        medic.provisions.setItem(0, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.HEALING));
+
+        test.succeedWhen(() -> test.assertTrue(patient.getHealth() == 8 && medic.provisions.getItem(0).isEmpty()
+                        && medic.distanceToSqr(patient) <= 3 * 3,
+                "The medic did not walk to its injured teammate 14 blocks away. Medic: " + medic.position()
+                        + ", patient: " + patient.position() + ", health: " + patient.getHealth()
+                        + ", treatment: " + medic.provisions.getItem(0) + ", navigation: " + medic.getNavigation().getTargetPos()
+                        + ", target: " + medic.getTarget()));
+    }
+
     private static void clinic(GameTestHelper test, BlockPos center) {
         for (var pos : BlockPos.betweenClosed(center.offset(-4, -1, -4), center.offset(4, 3, 4))) {
             test.setBlock(pos, pos.getY() == center.getY() - 1 || pos.getY() == center.getY() + 3 ? Blocks.STONE : Blocks.AIR);

@@ -17,7 +17,9 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 public final class NpcAid<T extends Mob> {
-    private static final double REACH_SQUARED = 2.75 * 2.75;
+    private static final double TREATMENT_REACH = 2.75;
+    private static final double WALKING_SEARCH_RADIUS = 16;
+    private static final double REACH_SQUARED = TREATMENT_REACH * TREATMENT_REACH;
     private static final double APPROACH_REACH_SQUARED = 2.35 * 2.35;
     private static final int ROUTE_BUDGET = 4;
     private static final int RETRY_TICKS = 65;
@@ -43,7 +45,7 @@ public final class NpcAid<T extends Mob> {
 
     public T select(ServerLevel level, boolean canWalk, Predicate<T> eligible) {
         long now = level.getGameTime();
-        double radius = canWalk ? 8 : 2.75;
+        double radius = canWalk ? WALKING_SEARCH_RADIUS : TREATMENT_REACH;
         if (patient != null) {
             T current = patient.carer;
             if (carer.getUUID().equals(patient.reservedBy) && current.isAlive() && current.level() == level
@@ -95,7 +97,7 @@ public final class NpcAid<T extends Mob> {
             return false;
         }
         routedPatientPos = target.blockPosition();
-        routeDeadline = level.getGameTime() + 80;
+        routeDeadline = level.getGameTime() + Math.max(80, route.getNodeCount() * 6);
         return true;
     }
 
