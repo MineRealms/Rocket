@@ -1,4 +1,10 @@
 {
+  "item.bandfolk.recall_staff": "Crew Recall Staff",
+  "recall.bandfolk.hint": "Use to recall hired hands assigned to follow you.",
+  "recall.bandfolk.summary": "Recalled %s. Finding %s in unloaded chunks.",
+  "recall.bandfolk.arrived": "%s has arrived.",
+  "recall.bandfolk.unavailable": "A following hand could not be found at the last known location.",
+  "recall.bandfolk.no_followers": "No following hand could be recalled to a safe spot.",
   "equipment.bandfolk.title": "%s's Equipment",
   "equipment.bandfolk.mainhand": "Main",
   "equipment.bandfolk.offhand": "Off",

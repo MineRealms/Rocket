@@ -20,9 +20,13 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.*;
+import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.entity.ai.control.SmoothSwimmingMoveControl;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
+import net.minecraft.world.entity.ai.navigation.WaterBoundPathNavigation;
 import net.minecraft.world.entity.ai.village.ReputationEventType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
@@ -31,6 +35,7 @@ import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
@@ -53,6 +58,10 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     private Long homeVillage;
     private LivingEntity villageTarget;
     private boolean villageRetreat;
+    private PathNavigation landNavigation;
+    private MoveControl landMoveControl;
+    private WaterBoundPathNavigation waterNavigation;
+    private SmoothSwimmingMoveControl waterMoveControl;
     final HandJobs jobs = new HandJobs();
     final HandTrades trades = new HandTrades(this);
     final SimpleContainer provisions = new SimpleContainer(4);
@@ -147,7 +156,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     @Override protected void registerGoals() {
         super.registerGoals();
         goalSelector.addGoal(0, new FloatGoal(this) {
-            @Override public boolean canUse() { return commander != null && super.canUse(); }
+            @Override public boolean canUse() { return commander != null && !swimFollowing() && super.canUse(); }
         });
         goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8) {
             @Override public boolean canUse() { return commander != null && super.canUse(); }
@@ -160,6 +169,30 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         super.aiStep();
     }
 
+    boolean swimFollowing() { return waterNavigation != null && navigation == waterNavigation; }
+
+    void swimFollowing(boolean enabled) {
+        if (enabled == swimFollowing()) return;
+        navigation.stop();
+        if (enabled && waterNavigation == null) {
+            landNavigation = navigation;
+            landMoveControl = moveControl;
+            waterNavigation = new WaterBoundPathNavigation(this, level());
+            waterMoveControl = new SmoothSwimmingMoveControl(this, 65, 12, .3f, .1f, false);
+        }
+        navigation = enabled ? waterNavigation : landNavigation;
+        moveControl = enabled ? waterMoveControl : landMoveControl;
+        setSwimming(enabled);
+    }
+
+    @Override public void travel(Vec3 input) {
+        if (isEffectiveAi() && swimFollowing() && isInWater()) {
+            moveRelative(getSpeed(), input);
+            move(MoverType.SELF, getDeltaMovement());
+            setDeltaMovement(getDeltaMovement().scale(.85));
+        } else super.travel(input);
+    }
+
     @Override protected void customServerAiStep() {
         var level = (ServerLevel)level();
         if (restoreMembership) {
@@ -167,6 +200,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             syncBand(band, band == null ? null : band.hands.get(getUUID()));
             restoreMembership = false;
         }
+        if (commander == null || !isInWater()) swimFollowing(false);
         recovery.tickRest();
         if (commander == null) {
             if (!surveyedHome) {
@@ -195,15 +229,28 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             var data = BandData.get((ServerLevel)level());
             var band = data.owned(commander);
             var record = band == null ? null : band.hands.get(getUUID());
-            if (record != null && !getName().getString().equals(record.name)) {
-                record.name = getName().getString();
-                data.setDirty();
+            if (record != null) {
+                data.remember(this, record);
+                if (!getName().getString().equals(record.name)) {
+                    record.name = getName().getString();
+                    data.setDirty();
+                }
             }
         }
         brain.tick();
         recovery.tickApproach();
         brain.usePathDoors();
         if (tickCount % 20 == 0 && profession() == Profession.TRADER) trades.tick();
+    }
+
+    @Override public void remove(RemovalReason reason) {
+        if (commander != null && level() instanceof ServerLevel level && reason == RemovalReason.UNLOADED_TO_CHUNK) {
+            var data = BandData.get(level);
+            var band = data.forHand(getUUID());
+            var member = band == null ? null : band.hands.get(getUUID());
+            if (member != null) data.remember(this, member);
+        }
+        super.remove(reason);
     }
 
     private boolean tickVillageDefense(boolean night) {

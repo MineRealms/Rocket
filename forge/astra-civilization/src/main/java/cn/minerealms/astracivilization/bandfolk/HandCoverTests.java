@@ -331,6 +331,37 @@ public final class HandCoverTests {
         test.succeed();
     }
 
+    @GameTest(template = "hand_meadow", batch = "bandfolk_swim_follow", timeoutTicks = 145)
+    public static void hiredHandSwimsToItsSubmergedLeader(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = test.absolutePos(new BlockPos(2, 2, 5)).atY(level.getMaxBuildHeight() - 38);
+        for (var pos : BlockPos.betweenClosed(center.offset(-1, -1, -2), center.offset(11, 4, 2))) {
+            boolean wall = pos.getY() < center.getY() || Math.abs(pos.getZ() - center.getZ()) == 2
+                    || pos.getX() == center.getX() - 1 || pos.getX() == center.getX() + 11;
+            level.setBlockAndUpdate(pos, (wall ? Blocks.STONE : Blocks.WATER).defaultBlockState());
+        }
+        var hand = guard(test, center);
+        var leader = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "BandSwimTest")) {
+            @Override public boolean isInWater() { return true; }
+        };
+        leader.setPos(Vec3.atBottomCenterOf(center.offset(9, 2, 0)));
+        leader.setNoGravity(true);
+        level.addNewPlayer(leader);
+        var data = BandData.get(level);
+        var band = new BandData.Band(leader.getUUID());
+        band.order = BandData.Order.FOLLOW;
+        data.add(band);
+        var member = new BandData.Member("Swimmer", BandData.Profession.WARDEN, BandData.TradeTheme.GEAR);
+        data.addHand(band, hand.getUUID(), member);
+        hand.syncBand(band, member);
+        hand.setNoAi(false);
+        test.succeedWhen(() -> {
+            test.assertTrue(hand.swimFollowing() && hand.isInWater() && hand.distanceToSqr(leader) < 16,
+                    "The hired follower did not swim to its submerged leader. Position: " + hand.position());
+            leader.discard();
+        });
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_supported_ledge", timeoutTicks = 120)
     public static void connectedOverhangDoesNotCollapse(GameTestHelper test) {
         var level = test.getLevel();

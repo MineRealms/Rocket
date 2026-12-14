@@ -6,6 +6,6 @@
       "type": "minecraft:fixed",
       "biome": "immersiveastra:europa"
     },
-    "settings": "immersiveastra:europa"
+    "settings": "immersiveastra:europa_ocean"
   }
 }

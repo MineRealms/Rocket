@@ -82,12 +82,12 @@ public final class ResidentBehavior {
         default boolean mayPursueInTerritory(Player target) { return true; }
     }
 
-    public enum Species { LUNAR_VILLAGER, MARTIAN, MERCURY_CLERK, PROXIMA_CANOPY, PROXIMA_ANT, PROXIMA_FUNGI, VENUSIAN }
+    public enum Species { LUNAR_VILLAGER, MARTIAN, MERCURY_CLERK, PROXIMA_CANOPY, PROXIMA_ANT, PROXIMA_FUNGI, VENUSIAN, EUROPA_MEDUSAN }
 
     public enum Community {
         LUNAR(Species.LUNAR_VILLAGER), MARTIAN(Species.MARTIAN), MERCURY(Species.MERCURY_CLERK),
         PROXIMA(Species.PROXIMA_CANOPY), PROXIMA_FUNGI(Species.PROXIMA_FUNGI), VENUS(Species.VENUSIAN),
-        VENUS_CHOIR(Species.VENUSIAN);
+        VENUS_CHOIR(Species.VENUSIAN), EUROPA(Species.EUROPA_MEDUSAN);
 
         final Species species;
 

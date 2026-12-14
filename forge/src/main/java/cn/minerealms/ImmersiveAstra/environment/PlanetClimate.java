@@ -1,6 +1,8 @@
 package cn.minerealms.ImmersiveAstra.environment;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.frontier.europa.Europa;
+import net.minecraft.core.BlockPos;
 import cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem;
 import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import cn.minerealms.ImmersiveAstra.fauna.VenusFireBatVent;
@@ -150,7 +152,9 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         }
         var expedition = expeditionProfile(player.level());
         if (expedition != null) {
-            boolean cabin = StationService.habitable(player) || player.getVehicle() instanceof RocketEntity rocket && rocket.habitableCabin();
+            boolean cabin = StationService.habitable(player) || player.getVehicle() instanceof RocketEntity rocket && rocket.habitableCabin()
+                    || player.level().dimension().equals(Europa.DIMENSION)
+                        && Europa.dryHabitat(player.serverLevel(), BlockPos.containing(player.getEyePosition()));
             ExpeditionHazards.tick(player, expedition.regime(), expedition.oxygen(), cabin);
             return;
         }

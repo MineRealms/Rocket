@@ -125,6 +125,7 @@ tasks.named('processResources') {
          'enceladus', 'titan', 'pluto', 'barnarda_c'].each { target ->
             ['dimension','worldgen/biome','worldgen/noise','worldgen/noise_settings','worldgen/configured_feature',
              'worldgen/placed_feature','planet_climate/immersiveastra'].each { kind ->
+                if (target == 'europa' && kind in ['dimension', 'worldgen/biome']) return
                 include "data/immersiveastra/${kind}/${target}.json"
             }
         }

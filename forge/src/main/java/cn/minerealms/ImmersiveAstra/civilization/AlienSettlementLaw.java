@@ -91,7 +91,9 @@ public final class AlienSettlementLaw extends SavedData {
             }
         }
         String vacancy = entry.getString("Vacancy");
-        if (vacancy.equals("ANTS_ONLY")) {
+        if (district.community() == ResidentBehavior.Community.EUROPA && !vacancy.isEmpty()) {
+            record.vacancy = Vacancy.CLOSED;
+        } else if (vacancy.equals("ANTS_ONLY")) {
             record.vacancy = Vacancy.SAME_SPECIES;
             record.species = Species.PROXIMA_ANT;
         } else if (vacancy.equals("SAME_SPECIES")) {
@@ -246,13 +248,18 @@ public final class AlienSettlementLaw extends SavedData {
 
     private void leaderDied(ServerLevel level, District district, PathfinderMob fallen, @Nullable ServerPlayer killer) {
         var record = districts.get(district);
-        if (record == null || !fallen.getUUID().equals(record.leader)) return;
+        boolean closedSuccession = district.community() == ResidentBehavior.Community.EUROPA;
+        if (closedSuccession && leaderPriority(fallen) > 0) {
+            record = districts.computeIfAbsent(district, ignored -> new Record());
+        }
+        if (record == null || !fallen.getUUID().equals(record.leader)
+                && !(closedSuccession && leaderPriority(fallen) > 0 && record.vacancy == Vacancy.FOUNDING)) return;
         record.leader = null;
         record.leaderPriority = 0;
         var species = speciesOf(fallen);
         record.species = species;
-        record.vacancy = species == null ? Vacancy.CLOSED : Vacancy.SAME_SPECIES;
-        if (species != null) electSuccessor(level, district, record, fallen, species);
+        record.vacancy = closedSuccession || species == null ? Vacancy.CLOSED : Vacancy.SAME_SPECIES;
+        if (!closedSuccession && species != null) electSuccessor(level, district, record, fallen, species);
         if (killer != null) {
             report(level, district, killer, Long.MAX_VALUE);
             if (wantedUntil(district, killer.getUUID()) == Long.MAX_VALUE)

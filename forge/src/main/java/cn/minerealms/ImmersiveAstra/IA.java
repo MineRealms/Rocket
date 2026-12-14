@@ -94,6 +94,7 @@ public class IA
                 cn.minerealms.ImmersiveAstra.frontier.vehicle.ArmoredVehicles.displayItems(output);
                 MercuryFrontier.displayItems(output);
                 ProximaFrontier.displayItems(output);
+                cn.minerealms.ImmersiveAstra.frontier.europa.Europa.displayItems(output);
                 LunarResonance.displayItems(output);
                 OrbitalSalvage.displayItems(output);
             cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.display(output);
@@ -157,6 +158,7 @@ public class IA
         cn.minerealms.ImmersiveAstra.frontier.vehicle.ArmoredVehicles.register(modEventBus);
         MercuryFrontier.register(modEventBus);
         ProximaFrontier.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.frontier.europa.Europa.register(modEventBus);
         LunarResonance.register(modEventBus);
         OrbitalSalvage.register(modEventBus);
         cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.register(modEventBus);

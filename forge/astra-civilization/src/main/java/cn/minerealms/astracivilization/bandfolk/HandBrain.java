@@ -213,6 +213,7 @@ final class HandBrain {
         nextDecision=hand.tickCount + (long)BandConfig.get().brainInterval * (hand.loyalty()<20 ? 2 : 1);
         updateOrder(band.effectiveOrder(hand.getUUID()));
         var leader = follow.leader(level, band);
+        hand.swimFollowing(leader != null && leader.isInWater() && hand.isInWater());
         if (leader != null) {
             var landing = follow.catchUpPosition(level, leader);
             if (landing != null) {
@@ -287,9 +288,10 @@ final class HandBrain {
         stopScavenging();
         if (order==Order.STAY) { approach(stay,1,0.8); return; }
         if (order == Order.FOLLOW) {
-            if (leader != null && hand.distanceToSqr(leader) > HandFollow.STOP_DISTANCE_SQUARED)
-                walk(leader.blockPosition(), HandFollow.WALK_SPEED);
-            else hand.getNavigation().stop();
+            if (leader != null && hand.distanceToSqr(leader) > HandFollow.STOP_DISTANCE_SQUARED) {
+                if (hand.swimFollowing()) hand.getNavigation().moveTo(leader, HandFollow.WALK_SPEED);
+                else walk(leader.blockPosition(), HandFollow.WALK_SPEED);
+            } else hand.getNavigation().stop();
             return;
         }
         if (order==Order.PATROL) {
@@ -519,6 +521,14 @@ final class HandBrain {
                 && target instanceof Mob attacker
                 && (attacker.getTarget() == hand || canIntercept(target, post, canShoot, targetsCrewMember(attacker, band)))
                 && NpcCombat.inReachOfPursuit(hand, target, watchRadius());
+    }
+
+    void prepareTeleport() {
+        stopScavenging();
+        hand.recovery.stopSeeking();
+        hand.jobs.interrupt(hand);
+        stopVillageDefense();
+        follow.clearAssistance();
     }
 
     private boolean withinMeleeReach(LivingEntity target) {

@@ -33,7 +33,7 @@ public final class BandService {
         return false;
     }
     private static long day(ServerLevel level) { return Math.floorDiv(level.getServer().overworld().getDayTime(),24000L); }
-    private static HandEntity loaded(ServerLevel context, UUID id) {
+    static HandEntity loaded(ServerLevel context, UUID id) {
         for (ServerLevel level:context.getServer().getAllLevels())
             if (level.getEntity(id) instanceof HandEntity hand) return hand;
         return null;

@@ -1,4 +1,10 @@
 {
+  "item.bandfolk.recall_staff": "伙计召唤杖",
+  "recall.bandfolk.hint": "右键召回正在跟随你的已雇佣伙计。",
+  "recall.bandfolk.summary": "已召回 %s 名伙计，正在寻找 %s 名不在已加载区块的伙计。",
+  "recall.bandfolk.arrived": "%s 已召回。",
+  "recall.bandfolk.unavailable": "一名跟随的伙计在上次所在区块内未被找到。",
+  "recall.bandfolk.no_followers": "当前没有能安全召回的跟随伙计。",
   "equipment.bandfolk.title": "%s的装备",
   "equipment.bandfolk.mainhand": "主手",
   "equipment.bandfolk.offhand": "副手",
