@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "immersiveastra:station_respawn_anchor",
     "immersiveastra:signal_wire_relay",
     "immersiveastra:signal_radio_relay",
     "immersiveastra:hv_photovoltaic_panel",

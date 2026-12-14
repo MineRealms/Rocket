@@ -37,4 +37,8 @@ public final class PlanetRegistry {
         var environment = level.isClientSide ? clientEnvironment(level.dimension()) : environment(level.dimension());
         return environment != null && environment.orbitLike() && environment.gravity() == 0;
     }
+
+    public static boolean zeroGravity(Level level) {
+        return SpaceRuntime.inSpace(level) || weightless(level) || FlightGravity.expeditionScale(level.dimension().location()) == 0;
+    }
 }

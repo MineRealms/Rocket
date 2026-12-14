@@ -42,8 +42,9 @@ public final class NpcStorageLids {
     public static void open(ServerLevel level, BlockPos pos, Mob actor) {
         if (!level.hasChunkAt(pos)) return;
         var tile = level.getBlockEntity(pos);
-        if (!(tile instanceof ChestBlockEntity) && !(tile instanceof BarrelBlockEntity)) return;
+        if (tile == null) return;
         actor.swing(InteractionHand.MAIN_HAND);
+        if (!(tile instanceof ChestBlockEntity) && !(tile instanceof BarrelBlockEntity)) return;
         holdOpen(level, tile);
         var state = tile.getBlockState();
         if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {

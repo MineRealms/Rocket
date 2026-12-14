@@ -1,7 +1,10 @@
 package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -19,6 +22,7 @@ import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
@@ -28,6 +32,7 @@ import net.minecraftforge.event.entity.player.FillBucketEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -37,6 +42,7 @@ public final class AlienTerritory {
     private static final ResourceLocation SETTLEMENTS = ResourceLocation.fromNamespaceAndPath(IA.MODID, "alien_settlements");
     private static final TagKey<Structure> SITES = TagKey.create(Registries.STRUCTURE, SETTLEMENTS);
     private static final TagKey<Block> POSTS = TagKey.create(Registries.BLOCK, SETTLEMENTS);
+    private static final ThreadLocal<ArrayDeque<MiningAttempt>> MINING = new ThreadLocal<>();
 
     record Claim(@Nullable ResourceLocation structure, BlockPos min, BlockPos max) {
         boolean contains(BlockPos pos) {
@@ -72,8 +78,45 @@ public final class AlienTerritory {
         return new Claim(null, center.offset(-6, -2, -6), center.offset(6, 3, 6));
     }
 
-    @SubscribeEvent public static void breakBlock(BlockEvent.BreakEvent event) {
-        if (event.getPlayer() instanceof ServerPlayer player && witnessed(player, event.getPos())) event.setCanceled(true);
+    static boolean isPost(BlockState state) { return state.is(POSTS); }
+
+    private static final class MiningAttempt {
+        private final BlockPos pos;
+        private ServerPlayer player;
+        private BlockState before;
+        private Set<AlienSettlementLaw.District> districts = Set.of();
+
+        private MiningAttempt(BlockPos pos) { this.pos = pos.immutable(); }
+    }
+
+    public static void startMining(BlockPos pos) {
+        var attempts = MINING.get();
+        if (attempts == null) {
+            attempts = new ArrayDeque<>();
+            MINING.set(attempts);
+        }
+        attempts.push(new MiningAttempt(pos));
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void miningAboutToComplete(BlockEvent.BreakEvent event) {
+        var attempts = MINING.get();
+        if (attempts == null || !(event.getPlayer() instanceof ServerPlayer player) || event.getState().isAir()) return;
+        var attempt = attempts.peek();
+        if (attempt == null || !attempt.pos.equals(event.getPos())) return;
+        attempt.player = player;
+        attempt.before = event.getState();
+        attempt.districts = witnesses(player, attempt.pos);
+    }
+
+    public static void finishMining(BlockPos pos, boolean completed) {
+        var attempts = MINING.get();
+        if (attempts == null) return;
+        var attempt = attempts.pop();
+        if (attempts.isEmpty()) MINING.remove();
+        if (completed && attempt.pos.equals(pos) && !attempt.districts.isEmpty()
+                && !attempt.player.serverLevel().getBlockState(pos).is(attempt.before.getBlock()))
+            report(attempt.player, attempt.districts);
     }
 
     @SubscribeEvent public static void placeBlock(BlockEvent.EntityPlaceEvent event) {
@@ -125,26 +168,34 @@ public final class AlienTerritory {
     }
 
     static boolean witnessed(ServerPlayer player, BlockPos action) {
-        if (player.isSpectator() || player.isCreative()) return false;
+        return report(player, witnesses(player, action));
+    }
+
+    private static Set<AlienSettlementLaw.District> witnesses(ServerPlayer player, BlockPos action) {
+        if (!player.isAlive() || player.isSpectator() || player.isCreative()) return Set.of();
         var level = player.serverLevel();
-        if (!level.hasChunkAt(action)) return false;
-        boolean seen = false;
+        if (!level.hasChunkAt(action)) return Set.of();
+        Set<AlienSettlementLaw.District> districts = new HashSet<>();
         for (var mob : level.getEntitiesOfClass(PathfinderMob.class, new AABB(action).inflate(WITNESS_RANGE))) {
-            if (!(mob instanceof ResidentBehavior.Resident resident) || !resident.protectsTerritory()
-                    || !mob.isAlive() || mob.isSleeping() || mob.isNoAi() || mob.isAlliedTo(player)) continue;
-            var behavior = resident.residentBehavior();
-            if (behavior == null || !behavior.active()) continue;
-            var claim = behavior.claim(level);
-            if (claim == null || !claim.contains(action) || !claim.contains(mob.blockPosition())
+            if (!mob.isAlive() || mob.isSleeping() || mob.isNoAi() || mob.isAlliedTo(player)) continue;
+            var behavior = ResidentBehavior.of(mob);
+            if (behavior == null) continue;
+            var district = behavior.district(level);
+            if (district == null || !district.contains(action) || !district.contains(mob.blockPosition())
                     || !action.closerToCenterThan(mob.getEyePosition(), WITNESS_RANGE) || !mob.hasLineOfSight(player)) continue;
             var hit = level.clip(new ClipContext(mob.getEyePosition(), action.getCenter(), ClipContext.Block.COLLIDER,
                     ClipContext.Fluid.NONE, mob));
             if (hit.getType() != HitResult.Type.MISS && !hit.getBlockPos().equals(action)) continue;
-            behavior.report(player);
-            seen = true;
+            districts.add(district);
         }
-        if (seen) player.displayClientMessage(Component.translatable("civilization.immersiveastra.protected_site"), true);
-        return seen;
+        return districts;
+    }
+
+    private static boolean report(ServerPlayer player, Set<AlienSettlementLaw.District> districts) {
+        if (districts.isEmpty()) return false;
+        for (var district : districts) AlienSettlementLaw.report(district, player);
+        player.displayClientMessage(Component.translatable("civilization.immersiveastra.protected_site"), true);
+        return true;
     }
 
     private AlienTerritory() {}

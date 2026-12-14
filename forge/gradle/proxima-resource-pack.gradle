@@ -1,0 +1,92 @@
+import groovy.json.JsonOutput
+import java.awt.image.BufferedImage
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import javax.imageio.ImageIO
+
+@CacheableTask
+abstract class ProximaResourcePack extends DefaultTask {
+    @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract ConfigurableFileCollection getTextures()
+
+    @Internal
+    abstract DirectoryProperty getTextureDirectory()
+
+    @OutputFile
+    abstract RegularFileProperty getPackFile()
+
+    @TaskAction
+    void generate() {
+        def root = textureDirectory.get().asFile.toPath()
+        def output = packFile.get().asFile.toPath()
+        Files.createDirectories(output.parent)
+        def staging = Files.createTempFile(output.parent, 'proxima-resource-pack-', '.zip')
+        try {
+            new ZipOutputStream(Files.newOutputStream(staging)).withCloseable { zip ->
+                def metadata = [pack: [pack_format: 15, description: 'Immersive Astra | 比邻星 b 16x']]
+                ProximaResourcePack.addEntry(zip, 'pack.mcmeta')
+                zip.write(JsonOutput.toJson(metadata).getBytes(StandardCharsets.UTF_8))
+                zip.closeEntry()
+                textures.files.sort { it.path }.each { file ->
+                    def relative = root.relativize(file.toPath()).toString().replace(File.separator, '/')
+                    def source = ImageIO.read(file)
+                    if (source == null || source.width < 2 || source.height < 2
+                            || source.width % 2 != 0 || source.height % 2 != 0)
+                        throw new GradleException("Expected an even-sized PNG for the Proxima pack: ${relative}")
+                    ProximaResourcePack.addEntry(zip, "assets/immersiveastra/textures/${relative}")
+                    ImageIO.write(ProximaResourcePack.halfResolution(source), 'PNG', zip)
+                    zip.closeEntry()
+                }
+            }
+            Files.move(staging, output, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(staging)
+        }
+    }
+
+    static void addEntry(ZipOutputStream zip, String name) {
+        def entry = new ZipEntry(name)
+        entry.setTime(0L)
+        zip.putNextEntry(entry)
+    }
+
+    static BufferedImage halfResolution(BufferedImage source) {
+        def reduced = new BufferedImage(source.width.intdiv(2), source.height.intdiv(2), BufferedImage.TYPE_INT_ARGB)
+        for (int y = 0; y < reduced.height; y++) {
+            for (int x = 0; x < reduced.width; x++) {
+                int column = x * 2
+                int row = y * 2
+                int pixel = source.getRGB(column + 1, row + 1)
+                // Keep thin sprite details that would otherwise land between samples.
+                if ((pixel >>> 24) == 0) {
+                    for (int dy = 0; dy < 2; dy++) {
+                        for (int dx = 0; dx < 2; dx++) {
+                            int candidate = source.getRGB(column + dx, row + dy)
+                            if ((candidate >>> 24) > (pixel >>> 24)) pixel = candidate
+                        }
+                    }
+                }
+                reduced.setRGB(x, y, pixel)
+            }
+        }
+        return reduced
+    }
+}
+
+def proximaTextures = layout.projectDirectory.dir('src/main/resources/assets/immersiveastra/textures')
+def pack = tasks.register('proxima16ResourcePack', ProximaResourcePack) {
+    group = 'distribution'
+    description = 'Build the optional 16x resource pack for Proxima b.'
+    textureDirectory.set(proximaTextures)
+    textures.from(proximaTextures.asFileTree.matching {
+        include 'block/proxima_*.png', 'item/proxima_*.png', 'entity/proxima_*.png'
+        include 'entity/iceshell_stalker.png', 'entity/mossback.png', 'entity/redlight_skimmer.png'
+    })
+    packFile.set(layout.buildDirectory.file('distributions/Immersive-Astra-Proxima-16x.zip'))
+}
+
+tasks.named('assemble') { dependsOn pack }

@@ -107,7 +107,7 @@ public final class HandJobs {
         var boxes = nearby.stream().sorted(Comparator.comparingDouble(pos -> pos.distToCenterSqr(hand.position()))).toList();
         for (int i = 0; i < hand.valuables.getContainerSize(); i++) {
             ItemStack item = hand.valuables.getItem(i);
-            if (item.isEmpty()) continue;
+            if (item.isEmpty() || hand.keepsArrows(item)) continue;
             if (band != null) {
                 var assigned = storageFor(level, hand, band, item, 1);
                 if (assigned != null && storeAt(level, hand, band, i, assigned.pos(), canWalk)) return true;
@@ -120,7 +120,7 @@ public final class HandJobs {
     private boolean storeAt(ServerLevel level, HandEntity hand, Band band, int slot, BlockPos pos, boolean canWalk) {
         boolean inReach = HandStorage.inReach(level, hand, pos);
         var item = hand.valuables.getItem(slot);
-        if ((!inReach && !canWalk) || item.isEmpty()) return false;
+        if ((!inReach && !canWalk) || item.isEmpty() || hand.keepsArrows(item)) return false;
         if (band != null) {
             var key = BandService.canonical(level, pos);
             var mark = band.marks.get(key);

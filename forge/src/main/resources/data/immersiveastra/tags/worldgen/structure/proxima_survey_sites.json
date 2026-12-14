@@ -1,0 +1,19 @@
+{
+  "replace": false,
+  "values": [
+    "#immersiveastra:alien_settlements",
+    "#minecraft:village",
+    "minecraft:ancient_city",
+    "minecraft:stronghold",
+    "minecraft:mineshaft",
+    "minecraft:desert_pyramid",
+    "minecraft:trail_ruins",
+    "minecraft:fortress",
+    "minecraft:bastion_remnant",
+    "minecraft:end_city",
+    {
+      "id": "bandfolk:frontier_research_outpost",
+      "required": false
+    }
+  ]
+}

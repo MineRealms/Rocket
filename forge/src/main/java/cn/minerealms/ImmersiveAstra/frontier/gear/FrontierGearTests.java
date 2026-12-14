@@ -11,6 +11,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
@@ -59,7 +60,7 @@ public final class FrontierGearTests {
     }
 
     @GameTest(template = "drift_empty", batch = "solar_frontier")
-    public static void handLaserUsesPowderAndRespectsCover(GameTestHelper test) {
+    public static void handLaserFiresOnStoredChargeAndRespectsCover(GameTestHelper test) {
         floor(test);
         var level = test.getLevel();
         var player = test.makeMockSurvivalPlayer();
@@ -69,12 +70,10 @@ public final class FrontierGearTests {
         var item = (SolarLaserItem) FrontierGear.LASER.get();
         var laser = new ItemStack(item);
         player.setItemInHand(InteractionHand.MAIN_HAND, laser);
-        var powder = new ItemStack(Items.GUNPOWDER, 2);
-        player.getInventory().setItem(1, powder);
         var mob = test.spawnWithNoFreeWill(EntityType.HUSK, new BlockPos(7, 3, 3));
         float health = mob.getHealth();
         test.assertTrue(!item.use(level, player, InteractionHand.MAIN_HAND).getResult().consumesAction()
-                && powder.getCount() == 2, "Uncharged laser consumed ammunition");
+                && mob.getHealth() == health, "An empty laser fired");
         var wall = test.absolutePos(new BlockPos(5, 4, 3));
         level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
         var from = player.getEyePosition();
@@ -82,11 +81,50 @@ public final class FrontierGearTests {
                 "The laser ignored stone cover");
         level.removeBlock(wall, false);
         laser.getOrCreateTag().putInt("SolarCharge", 1);
-        item.use(level, player, InteractionHand.MAIN_HAND);
-        test.assertTrue(mob.getHealth() < health && mob.getRemainingFireTicks() > 0
-                && powder.getCount() == 1 && SolarLaserItem.charge(laser) == 0,
-                "A laser shot did not consume one powder and charge or ignite the target");
+        var result = item.use(level, player, InteractionHand.MAIN_HAND);
+        test.assertTrue(result.getResult().consumesAction() && mob.getHealth() < health && mob.getRemainingFireTicks() > 0
+                && player.getInventory().countItem(Items.GUNPOWDER) == 0 && SolarLaserItem.charge(laser) == 0,
+                "The laser could not fire and consume exactly one charge with no gunpowder");
         test.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "solar_laser_light", timeoutTicks = 150)
+    public static void handLaserRechargesFromIndoorLightUpToFifty(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = test.absolutePos(new BlockPos(5, 5, 5));
+        for (var pos : BlockPos.betweenClosed(center.offset(-2, -2, -2), center.offset(2, 2, 2))) {
+            boolean wall = Math.abs(pos.getX() - center.getX()) == 2 || Math.abs(pos.getY() - center.getY()) == 2
+                    || Math.abs(pos.getZ() - center.getZ()) == 2;
+            level.setBlockAndUpdate(pos, (wall ? Blocks.STONE : Blocks.AIR).defaultBlockState());
+        }
+        var player = test.makeMockSurvivalPlayer();
+        player.setPos(Vec3.atBottomCenterOf(center.below()));
+        var samplePoint = BlockPos.containing(player.getEyePosition());
+        var item = (SolarLaserItem) FrontierGear.LASER.get();
+        var laser = new ItemStack(item);
+        laser.getOrCreateTag().putInt("SolarCharge", 24);
+        var light = samplePoint.east();
+        player.tickCount = Math.floorMod(-player.getId(), SolarBeam.CHARGE_INTERVAL);
+        Runnable chargeTick = () -> {
+            player.tickCount += SolarBeam.CHARGE_INTERVAL;
+            item.inventoryTick(laser, level, player, 2, false);
+        };
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(level.getMaxLocalRawBrightness(samplePoint) == 0,
+                        "The charging fixture never became dark"))
+                .thenExecute(() -> {
+                    chargeTick.run();
+                    test.assertTrue(SolarLaserItem.charge(laser) == 24, "The laser charged in darkness or lost its saved charge");
+                    level.setBlockAndUpdate(light, Blocks.GLOWSTONE.defaultBlockState());
+                })
+                .thenWaitUntil(() -> test.assertTrue(level.getBrightness(LightLayer.BLOCK, samplePoint) > 0
+                                && !level.canSeeSky(samplePoint), "The indoor lamp did not light the player"))
+                .thenExecute(() -> {
+                    chargeTick.run();
+                    test.assertTrue(SolarLaserItem.charge(laser) == 25, "Artificial light did not recharge the carried laser");
+                    for (int i = 0; i < 35; i++) chargeTick.run();
+                    test.assertTrue(laser.getTag().getInt("SolarCharge") == 50 && item.getBarWidth(laser) == 13,
+                            "The battery did not cap at 50 charges");
+                }).thenSucceed();
     }
 
     @GameTest(template = "drift_empty", batch = "solar_turret")

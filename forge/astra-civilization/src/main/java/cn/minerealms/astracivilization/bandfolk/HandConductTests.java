@@ -5,9 +5,11 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -19,6 +21,7 @@ import net.minecraftforge.common.util.FakePlayer;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.registries.ForgeRegistries;
 
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
@@ -330,6 +333,49 @@ public final class HandConductTests {
                     "dismissal must return each equipped item exactly once");
         }
         test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_thief_defense", timeoutTicks = 180)
+    public static void awakeResidentAndWaitingGuardInterceptAThiefAtNight(GameTestHelper test) {
+        var thiefType = ForgeRegistries.ENTITY_TYPES.getValue(ResourceLocation.fromNamespaceAndPath("astrathief", "thief"));
+        if (thiefType == null) {
+            test.succeed();
+            return;
+        }
+        var level = test.getLevel();
+        var firstLane = new BlockPos(4, 96, 5);
+        var secondLane = firstLane.east(4);
+        var resident = hallwayHand(test, firstLane);
+        resident.setProfession(BandData.Profession.FARMHAND);
+        var guard = hallwayHand(test, secondLane);
+        recruitWarden(test, guard).order = BandData.Order.STAY;
+        for (var hand : new HandEntity[] {resident, guard}) {
+            hand.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        }
+        var first = (Mob) thiefType.create(level);
+        var second = (Mob) thiefType.create(level);
+        first.moveTo(test.absolutePos(firstLane.south(5)), 0, 0);
+        second.moveTo(test.absolutePos(secondLane.south(5)), 0, 0);
+        for (var thief : new Mob[] {first, second}) {
+            thief.setNoAi(true);
+            thief.setPersistenceRequired();
+            thief.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+            test.assertTrue(level.addFreshEntity(thief) && thief.getTarget() == null,
+                    "The thief fixture could not be spawned without an attack target");
+        }
+        long previousTime = level.getDayTime();
+        level.setDayTime(14000);
+        test.runAfterDelay(172, () -> level.setDayTime(previousTime));
+        test.startSequence().thenIdle(25).thenExecute(() -> {
+            test.assertTrue(first.getHealth() == first.getMaxHealth() && second.getHealth() == second.getMaxHealth(),
+                    "An awake resident or waiting guard detected a quiet thief from five blocks away");
+            first.setPos(resident.position().add(0, 0, 1.25));
+            second.setPos(guard.position().add(0, 0, 1.25));
+        }).thenWaitUntil(() -> {
+            test.assertTrue(level.isNight() && first.getHealth() < first.getMaxHealth()
+                            && second.getHealth() < second.getMaxHealth(),
+                    "An awake resident or waiting guard did not defend itself against a nearby thief");
+        }).thenExecute(() -> level.setDayTime(previousTime)).thenSucceed();
     }
 
     @GameTest(template="hand_meadow", batch="bandfolk_work_and_standby_combat", timeoutTicks=140)

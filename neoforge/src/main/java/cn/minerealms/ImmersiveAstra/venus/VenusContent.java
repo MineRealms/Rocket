@@ -25,7 +25,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -34,7 +33,6 @@ import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.event.level.SleepFinishedTimeEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -120,19 +118,6 @@ public final class VenusContent {
         }
         event.setCancellationResult(InteractionResult.sidedSuccess(level.isClientSide));
         event.setCanceled(true);
-    }
-
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void finishSleep(SleepFinishedTimeEvent event) {
-        if (!(event.getLevel() instanceof ServerLevel level) || !VENUS.equals(level.dimension())) return;
-
-        // The overworld may already have skipped the night earlier in this server tick.
-        level.updateSkyBrightness();
-        if (level.isDay()) return;
-
-        // Dimensions that use DerivedLevelData read the overworld clock but cannot write it.
-        var overworld = level.getServer().overworld();
-        if (event.getNewTime() > overworld.getDayTime()) overworld.setDayTime(event.getNewTime());
     }
 
     static ResourceLocation id(String name) {

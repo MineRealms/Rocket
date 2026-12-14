@@ -199,6 +199,17 @@ final class StationWing {
         return m != PRECISION && m != CLEANROOM || StationMachines.at(level,s,MATERIALS) != null;
     }
 
+    static void loadRoomForRespawn(ServerLevel level, StationService station, BlockPos pos) {
+        var room = plan(station, pos, true);
+        if (room == null) return;
+        for (var module : MODULES) {
+            if (StationPlan.MODULES.get(module) == room) {
+                level.getChunkAt(module.position(anchor(station), PHASED));
+                return;
+            }
+        }
+    }
+
     static boolean breathable(ServerLevel level, StationService s, BlockPos pos) {
         if (!s.online || !s.backbone || s.oxygen == 0) return false;
         var p = plan(s,pos,true);

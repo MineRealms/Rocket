@@ -11,10 +11,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Use the local stellar day only for solar signals. Beds, farms and scheduled ticks keep the world clock. */
-@Mixin(DaylightDetectorBlock.class)
+/** Use local stellar irradiance for daylight detector output. */
+@Mixin(value = DaylightDetectorBlock.class, remap = false)
 abstract class PlanetDetectorMixin {
-    @Inject(method="updateSignalStrength", at=@At("HEAD"), cancellable=true)
+    @Inject(method = {"updateSignalStrength", "m_52410_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private static void astra$solarSignal(BlockState state, Level level, BlockPos pos, CallbackInfo ci) {
         if (level.isClientSide() || Level.OVERWORLD.equals(level.dimension())) return;
         var sample=CelestialService.environment(level.dimension().location());

@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Use the local stellar day only for solar signals. Beds, farms and scheduled ticks keep the world clock. */
+/** Use local stellar irradiance for daylight detector output. */
 @Mixin(DaylightDetectorBlock.class)
 abstract class PlanetDetectorMixin {
     @Inject(method="updateSignalStrength", at=@At("HEAD"), cancellable=true)

@@ -1,0 +1,10 @@
+{
+  "type": "forge:add_spawns",
+  "biomes": "#immersiveastra:proxima_caves",
+  "spawners": {
+    "type": "immersiveastra:proxima_ant_scout",
+    "weight": 6,
+    "minCount": 1,
+    "maxCount": 2
+  }
+}

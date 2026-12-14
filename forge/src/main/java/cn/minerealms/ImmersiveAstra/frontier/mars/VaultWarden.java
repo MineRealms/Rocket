@@ -19,7 +19,6 @@ import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.MoveTowardsRestrictionGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
-import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
@@ -47,19 +46,16 @@ final class VaultWarden extends PathfinderMob implements ResidentBehavior.Reside
         goalSelector.addGoal(2, new MoveTowardsRestrictionGoal(this, 1.1));
         goalSelector.addGoal(3, new WaterAvoidingRandomStrollGoal(this, .65));
         goalSelector.addGoal(4, new LookAtPlayerGoal(this, Player.class, 8));
-        targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, 6, true, false,
-                target -> target instanceof Player player && isWithinRestriction(player.blockPosition())
-                        && (resident.wantsToDefend(player) || GuildRecord.embargo(player))));
-        targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Mob.class, 12, true, false,
-                target -> target instanceof Enemy && isWithinRestriction(target.blockPosition())));
+        targetSelector.addGoal(2, new ResidentBehavior.TallEnemyTargetGoal<>(this, Mob.class, 12,
+                target -> target instanceof Enemy && ResidentBehavior.withinCombatRestriction(this, target)));
     }
 
     @Override public void aiStep() {
         if (!level().isClientSide) {
             if (!hasRestriction()) restrictTo(blockPosition(), 19);
             var target = getTarget();
-            if (target != null && (!isWithinRestriction(target.blockPosition())
-                    || target instanceof Player player && !resident.wantsToDefend(player) && !GuildRecord.embargo(player))) {
+            if (target != null && (target instanceof Player player
+                    ? !resident.wantsToDefend(player) : !ResidentBehavior.withinCombatRestriction(this, target))) {
                 setTarget(null);
                 getNavigation().stop();
             }

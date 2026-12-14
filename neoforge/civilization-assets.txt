@@ -326,6 +326,7 @@ models/item/archive_chart.json
 models/item/armored_vehicle_hull.json
 models/item/armored_vehicle_kit.json
 models/item/armored_vehicle_track.json
+models/item/spring_tank_kit.json
 models/item/biofuel_generator.json
 models/item/bottled_magic_sulfur.json
 models/item/ceramic_membrane.json

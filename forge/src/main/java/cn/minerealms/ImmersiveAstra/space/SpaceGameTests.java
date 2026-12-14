@@ -1,9 +1,20 @@
 package cn.minerealms.ImmersiveAstra.space;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.dimension.FlightGravity;
+import cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.phys.BlockHitResult;
+import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
 import cn.minerealms.ImmersiveAstra.dimension.SpaceDimension;
 import cn.minerealms.ImmersiveAstra.environment.PlanetClimate;
+import cn.minerealms.ImmersiveAstra.equipment.EvaSuitPower;
 import cn.minerealms.ImmersiveAstra.lunar.LunarContent;
+import cn.minerealms.ImmersiveAstra.lunar.LunarEVA;
+import cn.minerealms.ImmersiveAstra.lunar.SpaceTransit;
+import cn.minerealms.ImmersiveAstra.rocket.RocketRegistry;
 import cn.minerealms.ImmersiveAstra.station.StationData;
 import cn.minerealms.ImmersiveAstra.station.StationBlocks;
 import cn.minerealms.ImmersiveAstra.station.StationService;
@@ -16,19 +27,29 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 import com.mojang.authlib.GameProfile;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.Snowball;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
@@ -43,6 +64,289 @@ import net.minecraftforge.registries.ForgeRegistries;
 @GameTestHolder(IA.MODID)
 @PrefixGameTestTemplate(false)
 public final class SpaceGameTests {
+    @GameTest(template = "drift_empty", batch = "expedition_hazards")
+    public static void expeditionAtmospheresDamageUnprotectedPlayers(GameTestHelper test) {
+        var earth = test.getLevel().getServer().overworld();
+        for (var id : List.of("asteroid_belt", "ceres", "jupiter_orbit", "europa", "ganymede", "saturn_rings",
+                "enceladus", "titan", "pluto", "barnarda_c", "io")) {
+            var level = testDimension(earth, "immersiveastra:" + id);
+            test.assertTrue(PlanetClimate.managesExpeditionHazards(level) && PlanetClimate.lacksOxygen(level),
+                    id + " did not have a managed vacuum atmosphere");
+            var expected = id.equals("io") ? PlanetClimate.Regime.HOT : PlanetClimate.Regime.COLD;
+            test.assertTrue(PlanetClimate.waterClimate(level) == expected, id + " had the wrong temperature regime");
+        }
+        test.assertTrue(!PlanetClimate.managesExpeditionHazards(earth), "The Overworld was assigned expedition hazards");
+
+        var ceres = testDimension(earth, "immersiveastra:ceres");
+        var heater = new BlockPos(256, ceres.getMaxBuildHeight() - 8, 256);
+        var explorer = survivalExplorer(ceres, heater.east());
+        tickExplorer(explorer, 10);
+        test.assertTrue(explorer.isFullyFrozen() && explorer.getHealth() == 19,
+                "Ceres cold expected 19 health and full frost, got " + explorer.getHealth() + " and " + explorer.getTicksFrozen());
+
+        ceres.setBlockAndUpdate(heater, SpaceDevices.HEATER.get().defaultBlockState());
+        try {
+            power(ceres, heater);
+            tickExplorer(explorer, 20);
+            test.assertTrue(!explorer.isFullyFrozen() && explorer.getHealth() == 19
+                            && explorer.getAirSupply() == explorer.getMaxAirSupply() - 30,
+                    "The heater did not remove frost while leaving the vacuum intact");
+        } finally {
+            ceres.removeBlock(heater, false);
+        }
+
+        var coldSuit = new ItemStack(LunarContent.COLD_EVA_SUIT.get());
+        explorer.setItemSlot(EquipmentSlot.CHEST, coldSuit);
+        tickExplorer(explorer, 269);
+        test.assertTrue(explorer.getHealth() == 19 && explorer.getAirSupply() == 1,
+                "An unpowered cold suit should block cold and leave the air reserve counting down");
+        tickExplorer(explorer, 1);
+        test.assertTrue(explorer.getAirSupply() == 0 && explorer.getHealth() == 17,
+                "Depleted air should cost two health points");
+        EvaSuitPower.receive(coldSuit, 2048, false);
+        tickExplorer(explorer, 20);
+        test.assertTrue(explorer.getHealth() == 17 && explorer.getAirSupply() == explorer.getMaxAirSupply()
+                        && LunarEVA.remainingSeconds(coldSuit) == LunarEVA.CAPACITY_SECONDS - 1
+                        && EvaSuitPower.get(coldSuit) == 1536,
+                "A supplied suit should restore air and spend one cartridge second and 512 EU");
+
+        var io = testDimension(earth, "immersiveastra:io");
+        var visitor = survivalExplorer(io, heater.east());
+        tickExplorer(visitor, 10);
+        test.assertTrue(visitor.isOnFire() && visitor.getHealth() == 19, "Io did not inflict direct heat damage");
+        visitor.setItemSlot(EquipmentSlot.CHEST, new ItemStack(LunarContent.HEAT_EVA_SUIT.get()));
+        tickExplorer(visitor, 20);
+        test.assertTrue(!visitor.isOnFire() && visitor.getHealth() == 19
+                        && visitor.getAirSupply() == visitor.getMaxAirSupply() - 30,
+                "The heat suit should stop heat damage while an unpowered suit stays without air");
+
+        var cabin = RocketRegistry.ELEVATOR_CABIN.get().create(io);
+        cabin.setPos(Vec3.atBottomCenterOf(heater.east()));
+        visitor.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+        test.assertTrue(visitor.startRiding(cabin, true), "Could not board the test cabin");
+        tickExplorer(visitor, 20);
+        test.assertTrue(visitor.getHealth() == 19 && visitor.getAirSupply() == visitor.getMaxAirSupply(),
+                "A pressurized cabin should supply air and protect against heat");
+        SpaceTransit.authorized(visitor::stopRiding);
+
+        var exposed = survivalExplorer(io, heater.east(2));
+        exposed.setAirSupply(1);
+        tickExplorer(exposed, 10);
+        test.assertTrue(exposed.getHealth() == 19 && exposed.getAirSupply() == 0,
+                "Expected heat injury and depleted air, got " + exposed.getHealth() + " health and " + exposed.getAirSupply() + " air");
+        tickExplorer(exposed, 10);
+        test.assertTrue(exposed.getHealth() == 17,
+                "Suffocation should also injure a heat-damaged player, got " + exposed.getHealth() + " health");
+        tickExplorer(exposed, 10);
+        test.assertTrue(exposed.getHealth() == 16,
+                "Heat should also injure a suffocating player, got " + exposed.getHealth() + " health");
+        test.succeed();
+    }
+
+    private static ServerPlayer survivalExplorer(ServerLevel level, BlockPos pos) {
+        var profile = new GameProfile(UUID.randomUUID(), "ClimateProbe");
+        var player = new ServerPlayer(level.getServer(), level, profile);
+        player.connection = new FakePlayer(level, profile).connection;
+        player.setGameMode(GameType.SURVIVAL);
+        player.setPos(Vec3.atBottomCenterOf(pos));
+        player.setNoGravity(true);
+        player.getFoodData().setFoodLevel(6);
+        level.getChunkAt(pos);
+        // Run the normal server-side join immunity down before simulating exposure.
+        for (int tick = 0; tick < 60; tick++) player.tick();
+        return player;
+    }
+
+    private static void tickExplorer(ServerPlayer player, int ticks) {
+        for (int tick = 0; tick < ticks; tick++) {
+            player.tickCount++;
+            player.tick();
+            player.doTick();
+        }
+    }
+
+    @GameTest(template = "drift_empty", batch = "planet_climate")
+    public static void planetaryWaterAndSnowFollowLocalClimate(GameTestHelper test) {
+        var server = test.getLevel().getServer();
+        var earth = server.overworld();
+        var cold = testDimension(earth, "gcyr:mars");
+        var moon = testDimension(earth, "gcyr:luna");
+        var hot = testDimension(earth, "immersiveastra:io");
+        var hotVacuum = testDimension(earth, "gcyr:venus");
+        checkClimateBlock(test, earth, Blocks.WATER, Blocks.WATER);
+        checkClimateBlock(test, cold, Blocks.WATER, Blocks.ICE);
+        checkClimateBlock(test, moon, Blocks.WATER, Blocks.ICE);
+        checkClimateBlock(test, hot, Blocks.PACKED_ICE, Blocks.WATER);
+        checkClimateBlock(test, hotVacuum, Blocks.ICE, Blocks.AIR);
+
+        var snow = Biome.Precipitation.SNOW;
+        test.assertTrue(SpaceEnvironment.precipitation(earth, snow) == snow, "Overworld snow is still allowed");
+        test.assertTrue(SpaceEnvironment.precipitation(cold, snow) == Biome.Precipitation.NONE
+                && SpaceEnvironment.precipitation(cold, Biome.Precipitation.RAIN) == Biome.Precipitation.RAIN,
+                "Alien snowfall should be suppressed without turning rain into snow");
+        var biome = server.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.SNOWY_PLAINS).value();
+        var pos = new BlockPos(8, cold.getMaxBuildHeight() - 5, 8);
+        test.assertTrue(!biome.shouldSnow(cold, pos), "Natural snowfall must not place snow layers on an alien surface");
+        test.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "zero_gravity_controls")
+    public static void zeroGravityThrustReversesDrift(GameTestHelper test) {
+        var earth = test.getLevel().getServer().overworld();
+        var orbit = testDimension(earth, "immersiveastra:saturn_rings");
+        var pilot = new FakePlayer(orbit, new GameProfile(UUID.randomUUID(), "MicrogravityProbe"));
+        pilot.setPos(.5, 200, .5);
+        test.assertTrue(pilot.isNoGravity() && PlanetRegistry.weightless(pilot), "No downwards pull should be added");
+        double speed = 0;
+        for (int i = 0; i < 4; i++) speed = FlightGravity.verticalThrust(speed, true, false);
+        test.assertTrue(speed > .18, "Jump must steer upward");
+        for (int i = 0; i < 4; i++) speed = FlightGravity.verticalThrust(speed, false, true);
+        test.assertTrue(speed < -.18, "Sneak must reverse upward drift and steer down");
+        for (int i = 0; i < 4; i++) speed = FlightGravity.verticalThrust(speed, true, true);
+        test.assertTrue(speed == 0, "Holding both vertical controls must brake");
+        test.succeed();
+    }
+
+    private static ServerLevel testDimension(ServerLevel earth, String id) {
+        return java.util.Objects.requireNonNull(earth.getServer().getLevel(
+                ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(id))));
+    }
+
+    private static void checkClimateBlock(GameTestHelper test, ServerLevel level, net.minecraft.world.level.block.Block placed,
+                                          net.minecraft.world.level.block.Block expected) {
+        BlockPos pos = new BlockPos(8, level.getMaxBuildHeight() - 5, 8);
+        var original = level.getBlockState(pos);
+        try {
+            level.setBlockAndUpdate(pos, placed.defaultBlockState());
+            test.assertTrue(level.getBlockState(pos).is(expected), "Incorrect phase change in " + level.dimension().location());
+        } finally {
+            level.setBlockAndUpdate(pos, original);
+        }
+    }
+
+    @GameTest(template = "drift_empty", batch = "sleeping_bag")
+    public static void sleepingBagPreservesSpawnOnCeres(GameTestHelper test) {
+        var server = test.getLevel().getServer();
+        var earth = server.overworld();
+        var ceres = java.util.Objects.requireNonNull(server.getLevel(ResourceKey.create(
+                Registries.DIMENSION, ResourceLocation.parse("immersiveastra:ceres"))));
+        test.assertTrue(!ceres.dimensionType().natural() && !ceres.dimensionType().bedWorks(),
+                "The fixture must use a dimension that normally refuses beds");
+        BlockPos head = new BlockPos(8, ceres.getMaxBuildHeight() - 7, 8);
+        BlockPos foot = head.south();
+        var bag = HabitatCivic.SLEEPING_BAG.get();
+        var state = bag.defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
+        ceres.setBlockAndUpdate(head.below(), Blocks.STONE.defaultBlockState());
+        ceres.setBlockAndUpdate(foot.below(), Blocks.STONE.defaultBlockState());
+        ceres.setBlockAndUpdate(head, state.setValue(BedBlock.PART, BedPart.HEAD));
+        ceres.setBlockAndUpdate(foot, state.setValue(BedBlock.PART, BedPart.FOOT));
+
+        var player = new FakePlayer(ceres, new GameProfile(UUID.randomUUID(), "CeresSleeper"));
+        player.setPos(foot.getX() + .5, foot.getY(), foot.getZ() + 1.5);
+        BlockPos originalSpawn = earth.getSharedSpawnPos();
+        player.setRespawnPosition(earth.dimension(), originalSpawn, 0, false, false);
+        long originalTime = ceres.getDayTime();
+        try {
+            ceres.setDayTime(18000);
+            ceres.updateSkyBrightness();
+            ceres.getBlockState(foot).use(ceres, player, InteractionHand.MAIN_HAND,
+                    new BlockHitResult(Vec3.atCenterOf(foot), Direction.UP, foot, false));
+            test.assertTrue(player.isSleeping() && ceres.getBlockState(head).getValue(BedBlock.OCCUPIED),
+                    "Sleeping bag did not start real sleep in a dimension that forbids beds");
+            test.assertTrue(originalSpawn.equals(player.getRespawnPosition())
+                    && earth.dimension().equals(player.getRespawnDimension()), "Sleeping bag replaced the respawn point");
+            test.assertTrue(ceres.getBlockState(head).is(bag) && ceres.getBlockState(foot).is(bag),
+                    "The sleeping bag must never explode");
+            player.stopSleepInBed(true, false);
+            test.assertTrue(!ceres.getBlockState(head).getValue(BedBlock.OCCUPIED), "Waking must free the bag");
+        } finally {
+            if (player.isSleeping()) player.stopSleepInBed(true, false);
+            ceres.setDayTime(originalTime);
+            ceres.updateSkyBrightness();
+            ceres.removeBlock(head, false);
+            ceres.removeBlock(foot, false);
+            ceres.removeBlock(head.below(), false);
+            ceres.removeBlock(foot.below(), false);
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "expedition_calendar", timeoutTicks = 180)
+    public static void planetCalendarsAdvanceIndependently(GameTestHelper test) {
+        var server = test.getLevel().getServer();
+        var earth = server.overworld();
+        var ceres = java.util.Objects.requireNonNull(server.getLevel(ResourceKey.create(
+                Registries.DIMENSION, ResourceLocation.parse("immersiveastra:ceres"))));
+        test.assertTrue(!ceres.dimensionType().hasFixedTime(), "Ceres must have a running sky");
+
+        long earthStart = earth.getDayTime();
+        long ceresStart = ceres.getDayTime();
+        var daylightRule = earth.getGameRules().getRule(GameRules.RULE_DAYLIGHT);
+        boolean originalDaylight = daylightRule.get();
+        daylightRule.set(true, null);
+        ceres.setDayTime(17000);
+        test.assertTrue(ceres.dayTime() == 17000, "Ceres sky must read its local clock");
+        test.assertTrue(earth.getDayTime() == earthStart, "Changing Ceres also changed Earth");
+        long tickStart = earth.getGameTime();
+
+        test.runAfterDelay(80, () -> {
+            long elapsed = earth.getGameTime() - tickStart;
+            long earthTime = earth.getDayTime();
+            long ceresTime = ceres.getDayTime();
+            daylightRule.set(false, null);
+            test.runAfterDelay(20, () -> {
+                try {
+                    test.assertTrue(earthTime - earthStart == 2 * elapsed, "Earth needs two calendar units per server tick");
+                    long expectedCeres = Math.round(elapsed * 24000.0 / 4538);
+                    test.assertTrue(Math.abs(ceresTime - 17000 - expectedCeres) <= 1, "Ceres advances at its own solar-day rate");
+                    test.assertTrue(earth.getDayTime() == earthTime && ceres.getDayTime() == ceresTime,
+                            "Disabling the daylight cycle should stop both calendars");
+                } finally {
+                    daylightRule.set(originalDaylight, null);
+                    earth.setDayTime(earthStart);
+                    ceres.setDayTime(ceresStart);
+                }
+                test.succeed();
+            });
+        });
+    }
+    @GameTest(template = "drift_empty", batch = "expedition_gravity", timeoutTicks = 120)
+    public static void expeditionGravityScalesEntityMotion(GameTestHelper test) {
+        var server = test.getLevel().getServer();
+        var earth = gravitySample(server.overworld());
+        test.assertTrue(earth.x < 0 && earth.y < 0 && earth.z < 0, "The Earth gravity reference did not fall");
+        var expected = Map.ofEntries(
+                Map.entry("asteroid_belt", 0.0), Map.entry("jupiter_orbit", 0.0), Map.entry("saturn_rings", 0.0),
+                Map.entry("ceres", 0.0), Map.entry("enceladus", 0.0), Map.entry("io", 0.20),
+                Map.entry("europa", 0.20), Map.entry("ganymede", 0.20), Map.entry("titan", 0.20),
+                Map.entry("pluto", 0.0632), Map.entry("barnarda_c", 1.0));
+        for (var entry : expected.entrySet()) {
+            var id = ResourceLocation.fromNamespaceAndPath(IA.MODID, entry.getKey());
+            var level = server.getLevel(ResourceKey.create(Registries.DIMENSION, id));
+            test.assertTrue(level != null, "Missing expedition dimension " + id);
+            double scale = entry.getValue();
+            test.assertTrue(PlanetRegistry.gravityScale(level) == scale, "Incorrect gravity setting for " + id);
+            var measured = gravitySample(level);
+            test.assertTrue(measured.distanceToSqr(earth.scale(scale)) < 1e-10,
+                    "Mob, item or projectile had incorrect gravity in " + id + ": " + measured
+                            + ", expected " + earth.scale(scale));
+        }
+        test.succeed();
+    }
+
+    private static Vec3 gravitySample(ServerLevel level) {
+        double y = level.getMaxBuildHeight() - 4;
+        var pig = EntityType.PIG.create(level);
+        pig.moveTo(0.5, y, 0.5, 0, 0);
+        pig.travel(Vec3.ZERO);
+        var item = new ItemEntity(level, 0.5, y, 0.5, new ItemStack(Items.STONE));
+        item.setDeltaMovement(Vec3.ZERO);
+        item.tick();
+        var snowball = new Snowball(level, 0.5, y, 0.5);
+        snowball.tick();
+        return new Vec3(pig.getDeltaMovement().y, item.getDeltaMovement().y, snowball.getDeltaMovement().y);
+    }
+
     @GameTest(template = "venus_underground_base")
     public static void heaterProtectsOnlyLoadedOverlappingFields(GameTestHelper test) {
         var orbit = orbit(test);

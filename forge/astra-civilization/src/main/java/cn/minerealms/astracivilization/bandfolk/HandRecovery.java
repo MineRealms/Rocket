@@ -81,6 +81,7 @@ final class HandRecovery {
 
         boolean needsMeal = hand.tickCount >= nextUse && (needsFood() || needsPotion());
         if (needsMeal && urgent() && recover(level, team, canLeave)) return true;
+        if (!hand.isBaby() && hand.brain.armFromGround(canLeave)) return true;
         if (canHelp) {
             patient = aid.select(level, canLeave, other -> canTreat(other, team));
             if (patient != null && help(level, team, canLeave)) return true;
@@ -96,12 +97,12 @@ final class HandRecovery {
 
     void combatSupplies(ServerLevel level, BandData.Band team, boolean canArm) {
         boolean needsMedicine = urgent() && hand.tickCount >= nextUse;
-        boolean needsWeapon = canArm && !hand.isBaby() && !HandEntity.isCombatGear(hand.getMainHandItem());
+        boolean needsWeapon = canArm && !hand.isBaby() && hand.needsWeapon();
         if (hand.tickCount < nextEmergencySupplies || !needsMedicine && !needsWeapon) return;
         nextEmergencySupplies = hand.tickCount + 45;
         if (needsMedicine && (takeMeal(hand.provisions) || takeMeal(hand.getInventory())
                 || seekBox(level, team, false, Errand.MEAL))) return;
-        if (needsWeapon && !takeGear(hand.valuables) && !takeGear(hand.getInventory()))
+        if (needsWeapon && !hand.brain.armFromGround(false) && !takeGear(hand.valuables) && !takeGear(hand.getInventory()))
             seekBox(level, team, false, Errand.GEAR);
     }
 
@@ -326,7 +327,7 @@ final class HandRecovery {
     }
 
     private int gearSlot(Container inventory) {
-        return NpcMedicine.gearSlot(inventory, hand, HandEntity::isCombatGear, hand.valuables::canAddItem);
+        return NpcMedicine.gearSlot(inventory, hand, HandEntity::isCombatGear, hand::canStowReplacedGear);
     }
 
     private boolean takeGear(Container inventory) {
@@ -334,9 +335,6 @@ final class HandRecovery {
         if (slot < 0) return false;
         var gear = inventory.removeItem(slot, 1);
         if (gear.isEmpty()) return false;
-        var equipment = HandEntity.getEquipmentSlotForItem(gear);
-        var old = hand.getItemBySlot(equipment);
-        if (!old.isEmpty()) hand.valuables.addItem(old);
         hand.equipFoundGear(gear);
         inventory.setChanged();
         return true;

@@ -62,7 +62,7 @@ public final class HandOccupationGameTests {
     public static void farmhandReplantsOnlyAuthorizedMatureCrop(GameTestHelper test) {
         var level = test.getLevel();
         // The first cursor cell is the NW corner of a marked 9x9 plot.
-        BlockPos center = test.absolutePos(new BlockPos(5, 1, 5));
+        BlockPos center = test.absolutePos(new BlockPos(5, 1, 5)).atY(level.getMaxBuildHeight() - 74);
         BlockPos crop = center.offset(-4, 1, -4);
         BlockPos immature = crop.east(), outside = crop.west();
         var wheat = (CropBlock) Blocks.WHEAT;

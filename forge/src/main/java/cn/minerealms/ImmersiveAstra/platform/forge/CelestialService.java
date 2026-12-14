@@ -15,7 +15,10 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
@@ -141,7 +144,7 @@ public final class CelestialService {
             saved = UniverseClockSavedData.get(event.getServer());
             engine.definitions().ephemeris().requireDate(saved.clock().seconds());
             saved.bind(engine.definitions().hash());
-            sample();
+            sample(event.getServer());
             active = true;
             diagnostic = "ready; model=JPL-DE430; hash=" + engine.definitions().hash();
             LogUtils.getLogger().info("Immersive Astra celestial {}", diagnostic);
@@ -158,7 +161,7 @@ public final class CelestialService {
             double next = saved.clock().seconds() + (saved.clock().snapshot().paused() ? 0 : .05);
             engine.definitions().ephemeris().requireDate(next);
             saved.advanceTick();
-            if (event.getServer().getTickCount() % 20 == 0) sample();
+            if (event.getServer().getTickCount() % 20 == 0) sample(event.getServer());
         } catch (RuntimeException error) {
             saved.pause(true); active = false; environments=Map.of(); referenceObservations = Map.of();
             diagnostic = "paused: " + error.getMessage();
@@ -166,7 +169,7 @@ public final class CelestialService {
         }
     }
 
-    private static void sample() {
+    private static void sample(MinecraftServer server) {
         var observations = new LinkedHashMap<ResourceLocation, CelestialObservation>();
         double seconds = saved.clock().seconds();
         for (var binding : IntegrationService.serverCatalog().bindings()) {
@@ -183,7 +186,10 @@ public final class CelestialService {
         var frames=new LinkedHashMap<ResourceLocation,PlanetEnvironment.Sample>();
         for (String id : PlanetEnvironment.profiles().keySet()) {
             var dimension=ResourceLocation.parse(id);
-            var frame=PlanetEnvironment.sample(engine,id,seconds);
+            var level = server.getLevel(ResourceKey.create(Registries.DIMENSION, dimension));
+            var frame = level != null && PlanetTimeData.duration(level) > 0
+                    ? PlanetEnvironment.sampleAtDayTime(engine, id, seconds, level.getDayTime())
+                    : PlanetEnvironment.sample(engine, id, seconds);
             frames.put(dimension,frame);
             observations.put(dimension,frame.light());
         }
@@ -247,7 +253,7 @@ public final class CelestialService {
                                 .executes(c -> {
                                     try {
                                         requireReady(); double seconds = DoubleArgumentType.getDouble(c, "seconds");
-                                        engine.definitions().ephemeris().requireDate(seconds); saved.setSeconds(seconds); sample();
+                                        engine.definitions().ephemeris().requireDate(seconds); saved.setSeconds(seconds); sample(c.getSource().getServer());
                                         active = true;
                                         diagnostic = "ready; model=JPL-DE430; hash=" + engine.definitions().hash();
                                         return output(c.getSource(), "ASTRA_CELESTIAL_TIME " + seconds);

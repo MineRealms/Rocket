@@ -60,8 +60,11 @@ public final class SiteInhabitant extends PathfinderMob implements ResidentBehav
     @Override protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
         if (getType() == Civilization.SENTRY.get() || getType() == Civilization.LURKER.get()) {
-            targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false,
-                    target -> level().getDifficulty() != Difficulty.PEACEFUL));
+            targetSelector.addGoal(1, getType() == Civilization.SENTRY.get()
+                    ? new ResidentBehavior.TallEnemyTargetGoal<>(this, Player.class, 10,
+                            target -> level().getDifficulty() != Difficulty.PEACEFUL)
+                    : new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false,
+                            target -> level().getDifficulty() != Difficulty.PEACEFUL));
             goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.1, false));
         } else {
             if (isResident()) goalSelector.addGoal(3, new MoveTowardsRestrictionGoal(this, 0.8));

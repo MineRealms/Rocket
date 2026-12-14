@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.AgeableMob;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -28,6 +29,10 @@ final class CanopyKeeper extends AbstractVillager implements ResidentBehavior.Re
     }
 
     @Override public ResidentBehavior residentBehavior() { return resident; }
+
+    @Override public boolean isAlliedTo(Entity other) {
+        return super.isAlliedTo(other) || other instanceof ProximaColonist colonist && colonist.ant();
+    }
 
     static AttributeSupplier.Builder attributes() {
         return createMobAttributes().add(Attributes.MAX_HEALTH, 26).add(Attributes.MOVEMENT_SPEED, .26)

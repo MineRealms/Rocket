@@ -1,19 +1,24 @@
 package cn.minerealms.astrathief;
 
+import cn.minerealms.astrathief.storage.NpcSight;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -27,24 +32,29 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.fml.ModList;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
 
 public final class ThiefEntity extends Monster {
     private static final EntityDataAccessor<Boolean> CLIMBING =
             SynchedEntityData.defineId(ThiefEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final int THEFT_SLOTS = 5;
+    static final int THEFT_SLOTS = 5;
     private static final int LEGACY_SLOTS = 9;
+    private static final int LEGACY_SCAFFOLD_BLOCKS = 8;
     private final SimpleContainer stolen = new SimpleContainer(LEGACY_SLOTS);
+    private int scaffoldBlocks = ThiefScaffold.CAPACITY;
     private long nextThreatScan;
     private long threatUntil;
     @Nullable private Vec3 threat;
     @Nullable private Mob seenPursuer;
     @Nullable private BlockPos lootEscapeOrigin;
     private boolean lootEscapeComplete;
+    private boolean slidingDownWall;
 
     ThiefEntity(EntityType<? extends ThiefEntity> type, Level level) {
         super(type, level);
@@ -62,6 +72,10 @@ public final class ThiefEntity extends Monster {
         return new StorageNavigation(this, level);
     }
 
+    @Override public int getMaxFallDistance() {
+        return ThiefClimb.MAX_JUMP_DOWN;
+    }
+
     @Nullable Path pathToStorage(Set<BlockPos> destinations, BlockPos storage) {
         return ((StorageNavigation) getNavigation()).findApproach(destinations, storage);
     }
@@ -73,8 +87,8 @@ public final class ThiefEntity extends Monster {
 
         @Nullable Path findApproach(Set<BlockPos> destinations, BlockPos storage) {
             if (destinations.isEmpty()) return null;
-            float detour = (float) Math.min(96, Math.max(48, Math.sqrt(storage.distToCenterSqr(mob.position())) * 2 + 16));
-            setMaxVisitedNodesMultiplier(4);
+            float detour = (float) Math.min(128, Math.max(96, Math.sqrt(storage.distToCenterSqr(mob.position())) * 2 + 32));
+            setMaxVisitedNodesMultiplier(6);
             try {
                 return createPath(destinations, 0, false, 0, detour);
             } finally {
@@ -110,6 +124,23 @@ public final class ThiefEntity extends Monster {
         goalSelector.addGoal(7, new RandomLookAroundGoal(this));
     }
 
+    @Override public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty,
+            MobSpawnType reason, @Nullable SpawnGroupData group, @Nullable CompoundTag tag) {
+        var result = super.finalizeSpawn(level, difficulty, reason, group, tag);
+        if (getItemBySlot(EquipmentSlot.CHEST).isEmpty()) {
+            String suit = getType() == AstraThief.MARTIAN_THIEF.get() ? "hv_eva_kit"
+                    : getType() == AstraThief.VENUSIAN_THIEF.get() ? "heat_eva_suit" : null;
+            if (suit != null) {
+                var item = ForgeRegistries.ITEMS.getValue(ResourceLocation.fromNamespaceAndPath("immersiveastra", suit));
+                if (item != null) {
+                    setItemSlot(EquipmentSlot.CHEST, item.getDefaultInstance());
+                    setDropChance(EquipmentSlot.CHEST, 0);
+                }
+            }
+        }
+        return result;
+    }
+
     @Override public boolean doHurtTarget(Entity target) {
         return false;
     }
@@ -117,7 +148,7 @@ public final class ThiefEntity extends Monster {
     @Override public boolean hurt(DamageSource source, float amount) {
         boolean accepted = super.hurt(source, amount);
         if (accepted && !level().isClientSide() && source.getEntity() instanceof LivingEntity attacker) {
-            rememberThreat(attacker.position(), null);
+            rememberThreat(attacker.position(), attacker instanceof Mob mob ? mob : null);
         }
         return accepted;
     }
@@ -145,11 +176,12 @@ public final class ThiefEntity extends Monster {
                 double radius = 8;
                 best = radius * radius;
                 for (Mob mob : level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(radius),
-                        target -> target.isAlive() && !target.isSleeping() && isPursuer(target))) {
+                        target -> target.isAlive() && !target.isSleeping() && (target.getTarget() == this || isGuard(target)))) {
                     double distance = distanceToSqr(mob);
-                    // A villager passing by is a risk only up close. Keep a bigger lead on anyone giving chase.
-                    double risk = mob instanceof IronGolem ? 64 : mob.getTarget() == this ? 36 : 9;
-                    if (distance <= risk && distance < best && hasLineOfSight(mob)) {
+                    double pursuit = mob instanceof IronGolem ? 64 : mob.getTarget() == this ? 36 : 0;
+                    boolean noticed = distance < best && (pursuit > 0 ? distance <= pursuit && hasLineOfSight(mob)
+                            : NpcSight.spotsThief(mob, this));
+                    if (noticed) {
                         nearest = mob;
                         best = distance;
                     }
@@ -160,7 +192,7 @@ public final class ThiefEntity extends Monster {
         return time < threatUntil ? threat : null;
     }
 
-    private static boolean isPursuer(Mob mob) {
+    private static boolean isGuard(Mob mob) {
         return mob.getType() == EntityType.IRON_GOLEM
                 || (mob.getType() == EntityType.VILLAGER && ModList.get().isLoaded("bandfolk"));
     }
@@ -172,7 +204,8 @@ public final class ThiefEntity extends Monster {
     }
 
     @Override public boolean onClimbable() {
-        return climbing() || super.onClimbable();
+        // A controlled descent supplies its own vertical speed instead of vanilla's ladder limit.
+        return !slidingDownWall && (climbing() || super.onClimbable());
     }
 
     boolean climbing() {
@@ -181,6 +214,12 @@ public final class ThiefEntity extends Monster {
 
     void climbing(boolean climbing) {
         entityData.set(CLIMBING, climbing);
+        if (!climbing) slidingDownWall = false;
+    }
+
+    void slideDownWall(boolean sliding) {
+        climbing(true);
+        slidingDownWall = sliding;
     }
 
     boolean hasFreeSlot() {
@@ -190,10 +229,26 @@ public final class ThiefEntity extends Monster {
         return false;
     }
 
+    int scaffoldBlocks() {
+        return scaffoldBlocks;
+    }
+
+    void useScaffoldBlock() {
+        scaffoldBlocks--;
+    }
+
     private int availableInSlot(ItemStack carried, ItemStack incoming) {
         int limit = Math.min(incoming.getMaxStackSize(), stolen.getMaxStackSize());
         if (carried.isEmpty()) return limit;
         return ItemStack.isSameItemSameTags(carried, incoming) ? limit - carried.getCount() : 0;
+    }
+
+    int capacityFor(ItemStack stack) {
+        if (!ThiefValues.valuable(stack)) return 0;
+        int count = 0;
+        for (int i = 0; i < THEFT_SLOTS; i++)
+            count += Math.max(0, availableInSlot(stolen.getItem(i), stack));
+        return count;
     }
 
     int keep(ItemStack stack) {
@@ -268,6 +323,7 @@ public final class ThiefEntity extends Monster {
     @Override public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.put("StolenItems", stolen.createTag());
+        tag.putInt("ScaffoldBlocksUsed", ThiefScaffold.CAPACITY - scaffoldBlocks);
         if (lootEscapeOrigin != null) tag.putLong("LootEscapeOrigin", lootEscapeOrigin.asLong());
         if (lootEscapeComplete) tag.putBoolean("LootEscapeComplete", true);
     }
@@ -276,6 +332,9 @@ public final class ThiefEntity extends Monster {
         super.readAdditionalSaveData(tag);
         // Older thieves can already have more than five stacks; retain them for their death drops.
         stolen.fromTag(tag.getList("StolenItems", Tag.TAG_COMPOUND));
+        int spentBlocks = tag.contains("ScaffoldBlocksUsed", Tag.TAG_INT) ? tag.getInt("ScaffoldBlocksUsed")
+                : tag.contains("ScaffoldBlocks", Tag.TAG_INT) ? LEGACY_SCAFFOLD_BLOCKS - tag.getInt("ScaffoldBlocks") : 0;
+        scaffoldBlocks = ThiefScaffold.CAPACITY - Math.max(0, Math.min(ThiefScaffold.CAPACITY, spentBlocks));
         lootEscapeComplete = tag.getBoolean("LootEscapeComplete");
         lootEscapeOrigin = !lootEscapeComplete && tag.contains("LootEscapeOrigin", Tag.TAG_LONG)
                 ? BlockPos.of(tag.getLong("LootEscapeOrigin")) : null;

@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "immersiveastra:station_respawn_anchor",
     "immersiveastra:proto_launch_pad",
     "immersiveastra:light_launch_pad",
     "immersiveastra:medium_launch_pad",

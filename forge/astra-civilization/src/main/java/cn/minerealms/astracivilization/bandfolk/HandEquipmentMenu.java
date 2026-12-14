@@ -14,7 +14,6 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.network.NetworkHooks;
 
 final class HandEquipmentMenu extends AbstractContainerMenu {
     static final List<EquipmentSlot> EQUIPMENT = List.of(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND,
@@ -44,7 +43,7 @@ final class HandEquipmentMenu extends AbstractContainerMenu {
 
     static void open(ServerPlayer player, HandEntity hand) {
         if (!canEdit(player, hand)) return;
-        NetworkHooks.openScreen(player, new SimpleMenuProvider((id, inventory, viewer) ->
+        player.openMenu(new SimpleMenuProvider((id, inventory, viewer) ->
                 new HandEquipmentMenu(id, inventory, hand),
                 Component.translatable("equipment.bandfolk.title", hand.getDisplayName())));
     }

@@ -12,6 +12,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.SoundType;
+import net.neoforged.neoforge.event.entity.player.PlayerSetSpawnEvent;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
@@ -34,6 +39,13 @@ import java.util.function.Supplier;
 public final class HabitatCivic {
     private static final DeferredRegister<BlockEntityType<?>> TILES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, Astra.MOD_ID);
+    public static final Supplier<SleepingBag> SLEEPING_BAG =
+            equipment("sleeping_bag", () -> new SleepingBag(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_CYAN)
+                    .strength(.3f).sound(SoundType.WOOL).noOcclusion().pushReaction(PushReaction.BLOCK)));
+    public static final Supplier<StationRespawnAnchor> RESPAWN_ANCHOR =
+            equipment("station_respawn_anchor", () -> new StationRespawnAnchor(facility(MapColor.COLOR_CYAN)
+                    .sound(SoundType.METAL).lightLevel(state -> 5)));
+
     public static final java.util.function.Supplier<HabitatBerth> BERTH =
             block("berth", () -> new HabitatBerth(facility(MapColor.COLOR_BLUE).lightLevel(state -> 3)));
     public static final java.util.function.Supplier<HabitatService> SERVICE =
@@ -57,10 +69,14 @@ public final class HabitatCivic {
         bus.addListener(HabitatService::capabilities);
         TILES.register(bus);
         NeoForge.EVENT_BUS.addListener(CivicCharter::assignResident);
+        NeoForge.EVENT_BUS.addListener(HabitatCivic::guardRespawn);
+        NeoForge.EVENT_BUS.addListener(SleepingBag::allowAlienSleep);
     }
 
     public static void display(CreativeModeTab.Output output) {
         output.accept(BERTH.get());
+        output.accept(SLEEPING_BAG.get());
+        output.accept(RESPAWN_ANCHOR.get());
         output.accept(SERVICE.get());
         output.accept(COUNTER.get());
         output.accept(CHARTER.get());
@@ -82,11 +98,32 @@ public final class HabitatCivic {
                 .inputItems(GTItems.ELECTRIC_PUMP_HV.asStack())
                 .inputItems(LunarSystems.SUPPLY_CARTRIDGE.get())
                 .outputItems(SERVICE.get().asItem()).EUt(GTValues.VA[hv]).duration(200).save(provider);
+        assembler.recipeBuilder(id("station_respawn_anchor"))
+                .inputItems(GTMachines.HULL[ev].asStack())
+                .inputItems(CustomTags.EV_CIRCUITS, 2)
+                .inputItems(GTItems.FIELD_GENERATOR_EV.asStack())
+                .inputItems(Items.ENDER_PEARL, 2)
+                .outputItems(RESPAWN_ANCHOR.get().asItem()).EUt(GTValues.VA[ev]).duration(360).save(provider);
         assembler.recipeBuilder(id("habitat_civic_counter"))
                 .inputItems(GTMachines.HULL[ev].asStack())
                 .inputItems(CustomTags.EV_CIRCUITS, 1)
                 .inputItems(Items.SMOKER)
                 .outputItems(COUNTER.get().asItem()).EUt(GTValues.VA[ev]).duration(220).save(provider);
+    }
+
+    static boolean offworld(Level level) {
+        String namespace = level.dimension().location().getNamespace();
+        return "gcyr".equals(namespace) || "immersiveastra".equals(namespace);
+    }
+
+    private static void guardRespawn(PlayerSetSpawnEvent event) {
+        if (event.isForced() || event.getNewSpawn() == null || !(event.getEntity() instanceof ServerPlayer player)) return;
+        ServerLevel target = player.getServer().getLevel(event.getSpawnLevel());
+        if (target == null) return;
+        Block block = target.getBlockState(event.getNewSpawn()).getBlock();
+        if (block instanceof SleepingBag || offworld(target) && (block instanceof BedBlock || block instanceof HabitatBerth)) {
+            event.setCanceled(true);
+        }
     }
 
     static boolean livable(ServerLevel level, BlockPos pos) {
@@ -105,7 +142,10 @@ public final class HabitatCivic {
     }
 
     private static <B extends Block> java.util.function.Supplier<B> block(String name, Supplier<B> factory) {
-        String id = "habitat_civic_" + name;
+        return equipment("habitat_civic_" + name, factory);
+    }
+
+    private static <B extends Block> Supplier<B> equipment(String id, Supplier<B> factory) {
         var block = Astra.BLOCKS.register(id, factory);
         Astra.ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
         return block;

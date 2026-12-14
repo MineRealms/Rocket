@@ -9,6 +9,7 @@ import cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity;
 import cn.minerealms.ImmersiveAstra.lunar.LunarCraftEntity;
 import net.minecraft.core.BlockPos;
 import cn.minerealms.ImmersiveAstra.station.StationSystems;
+import cn.minerealms.ImmersiveAstra.platform.neo.IntegrationService;
 import cn.minerealms.ImmersiveAstra.space.SpaceEnvironment;
 import cn.minerealms.ImmersiveAstra.space.SpaceFields;
 import com.google.gson.Gson;
@@ -27,6 +28,7 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -47,7 +49,7 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
     private static final TagKey<Item> ORBITAL_INSULATION = equipmentTag("orbital_insulation");
     private static volatile Map<ResourceLocation, Profile> profiles = Map.of();
 
-    private enum Regime { HOT, COLD, TEMPERATE }
+    public enum Regime { HOT, COLD, TEMPERATE }
 
     private record Profile(Regime regime, boolean oxygen, int shelterDepth) {}
 
@@ -80,6 +82,19 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         profiles = Map.copyOf(next);
     }
 
+    public static Regime waterClimate(Level level) {
+        if (Level.OVERWORLD.equals(level.dimension())) return Regime.TEMPERATE;
+        var profile = profiles.get(level.dimension().location());
+        if (profile != null) return profile.regime();
+
+        var catalog = level.isClientSide ? IntegrationService.clientCatalog() : IntegrationService.serverCatalog();
+        var binding = catalog.binding(level.dimension());
+        if (binding == null || !binding.surface()) return Regime.TEMPERATE;
+        double kelvin = binding.body().temperature();
+        if (kelvin < 273.15) return Regime.COLD;
+        return kelvin > 309.15 ? Regime.HOT : Regime.TEMPERATE;
+    }
+
     public static boolean controlsTemperature(Level level) {
         return SpaceEnvironment.inSpace(level) || profiles.containsKey(level.dimension().location());
     }
@@ -89,9 +104,17 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         return profile != null && !profile.oxygen();
     }
 
+    public static boolean managesExpeditionHazards(Level level) {
+        return expeditionProfile(level) != null;
+    }
+
+    private static Profile expeditionProfile(Level level) {
+        return Expeditions.BELT.equals(level.dimension()) || Expeditions.isOuterWorld(level)
+                ? profiles.get(level.dimension().location()) : null;
+    }
+
     static Habitats.Snapshot expeditionAmbient(Level level) {
-        if (!Expeditions.isOuterWorld(level)) return null;
-        var profile = profiles.get(level.dimension().location());
+        var profile = expeditionProfile(level);
         if (profile == null) return null;
         int temperature = switch (profile.regime()) {
             case HOT -> 55;
@@ -104,7 +127,13 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
 
     @SubscribeEvent public static void preventFireDamage(LivingIncomingDamageEvent event) {
         var entity = event.getEntity();
-        if (!(entity.level() instanceof ServerLevel level) || !event.getSource().is(DamageTypeTags.IS_FIRE)) return;
+        if (!(entity.level() instanceof ServerLevel level)) return;
+        if (entity instanceof ServerPlayer player && event.getSource().is(DamageTypes.FREEZE)
+                && ExpeditionHazards.atmosphericFrost(player)) {
+            event.setCanceled(true);
+            return;
+        }
+        if (!event.getSource().is(DamageTypeTags.IS_FIRE)) return;
         if ((entity instanceof Player player && wearsHeatProtection(player))
                 || VenusFireBatVent.toleratesVenus(entity, level)) {
             entity.clearFire();
@@ -119,7 +148,18 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
     @SubscribeEvent public static void tick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || !player.isAlive()) return;
         if (player.getRemainingFireTicks() > 0 && wearsHeatProtection(player)) player.clearFire();
-        if (player.isCreative() || player.isSpectator() || player.tickCount % 10 != 0) return;
+        if (player.isCreative() || player.isSpectator()) {
+            ExpeditionHazards.clear(player);
+            return;
+        }
+        var expedition = expeditionProfile(player.level());
+        if (expedition != null) {
+            boolean cabin = pressurizedCabin(player);
+            ExpeditionHazards.tick(player, expedition.regime(), expedition.oxygen(), cabin);
+            return;
+        }
+        ExpeditionHazards.clear(player);
+        if (player.tickCount % 10 != 0) return;
         if (!controlsTemperature(player.level()) || sheltered(player)) return;
         if (SpaceEnvironment.inSpace(player.level())) {
             var suit = player.getItemBySlot(EquipmentSlot.CHEST);
@@ -145,10 +185,15 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         player.setTicksFrozen(Math.max(player.getTicksFrozen(), player.getTicksRequiredToFreeze() + 20));
     }
 
-    private static boolean sheltered(ServerPlayer player) {
-        if (CrewSystems.supplied(player)
+    private static boolean pressurizedCabin(ServerPlayer player) {
+        return CrewSystems.supplied(player)
                 || player.getVehicle() instanceof LunarCraftEntity craft && craft.habitableCabin()
-                || StationSystems.breathable(player.serverLevel(), player.blockPosition())
+                || player.getVehicle() instanceof ElevatorCabinEntity cabin && !cabin.cargo()
+                || StationSystems.breathable(player.serverLevel(), player.blockPosition());
+    }
+
+    private static boolean sheltered(ServerPlayer player) {
+        if (pressurizedCabin(player)
                 || cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.thermalProtected(player)) return true;
         var climate = Habitats.local(player.serverLevel(), BlockPos.containing(player.getEyePosition()));
         return climate != null && climate.temperate() && (climate.active() || climate.pressure() > 10);

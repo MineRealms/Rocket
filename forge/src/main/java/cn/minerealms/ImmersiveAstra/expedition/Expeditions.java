@@ -125,7 +125,7 @@ public final class Expeditions {
                 if(atlas) {
                     if(level.dimension().equals(BELT) && p.isShiftKeyDown()) scan(p);
                     else open(p);
-                } else if (allowsManeuvering(level) && !p.isSpectator() && suited(p)) {
+                } else if (isExpeditionOrbit(level) && !p.isSpectator() && suited(p)) {
                     p.setDeltaMovement(p.isShiftKeyDown()?Vec3.ZERO:p.getLookAngle().scale(1.55));
                     p.hurtMarked=true;
                 } else tell(p,"pack");
@@ -134,7 +134,7 @@ public final class Expeditions {
         }
     }
 
-    private static boolean allowsManeuvering(Level level) {
+    public static boolean isExpeditionOrbit(Level level) {
         var route = OuterRoutes.BY_WORLD.get(level.dimension());
         return level.dimension().equals(BELT) || route != null && route.orbital();
     }

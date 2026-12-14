@@ -29,15 +29,20 @@ final class ThiefEscapeGoal extends Goal {
     private static final double FLEE_SPEED = 1.35;
     private static final int REPLAN_TICKS = 12;
     private static final int SHELTER_REPLAN_TICKS = 24;
+    private static final int FAILED_LEDGE_RETRY_TICKS = 80;
+    private static final int STALLED_ROUTE_RETRY_TICKS = 80;
     private static final double MIN_LOOT_DISTANCE_SQUARED = 100;
     private static final int[] ESCAPE_HEIGHTS = {0, 1, -1, 2, -2};
     private static final int[] SHELTER_RADII = {4, 8, 12, 16, 20};
     private final ThiefEntity thief;
     private final PathNavigation navigation;
+    private final Map<BlockPos, Integer> failedLedges = new HashMap<>();
+    private final Map<BlockPos, Integer> stalledRoutes = new HashMap<>();
     private int nextPlan;
     private int nextClimbCheck;
     @Nullable private Vec3 lastThreat;
     @Nullable private BlockPos darkTarget;
+    @Nullable private Vec3 lastRoutePosition;
     private boolean seekingShelter;
     @Nullable private ThiefClimb climb;
     @Nullable private Dig dig;
@@ -73,13 +78,17 @@ final class ThiefEscapeGoal extends Goal {
         finishDig();
         lastThreat = null;
         darkTarget = null;
+        lastRoutePosition = null;
         seekingShelter = false;
+        failedLedges.clear();
+        stalledRoutes.clear();
     }
 
     @Override public void tick() {
         if (!(thief.level() instanceof ServerLevel level)) return;
         if (climb != null) {
             if (climb.tick(level, thief, FLEE_SPEED)) return;
+            if (!climb.completed(thief)) failedLedges.put(climb.base(), thief.tickCount + FAILED_LEDGE_RETRY_TICKS);
             climb = null;
             ThiefClimb.release(thief);
             nextPlan = thief.tickCount;
@@ -110,9 +119,20 @@ final class ThiefEscapeGoal extends Goal {
         }
         boolean changedMode = seekingShelter != seekDarkness;
         if (!changedMode && thief.tickCount < nextPlan) return;
-        if (!changedMode && !navigation.isDone() && lastThreat != null && lastThreat.distanceToSqr(reference) < 9
-                && (darkTarget == null || darkAt(level, darkTarget))) return;
         nextPlan = thief.tickCount + (seekDarkness ? SHELTER_REPLAN_TICKS : REPLAN_TICKS);
+        var activeRoute = navigation.getPath();
+        if (!changedMode && !navigation.isDone() && activeRoute != null && lastThreat != null
+                && lastThreat.distanceToSqr(reference) < 9 && (darkTarget == null || darkAt(level, darkTarget))) {
+            var position = thief.position();
+            if (lastRoutePosition == null || lastRoutePosition.distanceToSqr(position) >= 1) {
+                lastRoutePosition = position;
+                return;
+            }
+            stalledRoutes.put(activeRoute.getTarget(), thief.tickCount + STALLED_ROUTE_RETRY_TICKS);
+            navigation.stop();
+        }
+        if (changedMode) stalledRoutes.clear();
+        else stalledRoutes.values().removeIf(until -> until <= thief.tickCount);
         seekingShelter = seekDarkness;
         lastThreat = reference;
 
@@ -121,9 +141,11 @@ final class ThiefEscapeGoal extends Goal {
         if (best == null) best = pickGroundRoute(level, reference, seekDarkness);
         if (best != null) {
             navigation.moveTo(best, FLEE_SPEED);
+            lastRoutePosition = thief.position();
         } else if (navigation.isDone() || changedMode) {
             navigation.stop();
-            if (!planClimb(level, direction, reference, true)) planDig(level, direction);
+            if (!planDescent(level, direction, reference) && !planClimb(level, direction, reference, true))
+                planDig(level, direction);
         }
     }
 
@@ -183,7 +205,8 @@ final class ThiefEscapeGoal extends Goal {
 
     private Path firstReachable(List<Destination> options, int budget) {
         options.sort(Comparator.comparingDouble(Destination::score).reversed());
-        for (var candidate : options.stream().limit(budget).toList()) {
+        var nearby = options.stream().filter(option -> !stalledRoutes.containsKey(option.pos())).limit(budget).toList();
+        for (var candidate : nearby) {
             var path = navigation.createPath(candidate.pos(), 0);
             if (path != null && path.canReach()) return path;
         }
@@ -195,7 +218,35 @@ final class ThiefEscapeGoal extends Goal {
         return away.horizontalDistanceSqr() < 1e-4 ? thief.getDirection() : Direction.getNearest(away.x, 0, away.z);
     }
 
+    private boolean planDescent(ServerLevel level, Direction away, Vec3 threat) {
+        if (!thief.onGround()) return false;
+        var from = thief.blockPosition();
+        double currentDistance = thief.position().distanceToSqr(threat);
+        Map<BlockPos, ThiefClimb> exits = new HashMap<>();
+        var directions = new Direction[]{away, away.getClockWise(), away.getCounterClockWise()};
+        for (var crest : BlockPos.withinManhattan(from, 2, 1, 2)) {
+            if (retryBlocked(crest) || !ThiefClimb.walkableTop(level, crest)) continue;
+            for (var direction : directions) {
+                var descent = ThiefClimb.downFromLedge(level, thief, crest, direction);
+                if (descent != null && descent.landing().distToCenterSqr(threat) > currentDistance) {
+                    exits.put(crest.immutable(), descent);
+                    break;
+                }
+            }
+        }
+        var selected = ThiefClimb.reachable(thief, exits);
+        if (selected == null || selected.path() != null && !navigation.moveTo(selected.path(), FLEE_SPEED)) return false;
+        climb = selected.climb();
+        if (selected.path() != null) climb.allowApproachTime(selected.path().getNodeCount() * 6);
+        return true;
+    }
+
+    private boolean retryBlocked(BlockPos ledge) {
+        return failedLedges.getOrDefault(ledge, 0) > thief.tickCount;
+    }
+
     private boolean planClimb(ServerLevel level, Direction direction, Vec3 threat, boolean searchNearby) {
+        failedLedges.values().removeIf(until -> until <= thief.tickCount);
         BlockPos foot = thief.blockPosition();
         for (Direction face : new Direction[]{direction, direction.getClockWise(), direction.getCounterClockWise()}) {
             var candidate = escapeClimb(level, foot, face, threat);
@@ -222,6 +273,7 @@ final class ThiefEscapeGoal extends Goal {
     }
 
     @Nullable private ThiefClimb escapeClimb(ServerLevel level, BlockPos base, Direction side, Vec3 threat) {
+        if (retryBlocked(base)) return null;
         var candidate = ThiefClimb.find(level, thief, base, side);
         return candidate != null && walkable(level, candidate.top(), side.getOpposite())
                 && Vec3.atBottomCenterOf(candidate.top()).distanceToSqr(threat) > thief.position().distanceToSqr(threat)

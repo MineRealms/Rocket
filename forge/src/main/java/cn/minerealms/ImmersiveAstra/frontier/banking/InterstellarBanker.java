@@ -50,6 +50,7 @@ public final class InterstellarBanker extends AbstractVillager implements Reside
     }
 
     @Override public ResidentBehavior residentBehavior() { return resident; }
+    @Override public ResidentBehavior.Species leadershipSpecies() { return null; }
 
     static AttributeSupplier.Builder attributes() {
         return createMobAttributes().add(Attributes.MAX_HEALTH, 24).add(Attributes.MOVEMENT_SPEED, .23)

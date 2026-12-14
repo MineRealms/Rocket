@@ -309,6 +309,17 @@ public final class VenusGameTests {
             test.assertTrue(protectedAttack.isCanceled() && player.getRemainingFireTicks() <= 0,
                     "Heat suit failed to stop damage and extinguish " + source.getMsgId());
         }
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 6, 1, 11);
+        villager.setItemSlot(EquipmentSlot.CHEST, new ItemStack(LunarContent.COLD_EVA_SUIT.get()));
+        var coldSuitVillager = new LivingAttackEvent(villager, damage.lava(), 4);
+        PlanetClimate.preventFireDamage(coldSuitVillager);
+        test.assertTrue(!coldSuitVillager.isCanceled(), "Cold suit shielded a villager from lava");
+        villager.setItemSlot(EquipmentSlot.CHEST, new ItemStack(LunarContent.HEAT_EVA_SUIT.get()));
+        villager.setSecondsOnFire(5);
+        var heatSuitVillager = new LivingAttackEvent(villager, damage.lava(), 4);
+        PlanetClimate.preventFireDamage(heatSuitVillager);
+        test.assertTrue(heatSuitVillager.isCanceled() && villager.getRemainingFireTicks() <= 0,
+                "A villager's heat suit failed to stop lava damage and extinguish the fire");
         var drowning = new LivingAttackEvent(player, damage.drown(), 4);
         PlanetClimate.preventFireDamage(drowning);
         test.assertTrue(!drowning.isCanceled(), "Heat suit blocked drowning damage");
@@ -399,16 +410,19 @@ public final class VenusGameTests {
         var player = new FakePlayer(venus, new GameProfile(UUID.randomUUID(), "VenusSleeper"));
         player.setPos(foot.getX() + 0.5, foot.getY(), foot.getZ() + 1.5);
         var hit = new BlockHitResult(Vec3.atCenterOf(foot), Direction.UP, foot, false);
-        long savedTime = overworld.getDayTime();
+        long savedTime = venus.getDayTime();
+        long earthTime = overworld.getDayTime();
+        BlockPos originalSpawn = overworld.getSharedSpawnPos();
+        player.setRespawnPosition(overworld.dimension(), originalSpawn, 0, false, false);
         try {
-            overworld.setDayTime(1000);
+            venus.setDayTime(1000);
             venus.updateSkyBrightness();
             venus.getBlockState(foot).use(venus, player, InteractionHand.MAIN_HAND, hit);
-            test.assertTrue(!player.isSleeping() && head.equals(player.getRespawnPosition())
-                            && VenusContent.VENUS.equals(player.getRespawnDimension()),
-                    "A daytime bed use should set a Venus respawn point without starting sleep");
+            test.assertTrue(!player.isSleeping() && originalSpawn.equals(player.getRespawnPosition())
+                            && overworld.dimension().equals(player.getRespawnDimension()),
+                    "A Venus bed must preserve the player's existing respawn point");
 
-            overworld.setDayTime(18000);
+            venus.setDayTime(18000);
             venus.updateSkyBrightness();
             venus.getBlockState(foot).use(venus, player, InteractionHand.MAIN_HAND, hit);
             test.assertTrue(player.isSleeping() && player.getSleepingPos().orElseThrow().equals(head)
@@ -416,15 +430,13 @@ public final class VenusGameTests {
                             && venus.getBlockState(foot).is(Blocks.WHITE_BED),
                     "A player could not sleep without destroying the Venus bed");
 
-            ForgeEventFactory.onSleepFinished(venus, 24000, 18000);
-            test.assertTrue(overworld.getDayTime() == 24000 && venus.getDayTime() == 24000,
-                    "Completing Venus sleep did not advance the shared clock to dawn");
-            ForgeEventFactory.onSleepFinished(venus, 48000, 24000);
-            test.assertTrue(overworld.getDayTime() == 24000,
-                    "A second sleep completion at dawn skipped a full day");
+            venus.setDayTime(ForgeEventFactory.onSleepFinished(venus, 24000, 18000));
+            venus.updateSkyBrightness();
+            test.assertTrue(venus.getDayTime() == 24000 && venus.isDay() && overworld.getDayTime() == earthTime,
+                    "Completing Venus sleep should advance only Venus to dawn");
         } finally {
             if (player.isSleeping()) player.stopSleepInBed(true, false);
-            overworld.setDayTime(savedTime);
+            venus.setDayTime(savedTime);
             venus.updateSkyBrightness();
             for (BlockPos part : new BlockPos[]{head, foot}) {
                 venus.removeBlock(part, false);

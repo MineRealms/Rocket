@@ -1,6 +1,6 @@
 package cn.minerealms.ImmersiveAstra.space.mixin;
 
-import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
+import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
 
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.spongepowered.asm.mixin.Mixin;
@@ -16,7 +16,7 @@ abstract class OrbitalMovementListenerMixin {
 
     @Inject(method = "tick", at = @At("HEAD"), remap = false)
     private void astra$orbitalFloatingIsExpected(CallbackInfo info) {
-        if (!SpaceRuntime.inSpace(((ServerGamePacketListenerImpl) (Object) this).player.serverLevel())) return;
+        if (!PlanetRegistry.zeroGravity(((ServerGamePacketListenerImpl) (Object) this).player.serverLevel())) return;
         clientIsFloating = false;
         clientVehicleIsFloating = false;
     }

@@ -30,7 +30,6 @@ import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
-import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -82,7 +81,7 @@ class VenusActor extends PathfinderMob implements ResidentBehavior.Resident {
             goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, .55, 160));
             goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 7));
         }
-        targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, LivingEntity.class, 10, true, false, this::hostileTo));
+        targetSelector.addGoal(1, new ResidentBehavior.TallEnemyTargetGoal<>(this, LivingEntity.class, 10, this::hostileTo));
         if (resident != null) resident.install(goalSelector, 4);
     }
 
@@ -112,8 +111,10 @@ class VenusActor extends PathfinderMob implements ResidentBehavior.Resident {
     }
 
     private boolean hostileTo(LivingEntity other) {
-        if (distracted > 0 || !isWithinRestriction(other.blockPosition()) || other == this) return false;
-        if (kind.friendly()) return other instanceof Enemy || other instanceof Player player && resident.wantsToDefend(player);
+        if (distracted > 0 || other == this) return false;
+        if (kind.friendly() && other instanceof Player player) return resident.wantsToDefend(player);
+        if (!ResidentBehavior.withinCombatRestriction(this, other)) return false;
+        if (kind.friendly()) return other instanceof Enemy;
         if (other instanceof Player player) return !player.isCreative() && !player.isSpectator();
         if (bar != null) return false;
         if (other instanceof VenusActor actor)
@@ -141,7 +142,8 @@ class VenusActor extends PathfinderMob implements ResidentBehavior.Resident {
             if (revealed > 0) revealed--;
             entityData.set(EXPOSED, revealed > 0);
         }
-        if (home != null && !isWithinRestriction(blockPosition())) {
+        if (home != null && !isWithinRestriction(blockPosition())
+                && !(getTarget() instanceof Player player && resident != null && resident.wantsToDefend(player))) {
             setTarget(null);
             getNavigation().moveTo(home.getX()+.5, home.getY(), home.getZ()+.5, 1);
             return;

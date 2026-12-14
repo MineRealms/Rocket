@@ -9,6 +9,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.tags.TagKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.inventory.CraftingMenu;
@@ -29,6 +30,7 @@ import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.registries.ForgeRegistries;
 
 @GameTestHolder(IA.MODID)
 @PrefixGameTestTemplate(false)
@@ -132,6 +134,148 @@ public final class ArmoredVehicleTests {
         });
     }
 
+    @GameTest(template = "drift_empty", batch = "armored_vehicle_climb", timeoutTicks = 140)
+    public static void climbingClearsOneBlockAndPreservesTheTerrain(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        var driver = driver(test);
+        var vehicle = vehicle(test, new BlockPos(5, 3, 3), driver);
+        var ramp = test.absolutePos(new BlockPos(5, 3, 5));
+        var wall = test.absolutePos(new BlockPos(5, 4, 9));
+        for (BlockPos pos : BlockPos.betweenClosed(ramp.west(), ramp.east().south(4))) {
+            level.setBlockAndUpdate(pos, Blocks.OAK_PLANKS.defaultBlockState());
+        }
+        for (BlockPos pos : BlockPos.betweenClosed(wall.west(), wall.above().east())) {
+            level.setBlockAndUpdate(pos, Blocks.OAK_LOG.defaultBlockState());
+        }
+
+        vehicle.toggleClimbing(driver);
+        test.assertTrue(vehicle.climbing(), "The driver could not enable climbing");
+        driver.setPlayerInput(0, 1, true, false);
+        test.assertTrue(vehicle.climbing(), "Jump input must leave climb mode alone");
+        driver.setPlayerInput(0, 1, false, false);
+        VehicleImpact.breakAhead(vehicle, level, driver, new Vec3(0, 0, .30));
+        test.assertTrue(level.getBlockState(ramp).is(Blocks.OAK_PLANKS), "Climb mode bypassed the block-break restriction");
+
+        test.succeedWhen(() -> {
+            test.assertTrue(vehicle.getY() >= ramp.getY() + .99 && vehicle.getZ() >= wall.getZ() - 1.7
+                    && vehicle.horizontalCollision, "The vehicle did not climb the step and stop at the tall wall");
+            test.assertTrue(vehicle.getBoundingBox().maxZ <= wall.getZ() + .001
+                    && level.getBlockState(ramp).is(Blocks.OAK_PLANKS) && level.getBlockState(wall).is(Blocks.OAK_LOG),
+                    "Climb mode broke the terrain or clipped through the wall");
+
+            var saved = vehicle.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+            var restored = ArmoredVehicles.VEHICLE.get().create(level);
+            restored.load(saved);
+            test.assertTrue(restored.climbing() && restored.maxUpStep() > 1, "Climb mode did not survive a save/load");
+            vehicle.toggleClimbing(driver);
+            test.assertTrue(!vehicle.climbing() && vehicle.maxUpStep() < 1, "The next press did not restore drive mode");
+        });
+    }
+
+    @GameTest(template = "drift_empty", batch = "armored_vehicle_clearance", timeoutTicks = 110)
+    public static void riderAndHullStopAtLowCeilings(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        var driver = driver(test);
+        var vehicle = vehicle(test, new BlockPos(5, 3, 3), driver);
+        var ceiling = test.absolutePos(new BlockPos(5, 5, 7));
+        for (BlockPos pos : BlockPos.betweenClosed(ceiling.west(), ceiling.east().south(2))) {
+            level.setBlockAndUpdate(pos, Blocks.IRON_BLOCK.defaultBlockState());
+        }
+        test.succeedWhen(() -> {
+            test.assertTrue(vehicle.horizontalCollision && vehicle.getZ() > ceiling.getZ() - 1.6,
+                    "The driver did not reach the low overhang");
+            test.assertTrue(vehicle.getBoundingBox().maxZ <= ceiling.getZ() + .001
+                    && vehicle.getBoundingBox().maxY >= driver.getBoundingBox().maxY - .001
+                    && level.noCollision(driver, driver.getBoundingBox()), "The chassis or rider clipped into the overhang");
+            var safe = vehicle.getDismountLocationForPassenger(driver);
+            test.assertTrue(!vehicle.getBoundingBox().contains(safe) && safe.y < vehicle.getBoundingBox().maxY,
+                    "Dismount must choose open ground beside the vehicle when available");
+        });
+    }
+
+    @GameTest(template = "drift_empty", batch = "spring_tank_craft")
+    public static void threeSteelSpringsUpgradeTheExistingKit(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        var driver = driver(test);
+        var steelSpring = ForgeRegistries.ITEMS.getValue(ResourceLocation.parse("gtceu:steel_spring"));
+        test.assertTrue(steelSpring != null && steelSpring != Items.AIR, "The GregTech steel spring is missing");
+        var grid = new TransientCraftingContainer(new CraftingMenu(0, driver.getInventory()), 3, 3);
+        var base = ArmoredVehicles.KIT.get().getDefaultInstance();
+        base.getOrCreateTag().putFloat("HullIntegrity", 49);
+        base.getOrCreateTag().putBoolean("ClimbMode", true);
+        grid.setItem(1, base);
+        grid.setItem(3, new ItemStack(steelSpring));
+        grid.setItem(5, new ItemStack(steelSpring));
+        var recipes = level.getRecipeManager();
+        test.assertTrue(recipes.getRecipeFor(RecipeType.CRAFTING, grid, level).isEmpty(), "Two springs must not upgrade the kit");
+        grid.setItem(7, new ItemStack(Items.IRON_INGOT));
+        test.assertTrue(recipes.getRecipeFor(RecipeType.CRAFTING, grid, level).isEmpty(), "A non-spring ingredient was accepted");
+        grid.setItem(7, new ItemStack(steelSpring));
+        var recipe = recipes.getRecipeFor(RecipeType.CRAFTING, grid, level).orElseThrow();
+        var upgraded = recipe.assemble(grid, level.registryAccess());
+        test.assertTrue(upgraded.is(ArmoredVehicles.SPRING_KIT.get()) && upgraded.getCount() == 1
+                && upgraded.getTag().getFloat("HullIntegrity") == 49 && upgraded.getTag().getBoolean("ClimbMode"),
+                "The upgrade did not produce one spring tank with the original vehicle state");
+
+        var ground = test.absolutePos(new BlockPos(5, 2, 7));
+        driver.setPos(Vec3.atBottomCenterOf(ground.above().north(3)));
+        driver.setItemInHand(InteractionHand.MAIN_HAND, upgraded);
+        var context = new UseOnContext(driver, InteractionHand.MAIN_HAND,
+                new BlockHitResult(ground.getCenter().add(0, .5, 0), Direction.UP, ground, false));
+        test.assertTrue(upgraded.useOn(context).consumesAction() && upgraded.isEmpty(), "The upgraded kit did not deploy");
+        var spawned = level.getEntities(ArmoredVehicles.SPRING_TANK.get(), new AABB(ground).inflate(3), entity -> true);
+        test.assertTrue(spawned.size() == 1 && spawned.get(0).springTank() && spawned.get(0).climbing()
+                && spawned.get(0).integrity() == 49 && spawned.get(0).getPickResult().is(ArmoredVehicles.SPRING_KIT.get()),
+                "Deployment or pickup did not preserve the spring tank variant and saved vehicle state");
+        test.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "spring_tank_jump", timeoutTicks = 100)
+    public static void onlyTheSpringTankJumpsOnSpace(GameTestHelper test) {
+        floor(test);
+        var springDriver = driver(test);
+        var standardDriver = driver(test);
+        var spring = vehicle(test, new BlockPos(3, 3, 5), springDriver, ArmoredVehicles.SPRING_TANK.get());
+        var ordinary = vehicle(test, new BlockPos(7, 3, 5), standardDriver);
+        var stranger = driver(test);
+        double ground = spring.getY();
+        springDriver.setPlayerInput(0, 0, false, false);
+        standardDriver.setPlayerInput(0, 0, false, false);
+        spring.toggleClimbing(stranger);
+        test.assertTrue(!spring.climbing(), "A non-driver was able to switch modes");
+        spring.toggleClimbing(springDriver);
+
+        test.runAfterDelay(4, () -> {
+            test.assertTrue(spring.onGround() && ordinary.onGround(), "The vehicles must start on firm ground");
+            springDriver.setPlayerInput(0, 0, true, false);
+            standardDriver.setPlayerInput(0, 0, true, false);
+        });
+        test.runAfterDelay(9, () -> {
+            test.assertTrue(spring.getY() > ground + 1.5 && ordinary.getY() == ground,
+                    "Space must lift the spring tank and leave the ordinary hull supported");
+            test.assertTrue(spring.climbing() && !ordinary.climbing(), "Space changed the climbing mode");
+            // Pressing again in midair cannot chain another jump.
+            springDriver.setPlayerInput(0, 0, false, false);
+            springDriver.setPlayerInput(0, 0, true, false);
+        });
+        test.runAfterDelay(29, () -> {
+            test.assertTrue(spring.onGround() && spring.getY() == ground, "An air press was buffered into a second jump on landing");
+            springDriver.setPlayerInput(0, 0, true, false);
+        });
+        test.runAfterDelay(33, () -> {
+            test.assertTrue(spring.getY() == ground, "Holding jump should not keep bouncing");
+            springDriver.setPlayerInput(0, 0, false, false);
+            springDriver.setPlayerInput(0, 0, true, false);
+        });
+        test.runAfterDelay(38, () -> {
+            test.assertTrue(spring.getY() > ground + 1.5, "The spring tank could not jump again after landing");
+            test.succeed();
+        });
+    }
+
     private static void assertRecipe(GameTestHelper test, FakePlayer driver, Item output, Item... ingredients) {
         var level = test.getLevel();
         var grid = new TransientCraftingContainer(new CraftingMenu(0, driver.getInventory()), 3, 3);
@@ -148,9 +292,13 @@ public final class ArmoredVehicleTests {
     }
 
     private static ArmoredVehicle vehicle(GameTestHelper test, BlockPos location, FakePlayer driver) {
+        return vehicle(test, location, driver, ArmoredVehicles.VEHICLE.get());
+    }
+
+    private static ArmoredVehicle vehicle(GameTestHelper test, BlockPos location, FakePlayer driver, EntityType<ArmoredVehicle> type) {
         var level = test.getLevel();
         var pos = test.absolutePos(location);
-        var vehicle = ArmoredVehicles.VEHICLE.get().create(level);
+        var vehicle = type.create(level);
         vehicle.setPos(Vec3.atBottomCenterOf(pos));
         test.assertTrue(level.addFreshEntity(vehicle), "Could not spawn the armored vehicle");
         driver.setPos(Vec3.atBottomCenterOf(pos.north(2)));
