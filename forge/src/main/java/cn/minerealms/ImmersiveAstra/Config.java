@@ -14,20 +14,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-// An example config class. This is not required, but it's a good idea to have one to keep your config organized.
-// Demonstrates how to use Forge's config APIs
 @Mod.EventBusSubscriber(modid = IA.MODID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public class Config
 {
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
-
-    private static final ForgeConfigSpec.BooleanValue LOG_DIRT_BLOCK = BUILDER
-            .comment("Whether to log the dirt block on common setup")
-            .define("logDirtBlock", true);
-
-    private static final ForgeConfigSpec.IntValue MAGIC_NUMBER = BUILDER
-            .comment("A magic number")
-            .defineInRange("magicNumber", 42, 0, Integer.MAX_VALUE);
 
     private static final ForgeConfigSpec.DoubleValue FLIGHT_TRANSITION_ALTITUDE = BUILDER
             .comment("Overworld flight boundary to space Y=64. Atmosphere uses the same server-synced height.")
@@ -47,10 +37,6 @@ public class Config
                     "One chunk request at a time, at most five starts per second while a player is above Y=300 or in space.")
             .define("generateOrbitalTerrain", true);
 
-    public static final ForgeConfigSpec.ConfigValue<String> MAGIC_NUMBER_INTRODUCTION = BUILDER
-            .comment("What you want the introduction message to be for the magic number")
-            .define("magicNumberIntroduction", "The magic number is... ");
-
     // a list of strings that are treated as resource locations for items
     private static final ForgeConfigSpec.ConfigValue<List<? extends String>> ITEM_STRINGS = BUILDER
             .comment("A list of items to log on common setup.")
@@ -58,13 +44,10 @@ public class Config
 
     static final ForgeConfigSpec SPEC = BUILDER.build();
 
-    public static boolean logDirtBlock;
-    public static int magicNumber;
     public static volatile double flightTransitionAltitude = AscentProfile.DEFAULT_TRANSITION_ALTITUDE;
     public static volatile boolean rocketSpaceFlight = true;
     public static volatile boolean debugElytraSpaceFlight = true;
     public static volatile boolean generateOrbitalTerrain = true;
-    public static String magicNumberIntroduction;
     public static Set<Item> items = Set.of();
     public static volatile long loadRevision;
 
@@ -79,13 +62,10 @@ public class Config
     static void onLoad(final ModConfigEvent event)
     {
         if (event.getConfig().getSpec() != SPEC || event instanceof ModConfigEvent.Unloading) return;
-        logDirtBlock = LOG_DIRT_BLOCK.get();
-        magicNumber = MAGIC_NUMBER.get();
         flightTransitionAltitude = FLIGHT_TRANSITION_ALTITUDE.get();
         rocketSpaceFlight = ROCKET_SPACE_FLIGHT.get();
         debugElytraSpaceFlight = DEBUG_ELYTRA_SPACE_FLIGHT.get();
         generateOrbitalTerrain = GENERATE_ORBITAL_TERRAIN.get();
-        magicNumberIntroduction = MAGIC_NUMBER_INTRODUCTION.get();
 
         // convert the list of strings into a set of items
         items = ITEM_STRINGS.get().stream()

@@ -1,10 +1,10 @@
 package cn.minerealms.ImmersiveAstra.station;
 
 import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
+import cn.minerealms.ImmersiveAstra.propulsion.Propulsion;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.gregtechceu.gtceu.common.recipe.builder.GTRecipeBuilder;
-import com.gregtechceu.gtceu.data.block.GTBlocks;
 import com.gregtechceu.gtceu.data.item.GTItems;
 import com.gregtechceu.gtceu.data.material.GTMaterials;
 import com.gregtechceu.gtceu.data.recipe.GTRecipeTypes;
@@ -17,7 +17,6 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.PushReaction;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.*;
 import static cn.minerealms.ImmersiveAstra.station.StationModule.*;
 import static com.gregtechceu.gtceu.api.GTValues.*;
@@ -31,7 +30,7 @@ final class StationEngineering {
     static final DeferredItem<Item> DIAGNOSTIC = ITEMS.register("station_diagnostic", Diagnostic::new);
     static final DeferredItem<BlockItem> FIELD_PANEL_ITEM = ITEMS.registerSimpleBlockItem(StationSystems.FIELD);
     static final DeferredItem<Item> KIT = ITEMS.registerSimpleItem("s0_station_kit");
-    static final DeferredItem<Item> PACK = ITEMS.registerSimpleItem("station_structural_pack");
+    static final DeferredItem<Item> PACK = ITEMS.registerSimpleItem(StationMaterials.STRUCTURAL_PACK);
     static final DeferredItem<Item> UPPER_DECK = ITEMS.registerSimpleItem("upper_deck_kit");
     static final DeferredItem<Item> LOWER_DECK = ITEMS.registerSimpleItem("lower_deck_kit");
     static final DeferredItem<Item> VACUUM_BLANK = ITEMS.registerSimpleItem("vacuum_brazed_blank");
@@ -53,10 +52,6 @@ final class StationEngineering {
         BLOCKS.register(bus);
         bus.addListener(CabinPlatform::register);
         ITEMS.register(bus);
-        bus.addListener((BuildCreativeModeTabContentsEvent e) -> {
-            if (e.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES)
-                ITEMS.getEntries().forEach(item -> e.accept(item.get()));
-        });
     }
 
     static GTRecipeBuilder assembler(String name, int tier, int duration) {
@@ -171,6 +166,9 @@ final class StationEngineering {
                 .inputItems(StationModules.RAIL.get(), 2).inputItems(plate, GTMaterials.NiobiumTitanium, 4)
                 .inputFluids(GTMaterials.Polybenzimidazole.getFluid(576))
                 .outputItems(StationModules.SUBSTRATE.get(), 4).save(provider);
+        craft(StationMachines.recipes.get(MATERIALS), "microgravity_substrate_from_matrix", MATERIALS, 700)
+                .inputItems(StationModules.MATRIX.get()).inputItems(Propulsion.SEAL.get(), 2)
+                .outputItems(StationModules.SUBSTRATE.get(), 4).save(provider);
         craft(StationMachines.recipes.get(MATERIALS), "cryogenic_manifolds", MATERIALS, 780)
                 .inputItems(AstraIndustryRecipes.ORBITAL_LOAD_RING.get())
                 .inputItems(AstraIndustryRecipes.ORBITAL_THERMAL_PANEL.get(), 2)
@@ -182,6 +180,9 @@ final class StationEngineering {
                 .inputItems(StationModules.SUBSTRATE.get(), 2).inputItems(AstraIndustryRecipes.CRYOGENIC_MANIFOLD.get(), 2)
                 .inputItems(GTItems.ELECTRIC_MOTOR_ZPM.get(), 2).inputItems(GTItems.SENSOR_ZPM.get(), 2)
                 .inputItems(CustomTags.ZPM_CIRCUITS, 2)
+                .outputItems(AstraIndustryRecipes.LINEAR_DRIVE.get(), 3).save(provider);
+        craft(StationMachines.recipes.get(PRECISION), "precision_linear_drive_from_feed", PRECISION, 1400)
+                .inputItems(StationModules.SUBSTRATE.get(), 2).inputItems(StationModules.FEED.get())
                 .outputItems(AstraIndustryRecipes.LINEAR_DRIVE.get(), 3).save(provider);
         craft(StationMachines.recipes.get(SMELTERY), "refined_alloy", SMELTERY, 680)
                 .inputItems(cn.minerealms.ImmersiveAstra.lunar.SurveyTools.CONCENTRATE.get(),2)

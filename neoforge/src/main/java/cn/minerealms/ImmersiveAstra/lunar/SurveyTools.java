@@ -26,7 +26,6 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.CommonHooks;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.DeferredItem;
 
 public final class SurveyTools {
@@ -39,11 +38,6 @@ public final class SurveyTools {
     private static ResourceLocation id(String name) { return ResourceLocation.fromNamespaceAndPath(Astra.MOD_ID, name); }
 
     static void init(IEventBus bus) {
-        bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() != CreativeModeTabs.TOOLS_AND_UTILITIES) return;
-            event.accept(MANEUVER.get());
-            if (ModList.get().isLoaded("gcyr")) event.accept(CANISTER.get());
-        });
     }
 
     static void addRecipes(RecipeOutput out) {

@@ -11,13 +11,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -52,10 +50,6 @@ public final class LunarResonance {
                 .requiresCorrectToolForDrops().lightLevel(s -> 10)));
         BLOCKS.register(bus);
         ITEMS.register(bus);
-    }
-
-    public static void displayItems(CreativeModeTab.Output output) {
-        if (ModList.get().isLoaded("gcyr")) ITEMS.getEntries().forEach(entry -> output.accept(entry.get()));
     }
 
     static Component message(String key, Object... args) {

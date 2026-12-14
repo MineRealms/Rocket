@@ -69,7 +69,7 @@
 
 ## 时间与参考系
 
-现有 [UniverseClock](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/core/celestial/UniverseClock.java) 以服务器 tick 计时。地月接驳按 3,600 tick 飞完，而 [CelestialEngine.transferObserver](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/core/celestial/CelestialEngine.java) 当前用同一时刻的两个参考轨道和三次曲线。现有 [OrbitalNavigation](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/rocket/OrbitalNavigation.java) 已有近地滑行、有限时长机动和质量变化。它的地心模型不能直接跨成日心坐标。[长期货船](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/InterplanetaryFreight.java) 还有独立的距离计时和出港扣款。
+现有 [UniverseClock](../../common/src/main/java/cn/minerealms/ImmersiveAstra/core/celestial/UniverseClock.java) 以服务器 tick 计时。地月接驳按 3,600 tick 飞完，而 [CelestialEngine.transferObserver](../../common/src/main/java/cn/minerealms/ImmersiveAstra/core/celestial/CelestialEngine.java) 当前用同一时刻的两个参考轨道和三次曲线。现有 [OrbitalNavigation](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/rocket/OrbitalNavigation.java) 已有近地滑行、有限时长机动和质量变化。它的地心模型不能直接跨成日心坐标。[长期货船](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/InterplanetaryFreight.java) 还有独立的距离计时和出港扣款。
 
 建议只增加每航次的任务时间。公共时钟继续服务全服站点、太阳能、机器、天气和其他玩家。任务时间用于积分多日航程，绝不让飞行顺带产出数天电力、跳过别人冷却或调动全服天体。
 

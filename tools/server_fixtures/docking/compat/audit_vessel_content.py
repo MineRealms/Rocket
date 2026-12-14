@@ -357,7 +357,7 @@ def check_recipe_sources(audit: Audit) -> None:
             audit.require(candidate in REGISTRY_IDS,
                           f"GT docking recipe references an unavailable ordinary item/block: {candidate}")
 
-    transit = ROOT / "forge/src/main/java/cn/minerealms/ImmersiveAstra/core/celestial/TransitPlan.java"
+    transit = ROOT / "common/src/main/java/cn/minerealms/ImmersiveAstra/core/celestial/TransitPlan.java"
     parts = ROOT / "forge/src/main/java/cn/minerealms/ImmersiveAstra/propulsion/OrbitalDriveParts.java"
     recipes = ROOT / "forge/src/main/java/cn/minerealms/ImmersiveAstra/propulsion/OrbitalDriveRecipes.java"
     transit_text = transit.read_text(encoding="utf-8")

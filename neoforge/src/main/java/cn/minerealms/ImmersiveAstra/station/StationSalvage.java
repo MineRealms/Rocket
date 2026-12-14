@@ -68,7 +68,7 @@ final class StationSalvage {
             var plan = annex.plan();
             plan(root,plan,null);
             refund.merge((annex.exits().size()==1 ? CARGO_KIT : NODE_KIT).get(),1,Integer::sum);
-            refund.merge(PACK.get(),(plan.walls().size()+31)/32,Integer::sum);
+            refund.merge(PACK.get(), StationMaterials.packsForBlocks(plan.walls().size()), Integer::sum);
         }
         if (s.berthGuide) refund.merge(BERTH_GUIDE.get(),1,Integer::sum);
         volume.addAll(shell.keySet());

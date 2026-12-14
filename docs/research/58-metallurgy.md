@@ -11,7 +11,7 @@
 | ZPM | 木卫一辉铜矿和热震陶芯，木卫三铬铁矿、氩和交错叠芯。 | 建造梯度层合机，加工梯度换热面板与热障衬板。 |
 | UV | 土卫六柔性冷封圈，冥王星氮与铬铁矿。 | 增加磨损与低温验收配方，生产采矿和运输用的可换导向面。 |
 
-材料和档位见[采矿分布](../41-space-mining.md)、[行星工业手册](../57-planet-industries.md)与 [SurveySite](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/planetary/shared/SurveySite.java)。[共享 PlanetProcess](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/planetary/shared/PlanetProcess.java)当前登记压缩、搅拌、组装和装配线作业，具有单一物品产出、可选扫描前置和非消耗工装。两端的 [Forge 配方适配器](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/compat/industry/PlanetaryRecipes.java)、[NeoForge 配方适配器](../../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/compat/industry/PlanetaryRecipes.java)分别解析本地材料与流体；基准耗电用对应档的 `GTValues.VA`。方案沿用无附属的档位板材和研究前置。
+材料和档位见[采矿分布](../41-space-mining.md)、[行星工业手册](../57-planet-industries.md)与 [SurveySite](../../common/src/main/java/cn/minerealms/ImmersiveAstra/planetary/shared/SurveySite.java)。[共享 PlanetProcess](../../common/src/main/java/cn/minerealms/ImmersiveAstra/planetary/shared/PlanetProcess.java)当前登记压缩、搅拌、组装和装配线作业，具有单一物品产出、可选扫描前置和非消耗工装。两端的 [Forge 配方适配器](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/compat/industry/PlanetaryRecipes.java)、[NeoForge 配方适配器](../../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/compat/industry/PlanetaryRecipes.java)分别解析本地材料与流体；基准耗电用对应档的 `GTValues.VA`。方案沿用无附属的档位板材和研究前置。
 
 ## 调研与设计取舍
 

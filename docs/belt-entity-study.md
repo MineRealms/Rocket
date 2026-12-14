@@ -18,7 +18,7 @@
 
 ## 为什么不逐方块建实体
 
-下表直接调用 [BeltField](../forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltField.java) 的密度函数，按生成器同样的条件挖去裂隙。每行是一个实际种子样本，形状、长宽比会影响结果。计数未扣除后来放入的遗迹，也没有加入外围碎片。
+下表直接调用 [BeltField](../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltField.java) 的密度函数，按生成器同样的条件挖去裂隙。每行是一个实际种子样本，形状、长宽比会影响结果。计数未扣除后来放入的遗迹，也没有加入外围碎片。
 
 | 半径（格） | 形状编号 | 主体实心格 | 逐格实体化需要的对象 |
 | ---: | ---: | ---: | ---: |
@@ -85,4 +85,4 @@ MC 的 [ChunkStatus](https://mappings.dev/1.20.1/net/minecraft/world/level/chunk
 
 先在独立测试维度做一颗可采掘、可旋转的大岩体，验证船体高速擦碰、多人登临、同格竞争、重新登录和保存恢复。再加入 1、4、16 名玩家的同矿场与分散航行对照，记录主线程 P50/P95/P99、区块就绪时间、网格上传峰值、网络带宽、堆内存、GC 暂停和 GPU 帧时间。最后才考虑废站机器和已有区块的迁移。已有矿井和玩家建筑没有可靠的逐格归属记录，迁移前应在副本上比对方块、容器和掉落，保留回滚路径。
 
-可复现代码见 [分布、边界与索引测试](../tools/server_fixtures/docking/compat/BeltSamplingAudit.java)、[实体规模采样](../tools/server_fixtures/docking/compat/BeltEntityStudy.java) 和 [主带飞行与遗迹测试](../forge/src/test/java/cn/minerealms/ImmersiveAstra/expedition/BeltAssertions.java)。
+可复现代码见 [分布、边界与索引测试](../tools/server_fixtures/docking/compat/BeltSamplingAudit.java)、[实体规模采样](../tools/server_fixtures/docking/compat/BeltEntityStudy.java) 和 [主带飞行与遗迹测试](../common/src/test/java/cn/minerealms/ImmersiveAstra/expedition/BeltAssertions.java)。

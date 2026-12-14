@@ -36,11 +36,6 @@ public final class Boards extends BoardStore {
 
     public static boolean telemetry() { return net.minecraftforge.fml.ModList.get().isLoaded("gtceu"); }
 
-    public static void display(CreativeModeTab.Output output) {
-        output.accept(BASIC.get());
-        output.accept(DIGITAL.get());
-    }
-
     public static Boards get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(tag -> {
             var boards = new Boards();

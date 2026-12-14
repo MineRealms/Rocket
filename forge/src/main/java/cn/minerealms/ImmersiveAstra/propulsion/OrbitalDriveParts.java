@@ -1,12 +1,9 @@
 package cn.minerealms.ImmersiveAstra.propulsion;
 
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import cn.minerealms.ImmersiveAstra.IA;
 import net.minecraft.world.item.BlockItem;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
-import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.RegistryObject;
 
 public final class OrbitalDriveParts {
@@ -36,20 +33,8 @@ public final class OrbitalDriveParts {
 
     private OrbitalDriveParts() {}
 
-    public static void init(IEventBus bus) {
-        bus.addListener(OrbitalDriveParts::creative);
-    }
-
-    private static void creative(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey() != CreativeModeTabs.TOOLS_AND_UTILITIES) return;
-        for (var entry : java.util.List.of(RCS_CHEMICAL_ITEM, RCS_ELECTRIC_ITEM,
-                FISSION_ENGINE_MK1, FISSION_ENGINE_MK2, FUSION_ENGINE_MK1, FUSION_ENGINE_MK2, WARP_ENGINE,
-                FISSION_CARTRIDGE, FUSION_CARTRIDGE, WARP_CELL, SPENT_CARTRIDGE, REPAIR_DRONE, HULL_PATCH,
-                DRIVE_NOZZLE_LINER, CRYOGENIC_FLOW_MANIFOLD, MAGNETIC_CONFINEMENT_COIL,
-                EXPANDABLE_RADIATOR, WARP_FIELD_RING, DRIVE_CARTRIDGE_SHELL)) {
-            event.accept(entry.get());
-        }
-    }
+    /** Trigger registration with IA.ITEMS and IA.BLOCKS during mod construction. */
+    public static void init() {}
 
     private static RegistryObject<Item> part(String name, int stackSize) {
         return IA.ITEMS.register(name, () -> new Item(new Item.Properties().stacksTo(stackSize)));

@@ -1,31 +1,14 @@
 plugins {
-    id 'java'
     id 'dev.kikugie.stonecutter'
-    id 'net.neoforged.moddev' version '2.0.148' apply false
+    id 'net.neoforged.moddev' version '2.0.148'
 }
 
 group = 'cn.minerealms'
 version = '1.0.0-1.21.1-alpha.1'
-def legacy = rootProject.file('../forge')
-if (minecraft_version == '1.20.1') {
-    def forge = tasks.register('forgeBuild', Exec) {
-        workingDir legacy
-        def windows = System.getProperty('os.name').startsWith('Windows')
-        def args = windows ? ['cmd', '/c', 'gradlew.bat'] : ['sh', 'gradlew']
-        if (gradle.startParameter.offline) args += '--offline'
-        def paths = ['JAVA8_HOME', 'JAVA17_HOME', 'JAVA25_HOME'].collect { System.getenv(it) }.findAll()
-        if (paths) args += "-Dorg.gradle.java.installations.paths=${paths.join(',')}"
-        def ftb = providers.gradleProperty('ftbMaven').orNull
-        if (ftb) args += "-PftbMaven=${ftb}"
-        commandLine(args + ['--max-workers=1', 'build'])
-    }
-    tasks.named('assemble') { dependsOn forge }
-    tasks.withType(JavaCompile).configureEach { enabled = false }
-    tasks.withType(Jar).configureEach { enabled = false }
-    return
-}
+def repository = rootProject.layout.projectDirectory.dir('..')
+def legacy = repository.dir('forge').asFile
+def common = repository.dir('common')
 
-apply plugin: 'net.neoforged.moddev'
 base.archivesName = 'immersiveastra-neoforge'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge {
@@ -79,22 +62,24 @@ dependencies {
     }
 }
 
-def sharedSources = tasks.register('sharedSources', Sync) {
-    from(rootProject.file('../common/src/main/java')) {
-        // The pinned 7.5.2 build predates GT's api.pattern package rename.
-        filesMatching('**/vessel/VesselMachines.java') {
-            filter { line -> line.replace('com.gregtechceu.gtceu.api.pattern.', 'com.gregtechceu.gtceu.api.multiblock.') }
-        }
+// The pinned GTCEu 7.5.2 build predates the api.pattern package rename.
+def vesselMachines = 'cn/minerealms/ImmersiveAstra/belt/vessel/VesselMachines.java'
+def commonJava = objects.sourceDirectorySet('commonJava', 'Shared Java')
+commonJava.srcDir common.dir('src/main/java')
+commonJava.exclude vesselMachines
+def gtceuCompatibility = tasks.register('generateGtceuCompatibility', Sync) {
+    from(common.dir('src/main/java')) {
+        include vesselMachines
+        filteringCharset = 'UTF-8'
+        filter { line -> line.replace('com.gregtechceu.gtceu.api.pattern.', 'com.gregtechceu.gtceu.api.multiblock.') }
     }
-    from(new File(legacy, 'src/main/java')) {
-        include '**/expedition/Belt*.java', '**/expedition/Expeditions.java', '**/core/station/*.java', '**/board/shared/*.java', '**/shipyard/shared/*.java', '**/freight/FerryFlight.java', '**/planetary/shared/*.java', '**/expedition/Outer*.java', '**/client/station/StationDirectoryScreen.java', '**/client/elevator/ElevatorRide.java', '**/client/elevator/LiftAnimation.java', '**/elevator/LiftConsole.java', '**/hv/HvVehicle.java', '**/hv/HvPropulsion.java', '**/hv/HvFlightComputer.java',
-                '**/hv/HvMissionPurpose.java', '**/hv/HvCargo.java',
-                '**/core/celestial/*.java', '**/core/progression/*.java', '**/core/body/*.java',
-                '**/core/feature/*.java', '**/ImmersiveAstra/flight/*.java', '**/dimension/Flight*.java'
-    }
-    into layout.buildDirectory.dir('generated/shared')
+    into layout.buildDirectory.dir('generated/gtceu/java')
 }
-tasks.named('compileJava') { source sharedSources }
+
+sourceSets.main.java.source commonJava
+sourceSets.main.resources.srcDir common.dir('src/main/resources')
+sourceSets.test.java.srcDir common.dir('src/test/java')
+tasks.named('compileJava') { source gtceuCompatibility }
 
 def assets = new File(legacy, 'src/main/resources/assets/immersiveastra')
 def extra = rootProject.file('src/main/resources/assets/immersiveastra/flight')
@@ -121,7 +106,6 @@ def translations = tasks.register('translations') {
     }
 }
 tasks.named('processResources') {
-    from(rootProject.file('../common/src/main/resources'))
     from(rootProject.file('../art/branding/immersiveastra-dark.png'))
     from translations
     from(new File(legacy, 'src/main/resources')) { include 'data/immersiveastra/**/asteroid_belt.json', 'data/immersiveastra/celestial/**', 'data/immersiveastra/heavy_ground_structure.json' }
@@ -192,13 +176,13 @@ tasks.named('test') { dependsOn verifyFlight; failOnNoDiscoveredTests = false }
 
 tasks.named('compileTestJava') {
     classpath += sourceSets.main.compileClasspath
-    source fileTree(new File(legacy,'src/test/java')) { include '**/CelestialAssertions.java', '**/BeltAssertions.java', '**/VesselMathAssertions.java', '**/WhiteboardAssertions.java', '**/PlanetIndustryAssertions.java', '**/OrbitalShipyardAssertions.java' }
 }
 def verifyVesselPhysics = tasks.register('verifyVesselPhysics', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = files(sourceSets.test.output, sourceSets.main.output, sourceSets.main.compileClasspath.filter { it.name.startsWith('joml-') })
     mainClass = 'cn.minerealms.ImmersiveAstra.belt.vessel.VesselMathAssertions'
 }
+apply from: rootProject.file('../common/verify-catalog.gradle')
 def verifyBelt = tasks.register('verifyBelt', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = files(sourceSets.test.output, sourceSets.main.output)

@@ -40,11 +40,6 @@ public final class Boards extends BoardStore {
 
     public static boolean telemetry() { return true; }
 
-    public static void display(CreativeModeTab.Output output) {
-        output.accept(BASIC.get());
-        output.accept(DIGITAL.get());
-    }
-
     public static Boards get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(new Factory<>(Boards::new, (tag, registries) -> {
             var boards = new Boards();

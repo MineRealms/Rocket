@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.lunar;
 
 import cn.minerealms.ImmersiveAstra.propulsion.Propulsion;
+import cn.minerealms.ImmersiveAstra.propulsion.PropellantPackaging;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.common.recipe.builder.GTRecipeBuilder;
 import com.gregtechceu.gtceu.data.item.GTItems;
@@ -96,20 +97,25 @@ final class LunarRecipes {
                 .inputItems(new ItemStack(Items.PAPER))
                 .notConsumable(Propulsion.ORBITAL_DATA.get())
                 .circuitMeta(25)
-                .outputItems(LunarSystems.ANALYSIS_CELL.get()).EUt(hv).duration(200).save(provider);
+                .outputItems(LunarSystems.ANALYSIS_CELL.get()).EUt(PropellantPackaging.LUNAR_ANALYSIS_EUT)
+                .duration(PropellantPackaging.LUNAR_ANALYSIS_TICKS).save(provider);
 
-        var lox = BuiltInRegistries.FLUID.getOptional(ResourceLocation.parse("gtceu:liquid_oxygen")).orElseThrow();
-        for (String fuel : new String[]{"light_fuel", "kerosene", "rp_1_rocket_fuel"}) {
-            BuiltInRegistries.FLUID.getOptional(ResourceLocation.parse("gtceu:" + fuel)).ifPresent(fluid ->
-                    GTRecipeBuilder.of(ResourceLocation.fromNamespaceAndPath(LunarSystems.MODID, "lunar_fuel/" + fuel),
+        var lox = BuiltInRegistries.FLUID.getOptional(ResourceLocation.parse(PropellantPackaging.OXIDIZER)).orElseThrow();
+        for (String fuelId : PropellantPackaging.CHEMICAL_FUELS) {
+            var id = ResourceLocation.parse(fuelId);
+            BuiltInRegistries.FLUID.getOptional(id).ifPresent(fluid ->
+                    GTRecipeBuilder.of(ResourceLocation.fromNamespaceAndPath(LunarSystems.MODID, "lunar_fuel/" + id.getPath()),
                                     GTRecipeTypes.LARGE_CHEMICAL_RECIPES)
                             .inputItems(LunarSystems.LANDER.get())
                             .inputItems(LunarSystems.TRANSFER_STAGE.get())
-                            .inputFluids(new FluidStack(fluid, 1600), new FluidStack(lox, 2880),
-                                    GTMaterials.Oxygen.getFluid(900))
+                            .inputFluids(new FluidStack(fluid, PropellantPackaging.LUNAR_FUEL),
+                                    new FluidStack(lox, PropellantPackaging.LUNAR_OXIDIZER),
+                                    GTMaterials.Oxygen.getFluid(PropellantPackaging.LUNAR_OXYGEN))
                             .outputItems(LunarSystems.FUELED.get())
                             // Transfer commissioning 100 kEU plus the original 200 kEU cabin reserve.
-                            .duration(750).EUt(400).save(provider));
+                            .duration(PropellantPackaging.chargeDuration(
+                                    PropellantPackaging.LUNAR_COMMISSIONING_EU + PropellantPackaging.LUNAR_CABIN_EU))
+                            .EUt(PropellantPackaging.CHARGE_EUT).save(provider));
         }
     }
 }

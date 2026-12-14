@@ -8,7 +8,6 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Mirror;
@@ -163,19 +162,6 @@ public final class DockContent {
         var supplier = ITEMS.get(id);
         if (supplier == null) throw new IllegalArgumentException("Unknown dock item: " + id);
         return supplier.get();
-    }
-
-    public static void display(CreativeModeTab.Output output) {
-        ITEMS.values().forEach(item -> output.accept(item.get()));
-    }
-
-    public static void displayBlocks(CreativeModeTab.Output output) {
-        BLOCKS.keySet().forEach(id -> output.accept(ITEMS.get(id).get()));
-    }
-
-    public static void displayComponents(CreativeModeTab.Output output) {
-        for (int tier = 1; tier <= 5; tier++) output.accept(item("vessel_small_engine_mk" + tier));
-        output.accept(item("vessel_spent_pair"));
     }
 
     private DockContent() {}

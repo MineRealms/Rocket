@@ -6,7 +6,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
@@ -51,10 +50,6 @@ public abstract class RuinLedger extends SavedData {
             BLOCKS.put(id,ref);
             ITEMS.add(items.apply(id, () -> new BlockItem(ref.get(),new Item.Properties())));
         }
-    }
-
-    public static void display(CreativeModeTab.Output output) {
-        ITEMS.forEach(item -> output.accept(item.get()));
     }
 
     public static Block block(String id) { return BLOCKS.get(id).get(); }

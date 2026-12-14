@@ -21,7 +21,6 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
@@ -43,7 +42,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
@@ -94,7 +92,7 @@ public final class StationSystems {
     public static final DeferredItem<net.minecraft.world.item.BlockItem> CASING_ITEM = ITEMS.registerSimpleBlockItem(HULL);
     public static final DeferredItem<net.minecraft.world.item.BlockItem> BULKHEAD_ITEM = ITEMS.registerSimpleBlockItem(LOCK);
     static final DeferredItem<Item> FRAME = ITEMS.registerSimpleItem("s0_station_frame");
-    public static final DeferredItem<Item> CORE = ITEMS.register("station_core", Core::new);
+    public static final DeferredItem<Item> CORE = ITEMS.register(StationMaterials.CORE, Core::new);
     private static final int[][] LANDINGS = {{0,0}, {1,0}, {-1,0}, {0,1}, {0,-1}, {1,1}, {-1,1}, {1,-1}, {-1,-1}};
 
     private StationSystems() {}
@@ -140,16 +138,6 @@ public final class StationSystems {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) -> {
             var level = event.getServer().getLevel(SpaceRuntime.host());
             if (level != null && level.getGameTime() % 20 == 0) StationIndex.get(level).tick(level);
-        });
-        bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
-                cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.display(event);
-                cn.minerealms.ImmersiveAstra.board.Boards.display(event);
-                event.accept(CASING_ITEM.get());
-                event.accept(BULKHEAD_ITEM.get());
-                event.accept(FRAME.get());
-                event.accept(CORE.get());
-            }
         });
         SpaceRuntime.setGravityField(entity -> {
             Level level = entity.level();
@@ -217,7 +205,7 @@ public final class StationSystems {
                 .inputItems(plate, GTMaterials.Steel, 4).inputItems(plate, GTMaterials.Aluminium, 4)
                 .inputItems(Propulsion.SEAL.get(), 2).inputItems(ring, GTMaterials.Steel, 2)
                 .outputItems(FRAME.get(), 4).EUt(GTValues.VA[GTValues.HV]).duration(450).save(output);
-        GTRecipeBuilder.of(ResourceLocation.fromNamespaceAndPath(ID, "station/station_core"),
+        GTRecipeBuilder.of(ResourceLocation.fromNamespaceAndPath(ID, "station/" + StationMaterials.CORE),
                 GTRecipeTypes.ASSEMBLER_RECIPES)
                 .inputItems(FRAME.get(), 4).inputItems(CrewSystems.LIFE_SUPPORT.get())
                 .inputItems(Propulsion.DOCKING_COLLAR.get()).inputItems(Propulsion.PV_CELL.get(), 4)

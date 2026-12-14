@@ -1,6 +1,12 @@
 package cn.minerealms.ImmersiveAstra.hv.gt;
 
+import cn.minerealms.ImmersiveAstra.hv.ArcaneContent;
+import cn.minerealms.ImmersiveAstra.hv.FueledFlightKit;
+import cn.minerealms.ImmersiveAstra.hv.HvBlocks;
 import cn.minerealms.ImmersiveAstra.hv.HvContent;
+import cn.minerealms.ImmersiveAstra.hv.HvPropulsion;
+import cn.minerealms.ImmersiveAstra.hv.HvVehicle;
+import cn.minerealms.ImmersiveAstra.propulsion.PropellantPackaging;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.common.data.GTItems;
@@ -9,11 +15,15 @@ import com.gregtechceu.gtceu.common.data.GTMaterials;
 import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
 import com.gregtechceu.gtceu.data.recipe.builder.GTRecipeBuilder;
 import com.gregtechceu.gtceu.data.recipe.CustomTags;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.recipes.FinishedRecipe;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraftforge.fluids.FluidStack;
 
+import java.util.Locale;
 import java.util.function.Consumer;
 
 import static com.gregtechceu.gtceu.api.data.tag.TagPrefix.dust;
@@ -27,6 +37,14 @@ public final class HvRecipes {
     public static void register(Consumer<FinishedRecipe> provider) {
         int mv = GTValues.VA[GTValues.MV];
         int hv = GTValues.VA[GTValues.HV];
+
+        assembler("mission_control")
+                .inputItems(plate, GTMaterials.Aluminium, 6)
+                .inputItems(GTItems.TOOL_DATA_STICK.get())
+                .inputItems(GTItems.SENSOR_HV.get())
+                .inputItems(GTItems.ELECTRONIC_CIRCUIT_MV.get(), 4)
+                .outputItems(HvBlocks.MISSION_CONTROL_ITEM.get()).EUt(hv).duration(600).save(provider);
+        fuelPackaging(provider);
 
         assembler("seal")
                 .circuitMeta(5)
@@ -162,6 +180,42 @@ public final class HvRecipes {
                 .inputItems(HvContent.GUIDANCE_DATA.get())
                 .outputItems(HvContent.L10_KIT.get())
                 .EUt(hv).duration(900)
+                .save(provider);
+    }
+
+    private static void fuelPackaging(Consumer<FinishedRecipe> provider) {
+        Fluid oxidizer = BuiltInRegistries.FLUID.getOptional(ResourceLocation.parse(PropellantPackaging.OXIDIZER)).orElse(null);
+        if (oxidizer != null) {
+            for (String fuelId : PropellantPackaging.CHEMICAL_FUELS) {
+                var id = ResourceLocation.parse(fuelId);
+                Fluid fuel = BuiltInRegistries.FLUID.getOptional(id).orElse(null);
+                if (fuel == null) continue;
+                for (HvVehicle vehicle : HvVehicle.values()) {
+                    packageKit(provider, id.getPath(), vehicle, HvPropulsion.CHEMICAL, fuel, oxidizer, fuelId);
+                }
+            }
+        }
+        for (HvPropulsion profile : HvPropulsion.values()) {
+            if (!profile.arcane() || !ArcaneContent.enabled(profile)) continue;
+            var id = ResourceLocation.parse(profile.fuelId());
+            Fluid fuel = BuiltInRegistries.FLUID.getOptional(id).orElse(null);
+            if (fuel != null) packageKit(provider, profile.name().toLowerCase(Locale.ROOT).replace("_v1", ""),
+                    HvVehicle.L10, profile, fuel, oxidizer, id.toString());
+        }
+    }
+
+    private static void packageKit(Consumer<FinishedRecipe> provider, String route, HvVehicle vehicle,
+                                   HvPropulsion profile, Fluid fuel, Fluid oxidizer, String fuelId) {
+        var recipe = GTRecipeBuilder.of(ResourceLocation.fromNamespaceAndPath("immersiveastra",
+                        "hv/fuel/" + vehicle.name().toLowerCase(Locale.ROOT) + "/" + route),
+                        GTRecipeTypes.LARGE_CHEMICAL_RECIPES)
+                .inputItems(FueledFlightKit.dryKit(vehicle))
+                .inputFluids(new FluidStack(fuel, profile.fuelMb(vehicle)));
+        int oxygen = profile.oxygenMb(vehicle);
+        if (oxygen > 0) recipe.inputFluids(new FluidStack(oxidizer, oxygen));
+        if (profile.arcane()) recipe.inputItems(ArcaneContent.engine(profile)).notConsumable(HvContent.ORBITAL_DATA.get());
+        recipe.outputItems(FueledFlightKit.stack(vehicle, profile, fuelId))
+                .EUt(PropellantPackaging.CHARGE_EUT).duration(PropellantPackaging.chargeDuration(vehicle.batteryEu))
                 .save(provider);
     }
 

@@ -14,7 +14,7 @@
 | LP-4 所指的超重型发射场 `launch_complex` | S-50 | 代码注册名是 Launch Complex。保留传统载人地球往返，也能在空载乘员、已装货加注时提交 UHV 重型电梯建材任务。 | 有历史载人往返和分段货运证据。整线自动化、进度门槛及正式建设玩法仍需收口。 |
 | LP-3 | H-40 | IV 重型运力，首批用于大型舱段和整批地球轨道货运。 | [规划](51-h40-lp3-design.md)。 |
 
-[HV 注册](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvMachines.java#L22) · [超重型发射场注册](../forge/src/main/java/cn/minerealms/ImmersiveAstra/launch/gt/LaunchComplexRegistration.java#L32) · [研发目录](../forge/src/main/java/cn/minerealms/ImmersiveAstra/core/progression/ProgressionCatalog.java#L20) · [HV 首航验证](27-hv-first-flight.md) · [超重型载人往返记录](23-d0-provider-implementation.md)
+[HV 注册](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvMachines.java#L22) · [超重型发射场注册](../forge/src/main/java/cn/minerealms/ImmersiveAstra/launch/gt/LaunchComplexRegistration.java#L32) · [研发目录](../common/src/main/java/cn/minerealms/ImmersiveAstra/core/progression/ProgressionCatalog.java#L20) · [HV 首航验证](27-hv-first-flight.md) · [超重型载人往返记录](23-d0-provider-implementation.md)
 
 ## 已经形成的闭环
 

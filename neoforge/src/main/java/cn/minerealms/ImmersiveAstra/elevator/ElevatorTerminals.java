@@ -37,10 +37,8 @@ public final class ElevatorTerminals {
     static void registerMachines() {
         ground = terminal("space_elevator_ground_terminal", "Space Elevator Ground Terminal", ElevatorTerminalLayout.GROUND);
         orbit = terminal("space_elevator_orbit_terminal", "Space Elevator Orbital Terminal", ElevatorTerminalLayout.ORBIT);
-        {
-            heavyGround = terminal("heavy_space_elevator_ground_terminal", "Heavy Space Elevator Ground Terminal", ElevatorTerminalLayout.HEAVY_GROUND);
-            heavyOrbit = terminal("heavy_space_elevator_orbit_terminal", "Heavy Space Elevator Orbital Terminal", ElevatorTerminalLayout.HEAVY_ORBIT);
-        }
+        heavyGround = terminal("heavy_space_elevator_ground_terminal", "Heavy Space Elevator Ground Terminal", ElevatorTerminalLayout.HEAVY_GROUND);
+        heavyOrbit = terminal("heavy_space_elevator_orbit_terminal", "Heavy Space Elevator Orbital Terminal", ElevatorTerminalLayout.HEAVY_ORBIT);
     }
 
     private static MultiblockMachineDefinition terminal(String id, String name, ElevatorTerminalLayout layout) {
@@ -79,10 +77,15 @@ public final class ElevatorTerminals {
                 .outputItems(ElevatorSystems.PANEL_ITEM.get(), 8).EUt(GTValues.VA[GTValues.UV]).duration(1200).save(provider);
         recipe(provider, "space_elevator_ground_terminal", ground, GTItems.ELECTRIC_MOTOR_UV.asStack());
         recipe(provider, "space_elevator_orbit_terminal", orbit, GTItems.FIELD_GENERATOR_UV.asStack());
-        if (heavyGround != null && GTMachines.HULL[GTValues.UHV] != null) {
+        if (heavyGround != null && heavyRecipesEnabled()) {
             heavyRecipe(provider, "heavy_space_elevator_ground_terminal", heavyGround, GTItems.ELECTRIC_MOTOR_UV.asStack());
             heavyRecipe(provider, "heavy_space_elevator_orbit_terminal", heavyOrbit, GTItems.FIELD_GENERATOR_UV.asStack());
         }
+    }
+
+    static boolean heavyRecipesEnabled() {
+        return BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse("gtceu:uhv_machine_hull"))
+                && GTMachines.HULL[GTValues.UHV] != null;
     }
 
     public static Block heavyShell() {

@@ -14,7 +14,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -28,7 +27,6 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.minecraft.core.registries.Registries;
 import java.util.function.Supplier;
 
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public final class HabitatCivic {
@@ -57,14 +55,6 @@ public final class HabitatCivic {
         bus.addListener(HabitatService::capabilities);
         TILES.register(bus);
         NeoForge.EVENT_BUS.addListener(CivicCharter::assignResident);
-    }
-
-    public static void display(CreativeModeTab.Output output) {
-        output.accept(BERTH.get());
-        output.accept(SERVICE.get());
-        output.accept(COUNTER.get());
-        output.accept(CHARTER.get());
-        output.accept(RATION.get());
     }
 
     public static void recipes(RecipeOutput provider) {

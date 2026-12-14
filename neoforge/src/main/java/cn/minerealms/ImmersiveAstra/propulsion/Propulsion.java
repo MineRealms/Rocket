@@ -1,12 +1,12 @@
 package cn.minerealms.ImmersiveAstra.propulsion;
 
 import cn.minerealms.ImmersiveAstra.hv.FlightKitItem;
+import cn.minerealms.ImmersiveAstra.hv.FlightKitSpec;
 import cn.minerealms.ImmersiveAstra.hv.HvPropulsion;
 import cn.minerealms.ImmersiveAstra.hv.HvVehicle;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.world.item.BucketItem;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
@@ -19,7 +19,6 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLEnvironment;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.fluids.BaseFlowingFluid;
 import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -62,8 +61,6 @@ public final class Propulsion {
     public static final DeferredItem<Item> ORBITAL_DATA = single("hv_orbital_data", Rarity.COMMON);
     public static final DeferredItem<Item> PV_CELL = part("hv_pv_cell", Rarity.COMMON);
 
-    private static final DeferredItem<FlightKitItem> P01_FUELED = ITEMS.register(
-            "hv_p01_fueled", () -> new FlightKitItem(HvVehicle.P01, HvPropulsion.CHEMICAL));
     public static final DeferredItem<Item> DOCKING_COLLAR = single("docking_collar", Rarity.COMMON);
     public static final DeferredItem<Item> THERMAL_SHIELD = single("hv_thermal_shield", Rarity.COMMON);
     public static final DeferredItem<Item> C20_STAGE1 = single("c20_stage1", Rarity.COMMON);
@@ -77,33 +74,16 @@ public final class Propulsion {
     public static final DeferredItem<Item> H40_CAPSULE = single("h40_capsule", Rarity.RARE);
     public static final DeferredItem<Item> H40_RECOVERED = single("h40_recovered_capsule", Rarity.RARE);
     public static final DeferredItem<Item> H40_KIT = single("h40_kit", Rarity.RARE);
-    private static final DeferredItem<FlightKitItem> H40_FUELED = ITEMS.register(
-            "h40_fueled", () -> new FlightKitItem(HvVehicle.H40, HvPropulsion.CHEMICAL));
-    private static final DeferredItem<FlightKitItem> C20_FUELED = ITEMS.register(
-            "c20_fueled", () -> new FlightKitItem(HvVehicle.C20, HvPropulsion.CHEMICAL));
-    private static final DeferredItem<FlightKitItem> L10_FUELED = ITEMS.register(
-            "hv_l10_fueled", () -> new FlightKitItem(HvVehicle.L10, HvPropulsion.CHEMICAL));
-    private static final DeferredItem<FlightKitItem> L10_THAUMIC_EV_FUELED = ITEMS.register(
-            "hv_l10_thaumic_ev_fueled", () -> new FlightKitItem(HvVehicle.L10, HvPropulsion.THAUMIC_EV_V1));
-    private static final DeferredItem<FlightKitItem> L10_STARLIGHT_EV_FUELED = ITEMS.register(
-            "hv_l10_starlight_ev_fueled", () -> new FlightKitItem(HvVehicle.L10, HvPropulsion.STARLIGHT_EV_V1));
-    private static final DeferredItem<FlightKitItem> L10_THAUMIC_IV_FUELED = ITEMS.register(
-            "hv_l10_thaumic_iv_fueled", () -> new FlightKitItem(HvVehicle.L10, HvPropulsion.THAUMIC_IV_V1));
-    private static final DeferredItem<FlightKitItem> L10_STARLIGHT_IV_FUELED = ITEMS.register(
-            "hv_l10_starlight_iv_fueled", () -> new FlightKitItem(HvVehicle.L10, HvPropulsion.STARLIGHT_IV_V1));
+    private static final java.util.EnumMap<FlightKitSpec, DeferredItem<FlightKitItem>> KITS =
+            new java.util.EnumMap<>(FlightKitSpec.class);
+    static {
+        for (var spec : FlightKitSpec.values()) {
+            KITS.put(spec, ITEMS.register(spec.id, () -> new FlightKitItem(spec.vehicle, spec.propulsion)));
+        }
+    }
 
     public static FlightKitItem flightKit(HvVehicle vehicle, HvPropulsion profile) {
-        if (vehicle == HvVehicle.P01 && profile == HvPropulsion.CHEMICAL) return P01_FUELED.get();
-        if (vehicle == HvVehicle.H40 && profile == HvPropulsion.CHEMICAL) return H40_FUELED.get();
-        if (vehicle == HvVehicle.C20 && profile == HvPropulsion.CHEMICAL) return C20_FUELED.get();
-        if (vehicle != HvVehicle.L10) throw new IllegalArgumentException("Unsupported flight kit " + vehicle + "/" + profile);
-        return switch (profile) {
-            case CHEMICAL -> L10_FUELED.get();
-            case THAUMIC_EV_V1 -> L10_THAUMIC_EV_FUELED.get();
-            case STARLIGHT_EV_V1 -> L10_STARLIGHT_EV_FUELED.get();
-            case THAUMIC_IV_V1 -> L10_THAUMIC_IV_FUELED.get();
-            case STARLIGHT_IV_V1 -> L10_STARLIGHT_IV_FUELED.get();
-        };
+        return KITS.get(FlightKitSpec.of(vehicle, profile)).get();
     }
 
     private Propulsion() {}
@@ -121,7 +101,6 @@ public final class Propulsion {
         FLUIDS.register(bus);
         BLOCKS.register(bus);
         ITEMS.register(bus);
-        bus.addListener(Propulsion::creative);
         if (FMLEnvironment.dist == Dist.CLIENT) PropulsionClient.init(bus);
     }
 
@@ -141,62 +120,6 @@ public final class Propulsion {
             PropulsionRecipes.register(output);
             OrbitalDriveRecipes.register(output);
             FlightRecipes.register(output);
-        }
-    }
-
-    private static void creative(BuildCreativeModeTabContentsEvent event) {
-        if (!event.getTabKey().equals(CreativeModeTabs.TOOLS_AND_UTILITIES)) return;
-        if (ModList.get().isLoaded("gtceu")) {
-            event.accept(P01_ENGINE.get());
-            event.accept(P01_TANK.get());
-            event.accept(P01_AVIONICS.get());
-            event.accept(P01_RECOVERY.get());
-            event.accept(P01_KIT.get());
-            event.accept(L10_STAGE1.get());
-            event.accept(L10_STAGE2.get());
-            event.accept(L10_PAYLOAD.get());
-            event.accept(L10_KIT.get());
-            event.accept(GROUND_ARTICLE.get());
-            event.accept(GROUND_CERTIFICATE.get());
-            event.accept(FLIGHT_DATA.get());
-            event.accept(GUIDANCE_DATA.get());
-            event.accept(ORBITAL_DATA.get());
-            event.accept(PV_CELL.get());
-            event.accept(P01_FUELED.get());
-            event.accept(DOCKING_COLLAR.get());
-            event.accept(THERMAL_SHIELD.get());
-            event.accept(C20_STAGE1.get());
-            event.accept(C20_STAGE2.get());
-            event.accept(C20_ESCAPE.get());
-            event.accept(C20_CAPSULE.get());
-            event.accept(C20_SERVICE.get());
-            event.accept(C20_KIT.get());
-            event.accept(L10_FUELED.get());
-            event.accept(C20_FUELED.get());
-        event.accept(H40_STAGE1.get());
-        event.accept(H40_STAGE2.get());
-        event.accept(H40_CAPSULE.get());
-        event.accept(H40_RECOVERED.get());
-        event.accept(H40_KIT.get());
-        event.accept(H40_FUELED.get());
-            event.accept(SEAL.get());
-            event.accept(TANK_PANEL.get());
-        }
-        if (enabled(true)) {
-            event.accept(THAUMIC_INJECTOR.get());
-            event.accept(THAUMIC_EV.get());
-            event.accept(THAUMIC_IV.get());
-            event.accept(L10_THAUMIC_EV_FUELED.get());
-            event.accept(L10_THAUMIC_IV_FUELED.get());
-            event.accept(THAUMIC.bucket.get());
-        }
-        if (enabled(false)) {
-            event.accept(STARLIGHT_FOCUS.get());
-            event.accept(STARLIGHT_EV.get());
-            event.accept(STARLIGHT_IV.get());
-            event.accept(L10_STARLIGHT_EV_FUELED.get());
-            event.accept(L10_STARLIGHT_IV_FUELED.get());
-            event.accept(STARLIGHT.bucket.get());
         }
     }
 

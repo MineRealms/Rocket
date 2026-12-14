@@ -31,7 +31,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -95,14 +94,6 @@ public final class OrbitalRift {
         ITEMS.register(bus);
         BLOCK_ENTITIES.register(bus);
         MinecraftForge.EVENT_BUS.register(OrbitalRift.class);
-    }
-
-    public static void displayItems(CreativeModeTab.Output output) {
-        if(enabled()){
-            output.accept(GATE_ITEM.get());
-            output.accept(REAGENT.get());
-            output.accept(ECHO.get());
-        }
     }
 
     public static void recipes(Consumer<FinishedRecipe> provider) {

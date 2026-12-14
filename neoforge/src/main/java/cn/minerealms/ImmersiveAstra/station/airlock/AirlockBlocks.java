@@ -10,7 +10,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -53,12 +52,6 @@ public final class AirlockBlocks {
         BLOCKS.register(bus);
         ITEMS.register(bus);
         ENTITIES.register(bus);
-        bus.addListener((net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == net.minecraft.world.item.CreativeModeTabs.REDSTONE_BLOCKS) {
-                event.accept(FRAME_ITEM.get());
-                event.accept(CONTROLLER_ITEM.get());
-            }
-        });
     }
 
     private static DeferredItem<BlockItem> item(DeferredBlock<Block> block) {

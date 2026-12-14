@@ -9,6 +9,7 @@ import cn.minerealms.ImmersiveAstra.station.*;
 import cn.minerealms.ImmersiveAstra.lunar.LunarContent;
 import cn.minerealms.ImmersiveAstra.lunar.LunarResearchData;
 import cn.minerealms.ImmersiveAstra.platform.forge.CelestialService;
+import cn.minerealms.ImmersiveAstra.propulsion.PropellantPackaging;
 import cn.minerealms.ImmersiveAstra.ui.ControlPanel;
 import cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches;
 import static cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.Role.*;
@@ -17,6 +18,7 @@ import com.gregtechceu.gtceu.api.machine.*;
 import com.gregtechceu.gtceu.api.machine.feature.multiblock.IDisplayUIMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.*;
+import com.lowdragmc.lowdraglib.gui.modular.IUIHolder;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
 import com.lowdragmc.lowdraglib.gui.widget.*;
 import com.lowdragmc.lowdraglib.syncdata.annotation.*;
@@ -307,30 +309,64 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
                     case "assemble_starlight_iv"->HvPropulsion.STARLIGHT_IV_V1;
                     default->HvPropulsion.CHEMICAL;
                 };
+                var feed = input();
+                if (feed == null) return false;
+                var inventory = feed.getInventory();
+                ItemStack packageStack = ItemStack.EMPTY;
+                int slot = -1;
+                for (int i = 0; i < inventory.getSlots(); i++) {
+                    var candidate = inventory.getStackInSlot(i);
+                    if (candidate.getItem() instanceof FueledFlightKit kit && kit.vehicle == vehicle()
+                            && kit.propulsion == propulsion) {
+                        packageStack = candidate;
+                        slot = i;
+                        break;
+                    }
+                }
                 int engineSlot=-1;
                 if(propulsion.arcane()){
                     if(kind!=Kind.LP1||!ArcaneContent.enabled(propulsion)||!HvProgramData.get(server.getServer()).progress(actor).orbital){
                         status="need_arcane_research";onChanged();return false;
                     }
-                    engineSlot=find(ArcaneContent.engine(propulsion));
-                    if(engineSlot<0){status="need_arcane_engine";onChanged();return false;}
+                    if (packageStack.isEmpty()) {
+                        engineSlot=find(ArcaneContent.engine(propulsion));
+                        if(engineSlot<0){status="need_arcane_engine";onChanged();return false;}
+                    }
                 }
-                Item kit = switch (vehicle()) {
-                    case H40 -> HvContent.H40_KIT.get();
-                    case C20 -> LunarContent.C20_KIT.get();
-                    case L10 -> HvContent.L10_KIT.get();
-                    case P01 -> HvContent.P01_KIT.get();
-                };
-                int slot=find(kit);if(slot<0){status="need_kit";return false;}
+                if (slot < 0) slot = find(FueledFlightKit.dryKit(vehicle()));
+                if(slot<0){status="need_kit";return false;}
                 HvRocketEntity rocket=HvEntities.ROCKET.get().create(server);if(rocket==null)return false;
                 rocket.initialize(vehicle(),actor,getPos(),padOrigin().add(0,vehicle().padHeight,0),getFrontFacing().toYRot(),propulsion);
                 if(freightCarrier()&&!rocket.configureStation(actor,targetStation,purpose())){status="select_station";return false;}
+                if (!packageStack.isEmpty() && packageStack.getItem() instanceof FueledFlightKit kit
+                        && !rocket.addResources(rocket.fuelCapacity(), rocket.oxygenCapacity(),
+                        vehicle().batteryEu, kit.fuelId(packageStack))) return false;
                 if(!server.addFreshEntity(rocket))return false;
-                input().getInventory().extractItemInternal(slot,1,false);
-                if(engineSlot>=0)input().getInventory().extractItemInternal(engineSlot,1,false);
-                this.actor=actor;craftId=rocket.getUUID();status="assembled";if(pad()!=null)pad().resetAccess();onChanged();return true;
+                inventory.extractItemInternal(slot,1,false);
+                if(engineSlot>=0)inventory.extractItemInternal(engineSlot,1,false);
+                this.actor=actor;craftId=rocket.getUUID();status=rocket.loaded()?"loaded":"assembled";if(pad()!=null)pad().resetAccess();onChanged();return true;
             }
             case "load": {HvRocketEntity craft=craft();if(craft==null||!actor.equals(craft.owner())||craft.computer().phase()!=HvFlightComputer.Phase.PAD)return false;loading=true;status="loading";onChanged();return true;}
+            case "unload": {
+                var craft = craft();
+                if (craft == null || !actor.equals(craft.owner()) || !craft.loaded()
+                        || craft.computer().phase() != HvFlightComputer.Phase.PAD || craft.level() != server
+                        || craft.missionPurpose() == HvMissionPurpose.FREIGHT
+                        || craft.isVehicle() || craft.hasLuggage()
+                        || StationLogistics.get(server.getServer()).prepared(craft)
+                        || craft.missionPurpose() == HvMissionPurpose.CONSTRUCTION && StationService.hasPreparedConstruction(
+                        StationData.get(server.getServer()).station(craft.stationId()), craft.getUUID())) return false;
+                var result = List.of(FueledFlightKit.stack(craft.vehicle(), craft.computer().propulsion(), craft.fuelId()));
+                if (!fitsOutput(result)) {
+                    status = "output_full";
+                    onChanged();
+                    return false;
+                }
+                putOutput(result);
+                craft.discard();
+                clearVehicle("ready");
+                return true;
+            }
             case "new_station": {
                 if(kind!=Kind.LP2||craftId!=null)return false;
                 String body = StationService.launchBody(server.getServer(),server.dimension());
@@ -434,8 +470,8 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     public String selectedFuel(){
         // GTNN registers these fluids in gtceu. Pure fuels use the same explicit LOX budget;
         // mixed fuel is deliberately excluded to avoid charging its oxidizer twice.
-        for(String id:List.of("gtceu:rp_1_rocket_fuel","gtceu:kerosene","gtceu:light_fuel"))if(drain(0,id,1,true)>0)return id;
-        return "gtceu:light_fuel";
+        for(String id:PropellantPackaging.CHEMICAL_FUELS)if(drain(0,id,1,true)>0)return id;
+        return PropellantPackaging.DEFAULT_FUEL;
     }
     private void load(HvRocketEntity craft){
         var propulsion=craft.computer().propulsion();
@@ -636,20 +672,28 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     }
 
     @Override public ModularUI createUI(Player player) {
+        return createPanel(player, this, () -> player.isAlive() && player.distanceToSqr(Vec3.atCenterOf(getPos())) <= 64,
+                getDefinition().getBlock().getDescriptionId());
+    }
+
+    public ModularUI createConsoleUI(Player player, IUIHolder holder, java.util.function.BooleanSupplier authorized) {
+        return createPanel(player, holder, authorized, HvBlocks.MISSION_CONTROL.get().getDescriptionId());
+    }
+
+    private ModularUI createPanel(Player player, IUIHolder holder, java.util.function.BooleanSupplier authorized, String title) {
         boolean hasFlight = launchPad();
         String[] commands = switch (kind) {
-            case LP0 -> new String[]{"assemble","load","launch","hold","recover"};
+            case LP0 -> new String[]{"assemble","load","launch","hold","recover","unload"};
             case LP1 -> lightPadCommands();
             case LP2 -> new String[]{"assemble","load","launch","hold","recover","new_station","next_station",
-                    "uncrewed_test","supply_station","repair_station","cancel_cargo"};
+                    "uncrewed_test","supply_station","repair_station","cancel_cargo","unload"};
             case LP3 -> new String[]{"hold","recover"};
             case TEST, TELEMETRY -> researchCommands();
             case SOLAR -> new String[0];
         };
         int width = ControlPanel.WIDTH;
         int actions = hasFlight ? 171 : 120;
-        var ui = ControlPanel.open(width, actions + (commands.length + 3) / 4 * 21 + 5,
-                this, player, getDefinition().getBlock().getDescriptionId());
+        var ui = ControlPanel.open(width, actions + (commands.length + 3) / 4 * 21 + 5, holder, player, title);
         if (hasFlight) {
             ui.widget(ControlPanel.launchReadout(29, width, getLevel().isClientSide ? null : this::launchReadout));
             ui.widget(ControlPanel.diagram(83, width, getLevel().isClientSide ? null : this::procedure));
@@ -660,15 +704,14 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
             String command = commands[i];
             ui.widget(ControlPanel.button(7 + (i % 4) * 91, actions + (i / 4) * 21, 86, 18,
                     "immersiveastra.hv.action." + command, () -> {
-                        if (player.isAlive() && player.distanceToSqr(Vec3.atCenterOf(getPos())) <= 64)
-                            action(command, player.getUUID());
+                        if (authorized.getAsBoolean()) action(command, player.getUUID());
                     }));
         }
         return ui;
     }
 
     private static String[] lightPadCommands(){
-        List<String> commands=new ArrayList<>(List.of("assemble","load","launch","hold","recover"));
+        List<String> commands=new ArrayList<>(List.of("assemble","load","launch","hold","recover","unload"));
         if(ArcaneContent.enabled(HvPropulsion.THAUMIC_EV_V1))commands.addAll(List.of("assemble_thaumic_ev","assemble_thaumic_iv"));
         if(ArcaneContent.enabled(HvPropulsion.STARLIGHT_EV_V1))commands.addAll(List.of("assemble_starlight_ev","assemble_starlight_iv"));
         return commands.toArray(String[]::new);

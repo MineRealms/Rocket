@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.lunar.gt;
 import cn.minerealms.ImmersiveAstra.civilization.Civilization;
 import cn.minerealms.ImmersiveAstra.hv.HvContent;
 import cn.minerealms.ImmersiveAstra.lunar.LunarContent;
+import cn.minerealms.ImmersiveAstra.propulsion.PropellantPackaging;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.common.data.GTItems;
@@ -11,10 +12,12 @@ import com.gregtechceu.gtceu.common.data.GTMaterials;
 import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
 import com.gregtechceu.gtceu.data.recipe.builder.GTRecipeBuilder;
 import net.minecraft.data.recipes.FinishedRecipe;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.function.Consumer;
@@ -30,6 +33,15 @@ public final class LunarRecipes {
     private LunarRecipes() {}
 
     public static void register(Consumer<FinishedRecipe> provider) {
+        assembler("lunar_analysis_cell")
+                .inputItems(new ItemStack(Items.PAPER))
+                .notConsumable(HvContent.ORBITAL_DATA.get())
+                .circuitMeta(25)
+                .outputItems(LunarContent.ANALYSIS_CELL.get())
+                .EUt(PropellantPackaging.LUNAR_ANALYSIS_EUT)
+                .duration(PropellantPackaging.LUNAR_ANALYSIS_TICKS).save(provider);
+        packageLander(provider);
+
         int hv = GTValues.VA[GTValues.HV];
 
         if (net.minecraftforge.fml.ModList.get().isLoaded("gcyr")) {
@@ -283,6 +295,27 @@ public final class LunarRecipes {
                 .outputItems(LunarContent.TRANSFER_STAGE.get())
                 .EUt(hv).duration(850)
                 .save(provider);
+    }
+
+    private static void packageLander(Consumer<FinishedRecipe> provider) {
+        var oxidizer = BuiltInRegistries.FLUID.getOptional(ResourceLocation.parse(PropellantPackaging.OXIDIZER));
+        if (oxidizer.isEmpty()) return;
+        for (String fuelId : PropellantPackaging.CHEMICAL_FUELS) {
+            var id = ResourceLocation.parse(fuelId);
+            BuiltInRegistries.FLUID.getOptional(id).ifPresent(fuel -> GTRecipeBuilder.of(
+                            ResourceLocation.fromNamespaceAndPath("immersiveastra", "lunar_fuel/" + id.getPath()),
+                            GTRecipeTypes.LARGE_CHEMICAL_RECIPES)
+                    .inputItems(LunarContent.LANDER.get())
+                    .inputItems(LunarContent.TRANSFER_STAGE.get())
+                    .inputFluids(new FluidStack(fuel, PropellantPackaging.LUNAR_FUEL),
+                            new FluidStack(oxidizer.get(), PropellantPackaging.LUNAR_OXIDIZER),
+                            GTMaterials.Oxygen.getFluid(PropellantPackaging.LUNAR_OXYGEN))
+                    .outputItems(LunarContent.FUELED_LANDER.get())
+                    .EUt(PropellantPackaging.CHARGE_EUT)
+                    .duration(PropellantPackaging.chargeDuration(
+                            PropellantPackaging.LUNAR_COMMISSIONING_EU + PropellantPackaging.LUNAR_CABIN_EU))
+                    .save(provider));
+        }
     }
 
     private static GTRecipeBuilder assembler(String name) {

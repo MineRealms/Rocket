@@ -32,7 +32,8 @@ final class GroundRecipes {
                 .outputItems(GroundSystems.LP2.get().asItem()).duration(900).save(output);
         assembler("hv/mission_control")
                 .inputItems(TagPrefix.plate, GTMaterials.Aluminium, 6)
-                .inputItems(GTItems.TOOL_DATA_STICK.get(), 2)
+                .inputItems(GTItems.TOOL_DATA_STICK.get())
+                .inputItems(GTItems.SENSOR_HV.get())
                 .inputItems(GTItems.ELECTRONIC_CIRCUIT_MV.get(), 4)
                 .outputItems(GroundSystems.CONSOLE.get().asItem()).duration(600).save(output);
     }

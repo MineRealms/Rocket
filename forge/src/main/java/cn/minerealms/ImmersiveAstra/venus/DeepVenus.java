@@ -5,7 +5,6 @@ import java.util.Locale;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -90,10 +89,6 @@ final class DeepVenus {
         bus.addListener((net.minecraftforge.event.entity.EntityAttributeCreationEvent event) -> {
             for (var kind : Kind.values()) event.put(kind.type.get(), VenusActor.attributes(kind).build());
         });
-    }
-
-    static void display(CreativeModeTab.Output output) {
-        ITEMS.getEntries().forEach(entry -> output.accept(entry.get()));
     }
 
     private DeepVenus() {}

@@ -18,12 +18,9 @@ import com.gregtechceu.gtceu.data.recipe.CustomTags;
 import net.minecraft.data.recipes.FinishedRecipe;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.level.ItemLike;
 import net.minecraftforge.eventbus.api.IEventBus;
 
-import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.function.Consumer;
 
 import static com.gregtechceu.gtceu.api.pattern.Predicates.*;
@@ -64,20 +61,6 @@ public final class WorkflowFacilities {
     public static void init(IEventBus eventBus) {
         WorkflowSignalPort.register(eventBus);
         eventBus.addGenericListener(MachineDefinition.class, WorkflowFacilities::registerMachines);
-    }
-
-    public static List<ItemLike> displayItems() {
-        var items = new ArrayList<ItemLike>();
-        MACHINES.values().forEach(machine -> items.add(machine.getBlock()));
-        items.add(WorkflowSignalPort.PORT.get());
-        items.add(LINK.get());
-        items.add(INSPECTOR.get());
-        items.add(COIL.get());
-        items.add(WorkflowSignalPort.RELAY.get());
-        items.add(WorkflowSignalPort.RADIO.get());
-        items.add(METER.get());
-        items.add(GATE.get());
-        return items;
     }
 
     private static void registerMachines(GTCEuAPI.RegisterEvent<ResourceLocation, MachineDefinition> event) {

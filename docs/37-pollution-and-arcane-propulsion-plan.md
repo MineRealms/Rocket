@@ -234,7 +234,7 @@ P-01 保持 HV 化学原型，不为每个家族重做所有火箭。先做 L-10
 | 工业光井真实代理逻辑 | `src/main/java/meowmel/pollution/loaders/recipes/AstralNativeRecipes.java`，39、48 行 |
 | 原生星能注册、光井和天空判断 | `src/main/java/hellfirepvp/astralsorcery/common/lib/FluidsAS.java`，23 行；`src/main/java/hellfirepvp/astralsorcery/common/tile/TileWell.java`，102、126、200 行；`src/main/java/hellfirepvp/astralsorcery/common/util/MiscUtils.java`，606 行 |
 | 工业污染与 TC4R 区分 | `src/main/java/meowmel/pollution/api/pollution/PollutionEngine.java`、`src/main/java/meowmel/pollution/compat/tc4r/TC4RBridge.java`、`src/main/java/meowmel/pollution/mixin/gregtech/WorkableMultiblockPollutionMixin.java`、`src/main/java/meowmel/pollution/PollutionConfig.java` |
-| 需要抽取的 Astra 化学推进与后勤 | [HvVehicle.java](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvVehicle.java)、[HvFlightComputer.java](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvFlightComputer.java)、[HvGroundMachine.java](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvGroundMachine.java)、[StationLogistics.java](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationLogistics.java) |
+| 需要抽取的 Astra 化学推进与后勤 | [HvVehicle.java](../common/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvVehicle.java)、[HvFlightComputer.java](../common/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvFlightComputer.java)、[HvGroundMachine.java](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvGroundMachine.java)、[StationLogistics.java](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationLogistics.java) |
 
 ## 12. 首轮设计记录
 

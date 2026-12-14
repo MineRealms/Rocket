@@ -29,7 +29,7 @@
 | 木星高轨 | `immersiveastra:jupiter_orbit` | `immersiveastra:jupiter_orbit` | 3 个作业分区 |
 | 土星环 | `immersiveastra:saturn_rings` | `immersiveastra:saturn_rings` | 4 个作业分区 |
 
-八个 IA 地表是 `minecraft:noise` 加 `minecraft:fixed`。各有独立噪声设置，底部 Y=−64、总高 256，母岩为各自的 `geo_<地点>_02`，默认流体是空气且禁用含水层与原版噪声大矿脉。谷神星盐壳、木卫二条纹冰和巴纳德 C 渗流层等已有地表和装饰应作为新群系分布的起点。木星高轨、土星环共享真空噪声设置，由 `OuterOrbitFeature` 铺设站台和环碎片。主带由 `BeltFeature` 根据 `BeltField` 的天体布局写入当前区块。 [维度数据](../../forge/src/main/resources/data/immersiveastra/dimension) · [地形数据](../../forge/src/main/resources/data/immersiveastra/worldgen/noise_settings) · [轨道生成](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/OuterOrbitFeature.java) · [主带生成](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltFeature.java)
+八个 IA 地表是 `minecraft:noise` 加 `minecraft:fixed`。各有独立噪声设置，底部 Y=−64、总高 256，母岩为各自的 `geo_<地点>_02`，默认流体是空气且禁用含水层与原版噪声大矿脉。谷神星盐壳、木卫二条纹冰和巴纳德 C 渗流层等已有地表和装饰应作为新群系分布的起点。木星高轨、土星环共享真空噪声设置，由 `OuterOrbitFeature` 铺设站台和环碎片。主带由 `BeltFeature` 根据 `BeltField` 的天体布局写入当前区块。 [维度数据](../../forge/src/main/resources/data/immersiveastra/dimension) · [地形数据](../../forge/src/main/resources/data/immersiveastra/worldgen/noise_settings) · [轨道生成](../../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/OuterOrbitFeature.java) · [主带生成](../../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltFeature.java)
 
 金星 `venus_strata` 在 Y≥84 或深度噪声低于 0.22 时回退地表，深层镍廊阈值随脊线在 Y=30–50 之间摆动，其他地下再按局部暖度和脊线选硫洞或玄武裂谷。新增地表群系只进入 `surface`，三层地下分支和已有标签继续使用。比邻星 b 的明、暮、暗采用 GCYR 噪声选区，现有配方的“光照 4–11”按实际光照判定。 [金星分层实现](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/venus/VenusStrataBiomeSource.java) · [金星地下群系标签](../../forge/src/main/resources/data/immersiveastra/tags/worldgen/biome/venus_cave_biomes.json) · [工业现场条件](../57-planet-industries.md#其他地点怎么搭)
 
@@ -182,7 +182,7 @@
 | 土星环 | 中段间隙与混合环 | 原 581–603 环带和相邻空隙，间隙负责机动和回收。冰、尘分流后分别用于洁净冰粒筒与主带处理。 |
 | 土星环 | 外缘稀疏环 | 原 626–647 环带，使用更长航路换取可继续扩建的采样位置。区内只有部分位置的 X 或 Z 绝对值达到 128，可布置双产作业台。 |
 
-三个空间维度继续用现有群系 ID。航图可画出采样指针和三轴高度，按现有天体/区块坐标判定。以后扩展作业区时让相邻区块对同一实体使用同一布局种子。固定站台、起始遗址、主带天体、土星环已有径向带均使用旧几何。已有轨道平台可通过玩家搭建或挂靠而获得新作业能力。 [主带基线](../53-planet-expeditions.md#第一次主带勘探) · [设备高度与偏移](../57-planet-industries.md#其他地点怎么搭) · [轨道生成算法](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/OuterOrbitFeature.java)
+三个空间维度继续用现有群系 ID。航图可画出采样指针和三轴高度，按现有天体/区块坐标判定。以后扩展作业区时让相邻区块对同一实体使用同一布局种子。固定站台、起始遗址、主带天体、土星环已有径向带均使用旧几何。已有轨道平台可通过玩家搭建或挂靠而获得新作业能力。 [主带基线](../53-planet-expeditions.md#第一次主带勘探) · [设备高度与偏移](../57-planet-industries.md#其他地点怎么搭) · [轨道生成算法](../../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/OuterOrbitFeature.java)
 
 ## 实施顺序与存档兼容
 

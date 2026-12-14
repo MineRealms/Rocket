@@ -200,7 +200,7 @@ flowchart LR
 
 先接一条双向白名单航线。用路线配置保存源、目标、能力需求、时长、进场点和返程规则，不让客户端上传任意维度和坐标。其他目的地暂不向玩家开放。
 
-[StationRegions](../forge/src/main/java/cn/minerealms/ImmersiveAstra/core/station/StationRegions.java) 的实际活动区是中心向两侧各 1,024 格，站间分配步长为 36,864 格。整船扫掠体必须留在所属区域。现有 [FerryFlight](../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FerryFlight.java) 已有 Y=6000 的坐标曲线，[BeltFlights](../forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltFlights.java) 主带侧使用 Y=242。主带[维度类型](../forge/src/main/resources/data/immersiveastra/dimension_type/asteroid_belt.json) 为 0–255。现有 [VesselDynamics](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/VesselDynamics.java) 对越出建造高度的自由驾驶直接拦截。把 242 改成 6000 并不能完成大船转场。
+[StationRegions](../common/src/main/java/cn/minerealms/ImmersiveAstra/core/station/StationRegions.java) 的实际活动区是中心向两侧各 1,024 格，站间分配步长为 36,864 格。整船扫掠体必须留在所属区域。现有 [FerryFlight](../common/src/main/java/cn/minerealms/ImmersiveAstra/freight/FerryFlight.java) 已有 Y=6000 的坐标曲线，[BeltFlights](../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltFlights.java) 主带侧使用 Y=242。主带[维度类型](../forge/src/main/resources/data/immersiveastra/dimension_type/asteroid_belt.json) 为 0–255。现有 [VesselDynamics](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/VesselDynamics.java) 对越出建造高度的自由驾驶直接拦截。把 242 改成 6000 并不能完成大船转场。
 
 ### 一次高空交接
 
@@ -213,7 +213,7 @@ flowchart LR
 
 ### 离线轨迹结果
 
-沿用 [BeltKinematics](../forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltKinematics.java) 的五档基准时长，港口对姿、等待和装卸另算。用 Y=128 与 176 作为起终点，前后各 64 tick 到达或离开 Y=384 的过渡层，剩余时间按五次平滑曲线上升、下降，高点 Y=6000。两端切换时纵向速度自然过零，星历、背景与引擎动画不断帧。
+沿用 [BeltKinematics](../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltKinematics.java) 的五档基准时长，港口对姿、等待和装卸另算。用 Y=128 与 176 作为起终点，前后各 64 tick 到达或离开 Y=384 的过渡层，剩余时间按五次平滑曲线上升、下降，高点 Y=6000。两端切换时纵向速度自然过零，星历、背景与引擎动画不断帧。
 
 | 单程 | IV | LuV | ZPM | UV | UHV |
 |---|---:|---:|---:|---:|---:|

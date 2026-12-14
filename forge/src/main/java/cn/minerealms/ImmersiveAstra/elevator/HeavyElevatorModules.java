@@ -23,7 +23,6 @@ import com.gregtechceu.gtceu.common.data.GTItems;
 import com.gregtechceu.gtceu.common.data.GTMaterials;
 import com.gregtechceu.gtceu.common.data.GTMachines;
 import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
-import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.data.recipe.CustomTags;
 import com.gregtechceu.gtceu.data.recipe.builder.GTRecipeBuilder;
 import com.lowdragmc.lowdraglib.gui.texture.ProgressTexture;
@@ -356,8 +355,7 @@ public final class HeavyElevatorModules {
     public static void addRecipes(Consumer<FinishedRecipe> provider) {
         addStandardRecipes(provider);
         // The same mod supports GTCEu profiles that stop at UV.
-        if (!ConfigHolder.INSTANCE.machines.highTierContent
-                || registeredItem("gtceu", "uhv_machine_hull") == null || DRIVES[0] == null) return;
+        if (!ElevatorTerminals.heavyRecipesEnabled() || DRIVES[0] == null) return;
 
         Item frame = registeredItem("gtnn", "component_assline_casing_uhv");
         if (frame != null) {

@@ -4,6 +4,8 @@ import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.hv.HvContent;
 import cn.minerealms.ImmersiveAstra.lunar.LunarContent;
 import cn.minerealms.ImmersiveAstra.station.StationBlocks;
+import cn.minerealms.ImmersiveAstra.station.StationEquipment;
+import cn.minerealms.ImmersiveAstra.station.StationMaterials;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.common.data.GTItems;
@@ -93,6 +95,17 @@ public final class StationRecipes {
                 .outputItems(core)
                 .EUt(hv).duration(600)
                 .save(provider);
+
+        assembler(StationMaterials.CORE)
+                .inputItems(StationBlocks.CASING_ITEM.get(), 4)
+                .inputItems(LunarContent.LIFE_SUPPORT.get())
+                .inputItems(LunarContent.DOCKING_COLLAR.get())
+                .inputItems(HvContent.PV_CELL.get(), 4)
+                .inputItems(GTItems.BATTERY_HV_LITHIUM.get(), 2)
+                .outputItems(StationEquipment.DEPLOYMENT_CORE.get()).EUt(hv).duration(900).save(provider);
+        assembler("kit_from_station_core")
+                .inputItems(StationEquipment.DEPLOYMENT_CORE.get())
+                .outputItems(LunarContent.STATION_KIT.get()).EUt(hv).duration(100).save(provider);
     }
 
     private static GTRecipeBuilder assembler(String name) {

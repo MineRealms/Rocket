@@ -17,7 +17,6 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -56,8 +55,6 @@ public final class Banking {
         ITEMS.register(bus);
         bus.addListener((EntityAttributeCreationEvent event) -> event.put(BANKER.get(), InterstellarBanker.attributes().build()));
     }
-
-    public static void displayItems(CreativeModeTab.Output out) { out.accept(EGG.get()); }
 
     @SubscribeEvent public static void visit(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player)

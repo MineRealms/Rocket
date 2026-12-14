@@ -40,7 +40,7 @@ final class StationMachines {
                 .allowFlip(false).allowExtendedFacing(false).tier(GTValues.HV)
                 .pattern(def -> pattern(def, PHASED)).simpleModel(model).register();
         for (var m : StationModule.values()) {
-            var builder = AstraGTAddon.REGISTRATE.multiblock(m.id + "_controller",
+            var builder = AstraGTAddon.REGISTRATE.multiblock(m.controllerId(true),
                     holder -> m.isProcessor() ? new StationIndustrialBay(holder, m) : new StationServiceModule(holder, m))
                     .langValue(m.name).tier(m.tier).rotationState(RotationState.NON_Y_AXIS)
                     .allowFlip(false).allowExtendedFacing(false).pattern(def -> pattern(m, def, PHASED))

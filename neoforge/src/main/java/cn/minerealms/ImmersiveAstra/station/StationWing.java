@@ -113,7 +113,7 @@ final class StationWing {
         var plan = annex.plan();
         if (plan.walls().keySet().stream().anyMatch(StationWing::reserved)
                 || plan.rooms().stream().anyMatch(StationWing::reserved)) return message(player,"blocked");
-        int packs = (plan.walls().size()+31)/32;
+        int packs = StationMaterials.packsForBlocks(plan.walls().size());
         if (!player.hasInfiniteMaterials() && player.getInventory().countItem(PACK.get()) < packs) {
             player.displayClientMessage(Component.translatable("astra.station.bill",packs,PACK.get().getDescription()),false);
             return true;
@@ -402,7 +402,7 @@ final class StationWing {
         var bill = new LinkedHashMap<Item,Integer>();
         bill.put(kit,1);
         if (module != EV_WORKSHOP) {
-            bill.put(PACK.get(),(plan.walls().size()+31)/32);
+            bill.put(PACK.get(), StationMaterials.packsForBlocks(plan.walls().size()));
             if (module == GRAVITY_CONTROL) bill.put(FIELD_PANEL_ITEM.get(),1);
             for (char ch : plan.walls().values()) if ("IEOLV".indexOf(ch) >= 0 || module == null && ch == 'F')
                 bill.merge(block(module,ch).asItem(),1,Integer::sum);

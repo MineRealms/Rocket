@@ -18,6 +18,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.phys.AABB;
+import net.minecraftforge.common.util.BlockSnapshot;
+import net.minecraftforge.event.ForgeEventFactory;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -254,16 +256,20 @@ final class StationAnnex {
             for (var chunk : chunks) level.getChunk(chunk.x, chunk.z);
             for (var local : footprint) {
                 var pos = anchor.offset(local);
-                if (!level.isEmptyBlock(pos)
+                if (!level.getWorldBorder().isWithinBounds(pos) || !level.mayInteract(player, pos) || !level.isEmptyBlock(pos)
                         || !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos)).isEmpty()) {
                     player.displayClientMessage(Component.translatable("immersiveastra.station.annex.obstructed", pos.toShortString()), false);
                     return InteractionResult.FAIL;
                 }
             }
+            var pack = StationEquipment.STRUCTURAL_PACK.get();
+            int packs = StationMaterials.packsForBlocks(wing.blocks().size());
+            int available = player.getInventory().items.stream().filter(stackInSlot -> stackInSlot.is(pack))
+                    .mapToInt(ItemStack::getCount).sum();
             Map<Item, Integer> bill = new LinkedHashMap<>();
-            for (var cell : wing.blocks()) bill.merge(cell.state().getBlock().asItem(), 1, Integer::sum);
-            if (!StationExpansion.pay(player, bill)) return InteractionResult.FAIL;
-            for (var cell : wing.blocks()) level.setBlock(anchor.offset(cell.local()), cell.state(), Block.UPDATE_CLIENTS);
+            if (available >= packs) bill.put(pack, packs);
+            else for (var cell : wing.blocks()) bill.merge(cell.state().getBlock().asItem(), 1, Integer::sum);
+            if (!StationExpansion.canPay(player, bill) || !place(level, context, wing, anchor, bill)) return InteractionResult.FAIL;
             StationService.keep(level.getServer(), station, false);
             station.annexes.add(wing);
             StationService.keep(level.getServer(), station, true);
@@ -273,6 +279,28 @@ final class StationAnnex {
             if (!player.isCreative()) context.getItemInHand().shrink(1);
             player.displayClientMessage(Component.translatable("immersiveastra.station.annex.attached"), true);
             return InteractionResult.CONSUME;
+        }
+
+        private static boolean place(ServerLevel level, UseOnContext context, StationAnnex wing, BlockPos anchor,
+                                     Map<Item, Integer> bill) {
+            var history = new ArrayList<BlockSnapshot>();
+            boolean placed = false;
+            try {
+                for (var cell : wing.blocks()) {
+                    var pos = anchor.offset(cell.local());
+                    history.add(BlockSnapshot.create(level.dimension(), level, pos));
+                    if (!level.setBlock(pos, cell.state(), Block.UPDATE_CLIENTS)) return false;
+                }
+                var player = context.getPlayer();
+                if (ForgeEventFactory.onMultiBlockPlace(player, history, context.getClickedFace())) return false;
+                for (var cell : wing.blocks()) {
+                    if (!level.getBlockState(anchor.offset(cell.local())).equals(cell.state())) return false;
+                }
+                placed = StationExpansion.pay(player, bill);
+                return placed;
+            } finally {
+                if (!placed) for (int i = history.size() - 1; i >= 0; i--) history.get(i).restore(true, false);
+            }
         }
     }
 }

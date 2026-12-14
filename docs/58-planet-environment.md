@@ -26,7 +26,7 @@
 
 | 接口 | 返回值和单位 |
 |---|---|
-| [PlanetEnvironment.profiles()](../forge/src/main/java/cn/minerealms/ImmersiveAstra/core/celestial/PlanetEnvironment.java) | 维度 ID 到不可变环境档案的映射。含地球和 16 个远征地点。未登记的维度查询单条返回 null。 |
+| [PlanetEnvironment.profiles()](../common/src/main/java/cn/minerealms/ImmersiveAstra/core/celestial/PlanetEnvironment.java) | 维度 ID 到不可变环境档案的映射。含地球和 16 个远征地点。未登记的维度查询单条返回 null。 |
 | [CelestialService.environment](../forge/src/main/java/cn/minerealms/ImmersiveAstra/platform/forge/CelestialService.java) / [NeoForge](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/platform/neo/CelestialService.java) | 服务端每秒更新一次的 Sample。初始化前、停服后和未建模维度可能为空。 |
 | `PlanetEnvironment.sample(engine,id,tt,latitude,longitude)` | J2000 起算的 TT 秒，纬度和经度用弧度。光向为东、上、南。外部模型按参考球中心和局部地平线近似。 |
 | `a.relativeTo(b)` | 从 b 指向 a 的三维向量，单位米。要求同恒星且同一时刻，拒绝把互不相关的恒星局部坐标相减。 |

@@ -297,7 +297,7 @@ public final class HeavyElevatorModules {
     public static void addRecipes(RecipeOutput provider) {
         addStandardRecipes(provider);
         // The same mod supports GTCEu profiles that stop at UV.
-        if (registeredItem("gtceu", "uhv_machine_hull") == null || DRIVES[0] == null) return;
+        if (!ElevatorTerminals.heavyRecipesEnabled() || DRIVES[0] == null) return;
 
         Item frame = registeredItem("gtnn", "component_assline_casing_uhv");
         if (frame != null) {

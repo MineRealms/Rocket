@@ -11,7 +11,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.bus.api.IEventBus;
 
@@ -33,15 +32,6 @@ public final class OrbitalMagic extends SavedData {
         OrbitalAstral.register(bus);
         OrbitalThaum.register(bus);
         OrbitalRift.register(bus);
-        bus.addListener((net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == net.minecraft.world.item.CreativeModeTabs.FUNCTIONAL_BLOCKS) displayItems(event);
-        });
-    }
-
-    public static void displayItems(CreativeModeTab.Output output) {
-        OrbitalAstral.displayItems(output);
-        OrbitalThaum.displayItems(output);
-        OrbitalRift.displayItems(output);
     }
 
     public static void recipes(RecipeOutput provider) {

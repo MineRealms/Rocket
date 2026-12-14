@@ -14,7 +14,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -61,10 +60,6 @@ final class VenusGlazeworks {
         TempleHorror.register(bus);
         BLOCKS.register(bus);
         ITEMS.register(bus);
-    }
-
-    static void display(CreativeModeTab.Output output) {
-        ITEMS.getEntries().forEach(item -> output.accept(item.get()));
     }
 
     static final class Kiln extends Block {

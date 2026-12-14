@@ -74,35 +74,8 @@ public final class Astra {
         cn.minerealms.ImmersiveAstra.belt.salvage.SalvagePlatform.register(bus);
         cn.minerealms.ImmersiveAstra.belt.life.BeltLife.register(bus);
         cn.minerealms.ImmersiveAstra.belt.ruins.RuinPlatform.register();
-        cn.minerealms.ImmersiveAstra.planetary.PlanetContent.register(bus);
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
-                (net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock e) -> {
-                    if (e.getEntity() instanceof net.minecraft.server.level.ServerPlayer player &&
-                            cn.minerealms.ImmersiveAstra.planetary.shared.FieldStation.use(player,e.getPos(),e.getHand())) {
-                        e.setCanceled(true);
-                        e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
-                    }
-                });
+        cn.minerealms.ImmersiveAstra.platform.neo.PlanetRegistration.register(bus);
         cn.minerealms.ImmersiveAstra.storage.NpcStorageLids.register(net.neoforged.neoforge.common.NeoForge.EVENT_BUS);
-        bus.addListener((net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() != CreativeModeTabs.FUNCTIONAL_BLOCKS) return;
-            cn.minerealms.ImmersiveAstra.civilization.Civilization.displayItems(event);
-            cn.minerealms.ImmersiveAstra.venus.VenusContent.displayItems(event);
-            cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage.displayItems(event);
-            cn.minerealms.ImmersiveAstra.frontier.agriculture.MartianAgriculture.displayItems(event);
-            cn.minerealms.ImmersiveAstra.frontier.mars.MarsFrontier.displayItems(event);
-            cn.minerealms.ImmersiveAstra.frontier.biology.BioResources.displayItems(event);
-            cn.minerealms.ImmersiveAstra.frontier.gear.FrontierGear.displayItems(event);
-            cn.minerealms.ImmersiveAstra.frontier.banking.Banking.displayItems(event);
-            cn.minerealms.ImmersiveAstra.frontier.vehicle.ArmoredVehicles.displayItems(event);
-            cn.minerealms.ImmersiveAstra.frontier.mercury.MercuryFrontier.displayItems(event);
-            cn.minerealms.ImmersiveAstra.frontier.proxima.ProximaFrontier.displayItems(event);
-            cn.minerealms.ImmersiveAstra.frontier.luna.LunarResonance.displayItems(event);
-            cn.minerealms.ImmersiveAstra.frontier.orbit.OrbitalSalvage.displayItems(event);
-            cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.display(event);
-            cn.minerealms.ImmersiveAstra.belt.ruins.RuinPlatform.display(event);
-            cn.minerealms.ImmersiveAstra.planetary.PlanetContent.display(event);
-        });
         cn.minerealms.ImmersiveAstra.freight.FreightBlocks.register(bus);
         cn.minerealms.ImmersiveAstra.freight.ReturnDock.init(bus);
         cn.minerealms.ImmersiveAstra.workflow.WorkflowFacilities.init(bus);
@@ -111,6 +84,7 @@ public final class Astra {
         cn.minerealms.ImmersiveAstra.rocket.RocketSounds.SOUNDS.register(bus);
         cn.minerealms.ImmersiveAstra.station.StationScience.init(bus);
         cn.minerealms.ImmersiveAstra.station.StationParts.init(bus);
+        cn.minerealms.ImmersiveAstra.platform.neo.CreativeTabs.register(bus);
         TYPES.register(bus);
         BLOCKS.register(bus);
         ITEMS.register(bus);
@@ -127,22 +101,5 @@ public final class Astra {
         cn.minerealms.ImmersiveAstra.hv.MissionControl.init(bus);
         cn.minerealms.ImmersiveAstra.crew.CrewSystems.init(bus);
         cn.minerealms.ImmersiveAstra.ground.GroundSystems.init(bus);
-        bus.addListener((net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
-                cn.minerealms.ImmersiveAstra.freight.FreightBlocks.displayItems().forEach(event::accept);
-                cn.minerealms.ImmersiveAstra.environment.HabitatBlocks.creative().forEach(event::accept);
-                cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic.display(event);
-                cn.minerealms.ImmersiveAstra.environment.terrain.TerrainEngineering.display(event::accept);
-            }
-            if (event.getTabKey() == CreativeModeTabs.INGREDIENTS)
-                cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.components().forEach(it -> event.accept(it.get()));
-            if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES)
-                cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.creativeItems().forEach(event::accept);
-            if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES && AlfheimTravel.enabled()) {
-                event.accept(NAVIGATOR.get());
-                event.accept(ALFHEIM_SKIFF_ITEM.get());
-                event.accept(ALFHEIM_CHARGE.get());
-            }
-        });
     }
 }

@@ -5,14 +5,12 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -85,20 +83,6 @@ public final class Civilization {
         ENTITIES.register(bus);
         bus.addListener(Civilization::attributes);
         bus.addListener(FieldHabitats::register);
-    }
-
-    public static void displayItems(CreativeModeTab.Output output) {
-        if (!ModList.get().isLoaded("gcyr")) return;
-        SiteMaterials.displayItems(output);
-        ExpeditionMaterials.displayItems(output);
-        ExpeditionGear.displayItems(output);
-        output.accept(RANGEFINDER.get());
-        output.accept(JOURNAL.get());
-        output.accept(STANDARD.get());
-        output.accept(MEMBRANE.get());
-        output.accept(ARCHIVE_CHART.get());
-        output.accept(HOOFPRINT_ITEM.get());
-        if (ModList.get().isLoaded("gtceu")) output.accept(READER.get());
     }
 
     private static void attributes(EntityAttributeCreationEvent event) {

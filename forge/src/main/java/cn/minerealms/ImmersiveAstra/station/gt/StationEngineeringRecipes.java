@@ -13,6 +13,7 @@ import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
 import com.gregtechceu.gtceu.data.recipe.builder.GTRecipeBuilder;
 import net.minecraft.data.recipes.FinishedRecipe;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Items;
 import net.minecraftforge.fml.ModList;
 
 import java.util.function.Consumer;
@@ -25,6 +26,11 @@ final class StationEngineeringRecipes {
     private StationEngineeringRecipes() {}
 
     static void register(Consumer<FinishedRecipe> provider) {
+        assembler("hull_pack", HV, 480).inputItems(StationBlocks.CASING_ITEM.get(), 16)
+                .inputItems(StationBlocks.RIB_ITEM.get(), 16)
+                .inputItems(plate, GTMaterials.Steel, 8).inputItems(Items.GLASS, 2)
+                .inputItems(StationBlocks.BULKHEAD_ITEM.get())
+                .outputItems(StationEquipment.STRUCTURAL_PACK.get()).save(provider);
         assembler("annex_node", EV, 280).inputItems(StationBlocks.CASING_ITEM.get(), 4)
                 .inputItems(AstraIndustryRecipes.PRESSURE_LAMINATE.get(), 2)
                 .inputItems(GTItems.SENSOR_EV.get()).outputItems(StationEquipment.NODE_KIT.get()).save(provider);

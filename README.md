@@ -15,7 +15,7 @@
 
 ![云层上方的发射平台、服务塔和待发火箭](docs/validation/launch-complex-20261208/overview.png)
 
-[1.20.1 玩家 Wiki](docs/wiki/README.md) · [安装](#安装) · [第一次发射](#第一次发射) · [空间站](#在轨道上建厂) · [自动货运](#让货船跑起来) · [遥测和工作流](#在地面看一条轨道产线) · [登月](#从空间站出发去月球) · [行星探索](#落地以后) · [魔法联动](#把实验室搬上轨道)
+[1.20.1 玩家 Wiki](docs/wiki/README.md) · [创造栏与版本对照](docs/creative-inventory.md) · [安装](#安装) · [第一次发射](#第一次发射) · [空间站](#在轨道上建厂) · [自动货运](#让货船跑起来) · [遥测和工作流](#在地面看一条轨道产线) · [登月](#从空间站出发去月球) · [行星探索](#落地以后) · [魔法联动](#把实验室搬上轨道)
 
 ## 安装
 
@@ -47,7 +47,7 @@ Windows 下双击仓库根目录的 `ia.bat` 打开菜单，也可以在 PowerSh
 | `.\ia.bat neoforge` | 构建 NeoForge 1.21.1 和两个附属 |
 | `.\ia.bat build` | 构建两个版本及附属 |
 
-[forge/](forge/) 存放 1.20.1 源码、开发依赖和两套附属源码。[neoforge/](neoforge/) 存放 1.21.1 源码、附属和 Stonecutter 双版本构建配置。美术源文件在 `art/`，生成和调试脚本在 `tools/`。
+[common/](common/) 存放两端共用的 Java、资源和测试。[forge/](forge/) 存放 1.20.1 的加载器实现、开发依赖和附属源码。[neoforge/](neoforge/) 存放 1.21.1 的加载器实现、附属和 Stonecutter 构建配置。美术源文件在 `art/`，生成和调试脚本在 `tools/`。
 
 首次构建前请按 [Forge 开发环境](docs/38-development-runtime-bundle.md) 和 [Stonecutter 构建说明](neoforge/README.md) 准备 JDK 与依赖。构建命令用 JDK 21 启动 Stonecutter。其他系统可以进入对应目录使用 Gradle Wrapper。
 

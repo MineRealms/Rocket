@@ -102,7 +102,7 @@ GTCA 可参考的是「控制器、独立模块、机位、升级、电力分配
 
 **轨道空间。** 复用 Rocket 的 GCYR 地球轨道宿主和私有区域制，与现有空间站共用一个分区占用账本，轨道锚点独立于地面来路坐标。第一版沿用现有 `StationRegions` 几何，每个区域 **32,768 × 32,768 格**，邻区额外 **4,096 格**间隔，预留区域本身不加载区块。电梯轨道站、进站走廊、所有模块、渲染可见范围与应急接收泊位都归同一私有分区，轨道端固着在地球。空间站可接受的成员访问权由服务器检查。
 
-现有 `StationVisibility` 按普通站主与当前位置过滤。纳入电梯后，目标区块与实体、远景站体、声音和粒子都按本线路授权过滤。跨界准备时只给该行程临时发它自己的目标区块，旧世界包在提交时撤销。进入与回收逻辑应识别电梯站台，否则当前普通站的兜底传送会把玩家从电梯端点移走。待机线路不保活整条路线。只给活动舱附近及两端必要泊位设置有时限的区块票据。 [现有站点区域规则](29-player-stations-and-static-lunar-travel.md) · [分区尺寸](../forge/src/main/java/cn/minerealms/ImmersiveAstra/core/station/StationRegions.java) · [站点可见性过滤](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationVisibility.java)
+现有 `StationVisibility` 按普通站主与当前位置过滤。纳入电梯后，目标区块与实体、远景站体、声音和粒子都按本线路授权过滤。跨界准备时只给该行程临时发它自己的目标区块，旧世界包在提交时撤销。进入与回收逻辑应识别电梯站台，否则当前普通站的兜底传送会把玩家从电梯端点移走。待机线路不保活整条路线。只给活动舱附近及两端必要泊位设置有时限的区块票据。 [现有站点区域规则](29-player-stations-and-static-lunar-travel.md) · [分区尺寸](../common/src/main/java/cn/minerealms/ImmersiveAstra/core/station/StationRegions.java) · [站点可见性过滤](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationVisibility.java)
 
 ## 8. 缆绳视觉、跨界连续性与加载
 

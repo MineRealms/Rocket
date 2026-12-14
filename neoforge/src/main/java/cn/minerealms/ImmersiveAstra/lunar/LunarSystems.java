@@ -19,7 +19,6 @@ import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -28,7 +27,6 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.EntityMountEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -69,12 +67,6 @@ public final class LunarSystems {
         EvaRefillRecipe.register(bus);
         EvaThermalRefitRecipe.register(bus);
         if (ModList.get().isLoaded("gtceu")) bus.addListener(GtEvaSuitPower::register);
-        bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES && ModList.get().isLoaded("gcyr")) {
-                for (var item : List.of(TRANSFER_STAGE, LANDER, FUELED, EVA_KIT, COLD_EVA_SUIT, HEAT_EVA_SUIT, SUPPLY_CARTRIDGE, ANALYSIS_CELL))
-                    event.accept(item.get());
-            }
-        });
         NeoForge.EVENT_BUS.addListener(LunarEVA::tick);
         NeoForge.EVENT_BUS.addListener(LunarEVA::surface);
         NeoForge.EVENT_BUS.addListener(LunarSystems::commands);

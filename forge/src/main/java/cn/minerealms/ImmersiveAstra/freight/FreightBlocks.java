@@ -17,7 +17,6 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
-import java.util.List;
 import java.util.function.Consumer;
 
 public final class FreightBlocks {
@@ -57,14 +56,6 @@ public final class FreightBlocks {
         RegistryObject<Block> block = IA.BLOCKS.register(id, FreightSignalWire::new);
         IA.ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
         return block;
-    }
-
-    public static List<Item> displayItems() {
-        var items = new java.util.ArrayList<Item>();
-        for (var block : List.of(SEND, RECEIVE, CONSOLE, PROCESSOR, RED_WIRE, GREEN_WIRE)) items.add(block.get().asItem());
-        items.add(LINKER.get());
-        if (net.minecraftforge.fml.ModList.get().isLoaded("ae2")) items.add(FreightAe2.BRIDGE.get().asItem());
-        return List.copyOf(items);
     }
 
     public static void recipes(Consumer<FinishedRecipe> provider) {

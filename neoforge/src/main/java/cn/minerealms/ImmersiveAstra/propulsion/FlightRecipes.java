@@ -271,9 +271,11 @@ final class FlightRecipes {
                 .inputItems(Propulsion.FLIGHT_DATA.get()).outputItems(Propulsion.GUIDANCE_DATA.get())
                 .duration(200).EUt(480).save(output);
         // Never substitute gaseous oxygen for the oxidizer.
-        Fluid oxygen = BuiltInRegistries.FLUID.getOptional(ResourceLocation.parse("gtceu:liquid_oxygen")).orElseThrow();
-        for (String name : new String[]{"light_fuel", "kerosene", "rp_1_rocket_fuel"}) {
-            var fuel = BuiltInRegistries.FLUID.getOptional(ResourceLocation.parse("gtceu:" + name));
+        Fluid oxygen = BuiltInRegistries.FLUID.getOptional(ResourceLocation.parse(PropellantPackaging.OXIDIZER)).orElseThrow();
+        for (String fuelId : PropellantPackaging.CHEMICAL_FUELS) {
+            var id = ResourceLocation.parse(fuelId);
+            String name = id.getPath();
+            var fuel = BuiltInRegistries.FLUID.getOptional(id);
             if (fuel.isEmpty()) continue;
             // First 200 ticks under pressure and 200 ticks at 1 mB/t fuel, 2 mB/t oxygen.
             GTRecipeBuilder.of(id("static_fire/" + name), GTRecipeTypes.LARGE_CHEMICAL_RECIPES)
@@ -316,9 +318,7 @@ final class FlightRecipes {
             // The old LP-1 only accepted arcane upgrades after the first orbital mission.
             recipe.inputItems(engine).notConsumable(Propulsion.ORBITAL_DATA.get());
         }
-        final int rate = 400;
-        if (vehicle.batteryEu % rate != 0) throw new IllegalArgumentException("Inexact battery budget " + vehicle);
         recipe.outputItems(Propulsion.flightKit(vehicle, profile))
-                .duration(Math.toIntExact(vehicle.batteryEu / rate)).EUt(rate).save(output);
+                .duration(PropellantPackaging.chargeDuration(vehicle.batteryEu)).EUt(PropellantPackaging.CHARGE_EUT).save(output);
     }
 }

@@ -15,7 +15,8 @@ legacy = [
     ('MERCURY', 'gcyr:mercury', 'xenon', 'LuV', '4', '300'),
     ('PROXIMA', 'gcyr:proxima_centauri_b', 'helium', 'ZPM', '8', '500'),
 ]
-java = (root / 'forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/Expeditions.java').read_text(encoding='utf-8')
+common_java = root / 'common/src/main/java/cn/minerealms/ImmersiveAstra'
+java = (common_java / 'expedition/Expeditions.java').read_text(encoding='utf-8')
 platforms = [
     root / loader / 'src/main/java/cn/minerealms/ImmersiveAstra/expedition/ExpeditionPlatform.java'
     for loader in ['forge', 'neoforge']
@@ -58,17 +59,21 @@ probe_rows = re.findall(r'new Trip\(Route\.([A-Z_]+), "([^"]+)", "([^"]+)", (\d+
 expected_rows = [(route, motor, tier, fare, ticks, gear.removesuffix('_GEAR') or 'STANDARD', str(slot))
                  for (route, _, motor, tier, fare, ticks, gear), slot in zip(routes, slots, strict=True)]
 assert probe_rows == expected_rows, 'Live probe expectations differ from the available routes'
+series = (common_java / 'planetary/PlanetSeries.java').read_text(encoding='utf-8')
+planets = re.search(r'PLANETS = \{([^}]+)}', series)[1]
+assert tuple(re.findall(r'"([^"]+)"', planets)[-len(name_order):]) == name_order
+assert (common_java / 'expedition/OuterOrbitFeature.java').is_file()
+content = (root / 'common/src/main/java/cn/minerealms/ImmersiveAstra/planetary/PlanetContent.java').read_text(encoding='utf-8')
+assert 'PLANET_BLOCKS.put(id, block)' in content and 'PlanetSeries.ALL' in content
 for platform in platforms:
     registration = platform.read_text(encoding='utf-8')
     assert 'features.register("outer_orbit", OuterOrbitFeature::new)' in registration
     assert '"geo_"' not in registration, 'Duplicate terrain block registration'
-    content = (platform.parent.parent / 'planetary/PlanetContent.java').read_text(encoding='utf-8')
-    assert all(f'"{name}"' in content for name in name_order)
-    assert 'PLANET_BLOCKS.put(id, block)' in content
+    adapters = list((platform.parent.parent / 'platform').glob('*/PlanetRegistration.java'))
+    assert len(adapters) == 1 and 'PlanetContent.register(' in adapters[0].read_text(encoding='utf-8')
     assert '"krypton_drive", "krypton_cell"' in registration
 
 neo = (root / 'neoforge/build.gradle').read_text(encoding='utf-8')
-assert "'**/expedition/Outer*.java'" in neo
 assert all("'" + world + "'" in neo for world in name_order)
 assert all("'" + scope + "'" in neo for scope in
            ('dimension','worldgen/biome','worldgen/noise','worldgen/noise_settings','worldgen/configured_feature',

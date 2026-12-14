@@ -1,0 +1,115 @@
+package audit;
+
+import cn.minerealms.ImmersiveAstra.catalog.CatalogPage;
+import cn.minerealms.ImmersiveAstra.catalog.ItemCatalog;
+import cn.minerealms.ImmersiveAstra.station.StationBayId;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.function.Predicate;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTab;
+
+/** Runs only in the full IA fixture packs. Optional integrations affect visibility. */
+public final class CatalogAudit {
+    private static final String PREFIX = ItemCatalog.MOD_ID + ":";
+
+    public static void run(MinecraftServer server, boolean neo, Predicate<String> loaded) {
+        if (server.getTickCount() != 24) return;
+        try {
+            audit(server, neo, loaded);
+            System.out.println("CATALOG_AUDIT COMPLETE");
+        } catch (Throwable error) {
+            System.err.println("CATALOG_AUDIT FAIL " + error);
+            error.printStackTrace();
+        } finally {
+            server.halt(false);
+        }
+    }
+
+    private static void audit(MinecraftServer server, boolean neo, Predicate<String> loaded) throws IOException {
+        var items = BuiltInRegistries.ITEM;
+        var tabs = BuiltInRegistries.CREATIVE_MODE_TAB;
+        var params = new CreativeModeTab.ItemDisplayParameters(server.getWorldData().enabledFeatures(), false, server.registryAccess());
+        var registered = new HashSet<String>();
+        var machines = new HashSet<String>();
+        var displayed = new TreeMap<String, List<String>>();
+        var search = new TreeMap<String, List<String>>();
+        var icons = new HashMap<String, String>();
+        var problems = new ArrayList<String>();
+        try (var out = Files.newBufferedWriter(Path.of("catalog.tsv"))) {
+            for (var item : items) {
+                var key = items.getKey(item);
+                if (!key.getNamespace().equals(ItemCatalog.MOD_ID)) continue;
+                registered.add(key.getPath());
+                if (item.getClass().getSimpleName().equals("MetaMachineItem")) machines.add(key.getPath());
+                String block = item instanceof BlockItem bi ? bi.getBlock().getClass().getName() : "-";
+                out.write("I\t" + key + "\t" + block + "\t" + item.getClass().getName() + "\t" + item.getDescriptionId() + "\n");
+            }
+            for (var tab : tabs) {
+                if (tab.getType() != CreativeModeTab.Type.CATEGORY) continue;
+                String name = tabs.getKey(tab).toString();
+                tab.buildContents(params);
+                if (name.startsWith(PREFIX)) {
+                    icons.put(name, items.getKey(tab.getIconItem().getItem()).toString());
+                    out.write("T\t" + name + "\t" + tab.getDisplayItems().size() + "\n");
+                }
+                for (boolean find : List.of(false, true)) {
+                    for (var stack : find ? tab.getSearchTabDisplayItems() : tab.getDisplayItems()) {
+                        var key = items.getKey(stack.getItem());
+                        if (!key.getNamespace().equals(ItemCatalog.MOD_ID)) {
+                            if (name.startsWith(PREFIX)) problems.add("Unexpected " + key + " in " + name);
+                            continue;
+                        }
+                        (find ? search : displayed).computeIfAbsent(key.getPath(), ignored -> new ArrayList<>()).add(name);
+                        out.write((find ? "S" : "D") + "\t" + key + "\t" + name + "\n");
+                    }
+                }
+            }
+        }
+        for (var page : CatalogPage.values()) {
+            if (!(PREFIX + page.icon).equals(icons.get(PREFIX + page.path))) problems.add("Icon " + page.path);
+        }
+        if (icons.size() != CatalogPage.values().length) problems.add("Pages " + icons.keySet());
+        var recipes = server.getRecipeManager().getRecipeIds()
+                .filter(key -> key.getNamespace().equals(ItemCatalog.MOD_ID))
+                .map(key -> key.getPath()).sorted().toList();
+        Files.write(Path.of("catalog-recipes.txt"), recipes);
+        var requiredRecipes = new ArrayList<>(List.of("assembler/hv/mission_control"));
+        if (!neo) {
+            requiredRecipes.addAll(List.of("assembler/hv/hv_telemetry_station", "assembler/station_engineering/hull_pack", "assembler/lunar/lunar_analysis_cell",
+                    "assembler/station/station_core", "assembler/station/kit_from_station_core",
+                    "assembly_line/station_precision_feed", "assembly_line/station_laminated_matrix"));
+            for (var vehicle : List.of("p01", "l10", "c20", "h40"))
+                requiredRecipes.add("hv/fuel/" + vehicle + "/light_fuel");
+            requiredRecipes.add("lunar_fuel/light_fuel");
+        }
+        for (var id : requiredRecipes) {
+            if (recipes.stream().noneMatch(path -> path.equals(id) || path.endsWith("/" + id))) problems.add("Missing recipe " + id);
+        }
+        var split = new HashMap<String, String>();
+        for (var bay : StationBayId.values()) split.put(bay.id, bay.controllerId(true));
+        for (String size : List.of("proto", "light", "medium", "heavy"))
+            split.put(size + "_launch_pad", "gt_" + size + "_launch_pad");
+        split.forEach((base, controller) -> {
+            if (!machines.contains(neo ? controller : base) || neo == machines.contains(base))
+                problems.add("GT role " + base);
+        });
+        for (var entry : ItemCatalog.entries()) {
+            boolean expected = neo || !split.containsValue(entry.id());
+            if (registered.contains(entry.id()) != expected) problems.add("Registration " + entry.id());
+        }
+        for (var id : registered) {
+            var entry = ItemCatalog.find(id);
+            if (entry == null && !ItemCatalog.LEGACY.contains(id)) problems.add("Unclassified " + id);
+            var expected = entry != null && entry.requires().met(loaded) ? List.of(PREFIX + entry.page().path) : List.of();
+            if (!expected.equals(displayed.getOrDefault(id, List.of()))) problems.add("Display " + id + " " + displayed.get(id));
+            if (!expected.equals(search.getOrDefault(id, List.of()))) problems.add("Search " + id + " " + search.get(id));
+        }
+        System.out.println("CATALOG_AUDIT registered=" + registered.size() + " visible=" + displayed.size() + " tabs=" + icons.size());
+        if (!problems.isEmpty()) throw new IllegalStateException(problems.toString());
+    }
+}

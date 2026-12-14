@@ -2,15 +2,16 @@ package cn.minerealms.ImmersiveAstra.lunar;
 
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
-import java.util.List;
 
 public final class LunarContent {
     public static final String MODID = "immersiveastra";
+    private static final String TRANSFER_STAGE_USED = "AstraTransferStageUsed";
 
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, MODID);
 
@@ -22,6 +23,7 @@ public final class LunarContent {
     public static final RegistryObject<Item> C20_KIT = single("c20_kit");
     public static final RegistryObject<Item> TRANSFER_STAGE = normal("lunar_transfer_stage");
     public static final RegistryObject<Item> LANDER = normal("lunar_lander");
+    public static final RegistryObject<Item> FUELED_LANDER = single("lunar_lander_fueled");
     public static final RegistryObject<Item> DOCKING_COLLAR = normal("docking_collar");
     public static final RegistryObject<Item> STATION_CORE = normal("s0_station_core_item");
     public static final RegistryObject<Item> STATION_KIT = single("s0_station_kit");
@@ -32,12 +34,28 @@ public final class LunarContent {
     public static final RegistryObject<Item> COLD_EVA_SUIT = ITEMS.register("cold_eva_suit", cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem::new);
     public static final RegistryObject<Item> SUPPLY_CARTRIDGE = normal("eva_life_support_cartridge");
     public static final RegistryObject<Item> LUNAR_SAMPLE = normal("lunar_sample");
+    public static final RegistryObject<Item> ANALYSIS_CELL = ITEMS.register("lunar_analysis_cell", LunarAnalysisCell::new);
     public static final RegistryObject<Item> LUNAR_DATA = single("lunar_data");
     public static final RegistryObject<Item> CREW_CERTIFICATE = single("hv_crew_certificate");
     public static final RegistryObject<Item> VACUUM_CERTIFICATE = single("hv_vacuum_certificate");
     public static final RegistryObject<Item> STATION_FRAME = normal("s0_station_frame");
 
     private LunarContent() {}
+
+    public static int findFueledLander(Inventory inventory, boolean needsTransferStage) {
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (stack.is(FUELED_LANDER.get()) && (!needsTransferStage
+                    || !stack.hasTag() || !stack.getTag().getBoolean(TRANSFER_STAGE_USED))) {
+                return slot;
+            }
+        }
+        return -1;
+    }
+
+    public static void installPrepaidTransferStage(ItemStack fueledLander) {
+        fueledLander.getOrCreateTag().putBoolean(TRANSFER_STAGE_USED, true);
+    }
 
     private static RegistryObject<Item> normal(String id) {
         return ITEMS.register(id, () -> new cn.minerealms.ImmersiveAstra.equipment.EquipmentItem(new Item.Properties()));
@@ -52,30 +70,4 @@ public final class LunarContent {
         EvaThermalRefitRecipe.register(bus);
     }
 
-    public static List<ItemStack> displayItems() {
-        return List.of(
-                C20_STAGE1.get().getDefaultInstance(),
-                C20_STAGE2.get().getDefaultInstance(),
-                C20_CAPSULE.get().getDefaultInstance(),
-                C20_SERVICE.get().getDefaultInstance(),
-                C20_ESCAPE.get().getDefaultInstance(),
-                C20_KIT.get().getDefaultInstance(),
-                TRANSFER_STAGE.get().getDefaultInstance(),
-                LANDER.get().getDefaultInstance(),
-                DOCKING_COLLAR.get().getDefaultInstance(),
-                STATION_CORE.get().getDefaultInstance(),
-                STATION_KIT.get().getDefaultInstance(),
-                LIFE_SUPPORT.get().getDefaultInstance(),
-                THERMAL_SHIELD.get().getDefaultInstance(),
-                EVA_KIT.get().getDefaultInstance(),
-                HEAT_EVA_SUIT.get().getDefaultInstance(),
-                COLD_EVA_SUIT.get().getDefaultInstance(),
-                SUPPLY_CARTRIDGE.get().getDefaultInstance(),
-                LUNAR_SAMPLE.get().getDefaultInstance(),
-                LUNAR_DATA.get().getDefaultInstance(),
-                CREW_CERTIFICATE.get().getDefaultInstance(),
-                VACUUM_CERTIFICATE.get().getDefaultInstance(),
-                STATION_FRAME.get().getDefaultInstance()
-        );
-    }
 }

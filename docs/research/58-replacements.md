@@ -12,7 +12,7 @@ IA 同时提供运输电梯和工业模块。本次接管 GTCA 的同用途主�
 
 ## 接管时机与验证
 
-- [共享接管代码](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/core/feature/ExternalElevatorTakeover.java)在 Mixin 预检阶段从各加载器已发现的 GTCA 模组文件读取两段目标声明。Forge 1.20.1 的 ModLauncher 不提供 Mixin 服务的未变换字节码读取，旧写法在启动阶段失败并跳过接管；修正后两端直接读取模组文件。只有注册端和配方端都匹配才启用。注册端检查字面名称、GTCA Registrate 属性、最终注册调用和目标控制器字段。配方端检查明确的配方名称、装配线配方类型、同一控制器的输出引用及保存调用。两处只编辑各自经过匹配的直线语句。
+- [共享接管代码](../../common/src/main/java/cn/minerealms/ImmersiveAstra/core/feature/ExternalElevatorTakeover.java)在 Mixin 预检阶段从各加载器已发现的 GTCA 模组文件读取两段目标声明。Forge 1.20.1 的 ModLauncher 不提供 Mixin 服务的未变换字节码读取，旧写法在启动阶段失败并跳过接管；修正后两端直接读取模组文件。只有注册端和配方端都匹配才启用。注册端检查字面名称、GTCA Registrate 属性、最终注册调用和目标控制器字段。配方端检查明确的配方名称、装配线配方类型、同一控制器的输出引用及保存调用。两处只编辑各自经过匹配的直线语句。
 - JEI 的同名结果应分属 IA 和 GCYR。GTCA 旧主控制器缺少可展示物品和生产配方，真实客户端验收时按命名空间核对。GTCA 的旧控制器显示资源仍随附属 JAR 保留，GTCA 的部件物品和配方应能继续在 JEI 查询。
 - 使用 Forge 的 `gtca-1.20.1-2.3.0.jar` 和本地 NeoForge 构建的 `gtca-1.21.1-2.3.0-neoforge.jar` 运行离线字节码检查。两份均通过模组文件路径预检、仅缺一侧时拒绝应用的检查、目标编辑、ASM `BasicVerifier`、序列化重读以及整份 JAR 的控制器字段读取审计。该验证覆盖目标语句的字节码和副作用边界。
 - Forge 1.20.1 与 NeoForge 1.21.1 的服务器探针均查到旧控制器缺席、旧制造配方列表为空、原底壳和结构配方可用，Mk I–V 电机及研究、GCYR 电梯与戴森球配方均在配方管理器中。两端最终均报告 `IA_PLANET_PROBE_OK`。

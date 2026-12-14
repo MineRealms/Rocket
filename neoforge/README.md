@@ -2,7 +2,7 @@
 
 货运、遥测和工作流的搭建、测试与覆盖范围见[核心玩法联测](../docs/audit/1.21/17-logistics.md)。NeoForge 的两个独立附属由 `addons` 工程构建。编译前将 TC4R、Astral Sorcery、AE2 和 JEI 的 NeoForge 开发依赖放入仓库根目录的 `.local-cache/neoforge-1.21.1-official/mods`，文件名匹配 `thaumcraft-neoforge-*.jar`、`AstralSorcery-*.jar`、`appliedenergistics2-*.jar` 和 `jei-*-neoforge-*.jar`。本次使用 AE2 19.2.20 与 JEI 19.76.1.484。
 
-Stonecutter 0.9.8 管理两个节点。在此目录用 JDK 21 启动 Gradle。
+在此目录用 JDK 21 启动 Gradle。Stonecutter 0.9.8 的活动节点为 `1.21.1-neoforge`。
 
 ```powershell
 .\gradlew.bat :1.20.1-forge:assemble :1.21.1-neoforge:build --max-workers=1
@@ -10,9 +10,9 @@ Stonecutter 0.9.8 管理两个节点。在此目录用 JDK 21 启动 Gradle。
 .\gradlew.bat :1.21.1-neoforge:verifyFlight
 ```
 
-* Forge 节点委托`forge/` 工程 执行完整 build，产物仍在 `../forge/build/libs`。需要旧版 libs。可设置 JAVA8_HOME、JAVA17_HOME、JAVA25_HOME，分别供重映射、编译和 Forge 构建工具使用。
+* Forge 节点由 [forge.gradle](forge.gradle) 调用 `../forge/` 的 ForgeGradle 工程执行完整构建，产物在 `../forge/build/libs`。需要旧版 libs。可设置 `JAVA8_HOME`、`JAVA17_HOME`、`JAVA25_HOME`，分别供重映射、编译和 Forge 构建工具使用。
 * NeoForge 节点输出到 `versions/1.21.1-neoforge/build/libs`。使用 NeoForge 21.1.262 和 GTCEu 7.5.2。开发联测使用 [锁定依赖](../docs/audit/1.21/README.md)。运行时不需要单独放置 Hipparchus。
-* 飞行计算、载具和推进参数由 Gradle 从 `forge/src`同步。编辑原文件即可，两边使用同一套物理算法。平台注册、实体、存档、配方和 Mixin 分开实现。
+* 两端直接读取 [common/src](../common/src/) 中的共用 Java、资源和测试。天体、远征、飞行、站点、电梯、白板与行星工业的共享实现可在这里修改。NeoForge 编译时转换 `VesselMachines.java` 中的 GTCEu 包名。平台注册、实体、存档、配方和 Mixin 由各加载器适配。
 
 ## 1.21.1 操作路径
 

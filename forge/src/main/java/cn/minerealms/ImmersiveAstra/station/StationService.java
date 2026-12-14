@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.station;
 
+import cn.minerealms.ImmersiveAstra.propulsion.PropellantPackaging;
+
 import static cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.Role.*;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.core.station.StationRegions;
@@ -226,12 +228,25 @@ public final class StationService {
     public static void qualify(StationData.Station s,Player player,ServerLevel level){
         if(s==null||!s.owns(player.getUUID())||s.status!=StationData.Status.READY||s.travel!=StationData.Travel.IDLE)return;
         if(s.commissioned)return;
-        var progress=HvProgramData.get(level.getServer()).progress(player.getUUID());
         var program=HvProgramData.get(level.getServer());
-        if(!progress.orbital||!program.hasVacuum(player.getUUID())||!program.mayCrew(player.getUUID())||s.energy<100_000){s.failure="Need orbital, vacuum and crew qualifications plus 100000 EU";return;}
-        int slot=player.getInventory().findSlotMatchingItem(new ItemStack(LunarContent.TRANSFER_STAGE.get()));
-        if(slot<0){s.failure="Need a manufactured lunar transfer stage";return;}
-        player.getInventory().removeItem(slot,1);s.energy-=100_000;s.commissioned=true;s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();
+        if(!program.progress(player.getUUID()).orbital||!program.hasVacuum(player.getUUID())||!program.mayCrew(player.getUUID())){
+            s.failure="Need orbital, vacuum and crew qualifications";return;
+        }
+        var inventory = player.getInventory();
+        int stage = inventory.findSlotMatchingItem(new ItemStack(LunarContent.TRANSFER_STAGE.get()));
+        if (stage >= 0 && s.energy >= PropellantPackaging.LUNAR_COMMISSIONING_EU) {
+            inventory.removeItem(stage, 1);
+            s.energy -= PropellantPackaging.LUNAR_COMMISSIONING_EU;
+        } else {
+            int packageSlot = LunarContent.findFueledLander(inventory, true);
+            if (packageSlot < 0) {
+                s.failure="Need a manufactured lunar transfer stage and 100000 EU";
+                return;
+            }
+            LunarContent.installPrepaidTransferStage(inventory.getItem(packageSlot));
+            inventory.setChanged();
+        }
+        s.commissioned=true;s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();
     }
     public static void supplyFromPlayer(StationData.Station s,Player player,ServerLevel level){
         if(s==null||!s.canAccessCargo(player.getUUID())||!canSupplyCartridge(s))return;
@@ -260,24 +275,41 @@ public final class StationService {
     }
     public static boolean deployLander(StationData.Station s,Player actor,ServerLevel level, boolean shipDock){
         if(s==null||actor.level()!=level||!level.dimension().equals(host(level.getServer()))||!s.owns(actor.getUUID())||s.status!=StationData.Status.READY||!s.orbiting("moon"))return false;
-        if(!HvProgramData.get(level.getServer()).mayCrew(actor.getUUID())){s.failure="Crew safety qualification required";return false;}
+        var program = HvProgramData.get(level.getServer());
+        if(!program.mayCrew(actor.getUUID())){s.failure="Crew safety qualification required";return false;}
         var previous = LunarCraftEntity.forStation(level,s.id);
         if((s.lander != null || previous != null) && (previous == null || previous.phase() != LunarCraftEntity.Phase.PARKED)){
             s.failure="Lander already deployed";return false;
         }
         var carrier = shipDock ? cn.minerealms.ImmersiveAstra.lunar.LunarCarrierPort.find(level, s, actor.getUUID()) : null;
         if(shipDock && carrier == null){s.failure="A crewed C-20 must be hard-docked at this station";return false;}
-        var inventory=actor.getInventory();int slot=inventory.findSlotMatchingItem(new ItemStack(LunarContent.LANDER.get()));
+        var inventory=actor.getInventory();
+        int slot=LunarContent.findFueledLander(inventory, false);
+        boolean packaged = slot >= 0;
+        if (!packaged) slot=inventory.findSlotMatchingItem(new ItemStack(LunarContent.LANDER.get()));
         var commissioned = slot >= 0 ? null : cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.available(level,s.id,
                 cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardTier.Hull.LANDER);
-        if((slot<0 && commissioned==null)||s.fuel<1600||s.oxidizer<2880||s.energy<200000||s.oxygen<900){s.failure="Need an available lander, 1600 fuel, 2880 LOX, 200000 EU and 900 oxygen";return false;}
+        if (!packaged && ((slot<0 && commissioned==null)||s.fuel<PropellantPackaging.LUNAR_FUEL
+                ||s.oxidizer<PropellantPackaging.LUNAR_OXIDIZER||s.energy<PropellantPackaging.LUNAR_CABIN_EU
+                ||s.oxygen<PropellantPackaging.LUNAR_OXYGEN)) {
+            s.failure="Need an available lander, 1600 fuel, 2880 LOX, 200000 EU and 900 oxygen";
+            return false;
+        }
         LunarCraftEntity craft=LunarEntities.LANDER.get().create(level);if(craft==null)return false;
         if (!shipDock && !StationLunarPort.install(level,s)) {s.failure="Clear or repair the station's side docking port";return false;}
         craft.initialize(s.id,s.owner,carrier);if(!level.addFreshEntity(craft))return false;
         if (previous != null) previous.discard();
         if (commissioned != null) cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.deployLander(level,commissioned.id());
         else inventory.removeItem(slot,1);
-        s.lander=craft.getUUID();s.fuel-=1600;s.oxidizer-=2880;s.energy-=200000;s.oxygen-=900;StationData.get(level.getServer()).setDirty();return true;
+        s.lander=craft.getUUID();
+        if (!packaged) {
+            s.fuel-=PropellantPackaging.LUNAR_FUEL;
+            s.oxidizer-=PropellantPackaging.LUNAR_OXIDIZER;
+            s.energy-=PropellantPackaging.LUNAR_CABIN_EU;
+            s.oxygen-=PropellantPackaging.LUNAR_OXYGEN;
+        }
+        s.failure="";
+        StationData.get(level.getServer()).setDirty();return true;
     }
     private static void build(ServerLevel level,StationData.Station s){
         var cells=StationTemplate.cells(s);var storage=new ItemStackHandler(64);storage.deserializeNBT(s.escrow);

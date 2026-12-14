@@ -14,8 +14,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnPlacements;
-import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUtils;
@@ -26,7 +24,6 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.ForgeSpawnEggItem;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.event.entity.SpawnPlacementRegisterEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -71,20 +68,6 @@ public final class VenusContent {
         VenusGlazeworks.register(bus);
         bus.addListener(VenusContent::attributes);
         bus.addListener(VenusContent::placements);
-        bus.addListener(VenusContent::addSpawnEgg);
-    }
-
-    public static void displayItems(CreativeModeTab.Output output) {
-        output.accept(EARTH_SAMPLE.get());
-        output.accept(EXCHANGE_VOUCHER.get());
-        output.accept(RESIDENT_SPAWN_EGG.get());
-        VenusUnderground.displayItems(output);
-        DeepVenus.display(output);
-        VenusGlazeworks.display(output);
-    }
-
-    private static void addSpawnEgg(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey().equals(CreativeModeTabs.SPAWN_EGGS)) event.accept(RESIDENT_SPAWN_EGG.get());
     }
 
     private static void attributes(EntityAttributeCreationEvent event) {

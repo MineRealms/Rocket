@@ -200,6 +200,10 @@ public final class SalvageAudit {
     }
     @SubscribeEvent public static void ready(TickEvent.ServerTickEvent e){
         var mode=System.getProperty("astra.audit.mode","");
+        if (mode.equals("catalog")) {
+            if (e.phase == TickEvent.Phase.END) CatalogAudit.run(e.getServer(), false, net.minecraftforge.fml.ModList.get()::isLoaded);
+            return;
+        }
         if(mode.startsWith("vessel")||mode.equals("dockTrip")){
             if(e.phase!=TickEvent.Phase.END)return;
             var server=e.getServer();

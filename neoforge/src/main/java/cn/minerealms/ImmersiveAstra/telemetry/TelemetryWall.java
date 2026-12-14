@@ -31,7 +31,6 @@ public final class TelemetryWall extends SavedData {
         Astra.ITEMS.register(name, () -> new BlockItem(b.get(),new Item.Properties()));
         return b;
     }
-    public static List<ItemLike> displayItems() { return List.of(FRAME.get(),PANEL.get(),POINTER.get()); }
     public static void register(IEventBus bus) { net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(TelemetryNetwork::tick); }
     static TelemetryWall get(ServerLevel l) {
         return l.getDataStorage().computeIfAbsent(new Factory<>(TelemetryWall::new,(t, registries) -> {

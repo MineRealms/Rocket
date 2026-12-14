@@ -9,7 +9,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemNameBlockItem;
 import net.minecraft.world.level.BlockGetter;
@@ -20,7 +19,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
 import net.neoforged.neoforge.common.util.TriState;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -78,19 +76,10 @@ public final class LunarVillage {
         ITEMS.register(bus);
         ENTITIES.register(bus);
         bus.addListener(LunarVillage::attributes);
-        bus.addListener(LunarVillage::spawnEgg);
-    }
-
-    public static void displayItems(CreativeModeTab.Output output) {
-        ITEMS.getEntries().forEach(entry -> output.accept(entry.get()));
     }
 
     private static void attributes(EntityAttributeCreationEvent event) {
         event.put(VILLAGER.get(), LunarVillager.attributes().build());
-    }
-
-    private static void spawnEgg(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey() == net.minecraft.world.item.CreativeModeTabs.SPAWN_EGGS) event.accept(EGG.get());
     }
 
     public static ResourceLocation id(String path) {

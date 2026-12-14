@@ -1,7 +1,5 @@
 package cn.minerealms.ImmersiveAstra.workflow;
 
-import net.minecraft.world.item.CreativeModeTabs;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import java.util.function.Supplier;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -20,12 +18,9 @@ import com.gregtechceu.gtceu.data.tag.CustomTags;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.level.ItemLike;
 import net.neoforged.bus.api.IEventBus;
 
-import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.List;
 
 import static com.gregtechceu.gtceu.api.multiblock.Predicates.*;
 
@@ -68,24 +63,6 @@ public final class WorkflowFacilities {
         NeoForge.EVENT_BUS.addListener(WorkflowFlights::tick);
         NeoForge.EVENT_BUS.addListener(WorkflowFlights::leave);
         eventBus.addListener(WorkflowFacilities::registerMachines);
-        eventBus.addListener((BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == CreativeModeTabs.REDSTONE_BLOCKS)
-                displayItems().forEach(event::accept);
-        });
-    }
-
-    public static List<ItemLike> displayItems() {
-        var items = new ArrayList<ItemLike>();
-        MACHINES.values().forEach(machine -> items.add(machine.getBlock()));
-        items.add(WorkflowSignalPort.PORT.get());
-        items.add(LINK.get());
-        items.add(INSPECTOR.get());
-        items.add(COIL.get());
-        items.add(WorkflowSignalPort.RELAY.get());
-        items.add(WorkflowSignalPort.RADIO.get());
-        items.add(METER.get());
-        items.add(GATE.get());
-        return items;
     }
 
     private static void registerMachines(RegisterEvent event) {

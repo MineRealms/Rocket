@@ -47,7 +47,7 @@
 
 代码入口按相对路径列出，便于在同一工作区复核。
 
-- [站区算式](../forge/src/main/java/cn/minerealms/ImmersiveAstra/core/station/StationRegions.java) · [Forge 站点索引和角色](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationData.java) · [站区可见性](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationVisibility.java) · [NeoForge 索引](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationIndex.java) · [误入处置](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationGuard.java)
+- [站区算式](../common/src/main/java/cn/minerealms/ImmersiveAstra/core/station/StationRegions.java) · [Forge 站点索引和角色](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationData.java) · [站区可见性](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationVisibility.java) · [NeoForge 索引](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationIndex.java) · [误入处置](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationGuard.java)
 - [Forge 航班与加载](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationService.java) · [C-20 进场](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvRocketEntity.java) · [NeoForge 选点](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationSystems.java) · [最终靠泊检查](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/hv/FlightRocket.java) · [重型货口](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/HeavyCargoBerth.java)
 - [Forge 电梯](../forge/src/main/java/cn/minerealms/ImmersiveAstra/elevator/ElevatorTrips.java) · [NeoForge 电梯绑定](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/elevator/ElevatorRoutes.java) · [已实现的物料交接](47-automation-cargo-custody.md)
 
@@ -186,7 +186,7 @@ P1、P2 支持 C-20。P3、P5 采用中型接口，P4、P6 采用大型接口。
 
 ### 客货不能重复计算
 
-[HvCargo](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvCargo.java) 的现有无人运单以 10 kg/件、1 kg/mB 做游戏折算。下表左右两列是**二选一的满载值**，实际还要受收货空间、仓格、标签和批量设置限制。
+[HvCargo](../common/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvCargo.java) 的现有无人运单以 10 kg/件、1 kg/mB 做游戏折算。下表左右两列是**二选一的满载值**，实际还要受收货空间、仓格、标签和批量设置限制。
 
 | 纯货型号 | 总预算 | 空货舱 | 净货物 | 全装物品 | 全装流体 |
 | --- | ---: | ---: | ---: | ---: | ---: |

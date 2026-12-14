@@ -7,7 +7,7 @@ allprojects { p ->
     afterEvaluate {
         if (p.name != '1.21.1-neoforge') return
         def mode = p.providers.gradleProperty('beltAuditMode').get()
-        if (!(mode in ['beltStart', 'beltResume', 'vessel', 'vesselResume', 'vesselMotion', 'vesselDock', 'dockTrip', 'asteroids', 'asteroidsResume'])) {
+        if (!(mode in ['catalog', 'beltStart', 'beltResume', 'vessel', 'vesselResume', 'vesselMotion', 'vesselDock', 'dockTrip', 'asteroids', 'asteroidsResume'])) {
             throw new GradleException("Unexpected belt mode: $mode")
         }
         def fixture = p.file(p.providers.gradleProperty('beltAuditHome').get())
@@ -38,7 +38,8 @@ allprojects { p ->
         def compiled = p.tasks.register('compileBeltAudit', JavaCompile) { task ->
             if (mode.startsWith('asteroids')) task.source(asteroidFixture,
                     new File(root, 'tools/server_fixtures/docking/java/audit/AsteroidMeshAudit.java'))
-            task.source(generated, new File(root, 'tools/server_fixtures/docking/java/audit/SalvageStress.java'),
+            task.source(generated, new File(root, 'tools/server_fixtures/docking/java/audit/CatalogAudit.java'),
+                    new File(root, 'tools/server_fixtures/docking/java/audit/SalvageStress.java'),
                     new File(root, 'tools/server_fixtures/docking/java/audit/VesselCrewAudit.java'),
                     new File(root, 'tools/server_fixtures/docking/java/audit/VesselMotionAudit.java'),
                     new File(root, 'tools/server_fixtures/docking/java/audit/VesselDockAudit.java'),

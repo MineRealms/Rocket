@@ -61,10 +61,6 @@ public final class MartianAgriculture {
         FEATURES.register(bus);
     }
 
-    public static void displayItems(CreativeModeTab.Output output) {
-        ITEMS.getEntries().forEach(entry -> output.accept(entry.get()));
-    }
-
     static class Substrate extends Block {
         Substrate(Properties properties) { super(properties); }
 

@@ -1,11 +1,9 @@
 package cn.minerealms.ImmersiveAstra.frontier.gear;
 
 import cn.minerealms.ImmersiveAstra.Astra;
-import java.util.List;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -38,10 +36,6 @@ public final class FrontierGear {
         BLOCKS.register(bus);
         ITEMS.register(bus);
         TILES.register(bus);
-    }
-
-    public static void displayItems(CreativeModeTab.Output out) {
-        for (var entry : List.of(HORN, WALL_PASS, COLLECTOR, LASER, TURRET_ITEM)) out.accept(entry.get());
     }
 
     private FrontierGear() {}

@@ -43,15 +43,6 @@ public final class LaunchSystems {
     public static void init(IEventBus bus) {
         cn.minerealms.ImmersiveAstra.rocket.HeavySystems.init(bus);
         bus.addListener(LaunchSystems::onRegister);
-        bus.addListener((net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == net.minecraft.world.item.CreativeModeTabs.FUNCTIONAL_BLOCKS) {
-                event.accept(HEAVY.get());
-                event.accept(stand.asStack());
-                event.accept(analysis.asStack());
-                event.accept(controller().asStack());
-                for (var pad : PADS.values()) event.accept(pad.asStack());
-            }
-        });
         NeoForge.EVENT_BUS.addListener(LaunchSystems::interact);
         NeoForge.EVENT_BUS.addListener(LaunchCargo::interact);
     }

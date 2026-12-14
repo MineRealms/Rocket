@@ -63,8 +63,8 @@
 3. **按一次实收记录发资格。** 复用货运实物签收，保存已扣资源、已到货和退款状态。同船并发派单、开航前取消、卸货满仓、重启后重试均应保持一次扣账及一次签收。失败时已有货物回仓，发货端无空间时留在运单托管。用任务报告记录货重、工质、EU、热状态和回收结果。
 4. **再逐档启用载具。** 先验证无人近程 Mk I 与货船 Mk II，再验证两档外太阳系聚变运输，最后开曲率干线和既有远征的并存回归。母站迁移与载人作为独立能力验收，不能只借用货船完工凭证。两版均检查车辆拒配、旧化学与魔法存档、船坞在途恢复、动态权限、正常交付和回收复飞。美术复用既有安装硬点，按模块呈现喷口、散热翼、场环及安全距离。
 
-[hv-propulsion]: ../../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvPropulsion.java
-[hv-computer]: ../../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvFlightComputer.java
+[hv-propulsion]: ../../common/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvPropulsion.java
+[hv-computer]: ../../common/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvFlightComputer.java
 [forge-ground]: ../../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvGroundMachine.java
 [neo-ground]: ../../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/launch/LaunchComplexMachine.java
 [neo-recipes]: ../../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/propulsion/FlightRecipes.java
@@ -79,7 +79,7 @@
 [neo-yard]: ../../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalShipyardMachine.java
 [forge-freight]: ../../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightData.java
 [neo-freight]: ../../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/freight/FreightData.java
-[expeditions]: ../../forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/Expeditions.java
+[expeditions]: ../../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/Expeditions.java
 [forge-interplanetary]: ../../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/InterplanetaryFreight.java
 [neo-interplanetary]: ../../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/freight/InterplanetaryFreight.java
 [freight-clock]: ../../forge/src/main/java/cn/minerealms/ImmersiveAstra/platform/forge/CelestialService.java

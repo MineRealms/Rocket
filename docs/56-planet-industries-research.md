@@ -31,7 +31,7 @@
 
 | IA 当前可复用的部分 | 设计约束 |
 | --- | --- |
-| [远征航线](53-planet-expeditions.md)有 IV 火星和主带、LuV 金星和水星、ZPM 比邻星 b。月球走母站转轨和着陆器。两个加载器共用 [Expeditions](../forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/Expeditions.java)。 | 航图仪当前解决单人到达和返航。远征倒计时不能直接当作工业船运力。 |
+| [远征航线](53-planet-expeditions.md)有 IV 火星和主带、LuV 金星和水星、ZPM 比邻星 b。月球走母站转轨和着陆器。两个加载器共用 [Expeditions](../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/Expeditions.java)。 | 航图仪当前解决单人到达和返航。远征倒计时不能直接当作工业船运力。 |
 | [太空采矿](41-space-mining.md)已有实体矿、共享基岩储量、流体和钻井液成本。火星有甲烷与水，金星有硫酸和二氧化硫，月球有氦三。 | 新地方首先考虑矿物的形态、杂质、加工条件和副产物。独有材料要有至少一个近程用途和一个外运需求。 |
 | [文明建材](40-planetary-materials.md)已有致密月岩、赤岩、板材与连接纹理。[赤穹城](mars-city-redvault.md)、[琉璃圣城](venus-glaze-city.md)已有交易及设施。 | 普通建材可以量产。遗迹外壳只掉饰面与废料，不能靠拆墙取得高阶电路、线圈或完整功能设备。 |
 | [自动货运](42-freight-dispatch.md)有物品、流体、授权、泊位、退单和信号控制。现有站间短驳校验地球轨道，见 [Forge](../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/OrbitalFreight.java#L105) 与 [NeoForge](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/freight/OrbitalFreight.java#L105)。 | 需要单独设计行星货站、地表接驳、跨轨道航段和返程。保留地球短驳的限制，避免遍地插总线就能跨维搬货。 |

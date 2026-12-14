@@ -1,13 +1,11 @@
 package cn.minerealms.ImmersiveAstra.hv;
 
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
-import java.util.List;
 
 public final class HvContent {
     public static final String MODID = "immersiveastra";
@@ -38,6 +36,10 @@ public final class HvContent {
     public static final RegistryObject<Item> TANK_PANEL = normal("hv_tank_panel");
     public static final RegistryObject<Item> PV_CELL = normal("hv_pv_cell");
 
+    static {
+        FueledFlightKit.register();
+    }
+
     private HvContent() {}
 
     private static RegistryObject<Item> normal(String id) {
@@ -52,31 +54,4 @@ public final class HvContent {
         ITEMS.register(bus);
     }
 
-    public static List<ItemStack> displayItems() {
-        return List.of(
-                P01_ENGINE.get().getDefaultInstance(),
-                P01_TANK.get().getDefaultInstance(),
-                P01_AVIONICS.get().getDefaultInstance(),
-                P01_RECOVERY.get().getDefaultInstance(),
-                P01_KIT.get().getDefaultInstance(),
-                L10_STAGE1.get().getDefaultInstance(),
-                L10_STAGE2.get().getDefaultInstance(),
-                L10_PAYLOAD.get().getDefaultInstance(),
-                L10_KIT.get().getDefaultInstance(),
-                H40_STAGE1.get().getDefaultInstance(),
-                H40_STAGE2.get().getDefaultInstance(),
-                H40_CAPSULE.get().getDefaultInstance(),
-                H40_RECOVERED.get().getDefaultInstance(),
-                H40_KIT.get().getDefaultInstance(),
-                GROUND_ARTICLE.get().getDefaultInstance(),
-                GROUND_CERTIFICATE.get().getDefaultInstance(),
-                FLIGHT_DATA.get().getDefaultInstance(),
-                GUIDANCE_DATA.get().getDefaultInstance(),
-                ORBITAL_DATA.get().getDefaultInstance(),
-                THERMAL_SAMPLE.get().getDefaultInstance(),
-                SEAL.get().getDefaultInstance(),
-                TANK_PANEL.get().getDefaultInstance(),
-                PV_CELL.get().getDefaultInstance()
-        );
-    }
 }

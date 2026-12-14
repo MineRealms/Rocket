@@ -63,13 +63,6 @@ public final class TelemetryCenter {
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(TelemetryAssets.class);
     }
 
-    public static java.util.List<net.minecraft.world.level.ItemLike> displayItems() {
-        var items = new java.util.ArrayList<net.minecraft.world.level.ItemLike>(java.util.List.of(controller.getBlock(), compact.getBlock(), LOCAL_COMPUTER.get(), SHELL.get(), GLASS.get(), LIGHT.get(), DESK.get(),
-                WALL_DISPLAY.get(), RACK.get(), PAD.get()));
-        PROCESSORS.forEach(processor -> items.add(processor.get()));
-        return items;
-    }
-
     private static void registerMachine(GTCEuAPI.RegisterEvent<ResourceLocation, MachineDefinition> event) {
         controller = LaunchComplexRegistration.REGISTRATE.multiblock("telemetry_center", TelemetryCenterMachine::new)
                 .langValue("Telemetry Center").tier(GTValues.EV).rotationState(RotationState.NON_Y_AXIS)

@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.belt.salvage;
 
+import audit.CatalogAudit;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.server.MinecraftServer;
@@ -117,6 +118,10 @@ public final class SalvageAudit {
     public static void ready(ServerTickEvent.Post event) {
         var mode = System.getProperty("astra.audit.mode", "");
         var server = event.getServer();
+        if (mode.equals("catalog")) {
+            CatalogAudit.run(server, true, net.neoforged.fml.ModList.get()::isLoaded);
+            return;
+        }
         if(mode.startsWith("vessel")||mode.equals("dockTrip")){
             if(server.getTickCount()<24||server.isStopped())return;
             try{

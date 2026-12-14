@@ -3,7 +3,7 @@
 param(
     [Parameter(Mandatory)][string]$WorkRoot,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]{1,48}$')][string]$Run,
-    [ValidateSet('beltStart','beltResume','both','vessel','vesselResume','vesselBoth','vesselMotion','vesselDock','dockTrip','asteroids','asteroidsResume','asteroidsBoth')][string]$Mode = 'both',
+    [ValidateSet('catalog','beltStart','beltResume','both','vessel','vesselResume','vesselBoth','vesselMotion','vesselDock','dockTrip','asteroids','asteroidsResume','asteroidsBoth')][string]$Mode = 'both',
     [string]$PackRoot,
     [string]$AuthorizedGame,
     [ValidateSet('create21','sable')][string[]]$Physics = @(),
@@ -92,6 +92,10 @@ foreach ($phase in $phases) {
     & $runner -GradleArguments $arguments 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log
     if ($LASTEXITCODE -ne 0) { throw "Gradle failed ($LASTEXITCODE). See $log." }
     $result = Get-Content -LiteralPath $log -Raw
+    if ($phase -eq 'catalog') {
+        if (!$result.Contains('CATALOG_AUDIT COMPLETE') -or $result.Contains('CATALOG_AUDIT FAIL') -or !(Test-Path -LiteralPath "$game/catalog.tsv")) { throw "Incomplete $phase. See $log." }
+        continue
+    }
     if ($phase.StartsWith('asteroids')) {
         if (!$result.Contains("ASTEROID_AUDIT COMPLETE $phase") -or $result.Contains('ASTEROID_AUDIT FAIL')) { throw "Incomplete $phase. See $log." }
         if ($phase -eq 'asteroids') {

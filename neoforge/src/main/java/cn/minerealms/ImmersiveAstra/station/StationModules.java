@@ -13,10 +13,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -29,7 +27,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -52,36 +49,29 @@ final class StationModules {
             BlockBehaviour.Properties.of().strength(-1, 3600000).sound(SoundType.METAL).lightLevel(s -> 5)
                     .pushReaction(PushReaction.BLOCK).noLootTable());
     enum Bay {
-        WORKSHOP("hv_workshop", HV, 9, 0, 0, null),
-        UPGRADE("ev_workshop", EV, 9, 0, 0, WORKSHOP),
-        ASSEMBLY("iv_orbital_assembly", IV, 0, 0, -9, UPGRADE),
-        GRAVITY("iv_gravity_chamber", IV, 0, 0, 9, ASSEMBLY),
-        SMELTER("iv_orbital_smeltery", IV, 9, 0, -9, ASSEMBLY),
-        VACUUM("luv_vacuum_chamber", LuV, 9, 12, 0, GRAVITY),
-        MATERIALS("luv_orbital_materials", LuV, 0, 12, 9, VACUUM),
-        CONTROL("luv_gravity_control", LuV, 0, 12, -9, GRAVITY),
-        CLEAN("zpm_cleanroom", ZPM, 0, -12, -9, MATERIALS),
-        PRECISION("zpm_precision_assembly", ZPM, 0, -12, 9, CLEAN);
+        WORKSHOP(StationModule.HV_WORKSHOP, 9, 0, 0, null),
+        UPGRADE(StationModule.EV_WORKSHOP, 9, 0, 0, WORKSHOP),
+        ASSEMBLY(StationModule.ASSEMBLY, 0, 0, -9, UPGRADE),
+        GRAVITY(StationModule.GRAVITY, 0, 0, 9, ASSEMBLY),
+        SMELTER(StationModule.SMELTERY, 9, 0, -9, ASSEMBLY),
+        VACUUM(StationModule.VACUUM, 9, 12, 0, GRAVITY),
+        MATERIALS(StationModule.MATERIALS, 0, 12, 9, VACUUM),
+        CONTROL(StationModule.GRAVITY_CONTROL, 0, 12, -9, GRAVITY),
+        CLEAN(StationModule.CLEANROOM, 0, -12, -9, MATERIALS),
+        PRECISION(StationModule.PRECISION, 0, -12, 9, CLEAN);
 
         final int tier;
         final BlockPos offset;
         final Bay prerequisite;
         final DeferredItem<Item> kit;
-        StationModule module() {
-            return switch (this) {
-                case WORKSHOP -> StationModule.HV_WORKSHOP;
-                case UPGRADE -> StationModule.EV_WORKSHOP;
-                case CONTROL -> StationModule.GRAVITY_CONTROL;
-                case SMELTER -> StationModule.SMELTERY;
-                case CLEAN -> StationModule.CLEANROOM;
-                default -> StationModule.valueOf(name());
-            };
-        }
-        Bay(String id, int tier, int x, int y, int z, Bay prerequisite) {
-            this.tier = tier;
+        final StationModule module;
+        StationModule module() { return module; }
+        Bay(StationModule module, int x, int y, int z, Bay prerequisite) {
+            this.module = module;
+            this.tier = module.tier;
             offset = new BlockPos(x, y, z);
             this.prerequisite = prerequisite;
-            kit = ITEMS.registerSimpleItem("station_" + id, new Item.Properties().stacksTo(1));
+            kit = ITEMS.registerSimpleItem(module.id, new Item.Properties().stacksTo(1));
         }
         boolean built(StationService data) { return (data.modules & (1 << ordinal())) != 0; }
         BlockPos center(StationService data) { return data.center.offset(offset); }
@@ -92,8 +82,8 @@ final class StationModules {
     static final DeferredItem<Item> MOUNT = ITEMS.registerSimpleItem("orbital_mount");
     static final DeferredItem<Item> RAIL = ITEMS.registerSimpleItem("orbital_calibrated_rail");
     static final DeferredItem<Item> SUBSTRATE = ITEMS.registerSimpleItem("orbital_microgravity_substrate");
-    static final DeferredItem<Item> FEED = ITEMS.registerSimpleItem("station_precision_feed");
-    static final DeferredItem<Item> MATRIX = ITEMS.registerSimpleItem("station_laminated_matrix");
+    static final DeferredItem<Item> FEED = ITEMS.registerSimpleItem(StationMaterials.PRECISION_FEED);
+    static final DeferredItem<Item> MATRIX = ITEMS.registerSimpleItem(StationMaterials.LAMINATED_MATRIX);
     static final DeferredItem<Item> ALLOY = ITEMS.registerSimpleItem("orbital_refined_alloy");
     private static final List<java.util.function.Supplier<Item>> PRODUCTS = List.of(MOUNT, RAIL, SUBSTRATE, () -> AstraIndustryRecipes.LINEAR_DRIVE.get(), ALLOY);
     private static final String ROUTE = "immersiveastra:stationBay";
@@ -101,12 +91,6 @@ final class StationModules {
     static void init(IEventBus bus) {
         ITEMS.register(bus);
         BLOCKS.register(bus);
-        bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
-                for (Bay bay : BAYS) event.accept(bay.kit.get());
-                for (var item : List.of(MOUNT, RAIL, SUBSTRATE, ALLOY, FEED, MATRIX)) event.accept(item.get());
-            }
-        });
     }
 
     static void addRecipes(RecipeOutput output) {

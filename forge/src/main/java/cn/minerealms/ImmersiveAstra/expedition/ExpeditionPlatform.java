@@ -63,9 +63,6 @@ public final class ExpeditionPlatform {
             if(e.phase==TickEvent.Phase.END) Expeditions.tick(e.getServer());
         });
     }
-    public static void display(CreativeModeTab.Output output) {
-        items.values().forEach(it -> output.accept(it.get()));
-    }
     public static Block block(String id) { return blocks.get(id).get(); }
     public static Item item(String id) { return items.get(id).get(); }
     static ItemStack label(ItemStack stack,Component name) {

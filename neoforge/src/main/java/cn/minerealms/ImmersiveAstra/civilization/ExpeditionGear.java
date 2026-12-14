@@ -17,7 +17,6 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.DiggerItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -27,7 +26,6 @@ import net.minecraft.world.item.Tiers;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -38,12 +36,6 @@ public final class ExpeditionGear {
 
     public static void register(IEventBus bus) {
         ITEMS.register(bus);
-    }
-
-    public static void displayItems(CreativeModeTab.Output output) {
-        if (!ModList.get().isLoaded("gcyr")) return;
-        if (ModList.get().isLoaded("gtceu")) output.accept(BATON.get());
-        output.accept(GUARD_PICK.get());
     }
 
     private static boolean hostile(LivingEntity entity) {

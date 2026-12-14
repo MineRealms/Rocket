@@ -10,18 +10,19 @@ import java.util.Set;
 
 /** Dockside slots are fixed relative to the S-0 anchor, independent of world coordinates. */
 public enum StationModule {
-    HV_WORKSHOP("hv_workshop", "HV Station Workshop", GTValues.HV, 2, -10, 0),
-    EV_WORKSHOP("ev_workshop", "EV Station Workshop", GTValues.EV, 2, -10, 0),
-    ASSEMBLY("iv_orbital_assembly", "IV Orbital Assembly Bay", GTValues.IV, 9, -10, 0),
-    GRAVITY("iv_gravity_chamber", "IV Gravity Chamber", GTValues.IV, 16, -10, 512),
-    VACUUM("luv_vacuum_chamber", "LuV Vacuum Chamber", GTValues.LuV, 23, -10, 2048),
-    MATERIALS("luv_orbital_materials", "LuV Orbital Materials Bay", GTValues.LuV, 9, 9, 0),
-    CLEANROOM("zpm_cleanroom", "ZPM Station Cleanroom", GTValues.ZPM, 16, 9, 8192),
-    PRECISION("zpm_precision_assembly", "ZPM Orbital Precision Bay", GTValues.ZPM, 23, 9, 0),
-    SMELTERY("iv_orbital_smeltery", "IV Orbital Smelting Factory", GTValues.IV, 33, -10, 0),
-    GRAVITY_CONTROL("luv_gravity_control", "LuV Gravity Adjustment Chamber", GTValues.LuV, 33, 9, 2048);
+    HV_WORKSHOP(StationBayId.HV_WORKSHOP, "HV Station Workshop", GTValues.HV, 2, -10, 0),
+    EV_WORKSHOP(StationBayId.EV_WORKSHOP, "EV Station Workshop", GTValues.EV, 2, -10, 0),
+    ASSEMBLY(StationBayId.ASSEMBLY, "IV Orbital Assembly Bay", GTValues.IV, 9, -10, 0),
+    GRAVITY(StationBayId.GRAVITY, "IV Gravity Chamber", GTValues.IV, 16, -10, 512),
+    VACUUM(StationBayId.VACUUM, "LuV Vacuum Chamber", GTValues.LuV, 23, -10, 2048),
+    MATERIALS(StationBayId.MATERIALS, "LuV Orbital Materials Bay", GTValues.LuV, 9, 9, 0),
+    CLEANROOM(StationBayId.CLEANROOM, "ZPM Station Cleanroom", GTValues.ZPM, 16, 9, 8192),
+    PRECISION(StationBayId.PRECISION, "ZPM Orbital Precision Bay", GTValues.ZPM, 23, 9, 0),
+    SMELTERY(StationBayId.SMELTERY, "IV Orbital Smelting Factory", GTValues.IV, 33, -10, 0),
+    GRAVITY_CONTROL(StationBayId.GRAVITY_CONTROL, "LuV Gravity Adjustment Chamber", GTValues.LuV, 33, 9, 2048);
 
     public final String id;
+    private final StationBayId registryId;
     final String name;
     public final int tier;
     final int x;
@@ -30,8 +31,9 @@ public enum StationModule {
     private final List<BlockPos> legacyLinks;
     private final List<BlockPos> cylindricalLinks;
 
-    StationModule(String id, String name, int tier, int x, int z, int serviceEUt) {
-        this.id = "station_" + id;
+    StationModule(StationBayId registryId, String name, int tier, int x, int z, int serviceEUt) {
+        this.registryId = registryId;
+        this.id = registryId.id;
         this.name = name;
         this.tier = tier;
         this.x = x;
@@ -47,6 +49,10 @@ public enum StationModule {
         path.add(new BlockPos(x, 0, z < 0 ? -9 : 8));
         legacyLinks = List.copyOf(path);
         cylindricalLinks = buildCylindricalLinks();
+    }
+
+    public String controllerId(boolean separateKitItem) {
+        return registryId.controllerId(separateKitItem);
     }
 
     public BlockPos position(BlockPos anchor) { return anchor.offset(x, 1, z); }

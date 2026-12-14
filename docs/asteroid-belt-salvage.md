@@ -12,9 +12,9 @@
 
 | 现有实现 | 直接影响 |
 | --- | --- |
-| [BeltField](../forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltField.java) 和 [BeltFeature](../forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltFeature.java) | 每 256 × 256 格一次候选，概率 25%，主体外接范围之间至少留 96 格。半径 9～96 格，四种形状、五类岩性，每颗带 0～3 组碎石。岩体、遗迹和矿缝本来就是可挖的世界方块。 |
-| [远征与遭遇](../forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/Expeditions.java) | 固定起点 (0, 124, 0)，向西 256 格为矿井，向东 256 格为拾荒者据点。五类遗址共用厅堂和入口，矿井与库房有下层。操作控制台后，用重新命名的卫道士或末影螨模拟遭遇。 |
-| [BeltTraffic](../forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltTraffic.java) | 来袭短艇是一个放大的 BlockDisplay，240 刻后删除，不存档。没有独立货舱、乘员或能拆回的船体结构。已有显示艇无法凭空恢复成原来未记录的方块。 |
+| [BeltField](../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltField.java) 和 [BeltFeature](../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltFeature.java) | 每 256 × 256 格一次候选，概率 25%，主体外接范围之间至少留 96 格。半径 9～96 格，四种形状、五类岩性，每颗带 0～3 组碎石。岩体、遗迹和矿缝本来就是可挖的世界方块。 |
+| [远征与遭遇](../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/Expeditions.java) | 固定起点 (0, 124, 0)，向西 256 格为矿井，向东 256 格为拾荒者据点。五类遗址共用厅堂和入口，矿井与库房有下层。操作控制台后，用重新命名的卫道士或末影螨模拟遭遇。 |
+| [BeltTraffic](../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltTraffic.java) | 来袭短艇是一个放大的 BlockDisplay，240 刻后删除，不存档。没有独立货舱、乘员或能拆回的船体结构。已有显示艇无法凭空恢复成原来未记录的方块。 |
 | [抵达条件](../forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/ExpeditionPlatform.java) | Forge 生存模式从有对接权、可访问的地球轨道站出发。远征航图按玩家记返程。临时航程存于内存，不能直接充当持久船籍。 |
 | [NeoForge 构建](../neoforge/build.gradle) 和 [注册入口](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/ExpeditionPlatform.java) | 1.21.1 复用 Belt、Expeditions 等共享源码，两版各自处理注册与事件。新结构数据和计算应只有一套，方块实体读写、网络包与渲染分版本适配。 |
 
@@ -22,7 +22,7 @@
 
 ## 先解决找不到目标的问题
 
-直接运行仓库里的 Java 生成器。原有 [BeltAssertions](../forge/src/test/java/cn/minerealms/ImmersiveAstra/expedition/BeltAssertions.java) 在 32 个种子中得到 496 颗主岩体，四种形状、五种材料、五种遗址均出现。再按种子 0～4095 各抽一个距出生区较远的 2048 × 2048 水平窗口，按岩心是否落入窗口统计，不生成世界区块。
+直接运行仓库里的 Java 生成器。原有 [BeltAssertions](../common/src/test/java/cn/minerealms/ImmersiveAstra/expedition/BeltAssertions.java) 在 32 个种子中得到 496 颗主岩体，四种形状、五种材料、五种遗址均出现。再按种子 0～4095 各抽一个距出生区较远的 2048 × 2048 水平窗口，按岩心是否落入窗口统计，不生成世界区块。
 
 | 样本 | 结果 |
 | --- | --- |
@@ -62,7 +62,7 @@
 
 **现有航图远征。** 生存模式需要防护、航图、机动背包、三只氩舱，另需氩离子转移级或符合位置条件的在役穿梭艇。200 刻后向主带落点转移玩家，抵达后扣氩舱。返程等待 100 刻。这个入口不会把船体和货物一起送过去。首版保留现有 10 秒去程、5 秒返回，允许带走个人采样。以后若调整快捷远征，先保留老玩家的返程凭据。不得通过该入口携带活动结构、恢复凭证或绕过大型货舱运单。
 
-**实体船远征。** 复用 [IV 发射港](../forge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalShipyardTier.java)、[船籍和动力储备](../forge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalVessels.java) 与 [TransitPlan](../forge/src/main/java/cn/minerealms/ImmersiveAstra/core/celestial/TransitPlan.java)。现有函数已经识别主带。下表第二列为直接调用地球到主带的计算结果，不代表已经开通实体航班。建议仅对新实体远征缩短巡航，保留原有站际、地月、货船排程和旧存档计时。
+**实体船远征。** 复用 [IV 发射港](../forge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalShipyardTier.java)、[船籍和动力储备](../forge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalVessels.java) 与 [TransitPlan](../common/src/main/java/cn/minerealms/ImmersiveAstra/core/celestial/TransitPlan.java)。现有函数已经识别主带。下表第二列为直接调用地球到主带的计算结果，不代表已经开通实体航班。建议仅对新实体远征缩短巡航，保留原有站际、地月、货船排程和旧存档计时。
 
 | 主机 | 原航程公式 | 新实体远征单程目标 | 带内空载巡航上限 | 用途 |
 | --- | ---: | ---: | ---: | --- |

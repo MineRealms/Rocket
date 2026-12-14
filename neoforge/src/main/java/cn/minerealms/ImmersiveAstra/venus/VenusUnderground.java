@@ -11,7 +11,6 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ArmorMaterials;
 import net.minecraft.world.item.AxeItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.DiggerItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -59,16 +58,6 @@ public final class VenusUnderground {
         BIOME_SOURCES.register(bus);
         FEATURES.register(bus);
         ITEMS.register(bus);
-    }
-
-    static void displayItems(CreativeModeTab.Output output) {
-        output.accept(LENS.get());
-        output.accept(PLATE.get());
-        output.accept(CALIBRATOR.get());
-        output.accept(SURVEY_PICK.get());
-        output.accept(CAVE_BLADE.get());
-        output.accept(CAVE_AXE.get());
-        output.accept(SURVEY_HELMET.get());
     }
 
     public static boolean isCave(Holder<Biome> biome) {

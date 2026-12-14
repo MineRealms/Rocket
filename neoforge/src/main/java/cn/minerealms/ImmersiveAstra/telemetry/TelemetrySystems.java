@@ -52,9 +52,6 @@ public final class TelemetrySystems {
             .map(name -> block("telemetry_processor_" + name, () -> new Block(metal()))).toList();
     static MultiblockMachineDefinition controller, compact;
 
-
-
-
     static MultiblockMachineDefinition solar;
 
     private TelemetrySystems() {}
@@ -95,21 +92,6 @@ public final class TelemetrySystems {
         TelemetryWall.register(bus);
         TelemetryNetwork.register(bus);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.register(TelemetryAssets.class);
-        bus.addListener((net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == net.minecraft.world.item.CreativeModeTabs.REDSTONE_BLOCKS) {
-                for (var part : java.util.List.of(SHELL, GLASS, LIGHT, DESK, WALL_DISPLAY, RACK, PANEL))
-                    event.accept(part.get());
-                event.accept(controller.asStack());
-                event.accept(compact.asStack());
-                event.accept(LOCAL_COMPUTER.get());
-                for (int tier = GTValues.IV; tier <= GTValues.UHV; tier++) {
-                    if (GTMachines.ENERGY_INPUT_HATCH[tier] != null) event.accept(PROCESSORS.get(tier - GTValues.IV).get());
-                }
-                event.accept(solar.asStack());
-                event.accept(PAD.get());
-                TelemetryWall.displayItems().forEach(event::accept);
-            }
-        });
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(TelemetryPad::useConsole);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(TelemetryPad::poll);
     }

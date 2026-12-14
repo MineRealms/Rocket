@@ -78,7 +78,7 @@ public final class StationModules {
     private static void registerMachines(GTCEuAPI.RegisterEvent<ResourceLocation, MachineDefinition> event) {
         StationCustodyParts.register();
         for (var module : StationModule.values()) {
-            var builder = LaunchComplexRegistration.REGISTRATE.multiblock(module.id,
+            var builder = LaunchComplexRegistration.REGISTRATE.multiblock(module.controllerId(false),
                             holder -> module.isProcessor() ? new StationIndustrialBay(holder, module)
                                     : new StationServiceModule(holder, module))
                     .langValue(module.name).tier(module.tier)

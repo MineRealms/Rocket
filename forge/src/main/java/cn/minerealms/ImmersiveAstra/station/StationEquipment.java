@@ -12,6 +12,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
@@ -38,6 +39,11 @@ public final class StationEquipment {
     public static final RegistryObject<Item> ESSENTIA_LAB_ITEM = item(ESSENTIA_LAB);
     public static final RegistryObject<Item> UPPER_DECK = part("upper_deck_kit");
     public static final RegistryObject<Item> LOWER_DECK = part("lower_deck_kit");
+    public static final RegistryObject<Item> DEPLOYMENT_CORE = IA.ITEMS.register(StationMaterials.CORE,
+            () -> new Item(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
+    public static final RegistryObject<Item> STRUCTURAL_PACK = part(StationMaterials.STRUCTURAL_PACK);
+    public static final RegistryObject<Item> PRECISION_FEED = part(StationMaterials.PRECISION_FEED);
+    public static final RegistryObject<Item> LAMINATED_MATRIX = part(StationMaterials.LAMINATED_MATRIX);
     public static final RegistryObject<Item> NODE_KIT = IA.ITEMS.register("station_node_kit",
             () -> new StationAnnex.Kit(StationAnnex.Kind.NODE));
     public static final RegistryObject<Item> CARGO_KIT = IA.ITEMS.register("station_cargo_kit",

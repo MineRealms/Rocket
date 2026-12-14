@@ -18,7 +18,10 @@ base.archivesName = 'immersiveastra'
 
 // Mojang ships Java 17 to end users in 1.18+, so your mod should target Java 17.
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
-sourceSets.main.java.srcDir rootProject.file('../common/src/main/java')
+def common = rootProject.layout.projectDirectory.dir('../common')
+sourceSets.main.java.srcDir common.dir('src/main/java')
+sourceSets.main.resources.srcDir common.dir('src/main/resources')
+sourceSets.test.java.srcDir common.dir('src/test/java')
 def devCivilization = providers.gradleProperty('devCivilization').map { it.toBoolean() }.getOrElse(true)
 def devThief = providers.gradleProperty('devThief').map { it.toBoolean() }.getOrElse(true)
 def devTestNamespaces = ([mod_id] + (devCivilization ? ['bandfolk'] : []) + (devThief ? ['astrathief'] : [])).join(',')
@@ -107,6 +110,7 @@ def verifyVesselPhysics = tasks.register('verifyVesselPhysics', JavaExec) {
     classpath = files(sourceSets.test.output, sourceSets.main.output, sourceSets.main.compileClasspath.filter { it.name.startsWith('joml-') })
     mainClass = 'cn.minerealms.ImmersiveAstra.belt.vessel.VesselMathAssertions'
 }
+apply from: rootProject.file('../common/verify-catalog.gradle')
 def verifyBelt = tasks.register('verifyBelt', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = files(sourceSets.test.output, sourceSets.main.output)
@@ -216,7 +220,6 @@ def dynamicsMetadata = tasks.register('dynamicsMetadata', DynamicsMetadata) {
 // When "copyIdeResources" is enabled, this will also run before the game launches in IDE environments.
 // See https://docs.gradle.org/current/dsl/org.gradle.language.jvm.tasks.ProcessResources.html
 tasks.named('processResources', ProcessResources) {
-    from(rootProject.file('../common/src/main/resources'))
     from(rootProject.file('../art/branding/immersiveastra-dark.png'))
     // The elevator's editable OBJ inputs are packed separately as merged GLB sectors.
     ['standard_station', 'standard_modules', 'heavy_station', 'heavy_modules'].each { source ->
