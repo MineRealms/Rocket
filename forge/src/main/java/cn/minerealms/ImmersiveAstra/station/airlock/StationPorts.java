@@ -111,7 +111,7 @@ public final class StationPorts {
     }
 
     private static boolean replaceable(BlockState state) {
-        return state.isAir() || state.is(StationBlocks.CASING.get()) || state.is(StationBlocks.FLOOR.get())
+        return state.isAir() || cn.minerealms.ImmersiveAstra.station.StationSkin.deck(state) || state.is(StationBlocks.RIB.get())
                 || state.is(GTBlocks.CASING_STEEL_SOLID.get()) || state.is(GTBlocks.CASING_STAINLESS_CLEAN.get());
     }
 

@@ -35,15 +35,15 @@ public final class StationMachine extends MultiblockControllerMachine implements
     @Override public boolean relayActive(){
         if(!(getLevel() instanceof ServerLevel level)||!level.dimension().equals(StationService.host(level.getServer()))||!isFormed())return false;
         var station=station();
-        return station!=null&&station.elevatorGround()==null
+        return station!=null&&!station.archived&&station.elevatorGround()==null
                 &&station.status==StationData.Status.READY&&station.travel==StationData.Travel.IDLE;
     }
     @Override public void addDisplayText(List<Component> text){
         text.add(Component.translatable("immersiveastra.station.title"));
         text.add(Component.translatable(isFormed()?"immersiveastra.station.formed":"gtceu.multiblock.invalid_structure"));
         var s=station();
-        if(s==null){text.add(Component.translatable("immersiveastra.station.pending"));return;}
-        text.add(Component.translatable("immersiveastra.station.name",s.name));
+        if(s==null||s.archived){text.add(Component.translatable("immersiveastra.station.pending"));return;}
+        text.add(Component.translatable("immersiveastra.station.name",s.label()));
         text.add(Component.translatable("immersiveastra.station.body."+s.body));
         text.add(Component.translatable("immersiveastra.station.travel."+s.travel.name().toLowerCase(Locale.ROOT)));
         text.add(Component.translatable("immersiveastra.station.status."+s.status.name().toLowerCase(Locale.ROOT)));
@@ -61,7 +61,7 @@ public final class StationMachine extends MultiblockControllerMachine implements
                     s.industrialHeat, StationUtilities.HEAT_LIMIT, StationUtilities.busLimit(s), s.radiatorCount));
             if (s.expansionJob != 0) {
                 text.add(Component.translatable("immersiveastra.station.expansion.progress", s.expansionCursor,
-                        StationTemplate.expansionCells(s.expansionJob).size()));
+                        StationTemplate.expansionCells(s, s.expansionJob).size()));
                 if (!s.failure.isEmpty()) text.add(Component.literal(s.failure));
             }
         }
@@ -70,7 +70,7 @@ public final class StationMachine extends MultiblockControllerMachine implements
     private void action(String command,Player player){
         if(!(getLevel() instanceof ServerLevel level)||player.level()!=getLevel()||!player.isAlive()||player.distanceToSqr(Vec3.atCenterOf(getPos()))>64||!isFormed())return;
         var s=station();
-        if (s == null || player.isSpectator()) return;
+        if (s == null || s.archived || player.isSpectator()) return;
         var actor = player.getUUID();
         boolean permitted = switch (command) {
             case "board_c20" -> s.accessible(actor);
@@ -88,6 +88,7 @@ public final class StationMachine extends MultiblockControllerMachine implements
             case "supply"->StationService.supplyFromPlayer(s,player,level);
             case "qualify"->StationService.qualify(s,player,level);
             case "charge_suit"->StationService.chargeSuit(s,player,level);
+            case "refit"->StationRefit.request(level,s,player,this);
             case "expand_upper"->StationExpansion.order(level,s,player,1);
             case "expand_lower"->StationExpansion.order(level,s,player,2);
             case "assemble_heavy_bay" -> HeavyBayAssembly.order(level, s, player);
@@ -117,9 +118,9 @@ public final class StationMachine extends MultiblockControllerMachine implements
     }
     private List<ControlPanel.Meter> supplies() {
         var station = station();
-        if (station == null) return List.of();
+        if (station == null || station.archived) return List.of();
         return List.of(
-                meter("energy", station.energy, 8_000_000, 0xff78cfff),
+                meter("energy", station.energy, station.capacity(), 0xff78cfff),
                 meter("oxygen", station.oxygen, 18_000, 0xff91e1cc),
                 meter("filter", station.absorber, 18_000, 0xffefbe7f),
                 meter("fuel", station.fuel, 200_000, 0xffc0a8fa));
@@ -136,7 +137,7 @@ public final class StationMachine extends MultiblockControllerMachine implements
                 .widget(ControlPanel.details(7, 31, width - 14, 75, getLevel().isClientSide ? null : this::addDisplayText))
                 .widget(ControlPanel.meters(110, width, 1, getLevel().isClientSide ? null : this::supplies));
         String[] commands = {"moon","earth","lander","supply","qualify","charge_suit","airlocks","board_c20",
-                "board_lander","expand_upper","expand_lower","lander_carrier","assemble_heavy_bay"};
+                "board_lander","expand_upper","expand_lower","lander_carrier","assemble_heavy_bay","refit"};
         for (int i = 0; i < commands.length; i++) {
             String command = commands[i];
             ui.widget(ControlPanel.button(7 + (i % 4) * 91, 145 + (i / 4) * 23, 86, 19,

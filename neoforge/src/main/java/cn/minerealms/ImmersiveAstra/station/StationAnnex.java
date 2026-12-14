@@ -13,16 +13,45 @@ import java.util.Map;
 import java.util.Set;
 
 final class StationAnnex {
-    enum Kind { NODE, CARGO }
+    enum Kind { NODE, CARGO, CUSTOM }
+    CabinDesign design;
+    private CabinDesign.Shape cabin;
+    CabinDesign.Shape cabinShape(){
+        if(cabin==null)cabin=design.generate(parent,roll);
+        return cabin;
+    }
+    int roll;
+    int battery;
+    java.util.UUID serial;
+    boolean operational;
+    static StationAnnex custom(Port port, CabinDesign design, int roll, java.util.UUID serial) {
+        if (roll < 0 || roll > 3) throw new IllegalArgumentException("Invalid roll");
+        var a = new StationAnnex(Kind.CUSTOM, port);
+        a.design = design;
+        a.roll = roll;
+        a.serial = serial;
+        a.battery = design.kind() == CabinDesign.SERVICE ? 1 : 0;
+        return a;
+    }
     private final Kind kind;
     private final Port parent;
+    private final boolean openPassages;
     private Shape shape;
 
     private record Shape(Port entrance, List<Port> exits, StationPlan plan) {}
 
     StationAnnex(Kind kind, Port parent) {
+        this(kind, parent, true);
+    }
+
+    private StationAnnex(Kind kind, Port parent, boolean openPassages) {
         this.kind = kind;
         this.parent = parent;
+        this.openPassages = openPassages;
+    }
+
+    void paint(java.util.Map<BlockPos,Integer> cells,int tint){
+        for(var pos:plan().walls().keySet())cells.put(pos,tint);
     }
 
     Port parent() { return parent; }
@@ -33,6 +62,14 @@ final class StationAnnex {
     CompoundTag save() {
         var tag = new CompoundTag();
         tag.putString("Kind", kind.name());
+        tag.putBoolean("Single", parent.single());
+        if (design != null) {
+            tag.put("Spec", design.save());
+            tag.putUUID("Serial", serial);
+            tag.putInt("Roll", roll);
+            tag.putInt("Battery", battery);
+        }
+        tag.putBoolean("OpenPassages", openPassages);
         tag.putLong("Socket", parent.lower().asLong());
         tag.putString("Outward", parent.outward().getName());
         return tag;
@@ -45,11 +82,22 @@ final class StationAnnex {
         if (outward == null || !withinSite(pos) || kind == Kind.CARGO && outward.getAxis().isVertical()) {
             throw new IllegalStateException("Invalid station annex");
         }
-        return new StationAnnex(kind, new Port(pos, outward));
+        var socket = new Port(pos, outward, tag.getBoolean("Single"));
+        if (kind == Kind.CUSTOM) {
+            var a = custom(socket, CabinDesign.read(tag.getCompound("Spec")), tag.getInt("Roll"), tag.getUUID("Serial"));
+            if (a.battery > 0) a.battery = Math.max(1, Math.min(a.design.tier()+2, tag.getInt("Battery")));
+            return a;
+        }
+        return new StationAnnex(kind, socket, tag.getBoolean("OpenPassages"));
     }
 
     private Shape shape() {
         if (shape != null) return shape;
+        if (design != null) {
+            var geometry = cabinShape();
+            return shape = new Shape(geometry.entrance(), geometry.exits(),
+                    new StationPlan(geometry.walls(),geometry.rooms()));
+        }
         var cells = new LinkedHashMap<BlockPos, Character>();
         var rooms = new HashSet<BlockPos>();
         var exits = new ArrayList<Port>();
@@ -64,7 +112,7 @@ final class StationAnnex {
                 for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
                     var pos = middle.offset(x, 0, z);
                     boolean center = x == 0 && z == 0;
-                    cells.put(pos, center ? ladder : rib);
+                    if (!center || !openPassages) cells.put(pos, center ? ladder : rib);
                     if (center) rooms.add(pos);
                 }
             } else {
@@ -78,13 +126,13 @@ final class StationAnnex {
         if (kind == Kind.NODE) {
             var center = entry.lower().relative(heading, 2);
             if (heading.getAxis().isHorizontal()) center = center.above();
-            if (entry.outward() == Direction.SOUTH) center = center.east();
+            if (!openPassages && entry.outward() == Direction.SOUTH) center = center.east();
             for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) for (int z = -2; z <= 2; z++) {
                 var pos = center.offset(x, y, z);
                 if (Math.abs(x) < 2 && Math.abs(y) < 2 && Math.abs(z) < 2) rooms.add(pos);
                 else cells.put(pos, Math.abs(y) == 2 ? rib : hull);
             }
-            for (int y = -1; y <= 1; y++) {
+            for (int y = -1; !openPassages && y <= 1; y++) {
                 var rung = center.above(y);
                 cells.put(rung, ladder);
                 cells.put(rung.south(), rib);
@@ -94,7 +142,7 @@ final class StationAnnex {
                 if (side == entry.outward()) continue;
                 var loc = center.relative(side, 2);
                 if (side.getAxis().isHorizontal()) loc = loc.below();
-                if (side == Direction.SOUTH) loc = loc.west();
+                if (!openPassages && side == Direction.SOUTH) loc = loc.west();
                 exits.add(new Port(loc, side));
             }
         } else {

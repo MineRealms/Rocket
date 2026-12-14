@@ -29,7 +29,7 @@ import java.util.*;
 public final class HvManufacturingFixture {
     private static final String MODID = "immersiveastra";
     private static final BlockPos POS = new BlockPos(180, 81, 0);
-    private static final String[] EXPECTED = {"seal", "tank_panel", "pv_cell", "photovoltaic_panel", "p01_engine", "p01_tank", "p01_avionics", "p01_recovery", "ground_article", "p01_kit", "l10_stage1", "l10_stage2", "l10_payload", "l10_kit", "proto_launch_pad", "light_launch_pad", "hv_test_stand", "hv_telemetry_station", "hv_photovoltaic_station"};
+    private static final String[] EXPECTED = {"seal", "tank_panel", "pv_cell", "pv_string", "photovoltaic_panel", "p01_engine", "p01_tank", "p01_avionics", "p01_recovery", "ground_article", "p01_kit", "l10_stage1", "l10_stage2", "l10_payload", "l10_kit", "proto_launch_pad", "light_launch_pad", "hv_test_stand", "hv_telemetry_station", "hv_photovoltaic_station"};
     private static final Set<Item> PROTECTED = Set.of(HvContent.GROUND_CERTIFICATE.get(), HvContent.GUIDANCE_DATA.get(), HvContent.FLIGHT_DATA.get(), HvContent.ORBITAL_DATA.get(), HvContent.THERMAL_SAMPLE.get());
     private final MinecraftServer server;
     private final ServerLevel level;
@@ -426,6 +426,7 @@ public final class HvManufacturingFixture {
         alias("seal", HvContent.SEAL.get());
         alias("tank_panel", HvContent.TANK_PANEL.get());
         alias("pv_cell", HvContent.PV_CELL.get());
+        alias("pv_string", cn.minerealms.ImmersiveAstra.station.StationBlocks.STRING.get());
         alias("photovoltaic_panel", HvBlocks.PHOTOVOLTAIC_PANEL_ITEM.get());
         alias("p01_engine", HvContent.P01_ENGINE.get());
         alias("p01_tank", HvContent.P01_TANK.get());

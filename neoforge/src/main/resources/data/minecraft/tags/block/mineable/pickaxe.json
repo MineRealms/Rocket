@@ -161,6 +161,8 @@
     "immersiveastra:survey_cache",
     "immersiveastra:corsair_skiff",
     "immersiveastra:transfer_pod",
+    "immersiveastra:rcs_chemical",
+    "immersiveastra:rcs_electric",
     "#immersiveastra:planetary_pickaxe"
   ]
 }

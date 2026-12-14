@@ -61,7 +61,7 @@ public final class OrbitalMagic extends SavedData {
     }
 
     private static boolean operational(StationData.Station station) {
-        return !station.isElevator() && station.commissioned && station.status == StationData.Status.READY
+        return !station.archived && !station.isElevator() && station.commissioned && station.status == StationData.Status.READY
                 && station.travel == StationData.Travel.IDLE && station.energy >= SERVICE_RESERVE_EU
                 && station.oxygen > 0 && station.absorber > 0;
     }

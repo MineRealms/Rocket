@@ -50,6 +50,23 @@ final class AlfheimLanding {
                 && supported(level, player, feet.x + inset, feet.z + inset, feet.y);
     }
 
+
+    static boolean safeSkiff(ServerLevel level, ServerPlayer player, Vec3 feet) {
+        if (!safe(level, player, feet)) return false;
+        double radius = AlfheimSkiff.WIDTH / 2.0;
+        AABB hull = new AABB(feet.x - radius, feet.y, feet.z - radius,
+                feet.x + radius, feet.y + .55 + player.getDimensions(Pose.STANDING).height(), feet.z + radius);
+        var border = level.getWorldBorder();
+        if (hull.minX < border.getMinX() || hull.maxX > border.getMaxX()
+                || hull.minZ < border.getMinZ() || hull.maxZ > border.getMaxZ() || hull.maxY > level.getMaxBuildHeight()) return false;
+        if (!level.noCollision(player, hull) || !level.getEntities(player, hull, entity -> entity.isAlive()
+                && !entity.isSpectator() && entity.isPickable()).isEmpty()) return false;
+        for (BlockPos pos : BlockPos.betweenClosed(Mth.floor(hull.minX), Mth.floor(hull.minY), Mth.floor(hull.minZ),
+                Mth.floor(hull.maxX), Mth.floor(hull.maxY), Mth.floor(hull.maxZ))) {
+            if (hazard(level.getBlockState(pos))) return false;
+        }
+        return true;
+    }
     private static boolean supported(ServerLevel level, ServerPlayer player, double x, double z, double feet) {
         int bx = Mth.floor(x);
         int bz = Mth.floor(z);

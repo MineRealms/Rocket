@@ -78,6 +78,13 @@ final class TelemetryDashboard {
                 }
             }
         }));
+        if (fixed) ui.widget(ControlPanel.button(145, 8, 62, 17, "immersiveastra.cabin.open", () -> {
+            if (player instanceof ServerPlayer server) {
+                var center = access(server,address.get());
+                if (center != null && center.machine != null)
+                    cn.minerealms.ImmersiveAstra.station.CabinYard.ground(server,center.machine);
+            }
+        }));
         if (fixed) ui.widget(button(297, "team_toggle", () -> {
             if (player instanceof ServerPlayer server) {
                 var controller = address.get();

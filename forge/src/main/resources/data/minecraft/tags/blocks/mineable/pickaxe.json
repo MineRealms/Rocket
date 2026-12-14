@@ -5,6 +5,9 @@
     "immersiveastra:signal_radio_relay",
     "immersiveastra:hv_photovoltaic_panel",
     "immersiveastra:s0_casing",
+    "immersiveastra:s0_rib",
+    "immersiveastra:s0_thermal",
+    "immersiveastra:s0_shield",
     "immersiveastra:s0_floor",
     "immersiveastra:s0_window",
     "immersiveastra:station_radiator",
@@ -152,6 +155,8 @@
     "immersiveastra:survey_cache",
     "immersiveastra:corsair_skiff",
     "immersiveastra:transfer_pod",
+    "immersiveastra:rcs_chemical",
+    "immersiveastra:rcs_electric",
     "#immersiveastra:planetary_pickaxe"
   ]
 }

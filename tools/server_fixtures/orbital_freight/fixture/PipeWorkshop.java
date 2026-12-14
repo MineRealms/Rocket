@@ -248,7 +248,7 @@ public final class PipeWorkshop {
         verify(flow.draft.publishIssues().isEmpty(), "compiled graph: " + flow.draft.publishIssues());
         var env = new WorkflowEnvironment(server, core.id(), OWNER);
         verify(flow.draft.nodes.stream().allMatch(node -> env.lock(node, flow.draft) == null), "fully connected live graph");
-        flow.publish();
+        flow.publish(flow.owner, 0L);
         store.setDirty();
         Files.writeString(Path.of(System.getProperty("astra.loop.root"), "ev-pipe-workshop.json"), graph, StandardCharsets.UTF_8);
     }

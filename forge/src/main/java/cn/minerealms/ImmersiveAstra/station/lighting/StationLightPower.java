@@ -23,7 +23,7 @@ final class StationLightPower {
         if (!net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) return false;
         BlockPos pos = entity.getBlockPos();
         var s = station(level, pos);
-        if (s == null || s.status != StationData.Status.READY || s.energy < eu) return false;
+        if (s == null || s.archived || s.status != StationData.Status.READY || s.energy < eu) return false;
 
         var state = entity.getBlockState();
         FixtureBlock block = (FixtureBlock) state.getBlock();
@@ -55,7 +55,7 @@ final class StationLightPower {
     private static boolean panel(ServerLevel level, BlockPos pos) {
         if (!level.hasChunkAt(pos)) return false;
         var state = level.getBlockState(pos);
-        return state.is(StationBlocks.FLOOR.get()) || state.is(StationBlocks.CASING.get())
+        return cn.minerealms.ImmersiveAstra.station.StationSkin.deck(state) || state.is(StationBlocks.RIB.get())
                 || state.is(StationBlocks.WINDOW.get()) || state.is(StationLighting.DECK.get())
                 || state.is(com.gregtechceu.gtceu.common.data.GTBlocks.CASING_STEEL_SOLID.get())
                 || state.is(com.gregtechceu.gtceu.common.data.GTBlocks.CASING_STAINLESS_CLEAN.get());

@@ -31,6 +31,7 @@ public final class FreightPortBlockEntity extends BlockEntity implements IUIHold
 
     static void updateOutput(net.minecraft.world.level.Level level, BlockPos pos, BlockState state, FreightPortBlockEntity tile) {
         if (Math.floorMod(level.getGameTime() + pos.asLong(), 20) != 0) return;
+        if (level instanceof ServerLevel server) FreightSignal.heartbeat(tile, server);
         int output = Math.max(0, Math.min(15, FreightSignal.output(tile)));
         if (output != tile.redstone) {
             tile.redstone = output;

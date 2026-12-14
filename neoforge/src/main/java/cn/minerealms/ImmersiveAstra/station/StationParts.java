@@ -12,11 +12,15 @@ public final class StationParts {
     private StationParts() {}
 
     public static void init(IEventBus bus) {
-        var floor = Astra.ITEMS.registerSimpleBlockItem(StationSystems.DECK);
+        Astra.ITEMS.registerSimpleBlockItem(StationSystems.DECK);
         var window = Astra.ITEMS.registerSimpleBlockItem(StationSystems.WINDOW);
         bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
             if (event.getTabKey() != CreativeModeTabs.FUNCTIONAL_BLOCKS) return;
-            event.accept(floor.get());
+            event.accept(StationSystems.RIB_ITEM.get());
+            event.accept(StationSystems.THERMAL_ITEM.get());
+            event.accept(StationSystems.SHIELD_ITEM.get());
+            event.accept(StationSystems.BLANKET.get());
+            event.accept(StationSystems.STRING.get());
             event.accept(window.get());
             event.accept(CORE.get());
         });

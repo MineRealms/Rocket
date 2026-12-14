@@ -3,6 +3,9 @@
   "values": [
     "immersiveastra:hv_photovoltaic_panel",
     "immersiveastra:s0_casing",
+    "immersiveastra:s0_rib",
+    "immersiveastra:s0_thermal",
+    "immersiveastra:s0_shield",
     "immersiveastra:s0_floor",
     "immersiveastra:s0_window"
   ]

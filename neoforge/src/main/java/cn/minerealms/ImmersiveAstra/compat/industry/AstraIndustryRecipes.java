@@ -143,10 +143,13 @@ public final class AstraIndustryRecipes {
                     .inputItems(GTItems.ELECTRIC_PUMP_EV.get()).outputItems(item("orbital_essentia_lab")).save(provider);
 
         recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "hv/s0_floor", HV, 200).circuitMeta(24)
-                .inputItems(plate, GTMaterials.Steel, 3).inputItems(plate, GTMaterials.Aluminium, 1)
-                .outputItems(item("s0_floor"), 4).save(provider);
+                .inputItems(item("s0_floor"), 4)
+                .inputItems(item("s0_mli_blanket"))
+                .outputItems(item("s0_casing"), 4)
+                .save(provider);
         recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "hv/s0_window", HV, 200)
-                .inputItems(net.minecraft.world.item.Items.GLASS, 4).inputItems(plate, GTMaterials.Steel, 2)
+                .inputItems(net.minecraft.world.item.Items.GLASS, 4).inputItems(plate, GTMaterials.Aluminium, 2)
+                .inputItems(plate, GTMaterials.Polytetrafluoroethylene)
                 .inputItems(Propulsion.SEAL.get(), 2).outputItems(item("s0_window"), 4).save(provider);
         recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "hv/s0_electronics", HV, 1000)
                 .inputItems(plate, GTMaterials.Aluminium, 6).inputItems(item("hv_pv_cell"), 4)
@@ -207,7 +210,9 @@ public final class AstraIndustryRecipes {
 
         recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "iv/bulk_station_casing", IV, 360)
                 .inputItems(VACUUM_BAFFLE.get())
-                .inputItems(plate, GTMaterials.Steel, 16)
+                .inputItems(plate, GTMaterials.Aluminium, 12)
+                .inputItems(plate, GTMaterials.Steel, 4)
+                .inputItems(item("s0_mli_blanket"), 4)
                 .inputItems(Propulsion.SEAL.get(), 8)
                 .outputItems(item("s0_casing"), 32).save(provider);
 

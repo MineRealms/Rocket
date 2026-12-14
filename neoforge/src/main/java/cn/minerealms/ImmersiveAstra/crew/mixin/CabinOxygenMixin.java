@@ -48,6 +48,6 @@ abstract class CabinOxygenMixin {
     @Inject(method = {"oxygenTick", "temperatureTick"}, at = @At("HEAD"), cancellable = true,
             require = 0, remap = false)
     private static void astra$sealedCabin(LivingEntity entity, ServerLevel level, CallbackInfo ci) {
-        if (entity instanceof ServerPlayer player && (CrewSystems.supplied(player) || (player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity cabin && !cabin.cargo()) || LunarEVA.protectedEntity(player))) ci.cancel();
+        if (entity instanceof ServerPlayer player && (CrewSystems.supplied(player) || (player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity cabin && !cabin.cargo() || player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.freight.OrbitalFerry ferry && !ferry.freighter()) || LunarEVA.protectedEntity(player))) ci.cancel();
     }
 }

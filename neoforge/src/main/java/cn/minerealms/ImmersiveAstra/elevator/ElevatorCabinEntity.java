@@ -5,6 +5,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
@@ -12,7 +13,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-
+import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
 
 /** A physical cabin and its passenger follow the same distance coordinate in both worlds. */
 public final class ElevatorCabinEntity extends Entity {
@@ -23,6 +26,9 @@ public final class ElevatorCabinEntity extends Entity {
     private long updated;
     private Vec3 nextPosition;
     private int lerpTicks;
+    private final Set<UUID> releasedBoardingKey = new HashSet<>();
+    private boolean dismountAllowed;
+    private final Set<UUID> dismountRequested = new HashSet<>();
 
     public ElevatorCabinEntity(EntityType<? extends ElevatorCabinEntity> type, Level level) {
         super(type, level);
@@ -51,6 +57,77 @@ public final class ElevatorCabinEntity extends Entity {
     public boolean ground() { return level().dimension().equals(Level.OVERWORLD); }
     public BlockPos datum(boolean ground) { return BlockPos.of(entityData.get(ROUTE).getLong(ground ? "Ground" : "Orbit")); }
 
+    public int capacity() { return cargo() ? 0 : heavy() ? 4 : 2; }
+    public int countdown() { return entityData.get(ROUTE).getInt("Countdown"); }
+    public int duration() { return entityData.get(ROUTE).getInt("Duration"); }
+
+    public int seatIndex(UUID player) {
+        var data = entityData.get(ROUTE);
+        for (int i=0;i<capacity();i++) {
+            String key = "Seat" + i;
+            if (data.hasUUID(key) && player.equals(data.getUUID(key))) return i;
+        }
+        return -1;
+    }
+
+    void reserveRider(UUID player, int seat, boolean released) {
+        var data = entityData.get(ROUTE).copy();
+        data.putUUID("Seat" + seat,player);
+        entityData.set(ROUTE,data);
+        if (released) releasedBoardingKey.add(player);
+    }
+
+    void forgetRider(UUID player) {
+        int seat = seatIndex(player);
+        if (seat >= 0) {
+            var data = entityData.get(ROUTE).copy();
+            data.remove("Seat" + seat);
+            entityData.set(ROUTE,data);
+        }
+        dismountRequested.remove(player);
+        releasedBoardingKey.remove(player);
+    }
+
+    void schedule(int countdown, int duration) {
+        if (countdown() == countdown && duration() == duration) return;
+        var data = entityData.get(ROUTE).copy();
+        data.putInt("Countdown",countdown);
+        data.putInt("Duration",duration);
+        entityData.set(ROUTE,data);
+    }
+
+    boolean accepts(ServerPlayer player) {
+        return seatIndex(player.getUUID()) >= 0 && getPassengers().size() < capacity() && !hasPassenger(player);
+    }
+    boolean releasedBoardingKey(UUID player) { return releasedBoardingKey.contains(player); }
+    boolean dismountRequested(UUID player) { return dismountRequested.contains(player); }
+
+    void releaseRider(ServerPlayer player) {
+        dismountAllowed = true;
+        try {
+            if (hasPassenger(player)) player.stopRiding();
+        } finally {
+            dismountAllowed = false;
+        }
+        forgetRider(player.getUUID());
+    }
+
+    void releaseRider() {
+        dismountAllowed = true;
+        try {
+            ejectPassengers();
+        } finally {
+            dismountAllowed = false;
+        }
+    }
+
+    boolean interceptDismount(ServerPlayer player) {
+        if (dismountAllowed || !player.isAlive() || player.isRemoved()) return false;
+        // Boarding itself uses sneak. A held key must be released before it can cancel a ride.
+        if (releasedBoardingKey.contains(player.getUUID())) dismountRequested.add(player.getUUID());
+        return true;
+    }
+
     public int turns(boolean onGround) {
         return onGround && !heavy() ? Math.floorMod(2 - entityData.get(ROUTE).getInt("Facing"), 4) : 0;
     }
@@ -72,7 +149,11 @@ public final class ElevatorCabinEntity extends Entity {
     }
 
     Vec3 positionAt(double distance) {
-        return anchor(ground()).add(0, distance - (ground() ? 0 : LENGTH), 0);
+        return positionAt(distance, ground());
+    }
+
+    Vec3 positionAt(double distance, boolean onGround) {
+        return anchor(onGround).add(0, distance - (onGround ? 0 : LENGTH), 0);
     }
 
     void advance(double distance, boolean moving) {
@@ -86,22 +167,32 @@ public final class ElevatorCabinEntity extends Entity {
         setDeltaMovement(Vec3.ZERO);
         setPos(next);
         setYRot(heading());
-        for (Entity passenger : getPassengers()) positionRider(passenger);
+        for (Entity passenger : getPassengers()) {
+            if (!passenger.isShiftKeyDown()) releasedBoardingKey.add(passenger.getUUID());
+            positionRider(passenger);
+        }
     }
 
-    @Override protected boolean canAddPassenger(Entity passenger) { return !cargo() && passenger instanceof Player && !isVehicle(); }
+    @Override protected boolean canAddPassenger(Entity passenger) {
+        return passenger instanceof Player && seatIndex(passenger.getUUID()) >= 0 && getPassengers().size() < capacity();
+    }
     @Override public boolean shouldRiderSit() { return false; }
     @Override public AABB getBoundingBoxForCulling() { return getBoundingBox().inflate(10, 6, 10); }
     @Override public boolean isInvulnerableTo(net.minecraft.world.damagesource.DamageSource source) { return true; }
 
     public Vec3 riderOffset(float yaw) {
-        return new Vec3(0, heavy() ? 2.05 : .95, heavy() ? 3.4 : 1.4)
-                .yRot((float) Math.toRadians(yaw));
+        return riderOffset(0,yaw);
+    }
+
+    public Vec3 riderOffset(int seat, float yaw) {
+        double x = (seat % 2 == 0 ? -1 : 1) * (heavy() ? .9 : .53);
+        double z = heavy() ? (seat < 2 ? 3.25 : 1.75) : 1.4;
+        return new Vec3(x,heavy() ? 2.05 : .95,z).yRot((float)Math.toRadians(yaw));
     }
 
     @Override protected void positionRider(Entity passenger, MoveFunction move) {
         if (!hasPassenger(passenger)) return;
-        Vec3 seat = riderOffset(getYRot());
+        Vec3 seat = riderOffset(Math.max(0,seatIndex(passenger.getUUID())),getYRot());
         move.accept(passenger, getX() + seat.x, getY() + seat.y, getZ() + seat.z);
         passenger.fallDistance = 0;
     }

@@ -18,6 +18,7 @@ public final class AstraGTAddon implements IGTAddon {
         cn.minerealms.ImmersiveAstra.hv.gt.HvRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.hv.gt.HvRecipes.heavyRecipes(provider);
         cn.minerealms.ImmersiveAstra.hv.gt.ArcaneRecipes.register(provider);
+        cn.minerealms.ImmersiveAstra.propulsion.OrbitalDriveRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.recipes(provider);
         cn.minerealms.ImmersiveAstra.hv.gt.HvRecipes.registerControllers(provider,
             cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.LP0,cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.LP1,
@@ -46,5 +47,6 @@ public final class AstraGTAddon implements IGTAddon {
         cn.minerealms.ImmersiveAstra.elevator.ElevatorTerminals.addRecipes(provider);
         cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorModules.addRecipes(provider);
         cn.minerealms.ImmersiveAstra.mining.SpaceMining.addRecipes(provider);
+        cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyards.addRecipes(provider);
     }
 }

@@ -257,8 +257,7 @@ public final class HeavyElevatorModules {
         if (drive == null) return 0;
         if (!drive.isFormed() || drive.getParts().isEmpty()) {
             // GT can restore the formed flag before rebuilding its transient Hatch list.
-            if (!drive.checkPatternWithLock()) return 0;
-            if (!drive.isFormed() || drive.getParts().isEmpty()) drive.onStructureFormed();
+            if (!ElevatorFormation.tryForm(drive)) return 0;
         }
         return drive.getParts().isEmpty() ? 0 : drive.stage();
     }
@@ -277,6 +276,22 @@ public final class HeavyElevatorModules {
         if (!level.getServer().isSameThread()) return false;
         var drive = formedDrive(level, wellBaseCenter);
         return drive != null && drive.draw(energy);
+    }
+
+    static boolean canDrawDriveEnergy(ServerLevel level, BlockPos wellBaseCenter, long energy) {
+        var drive = formedDrive(level, wellBaseCenter);
+        return drive != null && drive.canDraw(energy);
+    }
+
+    static long storedDriveEnergy(ServerLevel level, BlockPos wellBaseCenter) {
+        var drive = formedDrive(level,wellBaseCenter);
+        return drive == null ? 0 : drive.storedEnergy();
+    }
+
+    static long recoverDriveEnergy(ServerLevel level, BlockPos wellBaseCenter, long energy) {
+        if (!level.getServer().isSameThread() || energy <= 0) return 0;
+        var drive = formedDrive(level,wellBaseCenter);
+        return drive == null ? 0 : drive.recoverEnergy(energy);
     }
 
     public static void addRecipes(RecipeOutput provider) {

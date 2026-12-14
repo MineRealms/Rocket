@@ -127,9 +127,9 @@ public final class StationModules {
         }
         if (module == StationModule.MATERIALS) roles.add(FLUID_IN);
         return pattern.where('S', controller(blocks(definition.getBlock())))
-                .where('C', blocks(StationBlocks.CASING.get())).where('F', blocks(StationBlocks.FLOOR.get()))
+                .where('C', blocks(StationSkin.panels())).where('F', blocks(StationSkin.decks()))
                 .where('W', blocks(StationBlocks.WINDOW.get())).where('D', blocks(StationBlocks.BULKHEAD.get()))
-                .where('R', blocks(GTBlocks.CASING_STEEL_SOLID.get()))
+                .where('R', blocks(StationSkin.ribs()))
                 .where('P', blocks(StationBlocks.BULKHEAD.get()))
                 .where('G', blocks(StationEquipment.FIELD_PANEL.get()))
                 .where('T', ServiceHatches.ports(StationBlocks.CASING.get(), module.tier, StationCustodyParts.alternatives(module),
@@ -162,7 +162,7 @@ public final class StationModules {
     }
 
     static boolean coreReady(ServerLevel level, StationData.Station station) {
-        return station != null && station.status == StationData.Status.READY && level.hasChunkAt(station.core())
+        return station != null && !station.archived && station.status == StationData.Status.READY && level.hasChunkAt(station.core())
                 && MetaMachine.getMachine(level, station.core()) instanceof StationMachine core && core.isFormed();
     }
 
@@ -212,7 +212,7 @@ public final class StationModules {
         }
         for (var offset : module.links(station.cylindrical())) {
             var pos = station.anchor().offset(offset);
-            if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(StationBlocks.FLOOR.get())) return false;
+            if (!level.hasChunkAt(pos) || !StationSkin.deck(level.getBlockState(pos))) return false;
         }
         return true;
     }

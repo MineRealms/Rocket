@@ -202,19 +202,34 @@ final class WorkflowProgram {
                 }
                 if (!pass) output = node.type().equals("wait_until") ? "timeout" : "failed";
             }
+            case "shuttle_wait" -> {
+                Boolean clear = in.world.shuttleClear(in.text(node, "asset"));
+                if (Boolean.FALSE.equals(clear) && time < step.deadline) {
+                    suspend(in.run, step, time, 20);
+                    return;
+                }
+                if (!Boolean.TRUE.equals(clear)) {
+                    output = "failed";
+                    in.slot.log(node.id() + " · " + (clear == null ? "shuttle_permission" : "carrier_busy"));
+                }
+            }
             case "freight_wait" -> {
                 if (step.shipment == null) step.shipment = WorkflowEnvironment.uuid(in.text(node, "request"));
                 var receipt = in.world.shipment(step.shipment);
-                boolean received = node.text("milestone", "complete").equals("received");
-                boolean pass = receipt != null && (received ? receipt.received() : receipt.succeeded());
+                String milestone = node.text("milestone", "complete");
+                boolean pass = receipt != null && switch (milestone) {
+                    case "partial" -> receipt.signedAmount() > 0;
+                    case "received" -> receipt.received();
+                    default -> receipt.succeeded();
+                };
                 if (!pass && (receipt == null || !receipt.closed()) && time < step.deadline) {
                     suspend(in.run, step, time, 10);
                     return;
                 }
+                if (receipt != null) in.run.values.putLong(node.id() + ".value", receipt.signedAmount());
                 if (pass) {
-                    in.run.values.putLong(node.id() + ".value", receipt.amount());
                     if (receipt.vehicle() != null) in.run.values.putString(node.id() + ".ship", receipt.vehicle().toString());
-                    in.slot.log(node.id() + " · " + (received ? "received" : "delivered") + " · " + receipt.amount());
+                    in.slot.log(node.id() + " · " + milestone + " · " + receipt.signedAmount());
                 } else {
                     output = "failed";
                     if (time >= step.deadline) in.world.cancelShipment(step.shipment);
@@ -391,6 +406,7 @@ final class WorkflowProgram {
                     String asset = string(connected, node.text("asset", ""));
                     yield switch (node.type()) {
                         case "metric" -> world.metric(asset, node.text("metric", "oxygen"));
+                        case "shuttle_clear" -> world.shuttleClear(asset);
                         case "stock" -> world.stock(asset, string(read(node, "item", depth), node.text("item", "")));
                         case "bus_stock" -> world.busStock(asset, string(read(node, "item", depth), node.text("item", "")));
                         case "status" -> world.status(asset);

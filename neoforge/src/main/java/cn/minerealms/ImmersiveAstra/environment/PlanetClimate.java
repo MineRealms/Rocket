@@ -148,6 +148,7 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
     private static boolean sheltered(ServerPlayer player) {
         if (CrewSystems.supplied(player)
                 || player.getVehicle() instanceof LunarCraftEntity craft && craft.habitableCabin()
+                || player.getVehicle() instanceof ElevatorCabinEntity cabin && !cabin.cargo() || player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.freight.OrbitalFerry ferry && !ferry.freighter()
                 || StationSystems.breathable(player.serverLevel(), player.blockPosition())
                 || cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.thermalProtected(player)) return true;
         var climate = Habitats.local(player.serverLevel(), BlockPos.containing(player.getEyePosition()));

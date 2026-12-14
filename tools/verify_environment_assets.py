@@ -8,6 +8,8 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 DATA = 'data/immersiveastra/celestial/environments.json'
 GLSL = 'assets/immersiveastra/shaders/include/planet_sky.glsl'
+ORBIT = 'assets/immersiveastra/shaders/include/station_sky.glsl'
+SKY = (ROOT / 'forge/src/main/resources' / ORBIT).read_text(encoding='utf8')
 PROFILES = json.loads((ROOT / 'forge/src/main/resources' / DATA).read_text(encoding='utf8'))['dimensions']
 ART = ROOT / 'art/planetary58'
 
@@ -34,6 +36,7 @@ def check(jar):
                     registered.update(obj.get(kind, []))
         assert {'PlanetLightmapMixin', 'PlanetDetectorMixin', 'GtcaElevatorTakeoverMixin'} <= registered
         assert z.read(GLSL).replace(b'\r\n', b'\n') == (ROOT / 'forge/src/main/resources' / GLSL).read_bytes().replace(b'\r\n', b'\n')
+        assert z.read(ORBIT).decode('utf8').replace('\r\n', '\n') == SKY
         print(jar.name, 'environment data, mixins and shader OK')
 
 
@@ -47,6 +50,11 @@ def main():
         check(release(folder))
     with ZipFile(ROOT / 'forge/libs/shaderpacks/RocketFlow_ROCKET.zip') as z:
         assert z.testzip() is None
+        assert z.read('shaders/lib/rocket/station_sky.glsl').decode('utf8').replace('\r\n', '\n') == SKY
+        assert 'astraOrbitEarth(' in SKY and 'texture(AstraEarthMap' not in SKY
+        assert b'ROCKET_ORBIT_TARGET_GUARD' in z.read('shaders/program/composite5.glsl')
+        assert any(row.startswith('entity.52010=') and 'immersiveastra:orbital_ferry' in row.split()
+                   for row in z.read('shaders/entity.properties').decode('utf8').splitlines())
         assert len(z.namelist()) == len(set(z.namelist()))
         joined = b'\n'.join(z.read(n) for n in z.namelist() if n.endswith(('.fsh', '.glsl', '.vsh')))
         for key in (b'AstraPlanetDaylight', b'AstraPlanetSunDirection', b'astraGiantBody', b'ASTRA_PLANET_ENVIRONMENT'):

@@ -121,5 +121,6 @@ final class NativeLaunchRenderer extends BaseAssimpRenderer {
             FAILED.add(part);LogUtils.getLogger().error("Launch mesh unavailable: {}",part,error);return false;
         }
     }
+    static AssimpScene yard(ResourceLocation part) { return assetReady(part) ? SCENES.get(part) : null; }
     static void clear() { SCENES.clear();FAILED.clear();SOURCE_BOUNDS.clear();PAD_MODELS.clear(); }
 }

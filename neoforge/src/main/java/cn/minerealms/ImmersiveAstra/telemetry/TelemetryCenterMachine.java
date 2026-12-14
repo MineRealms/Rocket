@@ -36,7 +36,8 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
     @DescSynced private boolean modelFormed;
     private final Map<Integer, BlockPattern> patterns = new java.util.concurrent.ConcurrentHashMap<>();
     @DescSynced private boolean clear;
-    @DescSynced private int output;
+    @Persisted private double solarCarry;
+    @DescSynced private double availableWatts;
     @Persisted @DescSynced private long generated;
     @Persisted boolean shared;
     @Persisted String identity = java.util.UUID.randomUUID().toString();
@@ -126,11 +127,11 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
         super.onStructureFormed();
         if (!solar) tier = selectedTier();
         modelFormed = true;
-        output = 0;
+        availableWatts=0;
     }
 
     @Override public void onStructureInvalid() {
-        output = 0;
+        availableWatts=0;
         powered = false;
         modelFormed = false;
         super.onStructureInvalid();
@@ -205,6 +206,11 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
         return false;
     }
 
+    public boolean canDesign(net.minecraft.server.level.ServerPlayer player) {
+        return getLevel() == player.level() && getPos().closerToCenterThan(player.position(), 8)
+                && isFormed() && powered() && TelemetryAssets.mayView(TelemetryAssets.get(player.server).at(address()), player.getUUID());
+    }
+
     TelemetryAssets.Address address() { return TelemetryAssets.Address.at((ServerLevel)getLevel(), getPos()); }
 
     String serviceStatus() {
@@ -221,19 +227,22 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
             for (int x = -3; x <= 3 && clear; x++) {
                 for (int z = 1; z <= 7; z++) {
                     var panel = getPos().relative(front.getClockWise(), x).relative(front.getOpposite(), z).above();
-                    if (!level.isLoaded(panel) || !level.canSeeSky(panel)) {
+                    if (!CelestialService.exposed(level,panel)) {
                         clear = false;
                         break;
                     }
                 }
             }
             double watts = clear ? CelestialService.photovoltaicPower(level.dimension().location(), 49, .2) : 0;
-            output = Double.isFinite(watts) ? Math.clamp(Math.round(watts / 20), 0, 480) : 0;
+            availableWatts = Double.isFinite(watts) ? Math.max(0,watts) : 0;
         }
-        if (output <= 0) return;
+        if (availableWatts <= 0) return;
+        var credit=cn.minerealms.ImmersiveAstra.core.celestial.SolarPower.credit(availableWatts,1,solarCarry);
+        solarCarry=credit.remainder();
+        if (credit.whole()==0) return;
         for (var part : getParts()) {
             if (part instanceof EnergyHatchPartMachine hatch && hatch.isWorkingEnabled()) {
-                long accepted = hatch.energyContainer.addEnergy(output);
+                long accepted = hatch.energyContainer.addEnergy(credit.whole());
                 if (accepted > 0) {
                     generated += accepted;
                     markDirty();
@@ -256,7 +265,7 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
         if (!isFormed()) text.add(message("incomplete"));
         else if (!solar) text.add(message(serviceStatus()));
         else {
-            text.add(message(!clear ? "obstructed" : output == 0 ? "dark" : "generating", output));
+            text.add(message(!clear ? "obstructed" : availableWatts <= 0 ? "dark" : "generating", String.format(java.util.Locale.ROOT,"%.3f", Math.min(480,availableWatts/20))));
             text.add(message("generated", generated));
         }
     }

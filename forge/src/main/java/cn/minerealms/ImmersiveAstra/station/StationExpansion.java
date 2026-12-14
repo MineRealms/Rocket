@@ -17,8 +17,8 @@ final class StationExpansion {
     private StationExpansion() {}
 
     static void order(ServerLevel level, StationData.Station station, Player player, int deck) {
-        if (!station.phased() || station.expansionJob != 0 || deck != station.completedDecks + 1
-                || station.status != StationData.Status.READY || station.travel != StationData.Travel.IDLE) {
+        if (station.archived || !station.phased() || station.expansionJob != 0 || deck != station.completedDecks + 1
+                || station.cabins.job!=null || station.status != StationData.Status.READY || station.travel != StationData.Travel.IDLE) {
             player.displayClientMessage(Component.translatable("immersiveastra.station.expansion.unavailable"), true);
             return;
         }
@@ -27,10 +27,11 @@ final class StationExpansion {
             player.displayClientMessage(Component.translatable("immersiveastra.station.expansion.prerequisite", predecessor.name), true);
             return;
         }
-        var items = new LinkedHashMap<>(StationTemplate.expansionBill(deck));
+        var items = new LinkedHashMap<>(StationTemplate.expansionBill(station, deck));
         items.put(deck == 1 ? StationEquipment.UPPER_DECK.get() : StationEquipment.LOWER_DECK.get(), 1);
         if (!pay(player, items)) return;
         station.expansionJob = deck;
+        station.wake();
         station.expansionCursor = 0;
         station.revision++;
         StationData.get(level.getServer()).setDirty();
@@ -77,8 +78,8 @@ final class StationExpansion {
     }
 
     static void tick(ServerLevel level, StationData.Station station) {
-        if (station.expansionJob == 0 || station.status != StationData.Status.READY || station.travel != StationData.Travel.IDLE) return;
-        var cells = StationTemplate.expansionCells(station.expansionJob);
+        if (station.archived || station.expansionJob == 0 || station.status != StationData.Status.READY || station.travel != StationData.Travel.IDLE) return;
+        var cells = StationTemplate.expansionCells(station, station.expansionJob);
         int limit = Math.min(cells.size(), station.expansionCursor + 8);
         for (; station.expansionCursor < limit; station.expansionCursor++) {
             var cell = cells.get(station.expansionCursor);
@@ -95,6 +96,7 @@ final class StationExpansion {
         }
         if (station.expansionCursor == cells.size()) {
             station.completedDecks = station.expansionJob;
+            if (station.openPassages) StationTopology.openDeckConnection(level, station, station.completedDecks);
             station.expansionJob = station.expansionCursor = 0;
             station.failure = "";
             station.revision++;

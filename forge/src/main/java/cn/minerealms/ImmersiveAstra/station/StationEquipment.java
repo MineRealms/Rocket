@@ -55,6 +55,10 @@ public final class StationEquipment {
 
     private StationEquipment() {}
 
+    static final RegistryObject<Block> RIB_T = IA.BLOCKS.register("cabin_frame_t", () -> new CabinFrame('t'));
+    static final RegistryObject<Block> RIB_U = IA.BLOCKS.register("cabin_frame_u", () -> new CabinFrame('u'));
+    static final RegistryObject<Block> RIB_V = IA.BLOCKS.register("cabin_frame_v", () -> new CabinFrame('v'));
+    static final RegistryObject<Block> MANIPULATOR = IA.BLOCKS.register("cabin_manipulator", CabinArm::new);
     public static void init() {}
 
     public static List<RegistryObject<Item>> hardware() {
@@ -89,11 +93,17 @@ public final class StationEquipment {
         }
     }
 
+    public static final RegistryObject<Item> CABIN_CORE = IA.ITEMS.register("cabin_core", CabinCore::new);
+
     private static final class Diagnostic extends Item {
         Diagnostic() { super(new Properties().stacksTo(1)); }
 
         @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
             if (player instanceof ServerPlayer serverPlayer) {
+                if (player.isShiftKeyDown()) {
+                    CabinPlatform.open(serverPlayer);
+                    return InteractionResultHolder.consume(player.getItemInHand(hand));
+                }
                 var station = StationService.current(serverPlayer);
                 if (station == null || !station.accessible(player.getUUID())) {
                     return InteractionResultHolder.fail(player.getItemInHand(hand));

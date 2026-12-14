@@ -100,6 +100,19 @@ public final class LunarSystems {
     private static void commands(RegisterCommandsEvent event) {
         if (!ModList.get().isLoaded("gcyr")) return;
         var branch = Commands.literal("lunar");
+        branch.then(Commands.literal("deploy").executes(ctx -> {
+            var pilot = ctx.getSource().getPlayerOrException();
+            if (!pilot.isAlive() || pilot.isPassenger() || pilot.isSpectator() || !CrewSystems.qualified(pilot)) return 0;
+            var level = pilot.serverLevel();
+            var station = StationSystems.claimAt(level, pilot.blockPosition());
+            var selected = StationSystems.station(pilot, level);
+            if (station == null || !station.dock(pilot.getUUID()) || !station.anchor().equals(selected)) return 0;
+            var lander = cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.available(level, station.id,
+                    cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardTier.Hull.LANDER);
+            if (lander == null || !deploy(pilot)) return 0;
+            cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.deployLander(level, lander.id());
+            return 1;
+        }));
         for (String key : List.of("exit", "board", "return", "sample", "status")) {
             branch.then(Commands.literal(key).executes(ctx -> {
                 var pilot = ctx.getSource().getPlayerOrException();

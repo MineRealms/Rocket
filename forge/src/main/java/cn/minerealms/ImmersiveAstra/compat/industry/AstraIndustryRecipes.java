@@ -191,7 +191,9 @@ public final class AstraIndustryRecipes {
 
         recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "iv/bulk_station_casing", IV, 360)
                 .inputItems(VACUUM_BAFFLE.get())
-                .inputItems(plate, GTMaterials.Steel, 16)
+                .inputItems(plate, GTMaterials.Aluminium, 12)
+                .inputItems(plate, GTMaterials.Steel, 4)
+                .inputItems(StationBlocks.BLANKET.get(), 4)
                 .inputItems(HvContent.SEAL.get(), 8)
                 .outputItems(StationBlocks.CASING_ITEM.get(), 32).save(provider);
 

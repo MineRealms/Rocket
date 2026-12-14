@@ -36,7 +36,6 @@ public final class RocketEntity extends FlightRocket {
     private UUID owner;
     private BlockPos deck;
     private boolean crew, docked, free, lights = true, hold = true;
-    boolean releasing;
     private Vec3 seat = SEAT, velocity = Vec3.ZERO, spin = Vec3.ZERO, angle = Vec3.ZERO;
     private int control, lastControl = -100, crossings;
 
@@ -70,11 +69,12 @@ public final class RocketEntity extends FlightRocket {
     @Override public boolean staged() { return stage() == PAD; }
     @Override public int transfers() { return crossings; }
     @Override public UUID owner() { return owner; }
+    @Override protected int seatCount() { return 3; }
     @Override public HvVehicle vehicle() { return HvVehicle.C20; }
     @Override public HvPropulsion propulsion() { return HvPropulsion.CHEMICAL; }
     @Override public HvFlightComputer.Snapshot telemetry() { return flight.snapshot(); }
     @Override public boolean landed() { return stage() == LANDED; }
-    @Override public boolean isPickable() { return landed() || stage() == ORBIT; }
+    @Override public boolean isPickable() { return landed() || stage() == ORBIT || staged(); }
     @Override public boolean atPad(BlockPos pad) { return stage() == PAD && pad.above().equals(deck); }
     @Override public boolean shouldRenderAtSqrDistance(double distance) { return distance < 8192. * 8192.; }
     @Override public boolean shouldRiderSit() { return !state().getBoolean("Free"); }
@@ -87,12 +87,10 @@ public final class RocketEntity extends FlightRocket {
     }
 
     @Override public boolean start(ServerPlayer pilot, boolean crewed) {
-        if (!pilot.getUUID().equals(owner) || flight.phase != PAD || pilot.isPassenger() || isVehicle() || isRemoved()) return false;
-        if (crewed ? !CrewSystems.ready(pilot) : !CrewSystems.vacuumReady(pilot)) return false;
-        if (crewed && !pilot.startRiding(this, true)) return false;
+        if (!pilot.getUUID().equals(owner) || flight.phase != PAD || isRemoved()) return false;
+        if (crewed ? !prepareCrew(pilot, true) : pilot.isPassenger() || isVehicle() || !CrewSystems.vacuumReady(pilot)) return false;
         crew = crewed;
         if (crew) {
-            CrewSystems.consume(pilot);
             pilot.sendSystemMessage(Component.translatable("astra.launch.controls"));
         }
         flight.enter(COUNTDOWN);
@@ -102,27 +100,27 @@ public final class RocketEntity extends FlightRocket {
 
     @Override public boolean depart(ServerPlayer pilot) {
         if (!pilot.getUUID().equals(owner) || flight.phase != ORBIT || !crew || isRemoved() || free) return false;
-        if (pilot.getVehicle() != this && (pilot.isPassenger() || isVehicle() || !pilot.startRiding(this, true))) return false;
-        if (!CrewSystems.supplied(pilot)) {
-            if (!CrewSystems.ready(pilot)) { release(); return false; }
-            CrewSystems.consume(pilot);
+        if (docked) {
+            var station = currentDock(pilot);
+            if (station == null || !station.orbiting("earth")) return false;
         }
+        if (!boardForReturn(pilot)) return false;
+        releaseCrewBerth(pilot.serverLevel());
         docked = false;
+        crewManifest().forEach(StationSystems::allowSiteTransition);
         restrain();
         flight.enter(SPS_SETTLE);
         update();
         return true;
     }
 
-    private void release() {
-        releasing = true;
-        try { ejectPassengers(); } finally { releasing = false; }
-    }
-
     @Override public InteractionResult interact(Player player, InteractionHand hand) {
         if (level().isClientSide) return InteractionResult.SUCCESS;
-        if (!(player instanceof ServerPlayer pilot) || !pilot.getUUID().equals(owner) || isRemoved()) return InteractionResult.FAIL;
-        if (flight.phase == ORBIT && crew) return depart(pilot) ? InteractionResult.CONSUME : InteractionResult.FAIL;
+        if (!(player instanceof ServerPlayer pilot) || isRemoved()) return InteractionResult.FAIL;
+        if (flight.phase == PAD) return boardCrew(pilot) ? InteractionResult.CONSUME : InteractionResult.FAIL;
+        if (flight.phase == ORBIT && crew)
+            return (pilot.getUUID().equals(owner) ? depart(pilot) : boardCrew(pilot)) ? InteractionResult.CONSUME : InteractionResult.FAIL;
+        if (!pilot.getUUID().equals(owner)) return InteractionResult.FAIL;
         if (!landed() || !flight.verified || crossings != 2 || level().dimension() != Level.OVERWORLD
                 || !getPersistentData().getList("AstraHeavyCargo", 10).isEmpty()) return InteractionResult.FAIL;
         var data = new ItemStack(Propulsion.ORBITAL_DATA.get());
@@ -136,21 +134,12 @@ public final class RocketEntity extends FlightRocket {
 
     private void dock(ServerPlayer player) {
         if (!(level() instanceof ServerLevel space) || docked || flight.phase != ORBIT) return;
-        var berth = StationSystems.berth(player, space);
-        // The heavy service module is 10.8 m wide. Keep its skirt west of the deck.
-        if (berth != null) berth = berth.add(-3.5, 1.4, 0);
-        var cabin = StationSystems.arrival(player, space);
-        if (berth == null || cabin == null || !space.noCollision(this, getBoundingBox().move(berth.subtract(position())).expandTowards(0, -12, 0))
-                || !space.getEntitiesOfClass(FlightRocket.class,
-                getBoundingBox().move(berth.subtract(position())), e -> e != this).isEmpty()) {
+        if (!landAtReservedBerth(space, true)) {
             player.displayClientMessage(Component.translatable("astra.launch.no_dock"), true);
             return;
         }
         restrain();
         docked = true;
-        release();
-        setPos(berth);
-        player.teleportTo(space, cabin.x, cabin.y, cabin.z, player.getYRot(), player.getXRot());
         update();
     }
 
@@ -203,7 +192,9 @@ public final class RocketEntity extends FlightRocket {
 
     @Override protected void positionRider(Entity passenger, Entity.MoveFunction move) {
         if (!hasPassenger(passenger)) return;
-        var local = level().isClientSide ? vector(state(), "Seat") : seat;
+        int index = seatOf(passenger);
+        var local = index == 0 ? (level().isClientSide ? vector(state(), "Seat") : seat)
+                : new Vec3(index == 1 ? -1.55 : 1.55, SEAT.y, SEAT.z);
         var offset = attitude().transform(local.toVector3f());
         move.accept(passenger, getX() + offset.x, getY() + offset.y, getZ() + offset.z);
     }
@@ -211,10 +202,19 @@ public final class RocketEntity extends FlightRocket {
     @Override public void tick() {
         tickBase();
         if (!(level() instanceof ServerLevel world) || deck == null || flight.phase == PAD || landed()) return;
-        if (getFirstPassenger() instanceof ServerPlayer player) {
+        if (crew && flight.phase == COUNTDOWN && (pilot() == null || !crewAuthorized(world))) {
+            flight.enter(PAD);
+            releaseCrewBerth(world);
+            releaseCrew();
+            crew = false;
+            update();
+            return;
+        }
+        for (var player : crewManifest()) {
             player.fallDistance = 0;
             CrewSystems.protect(player);
         }
+        if (!docked && flight.phase == ORBIT && pilot() != null && !crewAuthorized(world)) depart(pilot());
         if (docked) return;
         if (tickCount % 40 == 1) world.getChunkSource().addRegionTicket(TICKET, chunkPosition(), 2, getUUID());
         if (flight.phase == COAST && crossings == 0 || flight.phase == REENTRY && crossings == 1) {
@@ -225,19 +225,22 @@ public final class RocketEntity extends FlightRocket {
         var before = flight.phase;
         int rate = flight.phase == ORBIT && crew || flight.phase == COUNTDOWN ? 1 : 4;
         for (int i = 0; i < rate && flight.phase == before; i++) flight.step(crew);
-        if (flight.phase == SPS_SETTLE && before == ORBIT) restrain();
+        if (flight.phase == SPS_SETTLE && before == ORBIT) {
+            releaseCrewBerth(world);
+            restrain();
+        }
         if (before != flight.phase || tickCount % 2 == 0) update();
         if (flight.phase == COAST && crossings == 0 || flight.phase == REENTRY && crossings == 1) {
             transfer(world);
             return;
         }
         setPos(location(SpaceRuntime.inSpace(world)));
-        if (flight.phase == ORBIT && before != ORBIT && getFirstPassenger() instanceof ServerPlayer pilot)
-            pilot.sendSystemMessage(Component.translatable("astra.launch.controls"));
+        if (flight.phase == ORBIT && before != ORBIT && pilot() != null)
+            pilot().sendSystemMessage(Component.translatable("astra.launch.controls"));
         if (landed()) {
-            var passenger = getFirstPassenger() instanceof ServerPlayer rider ? rider : null;
-            release();
-            if (passenger != null) exitOnDeck(passenger, world);
+            var manifest = crewManifest();
+            releaseCrew();
+            for (int i = 0; i < manifest.size(); i++) exitOnDeck(manifest.get(i), world, i);
             var pilot = world.getServer().getPlayerList().getPlayer(owner);
             if (pilot != null) pilot.sendSystemMessage(Component.translatable("astra.flight.returned"));
         }
@@ -245,24 +248,24 @@ public final class RocketEntity extends FlightRocket {
 
     private void transfer(ServerLevel world) {
         boolean up = crossings == 0;
-        var destination = world.getServer().getLevel(up ? SpaceRuntime.SPACE : Level.OVERWORLD);
+        var destination = world.getServer().getLevel(up ? SpaceRuntime.host() : Level.OVERWORLD);
         // Hold this phase and retry if the destination is unavailable or a travel event vetoes it.
         if (destination == null) return;
-        releasing = true;
+        releasingCrew = true;
         try {
             var moved = changeDimension(new DimensionTransition(destination, location(up), Vec3.ZERO,
                     0, 0, DimensionTransition.PLACE_PORTAL_TICKET));
             if (moved instanceof RocketEntity next && next.level() == destination) {
                 next.crossings++;
                 destination.getChunkSource().addRegionTicket(TICKET, next.chunkPosition(), 2, next.getUUID());
-                if (next.getFirstPassenger() instanceof ServerPlayer pilot) CrewSystems.protect(pilot);
+                next.crewManifest().forEach(CrewSystems::protect);
             }
-        } finally { releasing = false; }
+        } finally { releasingCrew = false; }
     }
 
-    private void exitOnDeck(ServerPlayer rider, ServerLevel level) {
+    private void exitOnDeck(ServerPlayer rider, ServerLevel level, int seat) {
         // The 24 x 32 exhaust channel underneath the vehicle has no walking surface.
-        for (int radius = 12; radius <= 21; radius++) {
+        for (int radius = 12 + seat; radius <= 21; radius++) {
             for (var face : net.minecraft.core.Direction.Plane.HORIZONTAL) {
                 BlockPos feet = deck.relative(face, radius);
                 if (!level.isLoaded(feet) || !level.getWorldBorder().isWithinBounds(feet)
@@ -318,6 +321,7 @@ public final class RocketEntity extends FlightRocket {
 
     @Override protected void addAdditionalSaveData(CompoundTag tag) {
         if (owner == null || deck == null) return;
+        saveCrewSeats(tag);
         flight.save(tag);
         tag.putUUID("Owner", owner);
         tag.putLong("Deck", deck.asLong());
@@ -334,6 +338,7 @@ public final class RocketEntity extends FlightRocket {
 
     @Override protected void readAdditionalSaveData(CompoundTag tag) {
         if (!tag.hasUUID("Owner")) return;
+        loadCrewSeats(tag);
         owner = tag.getUUID("Owner");
         deck = BlockPos.of(tag.getLong("Deck"));
         flight.load(tag);

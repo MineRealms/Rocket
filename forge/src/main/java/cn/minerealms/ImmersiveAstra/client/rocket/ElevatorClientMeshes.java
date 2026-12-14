@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.client.rocket;
 
+import cn.minerealms.ImmersiveAstra.client.elevator.LiftAnimation;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.elevator.ElevatorMeshSolids;
 import cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips;
@@ -215,8 +216,16 @@ public final class ElevatorClientMeshes {
             double x = pos.getX() + hub, z = pos.getZ() + hub;
             if (new Vec3(x, y, z).distanceToSqr(view) > range * range) continue;
             var angle = 90 * ElevatorTrips.podQuarterTurn(frame.heavy, pos);
-            draw(family + "_modules/" + family + (lane % 2 == 0 ? "_pod_passenger" : "_pod_cargo"),
-                    x, y, z, angle, pose, buffers, partial);
+            String model=family + "_modules/" + family + (lane % 2 == 0 ? "_pod_passenger" : "_pod_cargo");
+            pose.pushPose();
+            pose.translate(x,y,z);
+            pose.mulPose(Axis.YP.rotationDegrees(angle));
+            draw(model,0,0,0,0,pose,buffers,partial);
+            double slide=frame.lanes[lane*3+1]==0 && lane%2==0 ? LiftAnimation.slide(frame.heavy,1):0;
+            draw(model+"_left",-slide,0,0,0,pose,buffers,partial);
+            draw(model+"_right",slide,0,0,0,pose,buffers,partial);
+            LiftAnimation.lights(pose,buffers,frame.heavy,lane%2!=0,slide,Minecraft.getInstance().player.tickCount+partial);
+            pose.popPose();
         }
         pose.popPose();
     }
@@ -263,6 +272,13 @@ public final class ElevatorClientMeshes {
             sections.add(new CableSection(y, (float) ((top - y) / SECTION_LENGTH), suffix));
         }
         if (sections.isEmpty()) return;
+        for (var section:sections) {
+            if(Math.abs(section.height-view.y)>105) continue;
+            pose.pushPose();
+            pose.translate(hub,section.height,hub);
+            LiftAnimation.rail(pose,buffers,family.equals("heavy"),Minecraft.getInstance().player.tickCount+partial,32*section.lengthScale);
+            pose.popPose();
+        }
         float oldStart = RenderSystem.getShaderFogStart(), oldEnd = RenderSystem.getShaderFogEnd();
         var batch = buffers instanceof MultiBufferSource.BufferSource source ? source : null;
         boolean extendFog = oldEnd < range;

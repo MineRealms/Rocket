@@ -260,7 +260,7 @@ public final class OrbitalRift {
     }
 
     private static BlockPos stationArrival(ServerLevel target,ServerPlayer actor,RiftData.Passport passport) {
-        if(!target.dimension().equals(cn.minerealms.ImmersiveAstra.space.SpaceRuntime.SPACE))return null;
+        if(!target.dimension().equals(cn.minerealms.ImmersiveAstra.space.SpaceRuntime.host()))return null;
         var station=StationSystems.stationAt(target,passport.origin);
         if(station==null||!station.owns(actor.getUUID())||!station.id.equals(passport.station)
                 ||!OrbitalMagic.withinLabRange(station,passport.origin))return null;

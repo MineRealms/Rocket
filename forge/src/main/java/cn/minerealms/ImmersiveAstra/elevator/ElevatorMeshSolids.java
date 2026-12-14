@@ -251,7 +251,7 @@ public final class ElevatorMeshSolids {
         var ground = new ArrayList<Placement>();
         var space = new ArrayList<Placement>();
         var trips = ElevatorTrips.get(server);
-        for (var route : StationData.get(server).all()) {
+        for (var route : StationData.get(server).elevators()) {
             var anchor = route.elevatorGround();
             if (anchor == null || route.status != StationData.Status.READY) continue;
             var lanes = trips.snapshot(route);

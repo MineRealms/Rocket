@@ -16,6 +16,7 @@
 | `supplydemo` | 轨道装配舱缺料触发节点，地面 GT 成型机通过锡管供货，C-20 远程补货，轨道成品返回地面。全程以实体库存和签收记录为凭据，签收后点亮信号灯。输出超平坦存档和工作流 JSON | `ORBITAL_LOOP PASS` |
 | `custody` → `custodyresume` | 地面被动产线、受控货运、轨道专用仓口和公开卸货的闭环。检查所有面向、缓存旧接口、重复交接、拆换端点、巡检分类，并在同一存档重启后复核库存与回执 | `CUSTODY PASS` · `ORBITAL_LOOP PASS` |
 | `checkpoint` → `resume` | 同一趟 C-20 航班在地面断电时保存退出。重启找出原飞船及运单，再供电入库并回收 | `ORBITAL_LOOP PASS` |
+| `elevatorcrew` | UV 和重型电梯专服客运，双向连续骑乘、同一轿厢身份、单次换维及运行中轿厢丢失后的安全恢复。另测单井供电选舱、并行物品上行、流体下行与跨维信号。 | `ASTRA_ELEVATOR_CREW PASS`、`ASTRA_ELEVATOR_SIGNAL PASS`、`ASTRA_ELEVATOR_FREIGHT PASS` |
 | `faults` | 预留运单超时、主动撤销、轨道满仓和拆端后的返货。另检查工作流必填项、输入超时、远端区块加载、UV／重型终端自动成型、施工障碍、主控拆换及 LuV 研究门槛 | `ASTRA_*_REGRESSION PASS` · `ORBITAL_LOOP PASS` |
 | `s50first` → `s50resume` | 让已有远地点飞船继续跑真实实体逻辑，分四次签收 128 块，检查重启后的建材、余料、返航、自动成型及历史回收事件 | `S50 PASS` · `ASTRA_S50_RECOVERY_REGRESSION PASS` |
 

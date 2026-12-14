@@ -212,10 +212,15 @@ def prepareClient = tasks.register('prepareDevClientBundle') {
     }
 }
 
+// ForgeGradle 7 puts extraLibraries on the launcher classpath. Mixin mods must
+// be discovered by FML in the game layer, and must never leak into dedicated runs.
+def clientInvocation = gradle.startParameter.taskNames.any { it.tokenize(':').last() == 'runClient' }
+if (clientInvocation) {
+    configurations.runtimeOnly.extendsFrom(configurations.devBundleClient)
+    if (shaders) configurations.runtimeOnly.extendsFrom(configurations.devBundleShaders)
+}
 minecraft.runs.named('client') {
     workingDir = clientDirectory
-    extraLibraries configurations.devBundleClient
-    if (shaders) extraLibraries configurations.devBundleShaders
 }
 minecraft.runs.named('server') { workingDir = serverDirectory }
 // Keep integration reruns isolated from villagers, inventories and saved data left by earlier batches.

@@ -1,10 +1,10 @@
 package cn.minerealms.ImmersiveAstra.client.render;
 
-import cn.minerealms.ImmersiveAstra.core.celestial.PlanetEnvironment;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.core.station.StationRegions;
 import cn.minerealms.ImmersiveAstra.station.StationNetwork;
 import net.minecraft.client.Minecraft;
+import cn.minerealms.ImmersiveAstra.core.celestial.PlanetEnvironment;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
@@ -28,6 +28,13 @@ public final class ClientStationScene {
     private static int stationSlot=-1;
     private static long ticks,received;
     private ClientStationScene(){}
+
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.HIGHEST)
+    public static void seated(net.minecraftforge.client.event.RenderPlayerEvent.Pre event) {
+        if (event.getEntity().getVehicle() instanceof cn.minerealms.ImmersiveAstra.freight.OrbitalFerry ferry
+                && !ferry.freighter()) event.setCanceled(true);
+    }
+
     public static void init(){StationNetwork.receiver(ClientStationScene::receive);}
     private static Vec3 vector(CompoundTag tag,String name){return new Vec3(tag.getDouble(name+"X"),tag.getDouble(name+"Y"),tag.getDouble(name+"Z"));}
     private static boolean finite(Vec3 v){return Double.isFinite(v.x)&&Double.isFinite(v.y)&&Double.isFinite(v.z);}
@@ -63,7 +70,8 @@ public final class ClientStationScene {
         if(!Double.isFinite(groundLight)){clear();return;}
         Frame next=new Frame(dimension,station,body.substring(separator+1),tag.getBoolean("Surface"),
                 sun.normalize(),earth,moon,radius,localBody,localRadius,Math.max(0,Math.min(1,groundLight)));
-        previous=current!=null&&current.dimension.equals(next.dimension)&&java.util.Objects.equals(current.station,next.station)?current:next;
+        previous=current!=null&&current.dimension.equals(next.dimension)&&(java.util.Objects.equals(current.station,next.station)
+                || packet.getBoolean("InShuttle"))?current:next;
         current=next;received=ticks;
     }
     private static int stationSlot(CompoundTag packet,UUID station){
@@ -83,13 +91,19 @@ public final class ClientStationScene {
     }
     public static boolean canRender(Entity entity){
         var client=Minecraft.getInstance();
-        return entity==client.player||client.level==null||!client.level.dimension().location().equals(host)
-                ||inCurrentRegion()&&StationRegions.slotAt(entity.getX(),entity.getZ())==stationSlot;
+        if (entity==client.player||client.level==null||!client.level.dimension().location().equals(host)) return true;
+        if (stationSlot < 0) return inPublicOrbit() && StationRegions.legacySlotAt(entity.getX(),entity.getZ()) < 0;
+        return inCurrentRegion() && StationRegions.slotAt(entity.getX(),entity.getZ()) == stationSlot;
     }
+    private static boolean inPublicOrbit() {
+        var player = Minecraft.getInstance().player;
+        return player != null && StationRegions.legacySlotAt(player.getX(),player.getZ()) < 0;
+    }
+
     public static boolean active(){
         var level=Minecraft.getInstance().level;
         return current!=null&&level!=null&&current.dimension.equals(level.dimension().location())
-                &&(!current.dimension.equals(host)||inCurrentRegion())&&ticks-received<80;
+                &&(!current.dimension.equals(host)||(stationSlot < 0 ? inPublicOrbit() : inCurrentRegion()))&&ticks-received<80;
     }
     public static boolean surface(){return active()&&current.surface;}
     public static String body(){return active()?current.body:"";}

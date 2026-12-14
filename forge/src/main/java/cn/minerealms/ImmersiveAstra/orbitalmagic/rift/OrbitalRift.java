@@ -265,7 +265,7 @@ public final class OrbitalRift {
     private static BlockPos stationArrival(ServerLevel target,ServerPlayer actor,RiftData.Passport passport) {
         if(!target.dimension().equals(StationService.host(actor.server)))return null;
         var station=StationData.get(actor.server).station(passport.station);
-        if(station==null||!station.owns(actor.getUUID())||!station.commissioned||station.isElevator()
+        if(station==null||station.archived||!station.owns(actor.getUUID())||!station.commissioned||station.isElevator()
                 ||station.status!=StationData.Status.READY||station.travel!=StationData.Travel.IDLE
                 ||!OrbitalMagic.withinLabRange(station,passport.origin))return null;
 

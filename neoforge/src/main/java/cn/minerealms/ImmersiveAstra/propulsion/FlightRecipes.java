@@ -117,9 +117,10 @@ final class FlightRecipes {
                 .EUt(hv).duration(1000)
                 .save(provider);
         assembler("pv_cell")
-                .inputItems(dust, GTMaterials.Silicon, 2)
+                .inputItems(GTItems.SILICON_WAFER.get())
                 .inputItems(plate, GTMaterials.Copper)
-                .inputItems(new ItemStack(Items.GLASS))
+                .inputItems(com.gregtechceu.gtceu.api.tag.TagPrefix.wireFine, GTMaterials.Silver, 2)
+                .inputItems(new ItemStack(Items.GLASS, 2))
                 .outputItems(Propulsion.PV_CELL.get(), 2)
                 .EUt(hv).duration(300)
                 .save(provider);

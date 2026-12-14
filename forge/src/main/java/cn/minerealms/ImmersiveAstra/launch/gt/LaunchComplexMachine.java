@@ -408,14 +408,14 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         if (craft == null) {
             return new ControlPanel.LaunchReadout(title, structure,
                     Component.translatable("immersiveastra.procedure.no_vehicle"), Component.empty(),
-                    construction == null ? Component.empty() : Component.translatable("immersiveastra.ground.construction_target", construction.name), formed);
+                    construction == null ? Component.empty() : Component.translatable("immersiveastra.ground.construction_target", construction.label()), formed);
         }
         var readout = craft.telemetry();
         Component motion = readout.getBoolean("NavigationValid")
                 ? Component.translatable("immersiveastra.procedure.motion",
                         Math.round(readout.getDouble("Altitude")), Math.round(readout.getDouble("Speed")))
                 : Component.translatable("immersiveastra.ground.cargo", cargoStacks);
-        var target = construction != null ? Component.translatable("immersiveastra.ground.construction_target", construction.name)
+        var target = construction != null ? Component.translatable("immersiveastra.ground.construction_target", construction.label())
                 : craft.destinationOverride() == null ? Component.translatable("immersiveastra.procedure.automatic_orbit")
                 : Component.translatable("immersiveastra.procedure.destination", rocketDestination(craft));
         return new ControlPanel.LaunchReadout(title, structure, Component.translatable("immersiveastra.hv.resources",

@@ -54,8 +54,26 @@ public final class WorkflowScreen extends Screen implements WorkflowPicker.Host 
             screen.rebuildWidgets();
         }
     }
+    private final java.util.Map<String,String> destinations = new java.util.HashMap<>();
+
+    private String destination(JsonObject node) {
+        for (var field : node.getAsJsonObject("params").entrySet()) {
+            var value = field.getValue();
+            if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) continue;
+            var label = destinations.get(value.getAsString());
+            if (label != null) return label;
+        }
+        return "";
+    }
+
     private void load(CompoundTag data) {
         view=data.copy(); specs.clear();
+        destinations.clear();
+        for (Tag entry : list("Assets")) {
+            var asset = (CompoundTag) entry;
+            if (Set.of("station", "route", "elevator").contains(asset.getString("Kind")))
+                destinations.put(asset.getString("Id"), asset.getString("Title"));
+        }
         for(String key:List.of("Palette","Unavailable")) for(Tag t:list(key)) {
             CompoundTag s=(CompoundTag)t; specs.put(s.getString("Type"),s);
         }
@@ -213,7 +231,12 @@ public final class WorkflowScreen extends Screen implements WorkflowPicker.Host 
                     default -> send(action, null);
                 }
             });
-            button.active = edit() || List.of("refresh", "files", "slots", "preview", "log").contains(action);
+            button.active = switch (action) {
+                case "publish" -> view.getBoolean("CanPublish");
+                case "run", "pause" -> view.getBoolean("CanOperate");
+                case "save", "undo" -> edit();
+                default -> true;
+            };
         }
 
         int top = start + (actions.length / perRow) * 20 + 2;
@@ -430,8 +453,11 @@ public final class WorkflowScreen extends Screen implements WorkflowPicker.Host 
             wire(g, x(origin) + z(132), y(origin) + z(23 + 14 * outputIndex),
                     x(target), y(target) + z(23 + 14 * inputIndex), pinColor(type(origin, true, outputIndex)));
         }
+        String hoverDestination = "";
         for(JsonElement e:nodes()){
             JsonObject n=e.getAsJsonObject();String id=str(n,"id");int x=x(n),y=y(n);
+            if (mx >= x && mx < x+z(132) && my >= y && my < y+z(20+rows(n)*14))
+                hoverDestination = destination(n);
             g.pose().pushPose();g.pose().translate(x,y,0);g.pose().scale((float)zoom,(float)zoom,1);
             boolean locked=!lock(id).isEmpty()||!specs.containsKey(str(n,"type"))||list("Unavailable").contains(spec(n));
             g.fill(0,0,132,20+rows(n)*14,locked?0xff383c42:0xff203545);
@@ -439,7 +465,13 @@ public final class WorkflowScreen extends Screen implements WorkflowPicker.Host 
             for(Tag marker:list("Active"))if(((CompoundTag)marker).getString("Node").equals(id)){active=true;break;}
             g.fill(0,0,132,16,id.equals(selected)?0xff347877:locked?0xff505156:active?0xff27635b:0xff315068);
             if(active)g.fill(0,0,3,16,0xff8de3c2);
-            label(g,spec(n).isEmpty()?str(n,"type"):title(spec(n)),5,4,123,0xffedf4f5);
+            String caption = spec(n).isEmpty() ? str(n,"type") : title(spec(n));
+            String target = destination(n);
+            if (target.isEmpty()) label(g,caption,5,4,123,0xffedf4f5);
+            else {
+                label(g,caption,5,4,59,0xffedf4f5);
+                label(g,target,67,4,61,0xff9df4e9);
+            }
             for(boolean out:new boolean[]{false,true}){String[] names=pins(n,out);for(int i=0;i<names.length;i++){
                 int yy=20+i*14;g.fill(out?128:0,yy,out?132:4,yy+6,locked?0xff939699:pinColor(type(n,out,i)));
                 String name=font.plainSubstrByWidth(Component.translatableWithFallback("astra.workflow.pin."+names[i],names[i]).getString(),56);label(g,name,out?125-font.width(name):7,yy-1,57,0xffcad6de);
@@ -464,6 +496,7 @@ public final class WorkflowScreen extends Screen implements WorkflowPicker.Host 
         WorkflowSkin.scrollbar(g, right(library) - 6, paletteTop(), visible * 18, scroll, visible, cards.size());
         inspector.render(g, mx, my);
         String footer = !hint.isEmpty() ? tr(hint) : status.isBlank() ? tr("canvas_help") : status;
+        if (picker == null && hint.isEmpty() && !hoverDestination.isEmpty()) footer = hoverDestination;
         label(g, footer, editor.getX() + 8, bottom(editor) - 13, editor.getWidth() - 88,
                 hint.isEmpty() ? 0xffbcd0d5 : 0xffffab96);
 
@@ -716,12 +749,16 @@ public final class WorkflowScreen extends Screen implements WorkflowPicker.Host 
                 }else{
                     for(Tag t:list("Workflows"))entries.add(WorkflowScreen.message(((CompoundTag)t).getString("Title")));
                     field.setValue(graph.has("name")?str(graph,"name"):"Workflow");
-                    if (edit()) {
+                    if (edit() || view.getBoolean("CanOperate")) {
                         int quarter = w / 4;
-                        button(x,52,quarter,tr("new"),()->{back();send("new",null);});
-                        button(x+quarter,52,quarter,tr("rename"),()->{if(!value().isEmpty()){remember();graph.addProperty("name",value());back();}});
-                        button(x+2*quarter,52,quarter,tr("cancel_runs"),()->{back();send("cancel",null);});
-                        button(x+3*quarter,52,w-3*quarter,tr("delete"),()->{back();send("delete",null);});
+                        if (edit()) {
+                            button(x,52,quarter,tr("new"),()->{back();send("new",null);});
+                            button(x+quarter,52,quarter,tr("rename"),()->{if(!value().isEmpty()){remember();graph.addProperty("name",value());back();}});
+                        }
+                        if (view.getBoolean("CanOperate"))
+                            button(x+2*quarter,52,quarter,tr("cancel_runs"),()->{back();send("cancel",null);});
+                        if (view.getBoolean("CanDelete"))
+                            button(x+3*quarter,52,w-3*quarter,tr("delete"),()->{back();send("delete",null);});
                     }
                 }
             }catch(Exception e){message=e.toString();}

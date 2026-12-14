@@ -36,6 +36,11 @@ public abstract class RocketCameraMixin {
 
     private void immersiveastra$cabinEye(Entity entity,boolean detached,boolean mirrored,float partialTick){
         Entity vessel=entity.getVehicle();
+        if (detached && vessel instanceof cn.minerealms.ImmersiveAstra.freight.OrbitalFerry ferry && !ferry.freighter()) {
+            position=cn.minerealms.ImmersiveAstra.shipyard.shared.FerryWindow.chase(entity,ferry,mirrored,partialTick);
+            blockPosition.set(position.x,position.y,position.z);
+            return;
+        }
         if (vessel instanceof ElevatorCabinEntity cabin) {
             Vec3 origin = cabin.getPosition(partialTick);
             if (!detached) {
@@ -65,7 +70,7 @@ public abstract class RocketCameraMixin {
             blockPosition.set(position.x,position.y,position.z);return;
         }
         if(!(entity.getVehicle() instanceof RocketEntity rocket))return;
-        if(!detached)position=rocket.renderEye(partialTick);
+        if(!detached)position=rocket.renderEye(partialTick, entity);
         else{
             Vec3 center=rocket.renderLocalToWorld(new Vec3(0,RocketClient.cameraCenter(rocket),0),partialTick);
             Vec3 direction=entity.getViewVector(partialTick).scale(mirrored?-1:1);

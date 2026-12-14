@@ -111,7 +111,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         long elapsed = level.getGameTime() - missingSince;
         // Flight tickets expire on a server restart. The order still knows its carrier.
         // Revisit the orbital transfer column while the ledger waits for its entity.
-        var space = level.getServer().getLevel(SpaceRuntime.SPACE);
+        var space = level.getServer().getLevel(SpaceRuntime.host());
         if (elapsed <= 1200 && space != null && freightShip.equals(ship.toString())) {
             space.getChunkSource().addRegionTicket(RECOVERY, new net.minecraft.world.level.ChunkPos(pad()), 2, ship);
             space.resetEmptyTime();
@@ -128,7 +128,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         return isFormed() && freightCarrier() && getLevel() instanceof ServerLevel level
                 && level.dimension() == net.minecraft.world.level.Level.OVERWORLD && level.hasChunkAt(pad())
                 && actor != null && (getOwnerUUID() == null || actor.equals(getOwnerUUID()))
-                && SpaceRuntime.rocketTravelEnabled() && level.getServer().getLevel(SpaceRuntime.SPACE) != null;
+                && SpaceRuntime.rocketTravelEnabled() && level.getServer().getLevel(SpaceRuntime.host()) != null;
     }
 
     public FlightRocket assembleFreight(UUID actor, UUID station) {
@@ -183,7 +183,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
             var pilot = level.getServer().getPlayerList().getPlayer(actor);
             if (pilot == null || pilot.serverLevel() != level || !pilot.isAlive() || pilot.isSpectator()
                     || !pilot.mayBuild() || !level.mayInteract(pilot, getPos()) || !level.mayInteract(pilot, pad())
-                    || !SpaceRuntime.rocketTravelEnabled() || level.getServer().getLevel(SpaceRuntime.SPACE) == null
+                    || !SpaceRuntime.rocketTravelEnabled() || level.getServer().getLevel(SpaceRuntime.host()) == null
                     || !level.hasChunkAt(pad()) || !clear(level, null)) return false;
             return stage(pilot, true);
         }
@@ -198,7 +198,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
             if ("hold".equals(operation)) return ship.holdCountdown();
             if ("load".equals(operation)) return ship.staged();
             if (!"launch".equals(operation) || !ship.staged() || !clear(level, ship)
-                    || !SpaceRuntime.rocketTravelEnabled() || level.getServer().getLevel(SpaceRuntime.SPACE) == null
+                    || !SpaceRuntime.rocketTravelEnabled() || level.getServer().getLevel(SpaceRuntime.host()) == null
                     || (vehicle == HvVehicle.C20 || ship.propulsion().arcane()) && !qualified(pilot,ship.propulsion())
                     || !ship.start(pilot, false)) return false;
             if (heavy) LaunchCargo.load(ship, input());
@@ -339,7 +339,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         var level = pilot.serverLevel();
         if (getOwnerUUID() != null && !pilot.getUUID().equals(getOwnerUUID())) return tell(pilot, "owner");
         if (!level.isLoaded(pad()) || !level.mayInteract(pilot, pad())) return tell(pilot, "blocked");
-        if (!SpaceRuntime.rocketTravelEnabled() || level.getServer().getLevel(SpaceRuntime.SPACE) == null)
+        if (!SpaceRuntime.rocketTravelEnabled() || level.getServer().getLevel(SpaceRuntime.host()) == null)
             return tell(pilot, "space");
         for (var ship : level.getEntitiesOfClass(FlightRocket.class, new AABB(pad().above()).inflate(2).expandTowards(0, heavy ? 123 : 0, 0))) {
             if (site(ship) != this || !pilot.getUUID().equals(ship.owner())) return tell(pilot, "owner");

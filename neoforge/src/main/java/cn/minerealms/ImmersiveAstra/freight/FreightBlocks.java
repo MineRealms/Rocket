@@ -40,7 +40,7 @@ public final class FreightBlocks {
 
     public static void register(IEventBus bus) {
         TILES.register(bus);
-        TelemetrySystems.bindFreight((server, allowed) -> FreightData.get(server).views(allowed).stream()
+        TelemetrySystems.bindFreight((server, allowed, viewer) -> FreightData.get(server).displayViews(server, allowed, viewer).stream()
                 .map(v -> new TelemetrySystems.Freight(v.name(), v.status(), v.pending(), v.delivered())).toList());
         bus.addListener(FreightPortBlockEntity::registerCapabilities);
         if (net.neoforged.fml.ModList.get().isLoaded("ae2")) FreightAe2.register(bus);

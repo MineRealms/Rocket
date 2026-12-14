@@ -28,7 +28,7 @@ final class StationEngineeringRecipes {
         assembler("annex_node", EV, 280).inputItems(StationBlocks.CASING_ITEM.get(), 4)
                 .inputItems(AstraIndustryRecipes.PRESSURE_LAMINATE.get(), 2)
                 .inputItems(GTItems.SENSOR_EV.get()).outputItems(StationEquipment.NODE_KIT.get()).save(provider);
-        assembler("annex_cargo", EV, 320).inputItems(StationBlocks.FLOOR_ITEM.get(), 4)
+        assembler("annex_cargo", EV, 320).inputItems(StationBlocks.CASING_ITEM.get(), 4)
                 .inputItems(AstraIndustryRecipes.PRESSURE_LAMINATE.get(), 2)
                 .inputItems(GTItems.CONVEYOR_MODULE_EV.get()).outputItems(StationEquipment.CARGO_KIT.get()).save(provider);
         AstraIndustryRecipes.luvLine(ResourceLocation.fromNamespaceAndPath(IA.MODID, "station_engineering/deck_upper"),

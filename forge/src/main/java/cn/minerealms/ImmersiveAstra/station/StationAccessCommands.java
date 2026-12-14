@@ -25,12 +25,13 @@ public final class StationAccessCommands {
         var station = Commands.argument("id", UuidArgument.uuid()).suggests((ctx, builder) -> {
             var player = ctx.getSource().getPlayer();
             if (player != null) StationData.get(player.server).owned(player.getUUID()).stream()
-                    .filter(s -> !s.isElevator()).forEach(s -> builder.suggest(s.id.toString(), Component.literal(s.name)));
+                    .forEach(s -> builder.suggest(s.id.toString(), Component.literal(s.label())));
             return builder.buildFuture();
         });
         station.then(Commands.literal("team")
                 .then(Commands.literal("on").executes(ctx -> share(ctx, true)))
                 .then(Commands.literal("off").executes(ctx -> share(ctx, false))));
+        StationManagement.register(station);
         station.then(roles(true)).then(roles(false));
         station.then(Commands.literal("status").then(Commands.argument("player", GameProfileArgument.gameProfile())
                 .executes(ctx -> {
@@ -39,7 +40,7 @@ public final class StationAccessCommands {
                     if (s == null || profiles.size() != 1) return failed(ctx);
                     var profile = profiles.iterator().next();
                     var id = profile.getId();
-                    boolean fromTeam = s.sharedTeam() != null && StationParty.contains(s.owner, s.sharedTeam(), id);
+                    boolean fromTeam = s.sharedTeam() != null && StationParty.contains(s.sharedTeam(), id);
                     ctx.getSource().sendSuccess(() -> Component.translatable("immersiveastra.station.permissions.status",
                             s.name, profile.getName(), s.roles(id).toString(), Component.translatable(fromTeam ? "options.on" : "options.off")), false);
                     return 1;
@@ -47,17 +48,21 @@ public final class StationAccessCommands {
         var root = Commands.literal("station").executes(ctx -> {
             var p = ctx.getSource().getPlayerOrException();
             for (var s : StationData.get(p.server).all()) {
-                if (!s.isElevator() && s.accessible(p.getUUID()))
-                    ctx.getSource().sendSuccess(() -> Component.literal(s.name + "  " + s.id), false);
+                if (s.owns(p.getUUID()) || s.accessible(p.getUUID()))
+                    ctx.getSource().sendSuccess(() -> Component.literal(s.label() + "  " + s.id
+                            + (s.retired ? " [retired]" : s.archived ? " [archived]" : "")), false);
             }
             return 1;
         }).then(station);
         root.then(Commands.literal("passenger").then(Commands.argument("player", GameProfileArgument.gameProfile()).executes(ctx -> {
             var pilot = ctx.getSource().getPlayerOrException();
             var guests = GameProfileArgument.getGameProfiles(ctx, "player");
-            if (guests.size() != 1 || !(pilot.getVehicle() instanceof HvRocketEntity rocket)) return failed(ctx);
+            if (guests.size() != 1) return failed(ctx);
             var guestId = guests.iterator().next().getId();
-            if (!rocket.invitePassenger(pilot, guestId)) return failed(ctx);
+            var vehicle = pilot.getVehicle();
+            boolean invited = vehicle instanceof HvRocketEntity rocket ? rocket.invitePassenger(pilot, guestId)
+                    : vehicle instanceof cn.minerealms.ImmersiveAstra.rocket.RocketEntity ship && ship.invitePassenger(pilot, guestId);
+            if (!invited) return failed(ctx);
             var guest = pilot.server.getPlayerList().getPlayer(guestId);
             if (guest != null) guest.sendSystemMessage(Component.translatable(
                     "immersiveastra.station.permissions.boarding_invite", pilot.getDisplayName()));
@@ -65,7 +70,25 @@ public final class StationAccessCommands {
         })));
         root.then(Commands.literal("disembark").executes(ctx -> {
             var p = ctx.getSource().getPlayerOrException();
-            return result(ctx, p.getVehicle() instanceof HvRocketEntity rocket && rocket.leavePassengerSeat(p), "left");
+            var vehicle = p.getVehicle();
+            return result(ctx, vehicle instanceof HvRocketEntity rocket ? rocket.leavePassengerSeat(p)
+                    : vehicle instanceof cn.minerealms.ImmersiveAstra.rocket.RocketEntity ship && ship.leavePassengerSeat(p), "left");
+        }));
+        root.then(Commands.literal("berths").executes(ctx -> {
+            var pilot = ctx.getSource().getPlayerOrException();
+            var desk = StationData.get(pilot.server).at(pilot.getX(), pilot.getZ());
+            if (!pilot.level().dimension().equals(StationService.host(pilot.server)) || desk == null || !desk.canDock(pilot.getUUID()) || !pilot.blockPosition().closerThan(desk.core(), 6)) return 0;
+            var ledger = StationBerths.get(pilot.server);
+            for (var port : StationBerths.Port.values()) {
+                if (port == StationBerths.Port.P3 || port == StationBerths.Port.L1) continue;
+                var claim = ledger.claim(desk.id, port);
+                String state = claim == null ? "free" : claim.moored() ? "moored" : "reserved_status";
+                String marker = port == StationBerths.Port.P2 ? StationPassengerPorts.secondMarker(desk).toShortString() : "";
+                var message = Component.translatable("immersiveastra.berth.status", port.name(),
+                        Component.translatable("immersiveastra.berth." + state), marker);
+                ctx.getSource().sendSuccess(() -> message, false);
+            }
+            return 1;
         }));
         event.getDispatcher().register(Commands.literal("rocket").then(root));
     }
@@ -87,7 +110,9 @@ public final class StationAccessCommands {
 
     private static StationData.Station ownedStation(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         var p = ctx.getSource().getPlayerOrException();
-        var s = StationData.get(p.server).station(UuidArgument.getUuid(ctx, "id"));
+        var data = StationData.get(p.server);
+        data.refreshTeams();
+        var s = data.station(UuidArgument.getUuid(ctx, "id"));
         return s != null && !s.isElevator() && s.owns(p.getUUID()) ? s : null;
     }
 
@@ -99,6 +124,7 @@ public final class StationAccessCommands {
             ctx.getSource().sendFailure(Component.translatable("immersiveastra.station.permissions.need_party"));
             return 0;
         }
+        if (s.teamOwned && (enabled || !StationManagement.idle(p.server,s))) return failed(ctx);
         StationData.get(p.server).setTeamSharing(s, p.getUUID(), enabled);
         return result(ctx, true, enabled ? "team_on" : "team_off");
     }

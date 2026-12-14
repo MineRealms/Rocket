@@ -21,7 +21,12 @@ minecraft {
         }
         register('client')
         register('server') { args '--nogui' }
-        register('gameTestServer') { workingDir = layout.projectDirectory.dir('run-gametest') }
+        register('gameTestServer') {
+            def instance = providers.gradleProperty('gameTestInstance').orNull
+            if (instance != null && !(instance ==~ /[a-zA-Z0-9_-]+/))
+                throw new GradleException('Invalid gameTestInstance')
+            workingDir = layout.projectDirectory.dir(instance == null ? 'run-gametest' : "build/gametests/${instance}")
+        }
     }
 }
 

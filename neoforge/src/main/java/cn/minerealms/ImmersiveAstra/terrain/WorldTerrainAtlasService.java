@@ -119,7 +119,7 @@ public final class WorldTerrainAtlasService {
 
     private static boolean eligible(ServerPlayer player) {
         return SpaceRuntime.TERRAIN.get() && player.isAlive() && (player.level().dimension().equals(Level.OVERWORLD) && player.getY() >= 300
-                || player.level().dimension().equals(SpaceRuntime.SPACE)
+                || player.level().dimension().equals(SpaceRuntime.host())
                 || player.level().dimension().location().equals(EARTH_ORBIT));
     }
 

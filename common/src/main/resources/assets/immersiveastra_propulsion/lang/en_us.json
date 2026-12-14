@@ -1,0 +1,22 @@
+{
+  "block.immersiveastra.orbital_drive_bay": "Orbital Drive Bay",
+  "block.immersiveastra.rcs_chemical": "Chemical RCS Thruster",
+  "block.immersiveastra.rcs_electric": "Electric RCS Thruster",
+  "item.immersiveastra.fission_engine_mk1": "Fission Engine Mk I",
+  "item.immersiveastra.fission_engine_mk2": "Fission Engine Mk II",
+  "item.immersiveastra.fusion_engine_mk1": "Fusion Engine Mk I",
+  "item.immersiveastra.fusion_engine_mk2": "Fusion Engine Mk II",
+  "item.immersiveastra.warp_engine": "Warp Engine",
+  "item.immersiveastra.fission_cartridge": "Sealed Fission Cartridge",
+  "item.immersiveastra.fusion_cartridge": "Sealed Fusion Cartridge",
+  "item.immersiveastra.warp_cell": "Warp Field Cell",
+  "item.immersiveastra.spent_cartridge": "Spent Drive Cartridge",
+  "item.immersiveastra.repair_drone": "Hull Repair Drone",
+  "item.immersiveastra.hull_patch": "Hull Patch",
+  "item.immersiveastra.drive_nozzle_liner": "Vacuum Nozzle Liner",
+  "item.immersiveastra.cryogenic_flow_manifold": "Cryogenic Flow Manifold",
+  "item.immersiveastra.magnetic_confinement_coil": "Magnetic Confinement Coil",
+  "item.immersiveastra.expandable_radiator": "Deployable Radiator Panel",
+  "item.immersiveastra.warp_field_ring": "Warp Field Ring",
+  "item.immersiveastra.drive_cartridge_shell": "Drive Cartridge Shell"
+}

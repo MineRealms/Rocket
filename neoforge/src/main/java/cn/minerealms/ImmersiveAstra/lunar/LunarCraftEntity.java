@@ -112,7 +112,7 @@ public final class LunarCraftEntity extends Entity {
         }
         if (phase != Phase.LANDED || !world.dimension().equals(LunarSystems.MOON)) return false;
         if (pilot.getVehicle() == this && "return".equals(key)) {
-            var host = pilot.server.getLevel(SpaceRuntime.SPACE);
+            var host = pilot.server.getLevel(SpaceRuntime.host());
             if (host == null || home(pilot, host) == null) return LunarSystems.tell(pilot, "station");
             var stage = LunarSystems.STAGE.get().create(world);
             if (stage == null) return false;
@@ -261,7 +261,7 @@ public final class LunarCraftEntity extends Entity {
             altitude = Math.min(100000, altitude + vertical * dt);
             positionAboveMoon();
             if (altitude >= 100000 && tickCount % 20 == 0) {
-                var host = pilot.server.getLevel(SpaceRuntime.SPACE);
+                var host = pilot.server.getLevel(SpaceRuntime.host());
                 var arrival = host == null ? null : home(pilot, host);
                 if (arrival == null) { LunarSystems.tell(pilot, "station"); return; }
                 transfer(pilot, host, targetPort(pilot, arrival).add(-10, 0, 0), Phase.APPROACH);

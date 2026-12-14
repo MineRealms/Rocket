@@ -69,15 +69,21 @@ public final class CelestialService {
     private CelestialService() {}
     public static Map<ResourceLocation, CelestialObservation> referenceObservations() { return referenceObservations; }
     public static String diagnostic() { return diagnostic; }
+    public static CelestialView passengerView(String near, String far, double progress) {
+        if (!active || engine == null || saved == null) return null;
+        try {
+            return cn.minerealms.ImmersiveAstra.core.celestial.StationEphemeris.passenger(
+                    engine, near, far, saved.clock().seconds(), progress);
+        } catch (IllegalArgumentException unsupported) {
+            return orbitalView(near, near, 0);
+        }
+    }
+
     public static CelestialView orbitalView(String body, String destination, double fraction) {
         if (!active || engine == null || saved == null) return null;
         try {
-            double seconds = saved.clock().seconds();
-            String from = "immersiveastra:" + body, to = "immersiveastra:" + destination;
-            var observer = body.equals(destination) ? engine.referenceOrbit(from, seconds,
-                    body.equals("earth") ? 400_000 : 100_000, Math.toRadians(51.6))
-                    : engine.transferObserver(from, to, seconds, Math.max(0, Math.min(1, fraction)));
-            return engine.view(seconds, observer);
+            return cn.minerealms.ImmersiveAstra.core.celestial.StationEphemeris.view(
+                    engine, body, destination, saved.clock().seconds(), fraction);
         } catch (IllegalArgumentException unsupported) { return null; }
     }
     /** Game ticks for a freighter leg at the current ephemeris date, or zero if unsupported. */

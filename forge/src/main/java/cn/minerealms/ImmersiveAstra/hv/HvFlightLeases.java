@@ -41,6 +41,10 @@ public final class HvFlightLeases {
     public static void keep(HvRocketEntity rocket){
         if(rocket.isRemoved()||rocket.missionId()==null||!(rocket.level() instanceof ServerLevel level)
                 ||rocket.computer().phase()==HvFlightComputer.Phase.PAD||rocket.computer().terminal())return;
+        if (rocket.docked() && rocket.missionPurpose() == HvMissionPurpose.CREW && !rocket.isVehicle()) {
+            release(level.getServer(), rocket.missionId());
+            return;
+        }
         Set<Lease> desired=neighbourhood(level.dimension(),rocket.chunkPosition());
         var pending=PREPARING.get(rocket.missionId());
         if(pending!=null){if(pending.stream().anyMatch(p->p.dimension().equals(level.dimension())))PREPARING.remove(rocket.missionId());else desired.addAll(pending);}

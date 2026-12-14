@@ -35,14 +35,17 @@ public final class StationVisibility {
         if (changed) sharedStations = data.all().stream().filter(s -> s.sharedTeam() != null).toList();
         if (!changed && sharedStations.isEmpty()) return;
         var current = new HashMap<UUID, StationParty>();
-        for (var station : sharedStations) current.computeIfAbsent(station.owner, StationParty::of);
+        for (var station : sharedStations) {
+            current.computeIfAbsent(station.sharedTeam(), StationParty::of);
+        }
         if (!changed && current.equals(parties)) return;
         parties = Map.copyOf(current);
         Map<Integer,Set<UUID>> next=new HashMap<>();
         for(var station:data.all()){
             var access = station.visitors();
-            var party = parties.get(station.owner);
-            if (station.sharedTeam() != null && party != null && station.sharedTeam().equals(party.id())) {
+            var shared = station.sharedTeam();
+            var party = shared == null ? null : parties.get(shared);
+            if (!station.archived && station.sharedTeam() != null && party != null && station.sharedTeam().equals(party.id())) {
                 access.addAll(party.members());
             }
             next.put(station.slot,Set.copyOf(access));
@@ -52,8 +55,10 @@ public final class StationVisibility {
     public static boolean visible(ServerPlayer player,double x,double z){
         var snapshot=reservations;
         if(!player.level().dimension().equals(snapshot.host()))return true;
-        int slot=StationRegions.slotAt(player.getX(),player.getZ());
-        return slot>=0&&slot==StationRegions.slotAt(x,z)&&snapshot.access().getOrDefault(slot,Set.of()).contains(player.getUUID());
+        var position = StationBoundary.packetPosition(player);
+        int slot=StationRegions.slotAt(position.x,position.z);
+        if (slot < 0) return StationService.publicOrbit(position.x,position.z) && StationService.publicOrbit(x,z);
+        return slot==StationRegions.slotAt(x,z)&&snapshot.access().getOrDefault(slot,Set.of()).contains(player.getUUID());
     }
     private static boolean visible(ServerPlayer player,BlockPos pos){
         return visible(player,pos.getX(),pos.getZ());
@@ -99,11 +104,20 @@ public final class StationVisibility {
         return true;
     }
 
+    public static boolean boardAccess(ServerPlayer player, BlockPos pos, boolean write) {
+        if (write) return canBuild(player,pos);
+        if (!isStationHost(player.level())) return true;
+        var station = StationService.current(player);
+        if (station == null) return StationService.visible(player,pos.getX(),pos.getZ());
+        return station.contains(pos.getX(),pos.getZ()) && station.accessible(player.getUUID());
+    }
+
     private static boolean canBuild(ServerPlayer player, BlockPos pos) {
         if (!isStationHost(player.level())) return true;
         var station = StationService.current(player);
-        return station != null && station.contains(pos.getX(), pos.getZ())
-                && (station.isElevator() ? station.accessible(player.getUUID()) : station.canBuild(player.getUUID()));
+        if (station == null) return StationService.visible(player, pos.getX(), pos.getZ());
+        return station.contains(pos.getX(), pos.getZ())
+                && (station.canBuild(player.getUUID()));
     }
 
     private record OpenMenu(UUID station, int menu, int rights) {}
@@ -147,16 +161,28 @@ public final class StationVisibility {
         var station = StationService.current(player);
         var pos = event.getPos();
         UUID actor = player.getUUID();
+        if (station == null && StationService.visible(player, pos.getX(), pos.getZ())) return;
         if (station == null || !station.contains(pos.getX(), pos.getZ()) || !station.accessible(actor)) {
             event.setCanceled(true);
             return;
         }
-        if (station.isElevator()) return;
+        if (event.getItemStack().isEmpty() && player.level().getBlockState(pos).getBlock()
+                instanceof cn.minerealms.ImmersiveAstra.board.Panel) return;
+        if (station.isElevator()) {
+            if (!station.owns(actor) && (!event.getItemStack().isEmpty()
+                    || !cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips.guestControl(player, pos))) {
+                event.setCanceled(true);
+            }
+            return;
+        }
         if (dimmer(event) && station.canAdjustLighting(actor)) {
             event.setUseBlock(net.minecraftforge.eventbus.api.Event.Result.DENY);
             return;
         }
         if (station.canBuild(actor)) return;
+        if (station.canDock(actor) && event.getItemStack().isEmpty() && net.minecraftforge.fml.ModList.get().isLoaded("gtceu")
+                && com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(player.level(), pos)
+                    instanceof cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardMachine) return;
         var state = player.level().getBlockState(pos);
         boolean door = state.is(StationBlocks.BULKHEAD.get())
                 || state.is(cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.CONTROLLER.get())
@@ -185,10 +211,12 @@ public final class StationVisibility {
     public static void rightClickItem(PlayerInteractEvent.RightClickItem event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || !isStationHost(player.level())) return;
         var station = StationService.current(player);
+        if (station == null && StationService.publicOrbit(player.getX(),player.getZ())) return;
         if (station == null || !station.accessible(player.getUUID())) { event.setCanceled(true); return; }
-        if (station.isElevator() || station.canBuild(player.getUUID())) return;
+        if (station.canBuild(player.getUUID())) return;
         var item = event.getItemStack();
         if (item.isEdible() || item.is(StationEquipment.EVA_THRUSTER.get()) || item.is(StationEquipment.DIAGNOSTIC.get())
+                || station.canDock(player.getUUID()) && cn.minerealms.ImmersiveAstra.expedition.Expeditions.isNavigator(item)
                 || dimmer(event) && station.canAdjustLighting(player.getUUID())) return;
         event.setCanceled(true);
     }
@@ -198,10 +226,58 @@ public final class StationVisibility {
     }
 
     @SubscribeEvent public static void placeBlock(BlockEvent.EntityPlaceEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            if (event.getLevel() instanceof Level level && isStationHost(level)
+                    && StationRegions.legacySlotAt(event.getPos().getX(),event.getPos().getZ()) >= 0) event.setCanceled(true);
+            return;
+        }
         if (!canBuild(player, event.getPos()) || event instanceof BlockEvent.EntityMultiPlaceEvent multi
                 && multi.getReplacedBlockSnapshots().stream().anyMatch(snapshot -> !canBuild(player, snapshot.getPos()))) {
             event.setCanceled(true);
+        }
+    }
+
+    public static boolean mayFlowAcross(net.minecraft.server.level.ServerLevel level, BlockPos from, BlockPos to) {
+        return !isStationHost(level) || !crosses(from,to);
+    }
+
+    private static boolean crosses(BlockPos from, BlockPos to) {
+        return StationRegions.slotAt(from.getX(),from.getZ()) != StationRegions.slotAt(to.getX(),to.getZ())
+                || StationService.publicOrbit(from.getX(),from.getZ()) != StationService.publicOrbit(to.getX(),to.getZ());
+    }
+
+    @SubscribeEvent public static void piston(net.minecraftforge.event.level.PistonEvent.Pre event) {
+        if (!(event.getLevel() instanceof Level level) || !isStationHost(level)) return;
+        if (crosses(event.getPos(),event.getFaceOffsetPos())) {
+            event.setCanceled(true);
+            return;
+        }
+        var resolver = event.getStructureHelper();
+        if (!resolver.resolve()) return;
+        var direction = resolver.getPushDirection();
+        if (resolver.getToPush().stream().anyMatch(pos -> crosses(event.getPos(),pos) || crosses(pos,pos.relative(direction)))
+                || resolver.getToDestroy().stream().anyMatch(pos -> crosses(event.getPos(),pos))) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent public static void fluid(BlockEvent.FluidPlaceBlockEvent event) {
+        if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level
+                && !mayFlowAcross(level,event.getLiquidPos(),event.getPos())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent public static void explosion(net.minecraftforge.event.level.ExplosionEvent.Detonate event) {
+        if (!isStationHost(event.getLevel())) return;
+        event.getAffectedBlocks().removeIf(pos -> StationRegions.legacySlotAt(pos.getX(),pos.getZ()) >= 0);
+    }
+
+    @SubscribeEvent public static void projectile(net.minecraftforge.event.entity.ProjectileImpactEvent event) {
+        var projectile = event.getProjectile();
+        if (!isStationHost(projectile.level())) return;
+        var owner = projectile.getOwner();
+        if (owner != null && crosses(owner.blockPosition(),BlockPos.containing(event.getRayTraceResult().getLocation()))) {
+            event.setCanceled(true);
+            projectile.discard();
         }
     }
 
@@ -209,8 +285,11 @@ public final class StationVisibility {
         if (!tracks(player, target)) return false;
         if (!isStationHost(player.level())) return true;
         var station = StationService.current(player);
-        if (station == null || !station.accessible(player.getUUID())) return false;
-        if (station.isElevator() || station.owns(player.getUUID())) return true;
+        if (station == null) return StationService.publicOrbit(player.getX(),player.getZ());
+        if (!station.accessible(player.getUUID())) return false;
+        if (station.isElevator()) return station.owns(player.getUUID())
+                || target instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity;
+        if (station.owns(player.getUUID())) return true;
         // The vehicle checks the flight's own crew list, pilot and freight permissions.
         return target instanceof cn.minerealms.ImmersiveAstra.hv.HvRocketEntity
                 || target instanceof cn.minerealms.ImmersiveAstra.hv.HvControlEntity controls && controls.role() == 3;
@@ -239,7 +318,7 @@ public final class StationVisibility {
     @SubscribeEvent public static void pickup(EntityItemPickupEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var station = StationService.current(player);
-        if (!tracks(player, event.getItem()) || station != null && !station.isElevator() && !station.canBuild(player.getUUID())
+        if (!tracks(player, event.getItem()) || station != null && !station.canBuild(player.getUUID())
                 && !station.canAccessCargo(player.getUUID()) && event.getItem().getOwner() != player) event.setCanceled(true);
     }
 

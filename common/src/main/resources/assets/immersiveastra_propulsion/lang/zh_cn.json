@@ -1,0 +1,22 @@
+{
+  "block.immersiveastra.orbital_drive_bay": "轨道动力舱",
+  "block.immersiveastra.rcs_chemical": "化学姿控喷口",
+  "block.immersiveastra.rcs_electric": "电推进姿控喷口",
+  "item.immersiveastra.fission_engine_mk1": "裂变引擎 Mk I",
+  "item.immersiveastra.fission_engine_mk2": "裂变引擎 Mk II",
+  "item.immersiveastra.fusion_engine_mk1": "聚变引擎 Mk I",
+  "item.immersiveastra.fusion_engine_mk2": "聚变引擎 Mk II",
+  "item.immersiveastra.warp_engine": "曲率引擎",
+  "item.immersiveastra.fission_cartridge": "密封裂变能源盒",
+  "item.immersiveastra.fusion_cartridge": "密封聚变能源盒",
+  "item.immersiveastra.warp_cell": "曲率场能单元",
+  "item.immersiveastra.spent_cartridge": "失效动力盒",
+  "item.immersiveastra.repair_drone": "船体维修无人机",
+  "item.immersiveastra.hull_patch": "船体修补片",
+  "item.immersiveastra.drive_nozzle_liner": "真空喷管衬",
+  "item.immersiveastra.cryogenic_flow_manifold": "低温分流歧管",
+  "item.immersiveastra.magnetic_confinement_coil": "磁约束线圈",
+  "item.immersiveastra.expandable_radiator": "可展开散热板",
+  "item.immersiveastra.warp_field_ring": "曲率场环",
+  "item.immersiveastra.drive_cartridge_shell": "动力盒空壳"
+}

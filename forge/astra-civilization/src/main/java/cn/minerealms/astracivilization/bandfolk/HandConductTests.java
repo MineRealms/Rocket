@@ -70,12 +70,18 @@ public final class HandConductTests {
         witness.setHomeVillage(village);
         test.assertTrue(witness.hasLineOfSight(hire) && victim.hurt(level.damageSources().mobAttack(hire), 1),
                 "The resident or witness did not perceive the hired attack");
-        test.runAfterDelay(55, () -> {
+        // Continue checking the bystander for the full observation window even after the first hit.
+        for (int tick = 1; tick <= 55; tick++) {
+            test.runAfterDelay(tick, () -> test.assertTrue(witness.getTarget() == null,
+                    "A nearby resident joined a fight it was not involved in"));
+        }
+        // A successful counterattack can finish before tick 55. Observe the hit while the target is alive.
+        test.startSequence().thenWaitUntil(() -> {
             test.assertTrue(victim.getTarget() == hire && hire.getHealth() < hire.getMaxHealth(),
                     "The struck resident did not defend itself");
-            test.assertTrue(witness.getTarget() == null, "A nearby resident joined a fight it was not involved in");
-            test.succeed();
-        });
+        }).thenWaitUntil(() -> test.assertTrue(test.getTick() >= 55, "Waiting for bystander observation"))
+                .thenExecute(() -> test.assertTrue(witness.getTarget() == null,
+                "A nearby resident joined a fight it was not involved in")).thenSucceed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_shared_lock", timeoutTicks = 260)

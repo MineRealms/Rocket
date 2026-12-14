@@ -25,7 +25,7 @@ public final class OrbitalLoopProgram {
         if (slot == null) throw new IllegalStateException("No workflow slot");
         slot.draft = WorkflowGraph.read(graph);
         if (!slot.draft.publishIssues().isEmpty()) throw new IllegalStateException(slot.draft.publishIssues().toString());
-        slot.publish();
+        slot.publish(slot.owner, 0L);
         if (startNow && !WorkflowProgram.manual(slot)) throw new IllegalStateException("Cannot start loop");
         store.setDirty();
         System.out.println("ORBITAL_LOOP WORKFLOW " + (startNow ? "STARTED " : "READY ") + slot.id);

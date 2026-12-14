@@ -115,6 +115,7 @@ public final class StationTemplate {
     private static final class Blueprints {
         static final Map<StationLayout, Set<BlockPos>> MOUNTS = new EnumMap<>(StationLayout.class);
         static final Map<StationLayout, Blueprint> ALL = new EnumMap<>(StationLayout.class);
+        static final Blueprint OPEN, OPEN_LEGACY;
         static {
             for (var layout : StationLayout.values()) {
                 var cells = buildCells(layout);
@@ -131,7 +132,42 @@ public final class StationTemplate {
                 }
                 ALL.put(layout, new Blueprint(cells, starter, withUpper, upper, lower, buildBill(starter)));
             }
+            var old = ALL.get(StationLayout.PHASED);
+            OPEN = opened(old, true);
+            OPEN_LEGACY = opened(old, false);
         }
+    }
+
+    private static Blueprint opened(Blueprint source, boolean composite) {
+        var starter = openCells(source.starter(), composite);
+        return new Blueprint(openCells(source.cells(), composite), starter, openCells(source.withUpper(), composite),
+                openCells(source.upper(), composite), openCells(source.lower(), composite), buildBill(starter));
+    }
+
+    private static List<Cell> openCells(List<Cell> original, boolean composite) {
+        var layout = StationLayout.PHASED;
+        var cells = new ArrayList<Cell>();
+        for (var cell : original) {
+            var pos = cell.local();
+            if (cell.state().is(Blocks.LADDER) || StationTopology.ladderSupport(layout, pos)) continue;
+            if (pos.getX() == 2 && pos.getZ() == 0 && (pos.getY() == 1 || pos.getY() == 2)) continue;
+            if (StationTopology.serviceNeck(layout, pos)) continue;
+            if (!composite) { cells.add(cell); continue; }
+            var block = cell.state();
+            if (block.is(StationBlocks.FLOOR.get())) block = StationBlocks.CASING.get().defaultBlockState();
+            if (block.is(GTBlocks.CASING_STEEL_SOLID.get())) block = StationBlocks.RIB.get().defaultBlockState();
+            cells.add(new Cell(pos, block));
+        }
+        var rib = (composite ? StationBlocks.RIB.get() : GTBlocks.CASING_STEEL_SOLID.get()).defaultBlockState();
+        if (original.stream().anyMatch(cell -> cell.local().equals(new BlockPos(2, 1, layout.serviceLength - 1)))) {
+            for (int z = layout.serviceLength - 1; z <= layout.nodeZ - 2; z++) cells.add(new Cell(new BlockPos(2, 2, z), rib));
+        }
+        return List.copyOf(cells);
+    }
+
+    private static Blueprint blueprint(StationData.Station station) {
+        if (!station.phased() || !station.openPassages) return Blueprints.ALL.get(station.layout());
+        return station.compositeShell ? Blueprints.OPEN : Blueprints.OPEN_LEGACY;
     }
 
     private record Blueprint(List<Cell> cells, List<Cell> starter, List<Cell> withUpper, List<Cell> upper,
@@ -145,24 +181,35 @@ public final class StationTemplate {
         }
     }
 
-    public static List<Cell> cells() { return Blueprints.ALL.get(StationLayout.PHASED).stage(0); }
+    public static List<Cell> cells() { return Blueprints.OPEN.stage(0); }
     public static List<Cell> cells(StationData.Station station) {
-        var blueprint = Blueprints.ALL.get(station.layout());
+        var blueprint = blueprint(station);
         return station.phased() ? blueprint.stage(station.completedDecks) : blueprint.cells();
     }
 
-    public static Map<Item, Integer> bill() { return Blueprints.ALL.get(StationLayout.PHASED).starterBill(); }
+    public static Map<Item, Integer> bill() { return Blueprints.OPEN.starterBill(); }
     public static Map<Item, Integer> bill(StationData.Station station) {
-        return Blueprints.ALL.get(station.layout()).starterBill();
+        return blueprint(station).starterBill();
     }
 
     static List<Cell> expansionCells(int deck) {
-        var blueprint = Blueprints.ALL.get(StationLayout.PHASED);
+        return expansionCells(Blueprints.OPEN, deck);
+    }
+
+    static List<Cell> expansionCells(StationData.Station station, int deck) {
+        return expansionCells(blueprint(station), deck);
+    }
+
+    private static List<Cell> expansionCells(Blueprint blueprint, int deck) {
         return deck == 1 ? blueprint.upper() : blueprint.lower();
     }
 
     static Map<Item, Integer> expansionBill(int deck) {
         return buildBill(expansionCells(deck));
+    }
+
+    static Map<Item, Integer> expansionBill(StationData.Station station, int deck) {
+        return buildBill(expansionCells(station, deck));
     }
 
     private static Map<Item,Integer> buildBill(List<Cell> cells) {
@@ -172,8 +219,7 @@ public final class StationTemplate {
         }return Collections.unmodifiableMap(bill);
     }
     private static boolean lightingPanel(BlockState state) {
-        return state.is(StationBlocks.FLOOR.get()) || state.is(StationBlocks.WINDOW.get())
-                || state.is(StationBlocks.CASING.get()) || state.is(GTBlocks.CASING_STEEL_SOLID.get());
+        return StationSkin.deck(state) || StationSkin.rib(state) || state.is(StationBlocks.WINDOW.get());
     }
 
     public static boolean isLightingMount(ServerLevel level, StationData.Station station, BlockPos pos) {
@@ -279,7 +325,10 @@ public final class StationTemplate {
             return actual.is(StationBlocks.BULKHEAD.get()) && actual.getValue(BlockStateProperties.AXIS) == Direction.Axis.X;
         if (actual.is(StationBlocks.BULKHEAD.get()) && cell.state().is(StationBlocks.BULKHEAD.get()))
             return actual.getValue(BlockStateProperties.AXIS) == cell.state().getValue(BlockStateProperties.AXIS);
-        if (actual.is(cell.state().getBlock())) return true;
+        if (station.phased() && actual.is(StationBlocks.BULKHEAD.get())
+                && actual.getValue(BlockStateProperties.AXIS)==Direction.Axis.X
+                && CabinYard.STARTER.stream().anyMatch(p->p.lower().equals(cell.local()))) return true;
+        if (StationSkin.matches(actual, cell.state().getBlock())) return true;
         var local = cell.local();
         int x = local.getX(), y = local.getY(), z = local.getZ();
         var layout = station.layout();
@@ -319,8 +368,14 @@ public final class StationTemplate {
             BlockPos p=station.anchor().offset(c.local());
             if(!level.hasChunkAt(p))return false;
             var placed=level.getBlockState(p);
+            if (station.openPassages && placed.isAir() && c.state().is(StationBlocks.BULKHEAD.get())
+                    && c.state().getValue(BlockStateProperties.AXIS).isVertical()) {
+                var gate = StationTopology.gate(station, p);
+                if (gate != null && gate.connected() && gate.module() == null && gate.panels().size() == 2
+                        && gate.panels().stream().allMatch(panel -> station.hasDeck(StationTopology.deck(station.layout(), panel)))) continue;
+            }
             if(!matchesCell(station,c,placed)){
-                if(c.local().getZ()>=0||c.local().getY()!=0||!c.state().is(StationBlocks.FLOOR.get())
+                if(c.local().getZ()>=0||c.local().getY()!=0||!StationSkin.deck(c.state())
                         ||!cn.minerealms.ImmersiveAstra.station.airlock.PressureSeal.seals(level,p,net.minecraft.core.Direction.UP))return false;
             }
             if (c.state().is(StationBlocks.BULKHEAD.get())

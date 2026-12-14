@@ -80,9 +80,10 @@ public final class ExpeditionPlatform {
     static boolean loaded(String mod) { return net.neoforged.fml.ModList.get().isLoaded(mod); }
 
     static Expeditions.Home station(ServerPlayer p) {
-        var site = StationSystems.stationAt(p.serverLevel(),p.blockPosition());
+        var site = StationSystems.claimAt(p.serverLevel(),p.blockPosition());
         if (site == null || !site.dock(p.getUUID()) || !site.orbiting("earth")
                 || !site.anchor().closerThan(p.blockPosition(), 24)
+                    && !cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.shuttleNear(p.serverLevel(),site.id,p.blockPosition())
                 || !site.ready()) return null;
         return new Expeditions.Home(site.id, site.anchor());
     }

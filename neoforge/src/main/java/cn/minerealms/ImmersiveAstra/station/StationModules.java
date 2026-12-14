@@ -196,8 +196,8 @@ final class StationModules {
 
     static boolean isDoor(BlockState state) { return state.is(PORT.get()); }
 
-    private static Block part(int x, int y, int z) {
-        if (y == -1) return StationSystems.DECK.get();
+    static Block part(int x, int y, int z) {
+        if (y == -1) return StationSystems.HULL.get();
         if (y == 3) return Math.abs(x) == 1 && Math.abs(z) <= 2 ? StationSystems.LAMP.get() : StationSystems.HULL.get();
         if (z == -3 && x == 0 && y == 1) return MACHINE.get();
         if (z == 3 && x == 0 && y == 1) return PORT.get();
@@ -217,13 +217,14 @@ final class StationModules {
             Block expected = part(x, y, z);
             if (expected == null) continue;
             var pos = center.offset(x, y, z);
-            if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(expected)) return false;
+            if (!level.hasChunkAt(pos) || !StationSkin.matches(level.getBlockState(pos), expected)) return false;
         }
         return true;
     }
 
     private static boolean install(ServerLevel level, ServerPlayer player, StationService s, Bay bay) {
-        if (!s.online || bay.built(s) || bay.prerequisite != null && !operational(level, s, bay.prerequisite)) return false;
+        // Only finish existing compact installations. New stations start with the industrial backbone.
+        if (s.modules == 0 || s.deck >= 0 || s.orbit.moving() || !s.online || bay.built(s) || bay.prerequisite != null && !operational(level, s, bay.prerequisite)) return false;
         BlockPos center = bay.center(s);
         if (bay == Bay.UPGRADE) return complete(level, center);
         var box = new AABB(Vec3.atLowerCornerOf(center.offset(-3,-1,-3)), Vec3.atLowerCornerOf(center.offset(4,4,4)));
@@ -253,6 +254,7 @@ final class StationModules {
                        BlockPos pos, BlockState block, boolean engineer) {
         if (pos.equals(s.center.below())) {
             for (Bay bay : BAYS) if (player.getMainHandItem().is(bay.kit.get())) {
+                if (s.modules == 0 || s.deck >= 0) return StationWing.message(player,"order");
                 if (engineer && install(level, player, s, bay)) {
                     s.modules |= 1 << bay.ordinal();
                     s.index.setDirty();

@@ -8,6 +8,7 @@
     "GtcaElevatorTakeoverMixin",
     "OrbitalGravityMixin",
     "OrbitalMovementListenerMixin",
+    "MicrogravityPlayerMixin",
     "VacuumOxygenMixin",
     "VacuumWeatherMixin",
     "HabitatIrrigationMixin",

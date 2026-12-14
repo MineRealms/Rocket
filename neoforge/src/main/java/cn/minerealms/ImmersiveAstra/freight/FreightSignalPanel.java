@@ -25,6 +25,7 @@ final class FreightSignalPanel {
                 lines.add(Component.translatable(key("live"), t(tile.metric.name()), t(tile.operation.name()),
                         FreightSignal.input(tile), FreightSignal.output(tile)));
                 if (relay) lines.add(Component.translatable(key("relay_mode"), t(tile.relayReceiver ? "receive" : "send")));
+                if (!FreightSignal.connected(tile)) lines.add(t("disconnected"));
             }
         }));
         button(ui, 10, 71, 65, "metric", () -> edit(tile, player,

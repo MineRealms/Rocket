@@ -89,6 +89,23 @@ public final class TelemetryProbe {
             var ref = ledger.registered(level,pos);
             check(asset != null && ref != null && ledger.canView(ref.id(),player.getUUID())
                     && !ledger.canView(ref.id(), UUID.randomUUID()),"owner ACL");
+            var stations = cn.minerealms.ImmersiveAstra.station.StationSystems.all(level.getServer());
+            for (var station : stations) {
+                if (!station.owns(player.getUUID())) continue;
+                var report = Class.forName("cn.minerealms.ImmersiveAstra.telemetry.TelemetryReport");
+                var collect = report.getDeclaredMethod("collect",TelemetryCenterMachine.class,asset.getClass());
+                collect.setAccessible(true);
+                check(collect.invoke(null,core,asset).toString().contains(station.label()),"telemetry display name");
+                var env = Class.forName("cn.minerealms.ImmersiveAstra.workflow.WorkflowEnvironment");
+                var ctor = env.getDeclaredConstructor(net.minecraft.server.MinecraftServer.class,UUID.class,UUID.class);
+                ctor.setAccessible(true);
+                var fields = env.getDeclaredField("assets");
+                fields.setAccessible(true);
+                var assets = (java.util.Map<?,?>)fields.get(ctor.newInstance(level.getServer(),ref.id(),player.getUUID()));
+                check(assets.containsKey(station.id) && assets.get(station.id).toString().contains(station.label()),
+                        "workflow station ID and display name");
+                System.out.println("ASTRA_STATION_LABEL_OK " + station.label());
+            }
             // Real LuV upgrade: a local CPU replaces the optical receiver, but never the research hatch.
             core.onStructureInvalid();
             for (int x=-3;x<=-2;x++) for (int z=0;z<3;z++) for (int y=0;y<3;y++) {

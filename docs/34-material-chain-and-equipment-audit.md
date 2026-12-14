@@ -1,5 +1,7 @@
 # HV 材料、制造、研究与补给链审计
 
+> 下表保留早期站体与光伏制造成本，用于核对旧版本。新建站请看[当前站体货单、光伏电池串和换板](40-modular-orbital-station.md#备料和换板)。
+
 > 2026-12-09 后续更新：[36-research-logistics-and-eva-power.md](36-research-logistics-and-eva-power.md) 记录新增研究认证、月样账本、LP-2 补给维修与 EVA 电力。该轮状态为 **COMPILED ONLY / 未运行验证**；本文原有审计和历史验证记录保留，其研究占位与充电缺口描述属于更新前快照。
 
 日期：2026-12-09。范围：当前工作树的 `HvRecipes`、`LunarRecipes`、`StationRecipes`、`LunarIndustrialRecipes`，及其任务、建站、生命保障调用方。本文是源码审计和预算核算，**不是从矿石开始完成生存登月的验收报告**。

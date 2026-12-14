@@ -18,6 +18,7 @@ base.archivesName = 'immersiveastra'
 
 // Mojang ships Java 17 to end users in 1.18+, so your mod should target Java 17.
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+sourceSets.main.java.srcDir rootProject.file('../common/src/main/java')
 def devCivilization = providers.gradleProperty('devCivilization').map { it.toBoolean() }.getOrElse(true)
 def devThief = providers.gradleProperty('devThief').map { it.toBoolean() }.getOrElse(true)
 def devTestNamespaces = ([mod_id] + (devCivilization ? ['bandfolk'] : []) + (devThief ? ['astrathief'] : [])).join(',')
@@ -93,6 +94,12 @@ configurations {
     implementation.extendsFrom(spaceDynamics)
 }
 
+def verifyStationLifecycle = tasks.register('verifyStationLifecycle', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    enableAssertions = true
+    mainClass = 'cn.minerealms.ImmersiveAstra.station.StationLifecycleAssertions'
+}
 def verifyBelt = tasks.register('verifyBelt', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = files(sourceSets.test.output, sourceSets.main.output)
@@ -128,13 +135,29 @@ tasks.register('verifySpaceFoundations') {
 }
 // These contracts are standalone Java entry points, not JUnit-discovered methods.
 tasks.named('test', Test) { failOnNoDiscoveredTests = false }
+def verifyWhiteboard = tasks.register('verifyWhiteboard', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.board.shared.WhiteboardAssertions'
+    systemProperty 'java.awt.headless', 'true'
+}
 def verifyPlanetIndustry = tasks.register('verifyPlanetIndustry', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
     mainClass = 'cn.minerealms.ImmersiveAstra.planetary.shared.PlanetIndustryAssertions'
     systemProperty 'java.awt.headless', 'true'
 }
-tasks.named('check') { dependsOn verifyPlanetIndustry, verifyBelt, verifyCelestial, verifyProgression, verifyHvFlights, verifyElevatorMesh, verifyPadHatches }
+def verifyShipyards = tasks.register('verifyShipyards', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardAssertions'
+}
+def verifyForwardTaps = tasks.register('verifyForwardTaps', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output)
+    mainClass = 'cn.minerealms.ImmersiveAstra.space.ForwardTapsAssertions'
+}
+tasks.named('check') { dependsOn verifyShipyards, verifyForwardTaps, verifyPlanetIndustry, verifyWhiteboard, verifyBelt, verifyStationLifecycle, verifyCelestial, verifyProgression, verifyHvFlights, verifyElevatorMesh, verifyPadHatches }
 
 dependencies {
     if (devThief) runtimeOnly project(path: ':astra-thief', configuration: 'devMod')
@@ -186,6 +209,7 @@ def dynamicsMetadata = tasks.register('dynamicsMetadata', DynamicsMetadata) {
 // When "copyIdeResources" is enabled, this will also run before the game launches in IDE environments.
 // See https://docs.gradle.org/current/dsl/org.gradle.language.jvm.tasks.ProcessResources.html
 tasks.named('processResources', ProcessResources) {
+    from(rootProject.file('../common/src/main/resources'))
     from(rootProject.file('../art/branding/immersiveastra-dark.png'))
     // The elevator's editable OBJ inputs are packed separately as merged GLB sectors.
     ['standard_station', 'standard_modules', 'heavy_station', 'heavy_modules'].each { source ->

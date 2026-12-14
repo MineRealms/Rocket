@@ -1,5 +1,5 @@
 gradle.afterProject { project ->
-    if (project.plugins.hasPlugin('net.minecraftforge.gradle')) {
+    if (project == project.rootProject && project.plugins.hasPlugin('net.minecraftforge.gradle')) {
         def scratch = new File(System.getProperty('astra.loop.root'))
         def stage = System.getProperty('astra.loop.stage')
         def worldStage = [resume: 'checkpoint', s50resume: 's50first', custodyresume: 'custody', signalresume: 'signal'].getOrDefault(stage, stage)

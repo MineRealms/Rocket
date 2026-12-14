@@ -373,6 +373,7 @@ final class ElevatorConstruction extends SavedData {
             if (before != job.index || step != job.step || job.done) {
                 data.setDirty();
                 if (job.done) {
+                    if (job.orbit) ElevatorRoutes.readyForPassengers(machine);
                     var player = level.getServer().getPlayerList().getPlayer(job.owner);
                     if (player != null) player.displayClientMessage(Component.translatable("astra.lift.built"), false);
                 }

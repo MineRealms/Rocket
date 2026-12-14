@@ -3,5 +3,29 @@
   "rocket.burn": {"subtitle":"subtitles.immersiveastra.burn","sounds":["immersiveastra:rocket/burn"]},
   "rocket.cabin": {"subtitle":"subtitles.immersiveastra.burn","sounds":["immersiveastra:rocket/cabin"]},
   "rocket.separation": {"subtitle":"subtitles.immersiveastra.separation","sounds":["immersiveastra:rocket/separation"]},
-  "rocket.rcs": {"subtitle":"subtitles.immersiveastra.rcs","sounds":["immersiveastra:rocket/rcs"]}
+  "rocket.rcs": {"subtitle":"subtitles.immersiveastra.rcs","sounds":["immersiveastra:rocket/rcs"]},
+  "elevator.traction": {
+    "sounds": [
+      "immersiveastra:elevator/traction"
+    ],
+    "subtitle": "ia.lift.audio.traction"
+  },
+  "elevator.lock": {
+    "sounds": [
+      "immersiveastra:elevator/lock"
+    ],
+    "subtitle": "ia.lift.audio.lock"
+  },
+  "elevator.arrival": {
+    "sounds": [
+      "immersiveastra:elevator/arrival"
+    ],
+    "subtitle": "ia.lift.audio.arrival"
+  },
+  "elevator.pa_en_0": {"sounds": ["immersiveastra:elevator/pa_en_0"], "subtitle": "ia.lift.pa.0"},
+  "elevator.pa_en_1": {"sounds": ["immersiveastra:elevator/pa_en_1"], "subtitle": "ia.lift.pa.1"},
+  "elevator.pa_en_2": {"sounds": ["immersiveastra:elevator/pa_en_2"], "subtitle": "ia.lift.pa.2"},
+  "elevator.pa_zh_0": {"sounds": ["immersiveastra:elevator/pa_zh_0"], "subtitle": "ia.lift.pa.0"},
+  "elevator.pa_zh_1": {"sounds": ["immersiveastra:elevator/pa_zh_1"], "subtitle": "ia.lift.pa.1"},
+  "elevator.pa_zh_2": {"sounds": ["immersiveastra:elevator/pa_zh_2"], "subtitle": "ia.lift.pa.2"}
 }

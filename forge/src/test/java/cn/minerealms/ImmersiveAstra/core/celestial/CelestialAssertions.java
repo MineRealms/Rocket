@@ -25,6 +25,28 @@ public final class CelestialAssertions {
         return engine.position(observer.bodyId(), seconds).add(observer.position());
     }
 
+    private static void stationOrbits(CelestialEngine engine) {
+        var earth = StationEphemeris.view(engine, "earth", "earth", 0, 0);
+        var mars = StationEphemeris.view(engine, "mars", "mars", 0, 0);
+        var europa = StationEphemeris.view(engine, "europa", "europa", 0, 0);
+        var proxima = StationEphemeris.view(engine, "proxima_centauri_b", "proxima_centauri_b", 0, 0);
+        var barnard = StationEphemeris.view(engine, "barnarda_c", "barnarda_c", 0, 0);
+        check(earth.light().bodyId().equals("immersiveastra:earth") && earth.earth().getNorm() < 1.07,
+                "Earth retains its nearby disc");
+        check(mars.light().bodyId().equals("immersiveastra:mars") && mars.earth().getNorm() > 1000,
+                "Mars uses a Mars observation even in the shared host");
+        check(europa.light().bodyId().equals("immersiveastra:europa") && europa.earth().getNorm() > 1000,
+                "the outer-site model places Europa and Earth independently");
+        near(europa.localBody().getNorm(), 1 + 100_000 / europa.localRadius(), 1e-10, "Europa reference altitude");
+        check(proxima.light().starId().equals("proxima_centauri") && proxima.earth().getNorm() == 1e12
+                && barnard.light().starId().equals("barnard") && barnard.moon().getNorm() == 1e12,
+                "other star systems have no nearby Earth or Moon");
+        check(StationEphemeris.view(engine, "gcyr:europa", "gcyr:europa", 0, 0).equals(europa),
+                "qualified provider and saved short keys select the same supported orbit");
+        rejected(() -> StationEphemeris.view(engine, "test:europa", "test:europa", 0, 0),
+                "another provider with the same path cannot silently inherit Europa's model");
+    }
+
     private static void checkViewsAndTransfers(CelestialEngine engine) {
         String earthId = "immersiveastra:earth", moonId = "immersiveastra:moon";
         double earthRadius = engine.definitions().body(earthId).radius();
@@ -162,6 +184,21 @@ public final class CelestialAssertions {
         var defs = engine.definitions();
         checkViewsAndTransfers(engine);
         checkEnvironments(engine);
+        stationOrbits(engine);
+        for (String destination : new String[]{"moon", "mars", "europa", "proxima_centauri_b", "barnarda_c"}) {
+            for (double seconds : new double[]{0, 86400, 86400 * 59}) {
+                var a = StationEphemeris.passenger(engine, "earth", destination, seconds, .5);
+                var b = StationEphemeris.passenger(engine, destination, "earth", seconds, .5);
+                near(Vector3D.distance(a.earth(), b.earth()), 0, 1e-6, "handoff Earth " + destination);
+                near(Vector3D.distance(a.moon(), b.moon()), 0, 1e-6, "handoff Moon " + destination);
+                near(Vector3D.distance(a.light().starDirection(), b.light().starDirection()),
+                        0, 1e-9, "handoff sun " + destination);
+                near(a.light().irradiance(), b.light().irradiance(), 1e-6, "handoff irradiance " + destination);
+                near(a.light().visibleFraction(), b.light().visibleFraction(), 1e-6, "handoff eclipse " + destination);
+                var early = StationEphemeris.passenger(engine, "earth", destination, seconds, 1e-10);
+                check(early.earth().getNorm() < 1.07, "near Earth at ignition " + destination);
+            }
+        }
         check(defs.bodies().size() == 6, "six ordinary GCYR bodies");
         check(defs.body("gcyr:luna").id().equals("immersiveastra:moon"), "moon explicit alias");
         rejected(() -> defs.body("gcyr:black_hole_orbit"), "black hole must not become Earth");

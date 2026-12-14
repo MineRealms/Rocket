@@ -89,7 +89,7 @@ final class HeavyElevatorGroundStructure extends SavedData {
         if (ground.players().isEmpty()) return;
         var data = ground.getDataStorage().computeIfAbsent(HeavyElevatorGroundStructure::load,
                 HeavyElevatorGroundStructure::new, "immersiveastra_heavy_ground_structure");
-        for (var station : StationData.get(event.getServer()).all()) {
+        for (var station : StationData.get(event.getServer()).elevators()) {
             var controller = station.elevatorGround();
             if (!station.isHeavyElevator() || controller == null || !ground.hasChunkAt(controller)
                     || data.progress.getOrDefault(station.id, 0) >= Plan.CELLS.length

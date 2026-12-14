@@ -164,6 +164,7 @@ final class WorkflowInspector {
 
     private List<WorkflowPicker.Choice> choices(String kind) {
         if (kind.equals("milestone")) return List.of(
+                new WorkflowPicker.Choice("partial", screen.tr("milestone.partial")),
                 new WorkflowPicker.Choice("received", screen.tr("milestone.received")),
                 new WorkflowPicker.Choice("complete", screen.tr("milestone.complete")));
         if (kind.equals("pipe_metric")) {

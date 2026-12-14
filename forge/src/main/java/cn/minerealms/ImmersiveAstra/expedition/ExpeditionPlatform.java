@@ -87,6 +87,7 @@ public final class ExpeditionPlatform {
         var site = StationService.current(p);
         if (site == null || !site.canDock(p.getUUID()) || !site.orbiting("earth")
                 || !site.anchor().closerThan(p.blockPosition(), 24)
+                    && !cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.shuttleNear(p.serverLevel(),site.id,p.blockPosition())
                 || site.isElevator() || !site.canVisit()) return null;
         return new Expeditions.Home(site.id, site.anchor());
     }

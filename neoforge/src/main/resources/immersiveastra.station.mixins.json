@@ -2,8 +2,12 @@
   "required": true,
   "package": "cn.minerealms.ImmersiveAstra.station.mixin",
   "compatibilityLevel": "JAVA_21",
+  "client": ["FerryCameraMixin"],
   "mixins": [
     "StationOxygenMixin",
+    "StationPacketMixin",
+    "StationTrackingMixin",
+    "StationFluidMixin",
     "ExpeditionBedrockTierMixin"
   ],
   "injectors": {

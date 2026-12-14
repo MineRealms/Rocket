@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)][string]$RunRoot,
     [string]$Gradle,
     [Parameter(Mandatory)][switch]$AcceptEula,
-    [ValidateSet('all','dock','supplydemo','heavy','heavyresume','hatches','checkpoint','resume','faults','s50first','s50resume','custody','custodyresume','showcase','signal','signalresume','pipeworkshop')][string]$Stage = 'all',
+    [ValidateSet('all','dock','supplydemo','heavy','heavyresume','hatches','checkpoint','resume','faults','s50first','s50resume','custody','custodyresume','showcase','signal','signalresume','pipeworkshop','elevatorcrew')][string]$Stage = 'all',
     [string]$SeedWorld,
     [int]$Port = 25648,
     [string]$JavaInstallations
@@ -48,7 +48,7 @@ foreach ($phase in $stages) {
         'spawn-protection=0', 'view-distance=5', 'simulation-distance=5', 'max-tick-time=-1'
     ) | Set-Content -Encoding ascii (Join-Path $stageRoot 'server.properties')
 
-    if ($phase -in @('faults','s50first','s50resume')) {
+    if ($phase -in @('faults','s50first','s50resume','elevatorcrew')) {
         $configDir = Join-Path $stageRoot 'config'
         New-Item -ItemType Directory -Force $configDir | Out-Null
         $gtConfig = Join-Path $configDir 'gtceu.yaml'
@@ -63,7 +63,7 @@ foreach ($phase in $stages) {
 
     $log = Join-Path $runDirectory "$phase.log"
     $gradleArguments = @('--offline','--max-workers=2','--no-configuration-cache','--console=plain','-PdevShaders=false',
-        '-I',$init,"-Dastra.loop.root=$runDirectory","-Dastra.loop.stage=$phase",'runServer')
+        '-I',$init,"-Dastra.loop.root=$runDirectory","-Dastra.loop.stage=$phase",':runServer')
     if ($JavaInstallations) { $gradleArguments = @("-Porg.gradle.java.installations.paths=$JavaInstallations") + $gradleArguments }
     Push-Location $project
     try { & $Gradle @gradleArguments *> $log }
@@ -73,9 +73,17 @@ foreach ($phase in $stages) {
     $marker = if ($phase.StartsWith('s50')) { 'S50 PASS' } elseif ($phase -eq 'showcase') {
         'FACTORY SHOWCASE PASS'
     } elseif ($phase.StartsWith('signal')) { 'ASTRA SIGNAL PASS' }
-    elseif ($phase -eq 'pipeworkshop') { 'PIPE WORKSHOP PASS' } elseif ($phase -eq 'hatches') { 'PAD HATCHES PASS' } else { 'ORBITAL_LOOP PASS' }
-    if (!(Select-String -Quiet -SimpleMatch -LiteralPath $log -Pattern $marker)) {
-        throw "Missing pass marker for $phase. See $log"
+    elseif ($phase -eq 'pipeworkshop') { 'PIPE WORKSHOP PASS' } elseif ($phase -eq 'elevatorcrew') { 'ASTRA_ELEVATOR_CREW PASS' } elseif ($phase -eq 'hatches') { 'PAD HATCHES PASS' } else { 'ORBITAL_LOOP PASS' }
+    $required = @($marker)
+    if ($phase -eq 'elevatorcrew') {
+        $required += @('ASTRA_ELEVATOR_REGRESSION PASS UV+heavy formed','ASTRA_ELEVATOR_SHUTTLE PASS','ASTRA_ELEVATOR_FREIGHT PASS','ASTRA_ELEVATOR_SIGNAL PASS',
+            'ASTRA_ELEVATOR_CREW LEG UV up','ASTRA_ELEVATOR_CREW LEG UV down',
+            'ASTRA_ELEVATOR_CREW LEG heavy up','ASTRA_ELEVATOR_CREW LEG heavy down')
+    }
+    foreach ($check in $required) {
+        if (!(Select-String -Quiet -SimpleMatch -LiteralPath $log -Pattern $check)) {
+            throw "Missing $check for $phase. See $log"
+        }
     }
     Write-Output "Passed $phase. Log at $log"
 }

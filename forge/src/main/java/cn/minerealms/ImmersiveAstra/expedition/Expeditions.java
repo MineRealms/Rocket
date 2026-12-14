@@ -88,10 +88,18 @@ public final class Expeditions {
         Item drive() { return item(motor+"_drive"); }
         Item cell() { return item(motor+"_cell"); }
         boolean ready(ServerPlayer player, Home home) {
-            return player.isCreative() || suited(player) && (count(player,drive())>0) &&
+            return player.isCreative() || suited(player) && (count(player,drive())>0 || motor.equals("argon") && shuttleAt(player,home)) &&
                     count(player,cell())>=cells && count(player,item("orbital_atlas"))>0
                     && (this!=BELT_SURVEY || count(player,item("belt_pack"))>0);
         }
+    }
+
+    private static boolean shuttleAt(ServerPlayer player, Home home) {
+        var level = player.serverLevel();
+        return cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.shuttleNear(level, home.id, player.blockPosition())
+                || home.anchor.closerThan(player.blockPosition(),24)
+                && cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.available(level, home.id,
+                    cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardTier.Hull.SHUTTLE) != null;
     }
 
     public static boolean isOuterWorld(Level level) {

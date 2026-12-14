@@ -188,6 +188,9 @@ public final class CelestialEngine {
         ObserverFrame b = referenceOrbit(to, seconds, to.endsWith(":earth") ? 400_000 : 100_000, Math.toRadians(51.6));
         if (fraction == 0) return a;
         if (fraction == 1) return b;
+        boolean earth=from.endsWith(":earth");
+        if(earth && to.endsWith(":moon") || from.endsWith(":moon") && to.endsWith(":earth"))
+            fraction=TransitPlan.lunarPhase(fraction,earth);
         Vector3D ca = position(from, seconds), cb = position(to, seconds);
         Vector3D pa = ca.add(a.position()), pb = cb.add(b.position());
         double distance = Vector3D.distance(pa, pb), u = 1 - fraction;
