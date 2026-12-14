@@ -572,7 +572,8 @@ public final class StationService {
         var server = orbit.getServer();
         if (server.getTickCount() < evacuationRetry.getOrDefault(player, 0)) return;
         for (var station : StationData.get(server).owned(player.getUUID())) {
-            if (station.archived || station.status != StationData.Status.READY || station.energy <= 0 || station.oxygen <= 0 || station.absorber <= 0) continue;
+            if (station.archived || station.status != StationData.Status.READY || station.energy <= 0 || station.oxygen <= 0 || station.absorber <= 0
+                    || !station.isElevator() && !StationTemplate.matches(orbit, station)) continue;
             var feet = Vec3.atBottomCenterOf(station.anchor().offset(2, 1, 2));
             if (cn.minerealms.ImmersiveAstra.rocket.CapsuleSafety.clearExit(orbit, player, feet, true)
                     && cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.habitable(orbit, station, feet.add(0, 1.6, 0))) {

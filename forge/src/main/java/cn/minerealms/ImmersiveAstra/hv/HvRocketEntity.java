@@ -404,12 +404,13 @@ public final class HvRocketEntity extends Entity {
         if(!(level() instanceof ServerLevel server)||!Objects.equals(owner,actor)||debris||!loaded()||computer.phase()!=HvFlightComputer.Phase.PAD)return false;
         String body = StationService.launchBody(server.getServer(), home);
         if (body == null || !body.equals("earth") && !vehicle().orbitalDelivery()) return false;
-        if (vehicle().orbitalDelivery()) {
-            var ground = com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(server, controller);
-            if (!(ground instanceof cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine pad)
-                    || pad.vehicle() != vehicle() || !pad.isFormed() || pad.craft() != this || pad.pad() == null
-                    || !pad.pad().launchReady()) return false;
-        }
+        // Recheck the physical pad at ignition, even for LP-0/LP-1. A block can
+        // disappear after the countdown started but before GT invalidates its cached state.
+        var ground = com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(server, controller);
+        if (!(ground instanceof cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine pad)
+                || !pad.launchPad() || pad.vehicle() != vehicle() || pad.craft() != this
+                || !pad.isFormed() || !pad.checkPatternWithLock() || !pad.isFormed()
+                || vehicle().orbitalDelivery() && (pad.pad() == null || !pad.pad().launchReady())) return false;
         var data=HvProgramData.get(server.getServer());if(!data.mayLaunch(actor,vehicle()))return false;
         if(computer.propulsion().arcane()&&(!ArcaneContent.enabled(computer.propulsion())||!data.progress(actor).orbital
                 ||!computer.propulsion().fuelId().equals(fuelId)||!getPassengers().isEmpty()))return false;
@@ -557,7 +558,19 @@ public final class HvRocketEntity extends Entity {
             hold();
             return false;
         }
-        if (missionPurpose == HvMissionPurpose.CREW && computer.phase() == HvFlightComputer.Phase.COUNTDOWN) {
+        boolean preflight = computer.phase() == HvFlightComputer.Phase.COUNTDOWN
+                || computer.phase() == HvFlightComputer.Phase.IGNITION;
+        if (preflight) {
+            var machine = com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(server, controller);
+            if (!(machine instanceof cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine pad)
+                    || !pad.isFormed() || pad.craft() != this || !pad.launchPad() || pad.vehicle() != vehicle()
+                    || !pad.clearAirspace()) {
+                hold();
+                return false;
+            }
+        }
+        // P-01 and L-10 have no station or pilot, even though legacy saves default Purpose to CREW.
+        if (vehicle() == HvVehicle.C20 && missionPurpose == HvMissionPurpose.CREW && preflight) {
             var station = StationData.get(server.getServer()).station(stationId);
             if (pilot() == null || station == null || !station.canDock(owner)
                     || getPassengers().stream().anyMatch(rider -> !station.accessible(rider.getUUID()))) {
@@ -606,7 +619,11 @@ public final class HvRocketEntity extends Entity {
                 if ((dockingSeconds += dt) >= 120) returnAutomatically(server, s);
                 return false;
             }
-            if (secondPort(server) && docking < 3 && !StationPassengerPorts.secondClear(server, s, this)) {
+            if (docking < 3 && missionPurpose == HvMissionPurpose.CREW && !s.isElevator()
+                    && !(secondPort(server) ? StationPassengerPorts.secondClear(server, s, this)
+                                           : StationPassengerPorts.firstClear(server, target, this))) {
+                approachSpeed = 0;
+                approachForce = approachTorque = Vec3.ZERO;
                 setDeltaMovement(Vec3.ZERO);
                 if ((dockingSeconds += dt) >= 120) returnAutomatically(server, s);
                 return false;
@@ -638,6 +655,13 @@ public final class HvRocketEntity extends Entity {
             }
             boolean readyBerth=stationDelivery?s.status==StationData.Status.READY
                     :s.canVisit()||missionPurpose.returnsAutomatically()&&s.status==StationData.Status.DAMAGED;
+            // Status is sampled periodically. Check the actual pressure boundary on
+            // capture, without blocking a repair delivery to a damaged hull.
+            if (docking == 2 && readyBerth && !stationDelivery && !s.isElevator()
+                    && missionPurpose != HvMissionPurpose.REPAIR) {
+                readyBerth = s.status == StationData.Status.READY
+                        && StationPassengerPorts.hullReady(server, s, reservedPort(server));
+            }
             if(docking==2&&readyBerth){
                 if(stationDelivery)computer.unloadPayload(HvCargo.BUS_MASS);
                 if (missionPurpose == HvMissionPurpose.CREW || missionPurpose == HvMissionPurpose.UNCREWED_TEST)

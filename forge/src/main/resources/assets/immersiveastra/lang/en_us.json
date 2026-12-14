@@ -1,4 +1,5 @@
 {
+  "immersiveastra.berth.busy_hardware": "Berth in use. Undock or cancel the reservation before removing docking hardware.",
   "item.immersiveastra.cabin_core": "Cabin core",
   "immersiveastra.cabin.open": "Cabins",
   "immersiveastra.station.site.summary": "%s · anchor %s · target active width %s blocks · known annex blocks beyond the boundary %s. Player-built blocks require inspection.",

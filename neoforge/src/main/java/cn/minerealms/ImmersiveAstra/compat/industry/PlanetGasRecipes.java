@@ -39,7 +39,7 @@ final class PlanetGasRecipes {
                 ResourceLocation recipe = ResourceLocation.fromNamespaceAndPath("immersiveastra",
                         "atmosphere/" + site.path() + "/" + component.path());
                 GTRecipeTypes.GAS_COLLECTOR_RECIPES.recipeBuilder(recipe)
-                        .circuitMeta(component.circuit())
+                        .circuitMeta(site.circuit(component))
                         .dimension(dimension)
                         .outputFluids(new FluidStack(fluid.get(), amount))
                         .duration(600)
@@ -49,7 +49,14 @@ final class PlanetGasRecipes {
         }
     }
 
-    private record Site(String namespace, String path, int tier) {}
+    private record Site(String namespace, String path, int tier) {
+        // GT indexes by machine inputs before evaluating the dimension condition.
+        int circuit(Component component) {
+            if (path.equals("venus")) return component.circuit() + 6;
+            if (path.equals("titan") && component.path().equals("nitrogen")) return 25;
+            return component.circuit();
+        }
+    }
 
     private record Component(String path, int circuit) {}
 }

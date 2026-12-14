@@ -282,7 +282,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
         pad.setHatchCells(hatchCells);
         if(getLevel().addFreshEntity(pad)){padId=pad.getUUID();onChanged();}
     }
-    private boolean clearAirspace(){
+    public boolean clearAirspace(){
         Vec3 origin=padOrigin();int half=vehicle()==HvVehicle.H40?6:vehicle()==HvVehicle.P01?3:4;
         for(BlockPos p:BlockPos.betweenClosed(BlockPos.containing(origin.x-half,origin.y+vehicle().padHeight+.3,origin.z-half),BlockPos.containing(origin.x+half,origin.y+vehicle().padHeight+vehicle().height+3,origin.z+half)))
             if(!getLevel().hasChunkAt(p)||!getLevel().getBlockState(p).isAir())return false;

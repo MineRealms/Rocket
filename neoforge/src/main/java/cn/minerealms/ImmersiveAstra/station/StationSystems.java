@@ -255,7 +255,7 @@ public final class StationSystems {
         return List.copyOf(result);
     }
 
-    static boolean intact(ServerLevel level, BlockPos center) {
+    public static boolean intact(ServerLevel level, BlockPos center) {
         if (!level.hasChunkAt(center)) return false;
         for (Tile tile : SHELL) {
             if (tile.x < -3) continue;
@@ -628,6 +628,7 @@ public final class StationSystems {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         var owner = claimAt(level,event.getPos());
         if (owner != null && (!authorized(event.getPlayer(), owner)
+                || StationPassengerPorts.busyHardware(level,owner,event.getPos())
                 || StationModules.fixed(owner, event.getPos())
                 || StationWing.fixed(owner,event.getPos())
                 || SHELL.stream().anyMatch(tile -> tile.at(owner.center).equals(event.getPos()))))

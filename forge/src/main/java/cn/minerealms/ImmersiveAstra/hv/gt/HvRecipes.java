@@ -37,6 +37,7 @@ public final class HvRecipes {
                 .save(provider);
 
         assembler("tank_panel")
+                .circuitMeta(18)
                 .inputItems(plate, GTMaterials.Aluminium, 2)
                 .inputItems(plate, GTMaterials.Steel)
                 .outputItems(HvContent.TANK_PANEL.get(), 2)

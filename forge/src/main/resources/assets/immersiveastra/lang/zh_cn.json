@@ -1,4 +1,5 @@
 {
+  "immersiveastra.berth.busy_hardware": "泊位正在使用，须等飞船离港或取消预约后再拆除对接设备。",
   "item.immersiveastra.cabin_core": "舱段核心",
   "immersiveastra.cabin.open": "舱段设计",
   "immersiveastra.station.site.summary": "%s · 锚点 %s · 目标活动区边长 %s 格 · 已登记越界扩建方块 %s。玩家自建方块待核实。",

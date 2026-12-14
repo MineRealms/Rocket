@@ -222,7 +222,38 @@ public final class StationVisibility {
     }
 
     @SubscribeEvent public static void breakBlock(BlockEvent.BreakEvent event) {
-        if (event.getPlayer() instanceof ServerPlayer player && !canBuild(player, event.getPos())) event.setCanceled(true);
+        if (!(event.getPlayer() instanceof ServerPlayer player)) return;
+        var pos = event.getPos();
+        if (!canBuild(player, pos)) {
+            event.setCanceled(true);
+            return;
+        }
+        if (!isStationHost(player.level())) return;
+        if (busyHardware(player.serverLevel(), pos)) {
+            event.setCanceled(true);
+            player.displayClientMessage(net.minecraft.network.chat.Component.translatable("immersiveastra.berth.busy_hardware"),true);
+        }
+    }
+
+    private static boolean busyHardware(net.minecraft.server.level.ServerLevel level, BlockPos pos) {
+        var s = StationData.get(level.getServer()).at(pos.getX(),pos.getZ());
+        if (s == null || s.isElevator()) return false;
+        var berths = StationBerths.get(level.getServer());
+        if (!berths.active(s.id)) return false;
+        var state = level.getBlockState(pos);
+        var cap = StationTemplate.hatch(s);
+        if (s.stacked()) cap = cap.north(3);
+        var marker = StationPassengerPorts.secondMarker(s);
+        var ring = pos.subtract(HeavyCargoBerth.collar(s));
+        // Guard occupied hardware, not the entire station. Missing panels can still be replaced.
+        return pos.equals(s.core()) && state.is(StationMachines.CORE.getBlock())
+                || berths.claim(s.id, StationBerths.Port.P1) != null && (pos.equals(cap) || pos.equals(cap.above()))
+                    && state.is(StationBlocks.BULKHEAD.get())
+                || berths.claim(s.id, StationBerths.Port.P2) != null && state.is(StationBlocks.CASING.get())
+                    && (pos.equals(marker) || pos.equals(marker.east()) || pos.equals(marker.west()))
+                || berths.claim(s.id, StationBerths.Port.H1) != null && ring.getX() == 0
+                    && Math.max(Math.abs(ring.getY()), Math.abs(ring.getZ())) == 1
+                    && state.is(com.gregtechceu.gtceu.common.data.GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.get());
     }
 
     @SubscribeEvent public static void placeBlock(BlockEvent.EntityPlaceEvent event) {
@@ -247,7 +278,7 @@ public final class StationVisibility {
     }
 
     @SubscribeEvent public static void piston(net.minecraftforge.event.level.PistonEvent.Pre event) {
-        if (!(event.getLevel() instanceof Level level) || !isStationHost(level)) return;
+        if (!(event.getLevel() instanceof net.minecraft.server.level.ServerLevel level) || !isStationHost(level)) return;
         if (crosses(event.getPos(),event.getFaceOffsetPos())) {
             event.setCanceled(true);
             return;
@@ -255,8 +286,8 @@ public final class StationVisibility {
         var resolver = event.getStructureHelper();
         if (!resolver.resolve()) return;
         var direction = resolver.getPushDirection();
-        if (resolver.getToPush().stream().anyMatch(pos -> crosses(event.getPos(),pos) || crosses(pos,pos.relative(direction)))
-                || resolver.getToDestroy().stream().anyMatch(pos -> crosses(event.getPos(),pos))) {
+        if (resolver.getToPush().stream().anyMatch(pos -> crosses(event.getPos(),pos) || crosses(pos,pos.relative(direction)) || busyHardware(level,pos))
+                || resolver.getToDestroy().stream().anyMatch(pos -> crosses(event.getPos(),pos) || busyHardware(level,pos))) {
             event.setCanceled(true);
         }
     }

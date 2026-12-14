@@ -183,7 +183,7 @@ public final class HvManufacturingFixture {
             ItemStack[] alts = ing.getItems();
             if (alts.length == 0) { fail("unresolved ingredient " + f.id); return false; }
             int count = ing instanceof SizedIngredient si ? si.getAmount() : alts[0].getCount();
-            ins.add(new Input(alts[0].getItem(), Math.max(1, count), c.chance == 0));
+            ins.add(new Input(alts[0], Math.max(1, count), c.chance == 0));
         }
         f.inputs = ins;
         f.maxTicks = Math.max(200, r.duration * 2 + 200);
@@ -193,6 +193,8 @@ public final class HvManufacturingFixture {
     private boolean ensureInputs(Frame f) {
         f.waiting = null;
         for (Input in : f.inputs) {
+            // GT circuit 5 and 22 are reusable assembler settings, not player-earned flight proofs.
+            if (!in.circuit.isEmpty()) continue;
             if (PROTECTED.contains(in.item) || in.nonConsumable) {
                 if (findProof(in.item) == null) {
                     f.waiting = "awaiting:" + BuiltInRegistries.ITEM.getKey(in.item);
@@ -228,7 +230,9 @@ public final class HvManufacturingFixture {
                 return false;
             }
             ItemStack s;
-            if (in.nonConsumable || PROTECTED.contains(in.item)) {
+            if (!in.circuit.isEmpty()) {
+                s = in.circuit.copy();
+            } else if (in.nonConsumable || PROTECTED.contains(in.item)) {
                 s = takeProof(in.item);
                 if (s.isEmpty()) {
                     f.waiting = "awaiting:" + BuiltInRegistries.ITEM.getKey(in.item);
@@ -564,8 +568,12 @@ public final class HvManufacturingFixture {
         final int count;
         final boolean nonConsumable;
 
-        Input(Item item, int count, boolean nonConsumable) {
-            this.item = item;
+        final ItemStack circuit;
+
+        Input(ItemStack sample, int count, boolean nonConsumable) {
+            this.item = sample.getItem();
+            this.circuit = nonConsumable && sample.is(com.gregtechceu.gtceu.common.data.GTItems.PROGRAMMED_CIRCUIT.get())
+                    ? sample.copyWithCount(1) : ItemStack.EMPTY;
             this.count = count;
             this.nonConsumable = nonConsumable;
         }

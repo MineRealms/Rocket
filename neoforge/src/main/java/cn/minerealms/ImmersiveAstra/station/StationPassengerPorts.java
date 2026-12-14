@@ -58,8 +58,26 @@ public final class StationPassengerPorts {
                 && space.getBlockState(marker.south()).is(StationSystems.HULL.get());
     }
 
+    static boolean busyHardware(ServerLevel space, StationService station, BlockPos pos) {
+        var berths = StationBerths.get(space.getServer());
+        if (!berths.active(station.id)) return false;
+        var state = space.getBlockState(pos);
+        if (state.is(StationSystems.HULL.get())) {
+            for (var port : List.of(Port.P2, Port.P3)) {
+                if (berths.claim(station.id, port) == null) continue;
+                var marker = marker(station, port);
+                if (pos.equals(marker) || pos.equals(marker.north()) || pos.equals(marker.south())) return true;
+            }
+        }
+        var ring = pos.subtract(HeavyCargoBerth.collar(station));
+        return berths.claim(station.id, Port.H1) != null && ring.getX() == 0
+                && Math.max(Math.abs(ring.getY()), Math.abs(ring.getZ())) == 1
+                && state.is(com.gregtechceu.gtceu.data.block.GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.get());
+    }
+
     public static boolean clear(ServerLevel space, StationService station, Port port, FlightRocket ship) {
-        if (!installed(space, station, port) || !station.orbiting("earth")) return false;
+        if (!installed(space, station, port) || !station.orbiting("earth")
+                || !StationSystems.intact(space, station.anchor())) return false;
         Vec3 point = position(station, port);
         var feet = BlockPos.containing(point);
         space.getChunkAt(feet);

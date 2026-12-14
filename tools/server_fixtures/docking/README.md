@@ -1,0 +1,21 @@
+# 站际对接与发射回归
+
+这套代码只用于本地 Forge 1.20.1 独立服。正常构建不引入测试类。测试会放置方块、移除舱壁、创建飞行器并自动停服，请为两组测试各准备一个全新的开发服目录，按 Minecraft EULA 及项目开发服要求配置。不要使用已有玩家世界。建议在 server.properties 中设置 `server-ip=127.0.0.1`、`server-port=0`、`online-mode=true`、`level-type=minecraft:flat`、`spawn-protection=0` 和 `max-tick-time=180000`。
+
+在仓库的 forge 目录下依次运行下列 PowerShell 命令。前两组用不同目录，最后一条复用第二组的存档。每次执行后先看日志。
+
+```powershell
+$init = (Resolve-Path ../tools/server_fixtures/docking/forge.gradle).Path
+$flight = Join-Path $env:TEMP ia-docking-test
+$launch = Join-Path $env:TEMP ia-launch-test
+.\gradlew.bat --no-configuration-cache -I $init "-Dastra.audit.dir=$flight" "-Dastra.audit.mode=flight" :runServer
+.\gradlew.bat --no-configuration-cache -I $init "-Dastra.audit.dir=$launch" "-Dastra.audit.mode=hv" :runServer
+.\gradlew.bat --no-configuration-cache -I $init "-Dastra.audit.dir=$launch" "-Dastra.audit.mode=hvresume" :runServer
+```
+
+- `flight` 应出现 `DOCK_AUDIT COMPLETE failures=0`，且不得出现 `DOCK_AUDIT EXCEPTION`。使用两个服务端模拟玩家。穿梭艇逐刻调用飞行校验。C20 直接从轨道进近开始。
+- `hv` 应出现三行 `DOCK_LAUNCH PASS`，并在 `CHECKPOINT P01_FLIGHT` 保存后退出。
+- `hvresume` 从上一步存档继续，检查最后的 `DOCK_HV` 状态及 `ASTRA_HV_VERIFY` 记录。Gradle 自身成功退出只表示服务器正常关闭。
+- 正式出包时不要传入本目录的初始化脚本。可用 `jar tf` 检查产物不含 `audit/`。
+
+参见[场景与结果](../../../docs/station-docking-safety.md)。

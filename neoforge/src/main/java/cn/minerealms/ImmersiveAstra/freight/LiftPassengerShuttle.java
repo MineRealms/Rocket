@@ -231,18 +231,18 @@ public final class LiftPassengerShuttle extends SavedData {
         var level = player.serverLevel();
         var local = current(player);
         if (local == null && lastSite != null) local = OrbitalFreight.byId(player.server, lastSite);
-        if (local == null || !local.id().equals(trip.origin) && !local.id().equals(trip.target)) return;
-        if (admitted(level, local, trip.pilot)) {
-            var safe = local.id().equals(trip.origin) ? exitAt(level, local, player, trip.boarding) : null;
-            if (safe == null) safe = arrival(level, local, player);
-            if (safe != null) {
-                relocate(player, safe);
-                return;
-            }
-        }
-        if (!local.id().equals(trip.origin)) {
-            var home = OrbitalFreight.byId(player.server, trip.origin);
-            if (home != null && admitted(level, home, trip.pilot)) {
+        if (!cn.minerealms.ImmersiveAstra.space.SpaceRuntime.inSpace(level)) return;
+        if (local != null && !local.id().equals(trip.origin) && !local.id().equals(trip.target)) return;
+        // Crossing the rendering seam does not grant an early landing. Aborts,
+        // disconnects and interrupted saves return to the authorized origin.
+        var home = OrbitalFreight.byId(player.server, trip.origin);
+        if (home != null && admitted(level, home, trip.pilot)) {
+            // The origin ticket may have expired on the inbound leg. Reload only
+            // the arrival neighborhood, after checking access.
+            var gate = gate(home);
+            for (int dx = -8; dx <= 8; dx += 16) for (int dz = -8; dz <= 8; dz += 16)
+                level.getChunkAt(gate.offset(dx, 0, dz));
+            if (powered(level, home)) {
                 var safe = exitAt(level, home, player, trip.boarding);
                 if (safe == null) safe = arrival(level, home, player);
                 if (safe != null) {
@@ -382,7 +382,12 @@ public final class LiftPassengerShuttle extends SavedData {
             insufficient(rider, from);
             return false;
         }
-        if (!powered(level, from) || !powered(level, to) || arrival(level, to, rider) == null) {
+        // No debit or cabin before both regions are ticking. A confirmed structural
+        // failure must release both reservations instead of monopolizing them for MAX_WAIT.
+        if (!level.isPositionEntityTicking(gate(from)) || !level.isPositionEntityTicking(gate(to)))
+            return hold(rider);
+        if (!intact(level, from) || !intact(level, to)) return abort(rider);
+        if (!hasPower(level, from) || !hasPower(level, to) || arrival(level, to, rider) == null) {
             return hold(rider);
         }
         var port = berth(level, from, rider);
@@ -485,8 +490,17 @@ public final class LiftPassengerShuttle extends SavedData {
         level.getChunkSource().addRegionTicket(ARRIVAL, chunk, 3, flight);
     }
 
+    private static boolean intact(ServerLevel level, OrbitalFreight.Endpoint site) {
+        // Elevator terminals use their own live machinery check in OrbitalFreight.powered.
+        return site.lift() || StationSystems.intact(level, site.anchor());
+    }
+
     private static boolean powered(ServerLevel level,OrbitalFreight.Endpoint site) {
-        if(site.lift())return OrbitalFreight.powered(level,site);
+        return intact(level, site) && hasPower(level, site);
+    }
+
+    private static boolean hasPower(ServerLevel level, OrbitalFreight.Endpoint site) {
+        if (site.lift()) return OrbitalFreight.powered(level,site);
         return site.station().ready() && site.station().energy()>=16_000;
     }
 
