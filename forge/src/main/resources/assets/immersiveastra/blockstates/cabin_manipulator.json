@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "extended=false": {
+      "model": "immersiveastra:block/cabin_manipulator_0"
+    },
+    "extended=true": {
+      "model": "immersiveastra:block/cabin_manipulator_1"
+    }
+  }
+}

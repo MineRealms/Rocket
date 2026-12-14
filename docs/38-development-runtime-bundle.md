@@ -82,6 +82,10 @@ AssimpLoader 扩展及仓库内最新 Astra overrides，保留原始许可证与
 不存在时写入 `enableShaders=true`、`shaderPack=RocketFlow_ROCKET.zip`，不覆盖已有玩家设置。
 已有配置关闭光影时，需在游戏菜单自行启用，或明确调整该配置。
 
+通过 Forge 的 `runClient` 任务启动时，光影模组进入游戏运行时，Forge 才能注册 Oculus 和 Embeddium 的混入。单独运行 `runServer` 和 `runGameTestServer` 无需光影依赖。启动后检查客户端日志中的 `Using shaderpack: RocketFlow_ROCKET.zip`，只看到打包清单里的 SHADERS 数目无法确认实际加载。
+
+要用轨道舱壁和船坞的高分辨率材质，在 RocketFlow 的光影设置里选择 labPBR。当前包把该选项写入实例的 `shaderpacks/RocketFlow_ROCKET.zip.txt`，对应 `RP_MODE=3`。更换实例时，保留各自的光影设置。
+
 ## 5. 更新和检查
 
 ```powershell

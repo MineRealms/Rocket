@@ -80,8 +80,9 @@ dependencies {
 }
 
 def sharedSources = tasks.register('sharedSources', Sync) {
+    from rootProject.file('../common/src/main/java')
     from(new File(legacy, 'src/main/java')) {
-        include '**/expedition/Belt*.java', '**/expedition/Expeditions.java', '**/planetary/shared/*.java', '**/expedition/Outer*.java', '**/hv/HvVehicle.java', '**/hv/HvPropulsion.java', '**/hv/HvFlightComputer.java',
+        include '**/expedition/Belt*.java', '**/expedition/Expeditions.java', '**/core/station/*.java', '**/board/shared/*.java', '**/shipyard/shared/*.java', '**/freight/FerryFlight.java', '**/planetary/shared/*.java', '**/expedition/Outer*.java', '**/client/station/StationDirectoryScreen.java', '**/client/elevator/ElevatorRide.java', '**/client/elevator/LiftAnimation.java', '**/elevator/LiftConsole.java', '**/hv/HvVehicle.java', '**/hv/HvPropulsion.java', '**/hv/HvFlightComputer.java',
                 '**/hv/HvMissionPurpose.java', '**/hv/HvCargo.java',
                 '**/core/celestial/*.java', '**/environment/ExpeditionHazards.java', '**/core/progression/*.java', '**/core/body/*.java',
                 '**/core/feature/*.java', '**/ImmersiveAstra/flight/*.java', '**/dimension/Flight*.java'
@@ -115,6 +116,7 @@ def translations = tasks.register('translations') {
     }
 }
 tasks.named('processResources') {
+    from(rootProject.file('../common/src/main/resources'))
     from(rootProject.file('../art/branding/immersiveastra-dark.png'))
     from translations
     from(new File(legacy, 'src/main/resources')) { include 'data/immersiveastra/**/asteroid_belt.json', 'data/immersiveastra/damage_type/expedition_*.json', 'data/immersiveastra/celestial/**', 'data/immersiveastra/heavy_ground_structure.json' }
@@ -137,8 +139,9 @@ tasks.named('processResources') {
         }
         include 'blockstates/geo_*.json', 'models/block/geo_*.json', 'models/item/geo_*.json',
                 'models/item/krypton_*.json', 'textures/block/geo_*.png', 'textures/item/geo_*.png', 'textures/item/krypton_*.png'
+        include 'blockstates/*whiteboard.json', 'models/block/*whiteboard.json', 'models/item/*whiteboard.json', 'textures/block/*whiteboard*.png'
         include 'models/block/belt_*.json', 'textures/block/belt_*.png', 'textures/item/belt_*.png'
-        include 'mining/*.glb','spacecraft/elevator/compiled/**','spacecraft/elevator/*_station/palette/*.png'
+        include 'shipyard/*.glb','shipyard/*.png','mining/*.glb','spacecraft/elevator/compiled/**','spacecraft/elevator/*_station/palette/*.png'
         include 'spacecraft/elevator/*_modules/*_pod_*.obj', 'shaders/**', 'textures/environment/**',
                 'textures/effect/**','textures/item/orbital_magic/**','sounds/**','sounds.json'
         include 'spacecraft/native/rocket_*.obj','spacecraft/native/square_atlas.png','spacecraft/native/square_panels.png'
@@ -150,7 +153,7 @@ tasks.named('processResources') {
         }
         include 'spacecraft/heavy/*.obj', 'spacecraft/heavy/*.png', 'textures/item/h40_*', 'spacecraft/proto/*.obj','spacecraft/light/*.obj','spacecraft/medium/*.obj','spacecraft/*/manifest.json',
                 'spacecraft/proto/*.png','spacecraft/light/*.png','spacecraft/medium/*.png', 'models/item/thaumic_injector.json','models/item/starlight_focus.json',
-                'models/item/alfheim_navigator.json', 'models/block/*propellant.json',
+                'models/item/alfheim_*.json', 'models/block/*propellant.json',
                 'blockstates/*propellant.json', 'textures/**/*propellant*', 'textures/item/hv_*', 'textures/item/c20_*', 'spacecraft/lunar/*.png','spacecraft/lunar/lunar_*.obj',
                 'textures/item/lunar_*.png','textures/item/eva_life_support_cartridge.png', 'textures/item/docking_collar.png'
         include 'blockstates/telemetry_*.json','models/block/telemetry_*.json','models/item/telemetry_*.json',
@@ -184,8 +187,7 @@ tasks.named('test') { dependsOn verifyFlight; failOnNoDiscoveredTests = false }
 
 tasks.named('compileTestJava') {
     classpath += sourceSets.main.compileClasspath
-    classpath += sourceSets.main.compileClasspath
-    source fileTree(new File(legacy,'src/test/java')) { include '**/CelestialAssertions.java', '**/BeltAssertions.java', '**/PlanetIndustryAssertions.java' }
+    source fileTree(new File(legacy,'src/test/java')) { include '**/CelestialAssertions.java', '**/BeltAssertions.java', '**/WhiteboardAssertions.java', '**/PlanetIndustryAssertions.java', '**/OrbitalShipyardAssertions.java' }
 }
 def verifyBelt = tasks.register('verifyBelt', JavaExec) {
     dependsOn tasks.named('testClasses')
@@ -201,6 +203,16 @@ def verifyHeavy = tasks.register('verifyHeavy', JavaExec) {
     dependsOn testClasses
     classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
     mainClass = 'cn.minerealms.ImmersiveAstra.rocket.HeavyFlightAssertions'
+}
+def verifyStations = tasks.register('verifyStations', JavaExec) {
+    dependsOn testClasses
+    classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.station.StationRetrofitAssertions'
+}
+def verifyStationIndex = tasks.register('verifyStationIndex', JavaExec) {
+    dependsOn testClasses
+    classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.station.StationAssertions'
 }
 def verifyModelTextures = tasks.register('verifyModelTextures') {
     def resources = tasks.named('processResources')
@@ -221,10 +233,26 @@ def verifyModelTextures = tasks.register('verifyModelTextures') {
         }
     }
 }
+def verifyWhiteboard = tasks.register('verifyWhiteboard', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.board.shared.WhiteboardAssertions'
+    systemProperty 'java.awt.headless', 'true'
+}
 def verifyPlanetIndustry = tasks.register('verifyPlanetIndustry', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
     mainClass = 'cn.minerealms.ImmersiveAstra.planetary.shared.PlanetIndustryAssertions'
     systemProperty 'java.awt.headless', 'true'
 }
-tasks.named('check') { dependsOn verifyPlanetIndustry, verifyBelt, verifyCelestial, verifyHeavy, verifyModelTextures }
+def verifyShipyards = tasks.register('verifyShipyards', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardAssertions'
+}
+def verifyForwardTaps = tasks.register('verifyForwardTaps', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output)
+    mainClass = 'cn.minerealms.ImmersiveAstra.space.ForwardTapsAssertions'
+}
+tasks.named('check') { dependsOn verifyShipyards, verifyForwardTaps, verifyPlanetIndustry, verifyWhiteboard, verifyBelt, verifyCelestial, verifyHeavy, verifyModelTextures, verifyStations, verifyStationIndex }

@@ -121,6 +121,7 @@ public final class StationScience {
             var output = new ItemStack(stellar ? STAR_CELL.get() : ESSENTIA_FLASK.get(),
                     stellar && vacuumAssist ? 2 : 1);
             if (!stellar) CustomData.update(DataComponents.CUSTOM_DATA, output, tag -> {
+                tag.putUUID("StationId", station.id);
                 tag.putUUID("Station", station.owner);
                 tag.putLong("Dock", station.center.asLong());
             });
@@ -207,7 +208,7 @@ public final class StationScience {
                     || player.isPassenger() || player.isSpectator()) return InteractionResultHolder.pass(stack);
             if (player instanceof ServerPlayer operator) {
                 var station = station(operator.serverLevel(), operator.blockPosition());
-                if (station == null || !station.owner.equals(tag.getUUID("Station")) || !station.visit(player.getUUID())
+                if (station == null || !(tag.hasUUID("StationId") ? station.id.equals(tag.getUUID("StationId")) : station.owner.equals(tag.getUUID("Station"))) || !station.visit(player.getUUID())
                         || station.center.asLong() != tag.getLong("Dock")
                         || player.distanceToSqr(Vec3.atCenterOf(station.center)) > 32 * 32) return InteractionResultHolder.fail(stack);
                 var server = operator.serverLevel();

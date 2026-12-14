@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.core.celestial;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonParser;
+import org.hipparchus.geometry.euclidean.threed.Rotation;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -138,6 +139,40 @@ public final class PlanetEnvironment {
             }
             return new Sample(p,sky,pos,Vector3D.ZERO,0);
         }
+        var aligned = align(engine, p, tt, latitude, longitude);
+        var position = aligned.position();
+        var delta = aligned.fromParent();
+        var basis = aligned.basis();
+        boolean barnard=p.anchor().equals("barnard");
+        double distance=position.getNorm();
+        var dir=basis.applyTo(position.negate().normalize()).normalize();
+        double radius=Math.asin((barnard ? 136000000 : 695700000)/distance);
+        double parentRadius=parentRadius(p);
+        double disc=parentRadius>0 ? Math.asin(parentRadius/delta.getNorm()) : 0;
+        Vector3D parent=disc>0 ? basis.applyTo(delta.negate().normalize()) : Vector3D.ZERO;
+        double visibility=disc>0 ? CelestialEngine.visibleDiscFraction(radius,disc,Vector3D.angle(dir,parent)) : 1;
+        // A surface has a horizon; an orbital platform can see below its local horizontal.
+        if (!p.orbital()) {
+            double x=Math.max(-1,Math.min(1,Math.asin(Math.max(-1,Math.min(1,dir.getY())))/radius));
+            visibility*=.5+(Math.asin(x)+x*Math.sqrt(1-x*x))/Math.PI;
+        }
+        double watts=3.828e26*(barnard?.0035:1)/(4*Math.PI*distance*distance);
+        var light=new CelestialObservation("immersiveastra:"+p.body(),p.system(),tt,dir,distance,radius,
+                watts,Math.max(0,Math.min(1,visibility)),p.orbital() && disc>0?disc:Math.PI/2,true);
+        return new Sample(p,light,position,parent,disc);
+    }
+
+    record Alignment(Vector3D position, Vector3D fromParent, Vector3D up, Rotation basis) {}
+
+    static double parentRadius(Profile profile) {
+        return switch (profile.anchor()) {
+            case "Jupiter" -> 69_911_000;
+            case "Saturn" -> 58_232_000;
+            default -> 0;
+        };
+    }
+
+    static Alignment align(CelestialEngine engine, Profile p, double tt, double latitude, double longitude) {
         boolean jupiter=p.anchor().equals("Jupiter"), saturn=p.anchor().equals("Saturn");
         boolean barnard=p.anchor().equals("barnard");
         Vector3D north=jupiter ? pole(268.1,64.5) : saturn ? pole(40.6,83.5)
@@ -158,22 +193,7 @@ public final class PlanetEnvironment {
         var east=Vector3D.crossProduct(north,horizontal).normalize();
         var up=new Vector3D(Math.cos(latitude),horizontal,Math.sin(latitude),north);
         var basis=ObserverFrame.basis(east,up,Vector3D.crossProduct(east,up));
-        double distance=position.getNorm();
-        var dir=basis.applyTo(position.negate().normalize()).normalize();
-        double radius=Math.asin((barnard ? 136000000 : 695700000)/distance);
-        double parentRadius=jupiter?69911000:saturn?58232000:0;
-        double disc=parentRadius>0 ? Math.asin(parentRadius/delta.getNorm()) : 0;
-        Vector3D parent=disc>0 ? basis.applyTo(delta.negate().normalize()) : Vector3D.ZERO;
-        double visibility=disc>0 ? CelestialEngine.visibleDiscFraction(radius,disc,Vector3D.angle(dir,parent)) : 1;
-        // A surface has a horizon; an orbital platform can see below its local horizontal.
-        if (!p.orbital()) {
-            double x=Math.max(-1,Math.min(1,Math.asin(Math.max(-1,Math.min(1,dir.getY())))/radius));
-            visibility*=.5+(Math.asin(x)+x*Math.sqrt(1-x*x))/Math.PI;
-        }
-        double watts=3.828e26*(barnard?.0035:1)/(4*Math.PI*distance*distance);
-        var light=new CelestialObservation("immersiveastra:"+p.body(),p.system(),tt,dir,distance,radius,
-                watts,Math.max(0,Math.min(1,visibility)),p.orbital() && disc>0?disc:Math.PI/2,true);
-        return new Sample(p,light,position,parent,disc);
+        return new Alignment(position,delta,up,basis);
     }
 
     public record Disc(double sunRadius, double visibility, Vector3D parentDirection, double parentRadius) {}

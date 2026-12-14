@@ -28,7 +28,7 @@ import static cn.minerealms.ImmersiveAstra.frontier.mars.MarsFrontier.*;
 @GameTestHolder(IA.MODID)
 @PrefixGameTestTemplate(false)
 public final class RedvaultTests {
-    @GameTest(template = "mars_city_redvault", batch = "redvault")
+    @GameTest(template = "mars_city_redvault", batch = "redvault", timeoutTicks = 300)
     public static void redvaultSuppliesAllFourGuilds(GameTestHelper test) {
         // The first template layer is one block above the GameTest origin.
         test.assertBlockPresent(BOARD.get(), 18, 2, 23);

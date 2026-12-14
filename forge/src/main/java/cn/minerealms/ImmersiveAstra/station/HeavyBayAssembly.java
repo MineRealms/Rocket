@@ -69,8 +69,8 @@ final class HeavyBayAssembly {
                     var expected = switch (symbol) {
                         case 'A' -> Blocks.AIR.defaultBlockState();
                         case 'S' -> StationModules.machine(MODULE).getBlock().defaultBlockState();
-                        case 'R' -> GTBlocks.CASING_STEEL_SOLID.get().defaultBlockState();
-                        case 'F' -> StationBlocks.FLOOR.get().defaultBlockState();
+                        case 'R' -> StationBlocks.RIB.get().defaultBlockState();
+                        case 'F' -> StationBlocks.CASING.get().defaultBlockState();
                         case 'C' -> StationBlocks.CASING.get().defaultBlockState();
                         case 'P', 'D' -> StationBulkhead.panel(front.getAxis());
                         case 'W' -> StationBlocks.WINDOW.get().defaultBlockState();

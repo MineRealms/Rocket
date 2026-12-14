@@ -185,6 +185,11 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
         return false;
     }
 
+    public boolean canDesign(net.minecraft.server.level.ServerPlayer player) {
+        return getLevel() == player.level() && getPos().closerToCenterThan(player.position(), 8)
+                && isFormed() && powered() && TelemetryAssets.mayView(TelemetryAssets.get(player.server).at(address()), player.getUUID());
+    }
+
     TelemetryAssets.Address address() { return TelemetryAssets.Address.at((ServerLevel)getLevel(), getPos()); }
 
     String serviceStatus() {

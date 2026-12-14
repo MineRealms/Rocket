@@ -46,6 +46,7 @@ public final class StationMachines {
                 for (int x = min; x <= max; x++) {
                     char symbol = StationTemplate.symbol(x, y, depth, layout);
                     if (serviceCell(symbol, y, depth)) symbol = 'T';
+                    if (layout==StationLayout.PHASED && (x==-1 || x==5) && y==2 && depth==15) symbol='Q';
                     row.append(symbol);
                 }
                 rows[y - min] = row.toString();
@@ -53,10 +54,11 @@ public final class StationMachines {
             pattern.aisle(rows);
         }
         return pattern.where('S', controller(blocks(def.getBlock())))
-                .where('D', blocks(StationBlocks.FLOOR.get())).where('W', blocks(StationBlocks.WINDOW.get()))
-                .where('C', blocks(StationBlocks.CASING.get())).where('H', blocks(StationBlocks.BULKHEAD.get()))
-                .where('R', blocks(GTBlocks.CASING_STEEL_SOLID.get()))
-                .where('P', blocks(StationBlocks.BULKHEAD.get()))
+                .where('Q', blocks(StationBlocks.WINDOW.get(),StationBlocks.BULKHEAD.get()))
+                .where('D', blocks(StationSkin.decks())).where('W', blocks(StationBlocks.WINDOW.get()))
+                .where('C', blocks(StationSkin.panels())).where('H', blocks(StationBlocks.BULKHEAD.get()))
+                .where('R', blocks(StationSkin.ribs()))
+                .where('P', any())
                 .where('T', cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.ports(StationBlocks.CASING.get(),
                         GTValues.HV, INPUT, OUTPUT, FLUID_IN, POWER_IN))
                 .where('A', any()).where(' ', layout.cylindrical() ? any() : air().or(blocks(

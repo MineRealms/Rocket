@@ -1,0 +1,69 @@
+package cn.minerealms.ImmersiveAstra.station;
+
+import cn.minerealms.ImmersiveAstra.core.station.StationDirectory;
+import cn.minerealms.ImmersiveAstra.core.station.StationDirectory.Entry;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.network.NetworkDirection;
+import net.minecraftforge.network.NetworkRegistry;
+import net.minecraftforge.network.PacketDistributor;
+
+@Mod.EventBusSubscriber(modid = "immersiveastra")
+public final class DirectoryBridge {
+    private DirectoryBridge() {}
+    private record Page(CompoundTag tag) {}
+    private static final net.minecraftforge.network.simple.SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
+            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("immersiveastra", "directory"),
+            () -> "1", "1"::equals, "1"::equals);
+
+    public static void register() {
+        CHANNEL.messageBuilder(Page.class, 0, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder((p,b) -> b.writeNbt(p.tag)).decoder(b -> new Page(b.readNbt()))
+                .consumerMainThread((p,c) -> {
+                    if (p.tag != null) cn.minerealms.ImmersiveAstra.client.station.StationDirectoryScreen.show(p.tag, false);
+                }).add();
+    }
+
+    @SubscribeEvent public static void commands(RegisterCommandsEvent event) {
+        StationDirectory.register(event.getDispatcher());
+    }
+
+    public static void send(ServerPlayer player, CompoundTag tag) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Page(tag));
+    }
+
+    private static Entry entry(StationData.Station s, UUID actor) {
+        if (s == null || s.isElevator() || (!s.owns(actor) && !s.accessible(actor))) return null;
+        int personal = 0;
+        for (var role : s.roles(actor)) personal |= 1 << StationDirectory.Role.valueOf(role.name()).ordinal();
+        return new Entry(s.id, s.owns(actor), s.name, s.specialization, s.body,
+                s.travel == StationData.Travel.IDLE ? s.status.name().toLowerCase(java.util.Locale.ROOT) : "moving",
+                s.completedDecks, s.archived, s.canDock(actor) && s.canVisit() && s.orbiting("earth"), s.canAccessCargo(actor), s.sharedTeam() != null, s.teamOwned, !s.phased(),personal,
+                !s.archived && StationParty.contains(s.sharedTeam(),actor),false);
+    }
+
+    public static Entry lookup(ServerPlayer player, UUID id) {
+        return entry(StationData.get(player.server).station(id), player.getUUID());
+    }
+
+    public static Stream<Entry> visible(ServerPlayer player) {
+        return StationData.get(player.server).all().stream().map(s -> entry(s, player.getUUID()))
+                .filter(java.util.Objects::nonNull);
+    }
+
+    public static boolean configure(ServerPlayer player, UUID id, String type) {
+        var data = StationData.get(player.server);
+        var s = data.station(id);
+        if (s == null || s.isElevator() || !s.owns(player.getUUID()) || s.archived) return false;
+        s.specialization = type;
+        s.revision++;
+        data.setDirty();
+        return true;
+    }
+}

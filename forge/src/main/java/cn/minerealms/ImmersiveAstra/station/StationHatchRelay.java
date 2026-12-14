@@ -132,6 +132,12 @@ public final class StationHatchRelay extends SavedData {
 
     private record Pairing(UUID owner, UUID network, Endpoint source, BlockPos groundCenter, int deadline) {}
 
+    static boolean inTransit(MinecraftServer server, UUID network) {
+        var data = get(server);
+        return data.links.values().stream().anyMatch(link -> network.equals(link.network())
+                && data.freight.containsKey(link.source().address()));
+    }
+
     private static StationHatchRelay get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(
                 StationHatchRelay::load, StationHatchRelay::new, DATA_ID);
@@ -284,7 +290,7 @@ public final class StationHatchRelay extends SavedData {
     private void toggleServicePort(ServerPlayer player, Port port) {
         var endpoint = port.endpoint();
         var station = StationData.get(player.server).station(port.authority().relayNetwork());
-        if (station == null || !station.isElevator() || port.direction() != IO.IN
+        if (station == null || station.archived || !station.isElevator() || port.direction() != IO.IN
                 || !endpoint.address().dimension().equals(StationService.host(player.server))
                 || occupied.containsKey(endpoint.address())) {
             message(player, "service_invalid");
@@ -422,21 +428,18 @@ public final class StationHatchRelay extends SavedData {
                 data.requestRemotePort(server, link.target(), link.network(), link.owner());
             }
             Port target = port(server, link.target());
-            if (target == null || !target.enabled() || target.direction() != IO.OUT || target.kind() != link.kind()
-                    || !target.authority().relayActive() || !link.owner().equals(target.authority().relayOwner())
-                    || !link.network().equals(target.authority().relayNetwork())) continue;
-            if (now % 20 == 0 && link.groundCenter() != null && crossDimensionEnergy(link.source(), target)) {
-                loadGround(server.overworld(), link.groundCenter(), GROUND_TICKET, link.source().address().position());
-            }
             Port source = port(server, link.source());
-            if (source == null || !source.enabled()
-                    || source.kind() != link.kind() || !link.owner().equals(source.authority().relayOwner())
-                    || !link.network().equals(source.authority().relayNetwork()) || !allows(source, target)) continue;
-
+            if (!matches(link, target, IO.OUT)) target = null;
+            if (!matches(link, source, IO.IN)) source = null;
             if (link.crossesOrbit() && link.kind() != Kind.ENERGY) {
                 data.transferFreight(server, link, source, target);
                 continue;
             }
+            if (target != null && now % 20 == 0 && link.groundCenter() != null && crossDimensionEnergy(link.source(), target)) {
+                loadGround(server.overworld(), link.groundCenter(), GROUND_TICKET, link.source().address().position());
+            }
+            if (source == null || target == null || !allows(source, target)) continue;
+
             switch (link.kind()) {
                 case ITEM -> HatchRelayTransfer.items(((ItemBusPartMachine) source.machine()).getInventory(),
                         ((ItemBusPartMachine) target.machine()).getInventory());
@@ -454,11 +457,11 @@ public final class StationHatchRelay extends SavedData {
             var port = port(server, endpoint);
             if (port == null || !port.enabled() || port.direction() != IO.IN || !port.authority().relayActive()) continue;
             var station = stations.station(port.authority().relayNetwork());
-            if (station == null || !station.isElevator() || station.status != StationData.Status.READY) continue;
+            if (station == null || station.archived || !station.isElevator() || station.status != StationData.Status.READY) continue;
             switch (port.kind()) {
                 case ENERGY -> {
                     var energy = ((EnergyHatchPartMachine) port.machine()).energyContainer;
-                    station.energy += energy.removeEnergy(Math.max(0, (long) Math.min(10_000, 8_000_000 - station.energy)));
+                    station.energy += energy.removeEnergy(Math.max(0, (long) Math.min(10_000, station.capacity() - station.energy)));
                 }
                 case FLUID -> {
                     var tank = ((FluidHatchPartMachine) port.machine()).tank;
@@ -480,6 +483,12 @@ public final class StationHatchRelay extends SavedData {
         }
     }
 
+    private static boolean matches(Link link, Port port, IO direction) {
+        return port != null && port.enabled() && port.direction() == direction && port.kind() == link.kind()
+                && port.authority().relayActive() && link.owner().equals(port.authority().relayOwner())
+                && link.network().equals(port.authority().relayNetwork());
+    }
+
     private void transferFreight(MinecraftServer server, Link link, Port source, Port target) {
         var station = StationData.get(server).station(link.network());
         if (station == null || station.status != StationData.Status.READY || !station.orbiting("earth")
@@ -491,30 +500,45 @@ public final class StationHatchRelay extends SavedData {
         var to = from == ElevatorTrips.Dock.GROUND ? ElevatorTrips.Dock.ORBIT : ElevatorTrips.Dock.GROUND;
         var cargo = freight.get(link.source().address());
         if (cargo == null) {
-            if (!FreightCargo.waiting(source.machine())) return;
-            int lane = trips.reserveFreight(station, manifestId, from);
+            if (source == null || target == null || !allows(source, target) || !FreightCargo.waiting(source.machine())) return;
+            int lane = trips.reserveFreight(server, station, manifestId, from);
             if (lane < 0) return;
             cargo = new FreightCargo(lane);
             freight.put(link.source().address(), cargo);
             setDirty();
         }
+        if (!trips.validFreightLane(station, cargo.lane, manifestId)) return;
         if (trips.freightAt(ground, station, cargo.lane, manifestId, from)) {
+            if (cargo.returning) {
+                if (source != null && cargo.deliver(source.machine())) setDirty();
+                if (cargo.empty()) releaseFreight(trips, station, link, cargo);
+                return;
+            }
             if (cargo.empty()) {
-                cargo.load(source.machine());
+                if (source != null && target != null && allows(source, target)) cargo.load(source.machine());
                 if (cargo.empty()) {
                     releaseFreight(trips, station, link, cargo);
                     return;
                 }
                 setDirty();
             }
-            trips.moveFreight(server, station, cargo.lane, manifestId, from);
+            if (source != null && target != null && allows(source, target)) trips.moveFreight(server, station, cargo.lane, manifestId, from);
+            else { cargo.returning = true; setDirty(); }
         } else if (trips.freightAt(ground, station, cargo.lane, manifestId, to)) {
             if (cargo.empty()) {
-                trips.moveFreight(server, station, cargo.lane, manifestId, to);
-            } else {
-                if (cargo.deliver(target.machine())) setDirty();
-                if (cargo.empty()) releaseFreight(trips, station, link, cargo);
+                if (source != null && target != null && allows(source, target)) trips.moveFreight(server, station, cargo.lane, manifestId, to);
+                else releaseFreight(trips, station, link, cargo);
+                return;
             }
+            long now = ground.getGameTime();
+            if (cargo.unloadDeadline == 0) { cargo.unloadDeadline = now + 2400; setDirty(); }
+            if (cargo.returning || now >= cargo.unloadDeadline) {
+                if (!cargo.returning) { cargo.returning = true; setDirty(); }
+                trips.moveFreight(server, station, cargo.lane, manifestId, to);
+                return;
+            }
+            if (target != null && cargo.deliver(target.machine())) setDirty();
+            if (cargo.empty()) releaseFreight(trips, station, link, cargo);
         }
     }
 

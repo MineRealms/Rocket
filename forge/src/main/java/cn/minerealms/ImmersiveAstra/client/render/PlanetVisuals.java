@@ -87,7 +87,7 @@ public final class PlanetVisuals {
         if (style == null) return new Vector3f();
         var disc = PlanetEnvironment.clientDisc(level.dimension().location().toString());
         float radius = disc == null ? 0 : (float) disc.parentRadius();
-        float kind = "Jupiter".equals(style.anchor()) ? 1 : "Saturn".equals(style.anchor()) ? 2 : "moon".equals(style.body()) ? 3 : 0;
+        float kind = level.dimension().equals(cn.minerealms.ImmersiveAstra.expedition.Expeditions.BELT) ? 4 : "Jupiter".equals(style.anchor()) ? 1 : "Saturn".equals(style.anchor()) ? 2 : "moon".equals(style.body()) ? 3 : 0;
         return new Vector3f(radius, kind, style.orbital() ? 1 : 0);
     }
 

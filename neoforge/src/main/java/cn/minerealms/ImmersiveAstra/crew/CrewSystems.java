@@ -162,6 +162,10 @@ public final class CrewSystems {
         return true;
     }
 
+    public static boolean passengerReady(ServerPlayer player) {
+        return vacuumReady(player) && (!supply(player).isEmpty() || deny(player, "need_supply"));
+    }
+
     private static ItemStack supply(ServerPlayer player) {
         for (var stack : player.getInventory().items) {
             if (!stack.isEmpty() && stack.is(LIFE_SUPPORT.get())) return stack;
@@ -176,7 +180,7 @@ public final class CrewSystems {
         var data = player.getPersistentData();
         var cabin = data.getCompound(CABIN);
         if (matches(cabin, rocket) && cabin.getLong("Expires") > player.server.overworld().getGameTime()) return;
-        if (!ready(player)) return;
+        if (!(player.getUUID().equals(rocket.owner()) ? ready(player) : passengerReady(player))) return;
         supply(player).shrink(1);
         player.getInventory().setChanged();
         cabin.putUUID("Vehicle", rocket.getUUID());

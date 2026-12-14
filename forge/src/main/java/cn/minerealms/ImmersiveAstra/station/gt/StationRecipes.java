@@ -18,6 +18,7 @@ import net.minecraft.world.item.Items;
 import java.util.function.Consumer;
 
 import static com.gregtechceu.gtceu.api.data.tag.TagPrefix.plate;
+import static com.gregtechceu.gtceu.api.data.tag.TagPrefix.foil;
 
 public final class StationRecipes {
     private StationRecipes() {}
@@ -25,25 +26,55 @@ public final class StationRecipes {
     public static void register(Consumer<FinishedRecipe> provider) {
         int hv = GTValues.VA[GTValues.HV];
 
+        assembler("mli_blanket")
+                .inputItems(foil, GTMaterials.Aluminium, 8)
+                .inputItems(plate, GTMaterials.Polyethylene, 2)
+                .inputItems(plate, GTMaterials.Polytetrafluoroethylene)
+                .outputItems(StationBlocks.BLANKET.get(), 8)
+                .EUt(GTValues.VA[GTValues.HV]).duration(160).save(provider);
+
         assembler("s0_casing")
-                .inputItems(plate, GTMaterials.Steel, 4)
-                .inputItems(plate, GTMaterials.Aluminium, 2)
+                .inputItems(plate, GTMaterials.Aluminium, 4)
+                .inputItems(plate, GTMaterials.Steel, 2)
+                .inputItems(StationBlocks.BLANKET.get(), 2)
                 .inputItems(HvContent.SEAL.get(), 2)
-                .outputItems(StationBlocks.CASING_ITEM.get(), 4)
-                .EUt(hv).duration(200)
-                .save(provider);
+                .outputItems(StationBlocks.CASING_ITEM.get(), 8)
+                .EUt(GTValues.VA[GTValues.HV]).duration(220).save(provider);
+
+        assembler("s0_rib")
+                .inputItems(plate, GTMaterials.StainlessSteel, 2)
+                .inputItems(plate, GTMaterials.Aluminium, 4)
+                .inputItems(StationBlocks.BLANKET.get(), 2)
+                .inputItems(HvContent.SEAL.get(), 2)
+                .outputItems(StationBlocks.RIB_ITEM.get(), 8)
+                .EUt(GTValues.VA[GTValues.HV]).duration(260).save(provider);
+
+        assembler("s0_thermal")
+                .inputItems(StationBlocks.CASING_ITEM.get(), 4)
+                .inputItems(StationBlocks.BLANKET.get(), 2)
+                .inputItems(foil, GTMaterials.Aluminium, 4)
+                .outputItems(StationBlocks.THERMAL_ITEM.get(), 4)
+                .EUt(GTValues.VA[GTValues.HV]).duration(120).save(provider);
+
+        assembler("s0_shield")
+                .inputItems(StationBlocks.CASING_ITEM.get(), 4)
+                .inputItems(plate, GTMaterials.Aluminium, 2)
+                .inputItems(plate, GTMaterials.Polyethylene)
+                .inputItems(plate, GTMaterials.StainlessSteel)
+                .outputItems(StationBlocks.SHIELD_ITEM.get(), 4)
+                .EUt(GTValues.VA[GTValues.HV]).duration(160).save(provider);
 
         assembler("s0_floor")
                 .circuitMeta(24)
-                .inputItems(plate, GTMaterials.Steel, 3)
-                .inputItems(plate, GTMaterials.Aluminium, 1)
-                .outputItems(StationBlocks.FLOOR_ITEM.get(), 4)
-                .EUt(hv).duration(200)
-                .save(provider);
+                .inputItems(StationBlocks.FLOOR_ITEM.get(), 4)
+                .inputItems(StationBlocks.BLANKET.get())
+                .outputItems(StationBlocks.CASING_ITEM.get(), 4)
+                .EUt(hv).duration(80).save(provider);
 
         assembler("s0_window")
                 .inputItems(new ItemStack(Items.GLASS, 4))
-                .inputItems(plate, GTMaterials.Steel, 2)
+                .inputItems(plate, GTMaterials.Aluminium, 2)
+                .inputItems(plate, GTMaterials.Polytetrafluoroethylene)
                 .inputItems(HvContent.SEAL.get(), 2)
                 .outputItems(StationBlocks.WINDOW_ITEM.get(), 4)
                 .EUt(hv).duration(200)

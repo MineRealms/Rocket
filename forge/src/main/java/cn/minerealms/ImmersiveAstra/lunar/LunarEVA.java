@@ -6,6 +6,7 @@ import cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment;
 import net.minecraft.core.BlockPos;
 import cn.minerealms.ImmersiveAstra.equipment.EvaSuitPower;
 import cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem;
+import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import cn.minerealms.ImmersiveAstra.environment.PlanetClimate;
 import cn.minerealms.ImmersiveAstra.rocket.RocketEntity;
 import cn.minerealms.ImmersiveAstra.station.StationService;
@@ -56,7 +57,9 @@ public final class LunarEVA {
         if (PlanetClimate.managesExpeditionHazards(level)) return;
         var eye = BlockPos.containing(p.getEyePosition());
         var climate = Habitats.controlled(level, eye);
-        if ((!PlanetClimate.lacksOxygen(level) && !Habitats.needsProtection(level, eye))
+        if (Expeditions.isOuterWorld(level)) {
+            if (p.isCreative() || p.isSpectator() || climate.breathable()) return;
+        } else if ((!PlanetClimate.lacksOxygen(level) && !Habitats.needsProtection(level, eye))
                 || (climate.breathable() && climate.temperate())) return;
         consumeAirSecond(player);
     }

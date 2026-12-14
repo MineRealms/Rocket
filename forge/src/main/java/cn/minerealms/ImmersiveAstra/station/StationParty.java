@@ -21,9 +21,20 @@ record StationParty(UUID id, Set<UUID> members) {
         }
     }
 
-    static boolean contains(UUID owner, UUID bound, UUID actor) {
-        // Point lookups avoid enumerating the whole party during block use or menu validation.
-        return bound.equals(id(owner)) && bound.equals(id(actor));
+    static UUID leader(UUID bound) {
+        if (ACCESS == null || bound == null) return null;
+        try {
+            Object team = ACCESS.boundParty(bound);
+            return team == null ? null : (UUID) ACCESS.owner.invoke(team);
+        } catch (ReflectiveOperationException | LinkageError | ClassCastException ex) {
+            warn(ex);
+            return null;
+        }
+    }
+
+    static boolean contains(UUID bound, UUID actor) {
+        // A member must currently belong to the specific server-side party bound to this station.
+        return bound != null && bound.equals(id(actor));
     }
 
     private static final StationParty NONE = new StationParty(null, Set.of());
@@ -31,7 +42,14 @@ record StationParty(UUID id, Set<UUID> members) {
     private static boolean warned;
 
     private record Access(Method api, Method ready, Method manager, Method teamForPlayer,
-                          Method isParty, Method id, Method members) {
+                          Method isParty, Method id, Method members, Method byId, Method owner) {
+        Object boundParty(UUID bound) throws ReflectiveOperationException {
+            Object instance = api.invoke(null);
+            if (!Boolean.TRUE.equals(ready.invoke(instance))) return null;
+            var team = (Optional<?>) byId.invoke(manager.invoke(instance),bound);
+            return team.isPresent() && Boolean.TRUE.equals(isParty.invoke(team.get())) ? team.get() : null;
+        }
+
         Object party(UUID player) throws ReflectiveOperationException {
             Object apiInstance = api.invoke(null);
             if (!Boolean.TRUE.equals(ready.invoke(apiInstance))) return null;
@@ -44,7 +62,8 @@ record StationParty(UUID id, Set<UUID> members) {
 
     // Bind only the public 1.20.1 API. Older/missing versions keep explicit station roles.
     private static Access bind() {
-        if (!ModList.get().isLoaded("ftbteams")) return null;
+        var mods = ModList.get();
+        if (mods == null || !mods.isLoaded("ftbteams")) return null;
         try {
             String prefix = "dev.ftb.mods.ftbteams.api.";
             Method api = Class.forName(prefix + "FTBTeamsAPI").getMethod("api");
@@ -52,7 +71,8 @@ record StationParty(UUID id, Set<UUID> members) {
             Class<?> team = Class.forName(prefix + "Team");
             return new Access(api, api.getReturnType().getMethod("isManagerLoaded"), manager,
                     manager.getReturnType().getMethod("getTeamForPlayerID", UUID.class),
-                    team.getMethod("isPartyTeam"), team.getMethod("getId"), team.getMethod("getMembers"));
+                    team.getMethod("isPartyTeam"), team.getMethod("getId"), team.getMethod("getMembers"),
+                    manager.getReturnType().getMethod("getTeamByID", UUID.class), team.getMethod("getOwner"));
         } catch (ReflectiveOperationException | LinkageError ex) {
             warn(ex);
             return null;
@@ -61,10 +81,10 @@ record StationParty(UUID id, Set<UUID> members) {
 
     // Team#getMembers in FTB Teams 2001 is a Set<UUID>. Copy before publishing to the packet thread.
     @SuppressWarnings("unchecked")
-    static StationParty of(UUID owner) {
-        if (ACCESS == null) return NONE;
+    static StationParty of(UUID bound) {
+        if (ACCESS == null || bound == null) return NONE;
         try {
-            Object team = ACCESS.party(owner);
+            Object team = ACCESS.boundParty(bound);
             if (team == null) return NONE;
             var members = (Set<UUID>) ACCESS.members.invoke(team);
             return new StationParty((UUID) ACCESS.id.invoke(team), Set.copyOf(members));

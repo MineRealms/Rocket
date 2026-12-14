@@ -211,14 +211,14 @@ def patches(pack):
             "        }\n"
             "    #endif", "unlit depth-tested exhaust")
     for entity_id, names in (
-        (52010, ("crewed_rocket", "hv_unmanned_rocket", "lunar_lander", "lunar_descent_stage")),
+        (52010, ("crewed_rocket", "hv_unmanned_rocket", "lunar_lander", "lunar_descent_stage", "orbital_ferry")),
         (52011, ("launch_pad", "hv_launch_pad")),
     ):
         line = f"entity.{entity_id}=" + " ".join(f"immersiveastra:{name}" for name in names)
         present = [row.strip() for row in entity_ids.splitlines() if row.strip().startswith(f"entity.{entity_id}=")]
         legacy = f"entity.{entity_id}=immersiveastra:{names[0]}"
-        if present == [legacy]:
-            entity_ids = "\n".join(line if row.strip() == legacy else row for row in entity_ids.splitlines()) + "\n"
+        if present == [legacy] or (entity_id == 52010 and present == [line.rsplit(" ", 1)[0]]):
+            entity_ids = "\n".join(line if row.strip() == present[0] else row for row in entity_ids.splitlines()) + "\n"
         elif present and present != [line]:
             raise ValueError(f"RocketFlow entity ID collision: {entity_id}")
         elif not present:
@@ -309,6 +309,20 @@ def patches(pack):
         "    if (texture2D(depthtex0, texCoord).r >= 0.999999 && isEyeInWater == 0) {\n"
         "        color = rocketAtmosphere(color, rocketViewRay(texCoord), rocketSunVector());\n"
         "    }\n\n    DoBSLTonemap(color);")
+    if "// ROCKET_ORBIT_TARGET_GUARD" not in composite:
+        source = "    vec3 color = texture2D(colortex0, texCoord).rgb;"
+        guard = """    // ROCKET_ORBIT_TARGET_GUARD
+    // A mod atlas temporarily bound in place of the full screen scene cannot
+    // be sampled with normalized screen UVs. Keep the previous resolved frame.
+    #ifdef OVERWORLD
+        if (AstraSceneActive > .5 && any(notEqual(textureSize(colortex0, 0), textureSize(depthtex0, 0)))
+                && all(equal(textureSize(colortex2, 0), textureSize(depthtex0, 0)))) {
+            gl_FragData[0] = vec4(texelFetch(colortex2, texelCoord, 0).rgb, 1.0);
+            return;
+        }
+    #endif
+"""
+        composite = replace_once(composite, source, guard + source, "orbital frame binding")
     lighting_path = pack / "shaders/lib/lighting/mainLighting.glsl"
     changes = vacuum_patches(pack, {common_path: common, deferred_path: deferred, composite_path: composite,
             fog_path: fog, cave_path: cave, entities_path: entities, entity_ids_path: entity_ids,

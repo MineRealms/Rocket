@@ -44,7 +44,7 @@ public final class WorkflowRegression {
         }
         active = store.create(center, owner);
         active.draft = graph;
-        active.publish();
+        active.publish(active.owner, 0L);
         check(WorkflowProgram.manual(active), "manual graph started");
         store.setDirty();
 

@@ -21,6 +21,10 @@ import net.neoforged.neoforge.registries.RegisterEvent;
 
 public final class ElevatorSystems {
     private static final DeferredRegister<EntityType<?>> TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, "immersiveastra");
+    public static final DeferredHolder<EntityType<?>, EntityType<cn.minerealms.ImmersiveAstra.freight.OrbitalFerry>> ORBITAL_FERRY =
+            TYPES.register("orbital_ferry", () -> EntityType.Builder.<cn.minerealms.ImmersiveAstra.freight.OrbitalFerry>of(
+                    cn.minerealms.ImmersiveAstra.freight.OrbitalFerry::new, MobCategory.MISC).sized(3.8f, 2f)
+                    .clientTrackingRange(12).updateInterval(1).noSummon().noSave().fireImmune().build("immersiveastra:orbital_ferry"));
     public static final DeferredHolder<EntityType<?>, EntityType<ElevatorCabinEntity>> CABIN =
             TYPES.register("elevator_cabin", () -> EntityType.Builder.of(ElevatorCabinEntity::new, MobCategory.MISC)
                     .sized(2, 4).noSave().noSummon().fireImmune().clientTrackingRange(14).updateInterval(1)
@@ -43,9 +47,12 @@ public final class ElevatorSystems {
         TYPES.register(bus);
         bus.addListener(ElevatorSystems::register);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ElevatorRoutes::interact);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ElevatorRoutes::commands);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ElevatorRelay::interact);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ElevatorRoutes::tick);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ElevatorRoutes::login);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ElevatorRoutes::logout);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ElevatorRoutes::mount);
     }
 
     private static boolean registered;
@@ -53,12 +60,14 @@ public final class ElevatorSystems {
         if (registered) return;
         registered = true;
         SpaceMining.registerMachines();
+        cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyards.registerMachines();
         ElevatorTerminals.registerMachines();
         HeavyElevatorModules.registerMachines();
     }
 
     public static void addRecipes(RecipeOutput out) {
         SpaceMining.addRecipes(out);
+        cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyards.addRecipes(out);
         ElevatorTerminals.addRecipes(out);
         HeavyElevatorModules.addRecipes(out);
     }

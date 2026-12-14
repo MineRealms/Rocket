@@ -46,6 +46,17 @@ public final class HvFlightAssertions {
             for(int i=0;i<48_100&&!ship.terminal();i++)ship.step(.05);
             check(ship.phase()==HvFlightComputer.Phase.LANDED,"loaded or unloaded cargo return: "+ship.snapshot());
         }
+        double crewMass = HvVehicle.C20.payloadMass + 2 * HvCargo.CREW_MASS + HvCargo.C20_LUGGAGE;
+        var passengerFlight = new HvFlightComputer(HvVehicle.C20);
+        passengerFlight.loadPayload(crewMass);
+        check(passengerFlight.begin(), "C20 departs with both seats and maximum luggage occupied");
+        for (int step = 0; step < 18_000 && !passengerFlight.terminal()
+                && passengerFlight.phase() != HvFlightComputer.Phase.ORBIT; step++) passengerFlight.step(.05);
+        check(passengerFlight.verifiedOrbit() && passengerFlight.hasReturnReserve(crewMass),
+                "full passenger payload reaches orbit with enough return propellant");
+        check(passengerFlight.returnFromOrbit(), "full passenger capsule initiates return");
+        for (int step = 0; step < 48_100 && !passengerFlight.terminal(); step++) passengerFlight.step(.05);
+        check(passengerFlight.phase() == HvFlightComputer.Phase.LANDED, "full passenger capsule lands");
         check(HvCargo.freightUnits(HvVehicle.C20, false) == 290, "C20 legacy freight capacity");
         check(HvCargo.freightUnits(HvVehicle.H40, false) == 1340, "H40 heavy item capacity");
         var fullHeavy = new HvFlightComputer(HvVehicle.H40);

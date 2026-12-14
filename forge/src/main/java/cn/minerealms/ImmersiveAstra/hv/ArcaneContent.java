@@ -49,6 +49,13 @@ public final class ArcaneContent {
                     return InteractionResultHolder.success(stack);
                 }
             });
+    public static final RegistryObject<net.minecraft.world.entity.EntityType<AlfheimSkiff>> ALFHEIM_SKIFF =
+            cn.minerealms.ImmersiveAstra.rocket.RocketRegistry.ENTITIES.register("alfheim_skiff",
+                    () -> net.minecraft.world.entity.EntityType.Builder.of(AlfheimSkiff::new, net.minecraft.world.entity.MobCategory.MISC)
+                            .sized(AlfheimSkiff.WIDTH, AlfheimSkiff.HEIGHT).clientTrackingRange(8).updateInterval(3).build("alfheim_skiff"));
+    public static final RegistryObject<Item> ALFHEIM_SKIFF_ITEM = ITEMS.register("alfheim_skiff", AlfheimSkiff.Kit::new);
+    public static final RegistryObject<Item> ALFHEIM_CHARGE = part("alfheim_charge", Rarity.RARE);
+
     private static final Mixture THAUMIC = new Mixture(HvPropulsion.THAUMIC_EV_V1,0xff8f62bc);
     private static final Mixture STARLIGHT = new Mixture(HvPropulsion.STARLIGHT_EV_V1,0xffa8d5ee);
 
@@ -97,7 +104,11 @@ public final class ArcaneContent {
             items.add(STARLIGHT_FOCUS.get().getDefaultInstance());
             items.add(STARLIGHT.bucket.get().getDefaultInstance());
         }
-        if(alfheimEnabled())items.add(ALFHEIM_NAVIGATOR.get().getDefaultInstance());
+        if (alfheimEnabled()) {
+            items.add(ALFHEIM_NAVIGATOR.get().getDefaultInstance());
+            items.add(ALFHEIM_SKIFF_ITEM.get().getDefaultInstance());
+            items.add(ALFHEIM_CHARGE.get().getDefaultInstance());
+        }
         return items;
     }
 

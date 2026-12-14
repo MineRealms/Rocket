@@ -97,13 +97,19 @@ public class IA
                 LunarResonance.displayItems(output);
                 OrbitalSalvage.displayItems(output);
             cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.display(output);
+            cn.minerealms.ImmersiveAstra.belt.ruins.RuinPlatform.display(output);
             cn.minerealms.ImmersiveAstra.planetary.PlanetContent.display(output);
                 cn.minerealms.ImmersiveAstra.civilization.Civilization.displayItems(output);
                 cn.minerealms.ImmersiveAstra.venus.VenusContent.displayItems(output);
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.CASING_ITEM.get());
-                output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.FLOOR_ITEM.get());
+                output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.RIB_ITEM.get());
+                output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.THERMAL_ITEM.get());
+                output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.SHIELD_ITEM.get());
+                output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.BLANKET.get());
+                output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.STRING.get());
                 output.accept(cn.minerealms.ImmersiveAstra.station.StationBlocks.WINDOW_ITEM.get());
                 cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.display(output);
+                cn.minerealms.ImmersiveAstra.board.Boards.display(output);
                 output.accept(cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.FRAME_ITEM.get());
                 output.accept(cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.CONTROLLER_ITEM.get());
                 if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
@@ -154,6 +160,9 @@ public class IA
         LunarResonance.register(modEventBus);
         OrbitalSalvage.register(modEventBus);
         cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.belt.salvage.SalvagePlatform.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.belt.life.BeltLife.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.belt.ruins.RuinPlatform.register();
         cn.minerealms.ImmersiveAstra.planetary.PlanetContent.register(modEventBus);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
                 (net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock e) -> {
@@ -169,6 +178,7 @@ public class IA
         cn.minerealms.ImmersiveAstra.station.StationEquipment.init();
         cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.register(modEventBus);
         cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.board.Boards.register(modEventBus);
         cn.minerealms.ImmersiveAstra.station.StationLunarPort.register(modEventBus);
         cn.minerealms.ImmersiveAstra.freight.FreightBlocks.register(modEventBus);
         cn.minerealms.ImmersiveAstra.environment.HabitatBlocks.register(modEventBus);
@@ -190,6 +200,8 @@ public class IA
             cn.minerealms.ImmersiveAstra.elevator.ElevatorTerminals.init(modEventBus);
             cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorModules.init(modEventBus);
             cn.minerealms.ImmersiveAstra.mining.SpaceMining.init(modEventBus);
+            cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyards.init(modEventBus);
+            cn.minerealms.ImmersiveAstra.propulsion.OrbitalDriveParts.init(modEventBus);
             cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips.init();
             cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.init();
             MinecraftForge.EVENT_BUS.register(cn.minerealms.ImmersiveAstra.hv.HvVerification.class);
@@ -200,10 +212,12 @@ public class IA
         cn.minerealms.ImmersiveAstra.rocket.RocketSounds.SOUNDS.register(modEventBus);
         FlightNetwork.register();
         cn.minerealms.ImmersiveAstra.network.IntegrationNetwork.register();
+        cn.minerealms.ImmersiveAstra.space.MicrogravityNetwork.register();
         TerrainNetwork.register();
         RocketNetwork.register();
         cn.minerealms.ImmersiveAstra.telemetry.TelemetryScreenNetwork.register();
         cn.minerealms.ImmersiveAstra.station.StationNetwork.register();
+        cn.minerealms.ImmersiveAstra.station.DirectoryBridge.register();
 
         // Register the commonSetup method for modloading
         modEventBus.addListener(this::commonSetup);
@@ -269,6 +283,7 @@ public class IA
             cn.minerealms.ImmersiveAstra.client.render.ClientStationScene.init();
             if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
                 cn.minerealms.ImmersiveAstra.client.rocket.MiningRigRenderer.init();
+                cn.minerealms.ImmersiveAstra.client.rocket.ShipyardRenderer.init();
             }
             // Some client setup code
             LOGGER.info("HELLO FROM CLIENT SETUP");

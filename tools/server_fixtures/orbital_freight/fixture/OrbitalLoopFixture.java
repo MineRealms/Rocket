@@ -95,7 +95,7 @@ public final class OrbitalLoopFixture {
 
     @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event) {
         String stage = System.getProperty("astra.loop.stage");
-        if (stage == null || stage.startsWith("s50") || stage.equals("showcase") || stage.equals("pipeworkshop") || stage.equals("hatches") || stage.startsWith("signal") || finished || event.phase != TickEvent.Phase.END || event.getServer().getTickCount()<45) return;
+        if (stage == null || stage.startsWith("s50") || stage.equals("showcase") || stage.equals("pipeworkshop") || stage.equals("hatches") || stage.equals("elevatorcrew") || stage.startsWith("signal") || finished || event.phase != TickEvent.Phase.END || event.getServer().getTickCount()<45) return;
         var server = event.getServer();
         var ground = server.overworld();
         try {

@@ -37,6 +37,7 @@ public final class HvRecipes {
                 .save(provider);
 
         assembler("tank_panel")
+                .circuitMeta(18)
                 .inputItems(plate, GTMaterials.Aluminium, 2)
                 .inputItems(plate, GTMaterials.Steel)
                 .outputItems(HvContent.TANK_PANEL.get(), 2)
@@ -44,18 +45,27 @@ public final class HvRecipes {
                 .save(provider);
 
         assembler("pv_cell")
-                .inputItems(dust, GTMaterials.Silicon, 2)
+                .inputItems(GTItems.SILICON_WAFER.get())
                 .inputItems(plate, GTMaterials.Copper)
-                .inputItems(new ItemStack(Items.GLASS))
+                .inputItems(com.gregtechceu.gtceu.api.data.tag.TagPrefix.wireFine, GTMaterials.Silver, 2)
+                .inputItems(new ItemStack(Items.GLASS, 2))
                 .outputItems(HvContent.PV_CELL.get(), 2)
                 .EUt(hv).duration(300)
                 .save(provider);
 
+        assembler("pv_string")
+                .inputItems(HvContent.PV_CELL.get(), 4)
+                .inputItems(com.gregtechceu.gtceu.common.data.GTItems.DIODE.get())
+                .inputItems(com.gregtechceu.gtceu.api.data.tag.TagPrefix.foil, GTMaterials.Copper, 4)
+                .inputItems(plate, GTMaterials.Polyethylene)
+                .outputItems(cn.minerealms.ImmersiveAstra.station.StationBlocks.STRING.get(), 2)
+                .EUt(GTValues.VA[GTValues.HV]).duration(160).save(provider);
+
         assembler("photovoltaic_panel")
-                .inputItems(HvContent.PV_CELL.get(),4)
-                .inputItems(plate,GTMaterials.Steel,2)
-                .inputItems(plate,GTMaterials.Copper,2)
-                .inputItems(new ItemStack(Items.GLASS))
+                .inputItems(cn.minerealms.ImmersiveAstra.station.StationBlocks.STRING.get(), 2)
+                .inputItems(plate, GTMaterials.Aluminium, 2)
+                .inputItems(cn.minerealms.ImmersiveAstra.station.StationBlocks.BLANKET.get())
+                .inputItems(HvContent.SEAL.get())
                 .outputItems(cn.minerealms.ImmersiveAstra.hv.HvBlocks.PHOTOVOLTAIC_PANEL_ITEM.get())
                 .EUt(hv).duration(300).save(provider);
 

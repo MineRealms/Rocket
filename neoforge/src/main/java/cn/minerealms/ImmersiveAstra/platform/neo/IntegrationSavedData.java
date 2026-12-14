@@ -8,6 +8,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 public final class IntegrationSavedData extends SavedData {
     private String backend = "";
     private BodyCatalog catalog;
+    private net.minecraft.resources.ResourceLocation stationHost;
 
     private IntegrationSavedData() {}
 
@@ -17,6 +18,7 @@ public final class IntegrationSavedData extends SavedData {
         if (!backend.equals("builtin") && !backend.equals("gcyr"))
             throw new IllegalStateException("Unknown saved planet backend: " + backend);
         catalog = BodyCatalog.load(tag.getCompound("Catalog"));
+        if (tag.contains("StationHost")) stationHost = net.minecraft.resources.ResourceLocation.tryParse(tag.getString("StationHost"));
     }
 
     public static IntegrationSavedData get(MinecraftServer server) {
@@ -24,6 +26,19 @@ public final class IntegrationSavedData extends SavedData {
     }
 
     public String backend() { return backend; }
+
+    net.minecraft.resources.ResourceLocation stationHost(MinecraftServer server, BodyCatalog next) {
+        if (stationHost != null) return stationHost;
+        var old = server.getLevel(cn.minerealms.ImmersiveAstra.space.SpaceRuntime.SPACE);
+        var earth = next.binding(net.minecraft.world.level.Level.OVERWORLD, "gcyr");
+        boolean oldInstallations = old != null
+                && (cn.minerealms.ImmersiveAstra.station.StationSystems.hasStoredStations(old)
+                || cn.minerealms.ImmersiveAstra.elevator.ElevatorRoutes.hasStoredRoutes(old));
+        stationHost = earth == null || oldInstallations || server.getLevel(earth.counterpart()) == null
+                ? cn.minerealms.ImmersiveAstra.space.SpaceRuntime.SPACE.location() : earth.counterpart().location();
+        setDirty();
+        return stationHost;
+    }
 
     public void bind(String selected, BodyCatalog next) {
         if (!backend.isEmpty() && !backend.equals(selected))
@@ -40,6 +55,7 @@ public final class IntegrationSavedData extends SavedData {
         tag.putInt("Schema", 1);
         tag.putString("Backend", backend);
         if (catalog != null) tag.put("Catalog", catalog.save());
+        if (stationHost != null) tag.putString("StationHost", stationHost.toString());
         return tag;
     }
 }

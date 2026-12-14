@@ -28,8 +28,10 @@ public final class StationTopology {
 
     private StationTopology() {}
 
-    record Port(BlockPos lower, Direction outward) {
+    record Port(BlockPos lower, Direction outward, boolean single) {
+        Port(BlockPos lower, Direction outward) { this(lower, outward, false); }
         List<BlockPos> panels() {
+            if (single) return List.of(lower);
             return outward.getAxis().isVertical() ? List.of(lower) : List.of(lower, lower.above());
         }
     }
@@ -50,6 +52,35 @@ public final class StationTopology {
             case EXTENDED -> Blueprint.EXTENDED;
             default -> Blueprint.COMPACT;
         };
+    }
+
+    static boolean ladderSupport(StationLayout layout, BlockPos cell) {
+        if (cell.getX() != NODE_X || cell.getZ() != layout.nodeZ + 1) return false;
+        return Math.abs(cell.getY() - CENTER_Y) <= 1
+                || Math.abs(cell.getY() - CENTER_Y - layout.levelSpacing) <= 1
+                || Math.abs(cell.getY() - CENTER_Y + layout.levelSpacing) <= 1;
+    }
+
+    static boolean serviceNeck(StationLayout layout, BlockPos cell) {
+        return cell.getX() == NODE_X && cell.getZ() >= layout.serviceLength - 1
+                && cell.getZ() <= layout.nodeZ - RADIUS && (cell.getY() == 1 || cell.getY() == 2);
+    }
+
+    static void openDeckConnection(ServerLevel level, StationData.Station station, int deck) {
+        var layout = station.layout();
+        int bottom = deck == 1 ? CENTER_Y : CENTER_Y - layout.levelSpacing;
+        var gate = pair(port(layout, bottom, Direction.UP), port(layout, bottom + layout.levelSpacing, Direction.DOWN), null);
+        var panel = StationBulkhead.panel(gate.axis());
+        for (var local : gate.panels()) {
+            var pos = station.anchor().offset(local);
+            if (!level.hasChunkAt(pos) || !level.getBlockState(pos).equals(panel)
+                    || !level.getEntities((Entity) null, new AABB(pos), entity -> entity instanceof net.minecraft.world.entity.LivingEntity).isEmpty())
+                return;
+        }
+        for (var local : gate.panels()) {
+            level.setBlock(station.anchor().offset(local), Blocks.AIR.defaultBlockState(),
+                    net.minecraft.world.level.block.Block.UPDATE_CLIENTS | net.minecraft.world.level.block.Block.UPDATE_SUPPRESS_DROPS);
+        }
     }
 
     static int deck(StationLayout layout, BlockPos cell) {
@@ -228,6 +259,8 @@ public final class StationTopology {
         return result;
     }
 
+    static List<Port> sockets(StationData.Station s) { return form(s.layout()).freePorts(); }
+
     static Port freePort(ServerLevel level, StationData.Station station, BlockPos world) {
         var local = world.subtract(station.anchor());
         var gate = gate(station, world);
@@ -279,7 +312,8 @@ public final class StationTopology {
         var anchor = station.anchor();
         var volume = new HashSet<BlockPos>();
         for (var cell : base.interior()) {
-            if (station.hasDeck(deck(station.layout(), cell))) volume.add(cell);
+            if (station.hasDeck(deck(station.layout(), cell))
+                    && (!station.openPassages || cell.getY() != 2 || !serviceNeck(station.layout(), cell))) volume.add(cell);
         }
         for (var annex : station.annexes) volume.addAll(annex.interior());
         if (station.lunarCollar) volume.addAll(StationLunarPort.VOLUME);
@@ -292,11 +326,29 @@ public final class StationTopology {
                 var pos = anchor.offset(cell);
                 if (!level.hasChunkAt(pos)) continue;
                 var state = level.getBlockState(pos);
-                if (gate.equals(opening) || state.is(StationBlocks.BULKHEAD.get()) && state.getValue(BlockStateProperties.OPEN)) {
+                boolean extraDoorOpen = (state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock
+                        || state.is(cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.PANEL.get()))
+                        && state.getValue(BlockStateProperties.OPEN);
+                boolean passage = station.openPassages && (state.isAir() || extraDoorOpen)
+                        && gate.connected() && gate.module() == null
+                        && (gate.axis().isVertical() && gate.panels().size() == 2
+                        && gate.panels().stream().allMatch(panel -> gateAvailable(station, gate, panel))
+                        || cell.getY() == 1 && serviceNeck(station.layout(), cell)
+                        || cell.getX() == 2 && cell.getZ() == 0);
+                if (passage || gate.equals(opening) || state.is(StationBlocks.BULKHEAD.get()) && state.getValue(BlockStateProperties.OPEN)) {
                     volume.add(cell);
                 }
             }
         }
+        // Closed player-installed seals split adjacent rooms before the pressure walk.
+        volume.removeIf(cell -> {
+            var pos = anchor.offset(cell);
+            if (!level.hasChunkAt(pos)) return false;
+            var state = level.getBlockState(pos);
+            return (state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock
+                    || state.is(cn.minerealms.ImmersiveAstra.station.airlock.AirlockBlocks.PANEL.get()))
+                    && !state.getValue(BlockStateProperties.OPEN);
+        });
         boolean sealedBerth = volume.contains(new BlockPos(2, 1, -3)) && StationTemplate.sealedCrewCarrier(level, station) != null;
         boolean sealedLunar = volume.contains(StationLunarPort.OUTER) && StationLunarPort.sealedByLander(level, station);
         var remaining = new HashSet<>(volume);

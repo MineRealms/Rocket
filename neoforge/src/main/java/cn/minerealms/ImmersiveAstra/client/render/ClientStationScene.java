@@ -1,18 +1,17 @@
 package cn.minerealms.ImmersiveAstra.client.render;
 
-import cn.minerealms.ImmersiveAstra.core.celestial.PlanetEnvironment;
 import cn.minerealms.ImmersiveAstra.Astra;
 
 
 import net.minecraft.client.Minecraft;
+import cn.minerealms.ImmersiveAstra.core.celestial.PlanetEnvironment;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.entity.Entity;
+import cn.minerealms.ImmersiveAstra.core.station.StationRegions;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import org.joml.Vector3f;
@@ -25,9 +24,16 @@ public final class ClientStationScene {
                          Vec3 earth,Vec3 moon,double sunRadius,Vec3 localBody,double localRadius,double groundLight) {}
     private static Frame previous,current;
     private static ResourceLocation host;
-    private static int stationSlot=-1;
+    private static StationRegions.Area area;
     private static long ticks,received;
     private ClientStationScene(){}
+
+    @SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.HIGHEST)
+    public static void seated(net.neoforged.neoforge.client.event.RenderPlayerEvent.Pre event) {
+        if (event.getEntity().getVehicle() instanceof cn.minerealms.ImmersiveAstra.freight.OrbitalFerry ferry
+                && !ferry.freighter()) event.setCanceled(true);
+    }
+
 
     private static Vec3 vector(CompoundTag tag,String name){return new Vec3(tag.getDouble(name+"X"),tag.getDouble(name+"Y"),tag.getDouble(name+"Z"));}
     private static boolean finite(Vec3 v){return Double.isFinite(v.x)&&Double.isFinite(v.y)&&Double.isFinite(v.z);}
@@ -45,6 +51,8 @@ public final class ClientStationScene {
         ResourceLocation dimension=ResourceLocation.tryParse(packet.getString("Dimension"));
         host=ResourceLocation.tryParse(packet.getString("Host"));
         UUID station=packet.hasUUID("Current")?packet.getUUID("Current"):null;
+        area = station == null || !packet.contains("CurrentX",Tag.TAG_INT) || !packet.contains("CurrentZ",Tag.TAG_INT)
+                ? null : new StationRegions.Area(packet.getInt("CurrentX"),packet.getInt("CurrentZ"));
 
         Vec3 sun=vector(tag,"Sun"),earth=vector(tag,"Earth"),moon=vector(tag,"Moon");
         double radius=tag.getDouble("SunRadius");
@@ -62,15 +70,17 @@ public final class ClientStationScene {
         if(!Double.isFinite(groundLight)){clear();return;}
         Frame next=new Frame(dimension,station,body.substring(separator+1),tag.getBoolean("Surface"),
                 sun.normalize(),earth,moon,radius,localBody,localRadius,Math.max(0,Math.min(1,groundLight)));
-        previous=current!=null&&current.dimension.equals(next.dimension)&&java.util.Objects.equals(current.station,next.station)?current:next;
+        previous=current!=null&&current.dimension.equals(next.dimension)&&(java.util.Objects.equals(current.station,next.station)
+                || packet.getBoolean("InShuttle"))?current:next;
         current=next;received=ticks;
     }
-    private static void clear(){current=previous=null;}
+    private static void clear(){current=previous=null; area=null;}
     public static void resourcesReloaded(){clear();}
     public static boolean active(){
-        var level=Minecraft.getInstance().level;
-        return current!=null&&level!=null&&current.dimension.equals(level.dimension().location())
-                &&ticks-received<80;
+        var client=Minecraft.getInstance();
+        return current!=null&&client.level!=null&&current.dimension.equals(client.level.dimension().location())
+                && (area == null || !current.dimension.equals(host) || client.player != null
+                    && area.contains(client.player.getX(),client.player.getZ())) && ticks-received<80;
     }
     public static boolean surface(){return active()&&current.surface;}
     public static String body(){return active()?current.body:"";}

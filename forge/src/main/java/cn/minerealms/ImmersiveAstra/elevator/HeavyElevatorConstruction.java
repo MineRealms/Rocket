@@ -174,6 +174,13 @@ public final class HeavyElevatorConstruction extends SavedData {
         tickets.put(route,ticket);freight.remove(route);setDirty();
     }
 
+    public static boolean busy(ServerLevel level, UUID route) {
+        var data = storage(level);
+        var ticket = data.tickets.get(route);
+        return data.freight.getOrDefault(route,0) > 0 || ticket != null && (!ticket.operational
+                || ticket.chunk < Plans.ORBITAL.size() || ticket.walkwayChunk < Plans.WALKWAYS.size());
+    }
+
     private static HeavyElevatorConstruction storage(ServerLevel level) {
         return level.getServer().overworld().getDataStorage().computeIfAbsent(
                 HeavyElevatorConstruction::load, HeavyElevatorConstruction::new,
@@ -418,8 +425,7 @@ public final class HeavyElevatorConstruction extends SavedData {
         if (!loaded) return;
         var existing = com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(level, controller);
         if (existing instanceof ElevatorTerminalMachine terminal && terminal.getFrontFacing() == Direction.NORTH
-                && (terminal.isFormed() || terminal.checkPatternWithLock())) {
-            if (!terminal.isFormed()) terminal.onStructureFormed();
+                && (terminal.isFormed() || ElevatorFormation.tryForm(terminal))) {
             if (!terminal.isFormed()) return;
             blocked(ticket, null);
             ticket.operational = true;

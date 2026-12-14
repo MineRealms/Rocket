@@ -29,7 +29,31 @@ public final class StationNetwork {
     private record Scope(ResourceLocation dimension,int slot){}
     private static final Map<UUID,Scope> lastSent=new HashMap<>();
     private StationNetwork(){}
+    private record Draft(CompoundTag tag){}
+    private record Response(CompoundTag tag){}
+    static void edit(CompoundTag tag){CHANNEL.sendToServer(new Draft(tag));}
+    static void planner(ServerPlayer p, CompoundTag tag){CHANNEL.send(PacketDistributor.PLAYER.with(()->p),new Response(tag));}
+    private record Yard(CompoundTag tag){}
+    // Isolate ClientLevel from verification of the common packet registrar on a dedicated server.
+    private static final class YardClient {
+        static void receive(CompoundTag tag) {
+            cn.minerealms.ImmersiveAstra.shipyard.YardVisuals.receive(
+                    net.minecraft.client.Minecraft.getInstance().level,tag);
+        }
+    }
+    public static void sendYard(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos, CompoundTag tag){
+        CHANNEL.send(PacketDistributor.TRACKING_CHUNK.with(()->level.getChunkAt(pos)),new Yard(tag));
+    }
     public static void register(){
+        CHANNEL.messageBuilder(Yard.class,4,NetworkDirection.PLAY_TO_CLIENT)
+                .encoder((m,b)->b.writeNbt(m.tag)).decoder(b->new Yard(b.readNbt()))
+                .consumerMainThread((m,c)->YardClient.receive(m.tag)).add();
+        CHANNEL.messageBuilder(Draft.class,2,NetworkDirection.PLAY_TO_SERVER)
+                .encoder((m,b)->b.writeNbt(m.tag)).decoder(b->new Draft(b.readNbt()))
+                .consumerMainThread((m,c)->{var p=c.get().getSender(); if(p!=null && m.tag!=null)CabinYard.handle(p,m.tag);}).add();
+        CHANNEL.messageBuilder(Response.class,3,NetworkDirection.PLAY_TO_CLIENT)
+                .encoder((m,b)->b.writeNbt(m.tag)).decoder(b->new Response(b.readNbt()))
+                .consumerMainThread((m,c)->{if(m.tag!=null)CabinScreen.receive(m.tag);}).add();
         CHANNEL.messageBuilder(Snapshot.class,0,NetworkDirection.PLAY_TO_CLIENT).encoder((m,b)->b.writeNbt(m.tag)).decoder(b->new Snapshot(b.readNbt())).consumerMainThread((m,c)->{if(m.tag!=null)receiver.accept(m.tag);}).add();
         CHANNEL.messageBuilder(CabinControl.class,1,NetworkDirection.PLAY_TO_SERVER)
                 .encoder((m,b)->{}).decoder(b->new CabinControl())
@@ -57,6 +81,7 @@ public final class StationNetwork {
             cn.minerealms.ImmersiveAstra.space.SpaceFields.writeStation(player.level(),current.anchor(),root);
             root.putUUID("Current",current.id);
             root.putInt("CurrentSlot",current.slot);
+            root.putString("CurrentBody",current.body);
             root.putLong("Revision",current.revision);
         }
         if(player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity cabin
@@ -81,6 +106,14 @@ public final class StationNetwork {
             }
         }
         CelestialService.writeLighting(player.level().dimension().location(),root);
+        if (player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.freight.OrbitalFerry ferry && !ferry.freighter()) {
+            var view=ferry.sky();
+            if (view!=null) {
+                root.putBoolean("InShuttle",true);
+                putView(root,view,false,ferry.skyBody());
+                cn.minerealms.ImmersiveAstra.freight.FerryFlight.light(root,view);
+            }
+        }
         root.putString("Dimension",player.level().dimension().location().toString());
         root.putString("Host",StationService.host(player.server).location().toString());
         if(net.minecraftforge.fml.ModList.get().isLoaded("gtceu"))

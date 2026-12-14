@@ -67,14 +67,18 @@ final class WorkflowEnvironment {
         int tier = machine instanceof TelemetryCenterMachine telemetry ? telemetry.workflowTier() : GTValues.EV;
         for (var station : StationSystems.all(server)) {
             if (!ledger.shares(center, station.owner) && !station.canAccessCargo(actor)) continue;
-            if (station.anchor() == null) continue;
-            add("station", station.name(), station.id, station);
+            if (station.sealed || station.anchor() == null) continue;
+            add("station", station.label(), station.id, station);
             // A connected 1.21 station provides two different workflow assets.
             if (tier >= GTValues.IV && ElevatorRoutes.paired(server, station)) {
                 UUID elevatorId = UUID.nameUUIDFromBytes(("elevator:" + station.id)
                         .getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                add("elevator", station.name(), elevatorId, station);
+                add("elevator", station.label(), elevatorId, station);
             }
+        }
+
+        if (tier >= GTValues.IV) {
+            for (var lift : ElevatorRoutes.freightSites(server, actor::equals)) add("elevator", lift.label(), lift.id(), lift);
         }
 
         if (net.neoforged.fml.ModList.get().isLoaded("gcyr")) {
@@ -83,7 +87,7 @@ final class WorkflowEnvironment {
                 add("satellite", satellite.label(), satellite.id(), satellite);
             }
         }
-        for (var route : freight.views(owner -> ledger.shares(center, owner))) {
+        for (var route : freight.displayViews(server, owner -> ledger.shares(center, owner), actor)) {
             if (freight.workflowRouteAccess(center, route.id())) add("route", route.name(), route.id(), route);
         }
         for (var bus : freight.workflowBuses(center)) {
@@ -329,6 +333,11 @@ final class WorkflowEnvironment {
                 && freight.workflowRoute(asset.id, actor, enabled, target);
     }
 
+    Boolean shuttleClear(String route) {
+        var asset = asset(route);
+        return asset != null && asset.value instanceof FreightData.View ? freight.shuttleClear(server, asset.id, actor) : null;
+    }
+
     boolean requestFreight(String route, UUID operation, int amount, long timeout) {
         var asset = asset(route);
         return asset != null && asset.value instanceof FreightData.View
@@ -344,7 +353,7 @@ final class WorkflowEnvironment {
     }
 
     private void keep(StationService station) {
-        var space = server.getLevel(SpaceRuntime.SPACE);
+        var space = server.getLevel(SpaceRuntime.host());
         if (space != null) station.keepForWorkflow(space);
     }
 
@@ -366,14 +375,16 @@ final class WorkflowEnvironment {
 
     boolean elevator(String id, String route) {
         var asset = asset(id);
-        return asset != null && asset.value instanceof StationService station
-                && asset.kind.equals("elevator") && freight.workflowElevator(uuid(route), actor, station);
+        if (asset == null || !asset.kind.equals("elevator")) return false;
+        if (asset.value instanceof ElevatorRoutes.FreightSite lift) return freight.workflowElevator(uuid(route), actor, lift);
+        return asset.value instanceof StationService station && freight.workflowElevator(uuid(route), actor, station);
     }
 
     Long elevatorProgress(String id) {
         var asset = asset(id);
-        if (asset == null || !(asset.value instanceof StationService station) || !asset.kind.equals("elevator")) return null;
-        return Math.round(100 * ElevatorRoutes.progress(server, station));
+        if (asset == null || !asset.kind.equals("elevator")) return null;
+        if (asset.value instanceof ElevatorRoutes.FreightSite lift) return Math.round(100 * ElevatorRoutes.freightProgress(server, lift));
+        return asset.value instanceof StationService station ? Math.round(100 * ElevatorRoutes.progress(server, station)) : null;
     }
 
     Long pipeMetric(String id, String metric, String material) {

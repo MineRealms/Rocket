@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>天港 · 空间站规划台 | IA</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a121d;color:#dbe6ec;font:14px/1.55 "Microsoft YaHei",sans-serif}main{max-width:1620px;margin:auto;padding:22px 3vw}header,.bar,.row,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:10px}header{margin:0 0 20px}.logo{display:inline-grid;place-content:center;font:900 italic 24px Arial;background:#79e2cc;color:#102533;width:48px;height:44px;clip-path:polygon(0 0,100% 0,100% 76%,77% 100%,0 100%)}h1{font-size:20px;margin:0;letter-spacing:1px}small,.sub,footer{font-size:12px;color:#94aabd}b,em{font-style:normal;font-weight:600}em{color:#84e8d0}button{font:inherit;color:inherit;border:1px solid #324558;background:#172637;border-radius:5px;cursor:pointer;padding:7px 11px;transition:background .13s}button:hover,button.on{color:#95efdb;background:#173943;border-color:#68cdbc}button:disabled{opacity:.38;cursor:default}.layout{display:grid;grid-template-columns:190px minmax(320px,1fr) 235px;border:1px solid #304355;border-radius:9px;overflow:hidden;background:#101c2b}aside{padding:16px 14px;min-width:0}h2{margin:0 0 12px;font-size:14px;color:#b7cbd9;letter-spacing:1px}h3{font-size:16px;margin:8px 0}.tool{display:flex;align-items:center;text-align:left;gap:11px;width:100%;margin-bottom:7px;padding:8px;touch-action:none;user-select:none;cursor:grab}.ic{display:grid;place-items:center;color:var(--c);border:1px solid var(--c);width:31px;height:31px;border-radius:5px;font:bold 12px monospace;flex:none}.tool small{display:block;font-size:11px}.view{position:relative;overflow:hidden;background:#08111c;min-height:565px;border-inline:1px solid #304355}canvas{width:100%;height:100%;position:absolute;touch-action:none;cursor:grab}.bar{position:absolute;left:14px;right:14px;top:13px;pointer-events:none;flex-wrap:wrap}.bar button{font-size:12px;background:#102332dd;pointer-events:auto}.legend{position:absolute;bottom:14px;left:16px;right:16px;pointer-events:none;color:#c7d6df;background:#0a1522e8;border:1px solid #2c4459;border-radius:5px;padding:9px 12px;font-size:12px}.legend strong{color:#7de5ce}.row{font-size:13px;margin:9px 0;color:#a1b6c8}.row b{color:#edf7ff;font:600 14px monospace}hr{border:0;border-top:1px solid #2c4052;margin:16px 0}.notice{font-size:12px;color:#eec18a;background:#332a23;border-left:2px solid #e8ab5f;padding:10px;margin-top:13px}.pill{font-size:12px;color:#83dec9;background:#183835;padding:4px 9px;border-radius:4px}.actions{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.actions button{flex:auto;font-size:12px;padding:6px}footer{padding:14px 0;flex-wrap:wrap}#drag{position:fixed;pointer-events:none;z-index:9;color:#112f37;background:#90e7d0;border-radius:5px;padding:6px 11px}#intro{display:flex;align-items:center;gap:14px}#hint{min-height:46px}#pick{font-size:13px}#pick p{color:#abc0d0;margin:8px 0}nav{flex-wrap:wrap}nav button{font-size:13px}.wide{width:100%}
+@media(min-width:961px){
+main{padding:14px 2vw}header{margin-bottom:14px}.view{min-height:0}.layout{height:clamp(580px,calc(100vh - 131px),920px)}
+aside{overflow-y:auto;padding:13px;scrollbar-width:thin;scrollbar-color:#466073 transparent}.tool{padding:6px;margin-bottom:5px}
+hr{margin:12px 0}.row{margin:6px 0}.notice{margin-top:9px}h2{margin-bottom:9px}#hint{min-height:24px}
+}
+@media(max-width:960px){.layout{grid-template-columns:156px 1fr}.stats{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:22px}.stats>hr{display:none}.tool{gap:6px}.tool .ic{width:24px}.stats h2{margin-top:3px}.view{border-right:0}}
+@media(max-width:660px){header{flex-wrap:wrap}.layout{display:block}.view{min-height:440px}#parts{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}.tool{margin:0}.stats{display:block}.stats>hr{display:block}main{padding:12px}.bar{left:8px;right:8px}}
+[hidden]{display:none!important}.stage{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}.stage button{font-size:13px}.stage span{margin-left:auto}pre{font:12px/1.55 Consolas,monospace;color:#abd2df;background:#09141e;padding:9px;white-space:pre-wrap;border-radius:5px}#seal{background:#78ddc3;color:#102533;font-weight:bold;font-size:13px}#cut{cursor:default}#ground .view{min-height:410px}#delta{margin-top:4px}#ground input{accent-color:#72dbc7}
+@media(min-width:961px){.layout{height:clamp(590px,calc(100vh - 176px),920px)}#ground{grid-template-columns:198px minmax(300px,1fr) 245px}.row{margin:5px 0}.tool{padding:5px}hr{margin:9px 0}.stats p{margin:7px 0}#ground .stats pre{margin:7px 0}}
+</style>
+<main>
+<header><div id="intro"><div class="logo">IA</div><div><h1>天港 · 空间站规划台</h1><small>地球轨道　/　方案预演　/　独立交互草图</small></div></div>
+<nav id="presets" hidden><button id="starter">从起步站开始</button><button id="sample">双线加工站</button><button id="undo">撤回一步</button></nav></header>
+<div class="stage"><button id="groundTab" class="on">01　地面 · 遥测控制中心</button><button id="orbitTab">02　轨道 · 全站布局</button><span class="sub" id="stock">未写入核心</span></div>
+<div id="ground" class="layout">
+<aside>
+ <h2>服务舱设计</h2><small>单入口　/　沿内壁安装设备</small>
+ <hr><b>横截面</b><div class="actions"><button class="on" id="round">圆形</button><button id="box">方形</button></div>
+ <div class="row">外半径 R <b id="rn"></b></div><input id="rad" aria-label="外半径" type="range" min="3" max="8" value="4" class="wide">
+ <div class="row">轴向总长 D <b id="dn"></b></div><input id="depth" aria-label="轴向总长" type="range" min="7" max="31" value="13" class="wide">
+ <hr><h2>结构等级</h2><div class="actions" id="classList"><button data-grade="EV" class="on">EV</button><button data-grade="IV">IV</button><button data-grade="LuV">LuV</button></div><div id="stockMaterial" class="sub"></div>
+ <hr><div class="sub">中轴穿过方块中心。拖动滑块，按整格改变尺寸。长度包含两块端盖的厚度。</div>
+ <div class="notice">壳体内没有地板，也没有固定的上下方向。端盖在图中隐藏，仍计入用料。</div>
+</aside>
+<div class="view"><canvas id="cut" aria-label="无地板舱段剖面"></canvas>
+<div class="bar"><span class="pill" id="size"></span><button id="slice">剖开四分之一</button></div>
+<div class="legend"><div><strong>青色　加强框</strong>　灰色　气密侧壁　·　两端隐藏</div><div class="sub">截面里的每个格子对应一个 MC 方块。侧壳外的太阳翼、机器与电池另计。</div></div>
+</div>
+<aside class="stats"><section><h2>本次结构用料</h2><div id="bill"></div>
+ <hr><div class="sub">对比同形状的 7 × 7 × 9 基准舱</div><div id="delta"></div>
+ <p class="sub">数字按实际占用格数计算，含一块舱端接口。普通壳板和加强框互相替换。核心、功能件及施工耗材另算。</p></section>
+ <hr><section><h2>核心参数预览</h2><pre id="nbt"></pre>
+ <button class="wide" id="seal">模拟写入并运至轨道 →</button>
+ <p class="sub">试算单件核心。写入后切到轨道页，点任意青色接口放置。再次写入会更换未放置的样件，已放置的舱保持原尺寸。</p></section></aside>
+</div>
+<div id="orbital" class="layout" hidden>
+<aside><h2>模块库</h2><div id="parts"></div>
+<hr><div class="sub">选中模块后点接口，或把模块拖到接口。可在任一方向继续加节点。</div></aside>
+<div class="view"><canvas aria-label="可旋转空间站预览"></canvas>
+<div class="bar"><span class="pill" id="badge"></span><div><button id="tilt">斜视</button> <button id="top">俯视</button> <button id="side">侧视</button></div></div>
+<div class="legend"><div id="hint"></div><span class="sub">拖空白旋转　·　滚轮缩放　·　点舱查看或拆除　·　青色 + 为可接端口</span></div>
+</div>
+<aside class="stats"><section><h2>方案概览</h2><div id="totals"></div><div class="sub">主舱自带 8 MEU。每个服务舱按 4 个电池位计算，单个电池位 HV / EV / IV / LuV 各为 1 / 4 / 16 / 64 MEU。</div>
+<hr><h2>施工推演</h2><div class="row">外置机械臂 <b id="nArm"></b></div><input class="wide" id="arms" type="range" min="0" max="5" value="2">
+<div class="sub" id="capacity"></div></section>
+<hr><section><h2>舱段详情</h2><div id="pick"></div><div class="notice">这里只改草图。采用等距接口，未计算真实方块碰撞、供电、物料和机械臂可达性。所有数值为方案试算。</div></section></aside>
+</div><footer><span>IMMERSIVE ASTRA　/　轨道工程　·　概念设计 01</span><span>拖动视角查看上下接口。不会读取或修改游戏存档。</span></footer>
+</main><div id="drag" hidden></div>
+<script>
+const $=s=>document.getElementById(s),cv=document.querySelector("#orbital canvas"),ctx=cv.getContext("2d")
+const types={
+ node:["六向连接器","HV · 六面接驳","#77e5c9","06","可从任一面接入，剩余五面可扩建。"],
+ hall:["直通走廊","HV · 两端贯通","#9baec8","02","沿安装方向延伸，出口与入口相对。"],
+ power:["服务舱","HV · 单入口","#e3b563","EU","外置太阳翼，内部检修。可在下方试换整组电池。"],
+ line:["轨道加工舱","IV · 独立产线","#ff9566","IV","独立输入、加工和输出。两座舱可以跑两份不同的订单。"],
+ lab:["实验舱","EV · 单入口","#a8a1fa","EV","实验终端与样品台。精密实验可另接真空服务。"],
+ cargo:["仓储舱","HV · 两端贯通","#75afef","IO","收料、缓存和发料。适合放在施工臂和货运中心之间。"],
+ open:["自由舱","HV · 两端贯通","#9ed48d","＋","只建受压外壳、照明和管线，留出玩家自建空间。"],
+ core:["站务核心","HV · 首发舱","#e7f3fc","S0","固定锚点。站务、生命维持、启动电池和第一台施工臂的基座。"]
+}
+const dirs=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]], dn=["东","西","上","下","南","北"],tiers=["HV","EV","IV","LuV"]
+let stock=null,shiftX=0,shiftY=0,modules=[],hist=[],sel=0,tool="power",yaw=-.64,pitch=.52,zoom=1,ports=[],hits=[],drag=null,hover=null,W,H,scale,center
+const plus=(p,q,k=1)=>p.map((v,i)=>v+k*q[i]),key=p=>p.join(","),eq=(a,b)=>key(a)===key(b)
+function item(t,p,d=0,parent=-1){return {t,p,d,parent,tier:0}}
+function reset(full){
+ modules=[item("core",[0,0,0]),item("node",[1,0,0],0,0)]
+ if(full) modules.push(item("node",[-1,0,0],1,0),item("line",[1,0,1],4,1),item("line",[-1,0,1],4,2),item("power",[2,0,0],0,1),item("power",[-2,0,0],1,2),item("lab",[-1,1,0],2,2),item("cargo",[1,0,-1],5,1))
+ sel=full?5:1;hist=[];zoom=1;yaw=-.64;pitch=.52;change()
+}
+function save(){hist.push(JSON.stringify([modules,sel,stock]));if(hist.length>80)hist.shift()}
+function slots(m){return m.t==="node"?[0,1,2,3,4,5]:m.t==="core"?[0,1]:["hall","cargo","open"].includes(m.t)?[m.d]:[]}
+function free(){
+ let result=[]
+ modules.forEach((m,i)=>slots(m).forEach(d=>{
+  let p=plus(m.p,dirs[d]);if(!modules.some(x=>eq(x.p,p)))result.push({i,d,p,at:plus(m.p,dirs[d],.62)})
+ }))
+ return result
+}
+function add(s){if(!s||modules.some(m=>eq(m.p,s.p)))return;save();let next=item(tool,s.p,s.d,s.i);if(stock&&tool==="power"){next.spec=stock;stock=null}sel=modules.push(next)-1;hover=null;change()}
+for(let t in types){if(t==="core")continue;let b=document.createElement("button");let a=types[t];b.className="tool";b.dataset.kind=t;b.innerHTML='<span class="ic" style="--c:'+a[2]+'">'+a[3]+'</span><span>'+a[0]+'<small>'+a[1]+'</small></span>';b.onpointerdown=e=>{tool=t;drag={tool:t};b.setPointerCapture(e.pointerId);change()};b.onclick=()=>{tool=t;change()};$("parts").appendChild(b)}
+function change(){
+ hover=null;
+ document.querySelectorAll(".tool").forEach(b=>b.classList.toggle("on",b.dataset.kind===tool))
+ let count=t=>modules.filter(m=>m.t===t).length,stored=modules.reduce((s,m)=>s+(m.t==="power"?4*4**m.tier:0),8)
+ let info=[["舱段总数",modules.length],["空闲接驳口",free().length],["加工线理论上限",count("line")],["服务舱",count("power")],["总储能",stored+" MEU"]]
+ $("stock").textContent=stock?"待接入 · "+stock.grade+" 服务舱　R"+stock.r+" × D"+stock.d:"样件库可自由试拼　/　无待放置核心"
+ $("totals").innerHTML=info.map(a=>'<div class="row">'+a[0]+'<b>'+a[1]+'</b></div>').join("")
+ $("badge").textContent="草图　/　"+modules.length+" 个模块"
+ let arm=+$("arms").value;$("nArm").textContent=arm+" 台";$("capacity").textContent=arm?"若供电和航道允许，最多同时施工 "+arm+" 个独立工位。":"等待安装外置施工臂。仍可规划。"
+ let m=modules[sel],a=types[m.t],has=modules.some(n=>n.parent===sel)
+ $("pick").innerHTML='<h3 style="color:'+a[2]+'">'+a[0]+'　#'+(sel+1)+'</h3><p>'+a[4]+(m.spec?"<br>定型核心 · "+m.spec.grade+(m.spec.shape==="round"?" 圆舱":" 方舱")+" R"+m.spec.r+" × D"+m.spec.d+" · "+m.spec.total+" 格结构":"") +'</p><div class="sub">'+(sel?'接在 #'+(m.parent+1)+' 的'+dn[m.d]+'侧':'站址原点')+'</div>'+
+ (m.t==="power"?'<div class="actions">'+tiers.map((t,i)=>'<button data-tier="'+i+'" class="'+(i===m.tier?'on':'')+'">'+t+'</button>').join("")+'</div>本舱储能 <em>'+4*4**m.tier+' MEU</em>':'')+
+ '<div class="actions"><button id="remove" '+(!sel||has?'disabled':'')+'>'+(!sel?'核心不可移除':has?'先移除子舱':'移除这个舱段')+'</button></div>'
+ $("remove").onclick=()=>{if(has||!sel)return;save();if(m.spec&&!stock)stock=m.spec;let parent=m.parent;modules.splice(sel,1);for(let n of modules)if(n.parent>sel)n.parent--;sel=parent;change()}
+ $("pick").querySelectorAll("[data-tier]").forEach(b=>b.onclick=()=>{save();m.tier=+b.dataset.tier;change()})
+ $("undo").disabled=!hist.length;draw()
+}
+$("undo").onclick=()=>{if(hist.length){[modules,sel,stock]=JSON.parse(hist.pop());change()}}
+$("starter").onclick=()=>reset(false);$("sample").onclick=()=>reset(true);$("arms").oninput=change
+for(let [id,a,b] of [["tilt",-.64,.52],["top",0,Math.PI/2],["side",0,0]])$(id).onclick=()=>{yaw=a;pitch=b;zoom=1;draw()}
+function project(p){
+ let [x,y,z]=plus(p,center,-1),c=Math.cos(yaw),s=Math.sin(yaw),u=x*c+z*s,v=z*c-x*s
+ return [W*.5+shiftX+u*scale,H*.48+shiftY+(v*Math.sin(pitch)-y*Math.cos(pitch))*scale,v*Math.cos(pitch)+y*Math.sin(pitch)]
+}
+const tint=(hex,k)=>"rgb("+[1,3,5].map(i=>Math.min(255,Math.round(parseInt(hex.slice(i,i+2),16)*k))).join(",")+")"
+function path(points,col,edge,w=1){
+ ctx.beginPath();for(let [x,y] of points)ctx.lineTo(x,y);ctx.closePath();ctx.fillStyle=col;ctx.fill()
+ if(edge){ctx.strokeStyle=edge;ctx.lineWidth=w;ctx.stroke()}
+}
+function circle(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=c;ctx.fill()}
+function draw(){
+ if($("orbital").hidden)return
+ let dpr=Math.min(2,window.devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight
+ if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H)
+ let grad=ctx.createRadialGradient(W/2,H*.4,0,W/2,H*.4,W*.77);grad.addColorStop(0,"#142c3b");grad.addColorStop(1,"#070e1a");ctx.fillStyle=grad;ctx.fillRect(0,0,W,H)
+ for(let i=1;i<=260;i++)circle((i*127.814%1)*W,(i*51.7243%1)*H,i%5===0?1:.5,"#87a3bf63")
+ let ranges=[0,1,2].map(k=>{let v=modules.map(m=>m.p[k]);return [Math.min(...v),Math.max(...v)]})
+ center=ranges.map(([a,b])=>(a+b)/2);scale=1;shiftX=shiftY=0
+ let bounds=modules.map(m=>project(m.p));let span=k=>Math.max(...bounds.map(v=>v[k]))-Math.min(...bounds.map(v=>v[k]))
+ scale=zoom*Math.min(155,(W-32)/(span(0)+2.05),(H-130)/(span(1)+1.87))
+ let mean=k=>(Math.max(...bounds.map(v=>v[k]))+Math.min(...bounds.map(v=>v[k])))/2
+ shiftX=(W*.5-mean(0))*scale;shiftY=(H*.48-mean(1))*scale
+ let boxes=[];hits=[];ports=[]
+ function box(p,size,color,id,edge=false){
+   let c=project(p);boxes.push({p,size,color,id,z:c[2],edge})
+ }
+ modules.forEach((m,i)=>{
+ let a=m.d>>1,dir=dirs[m.d],color=types[m.t][2]
+ let dims=(l,b,h=b)=>{let r=[b,b,b];r[a]=l;r[(a+1)%3]=h;return r}
+ let pos=(u,v=0,w=0)=>{let p=plus(m.p,dir,u);p[(a+1)%3]+=v;p[(a+2)%3]+=w;return p}
+ if(i)box(pos(-.5),dims(.54,.2),"#8e9fad",i)
+ if(m.t==="node"){
+   box(m.p,[.49,.49,.49],color,i,true)
+   for(let n of dirs)box(plus(m.p,n,.27),n.map(v=>v?.08:.23),"#b5cadd",i)
+ }else{
+ let w=m.t==="hall"?.24:m.t==="core"?.52:.41
+ box(m.p,dims(.69,w),"#b4c6d2",i,true)
+ for(let u of [-.32,-.21,.21,.32])box(pos(u),dims(.055,w+.044),Math.abs(u)<.3?color:"#557188",i)
+ box(pos(0,w*.5+.014),dims(.32,w*.52,.035),color,i)
+ box(pos(0,0,w*.5+.014),dims(.26,.028,.11),"#17425e",i)
+ if(m.t==="power"){
+  for(let k of [-1,1]){
+    box(pos(0,0,k*.35),dims(.11,.32,.06),"#727f8a",i)
+    for(let j of [-.18,0,.18])box(pos(j,0,k*.56),dims(.165,.40,.04),"#4575be",i)
+  }
+ }
+ }
+ })
+ for(let {p,size,color,id,edge} of boxes.sort((a,b)=>a.z-b.z)){
+   let base=project(p)
+   let faces=[]
+   for(let d of dirs){
+     let k=d.findIndex(x=>x!==0),c=plus(p,d,size[k]*.5)
+     let z=project(c)[2];if(z<=base[2]+1e-6)continue
+     let points=[[1,1],[-1,1],[-1,-1],[1,-1]].map(([a,b])=>{let t=c.slice();t[(k+1)%3]+=a*size[(k+1)%3]/2;t[(k+2)%3]+=b*size[(k+2)%3]/2;return project(t)})
+     faces.push({points,k,z})
+   }
+   for(let f of faces.sort((a,b)=>a.z-b.z)){path(f.points,tint(color,[.69,1,.86][f.k]),edge&&id===sel?"#ffeeaf":"#07151f",edge&&id===sel?2:.8);hits.push({points:f.points,id})}
+ }
+ if(hover){
+   let [x,y]=project(hover.p),a=hover.d>>1
+   let c=types[tool][2]
+   let points=Array.from({length:8},(_,i)=>project(hover.p.map((v,k)=>v+((i>>k)&1?1:-1)*(k===a?.36:.22))))
+   ctx.strokeStyle=c;ctx.setLineDash([4,3]);ctx.lineWidth=1.5
+   for(let i=0;i<8;i++)for(let j of [1,2,4])if(!(i&j)){ctx.beginPath();ctx.moveTo(points[i][0],points[i][1]);ctx.lineTo(points[i+j][0],points[i+j][1]);ctx.stroke()}
+   ctx.setLineDash([]);circle(x,y,3,c)
+ }
+ for(let s of free()){
+    let [x,y,z]=project(s.at);ports.push({...s,x,y,z})
+ }
+ ports.sort((a,b)=>b.z-a.z)
+ for(let s of ports.slice().reverse()){
+   let match=hover&&s.i===hover.i&&s.d===hover.d
+   circle(s.x,s.y,match?14:10,match?"#ffcc83":"#75dfcd");circle(s.x,s.y,match?12:8,"#0a2332")
+   ctx.font="bold 15px sans-serif";ctx.textAlign="center";ctx.fillStyle=match?"#ffcc83":"#8af3db";ctx.fillText("+",s.x,s.y+5)
+ }
+ let [x,y]=project(modules[sel].p)
+ let name=types[modules[sel].t][0]+" #"+(sel+1);ctx.font="12px Microsoft YaHei";ctx.textAlign="center";let tw=ctx.measureText(name).width+16
+ let ly=y+Math.min(51,scale*.38)+15
+ ctx.fillStyle="#061422db";ctx.fillRect(x-tw/2,ly-15,tw,22);ctx.fillStyle="#ffe0a4";ctx.fillText(name,x,ly)
+ $("hint").innerHTML=hover?"将 <strong>"+types[tool][0]+"</strong> 接到 #"+(hover.i+1)+" 的"+dn[hover.d]+"侧":"待放置　<strong>"+types[tool][0]+"</strong>　"+types[tool][1]
+}
+function point(e){let b=cv.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]}
+function target(e){let [x,y]=point(e);return ports.find(s=>Math.hypot(x-s.x,y-s.y)<=16)}
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);drag={p:point(e),a:yaw,b:pitch,moved:false}}
+window.addEventListener("pointermove",e=>{
+ let [x,y]=point(e)
+ if(drag?.p){
+  let dx=x-drag.p[0],dy=y-drag.p[1];if(Math.hypot(dx,dy)<4&&!drag.moved)return
+  drag.moved=true;hover=null;yaw=drag.a+dx*.01;pitch=Math.max(-1.57,Math.min(1.57,drag.b+dy*.01));draw();return
+ }
+ if(drag?.tool){let t=$("drag");t.hidden=false;t.style.left=e.clientX+12+"px";t.style.top=e.clientY+12+"px";t.textContent=types[tool][0]}
+ let next=target(e);if(next?.i!==hover?.i||next?.d!==hover?.d){hover=next;draw()}
+})
+function inside(ps,x,y){let v=false;for(let i=0,j=ps.length-1;i<ps.length;j=i++){let [u,a]=ps[i],[w,b]=ps[j];if((a>y)!==(b>y)&&x<(w-u)*(y-a)/(b-a)+u)v=!v}return v}
+window.addEventListener("pointerup",e=>{
+ let done=drag;drag=null;$("drag").hidden=true;if(!done||done.moved)return
+ let s=target(e)
+ if(s){add(s);return}
+ if(!done.p)return
+ let [x,y]=point(e);let obj=hits.slice().reverse().find(f=>inside(f.points,x,y));if(obj){sel=obj.id;change()}
+})
+window.addEventListener("pointercancel",()=>{drag=null;$("drag").hidden=true})
+cv.onwheel=e=>{e.preventDefault();zoom=Math.max(.48,Math.min(2.8,zoom*Math.exp(-e.deltaY*.001)));draw()}
+reset(true);new ResizeObserver(draw).observe(cv)
+function section(kind,r,d) {
+ const inside=(x,y)=>kind==='box'?Math.max(Math.abs(x),Math.abs(y))<=r:4*(x*x+y*y)<=(2*r+1)**2
+ let S=0,B=0,cells=[]
+ for(let x=-r;x<=r;x++)for(let y=-r;y<=r;y++)if(inside(x,y)){
+  S++
+  let wall=!inside(Math.abs(x)+1,Math.abs(y)+1)
+  if(wall)B++
+  cells.push({x,y,wall})
+ }
+ let rings=Math.floor(d/4)
+ return {S,B,cells,rings,side:B*(d-2-rings),ribs:B*rings,caps:2*S-1,clear:(S-B)*(d-2),total:2*S+B*(d-2)}
+}
+const cut=$("cut"), pen=cut.getContext("2d")
+let profile="round",grade="EV",slicing=false
+function hullPreview(){
+ if($("ground").hidden)return
+ let r=+$("rad").value,d=+$("depth").value,q=section(profile,r,d),base=section(profile,3,9),n=2*r+1
+ $("rn").textContent=r+" 格";$("dn").textContent=d+" 格"
+ $("size").textContent=(profile==="round"?"圆柱舱":"方舱")+"　"+n+" × "+n+" × "+d
+ $("round").classList.toggle("on",profile==="round");$("box").classList.toggle("on",profile==="box")
+ $("stockMaterial").textContent={EV:"钛合金气密板 · 钛框架",IV:"钨钢气密板 · 加强框架",LuV:"高强度复合板 · HSSE 框架"}[grade]
+ let rows=[["侧壁板",q.side],["加强框材",q.ribs],["端盖板",q.caps],["标准舱端接口",1],["结构合计",q.total],["内部净空",q.clear+" m³"]]
+ $("bill").innerHTML=rows.map(([k,v])=>'<div class="row">'+k+'<b>'+v+'</b></div>').join("")
+ let diff=q.total-base.total
+ $("delta").innerHTML='<em>'+(diff>0?"+":"")+diff+' 个结构方块</em>'
+ $("nbt").textContent='schema: 1, gen: 1\nkind: service\nshape: '+profile+'\nradius: '+r+', depth: '+d+'\ntier: '+grade+', ports: 1'
+ let w=cut.clientWidth,h=cut.clientHeight,k=Math.min(2,devicePixelRatio||1)
+ cut.width=w*k;cut.height=h*k;pen.setTransform(k,0,0,k,0,0)
+ let bg=pen.createRadialGradient(w*.48,h*.47,0,w*.5,h*.5,w*.78);bg.addColorStop(0,"#173143");bg.addColorStop(1,"#07111d");pen.fillStyle=bg;pen.fillRect(0,0,w,h)
+ for(let i=0;i<w;i+=26)for(let j=0;j<h;j+=26){pen.fillStyle="#9accdb30";pen.fillRect(i,j,1,1)}
+ let size=Math.min(36,(w-54)/(.85*n+.52*d),(h-218)/(1.11*n+.28*d)),front=[]
+ let project=(x,y,z)=>[w*.5+(.85*x+.52*(z-(d-1)/2))*size,h*.43+(.17*x-.94*y-.28*(z-(d-1)/2))*size]
+ let body=new Map()
+ for(let z=1;z<d-1;z++)for(let c of q.cells)if(c.wall&&(!slicing||c.y<=0||c.x<=0)){
+  let p=[c.x,c.y,z];body.set(key(p),{p,rib:z%4===2})
+ }
+ for(let {p,rib} of body.values()){
+  for(let idx of [0,2,5]){
+   let norm=dirs[idx],a=idx>>1;if(body.has(key(plus(p,norm))))continue
+   let c=plus(p,norm,.5),v=c[0]*.4888+c[1]*.3264-c[2]*.799
+   let poly=[[-1,-1],[-1,1],[1,1],[1,-1]].map(([x,y])=>{let t=c.slice();t[(a+1)%3]+=x/2;t[(a+2)%3]+=y/2;return project(...t)})
+   front.push({poly,v,color:(rib?["#287379","#70dbc6","#4bb7b2"]:["#455e73","#b6c8d7","#8ca6bf"])[a]})
+  }
+ }
+ for(let {poly,color} of front.sort((a,b)=>a.v-b.v)){
+  pen.beginPath();for(let p of poly)pen.lineTo(...p);pen.closePath();pen.fillStyle=color;pen.fill();pen.lineWidth=.8;pen.strokeStyle="#0c2434";pen.stroke()
+ }
+ let a=Math.min(98,w*.24),s=a/n,x0=22,y0=h-87-a
+ for(let cell of q.cells){pen.fillStyle=cell.wall?"#70dbc6":"#182d42";pen.fillRect(x0+(cell.x+r)*s,y0+(r-cell.y)*s,s-.7,s-.7)}
+ pen.fillStyle="#afc3d3";pen.font='12px "Microsoft YaHei"';pen.fillText("横截面",x0+a+14,y0+a-29);pen.fillText((q.S-q.B)+" 格净空",x0+a+14,y0+a-7)
+}
+function tab(ground){
+ $("ground").hidden=!ground;$("orbital").hidden=ground;$("groundTab").classList.toggle("on",ground);$("orbitTab").classList.toggle("on",!ground);$("presets").hidden=ground
+ if(ground)hullPreview();else change()
+}
+$("groundTab").onclick=()=>tab(true);$("orbitTab").onclick=()=>tab(false)
+$("rad").oninput=$("depth").oninput=hullPreview
+$("round").onclick=()=>{profile="round";hullPreview()};$("box").onclick=()=>{profile="box";hullPreview()}
+$("classList").querySelectorAll('button').forEach(b=>b.onclick=()=>{grade=b.dataset.grade;for(let t of $("classList").children)t.classList.toggle("on",t===b);hullPreview()})
+$("slice").onclick=()=>{slicing=!slicing;$("slice").textContent=slicing?"合上剖面":"剖开四分之一";hullPreview()}
+$("seal").onclick=()=>{let r=+$("rad").value,d=+$("depth").value;stock={shape:profile,r,d,grade,total:section(profile,r,d).total};tool="power";hist=[];tab(false)}
+tab(true);new ResizeObserver(hullPreview).observe(cut)
+</script></html>

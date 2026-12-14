@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/rcs_chemical"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/rcs_chemical",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/rcs_chemical",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/rcs_chemical",
+      "y": 270
+    }
+  }
+}

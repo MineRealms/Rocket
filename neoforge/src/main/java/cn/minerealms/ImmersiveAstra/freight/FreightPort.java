@@ -190,6 +190,7 @@ final class FreightPort {
         tag.putBoolean("Team", team);
         if (center != null) tag.putUUID("Center", center);
         tag.putBoolean("Sealed", sealed);
+        tag.putLong("AccessEpoch", accessEpoch);
         if (!industrial.isEmpty()) tag.putString("Industrial", industrial);
         tag.putInt("Keep", keep);
         if (filter != null) tag.putString("Filter", filter.toString());
@@ -206,6 +207,7 @@ final class FreightPort {
         result.team = tag.getBoolean("Team");
         result.center = tag.hasUUID("Center") ? tag.getUUID("Center") : null;
         result.sealed = tag.getBoolean("Sealed");
+        result.accessEpoch = tag.getLong("AccessEpoch");
         result.industrial = tag.getString("Industrial");
         result.keep = Math.max(0, tag.getInt("Keep"));
         result.filter = FreightFilter.parse(tag.getString("Filter"));

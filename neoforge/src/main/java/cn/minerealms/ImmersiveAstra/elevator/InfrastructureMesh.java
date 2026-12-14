@@ -25,7 +25,8 @@ final class InfrastructureMesh {
     private final List<Part> parts = new ArrayList<>();
 
     static InfrastructureMesh read(ResourceManager resources, String asset) throws IOException {
-        boolean mining = asset.startsWith("mining/");
+        boolean yard = asset.startsWith("shipyard/");
+        boolean mining = yard || asset.startsWith("mining/");
         String directory = asset.substring(0, asset.indexOf('/'));
         String path = (mining ? "" : "spacecraft/elevator/compiled/") + asset + ".glb";
         ByteBuffer bytes;
@@ -70,6 +71,12 @@ final class InfrastructureMesh {
                     for (int i = 0; i < 3; i++)
                         tint |= (int) Math.round(255 * Math.pow(Math.clamp(color.get(i).getAsDouble(), 0, 1), 1 / 2.2)) << (16 - 8 * i);
                 }
+                float enamel = 0;
+                if (yard) {
+                    texture = cn.minerealms.ImmersiveAstra.shipyard.shared.YardScene.PALETTE;
+                    enamel = cn.minerealms.ImmersiveAstra.shipyard.shared.YardScene.paletteU(material.get("name").getAsString());
+                    tint = 0xffffffff;
+                }
                 var attributes = primitive.getAsJsonObject("attributes");
                 var positions = view(json, bin, attributes.get("POSITION").getAsInt(), 5126, 12);
                 var normals = view(json, bin, attributes.get("NORMAL").getAsInt(), 5126, 12);
@@ -84,6 +91,9 @@ final class InfrastructureMesh {
                     vertices[i + 2] = -vector.z;
                     vertices[i + 3] = uv == null ? .5f : uv.getFloat();
                     vertices[i + 4] = uv == null ? .5f : uv.getFloat();
+                    if (yard) {
+                        vertices[i + 3] = enamel + (vertices[i + 3] - .5f) / 32f;
+                    }
                     vector.set(normals.getFloat(), normals.getFloat(), normals.getFloat()).rotate(rotation);
                     vertices[i + 5] = vector.x;
                     vertices[i + 6] = vector.y;
@@ -99,7 +109,7 @@ final class InfrastructureMesh {
                     }
                     corners[i + 3] = corners[i + 2];
                 }
-                result.parts.add(new Part(texture, tint, material.has("emissiveTexture"), vertices, corners));
+                result.parts.add(new Part(texture, tint, material.has("emissiveTexture") || (yard && cn.minerealms.ImmersiveAstra.shipyard.shared.YardScene.luminous(enamel)), vertices, corners));
             }
         }
         return result;

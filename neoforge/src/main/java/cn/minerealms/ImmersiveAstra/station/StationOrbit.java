@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.station;
 
 import cn.minerealms.ImmersiveAstra.crew.CrewSystems;
+import cn.minerealms.ImmersiveAstra.core.station.StationBodies;
 import cn.minerealms.ImmersiveAstra.lunar.LunarSystems;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import net.minecraft.nbt.CompoundTag;
@@ -20,7 +21,7 @@ final class StationOrbit {
     static final Set<String> FUELS = Set.of("gtceu:light_fuel","gtceu:kerosene","gtceu:rp_1_rocket_fuel");
     static final String LOX = "gtceu:liquid_oxygen";
     String body = "earth", destination = "earth", propellant = "gtceu:light_fuel";
-    int journey, scrubber = 16000;
+    int driveTier, journey, scrubber = 16000;
     double fuel, oxidizer, used;
     boolean commissioned;
     boolean moving() { return !body.equals(destination); }
@@ -28,8 +29,8 @@ final class StationOrbit {
     Phase phase() {
         if (!moving()) return Phase.IDLE;
         if (journey < 25) return Phase.DEPARTURE_BURN;
-        if (journey < 205) return Phase.TRANSFER_COAST;
-        if (journey < 245) return Phase.APPROACH;
+        if (journey < 80) return Phase.TRANSFER_COAST;
+        if (journey < 100) return Phase.APPROACH;
         return Phase.CAPTURE_BURN;
     }
 
@@ -37,6 +38,7 @@ final class StationOrbit {
         tag.putString("Body",body);
         tag.putString("Destination",destination);
         tag.putInt("JourneySeconds",journey);
+        tag.putInt("DriveTier",driveTier);
         tag.putString("Propellant",propellant);
         tag.putDouble("Fuel",fuel);
         tag.putDouble("Oxidizer",oxidizer);
@@ -47,9 +49,18 @@ final class StationOrbit {
 
     void load(CompoundTag tag) {
         if (!tag.contains("Body")) return;
-        body = tag.getString("Body").equals("moon") ? "moon" : "earth";
-        destination = tag.getString("Destination").equals("moon") ? "moon" : "earth";
-        journey = Math.clamp(tag.getInt("JourneySeconds"),0,264);
+        var current = tag.getString("Body");
+        var target = tag.getString("Destination");
+        body = StationBodies.valid(current) ? current : StationBodies.EARTH;
+        destination = StationBodies.valid(target) ? target : body;
+        if (StationBodies.isAlfheim(current) || StationBodies.isAlfheim(target)) {
+            destination = body;
+            journey = 0;
+        } else journey = Math.clamp(tag.getInt("JourneySeconds"),0,264);
+        driveTier=Math.clamp(tag.getInt("DriveTier"),0,3);
+        if(!tag.contains("DriveTier") && journey>=25)
+            journey=journey<205?25+(journey-25)*55/180:journey<245?80+(journey-205)/2:100+journey-245;
+        journey=Math.min(journey,119);
         commissioned = tag.getBoolean("Commissioned");
         if (FUELS.contains(tag.getString("Propellant"))) propellant = tag.getString("Propellant");
         fuel = Math.clamp(tag.getDouble("Fuel"),0,capacity(1));
@@ -87,7 +98,7 @@ final class StationOrbit {
 
     private double required(StationService s,double deltaV) {
         int cells = 0;
-        for (int d=0;d<=s.deck;d++) cells += StationPlan.DECKS.get(d).walls().size();
+        for (int d=0;d<=s.deck;d++) cells += StationPlan.deck(s,d).walls().size();
         double mass = 3500 + cells * 10d + fuel * .8 + oxidizer * 1.14;
         return mass * (1 - Math.exp(-deltaV / (350 * 9.80665))) / (.8 + 1.8 * 1.14);
     }
@@ -99,7 +110,7 @@ final class StationOrbit {
     }
 
     int command(ServerPlayer player, StationService s, String action) {
-        if (s == null || !s.owner.equals(player.getUUID()) || !SpaceRuntime.inSpace(player.level())
+        if (s == null || s.sealed || !s.owns(player.getUUID()) || !SpaceRuntime.inSpace(player.level())
                 || player.isSpectator() || player.isPassenger() || StationSystems.stationAt(player.serverLevel(),player.blockPosition()) != s)
             return deny(player,"private");
         if (action.equals("supply")) {
@@ -118,15 +129,19 @@ final class StationOrbit {
                 if (!player.hasInfiniteMaterials()) stack.shrink(1);
                 commissioned = true;
             } else {
-                if (!commissioned || action.equals(body) || !(action.equals("earth") || action.equals("moon")))
+                if (!commissioned || !(body.equals("earth") || body.equals("moon"))
+                        || action.equals(body) || !(action.equals("earth") || action.equals("moon")))
                     return deny(player,"commission");
-                if (LunarSystems.active(player.serverLevel(),s.center)
+                if (StationBerths.get(player.server).blocksTransfer(s.id)
+                        || cn.minerealms.ImmersiveAstra.freight.FreightData.get(player.server).stationBusy(player.server,s.id)
+                        || LunarSystems.active(player.serverLevel(),s.center)
                         || !StationSystems.intact(player.serverLevel(),s.center)
-                        || !cn.minerealms.ImmersiveAstra.station.airlock.AirlockController.sealed(player.serverLevel(),s.owner))
+                        || !cn.minerealms.ImmersiveAstra.station.airlock.AirlockController.sealed(player.serverLevel(),s))
                     return deny(player,"hold");
                 double need = required(s,action.equals("moon") ? 8800 : 4400);
                 if (fuel < need || oxidizer < 1.8 * need || s.energy < 300000 || s.oxygen < 400 || scrubber < 400)
                     return deny(player,"reserve");
+                driveTier=cn.minerealms.ImmersiveAstra.shipyard.DriveBayMachine.boost(player.serverLevel(),s.id,body,action);
                 destination = action;
                 journey = 0;
             }
@@ -148,7 +163,7 @@ final class StationOrbit {
             case CAPTURE_BURN -> 1200d / 20;
             default -> 0;
         };
-        double burn = required(s,dv);
+        double burn = required(s,dv*(1-.12*driveTier));
         if (fuel + 1e-8 < burn || oxidizer + 1e-8 < burn * 1.8) return;
         fuel = Math.max(0,fuel - burn);
         oxidizer = Math.max(0,oxidizer - burn * 1.8);
@@ -158,7 +173,7 @@ final class StationOrbit {
             s.oxygen--;
             scrubber--;
         }
-        if (++journey >= 265) {
+        if (++journey >= 120) {
             body = destination;
             journey = 0;
         }

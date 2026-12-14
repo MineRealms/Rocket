@@ -189,6 +189,7 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         return CrewSystems.supplied(player)
                 || player.getVehicle() instanceof LunarCraftEntity craft && craft.habitableCabin()
                 || player.getVehicle() instanceof ElevatorCabinEntity cabin && !cabin.cargo()
+                || player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.freight.OrbitalFerry ferry && !ferry.freighter()
                 || StationSystems.breathable(player.serverLevel(), player.blockPosition());
     }
 

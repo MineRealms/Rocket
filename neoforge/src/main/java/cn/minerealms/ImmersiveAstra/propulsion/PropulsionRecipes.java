@@ -33,6 +33,13 @@ final class PropulsionRecipes {
         if (Propulsion.enabled(true)) thaumic(provider);
         if (Propulsion.enabled(false)) starlight(provider);
         if (Propulsion.alfheimEnabled()) {
+            assembler("alfheim_skiff")
+                    .inputItems(Propulsion.THAUMIC_IV.get()).inputItems(Propulsion.STARLIGHT_IV.get())
+                    .inputItems(GTItems.FIELD_GENERATOR_IV.get()).inputItems(plate, GTMaterials.TungstenSteel, 8)
+                    .outputItems(cn.minerealms.ImmersiveAstra.Astra.ALFHEIM_SKIFF_ITEM.get()).EUt(IV).duration(800).save(provider);
+            mix("alfheim_charge").inputItems(net.minecraft.world.item.Items.AMETHYST_SHARD)
+                    .inputFluids(new FluidStack(Propulsion.thaumicFuel(), 1000), new FluidStack(Propulsion.starlightFuel(), 1000))
+                    .outputItems(cn.minerealms.ImmersiveAstra.Astra.ALFHEIM_CHARGE.get()).EUt(IV).duration(240).save(provider);
             Fluid resin = fluid("pollution:moonlight_resin");
             Item navigator = item("immersiveastra:alfheim_navigator");
             if (resin != null && navigator != null) assembler("alfheim_navigator")

@@ -53,12 +53,23 @@ public final class StationIndustrialBay extends WorkableElectricMultiblockMachin
     }
 
     @Override public boolean beforeWorking(GTRecipe recipe) {
+        if (module == PRECISION && getLevel() instanceof ServerLevel level) {
+            var station = StationWing.find(level, getPos());
+            if (station != null && !StationRisk.precisionReady(station.risk)) return false;
+        }
         return connected(recipe,false) && super.beforeWorking(recipe);
     }
 
     @Override public void addDisplayText(List<Component> text) {
         super.addDisplayText(text);
-        if (getLevel() instanceof ServerLevel) text.add(statusText(connected(recipeLogic.getLastRecipe(),false) ? null : "offline"));
+        if (getLevel() instanceof ServerLevel level) {
+            text.add(statusText(connected(recipeLogic.getLastRecipe(),false) ? null : "offline"));
+            if (module == PRECISION) {
+                var station = StationWing.find(level, getPos());
+                if (station != null && !StationRisk.precisionReady(station.risk))
+                    text.add(Component.translatable("immersiveastra.station.risk.precision_hold"));
+            }
+        }
     }
 
     private static final class BayRecipeLogic extends RecipeLogic {

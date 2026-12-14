@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/belt_transponder"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/belt_transponder_lit"
+    }
+  }
+}

@@ -37,9 +37,11 @@ public final class IntegrationNetwork {
                     (packet,ctx) -> cn.minerealms.ImmersiveAstra.client.render.ClientStationScene.receive(packet.tag));
             channel.playToClient(Catalog.TYPE, Catalog.CODEC, (packet,ctx) -> {
                 var snap = IntegrationSnapshot.load(packet.data);
-                if (IntegrationService.acceptClient(snap))
+                if (IntegrationService.acceptClient(snap)) {
+                    cn.minerealms.ImmersiveAstra.space.SpaceRuntime.setClientHost(ResourceLocation.tryParse(packet.data.getString("StationHost")));
                     ctx.reply(new Ack(snap.epoch().getMostSignificantBits(),snap.epoch().getLeastSignificantBits(),
                             snap.revision(),snap.catalog().hash()));
+                }
             });
             channel.playToServer(Ack.TYPE, Ack.CODEC, (packet,ctx) ->
                     IntegrationService.acknowledge((ServerPlayer) ctx.player(), new java.util.UUID(packet.high,packet.low),
@@ -47,7 +49,9 @@ public final class IntegrationNetwork {
         });
     }
     public static void send(ServerPlayer player, IntegrationSnapshot snapshot) {
-        PacketDistributor.sendToPlayer(player,new Catalog(snapshot.save()));
+        var state = snapshot.save();
+        state.putString("StationHost", cn.minerealms.ImmersiveAstra.space.SpaceRuntime.host().location().toString());
+        PacketDistributor.sendToPlayer(player,new Catalog(state));
     }
     private record Sky(CompoundTag tag) implements CustomPacketPayload {
         static final Type<Sky> TYPE = new Type<>(ResourceLocation.parse("immersiveastra:orbit_view"));
@@ -61,28 +65,28 @@ public final class IntegrationNetwork {
         var level = player.serverLevel();
         var binding = IntegrationService.serverCatalog().binding(level.dimension());
         if (level.dimension() == net.minecraft.world.level.Level.OVERWORLD) return;
-        if (binding == null) {
-            var packet=new CompoundTag();
-            var id=level.dimension().location();
-            if (CelestialService.writeLighting(id,packet)) {
-                packet.putString("Dimension",id.toString());
-                PacketDistributor.sendToPlayer(player,new Sky(packet));
-            }
-            return;
-        }
-        String body = binding.body().id().toString();
-        var view = StationSystems.viewAt(level, player.blockPosition());
-        if (view != null) {
-            body = StationSystems.bodyAt(level, player.blockPosition());
-        } else {
-            view = binding.surface() ? CelestialService.surfaceView(body, player.getY())
-                    : CelestialService.dimensionOrbitView(body, 400_000);
-        }
-        if (view == null) return;
         var root = new CompoundTag();
-        root.putString("Dimension",level.dimension().location().toString());
-        CelestialService.writeLighting(level.dimension().location(),root);
-        putView(root,view,binding.surface(),body);
+        var id = level.dimension().location();
+        root.putString("Dimension", id.toString());
+        root.putString("Host", cn.minerealms.ImmersiveAstra.space.SpaceRuntime.host().location().toString());
+        var scene = StationSystems.writeScene(player, root);
+        if (scene != null) {
+            putView(root, scene.view(), false, scene.body());
+        } else if (binding != null) {
+            String body = binding.body().id().toString();
+            var view = binding.surface() ? CelestialService.surfaceView(body, player.getY())
+                    : CelestialService.dimensionOrbitView(body, 400_000);
+            putView(root, view, binding.surface(), body);
+        }
+        CelestialService.writeLighting(id, root);
+        if (player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.freight.OrbitalFerry ferry && !ferry.freighter()) {
+            var view=ferry.sky();
+            if (view!=null) {
+                root.putBoolean("InShuttle",true);
+                putView(root,view,false,ferry.skyBody());
+                cn.minerealms.ImmersiveAstra.freight.FerryFlight.light(root,view);
+            }
+        }
         PacketDistributor.sendToPlayer(player,new Sky(root));
     }
     private static void putView(CompoundTag root,CelestialView view,boolean surface,String body){

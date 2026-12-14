@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.elevator;
 
+import cn.minerealms.ImmersiveAstra.client.elevator.LiftAnimation;
 import cn.minerealms.ImmersiveAstra.mining.SpaceMiningMachine;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
@@ -92,6 +93,33 @@ public final class InfrastructureRenderer {
         }, Util.backgroundExecutor());
     }
 
+    public static void drawYard(String key, PoseStack poses, MultiBufferSource buffers, int light) {
+        var mesh = CACHE.computeIfAbsent("shipyard/" + key, InfrastructureRenderer::load).getNow(null);
+        if (mesh != null) mesh.draw(poses, buffers, light);
+    }
+
+    private static String cabinKey(boolean heavy, boolean cargo, boolean inside) {
+        String type = heavy ? "heavy" : "standard";
+        return type + "_modules/" + type + "_pod_" + (cargo ? "cargo" : "passenger") + (inside ? "_inside" : "");
+    }
+
+    /** Share the station GLB cache. The interior leaves the windows open for the rider. */
+    public static void drawCabin(ElevatorCabinEntity cabin, boolean inside, PoseStack poses, MultiBufferSource buffers, int light, float partial) {
+        String asset = cabinKey(cabin.heavy(), cabin.cargo(), inside);
+        var mesh = CACHE.computeIfAbsent(asset, InfrastructureRenderer::load).getNow(null);
+        if (mesh != null) mesh.draw(poses, buffers, light);
+        double shift=LiftAnimation.door(cabin,partial);
+        for(int side=-1;side<=1;side+=2) {
+            var door=CACHE.computeIfAbsent(asset+(side<0?"_left":"_right"),InfrastructureRenderer::load).getNow(null);
+            if(door==null) continue;
+            poses.pushPose();
+            poses.translate(side*shift,0,0);
+            door.draw(poses,buffers,light);
+            poses.popPose();
+        }
+        LiftAnimation.lights(poses,buffers,cabin.heavy(),cabin.cargo(),shift,cabin.tickCount+partial);
+    }
+
     private static void draw(Frame frame, String asset, Vec3 world, float angle) {
         var mesh = CACHE.computeIfAbsent(asset, InfrastructureRenderer::load).getNow(null);
         if (mesh == null) return;
@@ -110,6 +138,13 @@ public final class InfrastructureRenderer {
 
     private static void terminal(Frame frame, boolean heavy, boolean ground, BlockPos datum, int turns) {
         String family = heavy ? "heavy" : "standard";
+        // Decode the two passenger views in the background before boarding, not during the handoff.
+        CACHE.computeIfAbsent(cabinKey(heavy,false,true), InfrastructureRenderer::load);
+        CACHE.computeIfAbsent(cabinKey(heavy,false,false), InfrastructureRenderer::load);
+        for(String suffix:List.of("_left","_right")) {
+            CACHE.computeIfAbsent(cabinKey(heavy,false,true)+suffix,InfrastructureRenderer::load);
+            CACHE.computeIfAbsent(cabinKey(heavy,false,false)+suffix,InfrastructureRenderer::load);
+        }
         Vec3 origin = Vec3.atLowerCornerOf(datum);
         double hub = heavy ? 0 : .5;
         Vec3 pivot = origin.add(hub, 0, hub);
@@ -134,6 +169,15 @@ public final class InfrastructureRenderer {
             double squared = bounds.distanceToSqr(frame.camera);
             String lod = squared < 48 * 48 ? "" : squared < 144 * 144 ? "_lod1" : "_lod2";
             draw(frame, cable + lod, position, turns * 90);
+            if(squared<105*105) {
+                var local=position.subtract(frame.camera);
+                frame.poses.pushPose();
+                frame.poses.translate(local.x,local.y,local.z);
+                frame.poses.mulPose(Axis.YP.rotationDegrees(turns*90));
+                var mc=Minecraft.getInstance();
+                LiftAnimation.rail(frame.poses,frame.buffers,heavy,mc.player.tickCount+mc.getTimer().getGameTimeDeltaPartialTick(false),32);
+                frame.poses.popPose();
+            }
         }
     }
 
@@ -152,7 +196,10 @@ public final class InfrastructureRenderer {
         }
         synchronized (ElevatorSystems.CLIENT_MACHINES) {
             for (var machine : ElevatorSystems.CLIENT_MACHINES.keySet()) {
-                if (machine == null || machine.getLevel() != level || !machine.isFormed()) continue;
+                if (machine == null || machine.getLevel() != level) continue;
+                if (machine instanceof cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardMachine dock
+                        ? !dock.renderFormed() : machine instanceof cn.minerealms.ImmersiveAstra.shipyard.DriveBayMachine bay
+                        ? !bay.renderFormed() : !machine.isFormed()) continue;
                 BlockPos pos = machine.getPos();
                 if (!level.hasChunkAt(pos) || MetaMachine.getMachine(level, pos) != machine) continue;
                 var frame = new Frame(camera, poses, buffers, event.getFrustum(), LevelRenderer.getLightColor(level, pos));
@@ -164,6 +211,30 @@ public final class InfrastructureRenderer {
                     var datum = heavy && !ground ? pos.offset(0, -26, 83) : end.layout.groundDatum(pos, facing);
                     if (cabin != null && cabin.datum(ground).equals(datum)) continue;
                     terminal(frame, heavy, ground, datum, heavy ? 0 : Math.floorMod(2 - facing.get2DDataValue(), 4));
+                } else if (machine instanceof cn.minerealms.ImmersiveAstra.shipyard.DriveBayMachine bay) {
+                    var origin=Vec3.atCenterOf(pos);
+                    if(bay.model()==0 || origin.distanceToSqr(camera)>128*128)continue;
+                    poses.pushPose();
+                    poses.translate(origin.x-camera.x,origin.y-camera.y,origin.z-camera.z);
+                    poses.mulPose(Axis.YP.rotationDegrees(angle));
+                    poses.translate(0,0,2.5);
+                    // The shipyard GLB convention maps the exhaust axis to local -Z.
+                    poses.mulPose(Axis.YP.rotationDegrees(180));
+                    drawYard("drive_"+bay.model(),poses,buffers,frame.light);
+                    poses.popPose();
+                } else if (machine instanceof cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardMachine yard) {
+                    var origin = Vec3.atBottomCenterOf(pos);
+                    var end = origin.add(Vec3.atLowerCornerOf(facing.getNormal()).scale(-yard.yard().length()));
+                    var bounds = new AABB(origin, end).inflate(yard.yard().width() * .55);
+                    if (yard.isDeparting()) bounds = bounds.expandTowards(end.subtract(origin).scale(3)).expandTowards(0,180,0);
+                    if (!visible(frame, bounds, 192)) continue;
+                    float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+                    poses.pushPose();
+                    poses.translate(origin.x-camera.x, origin.y-camera.y, origin.z-camera.z);
+                    poses.mulPose(Axis.YP.rotationDegrees(angle));
+                    cn.minerealms.ImmersiveAstra.shipyard.shared.YardScene.render(yard, poses,
+                            (key,p,l) -> drawYard(key,p,buffers,l),frame.light,level.getGameTime() % 100000 + partial, partial);
+                    poses.popPose();
                 } else if (machine instanceof SpaceMiningMachine miner) {
                     var rig = miner.rig();
                     double radius = rig.width / 2.0;

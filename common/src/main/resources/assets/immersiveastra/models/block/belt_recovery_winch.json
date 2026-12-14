@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "immersiveastra:block/belt_recovery_winch",
+    "north": "immersiveastra:block/belt_recovery_winch",
+    "south": "immersiveastra:block/belt_recovery_winch",
+    "east": "immersiveastra:block/belt_recovery_winch",
+    "west": "immersiveastra:block/belt_recovery_winch",
+    "up": "immersiveastra:block/belt_case_top",
+    "down": "immersiveastra:block/belt_case_side"
+  }
+}

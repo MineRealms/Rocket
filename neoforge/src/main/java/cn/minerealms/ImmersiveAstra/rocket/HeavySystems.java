@@ -37,12 +37,6 @@ public final class HeavySystems {
                     if (context.player() instanceof ServerPlayer pilot && pilot.getVehicle() instanceof RocketEntity rocket
                             && rocket.getId() == packet.entity()) rocket.control(pilot, packet.bits());
                 }));
-        NeoForge.EVENT_BUS.addListener((EntityMountEvent event) -> {
-            if (event.isDismounting() && event.getEntityBeingMounted() instanceof RocketEntity rocket
-                    && event.getEntityMounting() instanceof ServerPlayer pilot && pilot.isAlive()
-                    && pilot.isShiftKeyDown() && !rocket.isRemoved() && !rocket.releasing && !rocket.landed()) {
-                event.setCanceled(true);
-            }
-        });
+
     }
 }

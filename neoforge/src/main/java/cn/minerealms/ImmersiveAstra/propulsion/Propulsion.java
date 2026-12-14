@@ -139,6 +139,7 @@ public final class Propulsion {
     public static void addRecipes(RecipeOutput output) {
         if (ModList.get().isLoaded("gtceu")) {
             PropulsionRecipes.register(output);
+            OrbitalDriveRecipes.register(output);
             FlightRecipes.register(output);
         }
     }

@@ -313,7 +313,7 @@ public final class AirlockController extends BlockEntity {
     private boolean hasSupply(ServerLevel server, AirlockFrame frame) {
         if (server.dimension().equals(Level.OVERWORLD)) return true;
         var station = StationData.get(server.getServer()).at(worldPosition.getX(), worldPosition.getZ());
-        if (station == null || station.status != StationData.Status.READY) return false;
+        if (station == null || station.archived || station.status != StationData.Status.READY) return false;
         if (!station.isElevator()) {
             return station.energy > 0 && station.oxygen > 0 && station.absorber > 0
                     && StationPressure.habitable(server, station, Vec3.atCenterOf(station.anchor().offset(2, 2, 2)));
@@ -381,7 +381,7 @@ public final class AirlockController extends BlockEntity {
         super.load(tag);
         master = tag.contains("Master", Tag.TAG_LONG) ? BlockPos.of(tag.getLong("Master")) : null;
         int w = tag.getInt("Width"), h = tag.getInt("Height");
-        if (!AirlockFrame.validSize(w) || !AirlockFrame.validSize(h) || !tag.hasUUID("Owner")) return;
+        if (!AirlockFrame.validSize(w, h) || !tag.hasUUID("Owner")) return;
         int gap = tag.getInt("Depth");
         width = w;
         height = h;

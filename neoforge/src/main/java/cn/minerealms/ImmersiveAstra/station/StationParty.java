@@ -21,9 +21,25 @@ record StationParty(UUID id, Set<UUID> members) {
         }
     }
 
-    static boolean contains(UUID owner, UUID bound, UUID actor) {
-        // Point lookups avoid enumerating the whole party during block use or menu validation.
-        return bound.equals(id(owner)) && bound.equals(id(actor));
+    static UUID captain(UUID bound) {
+        if (ACCESS == null || bound == null) return null;
+        try {
+            Object api = ACCESS.api.invoke(null);
+            if (!Boolean.TRUE.equals(ACCESS.ready.invoke(api))) return null;
+            Object manager = ACCESS.manager.invoke(api);
+            var team = (Optional<?>) ACCESS.manager.getReturnType().getMethod("getTeamByID",UUID.class)
+                    .invoke(manager,bound);
+            if (team.isEmpty() || !Boolean.TRUE.equals(ACCESS.isParty.invoke(team.get()))) return null;
+            return (UUID) Class.forName("dev.ftb.mods.ftbteams.api.Team").getMethod("getOwner").invoke(team.get());
+        } catch (ReflectiveOperationException | LinkageError | ClassCastException ex) {
+            warn(ex);
+            return null;
+        }
+    }
+
+    static boolean contains(UUID bound, UUID actor) {
+        // A member must currently belong to the specific server-side party bound to this station.
+        return bound != null && bound.equals(id(actor));
     }
 
     private static final StationParty NONE = new StationParty(null, Set.of());
@@ -44,7 +60,8 @@ record StationParty(UUID id, Set<UUID> members) {
 
     // Bind only the public team API. Older/missing versions keep explicit station roles.
     private static Access bind() {
-        if (!ModList.get().isLoaded("ftbteams")) return null;
+        var mods = ModList.get();
+        if (mods == null || !mods.isLoaded("ftbteams")) return null;
         try {
             String prefix = "dev.ftb.mods.ftbteams.api.";
             Method api = Class.forName(prefix + "FTBTeamsAPI").getMethod("api");

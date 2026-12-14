@@ -46,7 +46,8 @@ public final class ExpeditionPlatform {
         var events = NeoForge.EVENT_BUS;
         events.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent e) -> Expeditions.stopped(e.getServer()));
         events.addListener((RegisterCommandsEvent e) -> Expeditions.commands(e.getDispatcher()));
-        events.addListener((PlayerInteractEvent.RightClickBlock e) -> {
+        events.addListener(net.neoforged.bus.api.EventPriority.LOWEST, (PlayerInteractEvent.RightClickBlock e) -> {
+            if (e.getUseBlock()==net.neoforged.neoforge.common.util.TriState.FALSE) return;
             if (e.getEntity() instanceof ServerPlayer player &&
                     Expeditions.use(player,e.getPos(),e.getHand())) {
                 e.setCanceled(true);
@@ -80,11 +81,21 @@ public final class ExpeditionPlatform {
     static boolean loaded(String mod) { return net.neoforged.fml.ModList.get().isLoaded(mod); }
 
     static Expeditions.Home station(ServerPlayer p) {
-        var site = StationSystems.stationAt(p.serverLevel(),p.blockPosition());
+        var site = StationSystems.claimAt(p.serverLevel(),p.blockPosition());
         if (site == null || !site.dock(p.getUUID()) || !site.orbiting("earth")
                 || !site.anchor().closerThan(p.blockPosition(), 24)
+                    && !cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.shuttleNear(p.serverLevel(),site.id,p.blockPosition())
                 || !site.ready()) return null;
         return new Expeditions.Home(site.id, site.anchor());
+    }
+
+    static boolean authorizedPilot(ServerPlayer player, java.util.UUID id, net.minecraft.core.BlockPos anchor) {
+        var site=StationSystems.byId(player.server,id);
+        return site!=null && site.anchor().equals(anchor) && site.orbiting("earth")
+                && site.ready() && site.dock(player.getUUID());
+    }
+    static void transitionSite(ServerPlayer player) {
+        StationSystems.allowSiteTransition(player);
     }
 
     static boolean canReturn(ServerPlayer p, java.util.UUID id, net.minecraft.core.BlockPos anchor) {

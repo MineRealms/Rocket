@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.station;
 import static cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.Role.*;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.core.station.StationRegions;
+import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
 import cn.minerealms.ImmersiveAstra.hv.HvProgramData;
 import cn.minerealms.ImmersiveAstra.hv.HvMissionPurpose;
 import cn.minerealms.ImmersiveAstra.hv.HvRocketEntity;
@@ -40,7 +41,10 @@ import java.util.*;
 @Mod.EventBusSubscriber(modid=IA.MODID)
 public final class StationService {
     public enum DeliveryReceipt { REJECTED, PARTIAL, COMPLETE }
-    private static final Set<UUID> LEASES=new HashSet<>();
+    private static final int ACTIVE_LEASE_TICKS = 40;
+    private static final TicketType<UUID> ACTIVE_TICKET = TicketType.create(
+            "astra_station_active", Comparator.<UUID>naturalOrder(), ACTIVE_LEASE_TICKS);
+    private static final Map<UUID, Set<ChunkPos>> leases = new HashMap<>();
     private static final String CLOSE_HATCH_HOLD="Journey held: close the station hatch";
     public static int verificationSteps=1;
     private StationService(){}
@@ -48,13 +52,26 @@ public final class StationService {
         var catalog=IntegrationService.serverCatalog();
         return catalog.bindings().stream().filter(b->b.surface()&&b.dimension().equals(Level.OVERWORLD)&&b.provider().equals("gcyr")).map(b->b.counterpart()).findFirst().orElseGet(()->catalog.route(Level.OVERWORLD,8000).target());
     }
+    public static String launchBody(MinecraftServer server, ResourceKey<Level> dimension) {
+        var binding = IntegrationService.serverCatalog().binding(dimension);
+        var route = cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry.route(dimension, host(server));
+        return binding != null && binding.surface() && route != null && route.targetEnv().orbitLike()
+                ? cn.minerealms.ImmersiveAstra.core.station.StationBodies.of(binding) : null;
+    }
     public static ResourceKey<Level> moon(MinecraftServer server){return IntegrationService.serverCatalog().bindings().stream().filter(b->b.surface()&&b.body().id().toString().equals("immersiveastra:moon")).map(b->b.dimension()).findFirst().orElse(null);}
     public static StationData.Station current(ServerPlayer player){return player.level().dimension().equals(host(player.server))?StationData.get(player.server).at(player.getX(),player.getZ()):null;}
+    // Leave the origin and the unallocated gaps open to GCYR, without exposing reserved build cells.
+    static boolean publicOrbit(double x, double z) {
+        return Double.isFinite(x) && Double.isFinite(z) && StationRegions.legacySlotAt(x,z) < 0;
+    }
     public static boolean visible(ServerPlayer player,double x,double z){
         if(!player.level().dimension().equals(host(player.server)))return true;
-        var here=current(player);return here!=null&&here.accessible(player.getUUID())&&here.contains(x,z);
+        var here=current(player);
+        return here == null ? publicOrbit(player.getX(),player.getZ()) && publicOrbit(x,z)
+                : here.accessible(player.getUUID()) && here.contains(x,z);
     }
     public static boolean habitable(net.minecraft.world.entity.LivingEntity entity){
+        if(entity.getVehicle() instanceof cn.minerealms.ImmersiveAstra.freight.OrbitalFerry ferry && !ferry.freighter())return true;
         if(entity.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity)return true;
         if(entity.getVehicle() instanceof cn.minerealms.ImmersiveAstra.hv.HvRocketEntity r&&r.habitableCabin())return true;
         if(entity.getVehicle() instanceof LunarCraftEntity r&&r.habitableCabin())return true;
@@ -69,7 +86,7 @@ public final class StationService {
                 || !s.isElevator() && StationModules.isWorkshopPressurized(level,s,BlockPos.containing(entity.getEyePosition()));
     }
     public static boolean escrow(StationData.Station s,UUID owner,UUID ship,IItemHandlerModifiable source,MinecraftServer server){
-        if(s==null||source==null||s.isElevator()||!s.owns(owner)||s.status!=StationData.Status.RESERVED
+        if(s==null||s.archived||source==null||s.isElevator()||!s.owns(owner)||s.status!=StationData.Status.RESERVED
                 ||ship==null||s.delivery!=null||!s.constructionShipment.getList("Items",10).isEmpty())return false;
         Map<Item,Integer> needed=new LinkedHashMap<>();
         needed.put(LunarContent.STATION_KIT.get(), 1);
@@ -154,7 +171,11 @@ public final class StationService {
         s.revision++;data.setDirty();
     }
     public static boolean depart(StationData.Station s,UUID actor,String target,ServerLevel level){
-        if(s==null||s.isElevator()||!s.owns(actor)||!level.dimension().equals(host(level.getServer()))||s.status!=StationData.Status.READY||s.travel!=StationData.Travel.IDLE||!Set.of("earth","moon").contains(target)||s.body.equals(target))return false;
+        if(s==null||s.isElevator()||!s.owns(actor)||!level.dimension().equals(host(level.getServer()))||s.status!=StationData.Status.READY||s.travel!=StationData.Travel.IDLE||!Set.of("earth","moon").contains(target)||!Set.of("earth","moon").contains(s.body)||s.body.equals(target))return false;
+        if(StationBerths.get(level.getServer()).blocksTransfer(s.id)
+                || cn.minerealms.ImmersiveAstra.freight.FreightData.get(level.getServer()).stationBusy(level.getServer(),s.id)){
+            s.failure="Wait for freight and reserved berths to clear";return false;
+        }
         if(s.expansionJob != 0){s.failure="Wait for the deck expansion to finish";return false;}
         if(!StationTemplate.structureIntact(level,s)){s.failure="Pressure vessel damaged";return false;}
         if(!StationTemplate.hatchClosed(level,s)){s.failure="Close the station hatch before departure";return false;}
@@ -169,6 +190,7 @@ public final class StationService {
         double required=(dryMass(s)+prop)*(1-Math.exp(-deltaV/(350*9.80665)));
         double fuelRequired=required/(.8+1.8*1.14),oxidizerRequired=fuelRequired*1.8;
         if(s.fuel<fuelRequired||s.oxidizer<oxidizerRequired||s.energy<300_000||s.oxygen<400||s.absorber<400){s.failure=target.equals("moon")?"Need outbound and return reserves: fuel, LOX, power, oxygen, scrubber":"Need return reserves: fuel, LOX, power, oxygen, scrubber";return false;}
+        s.driveTier=cn.minerealms.ImmersiveAstra.shipyard.DriveBayMachine.boost(level,s.id,s.body,target);
         s.destination=target;s.travel=StationData.Travel.DEPARTURE_BURN;s.phaseSeconds=0;s.journeySeconds=0;s.mission=UUID.randomUUID();s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();keep(level.getServer(),s,true);return true;
     }
     public static double dryMass(StationData.Station s){return 3500+StationTemplate.cells(s).size()*HvCargo.ITEM_MASS+s.dockedMass();}
@@ -193,7 +215,7 @@ public final class StationService {
         return false;
     }
     public static cn.minerealms.ImmersiveAstra.core.celestial.CelestialView view(StationData.Station s){
-        return CelestialService.orbitalView(s.body,s.travel==StationData.Travel.IDLE?s.body:s.destination,s.journeySeconds/265);
+        return CelestialService.orbitalView(s.body,s.travel==StationData.Travel.IDLE?s.body:s.destination,s.journeySeconds/120);
     }
     private static boolean consumeBurn(StationData.Station s,double deltaV){
         double mass=dryMass(s)+s.fuel*.8+s.oxidizer*1.14;
@@ -246,12 +268,16 @@ public final class StationService {
         var carrier = shipDock ? cn.minerealms.ImmersiveAstra.lunar.LunarCarrierPort.find(level, s, actor.getUUID()) : null;
         if(shipDock && carrier == null){s.failure="A crewed C-20 must be hard-docked at this station";return false;}
         var inventory=actor.getInventory();int slot=inventory.findSlotMatchingItem(new ItemStack(LunarContent.LANDER.get()));
-        if(slot<0||s.fuel<1600||s.oxidizer<2880||s.energy<200000||s.oxygen<900){s.failure="Need lander, 1600 fuel, 2880 LOX, 200000 EU and 900 oxygen";return false;}
+        var commissioned = slot >= 0 ? null : cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.available(level,s.id,
+                cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardTier.Hull.LANDER);
+        if((slot<0 && commissioned==null)||s.fuel<1600||s.oxidizer<2880||s.energy<200000||s.oxygen<900){s.failure="Need an available lander, 1600 fuel, 2880 LOX, 200000 EU and 900 oxygen";return false;}
         LunarCraftEntity craft=LunarEntities.LANDER.get().create(level);if(craft==null)return false;
         if (!shipDock && !StationLunarPort.install(level,s)) {s.failure="Clear or repair the station's side docking port";return false;}
         craft.initialize(s.id,s.owner,carrier);if(!level.addFreshEntity(craft))return false;
         if (previous != null) previous.discard();
-        s.lander=craft.getUUID();inventory.removeItem(slot,1);s.fuel-=1600;s.oxidizer-=2880;s.energy-=200000;s.oxygen-=900;StationData.get(level.getServer()).setDirty();return true;
+        if (commissioned != null) cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.deployLander(level,commissioned.id());
+        else inventory.removeItem(slot,1);
+        s.lander=craft.getUUID();s.fuel-=1600;s.oxidizer-=2880;s.energy-=200000;s.oxygen-=900;StationData.get(level.getServer()).setDirty();return true;
     }
     private static void build(ServerLevel level,StationData.Station s){
         var cells=StationTemplate.cells(s);var storage=new ItemStackHandler(64);storage.deserializeNBT(s.escrow);
@@ -282,7 +308,7 @@ public final class StationService {
             if(tool<0){s.failure="Deployment equipment missing";return;}storage.extractItem(tool,1,false);s.escrow=storage.serializeNBT();
             s.energy=400000;s.oxygen=3600;s.absorber=3600;
             StationTemplate.installLights(level,s);
-            s.status=StationData.Status.READY;s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();
+            s.compositeShell=true;s.status=StationData.Status.READY;s.failure="";s.revision++;StationData.get(level.getServer()).setDirty();
         }
     }
     static boolean takeLegacyDoor(ItemStackHandler cargo) {
@@ -297,8 +323,8 @@ public final class StationService {
     private static void resources(ServerLevel level,StationData.Station s){
         var machine = MetaMachine.getMachine(level, s.core());
         if (machine instanceof StationMachine core && core.isFormed()) supplyFromParts(s, core);
-        double power=CelestialService.photovoltaicPower(view(s),16,.22);
-        s.energy=Math.min(8_000_000,Math.max(0,s.energy+Math.min(480,power)*20-120));
+        double power=CelestialService.photovoltaicPower(view(s),16+s.cabins.solar,.22);
+        s.energy=Math.min(Math.max(s.capacity(),s.energy),Math.max(0,s.energy+Math.min(480+30*s.cabins.solar,power)*20-120));
         s.oxygen=Math.max(0,s.oxygen-.03);s.absorber=Math.max(0,s.absorber-.03);
     }
 
@@ -316,7 +342,7 @@ public final class StationService {
         }
         for (var part : POWER_IN.installed(parts, tier)) {
             var hatch = (EnergyHatchPartMachine) part;
-            s.energy += hatch.energyContainer.removeEnergy((long)Math.max(0, Math.min(10000, 8_000_000 - s.energy)));
+            s.energy += hatch.energyContainer.removeEnergy((long)Math.max(0, Math.min(10000, s.capacity() - s.energy)));
         }
         for (var part : INPUT.installed(parts, tier)) {
             var bus = (ItemBusPartMachine) part;
@@ -334,12 +360,12 @@ public final class StationService {
         if(!StationTemplate.hatchClosed(level,s)){s.failure=CLOSE_HATCH_HOLD;return;}
         if(s.failure.equals(CLOSE_HATCH_HOLD))s.failure="";
         double dv=s.travel==StationData.Travel.DEPARTURE_BURN?3200/25d:s.travel==StationData.Travel.CAPTURE_BURN?1200/20d:0;
-        if(dv>0&&!consumeBurn(s,dv*dt)){s.failure="Journey held: propellant depleted";return;}
+        if(dv>0&&!consumeBurn(s,dv*dt*(1-.12*s.driveTier))){s.failure="Journey held: propellant depleted";return;}
         s.energy-=dt*400;s.oxygen-=dt*.05;s.absorber-=dt*.05;s.phaseSeconds+=dt;s.journeySeconds+=dt;
-        double duration=s.travel==StationData.Travel.DEPARTURE_BURN?25:s.travel==StationData.Travel.TRANSFER_COAST?180:s.travel==StationData.Travel.APPROACH?40:20;
+        double duration=s.travel==StationData.Travel.DEPARTURE_BURN?25:s.travel==StationData.Travel.TRANSFER_COAST?55:20;
         if(s.phaseSeconds>=duration){s.phaseSeconds=0;s.travel=switch(s.travel){case DEPARTURE_BURN->StationData.Travel.TRANSFER_COAST;case TRANSFER_COAST->StationData.Travel.APPROACH;case APPROACH->StationData.Travel.CAPTURE_BURN;case CAPTURE_BURN->{s.body=s.destination;yield StationData.Travel.IDLE;}default->StationData.Travel.IDLE;};s.revision++;}
     }
-    static java.util.stream.Stream<ChunkPos> stationChunks(StationData.Station station) {
+    private static java.util.stream.Stream<ChunkPos> legacyStationChunks(StationData.Station station) {
         var anchor = station.anchor();
         int minX = -16, minZ = -16, maxX = 16, maxZ = 16;
         var layout = station.layout();
@@ -365,17 +391,67 @@ public final class StationService {
         return ChunkPos.rangeClosed(new ChunkPos(anchor.offset(minX, 0, minZ)), new ChunkPos(anchor.offset(maxX, 0, maxZ)));
     }
 
-    public static void keep(MinecraftServer server,StationData.Station s,boolean active){
-        if(active&&!LEASES.add(s.id)||!active&&!LEASES.remove(s.id))return;ServerLevel level=server.getLevel(host(server));if(level==null)return;
-        stationChunks(s).forEach(chunk -> ForgeChunkManager.forceChunk(level, IA.MODID, s.id, chunk.x, chunk.z, active, true));
+    static java.util.stream.Stream<ChunkPos> stationChunks(StationData.Station station) {
+        Set<ChunkPos> chunks = new LinkedHashSet<>();
+        var anchor = station.anchor();
+        addFootprint(chunks, anchor.offset(-16,0,-16), anchor.offset(16,0,16));
+        var layout = station.layout();
+        if (layout.elongated() && !station.isElevator()) {
+            for (var module : StationModule.values()) {
+                if (!module.supported(layout)) continue;
+                var entrance = StationTopology.moduleEntrance(layout, module);
+                var front = entrance.lower();
+                var back = front.relative(entrance.outward().getOpposite(), module.length(layout) - 1);
+                int margin = module.large(layout) ? 6 : 4;
+                addFootprint(chunks,
+                        anchor.offset(Math.min(front.getX(), back.getX()) - margin, 0,
+                                Math.min(front.getZ(), back.getZ()) - margin),
+                        anchor.offset(Math.max(front.getX(), back.getX()) + margin, 0,
+                                Math.max(front.getZ(), back.getZ()) + margin));
+            }
+        }
+        for (var annex : station.annexes) for (var cell : annex.blocks()) {
+            chunks.add(new ChunkPos(anchor.offset(cell.local())));
+        }
+        return chunks.stream();
+    }
+
+    private static void addFootprint(Set<ChunkPos> chunks, BlockPos min, BlockPos max) {
+        ChunkPos.rangeClosed(new ChunkPos(min), new ChunkPos(max)).forEach(chunks::add);
+    }
+
+    public static void keep(MinecraftServer server, StationData.Station station, boolean active) {
+        setLease(server, station, active, false);
+    }
+
+    private static void setLease(MinecraftServer server, StationData.Station station, boolean active, boolean crewOnly) {
+        if (active) station.wake();
+        var level = server.getLevel(host(server));
+        if (level == null) return;
+        var previous = leases.getOrDefault(station.id, Set.of());
+        if (active && !previous.isEmpty() && server.getTickCount() % 20 != 0) return;
+        if (!active && previous.isEmpty()) return;
+        Set<ChunkPos> desired = !active ? Set.of() : crewOnly
+                ? Set.of(new ChunkPos(station.core()))
+                : stationChunks(station).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        for (var chunk : previous) if (!desired.contains(chunk)) {
+            level.getChunkSource().removeRegionTicket(ACTIVE_TICKET, chunk, 2, station.id);
+        }
+        for (var chunk : desired) level.getChunkSource().addRegionTicket(ACTIVE_TICKET, chunk, 2, station.id);
+        if (active) leases.put(station.id, desired);
+        else leases.remove(station.id);
     }
     private static final int WORKFLOW_LEASE_TICKS = 100;
     private static final TicketType<UUID> WORKFLOW_TICKET = TicketType.create(
             "astra_workflow_station", Comparator.<UUID>naturalOrder(), WORKFLOW_LEASE_TICKS);
     private static final Map<MinecraftServer, Map<UUID, Long>> WORKFLOW_LEASES = new WeakHashMap<>();
 
+    static boolean workflowActive(MinecraftServer server, StationData.Station station) {
+        return WORKFLOW_LEASES.getOrDefault(server, Map.of()).getOrDefault(station.id, 0L) > server.overworld().getGameTime();
+    }
     /** Renew expiring ticking tickets while a workflow reads the station's production. */
     public static void keepForWorkflow(MinecraftServer server, StationData.Station station) {
+        if (station.archived) return;
         var level = server.getLevel(host(server));
         if (level == null) return;
         var deadlines = WORKFLOW_LEASES.computeIfAbsent(server, ignored -> new HashMap<>());
@@ -389,30 +465,56 @@ public final class StationService {
         level.resetEmptyTime();
     }
 
+    @SubscribeEvent public static void reconcileGlass(net.minecraftforge.event.level.ChunkEvent.Load e){
+        if(e.getLevel() instanceof ServerLevel level && e.getChunk() instanceof net.minecraft.world.level.chunk.LevelChunk c)
+            StationWindow.loaded(level,c);
+    }
     @SubscribeEvent public static void started(ServerStartedEvent event){
+        StationData.get(event.getServer()).refreshTeams();
         StationVisibility.publish(event.getServer());
+        var server = event.getServer();
+        var level = server.getLevel(host(server));
+        if (level != null) for (var station : StationData.get(server).all()) {
+            legacyStationChunks(station).forEach(chunk ->
+                    ForgeChunkManager.forceChunk(level, IA.MODID, station.id, chunk.x, chunk.z, false, true));
+        }
         for(var s:StationData.get(event.getServer()).all())if(s.status==StationData.Status.BUILDING||s.expansionJob!=0||s.travel!=StationData.Travel.IDLE||StationLogistics.get(event.getServer()).keepsStation(s.id))keep(event.getServer(),s,true);
     }
     @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;MinecraftServer server=event.getServer();ServerLevel level=server.getLevel(host(server));if(level==null)return;
+        var data = StationData.get(server);
+        if (server.getTickCount() % 20 == 0) data.refreshTeams();
         StationVisibility.publish(server);
         var players=server.getPlayerList().getPlayers();
+        for (var player : players) StationBoundary.tick(player, level);
         Set<Integer> occupiedSlots=new HashSet<>();
         for(ServerPlayer player:players){
             if(player.level()==level){
                 int slot=StationRegions.slotAt(player.getX(),player.getZ());
-                if(slot>=0)occupiedSlots.add(slot);
+                if (slot >= 0 && occupiedSlots.add(slot)) {
+                    var station = data.at(player.getX(),player.getZ());
+                    if (station != null) station.wake();
+                }
             }
         }
         int tick=server.getTickCount();
         int steps=Boolean.getBoolean("astra.lunar.fixture")?verificationSteps:1;
         int resourceInterval=Math.max(1,20/steps);
-        for(var s:StationData.get(server).all()){
+        var logistics = StationLogistics.get(server);
+        // A sweep handles occasionally loaded machines. Passengers, burns, construction and
+        // industrial heat keep their stations on the fast path between sweeps.
+        for(var s:data.tickSet(tick % resourceInterval == 0)){
+            if (s.archived) continue;
             boolean occupied=occupiedSlots.contains(s.slot);
-            boolean workflow = WORKFLOW_LEASES.getOrDefault(server, Map.of()).getOrDefault(s.id, 0L) > server.overworld().getGameTime();
-            boolean stationActivity = s.status==StationData.Status.BUILDING||s.expansionJob!=0||s.travel!=StationData.Travel.IDLE
-                    ||StationLogistics.get(server).keepsStation(s.id)||occupied;
-            keep(server,s,stationActivity);
+            if (occupied && s.pristine) {
+                s.pristine = false;
+                data.setDirty();
+            }
+            boolean machinery = s.status==StationData.Status.BUILDING||s.expansionJob!=0||s.travel!=StationData.Travel.IDLE
+                    ||logistics.keepsStation(s.id);
+            boolean stationActivity = machinery || occupied;
+            setLease(server,s,stationActivity,!machinery);
+            if (!stationActivity && s.busDraw == 0 && s.industrialHeat == 0) data.sleep(s);
             if(s.isElevator()){
                 if(occupied&&s.status==StationData.Status.READY&&tick%20==0){
                     s.energy=Math.max(0,s.energy-120);s.oxygen=Math.max(0,s.oxygen-.03);s.absorber=Math.max(0,s.absorber-.03);
@@ -420,12 +522,16 @@ public final class StationService {
                 }
                 continue;
             }
+            if (!stationActivity && s.busDraw == 0 && s.industrialHeat == 0
+                    && (tick % resourceInterval != 0 || !level.hasChunkAt(s.anchor()))) continue;
             if (tick % resourceInterval == 0 && level.hasChunkAt(s.anchor())) StationBulkhead.migrateLegacy(level, s);
             if(s.status==StationData.Status.BUILDING){build(level,s);continue;}
             if (s.phased()) {
                 if (tick % 20 == 0 && level.hasChunkAt(s.anchor())) StationUtilities.measure(level, s);
                 StationUtilities.cycle(s);
                 StationExpansion.tick(level, s);
+                if (occupied && (s.cabins.job != null || tick%20==0 && !s.annexes.isEmpty()))
+                    s.cabins.tick(new CabinPlatform(level,s),tick%20==0);
             }
             if(tick%resourceInterval==0&&level.hasChunkAt(s.anchor())&&(s.status==StationData.Status.READY||s.status==StationData.Status.DAMAGED)){
                 if (s.stacked() && !StationTemplate.hatchClosed(level,s) && StationTemplate.sealedCrewCarrier(level,s)==null)
@@ -437,29 +543,37 @@ public final class StationService {
                 if(intact)resources(level,s);
             }
             for(int i=0;i<steps;i++)travel(level,s,.05);
-            if(stationActivity||workflow||tick%20==0)StationData.get(server).setDirty();
+            if(stationActivity || tick%resourceInterval==0 || s.industrialHeat>0) data.setDirty();
         }
         int syncTick=Math.floorMod(tick,20);
         for(ServerPlayer player:players){
             StationVisibility.validateMenu(player);
             if(player.level().dimension().equals(host(server))){
                 var s=current(player);
-                if (s == null || !s.accessible(player.getUUID())) evacuate(player, level);
+                if ((s == null ? !publicOrbit(player.getX(),player.getZ()) : !s.accessible(player.getUUID()))
+                        && !cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips.assignedRider(player)) evacuate(player, level);
             }
             int syncPhase=Math.floorMod(player.getUUID().hashCode(),20);
             StationNetwork.sync(player,syncTick==syncPhase);
+            if (syncTick == syncPhase) cn.minerealms.ImmersiveAstra.core.station.StationDirectory.refreshAccess(player);
             StationGravity.tick(player);
         }
     }
     private static final Map<ServerPlayer, Integer> evacuationRetry = new WeakHashMap<>();
 
-    private static void evacuate(ServerPlayer player, ServerLevel orbit) {
+    /** Same-dimension travel calls this only after verifying the intended destination. */
+    public static void allowSiteTransition(ServerPlayer player) {
+        StationBoundary.allowTransition(player);
+    }
+
+    public static void evacuate(ServerPlayer player, ServerLevel orbit) {
         if (player.containerMenu != player.inventoryMenu) player.closeContainer();
         SpaceTransit.authorized(player::stopRiding);
         var server = orbit.getServer();
         if (server.getTickCount() < evacuationRetry.getOrDefault(player, 0)) return;
         for (var station : StationData.get(server).owned(player.getUUID())) {
-            if (station.status != StationData.Status.READY || station.energy <= 0 || station.oxygen <= 0 || station.absorber <= 0) continue;
+            if (station.archived || station.status != StationData.Status.READY || station.energy <= 0 || station.oxygen <= 0 || station.absorber <= 0
+                    || !station.isElevator() && !StationTemplate.matches(orbit, station)) continue;
             var feet = Vec3.atBottomCenterOf(station.anchor().offset(2, 1, 2));
             if (cn.minerealms.ImmersiveAstra.rocket.CapsuleSafety.clearExit(orbit, player, feet, true)
                     && cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.habitable(orbit, station, feet.add(0, 1.6, 0))) {
@@ -499,6 +613,7 @@ public final class StationService {
 
     private static void evacuateTo(ServerPlayer player, ServerLevel destination, Vec3 feet) {
         evacuationRetry.remove(player);
+        allowSiteTransition(player);
         player.teleportTo(destination, feet.x, feet.y, feet.z, player.getYRot(), player.getXRot());
         player.setDeltaMovement(Vec3.ZERO);
         player.fallDistance = 0;
@@ -507,8 +622,8 @@ public final class StationService {
 
     @SubscribeEvent public static void door(PlayerInteractEvent.RightClickBlock event){
         if(event.getUseBlock()==net.minecraftforge.eventbus.api.Event.Result.DENY || !(event.getEntity() instanceof ServerPlayer p)||!p.level().dimension().equals(host(p.server)))return;
-        var s=current(p);if(s==null||!s.accessible(p.getUUID())){event.setCanceled(true);return;}
+        var s=current(p);if(s==null ? !publicOrbit(p.getX(),p.getZ()) : !s.accessible(p.getUUID()))event.setCanceled(true);
 
     }
-    @SubscribeEvent public static void stopped(ServerStoppedEvent event){evacuationRetry.clear();LEASES.clear();StationVisibility.clear();StationNetwork.clear();verificationSteps=1;}
+    @SubscribeEvent public static void stopped(ServerStoppedEvent event){evacuationRetry.clear();leases.clear();StationBoundary.clear();StationVisibility.clear();StationNetwork.clear();verificationSteps=1;}
 }

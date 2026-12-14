@@ -10,27 +10,28 @@ import java.util.function.Predicate;
 
 /** Aperture dimensions exclude the one-block perimeter. The origin is its lower left corner. */
 record AirlockFrame(BlockPos origin, Direction outward, int width, int height) {
-    static final int MIN_APERTURE = 2;
+    static final int MIN_WIDTH = 1;
+    static final int MIN_HEIGHT = 2;
     static final int MAX_APERTURE = 10;
     static final int MIN_DEPTH = 3;
     static final int MAX_DEPTH = 8;
 
     AirlockFrame {
-        if (outward.getAxis().isVertical() || !validSize(width) || !validSize(height)) {
+        if (outward.getAxis().isVertical() || !validSize(width, height)) {
             throw new IllegalArgumentException("Invalid airlock aperture");
         }
         origin = origin.immutable();
     }
 
-    static boolean validSize(int size) {
-        return size >= MIN_APERTURE && size <= MAX_APERTURE;
+    static boolean validSize(int width, int height) {
+        return width >= MIN_WIDTH && width <= MAX_APERTURE && height >= MIN_HEIGHT && height <= MAX_APERTURE;
     }
 
     static AirlockFrame find(Level level, BlockPos origin, Direction outward) {
         var across = outward.getClockWise();
         int width = edgeLength(level, origin, across);
         int height = edgeLength(level, origin, Direction.UP);
-        if (!validSize(width) || !validSize(height)) return null;
+        if (!validSize(width, height)) return null;
         var candidate = new AirlockFrame(origin, outward, width, height);
         return candidate.complete(level) ? candidate : null;
     }

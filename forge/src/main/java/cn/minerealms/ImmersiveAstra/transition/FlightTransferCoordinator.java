@@ -217,6 +217,9 @@ public final class FlightTransferCoordinator {
                 .yRot((float) Math.toRadians(rotation)));
         float arrivalYaw = player.getYRot() - rotation;
         Entity original = subject == player ? null : subject;
+        var guests = original instanceof RocketEntity ? original.getPassengers().stream()
+                .filter(rider -> rider != player && rider instanceof ServerPlayer)
+                .map(ServerPlayer.class::cast).toList() : java.util.List.<ServerPlayer>of();
         Entity staged = null;
         CompoundTag vehicleData = new CompoundTag();
         if (original != null) {
@@ -238,12 +241,13 @@ public final class FlightTransferCoordinator {
                 staged == null ? -1 : staged.getId(), vehicleData));
         try {
             if (original != null) {
-                if (original instanceof RocketEntity rocket) RocketEvents.withAuthorizedDismount(rocket, player::stopRiding);
+                if (original instanceof RocketEntity rocket) RocketEvents.withAuthorizedDismount(rocket, rocket::ejectPassengers);
                 else SpaceTransit.authorized(player::stopRiding);
                 Entity moved = original.changeDimension(destination, new FlightTeleporter(staged.position(), velocity,
                         staged.getYRot(), staged.getXRot(), staged));
                 if (moved != staged) {
                     player.startRiding(original, true);
+                    for (var guest : guests) guest.startRiding(original, true);
                     abort(player.getUUID(), "vehicle travel denied", now);
                     return;
                 }
@@ -264,7 +268,10 @@ public final class FlightTransferCoordinator {
                     restored.setDeltaMovement(velocity);
                     if (restored instanceof RocketEntity rocket) rocket.afterTransfer();
                     staged.discard();
-                    if (sourceLevel.addFreshEntity(restored)) player.startRiding(restored, true);
+                    if (sourceLevel.addFreshEntity(restored)) {
+                        player.startRiding(restored, true);
+                        for (var guest : guests) guest.startRiding(restored, true);
+                    }
                     else LOGGER.error("Could not restore spacecraft {} after rejected flight transfer", session.vehicleId);
                 }
             }
@@ -275,7 +282,15 @@ public final class FlightTransferCoordinator {
             if (!player.startRiding(staged, true)) {
                 LOGGER.error("Could not remount pilot {} on spacecraft {}", player.getUUID(), staged.getUUID());
             }
-            if (staged instanceof RocketEntity rocket) rocket.afterTransfer();
+            if (staged instanceof RocketEntity rocket) {
+                rocket.afterTransfer();
+                for (var guest : guests) {
+                    guest.teleportTo(destination, rocket.getX(), rocket.getY(), rocket.getZ(), guest.getYRot() - rotation, guest.getXRot());
+                    guest.startRiding(rocket, true);
+                    guest.fallDistance = 0;
+                    ARRIVAL_GRACE.put(guest.getUUID(), now + 20);
+                }
+            }
             staged.setDeltaMovement(velocity);
             player.connection.send(staged.getAddEntityPacket());
             var values = staged.getEntityData().getNonDefaultValues();
@@ -308,7 +323,8 @@ public final class FlightTransferCoordinator {
         if (player.getVehicle() instanceof FlightVehicle vehicle) {
             return (vehicle instanceof ElevatorCabinEntity || Config.rocketSpaceFlight || targetSide)
                     && vehicle.isPrimaryCraft() && (preparing ? vehicle.canPrepareBoundary() : vehicle.canCrossBoundary())
-                    && player.getVehicle().getFirstPassenger() == player;
+                    && (vehicle instanceof RocketEntity ship ? player.getUUID().equals(ship.driverId())
+                        : player.getVehicle().getFirstPassenger() == player);
         }
         return !player.isPassenger() && (route.legacy() && targetSide
                 || Config.debugElytraSpaceFlight && player.isFallFlying()
@@ -429,9 +445,10 @@ public final class FlightTransferCoordinator {
         double boundary = route.sourceBoundaryY();
         double safeY = (ascending ? boundary - 16 : boundary + 16) - player.getEyeHeight();
         Entity subject = flightEntity(player);
-        if (subject instanceof FlightVehicle) subject.setPos(subject.getX(), subject.getY() + safeY - player.getY(), subject.getZ());
+        if (subject instanceof ElevatorCabinEntity cabin) cabin.setTransferHeld(true);
+        else if (subject instanceof FlightVehicle) subject.setPos(subject.getX(), subject.getY() + safeY - player.getY(), subject.getZ());
         else player.connection.teleport(player.getX(), safeY, player.getZ(), player.getYRot(), player.getXRot());
-        subject.setDeltaMovement(new Vec3(0, ascending ? -0.1 : 0.1, 0));
+        if (!(subject instanceof ElevatorCabinEntity)) subject.setDeltaMovement(new Vec3(0, ascending ? -0.1 : 0.1, 0));
         subject.hurtMarked = true;
     }
 

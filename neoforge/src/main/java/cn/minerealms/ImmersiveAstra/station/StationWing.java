@@ -35,7 +35,13 @@ import static cn.minerealms.ImmersiveAstra.station.StationEngineering.*;
 /** The original PHASED coordinates start beyond the south wall of the compact docking vestibule. */
 final class StationWing {
     private static final StationModule[] MODULES = StationModule.values();
-    static BlockPos anchor(StationService s) { return s.center.offset(-2,-1,7); }
+    // A compact gravity room extends to Z+12. Preserve every old bay, with a
+    // gap to the new wing's north port (Z-3). No extra flag is needed since
+    // compact modules cannot be added or removed while the wing is present.
+    static final int STANDARD_Z = 7, RETROFIT_Z = 16;
+    static BlockPos anchor(StationService s) {
+        return s.center.offset(-2,-1,s.modules == 0 ? STANDARD_Z : RETROFIT_Z);
+    }
 
     static StationService find(ServerLevel level, BlockPos pos) {
         return SpaceRuntime.inSpace(level) ? StationIndex.get(level).wing(pos) : null;
@@ -62,7 +68,7 @@ final class StationWing {
         if (s.deck < 0 || !pos.closerThan(s.center, 115)) return null;
         var offset = pos.subtract(anchor(s));
         for (int d = 0; d <= s.deck; d++) {
-            var p = StationPlan.DECKS.get(d);
+            var p = StationPlan.deck(s,d);
             if (p.rooms().contains(offset) || !roomOnly && p.walls().containsKey(offset)) return p;
         }
         for (var m : MODULES) if (has(s,m)) {
@@ -78,6 +84,7 @@ final class StationWing {
 
     static StationTopology.Port freePort(StationService s, BlockPos local) {
         for (var a : s.annexes) if (a.parent().panels().contains(local)) return null;
+        for (var port:CabinYard.STARTER)if(port.lower().equals(local))return port;
         for (var a : s.annexes) for (var port : a.exits()) if (port.panels().contains(local)) return port;
         for (var port : StationTopology.phased().freePorts()) {
             if (!port.panels().contains(local) || StationTopology.deck(PHASED,port.lower()) > s.deck) continue;
@@ -88,7 +95,7 @@ final class StationWing {
         return null;
     }
 
-    private static boolean reserved(BlockPos local) {
+    static boolean reserved(BlockPos local) {
         if (!StationAnnex.withinSite(local)) return true;
         for (var plan : StationPlan.DECKS)
             if (plan.walls().containsKey(local) || plan.rooms().contains(local)) return true;
@@ -100,7 +107,7 @@ final class StationWing {
     private static boolean attach(ServerLevel level, ServerPlayer player, StationService s, BlockPos pos, ItemStack held) {
         var socket = freePort(s,pos.subtract(anchor(s)));
         boolean cargo = held.is(CARGO_KIT.get());
-        if (s.orbit.moving() || socket == null || !s.online || !s.backbone || !player.mayBuild()
+        if (s.cabins.job != null || s.annexes.size() >= 32 || s.orbit.moving() || socket == null || !s.online || !s.backbone || !player.mayBuild()
                 || cargo && socket.outward().getAxis().isVertical()) return message(player,"order");
         var annex = new StationAnnex(cargo ? StationAnnex.Kind.CARGO : StationAnnex.Kind.NODE,socket);
         var plan = annex.plan();
@@ -129,14 +136,14 @@ final class StationWing {
         };
     }
 
-    private static Block block(StationModule m, char c) {
+    static Block block(StationModule m, char c) {
         int tier = m == null ? GTValues.HV : m.tier;
         return switch (c) {
             case 'S' -> (m == null ? StationMachines.core : StationMachines.machines.get(m)).getBlock();
             case 'W' -> StationSystems.WINDOW.get();
             case 'C' -> StationSystems.HULL.get();
-            case 'D' -> StationSystems.DECK.get();
-            case 'F' -> m == null ? GTMachines.FLUID_IMPORT_HATCH[tier].getBlock() : StationSystems.DECK.get();
+            case 'D' -> StationSystems.HULL.get();
+            case 'F' -> m == null ? GTMachines.FLUID_IMPORT_HATCH[tier].getBlock() : StationSystems.HULL.get();
             case 'L' -> GTMachines.FLUID_IMPORT_HATCH[tier].getBlock();
             case 'P' -> StationSystems.LOCK.get();
             case 'E' -> GTMachines.ENERGY_INPUT_HATCH[tier].getBlock();
@@ -144,18 +151,22 @@ final class StationWing {
             case 'O' -> GTMachines.ITEM_EXPORT_BUS[tier].getBlock();
             case 'G' -> StationSystems.FIELD.get();
             case 'J' -> Blocks.LADDER;
-            case 'R' -> GTBlocks.CASING_STEEL_SOLID.get();
+            case 'R' -> StationSystems.RIB.get();
+            case 't','u','v','a','b','c','B','T','Z' -> CabinPlatform.block(c);
             case 'V' -> BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse("immersiveastra:hv_photovoltaic_panel")).orElseThrow();
             default -> throw new IllegalArgumentException("Unknown cell " + c);
         };
     }
 
-    private static boolean intact(ServerLevel level, BlockPos anchor, StationPlan p, StationModule m) {
+    private static boolean intact(ServerLevel level, BlockPos anchor, StationPlan p, StationModule m, int connectedDecks) {
         for (var entry : p.walls().entrySet()) {
             BlockPos pos = anchor.offset(entry.getKey());
             if (!level.hasChunkAt(pos)) return false;
             var state = level.getBlockState(pos);
-            if (!state.is(block(m,entry.getValue())) && !StationCustodyParts.accepts(m, entry.getValue(), state.getBlock())) return false;
+            if (m==null && state.is(StationSystems.LOCK.get()) &&
+                    CabinYard.STARTER.stream().anyMatch(c->c.lower().equals(entry.getKey())))continue;
+            if (entry.getValue() == 'P' && state.isAir() && deckOpening(entry.getKey(), connectedDecks)) continue;
+            if (!StationSkin.matches(state, block(m,entry.getValue())) && !StationCustodyParts.accepts(m, entry.getValue(), state.getBlock())) return false;
         }
         return true;
     }
@@ -165,11 +176,11 @@ final class StationWing {
         s.inspectedAt = level.getGameTime();
         BlockPos root = anchor(s);
         s.solar = s.coolers = 0;
-        s.backbone = StationMachines.at(level,s,null) != null && intact(level,root,StationPlan.DECKS.getFirst(),null);
+        s.backbone = StationMachines.at(level,s,null) != null && intact(level,root,StationPlan.deck(s,0),null,s.openPassages ? s.deck : 0);
         if (!s.backbone) return;
         var part = MetaMachine.getMachine(level,root.offset(4,2,0));
         if (part instanceof EnergyHatchPartMachine hatch && hatch.isWorkingEnabled()) {
-            long eu = Math.min(StationService.CAPACITY - s.energy, Math.min(40960,hatch.energyContainer.getEnergyStored()));
+            long eu = Math.min(Math.max(0,s.capacity() - s.energy), Math.min(40960,hatch.energyContainer.getEnergyStored()));
             if (eu > 0) s.changeEnergy(hatch.energyContainer.removeEnergy(eu));
         }
         var fluid = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.BLOCK,
@@ -180,7 +191,9 @@ final class StationWing {
         }
         for (int x : new int[]{-3,-2,6,7}) for (int z = 2; z < 6; z++) {
             var panel = root.offset(x,1,z);
-            if (level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,panel.getX(),panel.getZ()) <= panel.getY()+1)
+            if (level.hasChunkAt(panel) && level.getBlockState(panel).is(block(null, 'V'))
+                    && !StationRisk.arrayFault(level, s.risk, s.anchor(), panel)
+                    && level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,panel.getX(),panel.getZ()) <= panel.getY()+1)
                 s.solar++;
         }
         for (int x : new int[]{-4,8}) for (int z = 7; z < 12; z++) {
@@ -210,17 +223,24 @@ final class StationWing {
         }
     }
 
+    private static boolean deckOpening(BlockPos local, int connectedDecks) {
+        for (int deck = 1; deck <= connectedDecks; deck++) {
+            if (StationTopology.deckConnection(deck).panels().contains(local)) return true;
+        }
+        return false;
+    }
+
     static boolean breathable(ServerLevel level, StationService s, BlockPos pos) {
         if (!s.online || !s.backbone || s.oxygen == 0) return false;
         var p = plan(s,pos,true);
-        if (p == null) return false;
+        if (p == null) return s.openPassages && deckOpening(pos.subtract(anchor(s)), s.deck) && level.isEmptyBlock(pos);
         for (var m : MODULES) if (StationPlan.MODULES.get(m) == p)
             return StationMachines.at(level,s,m) != null;
         return true;
     }
 
     // Inverse coordinates keep client movement in sync without replicating the claim database.
-    private record Room(BlockPos offset, StationModule module, int deck) {}
+    private record Room(BlockPos offset, StationModule module, int deck, int anchorZ) {}
     private static final class LocalRooms {
         static final Map<Integer,List<Room>> INDEX = new HashMap<>();
         static {
@@ -228,9 +248,9 @@ final class StationWing {
             StationPlan.MODULES.forEach((m,p) -> add(p,m,m.requiredDeck()));
         }
         static void add(StationPlan p, StationModule m, int d) {
-            for (var pos : p.rooms()) {
-                var offset = pos.offset(-2,-1,7);
-                INDEX.computeIfAbsent(key(offset),k -> new ArrayList<>()).add(new Room(offset,m,d));
+            for (int z : new int[]{STANDARD_Z, RETROFIT_Z}) for (var pos : p.rooms()) {
+                var offset = pos.offset(-2,-1,z);
+                INDEX.computeIfAbsent(key(offset),k -> new ArrayList<>()).add(new Room(offset,m,d,z));
             }
         }
         static int key(BlockPos p) { return (p.getX() & 31) | (p.getY() & 31) << 5 | (p.getZ() & 31) << 10; }
@@ -239,7 +259,8 @@ final class StationWing {
     static boolean gravity(Level level, BlockPos pos) {
         if (level instanceof ServerLevel server) {
             var s = find(server,pos);
-            return s != null && room(s,pos) && s.online && !s.gravityDisabled;
+            return s != null && !StationTopology.inShaft(pos.subtract(anchor(s)))
+                    && room(s,pos) && s.online && !s.gravityDisabled;
         }
         var candidates = LocalRooms.INDEX.get(LocalRooms.key(pos.subtract(StationSystems.cell(pos))));
         if (candidates == null) return false;
@@ -248,14 +269,15 @@ final class StationWing {
             if (!level.hasChunkAt(center)) continue;
             var field = level.getBlockState(center.below());
             if (!field.is(StationSystems.FIELD.get()) || !field.getValue(BlockStateProperties.POWERED)) continue;
-            var anchor = center.offset(-2,-1,7);
-            if (!level.hasChunkAt(anchor) || !level.getBlockState(anchor.offset(1,1,0)).is(block(null,'S'))) continue;
+            var anchor = center.offset(-2,-1,candidate.anchorZ);
+            if (!level.hasChunkAt(anchor) || !level.getBlockState(anchor.offset(1,1,0)).is(block(null,'S'))
+                    || StationTopology.inShaft(pos.subtract(anchor))) continue;
             if (candidate.module != null) {
                 var machine = candidate.module.position(anchor,PHASED);
                 if (!level.hasChunkAt(machine) || !level.getBlockState(machine).is(block(candidate.module,'S'))) continue;
             } else if (candidate.deck != 0) {
-                var socket = anchor.offset(2,candidate.deck == 1 ? 16 : -12,25);
-                if (!level.hasChunkAt(socket) || !level.getBlockState(socket).is(Blocks.LADDER)) continue;
+                var roof = anchor.offset(1,candidate.deck == 1 ? 18 : -10,24);
+                if (!level.hasChunkAt(roof) || !StationSkin.rib(level.getBlockState(roof))) continue;
             }
             return true;
         }
@@ -339,7 +361,7 @@ final class StationWing {
         int next = s.deck + 1;
         if (held.is(KIT.get()) || held.is(UPPER_DECK.get()) || held.is(LOWER_DECK.get())) {
             if (next > 2 || !held.is((next == 0 ? KIT : next == 1 ? UPPER_DECK : LOWER_DECK).get())
-                    || s.modules != 0 || next > 0 && !ready(level,s,next == 1 ? GRAVITY : MATERIALS))
+                    || next > 0 && !ready(level,s,next == 1 ? GRAVITY : MATERIALS))
                 return message(player,"order");
         } else {
             if (s.deck < 0) return false;
@@ -352,15 +374,8 @@ final class StationWing {
             if (module == null) return false;
         }
         if (s.orbit.moving() || !s.online || s.deck >= 0 && !s.backbone || !player.mayBuild()) return message(player,"offline");
-        var plan = module == null ? StationPlan.DECKS.get(next) : StationPlan.MODULES.get(module);
-        var bill = new LinkedHashMap<Item,Integer>();
-        bill.put(held.getItem(),1);
-        if (module != EV_WORKSHOP) {
-            bill.put(PACK.get(),(plan.walls().size()+31)/32);
-            if (module == GRAVITY_CONTROL) bill.put(FIELD_PANEL_ITEM.get(),1);
-            for (char ch : plan.walls().values()) if ("IEOLV".indexOf(ch) >= 0 || module == null && ch == 'F')
-                bill.merge(block(module,ch).asItem(),1,Integer::sum);
-        }
+        var plan = module == null ? StationPlan.deck(s,next) : StationPlan.MODULES.get(module);
+        var bill = bill(held.getItem(),plan,module);
         if (!player.hasInfiniteMaterials()) {
             boolean enough = true;
             for (var e : bill.entrySet()) if (player.getInventory().countItem(e.getKey()) < e.getValue()) {
@@ -372,13 +387,38 @@ final class StationWing {
         if (!place(level,player,s,plan,module)) return message(player,"blocked");
         if (!player.hasInfiniteMaterials()) bill.forEach((item,count) ->
                 player.getInventory().clearOrCountMatchingItems(stack -> stack.is(item),count,player.inventoryMenu.getCraftSlots()));
-        if (module == null) s.deck = next;
+        if (module == null) {
+            s.deck = next;
+            if (next > 0 && s.openPassages) openDeckConnection(level,s,next);
+        }
         else {
             if (module == EV_WORKSHOP) s.installed &= ~(1 << HV_WORKSHOP.ordinal());
             s.installed |= 1 << module.ordinal();
         }
         s.index.setDirty();
         return message(player,"built");
+    }
+
+    private static void openDeckConnection(ServerLevel level, StationService s, int deck) {
+        var positions = StationTopology.deckConnection(deck).panels().stream().map(anchor(s)::offset).toList();
+        for (var pos : positions) {
+            if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(StationSystems.LOCK.get())
+                    || !level.getEntities((Entity)null, new AABB(pos), e -> !e.isSpectator()).isEmpty()) return;
+        }
+        for (var pos : positions) level.setBlock(pos, Blocks.AIR.defaultBlockState(),
+                Block.UPDATE_CLIENTS | Block.UPDATE_SUPPRESS_DROPS);
+    }
+
+    static Map<Item,Integer> bill(Item kit, StationPlan plan, StationModule module) {
+        var bill = new LinkedHashMap<Item,Integer>();
+        bill.put(kit,1);
+        if (module != EV_WORKSHOP) {
+            bill.put(PACK.get(),(plan.walls().size()+31)/32);
+            if (module == GRAVITY_CONTROL) bill.put(FIELD_PANEL_ITEM.get(),1);
+            for (char ch : plan.walls().values()) if ("IEOLV".indexOf(ch) >= 0 || module == null && ch == 'F')
+                bill.merge(block(module,ch).asItem(),1,Integer::sum);
+        }
+        return bill;
     }
 
     private static boolean place(ServerLevel level, ServerPlayer player, StationService s, StationPlan plan, StationModule m) {
@@ -415,11 +455,15 @@ final class StationWing {
                 if (level.getBlockEntity(pos) != null && MetaMachine.getMachine(level,pos) instanceof MetaMachine machine)
                     machine.setFrontFacing(m == null ? Direction.NORTH : m.facing(PHASED));
             }
-            done = !EventHooks.onMultiBlockPlace(player,snapshots,Direction.UP) && intact(level,root,plan,m);
+            done = !EventHooks.onMultiBlockPlace(player,snapshots,Direction.UP) && intact(level,root,plan,m,s.openPassages ? s.deck : 0);
             return done;
         } finally {
             if (!done) for (var snapshot : snapshots.reversed()) snapshot.restore(Block.UPDATE_CLIENTS);
         }
+    }
+
+    static boolean disassemble(ServerLevel level, ServerPlayer actor, StationService s) {
+        return StationSalvage.strip(level, actor, s);
     }
 
     static boolean message(ServerPlayer player, String id) {

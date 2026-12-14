@@ -1,7 +1,14 @@
 {
   "replace": false,
   "values": [
-    "immersiveastra:station_respawn_anchor",
+    "immersiveastra:belt_grid_coupler",
+    "immersiveastra:belt_recovery_winch",
+    "immersiveastra:belt_phase_probe",
+    "immersiveastra:belt_broken_array",
+    "immersiveastra:belt_radiator",
+    "immersiveastra:belt_transponder",
+    "immersiveastra:belt_lattice",
+    "immersiveastra:belt_air_curtain",
     "immersiveastra:proto_launch_pad",
     "immersiveastra:light_launch_pad",
     "immersiveastra:medium_launch_pad",
@@ -162,6 +169,33 @@
     "immersiveastra:survey_cache",
     "immersiveastra:corsair_skiff",
     "immersiveastra:transfer_pod",
-    "#immersiveastra:planetary_pickaxe"
+    "immersiveastra:rcs_chemical",
+    "immersiveastra:rcs_electric",
+    "#immersiveastra:planetary_pickaxe",
+    "immersiveastra:station_respawn_anchor",
+    {
+      "id": "immersiveastra:telemetry_shell",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:telemetry_light",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:telemetry_desk",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:telemetry_wall_display",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:telemetry_rack",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:freight_me_bridge",
+      "required": false
+    }
   ]
 }

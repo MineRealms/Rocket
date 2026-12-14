@@ -60,6 +60,7 @@ final class StationUtilities {
 
     static void draw(StationData.Station station, int eu, int heat) {
         if (!station.phased()) return;
+        station.wake();
         station.energy -= eu;
         station.busDraw += eu;
         station.industrialHeat += heat;

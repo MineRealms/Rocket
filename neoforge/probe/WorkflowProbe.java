@@ -70,7 +70,7 @@ public final class WorkflowProbe {
         var slotType = Class.forName(PACKAGE + "WorkflowStore$Slot");
         var constructor = slotType.getDeclaredConstructor(UUID.class, UUID.class, UUID.class);
         var draft = slotType.getDeclaredField("draft");
-        var publish = slotType.getDeclaredMethod("publish");
+        var publish = slotType.getDeclaredMethod("publish", UUID.class, long.class);
         var manual = Class.forName(PACKAGE + "WorkflowProgram").getDeclaredMethod("manual", slotType);
         var save = slotType.getDeclaredMethod("save");
         var load = slotType.getDeclaredMethod("load", CompoundTag.class);
@@ -79,9 +79,11 @@ public final class WorkflowProbe {
         var slot = constructor.newInstance(UUID.randomUUID(), UUID.randomUUID(), player.getUUID());
         draft.set(slot, graph);
         check(Boolean.FALSE.equals(manual.invoke(null, slot)), "unpublished program started");
-        publish.invoke(slot);
+        publish.invoke(slot, player.getUUID(), player.serverLevel().getGameTime());
         check(Boolean.TRUE.equals(manual.invoke(null, slot)), "manual event did not start");
         var saved = (CompoundTag) save.invoke(slot);
+        var revisions = saved.getList("Revisions", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        check(revisions.size() == 1 && revisions.getCompound(0).getUUID("Actor").equals(player.getUUID()), "publish audit missing");
         var restored = load.invoke(null, saved.copy());
         check(Boolean.FALSE.equals(manual.invoke(null, restored)), "restored event entered twice");
         var runs = ((CompoundTag) save.invoke(restored)).getList("Runs", Tag.TAG_COMPOUND);

@@ -21,6 +21,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
@@ -271,8 +273,8 @@ final class StationModuleVerification {
         var state = switch (cell) {
             case 'S' -> StationModules.machine(module).getBlock().defaultBlockState();
             case 'C' -> StationBlocks.CASING.get().defaultBlockState();
-            case 'F' -> StationBlocks.FLOOR.get().defaultBlockState();
-            case 'R' -> GTBlocks.CASING_STEEL_SOLID.get().defaultBlockState();
+            case 'F' -> StationBlocks.CASING.get().defaultBlockState();
+            case 'R' -> StationBlocks.RIB.get().defaultBlockState();
             case 'P', 'D' -> StationBulkhead.panel(module.facing(layout).getAxis());
             case 'W' -> StationBlocks.WINDOW.get().defaultBlockState();
             case 'G' -> StationEquipment.FIELD_PANEL.get().defaultBlockState();
@@ -294,13 +296,17 @@ final class StationModuleVerification {
 
     private static Item item(String id) { return ForgeRegistries.ITEMS.getValue(ResourceLocation.parse("immersiveastra:" + id)); }
 
-    private static void verifyVerticalTransfer(ServerLevel level, StationData.Station station) {
+    private static void verifyVerticalTransfer(ServerLevel level, StationData.Station station, Player crew) {
         var anchor = station.anchor();
         var layout = station.layout();
         check(StationTemplate.matches(level, station), "starter remains intact after all industrial modules are installed");
         for (var direction : Direction.values()) {
             var local = StationTopology.port(layout, StationTopology.CENTER_Y, direction).lower();
-            check(level.getBlockState(anchor.offset(local)).is(StationBlocks.BULKHEAD.get()), "node has a port on each face");
+            if (station.openPassages && (direction == Direction.NORTH || direction.getAxis().isVertical())) {
+                check(level.isEmptyBlock(anchor.offset(local)), "connected ports open directly into the network");
+            } else {
+                check(level.getBlockState(anchor.offset(local)).is(StationBlocks.BULKHEAD.get()), "unused or modular ports retain their seals");
+            }
         }
         check(StationModule.VACUUM.position(anchor, layout).getY() > station.core().getY()
                 && StationModule.CLEANROOM.position(anchor, layout).getY() < station.core().getY(), "industrial decks occupy three elevations");
@@ -308,9 +314,11 @@ final class StationModuleVerification {
             var opening = anchor.offset(StationTopology.port(layout, StationTopology.CENTER_Y, direction).lower());
             var gate = StationTopology.gate(station, opening);
             check(gate != null && gate.axis() == Direction.Axis.Y && gate.panels().size() == 2, "paired vertical hatches");
-            check(StationTopology.cycle(level, station, gate, true), "shaft opens without breaching pressure");
+            if (!station.openPassages)
+                check(StationTopology.cycle(level, station, gate, true), "legacy shaft opens without breaching pressure");
             check(StationTopology.pressure(level, station).habitable().containsAll(gate.panels()), "shaft stays pressurized");
-            check(StationTopology.cycle(level, station, gate, false), "vertical bulkhead closes");
+            if (!station.openPassages)
+                check(StationTopology.cycle(level, station, gate, false), "legacy vertical bulkhead closes");
         }
         for (var module : StationModule.values()) {
             if (module == EV_WORKSHOP) continue;
@@ -330,7 +338,24 @@ final class StationModuleVerification {
             check(StationTopology.cycle(level, station, gate, false), module + " bulkhead isolates the machine room");
         }
         for (var cell : StationTemplate.cells(station)) {
-            check(!cell.state().is(Blocks.IRON_DOOR) && !cell.state().is(Blocks.IRON_TRAPDOOR), "starter uses pressure hatches");
+            check(!(cell.state().getBlock() instanceof DoorBlock) && !cell.state().is(Blocks.IRON_TRAPDOOR)
+                    && (!station.openPassages || !cell.state().is(Blocks.LADDER)), "starter uses clear passages and external pressure seals");
+        }
+        if (station.openPassages) {
+            var layoutStart = layout.serviceLength - 1;
+            for (int z = layoutStart; z <= layout.nodeZ - 2; z++) {
+                var local = new BlockPos(2, 1, z);
+                check(level.isEmptyBlock(anchor.offset(local)) && !level.isEmptyBlock(anchor.offset(local.above())),
+                        "service tunnel keeps a straight one-block airway");
+                check(StationTopology.pressure(level, station).habitable().contains(local), "service tunnel retains pressure");
+                var feet = Vec3.atBottomCenterOf(anchor.offset(local));
+                var low = crew.getDimensions(Pose.SWIMMING);
+                check(level.noCollision(crew, low.makeBoundingBox(feet).deflate(1e-7))
+                                && level.noCollision(crew, low.makeBoundingBox(feet.add(0, 0, .5)).deflate(1e-7)),
+                        "the swimming player fits both inside the airway and across its cell boundary");
+                check(!level.noCollision(crew, crew.getDimensions(Pose.STANDING).makeBoundingBox(feet).deflate(1e-7)),
+                        "the airway requires a low pose");
+            }
         }
         var blank = StationTopology.gate(station,
                 anchor.offset(StationTopology.port(layout, StationTopology.CENTER_Y + layout.levelSpacing, Direction.WEST).lower()));
@@ -360,7 +385,7 @@ final class StationModuleVerification {
         check(StationPressure.habitable(level, station, inside), "closed breach restores pressure");
         var crew = fixtureCrew(level, station);
         check(StationTemplate.dockTransfer(level, station, crew) != null, "moored crew can arrive inside the service module");
-        verifyVerticalTransfer(level, station);
+        verifyVerticalTransfer(level, station, crew);
         var link = anchor.offset(StationTopology.port(station.layout(), ASSEMBLY).lower());
         var cap = level.getBlockState(link);
         level.setBlock(link, Blocks.AIR.defaultBlockState(), 3);

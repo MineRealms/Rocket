@@ -66,6 +66,9 @@ public final class Habitats {
                 if (selected == null || PREFERENCE.compare(candidate, selected) > 0) selected = candidate;
             }
         }
+        if ((selected == null || !selected.breathable())
+                && cn.minerealms.ImmersiveAstra.belt.ruins.BeltRuins.oxygen(level, pos))
+            return new Snapshot(null, true, 20, false, 90, true);
         return selected;
     }
 

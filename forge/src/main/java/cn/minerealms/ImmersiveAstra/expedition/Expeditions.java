@@ -15,9 +15,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.*;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.*;
@@ -88,10 +86,18 @@ public final class Expeditions {
         Item drive() { return item(motor+"_drive"); }
         Item cell() { return item(motor+"_cell"); }
         boolean ready(ServerPlayer player, Home home) {
-            return player.isCreative() || suited(player) && (count(player,drive())>0) &&
+            return player.isCreative() || suited(player) && (count(player,drive())>0 || motor.equals("argon") && shuttleAt(player,home)) &&
                     count(player,cell())>=cells && count(player,item("orbital_atlas"))>0
                     && (this!=BELT_SURVEY || count(player,item("belt_pack"))>0);
         }
+    }
+
+    private static boolean shuttleAt(ServerPlayer player, Home home) {
+        var level = player.serverLevel();
+        return cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.shuttleNear(level, home.id, player.blockPosition())
+                || home.anchor.closerThan(player.blockPosition(),24)
+                && cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.available(level, home.id,
+                    cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardTier.Hull.SHUTTLE) != null;
     }
 
     public static boolean isOuterWorld(Level level) {
@@ -103,13 +109,13 @@ public final class Expeditions {
                 .filter(Route::outer).collect(java.util.stream.Collectors.toUnmodifiableMap(route -> route.world, route -> route));
     }
 
-    private static Component msg(String key,Object... args) {
+    static Component msg(String key,Object... args) {
         return Component.translatable("ia.expedition."+key,args);
     }
-    private static void tell(ServerPlayer p,String key,Object... args) {
+    static void tell(ServerPlayer p,String key,Object... args) {
         p.displayClientMessage(msg(key,args),false);
     }
-    private static int count(ServerPlayer player, Item material) {
+    static int count(ServerPlayer player, Item material) {
         return player.getInventory().countItem(material);
     }
 
@@ -121,16 +127,34 @@ public final class Expeditions {
         private final boolean atlas;
         Instrument(boolean atlas) { super(new Properties().stacksTo(1));this.atlas=atlas; }
         @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-            if(player instanceof ServerPlayer p) {
-                if(atlas) {
+            if (atlas) {
+                if (player instanceof ServerPlayer p) {
                     if(level.dimension().equals(BELT) && p.isShiftKeyDown()) scan(p);
                     else open(p);
-                } else if (isExpeditionOrbit(level) && !p.isSpectator() && suited(p)) {
-                    p.setDeltaMovement(p.isShiftKeyDown()?Vec3.ZERO:p.getLookAngle().scale(1.55));
-                    p.hurtMarked=true;
-                } else tell(p,"pack");
-            }
+                }
+            } else if (isExpeditionOrbit(level) && !player.isPassenger() && !player.isSpectator()) {
+                if (player instanceof ServerPlayer p && !suited(p)) {
+                    tell(p,"pack");
+                    return InteractionResultHolder.fail(player.getItemInHand(hand));
+                }
+                if (player.isShiftKeyDown()) {
+                    if (player instanceof ServerPlayer p) BeltNavigation.brake(p);
+                } else {
+                    player.startUsingItem(hand);
+                    if (player instanceof ServerPlayer p) BeltNavigation.thrust(p);
+                }
+            } else if (player instanceof ServerPlayer p) tell(p,"pack");
             return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand),level.isClientSide);
+        }
+        // The second parameter was introduced in 1.21.
+        public int getUseDuration(ItemStack stack) { return 72000; }
+        public int getUseDuration(ItemStack stack,net.minecraft.world.entity.LivingEntity entity) { return 72000; }
+        @Override public void onUseTick(Level world, net.minecraft.world.entity.LivingEntity entity, ItemStack stack, int remaining) {
+            if (!atlas && entity instanceof ServerPlayer p) {
+                if (!isExpeditionOrbit(world) || !suited(p) || p.isPassenger() || p.isSpectator()) p.stopUsingItem();
+                else if(p.isShiftKeyDown()) {BeltNavigation.brake(p);p.stopUsingItem();}
+                else BeltNavigation.thrust(p);
+            }
         }
     }
 
@@ -143,8 +167,10 @@ public final class Expeditions {
         var root=Commands.literal("expedition").executes(c->{open(c.getSource().getPlayerOrException());return 1;});
         root.then(Commands.literal("return").executes(c->{request(c.getSource().getPlayerOrException(),null);return 1;}));
         root.then(Commands.literal("scan").executes(c->{scan(c.getSource().getPlayerOrException());return 1;}));
+        BeltFlights.commands(root);
         root.then(Commands.literal("cancel").executes(c->{
             var p=c.getSource().getPlayerOrException();
+            if (BeltFlights.cancel(p)) return 1;
             var leg=flights(p.server).remove(p.getUUID());
             if(leg!=null) { release(p.getUUID(),leg);tell(p,"abort"); }
             return leg==null?0:1;
@@ -172,11 +198,21 @@ public final class Expeditions {
                 getSlot(ROUTE_SLOTS[route.ordinal()]).set(label(new ItemStack(p.server.getLevel(route.world)==null?
                         Items.BARRIER:route.drive()),name));
             }
+            getSlot(31).set(label(new ItemStack(item("transfer_pod")),BeltFlights.preview(p)));
+            getSlot(32).set(label(new ItemStack(item("belt_pack")),msg("helm")));
+            getSlot(33).set(label(new ItemStack(item("orbital_atlas")),msg("radar")));
             getSlot(RETURN_SLOT).set(label(new ItemStack(item("transfer_pod")),msg("return")));
             getSlot(35).set(label(new ItemStack(item("orbital_atlas")),msg("hint")));
         }
         @Override public void clicked(int slot,int button,ClickType type,Player player) {
             if(!(player instanceof ServerPlayer p) || type!=ClickType.PICKUP || button!=0) return;
+            if (slot>=31 && slot<=33) {
+                p.closeContainer();
+                if(slot==31) BeltFlights.depart(p);
+                if(slot==32) BeltFlights.helm(p);
+                if(slot==33) scan(p);
+                return;
+            }
             if (slot == RETURN_SLOT) {
                 p.closeContainer();
                 request(p, null);
@@ -192,7 +228,7 @@ public final class Expeditions {
         @Override public ItemStack quickMoveStack(Player p,int slot) {return ItemStack.EMPTY;}
     }
 
-    private static CompoundTag persisted(ServerPlayer p) {
+    static CompoundTag persisted(ServerPlayer p) {
         var root=p.getPersistentData();
         if(!root.contains(Player.PERSISTED_NBT_TAG,10)) root.put(Player.PERSISTED_NBT_TAG,new CompoundTag());
         return root.getCompound(Player.PERSISTED_NBT_TAG);
@@ -202,6 +238,8 @@ public final class Expeditions {
         return pending.computeIfAbsent(s,k->new HashMap<>());
     }
 
+    static boolean busy(ServerPlayer p) {return flights(p.server).containsKey(p.getUUID());}
+
     private static void request(ServerPlayer p,Route route) {
         request(p, route, false);
     }
@@ -210,6 +248,7 @@ public final class Expeditions {
         if(!p.isAlive() || p.isPassenger() || p.isSpectator() || p.isSleeping()) return;
         var jobs=flights(p.server);
         if(jobs.containsKey(p.getUUID())) {tell(p,"busy");return;}
+        if (BeltFlights.intercept(p,route==null,rescue)) return;
         boolean back=route==null;
         var data=persisted(p).getCompound(TAG);
         Home home;
@@ -265,10 +304,11 @@ public final class Expeditions {
     private static void release(UUID id,Leg leg) {
         leg.target.getChunkSource().removeRegionTicket(ARRIVAL,new ChunkPos(leg.focus),3,id);
     }
-    public static void stopped(MinecraftServer server) {pending.remove(server); BeltTraffic.clear(server);}
+    public static void stopped(MinecraftServer server) {pending.remove(server); BeltTraffic.clear(server); BeltNavigation.clear(server);}
 
     static void tick(MinecraftServer server) {
         BeltTraffic.tick(server);
+        BeltFlights.tick(server);
         var jobs=flights(server);
         long time=server.overworld().getGameTime();
         for(var id:List.copyOf(jobs.keySet())) {
@@ -313,12 +353,9 @@ public final class Expeditions {
         if(belt!=null) for(var p:List.copyOf(belt.players())) {
             if(p.isSpectator() || p.isPassenger() || !p.isAlive()) continue;
             if(p.getY()<10 && !jobs.containsKey(p.getUUID())) {
-                if(BELT.location().toString().equals(persisted(p).getCompound(TAG).getString("Target"))) {
-                    if (time%10==0) request(p,null);
-                }
-                else p.teleportTo(server.overworld(),server.overworld().getSharedSpawnPos().getX()+.5,
-                        server.overworld().getSharedSpawnPos().getY(),server.overworld().getSharedSpawnPos().getZ()+.5,0,0);
+                if (time%10==0) request(p,null,true);
             }
+            if (p.serverLevel()==belt && BeltNavigation.coast(p)) continue;
             if(p.serverLevel()==belt && !p.onGround() && (p.getY()<12 || count(p,item("belt_pack"))>0 && suited(p))) {
                 Vec3 v=p.getDeltaMovement();
                 double y=p.getY()<12?.12:Math.max(-.18,v.y+.062);
@@ -335,6 +372,7 @@ public final class Expeditions {
     }
 
     private static void arrive(ServerPlayer p,Leg leg) {
+        if (!leg.rescue && BeltFlights.intercept(p,leg.back,false)) return;
         var home=leg.home;
         if(!leg.back && !home.equals(station(p))) {tell(p,"dock");return;}
         if(!leg.back && (!leg.route.ready(p, home) || !leg.route.thermalReady(p))) {tell(p,"abort");return;}
@@ -379,7 +417,7 @@ public final class Expeditions {
         tell(p,leg.back?"arrived":"landed");
     }
 
-    private static BlockPos findLanding(ServerPlayer p,ServerLevel level,BlockPos focus,boolean cabin,boolean preferLevel) {
+    static BlockPos findLanding(ServerPlayer p,ServerLevel level,BlockPos focus,boolean cabin,boolean preferLevel) {
         BlockPos alternate = null;
         for(BlockPos column:BlockPos.spiralAround(focus,10,Direction.EAST,Direction.SOUTH)) {
             int y=cabin?focus.getY():level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,column.getX(),column.getZ());
@@ -412,65 +450,12 @@ public final class Expeditions {
         return true;
     }
 
-    static void scan(ServerPlayer p) {
-        if(!p.level().dimension().equals(BELT) || !p.isCreative() && count(p,item("orbital_atlas"))==0) {
-            tell(p,"pack");return;
-        }
-        var at=p.blockPosition();
-        var rocks=BeltField.nearby(p.serverLevel().getSeed(),at.getX(),at.getZ(),1024);
-        rocks.sort(Comparator.comparingDouble(r->at.distSqr(new BlockPos(r.x(),r.y(),r.z()))));
-        for(var r:rocks.stream().filter(r->r.site()!=0).limit(4).toList()) {
-            var entry=new BlockPos(r.x(),r.y(),r.z()+r.range());
-            tell(p,"signal",msg("site"+r.site()),entry.toShortString(),(int)Math.sqrt(at.distSqr(entry)));
-        }
-    }
+    public static void scan(ServerPlayer p) { BeltNavigation.scan(p,1024); }
 
     static boolean use(ServerPlayer p,BlockPos pos,InteractionHand hand) {
-        var level=p.serverLevel();
-        if(hand!=InteractionHand.MAIN_HAND || !level.dimension().equals(BELT) || p.isSpectator()
-                || !p.mayBuild() || !level.mayInteract(p,pos) || !p.blockPosition().closerThan(pos,7)) return false;
-        var state=level.getBlockState(pos);
-        boolean cache=state.is(block("survey_cache")), console=state.is(block("relay_console"));
-        if(!cache && !console) return false;
-        var rock=BeltField.nearby(level.getSeed(),pos.getX(),pos.getZ(),0).stream().filter(r->r.site()!=0 &&
-                (console ? pos.equals(new BlockPos(r.x(),r.y(),r.z()+5)) :
-                pos.equals(new BlockPos(r.x(),r.y(),r.z()-5)) ||
-                (r.site()==BeltField.VAULT || r.site()==BeltField.MINE) &&
-                        pos.equals(new BlockPos(r.x()-5,r.y()-8,r.z()-4)))).findFirst().orElse(null);
-        if(rock==null) return false;
-        if(!level.setBlockAndUpdate(pos,block(console?"relay_strip":"salvage_deck").defaultBlockState())) return true;
-        if(cache) {
-            give(p,new ItemStack(item("survey_record")));
-            give(p,new ItemStack(rock.site()==BeltField.LAB ? item("phase_sample") :
-                    item(rock.site()==BeltField.MINE?"nickel_seam":"carbon_seam"),2));
-            if(rock.site()==BeltField.LAB && loaded("thaumcraft")) tell(p,"anomaly");
-            tell(p,"cache");
-        } else {
-            tell(p,"online",msg("site"+rock.site()));
-            if(rock.site()==BeltField.RAIDERS) BeltTraffic.approach(level,
-                    new BlockPos(rock.x(),rock.y()+2,rock.z()+rock.range()+4),true);
-            if(level.getDifficulty()!=Difficulty.PEACEFUL && rock.x()!=0) {
-                for(int side:new int[]{-1,1}) {
-                    var at=pos.offset(4*side,0,-5);
-                    if(!level.isEmptyBlock(at) || !level.isEmptyBlock(at.above())) continue;
-                    Mob mob;
-                    if(rock.site()==BeltField.RAIDERS) {
-                        mob=EntityType.VINDICATOR.create(level);
-                        if(mob!=null) mob.setCustomName(msg("salvager"));
-                    } else {
-                        mob=EntityType.ENDERMITE.create(level);
-                        if(mob!=null) mob.setCustomName(msg("mite"));
-                    }
-                    if(mob==null) continue;
-                    mob.moveTo(at.getX()+.5,at.getY(),at.getZ()+.5,0,0);
-                    if(level.noCollision(mob)) level.addFreshEntity(mob);
-                }
-            }
-            scan(p);
-        }
-        return true;
-    }
-    private static void give(ServerPlayer p,ItemStack stack) {
-        if(!p.getInventory().add(stack)) p.drop(stack,false);
+        if (hand!=InteractionHand.MAIN_HAND || !p.level().dimension().equals(BELT)
+                || p.isSpectator() || !p.mayBuild() || !p.blockPosition().closerThan(pos,7)
+                || !p.serverLevel().mayInteract(p,pos)) return false;
+        return cn.minerealms.ImmersiveAstra.belt.ruins.BeltRuins.use(p,pos,hand);
     }
 }

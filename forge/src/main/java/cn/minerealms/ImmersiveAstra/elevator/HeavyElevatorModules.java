@@ -279,8 +279,7 @@ public final class HeavyElevatorModules {
         if (drive == null) return 0;
         if (!drive.isFormed() || drive.getParts().isEmpty()) {
             // GT can restore the formed flag before rebuilding its transient Hatch list.
-            if (!drive.checkPatternWithLock()) return 0;
-            if (!drive.isFormed() || drive.getParts().isEmpty()) drive.onStructureFormed();
+            if (!ElevatorFormation.tryForm(drive)) return 0;
         }
         return drive.getParts().isEmpty() ? 0 : drive.stage();
     }
@@ -295,10 +294,63 @@ public final class HeavyElevatorModules {
         return drive != null && drive.powered();
     }
 
+    record DriveSnapshot(int tier, long energy) {}
+
+    static DriveSnapshot driveSnapshot(ServerLevel level, BlockPos wellBaseCenter) {
+        var drive = formedDrive(level, wellBaseCenter);
+        if (drive == null) return new DriveSnapshot(0, 0);
+        var lock = drive.getPatternLock();
+        if (!lock.tryLock()) return new DriveSnapshot(0, 0);
+        try {
+            return new DriveSnapshot(drive.stage(), drive.energyStored());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    static int fundJourney(ServerLevel level, BlockPos wellBaseCenter, long energy) {
+        var drive = formedDrive(level, wellBaseCenter);
+        if (drive == null || !level.getServer().isSameThread()) return 0;
+        var lock = drive.getPatternLock();
+        if (!lock.tryLock()) return 0;
+        try {
+            return drive.isFormed() && drive.draw(energy) ? drive.stage() : 0;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    static long recoverJourneyEnergy(ServerLevel level, BlockPos wellBaseCenter, long energy) {
+        var drive = formedDrive(level, wellBaseCenter);
+        if (drive == null || !level.getServer().isSameThread()) return -1;
+        var lock = drive.getPatternLock();
+        if (!lock.tryLock()) return -1;
+        try {
+            return drive.isFormed() ? drive.recover(energy) : -1;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    static boolean canDrawDriveEnergy(ServerLevel level, BlockPos wellBaseCenter, long energy) {
+        return driveEnergy(level, wellBaseCenter, energy, false);
+    }
+
     public static boolean drawDriveEnergy(ServerLevel level, BlockPos wellBaseCenter, long energy) {
+        return driveEnergy(level, wellBaseCenter, energy, true);
+    }
+
+    private static boolean driveEnergy(ServerLevel level, BlockPos wellBaseCenter, long energy, boolean debit) {
         if (!level.getServer().isSameThread()) return false;
         var drive = formedDrive(level, wellBaseCenter);
-        return drive != null && drive.draw(energy);
+        if (drive == null) return false;
+        var lock = drive.getPatternLock();
+        if (!lock.tryLock()) return false;
+        try {
+            return drive.isFormed() && (debit ? drive.draw(energy) : drive.canDraw(energy));
+        } finally {
+            lock.unlock();
+        }
     }
 
     public static void addRecipes(Consumer<FinishedRecipe> provider) {

@@ -33,7 +33,7 @@ public final class FlightKitItem extends Item {
         ServerLevel level = player.serverLevel();
         var pad = context.getClickedPos();
         if (level.dimension() != Level.OVERWORLD || !SpaceRuntime.rocketTravelEnabled()
-                || player.server.getLevel(SpaceRuntime.SPACE) == null)
+                || player.server.getLevel(SpaceRuntime.host()) == null)
             return deny(player, "dimension");
         if (profile.arcane() && (!Propulsion.enabled(profile.name().startsWith("THAUMIC"))
                 || !player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getBoolean(ORBITAL)))

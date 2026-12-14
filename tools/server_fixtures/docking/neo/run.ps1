@@ -1,0 +1,103 @@
+#requires -Version 7
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$WorkRoot,
+    [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]{1,48}$')][string]$Run,
+    [ValidateSet('beltStart','beltResume','both')][string]$Mode = 'both',
+    [string]$PackRoot,
+    [string]$AuthorizedGame,
+    [ValidateSet('create21','sable')][string[]]$Physics = @(),
+    [string]$PhysicsRoot = (Join-Path ([IO.Path]::GetTempPath()) 'astra-salvage-compat'),
+    [string]$ModJar
+)
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path -LiteralPath "$PSScriptRoot/../../../..").Path
+$WorkRoot = (Resolve-Path -LiteralPath $WorkRoot).Path
+$runner = (Resolve-Path -LiteralPath "$WorkRoot/gcyr-run.ps1").Path
+if (!$PackRoot) { $PackRoot = "$root/.local-cache/neoforge-1.21.1-official" }
+if (!$AuthorizedGame) { $AuthorizedGame = "$WorkRoot/ia-planet-probe/neo/game" }
+$PackRoot = (Resolve-Path -LiteralPath $PackRoot).Path
+foreach ($file in @("$PackRoot/mods/neoforge-1.21.1.lock.json", "$PackRoot/server-extras/server-extras.lock.json")) {
+    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing runtime lock $file" }
+}
+if (!$ModJar) {
+    $jars = @(Get-ChildItem "$root/neoforge/versions/1.21.1-neoforge/build/libs" -Filter 'immersiveastra-neoforge-*.jar' -File |
+        Where-Object { $_.Name -notmatch '-(sources|javadoc|dev)\.jar$' })
+    if ($jars.Count -ne 1) { throw 'Build :1.21.1-neoforge:jar first, or specify -ModJar.' }
+    $ModJar = $jars[0].FullName
+}
+$ModJar = (Resolve-Path -LiteralPath $ModJar).Path
+$archive = [IO.Compression.ZipFile]::OpenRead($ModJar)
+try {
+    if (!$archive.GetEntry('cn/minerealms/ImmersiveAstra/belt/salvage/Salvage.class')) {
+        throw "Missing salvage classes in $ModJar. Rebuild :1.21.1-neoforge:jar."
+    }
+} finally { $archive.Dispose() }
+
+$fixture = Join-Path $WorkRoot "belt-neo-audit/$Run"
+$game = Join-Path $fixture 'game'
+$eula = Join-Path $AuthorizedGame 'eula.txt'
+if (!(Select-String -LiteralPath $eula -CaseSensitive -Pattern '^\s*eula\s*=\s*true\s*$' -Quiet)) {
+    throw 'Requires an existing authorized NeoForge game directory.'
+}
+if ($Mode -eq 'beltResume') {
+    if (!(Test-Path -LiteralPath "$game/belt/level.dat") -or !(Test-Path -LiteralPath "$fixture/checkpoint.ok")) {
+        throw "No checkpoint in $fixture. Start with a new -Run name."
+    }
+    if ((Get-FileHash "$game/eula.txt").Hash -ne (Get-FileHash $eula).Hash) { throw 'Unexpected test directory.' }
+} else {
+    if (Test-Path -LiteralPath $fixture) { throw "Use a new -Run name or -Mode beltResume. $fixture already exists." }
+    New-Item -ItemType Directory -Path $game | Out-Null
+    Copy-Item -LiteralPath $eula -Destination "$game/eula.txt"
+    @(
+        'server-ip=127.0.0.1','server-port=0','level-name=belt','level-seed=988720',
+        'level-type=minecraft\:flat','generate-structures=false','spawn-protection=0',
+        'enable-query=false','enable-rcon=false','view-distance=3','simulation-distance=3',
+        'online-mode=true','max-tick-time=180000'
+    ) | Set-Content -LiteralPath "$game/server.properties" -Encoding ascii
+}
+
+$forge = Get-Content -LiteralPath "$PSScriptRoot/../java/audit/SalvageAudit.java" -Raw
+$begin = $forge.IndexOf('    static void aim(')
+$end = $forge.IndexOf('    static void run(MinecraftServer')
+if ($begin -lt 0 -or $end -le $begin) { throw 'Shared SalvageAudit method boundaries changed.' }
+$shared = $forge.Substring($begin, $end - $begin)
+foreach ($required in @('static void start(', 'static void resume(', 'BELT_PERF', 'BELT_HULL CHECKPOINT', 'BELT_HULL RESTORED')) {
+    if (!$shared.Contains($required)) { throw "Shared SalvageAudit is missing $required" }
+}
+$template = Get-Content -LiteralPath "$PSScriptRoot/SalvageAudit.java.in" -Raw
+New-Item -ItemType Directory -Force -Path "$fixture/src" | Out-Null
+$template.Replace('    // @SHARED_SALVAGE_TESTS@', $shared) | Set-Content -LiteralPath "$fixture/src/SalvageAudit.java" -Encoding utf8
+
+$physicsFiles = @()
+$versions = Get-Content -Raw "$PSScriptRoot/../compat/releases.json" | ConvertFrom-Json
+foreach ($key in $Physics) {
+    $path = (Resolve-Path -LiteralPath (Join-Path $PhysicsRoot $versions.$key.name)).Path
+    if ((Get-FileHash -LiteralPath $path -Algorithm SHA512).Hash -ne $versions.$key.sha512) { throw "Unexpected SHA-512 for $path" }
+    $physicsFiles += $path
+}
+$phases = if ($Mode -eq 'both') { 'beltStart','beltResume' } else { $Mode }
+foreach ($phase in $phases) {
+    $arguments = @(
+        '--no-parallel','--offline','--no-configuration-cache',
+        '-I', "$root/tools/neo-mods.init.gradle",
+        "-PastraNeoMods=$PackRoot/mods", "-PastraNeoServerExtras=$PackRoot/server-extras",
+        '-I', "$PSScriptRoot/salvage.init.gradle",
+        "-PbeltAuditHome=$fixture", "-PbeltAuditRepo=$root", "-PbeltAuditJar=$ModJar",
+        "-PbeltAuditPhysics=$($physicsFiles -join ',')",
+        "-PbeltAuditMode=$phase", ':1.21.1-neoforge:runServer'
+    )
+    $log = "$fixture/$phase.log"
+    & $runner -GradleArguments $arguments 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log
+    if ($LASTEXITCODE -ne 0) { throw "Gradle failed ($LASTEXITCODE). See $log." }
+    $result = Get-Content -LiteralPath $log -Raw
+    if (!$result.Contains("BELT_AUDIT COMPLETE $phase") -or $result.Contains('BELT_AUDIT FAIL')) { throw "Incomplete $phase. See $log." }
+    if ($phase -eq 'beltStart') {
+        if (!$result.Contains('BELT_STRESS PASS') -or !$result.Contains('BELT_HULL CHECKPOINT') -or !$result.Contains('BELT_PERF hull=') -or !(Test-Path -LiteralPath "$game/belt/level.dat")) {
+            throw "Missing performance or disk checkpoint. See $log."
+        }
+        Set-Content -LiteralPath "$fixture/checkpoint.ok" -Value $Run
+    } elseif (!$result.Contains('BELT_HULL RESTORED')) {
+        throw "Missing restoration result. See $log."
+    }
+}

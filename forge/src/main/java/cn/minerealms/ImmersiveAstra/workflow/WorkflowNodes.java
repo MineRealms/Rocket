@@ -89,6 +89,10 @@ public final class WorkflowNodes {
                 "asset:route,value:number", "value=3200");
         define("route_carrier", "Freight", "logistics", "route", "in:exec,asset:text,pad:text", "next:exec,failed:exec",
                 "asset:route,pad:pad,enabled:boolean", "enabled=true");
+        define("shuttle_clear", "Freight", "logistics", "route", "asset:text",
+                "value:boolean", "asset:route", "");
+        define("shuttle_wait", "Freight", "logistics", "route", "in:exec,asset:text",
+                "next:exec,failed:exec", "asset:route,timeout:number", "timeout=2400");
         define("freight_request", "Freight", "logistics", "route", "in:exec,asset:text,value:number",
                 "next:exec,failed:exec,request:text", "asset:route,value:number,timeout:number", "value=4,timeout=24000");
         define("bus_stock", "Freight", "logistics", "bus", "asset:text,item:item", "value:number",

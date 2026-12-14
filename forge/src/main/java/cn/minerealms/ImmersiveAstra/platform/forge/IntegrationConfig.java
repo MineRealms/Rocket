@@ -22,6 +22,13 @@ public final class IntegrationConfig {
     private static final ForgeConfigSpec.BooleanValue VISUALS = BUILDER
             .comment("Enable continuous Earth atmosphere and orbital visuals for the selected provider.")
             .define("earthOrbitVisuals", true);
+    private static final ForgeConfigSpec.IntValue STATIONS = BUILDER
+            .comment("Active and archived orbital stations per owner. Retired stations do not count.")
+            .defineInRange("maxStationsPerPlayer", 16, 1, 256);
+    private static final ForgeConfigSpec.IntValue ELEVATORS = BUILDER
+            .comment("Ground elevator routes per owner, independent of orbital stations.")
+            .defineInRange("maxElevatorsPerPlayer", 16, 1, 256);
+    public static volatile int stationLimit = 16, elevatorLimit = 16;
     public static final ForgeConfigSpec SPEC = BUILDER.build();
     public static volatile Backend backend = Backend.AUTO;
     public static volatile boolean replaceRockets = true, cabin = true, visuals = true;
@@ -32,6 +39,8 @@ public final class IntegrationConfig {
     @SubscribeEvent public static void load(ModConfigEvent event) {
         if (event.getConfig().getSpec() != SPEC || event instanceof ModConfigEvent.Unloading) return;
         backend = BACKEND.get();
+        stationLimit = STATIONS.get();
+        elevatorLimit = ELEVATORS.get();
         replaceRockets = REPLACE_ROCKETS.get();
         cabin = CABIN.get();
         visuals = VISUALS.get();

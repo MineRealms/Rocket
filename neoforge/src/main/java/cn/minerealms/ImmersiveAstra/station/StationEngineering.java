@@ -45,8 +45,13 @@ final class StationEngineering {
         return BlockBehaviour.Properties.of().strength(5,15).pushReaction(PushReaction.BLOCK).sound(SoundType.METAL);
     }
 
+    static final DeferredBlock<Block> RIB_T = BLOCKS.register("cabin_frame_t", () -> new CabinFrame('t'));
+    static final DeferredBlock<Block> RIB_U = BLOCKS.register("cabin_frame_u", () -> new CabinFrame('u'));
+    static final DeferredBlock<Block> RIB_V = BLOCKS.register("cabin_frame_v", () -> new CabinFrame('v'));
+    static final DeferredBlock<Block> MANIPULATOR = BLOCKS.register("cabin_manipulator", CabinArm::new);
     static void init(IEventBus bus) {
         BLOCKS.register(bus);
+        bus.addListener(CabinPlatform::register);
         ITEMS.register(bus);
         bus.addListener((BuildCreativeModeTabContentsEvent e) -> {
             if (e.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES)
@@ -65,16 +70,21 @@ final class StationEngineering {
                 .inputFluids(GTMaterials.SolderingAlloy.getFluid(576));
     }
 
+    static final DeferredItem<Item> CABIN_CORE = ITEMS.register("cabin_core", CabinCore::new);
+
     static final class Diagnostic extends Item {
         Diagnostic() { super(new Properties().stacksTo(1)); }
 
         @Override public net.minecraft.world.InteractionResultHolder<ItemStack> use(net.minecraft.world.level.Level level,
                 net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand) {
             if (player instanceof net.minecraft.server.level.ServerPlayer actor) {
-                var id = StationSystems.owner(actor.serverLevel(), actor.blockPosition());
-                if (id == null) StationWing.message(actor,"not_available");
+                if (player.isShiftKeyDown()) {
+                    CabinPlatform.open(actor);
+                    return net.minecraft.world.InteractionResultHolder.consume(player.getItemInHand(hand));
+                }
+                var s = StationSystems.stationAt(actor.serverLevel(), actor.blockPosition());
+                if (s == null) StationWing.message(actor,"not_available");
                 else {
-                    var s = StationIndex.get(actor.serverLevel()).service(id);
                     if (!s.visit(player.getUUID())) StationWing.message(actor,"private");
                     else {
                         s.status(actor);
@@ -106,7 +116,7 @@ final class StationEngineering {
         assembler("diagnostic", HV, 240).inputItems(GTItems.SENSOR_HV.get()).inputItems(GTItems.BATTERY_HV_LITHIUM.get())
                 .inputItems(plate, GTMaterials.Aluminium, 2).outputItems(DIAGNOSTIC.get()).save(provider);
         assembler("hull_pack", HV, 480).inputItems(StationSystems.CASING_ITEM.get(), 16)
-                .inputItems(GTBlocks.CASING_STEEL_SOLID.get().asItem(), 16)
+                .inputItems(StationSystems.RIB_ITEM.get(), 16)
                 .inputItems(plate, GTMaterials.Steel, 8).inputItems(Blocks.GLASS.asItem(), 2)
                 .inputItems(StationSystems.BULKHEAD_ITEM.get(), 1).outputItems(PACK.get()).save(provider);
         assembler("spine", HV, 900).inputItems(StationSystems.FRAME.get(), 8)

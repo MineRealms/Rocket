@@ -66,7 +66,7 @@ public final class FactoryShowcaseProgram {
         slot.draft = WorkflowGraph.read(json);
         var issues = slot.draft.publishIssues();
         if (!issues.isEmpty()) throw new IllegalStateException(slot.draft.name + " " + issues);
-        slot.publish();
+        slot.publish(slot.owner, 0L);
         Files.writeString(path, json);
     }
 

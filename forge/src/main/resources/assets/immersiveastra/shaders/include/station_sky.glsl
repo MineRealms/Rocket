@@ -38,6 +38,37 @@ vec3 astraLunarSurface(vec3 normal) {
     return vec3(.30, .295, .28) + crater + terrain;
 }
 
+// Station slots use disjoint host coordinates. Never sample a moving, camera-centred
+// launch terrain tile on the orbital globe: its origin changes at the handoff.
+float astraField(vec3 p) {
+    vec3 a = floor(p), w = fract(p);
+    w = w*w*(3.0-2.0*w);
+    vec4 h = vec4(astraHash(a), astraHash(a+vec3(0,1,0)),
+                  astraHash(a+vec3(0,0,1)), astraHash(a+vec3(0,1,1)));
+    a.x += 1.0;
+    h = mix(h, vec4(astraHash(a), astraHash(a+vec3(0,1,0)),
+                    astraHash(a+vec3(0,0,1)), astraHash(a+vec3(0,1,1))), w.x);
+    vec2 v = mix(h.xz, h.yw, w.y);
+    return mix(v.x, v.y, w.z);
+}
+
+vec3 astraOrbitEarth(vec3 n, float light, float incidence) {
+    vec3 p = n * 4.8 + vec3(9,13,2);
+    float relief = .54 * astraField(p) + .27 * astraField(p.yzx*2.1)
+                 + .13 * astraField(p.zxy*4.5) + .06 * astraField(p*10.2);
+    float land = smoothstep(.51, .55, relief);
+    vec3 sea = mix(vec3(.011,.055,.174),vec3(.026,.24,.36),smoothstep(.39,.55,relief));
+    vec3 rock = mix(vec3(.055,.128,.064),vec3(.35,.27,.15),smoothstep(.57,.76,relief));
+    vec3 surface = mix(sea, rock, land);
+    vec3 q = n * 11.0;
+    q.z += 1.9*sin(q.x*.88 + q.y*.52) + relief*1.9;
+    q.y *= 2.2;
+    float storm = .5*astraField(q) + .28*astraField(q*2.25) + .15*astraField(q*5.1) + .07*astraField(q*12.5);
+    float cloud = smoothstep(.47,.73,storm);
+    vec3 air = vec3(.026,.079,.16) * (1.0 - smoothstep(-.3,.2,incidence));
+    return mix(surface, vec3(.78,.84,.92), .86*cloud) * max(.064, light) + .088*air;
+}
+
 // Reuse the existing Earth and Moon surfaces for the lunar sky.
 vec4 astraStationBody(vec3 ray, vec3 sun) {
     float earthHit = astraBodyHit(ray, AstraEarth);
@@ -57,9 +88,7 @@ vec4 astraStationBody(vec3 ray, vec3 sun) {
         vec3 normal = normalize(ray * (earth ? earthHit : moonHit) - (earth ? AstraEarth : AstraMoon));
         float lighting = .025 + 1.15 * max(dot(normal, sun), 0.0);
         if (earth) {
-            vec4 terrain = texture(AstraEarthMap, clamp(normal.xz * .48 + .5, .01, .99));
-            vec3 surface = mix(vec3(.12, .17, .20), terrain.rgb, step(.001, terrain.a));
-            vec3 color = pow(surface, vec3(2.2)) * lighting;
+            vec3 color = astraOrbitEarth(normal, lighting, dot(normal, sun));
             float limb = pow(1.0 - max(0.0, dot(normal, -ray)), 5.0);
             color += vec3(.035, .11, .21) * limb * max(.1, dot(normal, sun));
             return vec4(color, 1.0);
@@ -75,7 +104,7 @@ vec3 astraStationSky(vec3 ray) {
     vec4 body = astraStationBody(ray, sun);
     vec3 color = body.rgb;
     if (body.a == 0.0) {
-        float sunDisc = smoothstep(cos(AstraSunRadius * 1.12), cos(AstraSunRadius * .88), dot(ray, sun));
+        float sunDisc = smoothstep(cos(AstraSunRadius * 1.12), max(cos(AstraSunRadius * .88), cos(AstraSunRadius * 1.12) + 1e-7), dot(ray, sun));
         color += vec3(5.5, 4.9, 3.9) * sunDisc;
         float hash = astraHash(floor(ray * 850.0));
         float stars = step(.9991, hash);

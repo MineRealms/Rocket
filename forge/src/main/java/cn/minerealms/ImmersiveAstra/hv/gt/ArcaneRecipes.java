@@ -32,6 +32,16 @@ public final class ArcaneRecipes {
         if(ArcaneContent.enabled(HvPropulsion.THAUMIC_EV_V1))thaumic(provider);
         if(ArcaneContent.enabled(HvPropulsion.STARLIGHT_EV_V1))starlight(provider);
         if(ArcaneContent.alfheimEnabled()){
+            assembler("alfheim_skiff")
+                    .inputItems(ArcaneContent.engine(HvPropulsion.THAUMIC_IV_V1))
+                    .inputItems(ArcaneContent.engine(HvPropulsion.STARLIGHT_IV_V1))
+                    .inputItems(GTItems.FIELD_GENERATOR_IV.get())
+                    .inputItems(plate,GTMaterials.TungstenSteel,8)
+                    .outputItems(ArcaneContent.ALFHEIM_SKIFF_ITEM.get()).EUt(IV).duration(800).save(provider);
+            mix("alfheim_charge").inputItems(Items.AMETHYST_SHARD)
+                    .inputFluids(new FluidStack(ArcaneContent.thaumicFuel(),1000),
+                            new FluidStack(ArcaneContent.starlightFuel(),1000))
+                    .outputItems(ArcaneContent.ALFHEIM_CHARGE.get()).EUt(IV).duration(240).save(provider);
             Fluid resin=fluid("pollution:moonlight_resin");
             if(resin!=null)assembler("alfheim_navigator")
                     .inputItems(ArcaneContent.THAUMIC_INJECTOR.get())
