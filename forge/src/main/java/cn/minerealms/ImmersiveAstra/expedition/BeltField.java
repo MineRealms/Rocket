@@ -82,6 +82,36 @@ public final class BeltField {
 
     private static int square(int v) { return v*v; }
 
+    /** The old candidate stream never changes. Secondary debris has a separate seed so
+     *  upgrading a world cannot move a landing pad, seam or survey marker. */
+    public record Chip(int x, int y, int z, int radius, int type) {}
+
+    public static List<Chip> arc(Rock rock) {
+        int radius = rock.range();
+        var rand = new SplittableRandom(mix(rock.key() ^ 0x535749524cL));
+        int count = 5 + rand.nextInt(6) + (rock.r() >> 4);
+        var chips = new ArrayList<Chip>(count + 1);
+        double first = rand.nextDouble(-Math.PI, Math.PI);
+        double tilt = rand.nextDouble(-.21, .21);
+        double drift = rand.nextDouble(.65, 1.75) / count;
+        // Keep the entry corridor and departure approach clear even on the western mine.
+        for (int i = 0; i < count; i++) {
+            double angle = first + i * drift + rand.nextDouble(-.025, .025);
+            int d = radius + 17 + rand.nextInt(17);
+            int size = rand.nextInt(1, 4);
+            if (i == 0 && rock.r() >= 64 && rand.nextInt(3) == 0) size = 8 + rand.nextInt(4);
+            int x = (int) Math.round(Math.cos(angle) * d);
+            int z = (int) Math.round(Math.sin(angle) * d);
+            int y = (int) Math.round(tilt * x) + rand.nextInt(-3, 4);
+            if (rock.site() != NONE && z > 0 && Math.abs(x) < 35 + size) continue;
+            if (rock.site() == VAULT && Math.abs(z) < 6 + size) continue;
+            // Smaller chips have no high-value ore. Exposed ice is mixed with a dark rind.
+            int type = rock.type() == ICE && rand.nextBoolean() ? CARBON : rock.type();
+            chips.add(new Chip(rock.x() + x, rock.y() + y, rock.z() + z, size, type));
+        }
+        return chips;
+    }
+
     public static List<Rock> nearby(long seed, int x, int z, int distance) {
         var rocks = new ArrayList<Rock>();
         int margin = distance + REACH + 76;

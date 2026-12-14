@@ -97,6 +97,7 @@ public class IA
                 LunarResonance.displayItems(output);
                 OrbitalSalvage.displayItems(output);
             cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.display(output);
+            cn.minerealms.ImmersiveAstra.belt.ruins.RuinPlatform.display(output);
             cn.minerealms.ImmersiveAstra.planetary.PlanetContent.display(output);
                 cn.minerealms.ImmersiveAstra.civilization.Civilization.displayItems(output);
                 cn.minerealms.ImmersiveAstra.venus.VenusContent.displayItems(output);
@@ -159,6 +160,9 @@ public class IA
         LunarResonance.register(modEventBus);
         OrbitalSalvage.register(modEventBus);
         cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.belt.salvage.SalvagePlatform.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.belt.life.BeltLife.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.belt.ruins.RuinPlatform.register();
         cn.minerealms.ImmersiveAstra.planetary.PlanetContent.register(modEventBus);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(
                 (net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock e) -> {

@@ -1,6 +1,14 @@
 {
   "replace": false,
   "values": [
+    "immersiveastra:belt_grid_coupler",
+    "immersiveastra:belt_recovery_winch",
+    "immersiveastra:belt_phase_probe",
+    "immersiveastra:belt_broken_array",
+    "immersiveastra:belt_radiator",
+    "immersiveastra:belt_transponder",
+    "immersiveastra:belt_lattice",
+    "immersiveastra:belt_air_curtain",
     "immersiveastra:signal_wire_relay",
     "immersiveastra:signal_radio_relay",
     "immersiveastra:hv_photovoltaic_panel",

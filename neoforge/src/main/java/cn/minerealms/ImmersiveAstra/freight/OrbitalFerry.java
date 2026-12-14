@@ -19,6 +19,10 @@ public final class OrbitalFerry extends Entity {
     private String originBody, destinationBody;
 
     private static final EntityDataAccessor<Integer> ENGINE = SynchedEntityData.defineId(OrbitalFerry.class, EntityDataSerializers.INT);
+    // -1 selects the scheduled launch sequence. Manual flight sends only quantized throttle changes.
+    private static final EntityDataAccessor<Byte> HELM = SynchedEntityData.defineId(OrbitalFerry.class, EntityDataSerializers.BYTE);
+    public double helmThrottle() { return entityData.get(HELM)/100.0; }
+    public void helmThrottle(double amount) { entityData.set(HELM,(byte)Math.round(Math.max(0,Math.min(1,amount))*100)); }
     public int engine(){return entityData.get(ENGINE);}
     void engine(int grade){entityData.set(ENGINE,grade);}
     void route(String origin, String destination, int engine) {
@@ -37,6 +41,19 @@ public final class OrbitalFerry extends Entity {
     }
     private boolean releasing;
     private UUID pilot;
+    private UUID secondSeat;
+    public void expedition(UUID captain, UUID passenger, int grade, int ticks, boolean returning, boolean inbound, int clock) {
+        route(returning ? "asteroid_belt" : "earth", returning ? "earth" : "asteroid_belt", grade);
+        entityData.set(DURATION,ticks);
+        arriving=inbound;
+        secondSeat=passenger;
+        leg(captain,clock);
+    }
+    public void sail(Vec3 position, int clock) {
+        entityData.set(CLOCK,clock);
+        setPos(position);
+        for (var rider : getPassengers()) positionRider(rider);
+    }
     private Vec3 next;
     private int steps;
     public OrbitalFerry(Level level) { this(cn.minerealms.ImmersiveAstra.elevator.ElevatorSystems.ORBITAL_FERRY.get(), level); }
@@ -50,13 +67,14 @@ public final class OrbitalFerry extends Entity {
     public int elapsed() { return entityData.get(CLOCK); }
     void leg(UUID pilot,int elapsed) { this.pilot=pilot;entityData.set(CLOCK,elapsed); }
     @Override public boolean canAddPassenger(Entity e) {
-        return !freighter() && !isRemoved() && e.getUUID().equals(pilot) && getPassengers().isEmpty();
+        return !freighter() && !isRemoved() && (e.getUUID().equals(pilot) && getPassengers().isEmpty()
+                || e.getUUID().equals(secondSeat) && getPassengers().size()==1 && getFirstPassenger().getUUID().equals(pilot));
     }
     boolean protectsRider(Entity rider) {
         return !releasing && !isRemoved() && rider.isAlive() && !rider.isSpectator() && rider.isShiftKeyDown()
-                && rider.getUUID().equals(pilot);
+                && (rider.getUUID().equals(pilot) || rider.getUUID().equals(secondSeat));
     }
-    void releasePassengers() {
+    public void releasePassengers() {
         releasing = true;
         try {
             ejectPassengers();
@@ -66,7 +84,9 @@ public final class OrbitalFerry extends Entity {
     }
     @Override protected void positionRider(Entity e,MoveFunction move) {
         if(!hasPassenger(e))return;
-        move.accept(e,getX(),getY()+.36,getZ());
+        double side=getPassengers().size()<2 ? 0 : getFirstPassenger()==e ? -.54 : .54;
+        double yaw=Math.toRadians(getYRot());
+        move.accept(e,getX()+Math.cos(yaw)*side,getY()+.36,getZ()+Math.sin(yaw)*side);
         e.fallDistance=0;
     }
     @Override public void tick() {
@@ -90,5 +110,5 @@ public final class OrbitalFerry extends Entity {
     @Override public boolean shouldBeSaved() { return false; }
     @Override protected void readAdditionalSaveData(CompoundTag t) {}
     @Override protected void addAdditionalSaveData(CompoundTag t) {}
-    @Override protected void defineSynchedData(SynchedEntityData.Builder b) { b.define(CLOCK,0); b.define(DURATION,FerryFlight.DURATION); b.define(ENGINE,0); }
+    @Override protected void defineSynchedData(SynchedEntityData.Builder b) { b.define(CLOCK,0); b.define(DURATION,FerryFlight.DURATION); b.define(ENGINE,0); b.define(HELM,(byte)-1); }
 }

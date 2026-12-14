@@ -101,6 +101,22 @@ vec3 astraPlanetSky(vec3 ray, bool hasStationScene) {
     float star = step(0.9989, astraHash(floor(ray * 800.0)));
     float visible = 1.0 - smoothstep(0.015, 0.28, max(color.r, max(color.g, color.b)));
     color += star * visible * aboveHorizon * (1.0 - haze * 0.86) * vec3(0.38, 0.45, 0.57);
+    // Main belt dust. World-space directions keep the band fixed during free look.
+    // No extra draw, depth write or terrain read. Shared with RocketFlow.
+    if (AstraPlanetSkyBody.y == 4.0) {
+        vec3 normal = normalize(vec3(0.168, 1.0, -0.237));
+        float lat = dot(ray, normal);
+        float track = dot(ray, vec3(0.67, 0.0, 0.74));
+        float lane = lat + 0.011 * sin(5.0 * track);
+        float dust = exp(-abs(lane) * 14.0);
+        float gap = smoothstep(0.002, 0.009, abs(lane + 0.019));
+        float wisp = 0.57 + 0.21 * sin(lane * 235.0 + track * 8.0) + 0.12 * sin(lane * 421.0);
+        float scatter = 0.24 + 0.76 * pow(max(0.0, dot(ray, sun)), 3.0);
+        float grain = astraHash(floor(ray * 560.0));
+        float ice = smoothstep(0.990, 1.0, grain) * 0.16;
+        color += mix(vec3(0.80, 0.86, 1.0), vec3(1.0, 0.79, 0.57), scatter)
+                * dust * gap * (wisp * (0.084 + 0.14 * scatter) + ice);
+    }
     vec4 body = vec4(0.0);
     if (lunarStation) body = astraStationBody(ray, sun);
     else if (hasParent && dot(ray, parent) > 0.0)

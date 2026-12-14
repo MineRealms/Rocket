@@ -17,7 +17,25 @@ import java.util.UUID;
 public final class OrbitalVessels extends SavedData {
     private static final String FILE = "immersiveastra_orbital_vessels";
 
-    public enum Phase { DEPARTING, IN_SERVICE, DEPLOYED }
+    public enum Phase { DEPARTING, IN_SERVICE, DEPLOYED, BELT }
+
+    // Keep the route, escrow and ship lock in the same SavedData write.
+    private final cn.minerealms.ImmersiveAstra.expedition.BeltFlights expeditions =
+            new cn.minerealms.ImmersiveAstra.expedition.BeltFlights();
+    public static cn.minerealms.ImmersiveAstra.expedition.BeltFlights expeditions(ServerLevel level) {
+        return get(level).expeditions;
+    }
+    public static void changed(ServerLevel level) { get(level).setDirty(); }
+    public static boolean charter(ServerLevel level, UUID ship, int debit) {
+        var vessel=find(level,ship);
+        if (vessel==null || vessel.hull()!=OrbitalShipyardTier.Hull.SHUTTLE || debit<=0 ||
+                bank(level,ship)<debit || !transition(level,ship,Phase.IN_SERVICE,Phase.BELT))return false;
+        return debit(level,ship,debit);
+    }
+    public static void recoverCharter(ServerLevel level, UUID ship, int refund) {
+        if (!transition(level,ship,Phase.BELT,Phase.IN_SERVICE)) return;
+        if (refund>0) get(level).banks.put(ship,Math.min(4000,bank(level,ship)+refund));
+    }
 
     public record Vessel(UUID id, ResourceLocation dimension, BlockPos anchor, UUID station,
                          UUID owner, String body, OrbitalShipyardTier.Hull hull, Phase phase) {}
@@ -146,6 +164,7 @@ public final class OrbitalVessels extends SavedData {
                 // An unknown hull or phase cannot be operated by this version.
             }
         }
+        data.expeditions.read(root);
         return data;
     }
 
@@ -174,6 +193,7 @@ public final class OrbitalVessels extends SavedData {
             list.add(tag);
         }
         root.put("Vessels", list);
+        expeditions.write(root);
         return root;
     }
 }

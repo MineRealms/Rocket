@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": ["FerryCameraMixin"],
   "mixins": [
+    "SalvageCollisionMixin",
     "StationOxygenMixin",
     "StationPacketMixin",
     "StationTrackingMixin",

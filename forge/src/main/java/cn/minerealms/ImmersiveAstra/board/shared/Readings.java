@@ -54,6 +54,7 @@ public final class Readings {
         if (allowed == null) return out.values;
         out.add("center:online","IA",1);
         WhiteboardProbe.collect(out,player,ledger,machine,allowed);
+        cn.minerealms.ImmersiveAstra.belt.salvage.Salvage.readings(out,player.server,allowed);
         for (var route : FreightData.get(player.server).displayViews(player.server,allowed,player.getUUID())) {
             out.add("pending:"+route.id(),route.name(),route.pending());
             out.add("delivered:"+route.id(),route.name(),route.delivered());

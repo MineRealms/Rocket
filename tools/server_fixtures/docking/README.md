@@ -19,3 +19,18 @@ $launch = Join-Path $env:TEMP ia-launch-test
 - 正式出包时不要传入本目录的初始化脚本。可用 `jar tf` 检查产物不含 `audit/`。
 
 参见[场景与结果](../../../docs/station-docking-safety.md)。
+
+## 主带打捞测试
+
+使用一个全新的、已按上文配置的本地测试目录。先在 Forge 目录运行第一条命令，出现 `BELT_HULL CHECKPOINT` 且进程正常结束后，在相同目录和存档上运行第二条。不要用玩家的存档。NeoForge 版见 [Neo 夹具](neo/README.md)。
+
+```powershell
+$init = (Resolve-Path ../tools/server_fixtures/docking/forge.gradle).Path
+$belt = Join-Path $env:TEMP ia-belt-test
+.\gradlew.bat --no-configuration-cache -I $init "-Dastra.audit.dir=$belt" "-Dastra.audit.mode=beltSuite" :runServer
+.\gradlew.bat --no-configuration-cache -I $init "-Dastra.audit.dir=$belt" "-Dastra.audit.mode=beltResume" :runServer
+```
+
+查两次日志，确认没有 `BELT_* FAIL`，同时有 `BELT_STRESS PASS`、`BELT_HULL RESTORED` 和各自的 `BELT_AUDIT COMPLETE`。重启阶段会有意构造两条冲突清单，检查能否安全隔离。夹具里的 400 次往返包含放置、权限回调、真实存盘和库存对账。运动采样在预加载空域内单独调用实体更新，先预热 48 次，再计时 320 批。另记录 368 步的原版位置包编码字节数，不含包头、TCP、压缩、接收者倍数、乘员或其他模组的流量。移动耗时不含包编码和整个世界的 tick。
+
+正常打包不要指定测试 init 脚本。确认构建产物不含 audit 包、SalvageAudit 或 SalvageStress。

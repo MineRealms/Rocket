@@ -204,6 +204,7 @@ public final class LiftPassengerShuttle extends SavedData {
     }
 
     static boolean holdsBerth(MinecraftServer server, UUID station, UUID flight) {
+        if (cn.minerealms.ImmersiveAstra.expedition.BeltFlights.holdsBerth(server,station,flight)) return true;
         for (var trip : get(server).trips.values()) {
             if (trip.id.equals(flight) && (trip.origin.equals(station) || trip.target.equals(station))) return true;
         }
@@ -495,7 +496,7 @@ public final class LiftPassengerShuttle extends SavedData {
         return site.lift() || StationSystems.intact(level, site.anchor());
     }
 
-    private static boolean powered(ServerLevel level,OrbitalFreight.Endpoint site) {
+    static boolean powered(ServerLevel level,OrbitalFreight.Endpoint site) {
         return intact(level, site) && hasPower(level, site);
     }
 
@@ -568,7 +569,7 @@ public final class LiftPassengerShuttle extends SavedData {
         return site != null && site.id().equals(endpoint.id()) && ElevatorRoutes.canVisit(world, site, actor);
     }
 
-    private static boolean breathable(ServerLevel world, OrbitalFreight.Endpoint endpoint, BlockPos feet) {
+    static boolean breathable(ServerLevel world, OrbitalFreight.Endpoint endpoint, BlockPos feet) {
         return endpoint.lift() ? ElevatorRoutes.breathable(world, feet)
                 : StationSystems.breathable(world, feet);
     }

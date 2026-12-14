@@ -181,7 +181,9 @@ EV 遥测中心能追踪发射台、飞行任务和货运状态。用遥测 Pad 
 
 LuV 的氙离子转移级可以去金星、水星和谷神星。再把氙级送上装配线，升级成 ZPM 氦三深空转移级，就能去比邻星 b、木星高轨和木卫一至三。去木卫一要防热，去另外几个木星系站点记得防寒。返航输入 `/expedition return`。母站留在原轨道，工厂可以继续收发货。
 
-[航线表、出发用量和主带勘探](docs/53-planet-expeditions.md) · [多人航天与小行星带的设计研究](docs/52-station-multiplayer-and-asteroid-belt.md)
+想把矿井外整段货舱带回去，换一艘装了 IV 裂变 Mk I 的穿梭艇。让同伴离开甲板，切离、装货、拖回母站。回到船坞可以转向复位，把货桶接上发货总线。要带走拾荒者的完整短艇，得换 LuV 裂变 Mk II。
+
+[双人远征与货舱打捞](docs/asteroid-belt.md) · [航线表、出发用量和主带勘探](docs/53-planet-expeditions.md) · [多人航天与小行星带的设计研究](docs/52-station-multiplayer-and-asteroid-belt.md)
 
 ## 从一支样管到一条产线
 

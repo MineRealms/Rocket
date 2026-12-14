@@ -46,7 +46,8 @@ public final class ExpeditionPlatform {
         var events = MinecraftForge.EVENT_BUS;
         events.addListener((net.minecraftforge.event.server.ServerStoppedEvent e) -> Expeditions.stopped(e.getServer()));
         events.addListener((RegisterCommandsEvent e) -> Expeditions.commands(e.getDispatcher()));
-        events.addListener((PlayerInteractEvent.RightClickBlock e) -> {
+        events.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST, (PlayerInteractEvent.RightClickBlock e) -> {
+            if (e.getUseBlock()==net.minecraftforge.eventbus.api.Event.Result.DENY) return;
             if (e.getEntity() instanceof ServerPlayer player &&
                     Expeditions.use(player,e.getPos(),e.getHand())) {
                 e.setCanceled(true);
@@ -90,6 +91,15 @@ public final class ExpeditionPlatform {
                     && !cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.shuttleNear(p.serverLevel(),site.id,p.blockPosition())
                 || site.isElevator() || !site.canVisit()) return null;
         return new Expeditions.Home(site.id, site.anchor());
+    }
+
+    static boolean authorizedPilot(ServerPlayer player, java.util.UUID id, net.minecraft.core.BlockPos anchor) {
+        var site=StationData.get(player.server).station(id);
+        return site!=null && site.anchor().equals(anchor) && site.orbiting("earth") && !site.isElevator()
+                && site.canVisit() && site.canDock(player.getUUID()) && site.travel==StationData.Travel.IDLE;
+    }
+    static void transitionSite(ServerPlayer player) {
+        StationService.allowSiteTransition(player);
     }
 
     static boolean canReturn(ServerPlayer p, java.util.UUID id, net.minecraft.core.BlockPos anchor) {

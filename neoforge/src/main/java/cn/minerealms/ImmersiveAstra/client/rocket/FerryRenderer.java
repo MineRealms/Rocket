@@ -24,7 +24,10 @@ public final class FerryRenderer extends EntityRenderer<OrbitalFerry> {
         p.pushPose();
         p.translate(0,1,0);
         p.mulPose(Axis.YP.rotationDegrees(-yaw));
-        if (!ship.freighter()) {
+        double throttle=ship.helmThrottle();
+        if (throttle>=0) {
+            p.mulPose(Axis.XP.rotationDegrees(net.minecraft.util.Mth.lerp(partial,ship.xRotO,ship.getXRot())));
+        } else if (!ship.freighter()) {
             double age=ship.elapsed()+partial;
             p.mulPose(Axis.XP.rotationDegrees(FerryFlight.pitch(age,ship.duration())));
             double cruise=Math.sin(Math.PI*FerryFlight.progress(age,ship.duration()));
@@ -36,7 +39,7 @@ public final class FerryRenderer extends EntityRenderer<OrbitalFerry> {
         YardScene.vessel(ship.freighter()?"freighter":"shuttle",p,(id,pose,l)->
                 cn.minerealms.ImmersiveAstra.elevator.InfrastructureRenderer.drawYard(id,pose,buffers,l),
                 LightTexture.pack(Math.max(8,LightTexture.block(light)),LightTexture.sky(light)),1,
-                ship.freighter()?.61:FerryFlight.throttle(ship.elapsed()+partial,ship.duration()),ship.tickCount+partial);
+                ship.freighter()?.61:throttle>=0?throttle:FerryFlight.throttle(ship.elapsed()+partial,ship.duration()),ship.tickCount+partial);
         p.popPose();
     }
 }

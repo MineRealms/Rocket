@@ -71,6 +71,9 @@ public final class Astra {
         cn.minerealms.ImmersiveAstra.frontier.luna.LunarResonance.register(bus);
         cn.minerealms.ImmersiveAstra.frontier.orbit.OrbitalSalvage.register(bus);
         cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.register(bus);
+        cn.minerealms.ImmersiveAstra.belt.salvage.SalvagePlatform.register(bus);
+        cn.minerealms.ImmersiveAstra.belt.life.BeltLife.register(bus);
+        cn.minerealms.ImmersiveAstra.belt.ruins.RuinPlatform.register();
         cn.minerealms.ImmersiveAstra.planetary.PlanetContent.register(bus);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock e) -> {
@@ -97,6 +100,7 @@ public final class Astra {
             cn.minerealms.ImmersiveAstra.frontier.luna.LunarResonance.displayItems(event);
             cn.minerealms.ImmersiveAstra.frontier.orbit.OrbitalSalvage.displayItems(event);
             cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.display(event);
+            cn.minerealms.ImmersiveAstra.belt.ruins.RuinPlatform.display(event);
             cn.minerealms.ImmersiveAstra.planetary.PlanetContent.display(event);
         });
         cn.minerealms.ImmersiveAstra.freight.FreightBlocks.register(bus);

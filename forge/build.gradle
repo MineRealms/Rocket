@@ -41,6 +41,8 @@ minecraft {
     runs {
         configureEach {
             workingDir.convention layout.projectDirectory.dir('run')
+            // Exploded dev classes have no jar manifest. Use the same collision hooks as the release.
+            args '--mixin', 'immersiveastra.launch.mixins.json'
             if (devThief) args '--mixin', 'astra_thief.mixins.json'
 
             //systemProperty 'forge.logging.markers', 'REGISTRIES'

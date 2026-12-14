@@ -115,6 +115,7 @@ public final class ShaderpackBridge {
     }
 
     public static boolean vacuum(ResourceKey<Level> dimension) {
+        if(cn.minerealms.ImmersiveAstra.expedition.Expeditions.BELT.equals(dimension))return true;
         var environment = PlanetRegistry.clientEnvironment(dimension);
         return environment != null && !environment.atmosphere();
     }

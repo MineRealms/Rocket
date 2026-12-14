@@ -172,7 +172,8 @@ final class ElevatorRide {
         if(active) instrument(g);
         else if(mc.player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.freight.OrbitalFerry ferry) {
             int w=g.guiWidth(), h=g.guiHeight(), cx=w/2, y=h-92;
-            double t=Math.max(0,Math.min(1,ferry.elapsed()/900.0));
+            if(ferry.helmThrottle()>=0)return; // Local speed/coordinates are supplied by the pilot HUD.
+            double t=Math.max(0,Math.min(1,ferry.elapsed()/(double)Math.max(1,ferry.duration())));
             int ship=cx-74+(int)Math.round(148*t*t*(3-2*t));
             g.fill(cx-94,y,cx+94,y+34,0xdf0c1c28);
             g.drawCenteredString(mc.font,Component.translatable("immersiveastra.liftshuttle.cabin"),cx,y+5,0xffd8f4ff);
