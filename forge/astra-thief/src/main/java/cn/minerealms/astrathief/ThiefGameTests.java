@@ -966,8 +966,9 @@ public final class ThiefGameTests {
 
     @GameTest(template = "thief_field", batch = "thief_storage_floating", timeoutTicks = 550)
     public static void thiefBuildsAColumnUnderAnUnsupportedChest(GameTestHelper test) {
-        var start = raidPlatform(test);
         var level = test.getLevel();
+        // Keep other raid fixtures' chests outside this thief's three-axis storage search.
+        var start = raidPlatform(test, level.getMaxBuildHeight() - 60);
         for (var floor : BlockPos.betweenClosed(start.offset(12, -1, -4), start.offset(46, -1, 4)))
             level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
         var box = start.east(41).above(13);
@@ -1016,8 +1017,12 @@ public final class ThiefGameTests {
     }
 
     private static BlockPos raidPlatform(GameTestHelper test) {
+        return raidPlatform(test, test.getLevel().getMaxBuildHeight() - 150);
+    }
+
+    private static BlockPos raidPlatform(GameTestHelper test, int elevation) {
         var level = test.getLevel();
-        var start = test.absolutePos(new BlockPos(4, 2, 6)).atY(level.getMaxBuildHeight() - 150);
+        var start = test.absolutePos(new BlockPos(4, 2, 6)).atY(elevation);
         for (var floor : BlockPos.betweenClosed(start.offset(-4, -1, -6), start.offset(12, -1, 6)))
             level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
         return start;
