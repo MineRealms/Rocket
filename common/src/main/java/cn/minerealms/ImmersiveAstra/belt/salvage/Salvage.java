@@ -18,6 +18,7 @@ import net.minecraft.world.Containers;
 import net.minecraft.commands.*;
 import net.minecraft.world.InteractionHand;
 import com.mojang.brigadier.CommandDispatcher;
+import cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids;
 import cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform;
 import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import static cn.minerealms.ImmersiveAstra.belt.salvage.SalvageBook.*;
@@ -83,9 +84,12 @@ public final class Salvage {
     }
     private static boolean visible(ServerPlayer p,BlockPos pos){
         Vec3 eye=p.getEyePosition(),end=Vec3.atCenterOf(pos);
-        if(eye.distanceToSqr(end)>36)return false;
+        if(eye.distanceToSqr(end)>36||Asteroids.raycast(p.level(),eye,end)!=null)return false;
         var hit=p.level().clip(new ClipContext(eye,end,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p));
         return hit.getType()==HitResult.Type.MISS||hit.getBlockPos().equals(pos);
+    }
+    public static boolean skiffAdmitted(ServerLevel l,UUID encounter){
+        return of(l).rows.containsKey(encounter);
     }
     public static boolean skiff(ServerLevel l,BlockPos start,Vec3 target,UUID encounter){
         if(!l.dimension().equals(Expeditions.BELT)||target.distanceToSqr(Vec3.atBottomCenterOf(start))>96*96)return false;
@@ -93,7 +97,10 @@ public final class Salvage {
         if(book.rows.containsKey(encounter))return false;
         var row=new Row(encounter,l,Vec3.atBottomCenterOf(start),null,template(true));
         row.target=target;
-        return fits(l,row.hull,row.pos,null)&&book.commit(row)&&spawn(l,row);
+        if(!fits(l,row.hull,row.pos,null)||!book.commit(row))return false;
+        // The committed UUID reserves this encounter even if its view has to be recreated later.
+        spawn(l,row);
+        return true;
     }
     public static boolean recordDelivered(ServerLevel l,UUID encounter){
         var row=of(l).rows.get(encounter);
@@ -112,7 +119,8 @@ public final class Salvage {
     }
     public static Vec3 skiffPosition(ServerLevel l,UUID id){
         var r=of(l).rows.get(id);
-        return r!=null&&r.active()&&r.dimension.equals(dim(l))&&r.owner==null?r.pos:null;
+        return r!=null&&r.active()&&r.dimension.equals(dim(l))&&r.owner==null
+                &&r.view!=null&&!r.view.isRemoved()?r.pos:null;
     }
     // After an unclean stop the world save can predate the durable manifest.
     // Only verify a source when its copy is about to be used. Never pin any chunk.
@@ -128,8 +136,9 @@ public final class Salvage {
         return false;
     }
     static boolean spawn(ServerLevel l,Row r){
-        if(!r.active()||!dim(l).equals(r.dimension)||r.view!=null||!loaded(l,r.hull.bounds.move(r.pos))||!sourceClear(l,r))return false;
-        if(ExternalHulls.blocked(l,r.hull.bounds.move(r.pos)))return false;
+        var bounds=r.hull.bounds.move(r.pos);
+        if(!r.active()||!dim(l).equals(r.dimension)||r.view!=null||!loaded(l,bounds)||!sourceClear(l,r))return false;
+        if(ExternalHulls.blocked(l,bounds)||asteroidOverlap(l,r.hull,r.pos))return false;
         var view=new MovingHull(SalvagePlatform.TYPE.get(),l);
         view.setUUID(r.id);
         view.attach(r);
@@ -176,7 +185,7 @@ public final class Salvage {
         var level=p.serverLevel();
         // The hollow centre must remain empty as well. Don't trap a neighbour's bus or chest.
         var volume=hull.bounds.move(Vec3.atBottomCenterOf(anchor)).deflate(1e-6);
-        if(!loaded(level,volume)||ExternalHulls.blocked(level,volume))return false;
+        if(!loaded(level,volume)||ExternalHulls.blocked(level,volume)||Asteroids.intersects(level,volume))return false;
         for(var pos:BlockPos.betweenClosed(BlockPos.containing(volume.minX,volume.minY,volume.minZ),
                 BlockPos.containing(volume.maxX,volume.maxY,volume.maxZ))){
             if(!level.getBlockState(pos).isAir()||of(level).claim(level,pos)!=null){
@@ -262,7 +271,7 @@ public final class Salvage {
         var occupiedCells=new HashSet<BlockPos>();
         for(var c:actual)occupiedCells.add(c.pos());
         var span=r.hull.bounds.move(r.pos).deflate(1e-6);
-        if(!loaded(l,span)||ExternalHulls.blocked(l,span))return false;
+        if(!loaded(l,span)||ExternalHulls.blocked(l,span)||Asteroids.intersects(l,span))return false;
         for(var pos:BlockPos.betweenClosed(BlockPos.containing(span.minX,span.minY,span.minZ),
                 BlockPos.containing(span.maxX,span.maxY,span.maxZ)))
             if(!occupiedCells.contains(pos.subtract(anchor))&&!l.getBlockState(pos).isAir())return false;
@@ -395,6 +404,11 @@ public final class Salvage {
         var l=p.serverLevel();
         var obstruction=l.clip(new ClipContext(eye,end,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p));
         double dist=eye.distanceToSqr(obstruction.getLocation())+1e-5;
+        var rock=Asteroids.raycast(l,eye,end);
+        if(rock!=null){
+            var hit=new AABB(rock).clip(eye,end);
+            dist=Math.min(dist,hit.map(eye::distanceToSqr).orElse(0.0));
+        }
         Row best=null;
         for(var view:l.getEntitiesOfClass(MovingHull.class,p.getBoundingBox().inflate(16))){
             if(view.row==null||!view.row.active())continue;
@@ -424,7 +438,7 @@ public final class Salvage {
         if(action.equals("cut")||action.equals("dispatch")){
             var eye=p.getEyePosition();
             var h=l.clip(new ClipContext(eye,eye.add(p.getLookAngle().scale(6)),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p));
-            if(h.getType()!=HitResult.Type.BLOCK)return false;
+            if(h.getType()!=HitResult.Type.BLOCK||Asteroids.raycast(l,eye,h.getLocation())!=null)return false;
             BlockPos pos=h.getBlockPos();
             if(action.equals("dispatch")){
                 var row=anchored(b,l,pos.below());
@@ -526,6 +540,7 @@ public final class Salvage {
         if(server.getTickCount()%10!=0)return;
         var book=of(server.overworld());
         if(!book.writable()||book.rows.isEmpty())return;
+        var crew=new HashMap<ServerLevel,List<Vec3>>();
         for(var r:book.rows.values()){
             if(r.state==State.CONFLICT||r.state==State.LANDED||r.state==State.STOWED)continue;
             if(r.dirty&&Math.floorMod(r.id.hashCode(),8)==server.getTickCount()/10%8)book.commit(r);
@@ -536,7 +551,9 @@ public final class Salvage {
             for(var level:server.getAllLevels()){
                 if(!r.dimension.equals(dim(level))||!loaded(level,r.hull.bounds.move(r.pos)))continue;
                 if(r.state==State.CUT||r.state==State.PLACE)recover(book,level,r);
-                if(r.active()&&level.players().stream().anyMatch(p->p.position().distanceToSqr(r.pos)<128*128))spawn(level,r);
+                if(r.active()&&(level.players().stream().anyMatch(p->p.position().distanceToSqr(r.pos)<128*128)
+                        ||crew.computeIfAbsent(level,Asteroids::crewPositions).stream().anyMatch(p->p.distanceToSqr(r.pos)<128*128)))
+                    spawn(level,r);
                 break;
             }
         }

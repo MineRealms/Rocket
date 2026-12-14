@@ -201,6 +201,7 @@ public class IA
             cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorModules.init(modEventBus);
             cn.minerealms.ImmersiveAstra.mining.SpaceMining.init(modEventBus);
             cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyards.init(modEventBus);
+            cn.minerealms.ImmersiveAstra.docking.gt.DockMachines.init(modEventBus);
             cn.minerealms.ImmersiveAstra.propulsion.OrbitalDriveParts.init(modEventBus);
             cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips.init();
             cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.init();

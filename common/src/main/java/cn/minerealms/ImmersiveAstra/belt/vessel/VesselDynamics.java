@@ -40,9 +40,11 @@ public final class VesselDynamics {
 
     public void rebuild(Map<BlockPos,BlockState> cells) {rebuild(new VesselGeometry(cells));}
 
-    void rebuild(VesselGeometry geometry) {
+    VesselEquipment equipment;
+    void rebuild(VesselGeometry geometry) {rebuild(geometry,Map.of());}
+    void rebuild(VesselGeometry geometry, Map<BlockPos,Double> payload) {
         var points=new ArrayList<Part>(geometry.cells.size());
-        geometry.cells.forEach((p,state)->points.add(new Part(p.getX(),p.getY(),p.getZ(),weight(state))));
+        geometry.cells.forEach((p,state)->points.add(new Part(p.getX(),p.getY(),p.getZ(),weight(state)+payload.getOrDefault(p,0d))));
         var next=inertia(points);
         if(body!=null && mass>0 && next.mass()>0 && spin.isFinite() && valid(attitude)){
             // Changing the reference point changes its linear velocity by omega cross r.
@@ -101,22 +103,32 @@ public final class VesselDynamics {
     /** Docking aligns the core itself along a straight line, unlike free rotation about the COM.
      * Split long arcs to keep the broad phase local. Each interval still uses continuous SAT. */
     public boolean clearPath(ServerLevel level,Entity view,Vec3 origin,Vec3 target,Quaternionf end) {
-        if(tree==null||!valid(attitude)||!valid(end)||!Double.isFinite(origin.lengthSqr()+target.lengthSqr()))return false;
-        var a=rotation(attitude);
+        return clearPath(level,view,origin,target,attitude,end,false);
+    }
+
+    boolean clearNavigationPath(ServerLevel level,Entity view,Vec3 origin,Vec3 target,Quaternionf start,Quaternionf end) {
+        return clearPath(level,view,origin,target,start,end,true);
+    }
+
+    private boolean clearPath(ServerLevel level,Entity view,Vec3 origin,Vec3 target,Quaternionf start,Quaternionf end,
+                              boolean navigation) {
+        if(tree==null||!valid(start)||!valid(end)||!Double.isFinite(origin.lengthSqr()+target.lengthSqr()))return false;
+        var a=rotation(start);
         var b=rotation(end);
         var first=v(origin);
         var last=v(target);
         var pivot=new Vector3d();
         double reach=shell.radius(pivot);
         double angle=2*Math.acos(Math.min(1,Math.abs(a.dot(b))));
-        int steps=Math.max(1,(int)Math.ceil(Math.max(angle/.16,origin.distanceTo(target)/4)));
+        int steps=Math.max(1,(int)Math.ceil(Math.max(angle/.16,
+                origin.distanceTo(target)/(navigation?128:4))));
         var q=a;
         var p=first;
         for(int i=1;i<=steps;i++){
             double t=(double)i/steps;
             var next=i==steps?b:new Quaterniond(a).slerp(b,t).normalize();
             var stop=i==steps?last:new Vector3d(first).lerp(last,t);
-            if(sweep(level,view,q,next,p,stop,pivot,reach)<1)return false;
+            if(sweep(level,view,q,next,p,stop,pivot,reach,navigation)<1)return false;
             q=next;p=stop;
         }
         return true;
@@ -135,6 +147,10 @@ public final class VesselDynamics {
         if(grade>0){
             int tier=Math.min(5,grade);
             double power=2+1.6*tier;
+            if(equipment!=null){
+                Vec3 demand=brake?vec(new Quaterniond(q0).conjugate().transform(new Vector3d(vel).negate())):thrust;
+                power*=Math.max(.2,equipment.response(demand,0))*(1+.35*equipment.engines);
+            }
             double top=Math.min(3.6,1.2+.6*tier);
             if(brake){
                 // Active RCS braking only. A powerless hull keeps its momentum in vacuum.
@@ -148,7 +164,8 @@ public final class VesselDynamics {
                 vel.add(q0.transform(new Vector3d(force)).div(mass));
                 bounded(vel,Math.max(top,oldSpeed));
                 // Main thrust is applied at the core. An asymmetric build acquires real torque.
-                moment.set(body.center()).negate().cross(force).add(bounded(v(torque),1).mul(power));
+                if(equipment==null)moment.set(body.center()).negate().cross(force).add(bounded(v(torque),1).mul(power));
+                else moment.set(bounded(v(torque),1)).mul((2+1.6*tier)*4*equipment.response(torque,6));
                 var alpha=body.inverse().transform(new Vector3d(moment));
                 bounded(alpha,.009);
                 bounded(alpha.add(angular),.1).sub(angular);
@@ -185,15 +202,15 @@ public final class VesselDynamics {
     private void stop(){velocity=Vec3.ZERO;spin.zero();}
 
     private double sweep(ServerLevel level,Entity view,Quaterniond q0,Quaterniond q1,Vector3d from,Vector3d to) {
-        return sweep(level,view,q0,q1,from,to,body.center(),radius);
+        return sweep(level,view,q0,q1,from,to,body.center(),radius,false);
     }
 
     private double sweep(ServerLevel level,Entity view,Quaterniond q0,Quaterniond q1,Vector3d from,Vector3d to,
-                         Vector3d pivot,double radius) {
+                         Vector3d pivot,double radius,boolean navigation) {
         var first=shell.transformed(q0,q0.transform(new Vector3d(pivot)).negate().add(from));
         var last=shell.transformed(q1,q1.transform(new Vector3d(pivot)).negate().add(to));
         var area=aabb(first.union(last)).inflate(Sweep.deviation(q0,q1,radius));
-        int status=sections(level,area);
+        int status=sections(level,area,navigation);
         if(status<0 || ExternalHulls.blocked(level,area))return 0;
 
         // No SAT allocations over empty space. Ordinary obstacles share one set of cached axes.
@@ -201,16 +218,26 @@ public final class VesselDynamics {
         if(status>0){
             var test=new Sweep(q0,q1,from,to,pivot,radius);
             fixed=test;
-            for(var shape:level.getBlockCollisions(null,area)){
+            var terrain=navigation ? new AABB(area.minX,area.minY,area.minZ,area.maxX,
+                    Math.min(area.maxY,level.getMaxBuildHeight()),area.maxZ) : area;
+            for(var shape:level.getBlockCollisions(null,terrain)){
                 shape.forAllBoxes((x0,y0,z0,x1,y1,z1)->test.visit(tree,Box.of(x0,y0,z0,x1,y1,z1)));
                 if(test.safe<=0)return 0;
             }
-            if(level.containsAnyLiquid(area))for(var block:BlockPos.betweenClosed(
-                    BlockPos.containing(area.minX,area.minY,area.minZ),BlockPos.containing(area.maxX,area.maxY,area.maxZ))){
+            if(level.containsAnyLiquid(terrain))for(var block:BlockPos.betweenClosed(
+                    BlockPos.containing(terrain.minX,terrain.minY,terrain.minZ),
+                    BlockPos.containing(terrain.maxX,Math.nextDown(terrain.maxY),terrain.maxZ))){
                 if(level.getFluidState(block).isEmpty())continue;
                 test.visit(tree,new Box(block.getX()+.5,block.getY()+.5,block.getZ()+.5,.5,.5,.5));
                 if(test.safe<=0)return 0;
             }
+        }
+        if(cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids.intersects(level,area)){
+            if(fixed==null)fixed=new Sweep(q0,q1,from,to,pivot,radius);
+            var test=fixed;
+            cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids.visit(level,area,
+                b->{test.visit(tree,box(b));return test.safe<=0;});
+            if(test.safe<=0)return 0;
         }
         double safe=1;
         // Include remote origins of tilted 15^3 vessels even when their tips enter a different section.
@@ -250,14 +277,16 @@ public final class VesselDynamics {
     }
 
     // -1 = forbidden/unloaded, 0 = known air, 1 = run voxel checks.
-    private static int sections(ServerLevel l,AABB a){
+    private static int sections(ServerLevel l,AABB a,boolean navigation){
         var border=l.getWorldBorder();
         if(a.minX<border.getMinX() || a.maxX>border.getMaxX() || a.minZ<border.getMinZ()
-                || a.maxZ>border.getMaxZ() || a.minY<l.getMinBuildHeight() || a.maxY>l.getMaxBuildHeight())return -1;
+                || a.maxZ>border.getMaxZ() || a.minY<l.getMinBuildHeight()
+                || !navigation&&a.maxY>l.getMaxBuildHeight())return -1;
         var chunks=l.getChunkSource();
         int x0=(int)Math.floor(a.minX-1)>>4,x1=(int)Math.floor(a.maxX+1)>>4;
         int z0=(int)Math.floor(a.minZ-1)>>4,z1=(int)Math.floor(a.maxZ+1)>>4;
-        int y0=Math.max(0,l.getSectionIndex((int)Math.floor(a.minY-1))),y1=l.getSectionIndex((int)Math.floor(a.maxY+1));
+        int y0=Math.max(0,l.getSectionIndex((int)Math.floor(a.minY-1)));
+        int y1=l.getSectionIndex((int)Math.floor(Math.min(a.maxY+1,l.getMaxBuildHeight()-1)));
         int result=0;
         for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){
             var chunk=chunks.getChunkNow(x,z);

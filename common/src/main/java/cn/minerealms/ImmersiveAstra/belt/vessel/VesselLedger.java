@@ -17,7 +17,25 @@ final class VesselLedger {
     enum Phase { LIFTING, LIVE, LANDING, RETIRED, CONFLICT }
     static final class Ship {
         final UUID id,owner;
-        final String world;
+        String world,homeWorld;
+        UUID portId,coreId,stationId;
+        boolean sandbox;
+        String display="";
+        net.minecraft.core.BlockPos homePos(){return portPos;}
+        int tier;
+        long energy;
+        BlockPos portPos;
+        net.minecraft.core.Direction forward=net.minecraft.core.Direction.SOUTH;
+        final VesselNavigation.Nav nav=new VesselNavigation.Nav();
+        final VesselEquipment systems=new VesselEquipment();
+        int ticketRadius(){return tier==0?2:4;}
+        int width(){return tier==0?7:5+2*tier;}
+        int front(){return tier==0?7:1+6*tier;}
+        int limit(){return switch(tier){case 2->3072;case 3->6144;case 4->10240;case 5->16384;default->1536;};}
+        BlockPos min(){return plot.offset(-width(),-width(),tier==0?-7:-6);}
+        BlockPos max(){return plot.offset(width(),width(),front());}
+        long capacity(){return 8_000_000L*tier*tier;}
+        boolean paired(){return portId!=null;}
         final BlockPos plot,source;
         final Set<UUID> crew=new HashSet<>();
         final VesselDynamics body=new VesselDynamics();
@@ -30,21 +48,26 @@ final class VesselLedger {
         net.minecraft.world.level.ChunkPos outerPin;
         boolean connected,helm;
         boolean pinned,dirty,brake=true,checkSource;
-        int wake,editDelay;
-        VesselView view;
+        int wake,editDelay,turnTicks;
+        VesselView view,gantry;
         final VesselWindows windows=new VesselWindows();
         Ship(UUID id,UUID owner,String world,BlockPos source,BlockPos plot){
             this.id=id;this.owner=owner;this.world=world;this.source=source.immutable();this.plot=plot;
             origin=Vec3.atCenterOf(source);
         }
         boolean member(UUID player){return owner.equals(player)||crew.contains(player);}
-        boolean contains(BlockPos at){return at.distManhattan(plot)<=21&&at.distSqr(plot)<=147
-                &&Math.abs(at.getX()-plot.getX())<=7&&Math.abs(at.getY()-plot.getY())<=7&&Math.abs(at.getZ()-plot.getZ())<=7;}
-        void halt(){helm=false;brake=true;thrust=Vec3.ZERO;torque=Vec3.ZERO;}
+        boolean contains(BlockPos at){return VesselTransfer.within(at,min(),max());}
+        void halt(){turnTicks=0;helm=false;brake=true;thrust=Vec3.ZERO;torque=Vec3.ZERO;}
         CompoundTag data(){
             var t=new CompoundTag();
             t.putInt("Version",1);t.putUUID("Ship",id);t.putUUID("Owner",owner);t.putString("World",world);
             t.putLong("Source",source.asLong());t.putLong("Plot",plot.asLong());t.putString("Phase",phase.name());
+            if(paired()){
+                t.putBoolean("Sandbox",sandbox);t.putString("Name",display);t.putUUID("Station",stationId);t.putUUID("Port",portId);t.putUUID("Core",coreId);
+                t.putLong("Dock",portPos.asLong());t.putInt("Tier",tier);
+                t.putString("Home",homeWorld);t.putString("Forward",forward.getName());
+                t.putLong("EU",energy);t.put("Flight",nav.write());
+            }
             if(landing!=null)t.putLong("Landing",landing.asLong());
             if(drive!=null)t.putUUID("Drive",drive);
             var access=new ListTag();
@@ -60,6 +83,13 @@ final class VesselLedger {
             var s=new Ship(t.getUUID("Ship"),t.getUUID("Owner"),t.getString("World"),
                     BlockPos.of(t.getLong("Source")),BlockPos.of(t.getLong("Plot")));
             s.phase=Phase.valueOf(t.getString("Phase"));s.checkSource=true;
+            if(t.hasUUID("Port")){
+                s.sandbox=t.getBoolean("Sandbox");s.display=t.getString("Name");s.stationId=t.getUUID("Station");s.portId=t.getUUID("Port");s.coreId=t.getUUID("Core");s.portPos=BlockPos.of(t.getLong("Dock"));
+                s.homeWorld=t.getString("Home");s.tier=t.getInt("Tier");
+                s.forward=Objects.requireNonNull(net.minecraft.core.Direction.byName(t.getString("Forward")));
+                if(s.tier<1||s.tier>5||s.forward.getStepY()!=0)throw new IllegalArgumentException("bad dock record");
+                s.energy=Math.max(0,Math.min(s.capacity(),t.getLong("EU")));s.nav.read(t.getCompound("Flight"));
+            }
             if(t.contains("Landing"))s.landing=BlockPos.of(t.getLong("Landing"));
             if(t.hasUUID("Drive"))s.drive=t.getUUID("Drive");
             for(var user:t.getList("Crew",Tag.TAG_INT_ARRAY))s.crew.add(NbtUtils.loadUUID(user));

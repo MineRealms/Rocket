@@ -307,6 +307,7 @@ public final class Expeditions {
     public static void stopped(MinecraftServer server) {pending.remove(server); BeltTraffic.clear(server); BeltNavigation.clear(server);}
 
     static void tick(MinecraftServer server) {
+        cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids.tick(server);
         BeltTraffic.tick(server);
         BeltFlights.tick(server);
         var jobs=flights(server);

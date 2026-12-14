@@ -7,6 +7,21 @@
     "immersiveastra:s0_thermal",
     "immersiveastra:s0_shield",
     "immersiveastra:s0_floor",
-    "immersiveastra:s0_window"
+    "immersiveastra:s0_window",
+    "immersiveastra:vessel_arm_base",
+    "immersiveastra:vessel_base",
+    "immersiveastra:vessel_cargo_module_mk1",
+    "immersiveastra:vessel_cargo_module_mk2",
+    "immersiveastra:vessel_drive",
+    "immersiveastra:vessel_electric_rcs",
+    "immersiveastra:vessel_engine_mk1",
+    "immersiveastra:vessel_engine_mk2",
+    "immersiveastra:vessel_frame_mk1",
+    "immersiveastra:vessel_frame_mk2",
+    "immersiveastra:vessel_helm",
+    "immersiveastra:vessel_mate",
+    "immersiveastra:vessel_rcs",
+    "immersiveastra:vessel_shell_mk1",
+    "immersiveastra:vessel_shell_mk2"
   ]
 }

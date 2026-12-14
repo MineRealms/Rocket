@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.expedition;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.SplittableRandom;
 
 /** Pure world-space sampling. No chunk lookups or shared noise state. */
@@ -67,7 +68,7 @@ public final class BeltField {
                 shape == 0 ? .97 : random.nextDouble(.62,.90));
     }
 
-    public static Rock rock(long seed, int i, int j) {
+    private static Rock original(long seed, int i, int j) {
         var a = candidate(seed,i,j);
         if (a == null || j == 0 && Math.abs(i) <= 1) return a;
         for (int di=-1;di<=1;di++) for (int dj=-1;dj<=1;dj++) {
@@ -79,6 +80,61 @@ public final class BeltField {
         }
         return a;
     }
+
+    public static final int HEIGHT=512;
+    public static final int LARGE=40;
+    private static final int NORMAL_GAP=320, LARGE_GAP=1800;
+    public static final Layout NEW=new Layout(Set.of());
+    public static final Layout LEGACY=new Layout(Set.of(Long.MIN_VALUE));
+
+    /** Freeze the original field within reach of old region files, including cross-edge debris. */
+    public record Layout(Set<Long> oldRegions) {
+        public Layout {oldRegions=Set.copyOf(oldRegions);}
+        public static long region(int x,int z){return ((long)x<<32) | (z&0xffffffffL);}
+        boolean frozen(int i,int j){
+            if(oldRegions.isEmpty())return false;
+            if(oldRegions.contains(Long.MIN_VALUE))return true;
+            int span=REACH+76;
+            for(int x=(i*CELL-span)>>9;x<=(i*CELL+span)>>9;x++)
+                for(int z=(j*CELL-span)>>9;z<=(j*CELL+span)>>9;z++)
+                    if(oldRegions.contains(region(x,z)))return true;
+            return false;
+        }
+        private Rock sparse(long seed,int i,int j){
+            var a=original(seed,i,j);
+            if(a==null||starter(i,j)||frozen(i,j))return a;
+            var rng=new SplittableRandom(mix(a.key^0x3342414e4453L));
+            if(rng.nextInt(100)>=(a.r>=LARGE?23:45))return null;
+            int pad=Math.max(32,a.range()+7);
+            int y=rng.nextInt(pad,HEIGHT-pad);
+            return new Rock(a.x,y,a.z,a.r,a.type,a.shape,a.site,a.key,a.cos,a.sin,a.height,a.width);
+        }
+        private static boolean starter(int i,int j){return j==0&&Math.abs(i)<=1;}
+        public Rock at(long seed,int i,int j){
+            var a=sparse(seed,i,j);
+            if(a==null||starter(i,j)||frozen(i,j))return a;
+            int reach=a.r>=LARGE?(LARGE_GAP+152)/CELL:1;
+            for(int dx=-reach;dx<=reach;dx++)for(int dz=-reach;dz<=reach;dz++){
+                if(dx==0&&dz==0)continue;
+                int x=i+dx,z=j+dz;
+                // Cheap first pass before clearance tests in the wider large-object neighbourhood.
+                var b=candidate(seed,x,z);
+                if(b==null)continue;
+                int gap=a.r>=LARGE&&b.r>=LARGE?LARGE_GAP:NORMAL_GAP;
+                int horizontal=square(a.x-b.x)+square(a.z-b.z);
+                if(horizontal>=gap*gap)continue;
+                if(!starter(x,z)&&!frozen(x,z)&&Long.compareUnsigned(a.key,b.key)<0)continue;
+                b=sparse(seed,x,z);
+                if(b!=null&&horizontal+square(a.y-b.y)<gap*gap)return null;
+            }
+            return a;
+        }
+        public List<Rock> nearby(long seed,int x,int z,int distance){
+            return sample(this,seed,x,z,distance);
+        }
+    }
+
+    public static Rock rock(long seed, int i,int j){return NEW.at(seed,i,j);}
 
     private static int square(int v) { return v*v; }
 
@@ -113,11 +169,15 @@ public final class BeltField {
     }
 
     public static List<Rock> nearby(long seed, int x, int z, int distance) {
+        return NEW.nearby(seed,x,z,distance);
+    }
+
+    private static List<Rock> sample(Layout layout,long seed,int x,int z,int distance) {
         var rocks = new ArrayList<Rock>();
         int margin = distance + REACH + 76;
         for(int i=Math.floorDiv(x-margin,CELL);i<=Math.floorDiv(x+margin,CELL);i++)
             for(int j=Math.floorDiv(z-margin,CELL);j<=Math.floorDiv(z+margin,CELL);j++) {
-                var rock = rock(seed,i,j);
+                var rock = layout.at(seed,i,j);
                 if (rock != null && Math.abs(rock.x-x)<=distance+REACH && Math.abs(rock.z-z)<=distance+REACH)
                     rocks.add(rock);
             }

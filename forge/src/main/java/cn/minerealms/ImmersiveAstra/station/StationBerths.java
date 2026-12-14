@@ -20,8 +20,15 @@ public final class StationBerths extends SavedData {
     }
     private final Map<UUID, EnumMap<Port, Claim>> stations = new HashMap<>();
 
+    private MinecraftServer host;
     public static StationBerths get(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(StationBerths::load, StationBerths::new, FILE);
+        var data=server.overworld().getDataStorage().computeIfAbsent(StationBerths::load, StationBerths::new, FILE);
+        data.host=server;
+        return data;
+    }
+
+    private boolean movingHull(UUID station){
+        return host!=null&&cn.minerealms.ImmersiveAstra.belt.vessel.VesselDocks.blocksTransfer(host,station);
     }
 
     public Port port(UUID station, UUID ship) {
@@ -37,11 +44,12 @@ public final class StationBerths extends SavedData {
     }
 
     public boolean blocksTransfer(UUID station) {
+        if(movingHull(station))return true;
         var slots = stations.get(station);
         return slots != null && slots.values().stream().anyMatch(c -> c.shuttle() || !c.moored());
     }
 
-    public boolean active(UUID station) { return stations.containsKey(station); }
+    public boolean active(UUID station) { return stations.containsKey(station)||movingHull(station); }
 
     public Port reserve(UUID station, UUID ship, Port... candidates) {
         if (station == null || ship == null || candidates.length == 0) return null;

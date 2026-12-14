@@ -21,6 +21,8 @@ python tools/server_fixtures/docking/compat/smoke.py
 
 在生产包构建完毕后运行 `python tools/server_fixtures/docking/compat/standalone.py`。此项只需 Python 3.11+，不需要下载其他模组。可传入一个或多个待检查的 IA jar 路径。检查覆盖加载器声明、嵌套 jar、核心飞行和货运类。另用未添加物理模组的独立服启动主带夹具，日志应显示 `BELT_OPTIONAL loaded=[]`。
 
+常规飞船接驳内容可独立离线审计：`python tools/server_fixtures/docking/compat/audit_vessel_content.py`。脚本检查普通块注册数、所有 `vessel_` 模型与方块状态的本地引用、贴图文件、双端掉落表和镐子/工具等级标签、Forge 中英文本及 NeoForge 语言生成链，并核对 GT 配方使用的登记 ID 和五档已有发动机配方。纹理还在绘制时可加 `--skip-missing-textures`，其余引用与配方审查仍会执行。
+
 ## 查询规则
 
 | 后端和核对版本 | 坐标与判定 |

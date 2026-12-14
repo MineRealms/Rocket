@@ -13,7 +13,7 @@ import net.minecraft.world.phys.AABB;
 
 /** An immutable, public snapshot. No block entities, inventories, owner data or machine NBT. */
 final class VesselGeometry implements BlockGetter {
-    static final int MAX_CELLS = 1536;
+    static final int MAX_CELLS = 16384;
     final Map<BlockPos,BlockState> cells;
     final List<AABB> solid;
     final AABB bounds;
@@ -96,11 +96,22 @@ final class VesselGeometry implements BlockGetter {
 
     private static int pack(BlockPos p) {
         int x=p.getX(), y=p.getY(), z=p.getZ();
-        if (x< -7||x>7||y< -7||y>7||z< -7||z>7) throw new IllegalArgumentException("Vessel cell "+p);
-        return (x+7)<<8 | (y+7)<<4 | z+7;
+        if (x< -15||x>15||y< -15||y>15||z< -7||z>31) throw new IllegalArgumentException("Vessel cell "+p);
+        return (x+15)<<11 | (y+15)<<6 | z+7;
     }
 
-    CompoundTag encode() {
+    static final int REGIONS=12;
+    static int region(BlockPos pos){
+        return ((pos.getZ()+7)/13)*4+(pos.getX()>=0?1:0)+(pos.getY()>=0?2:0);
+    }
+    List<Map<BlockPos,BlockState>> split(){
+        var parts=new ArrayList<Map<BlockPos,BlockState>>(REGIONS);
+        for(int i=0;i<REGIONS;i++)parts.add(new LinkedHashMap<>());
+        for(var e:cells.entrySet())parts.get(region(e.getKey())).put(e.getKey(),e.getValue());
+        return parts;
+    }
+    CompoundTag encode(){return encode(cells);}
+    static CompoundTag encode(Map<BlockPos,BlockState> cells) {
         var data=new CompoundTag();
         var palette=new ListTag();
         var ids=new HashMap<BlockState,Integer>();
@@ -111,14 +122,16 @@ final class VesselGeometry implements BlockGetter {
                 palette.add(NbtUtils.writeBlockState(state));
                 return palette.size()-1;
             });
-            packed[i++]=index<<12 | pack(e.getKey());
+            packed[i++]=index<<16 | pack(e.getKey());
         }
+        data.putInt("Format",2);
         data.put("Palette",palette);
         data.putIntArray("Cells",packed);
         return data;
     }
 
-    static VesselGeometry decode(CompoundTag data) {
+    static VesselGeometry decode(CompoundTag data) {return new VesselGeometry(decodeCells(data));}
+    static Map<BlockPos,BlockState> decodeCells(CompoundTag data) {
         var palette=data.getList("Palette",Tag.TAG_COMPOUND);
         var packed=data.getIntArray("Cells");
         if (packed.length>MAX_CELLS||palette.size()>packed.length)
@@ -130,17 +143,18 @@ final class VesselGeometry implements BlockGetter {
         }
         var map=new HashMap<BlockPos,BlockState>();
         for (int key:packed) {
-            int index=key>>>12;
-            var pos=new BlockPos(((key>>8)&15)-7,((key>>4)&15)-7,(key&15)-7);
+            boolean wide=data.getInt("Format")==2;
+            int index=key>>>(wide?16:12);
+            var pos=wide?new BlockPos(((key>>11)&31)-15,((key>>6)&31)-15,(key&63)-7):new BlockPos(((key>>8)&15)-7,((key>>4)&15)-7,(key&15)-7);
             if (index>=states.length||map.put(pos,states[index])!=null)
                 throw new IllegalArgumentException("Bad vessel palette entry");
         }
-        return new VesselGeometry(map);
+        return map;
     }
 
     @Override public BlockEntity getBlockEntity(BlockPos pos) {return null;}
     @Override public BlockState getBlockState(BlockPos pos) {return cells.getOrDefault(pos,Blocks.AIR.defaultBlockState());}
     @Override public FluidState getFluidState(BlockPos pos) {return getBlockState(pos).getFluidState();}
-    @Override public int getHeight() {return 15;}
+    @Override public int getHeight() {return 39;}
     @Override public int getMinBuildHeight() {return -7;}
 }

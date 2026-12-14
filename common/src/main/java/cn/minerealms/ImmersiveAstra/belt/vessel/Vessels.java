@@ -30,8 +30,23 @@ public final class Vessels {
     private static final Map<MinecraftServer,VesselLedger> LOGS=new WeakHashMap<>();
     private static final TicketType<UUID> TICKET=TicketType.create("ia_working_vessel",UUID::compareTo,80);
     static VesselLedger log(MinecraftServer s){return LOGS.computeIfAbsent(s,VesselLedger::new);}
+    public static List<Vec3> occupiedOrigins(ServerLevel outside){
+        return List.copyOf(new LinkedHashSet<>(crewViews(outside).values()));
+    }
+    public static Map<ServerPlayer,Vec3> crewViews(ServerLevel outside){
+        var book=LOGS.get(outside.getServer());
+        var inner=interior(outside.getServer());
+        if(book==null||inner==null||inner.players().isEmpty())return Map.of();
+        var result=new HashMap<ServerPlayer,Vec3>();
+        for(var s:book.ships.values()){
+            if(s.phase!=Phase.LIVE||!s.world.equals(outside.dimension().location().toString()))continue;
+            for(var p:inner.players())if(p.isAlive()&&!p.isSpectator()&&s.member(p.getUUID())&&s.contains(p.blockPosition()))
+                result.put(p,s.origin);
+        }
+        return result;
+    }
     public static ServerLevel interior(MinecraftServer s){return s.getLevel(WORLD);}
-    private static ServerLevel exterior(MinecraftServer server,Ship s){
+    static ServerLevel exterior(MinecraftServer server,Ship s){
         return server.getLevel(ResourceKey.create(Registries.DIMENSION,ResourceLocation.parse(s.world)));
     }
     public static Vec3 position(MinecraftServer server,UUID id){var s=log(server).ships.get(id);return s==null?null:s.origin;}
@@ -62,13 +77,13 @@ public final class Vessels {
         var s=aboard(p);
         if(s==null||!s.contains(pos))return false;
         if(!edit)return true;
-        if(!p.getUUID().equals(s.owner)||pos.equals(s.plot))return false;
+        if(!p.getUUID().equals(s.owner)||VesselDocks.protectedAt(s,pos))return false;
         s.editDelay=1;
         return true;
     }
     public static boolean validEdit(ServerLevel l,BlockPos pos){
         var s=log(l.getServer()).at(pos);
-        if(s==null||!s.contains(pos)||s.plot.equals(pos))return false;
+        if(s==null||!s.contains(pos)||VesselDocks.protectedAt(s,pos))return false;
         s.editDelay=1;return true;
     }
     public static boolean place(ServerLevel l,Entity actor,BlockPos at){
@@ -85,39 +100,52 @@ public final class Vessels {
         var outside=exterior(p.server,s);
         if(outside==null||s.view==null)return false;
         var cells=read(l,s);
-        if(cells.size()>1536)return false;
+        if(cells.size()>s.limit()||s.paired()&&!s.systems.allowBuild(s,cells,at.subtract(s.plot)))return false;
         var body=new VesselDynamics();
         body.rebuild(cells);
         return body.free(outside,s.view,s.origin,s.body.attitude);
     }
     static Map<BlockPos,BlockState> read(ServerLevel l,Ship s){
         var result=new LinkedHashMap<BlockPos,BlockState>();
-        for(var pos:BlockPos.betweenClosed(s.plot.offset(-7,-7,-7),s.plot.offset(7,7,7))){
-            var st=l.getBlockState(pos);
-            if(!st.isAir())result.put(pos.subtract(s.plot),st);
+        var min=s.min();var max=s.max();
+        // The interior is ticketed. Skip empty sections, including unused expansion space.
+        for(int cx=min.getX()>>4;cx<=max.getX()>>4;cx++)for(int cz=min.getZ()>>4;cz<=max.getZ()>>4;cz++){
+            var chunk=l.getChunk(cx,cz);
+            int lx=Math.max(min.getX(),cx<<4),hx=Math.min(max.getX(),(cx<<4)+15);
+            int lz=Math.max(min.getZ(),cz<<4),hz=Math.min(max.getZ(),(cz<<4)+15);
+            for(int cy=min.getY()>>4;cy<=max.getY()>>4;cy++){
+                var section=chunk.getSection(l.getSectionIndex(cy<<4));
+                if(section.hasOnlyAir())continue;
+                int ly=Math.max(min.getY(),cy<<4),hy=Math.min(max.getY(),(cy<<4)+15);
+                for(int y=ly;y<=hy;y++)for(int z=lz;z<=hz;z++)for(int x=lx;x<=hx;x++){
+                    var st=section.getBlockState(x&15,y&15,z&15);
+                    if(!st.isAir())result.put(new BlockPos(x-s.plot.getX(),y-s.plot.getY(),z-s.plot.getZ()),st);
+                }
+            }
         }
         return result;
     }
-    private static void pin(ServerLevel l,Ship s){
+    static void pin(ServerLevel l,Ship s){
         var at=new ChunkPos(s.plot);
-        l.getChunkSource().addRegionTicket(TICKET,at,2,s.id);
+        l.getChunkSource().addRegionTicket(TICKET,at,s.ticketRadius(),s.id);
         if(!s.pinned)l.getChunk(at.x,at.z);
         s.pinned=true;
         l.resetEmptyTime();
     }
-    private static void retireView(ServerLevel cabin,Ship s){
+    static void retireView(ServerLevel cabin,Ship s){
+        if(s.paired())VesselNavigation.release(cabin.getServer(),s);
         s.windows.close();
         if(s.view!=null&&!s.view.isRemoved())s.view.discard();
         s.view=null;
-        if(s.pinned)cabin.getChunkSource().removeRegionTicket(TICKET,new ChunkPos(s.plot),2,s.id);
+        if(s.pinned)cabin.getChunkSource().removeRegionTicket(TICKET,new ChunkPos(s.plot),s.ticketRadius(),s.id);
         s.pinned=false;
         if(s.outerPin!=null){
             var l=exterior(cabin.getServer(),s);
-            if(l!=null)l.getChunkSource().removeRegionTicket(TICKET,s.outerPin,3,s.id);
+            if(l!=null)l.getChunkSource().removeRegionTicket(TICKET,s.outerPin,s.paired()?5:3,s.id);
             s.outerPin=null;
         }
     }
-    private static boolean show(ServerLevel l,Ship s,Map<BlockPos,BlockState> cells){
+    static boolean show(ServerLevel l,Ship s,Map<BlockPos,BlockState> cells){
         boolean create=s.view==null||s.view.isRemoved();
         if(create){
             s.view=VesselViews.create(l);s.view.setUUID(s.id);
@@ -129,12 +157,13 @@ public final class Vessels {
         if(create&&!l.addFreshEntity(s.view)){s.view.discard();s.view=null;return false;}
         return true;
     }
-    private static void conflict(VesselLedger book,ServerLevel inner,Ship s,Exception why){
+    static void conflict(VesselLedger book,ServerLevel inner,Ship s,Exception why){
         retireView(inner,s);
+        VesselDocks.removeGantry(s);
         s.phase=Phase.CONFLICT;s.halt();book.write(s);
         LogUtils.getLogger().error("Vessel {} frozen. Inspect {} and {} before recovery",s.id,s.source,s.plot,why);
     }
-    private static boolean transfer(VesselLedger book,Ship s,VesselTransfer job,ServerLevel dest,ServerPlayer p,boolean lift){
+    static boolean transfer(VesselLedger book,Ship s,VesselTransfer job,ServerLevel dest,ServerPlayer p,boolean lift){
         var target=lift?s.plot:s.landing;
         var inner=interior(p.server);
         if(!job.clear(dest,target,p,s))return false;
@@ -161,8 +190,8 @@ public final class Vessels {
                 ||!build(p,anchor)||!p.blockPosition().closerThan(anchor,7)||!VesselTransfer.within(anchor,min,max)
                 ||!VesselTransfer.within(min,anchor.offset(-7,-7,-7),anchor)||!VesselTransfer.within(max,anchor,anchor.offset(7,7,7)))return null;
         // Survival construction is authorised at the owner's station. Wild belt debris uses /salvage.
-        if(!p.isCreative()&&l.dimension().equals(Expeditions.BELT))return null;
-        if(book.ships.values().stream().anyMatch(x->x.owner.equals(p.getUUID())&&x.phase!=Phase.RETIRED&&x.phase!=Phase.CONFLICT)){
+        if(!p.isCreative())return null; // Legacy selection is restricted to creative sandboxes.
+        if(book.ships.values().stream().anyMatch(x->!x.paired()&&x.owner.equals(p.getUUID())&&x.phase!=Phase.RETIRED&&x.phase!=Phase.CONFLICT)){
             tell(p,"busy");return null;
         }
         var area=new AABB(Vec3.atLowerCornerOf(min),Vec3.atLowerCornerOf(max.offset(1,1,1))).deflate(.0001);
@@ -180,12 +209,12 @@ public final class Vessels {
     private static boolean stopped(Ship s){return s.body.velocity.lengthSqr()<1e-8&&s.body.spin.lengthSquared()<1e-8;}
     public static boolean restore(ServerPlayer p,UUID id){
         var book=log(p.server);var s=book.ships.get(id);var l=p.serverLevel();var inner=interior(p.server);
-        if(book.offline||!canUse(p,s)||!s.owner.equals(p.getUUID())||l!=exterior(p.server,s)||p.distanceToSqr(s.origin)>24*24
+        if(book.offline||!canUse(p,s)||s.paired()||!s.owner.equals(p.getUUID())||l!=exterior(p.server,s)||p.distanceToSqr(s.origin)>24*24
                 ||!stopped(s)||Math.abs(s.body.attitude.w)<.999999||s.view==null||s.checkSource||!build(p,BlockPos.containing(s.origin)))return false;
         var cabin=new AABB(s.plot).inflate(8);
         if(inner.players().stream().anyMatch(other->!other.isSpectator()&&cabin.intersects(other.getBoundingBox()))
                 ||!inner.getEntities((Entity)null,cabin,e->!(e instanceof VesselView)&&e.isAlive()&&!e.isSpectator()).isEmpty())return false;
-        var job=VesselTransfer.scan(inner,p,s.plot,s.plot.offset(-7,-7,-7),s.plot.offset(7,7,7),false);
+        var job=VesselTransfer.scan(inner,p,s.plot,s.min(),s.max(),false);
         if(job==null)return false;
         s.landing=BlockPos.containing(s.origin);
         if(!transfer(book,s,job,l,p,false))return false;
@@ -213,7 +242,8 @@ public final class Vessels {
     }
     public static boolean enter(ServerPlayer p,UUID id){
         var s=log(p.server).ships.get(id);var l=p.serverLevel();
-        if(!canUse(p,s)||s.view==null||s.checkSource||s.view.level()!=l||p.isPassenger()
+        if(!canUse(p,s)||s.paired()&&(VesselNavigation.engaged(s)
+                ||VesselNavigation.locked(s)&&VesselDocks.verify(l,s,p.getUUID(),false)!=null)||s.view==null||s.checkSource||s.view.level()!=l||p.isPassenger()
                 ||p.distanceToSqr(s.origin)>24*24||!stopped(s)||!SalvagePlatform.destination(p))return false;
         var inner=interior(p.server);pin(inner,s);
         return boardAtDeck(p,inner,s);
@@ -230,7 +260,9 @@ public final class Vessels {
     }
     public static boolean exit(ServerPlayer p){
         var s=log(p.server).at(p.blockPosition());
-        if(!p.level().dimension().equals(WORLD)||s==null||p.isPassenger()||!stopped(s))return false;
+        if(!p.level().dimension().equals(WORLD)||s==null||p.isPassenger()||!stopped(s)
+                ||s.paired()&&VesselNavigation.engaged(s))return false;
+        if(s.paired()&&VesselNavigation.locked(s))return VesselDocks.disembark(p,s);
         var outside=exterior(p.server,s);
         if(outside==null)return false;
         var base=BlockPos.containing(s.origin);
@@ -245,7 +277,7 @@ public final class Vessels {
         return false;
     }
     static boolean bind(ServerPlayer p,Ship s){
-        if(!canUse(p,s)||!s.owner.equals(p.getUUID())||s.drive!=null||exterior(p.server,s)!=p.level()
+        if(!canUse(p,s)||s.paired()||!s.owner.equals(p.getUUID())||s.drive!=null||exterior(p.server,s)!=p.level()
                 ||p.distanceToSqr(s.origin)>24*24||!build(p,BlockPos.containing(s.origin)))return false;
         var home=ExpeditionPlatform.station(p);
         if(home==null)return false;
@@ -259,6 +291,7 @@ public final class Vessels {
         OrbitalVessels.releaseHull(l,s.drive);s.drive=null;return false;
     }
     static int grade(ServerLevel outside,Ship s,ServerPlayer pilot){
+        if(s.paired())return s.energy>VesselNavigation.reserve(s)?s.systems.grade(s):0;
         if(s.drive==null)return pilot!=null&&pilot.isCreative()?1:0;
         var v=OrbitalVessels.find(outside,s.drive);
         if(v==null||!v.owner().equals(s.owner)||v.phase()!=OrbitalVessels.Phase.CUSTOM||OrbitalVessels.bank(outside,s.drive)<=0)return 0;
@@ -267,6 +300,7 @@ public final class Vessels {
     public static boolean control(ServerPlayer p,UUID id,Vec3 thrust,Vec3 torque,boolean brake){
         var s=aboard(p);
         if(s==null||!s.id.equals(id)||!p.getUUID().equals(s.owner)||!Double.isFinite(thrust.lengthSqr()+torque.lengthSqr()))return false;
+        if(s.paired()&&(VesselNavigation.engaged(s)||VesselNavigation.locked(s)||!s.systems.helmNear(s,p)))return false;
         if(!brake&&grade(exterior(p.server,s),s,p)==0)return false;
         s.halt();
         if(!brake){
@@ -278,7 +312,7 @@ public final class Vessels {
     }
     public static boolean align(ServerPlayer p,UUID id){
         var s=log(p.server).ships.get(id);
-        if(!canUse(p,s)||!p.getUUID().equals(s.owner)||s.view==null||!stopped(s)
+        if(!canUse(p,s)||s.paired()||!p.getUUID().equals(s.owner)||s.view==null||!stopped(s)
                 ||aboard(p)!=s&&(p.level()!=s.view.level()||p.distanceToSqr(s.origin)>24*24))return false;
         var outside=exterior(p.server,s);
         var target=Vec3.atCenterOf(BlockPos.containing(s.origin));
@@ -288,21 +322,34 @@ public final class Vessels {
         s.view.project(target,end,s.cells,s.revision);
         return log(p.server).write(s);
     }
+    static void navigationReleaseExterior(ServerLevel old,Ship s){follow(old,s,false);}
     private static void follow(ServerLevel outside,Ship s,boolean onboard){
         var chunk=new ChunkPos(BlockPos.containing(s.origin));
         if(s.outerPin!=null&&(!onboard||!s.outerPin.equals(chunk))){
-            outside.getChunkSource().removeRegionTicket(TICKET,s.outerPin,3,s.id);
+            outside.getChunkSource().removeRegionTicket(TICKET,s.outerPin,s.paired()?5:3,s.id);
             s.outerPin=null;
         }
         if(onboard&&(s.outerPin==null||outside.getGameTime()%20==0)){
-            outside.getChunkSource().addRegionTicket(TICKET,chunk,3,s.id);
+            outside.getChunkSource().addRegionTicket(TICKET,chunk,s.paired()?5:3,s.id);
             s.outerPin=chunk;
+        }
+    }
+    private static void updateWindows(ServerLevel outside,ServerLevel inner,Ship s,VesselLedger book,int tick){
+        try{s.windows.update(outside,inner,s,book,tick);}
+        catch(RuntimeException ex){
+            s.windows.close();
+            if(tick%200==0)LogUtils.getLogger().warn("Cabin view unavailable for {}",s.id,ex);
         }
     }
     private static void update(ServerLevel inner,ServerLevel outside,Ship s,VesselLedger book,int tick){
         boolean crew=inner.players().stream().anyMatch(p->s.contains(p.blockPosition())&&s.member(p.getUUID()));
-        follow(outside,s,crew);
-        boolean active=crew||s.wake>0||outside.players().stream().anyMatch(p->p.distanceToSqr(s.origin)<144*144);
+        if(s.paired()){
+            VesselNavigation.maintain(inner.getServer(),s);
+            VesselDocks.updateGantry(inner.getServer(),s,tick);
+        }
+        boolean autopilot=s.paired()&&VesselNavigation.engaged(s);
+        follow(outside,s,crew||autopilot);
+        boolean active=crew||autopilot||s.wake>0||outside.players().stream().anyMatch(p->p.distanceToSqr(s.origin)<144*144);
         if(s.wake>0)s.wake--;
         if(!active&&!s.pinned)return;
         if(!active){
@@ -312,26 +359,31 @@ public final class Vessels {
         }
         if(!s.pinned||tick%20==0)pin(inner,s);
         if(s.checkSource){
-            if(!inner.getBlockState(s.plot).is(Blocks.LODESTONE)||outside.getBlockState(s.source).is(Blocks.LODESTONE))
+            if(!VesselDocks.hasCore(inner,s)||!s.paired()&&outside.getBlockState(s.source).is(Blocks.LODESTONE))
                 throw new IllegalStateException("Missing plot or duplicate source after restart");
             s.checkSource=false;
         }
         if(!outside.hasChunkAt(BlockPos.containing(s.origin)))return;
-        if(s.view==null||s.view.isRemoved()||s.editDelay>0&&--s.editDelay==0||Math.floorMod(s.id.hashCode(),10)==tick%10){
+        if(s.view==null||s.view.isRemoved()||s.editDelay>0&&--s.editDelay==0||Math.floorMod(s.id.hashCode(),s.tier>2?30:10)==tick%(s.tier>2?30:10)){
             var next=read(inner,s);
-            if(!inner.getBlockState(s.plot).is(Blocks.LODESTONE)||next.size()>1536)throw new IllegalStateException("Interior outside hull limits");
+            if(!VesselDocks.hasCore(inner,s)||next.size()>s.limit())throw new IllegalStateException("Interior outside hull limits");
             if(!show(outside,s,next))return;
         }
-        if(crew){
-            try{s.windows.update(outside,inner,s,book,tick);}
-            catch(RuntimeException ex){
-                s.windows.close();
-                if(tick%200==0)LogUtils.getLogger().warn("Cabin view unavailable for {}",s.id,ex);
+        if(s.paired()){
+            VesselDocks.service(inner,outside,s,tick);
+            if(VesselNavigation.tick(inner,outside,s,book,tick)){
+                if(s.dirty&&tick%40==0)book.write(s);
+                if(crew&&s.view!=null&&s.view.level() instanceof ServerLevel current)updateWindows(current,inner,s,book,tick);
+                else s.windows.close();
+                return;
             }
-        }else s.windows.close();
+        }
+        if(crew)updateWindows(outside,inner,s,book,tick);
+        else s.windows.close();
         var captain=inner.getPlayerByUUID(s.owner);
         var pilot=captain instanceof ServerPlayer player&&aboard(player)==s?player:null;
-        if(pilot==null||!s.connected)s.halt();
+        if(pilot==null||!s.connected||s.paired()&&!s.systems.helmNear(s,pilot))s.halt();
+        else if(s.turnTicks>0&&(--s.turnTicks==0||pilot.isShiftKeyDown()))s.halt();
         else if(s.helm){
             if(pilot.isShiftKeyDown()||pilot.containerMenu!=pilot.inventoryMenu)s.halt();
             else s.thrust=pilot.getLookAngle();
@@ -343,6 +395,11 @@ public final class Vessels {
         int engine=grade(outside,s,pilot);
         if(engine==0){s.halt();s.body.velocity=Vec3.ZERO;s.body.spin.zero();return;}
         if(!s.brake&&s.drive!=null&&tick%20==0&&!OrbitalVessels.debit(outside,s.drive,1)){s.halt();return;}
+        if(s.paired()&&!s.brake){
+            long use=s.systems.draw(s);
+            if(s.energy-VesselNavigation.reserve(s)<use)s.halt();
+            else s.energy-=use;
+        }
         var old=s.origin;var q=new Quaternionf(s.body.attitude);
         s.origin=s.body.step(outside,s.view,s.origin,engine,s.thrust,s.torque,s.brake);
         if(!SalvagePlatform.flightArea(outside,s.source,s.body.bounds(s.origin,s.body.attitude),s.owner)){
@@ -354,6 +411,7 @@ public final class Vessels {
         if(s.dirty&&tick%100==0)book.write(s);
     }
     public static void tick(MinecraftServer server){
+        VesselDocks.tickPanels(server);
         var inner=interior(server);if(inner==null)return;
         var book=log(server);
         if(book.offline)return;
@@ -377,7 +435,19 @@ public final class Vessels {
     }
     public static void stop(MinecraftServer server){
         var book=LOGS.remove(server);
-        if(book!=null)for(var s:book.ships.values())if(s.dirty)book.write(s);
+        if(book!=null)for(var s:book.ships.values()){
+            if(s.paired())VesselNavigation.release(server,s);
+            if(s.dirty)book.write(s);
+        }
     }
+    static int navigationDrive(ServerLevel inner,Ship s){return s.connected?s.systems.grade(s):0;}
+    static boolean navigationDebit(ServerLevel inner,Ship s,long amount){
+        if(amount<0||amount>s.energy)return false;
+        s.energy-=amount;s.dirty=true;return true;
+    }
+    static String navigationPort(ServerLevel home,Ship s,UUID actor,boolean power){
+        return VesselDocks.verify(home,s,actor,power);
+    }
+    static boolean navigationDisconnect(ServerLevel inner,Ship s){return s.systems.ready&&!s.systems.transferring;}
     public static void commands(CommandDispatcher<CommandSourceStack> d){VesselCommands.register(d);}
 }

@@ -40,5 +40,6 @@ public final class AstraGTAddon implements IGTAddon {
         cn.minerealms.ImmersiveAstra.station.StationSystems.addRecipes(output);
         cn.minerealms.ImmersiveAstra.crew.CrewSystems.addRecipes(output);
         cn.minerealms.ImmersiveAstra.ground.GroundSystems.addRecipes(output);
+        cn.minerealms.ImmersiveAstra.docking.gt.DockMachines.addRecipes(output);
     }
 }

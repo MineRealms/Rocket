@@ -18,13 +18,16 @@ public final class VesselViews {
             .clientTrackingRange(12).updateInterval(2).build("immersiveastra:vessel_view"));
 
     private VesselViews() {}
-    public static void register(IEventBus bus) {TYPES.register(bus);}
+    public static void register(IEventBus bus) {TYPES.register(bus);ConsoleLink.register(bus);}
     public static VesselView create(ServerLevel level) {return new Exterior(TYPE.get(),level);}
 
     private static final class Exterior extends VesselView {
         private Exterior(EntityType<?> type,Level level) {super(type,level);}
         @Override protected void defineSynchedData() {
-            entityData.define(GRID,new CompoundTag());
+            entityData.define(EQUIPMENT,0);
+            for(var grid:GRIDS)entityData.define(grid,new CompoundTag());
+            entityData.define(WORKING,new CompoundTag());
+            entityData.define(VISTA,new CompoundTag());
             entityData.define(POSE,new Quaternionf());
         }
         @Override public void lerpTo(double x,double y,double z,float yaw,float pitch,int steps,boolean teleport) {

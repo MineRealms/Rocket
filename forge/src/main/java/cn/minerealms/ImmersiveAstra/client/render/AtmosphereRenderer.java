@@ -114,6 +114,14 @@ public final class AtmosphereRenderer {
         return FlightMath.smoothRange(airHeight(height), 8, 90);
     }
 
+    static cn.minerealms.ImmersiveAstra.belt.vessel.VesselView cabin(net.minecraft.world.phys.Vec3 camera){
+        var level=Minecraft.getInstance().level;
+        if(level==null||!level.dimension().equals(cn.minerealms.ImmersiveAstra.belt.vessel.Vessels.WORLD))return null;
+        var views=level.getEntitiesOfClass(cn.minerealms.ImmersiveAstra.belt.vessel.VesselView.class,
+                new net.minecraft.world.phys.AABB(camera,camera).inflate(48),v->v.isVista()&&!v.isRemoved());
+        return views.isEmpty()?null:views.get(0);
+    }
+
     public static void render(PoseStack pose, double height, float partialTick, float opacity) {
         if (!Double.isFinite(height)) return;
         ShaderInstance shader = OrbitShaders.sky();
@@ -153,6 +161,25 @@ public final class AtmosphereRenderer {
         shader.getUniform("AstraLocalRadius").set((float)ClientStationScene.localRadius());
         shader.getUniform("AstraLocalColor").set(ClientStationScene.localColor());
         shader.getUniform("AstraSurfaceAir").set(ClientStationScene.surfaceAir());
+        var cabin=cabin(client.gameRenderer.getMainCamera().getPosition());
+        if(cabin!=null){
+            float p=cabin.vista("progress",partialTick);
+            // Compressed orbital arc. Keep the receding limb in view without following the camera.
+            float distance=1.055f*(float)Math.exp(p*(2+p*(4.1+2*p)));
+            double arc=Math.acos(1/distance)-Math.acos(1/1.055f);
+            float along=distance*(float)Math.sin(arc);
+            float fx=cabin.vista("fx",partialTick),fz=cabin.vista("fz",partialTick);
+            float ex=along*(.94f*fx+.341174f*fz),ez=along*(.94f*fz-.341174f*fx);
+            float ey=-distance*(float)Math.cos(arc);
+            shader.getUniform("AstraPlanetActive").set(0f);
+            shader.getUniform("AstraSceneActive").set(1f);
+            shader.getUniform("AstraEarth").set(ex,ey,ez);
+            shader.getUniform("AstraSun").set(.53f,.46f,.71f);
+            shader.getUniform("AstraSunRadius").set(.00465f/(1+1.6f*p));
+            shader.getUniform("AstraMoon").set(3.67f*ex-18f,3.67f*ey-3f,3.67f*ez+190f);
+            shader.getUniform("AstraSurfaceAir").set(0f,0f,0f);
+            shader.getUniform("AstraLocalRadius").set(0f);
+        }
         RenderSystem.setShader(OrbitShaders::sky);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();

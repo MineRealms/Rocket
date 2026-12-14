@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.belt.salvage;
 
+import cn.minerealms.ImmersiveAstra.IA;
 import net.minecraft.core.*;
 import cn.minerealms.ImmersiveAstra.belt.vessel.*;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -30,6 +31,14 @@ public final class SalvagePlatform {
     static final IEventBus EVENTS=net.minecraftforge.common.MinecraftForge.EVENT_BUS;
     public static void register(IEventBus bus){
         BLOCKS.register(bus);ENTITIES.register(bus);
+        cn.minerealms.ImmersiveAstra.docking.DockContent.register(IA.BLOCKS::register, IA.ITEMS::register);
+        bus.addListener((net.minecraftforge.event.BuildCreativeModeTabContentsEvent event)->{
+            if(event.getTabKey()==net.minecraft.world.item.CreativeModeTabs.BUILDING_BLOCKS)
+                cn.minerealms.ImmersiveAstra.docking.DockContent.displayBlocks(event);
+            if(event.getTabKey()==net.minecraft.world.item.CreativeModeTabs.INGREDIENTS)
+                cn.minerealms.ImmersiveAstra.docking.DockContent.displayComponents(event);
+        });
+        cn.minerealms.ImmersiveAstra.belt.vessel.VesselHooks.register(bus);
         VesselViews.register(bus);
         EVENTS.addListener((RegisterCommandsEvent e)->Vessels.commands(e.getDispatcher()));
         EVENTS.addListener((ServerStoppedEvent e)->Vessels.stop(e.getServer()));

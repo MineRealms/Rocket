@@ -50,3 +50,16 @@ $motion = Join-Path $env:TEMP ia-vessel-motion
 NeoForge 从仓库根目录使用 `tools/server_fixtures/docking/neo/run.ps1`，沿用主带测试的工作目录、模组包和开发服配置。分别用新的 `-Run` 名称运行 `-Mode vesselBoth` 和 `-Mode vesselMotion`。脚本会在测试副本中注入夹具。两个平台的正式打包都不能包含测试类。
 
 每次均须正常退出，日志应含 `VESSEL_AUDIT COMPLETE` 且无 `VESSEL_AUDIT FAIL`。对照 `VESSEL MOTION` 的位置和两种 GT 机器进度，并检查 `VESSEL CHECKPOINT`、`VESSEL RESTORED`。运动测试的 `VESSEL_MOTION BENCH` 只测空域内单船求解。双人测试使用服务器模拟玩家，检查舱外投影、库存守恒、访问和船内改建，还要在退出前看到 `VESSEL CREW PASS retired interior unloaded`。客户端图像和网络延迟需要另外测试。
+
+## 实体小行星
+
+在 Forge 1.20.1 的 `forge` 目录运行。为首轮准备一个新的测试目录，按上文接受 EULA 和配置专用服。第二轮沿用同一测试目录、世界名和存档。
+
+```powershell
+$init = (Resolve-Path ../tools/server_fixtures/docking/forge.gradle).Path
+$asteroids = Join-Path $env:TEMP ia-asteroids-test
+.\gradlew.bat --no-configuration-cache -I $init "-Dastra.audit.dir=$asteroids" "-Dastra.audit.mode=asteroids" :runServer
+.\gradlew.bat --no-configuration-cache -I $init "-Dastra.audit.dir=$asteroids" "-Dastra.audit.mode=asteroidsResume" :runServer
+```
+
+首轮通过服务端真实 tick 和两个模拟玩家验证岩体、碎片、运动碰撞、一次性采挖、同一岩体的激活去重，以及遗迹、托盘、劫掠者和突袭艇的兼容性。看到 `ASTEROID_AUDIT CHECKPOINT` 和 `ASTEROID_AUDIT COMPLETE asteroids` 后，再运行第二轮。第二轮应出现 `ASTEROID_AUDIT RESTORED` 和 `ASTEROID_AUDIT COMPLETE asteroidsResume`，确认岩体、突袭艇、三名船员的 UUID 以及采挖缺口和相邻岩石跨重启保留。首轮还会核对飞船旋转扫掠碰撞、重建网格与 35,937 个局部采样点。NeoForge 使用[同一套检查](neo/README.md)。两轮都会自动关服，检查日志中没有 `ASTEROID_AUDIT FAIL`。此夹具使用服务端采挖接口，客户端输入和渲染需另外验证。

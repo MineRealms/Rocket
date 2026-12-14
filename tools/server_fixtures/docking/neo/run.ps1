@@ -3,7 +3,7 @@
 param(
     [Parameter(Mandatory)][string]$WorkRoot,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]{1,48}$')][string]$Run,
-    [ValidateSet('beltStart','beltResume','both','vessel','vesselResume','vesselBoth','vesselMotion')][string]$Mode = 'both',
+    [ValidateSet('beltStart','beltResume','both','vessel','vesselResume','vesselBoth','vesselMotion','vesselDock','dockTrip','asteroids','asteroidsResume','asteroidsBoth')][string]$Mode = 'both',
     [string]$PackRoot,
     [string]$AuthorizedGame,
     [ValidateSet('create21','sable')][string[]]$Physics = @(),
@@ -40,7 +40,7 @@ $eula = Join-Path $AuthorizedGame 'eula.txt'
 if (!(Select-String -LiteralPath $eula -CaseSensitive -Pattern '^\s*eula\s*=\s*true\s*$' -Quiet)) {
     throw 'Requires an existing authorized NeoForge game directory.'
 }
-if ($Mode -in 'beltResume','vesselResume') {
+if ($Mode -in 'beltResume','vesselResume','asteroidsResume') {
     if (!(Test-Path -LiteralPath "$game/belt/level.dat") -or !(Test-Path -LiteralPath "$fixture/checkpoint.ok")) {
         throw "No checkpoint in $fixture. Start with a new -Run name."
     }
@@ -68,6 +68,7 @@ foreach ($required in @('static void start(', 'static void resume(', 'BELT_PERF'
 $template = Get-Content -LiteralPath "$PSScriptRoot/SalvageAudit.java.in" -Raw
 New-Item -ItemType Directory -Force -Path "$fixture/src" | Out-Null
 $template.Replace('    // @SHARED_SALVAGE_TESTS@', $shared) | Set-Content -LiteralPath "$fixture/src/SalvageAudit.java" -Encoding utf8
+Copy-Item -LiteralPath "$PSScriptRoot/DockTripSite.java.in" -Destination "$fixture/src/DockTripSite.java"
 
 $physicsFiles = @()
 $versions = Get-Content -Raw "$PSScriptRoot/../compat/releases.json" | ConvertFrom-Json
@@ -76,7 +77,7 @@ foreach ($key in $Physics) {
     if ((Get-FileHash -LiteralPath $path -Algorithm SHA512).Hash -ne $versions.$key.sha512) { throw "Unexpected SHA-512 for $path" }
     $physicsFiles += $path
 }
-$phases = if ($Mode -eq 'vesselBoth') { 'vessel','vesselResume' } elseif ($Mode -eq 'both') { 'beltStart','beltResume' } else { $Mode }
+$phases = if ($Mode -eq 'asteroidsBoth') { 'asteroids','asteroidsResume' } elseif ($Mode -eq 'vesselBoth') { 'vessel','vesselResume' } elseif ($Mode -eq 'both') { 'beltStart','beltResume' } else { $Mode }
 foreach ($phase in $phases) {
     $arguments = @(
         '--no-parallel','--offline','--no-configuration-cache',
@@ -91,7 +92,15 @@ foreach ($phase in $phases) {
     & $runner -GradleArguments $arguments 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log
     if ($LASTEXITCODE -ne 0) { throw "Gradle failed ($LASTEXITCODE). See $log." }
     $result = Get-Content -LiteralPath $log -Raw
-    if ($phase.StartsWith('vessel')) {
+    if ($phase.StartsWith('asteroids')) {
+        if (!$result.Contains("ASTEROID_AUDIT COMPLETE $phase") -or $result.Contains('ASTEROID_AUDIT FAIL')) { throw "Incomplete $phase. See $log." }
+        if ($phase -eq 'asteroids') {
+            if (!(Test-Path -LiteralPath "$game/belt/asteroid-audit.dat")) { throw "Missing asteroid checkpoint. See $log." }
+            Set-Content -LiteralPath "$fixture/checkpoint.ok" -Value $Run
+        }
+        continue
+    }
+    if ($phase.StartsWith('vessel') -or $phase -eq 'dockTrip') {
         if (!$result.Contains("VESSEL_AUDIT COMPLETE $phase") -or $result.Contains('VESSEL_AUDIT FAIL') -or !(Test-Path -LiteralPath "$game/belt/level.dat")) { throw "Incomplete $phase. See $log." }
         if ($phase -eq 'vessel') { Set-Content -LiteralPath "$fixture/checkpoint.ok" -Value $Run }
         continue

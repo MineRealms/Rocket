@@ -17,7 +17,71 @@ import org.joml.Quaternionf;
 
 /** An exterior only. The authoritative construction and the real machines stay in the shipyard. */
 public abstract class VesselView extends Entity {
-    static final EntityDataAccessor<CompoundTag> GRID=SynchedEntityData.defineId(VesselView.class,EntityDataSerializers.COMPOUND_TAG);
+    static final EntityDataAccessor<Integer> EQUIPMENT=SynchedEntityData.defineId(VesselView.class,EntityDataSerializers.INT);
+    void mechanism(int tier,float coupling,boolean active,boolean gear){
+        int flags=(tier&7)|((Math.max(0,Math.min(100,Math.round(coupling*100))))<<3)|(active?1024:0)|(gear?2048:0);
+        if(entityData.get(EQUIPMENT)!=flags)entityData.set(EQUIPMENT,flags);
+    }
+    private float previousCoupling,stroke;
+    float coupling(float partial){return previousCoupling+partial*(stroke-previousCoupling);}
+    static final EntityDataAccessor<CompoundTag> WORKING=SynchedEntityData.defineId(VesselView.class,EntityDataSerializers.COMPOUND_TAG);
+    static final EntityDataAccessor<CompoundTag> VISTA=SynchedEntityData.defineId(VesselView.class,EntityDataSerializers.COMPOUND_TAG);
+    private CompoundTag before,now;
+    public boolean isVista(){return (mechanism()&4096)!=0;}
+    public float vista(String key,float partial){
+        var value=now==null?entityData.get(VISTA):now;
+        return before==null?value.getFloat(key):net.minecraft.util.Mth.lerp(partial,before.getFloat(key),value.getFloat(key));
+    }
+    double beltCoordinate(String key,float partial){
+        var value=now==null?entityData.get(VISTA):now;
+        if(!value.contains(key))return Double.NaN;
+        return before==null||!before.contains(key)?value.getDouble(key):
+                net.minecraft.util.Mth.lerp((double)partial,before.getDouble(key),value.getDouble(key));
+    }
+    public Quaternionf sceneRotation(float partial){return orientation(partial);}
+    private long[] lastWork=new long[0];
+    void working(List<BlockPos> positions){
+        var next=positions.stream().limit(64).mapToLong(BlockPos::asLong).toArray();
+        if(Arrays.equals(next,lastWork))return;
+        lastWork=next;
+        var data=new CompoundTag();data.putLongArray("cells",next);entityData.set(WORKING,data);
+    }
+    long[] activeCells(){return entityData.get(WORKING).getLongArray("cells");}
+    boolean isGear(){return (mechanism()&2048)!=0;}
+    @Override public boolean isSpectator(){return isGear()||super.isSpectator();}
+    int mechanism(){return entityData.get(EQUIPMENT);}
+    // Vanilla tracking sends a complete set on first sight, then only changed palettes.
+    static final List<EntityDataAccessor<CompoundTag>> GRIDS=grids();
+    private static List<EntityDataAccessor<CompoundTag>> grids(){
+        var result=new ArrayList<EntityDataAccessor<CompoundTag>>();
+        for(int i=0;i<VesselGeometry.REGIONS;i++)result.add(SynchedEntityData.defineId(VesselView.class,EntityDataSerializers.COMPOUND_TAG));
+        return List.copyOf(result);
+    }
+    private List<Map<BlockPos,BlockState>> regions;
+    private boolean dirtyGeometry;
+    private void syncRegions(){
+        var next=geometry.split();
+        for(int i=0;i<next.size();i++){
+            var part=next.get(i);
+            if(regions==null?part.isEmpty()&&i!=0:part.equals(regions.get(i)))continue;
+            entityData.set(GRIDS.get(i),VesselGeometry.encode(part));
+        }
+        regions=next;
+    }
+    private void receiveGeometry(){
+        if(!dirtyGeometry)return;
+        var all=new HashMap<BlockPos,BlockState>();
+        for(int i=0;i<GRIDS.size();i++){
+            var data=entityData.get(GRIDS.get(i));
+            if(data.isEmpty())continue;
+            var part=VesselGeometry.decodeCells(data);
+            for(var pos:part.keySet())if(VesselGeometry.region(pos)!=i)throw new IllegalArgumentException("Invalid vessel region");
+            all.putAll(part);
+        }
+        geometry=new VesselGeometry(all);
+        dirtyGeometry=false;
+        refresh();index();
+    }
     static final EntityDataAccessor<Quaternionf> POSE=SynchedEntityData.defineId(VesselView.class,EntityDataSerializers.QUATERNION);
     private static final Map<Level,List<WeakReference<VesselView>>> ACTIVE=Collections.synchronizedMap(new WeakHashMap<>());
     private boolean indexed,receivedPose;
@@ -43,7 +107,7 @@ public abstract class VesselView extends Entity {
         if (initial||this.revision!=revision) {
             geometry=new VesselGeometry(cells);
             this.revision=revision;
-            entityData.set(GRID,geometry.encode());
+            syncRegions();
         }
         var q=new Quaternionf(orientation).normalize();
         if (attitude.dot(q)<0) q.set(-q.x,-q.y,-q.z,-q.w);
@@ -72,7 +136,7 @@ public abstract class VesselView extends Entity {
     }
 
     private void index() {
-        if (indexed||isRemoved()||level().dimension().equals(Vessels.WORLD)) return;
+        if (indexed||isGear()||isRemoved()||level().dimension().equals(Vessels.WORLD)) return;
         var list=ACTIVE.computeIfAbsent(level(),k->new ArrayList<>());
         list.removeIf(ref->ref.get()==null);
         list.add(new WeakReference<>(this));
@@ -82,10 +146,8 @@ public abstract class VesselView extends Entity {
     @Override public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
         if (level()==null||!level().isClientSide) return;
-        if (GRID.equals(key)) {
-            geometry=VesselGeometry.decode(entityData.get(GRID));
-            refresh();
-            index();
+        if (GRIDS.contains(key)) {
+            dirtyGeometry=true;
         } else if (POSE.equals(key)&&!receivedPose) {
             setAttitude(entityData.get(POSE));
             previous.set(attitude);
@@ -113,6 +175,13 @@ public abstract class VesselView extends Entity {
         super.tick();
         setDeltaMovement(Vec3.ZERO);
         if (level().isClientSide) {
+            if(isVista()){
+                noCulling=true;before=now;now=entityData.get(VISTA);
+            }
+            receiveGeometry();
+            previousCoupling=stroke;
+            stroke=((mechanism()>>3)&127)/100f;
+            if(tickCount<2)previousCoupling=stroke;
             previous.set(attitude);
             var target=entityData.get(POSE);
             if (!target.equals(attitude)) {
@@ -127,6 +196,7 @@ public abstract class VesselView extends Entity {
     }
 
     private void refresh() {
+        if(isGear()){setBoundingBox(new AABB(position(),position()).inflate(10));return;}
         if (geometry!=null) setBoundingBox(frame.worldBounds(geometry.bounds,position()));
     }
 
@@ -152,7 +222,7 @@ public abstract class VesselView extends Entity {
         return InteractionResult.SUCCESS;
     }
 
-    @Override public boolean isPickable() {return !level().dimension().equals(Vessels.WORLD)&&geometry!=null&&!isRemoved();}
+    @Override public boolean isPickable() {return !isGear()&&!level().dimension().equals(Vessels.WORLD)&&geometry!=null&&!isRemoved();}
     @Override public boolean shouldBeSaved() {return false;}
     @Override protected void readAdditionalSaveData(CompoundTag data) {}
     @Override protected void addAdditionalSaveData(CompoundTag data) {}
@@ -170,7 +240,7 @@ public abstract class VesselView extends Entity {
         if (list==null||list.isEmpty()) return move;
         var total=Vec3.ZERO;
         var swept=box.expandTowards(move).inflate(1e-6);
-        var nearby=list.size()>8 ? level.getEntitiesOfClass(VesselView.class,swept.inflate(16)) : null;
+        var nearby=list.size()>8 ? level.getEntitiesOfClass(VesselView.class,swept.inflate(40)) : null;
         int n=nearby==null?list.size():nearby.size();
         for (int iteration=0;iteration<3&&move.lengthSqr()>1e-16;iteration++) {
             var hit=new VesselFrame.Hit();

@@ -162,6 +162,17 @@ public final class AltitudeVisuals {
         public static void planet(RenderLevelStageEvent event) {
             if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
             Camera camera = event.getCamera();
+            var vista=AtmosphereRenderer.cabin(camera.getPosition());
+            if(vista!=null&&!ShaderpackBridge.isActive()&&OrbitShaders.sky()!=null){
+                float t=event.getPartialTick();
+                var pose=event.getPoseStack();
+                pose.pushPose();
+                try(RenderState ignored=new RenderState()){
+                    pose.mulPose(vista.sceneRotation(t));
+                    AtmosphereRenderer.render(pose,ClientFlightState.transitionAltitude(),t,1);
+                }finally{pose.popPose();}
+                return;
+            }
             var level = Minecraft.getInstance().level;
             if (PlanetVisuals.profile(level) != null && OrbitShaders.sky() != null) {
                 if (!ShaderpackBridge.isActive() && PlanetVisuals.clearView(camera)) {

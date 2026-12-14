@@ -70,8 +70,9 @@ public final class BeltRuins {
         var hit=level.clip(new net.minecraft.world.level.ClipContext(p.getEyePosition(),
                 net.minecraft.world.phys.Vec3.atCenterOf(pos), net.minecraft.world.level.ClipContext.Block.COLLIDER,
                 net.minecraft.world.level.ClipContext.Fluid.NONE,p));
-        if (!hit.getBlockPos().equals(pos)) return false;
-        for (Rock rock:BeltField.nearby(level.getSeed(),pos.getX(),pos.getZ(),0)) {
+        if (!hit.getBlockPos().equals(pos)
+                || cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids.raycast(level,p.getEyePosition(),hit.getLocation())!=null) return false;
+        for (Rock rock:cn.minerealms.ImmersiveAstra.expedition.BeltRegions.nearby(level,pos.getX(),pos.getZ(),0)) {
             int site=rock.site();
             if (site==NONE) continue;
             var center=new BlockPos(rock.x(),rock.y(),rock.z());

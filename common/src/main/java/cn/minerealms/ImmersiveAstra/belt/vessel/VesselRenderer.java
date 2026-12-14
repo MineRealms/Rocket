@@ -26,7 +26,7 @@ import org.joml.Vector3f;
 /** Bake on grid changes, never on attitude/position updates. Atlas quads follow the normal shader path. */
 public final class VesselRenderer extends EntityRenderer<VesselView> {
     private static final Direction[] SIDES=Direction.values();
-    private final Map<VesselGeometry,Mesh> cache=new WeakHashMap<>();
+    private final Map<VesselView,RegionMeshes> cache=new WeakHashMap<>();
     private Object epoch;
 
     public VesselRenderer(EntityRendererProvider.Context context) {super(context);shadowRadius=0;}
@@ -115,18 +115,42 @@ public final class VesselRenderer extends EntityRenderer<VesselView> {
         mesh.solid.add(new Batch(pos,state.getLightEmission(),quads));
     }
 
-    private static Mesh bake(VesselGeometry hull) {
+    private static final class RegionMeshes {
+        VesselGeometry last;
+        final Mesh[] parts=new Mesh[VesselGeometry.REGIONS];
+        void rebuild(VesselGeometry hull){
+            if(last==hull)return;
+            var changed=new BitSet(parts.length);
+            if(last==null)changed.set(0,parts.length);
+            else{
+                for(var e:hull.cells.entrySet())if(last.cells.get(e.getKey())!=e.getValue())invalidate(changed,e.getKey());
+                for(var p:last.cells.keySet())if(!hull.cells.containsKey(p))invalidate(changed,p);
+            }
+            var cells=hull.split();
+            for(int i=changed.nextSetBit(0);i>=0;i=changed.nextSetBit(i+1))
+                parts[i]=cells.get(i).isEmpty()?null:bake(hull,cells.get(i));
+            last=hull;
+        }
+        static void invalidate(BitSet changed,BlockPos p){
+            // A change on a boundary also changes visible faces and window trim across it.
+            for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){
+                var n=p.offset(x,y,z);
+                if(n.getZ()>=-7&&n.getZ()<=31)changed.set(VesselGeometry.region(n));
+            }
+        }
+    }
+
+    private static Mesh bake(VesselGeometry hull,Map<BlockPos,BlockState> section) {
         var scene=new Scene(hull);
         var mesh=new Mesh(new ArrayList<>(),new ArrayList<>());
-        for (var entry:hull.cells.entrySet()) {
+        for (var entry:section.entrySet()) {
             var p=entry.getKey();
             var state=entry.getValue();
             int mask=0;
             for (var face:SIDES) {
                 var n=p.relative(face);
-                var other=hull.getBlockState(n);
                 try {
-                    if (other.isSolidRender(hull,n)||state.skipRendering(other,face)) continue;
+                    if (!net.minecraft.world.level.block.Block.shouldRenderFace(state,hull,p,face,n)) continue;
                 } catch (RuntimeException dynamicNeighbour) {
                     // Leave the face visible rather than cut a hole in a modded model.
                 }
@@ -155,11 +179,66 @@ public final class VesselRenderer extends EntityRenderer<VesselView> {
         }
     }
 
+    private final Map<Integer,Mesh> distantRocks=new HashMap<>();
+    private static final String[] MATERIALS={"carbon_crust","silicate_crust","meteoric_iron","frost_breccia","void_breccia"};
+    private static Mesh rock(int variant){
+        var state=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(ResourceLocation.parse(
+                "immersiveastra:"+MATERIALS[variant%5])).defaultBlockState();
+        if(state.isAir())state=Blocks.DEEPSLATE.defaultBlockState();
+        int r=variant>=20?7:3;
+        var rock=new cn.minerealms.ImmersiveAstra.expedition.BeltField.Rock(0,0,0,r,variant%5,(variant%20)/5,0,(variant%20)*107L,1,0,1,1);
+        var cells=new LinkedHashMap<BlockPos,BlockState>();
+        for(int x=-r;x<=r;x++)for(int y=-r;y<=r;y++)for(int z=-r;z<=r;z++)
+            if(rock.density(x,y,z)<0)cells.put(new BlockPos(x,y,z),state);
+        return bake(new VesselGeometry(cells),cells);
+    }
+    private void backdrop(VesselView view,float t,PoseStack stack,MultiBufferSource buffers,float[] shade){
+        var field=view.getEntityData().get(VesselView.WORKING);
+        var verts=field.getIntArray("rocks");
+        var centers=field.getLongArray("centers");
+        float blend=view.vista("progress",t);
+        float bx=view.vista("bx",t),by=view.vista("by",t),bz=view.vista("bz",t);
+        // Both endpoints share one optical path. The real handoff occurs exactly at its midpoint.
+        // Bend only the distant approach, restoring exact world offsets near the belt.
+        double height=Math.max(0,by-176)+Math.max(0,.5-blend)*13000;
+        double tArc=Math.min(1,Math.max(0,(height-384)/3000));
+        double arc=1.36*tArc*tArc*(3-2*tArc);
+        double optical=height/(1+tArc*height/2300);
+        double forward=optical*Math.sin(arc);
+        double dx=forward*(.94*view.vista("fx",t)-.341174*view.vista("fz",t));
+        double dz=forward*(.94*view.vista("fz",t)+.341174*view.vista("fx",t));
+        double dy=Math.min(176,by)+optical*Math.cos(arc);
+        var origin=new net.minecraft.world.phys.Vec3(view.beltCoordinate("wx",t),by,view.beltCoordinate("wz",t));
+        boolean inBelt=Double.isFinite(origin.x)&&Double.isFinite(origin.z);
+        for(int i=0;i+7<verts.length;i+=8){
+            if(inBelt&&i/8<centers.length&&cn.minerealms.ImmersiveAstra.belt.asteroid.AsteroidRenderer
+                    .cabin(centers[i/8],origin,stack,buffers))continue;
+            double x=verts[i]+bx+dx,y=verts[i+1]-dy,z=verts[i+2]+bz+dz;
+            double distance=Math.sqrt(x*x+y*y+z*z);
+            int r=verts[i+3],type=verts[i+4];
+            if(type<0||type>=20||r<1||distance<r+16||r/distance<.003||blend<.02)continue;
+            boolean detailed=r/distance>.07;
+            var mesh=distantRocks.computeIfAbsent(type+(detailed?20:0),VesselRenderer::rock);
+            double projection=Math.min(1,54/distance);
+            float size=(float)(projection*r/(detailed?7:3)*Math.min(1,(blend-.02)*10));
+            stack.pushPose();
+            stack.translate(x*projection,y*projection,z*projection);
+            stack.mulPose(new org.joml.Quaternionf().rotationY(-verts[i+7]*.001f));
+            stack.scale(size,size*verts[i+5]*.001f,size*verts[i+6]*.001f);
+            draw(mesh.solid,RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS),stack,buffers,0xe000b0,shade);
+            stack.popPose();
+        }
+        double x=view.vista("px",t),y=view.vista("py",t)-Math.max(0,blend-.5)*13000,z=view.vista("pz",t);
+        float k=(float)Math.min(1,44/Math.max(1,Math.sqrt(x*x+y*y+z*z)));
+        stack.translate(x*k,y*k,z*k);stack.scale(k,k,k);
+    }
+
     @Override public void render(VesselView view,float yaw,float partial,PoseStack stack,MultiBufferSource buffers,int light) {
         if (view.geometry==null) return;
         var atlas=Minecraft.getInstance().getModelManager().getMissingModel();
-        if (epoch!=atlas) {epoch=atlas;cache.clear();}
-        var mesh=cache.computeIfAbsent(view.geometry,VesselRenderer::bake);
+        if (epoch!=atlas) {epoch=atlas;cache.clear();distantRocks.clear();}
+        var meshes=cache.computeIfAbsent(view,v->new RegionMeshes());
+        meshes.rebuild(view.geometry);
         var q=view.orientation(partial);
         var shade=new float[6];
         var normal=new Vector3f();
@@ -169,8 +248,10 @@ public final class VesselRenderer extends EntityRenderer<VesselView> {
         }
         stack.pushPose();
         stack.mulPose(q);
-        draw(mesh.solid,RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS),stack,buffers,light,shade);
-        draw(mesh.glass,RenderType.entityTranslucent(TextureAtlas.LOCATION_BLOCKS),stack,buffers,light,shade);
+        if(view.isVista())backdrop(view,partial,stack,buffers,shade);
+        for(var mesh:meshes.parts)if(mesh!=null)draw(mesh.solid,RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS),stack,buffers,light,shade);
+        VesselMechanism.draw(view,partial,stack,buffers,light);
+        for(var mesh:meshes.parts)if(mesh!=null)draw(mesh.glass,RenderType.entityTranslucent(TextureAtlas.LOCATION_BLOCKS),stack,buffers,light,shade);
         stack.popPose();
         super.render(view,yaw,partial,stack,buffers,light);
     }

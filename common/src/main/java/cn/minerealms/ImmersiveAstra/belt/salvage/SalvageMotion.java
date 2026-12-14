@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.belt.salvage;
 
+import cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.*;
@@ -38,9 +39,15 @@ final class SalvageMotion {
     static boolean solid(Entity e){
         return !e.isRemoved()&&!e.isSpectator()&&(e instanceof LivingEntity||e.isPickable()||e.canBeCollidedWith()||e.isVehicle());
     }
+    static boolean asteroidOverlap(ServerLevel level,Hull hull,Vec3 pos){
+        if(!Asteroids.intersects(level,hull.bounds.move(pos)))return false;
+        for(var box:hull.boxes)
+            if(Asteroids.intersects(level,box.move(pos).deflate(1e-6)))return true;
+        return false;
+    }
     static boolean fits(ServerLevel level,Hull hull,Vec3 pos,MovingBase ignore){
         var area=hull.bounds.move(pos);
-        if(!loaded(level,area)||ExternalHulls.blocked(level,area))return false;
+        if(!loaded(level,area)||ExternalHulls.blocked(level,area)||asteroidOverlap(level,hull,pos))return false;
         if(!clearSections(level,area))for(var box:hull.boxes)if(blocks(level,box.move(pos).deflate(1e-6)))return false;
         for(var e:level.getEntities(ignore,area,SalvageMotion::solid)){
             if(hull.intersects(pos,e.getBoundingBox()))return false;
@@ -82,7 +89,8 @@ final class SalvageMotion {
         if(!loaded(level,area)||ExternalHulls.blocked(level,area))return false;
         var nearby=level.getEntities(r.view,area.inflate(0,2,0),SalvageMotion::solid);
         boolean clear=clearSections(level,area);
-        if(clear&&nearby.isEmpty()){
+        boolean rockAhead=Asteroids.intersects(level,area);
+        if(clear&&!rockAhead&&nearby.isEmpty()){
             translate(r,delta);
             return true;
         }
@@ -92,12 +100,13 @@ final class SalvageMotion {
         }
         for(var local:r.hull.boxes){
             var sweep=local.move(r.pos).expandTowards(delta).deflate(1e-6);
-            if(!clear&&blocks(level,sweep))return false;
+            if(rockAhead&&Asteroids.intersects(level,sweep)||!clear&&blocks(level,sweep))return false;
             for(var other:nearby)if(!supported.contains(other)&&other.getBoundingBox().intersects(sweep))return false;
         }
         for(var rider:supported){
             var swept=rider.getBoundingBox().expandTowards(delta).deflate(1e-6);
-            if(ExternalHulls.blocked(level,swept)||blocks(level,swept)||!level.getEntities(rider,swept,e->e!=r.view&&!supported.contains(e)&&solid(e)).isEmpty())return false;
+            if(ExternalHulls.blocked(level,swept)||Asteroids.intersects(level,swept)||blocks(level,swept)
+                    ||!level.getEntities(rider,swept,e->e!=r.view&&!supported.contains(e)&&solid(e)).isEmpty())return false;
         }
         translate(r,delta);
         for(var rider:supported){

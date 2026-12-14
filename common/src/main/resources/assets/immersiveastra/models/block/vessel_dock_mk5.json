@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "up": "immersiveastra:block/vessel_shell_mk5",
+    "down": "immersiveastra:block/vessel_shell_mk5",
+    "east": "immersiveastra:block/vessel_shell_mk5",
+    "west": "immersiveastra:block/vessel_shell_mk5",
+    "south": "immersiveastra:block/vessel_shell_mk5",
+    "particle": "immersiveastra:block/vessel_shell_mk5",
+    "north": "immersiveastra:block/vessel_helm_front"
+  }
+}

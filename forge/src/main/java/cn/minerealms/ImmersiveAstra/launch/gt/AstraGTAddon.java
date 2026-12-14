@@ -48,5 +48,6 @@ public final class AstraGTAddon implements IGTAddon {
         cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorModules.addRecipes(provider);
         cn.minerealms.ImmersiveAstra.mining.SpaceMining.addRecipes(provider);
         cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyards.addRecipes(provider);
+        cn.minerealms.ImmersiveAstra.docking.gt.DockMachines.addRecipes(provider);
     }
 }

@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.belt.life;
 
+import cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids;
 import cn.minerealms.ImmersiveAstra.belt.salvage.Salvage;
 import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import net.minecraft.core.BlockPos;
@@ -16,6 +17,7 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
@@ -121,14 +123,15 @@ public final class BeltActor extends BeltActorRig {
             lunge--;
             v = course;
             if (eligible(contact) && getBoundingBox().inflate(.35).intersects(contact.getBoundingBox())
-                    && hasLineOfSight(contact) && (encounter == null || !BeltEncounters.pacified(world, encounter))) {
+                    && visible(world, contact) && (encounter == null || !BeltEncounters.pacified(world, encounter))) {
                 contact.hurt(damageSources().mobAttack(this), kind.damage);
                 lunge = 0;
                 course = v = Vec3.ZERO;
             }
         }
         if (v.lengthSqr() > .001) {
-            if (!BeltEncounters.loaded(world, getBoundingBox().expandTowards(v))) {
+            var swept = getBoundingBox().expandTowards(v).deflate(.001);
+            if (!BeltEncounters.loaded(world, swept) || Asteroids.intersects(world, swept)) {
                 v = Vec3.ZERO;
                 course = Vec3.ZERO;
             } else {
@@ -145,7 +148,7 @@ public final class BeltActor extends BeltActorRig {
 
     private boolean nearby(ServerLevel level) {
         for (var p : level.players()) if (!p.isSpectator() && p.isAlive() && distanceToSqr(p) < 80*80) return true;
-        return false;
+        return Asteroids.crewPositions(level).stream().anyMatch(point -> point.distanceToSqr(position()) < 80*80);
     }
 
     private boolean eligible(ServerPlayer player) {
@@ -163,7 +166,7 @@ public final class BeltActor extends BeltActorRig {
             double d = distanceToSqr(p);
             if (d >= best || kind == MITE && d > 2.5*2.5 && p.getDeltaMovement().lengthSqr() < .2
                     && p != getLastHurtByMob()) continue;
-            if (!BeltEncounters.loaded(world, getBoundingBox().minmax(p.getBoundingBox())) || !hasLineOfSight(p)) continue;
+            if (!BeltEncounters.loaded(world, getBoundingBox().minmax(p.getBoundingBox())) || !visible(world, p)) continue;
             best = d;
             result = p;
         }
@@ -257,7 +260,8 @@ public final class BeltActor extends BeltActorRig {
         for (int step = 1; step <= 5; step++) {
             var wall = blockPosition().offset(step*side, 1, 0);
             if (!world.hasChunkAt(wall)) break;
-            if (!world.getBlockState(wall).isCollisionShapeFullBlock(world, wall)) continue;
+            if (!world.getBlockState(wall).isCollisionShapeFullBlock(world, wall)
+                    && !Asteroids.intersects(world, new AABB(wall))) continue;
             var perch = Vec3.atBottomCenterOf(wall).add(-side*.91,.20,0);
             if (clear(world, perch.subtract(position()))) return perch;
             break;
@@ -274,11 +278,15 @@ public final class BeltActor extends BeltActorRig {
         };
     }
 
+    private boolean visible(ServerLevel level, ServerPlayer player) {
+        return hasLineOfSight(player) && Asteroids.raycast(level, getEyePosition(), player.getEyePosition()) == null;
+    }
+
     private void strike(ServerLevel level) {
         posture(TRACK);
         if (!eligible(contact) || distanceTo(contact) > attackRange() + .25
                 || !BeltEncounters.loaded(level, getBoundingBox().minmax(contact.getBoundingBox()))
-                || !hasLineOfSight(contact) || encounter != null && BeltEncounters.pacified(level, encounter)) return;
+                || !visible(level, contact) || encounter != null && BeltEncounters.pacified(level, encounter)) return;
         Vec3 delta = contact.getEyePosition().subtract(getEyePosition());
         if (kind == DRONE || kind == WISP) {
             cool = kind == WISP ? 140 : 60;
@@ -325,6 +333,6 @@ public final class BeltActor extends BeltActorRig {
 
     private boolean clear(ServerLevel level, Vec3 offset) {
         var volume = getBoundingBox().expandTowards(offset).deflate(.001);
-        return BeltEncounters.loaded(level, volume) && level.noCollision(this, volume);
+        return BeltEncounters.loaded(level, volume) && !Asteroids.intersects(level, volume) && level.noCollision(this, volume);
     }
 }

@@ -24,3 +24,7 @@ $run = @{
 ### 在测试服加装外部物理模组
 
 先按[接口检查说明](../compat/README.md)准备校验过的可选 jar。使用 PowerShell 7 直接调用脚本，参数 `-Physics create21,sable` 可以一起加载两者。加 `-Mode beltStart` 只跑首轮，在普通夹具完成后检查机械动力的跨区块实体包围盒、Sable 铁块装配与活动舱避让。`-PhysicsRoot` 可指向自备目录。缺少文件或 SHA-512 不一致时脚本会提前退出。依赖只加入测试服运行路径。
+
+## 实体小行星
+
+用一个新的 Run 名称执行 `& ./tools/server_fixtures/docking/neo/run.ps1 @run -Mode asteroidsBoth`。脚本会启动两次本地服，第二次使用第一次生成的世界。首轮核对岩体碰撞、旋转船体扫掠、多人采矿、几何数据同步和劫掠点。重启后核对原来的岩体、三名船员和劫掠艇 UUID，以及已采掘的位置。两份日志分别要有 `ASTEROID_AUDIT COMPLETE asteroids` 和 `ASTEROID_AUDIT COMPLETE asteroidsResume`。测试在 CPU 上重建网格，不含客户端画面或输入。

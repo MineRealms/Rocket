@@ -20,13 +20,24 @@ public abstract class MovingBase extends Entity {
     private int steps;
     private CompoundTag last;
     Hull hull;
+    private Map<net.minecraft.core.BlockPos,net.minecraft.world.level.block.state.BlockState> palette;
+    /** Public geometry for cabin windows. Cargo, owner and encounter NBT stay on the server. */
+    public Map<net.minecraft.core.BlockPos,net.minecraft.world.level.block.state.BlockState> publicCells(){
+        if(hull==null)return Map.of();
+        if(palette==null){
+            var cells=new HashMap<net.minecraft.core.BlockPos,net.minecraft.world.level.block.state.BlockState>();
+            for(var c:hull.cells)cells.put(c.pos(),c.state());
+            palette=Map.copyOf(cells);
+        }
+        return palette;
+    }
     SalvageBook.Row row;
     public MovingBase(EntityType<?> type,Level level){
         super(type,level);
         setInvulnerable(true);setNoGravity(true);
     }
     void attach(SalvageBook.Row r){
-        row=r;hull=r.hull;
+        row=r;hull=r.hull;palette=null;
         entityData.set(DATA,hull.encode());
         setPos(r.pos);
         refreshBox();

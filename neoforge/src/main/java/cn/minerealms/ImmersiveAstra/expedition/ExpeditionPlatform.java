@@ -26,10 +26,15 @@ public final class ExpeditionPlatform {
     private static final Map<String,Supplier<? extends Item>> items = new LinkedHashMap<>();
 
     public static void register(IEventBus bus) {
+        cn.minerealms.ImmersiveAstra.belt.asteroid.AsteroidPlatform.register(bus);
         DeferredRegister<Feature<?>> features = DeferredRegister.create(Registries.FEATURE, "immersiveastra");
         features.register("asteroid_belt", BeltFeature::new);
         features.register("outer_orbit", OuterOrbitFeature::new);
         features.register(bus);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.LevelEvent.Load event)->{
+            if(event.getLevel() instanceof net.minecraft.server.level.ServerLevel level&&level.dimension().equals(Expeditions.BELT))
+                BeltRegions.prepare(level);
+        });
         for(String id : new String[]{"carbon_crust", "silicate_crust", "meteoric_iron", "frost_breccia", "void_breccia", "carbon_seam", "olivine_seam", "nickel_seam", "ice_seam", "resonant_seam", "salvage_bulkhead", "salvage_deck", "salvage_rib", "relay_strip", "relay_console", "survey_cache", "corsair_skiff", "transfer_pod"}) {
             boolean metal = id.startsWith("salvage_") || id.startsWith("relay_") || id.equals("survey_cache");
             var ref = Astra.BLOCKS.register(id, () -> new Block(Block.Properties.of()

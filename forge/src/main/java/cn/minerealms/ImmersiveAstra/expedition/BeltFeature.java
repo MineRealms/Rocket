@@ -24,10 +24,14 @@ public final class BeltFeature extends Feature<NoneFeatureConfiguration> {
         WorldGenLevel level = context.level();
         if (!level.getLevel().dimension().equals(Expeditions.BELT)) return false;
         int x = context.origin().getX() & ~15, z = context.origin().getZ() & ~15;
+        var candidates=BeltTiles.chunk(BeltRegions.of(level.getLevel()),level.getSeed(),x,z);
+        if(candidates.isEmpty())return false;
         var out = new Slice(level,x,z);
-        for (var rock : nearby(level.getSeed(),x+8,z+8,8)) {
-            if (rock.intersects(x,z,x+15,z+15)) out.sculpt(rock);
-            out.debris(rock);
+        for (var rock : candidates) {
+            if (!BeltRegions.virtual(level.getLevel(),rock)) {
+                if (rock.intersects(x,z,x+15,z+15)) out.sculpt(rock);
+                out.debris(rock);
+            }
             if (rock.site()!=0) out.ruin(rock);
         }
         return out.changed;
@@ -41,7 +45,7 @@ public final class BeltFeature extends Feature<NoneFeatureConfiguration> {
         Slice(WorldGenLevel world,int x,int z) { this.world=world; x0=x; z0=z; }
 
         void block(int x,int y,int z,String id) {
-            if (x<x0 || x>=x0+16 || z<z0 || z>=z0+16 || y<1 || y>254) return;
+            if (x<x0 || x>=x0+16 || z<z0 || z>=z0+16 || y<1 || y>=world.getMaxBuildHeight()-1) return;
             var state = id==null ? Blocks.AIR.defaultBlockState()
                     : id.startsWith("belt_") ? RuinPlatform.block(id).defaultBlockState()
                     : ExpeditionPlatform.block(id).defaultBlockState();

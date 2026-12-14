@@ -146,7 +146,7 @@ public final class BeltFlights {
             if(r.grade<1||r.grade>5||runs.containsKey(r.id)||r.captain.equals(r.passenger)
                     ||r.crew().stream().anyMatch(byCrew::containsKey)||!used.add(r.ship))continue;
             r.field=new Vec3(tag.getDouble("X"),tag.getDouble("Y"),tag.getDouble("Z"));
-            if(!Double.isFinite(r.field.lengthSqr())||r.field.y<8||r.field.y>250
+            if(!Double.isFinite(r.field.lengthSqr())||r.field.y<8||r.field.y>BeltField.HEIGHT-6
                     ||Math.abs(r.field.x)>29999980||Math.abs(r.field.z)>29999980)r.field=new Vec3(.5,126,78.5);
             r.lastPilot=tag.getLong("Seen");
             try {r.phase=Phase.valueOf(tag.getString("Phase"));}catch(IllegalArgumentException e){r.phase=Phase.OUT;}
@@ -158,7 +158,7 @@ public final class BeltFlights {
     static void commands(LiteralArgumentBuilder<CommandSourceStack> root) {
         root.then(Commands.literal("scan").then(Commands.literal("far").executes(c->{
             BeltNavigation.scan(c.getSource().getPlayerOrException(),2048);return 1;}))
-                .then(Commands.literal("deep").executes(c->{BeltNavigation.scan(c.getSource().getPlayerOrException(),3072);return 1;})));
+                .then(Commands.literal("deep").executes(c->{BeltNavigation.scan(c.getSource().getPlayerOrException(),BeltNavigation.DEEP);return 1;})));
         root.then(Commands.literal("depart").executes(c->{depart(c.getSource().getPlayerOrException());return 1;}));
         root.then(Commands.literal("helm").executes(c->{helm(c.getSource().getPlayerOrException());return 1;}));
         root.then(Commands.literal("rescue").executes(c->{rescue(c.getSource().getPlayerOrException());return 1;}));
@@ -399,8 +399,8 @@ public final class BeltFlights {
         return server.getLevel(dimension(v.dimension().toString()));
     }
     private static boolean beltLane(ServerLevel world,Run r,OrbitalFerry cabin,List<ServerPlayer> party) {
-        if(r.field.y<12||r.field.y>239)return false;
-        var lane=localBox(r.field).expandTowards(0,242-r.field.y,0);
+        if(r.field.y<12||r.field.y>BeltField.HEIGHT-17)return false;
+        var lane=localBox(r.field).expandTowards(0,BeltField.HEIGHT-14-r.field.y,0);
         return BeltNavigation.boardingClear(world,cabin,lane,r.captain,party);
     }
     private static AABB localBox(Vec3 pos) {
@@ -570,7 +570,7 @@ public final class BeltFlights {
     private static Vec3 trajectory(Run r,int age) {
         if(!r.onBelt())return FerryFlight.position(r.berth,age,r.duration(),r.inbound);
         int t=r.inbound?r.duration()-age:age;
-        return r.field.add(0,(242-r.field.y)*BeltKinematics.rise(t,r.duration()),0);
+        return r.field.add(0,(BeltField.HEIGHT-14-r.field.y)*BeltKinematics.rise(t,r.duration()),0);
     }
 
     private void steer(ServerLevel belt,Run r,ServerPlayer captain) {
@@ -589,7 +589,7 @@ public final class BeltFlights {
         double rate=delta.dot(r.velocity)<0?brake:.04*throttle;
         var trial=delta.lengthSqr()<=rate*rate?wanted:r.velocity.add(delta.normalize().scale(rate));
         // Preserve vertical recovery space and a clear emergency exit above void rescue height.
-        if(trial.y>0&&r.field.y+BeltKinematics.brakingDistance(trial.y,brake)>239
+        if(trial.y>0&&r.field.y+BeltKinematics.brakingDistance(trial.y,brake)>BeltField.HEIGHT-17
                 ||trial.y<0&&r.field.y-BeltKinematics.brakingDistance(-trial.y,brake)<15)
             trial=new Vec3(trial.x,0,trial.z);
         r.velocity=BeltNavigation.limit(belt,r.cabin,localBox(r.field),trial,brake,r.captain,true);

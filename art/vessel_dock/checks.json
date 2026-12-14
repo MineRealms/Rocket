@@ -1,0 +1,90 @@
+{
+  "baseCOM": [
+    0.0,
+    -0.0128,
+    -1.1923
+  ],
+  "testPayloadCOM": [
+    0.5556,
+    -0.0093,
+    0.8056
+  ],
+  "axisResponseAtOrigin": [
+    2.0,
+    2.0,
+    2.0,
+    6.0,
+    6.0,
+    2.0
+  ],
+  "axisResponseEqualCellMass": [
+    1.9747,
+    1.8795,
+    2.0,
+    6.0,
+    6.0,
+    2.0
+  ],
+  "axisResponseTestPayload": [
+    1.9817,
+    1.2486,
+    1.6875,
+    6.0,
+    6.0,
+    2.0
+  ],
+  "ports": {
+    "IV base": {
+      "radius": 9.097,
+      "holdZ": 13,
+      "lane": 13
+    },
+    "IV expanded": {
+      "radius": 12.99,
+      "holdZ": 17,
+      "lane": 19
+    },
+    "LuV": {
+      "radius": 19.046,
+      "holdZ": 23,
+      "lane": 23
+    },
+    "ZPM": {
+      "radius": 25.392,
+      "holdZ": 29,
+      "lane": 27
+    },
+    "UV": {
+      "radius": 31.855,
+      "holdZ": 36,
+      "lane": 31
+    },
+    "UHV": {
+      "radius": 38.376,
+      "holdZ": 42,
+      "lane": 35
+    }
+  },
+  "trips": [
+    {
+      "ticks": 3000,
+      "peakBlocksPerTick": 7.495
+    },
+    {
+      "ticks": 2100,
+      "peakBlocksPerTick": 10.679
+    },
+    {
+      "ticks": 1500,
+      "peakBlocksPerTick": 15.35
+    },
+    {
+      "ticks": 1000,
+      "peakBlocksPerTick": 24.151
+    },
+    {
+      "ticks": 320,
+      "peakBlocksPerTick": 109.656
+    }
+  ]
+}

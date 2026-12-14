@@ -20,6 +20,7 @@ import static cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.*;
 /** Spectral candidates are pure seeded predictions. Only the near field may read loaded blocks. */
 final class BeltNavigation {
     private static final int CELL=128;
+    static final int DEEP=6144;
     private static final Map<MinecraftServer, Cache> cache=new WeakHashMap<>();
     private static final class Cache {
         final LinkedHashMap<Key,List<BeltField.Rock>> signals=new LinkedHashMap<>(64,.75f,true);
@@ -40,7 +41,7 @@ final class BeltNavigation {
         int cx=Math.floorDiv(at.getX(),CELL)*CELL+CELL/2;
         int cz=Math.floorDiv(at.getZ(),CELL)*CELL+CELL/2;
         var rocks=data.signals.computeIfAbsent(new Key(cx,cz,range),
-                key->BeltField.nearby(p.serverLevel().getSeed(),cx,cz,range+CELL/2));
+                key->cn.minerealms.ImmersiveAstra.expedition.BeltRegions.nearby(p.serverLevel(),cx,cz,range+CELL/2));
         if(data.signals.size()>128)data.signals.remove(data.signals.keySet().iterator().next());
         return rocks;
     }
@@ -94,7 +95,7 @@ final class BeltNavigation {
             if(++live==4)break;
         }
         if(live==0) {
-            if(range<3072)tell(p,"extend",range+1024);
+            if(range<DEEP)tell(p,"extend",range<2048?2048:DEEP);
             if(nearest!=null)tell(p,"nearest",new BlockPos(nearest.x(),nearest.y(),nearest.z()).toShortString());
             tell(p,"relay");
         }
@@ -180,7 +181,8 @@ final class BeltNavigation {
                 if(!sections[i].hasOnlyAir()){empty=false;break;}
             }
         }
-        return empty || !world.getBlockCollisions(craft,box).iterator().hasNext() && !world.containsAnyLiquid(box);
+        return !cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids.intersects(world,box)
+                && (empty || !world.getBlockCollisions(craft,box).iterator().hasNext() && !world.containsAnyLiquid(box));
     }
 
     private static List<Entity> hazards(ServerLevel world,Entity craft,AABB box,UUID captain) {

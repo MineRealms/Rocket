@@ -18,7 +18,10 @@ def check_contents(archive, origin, top=True):
     if top:
         required = {CORE + suffix + ".class" for suffix in (
             "belt/salvage/Salvage", "belt/salvage/MovingHull", "belt/vessel/Vessels", "belt/vessel/VesselMachines",
-            "belt/vessel/VesselWindows", "expedition/BeltFlights")}
+            "belt/vessel/VesselWindows", "expedition/BeltFlights", "belt/asteroid/Asteroids",
+            "belt/asteroid/AsteroidRenderer", "belt/asteroid/AsteroidClient", "belt/asteroid/RockStore")}
+        if any(name.startswith("audit/") or name.endswith(("/SalvageAudit.class", "/AsteroidMeshAudit.class")) for name in names):
+            raise ValueError(f"{origin} contains a dedicated-server test fixture")
         if not required <= names or not names.intersection(METADATA):
             raise ValueError(f"{origin} lacks the IA flight system or loader metadata")
     for manifest in names.intersection(METADATA):

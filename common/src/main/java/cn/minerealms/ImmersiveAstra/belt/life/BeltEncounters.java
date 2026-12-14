@@ -1,8 +1,10 @@
 package cn.minerealms.ImmersiveAstra.belt.life;
 
+import cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids;
 import cn.minerealms.ImmersiveAstra.belt.salvage.Salvage;
 import cn.minerealms.ImmersiveAstra.expedition.BeltField;
 import cn.minerealms.ImmersiveAstra.expedition.BeltField.Rock;
+import cn.minerealms.ImmersiveAstra.expedition.BeltRegions;
 import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -13,13 +15,17 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -132,38 +138,48 @@ public final class BeltEncounters {
             sites.mark(id, ALERT);
             player.displayClientMessage(Component.translatable("immersiveastra.belt.contact." + rock.site()), false);
         }
-        visit(level, rock, id);
+        visit(level, rock, id, observers(level));
     }
 
     public static void tick(MinecraftServer server) {
         if (server.getTickCount() % 40 != 0) return;
         var level = server.getLevel(Expeditions.BELT);
-        if (level == null || level.players().isEmpty()) return;
-        var seen = new HashSet<Long>();
-        for (var player : level.players()) {
-            if (!player.isAlive() || player.isSpectator()) continue;
-            var pos = player.blockPosition();
-            // No scanning of the historical ledger, no reads of terrain outside loaded chunks.
-            for (var rock : BeltField.nearby(level.getSeed(), pos.getX(), pos.getZ(), 24)) {
+        if (level == null) return;
+        var observers = observers(level);
+        if (level.players().isEmpty() && !observers.isEmpty()) level.resetEmptyTime();
+        var seen = new HashSet<UUID>();
+        for (var pos : observers) {
+            var block = BlockPos.containing(pos);
+            // Sample the active layout without loading the encounter's chunks.
+            for (var rock : BeltRegions.nearby(level, block.getX(), block.getZ(), 24)) {
                 if (safe(rock) || (rock.site() == 0 && rock.type() != BeltField.ICE)) continue;
                 var center = new BlockPos(rock.x(), rock.y(), rock.z());
-                if (!center.closerThan(pos, rock.range() + 50) || !seen.add(center.asLong())) continue;
-                visit(level, rock, key(rock));
+                double reach = rock.range() + 58;
+                if (pos.distanceToSqr(Vec3.atCenterOf(center)) >= reach * reach) continue;
+                var id = key(rock);
+                if (seen.add(id)) visit(level, rock, id, observers);
             }
         }
     }
 
-    private static boolean close(ServerLevel level, BlockPos pos, int radius) {
-        for (var p : level.players())
-            if (!p.isSpectator() && p.isAlive() && p.blockPosition().closerThan(pos, radius)) return true;
-        return false;
+    private static List<Vec3> observers(ServerLevel level) {
+        var points = new ArrayList<>(Asteroids.crewPositions(level));
+        for (var player : level.players()) {
+            if (player.isAlive() && !player.isSpectator()) points.add(player.position());
+        }
+        return points;
     }
 
-    private static void visit(ServerLevel level, Rock rock, UUID id) {
+    private static boolean close(List<Vec3> observers, BlockPos pos, int radius) {
+        var center = Vec3.atCenterOf(pos);
+        return observers.stream().anyMatch(point -> point.distanceToSqr(center) < radius * radius);
+    }
+
+    private static void visit(ServerLevel level, Rock rock, UUID id, List<Vec3> observers) {
         var sites = BeltLog.sites(level);
         var hall = new BlockPos(rock.x(), rock.y(), rock.z());
         var mouth = hall.south(rock.range());
-        boolean outside = close(level, mouth, 58);
+        boolean outside = close(observers, mouth, 58);
         boolean ambient = level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING);
         if (outside && ambient && rock.type() == BeltField.ICE) {
             spawn(level, sites, id, 6, RAY, mouth.offset(-5, 8, 4), mouth);
@@ -174,18 +190,25 @@ public final class BeltEncounters {
         if (outside && (alarm || ambient)) {
             if (rock.site() == BeltField.RAIDERS) {
                 if (!sites.has(id, CONTACT)) {
-                    sites.mark(id, CONTACT);
-                    for (var p : level.players()) if (p.blockPosition().closerThan(mouth, 64))
-                        p.displayClientMessage(Component.translatable("immersiveastra.belt.inbound"), false);
+                    boolean notified = false;
+                    for (var p : level.players()) {
+                        if (p.isAlive() && !p.isSpectator() && p.blockPosition().closerThan(mouth, 64)) {
+                            p.displayClientMessage(Component.translatable("immersiveastra.belt.inbound"), false);
+                            notified = true;
+                        }
+                    }
+                    if (notified) sites.mark(id, CONTACT);
                 }
                 if (!sites.has(id, SHIP)) {
                     var start = mouth.offset(0, 2, 25);
                     var end = mouth.offset(0, 2, 7);
                     var corridor = new AABB(Vec3.atLowerCornerOf(end.offset(-4, 0, -4)), Vec3.atLowerCornerOf(start.offset(5, 4, 5)));
-                    if (loaded(level, corridor) && level.noCollision(null, corridor)
-                            && level.getEntities((net.minecraft.world.entity.Entity) null, corridor, e -> e.isAlive() && !e.isSpectator()).isEmpty()
-                            && Salvage.skiff(level, start, Vec3.atBottomCenterOf(end), id))
+                    if (Salvage.skiffAdmitted(level, id) || (loaded(level, corridor)
+                            && !Asteroids.intersects(level, corridor) && level.noCollision(null, corridor)
+                            && level.getEntities((Entity) null, corridor, e -> e.isAlive() && !e.isSpectator()).isEmpty()
+                            && Salvage.skiff(level, start, Vec3.atBottomCenterOf(end), id))) {
                         sites.mark(id, SHIP);
+                    }
                 }
                 if (sites.has(id, SHIP) && !sites.has(id, 1 << 2)) {
                     Vec3 ship = Salvage.skiffPosition(level, id);
@@ -199,7 +222,7 @@ public final class BeltEncounters {
                 spawn(level, sites, id, 3, WISP, mouth.offset(3, 3, 3), mouth);
             }
         }
-        if (!alarm || !close(level, hall, 50)) return;
+        if (!alarm || !close(observers, hall, 50)) return;
         switch (rock.site()) {
             case BeltField.MINE -> {
                 spawn(level, sites, id, 0, MITE, hall.offset(-4, 0, 0), hall);
@@ -242,8 +265,9 @@ public final class BeltEncounters {
             var at = center.offset(i == 1 ? -1 : i == 2 ? 1 : 0, i == 3 ? 1 : 0, i == 4 ? 1 : 0);
             actor.moveTo(at.getX() + .5, at.getY() + .05, at.getZ() + .5, slot*71, 0);
             var box = actor.getBoundingBox();
-            if (loaded(level, box) && level.noCollision(actor, box) && !level.containsAnyLiquid(box)
-                    && level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, box.inflate(.12, 0, .12), e -> e.isAlive() && !e.isSpectator()).isEmpty()
+            if (loaded(level, box) && !Asteroids.intersects(level, box)
+                    && level.noCollision(actor, box) && !level.containsAnyLiquid(box)
+                    && level.getEntitiesOfClass(LivingEntity.class, box.inflate(.12, 0, .12), e -> e.isAlive() && !e.isSpectator()).isEmpty()
                     && level.addFreshEntity(actor)) {
                 sites.mark(id, flag);
                 return;

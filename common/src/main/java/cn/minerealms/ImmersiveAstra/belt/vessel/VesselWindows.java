@@ -18,6 +18,7 @@ final class VesselWindows {
     private static final int MAX_TILES=20, MAX_CELLS=6144;
     private final Map<BlockPos,Tile> tiles=new HashMap<>();
     private final Map<UUID,VesselView> traffic=new HashMap<>();
+    private VesselView gantry;
     private long revision;
     private BlockPos last;
 
@@ -27,7 +28,10 @@ final class VesselWindows {
         Map<BlockPos,BlockState> cells;
     }
 
-    void close(){
+    private final VesselVista vista=new VesselVista();
+    void close(){vista.close();closeNear();}
+    void closeNear(){
+        if(gantry!=null){gantry.discard();gantry=null;}
         for(var tile:tiles.values())if(tile.image!=null)tile.image.discard();
         for(var view:traffic.values())view.discard();
         traffic.clear();tiles.clear();last=null;
@@ -48,6 +52,12 @@ final class VesselWindows {
         view.discard();return false;
     }
     private void rescan(ServerLevel outside,ServerLevel inside,Ship s,BlockPos center){
+        // During the high-altitude transfer the complete near field is above the world.
+        // Keep the independent far view and ship traffic, but skip all 125 tile probes.
+        if(center.getY()-20>=outside.getMaxBuildHeight()||center.getY()+19<outside.getMinBuildHeight()){
+            for(var tile:tiles.values())if(tile.image!=null)tile.image.discard();
+            tiles.clear();last=center;return;
+        }
         var order=new ArrayList<BlockPos>();
         for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++)for(int z=-2;z<=2;z++){
             var pos=center.offset(8*x,8*y,8*z);
@@ -56,15 +66,22 @@ final class VesselWindows {
         order.sort(Comparator.comparingDouble(p->p.distToCenterSqr(s.origin)));
         var keep=new HashSet<BlockPos>();
         int left=MAX_CELLS;
+        // Eight adjacent 8^3 tiles share a 16^3 section. Reject empty sections once per scan.
+        var sections=new HashMap<Long,Boolean>();
         for(var pos:order){
             if(keep.size()>=MAX_TILES||left<512)break;
             int cx=pos.getX()>>4,cz=pos.getZ()>>4;
+            if(outside.isOutsideBuildHeight(pos))continue;
+            long section=net.minecraft.core.SectionPos.asLong(pos);
+            if(Boolean.FALSE.equals(sections.get(section)))continue;
             var chunk=outside.getChunkSource().getChunkNow(cx,cz);
-            if(chunk==null||outside.isOutsideBuildHeight(pos)||chunk.getSection(outside.getSectionIndex(pos.getY())).hasOnlyAir())continue;
+            if(chunk==null||chunk.getSection(outside.getSectionIndex(pos.getY())).hasOnlyAir()){
+                sections.put(section,false);continue;
+            }
             var cells=new HashMap<BlockPos,BlockState>();
             for(var at:BlockPos.betweenClosed(pos.offset(-4,-4,-4),pos.offset(3,3,3))){
                 var st=chunk.getBlockState(at);
-                if(!st.isAir())cells.put(at.subtract(pos),st);
+                if(!st.isAir()&&(outside.dimension().equals(cn.minerealms.ImmersiveAstra.expedition.Expeditions.BELT)||!vista.represented(at)))cells.put(at.subtract(pos),st);
             }
             if(cells.isEmpty())continue;
             left-=cells.size();
@@ -81,6 +98,14 @@ final class VesselWindows {
     }
     void update(ServerLevel outside,ServerLevel inside,Ship s,VesselLedger book,int tick){
         var inverse=new Quaternionf(s.body.attitude).conjugate();
+        vista.update(outside,inside,s,inverse,tick);
+        if(s.paired()&&s.world.equals(s.homeWorld)&&s.origin.distanceToSqr(Vec3.atCenterOf(s.source))<26*26&&outside.hasChunkAt(s.portPos)){
+            boolean fresh=gantry==null||gantry.isRemoved();
+            if(fresh)gantry=image(inside);
+            gantry.mechanism(s.tier,VesselNavigation.coupling(s),false,true);
+            gantry.project(imageOf(s,inverse,Vec3.atCenterOf(s.source)),new Quaternionf(inverse).mul(VesselDocks.dockRotation(s)),Map.of(),1);
+            if(fresh)spawn(inside,gantry);
+        }else if(gantry!=null){gantry.discard();gantry=null;}
         var pos=BlockPos.containing(s.origin);
         var center=new BlockPos((pos.getX()&~7)+4,(pos.getY()&~7)+4,(pos.getZ()&~7)+4);
         if(!center.equals(last)||java.lang.Math.floorMod(s.id.hashCode(),10)==tick%10)
@@ -102,6 +127,20 @@ final class VesselWindows {
             if(fresh)traffic.put(other.id,view=image(inside));
             view.project(imageOf(s,inverse,other.origin),new Quaternionf(inverse).mul(other.body.attitude),other.cells,other.revision);
             if(fresh)spawn(inside,view);
+        }
+        // Salvage hulls include the independent raider skiff. Share only its block palette,
+        // and shift the bottom-centred hull pose into a cell-centred vessel projection.
+        if(outside.dimension().equals(cn.minerealms.ImmersiveAstra.expedition.Expeditions.BELT)&&seen.size()<10){
+            var area=new AABB(s.origin,s.origin).inflate(64);
+            for(var hull:outside.getEntitiesOfClass(cn.minerealms.ImmersiveAstra.belt.salvage.MovingBase.class,area)){
+                if(seen.size()>=10)break;
+                if(hull.isRemoved()||hull.publicCells().isEmpty()||!seen.add(hull.getUUID()))continue;
+                var view=traffic.get(hull.getUUID());
+                boolean fresh=view==null||view.isRemoved();
+                if(fresh)traffic.put(hull.getUUID(),view=image(inside));
+                view.project(imageOf(s,inverse,hull.position().add(0,.5,0)),inverse,hull.publicCells(),hull.getId());
+                if(fresh)spawn(inside,view);
+            }
         }
         traffic.entrySet().removeIf(e->{
             if(seen.contains(e.getKey()))return false;

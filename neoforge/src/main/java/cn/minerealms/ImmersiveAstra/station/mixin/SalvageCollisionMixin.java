@@ -17,6 +17,7 @@ public abstract class SalvageCollisionMixin {
         var move=result.getReturnValue();
         var clipped=MovingBase.clip(e,move,box,level);
         clipped=cn.minerealms.ImmersiveAstra.belt.vessel.VesselView.clip(e,clipped,box,level);
+        clipped=cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids.clip(e,clipped,box,level);
         if(clipped!=move)result.setReturnValue(clipped);
     }
 }

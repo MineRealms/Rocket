@@ -200,13 +200,17 @@ public final class SalvageAudit {
     }
     @SubscribeEvent public static void ready(TickEvent.ServerTickEvent e){
         var mode=System.getProperty("astra.audit.mode","");
-        if(mode.startsWith("vessel")){
+        if(mode.startsWith("vessel")||mode.equals("dockTrip")){
             if(e.phase!=TickEvent.Phase.END)return;
             var server=e.getServer();
             if(server.getTickCount()<24||server.isStopped())return;
             try{
                 if(mode.equals("vesselMotion")){
                     if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselCrewAudit.tick(server))return;
+                }else if(mode.equals("vesselDock")){
+                    if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselDockAudit.tick(server,server.getTickCount(),mode))return;
+                }else if(mode.equals("dockTrip")){
+                    if(!cn.minerealms.ImmersiveAstra.belt.vessel.DockTripAudit.tick(server,server.getTickCount(),mode))return;
                 }else if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselAudit.tick(server,server.getTickCount(),mode))return;
                 System.out.println("VESSEL_AUDIT COMPLETE "+mode);
             }catch(Throwable t){t.printStackTrace();System.out.println("VESSEL_AUDIT FAIL "+t);}
