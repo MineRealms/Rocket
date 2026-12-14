@@ -139,7 +139,7 @@ public final class PlanetEnvironment {
             }
             return new Sample(p,sky,pos,Vector3D.ZERO,0);
         }
-        var aligned = align(engine, p, tt, latitude, longitude);
+        var aligned = align(engine, p, tt, latitude, longitude, hourAngle);
         var position = aligned.position();
         var delta = aligned.fromParent();
         var basis = aligned.basis();
@@ -173,6 +173,11 @@ public final class PlanetEnvironment {
     }
 
     static Alignment align(CelestialEngine engine, Profile p, double tt, double latitude, double longitude) {
+        return align(engine, p, tt, latitude, longitude, Double.NaN);
+    }
+
+    private static Alignment align(CelestialEngine engine, Profile p, double tt, double latitude, double longitude,
+                                   double hourAngle) {
         boolean jupiter=p.anchor().equals("Jupiter"), saturn=p.anchor().equals("Saturn");
         boolean barnard=p.anchor().equals("barnard");
         Vector3D north=jupiter ? pole(268.1,64.5) : saturn ? pole(40.6,83.5)

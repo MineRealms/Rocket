@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -24,6 +25,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
@@ -51,6 +53,40 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(IA.MODID)
 @PrefixGameTestTemplate(false)
 public final class VenusGameTests {
+    @GameTest(template = "venus_underground_base", batch = "offworld_thief_survival")
+    public static void planetaryThievesSurviveTheirLocalAtmospheres(GameTestHelper test) {
+        if (!ModList.get().isLoaded("astrathief") || !ModList.get().isLoaded("gcyr")) {
+            test.succeed();
+            return;
+        }
+
+        var server = test.getLevel().getServer();
+        var mars = Objects.requireNonNull(server.getLevel(ResourceKey.create(Registries.DIMENSION,
+                ResourceLocation.fromNamespaceAndPath("gcyr", "mars"))));
+        var venus = Objects.requireNonNull(server.getLevel(ResourceKey.create(Registries.DIMENSION,
+                ResourceLocation.fromNamespaceAndPath("gcyr", "venus"))));
+        assertThiefProtection(test, mars, "martian_thief");
+        assertThiefProtection(test, venus, "venusian_thief");
+        test.succeed();
+    }
+
+    private static void assertThiefProtection(GameTestHelper test, ServerLevel level, String kind) {
+        var type = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.fromNamespaceAndPath("astrathief", kind)).orElseThrow();
+        var thief = (LivingEntity) Objects.requireNonNull(type.create(level));
+        var outside = new BlockPos(8, level.getMaxBuildHeight() - 16, 8);
+        level.getChunkAt(outside);
+        thief.setPos(Vec3.atBottomCenterOf(outside));
+        test.assertTrue(!EntityOxygenSystem.levelHasOxygen(level), "The " + kind + " test requires an unbreathable atmosphere");
+        test.assertTrue(type.is(GCYRTags.EntityTypes.IGNORE_OXYGEN) && type.is(GCYRTags.EntityTypes.IGNORE_TEMPERATURE),
+                kind + " lost its native environmental protection tags");
+        float health = thief.getHealth();
+        EntityOxygenSystem.oxygenTick(thief, level);
+        EntityTemperatureSystem.temperatureTick(thief, level);
+        test.assertTrue(thief.getHealth() == health && !thief.isOnFire() && thief.getTicksFrozen() == 0
+                        && thief.getAirSupply() == thief.getMaxAirSupply(),
+                kind + " was harmed by its home atmosphere");
+    }
+
     @GameTest(template = "venus_underground_base", batch = "venus_resident_aid", timeoutTicks = 350)
     public static void venusResidentsArmAndTreatEachOtherFromLocalStorage(GameTestHelper test) {
         var pos = new BlockPos(7, 45, 7);
