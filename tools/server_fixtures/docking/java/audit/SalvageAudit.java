@@ -24,7 +24,7 @@ public final class SalvageAudit {
         if(!ok)throw new AssertionError(text);
         System.out.println("BELT_HULL PASS "+text);
     }
-    static ServerPlayer make(ServerLevel l,String name){
+    public static ServerPlayer make(ServerLevel l,String name){
         var p=new ServerPlayer(l.getServer(),l,new GameProfile(UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8)),name));
         p.connection=new net.minecraft.server.network.ServerGamePacketListenerImpl(l.getServer(),
                 new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND),p);
@@ -200,6 +200,18 @@ public final class SalvageAudit {
     }
     @SubscribeEvent public static void ready(TickEvent.ServerTickEvent e){
         var mode=System.getProperty("astra.audit.mode","");
+        if(mode.startsWith("vessel")){
+            if(e.phase!=TickEvent.Phase.END)return;
+            var server=e.getServer();
+            if(server.getTickCount()<24||server.isStopped())return;
+            try{
+                if(mode.equals("vesselMotion")){
+                    if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselCrewAudit.tick(server))return;
+                }else if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselAudit.tick(server,server.getTickCount(),mode))return;
+                System.out.println("VESSEL_AUDIT COMPLETE "+mode);
+            }catch(Throwable t){t.printStackTrace();System.out.println("VESSEL_AUDIT FAIL "+t);}
+            server.halt(false);return;
+        }
         if(!mode.startsWith("belt")||e.phase!=TickEvent.Phase.END||e.getServer().getTickCount()!=24)return;
         try{run(e.getServer(),mode);System.out.println("BELT_AUDIT COMPLETE "+mode);}
         catch(Throwable ex){ex.printStackTrace();System.out.println("BELT_AUDIT FAIL "+ex);}

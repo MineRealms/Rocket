@@ -3,7 +3,7 @@
 param(
     [Parameter(Mandatory)][string]$WorkRoot,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]{1,48}$')][string]$Run,
-    [ValidateSet('beltStart','beltResume','both')][string]$Mode = 'both',
+    [ValidateSet('beltStart','beltResume','both','vessel','vesselResume','vesselBoth','vesselMotion')][string]$Mode = 'both',
     [string]$PackRoot,
     [string]$AuthorizedGame,
     [ValidateSet('create21','sable')][string[]]$Physics = @(),
@@ -40,7 +40,7 @@ $eula = Join-Path $AuthorizedGame 'eula.txt'
 if (!(Select-String -LiteralPath $eula -CaseSensitive -Pattern '^\s*eula\s*=\s*true\s*$' -Quiet)) {
     throw 'Requires an existing authorized NeoForge game directory.'
 }
-if ($Mode -eq 'beltResume') {
+if ($Mode -in 'beltResume','vesselResume') {
     if (!(Test-Path -LiteralPath "$game/belt/level.dat") -or !(Test-Path -LiteralPath "$fixture/checkpoint.ok")) {
         throw "No checkpoint in $fixture. Start with a new -Run name."
     }
@@ -76,7 +76,7 @@ foreach ($key in $Physics) {
     if ((Get-FileHash -LiteralPath $path -Algorithm SHA512).Hash -ne $versions.$key.sha512) { throw "Unexpected SHA-512 for $path" }
     $physicsFiles += $path
 }
-$phases = if ($Mode -eq 'both') { 'beltStart','beltResume' } else { $Mode }
+$phases = if ($Mode -eq 'vesselBoth') { 'vessel','vesselResume' } elseif ($Mode -eq 'both') { 'beltStart','beltResume' } else { $Mode }
 foreach ($phase in $phases) {
     $arguments = @(
         '--no-parallel','--offline','--no-configuration-cache',
@@ -91,6 +91,11 @@ foreach ($phase in $phases) {
     & $runner -GradleArguments $arguments 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log
     if ($LASTEXITCODE -ne 0) { throw "Gradle failed ($LASTEXITCODE). See $log." }
     $result = Get-Content -LiteralPath $log -Raw
+    if ($phase.StartsWith('vessel')) {
+        if (!$result.Contains("VESSEL_AUDIT COMPLETE $phase") -or $result.Contains('VESSEL_AUDIT FAIL') -or !(Test-Path -LiteralPath "$game/belt/level.dat")) { throw "Incomplete $phase. See $log." }
+        if ($phase -eq 'vessel') { Set-Content -LiteralPath "$fixture/checkpoint.ok" -Value $Run }
+        continue
+    }
     if (!$result.Contains("BELT_AUDIT COMPLETE $phase") -or $result.Contains('BELT_AUDIT FAIL')) { throw "Incomplete $phase. See $log." }
     if ($phase -eq 'beltStart') {
         if (!$result.Contains('BELT_STRESS PASS') -or !$result.Contains('BELT_HULL CHECKPOINT') -or !$result.Contains('BELT_PERF hull=') -or !(Test-Path -LiteralPath "$game/belt/level.dat")) {

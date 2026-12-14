@@ -1,6 +1,6 @@
 # 站际对接与发射回归
 
-这套代码只用于本地 Forge 1.20.1 独立服。正常构建不引入测试类。测试会放置方块、移除舱壁、创建飞行器并自动停服，请为两组测试各准备一个全新的开发服目录，按 Minecraft EULA 及项目开发服要求配置。不要使用已有玩家世界。建议在 server.properties 中设置 `server-ip=127.0.0.1`、`server-port=0`、`online-mode=true`、`level-type=minecraft:flat`、`spawn-protection=0` 和 `max-tick-time=180000`。
+站际对接与发射使用本地 Forge 1.20.1 独立服。活动飞船另有 NeoForge 1.21.1 入口。正常构建不引入测试类。测试会放置方块、移除舱壁、创建飞行器并自动停服，请为两组测试各准备一个全新的开发服目录，按 Minecraft EULA 及项目开发服要求配置。不要使用已有玩家世界。建议在 server.properties 中设置 `server-ip=127.0.0.1`、`server-port=0`、`online-mode=true`、`level-type=minecraft:flat`、`spawn-protection=0` 和 `max-tick-time=180000`。
 
 在仓库的 forge 目录下依次运行下列 PowerShell 命令。前两组用不同目录，最后一条复用第二组的存档。每次执行后先看日志。
 
@@ -34,3 +34,19 @@ $belt = Join-Path $env:TEMP ia-belt-test
 查两次日志，确认没有 `BELT_* FAIL`，同时有 `BELT_STRESS PASS`、`BELT_HULL RESTORED` 和各自的 `BELT_AUDIT COMPLETE`。重启阶段会有意构造两条冲突清单，检查能否安全隔离。夹具里的 400 次往返包含放置、权限回调、真实存盘和库存对账。运动采样在预加载空域内单独调用实体更新，先预热 48 次，再计时 320 批。另记录 368 步的原版位置包编码字节数，不含包头、TCP、压缩、接收者倍数、乘员或其他模组的流量。移动耗时不含包编码和整个世界的 tick。
 
 正常打包不要指定测试 init 脚本。确认构建产物不含 audit 包、SalvageAudit 或 SalvageStress。
+
+## 活动船体与运行中的机器
+
+Forge 从上面的 `$init` 继续，准备两个新测试目录。第一组跑两次，第二次读取第一次保存的焦炉配方。碰撞测试另用全新世界。
+
+```powershell
+$machines = Join-Path $env:TEMP ia-live-machines
+$motion = Join-Path $env:TEMP ia-vessel-motion
+.\gradlew.bat --no-configuration-cache -I $init "-Dastra.audit.dir=$machines" "-Dastra.audit.mode=vessel" :runServer
+.\gradlew.bat --no-configuration-cache -I $init "-Dastra.audit.dir=$machines" "-Dastra.audit.mode=vesselResume" :runServer
+.\gradlew.bat --no-configuration-cache -I $init "-Dastra.audit.dir=$motion" "-Dastra.audit.mode=vesselMotion" :runServer
+```
+
+NeoForge 从仓库根目录使用 `tools/server_fixtures/docking/neo/run.ps1`，沿用主带测试的工作目录、模组包和开发服配置。分别用新的 `-Run` 名称运行 `-Mode vesselBoth` 和 `-Mode vesselMotion`。脚本会在测试副本中注入夹具。两个平台的正式打包都不能包含测试类。
+
+每次均须正常退出，日志应含 `VESSEL_AUDIT COMPLETE` 且无 `VESSEL_AUDIT FAIL`。对照 `VESSEL MOTION` 的位置和两种 GT 机器进度，并检查 `VESSEL CHECKPOINT`、`VESSEL RESTORED`。运动测试的 `VESSEL_MOTION BENCH` 只测空域内单船求解。双人测试使用服务器模拟玩家，检查舱外投影、库存守恒、访问和船内改建，还要在退出前看到 `VESSEL CREW PASS retired interior unloaded`。客户端图像和网络延迟需要另外测试。

@@ -2511,5 +2511,14 @@
   "ia.board.salvage_drift": "Drifting modules",
   "ia.board.salvage_secured": "Secured modules",
   "ia.board.salvage_landed": "Restored modules",
-  "ia.board.salvage_conflict": "Salvage conflicts"
+  "ia.board.salvage_conflict": "Salvage conflicts",
+  "entity.immersiveastra.vessel_view": "Working vessel",
+  "ia.vessel.help": "Aim at opposite corners with /vessel first and second, then aim at the lodestone and use assemble. Right-click to board. Use thrust or spin with X Y Z inputs, brake, align, exit and restore.",
+  "ia.vessel.ok": "Done",
+  "ia.vessel.denied": "Action unavailable. Check the hull, position, permissions and drive.",
+  "ia.vessel.corner": "Marked %s",
+  "ia.vessel.blocked": "No safe boarding position",
+  "ia.vessel.busy": "Restore your active vessel first",
+  "ia.vessel.speed": "Speed %s m/s  ·  Position %s  ·  Drive %s",
+  "ia.vessel.status": "Hull %s blocks  ·  Dry mass %s  ·  Exterior %s  ·  Connected %s  ·  Drive %s"
 }

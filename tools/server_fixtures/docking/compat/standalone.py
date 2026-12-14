@@ -17,7 +17,8 @@ def check_contents(archive, origin, top=True):
     names = set(archive.namelist())
     if top:
         required = {CORE + suffix + ".class" for suffix in (
-            "belt/salvage/Salvage", "belt/salvage/MovingHull", "expedition/BeltFlights")}
+            "belt/salvage/Salvage", "belt/salvage/MovingHull", "belt/vessel/Vessels", "belt/vessel/VesselMachines",
+            "belt/vessel/VesselWindows", "expedition/BeltFlights")}
         if not required <= names or not names.intersection(METADATA):
             raise ValueError(f"{origin} lacks the IA flight system or loader metadata")
     for manifest in names.intersection(METADATA):

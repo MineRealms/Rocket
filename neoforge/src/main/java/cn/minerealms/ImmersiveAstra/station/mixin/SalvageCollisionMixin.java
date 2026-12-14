@@ -16,6 +16,7 @@ public abstract class SalvageCollisionMixin {
     private static void ia$movingHull(Entity e,Vec3 requested,AABB box,Level level,List<VoxelShape> shapes,CallbackInfoReturnable<Vec3> result){
         var move=result.getReturnValue();
         var clipped=MovingBase.clip(e,move,box,level);
+        clipped=cn.minerealms.ImmersiveAstra.belt.vessel.VesselView.clip(e,clipped,box,level);
         if(clipped!=move)result.setReturnValue(clipped);
     }
 }

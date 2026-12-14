@@ -102,6 +102,11 @@ def verifyStationLifecycle = tasks.register('verifyStationLifecycle', JavaExec) 
     enableAssertions = true
     mainClass = 'cn.minerealms.ImmersiveAstra.station.StationLifecycleAssertions'
 }
+def verifyVesselPhysics = tasks.register('verifyVesselPhysics', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output, sourceSets.main.compileClasspath.filter { it.name.startsWith('joml-') })
+    mainClass = 'cn.minerealms.ImmersiveAstra.belt.vessel.VesselMathAssertions'
+}
 def verifyBelt = tasks.register('verifyBelt', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = files(sourceSets.test.output, sourceSets.main.output)
@@ -159,7 +164,7 @@ def verifyForwardTaps = tasks.register('verifyForwardTaps', JavaExec) {
     classpath = files(sourceSets.test.output, sourceSets.main.output)
     mainClass = 'cn.minerealms.ImmersiveAstra.space.ForwardTapsAssertions'
 }
-tasks.named('check') { dependsOn verifyShipyards, verifyForwardTaps, verifyPlanetIndustry, verifyWhiteboard, verifyBelt, verifyStationLifecycle, verifyCelestial, verifyProgression, verifyHvFlights, verifyElevatorMesh, verifyPadHatches }
+tasks.named('check') { dependsOn verifyShipyards, verifyForwardTaps, verifyPlanetIndustry, verifyWhiteboard, verifyVesselPhysics, verifyBelt, verifyStationLifecycle, verifyCelestial, verifyProgression, verifyHvFlights, verifyElevatorMesh, verifyPadHatches }
 
 dependencies {
     if (devThief) runtimeOnly project(path: ':astra-thief', configuration: 'devMod')

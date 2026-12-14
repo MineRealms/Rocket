@@ -84,7 +84,7 @@ public final class ExpeditionPlatform {
     }
     static boolean loaded(String mod) { return net.minecraftforge.fml.ModList.get().isLoaded(mod); }
 
-    static Expeditions.Home station(ServerPlayer p) {
+    public static Expeditions.Home station(ServerPlayer p) {
         var site = StationService.current(p);
         if (site == null || !site.canDock(p.getUUID()) || !site.orbiting("earth")
                 || !site.anchor().closerThan(p.blockPosition(), 24)

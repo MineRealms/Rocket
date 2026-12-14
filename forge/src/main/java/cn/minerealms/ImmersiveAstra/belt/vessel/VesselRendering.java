@@ -1,0 +1,40 @@
+package cn.minerealms.ImmersiveAstra.belt.vessel;
+
+import net.minecraftforge.client.model.data.ModelData;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.util.RandomSource;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.block.state.BlockState;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid="immersiveastra",value=Dist.CLIENT,bus=Mod.EventBusSubscriber.Bus.MOD)
+public final class VesselRendering {
+    @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(VesselViews.TYPE.get(),VesselRenderer::new);
+    }
+    static List<VesselRenderer.Layer> faces(BakedModel model,BlockAndTintGetter scene,BlockPos pos,BlockState state) {
+        var data=model.getModelData(scene,pos,state,ModelData.EMPTY);
+        var layers=new ArrayList<VesselRenderer.Layer>();
+        for (var type:model.getRenderTypes(state,RandomSource.create(pos.asLong()),data)) {
+            layers.add(new VesselRenderer.Layer(type==RenderType.translucent(),
+                    (side,random)->model.getQuads(state,side,random,data,type)));
+        }
+        if (layers.isEmpty()) layers.add(new VesselRenderer.Layer(false,
+                (side,random)->model.getQuads(state,side,random,data,null)));
+        return layers;
+    }
+    static void emit(VertexConsumer out,PoseStack.Pose pose,BakedQuad q,float red,float green,float blue,int light) {
+        out.putBulkData(pose,q,red,green,blue,light,OverlayTexture.NO_OVERLAY);
+    }
+}

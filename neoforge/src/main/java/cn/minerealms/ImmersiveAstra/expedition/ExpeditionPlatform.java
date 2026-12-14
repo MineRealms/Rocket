@@ -80,7 +80,7 @@ public final class ExpeditionPlatform {
     }
     static boolean loaded(String mod) { return net.neoforged.fml.ModList.get().isLoaded(mod); }
 
-    static Expeditions.Home station(ServerPlayer p) {
+    public static Expeditions.Home station(ServerPlayer p) {
         var site = StationSystems.claimAt(p.serverLevel(),p.blockPosition());
         if (site == null || !site.dock(p.getUUID()) || !site.orbiting("earth")
                 || !site.anchor().closerThan(p.blockPosition(), 24)

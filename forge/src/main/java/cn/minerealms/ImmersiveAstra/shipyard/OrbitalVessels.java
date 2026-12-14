@@ -16,7 +16,7 @@ import java.util.UUID;
 public final class OrbitalVessels extends SavedData {
     private static final String FILE = "immersiveastra_orbital_vessels";
 
-    public enum Phase { DEPARTING, IN_SERVICE, DEPLOYED, BELT }
+    public enum Phase { DEPARTING, IN_SERVICE, DEPLOYED, BELT, CUSTOM }
 
     // Keep the route, escrow and ship lock in the same SavedData write.
     private final cn.minerealms.ImmersiveAstra.expedition.BeltFlights expeditions =
@@ -125,6 +125,12 @@ public final class OrbitalVessels extends SavedData {
                 && transition(level, id, Phase.IN_SERVICE, Phase.DEPLOYED);
     }
 
+    public static boolean attachHull(ServerLevel level,UUID id,UUID owner,UUID station){
+        var v=find(level,id);
+        return v!=null&&v.owner().equals(owner)&&v.station().equals(station)&&v.hull()==OrbitalShipyardTier.Hull.SHUTTLE
+                &&drive(level,id)>0&&bank(level,id)>0&&transition(level,id,Phase.IN_SERVICE,Phase.CUSTOM);
+    }
+    public static void releaseHull(ServerLevel level,UUID id){transition(level,id,Phase.CUSTOM,Phase.IN_SERVICE);}
     private static boolean transition(ServerLevel level, UUID id, Phase from, Phase to) {
         var data = get(level);
         var vessel = data.vessels.get(id);

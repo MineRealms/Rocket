@@ -30,7 +30,7 @@ public final class SalvageAudit {
         System.out.println("BELT_HULL PASS " + text);
     }
 
-    static ServerPlayer make(ServerLevel level, String name) {
+    public static ServerPlayer make(ServerLevel level, String name) {
         var server = level.getServer();
         var profile = new GameProfile(UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8)), name);
         var player = new ServerPlayer(server, level, profile, ClientInformation.createDefault());
@@ -117,6 +117,16 @@ public final class SalvageAudit {
     public static void ready(ServerTickEvent.Post event) {
         var mode = System.getProperty("astra.audit.mode", "");
         var server = event.getServer();
+        if(mode.startsWith("vessel")){
+            if(server.getTickCount()<24||server.isStopped())return;
+            try{
+                if(mode.equals("vesselMotion")){
+                    if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselCrewAudit.tick(server))return;
+                }else if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselAudit.tick(server,server.getTickCount(),mode))return;
+                System.out.println("VESSEL_AUDIT COMPLETE "+mode);
+            }catch(Throwable t){t.printStackTrace();System.out.println("VESSEL_AUDIT FAIL "+t);}
+            server.halt(false);return;
+        }
         if ((!mode.equals("beltStart") && !mode.equals("beltResume")) || server.getTickCount() != 24) return;
         try {
             run(server, mode);

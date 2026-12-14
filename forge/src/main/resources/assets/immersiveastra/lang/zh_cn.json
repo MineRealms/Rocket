@@ -2519,5 +2519,14 @@
   "ia.board.salvage_drift": "漂移货舱",
   "ia.board.salvage_secured": "封存货舱",
   "ia.board.salvage_landed": "复位货舱",
-  "ia.board.salvage_conflict": "回收异常"
+  "ia.board.salvage_conflict": "回收异常",
+  "entity.immersiveastra.vessel_view": "活动船体",
+  "ia.vessel.help": "瞄准两角依次执行 /vessel first、second，再瞄准磁石执行 assemble。右键登船。用 thrust 或 spin 输入三个轴的分量，brake 刹车，align 对正，exit 离船，restore 落地。",
+  "ia.vessel.ok": "操作完成",
+  "ia.vessel.denied": "操作失败。请检查船体、位置、权限和动力。",
+  "ia.vessel.corner": "标记位置 %s",
+  "ia.vessel.blocked": "没有可安全站立的舱内位置",
+  "ia.vessel.busy": "已有一艘活动船体，请先复位",
+  "ia.vessel.speed": "速度 %s 格/秒  ·  船位 %s  ·  动力 %s",
+  "ia.vessel.status": "船体 %s 格  ·  干质量 %s  ·  外部坐标 %s  ·  连通 %s  ·  绑定动力 %s"
 }

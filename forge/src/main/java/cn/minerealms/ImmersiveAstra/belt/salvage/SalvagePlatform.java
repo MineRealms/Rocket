@@ -1,6 +1,8 @@
 package cn.minerealms.ImmersiveAstra.belt.salvage;
 
 import net.minecraft.core.*;
+import cn.minerealms.ImmersiveAstra.belt.vessel.*;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.*;
@@ -21,16 +23,40 @@ import net.minecraftforge.eventbus.api.IEventBus;
 public final class SalvagePlatform {
     private static final DeferredRegister<Block> BLOCKS=DeferredRegister.create(Registries.BLOCK,"immersiveastra");
     private static final DeferredRegister<EntityType<?>> ENTITIES=DeferredRegister.create(Registries.ENTITY_TYPE,"immersiveastra");
-    static final Supplier<Block> CLAMP=BLOCKS.register("salvage_clamp",()->new Block(Block.Properties.of()
+    public static final Supplier<Block> CLAMP=BLOCKS.register("salvage_clamp",()->new Block(Block.Properties.of()
             .strength(4,12).sound(SoundType.METAL).lightLevel(s->7).pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)));
     static final Supplier<EntityType<MovingHull>> TYPE=ENTITIES.register("moving_hull",()->EntityType.Builder
             .of(MovingHull::new,MobCategory.MISC).sized(5,4).clientTrackingRange(8).updateInterval(2).fireImmune().build("immersiveastra:moving_hull"));
     static final IEventBus EVENTS=net.minecraftforge.common.MinecraftForge.EVENT_BUS;
     public static void register(IEventBus bus){
         BLOCKS.register(bus);ENTITIES.register(bus);
+        VesselViews.register(bus);
+        EVENTS.addListener((RegisterCommandsEvent e)->Vessels.commands(e.getDispatcher()));
+        EVENTS.addListener((ServerStoppedEvent e)->Vessels.stop(e.getServer()));
+        EVENTS.addListener((net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock e)->{
+            if(e.getEntity() instanceof ServerPlayer p&&!Vessels.allowed(p,e.getPos(),false))e.setCanceled(true);
+        });
+        EVENTS.addListener((BlockEvent.BreakEvent e)->{
+            if(e.getPlayer() instanceof ServerPlayer p&&!Vessels.allowed(p,e.getPos(),true))e.setCanceled(true);
+        });
+        EVENTS.addListener((BlockEvent.EntityPlaceEvent e)->{
+            if(!(e.getLevel() instanceof ServerLevel l))return;
+            if(!Vessels.place(l,e.getEntity(),e.getPos())||e instanceof BlockEvent.EntityMultiPlaceEvent multi
+                    &&multi.getReplacedBlockSnapshots().stream().anyMatch(t->!Vessels.place(l,e.getEntity(),t.getPos())))e.setCanceled(true);
+        });
+        EVENTS.addListener((net.minecraftforge.event.level.ExplosionEvent.Detonate e)->{
+            if(e.getLevel() instanceof ServerLevel l&&l.dimension().equals(Vessels.WORLD))
+                e.getAffectedBlocks().removeIf(t->!Vessels.validEdit(l,t));
+        });
+        EVENTS.addListener((net.minecraftforge.event.level.PistonEvent.Pre e)->{
+            if(!(e.getLevel() instanceof ServerLevel l)||!l.dimension().equals(Vessels.WORLD))return;
+            var v=e.getStructureHelper();
+            if(!Vessels.validEdit(l,e.getFaceOffsetPos())||v.resolve()&&v.getToPush().stream().anyMatch(t->
+                    !Vessels.validEdit(l,t)||!Vessels.validEdit(l,t.relative(v.getPushDirection()))))e.setCanceled(true);
+        });
         EVENTS.addListener((RegisterCommandsEvent e)->Salvage.commands(e.getDispatcher()));
         EVENTS.addListener((ServerStoppedEvent e)->SalvageBook.stop(e.getServer()));
-        EVENTS.addListener((net.minecraftforge.event.TickEvent.ServerTickEvent e)->{if(e.phase==net.minecraftforge.event.TickEvent.Phase.END)Salvage.tick(e.getServer());});
+        EVENTS.addListener((net.minecraftforge.event.TickEvent.ServerTickEvent e)->{if(e.phase==net.minecraftforge.event.TickEvent.Phase.END){Salvage.tick(e.getServer());Vessels.tick(e.getServer());}});
         EVENTS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST, (net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock e)->{
             if(e.getEntity() instanceof ServerPlayer user&&user.level().getBlockState(e.getPos()).is(Blocks.BARREL)
                     &&!Salvage.mayBreak(user,e.getPos())){
@@ -68,23 +94,43 @@ public final class SalvagePlatform {
         });
     }
     static boolean loaded(String id){return net.minecraftforge.fml.ModList.get().isLoaded(id);}
-    static boolean destination(ServerPlayer p){
+    public static boolean flightArea(ServerLevel l,BlockPos source,net.minecraft.world.phys.AABB bounds,java.util.UUID owner){
+        if(l.dimension().equals(Expeditions.BELT))return true;
+        var site=StationData.get(l.getServer()).at(source.getX(),source.getZ());
+        return site!=null&&site.canBuild(owner)&&site.contains(bounds.minX,bounds.minZ)&&site.contains(bounds.maxX,bounds.maxZ);
+    }
+    public static boolean canExit(ServerLevel l,BlockPos source,BlockPos pos,ServerPlayer p){
+        if(l.dimension().equals(Expeditions.BELT))return true;
+        var site=StationData.get(l.getServer()).at(source.getX(),source.getZ());
+        return site!=null&&site.canVisit()&&site.accessible(p.getUUID())&&site.contains(pos.getX(),pos.getZ());
+    }
+    public static boolean destination(ServerPlayer p){
         return p.level().dimension().equals(Expeditions.BELT)||StationService.current(p)!=null;
     }
-    static boolean access(ServerPlayer p,BlockPos pos){
+    public static boolean access(ServerPlayer p,BlockPos pos){
         if(p.level().dimension().equals(Expeditions.BELT))return true;
         var site=StationService.current(p);
         return site!=null&&site.canBuild(p.getUUID())&&site.contains(pos.getX(),pos.getZ());
     }
-    static boolean breakAllowed(ServerPlayer p,BlockPos pos,BlockState s){
+    public static boolean breakAllowed(ServerPlayer p,BlockPos pos,BlockState s){
         var e=new BlockEvent.BreakEvent(p.serverLevel(),pos,s,p);
         return !EVENTS.post(e);
     }
-    static BlockSnapshot snapshot(ServerLevel l,BlockPos pos,int flags){
+    public static BlockSnapshot snapshot(ServerLevel l,BlockPos pos,int flags){
         return BlockSnapshot.create(l.dimension(),l,pos,flags);
     }
-    static boolean placeAllowed(ServerPlayer p,BlockSnapshot snap){
+    public static boolean placeAllowed(ServerPlayer p,BlockSnapshot snap){
         return !net.minecraftforge.event.ForgeEventFactory.onBlockPlace(p,snap,Direction.UP);
+    }
+    public static CompoundTag capture(BlockEntity be,ServerLevel l){
+        return be.saveWithFullMetadata();
+    }
+    public static void apply(BlockEntity be,CompoundTag saved,ServerLevel l){
+        var tag=saved.copy();
+        var pos=be.getBlockPos();
+        tag.putInt("x",pos.getX());tag.putInt("y",pos.getY());tag.putInt("z",pos.getZ());
+        be.load(tag);
+        be.setChanged();
     }
     static CompoundTag save(BarrelBlockEntity barrel,ServerLevel l){
         var t=barrel.saveWithFullMetadata();

@@ -80,7 +80,12 @@ dependencies {
 }
 
 def sharedSources = tasks.register('sharedSources', Sync) {
-    from rootProject.file('../common/src/main/java')
+    from(rootProject.file('../common/src/main/java')) {
+        // The pinned 7.5.2 build predates GT's api.pattern package rename.
+        filesMatching('**/vessel/VesselMachines.java') {
+            filter { line -> line.replace('com.gregtechceu.gtceu.api.pattern.', 'com.gregtechceu.gtceu.api.multiblock.') }
+        }
+    }
     from(new File(legacy, 'src/main/java')) {
         include '**/expedition/Belt*.java', '**/expedition/Expeditions.java', '**/core/station/*.java', '**/board/shared/*.java', '**/shipyard/shared/*.java', '**/freight/FerryFlight.java', '**/planetary/shared/*.java', '**/expedition/Outer*.java', '**/client/station/StationDirectoryScreen.java', '**/client/elevator/ElevatorRide.java', '**/client/elevator/LiftAnimation.java', '**/elevator/LiftConsole.java', '**/hv/HvVehicle.java', '**/hv/HvPropulsion.java', '**/hv/HvFlightComputer.java',
                 '**/hv/HvMissionPurpose.java', '**/hv/HvCargo.java',
@@ -187,7 +192,12 @@ tasks.named('test') { dependsOn verifyFlight; failOnNoDiscoveredTests = false }
 
 tasks.named('compileTestJava') {
     classpath += sourceSets.main.compileClasspath
-    source fileTree(new File(legacy,'src/test/java')) { include '**/CelestialAssertions.java', '**/BeltAssertions.java', '**/WhiteboardAssertions.java', '**/PlanetIndustryAssertions.java', '**/OrbitalShipyardAssertions.java' }
+    source fileTree(new File(legacy,'src/test/java')) { include '**/CelestialAssertions.java', '**/BeltAssertions.java', '**/VesselMathAssertions.java', '**/WhiteboardAssertions.java', '**/PlanetIndustryAssertions.java', '**/OrbitalShipyardAssertions.java' }
+}
+def verifyVesselPhysics = tasks.register('verifyVesselPhysics', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output, sourceSets.main.compileClasspath.filter { it.name.startsWith('joml-') })
+    mainClass = 'cn.minerealms.ImmersiveAstra.belt.vessel.VesselMathAssertions'
 }
 def verifyBelt = tasks.register('verifyBelt', JavaExec) {
     dependsOn tasks.named('testClasses')
@@ -255,4 +265,4 @@ def verifyForwardTaps = tasks.register('verifyForwardTaps', JavaExec) {
     classpath = files(sourceSets.test.output, sourceSets.main.output)
     mainClass = 'cn.minerealms.ImmersiveAstra.space.ForwardTapsAssertions'
 }
-tasks.named('check') { dependsOn verifyShipyards, verifyForwardTaps, verifyPlanetIndustry, verifyWhiteboard, verifyBelt, verifyCelestial, verifyHeavy, verifyModelTextures, verifyStations, verifyStationIndex }
+tasks.named('check') { dependsOn verifyShipyards, verifyForwardTaps, verifyPlanetIndustry, verifyWhiteboard, verifyVesselPhysics, verifyBelt, verifyCelestial, verifyHeavy, verifyModelTextures, verifyStations, verifyStationIndex }
