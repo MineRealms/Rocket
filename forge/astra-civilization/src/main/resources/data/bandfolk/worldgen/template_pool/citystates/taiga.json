@@ -6,7 +6,7 @@
       "weight": 1,
       "element": {
         "element_type": "minecraft:single_pool_element",
-        "location": "bandfolk:citystates/districts/taiga",
+        "location": "bandfolk:citystates/gabled/taiga",
         "processors": "minecraft:empty",
         "projection": "rigid"
       }

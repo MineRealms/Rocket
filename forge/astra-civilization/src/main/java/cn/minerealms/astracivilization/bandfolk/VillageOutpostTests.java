@@ -43,6 +43,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CrossCollisionBlock;
 import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -170,6 +171,19 @@ public final class VillageOutpostTests {
         }
         test.assertTrue(panes == 1024, "Some of the framed windows disappeared during placement");
 
+        var roofAxes = java.util.EnumSet.noneOf(Direction.Axis.class);
+        var roofMaterials = new HashSet<net.minecraft.world.level.block.Block>();
+        for (var pos : BlockPos.betweenClosed(box.minX() + 6, ground + 7, box.minZ() + 6,
+                box.maxX() - 6, ground + 12, box.maxZ() - 6)) {
+            var roof = level.getBlockState(pos);
+            if (roof.getBlock() instanceof StairBlock) {
+                roofAxes.add(roof.getValue(StairBlock.FACING).getAxis());
+                roofMaterials.add(roof.getBlock());
+            }
+        }
+        test.assertTrue(roofAxes.size() == 2 && roofMaterials.size() >= 3,
+                "Expected pitched roofs facing both ways with several materials: " + roofAxes + ", " + roofMaterials);
+
         int irrigationCovers = 0;
         for (var pos : BlockPos.betweenClosed(box.minX() + 5, ground, box.minZ() + 5,
                 box.maxX() - 5, ground, box.maxZ() - 5)) {
@@ -187,6 +201,9 @@ public final class VillageOutpostTests {
         var first = new BlockPos(box.minX() + 3, ground + 1, box.minZ() + 3);
         var last = new BlockPos(box.maxX() - 3, ground + 1, box.maxZ() - 3);
         var center = new BlockPos(box.minX() + 43, ground + 1, box.minZ() + 43);
+        test.assertTrue(level.getBlockState(center).is(Blocks.BELL)
+                        && level.getBlockState(center.above(5)).is(Blocks.BRICKS),
+                "The plaza bell or its roof is missing");
         var claim = VillageTerritories.at(level, first);
         test.assertTrue(claim != null && claim == VillageTerritories.at(level, last)
                         && claim == VillageTerritories.at(level, center) && claim.protects(last.above(8))
