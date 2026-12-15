@@ -212,6 +212,7 @@ public final class BandData extends SavedData {
                 site.put("Start", pos(b.project.start));
                 site.putLong("End", b.project.end.asLong());
                 site.putInt("Cursor", b.project.cursor);
+                if (b.project.requester != null) site.putUUID("Requester", b.project.requester);
                 site.putLongArray("Finished", b.project.finishedCells());
                 t.put("WorkSite", site);
             }
@@ -265,6 +266,7 @@ public final class BandData extends SavedData {
                     if (HandTerrain.validSize(start.pos(), end) && cursor >= 0) {
                         var project = new HandTerrain.Project(kind, start, end, cursor);
                         if (cursor < project.size()) {
+                            if (site.hasUUID("Requester")) project.requester = site.getUUID("Requester");
                             if (site.contains("Finished", Tag.TAG_LONG_ARRAY)) project.restoreFinishedCells(site.getLongArray("Finished"));
                             if (project.completed() < project.size()) b.project = project;
                         }

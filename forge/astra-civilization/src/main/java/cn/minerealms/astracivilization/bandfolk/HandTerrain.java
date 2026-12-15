@@ -1,6 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import java.util.BitSet;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -11,19 +12,19 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.fml.ModList;
 
 final class HandTerrain {
-    enum Kind { WEED, GRADE, PLATFORM }
+    enum Kind { WEED, GRADE, PLATFORM, PAVE, INSPECT }
     private enum Cell { DONE, ALTERED, BLOCKED, NO_MATERIAL }
     private record Draft(UUID commander, Kind kind, GlobalPos start) {}
     private static final Map<ServerPlayer, Draft> drafts = new WeakHashMap<>();
@@ -35,6 +36,13 @@ final class HandTerrain {
         final BlockPos end;
         int cursor;
         long nextWork;
+        UUID requester;
+        private UUID worker;
+        private long reservedUntil;
+        private BlockPos approachTarget;
+        private Vec3 lastApproach;
+        private long approachDeadline;
+        private Path approachPath;
         private final BitSet finished = new BitSet();
         private boolean waiting;
 
@@ -70,14 +78,20 @@ final class HandTerrain {
     }
 
     static void select(ServerPlayer player, BandData.Band band, Kind kind) {
+        if (kind == Kind.INSPECT && !ModList.get().isLoaded("gtceu")) {
+            drafts.remove(player);
+            tell(player, "inspect_unavailable");
+            return;
+        }
         drafts.put(player, new Draft(band.commander, kind, null));
-        tell(player, "first_corner");
+        tell(player, kind == Kind.INSPECT ? "inspect_target" : "first_corner");
     }
 
     static void cancel(ServerPlayer player, BandData.Band band) {
         Draft draft = drafts.get(player);
         if (draft != null && draft.commander.equals(band.commander)) drafts.remove(player);
         band.project = null;
+        BandData.get(player.serverLevel()).setDirty();
         tell(player, "cancelled");
     }
 
@@ -91,10 +105,11 @@ final class HandTerrain {
             drafts.remove(player);
             return false;
         }
+        if (draft.kind == Kind.INSPECT) return markController(player, pos, level, data, band);
         if (!pos.closerToCenterThan(player.position(), 8) || !editable(level, pos)
                 || level.isOutsideBuildHeight(pos.above(4)) || level.isOutsideBuildHeight(pos.below(3))
                 || !level.mayInteract(player, pos) || level.getBlockEntity(pos) != null
-                || !level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP)) {
+                || !solidTop(level, pos)) {
             tell(player, "invalid_corner");
             return true;
         }
@@ -121,6 +136,22 @@ final class HandTerrain {
         return true;
     }
 
+    private static boolean markController(ServerPlayer player, BlockPos pos, ServerLevel level, BandData data, BandData.Band band) {
+        if (!pos.closerToCenterThan(player.position(), 8) || !level.hasChunkAt(pos) || !level.mayInteract(player, pos)
+                || !ModList.get().isLoaded("gtceu") || !GregTechInspection.isController(level, pos)) {
+            tell(player, "inspect_invalid");
+            return true;
+        }
+        var controller = pos.immutable();
+        var project = new Project(Kind.INSPECT, GlobalPos.of(level.dimension(), controller), controller, 0);
+        project.requester = player.getUUID();
+        band.project = project;
+        drafts.remove(player);
+        data.setDirty();
+        tell(player, "inspect_assigned");
+        return true;
+    }
+
     static boolean validSize(BlockPos first, BlockPos end) {
         return Math.abs((long)end.getX() - first.getX()) < MAX_SIZE && Math.abs((long)end.getZ() - first.getZ()) < MAX_SIZE
                 && Math.abs((long)end.getY() - first.getY()) <= 3;
@@ -130,25 +161,32 @@ final class HandTerrain {
         var project = band.project;
         if (project == null || !project.start.dimension().equals(level.dimension())
                 || !project.start.pos().closerToCenterThan(hand.position(), 48)) return false;
-        if (level.getGameTime() < project.nextWork) return !project.waiting;
-        if (!ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
+        long now = level.getGameTime();
+        if (project.reservedUntil > now && !hand.getUUID().equals(project.worker)) return false;
+        if (now < project.nextWork) return !project.waiting;
+        boolean inspecting = project.kind == Kind.INSPECT;
+        if (!inspecting && !ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
         var ground = project.position();
         if (!level.hasChunkAt(ground)) return defer(level, project, true);
-        if (!editable(level, ground)) {
+        if (!inspecting && !editable(level, ground)) {
             advance(level, band, project);
             return true;
         }
-        if (!ground.closerToCenterThan(hand.position(), 5)) {
-            return approach(level, hand, ground) || defer(level, project, true);
-        }
+        if (!ground.closerToCenterThan(hand.position(), 4.5)) return travel(level, hand, project, ground);
+        if (inspecting) return inspect(level, hand, band, project, ground);
+        hand.getLookControl().setLookAt(ground.getX() + .5, ground.getY() + .5, ground.getZ() + .5, 30, 30);
         Cell result = switch (project.kind) {
             case WEED -> weed(level, hand, ground);
             case GRADE -> grade(level, hand, band, ground);
             case PLATFORM -> level.getBlockState(ground).isAir()
-                    ? place(level, hand, band, ground, Blocks.COBBLESTONE, Items.COBBLESTONE) : Cell.DONE;
+                    ? place(level, hand, band, ground, Blocks.COBBLESTONE) : Cell.DONE;
+            case PAVE -> pave(level, hand, band, ground);
+            case INSPECT -> throw new IllegalStateException("Inspection uses its own work routine");
         };
-        if (result == Cell.NO_MATERIAL) return defer(level, project, project.kind == Kind.GRADE);
-        if (result == Cell.BLOCKED) return defer(level, project, true);
+        if (result == Cell.NO_MATERIAL) return defer(level, project, project.kind != Kind.PLATFORM);
+        if (result == Cell.BLOCKED) return travel(level, hand, project, ground);
+        stopApproach(project, hand);
+        reserve(project, hand, now);
         // One mutation per crew, even if several workers arrive on the same tick.
         project.waiting = false;
         project.nextWork = level.getGameTime() + 5;
@@ -157,7 +195,58 @@ final class HandTerrain {
         return true;
     }
 
+    private static boolean inspect(ServerLevel level, HandEntity hand, BandData.Band band, Project project, BlockPos controller) {
+        if (!canTouch(level, hand, controller)) return travel(level, hand, project, controller);
+        var players = level.getServer().getPlayerList();
+        var requester = project.requester != null && band.canManage(project.requester) ? players.getPlayer(project.requester) : null;
+        if (requester == null) requester = players.getPlayer(band.commander);
+        if (requester == null) return defer(level, project, false);
+        var report = ModList.get().isLoaded("gtceu") ? GregTechInspection.inspect(level, controller)
+                : Component.translatable("bandfolk.terrain.inspect_unavailable");
+        if (report == null) return defer(level, project, false);
+        hand.getLookControl().setLookAt(controller.getX() + .5, controller.getY() + .5, controller.getZ() + .5, 30, 30);
+        requester.sendSystemMessage(Component.translatable("bandfolk.terrain.inspect_report", hand.getDisplayName(), report));
+        stopApproach(project, hand);
+        advance(level, band, project);
+        return true;
+    }
+
+    private static boolean travel(ServerLevel level, HandEntity hand, Project project, BlockPos ground) {
+        long now = level.getGameTime();
+        var position = hand.position();
+        if (!ground.equals(project.approachTarget) || !hand.getUUID().equals(project.worker)
+                || project.lastApproach.distanceToSqr(position) >= .25) {
+            project.approachTarget = ground.immutable();
+            project.lastApproach = position;
+            project.approachDeadline = now + 50;
+        }
+        var navigation = hand.getNavigation();
+        boolean followingRoute = project.approachPath != null && navigation.getPath() == project.approachPath && !navigation.isDone();
+        if (now >= project.approachDeadline || !followingRoute && !approach(level, hand, ground)) {
+            stopApproach(project, hand);
+            return defer(level, project, true);
+        }
+        project.approachPath = navigation.getPath();
+        reserve(project, hand, now);
+        project.waiting = false;
+        project.nextWork = now + 6;
+        return true;
+    }
+
+    private static void stopApproach(Project project, HandEntity hand) {
+        if (project.approachPath != null && hand.getNavigation().getPath() == project.approachPath)
+            hand.getNavigation().stop();
+        project.approachTarget = null;
+        project.approachPath = null;
+    }
+
+    private static void reserve(Project project, HandEntity hand, long now) {
+        project.worker = hand.getUUID();
+        project.reservedUntil = now + 30;
+    }
+
     private static boolean defer(ServerLevel level, Project project, boolean tryAnotherCell) {
+        project.reservedUntil = 0;
         if (tryAnotherCell) project.nextCell();
         project.waiting = true;
         project.nextWork = level.getGameTime() + 20;
@@ -174,14 +263,19 @@ final class HandTerrain {
     }
 
     private static boolean approach(ServerLevel level, HandEntity hand, BlockPos ground) {
-        BlockPos best = canStand(level, hand, ground) ? ground.above() : null;
-        for (Direction face : Direction.Plane.HORIZONTAL) {
-            BlockPos neighbor = ground.relative(face);
-            if (canStand(level, hand, neighbor)
-                    && (best == null || neighbor.above().distToCenterSqr(hand.position()) < best.distToCenterSqr(hand.position())))
-                best = neighbor.above();
+        var sites = new LinkedHashSet<BlockPos>();
+        for (var offset : BlockPos.betweenClosed(ground.offset(-2, -3, -2), ground.offset(2, 1, 2))) {
+            if (!canStand(level, hand, offset)) continue;
+            var feet = offset.above();
+            Vec3 eyes = Vec3.atBottomCenterOf(feet).add(0, hand.getEyeHeight(), 0);
+            if (ground.closerToCenterThan(eyes, 4.5)
+                    && (canTouch(level, hand, ground, eyes, ground.getCenter())
+                        || canTouch(level, hand, ground, eyes, ground.getCenter().add(0, .49, 0)))) sites.add(feet);
         }
-        return best != null && hand.walkTo(best, 0.95);
+        for (var feet : sites.stream().sorted(java.util.Comparator.comparingDouble(pos -> pos.distToCenterSqr(hand.position()))).toList()) {
+            if (hand.walkTo(feet, .95)) return true;
+        }
+        return false;
     }
 
     private static boolean canStand(ServerLevel level, HandEntity hand, BlockPos ground) {
@@ -194,7 +288,11 @@ final class HandTerrain {
     }
 
     private static boolean canTouch(ServerLevel level, HandEntity hand, BlockPos pos, Vec3 point) {
-        var hit = level.clip(new ClipContext(hand.getEyePosition(), point,
+        return canTouch(level, hand, pos, hand.getEyePosition(), point);
+    }
+
+    private static boolean canTouch(ServerLevel level, HandEntity hand, BlockPos pos, Vec3 eyes, Vec3 point) {
+        var hit = level.clip(new ClipContext(eyes, point,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, hand));
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
     }
@@ -216,24 +314,43 @@ final class HandTerrain {
             var state = level.getBlockState(pos);
             if (isWeed(state)) {
                 return canTouch(level, hand, pos) && level.destroyBlock(pos, false, hand) ? Cell.ALTERED : Cell.BLOCKED;
-            } else if (state.is(Blocks.DIRT) || state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.COARSE_DIRT) || state.is(Blocks.ROOTED_DIRT)) {
+            } else if (looseGround(state)) {
                 return canTouch(level, hand, pos) && level.destroyBlock(pos, true, hand) ? Cell.ALTERED : Cell.BLOCKED;
             } else if (!state.isAir()) return Cell.DONE;
         }
         if (!level.getBlockState(ground).isAir()) return Cell.DONE;
         BlockPos fill = ground;
         while (fill.getY() > ground.getY() - 2 && level.getBlockState(fill.below()).isAir()) fill = fill.below();
-        return solidTop(level, fill.below()) ? place(level, hand, band, fill, Blocks.DIRT, Items.DIRT) : Cell.DONE;
+        return solidTop(level, fill.below()) ? place(level, hand, band, fill, Blocks.DIRT) : Cell.DONE;
     }
 
-    private static Cell place(ServerLevel level, HandEntity hand, BandData.Band band, BlockPos pos, Block block, Item material) {
+    private static Cell pave(ServerLevel level, HandEntity hand, BandData.Band band, BlockPos ground) {
+        var state = level.getBlockState(ground);
+        if (!state.isAir() && !looseGround(state) && !state.is(Blocks.DIRT_PATH)) return Cell.DONE;
+        for (int height = 1; height <= 2; height++) {
+            var pos = ground.above(height);
+            var obstacle = level.getBlockState(pos);
+            if (isWeed(obstacle))
+                return canTouch(level, hand, pos) && level.destroyBlock(pos, false, hand) ? Cell.ALTERED : Cell.BLOCKED;
+            if (!obstacle.isAir()) return Cell.DONE;
+        }
+        if (!solidTop(level, ground.below())) return Cell.DONE;
+        return place(level, hand, band, ground, Blocks.STONE_BRICKS);
+    }
+
+    private static boolean looseGround(BlockState state) {
+        return state.is(Blocks.DIRT) || state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.COARSE_DIRT)
+                || state.is(Blocks.ROOTED_DIRT) || state.is(Blocks.SAND) || state.is(Blocks.RED_SAND) || state.is(Blocks.GRAVEL);
+    }
+
+    private static Cell place(ServerLevel level, HandEntity hand, BandData.Band band, BlockPos pos, Block block) {
         var shape = block.defaultBlockState();
         if ((!canTouch(level, hand, pos) && !canTouch(level, hand, pos, pos.getCenter().add(0, 0.49, 0)))
                 || !level.isUnobstructed(shape, pos, CollisionContext.empty())) return Cell.BLOCKED;
         var box = BandService.container(level, band.strongbox);
         if (box == null) return Cell.NO_MATERIAL;
         for (int slot = 0; slot < box.getContainerSize(); slot++) {
-            if (!box.getItem(slot).is(material)) continue;
+            if (!box.getItem(slot).is(block.asItem())) continue;
             if (!level.setBlockAndUpdate(pos, shape)) return Cell.BLOCKED;
             box.removeItem(slot, 1);
             box.setChanged();
@@ -247,7 +364,9 @@ final class HandTerrain {
     }
 
     private static boolean solidTop(ServerLevel level, BlockPos pos) {
-        return level.hasChunkAt(pos) && level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP);
+        if (!level.hasChunkAt(pos)) return false;
+        var state = level.getBlockState(pos);
+        return state.is(Blocks.DIRT_PATH) || state.isFaceSturdy(level, pos, Direction.UP);
     }
 
     private static boolean editable(ServerLevel level, BlockPos pos) {

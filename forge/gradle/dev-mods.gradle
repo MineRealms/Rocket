@@ -71,6 +71,10 @@ repositories {
 configurations {
     devBundleCompile
     devBundleEmbedded
+    devGregTechApi {
+        canBeResolved = false
+        canBeConsumed = true
+    }
     devBundleRuntime
     devBundleClient
     devBundleShaders
@@ -109,8 +113,9 @@ bundle.artifacts.eachWithIndex { artifact, index ->
         }
         jeiConfig = objects.fileCollection().from(remapped.map { it.files })
     }
+    def remappedJar = layout.buildDirectory.file("dev-mods/remapped/${artifact.file}")
     def dependency = renamer.dependency(artifact.coordinate) {
-        output = layout.buildDirectory.file("dev-mods/remapped/${artifact.file}")
+        output = remappedJar
         if (prepareWildcard) {
             dependsOn prepared
             input = layout.buildDirectory.file("dev-mods/input/${artifact.file}")
@@ -142,6 +147,9 @@ bundle.artifacts.eachWithIndex { artifact, index ->
     }
     if (artifact.scope == 'compile') dependencies.add('devBundleEmbedded', dependency)
     else if (artifact.mods.keySet().any { compileHosts.contains(it) }) dependencies.add('devBundleCompile', dependency)
+    if (artifact.mods.containsKey('gtceu') || artifact.scope == 'compile') {
+        artifacts.add('devGregTechApi', remappedJar) { builtBy dependency.map { it.files } }
+    }
     if (bundledMods && artifact.scope != 'compile') {
         def configuration = [runtime: 'devBundleRuntime', client: 'devBundleClient', shader: 'devBundleShaders'][artifact.scope]
         if (configuration == null) throw new GradleException("Unknown bundle scope: ${artifact.scope}")

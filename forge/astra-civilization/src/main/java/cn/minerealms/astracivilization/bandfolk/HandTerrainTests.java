@@ -8,6 +8,8 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -19,6 +21,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.registries.ForgeRegistries;
 
 @GameTestHolder(Bandfolk.ID)
 @PrefixGameTestTemplate(false)
@@ -130,7 +133,52 @@ public final class HandTerrainTests {
                 }).thenWaitUntil(() -> test.assertTrue(band.project == null, "The working hand did not resume building"))
                 .thenExecute(() -> test.assertTrue(level.getBlockState(gap).is(Blocks.COBBLESTONE)
                         && stock.countItem(Items.COBBLESTONE) == 1, "Platform material was not debited exactly once"))
-                .thenSucceed();
+                .thenExecute(() -> {
+                    stock.setItem(1, new ItemStack(Items.STONE_BRICKS, 4));
+                    assign(test, owner, HandTerrain.Kind.PAVE, left, right);
+                }).thenWaitUntil(() -> test.assertTrue(band.project == null, "The hired hand did not finish the road"))
+                .thenExecute(() -> {
+                    test.assertTrue(level.getBlockState(left).is(Blocks.STONE_BRICKS)
+                            && level.getBlockState(right).is(Blocks.STONE_BRICKS)
+                            && level.getBlockState(gap).is(Blocks.COBBLESTONE), "The road did not respect the platform");
+                    test.assertTrue(stock.countItem(Items.STONE_BRICKS) == 1, "Paving did not consume exactly three bricks");
+                }).thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_gregtech_inspection")
+    public static void dealsWithIncorrectAndCompleteGregTechPatterns(GameTestHelper test) {
+        if (!net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
+            test.succeed();
+            return;
+        }
+        var level = test.getLevel();
+        var controllerBlock = ForgeRegistries.BLOCKS.getValue(ResourceLocation.fromNamespaceAndPath("gtceu", "coke_oven"));
+        var casing = ForgeRegistries.BLOCKS.getValue(ResourceLocation.fromNamespaceAndPath("gtceu", "coke_oven_bricks"));
+        var location = test.absolutePos(new BlockPos(5, 5, 5));
+        level.setBlockAndUpdate(location, controllerBlock.defaultBlockState());
+        var controller = (com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine)
+                com.gregtechceu.gtceu.api.machine.MetaMachine.getMachine(level, location);
+        test.assertTrue(controller != null, "The GTCEu controller fixture was not created");
+        var front = Direction.NORTH;
+        controller.setFrontFacing(front);
+        var inward = front.getOpposite();
+        for (var pos : BlockPos.betweenClosed(location.west().below(), location.east().above().relative(inward, 2))) {
+            if (pos.equals(location)) continue;
+            level.setBlockAndUpdate(pos, pos.equals(location.relative(inward)) ? Blocks.AIR.defaultBlockState() : casing.defaultBlockState());
+        }
+        var wrong = location.above();
+        level.setBlockAndUpdate(wrong, Blocks.DIRT.defaultBlockState());
+        var failure = GregTechInspection.inspect(level, location);
+        test.assertTrue(failure.getContents() instanceof TranslatableContents detail
+                && detail.getKey().equals("bandfolk.terrain.inspect_fault") && detail.getArgs()[0].equals(wrong.getX())
+                && detail.getArgs()[1].equals(wrong.getY()) && detail.getArgs()[2].equals(wrong.getZ()),
+                "The inspection did not locate the wrong casing: " + failure);
+        test.assertTrue(level.getBlockState(wrong).is(Blocks.DIRT), "Inspection changed the world");
+        level.setBlockAndUpdate(wrong, casing.defaultBlockState());
+        var success = GregTechInspection.inspect(level, location);
+        test.assertTrue(success.getContents() instanceof TranslatableContents passed
+                && passed.getKey().equals("bandfolk.terrain.inspect_pass"), "GT rejected the repaired oven: " + success);
+        test.succeed();
     }
 
     private static void assign(GameTestHelper test, FakePlayer owner, HandTerrain.Kind kind, BlockPos first, BlockPos last) {
