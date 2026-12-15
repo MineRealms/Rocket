@@ -88,7 +88,7 @@ public final class HandGuard {
         }
         if (owners.isEmpty()) return null;
         var village = VillageTerritories.at(level, pos);
-        boolean witnessed = village == null || VillageRules.witnessed(level, village, pos, player);
+        boolean witnessed = village != null && VillageRules.witnessed(level, village, pos, player);
         var origin = GlobalPos.of(level.dimension(), pos.immutable());
         var notifiedHands = new LinkedHashMap<Band, List<HandEntity>>();
         for (Band owner : owners) {

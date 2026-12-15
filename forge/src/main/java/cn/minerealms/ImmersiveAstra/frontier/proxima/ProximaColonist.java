@@ -160,7 +160,9 @@ class ProximaColonist extends PathfinderMob implements ResidentBehavior.Resident
         if (isPersistenceRequired() && !hasRestriction()) restrictTo(blockPosition(), kind == Kind.WATCH ? 9 : 22);
         if (!kind.fungal) PlanetClimate.tickExposedResident(this);
         if (boss != null) boss.setProgress(getHealth() / getMaxHealth());
-        if (kind.fungal && getTarget() != null && !MindController.controlled(this)) castSpores(server, getTarget());
+        var target = getTarget();
+        if (kind.fungal && target != null && !MindController.controlled(this) && !resident.diggingUnderTarget(target))
+            castSpores(server, target);
     }
 
     void castSpores(ServerLevel level, LivingEntity target) {

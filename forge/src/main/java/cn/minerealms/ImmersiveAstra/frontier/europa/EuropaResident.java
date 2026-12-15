@@ -1,7 +1,6 @@
 package cn.minerealms.ImmersiveAstra.frontier.europa;
 
 import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
-import cn.minerealms.ImmersiveAstra.storage.NpcLoadout;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -66,10 +65,7 @@ final class EuropaResident extends AbstractVillager implements ResidentBehavior.
 
     @Override protected void customServerAiStep() {
         super.customServerAiStep();
-        if (!hasRestriction()) {
-            restrictTo(blockPosition(), 18);
-            NpcLoadout.equip(this, leader, true);
-        }
+        if (!hasRestriction()) restrictTo(blockPosition(), 18);
     }
 
     @Override protected InteractionResult mobInteract(Player player, InteractionHand hand) {

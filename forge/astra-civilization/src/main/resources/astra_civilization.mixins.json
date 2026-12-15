@@ -8,7 +8,7 @@
     "BandfolkVillagerBreedingMixin",
     "BandfolkZombieMixin",
     "BandfolkChestLootMixin",
-    "BandfolkMiningMixin"
+    "BandfolkMiningMixin", "VillageEmergencyMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.civilization;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.Species;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
+import cn.minerealms.ImmersiveAstra.storage.NpcSight;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -15,6 +16,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.AABB;
@@ -177,7 +179,7 @@ public final class AlienSettlementLaw extends SavedData {
             boolean killedLeader = suspect.getValue() == Long.MAX_VALUE;
             double distance = mob.distanceToSqr(player);
             if (!eligible(district, mob, player, killedLeader) || avenge && !killedLeader
-                    || killedLeader == avenge && distance >= nearest) continue;
+                    || killedLeader == avenge && distance >= nearest || !NpcCombat.canNotice(mob, player)) continue;
             best = player;
             nearest = distance;
             avenge = killedLeader;
@@ -189,7 +191,7 @@ public final class AlienSettlementLaw extends SavedData {
         return mob.level() == player.level() && player.isAlive() && !player.isCreative() && !player.isSpectator()
                 && !mob.isAlliedTo(player) && district.contains(mob.blockPosition())
                 && (!(mob instanceof ResidentBehavior.Resident resident) || resident.mayPursueInTerritory(player))
-                && district.coversTarget(mob, player) && (avenging || NpcCombat.inReachOfPursuit(mob, player, 10));
+                && district.coversTarget(mob, player) && (avenging || NpcCombat.inReachOfPursuit(mob, player, NpcSight.VIEW_RANGE));
     }
 
     void tickResident(District district, PathfinderMob mob) {
@@ -284,11 +286,14 @@ public final class AlienSettlementLaw extends SavedData {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void damaged(LivingDamageEvent event) {
         if (event.getAmount() <= 0 || !(event.getEntity() instanceof PathfinderMob mob)
-                || !(event.getSource().getEntity() instanceof ServerPlayer player)
+                || !(mob.level() instanceof ServerLevel level) || !(event.getSource().getEntity() instanceof LivingEntity attacker)
                 || event.getSource().is(net.minecraft.world.damagesource.DamageTypes.THORNS)) return;
         var behavior = ResidentBehavior.of(mob);
-        if (behavior == null || mob.level() != player.level()) return;
-        var district = behavior.district(player.serverLevel());
+        if (behavior == null || mob.level() != attacker.level() || mob.isAlliedTo(attacker)) return;
+        if (mob.isSleeping()) mob.stopSleeping();
+        mob.getLookControl().setLookAt(attacker, 30, 30);
+        if (!(attacker instanceof ServerPlayer player)) return;
+        var district = behavior.district(level);
         if (district != null && district.contains(mob.blockPosition()) && district.coversTarget(mob, player)
                 && !mob.isAlliedTo(player)) report(district, player);
     }

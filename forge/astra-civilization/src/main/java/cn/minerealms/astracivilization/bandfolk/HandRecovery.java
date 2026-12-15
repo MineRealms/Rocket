@@ -102,8 +102,16 @@ final class HandRecovery {
         nextEmergencySupplies = hand.tickCount + 45;
         if (needsMedicine && (takeMeal(hand.provisions) || takeMeal(hand.getInventory())
                 || seekBox(level, team, false, Errand.MEAL))) return;
-        if (needsWeapon && !hand.brain.armFromGround(false) && !takeGear(hand.valuables) && !takeGear(hand.getInventory()))
+        if (needsWeapon && !hand.brain.armFromGround(false) && !takeWeapon(hand.valuables) && !takeWeapon(hand.getInventory()))
             seekBox(level, team, false, Errand.GEAR);
+    }
+
+    private boolean takeWeapon(Container source) {
+        int slot = NpcMedicine.gearSlot(source, hand, HandEntity::isMeleeWeapon, hand::canStowReplacedGear);
+        if (slot < 0) return false;
+        hand.equipFoundGear(source.removeItem(slot, 1));
+        source.setChanged();
+        return true;
     }
 
     private boolean canTreat(HandEntity other, BandData.Band team) {

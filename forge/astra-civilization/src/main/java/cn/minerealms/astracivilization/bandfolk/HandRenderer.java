@@ -74,9 +74,8 @@ public final class HandRenderer extends HumanoidMobRenderer<Villager, HumanoidMo
         @Override protected void renderArmWithItem(LivingEntity entity, ItemStack stack,
                 ItemDisplayContext perspective, HumanoidArm arm, PoseStack pose, MultiBufferSource buffers, int light) {
             if (entity instanceof HandEntity hand) {
-                var other = arm == hand.getMainArm() ? hand.getOffhandItem() : hand.getMainHandItem();
-                if (hand.rangedStance() && HandEntity.isMeleeWeapon(stack) && other.getItem() instanceof BowItem
-                        || !hand.rangedStance() && stack.getItem() instanceof BowItem && HandEntity.isMeleeWeapon(other)) return;
+                var handSlot = arm == hand.getMainArm() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+                if (!hand.displaysGear(handSlot)) return;
             }
             super.renderArmWithItem(entity, stack, perspective, arm, pose, buffers, light);
         }

@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.venus;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.civilization.ResidentWeaponLayer;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelLayers;
@@ -13,7 +14,6 @@ import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
-import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Mob;
@@ -45,7 +45,7 @@ public final class VenusRenderers {
             addLayer(new HumanoidArmorLayer<>(this,
                     new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                     new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)), context.getModelManager()));
-            addLayer(new ItemInHandLayer<>(this, context.getItemInHandRenderer()));
+            addLayer(new ResidentWeaponLayer<>(this, context.getItemInHandRenderer(), true));
         }
 
         @Override public ResourceLocation getTextureLocation(VenusResident entity) {

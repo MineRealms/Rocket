@@ -1,0 +1,255 @@
+package @PACKAGE@;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.function.Predicate;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.HitResult;
+
+public final class NpcEmergency {
+    public static final int EXPLOSION_RANGE = 30;
+    private static final int RESPONSE_RANGE = 20;
+    private static final int MAX_JOBS = 512;
+    private static final Map<ServerLevel, Incidents> LEVELS = new WeakHashMap<>();
+
+    private enum Kind { FIRE, LAVA, WATER, OBSTRUCTION }
+
+    private static final class Incident {
+        final BlockPos pos;
+        final Kind kind;
+        final BlockState previous;
+        final BlockState added;
+        final long reportedAt;
+        UUID responder;
+        long assignedUntil;
+
+        Incident(BlockPos pos, Kind kind, BlockState previous, BlockState added, long reportedAt) {
+            this.pos = pos.immutable();
+            this.kind = kind;
+            this.previous = previous;
+            this.added = added;
+            this.reportedAt = reportedAt;
+        }
+
+        boolean stillPresent(BlockState current) {
+            return switch (kind) {
+                case FIRE -> current.is(BlockTags.FIRE);
+                case LAVA -> current.getBlock() instanceof LiquidBlock && current.getFluidState().is(FluidTags.LAVA);
+                case WATER -> current.getBlock() instanceof LiquidBlock && current.getFluidState().is(FluidTags.WATER);
+                case OBSTRUCTION -> current.equals(added);
+            };
+        }
+    }
+
+    private static final class Incidents {
+        final Map<BlockPos, Incident> jobs = new LinkedHashMap<>();
+        final Map<Long, Long> fireAlerts = new HashMap<>();
+
+        void prune(ServerLevel level) {
+            long now = level.getGameTime();
+            jobs.values().removeIf(job -> job.reportedAt + 4800 < now
+                    || level.hasChunkAt(job.pos) && !job.stillPresent(level.getBlockState(job.pos)));
+            fireAlerts.values().removeIf(last -> last < now);
+        }
+    }
+
+    private final PathfinderMob mob;
+    private Incident assigned;
+    private long nextSearch;
+    private long nextMove;
+    private long giveUp;
+
+    public NpcEmergency(PathfinderMob mob) { this.mob = mob; }
+
+    public static boolean isNewHazard(BlockState before, BlockState after) {
+        return hazard(before, after) != null;
+    }
+
+    private static @Nullable Kind hazard(BlockState before, BlockState after) {
+        if (after.is(BlockTags.FIRE) && !before.is(BlockTags.FIRE)) return Kind.FIRE;
+        if (!before.isAir() || !(after.getBlock() instanceof LiquidBlock)) return null;
+        if (after.getFluidState().is(FluidTags.LAVA)) return Kind.LAVA;
+        return after.getFluidState().is(FluidTags.WATER) ? Kind.WATER : null;
+    }
+
+    public static void trackHazard(ServerLevel level, BlockPos pos, BlockState before, BlockState after,
+                                   Predicate<BlockPos> inClaim) {
+        var kind = hazard(before, after);
+        if (kind == null || !inClaim.test(pos)) return;
+        var fluid = after.getFluidState();
+        if (kind == Kind.FIRE || fluid.isSource()) {
+            record(level, pos, before, after, kind);
+            return;
+        }
+        // Contain an incoming flow at the boundary. The rest recedes once its path is blocked.
+        var fluidTag = kind == Kind.WATER ? FluidTags.WATER : FluidTags.LAVA;
+        for (var direction : Direction.values()) {
+            if (direction == Direction.DOWN) continue;
+            var neighbor = pos.relative(direction);
+            if (level.hasChunkAt(neighbor) && level.getFluidState(neighbor).is(fluidTag) && !inClaim.test(neighbor)) {
+                record(level, pos, before, after, kind);
+                return;
+            }
+        }
+    }
+
+    public static void trackObstruction(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
+        if (!before.isAir() || after.hasBlockEntity() || after.is(BlockTags.DOORS)
+                || after.getCollisionShape(level, pos).isEmpty() || !after.getFluidState().isEmpty()) return;
+        boolean blocksPath = level.getBlockState(pos.below()).is(Blocks.DIRT_PATH);
+        if (!blocksPath) {
+            for (var direction : Direction.Plane.HORIZONTAL) {
+                if (level.getBlockState(pos.relative(direction)).is(BlockTags.DOORS)) {
+                    blocksPath = true;
+                    break;
+                }
+            }
+        }
+        if (blocksPath) record(level, pos, before, after, Kind.OBSTRUCTION);
+    }
+
+    private static void record(ServerLevel level, BlockPos pos, BlockState before, BlockState after, Kind kind) {
+        var incidents = LEVELS.computeIfAbsent(level, ignored -> new Incidents());
+        var old = incidents.jobs.get(pos);
+        if (old != null && old.kind == kind && old.stillPresent(after)) return;
+        if (incidents.jobs.size() >= MAX_JOBS) {
+            incidents.prune(level);
+            if (incidents.jobs.size() >= MAX_JOBS) {
+                var oldest = incidents.jobs.keySet().iterator();
+                oldest.next();
+                oldest.remove();
+            }
+        }
+        incidents.jobs.put(pos.immutable(), new Incident(pos, kind, before, after, level.getGameTime()));
+    }
+
+    public boolean begin(ServerLevel level, Predicate<BlockPos> inClaim) {
+        var incidents = LEVELS.get(level);
+        long now = level.getGameTime();
+        if (incidents == null || incidents.jobs.isEmpty() || mob.isBaby() || now < nextSearch) return false;
+        nextSearch = now + 12 + (mob.getId() & 7);
+
+        Incident best = null;
+        double bestDistance = Double.POSITIVE_INFINITY;
+        for (var job : incidents.jobs.values()) {
+            if (job.assignedUntil > now || job.reportedAt + 4800 < now
+                    || job.kind == Kind.OBSTRUCTION && (mob.isSleeping() || job.reportedAt + 40 > now)) continue;
+            double distance = job.pos.distToCenterSqr(mob.position());
+            if (distance > RESPONSE_RANGE * RESPONSE_RANGE || best != null
+                    && (job.kind.ordinal() > best.kind.ordinal() || job.kind == best.kind && distance >= bestDistance)) continue;
+            if (!level.hasChunkAt(job.pos) || !job.stillPresent(level.getBlockState(job.pos)) || !inClaim.test(job.pos)) continue;
+            best = job;
+            bestDistance = distance;
+        }
+        if (best == null) return false;
+        assigned = best;
+        best.responder = mob.getUUID();
+        best.assignedUntil = now + 240;
+        giveUp = now + 180;
+        nextMove = now;
+        if (mob.isSleeping()) mob.stopSleeping();
+        if (best.kind == Kind.FIRE) {
+            long chunk = ChunkPos.asLong(best.pos);
+            if (incidents.fireAlerts.getOrDefault(chunk, 0L) <= now) {
+                incidents.fireAlerts.put(chunk, now + 160);
+                level.playSound(null, best.pos, SoundEvents.BELL_BLOCK, SoundSource.BLOCKS, 1, 1);
+            }
+        }
+        return true;
+    }
+
+    public boolean isWorking() { return assigned != null; }
+
+    public boolean advance(ServerLevel level, Predicate<BlockPos> inClaim) {
+        var job = assigned;
+        if (job == null) return false;
+        long now = level.getGameTime();
+        if (now >= giveUp || !mob.getUUID().equals(job.responder) || !inClaim.test(job.pos)
+                || !level.hasChunkAt(job.pos) || !job.stillPresent(level.getBlockState(job.pos))) {
+            stop();
+            return false;
+        }
+        var center = job.pos.getCenter();
+        mob.getLookControl().setLookAt(center.x, center.y, center.z, 30, 30);
+        if (center.distanceToSqr(mob.getEyePosition()) <= 9) {
+            var hit = level.clip(new ClipContext(mob.getEyePosition(), center,
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mob));
+            if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(job.pos)) {
+                finish(level, job);
+                stop();
+                return false;
+            }
+        }
+        if (now < nextMove) return true;
+        nextMove = now + 15;
+        var destinations = approachPositions(level, job.pos);
+        var path = destinations.isEmpty() ? null : mob.getNavigation().createPath(destinations, 0);
+        if (path != null && path.canReach() && mob.getNavigation().moveTo(path, 1.12)) return true;
+        job.responder = null;
+        assigned = null;
+        mob.getNavigation().stop();
+        return false;
+    }
+
+    private static Set<BlockPos> approachPositions(ServerLevel level, BlockPos job) {
+        Set<BlockPos> approaches = new HashSet<>();
+        for (var direction : Direction.Plane.HORIZONTAL) {
+            for (int height = -1; height <= 1; height++) {
+                var pos = job.relative(direction).above(height);
+                if (level.hasChunkAt(pos) && level.getFluidState(pos).isEmpty() && level.getFluidState(pos.above()).isEmpty()
+                        && level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()
+                        && level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty()
+                        && level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) approaches.add(pos);
+            }
+        }
+        return approaches;
+    }
+
+    private void finish(ServerLevel level, Incident job) {
+        var current = level.getBlockState(job.pos);
+        var replacement = job.kind == Kind.LAVA || job.kind == Kind.WATER
+                ? Blocks.COBBLESTONE.defaultBlockState() : job.previous;
+        if (!level.setBlockAndUpdate(job.pos, replacement)) return;
+        var incidents = LEVELS.get(level);
+        if (incidents != null) incidents.jobs.remove(job.pos, job);
+        mob.swing(InteractionHand.MAIN_HAND);
+        if (job.kind == Kind.OBSTRUCTION) Block.dropResources(current, level, job.pos, null, mob, ItemStack.EMPTY);
+        else level.playSound(null, job.pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, .6f, 1);
+    }
+
+    public void stop() {
+        if (assigned == null) return;
+        if (mob.getUUID().equals(assigned.responder)) {
+            assigned.responder = null;
+            assigned.assignedUntil = 0;
+        }
+        assigned = null;
+        mob.getNavigation().stop();
+    }
+
+    public static void prune(ServerLevel level) {
+        var incidents = LEVELS.get(level);
+        if (incidents != null) incidents.prune(level);
+    }
+}

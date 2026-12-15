@@ -12,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
@@ -38,6 +39,7 @@ final class VillageTerritories extends SavedData {
         UUID lord;
         boolean lordDead;
         @Nullable private TerrainHeight terrainHeight;
+        private List<BoundingBox> footprint = List.of();
 
         Territory(long id, Set<Long> chunks) {
             this.id = id;
@@ -46,7 +48,19 @@ final class VillageTerritories extends SavedData {
 
         boolean permits(UUID player) { return lord != null && !lordDead && permits.contains(player); }
 
-        boolean contains(BlockPos pos) { return chunks.contains(ChunkPos.asLong(pos)); }
+        boolean contains(BlockPos pos) {
+            if (!chunks.contains(ChunkPos.asLong(pos))) return false;
+            return footprint.isEmpty() || footprint.stream().anyMatch(piece -> coversColumn(piece, pos));
+        }
+
+        private static boolean coversColumn(BoundingBox piece, BlockPos pos) {
+            return pos.getX() >= piece.minX() && pos.getX() <= piece.maxX()
+                    && pos.getZ() >= piece.minZ() && pos.getZ() <= piece.maxZ();
+        }
+
+        void rememberFootprint(List<BoundingBox> pieces) {
+            footprint = List.copyOf(pieces);
+        }
 
         void rememberTerrain(BoundingBox bounds) {
             terrainHeight = new TerrainHeight(bounds.minY() - 6, bounds.maxY() + 6);
@@ -54,6 +68,12 @@ final class VillageTerritories extends SavedData {
 
         boolean protectsAtHeight(int y) {
             return terrainHeight == null || terrainHeight.contains(y);
+        }
+
+        boolean protects(BlockPos pos) {
+            return footprint.isEmpty() ? contains(pos) && protectsAtHeight(pos.getY())
+                    : footprint.stream().anyMatch(piece -> coversColumn(piece, pos)
+                            && pos.getY() >= piece.minY() - 6 && pos.getY() <= piece.maxY() + 6);
         }
 
         AABB bounds(ServerLevel level) {
@@ -70,7 +90,7 @@ final class VillageTerritories extends SavedData {
     }
 
     private final Map<Long, Territory> territories = new HashMap<>();
-    private final Map<Long, Territory> byChunk = new HashMap<>();
+    private final Map<Long, Set<Territory>> byChunk = new HashMap<>();
     private final Map<UUID, Long> deathCounts = new HashMap<>();
     private final Set<Long> checkedChunks = new LinkedHashSet<>();
 
@@ -91,7 +111,7 @@ final class VillageTerritories extends SavedData {
 
     @Nullable static Territory at(ServerLevel level, BlockPos pos) {
         if (level.dimension() != Level.OVERWORLD) return null;
-        return get(level).discover(level, new ChunkPos(pos));
+        return get(level).discover(level, pos);
     }
 
     static boolean protectsTerrain(ServerLevel level, BlockPos pos) {
@@ -105,24 +125,42 @@ final class VillageTerritories extends SavedData {
                 break;
             }
         }
-        return village.protectsAtHeight(pos.getY());
+        return village.protects(pos);
     }
 
     @Nullable
-    private Territory discover(ServerLevel level, ChunkPos chunk) {
+    private Territory discover(ServerLevel level, BlockPos pos) {
+        var chunk = new ChunkPos(pos);
         long key = chunk.toLong();
-        var known = byChunk.get(key);
-        if (known != null || checkedChunks.contains(key)) return known;
+        var known = matching(key, pos);
+        if (known != null && !known.footprint.isEmpty() || checkedChunks.contains(key)) return known;
         var loaded = level.getChunkSource().getChunkNow(chunk.x, chunk.z);
-        if (loaded == null) return null;
+        if (loaded == null) return known;
         if (checkedChunks.size() >= 4096) checkedChunks.remove(checkedChunks.iterator().next());
         checkedChunks.add(key);
-        if (!loaded.hasAnyStructureReferences()) return null;
-        for (var start : villageStarts(level, chunk)) {
-            long id = start.getChunkPos().toLong();
-            if (!territories.containsKey(id)) register(id, villageChunks(start)).rememberTerrain(start.getBoundingBox());
+        if (loaded.hasAnyStructureReferences()) {
+            for (var start : villageStarts(level, chunk)) {
+                long id = start.getChunkPos().toLong();
+                var village = territories.get(id);
+                if (village == null) village = register(id, villageChunks(start));
+                if (village.footprint.isEmpty()) {
+                    village.rememberFootprint(start.getPieces().stream().map(piece -> piece.getBoundingBox()).toList());
+                    village.rememberTerrain(start.getBoundingBox());
+                    setDirty();
+                }
+            }
         }
-        return byChunk.get(key);
+        return matching(key, pos);
+    }
+
+    @Nullable private Territory matching(long chunk, BlockPos pos) {
+        var candidates = byChunk.get(chunk);
+        if (candidates == null) return null;
+        Territory match = null;
+        for (var village : candidates) {
+            if (village.contains(pos) && (match == null || village.id < match.id)) match = village;
+        }
+        return match;
     }
 
     private static List<StructureStart> villageStarts(ServerLevel level, ChunkPos chunk) {
@@ -145,8 +183,9 @@ final class VillageTerritories extends SavedData {
 
     Territory register(long id, Set<Long> chunks) {
         var territory = new Territory(id, Set.copyOf(chunks));
-        territories.put(id, territory);
-        chunks.forEach(chunk -> byChunk.putIfAbsent(chunk, territory));
+        var replaced = territories.put(id, territory);
+        if (replaced != null) replaced.chunks.forEach(chunk -> byChunk.get(chunk).remove(replaced));
+        chunks.forEach(chunk -> byChunk.computeIfAbsent(chunk, ignored -> new LinkedHashSet<>()).add(territory));
         setDirty();
         return territory;
     }
@@ -164,7 +203,7 @@ final class VillageTerritories extends SavedData {
             }
             boolean vengeance = entry.getValue() == Long.MAX_VALUE;
             if ((vengeanceOnly && !vengeance) || !(level.getEntity(entry.getKey()) instanceof ServerPlayer suspect)
-                    || !targetable(level, territory, suspect) || !vengeance && !VillageRules.canSeeSuspect(resident, suspect)) continue;
+                    || !targetable(level, territory, suspect) || !VillageRules.canSeeSuspect(resident, suspect)) continue;
             if (nearest == null || resident.distanceToSqr(suspect) < resident.distanceToSqr(nearest)) nearest = suspect;
         }
         return nearest;
@@ -185,6 +224,13 @@ final class VillageTerritories extends SavedData {
             if (territory.terrainHeight != null) {
                 tag.putInt("TerrainMinY", territory.terrainHeight.min());
                 tag.putInt("TerrainMaxY", territory.terrainHeight.max());
+            }
+            if (!territory.footprint.isEmpty()) {
+                var pieces = new ListTag();
+                for (var box : territory.footprint) {
+                    pieces.add(new IntArrayTag(new int[]{box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ()}));
+                }
+                tag.put("Footprint", pieces);
             }
             if (territory.lord != null) tag.putUUID("Lord", territory.lord);
             tag.putBoolean("LordDead", territory.lordDead);
@@ -226,6 +272,12 @@ final class VillageTerritories extends SavedData {
             var territory = data.register(tag.getLong("Start"), chunks);
             if (tag.contains("TerrainMinY", Tag.TAG_INT) && tag.contains("TerrainMaxY", Tag.TAG_INT))
                 territory.terrainHeight = new TerrainHeight(tag.getInt("TerrainMinY"), tag.getInt("TerrainMaxY"));
+            var pieces = new java.util.ArrayList<BoundingBox>();
+            for (Tag piece : tag.getList("Footprint", Tag.TAG_INT_ARRAY)) {
+                int[] box = ((IntArrayTag)piece).getAsIntArray();
+                if (box.length == 6) pieces.add(new BoundingBox(box[0], box[1], box[2], box[3], box[4], box[5]));
+            }
+            if (!pieces.isEmpty()) territory.rememberFootprint(pieces);
             territory.lordDead = tag.getBoolean("LordDead");
             territory.lord = !territory.lordDead && tag.hasUUID("Lord") ? tag.getUUID("Lord") : null;
             for (Tag permit : tag.getList("Permits", Tag.TAG_INT_ARRAY)) territory.permits.add(NbtUtils.loadUUID(permit));

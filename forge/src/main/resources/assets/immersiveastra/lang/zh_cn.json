@@ -1566,6 +1566,8 @@
   "biology.immersiveastra.sulfur_source": "取样来源　%s",
   "biology.immersiveastra.generator_energy": "已储存 %s / %s FE",
   "civilization.immersiveastra.protected_site": "这里的居民发现你动了他们领地里的东西。",
+  "civilization.immersiveastra.held_hazard": "居民看见了你手里的危险物品，已将你列为领地通缉对象。",
+  "civilization.immersiveastra.hazard_forbidden": "此领地禁止倒放液体或点火。",
   "immersiveastra.telemetry.signals_toggle": "信号网络",
   "immersiveastra.telemetry.signals_title": "已绑定的信号网络",
   "immersiveastra.telemetry.signal_endpoint": "%s [%s] %s · %s",

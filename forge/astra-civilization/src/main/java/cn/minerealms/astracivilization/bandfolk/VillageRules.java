@@ -1,11 +1,20 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import cn.minerealms.astracivilization.storage.NpcCombat;
+import cn.minerealms.astracivilization.storage.NpcEmergency;
+import cn.minerealms.astracivilization.storage.NpcHazards;
+import cn.minerealms.astracivilization.storage.NpcSight;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -13,6 +22,7 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
@@ -22,10 +32,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.FillBucketEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.fml.common.Mod;
@@ -34,8 +48,11 @@ import net.minecraftforge.fml.common.Mod;
 public final class VillageRules {
     static final int HIRING_FEE = 64;
     private static final int ALERT_TICKS = 1200;
-    private static final double WITNESS_RANGE = 16;
+    private static final int WITNESS_RANGE = NpcSight.VIEW_RANGE;
     private static final ThreadLocal<Deque<MiningFrame>> MINING = new ThreadLocal<>();
+    private static final Map<ServerPlayer, BlockCorrection> BLOCK_CORRECTIONS = new WeakHashMap<>();
+
+    private record BlockCorrection(ServerLevel level, Set<BlockPos> positions) {}
 
     private static final class MiningFrame {
         final BlockPos pos;
@@ -209,27 +226,102 @@ public final class VillageRules {
     }
 
     static boolean witnessed(ServerLevel level, VillageTerritories.Territory village, BlockPos pos, ServerPlayer player) {
+        return witnessed(level, village, pos, player, Map.of());
+    }
+
+    private static boolean witnessed(ServerLevel level, VillageTerritories.Territory village, BlockPos pos,
+                                       ServerPlayer player, Map<BlockPos, BlockState> beforePlacement) {
         return !level.getEntitiesOfClass(HandEntity.class, new AABB(pos).inflate(WITNESS_RANGE),
                 hand -> hand.commander() == null && !hand.wasHired()
                         && Objects.equals(hand.homeVillage(), village.id)
-                        && village.contains(hand.blockPosition()) && canWitness(hand, player, pos)).isEmpty();
+                        && village.contains(hand.blockPosition())
+                        && canWitness(hand, player, pos, beforePlacement)).isEmpty();
     }
 
     static boolean canSeeSuspect(HandEntity resident, ServerPlayer player) {
-        return resident.isAlive() && !resident.isSleeping() && NpcCombat.inReachOfPursuit(resident, player, WITNESS_RANGE)
-                && NpcCombat.canSee(resident, player);
+        return inWitnessRange(resident, player) && NpcCombat.canNotice(resident, player);
+    }
+
+    private static boolean inWitnessRange(HandEntity resident, ServerPlayer player) {
+        return resident.isAlive() && !resident.isSleeping() && resident.distanceToSqr(player) <= WITNESS_RANGE * WITNESS_RANGE;
     }
 
     static boolean canWitness(HandEntity resident, ServerPlayer player, BlockPos pos) {
-        if (!canSeeSuspect(resident, player) || !pos.closerToCenterThan(resident.getEyePosition(), WITNESS_RANGE)) return false;
-        var hit = resident.level().clip(new ClipContext(resident.getEyePosition(), pos.getCenter(),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, resident));
+        return canWitness(resident, player, pos, Map.of());
+    }
+
+    private static boolean canWitness(HandEntity resident, ServerPlayer player, BlockPos pos,
+                                      Map<BlockPos, BlockState> beforePlacement) {
+        if (!inWitnessRange(resident, player) || !pos.closerToCenterThan(resident.getEyePosition(), WITNESS_RANGE)
+                || !NpcSight.isFacing(resident, player.getEyePosition()) || !NpcSight.isFacing(resident, pos.getCenter())) return false;
+        if (!NpcCombat.canSee(resident, player) && (beforePlacement.isEmpty()
+                || witnessRay(resident, player.getEyePosition(), beforePlacement).getType() != HitResult.Type.MISS)) return false;
+        var hit = witnessRay(resident, pos.getCenter(), beforePlacement);
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
     }
 
+    private static BlockHitResult witnessRay(HandEntity resident, Vec3 point, Map<BlockPos, BlockState> beforePlacement) {
+        return resident.level().clip(new ClipContext(resident.getEyePosition(), point,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, resident) {
+            @Override public VoxelShape getBlockShape(BlockState state, BlockGetter level, BlockPos pos) {
+                return super.getBlockShape(beforePlacement.getOrDefault(pos, state), level, pos);
+            }
+        });
+    }
+
+    public static void emergencyBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
+        if (NpcEmergency.isNewHazard(before, after))
+            NpcEmergency.trackHazard(level, pos, before, after, neighbor -> VillageTerritories.protectsTerrain(level, neighbor));
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void noteObstruction(BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || bypass(player)) return;
+        var level = player.serverLevel();
+        var snapshots = event instanceof BlockEvent.EntityMultiPlaceEvent multi
+                ? multi.getReplacedBlockSnapshots() : java.util.List.of(event.getBlockSnapshot());
+        for (var snapshot : snapshots) {
+            var pos = snapshot.getPos();
+            if (VillageTerritories.protectsTerrain(level, pos))
+                NpcEmergency.trackObstruction(level, pos, snapshot.getReplacedBlock(), level.getBlockState(pos));
+        }
+    }
+
+    @SubscribeEvent public static void hearExplosion(ExplosionEvent.Detonate event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
+        var center = event.getExplosion().getPosition();
+        var area = new AABB(center, center).inflate(NpcEmergency.EXPLOSION_RANGE);
+        for (var hand : level.getEntitiesOfClass(HandEntity.class, area, HandEntity::isAlive)) {
+            if (hand.distanceToSqr(center) > NpcEmergency.EXPLOSION_RANGE * NpcEmergency.EXPLOSION_RANGE) continue;
+            if (hand.isSleeping()) hand.stopSleeping();
+            hand.getLookControl().setLookAt(center.x, center.y, center.z, 30, 30);
+        }
+    }
+
+    @SubscribeEvent public static void pruneEmergencyJobs(TickEvent.LevelTickEvent event) {
+        if (event.phase == TickEvent.Phase.END && event.level instanceof ServerLevel level && level.getGameTime() % 100 == 0)
+            NpcEmergency.prune(level);
+    }
+
     @SubscribeEvent public static void playerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase == TickEvent.Phase.END && event.player instanceof ServerPlayer player && player.tickCount % 40 == 0)
-            refreshPermit(player);
+        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) return;
+        if (player.tickCount % 40 == 0) refreshPermit(player);
+        if (player.tickCount % 20 == 0) observeHeldHazard(player);
+    }
+
+    static void observeHeldHazard(ServerPlayer player) {
+        if (!player.isAlive() || bypass(player)
+                || !(NpcHazards.dangerous(player.getMainHandItem()) || NpcHazards.dangerous(player.getOffhandItem()))) return;
+        var level = player.serverLevel();
+        var pos = player.blockPosition();
+        var village = VillageTerritories.at(level, pos);
+        if (village == null || level.getEntitiesOfClass(HandEntity.class, player.getBoundingBox().inflate(WITNESS_RANGE),
+                hand -> hand.commander() == null && !hand.wasHired() && Objects.equals(hand.homeVillage(), village.id)
+                        && village.contains(hand.blockPosition()) && canSeeSuspect(hand, player)).isEmpty()) return;
+        long until = village.wanted.getOrDefault(player.getUUID(), 0L);
+        long now = level.getGameTime();
+        if (until < now + ALERT_TICKS / 2) report(level, village, player);
+        if (until <= now) message(player, "held_hazard");
     }
 
     private static void refreshPermit(ServerPlayer player) {
@@ -262,8 +354,14 @@ public final class VillageRules {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void miningAboutToComplete(BlockEvent.BreakEvent event) {
+        if (!(event.getPlayer() instanceof ServerPlayer player)) return;
+        if (reportIfWitnessed(player, event.getPos(), Map.of(), "mining_prevented")) {
+            event.setCanceled(true);
+            correctBlockAfterInteraction(player, event.getPos());
+            return;
+        }
         var frames = MINING.get();
-        if (frames == null || !(event.getPlayer() instanceof ServerPlayer player)) return;
+        if (frames == null) return;
         var frame = frames.peek();
         if (frame != null && frame.pos.equals(event.getPos())) frame.attempt = beginMining(player, event.getPos());
     }
@@ -280,45 +378,122 @@ public final class VillageRules {
         var level = player.serverLevel();
         var state = level.getBlockState(pos);
         if (state.isAir()) return new MiningAttempt(level, state, null);
-        var village = bypass(player) ? null : VillageTerritories.at(level, pos);
-        boolean witnessed = village != null && witnessed(level, village, pos, player);
-        var storage = HandGuard.watchMining(level, pos, state, player);
-        return new MiningAttempt(level, state, witnessed || storage != null ? () -> {
-            if (witnessed) {
-                report(level, village, player);
-                message(player, "mining_alarm");
-            }
-            if (storage != null) storage.run();
-        } : null);
+        return new MiningAttempt(level, state, HandGuard.watchMining(level, pos, state, player));
     }
 
-    @SubscribeEvent public static void placeBlock(BlockEvent.EntityPlaceEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void placeBlock(BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || bypass(player)) return;
         if (event instanceof BlockEvent.EntityMultiPlaceEvent multi) {
-            for (var block : multi.getReplacedBlockSnapshots()) {
-                if (protectedLand(player, block.getPos())) { event.setCanceled(true); return; }
+            var beforePlacement = new LinkedHashMap<BlockPos, BlockState>();
+            for (var block : multi.getReplacedBlockSnapshots())
+                beforePlacement.putIfAbsent(block.getPos(), block.getReplacedBlock());
+            for (var entry : beforePlacement.entrySet()) {
+                var pos = entry.getKey();
+                if (NpcHazards.placedFireOrLiquid(entry.getValue(), player.level().getBlockState(pos))
+                        && denyHazard(player, pos)) {
+                    event.setCanceled(true);
+                    beforePlacement.keySet().forEach(affected -> correctBlockAfterInteraction(player, affected));
+                    return;
+                }
             }
-        } else if (protectedLand(player, event.getPos())) event.setCanceled(true);
+            for (var pos : beforePlacement.keySet()) {
+                if (reportIfWitnessed(player, pos, beforePlacement, "placement_alarm")) return;
+            }
+        } else {
+            var pos = event.getPos();
+            var before = event.getBlockSnapshot().getReplacedBlock();
+            if (NpcHazards.placedFireOrLiquid(before, player.level().getBlockState(pos)) && denyHazard(player, pos)) {
+                event.setCanceled(true);
+                correctBlockAfterInteraction(player, pos);
+                return;
+            }
+            // Forge fires this after placement. The new wall must not hide the player who just built it.
+            reportIfWitnessed(player, pos, Map.of(pos, before), "placement_alarm");
+        }
+    }
+
+    private static void correctBlockAfterInteraction(ServerPlayer player, BlockPos pos) {
+        var level = player.serverLevel();
+        var correction = BLOCK_CORRECTIONS.get(player);
+        if (correction == null || correction.level() != level) {
+            correction = new BlockCorrection(level, new LinkedHashSet<>());
+            BLOCK_CORRECTIONS.put(player, correction);
+        }
+        correction.positions().add(pos.immutable());
+    }
+
+    @SubscribeEvent public static void correctDeniedBlocks(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || BLOCK_CORRECTIONS.isEmpty()) return;
+        var pending = BLOCK_CORRECTIONS.entrySet().iterator();
+        while (pending.hasNext()) {
+            var entry = pending.next();
+            var player = entry.getKey();
+            var correction = entry.getValue();
+            var level = correction.level();
+            if (level.getServer() != event.getServer()) continue;
+            pending.remove();
+            if (player.isRemoved() || player.level() != level || player.connection == null) continue;
+            // Read the authoritative state after the denied interaction has completed.
+            for (var pos : correction.positions()) {
+                if (!level.hasChunkAt(pos)) continue;
+                player.connection.send(new ClientboundBlockUpdatePacket(level, pos));
+                var blockEntity = level.getBlockEntity(pos);
+                var update = blockEntity == null ? null : blockEntity.getUpdatePacket();
+                if (update != null) player.connection.send(update);
+            }
+        }
     }
 
     @SubscribeEvent public static void useTool(BlockEvent.BlockToolModificationEvent event) {
         if (!event.isSimulated() && event.getPlayer() instanceof ServerPlayer player
-                && protectedLand(player, event.getPos())) event.setCanceled(true);
+                && protectedLand(player, event.getPos())) {
+            event.setCanceled(true);
+            correctBlockAfterInteraction(player, event.getPos());
+        }
     }
 
     @SubscribeEvent public static void useBucket(FillBucketEvent event) {
         if (event.getEntity() instanceof ServerPlayer player && event.getTarget() instanceof BlockHitResult hit
-                && (protectedLand(player, hit.getBlockPos())
-                || protectedLand(player, hit.getBlockPos().relative(hit.getDirection())))) event.setCanceled(true);
+                && (NpcHazards.pours(event.getEmptyBucket())
+                    && denyHazard(player, NpcHazards.liquidDestination(player.serverLevel(), hit, event.getEmptyBucket()))
+                || protectedLand(player, hit.getBlockPos())
+                || protectedLand(player, hit.getBlockPos().relative(hit.getDirection())))) {
+            event.setCanceled(true);
+            correctBlockAfterInteraction(player, hit.getBlockPos());
+            correctBlockAfterInteraction(player, hit.getBlockPos().relative(hit.getDirection()));
+        }
+    }
+
+    @SubscribeEvent public static void useIgniter(PlayerInteractEvent.RightClickBlock event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || !NpcHazards.ignition(event.getItemStack())) return;
+        var face = event.getFace();
+        if (denyHazard(player, event.getPos()) || face != null && denyHazard(player, event.getPos().relative(face))) {
+            event.setUseItem(net.minecraftforge.eventbus.api.Event.Result.DENY);
+            correctBlockAfterInteraction(player, event.getPos());
+            if (face != null) correctBlockAfterInteraction(player, event.getPos().relative(face));
+        }
+    }
+
+    private static boolean denyHazard(ServerPlayer player, BlockPos pos) {
+        if (bypass(player) || !VillageTerritories.protectsTerrain(player.serverLevel(), pos)) return false;
+        observeHeldHazard(player);
+        message(player, "hazard_forbidden");
+        return true;
     }
 
     private static boolean protectedLand(ServerPlayer player, BlockPos pos) {
+        return reportIfWitnessed(player, pos, Map.of(), "protected_land");
+    }
+
+    private static boolean reportIfWitnessed(ServerPlayer player, BlockPos pos,
+                                             Map<BlockPos, BlockState> beforePlacement, String alert) {
         if (bypass(player)) return false;
         var level = player.serverLevel();
         var village = VillageTerritories.at(level, pos);
-        if (village == null || !witnessed(level, village, pos, player)) return false;
+        if (village == null || !witnessed(level, village, pos, player, beforePlacement)) return false;
         report(level, village, player);
-        message(player, "protected_land");
+        message(player, alert);
         return true;
     }
 

@@ -1,5 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcCombat;
+import cn.minerealms.astracivilization.storage.NpcSight;
 import com.mojang.authlib.GameProfile;
 import java.util.List;
 import java.util.UUID;
@@ -15,6 +17,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -77,6 +80,85 @@ public final class HandCoverTests {
         test.succeed();
     }
 
+    @GameTest(template = "hand_meadow", batch = "bandfolk_loaded_village_gear", timeoutTicks = 120)
+    public static void anExistingResidentArmsAndDrawsWithoutRespawning(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = platform(test);
+        var hand = guard(test, center);
+        hand.setHomeVillage(center.asLong());
+        hand.setNoAi(false);
+        test.assertTrue(hand.getMainHandItem().isEmpty(), "The fixture unexpectedly ran the spawn equipment setup");
+        test.runAfterDelay(5, () -> {
+            test.assertTrue(HandEntity.isMeleeWeapon(hand.getMainHandItem()) && !hand.displaysGear(InteractionHand.MAIN_HAND),
+                    "The old villager did not get an issued weapon or showed it at rest");
+            var threat = target(test, center.east());
+            hand.brain.defendVillage(threat);
+            test.assertTrue(hand.combatReady() && hand.displaysGear(InteractionHand.MAIN_HAND),
+                    "The villager did not draw its weapon when it acquired a threat");
+            test.succeed();
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_collect_and_support")
+    public static void villageHandsGatherNearbyValuablesAndSupportAnEngagedAlly(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = platform(test);
+        var hand = guard(test, center);
+        face(hand, center.east());
+        var ally = guard(test, center.east(18));
+        long village = center.asLong();
+        hand.setHomeVillage(village);
+        ally.setHomeVillage(village);
+        var enemy = EntityType.ZOMBIE.create(level);
+        enemy.setNoAi(true);
+        enemy.setPos(Vec3.atBottomCenterOf(center.east(19)));
+        level.addFreshEntity(enemy);
+        ally.setTarget(enemy);
+        var item = new ItemEntity(level, hand.getX(), hand.getY(), hand.getZ() + .6, new ItemStack(Items.EMERALD, 2));
+        level.addFreshEntity(item);
+        test.assertTrue(hand.brain.scavenge() && item.isRemoved() && hand.valuables.countItem(Items.EMERALD) == 2,
+                "The hand did not pick up valuables already within reach");
+        test.assertTrue(hand.brain.villageSupport() == enemy, "The hand missed its village ally fighting 18 blocks away");
+        for (var block : BlockPos.betweenClosed(center.east(6), center.east(6).above(2)))
+            level.setBlockAndUpdate(block, Blocks.STONE.defaultBlockState());
+        test.assertTrue(hand.brain.villageSupport() == null, "The hand shared a distant target through a solid wall");
+        for (var block : BlockPos.betweenClosed(center.east(6), center.east(6).above(2)))
+            level.removeBlock(block, false);
+        ally.setHomeVillage(village + 1);
+        test.assertTrue(hand.brain.villageSupport() == null, "The hand shared a target with an unrelated village");
+        test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_controlled_drop", timeoutTicks = 105)
+    public static void fighterCanStepOffALedgeToASafeLowerFloor(GameTestHelper test) {
+        var level = test.getLevel();
+        var origin = test.absolutePos(BlockPos.ZERO);
+        var center = new BlockPos((origin.getX() & ~15) + 5, level.getMaxBuildHeight() - 45, (origin.getZ() & ~15) + 8);
+        level.setBlockAndUpdate(center.below(), Blocks.STONE.defaultBlockState());
+        var hand = hiredGuard(test, center);
+        BandData.get(level).forHand(hand.getUUID()).order = BandData.Order.STAY;
+        hand.setNoAi(false);
+        var lower = center.east().below(5);
+        var enemy = target(test, lower.east(2));
+        var combat = new NpcCombat(hand, () -> List.of(), (target, pos) -> false);
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(hand.onGround(),
+                        "The fighter has not reached its starting platform at " + center
+                                + ". Entity tick " + hand.tickCount + ", position " + hand.position()))
+                .thenExecute(() -> {
+                    test.assertTrue(!combat.descendToward(level, enemy), "A fighter committed to a ledge with no safe landing");
+                    for (var floor : BlockPos.betweenClosed(lower.below(), lower.east(3).below()))
+                        level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+                    test.assertTrue(combat.descendToward(level, enemy), "The fighter refused a bounded drop from "
+                            + hand.position() + " to " + lower);
+                    test.onEachTick(combat::continueDescent);
+                })
+                .thenWaitUntil(() -> test.assertTrue(hand.onGround() && Math.abs(hand.getY() - lower.getY()) < .1
+                                && hand.getX() > lower.getX() && hand.isAlive(),
+                        "The fighter did not physically descend to the lower floor. Last position: " + hand.position()))
+                .thenSucceed();
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_infinite_arrows", timeoutTicks = 105)
     public static void infiniteBowFiresWithoutCarriedAmmoAndCannotDropArrows(GameTestHelper test) {
         var center = platform(test);
@@ -104,6 +186,7 @@ public final class HandCoverTests {
             level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
 
         var hand = hiredGuard(test, center);
+        face(hand, center.east());
         BandData.get(level).forHand(hand.getUUID()).order = BandData.Order.STAY;
         var bow = new ItemStack(Items.BOW);
         bow.enchant(Enchantments.INFINITY_ARROWS, 1);
@@ -133,18 +216,40 @@ public final class HandCoverTests {
     @GameTest(template = "hand_meadow", batch = "bandfolk_melee_watch")
     public static void villageGuardNoticesCreepersOutsideMeleeRange(GameTestHelper test) {
         var level = test.getLevel();
-        var center = platform(test).above(8);
-        for (var floor : BlockPos.betweenClosed(center.below(), center.east(17).below()))
+        var origin = test.absolutePos(BlockPos.ZERO);
+        var center = new BlockPos((origin.getX() & ~15) + 4, level.getMaxBuildHeight() - 31, (origin.getZ() & ~15) + 7);
+        for (var floor : BlockPos.betweenClosed(center.below(), center.east(23).below()))
             level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
         var hand = guard(test, center);
+        hand.setNoGravity(true);
+        hand.setProfession(BandData.Profession.FARMHAND);
+        hand.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
         var creeper = EntityType.CREEPER.create(level);
         creeper.setNoAi(true);
-        creeper.setPos(Vec3.atBottomCenterOf(center.east(17)));
-        test.assertTrue(level.addFreshEntity(creeper) && hand.brain.canAcquire(creeper),
-                "The fixture did not place a visible creeper");
-        var watched = hand.brain.nearbyMonster();
-        test.assertTrue(watched == creeper, "Expected a creeper seventeen blocks away, found " + watched);
-        test.succeed();
+        creeper.setNoGravity(true);
+        creeper.setPos(Vec3.atBottomCenterOf(center.east(20)));
+        test.assertTrue(level.addFreshEntity(creeper), "The fixture did not place the creeper");
+        face(hand, center.west());
+        test.assertTrue(!hand.brain.canAcquire(creeper) && hand.brain.nearbyMonster() == null,
+                "The villager detected a creeper behind its head");
+        face(hand, center.east());
+        var eyes = hand.getEyePosition();
+        test.assertTrue(!NpcSight.isFacing(hand, eyes.add(0, 0, 3)), "The villager saw directly to the side");
+        test.assertTrue(!NpcSight.isFacing(hand, eyes.add(1, 3, 0)), "The villager saw a steep target without looking up");
+        hand.setXRot(-65);
+        test.assertTrue(NpcSight.isFacing(hand, eyes.add(1, 3, 0)), "Looking up did not move the view with the head");
+        hand.setXRot(0);
+        test.succeedWhen(() -> {
+            test.assertTrue(hand.brain.canAcquire(creeper), "The villager did not see the creeper in front at "
+                    + hand.distanceToSqr(creeper) + " squared blocks. Villager: " + hand.position() + ", creeper: " + creeper.position());
+            test.assertTrue(hand.brain.nearbyMonster() == creeper, "The villager did not acquire the clearly visible creeper");
+            hand.brain.defendVillage(creeper);
+            test.assertTrue(hand.combatReady() && hand.displaysGear(InteractionHand.MAIN_HAND),
+                    "The villager approached a visible threat with its weapon hidden");
+            creeper.setPos(Vec3.atBottomCenterOf(center.east(21)));
+            test.assertTrue(!hand.brain.canAcquire(creeper) && hand.brain.nearbyMonster() == null,
+                    "The villager noticed a creeper outside its range");
+        });
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_retreat_judgment")
@@ -172,15 +277,16 @@ public final class HandCoverTests {
             level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
 
         var defender = guard(test, center);
+        face(defender, center.east());
         defender.setProfession(BandData.Profession.FARMHAND);
         defender.setHomeVillage(center.asLong());
         defender.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
         defender.setNoAi(false);
-        var neighbor = guard(test, center.east(23));
+        var neighbor = guard(test, center.east(20));
         neighbor.setHomeVillage(center.asLong());
         var zombie = EntityType.ZOMBIE.create(level);
         zombie.setNoAi(true);
-        zombie.setPos(Vec3.atBottomCenterOf(center.east(22)));
+        zombie.setPos(Vec3.atBottomCenterOf(center.east(19)));
         zombie.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
         test.assertTrue(level.addFreshEntity(zombie), "The fixture did not place the distant zombie");
 
@@ -193,7 +299,7 @@ public final class HandCoverTests {
         }).thenWaitUntil(() -> {
             test.assertTrue(defender.getTarget() == zombie && zombie.getHealth() < zombie.getMaxHealth()
                             && defender.distanceToSqr(zombie) <= 9,
-                    "The defender did not reach its threatened neighbor 22 blocks away: " + defender.position());
+                    "The defender did not reach its threatened neighbor 19 blocks away: " + defender.position());
         }).thenExecute(() -> level.setDayTime(initialTime)).thenSucceed();
     }
 
@@ -208,11 +314,13 @@ public final class HandCoverTests {
         var volunteers = List.of(guard(test, center.west(2)), guard(test, center.east(2)), guard(test, center.north(2)));
         var patient = guard(test, center.south(3));
         for (var hand : volunteers) {
+            face(hand, center);
             hand.setProfession(BandData.Profession.FARMHAND);
             hand.setHomeVillage(center.asLong());
             hand.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WOODEN_SWORD));
             hand.setNoAi(false);
         }
+        face(patient, center);
         patient.setProfession(BandData.Profession.HAULER);
         patient.setHomeVillage(center.asLong());
         patient.setHealth(3);
@@ -230,10 +338,17 @@ public final class HandCoverTests {
         var initialTime = level.getDayTime();
         level.setDayTime(14000);
         test.runAfterDelay(175, () -> level.setDayTime(initialTime));
+        test.onEachTick(() -> {
+            level.setDayTime(14000);
+            for (var hand : volunteers) {
+                if (hand.getTarget() == null) hand.getLookControl().setLookAt(zombie, 30, 30);
+            }
+        });
         test.succeedWhen(() -> {
             test.assertTrue(volunteers.stream().allMatch(hand -> hand.getTarget() == zombie)
                             && zombie.getHealth() < zombie.getMaxHealth(),
-                    "The healthy villagers did not defend their neighbor together at night");
+                    "The healthy villagers did not defend together at night. Targets: "
+                            + volunteers.stream().map(HandEntity::getTarget).toList() + ", zombie health: " + zombie.getHealth());
             test.assertTrue(patient.getTarget() == null && patient.distanceToSqr(zombie) > 16,
                     "The injured villager did not retreat while the others fought");
             level.setDayTime(initialTime);
@@ -241,17 +356,47 @@ public final class HandCoverTests {
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_raised_enemy")
-    public static void guardAcquiresEnemyAboveItsGroundSearchRadius(GameTestHelper test) {
+    public static void villagerAcquiresEnemyAboveItsGroundSearchRadius(GameTestHelper test) {
         var center = platform(test);
         var hand = guard(test, center);
-        var ledge = center.offset(5, 13, 0);
-        for (int y = 0; y < 13; y++) test.getLevel().setBlockAndUpdate(center.offset(5, y, 0), Blocks.DIRT.defaultBlockState());
+        hand.setProfession(BandData.Profession.FARMHAND);
+        var ledge = center.offset(5, 31, 0);
+        for (int y = 0; y < 31; y++) test.getLevel().setBlockAndUpdate(center.offset(5, y, 0), Blocks.DIRT.defaultBlockState());
         var zombie = EntityType.ZOMBIE.create(test.getLevel());
         zombie.setNoAi(true);
         zombie.setPos(Vec3.atBottomCenterOf(ledge));
         test.getLevel().addFreshEntity(zombie);
-        test.assertTrue(hand.brain.nearbyMonster() == zombie, "The guard ignored a hostile above its former spherical search radius");
+        test.assertTrue(hand.brain.canAcquire(zombie), "The fixture did not expose the zombie's head above the pillar");
+        test.assertTrue(hand.brain.nearbyMonster() == zombie, "The villager ignored a hostile above its ground search radius");
         test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_high_archer", timeoutTicks = 160)
+    public static void postedArcherHitsAHostileOnAHighPillar(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = platform(test);
+        var hand = hiredGuard(test, center);
+        face(hand, center.east());
+        BandData.get(level).forHand(hand.getUUID()).order = BandData.Order.STAY;
+        var bow = new ItemStack(Items.BOW);
+        bow.enchant(Enchantments.INFINITY_ARROWS, 1);
+        hand.setItemInHand(InteractionHand.OFF_HAND, bow);
+        hand.setNoAi(false);
+        var pillar = center.east(7);
+        int height = 29;
+        for (int y = 0; y < height; y++) level.setBlockAndUpdate(pillar.above(y), Blocks.STONE.defaultBlockState());
+        var skeleton = EntityType.SKELETON.create(level);
+        skeleton.setNoAi(true);
+        skeleton.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        skeleton.setPos(Vec3.atBottomCenterOf(pillar.above(height)));
+        level.addFreshEntity(skeleton);
+        test.assertTrue(hand.brain.canAcquire(skeleton), "The fixture did not expose the skeleton's head above the pillar");
+        test.succeedWhen(() -> {
+            test.assertTrue(skeleton.getLastHurtByMob() == hand && bow.getDamageValue() > 0,
+                    "The guard did not land a shot on the raised hostile. Target: " + hand.getTarget());
+            test.assertTrue(hand.blockPosition().equals(center) && level.getBlockState(pillar).is(Blocks.STONE),
+                    "The archer abandoned its post or dismantled the pillar");
+        });
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_cover_dig", timeoutTicks = 120)
@@ -281,6 +426,54 @@ public final class HandCoverTests {
         test.succeedWhen(() -> test.assertTrue(level.isEmptyBlock(pillar) && level.isEmptyBlock(pillar.above())
                         && level.isEmptyBlock(pillar.above(2)),
                 "The guard left the player's isolated pillar floating above its reach"));
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_reachable_footing", timeoutTicks = 100)
+    public static void armedGuardDigsReachableFootingBeforeShooting(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = platform(test);
+        var base = center.east(2);
+        var footing = base.above();
+        level.setBlockAndUpdate(base, Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(footing, Blocks.DIRT.defaultBlockState());
+        var hand = guard(test, center);
+        var bow = new ItemStack(Items.BOW);
+        bow.enchant(Enchantments.INFINITY_ARROWS, 1);
+        hand.setItemInHand(InteractionHand.OFF_HAND, bow);
+        var target = target(test, footing.above());
+        target.setOnGround(true);
+        test.assertTrue(hand.brain.canAcquire(target), "The fixture did not expose the target to the guard");
+        test.onEachTick(() -> hand.brain.defendVillage(target));
+        test.succeedWhen(() -> {
+            test.assertTrue(level.isEmptyBlock(footing), "The guard did not dig the reachable block under the target");
+            test.assertTrue(level.getBlockState(base).is(Blocks.STONE) && bow.getDamageValue() == 0,
+                    "The guard shot or dug the lower block before the footing");
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_occluded_footing", timeoutTicks = 110)
+    public static void armedGuardShootsWhenTheFootingIsBlocked(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = platform(test);
+        var wall = center.east();
+        level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(wall.above(), Blocks.STONE.defaultBlockState());
+        var footing = center.offset(2, 1, 0);
+        level.setBlockAndUpdate(footing.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(footing, Blocks.DIRT.defaultBlockState());
+        var hand = guard(test, center);
+        var bow = new ItemStack(Items.BOW);
+        bow.enchant(Enchantments.INFINITY_ARROWS, 1);
+        hand.setItemInHand(InteractionHand.OFF_HAND, bow);
+        var target = target(test, footing.above());
+        target.setOnGround(true);
+        test.assertTrue(hand.brain.canAcquire(target), "The fixture did not expose the target above the wall");
+        test.onEachTick(() -> hand.brain.defendVillage(target));
+        test.succeedWhen(() -> {
+            test.assertTrue(bow.getDamageValue() > 0, "The guard did not fall back to the bow");
+            test.assertTrue(level.getBlockState(footing).is(Blocks.DIRT) && level.getBlockState(wall.above()).is(Blocks.STONE),
+                    "The guard dug through the wall to reach the footing");
+        });
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_hired_cover", timeoutTicks = 135)
@@ -382,6 +575,37 @@ public final class HandCoverTests {
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_cover_bow", timeoutTicks = 150)
+    public static void meleeSwingKeepsTheSwordReadyAsTheTargetStepsBack(GameTestHelper test) {
+        var center = platform(test);
+        var hand = guard(test, center);
+        var target = target(test, center.east());
+        var sword = new ItemStack(Items.IRON_SWORD);
+        var bow = new ItemStack(Items.BOW);
+        bow.enchant(Enchantments.INFINITY_ARROWS, 1);
+        hand.setItemInHand(InteractionHand.MAIN_HAND, bow);
+        hand.setItemInHand(InteractionHand.OFF_HAND, sword);
+        test.runAtTickTime(22, () -> {
+            hand.brain.defendVillage(target);
+            test.assertTrue(hand.swinging && hand.getMainHandItem() == sword && hand.displaysGear(InteractionHand.MAIN_HAND),
+                    "The guard struck without drawing the sword from its offhand");
+            target.setPos(hand.position().add(2.5, 0, 0));
+            hand.brain.defendVillage(target);
+            test.assertTrue(!hand.isUsingItem() && !hand.rangedStance() && hand.displaysGear(InteractionHand.MAIN_HAND)
+                            && !hand.displaysGear(InteractionHand.OFF_HAND),
+                    "The guard hid its sword for the bow before the melee swing finished");
+            test.runAfterDelay(10, () -> {
+                hand.brain.defendVillage(target);
+                test.assertTrue(!hand.rangedStance(), "The guard changed weapons while closing a small melee gap");
+                target.setPos(hand.position().add(6, 0, 0));
+                hand.brain.defendVillage(target);
+                test.assertTrue(hand.isUsingItem() && hand.rangedStance() && hand.displaysGear(InteractionHand.OFF_HAND),
+                        "The guard did not switch to its bow for a distant target");
+                test.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_cover_bow", timeoutTicks = 150)
     public static void armedGuardDrawsBowAndSpendsAnArrowOnTheRaisedEnemy(GameTestHelper test) {
         var center = platform(test);
         var hand = guard(test, center);
@@ -449,6 +673,80 @@ public final class HandCoverTests {
         data.addHand(band, hand.getUUID(), member);
         hand.syncBand(band, member);
         return hand;
+    }
+
+    private static void face(HandEntity hand, BlockPos pos) {
+        var offset = pos.getCenter().subtract(hand.position());
+        float yaw = (float) Math.toDegrees(Math.atan2(offset.z, offset.x)) - 90;
+        hand.setYRot(yaw);
+        hand.setYHeadRot(yaw);
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_guard_armed_player", timeoutTicks = 110)
+    public static void hiredWardenDrawsOnAWitnessedWardIntruder(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = platform(test);
+        var guard = hiredGuard(test, center);
+        var owners = BandData.get(level).forHand(guard.getUUID());
+        owners.hands.get(guard.getUUID()).personalOrder = BandData.Order.STAY;
+        guard.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+        face(guard, center.east());
+        var hits = new java.util.concurrent.atomic.AtomicInteger();
+        var intruder = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "WardIntruder")) {
+            @Override public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
+                if (source.getEntity() == guard && amount > 0) hits.incrementAndGet();
+                return source.getEntity() == guard;
+            }
+        };
+        intruder.setPos(Vec3.atBottomCenterOf(center.east(4)));
+        level.addNewPlayer(intruder);
+        guard.setNoAi(false);
+        Runnable remove = () -> {
+            if (!intruder.isRemoved()) level.removePlayerImmediately(intruder, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+        };
+        test.runAfterDelay(106, remove);
+        test.startSequence().thenIdle(5).thenExecute(() -> {
+            test.assertTrue(guard.getTarget() == null && !guard.displaysGear(InteractionHand.MAIN_HAND),
+                    "The guard drew on a neutral player");
+            face(guard, center.east());
+            var guardPost = net.minecraft.core.GlobalPos.of(level.dimension(), center);
+            test.assertTrue(guard.brain.markAngry(intruder, 80, guardPost), "The guard did not accept the ward alert");
+        }).thenWaitUntil(() -> test.assertTrue(guard.getTarget() == intruder && guard.displaysGear(InteractionHand.MAIN_HAND)
+                        && hits.get() == 0 && guard.blockPosition().equals(center), "The guard did not draw at its post"))
+                .thenExecute(() -> intruder.setPos(Vec3.atBottomCenterOf(center.east())))
+                .thenWaitUntil(() -> test.assertTrue(hits.get() > 0, "The guard did not strike when the ward intruder stepped into reach"))
+                .thenExecute(() -> intruder.setPos(Vec3.atBottomCenterOf(center.east(23))))
+                .thenWaitUntil(() -> test.assertTrue(guard.getTarget() == null, "The guard pursued outside the ward"))
+                .thenExecute(remove).thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_player_self_defence", timeoutTicks = 100)
+    public static void unhiredAdultDrawsAfterBeingHitFromBehind(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = platform(test);
+        var hand = guard(test, center);
+        hand.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+        face(hand, center.west());
+        var blows = new java.util.concurrent.atomic.AtomicInteger();
+        var attacker = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "RearAttacker")) {
+            @Override public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
+                if (source.getEntity() == hand && amount > 0) blows.incrementAndGet();
+                return source.getEntity() == hand;
+            }
+        };
+        attacker.setPos(Vec3.atBottomCenterOf(center.east()));
+        level.addNewPlayer(attacker);
+        hand.setNoAi(false);
+        Runnable remove = () -> {
+            if (!attacker.isRemoved()) level.removePlayerImmediately(attacker, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+        };
+        test.runAfterDelay(96, remove);
+        test.startSequence().thenExecute(() -> {
+            test.assertTrue(!hand.brain.canAcquire(attacker), "The resident saw the player behind its head");
+            test.assertTrue(hand.hurt(level.damageSources().playerAttack(attacker), 1), "The self-defence fixture could not hit the resident");
+        }).thenWaitUntil(() -> test.assertTrue(hand.getTarget() == attacker && hand.displaysGear(InteractionHand.MAIN_HAND)
+                        && blows.get() > 0, "The resident never turned, drew its sword and defended itself after being hit"))
+                .thenExecute(remove).thenSucceed();
     }
 
     private static FakePlayer target(GameTestHelper test, BlockPos pos) {

@@ -12,6 +12,8 @@ def lidsSources = tasks.register('generateNpcStorageLids', Copy) {
         from(rootProject.file('gradle/shared/NpcAid.java.template'))
         from(rootProject.file('gradle/shared/NpcCombat.java.template'))
         from(rootProject.file('gradle/shared/NpcLoadout.java.template'))
+        from(rootProject.file('gradle/shared/NpcHazards.java.template'))
+        from(rootProject.file('gradle/shared/NpcEmergency.java.template'))
     }
     into(layout.buildDirectory.dir('generated/sources/npcStorage'))
     filteringCharset = 'UTF-8'

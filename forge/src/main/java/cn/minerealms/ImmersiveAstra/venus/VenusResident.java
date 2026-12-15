@@ -122,7 +122,8 @@ public final class VenusResident extends AbstractVillager implements ResidentBeh
         if (isSleeping() && (!restTime(level()) || getTarget() != null)) stopSleeping();
         if (spellDelay > 0) spellDelay--;
         if (spellDelay == 0 && getTarget() != null && !isSleeping() && !isTrading()
-                && getHealth() > getMaxHealth() * .35f && Resonance.castHeld(this)) {
+                && !resident.diggingUnderTarget(getTarget()) && getHealth() > getMaxHealth() * .35f
+                && Resonance.castHeld(this)) {
             spellDelay = ((Resonance.Focus) getMainHandItem().getItem()).spell.cooldown;
         }
         supplies.tick();
@@ -141,7 +142,7 @@ public final class VenusResident extends AbstractVillager implements ResidentBeh
                 setTradingPlayer(null);
                 for (var neighbor : level.getEntitiesOfClass(VenusResident.class, getBoundingBox().inflate(8, 4, 8),
                         resident -> resident != this && !resident.isSleeping() && resident.getTarget() == null
-                                && resident.canDefendAgainst(attacker) && resident.hasLineOfSight(attacker))) {
+                                && resident.canDefendAgainst(attacker) && NpcCombat.canNotice(resident, attacker))) {
                     neighbor.setTarget(attacker);
                     neighbor.setTradingPlayer(null);
                 }

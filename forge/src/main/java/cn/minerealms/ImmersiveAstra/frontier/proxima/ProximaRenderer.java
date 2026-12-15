@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.frontier.proxima;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.civilization.ResidentWeaponLayer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.ArmedModel;
 import net.minecraft.client.model.HierarchicalModel;
@@ -11,7 +12,6 @@ import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
-import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
@@ -28,7 +28,7 @@ public final class ProximaRenderer<T extends Mob> extends MobRenderer<T, Proxima
     private ProximaRenderer(EntityRendererProvider.Context context, String name, boolean upright) {
         super(context, new Body<>(upright, name), .34f);
         texture = ResourceLocation.fromNamespaceAndPath(IA.MODID, "textures/entity/proxima_" + name + ".png");
-        if (upright) addLayer(new ItemInHandLayer<>(this, context.getItemInHandRenderer()));
+        if (upright) addLayer(new ResidentWeaponLayer<>(this, context.getItemInHandRenderer()));
     }
 
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {

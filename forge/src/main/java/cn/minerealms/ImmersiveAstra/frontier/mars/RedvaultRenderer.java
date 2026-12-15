@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.frontier.mars;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.civilization.ResidentWeaponLayer;
 import cn.minerealms.ImmersiveAstra.frontier.banking.Banking;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.ArmedModel;
@@ -13,7 +14,6 @@ import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
-import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
@@ -38,7 +38,7 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
         super(context, new Suit<>(context.bakeLayer(machine ? WARDEN : CITIZEN)), machine ? .72f : .44f);
         this.texture = MarsFrontier.id("textures/entity/" + key + ".png");
         this.machine = machine;
-        if (!machine) addLayer(new ItemInHandLayer<>(this, context.getItemInHandRenderer()));
+        if (!machine) addLayer(new ResidentWeaponLayer<>(this, context.getItemInHandRenderer()));
     }
 
     @SubscribeEvent public static void layers(EntityRenderersEvent.RegisterLayerDefinitions event) {

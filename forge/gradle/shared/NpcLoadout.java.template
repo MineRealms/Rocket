@@ -57,6 +57,13 @@ public final class NpcLoadout {
         }
     }
 
+    public static void equipSidearm(PathfinderMob mob, Item item) {
+        if (mob.isBaby() || mob.getPersistentData().getBoolean(ISSUED)) return;
+        if (mob.getMainHandItem().isEmpty()) give(mob, EquipmentSlot.MAINHAND, new ItemStack(item));
+        else if (mob.getOffhandItem().isEmpty()) give(mob, EquipmentSlot.OFFHAND, new ItemStack(item));
+        mob.getPersistentData().putBoolean(ISSUED, true);
+    }
+
     private static void setAttribute(ItemStack stack, EquipmentSlot slot, Attribute attribute, int value) {
         var modifiers = java.util.List.copyOf(stack.getAttributeModifiers(slot).entries());
         for (var entry : modifiers) {

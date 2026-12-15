@@ -1,6 +1,9 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcCombat;
 import com.mojang.authlib.GameProfile;
+import com.mojang.serialization.JsonOps;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -12,7 +15,13 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.RegistryOps;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
@@ -24,10 +33,13 @@ import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -35,6 +47,7 @@ import net.minecraftforge.common.util.BlockSnapshot;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.entity.player.FillBucketEvent;
 import net.minecraftforge.event.entity.player.PlayerContainerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.gametest.GameTestHolder;
@@ -51,17 +64,170 @@ public final class VillageOutpostTests {
         var data = VillageTerritories.get(level);
         long chunk = ChunkPos.asLong(house);
         var village = data.register(chunk, Set.of(chunk));
-        village.rememberTerrain(new BoundingBox(house.getX() - 3, 92, house.getZ() - 3,
-                house.getX() + 3, 104, house.getZ() + 3));
+        var piece = new BoundingBox(house.getX(), 92, house.getZ(), house.getX(), 104, house.getZ());
+        village.rememberTerrain(piece);
+        village.rememberFootprint(java.util.List.of(piece));
+        var openGround = Math.floorMod(house.getX(), 16) == 15 ? house.west() : house.east();
         test.assertTrue(VillageTerritories.protectsTerrain(level, house)
                         && VillageTerritories.protectsTerrain(level, house.atY(110))
-                        && !VillageTerritories.protectsTerrain(level, sky),
+                        && !VillageTerritories.protectsTerrain(level, sky)
+                        && VillageTerritories.at(level, openGround) == null,
                 "Village terrain protection did not stop beyond the buildings");
         var restored = VillageTerritories.load(data.save(new CompoundTag())).byId(chunk);
         test.assertTrue(restored != null && restored.protectsAtHeight(house.getY())
-                        && !restored.protectsAtHeight(sky.getY()) && restored.contains(sky),
+                        && !restored.protectsAtHeight(sky.getY()) && restored.contains(sky) && !restored.contains(openGround),
                 "Height-aware terrain protection or the separate claim footprint was lost on reload");
         test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_village_generation")
+    public static void vanillaVillagePoolsHaveRoomToGrow(GameTestHelper test) {
+        var access = test.getLevel().registryAccess();
+        var registry = access.registryOrThrow(Registries.STRUCTURE);
+        var ops = RegistryOps.create(JsonOps.INSTANCE, access);
+        for (String variant : java.util.List.of("plains", "desert", "savanna", "snowy", "taiga")) {
+            var jigsaw = (JigsawStructure) registry.get(ResourceLocation.fromNamespaceAndPath("minecraft", "village_" + variant));
+            var json = JigsawStructure.CODEC.encodeStart(ops, jigsaw).result().orElseThrow().getAsJsonObject();
+            test.assertTrue(json.get("size").getAsInt() == 7 && json.get("max_distance_from_center").getAsInt() == 104,
+                    "Village world generation is still using the old limits for " + variant);
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_held_hazards")
+    public static void villageDetectsOnlyVisibleHeldHazardsAndBlocksIgnition(GameTestHelper test) {
+        var level = test.getLevel();
+        var chunk = new ChunkPos(test.absolutePos(new BlockPos(4, 3, 5)));
+        var pos = chunk.getBlockAt(8, 188, 8);
+        var territory = VillageTerritories.get(level).register(chunk.toLong(), Set.of(chunk.toLong()));
+        territory.rememberFootprint(java.util.List.of(new BoundingBox(pos.getX() - 3, pos.getY() - 1, pos.getZ() - 2,
+                pos.getX() + 3, pos.getY() + 2, pos.getZ() + 2)));
+        for (var cell : BlockPos.betweenClosed(pos.offset(-3, -1, -2), pos.offset(3, 2, 2)))
+            level.setBlockAndUpdate(cell, (cell.getY() < pos.getY() ? Blocks.STONE : Blocks.AIR).defaultBlockState());
+        var witness = (HandEntity) EntityType.VILLAGER.create(level);
+        witness.setPos(Vec3.atBottomCenterOf(pos.west(2)));
+        witness.setNoAi(true);
+        witness.setHomeVillage(territory.id);
+        level.addFreshEntity(witness);
+        var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "HazardTester"));
+        player.setPos(Vec3.atBottomCenterOf(pos.east(2)));
+        player.getInventory().setItem(1, new ItemStack(Items.TNT));
+        VillageRules.observeHeldHazard(player);
+        test.assertTrue(!territory.wanted.containsKey(player.getUUID()), "A packed explosive triggered an alert");
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.TNT));
+        witness.setYHeadRot(90);
+        VillageRules.observeHeldHazard(player);
+        test.assertTrue(!territory.wanted.containsKey(player.getUUID()), "A carried explosive was noticed behind the witness");
+        witness.setYHeadRot(-90);
+        VillageRules.observeHeldHazard(player);
+        test.assertTrue(territory.wanted.containsKey(player.getUUID()), "A visible explosive in the offhand went unnoticed");
+        territory.wanted.remove(player.getUUID());
+        level.setBlockAndUpdate(pos.above(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        VillageRules.observeHeldHazard(player);
+        test.assertTrue(!territory.wanted.containsKey(player.getUUID()), "The villager saw through an existing wall");
+
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+        var bucket = new FillBucketEvent(player, new ItemStack(Items.WATER_BUCKET), level, hit);
+        VillageRules.useBucket(bucket);
+        test.assertTrue(bucket.isCanceled() && !territory.wanted.containsKey(player.getUUID()),
+                "An unseen liquid placement was allowed or issued a warrant through the wall");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.FLINT_AND_STEEL));
+        var ignition = new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND, pos, hit);
+        VillageRules.useIgniter(ignition);
+        test.assertTrue(ignition.getUseItem() == net.minecraftforge.eventbus.api.Event.Result.DENY,
+                "Ignition was allowed inside the village");
+        test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_emergency_work", timeoutTicks = 185)
+    public static void residentsExtinguishAndContainNewHazards(GameTestHelper test) {
+        var level = test.getLevel();
+        var chunk = new ChunkPos(test.absolutePos(new BlockPos(4, 3, 5)));
+        var center = chunk.getBlockAt(8, 203, 8);
+        for (var pos : BlockPos.betweenClosed(center.offset(-7, -1, -6), center.offset(6, -1, 6)))
+            level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+
+        var irrigation = center.west(5).below();
+        level.setBlockAndUpdate(irrigation.below(), Blocks.STONE.defaultBlockState());
+        level.getChunkAt(irrigation).setBlockState(irrigation, Blocks.WATER.defaultBlockState(), false);
+        var oldBlock = center.north(3);
+        level.setBlockAndUpdate(oldBlock, Blocks.STONE.defaultBlockState());
+        var village = VillageTerritories.get(level).register(chunk.toLong(), Set.of(chunk.toLong()));
+        village.rememberFootprint(java.util.List.of(new BoundingBox(center.getX() - 7, center.getY() - 1, center.getZ() - 6,
+                center.getX() + 6, center.getY() + 3, center.getZ() + 6)));
+        var resident = (HandEntity) EntityType.VILLAGER.create(level);
+        resident.setPos(Vec3.atBottomCenterOf(center));
+        resident.setHomeVillage(village.id);
+        test.assertTrue(level.addFreshEntity(resident), "The emergency fixture did not spawn a resident");
+
+        var fire = center.east(1);
+        var addedWater = center.south(1).below();
+        var addedLava = center.west(1).below();
+        for (var pos : java.util.List.of(addedWater, addedLava)) {
+            level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        }
+        var clutter = center.north(1);
+        level.setBlockAndUpdate(fire.below(), Blocks.NETHERRACK.defaultBlockState());
+        level.setBlockAndUpdate(fire, Blocks.FIRE.defaultBlockState());
+
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(level.isEmptyBlock(fire),
+                "Fire was not extinguished. Current block: " + level.getBlockState(fire)
+                        + ", responder: " + resident.position() + ", health: " + resident.getHealth()))
+                .thenExecute(() -> level.setBlockAndUpdate(addedWater, Blocks.WATER.defaultBlockState()))
+                .thenWaitUntil(() -> test.assertTrue(level.getBlockState(addedWater).is(Blocks.COBBLESTONE),
+                        "The added water was not capped: " + level.getBlockState(addedWater)))
+                .thenExecute(() -> level.setBlockAndUpdate(addedLava, Blocks.LAVA.defaultBlockState()))
+                .thenWaitUntil(() -> test.assertTrue(level.getBlockState(addedLava).is(Blocks.COBBLESTONE),
+                        "The added lava was not capped: " + level.getBlockState(addedLava)))
+                .thenExecute(() -> {
+                    level.setBlockAndUpdate(clutter.below(), Blocks.DIRT_PATH.defaultBlockState());
+                    var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "TestBuilder"));
+                    var replaced = BlockSnapshot.create(level.dimension(), level, clutter);
+                    level.setBlockAndUpdate(clutter, Blocks.OAK_PLANKS.defaultBlockState());
+                    VillageRules.noteObstruction(new BlockEvent.EntityPlaceEvent(replaced, Blocks.DIRT_PATH.defaultBlockState(), player));
+                })
+                .thenWaitUntil(() -> test.assertTrue(level.isEmptyBlock(clutter),
+                        "The new obstruction on the village path was not cleared"))
+                .thenExecute(() -> test.assertTrue(level.getBlockState(irrigation).is(Blocks.WATER)
+                                && level.getBlockState(oldBlock).is(Blocks.STONE),
+                        "The resident altered water or blocks already in the village"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_explosion_sense")
+    public static void residentsHearExplosionsAtThirtyBlocks(GameTestHelper test) {
+        var level = test.getLevel();
+        var chunk = new ChunkPos(test.absolutePos(new BlockPos(4, 3, 5)));
+        var center = chunk.getBlockAt(1, 239, 1);
+        var ear = center.offset(18, 0, 24);
+        var mobChunk = new ChunkPos(ear);
+        boolean forced = level.setChunkForced(mobChunk.x, mobChunk.z, true);
+        var near = (HandEntity) EntityType.VILLAGER.create(level);
+        near.setPos(Vec3.atBottomCenterOf(ear));
+        near.setNoAi(true);
+        near.setNoGravity(true);
+        var far = (HandEntity) EntityType.VILLAGER.create(level);
+        far.setPos(Vec3.atBottomCenterOf(ear.east()));
+        far.setNoAi(true);
+        far.setNoGravity(true);
+        test.assertTrue(level.addFreshEntity(near) && level.addFreshEntity(far), "The explosion fixture did not spawn its residents");
+        level.setBlockAndUpdate(center.offset(6, 1, 8), Blocks.STONE.defaultBlockState());
+        var origin = Vec3.atBottomCenterOf(center);
+        Runnable releaseChunk = () -> {
+            if (forced) level.setChunkForced(mobChunk.x, mobChunk.z, false);
+        };
+        test.runAfterDelay(95, releaseChunk);
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(
+                        level.getEntitiesOfClass(HandEntity.class, near.getBoundingBox().inflate(2)).contains(near),
+                        "The resident at the hearing boundary was not loaded"))
+                .thenExecute(() -> {
+                    level.explode(null, origin.x, origin.y, origin.z, .5f, Level.ExplosionInteraction.NONE);
+                    test.assertTrue(near.getLookControl().isLookingAtTarget() && Math.abs(near.getLookControl().getWantedX() - origin.x) < .01,
+                            "A villager did not register the explosion 30 blocks away through an obstacle");
+                    test.assertTrue(!far.getLookControl().isLookingAtTarget(), "A villager heard an explosion beyond 30 blocks");
+                }).thenExecute(releaseChunk).thenSucceed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_village_meal", timeoutTicks = 180)
@@ -124,41 +290,119 @@ public final class VillageOutpostTests {
     @GameTest(template = "hand_meadow")
     public static void undergroundVillageActionsRequireAnAwakeWitnessWithLineOfSight(GameTestHelper test) {
         var level = test.getLevel();
-        var cache = new BlockPos(5, 4, 5);
-        var abs = test.absolutePos(cache);
-        long chunk = ChunkPos.asLong(abs);
-        var territory = VillageTerritories.get(level).register(chunk, Set.of(chunk));
-        for (int x = 3; x <= 7; x++) {
-            for (int z = 3; z <= 7; z++) {
-                for (int y = 4; y <= 11; y++) test.setBlock(x, y, z, y == 7 ? Blocks.STONE : Blocks.AIR);
-            }
+        var chunk = new ChunkPos(test.absolutePos(new BlockPos(4, 3, 5)));
+        var cache = chunk.getBlockAt(8, 193, 8);
+        var territory = VillageTerritories.get(level).register(chunk.toLong(), Set.of(chunk.toLong()));
+        territory.rememberTerrain(new BoundingBox(cache.getX() - 2, cache.getY() + 9, cache.getZ() - 2,
+                cache.getX() + 2, cache.getY() + 12, cache.getZ() + 2));
+        var ceiling = cache.above(3);
+        for (var pos : BlockPos.betweenClosed(cache.offset(-2, -1, -2), cache.offset(2, 7, 2))) {
+            var block = pos.getY() == ceiling.getY() || pos.getY() == cache.getY() - 1 ? Blocks.STONE : Blocks.AIR;
+            level.setBlockAndUpdate(pos, block.defaultBlockState());
         }
-        test.setBlock(cache, Blocks.BARREL);
-        test.setBlock(cache.east(), Blocks.DIRT);
-        var villager = (HandEntity)test.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(5, 8, 4));
+        level.setBlockAndUpdate(cache, Blocks.BARREL.defaultBlockState());
+        level.setBlockAndUpdate(cache.east(), Blocks.DIRT.defaultBlockState());
+        var villager = (HandEntity) EntityType.VILLAGER.create(level);
+        villager.setPos(Vec3.atBottomCenterOf(cache.north().above(4)));
+        villager.setYHeadRot(0);
+        villager.setXRot(60);
+        villager.setNoAi(true);
         villager.setHomeVillage(territory.id);
+        test.assertTrue(level.addFreshEntity(villager), "The underground fixture could not create its witness");
         var miner = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "UnseenMiner"));
-        miner.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(abs.north()));
-        var placed = new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(level.dimension(), level, abs.above()),
+        miner.setPos(Vec3.atBottomCenterOf(cache.north()));
+        var placed = new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(level.dimension(), level, cache.above()),
                 Blocks.STONE.defaultBlockState(), miner);
-        test.assertTrue(miner.gameMode.destroyBlock(abs.east()) && level.isEmptyBlock(abs.east()),
+        test.assertTrue(miner.gameMode.destroyBlock(cache.east()) && level.isEmptyBlock(cache.east()),
                 "An unseen player could not break the test block underground");
         VillageRules.placeBlock(placed);
         for (var liquid : new ItemStack[]{new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.LAVA_BUCKET)}) {
-            var bucket = new FillBucketEvent(miner, liquid, level, new BlockHitResult(abs.getCenter(), Direction.UP, abs, false));
+            var bucket = new FillBucketEvent(miner, liquid, level, new BlockHitResult(cache.getCenter(), Direction.UP, cache, false));
             VillageRules.useBucket(bucket);
             test.assertTrue(!bucket.isCanceled(), "An unseen bucket use was blocked underground");
         }
-        VillageRules.opened(level, abs, miner);
+        VillageRules.opened(level, cache, miner);
         test.assertTrue(!placed.isCanceled() && !territory.wanted.containsKey(miner.getUUID()),
                 "Unseen underground activity was blocked or reported");
-        for (int x = 3; x <= 7; x++) {
-            for (int z = 3; z <= 7; z++) test.setBlock(x, 7, z, Blocks.AIR);
-        }
-        VillageRules.opened(level, abs, miner);
+
+        for (var pos : BlockPos.betweenClosed(ceiling.offset(-2, 0, -2), ceiling.offset(2, 0, 2)))
+            level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        test.assertTrue(VillageRules.canWitness(villager, miner, cache), "The witness could not see the exposed barrel and miner");
+        VillageRules.opened(level, cache, miner);
         test.assertTrue(territory.wanted.containsKey(miner.getUUID()) && VillageRules.canPursue(villager, miner),
                 "A witnessed chest opening did not raise an alert");
         test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_witnessed_placement")
+    public static void placedWallCannotHideItsOwnBuilder(GameTestHelper test) {
+        var level = test.getLevel();
+        var chunk = new ChunkPos(test.absolutePos(new BlockPos(4, 3, 5)));
+        var wall = chunk.getBlockAt(8, 199, 8);
+        var witnessPos = wall.west(2).below();
+        var builderPos = wall.east(2).below();
+        var territory = VillageTerritories.get(level).register(chunk.toLong(), Set.of(chunk.toLong()));
+        for (var pos : BlockPos.betweenClosed(witnessPos.below(), builderPos.above(2)))
+            level.setBlockAndUpdate(pos, (pos.getY() < witnessPos.getY() ? Blocks.STONE : Blocks.AIR).defaultBlockState());
+        var witness = (HandEntity) EntityType.VILLAGER.create(level);
+        witness.setPos(Vec3.atBottomCenterOf(witnessPos));
+        witness.setYHeadRot(-90);
+        witness.setNoAi(true);
+        witness.setHomeVillage(territory.id);
+        test.assertTrue(level.addFreshEntity(witness), "The witness did not spawn");
+        var builder = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "WallBuilder"));
+        builder.setPos(Vec3.atBottomCenterOf(builderPos));
+        var corrections = new ArrayList<ClientboundBlockUpdatePacket>();
+        builder.connection = new ServerGamePacketListenerImpl(level.getServer(), new Connection(PacketFlow.SERVERBOUND), builder) {
+            @Override public void send(Packet<?> packet) {
+                if (packet instanceof ClientboundBlockUpdatePacket update) corrections.add(update);
+            }
+        };
+        var support = wall.below();
+        level.setBlockAndUpdate(support, Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+        test.assertTrue(VillageRules.witnessed(level, territory, wall, builder), "The builder was never visible");
+        level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+        test.assertTrue(!VillageRules.witnessed(level, territory, wall, builder), "The new wall did not block sight");
+        level.setBlockAndUpdate(wall, Blocks.AIR.defaultBlockState());
+
+        var blocks = new ItemStack(Items.STONE, 2);
+        builder.setItemInHand(InteractionHand.MAIN_HAND, blocks);
+        var hit = new BlockHitResult(Vec3.atCenterOf(support).add(0, .5, 0), Direction.UP, support, false);
+        var result = blocks.useOn(new UseOnContext(builder, InteractionHand.MAIN_HAND, hit));
+        test.assertTrue(result.consumesAction() && level.getBlockState(wall).is(Blocks.STONE) && blocks.getCount() == 1
+                        && territory.wanted.containsKey(builder.getUUID()),
+                "A witnessed wall was rolled back or its builder was not reported");
+        builder.setPos(Vec3.atBottomCenterOf(witnessPos.east()));
+        test.assertTrue(!builder.gameMode.destroyBlock(support) && level.getBlockState(support).is(Blocks.STONE),
+                "The existing block was removed despite the witness");
+        corrections.clear();
+        test.runAfterDelay(2, () -> {
+            test.assertTrue(level.getBlockState(wall).is(Blocks.STONE)
+                            && corrections.stream().noneMatch(update -> update.getPos().equals(wall) && update.getBlockState().isAir()),
+                    "The village sent a correction that removed the witnessed placement");
+            test.assertTrue(corrections.stream().anyMatch(update -> update.getPos().equals(support)
+                            && update.getBlockState().is(Blocks.STONE)),
+                    "The client did not receive the retained block after the mining attempt");
+
+            var door = wall.west().south(2).below();
+            var floor = door.below();
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(door, Blocks.AIR.defaultBlockState());
+            level.setBlockAndUpdate(door.above(), Blocks.AIR.defaultBlockState());
+            builder.setPos(Vec3.atBottomCenterOf(door.north()));
+            witness.setYHeadRot(-30);
+            territory.wanted.remove(builder.getUUID());
+            var doorItem = new ItemStack(Items.OAK_DOOR);
+            builder.setItemInHand(InteractionHand.MAIN_HAND, doorItem);
+            var doorHit = new BlockHitResult(Vec3.atCenterOf(floor).add(0, .5, 0), Direction.UP, floor, false);
+            test.assertTrue(doorItem.useOn(new UseOnContext(builder, InteractionHand.MAIN_HAND, doorHit)).consumesAction()
+                            && level.getBlockState(door).is(Blocks.OAK_DOOR)
+                            && level.getBlockState(door.above()).is(Blocks.OAK_DOOR)
+                            && territory.wanted.containsKey(builder.getUUID()),
+                    "The village did not keep both halves of a witnessed door and report its placement");
+            test.succeed();
+        });
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_village_alarm", timeoutTicks = 150)
@@ -306,9 +550,10 @@ public final class VillageOutpostTests {
                 VillageRules.beginMining(miner, mining).finish(mining, false);
                 test.assertTrue(!village.wanted.containsKey(miner.getUUID()) && level.getBlockState(mining).is(Blocks.OAK_PLANKS),
                         "An interrupted mining attempt put the player on the wanted list");
-                test.assertTrue(miner.gameMode.destroyBlock(mining) && level.isEmptyBlock(mining)
+                test.assertTrue(!miner.gameMode.destroyBlock(mining) && level.getBlockState(mining).is(Blocks.OAK_PLANKS)
                                 && village.wanted.containsKey(miner.getUUID()),
-                        "A witnessed block removal did not create a village warrant");
+                        "A witnessed mining attempt removed the block or failed to create a village warrant");
+                level.removeBlock(mining, false);
                 var placed = new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(level.dimension(), level, store.above()),
                         Blocks.STONE.defaultBlockState(), buyer);
                 VillageRules.placeBlock(placed);
@@ -317,7 +562,7 @@ public final class VillageOutpostTests {
                     VillageRules.useBucket(bucket);
                     test.assertTrue(bucket.isCanceled(), "A player poured liquid in a protected village");
                 }
-                test.assertTrue(placed.isCanceled(), "A paid permit allowed witnessed construction");
+                test.assertTrue(!placed.isCanceled(), "The village canceled a player's witnessed placement");
                 var outside = store.offset(16, 0, 0);
 
                 lord.die(level.damageSources().playerAttack(buyer));
@@ -334,7 +579,7 @@ public final class VillageOutpostTests {
                 try {
                     buyer.setPos(outside.getCenter());
                     test.assertTrue(VillageRules.vengeanceEnemy(local) == null, "Vengeance followed the player outside the village");
-                    buyer.setPos(inside.add(0, 24, 0));
+                    buyer.setPos(inside.x, local.getY() + NpcCombat.MAX_RAISED_HEIGHT + 2, inside.z);
                     test.assertTrue(!VillageRules.canSeeSuspect(local, buyer) && VillageRules.vengeanceEnemy(local) == buyer,
                             "A resident failed to pursue the lord's killer at a distance inside the village");
                 } finally {

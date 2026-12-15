@@ -156,6 +156,7 @@ class VenusActor extends PathfinderMob implements ResidentBehavior.Resident {
         if (!hostileTo(target) || !target.isAlive()) { setTarget(null); return; }
         if (casting()) getNavigation().stop();
         if (cooldown > 0 || casting() || distanceToSqr(target) > 196 || !hasLineOfSight(target)) return;
+        if (resident != null && resident.diggingUnderTarget(target)) return;
         getLookControl().setLookAt(target);
         if (kind.focus != null) {
             if (Resonance.castHeld(this)) cooldown = kind.focus.cooldown;

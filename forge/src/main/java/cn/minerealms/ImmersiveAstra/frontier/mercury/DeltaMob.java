@@ -67,8 +67,13 @@ final class DeltaMob extends PathfinderMob implements ResidentBehavior.Resident 
             goalSelector.addGoal(1, new AvoidEntityGoal<>(this, Player.class, 5, 1.25, 1.45));
             goalSelector.addGoal(2, new PanicGoal(this, 1.5));
         } else if (getType() != CLERK.get()) {
-            targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false,
-                    target -> !serviced() && (!hasRestriction() || isWithinRestriction(target.blockPosition()))));
+            if (getType() == DRILL.get()) {
+                targetSelector.addGoal(1, new ResidentBehavior.TallEnemyTargetGoal<>(this, Player.class, 10,
+                        target -> !serviced() && ResidentBehavior.withinCombatRestriction(this, target)));
+            } else {
+                targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false,
+                        target -> !serviced() && (!hasRestriction() || isWithinRestriction(target.blockPosition()))));
+            }
             if (getType() == SPIDER.get()) {
                 goalSelector.addGoal(1, new LeapAtTargetGoal(this, .37f));
                 goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.12, false));

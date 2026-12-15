@@ -1,6 +1,10 @@
 package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
+import cn.minerealms.ImmersiveAstra.storage.NpcEmergency;
+import cn.minerealms.ImmersiveAstra.storage.NpcHazards;
+import cn.minerealms.ImmersiveAstra.storage.NpcSight;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Optional;
@@ -13,6 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.item.Items;
@@ -29,8 +34,10 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraftforge.event.entity.player.FillBucketEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -38,7 +45,7 @@ import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = IA.MODID)
 public final class AlienTerritory {
-    private static final int WITNESS_RANGE = 10;
+    private static final int WITNESS_RANGE = NpcSight.VIEW_RANGE;
     private static final ResourceLocation SETTLEMENTS = ResourceLocation.fromNamespaceAndPath(IA.MODID, "alien_settlements");
     private static final TagKey<Structure> SITES = TagKey.create(Registries.STRUCTURE, SETTLEMENTS);
     private static final TagKey<Block> POSTS = TagKey.create(Registries.BLOCK, SETTLEMENTS);
@@ -79,6 +86,96 @@ public final class AlienTerritory {
     }
 
     static boolean isPost(BlockState state) { return state.is(POSTS); }
+
+    static boolean coversAction(ServerLevel level, AlienSettlementLaw.District district, BlockPos action) {
+        if (!district.contains(action)) return false;
+        var key = district.claim().structure();
+        if (key == null) return true;
+        var start = level.structureManager().getStructureWithPieceAt(action, SITES);
+        return start.isValid() && key.equals(level.registryAccess().registryOrThrow(Registries.STRUCTURE).getKey(start.getStructure()))
+                && start.getBoundingBox().isInside(action);
+    }
+
+    private static boolean forbidsHazards(ServerPlayer player, BlockPos pos) {
+        if (!player.isAlive() || player.isCreative() || player.isSpectator()) return false;
+        var level = player.serverLevel();
+        if (!level.hasChunkAt(pos)) return false;
+        boolean inhabited = !level.getEntitiesOfClass(PathfinderMob.class, new AABB(pos).inflate(WITNESS_RANGE), mob -> {
+            var behavior = ResidentBehavior.of(mob);
+            var district = behavior == null ? null : behavior.district(level);
+            return mob.isAlive() && district != null && district.community() != ResidentBehavior.Community.LUNAR
+                    && coversAction(level, district, pos);
+        }).isEmpty();
+        if (inhabited) {
+            observeHazards(player);
+            player.displayClientMessage(Component.translatable("civilization.immersiveastra.hazard_forbidden"), true);
+        }
+        return inhabited;
+    }
+
+    public static void emergencyBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
+        if (!NpcEmergency.isNewHazard(before, after)) return;
+        var area = new AABB(pos).inflate(NpcSight.VIEW_RANGE);
+        Set<AlienSettlementLaw.District> districts = new HashSet<>();
+        for (var mob : level.getEntitiesOfClass(PathfinderMob.class, area, LivingEntity::isAlive)) {
+            var behavior = ResidentBehavior.of(mob);
+            var district = behavior == null ? null : behavior.district(level);
+            if (district != null && coversAction(level, district, pos)) districts.add(district);
+        }
+        if (!districts.isEmpty())
+            NpcEmergency.trackHazard(level, pos, before, after,
+                    neighbor -> districts.stream().anyMatch(district -> coversAction(level, district, neighbor)));
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void noteObstruction(BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.isCreative() || player.isSpectator()) return;
+        var level = player.serverLevel();
+        var snapshots = event instanceof BlockEvent.EntityMultiPlaceEvent multi
+                ? multi.getReplacedBlockSnapshots() : java.util.List.of(event.getBlockSnapshot());
+        for (var snapshot : snapshots) {
+            var pos = snapshot.getPos();
+            NpcEmergency.trackObstruction(level, pos, snapshot.getReplacedBlock(), level.getBlockState(pos));
+        }
+    }
+
+    @SubscribeEvent public static void hearExplosion(ExplosionEvent.Detonate event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        var center = event.getExplosion().getPosition();
+        var area = new AABB(center, center).inflate(NpcEmergency.EXPLOSION_RANGE);
+        for (var mob : level.getEntitiesOfClass(PathfinderMob.class, area,
+                candidate -> candidate.isAlive() && ResidentBehavior.of(candidate) != null)) {
+            if (mob.distanceToSqr(center) > NpcEmergency.EXPLOSION_RANGE * NpcEmergency.EXPLOSION_RANGE) continue;
+            if (mob.isSleeping()) mob.stopSleeping();
+            mob.getLookControl().setLookAt(center.x, center.y, center.z, 30, 30);
+        }
+    }
+
+    @SubscribeEvent public static void pruneEmergencyJobs(TickEvent.LevelTickEvent event) {
+        if (event.phase == TickEvent.Phase.END && event.level instanceof ServerLevel level && level.getGameTime() % 100 == 0)
+            NpcEmergency.prune(level);
+    }
+
+    @SubscribeEvent public static void observeHeldHazards(TickEvent.PlayerTickEvent event) {
+        if (event.phase == TickEvent.Phase.END && event.player instanceof ServerPlayer player && player.tickCount % 20 == 0)
+            observeHazards(player);
+    }
+
+    private static void observeHazards(ServerPlayer player) {
+        if (!(NpcHazards.dangerous(player.getMainHandItem()) || NpcHazards.dangerous(player.getOffhandItem()))) return;
+        var level = player.serverLevel();
+        var law = AlienSettlementLaw.get(level);
+        boolean newAlert = false;
+        for (var district : witnesses(player, player.blockPosition(), true)) {
+            if (district.community() == ResidentBehavior.Community.LUNAR) continue;
+            long until = law.wantedUntil(district, player.getUUID());
+            if (until <= level.getGameTime() + 100) {
+                newAlert |= until <= level.getGameTime();
+                AlienSettlementLaw.report(district, player);
+            }
+        }
+        if (newAlert) player.displayClientMessage(Component.translatable("civilization.immersiveastra.held_hazard"), true);
+    }
 
     private static final class MiningAttempt {
         private final BlockPos pos;
@@ -123,12 +220,14 @@ public final class AlienTerritory {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         if (event instanceof BlockEvent.EntityMultiPlaceEvent multi) {
             for (var block : multi.getReplacedBlockSnapshots()) {
-                if (witnessed(player, block.getPos())) {
+                if (NpcHazards.placedFireOrLiquid(block.getReplacedBlock(), player.level().getBlockState(block.getPos()))
+                        && forbidsHazards(player, block.getPos()) || witnessed(player, block.getPos())) {
                     event.setCanceled(true);
                     return;
                 }
             }
-        } else if (witnessed(player, event.getPos())) event.setCanceled(true);
+        } else if (NpcHazards.placedFireOrLiquid(event.getBlockSnapshot().getReplacedBlock(), event.getPlacedBlock())
+                && forbidsHazards(player, event.getPos()) || witnessed(player, event.getPos())) event.setCanceled(true);
     }
 
     @SubscribeEvent public static void useTool(BlockEvent.BlockToolModificationEvent event) {
@@ -144,6 +243,10 @@ public final class AlienTerritory {
         if (!(event.getEntity() instanceof ServerPlayer player) || !(event.getTarget() instanceof BlockHitResult hit)
                 || hit.getType() != HitResult.Type.BLOCK) return;
         var bucket = event.getEmptyBucket();
+        if (NpcHazards.pours(bucket) && forbidsHazards(player, NpcHazards.liquidDestination(player.serverLevel(), hit, bucket))) {
+            event.setCanceled(true);
+            return;
+        }
         if (bucket.is(Items.BUCKET)) {
             if (witnessed(player, hit.getBlockPos())) event.setCanceled(true);
         } else if (bucket.is(Items.LAVA_BUCKET) || bucket.is(Items.WATER_BUCKET)) {
@@ -159,6 +262,9 @@ public final class AlienTerritory {
 
     @SubscribeEvent public static void openBox(PlayerInteractEvent.RightClickBlock event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        if (NpcHazards.ignition(event.getItemStack()) && (forbidsHazards(player, event.getPos())
+                || event.getFace() != null && forbidsHazards(player, event.getPos().relative(event.getFace()))))
+            event.setUseItem(Event.Result.DENY);
         // The standard sneak-use gesture bypasses the container and tries the held item.
         if (event.getUseBlock() == Event.Result.DENY
                 || player.isSecondaryUseActive() && !(player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty())) return;
@@ -172,6 +278,10 @@ public final class AlienTerritory {
     }
 
     private static Set<AlienSettlementLaw.District> witnesses(ServerPlayer player, BlockPos action) {
+        return witnesses(player, action, false);
+    }
+
+    private static Set<AlienSettlementLaw.District> witnesses(ServerPlayer player, BlockPos action, boolean heldItem) {
         if (!player.isAlive() || player.isSpectator() || player.isCreative()) return Set.of();
         var level = player.serverLevel();
         if (!level.hasChunkAt(action)) return Set.of();
@@ -181,11 +291,15 @@ public final class AlienTerritory {
             var behavior = ResidentBehavior.of(mob);
             if (behavior == null) continue;
             var district = behavior.district(level);
-            if (district == null || !district.contains(action) || !district.contains(mob.blockPosition())
-                    || !action.closerToCenterThan(mob.getEyePosition(), WITNESS_RANGE) || !mob.hasLineOfSight(player)) continue;
-            var hit = level.clip(new ClipContext(mob.getEyePosition(), action.getCenter(), ClipContext.Block.COLLIDER,
-                    ClipContext.Fluid.NONE, mob));
-            if (hit.getType() != HitResult.Type.MISS && !hit.getBlockPos().equals(action)) continue;
+            if (district == null || !coversAction(level, district, action) || !district.contains(mob.blockPosition())
+                    || !NpcCombat.canNotice(mob, player)) continue;
+            if (!heldItem) {
+                if (!action.closerToCenterThan(mob.getEyePosition(), WITNESS_RANGE)
+                        || !NpcSight.isFacing(mob, action.getCenter())) continue;
+                var hit = level.clip(new ClipContext(mob.getEyePosition(), action.getCenter(), ClipContext.Block.COLLIDER,
+                        ClipContext.Fluid.NONE, mob));
+                if (hit.getType() != HitResult.Type.MISS && !hit.getBlockPos().equals(action)) continue;
+            }
             districts.add(district);
         }
         return districts;

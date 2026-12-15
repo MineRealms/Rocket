@@ -1558,6 +1558,8 @@
   "biology.immersiveastra.sulfur_source": "Donor species %s",
   "biology.immersiveastra.generator_energy": "%s / %s FE stored",
   "civilization.immersiveastra.protected_site": "The residents caught you interfering with their settlement.",
+  "civilization.immersiveastra.held_hazard": "Residents spotted a dangerous item in your hand and marked you as wanted.",
+  "civilization.immersiveastra.hazard_forbidden": "Pouring liquids or lighting fires is forbidden in this settlement.",
   "immersiveastra.telemetry.signals_toggle": "Signal network",
   "immersiveastra.telemetry.signals_title": "Bound signal network",
   "immersiveastra.telemetry.signal_endpoint": "%s [%s] %s · %s",

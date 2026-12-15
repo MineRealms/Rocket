@@ -2,6 +2,8 @@ package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage;
+import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
+import cn.minerealms.ImmersiveAstra.venus.VenusContent;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -14,13 +16,16 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
@@ -46,6 +51,7 @@ public final class ResidentGameTests {
         level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
         var porter = test.spawn(Civilization.PORTER.get(), new BlockPos(6, 3, 5));
         porter.restrictTo(post, 10);
+        porter.setYHeadRot(-45);
         var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "StationVisitor"));
         player.setGameMode(GameType.SURVIVAL);
         var box = post.offset(2, 0, 2);
@@ -100,6 +106,7 @@ public final class ResidentGameTests {
         porter.discard();
         var moon = test.spawn(LunarVillage.VILLAGER.get(), new BlockPos(6, 3, 5));
         moon.restrictTo(post, 10);
+        moon.setYHeadRot(-45);
         level.setBlockAndUpdate(box, Blocks.OAK_PLANKS.defaultBlockState());
         test.assertTrue(moon.hasLineOfSight(player) && moon.residentBehavior().claim(level).contains(box),
                 "The lunar fixture requires sight and a valid claim");
@@ -112,6 +119,42 @@ public final class ResidentGameTests {
         test.assertTrue(!AlienTerritory.witnessed(player, box), "A loose NPC claimed the player's storage without a site or bed");
         unassigned.discard();
         test.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "alien_distant_defense", timeoutTicks = 220)
+    public static void martianResidentApproachesAVisibleDistantHostile(GameTestHelper test) {
+        var level = test.getLevel();
+        var origin = test.absolutePos(BlockPos.ZERO);
+        var center = new BlockPos((origin.getX() & ~15) + 1, 196, (origin.getZ() & ~15) + 8);
+        for (var floor : BlockPos.betweenClosed(center.offset(-2, -1, -2), center.offset(25, -1, 2)))
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        var porter = Civilization.PORTER.get().create(level);
+        porter.setPos(Vec3.atBottomCenterOf(center));
+        porter.setYRot(-90);
+        porter.setYHeadRot(-90);
+        porter.getLookControl().setLookAt(center.getX() + 19.5, center.getY() + 1.5, center.getZ() + .5);
+        var zombie = EntityType.ZOMBIE.create(level);
+        zombie.setNoAi(true);
+        zombie.setNoGravity(true);
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        zombie.setPos(Vec3.atBottomCenterOf(center.east(19)));
+        test.assertTrue(level.addFreshEntity(porter) && level.addFreshEntity(zombie),
+                "The Mars defense fixture did not load both mobs");
+        var initialTime = level.getDayTime();
+        level.setDayTime(6000);
+        test.runAfterDelay(215, () -> level.setDayTime(initialTime));
+        test.onEachTick(() -> {
+            level.setDayTime(6000);
+            if (porter.getTarget() == null) porter.getLookControl().setLookAt(zombie, 30, 30);
+        });
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(porter.getTarget() == zombie,
+                        "The Mars resident missed a visible zombie. Porter: " + porter.position()
+                                + ", zombie: " + zombie.position() + ", yaw: " + porter.getYHeadRot()
+                                + ", pitch: " + porter.getXRot() + ", visible: " + NpcCombat.canNotice(porter, zombie)))
+                .thenWaitUntil(() -> test.assertTrue(porter.getTarget() == zombie && porter.distanceToSqr(zombie) < 225,
+                        "The Mars resident saw the zombie but did not approach. Started at " + center
+                                + ", porter: " + porter.position() + ", zombie: " + zombie.position()))
+                .thenExecute(() -> level.setDayTime(initialTime)).thenSucceed();
     }
 
     @GameTest(template = "drift_empty", batch = "alien_succession")
@@ -258,7 +301,13 @@ public final class ResidentGameTests {
         target.setNoGravity(true);
         level.addNewPlayer(target);
         AlienSettlementLaw.report(behavior.district(level), target);
+        resident.setYRot(-90);
+        resident.setYHeadRot(-90);
+        resident.setXRot(-45);
         test.assertTrue(behavior.wantsToDefend(target), "A wanted player became safe by pillaring above the local territory");
+        test.onEachTick(() -> {
+            if (resident.getTarget() == null) resident.getLookControl().setLookAt(target, 30, 30);
+        });
         test.succeedWhen(() -> {
             var shots = level.getEntitiesOfClass(AbstractArrow.class, resident.getBoundingBox().inflate(9),
                     arrow -> arrow.getOwner() == resident && arrow.getDeltaMovement().y > 0);
@@ -275,18 +324,70 @@ public final class ResidentGameTests {
         var post = test.absolutePos(new BlockPos(4, 3, 5));
         level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
         var defender = test.spawn(Civilization.PORTER.get(), new BlockPos(4, 3, 5));
-        defender.restrictTo(post, 4);
-        var pillar = post.east(3);
-        for (int y = 0; y < 6; y++) level.setBlockAndUpdate(pillar.above(y), Blocks.DIRT.defaultBlockState());
-        var monster = test.spawn(EntityType.ZOMBIE, new BlockPos(7, 9, 5));
+        defender.restrictTo(post, 6);
+        var pillar = post.east(5);
+        int height = 23;
+        for (int y = 0; y < height; y++) level.setBlockAndUpdate(pillar.above(y), Blocks.DIRT.defaultBlockState());
+        var monster = test.spawn(EntityType.ZOMBIE, new BlockPos(9, 3 + height, 5));
         monster.setNoAi(true);
+        monster.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        test.assertTrue(NpcCombat.canSee(defender, monster), "The fixture did not expose the zombie's head above the pillar");
         test.startSequence().thenWaitUntil(() -> {
-            for (int y = 0; y < 6; y++) test.assertTrue(level.isEmptyBlock(pillar.above(y)),
+            for (int y = 0; y < height; y++) test.assertTrue(level.isEmptyBlock(pillar.above(y)),
                     "The resident left part of the isolated pillar suspended at height " + y);
             test.assertTrue(defender.getTarget() == monster, "The resident lost track of the monster during the dismantling");
         }).thenExecute(() -> monster.setNoAi(false))
                 .thenWaitUntil(() -> test.assertTrue(monster.getLastHurtByMob() == defender,
                         "The unarmed resident failed to land a melee hit after taking down the perch"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "alien_reachable_footing", timeoutTicks = 120)
+    public static void armedResidentDigsReachableFootingBeforeShooting(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        var post = test.absolutePos(new BlockPos(4, 3, 5));
+        level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
+        var base = post.east(2);
+        var footing = base.above();
+        level.setBlockAndUpdate(base, Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(footing, Blocks.DIRT.defaultBlockState());
+        var resident = test.spawn(Civilization.PORTER.get(), new BlockPos(4, 3, 5));
+        resident.restrictTo(post, 6);
+        var bow = new ItemStack(Items.BOW);
+        bow.enchant(Enchantments.INFINITY_ARROWS, 1);
+        resident.setItemInHand(InteractionHand.OFF_HAND, bow);
+        var monster = test.spawn(EntityType.ZOMBIE, new BlockPos(6, 5, 5));
+        monster.setNoAi(true);
+        monster.setOnGround(true);
+        monster.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        test.succeedWhen(() -> {
+            test.assertTrue(level.isEmptyBlock(footing), "The resident did not dig the reachable block under the zombie. "
+                    + "Target: " + resident.getTarget() + ", positions: " + resident.position() + " and " + monster.position()
+                    + ", grounded: " + monster.onGround() + ", footing: " + monster.getOnPos() + ", bow damage: " + bow.getDamageValue());
+            test.assertTrue(level.getBlockState(base).is(Blocks.STONE) && bow.getDamageValue() == 0,
+                    "The resident shot or dug the lower block before the footing");
+        });
+    }
+
+    @GameTest(template = "drift_empty", batch = "venus_high_enemy", timeoutTicks = 120)
+    public static void venusResidentKeepsAnEnemyOnHighGroundTargeted(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        var post = test.absolutePos(new BlockPos(4, 3, 5));
+        var resident = test.spawn(VenusContent.RESIDENT.get(), new BlockPos(4, 3, 5));
+        resident.restrictTo(post, 9);
+        var ledge = post.east(6).above(25);
+        for (var block : BlockPos.betweenClosed(ledge.offset(-1, -1, -1), ledge.offset(1, -1, 1)))
+            level.setBlockAndUpdate(block, Blocks.STONE.defaultBlockState());
+        var monster = test.spawn(EntityType.SKELETON, new BlockPos(9, 28, 5));
+        monster.setNoAi(true);
+        monster.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        test.assertTrue(NpcCombat.canSee(resident, monster), "The fixture did not expose the skeleton at the ledge");
+        test.startSequence().thenWaitUntil(() ->
+                test.assertTrue(resident.getTarget() == monster, "The Venus resident ignored the visible high-ground monster"))
+                .thenExecuteFor(20, () -> test.assertTrue(resident.getTarget() == monster,
+                        "The Venus resident kept dropping its high-ground target"))
                 .thenSucceed();
     }
 
@@ -297,25 +398,29 @@ public final class ResidentGameTests {
         for (var floor : BlockPos.betweenClosed(post.offset(-1, -1, -1), post.offset(5, -1, 1)))
             level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
         var wall = post.east(2);
-        for (int height = 0; height < 4; height++) {
-            for (int side = -1; side <= 1; side++)
-                level.setBlockAndUpdate(wall.offset(0, height, side), Blocks.OAK_PLANKS.defaultBlockState());
-        }
         level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
         var resident = Civilization.PORTER.get().create(level);
         resident.setPos(Vec3.atBottomCenterOf(post.east()));
+        resident.setYRot(-90);
+        resident.setYHeadRot(-90);
         resident.restrictTo(post, 9);
         level.addFreshEntity(resident);
         var target = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "BlockedTrespasser"));
         target.setPos(Vec3.atBottomCenterOf(post.east(4)));
         level.addNewPlayer(target);
         var district = resident.residentBehavior().district(level);
-        test.assertTrue(district != null && !resident.hasLineOfSight(target), "The test corridor must block line of sight");
+        test.assertTrue(district != null && NpcCombat.canNotice(resident, target),
+                "The resident must see a suspect before they reach cover");
         AlienSettlementLaw.report(district, target);
-        test.succeedWhen(() -> {
-            test.assertTrue(level.isEmptyBlock(wall.above()), "The resident never removed the cover in its path");
-            target.discard();
-        });
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(resident.getTarget() == target, "The resident did not draw on the visible suspect"))
+                .thenExecute(() -> {
+                    for (int height = 0; height < 4; height++) {
+                        for (int side = -1; side <= 1; side++)
+                            level.setBlockAndUpdate(wall.offset(0, height, side), Blocks.OAK_PLANKS.defaultBlockState());
+                    }
+                    test.assertTrue(!resident.hasLineOfSight(target), "The test corridor must block line of sight");
+                }).thenWaitUntil(() -> test.assertTrue(level.isEmptyBlock(wall.above()), "The resident never removed the cover in its path"))
+                .thenExecute(target::discard).thenSucceed();
     }
 
     @GameTest(template = "drift_empty", timeoutTicks = 260)
@@ -332,6 +437,9 @@ public final class ResidentGameTests {
         box.setItem(2, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE));
         var engineer = test.spawn(Civilization.ENGINEER.get(), new BlockPos(6, 3, 6));
         engineer.restrictTo(post, 8);
+        engineer.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        engineer.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        engineer.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
         var guild = spawn(test, "mars_city_grower", new BlockPos(7, 3, 5));
         guild.restrictTo(post, 8);
         guild.setNoAi(true);
@@ -367,6 +475,72 @@ public final class ResidentGameTests {
         supplies.addItem(PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.HEALING));
         test.succeedWhen(() -> test.assertTrue(patient.getHealth() == 9 && supplies.countItem(Items.POTION) == 0,
                 "An ant did not give its injured nestmate a healing potion"));
+    }
+
+    @GameTest(template = "drift_empty", batch = "civilization_combat_parity")
+    public static void civilizationHumanoidsShareSightAndArmAccordingToTheirRole(GameTestHelper test) {
+        floor(test);
+        var types = java.util.List.of("lunar_villager", "mercury_solar_clerk", "ice_porter", "venus_resident",
+                "proxima_ant_grower", "proxima_fungal_guard", "europa_medusan", "interstellar_banker");
+        var threat = test.spawn(EntityType.ZOMBIE, new BlockPos(10, 3, 6));
+        threat.setNoAi(true);
+        for (int index = 0; index < types.size(); index++) {
+            var name = types.get(index);
+            var resident = spawn(test, name, new BlockPos(7, 3, index + 2));
+            resident.setNoAi(true);
+            var mind = ResidentBehavior.of(resident);
+            test.assertTrue(mind != null, "No common behavior for " + name);
+            test.assertTrue(!resident.getMainHandItem().isEmpty() || !resident.getOffhandItem().isEmpty(),
+                    "The adult resident had no equipment: " + name);
+            face(resident, threat.position());
+            test.assertTrue(NpcCombat.canNotice(resident, threat), "The resident did not see its forward threat: " + name);
+            resident.setYHeadRot(resident.getYHeadRot() + 180);
+            test.assertTrue(!NpcCombat.canNotice(resident, threat), "The resident saw behind itself: " + name);
+            resident.discard();
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "civilization_risk_judgment")
+    public static void civiliansJudgeHostileStrengthAndNearbyAllies(GameTestHelper test) {
+        floor(test);
+        var post = test.absolutePos(new BlockPos(5, 3, 5));
+        var porter = test.spawn(Civilization.PORTER.get(), new BlockPos(5, 3, 5));
+        porter.restrictTo(post, 10);
+        var foe = test.spawn(EntityType.ZOMBIE, new BlockPos(8, 3, 5));
+        foe.setNoAi(true);
+        foe.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(12);
+        foe.getAttribute(Attributes.MAX_HEALTH).setBaseValue(80);
+        foe.setHealth(80);
+        face(porter, foe.position());
+        for (var slot : EquipmentSlot.values()) {
+            if (slot.isArmor()) porter.setItemSlot(slot, ItemStack.EMPTY);
+        }
+        var mind = porter.residentBehavior();
+        test.assertTrue(mind.shouldRetreat(foe, false), "A lone worker failed to recognize a stronger opponent");
+        var stranger = spawn(test, "mercury_solar_clerk", new BlockPos(7, 3, 6));
+        stranger.restrictTo(post, 10);
+        test.assertTrue(mind.shouldRetreat(foe, false), "An unrelated resident counted as combat support");
+        var ally = test.spawn(Civilization.ENGINEER.get(), new BlockPos(7, 3, 4));
+        ally.restrictTo(post, 10);
+        test.assertTrue(!mind.shouldRetreat(foe, false), "A visible, armed ally did not improve the worker's chances");
+        ally.setPos(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(3, 3, 5))));
+        test.assertTrue(mind.shouldRetreat(foe, false), "An ally behind the worker counted as visible support");
+        ally.setPos(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(7, 3, 4))));
+        porter.setHealth(4);
+        test.assertTrue(mind.shouldRetreat(foe, false), "A badly wounded worker stayed in danger");
+        var queen = spawn(test, "proxima_ant_queen", new BlockPos(8, 3, 7));
+        queen.setHealth(4);
+        test.assertTrue(!ResidentBehavior.of(queen).shouldRetreat(foe, false), "The ant queen lost her role's resolve");
+        test.succeed();
+    }
+
+    private static void face(PathfinderMob resident, Vec3 point) {
+        var delta = point.subtract(resident.position());
+        float yaw = (float) Math.toDegrees(Math.atan2(delta.z, delta.x)) - 90;
+        resident.setYRot(yaw);
+        resident.setYHeadRot(yaw);
+        resident.setXRot(0);
     }
 
     private static PathfinderMob spawn(GameTestHelper test, String id, BlockPos relative) {

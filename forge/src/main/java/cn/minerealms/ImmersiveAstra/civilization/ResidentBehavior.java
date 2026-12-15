@@ -3,6 +3,8 @@ package cn.minerealms.ImmersiveAstra.civilization;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.storage.NpcAid;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
+import cn.minerealms.ImmersiveAstra.storage.NpcEmergency;
+import cn.minerealms.ImmersiveAstra.storage.NpcSight;
 import cn.minerealms.ImmersiveAstra.storage.NpcLoadout;
 import cn.minerealms.ImmersiveAstra.storage.NpcMedicine;
 import cn.minerealms.ImmersiveAstra.storage.NpcStorageLids;
@@ -35,7 +37,7 @@ import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
-import net.minecraft.world.entity.ai.util.DefaultRandomPos;
+import net.minecraft.world.entity.ai.targeting.TargetingConditions;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.AbstractVillager;
@@ -96,7 +98,6 @@ public final class ResidentBehavior {
     public enum Role { CIVILIAN, CLERK, GUARD, MACHINE, CASTER, TERRITORY_ONLY }
 
     private static final int REACH = 8;
-    private static final int CIVILIAN_WATCH_RADIUS = 16;
     private static final double INTERACTION = 2.75;
     private static final String SUPPLIES = "AstraResidentItems";
     private final PathfinderMob mob;
@@ -105,6 +106,7 @@ public final class ResidentBehavior {
     private final BooleanSupplier active;
     private final NpcAid<PathfinderMob> aid;
     private final NpcCombat combat;
+    private final NpcEmergency emergency;
     private SimpleContainer supplies;
     private int useAgain, recoveredAfter, lastInjury;
     private AlienTerritory.Claim claim;
@@ -123,23 +125,23 @@ public final class ResidentBehavior {
         this.active = active;
         aid = new NpcAid<>(mob, PathfinderMob.class, other -> of(other).aid);
         combat = new NpcCombat(mob, () -> List.of(inventory()), this::mayClearObstruction);
+        emergency = new NpcEmergency(mob);
     }
 
     public void install(GoalSelector goals, int carePriority) {
         goals.addGoal(0, new TerritoryDefense());
         if (role == Role.CASTER || role == Role.GUARD || role == Role.TERRITORY_ONLY)
             goals.addGoal(0, new RaisedTargetDefense());
+        goals.addGoal(1, new Defend(!hasGeneralDefense()));
         if (role == Role.TERRITORY_ONLY) {
-            goals.addGoal(1, new Defend(true));
+            goals.addGoal(1, new EmergencyResponse());
             return;
         }
         if (mob.getNavigation() instanceof GroundPathNavigation ground) {
             ground.setCanOpenDoors(true);
             goals.addGoal(2, new OpenDoorGoal(mob, true));
         }
-        if (role == Role.CIVILIAN || role == Role.CLERK || role == Role.MACHINE) {
-            goals.addGoal(1, new Defend(false));
-        }
+        goals.addGoal(1, new EmergencyResponse());
         if (role == Role.CIVILIAN) goals.addGoal(2, new ResidentRest(mob,
                 () -> active() && mob.getTarget() == null && !trading() && ResidentRest.night(mob.level()),
                 this::claimBed));
@@ -156,21 +158,38 @@ public final class ResidentBehavior {
     }
 
     @SubscribeEvent
-    public static void equipReturningResidents(EntityJoinLevelEvent event) {
-        if (event.loadedFromDisk() && !event.getLevel().isClientSide() && event.getEntity() instanceof PathfinderMob mob)
-            equipResident(mob);
+    public static void prepareResidents(EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide() || !(event.getEntity() instanceof PathfinderMob mob)) return;
+        var behavior = of(mob);
+        if (behavior == null) return;
+        equipResident(mob);
+
+        var followRange = mob.getAttribute(Attributes.FOLLOW_RANGE);
+        if (followRange != null && followRange.getBaseValue() < NpcSight.VIEW_RANGE)
+            followRange.setBaseValue(NpcSight.VIEW_RANGE);
+    }
+
+    private boolean hasGeneralDefense() {
+        return role == Role.CIVILIAN || role == Role.CLERK || role == Role.MACHINE;
     }
 
     private static void equipResident(PathfinderMob mob) {
         if (!(mob instanceof Resident resident)) return;
         var behavior = of(mob);
-        if (behavior == null || behavior.community == Community.LUNAR || !behavior.biological()
-                || resident.leadershipSpecies() == null) return;
-        NpcLoadout.equip(mob, resident.standsGround(), behavior.role != Role.CASTER);
+        if (behavior == null) return;
+        if (behavior.role == Role.CLERK || behavior.community == Community.LUNAR) {
+            NpcLoadout.equipSidearm(mob, Items.STONE_SWORD);
+        } else if (behavior.biological()) {
+            NpcLoadout.equip(mob, resident.standsGround(), behavior.role != Role.CASTER);
+        }
     }
 
     boolean active() { return active.getAsBoolean(); }
     public boolean busy() { return busy; }
+
+    public boolean diggingUnderTarget(LivingEntity target) {
+        return combat.diggingUnderTarget(target);
+    }
 
     private boolean standsGround() {
         return mob instanceof Resident resident && resident.standsGround();
@@ -190,7 +209,7 @@ public final class ResidentBehavior {
         if (!(mob.level() instanceof ServerLevel level)) return false;
         var first = claim(level);
         var second = other.claim(level);
-        if (first != null && second != null && first.structure() != null && second.structure() != null)
+        if (first != null && second != null && (first.structure() != null || second.structure() != null))
             return first.equals(second);
         return mob.hasRestriction() && other.mob.hasRestriction()
                 && mob.getRestrictCenter().distSqr(other.mob.getRestrictCenter()) <= 144;
@@ -228,12 +247,8 @@ public final class ResidentBehavior {
         return target != null && target.isAlive() && target.level() == mob.level()
                 && EntitySelector.NO_CREATIVE_OR_SPECTATOR.test(target)
                 && !mob.isAlliedTo(target) && withinCombatRestriction(mob, target)
-                && NpcCombat.inReachOfPursuit(mob, target, combatReach())
+                && NpcCombat.inReachOfPursuit(mob, target, NpcSight.VIEW_RANGE)
                 && (!(target instanceof PathfinderMob resident) || !sameGroup(of(resident)));
-    }
-
-    private int combatReach() {
-        return role == Role.CIVILIAN || role == Role.CLERK ? CIVILIAN_WATCH_RADIUS : REACH;
     }
 
     public static boolean withinCombatRestriction(PathfinderMob mob, LivingEntity target) {
@@ -243,14 +258,43 @@ public final class ResidentBehavior {
     }
 
     public static class TallEnemyTargetGoal<T extends LivingEntity> extends NearestAttackableTargetGoal<T> {
+        private final TargetingConditions raisedConditions;
+
         public TallEnemyTargetGoal(PathfinderMob mob, Class<T> type, int interval, Predicate<LivingEntity> hostile) {
             super(mob, type, interval, true, false, target ->
                     hostile.test(target) && (!(target instanceof NeutralMob neutral) || neutral.isAngryAt(mob))
-                            && (!NpcCombat.isStealthyThief(target) || NpcCombat.canSee(mob, target)));
+                            && NpcCombat.canNotice(mob, target));
+            raisedConditions = targetConditions.copy().range(-1).ignoreLineOfSight();
         }
 
+        @Override protected double getFollowDistance() { return NpcSight.VIEW_RANGE; }
+
         @Override protected AABB getTargetSearchArea(double range) {
-            return mob.getBoundingBox().inflate(range, Math.max(8, range), range);
+            return mob.getBoundingBox().inflate(range);
+        }
+
+        @Override protected void findTarget() {
+            super.findTarget();
+            if (target != null) return;
+            double range = getFollowDistance();
+            var raisedArea = mob.getBoundingBox().inflate(range, 0, range)
+                    .expandTowards(0, NpcCombat.MAX_RAISED_HEIGHT, 0);
+            target = mob.level().getEntitiesOfClass(targetType, raisedArea,
+                            other -> isVisibleRaisedTarget(other, range) && raisedConditions.test(mob, other))
+                    .stream().min(Comparator.comparingDouble(mob::distanceToSqr)).orElse(null);
+        }
+
+        @Override public boolean canContinueToUse() {
+            var current = mob.getTarget();
+            if (current == target && current != null && !mob.isSleeping()
+                    && isVisibleRaisedTarget(current, getFollowDistance()) && raisedConditions.test(mob, current)) return true;
+            return super.canContinueToUse();
+        }
+
+        private boolean isVisibleRaisedTarget(LivingEntity other, double range) {
+            double visibleRange = Math.max(2, range * other.getVisibilityPercent(mob));
+            return NpcCombat.isRaised(mob, other) && NpcCombat.inReachOfPursuit(mob, other, visibleRange)
+                    && NpcCombat.canNotice(mob, other);
         }
     }
 
@@ -266,13 +310,20 @@ public final class ResidentBehavior {
     }
 
     private void pursue(ServerLevel level, LivingEntity target, boolean replan) {
+        if (combat.continueDescent()) return;
+        if (combat.digUnderTarget(level, target)) return;
         if (combat.shoot(level, target)) {
             combat.stopDig();
             return;
         }
         if (combat.diggingFor(target) && combat.dig(level, target) || !replan) return;
+        if (combat.openBlockingDoor(level, target)) return;
         var route = mob.getNavigation().createPath(target, 0);
-        if (route != null && route.canReach() && mob.getNavigation().moveTo(route, 1.1)) return;
+        if (route != null && route.canReach() && mob.getNavigation().moveTo(route, 1.1)) {
+            combat.stopDig();
+            return;
+        }
+        if (combat.descendToward(level, target)) return;
         if (!combat.dig(level, target) && !combat.approachPillar(target, 1.1) && route != null)
             mob.getNavigation().moveTo(route, 1.1);
     }
@@ -280,6 +331,7 @@ public final class ResidentBehavior {
     private void stopRangedAndDigging() {
         combat.stopBow();
         combat.stopDig();
+        combat.clearMovement();
     }
 
     SimpleContainer inventory() {
@@ -293,12 +345,38 @@ public final class ResidentBehavior {
     }
 
     private static boolean weapon(ItemStack stack) {
-        return Mob.getEquipmentSlotForItem(stack).isArmor() || stack.getItem() instanceof SwordItem
-                || stack.getItem() instanceof AxeItem || stack.getItem() instanceof TridentItem;
+        return Mob.getEquipmentSlotForItem(stack).isArmor() || meleeWeapon(stack);
+    }
+
+    private static boolean meleeWeapon(ItemStack stack) {
+        return stack.getItem() instanceof SwordItem || stack.getItem() instanceof AxeItem || stack.getItem() instanceof TridentItem;
+    }
+
+    private boolean holdsWeapons() {
+        return role == Role.CLERK || biological() && role != Role.CASTER;
+    }
+
+    private void readyMeleeWeapon() {
+        if (!holdsWeapons() || meleeWeapon(mob.getMainHandItem())) return;
+        var main = mob.getMainHandItem();
+        var off = mob.getOffhandItem();
+        if (meleeWeapon(off)) {
+            mob.setItemInHand(InteractionHand.MAIN_HAND, off);
+            mob.setItemInHand(InteractionHand.OFF_HAND, main);
+            return;
+        }
+        var stock = inventory();
+        int slot = NpcMedicine.gearSlot(stock, mob, ResidentBehavior::meleeWeapon, stack -> true);
+        if (slot < 0) return;
+        var weapon = stock.getItem(slot);
+        stock.setItem(slot, main);
+        mob.setItemInHand(InteractionHand.MAIN_HAND, weapon);
+        mob.setDropChance(EquipmentSlot.MAINHAND, 2);
     }
 
     private boolean gear(ItemStack stack) {
         // A caster keeps its issued focus. It can still put on armor.
+        if (role == Role.CLERK) return meleeWeapon(stack);
         return biological() && (role == Role.CASTER ? Mob.getEquipmentSlotForItem(stack).isArmor() : weapon(stack));
     }
 
@@ -343,7 +421,7 @@ public final class ResidentBehavior {
     }
 
     private int equipmentSlot(Container box) {
-        return biological() ? NpcMedicine.gearSlot(box, mob, this::gear, inventory()::canAddItem) : -1;
+        return biological() || role == Role.CLERK ? NpcMedicine.gearSlot(box, mob, this::gear, inventory()::canAddItem) : -1;
     }
 
     private boolean equip(Container box) {
@@ -361,10 +439,16 @@ public final class ResidentBehavior {
 
     @SubscribeEvent
     public static void tick(LivingEvent.LivingTickEvent event) {
-        if (!(event.getEntity() instanceof PathfinderMob mob) || !(mob.level() instanceof ServerLevel level)
-                || mob.isNoAi() || !mob.isAlive() || mob.tickCount % 20 != (mob.getId() & 15)) return;
+        if (!(event.getEntity() instanceof PathfinderMob mob) || !(mob instanceof Resident)
+                || !(mob.level() instanceof ServerLevel level) || mob.isNoAi() || !mob.isAlive()) return;
         var mind = of(mob);
         if (mind == null) return;
+        var target = mob.getTarget();
+        boolean defending = target != null && target.isAlive() && !mob.isSleeping();
+        if (mob.isAggressive() != defending) mob.setAggressive(defending);
+        if (mob.tickCount % 20 != (mob.getId() & 15)) return;
+
+        equipResident(mob);
         var district = mind.district(level);
         if (district != null) AlienSettlementLaw.get(level).tickResident(district, mob);
         else AlienSettlementLaw.updateTitle(mob, false);
@@ -648,6 +732,7 @@ public final class ResidentBehavior {
     }
 
     private boolean needsGear() {
+        if (role == Role.CLERK) return !meleeWeapon(mob.getMainHandItem()) && !meleeWeapon(mob.getOffhandItem());
         if (!biological()) return false;
         if (role != Role.CASTER && !weapon(mob.getMainHandItem())) return true;
         for (var slot : EquipmentSlot.values()) {
@@ -656,9 +741,49 @@ public final class ResidentBehavior {
         return false;
     }
 
+    private final class EmergencyResponse extends Goal {
+        EmergencyResponse() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
+
+        @Override public boolean canUse() {
+            return active() && mob.getTarget() == null && !trading() && !needsCare()
+                    && mob.level() instanceof ServerLevel level && emergency.begin(level, pos -> inClaim(level, pos));
+        }
+
+        @Override public boolean canContinueToUse() {
+            return active() && mob.getTarget() == null && !needsCare() && emergency.isWorking();
+        }
+
+        @Override public void tick() {
+            if (mob.level() instanceof ServerLevel level) emergency.advance(level, pos -> inClaim(level, pos));
+        }
+
+        @Override public void stop() { emergency.stop(); }
+        @Override public boolean requiresUpdateEveryTick() { return true; }
+
+        private boolean inClaim(ServerLevel level, BlockPos pos) {
+            var district = district(level);
+            return district != null && AlienTerritory.coversAction(level, district, pos);
+        }
+    }
+
+    private boolean belongsToMyGroup(PathfinderMob other) {
+        var behavior = of(other);
+        return sameGroup(behavior) && behavior.active() && !behavior.trading();
+    }
+
+    private boolean attacksMyGroup(Mob threat) {
+        var victim = threat.getTarget();
+        return victim == mob || victim instanceof PathfinderMob ally && sameGroup(of(ally));
+    }
+
+    boolean shouldRetreat(LivingEntity target, boolean retreating) {
+        if (role == Role.GUARD || standsGround()) return false;
+        return combat.shouldRetreat(target, retreating, this::belongsToMyGroup, this::attacksMyGroup);
+    }
+
     private final class TerritoryDefense extends Goal {
         private ServerPlayer target;
-        private int nextLook, nextMove, nextHit;
+        private int nextLook, nextMove, nextHit, nextJudgment;
         private boolean retreat;
 
         TerritoryDefense() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
@@ -677,8 +802,9 @@ public final class ResidentBehavior {
         @Override public void start() {
             if (mob.isSleeping()) mob.stopSleeping();
             mob.setTarget(target);
+            readyMeleeWeapon();
             if (mob instanceof AbstractVillager villager && villager.isTrading()) villager.setTradingPlayer(null);
-            nextMove = 0;
+            nextMove = nextJudgment = 0;
             retreat = false;
         }
 
@@ -695,27 +821,30 @@ public final class ResidentBehavior {
             }
             if (mob.getTarget() != target) mob.setTarget(target);
             mob.getLookControl().setLookAt(target, 30, 30);
-            double danger = target.getAttribute(Attributes.ATTACK_DAMAGE) == null ? 0
-                    : target.getAttributeValue(Attributes.ATTACK_DAMAGE);
-            retreat = role != Role.GUARD && !standsGround() && (mob.getHealth() <= mob.getMaxHealth() * (retreat ? .55 : .35)
-                    || danger >= mob.getHealth());
-            boolean visible = mob.hasLineOfSight(target);
+            if (mob.tickCount >= nextJudgment) {
+                boolean withdrawing = shouldRetreat(target, retreat);
+                if (withdrawing && !retreat) {
+                    mob.getNavigation().stop();
+                    nextMove = mob.tickCount;
+                }
+                retreat = withdrawing;
+                nextJudgment = mob.tickCount + 10;
+            }
+            boolean visible = NpcCombat.canNotice(mob, target);
             if (retreat) {
                 stopRangedAndDigging();
                 if (mob.tickCount >= nextMove) {
                     nextMove = mob.tickCount + 12;
-                    var escape = DefaultRandomPos.getPosAway(mob, 7, 4, target.position());
-                    if (escape != null && withinTerritory(BlockPos.containing(escape))) {
-                        mob.getNavigation().moveTo(escape.x, escape.y, escape.z, 1.2);
-                        return;
-                    }
+                    if (combat.retreatToSafety(level, target, ResidentBehavior.this::withinTerritory)) return;
                 }
                 if ((!visible || mob.distanceToSqr(target) > 4) || !mob.getNavigation().isDone()) return;
             }
             if (visible && mob.distanceToSqr(target) <= 4) {
+                if (!retreat && combat.digUnderTarget(level, target)) return;
                 stopRangedAndDigging();
                 mob.getNavigation().stop();
-                if (mob.tickCount >= nextHit) {
+                if (mob.tickCount >= nextHit && !mob.swinging) {
+                    readyMeleeWeapon();
                     mob.swing(InteractionHand.MAIN_HAND);
                     mob.doHurtTarget(target);
                     nextHit = mob.tickCount + 20;
@@ -754,7 +883,8 @@ public final class ResidentBehavior {
 
         private boolean canEngage(@Nullable LivingEntity current) {
             return legalTarget(current) && NpcCombat.isRaised(mob, current)
-                    && mob.distanceToSqr(current) > 4
+                    && (mob.distanceToSqr(current) > 4
+                        || mob.level() instanceof ServerLevel level && combat.canDigUnderTarget(level, current))
                     && (role == Role.GUARD || standsGround() || mob.getHealth() > mob.getMaxHealth() * .35f);
         }
 
@@ -787,31 +917,36 @@ public final class ResidentBehavior {
     }
 
     private final class Defend extends Goal {
-        private final boolean thievesOnly;
+        private final boolean respondToThreatsOnly;
         private LivingEntity target;
-        private int nextLook, lastSeen, nextMove, nextHit;
+        private int nextLook, lastSeen, nextMove, nextHit, nextJudgment;
         private boolean retreat;
 
-        Defend(boolean thievesOnly) {
-            this.thievesOnly = thievesOnly;
+        Defend(boolean respondToThreatsOnly) {
+            this.respondToThreatsOnly = respondToThreatsOnly;
             setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
         }
 
         @Override public boolean canUse() {
-            if (!active() || mob.isSleeping() || mob.tickCount < nextLook || !(mob.level() instanceof ServerLevel level))
-                return false;
+            if (!active() || mob.isSleeping() || respondToThreatsOnly && mob.getTarget() != null
+                    || mob.tickCount < nextLook || !(mob.level() instanceof ServerLevel level)) return false;
             nextLook = mob.tickCount + 10 + (mob.getId() & 7);
             var attacker = mob.getLastHurtByMob();
-            if (!thievesOnly && mob.tickCount - mob.getLastHurtByMobTimestamp() <= 120 && legalTarget(attacker)
-                    && (NpcCombat.canSee(mob, attacker) || NpcCombat.isRaised(mob, attacker))
-                    && (!(attacker instanceof Player) || district(level) == null)) target = attacker;
-            else {
-                int radius = thievesOnly ? 4 : combatReach();
+            target = null;
+            if (mob.tickCount - mob.getLastHurtByMobTimestamp() <= 120 && legalTarget(attacker)
+                    && (!(attacker instanceof Player) || district(level) == null || mob.distanceToSqr(attacker) <= 16)) {
+                if (NpcCombat.canNotice(mob, attacker)) target = attacker;
+                else mob.getLookControl().setLookAt(attacker, 30, 30);
+            }
+            if (target == null) {
                 boolean resting = role == Role.CIVILIAN && ResidentRest.night(level);
-                boolean armedAtRange = !thievesOnly && !resting && combat.hasUsableBow();
-                target = level.getEntitiesOfClass(Mob.class, mob.getBoundingBox().inflate(radius, 16, radius),
+                boolean armedAtRange = !respondToThreatsOnly && !resting && combat.hasUsableBow();
+                var area = mob.getBoundingBox().inflate(NpcSight.VIEW_RANGE);
+                target = combat.supportTarget(ResidentBehavior.this::belongsToMyGroup, other -> legalTarget(other)
+                        && (other instanceof Enemy || other instanceof ServerPlayer player && wantsToDefend(player)));
+                if (target == null) target = level.getEntitiesOfClass(Mob.class, area,
                                 other -> other != mob && threatening(other, armedAtRange, resting)
-                                        && legalTarget(other) && NpcCombat.canSee(mob, other))
+                                        && legalTarget(other) && NpcCombat.canNotice(mob, other))
                         .stream().min(Comparator.comparingDouble(mob::distanceToSqr)).orElse(null);
             }
             return target != null;
@@ -819,12 +954,11 @@ public final class ResidentBehavior {
 
         private boolean threatening(Mob other, boolean armedAtRange, boolean resting) {
             if (NpcCombat.isStealthyThief(other)) return true;
-            if (thievesOnly) return false;
+            if (attacksMyGroup(other)) return true;
+            if (respondToThreatsOnly) return false;
             if (mob instanceof Resident resident && resident.recognizesEnemy(other)) return true;
-            var victim = other.getTarget();
-            if (victim == mob || victim instanceof PathfinderMob ally && sameGroup(of(ally))) return true;
             if (resting) return false;
-            int interceptRadius = role == Role.CIVILIAN || role == Role.CLERK ? REACH : 4;
+            int interceptRadius = role == Role.MACHINE ? REACH : NpcSight.VIEW_RANGE;
             return other instanceof Enemy && (!(other instanceof NeutralMob neutral) || neutral.isAngryAt(mob))
                     && (NpcCombat.inReachOfPursuit(mob, other, interceptRadius)
                     || armedAtRange && combat.inBowRange(other));
@@ -832,14 +966,15 @@ public final class ResidentBehavior {
 
         @Override public void start() {
             mob.setTarget(target);
+            readyMeleeWeapon();
             if (mob instanceof AbstractVillager villager && villager.isTrading()) villager.setTradingPlayer(null);
             lastSeen = mob.tickCount;
-            nextMove = 0;
+            nextMove = nextJudgment = 0;
             retreat = false;
         }
 
         @Override public boolean canContinueToUse() {
-            if (!active() || !legalTarget(target)) return false;
+            if (!active() || !legalTarget(target) || mob.getTarget() != target) return false;
             int memory = NpcCombat.isStealthyThief(target) ? NpcCombat.THIEF_SIGHT_MEMORY_TICKS
                     : NpcCombat.isRaised(mob, target) ? NpcCombat.RAISED_TARGET_MEMORY_TICKS : 40;
             return NpcCombat.canSee(mob, target) || combat.diggingFor(target) || mob.tickCount - lastSeen < memory;
@@ -847,33 +982,36 @@ public final class ResidentBehavior {
 
         @Override public void tick() {
             if (NpcCombat.canSee(mob, target)) lastSeen = mob.tickCount;
-            double danger = target.getAttribute(Attributes.ATTACK_DAMAGE) == null ? 0
-                    : target.getAttributeValue(Attributes.ATTACK_DAMAGE);
-            retreat = !standsGround() && (role == Role.MACHINE
-                    || mob.getHealth() <= mob.getMaxHealth() * (retreat ? .55 : .35) || danger >= mob.getHealth());
+            if (mob.tickCount >= nextJudgment) {
+                boolean withdrawing = role == Role.MACHINE || shouldRetreat(target, retreat);
+                if (withdrawing && !retreat) {
+                    mob.getNavigation().stop();
+                    nextMove = mob.tickCount;
+                }
+                retreat = withdrawing;
+                nextJudgment = mob.tickCount + 10;
+            }
             mob.getLookControl().setLookAt(target, 30, 30);
-            if (!retreat && mob.distanceToSqr(target) <= 4 && mob.hasLineOfSight(target)) {
+            boolean replan = mob.tickCount >= nextMove;
+            if (replan) nextMove = mob.tickCount + 12;
+            if (!(mob.level() instanceof ServerLevel level)) return;
+            if (retreat) {
+                stopRangedAndDigging();
+                if (replan && combat.retreatToSafety(level, target, mob::isWithinRestriction)) return;
+                if (!mob.getNavigation().isDone()) return;
+            }
+            if (mob.distanceToSqr(target) <= 4 && NpcCombat.canNotice(mob, target)) {
+                if (!retreat && combat.digUnderTarget(level, target)) return;
                 stopRangedAndDigging();
                 mob.getNavigation().stop();
-                if (mob.tickCount >= nextHit) {
+                if (mob.tickCount >= nextHit && !mob.swinging) {
+                    readyMeleeWeapon();
                     mob.swing(InteractionHand.MAIN_HAND);
                     mob.doHurtTarget(target);
                     nextHit = mob.tickCount + 20;
                 }
-            } else {
-                boolean replan = mob.tickCount >= nextMove;
-                if (replan) nextMove = mob.tickCount + 12;
-                if (retreat) {
-                    stopRangedAndDigging();
-                    if (!replan) return;
-                    var escape = DefaultRandomPos.getPosAway(mob, 7, 3, target.position());
-                    if (escape != null) {
-                        var pos = BlockPos.containing(escape);
-                        if (mob.level().hasChunkAt(pos) && mob.level().getFluidState(pos).isEmpty()
-                                && mob.level().getBlockState(pos.below()).isFaceSturdy(mob.level(), pos.below(), Direction.UP))
-                            mob.getNavigation().moveTo(escape.x, escape.y, escape.z, 1.2);
-                    }
-                } else if (mob.level() instanceof ServerLevel level) pursue(level, target, replan);
+            } else if (!retreat) {
+                pursue(level, target, replan);
             }
         }
 
