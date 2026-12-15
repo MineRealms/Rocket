@@ -65,6 +65,7 @@ public final class Salvage {
     public static boolean isTowOf(Entity e,UUID id){
         return e instanceof MovingHull m&&m.row!=null&&m.row.towing&&id.equals(m.row.owner);
     }
+    public static boolean claimed(ServerLevel world,BlockPos pos){return of(world).claim(world,pos)!=null;}
     public static boolean towing(ServerPlayer p){return of(p.serverLevel()).tow(p.getUUID())!=null;}
     public static double towDistance(ServerPlayer p){
         var r=of(p.serverLevel()).tow(p.getUUID());
@@ -211,7 +212,9 @@ public final class Salvage {
         return row!=null&&row.anchor().equals(pos)?row:null;
     }
     static boolean mayBreak(ServerPlayer p,BlockPos pos){
-        var l=p.serverLevel();
+        return mayBreak(p.serverLevel(),p,pos);
+    }
+    static boolean mayBreak(ServerLevel l,ServerPlayer p,BlockPos pos){
         var book=BOOKS.get(l.getServer());
         if(book==null)return true;
         var row=book.claim(l,pos);

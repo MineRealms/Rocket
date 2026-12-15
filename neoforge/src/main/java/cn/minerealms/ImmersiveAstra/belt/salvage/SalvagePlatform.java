@@ -40,7 +40,10 @@ public final class SalvagePlatform {
             if(e.getEntity() instanceof ServerPlayer p&&!Vessels.allowed(p,e.getPos(),false))e.setCanceled(true);
         });
         EVENTS.addListener((BlockEvent.BreakEvent e)->{
-            if(e.getPlayer() instanceof ServerPlayer p&&!Vessels.allowed(p,e.getPos(),true))e.setCanceled(true);
+            // A cabin operator can issue a virtual terrain edit in the belt. Check the event's world.
+            if(e.getPlayer() instanceof ServerPlayer p && e.getLevel() instanceof ServerLevel world
+                    && world.dimension().equals(Vessels.WORLD)
+                    && (p.serverLevel()!=world || !Vessels.allowed(p,e.getPos(),true)))e.setCanceled(true);
         });
         EVENTS.addListener((BlockEvent.EntityPlaceEvent e)->{
             if(!(e.getLevel() instanceof ServerLevel l))return;
@@ -88,7 +91,8 @@ public final class SalvagePlatform {
             }
         });
         EVENTS.addListener((BlockEvent.BreakEvent e)->{
-            if(e.getPlayer() instanceof ServerPlayer p&&!Salvage.mayBreak(p,e.getPos()))e.setCanceled(true);
+            if(e.getPlayer() instanceof ServerPlayer p && e.getLevel() instanceof ServerLevel world
+                    && !Salvage.mayBreak(world,p,e.getPos()))e.setCanceled(true);
         });
         EVENTS.addListener((BlockEvent.EntityPlaceEvent e)->{
             if(!(e.getLevel() instanceof ServerLevel l))return;
@@ -117,7 +121,10 @@ public final class SalvagePlatform {
         return site!=null&&site==StationSystems.claimAt(p.serverLevel(),p.blockPosition())&&site.canBuild(p.getUUID());
     }
     public static boolean breakAllowed(ServerPlayer p,BlockPos pos,BlockState s){
-        var e=new BlockEvent.BreakEvent(p.serverLevel(),pos,s,p);
+        return breakAllowed(p.serverLevel(),p,pos,s);
+    }
+    public static boolean breakAllowed(ServerLevel world,ServerPlayer p,BlockPos pos,BlockState s){
+        var e=new BlockEvent.BreakEvent(world,pos,s,p);
         return !EVENTS.post(e).isCanceled();
     }
     public static BlockSnapshot snapshot(ServerLevel l,BlockPos pos,int flags){
