@@ -1,0 +1,201 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraftforge.event.ForgeEventFactory;
+
+/** Shares a crop quota and short work reservations among the residents of a settlement. */
+public final class NpcFarm {
+    private static final int ROLE_INTERVAL = 2400;
+    private static final String LAST_CHANGE = "AstraFarmRoleChanged";
+    private static final Map<ServerLevel, Map<Long, Settlement>> LEVELS = new WeakHashMap<>();
+
+    public record Profile(List<Block> crops, BlockState soil, Predicate<BlockState> prepared, boolean raisedBeds) {
+        public Profile(List<Block> crops, BlockState soil, Predicate<BlockState> prepared) {
+            this(crops, soil, prepared, false);
+        }
+    }
+
+    private record WorkClaim(UUID worker, long until) {}
+
+    private static final class Settlement {
+        long nextCount, nextPlots;
+        int population;
+        List<BlockPos> plots = List.of();
+        final Map<BlockPos, WorkClaim> claims = new HashMap<>();
+    }
+
+    private static Settlement district(ServerLevel level, long key) {
+        return LEVELS.computeIfAbsent(level, ignored -> new HashMap<>()).computeIfAbsent(key, ignored -> new Settlement());
+    }
+
+    public static <T extends PathfinderMob> void census(ServerLevel level, long key, Supplier<List<T>> roster,
+                                                        Predicate<T> farmer, Predicate<T> candidate, Consumer<T> train,
+                                                        Predicate<T> retiree, Consumer<T> retire) {
+        var district = district(level, key);
+        long now = level.getGameTime();
+        if (now < district.nextCount) return;
+        district.nextCount = now + 120;
+        var people = roster.get();
+        int population = people.size();
+        if (district.population != population) district.nextPlots = 0;
+        district.population = population;
+        if (population == 0) return;
+        long farmers = people.stream().filter(farmer).count();
+        int wanted = (population + 5) / 6;
+        if (farmers >= wanted && farmers <= wanted + 1) return;
+        if (people.stream().map(PathfinderMob::getPersistentData)
+                .anyMatch(data -> data.contains(LAST_CHANGE) && data.getLong(LAST_CHANGE) > now - ROLE_INTERVAL)) return;
+        boolean recruit = farmers < wanted;
+        people.stream().filter(recruit ? candidate : retiree).min(Comparator.comparing(PathfinderMob::getUUID)).ifPresent(resident -> {
+            if (recruit) train.accept(resident);
+            else retire.accept(resident);
+            resident.getPersistentData().putLong(LAST_CHANGE, now);
+        });
+    }
+
+    private final PathfinderMob mob;
+    private BlockPos target;
+    private Path path;
+    private long nextTask;
+    private long deadline;
+    private long group;
+
+    public NpcFarm(PathfinderMob mob) { this.mob = mob; }
+
+    public boolean work(ServerLevel level, long key, Supplier<List<BlockPos>> grounds, Profile profile) {
+        long now = level.getGameTime();
+        if (group != key) stop(level);
+        group = key;
+        if (!ForgeEventFactory.getMobGriefingEvent(level, mob)) {
+            stop(level);
+            return false;
+        }
+        if (target != null) {
+            if (now >= deadline || !needsWork(level, target, profile)) stop(level);
+            else if (reaches(level, target)) {
+                cultivate(level, target, profile);
+                stop(level);
+                nextTask = now + 8;
+                return true;
+            } else if (path != null && mob.getNavigation().getPath() == path && !path.isDone()) return true;
+            else stop(level);
+        }
+        if (now < nextTask) return false;
+        nextTask = now + 12 + (mob.getId() & 7);
+        var settlement = district(level, key);
+        if (now >= settlement.nextPlots) {
+            settlement.nextPlots = now + 160;
+            var tiles = new ArrayList<>(grounds.get());
+            tiles.sort(Comparator.<BlockPos, Boolean>comparing(pos -> !isCrop(level.getBlockState(pos), profile))
+                    .thenComparingLong(BlockPos::asLong));
+            settlement.plots = List.copyOf(tiles.subList(0, Math.min(tiles.size(), settlement.population)));
+            settlement.claims.values().removeIf(claim -> claim.until() <= now);
+        }
+        var ready = settlement.plots.stream().filter(pos -> level.hasChunkAt(pos)
+                        && pos.closerToCenterThan(mob.position(), 28) && needsWork(level, pos, profile)
+                        && !settlement.claims.containsKey(pos))
+                .sorted(Comparator.comparingDouble(pos -> pos.distToCenterSqr(mob.position()))).limit(3).toList();
+        for (var pos : ready) {
+            if (reaches(level, pos)) {
+                cultivate(level, pos, profile);
+                nextTask = now + 8;
+                return true;
+            }
+            var approach = NpcStoragePath.approach(level, mob, pos);
+            if (approach == null || !approach.canReach() || approach.isDone() || !mob.getNavigation().moveTo(approach, .95)) continue;
+            target = pos;
+            path = mob.getNavigation().getPath();
+            deadline = now + 120;
+            settlement.claims.put(pos, new WorkClaim(mob.getUUID(), deadline));
+            return true;
+        }
+        return false;
+    }
+
+    public boolean isWorking() { return target != null; }
+
+    public void stop(ServerLevel level) {
+        if (target == null) return;
+        var claim = district(level, group).claims.get(target);
+        if (claim != null && claim.worker().equals(mob.getUUID())) district(level, group).claims.remove(target);
+        if (path != null && mob.getNavigation().getPath() == path) mob.getNavigation().stop();
+        path = null;
+        target = null;
+    }
+
+    private boolean reaches(ServerLevel level, BlockPos pos) {
+        return pos.closerToCenterThan(mob.position(), 2.75)
+                && NpcStoragePath.canReachFrom(level, mob, pos, mob.getEyePosition());
+    }
+
+    private static boolean isCrop(BlockState state, Profile profile) { return profile.crops().contains(state.getBlock()); }
+
+    public static boolean cultivable(ServerLevel level, BlockPos pos, Profile profile) {
+        if (!level.hasChunkAt(pos) || !level.isEmptyBlock(pos.above())) return false;
+        var state = level.getBlockState(pos);
+        var ground = level.getBlockState(pos.below());
+        boolean markedSoil = (ground.is(Blocks.DIRT) || ground.is(Blocks.GRASS_BLOCK) || ground.is(Blocks.COARSE_DIRT))
+                && level.getBlockState(pos.below(2)).is(Blocks.COARSE_DIRT);
+        boolean raised = profile.raisedBeds() && ground.isAir()
+                && level.getBlockState(pos.below(2)).isFaceSturdy(level, pos.below(2), Direction.UP);
+        return (state.isAir() || isCrop(state, profile)) && (markedSoil || raised || profile.prepared().test(ground));
+    }
+
+    private static boolean needsWork(ServerLevel level, BlockPos pos, Profile profile) {
+        if (!cultivable(level, pos, profile)) return false;
+        var state = level.getBlockState(pos);
+        if (state.isAir()) return true;
+        var age = ageOf(state);
+        return age != null && state.getValue(age).equals(age.getPossibleValues().stream().max(Integer::compareTo).orElseThrow());
+    }
+
+    private void cultivate(ServerLevel level, BlockPos pos, Profile profile) {
+        if (!needsWork(level, pos, profile)) return;
+        var crop = level.getBlockState(pos);
+        if (!crop.isAir()) {
+            var age = ageOf(crop);
+            if (age != null && level.setBlockAndUpdate(pos, crop.setValue(age, 0))) {
+                for (var stack : Block.getDrops(crop, level, pos, null)) mob.spawnAtLocation(stack);
+                mob.swing(InteractionHand.MAIN_HAND);
+            }
+            return;
+        }
+        var ground = level.getBlockState(pos.below());
+        boolean till = !profile.prepared().test(ground);
+        if (till && (!level.isUnobstructed(profile.soil(), pos.below(), CollisionContext.empty())
+                || !level.setBlockAndUpdate(pos.below(), profile.soil()))) return;
+        var planted = profile.crops().get(Math.floorMod(pos.getX() + pos.getZ(), profile.crops().size())).defaultBlockState();
+        if (!planted.canSurvive(level, pos)) {
+            if (till) level.setBlockAndUpdate(pos.below(), ground);
+            return;
+        }
+        if (level.setBlockAndUpdate(pos, planted)) mob.swing(InteractionHand.MAIN_HAND);
+    }
+
+    private static @Nullable IntegerProperty ageOf(BlockState crop) {
+        for (var property : crop.getProperties()) if (property instanceof IntegerProperty integer
+                && integer.getName().equals("age")) return integer;
+        return null;
+    }
+}

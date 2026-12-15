@@ -1,4 +1,4 @@
-package cn.minerealms.astracivilization.bandfolk;
+package @PACKAGE@;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Mob;
@@ -9,7 +9,7 @@ import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 
 /** Uses vanilla ground navigation while keeping routine routes on stairs and supported paths. */
-final class HandNavigation extends GroundPathNavigation {
+public final class NpcGroundNavigation extends GroundPathNavigation {
     private static final double MAX_STEP_DOWN = 1.25;
     private Node lastNode;
     private Node intendedNode;
@@ -18,7 +18,7 @@ final class HandNavigation extends GroundPathNavigation {
     private BlockPos failedTo;
     private long retryStepAt;
 
-    HandNavigation(Mob mob, Level level) {
+    public NpcGroundNavigation(Mob mob, Level level) {
         super(mob, level);
     }
 
@@ -35,7 +35,7 @@ final class HandNavigation extends GroundPathNavigation {
                         if (Double.isNaN(floor)) floor = getFloorLevel(from.asBlockPos());
                         if (floor - getFloorLevel(destination) > MAX_STEP_DOWN) continue;
                     }
-                    if (HandNavigation.this.level.getGameTime() < retryStepAt && destination.equals(failedTo)
+                    if (NpcGroundNavigation.this.level.getGameTime() < retryStepAt && destination.equals(failedTo)
                             && from.asBlockPos().equals(failedFrom)) continue;
                     neighbors[accepted++] = candidate;
                 }

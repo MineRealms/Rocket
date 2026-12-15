@@ -41,10 +41,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.ForgeEventFactory;
 
 class ProximaColonist extends PathfinderMob implements ResidentBehavior.Resident {
     private static final int QUEEN_HEALTH = 90;
@@ -92,7 +90,6 @@ class ProximaColonist extends PathfinderMob implements ResidentBehavior.Resident
             targetSelector.addGoal(2, new ResidentBehavior.TallEnemyTargetGoal<>(this, LivingEntity.class, 5,
                     target -> !MindController.controlled(this) && recognizesEnemy(target)));
         }
-        if (kind == Kind.GROWER) goalSelector.addGoal(4, new TendBeds());
         goalSelector.addGoal(5, new MoveTowardsRestrictionGoal(this, .9));
         goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, .75) {
             @Override protected Vec3 getPosition() {
@@ -230,53 +227,4 @@ class ProximaColonist extends PathfinderMob implements ResidentBehavior.Resident
         if (instance != null && instance.getBaseValue() == oldBase) instance.setBaseValue(newBase);
     }
 
-    private final class TendBeds extends Goal {
-        private BlockPos crop;
-        private int nextSearch;
-
-        TendBeds() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
-
-        @Override public boolean canUse() {
-            if (tickCount < nextSearch || getTarget() != null || isSleeping() || !hasRestriction()) return false;
-            nextSearch = tickCount + 80 + (getId() & 31);
-            if (!ForgeEventFactory.getMobGriefingEvent(level(), ProximaColonist.this)) return false;
-            crop = BlockPos.findClosestMatch(getRestrictCenter(), 9, 2, this::needsWork).orElse(null);
-            return crop != null;
-        }
-
-        private boolean needsWork(BlockPos pos) {
-            if (!level().hasChunkAt(pos) || !resident.withinTerritory(pos)
-                    || !level().getBlockState(pos.below()).is(Blocks.ROOTED_DIRT)) return false;
-            var state = level().getBlockState(pos);
-            return state.isAir() || (state.is(ProximaFrontier.SHRUB.get()) || state.is(ProximaFrontier.FUNGUS.get()))
-                    && state.getValue(Forage.AGE) == 2;
-        }
-
-        @Override public void start() { getNavigation().moveTo(crop.getX() + .5, crop.getY(), crop.getZ() + .5, .85); }
-
-        @Override public boolean canContinueToUse() {
-            return crop != null && getTarget() == null && !isSleeping()
-                    && (crop.closerToCenterThan(position(), 2) || !getNavigation().isDone());
-        }
-
-        @Override public void tick() {
-            if (!crop.closerToCenterThan(position(), 2)) return;
-            if (needsWork(crop) && ForgeEventFactory.getMobGriefingEvent(level(), ProximaColonist.this)) {
-                var state = level().getBlockState(crop);
-                if (state.isAir()) {
-                    var plant = (crop.getX() & 1) == 0 ? ProximaFrontier.SHRUB.get() : ProximaFrontier.FUNGUS.get();
-                    if (plant.defaultBlockState().canSurvive(level(), crop))
-                        level().setBlock(crop, plant.defaultBlockState(), Block.UPDATE_ALL);
-                } else {
-                    var produce = state.is(ProximaFrontier.FUNGUS.get()) ? ProximaFrontier.CAP : ProximaFrontier.BERRY;
-                    level().setBlock(crop, state.setValue(Forage.AGE, 0), Block.UPDATE_ALL);
-                    Block.popResource(level(), crop, new ItemStack(produce.get(), 2));
-                }
-                swing(InteractionHand.MAIN_HAND);
-            }
-            crop = null;
-        }
-
-        @Override public void stop() { crop = null; getNavigation().stop(); }
-    }
 }

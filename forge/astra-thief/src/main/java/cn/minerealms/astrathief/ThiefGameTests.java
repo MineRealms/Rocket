@@ -149,14 +149,15 @@ public final class ThiefGameTests {
         test.succeed();
     }
 
-    @GameTest(template = "thief_field", batch = "thief_sleeping_villager", timeoutTicks = 200)
+    @GameTest(template = "thief_field", batch = "thief_sleeping_villager", timeoutTicks = 650)
     public static void thiefIgnoresSleepingVillagerAndEscapesWithOneStack(GameTestHelper test) {
         var level = test.getLevel();
-        var start = test.absolutePos(new BlockPos(7, 2, 7)).atY(level.getMinBuildHeight() + 88);
-        for (var air : BlockPos.betweenClosed(start.offset(-16, 0, -4), start.offset(16, 3, 4))) {
+        var start = test.absolutePos(new BlockPos(7, 2, 7)).south(192).atY(level.getMinBuildHeight() + 88);
+        keepRouteTicking(level, start.offset(-64, -1, -4), start.offset(64, 0, 4));
+        for (var air : BlockPos.betweenClosed(start.offset(-62, 0, -4), start.offset(62, 3, 4))) {
             level.setBlock(air, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
         }
-        for (var floor : BlockPos.betweenClosed(start.offset(-16, -1, -4), start.offset(16, -1, 4))) {
+        for (var floor : BlockPos.betweenClosed(start.offset(-62, -1, -4), start.offset(62, -1, 4))) {
             level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
         }
         var head = start.north(2);
@@ -181,7 +182,7 @@ public final class ThiefGameTests {
             villager.setYHeadRot(180);
             test.assertTrue(!NpcSight.spotsThief(villager, thief), "A villager noticed quiet movement behind it");
             villager.setYHeadRot(0);
-            test.assertTrue(thief.danger() != null, "The thief ignored an awake Bandfolk villager");
+            test.assertTrue(thief.notices(villager), "The thief could not see an awake Bandfolk villager");
         }
         test.assertTrue(thief.hurt(level.damageSources().mobAttack(villager), 1),
                 "The test villager could not hit the thief before sleeping");
@@ -194,7 +195,8 @@ public final class ThiefGameTests {
                         "The thief did not take the valuables and start its retreat beside the sleeping villager"))
                 .thenWaitUntil(() -> test.assertTrue(villager.isSleeping() && chest.getItem(1).getCount() == 5
                                 && thief.hasFreeSlot() && thief.getMainHandItem().is(Items.EMERALD)
-                                && thief.lootEscapeOrigin() == null && thief.distanceToSqr(Vec3.atCenterOf(box)) >= 49,
+                                && thief.lootEscapeOrigin() == null
+                                && thief.distanceToSqr(villager) >= 2500,
                         "The thief did not escape with the stolen stack while the villager slept: "
                                 + thief.position() + ", retreat=" + thief.lootEscapeOrigin()
                                 + ", path=" + thief.getNavigation().getTargetPos() + ", danger=" + thief.danger()))
@@ -205,6 +207,51 @@ public final class ThiefGameTests {
                     thief.discard();
                 })
                 .thenSucceed();
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_peripheral_sight")
+    public static void thiefSeesBehindItThroughOneWallButNotTwo(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = raidPlatform(test);
+        var thief = AstraThief.THIEF.get().create(level);
+        thief.moveTo(start, -90, 0);
+        thief.setYHeadRot(-90);
+        var guard = EntityType.IRON_GOLEM.create(level);
+        guard.setPos(Vec3.atBottomCenterOf(start.west(4)));
+        test.assertTrue(thief.notices(guard), "The thief had a blind spot directly behind it");
+        for (int height = 0; height < 3; height++)
+            level.setBlockAndUpdate(start.west(2).above(height), Blocks.STONE.defaultBlockState());
+        test.assertTrue(thief.notices(guard), "A single wall hid the pursuer");
+        for (int height = 0; height < 3; height++)
+            level.setBlockAndUpdate(start.west(3).above(height), Blocks.STONE.defaultBlockState());
+        test.assertTrue(!thief.notices(guard), "Two walls did not hide the pursuer");
+        test.succeed();
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_injury_refuge", timeoutTicks = 650)
+    public static void woundedThiefLeavesNearbyCiviliansAndDoesNotStartAnotherTheft(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(7, 2, 7)).south(384).atY(level.getMaxBuildHeight() - 91);
+        keepRouteTicking(level, start.offset(-64, -1, -4), start.offset(16, 0, 4));
+        for (var floor : BlockPos.betweenClosed(start.offset(-64, -1, -3), start.offset(15, -1, 3)))
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        var civilian = EntityType.VILLAGER.create(level);
+        civilian.setNoAi(true);
+        civilian.setPos(Vec3.atBottomCenterOf(start.east(9)));
+        level.addFreshEntity(civilian);
+        var box = start.east(2);
+        level.setBlockAndUpdate(box, Blocks.BARREL.defaultBlockState());
+        var barrel = (BarrelBlockEntity) level.getBlockEntity(box);
+        barrel.setItem(0, Items.EMERALD.getDefaultInstance());
+        var thief = spawnRaider(test, start);
+        thief.setHealth(7);
+        test.succeedWhen(() -> {
+            test.assertTrue(thief.distanceToSqr(civilian) >= 2500,
+                    "The injured thief stopped at " + thief.position() + " with a civilian at " + civilian.position());
+            test.assertTrue(barrel.getItem(0).is(Items.EMERALD), "The injured thief opened another raid");
+            thief.discard();
+            civilian.discard();
+        });
     }
 
     @GameTest(template = "thief_field")

@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "cn.minerealms.ImmersiveAstra.mixin.civilization",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["AlienMiningMixin", "AlienEmergencyMixin"],
+  "mixins": ["AlienMiningMixin", "AlienEmergencyMixin", "AlienNavigationMixin"],
   "injectors": {"defaultRequire": 1}
 }

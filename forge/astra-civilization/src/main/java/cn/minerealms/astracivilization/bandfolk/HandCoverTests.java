@@ -660,7 +660,9 @@ public final class HandCoverTests {
         level.addFreshEntity(zombie);
         test.onEachTick(() -> hand.brain.defendVillage(zombie));
 
-        var pillar = center.east(2);
+        var pillar = center.east(5);
+        var bow = new ItemStack(Items.BOW);
+        bow.enchant(Enchantments.INFINITY_ARROWS, 1);
         test.runAfterDelay(55, () -> {
             test.assertTrue(hand.getTarget() == zombie && level.getBlockState(wall.above()).is(Blocks.OAK_PLANKS),
                     "A hired guard dismantled cover or stopped fighting");
@@ -668,12 +670,17 @@ public final class HandCoverTests {
                 level.removeBlock(pos, false);
             for (int y = 0; y < 3; y++) level.setBlockAndUpdate(pillar.above(y), Blocks.DIRT.defaultBlockState());
             zombie.setPos(Vec3.atBottomCenterOf(pillar.above(3)));
+            zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(80);
+            zombie.setHealth(80);
+            zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+            hand.setItemInHand(InteractionHand.OFF_HAND, bow);
         });
         test.runAfterDelay(110, () -> {
             test.assertTrue(hand.getTarget() == zombie && level.getBlockState(pillar).is(Blocks.DIRT)
                             && level.getBlockState(pillar.above()).is(Blocks.DIRT)
                             && level.getBlockState(pillar.above(2)).is(Blocks.DIRT),
                     "A hired guard dismantled the hostile's pillar or stopped fighting");
+            test.assertTrue(bow.getDamageValue() > 0, "The hired guard did not switch to arrows against a raised enemy");
             test.succeed();
         });
     }

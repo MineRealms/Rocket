@@ -93,6 +93,32 @@ final class VillageTerritories extends SavedData {
                     : footprint.stream().anyMatch(piece -> NpcSettlementFootprint.contains(piece, pos, NpcSettlementFootprint.EDGE, 6));
         }
 
+        boolean includesBuildingHeight(BlockPos pos) {
+            return footprint.stream().anyMatch(piece -> NpcSettlementFootprint.column(piece, pos, 0)
+                    && pos.getY() >= piece.minY() + (piece.getXSpan() == 87 && piece.getZSpan() == 87 ? 6 : 1)
+                    && pos.getY() <= piece.maxY());
+        }
+
+        List<BlockPos> cultivationCells() {
+            var cells = new LinkedHashSet<BlockPos>();
+            for (var piece : footprint) {
+                if (piece.getXSpan() == 87 && piece.getZSpan() == 87) {
+                    int middleX = piece.minX() + 43, middleZ = piece.minZ() + 43;
+                    int y = piece.minY() + 6;
+                    for (int across : new int[]{-4, -3, -2, 2, 3, 4}) {
+                        for (int along = -32; along <= 32; along++) {
+                            cells.add(new BlockPos(middleX + across, y, middleZ + along));
+                            cells.add(new BlockPos(middleX + along, y, middleZ + across));
+                        }
+                    }
+                } else {
+                    for (var pos : BlockPos.betweenClosed(piece.minX(), piece.minY(), piece.minZ(),
+                            piece.maxX(), piece.maxY(), piece.maxZ())) cells.add(pos.immutable());
+                }
+            }
+            return List.copyOf(cells);
+        }
+
         AABB bounds(ServerLevel level) {
             var start = new ChunkPos(id);
             AABB area = chunkBounds(level, start);

@@ -38,6 +38,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.function.ToIntBiFunction;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
+import net.minecraft.world.entity.LivingEntity;
 
 public final class ThiefStorage {
     private static final String GENERATED = AstraThief.ID + ":generated_loot";
@@ -47,6 +49,7 @@ public final class ThiefStorage {
     private static final TagKey<Block> EXTRA_STORAGE = TagKey.create(Registries.BLOCK, AstraThief.id("stealable_storage"));
     private static BiPredicate<ServerLevel, BlockPos> bandfolkProtectedLand = (level, pos) -> false;
     private static ToIntBiFunction<ServerLevel, BlockPos> bandfolkStorage = (level, pos) -> 0;
+    private static Predicate<LivingEntity> alienResidents = entity -> false;
 
     @SuppressWarnings("unchecked")
     static void connectBandfolk(InterModProcessEvent event) {
@@ -60,7 +63,14 @@ public final class ThiefStorage {
                 .map(message -> message.messageSupplier().get())
                 .filter(BiPredicate.class::isInstance).findFirst()
                 .ifPresent(access -> bandfolkProtectedLand = (BiPredicate<ServerLevel, BlockPos>) access);
+        event.getIMCStream("civilian_detection"::equals)
+                .filter(message -> "immersiveastra".equals(message.senderModId()))
+                .map(message -> message.messageSupplier().get())
+                .filter(Predicate.class::isInstance).findFirst()
+                .ifPresent(access -> alienResidents = (Predicate<LivingEntity>) access);
     }
+
+    static boolean alienResident(LivingEntity entity) { return alienResidents.test(entity); }
 
     static boolean protectedLand(ServerLevel level, BlockPos pos) {
         return bandfolkProtectedLand.test(level, pos);

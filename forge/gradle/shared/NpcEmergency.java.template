@@ -3,15 +3,21 @@ package @PACKAGE@;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.WeakHashMap;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -20,15 +26,23 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.npc.InventoryCarrier;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraftforge.event.ForgeEventFactory;
 
 public final class NpcEmergency {
@@ -37,9 +51,13 @@ public final class NpcEmergency {
     private static final int MAX_JOBS = 512;
     private static final TagKey<Block> STREETS = TagKey.create(Registries.BLOCK,
             ResourceLocation.fromNamespaceAndPath("bandfolk", "city_walkways"));
-    private static final Map<ServerLevel, Incidents> LEVELS = new WeakHashMap<>();
+    private static final TagKey<Block> STRUCTURE_MATERIALS = TagKey.create(Registries.BLOCK,
+            ResourceLocation.fromNamespaceAndPath("bandfolk", "building_materials"));
+    private static final String DATA_NAME = NpcEmergency.class.getPackageName().replace('.', '_') + "_incidents";
 
-    private enum Kind { FIRE, LAVA, WATER, OBSTRUCTION }
+    private enum Kind { FIRE, LAVA, WATER, OBSTRUCTION, REPAIR;
+        boolean urgent() { return ordinal() < OBSTRUCTION.ordinal(); }
+    }
 
     private static final class Incident {
         final BlockPos pos;
@@ -63,32 +81,78 @@ public final class NpcEmergency {
                 case FIRE -> current.is(BlockTags.FIRE);
                 case LAVA -> current.getBlock() instanceof LiquidBlock && current.getFluidState().is(FluidTags.LAVA);
                 case WATER -> current.getBlock() instanceof LiquidBlock && current.getFluidState().is(FluidTags.WATER);
-                case OBSTRUCTION -> current.equals(added);
+                case OBSTRUCTION -> current.is(added.getBlock()) && current.getFluidState().isEmpty();
+                case REPAIR -> current.isAir();
             };
         }
+
+        boolean expired(long now) { return reportedAt + (kind == Kind.REPAIR ? 48000 : 4800) < now; }
     }
 
-    private static final class Incidents {
+    private static final class Incidents extends SavedData {
         final Map<BlockPos, Incident> jobs = new LinkedHashMap<>();
         final Map<Long, Long> fireAlerts = new HashMap<>();
 
         void prune(ServerLevel level) {
             long now = level.getGameTime();
-            jobs.values().removeIf(job -> job.reportedAt + 4800 < now
-                    || level.hasChunkAt(job.pos) && !job.stillPresent(level.getBlockState(job.pos)));
+            if (jobs.values().removeIf(job -> job.expired(now) || now > job.reportedAt
+                    && level.hasChunkAt(job.pos) && !job.stillPresent(level.getBlockState(job.pos)))) setDirty();
             fireAlerts.values().removeIf(last -> last < now);
+        }
+
+        static Incidents load(CompoundTag root) {
+            var incidents = new Incidents();
+            var blocks = BuiltInRegistries.BLOCK.asLookup();
+            for (var entry : root.getList("Jobs", Tag.TAG_COMPOUND)) {
+                var tag = (CompoundTag) entry;
+                Kind kind;
+                try { kind = Kind.valueOf(tag.getString("Kind")); }
+                catch (IllegalArgumentException ignored) { continue; }
+                var pos = BlockPos.of(tag.getLong("Pos"));
+                incidents.jobs.put(pos, new Incident(pos, kind, NbtUtils.readBlockState(blocks, tag.getCompound("Previous")),
+                        NbtUtils.readBlockState(blocks, tag.getCompound("Added")), tag.getLong("ReportedAt")));
+            }
+            return incidents;
+        }
+
+        @Override public CompoundTag save(CompoundTag root) {
+            var entries = new ListTag();
+            for (var job : jobs.values()) {
+                var tag = new CompoundTag();
+                tag.putLong("Pos", job.pos.asLong());
+                tag.putString("Kind", job.kind.name());
+                tag.put("Previous", NbtUtils.writeBlockState(job.previous));
+                tag.put("Added", NbtUtils.writeBlockState(job.added));
+                tag.putLong("ReportedAt", job.reportedAt);
+                entries.add(tag);
+            }
+            root.put("Jobs", entries);
+            return root;
         }
     }
 
+    private static @Nullable Incidents incidents(ServerLevel level) {
+        return level.getDataStorage().get(Incidents::load, DATA_NAME);
+    }
+
     private final PathfinderMob mob;
+    private final Supplier<List<Container>> supplies;
     private Incident assigned;
     private long nextSearch;
     private long nextMove;
     private long giveUp;
     private BlockPos stalledIncident;
     private long retryAt;
+    private Path approachPath;
 
-    public NpcEmergency(PathfinderMob mob) { this.mob = mob; }
+    public NpcEmergency(PathfinderMob mob) {
+        this(mob, () -> mob instanceof InventoryCarrier carrier ? List.of(carrier.getInventory()) : List.of());
+    }
+
+    public NpcEmergency(PathfinderMob mob, Supplier<List<Container>> supplies) {
+        this.mob = mob;
+        this.supplies = supplies;
+    }
 
     public static boolean isNewHazard(BlockState before, BlockState after) {
         return hazard(before, after) != null;
@@ -123,12 +187,13 @@ public final class NpcEmergency {
     }
 
     public static void trackObstruction(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
+        float hardness = after.getDestroySpeed(level, pos);
         if (!before.canBeReplaced() || before.hasBlockEntity() || !before.getFluidState().isEmpty()
                 || after.hasBlockEntity() || after.is(BlockTags.DOORS)
                 || after.getCollisionShape(level, pos).isEmpty() || !after.getFluidState().isEmpty()
-                || after.getDestroySpeed(level, pos) < 0) return;
+                || hardness < 0 || hardness >= Blocks.IRON_BLOCK.defaultBlockState().getDestroySpeed(level, pos)) return;
         var floor = level.getBlockState(pos.below());
-        var incidents = LEVELS.get(level);
+        var incidents = incidents(level);
         var underneath = incidents == null ? null : incidents.jobs.get(pos.below());
         boolean blocksPath = isWalkway(floor)
                 || underneath != null && underneath.kind == Kind.OBSTRUCTION && underneath.stillPresent(floor);
@@ -143,12 +208,36 @@ public final class NpcEmergency {
         if (blocksPath) record(level, pos, before, after, Kind.OBSTRUCTION);
     }
 
+    public static boolean playerObstruction(ServerLevel level, BlockPos pos) {
+        var incidents = incidents(level);
+        var job = incidents == null ? null : incidents.jobs.get(pos);
+        return job != null && job.kind == Kind.OBSTRUCTION && job.stillPresent(level.getBlockState(pos));
+    }
+
+    public static void trackRepair(ServerLevel level, BlockPos pos, BlockState previous) {
+        if (previous.hasBlockEntity() || !previous.getFluidState().isEmpty() || previous.getBlock().asItem() == Items.AIR) return;
+        int neighbors = 0;
+        for (var side : Direction.values()) {
+            var neighbor = pos.relative(side);
+            if (level.hasChunkAt(neighbor) && isBuildingMaterial(level.getBlockState(neighbor)) && ++neighbors >= 2) {
+                record(level, pos, previous, Blocks.AIR.defaultBlockState(), Kind.REPAIR);
+                return;
+            }
+        }
+    }
+
     public static boolean isWalkway(BlockState state) {
         return state.is(Blocks.DIRT_PATH) || state.is(STREETS);
     }
 
+    public static boolean isBuildingMaterial(BlockState state) {
+        return state.is(STRUCTURE_MATERIALS) || state.is(BlockTags.PLANKS) || state.is(BlockTags.LOGS)
+                || state.is(BlockTags.STAIRS) || state.is(BlockTags.SLABS)
+                || state.is(Blocks.GLASS) || state.is(Blocks.GLASS_PANE) || state.is(Blocks.STONE_BRICKS);
+    }
+
     private static void record(ServerLevel level, BlockPos pos, BlockState before, BlockState after, Kind kind) {
-        var incidents = LEVELS.computeIfAbsent(level, ignored -> new Incidents());
+        var incidents = level.getDataStorage().computeIfAbsent(Incidents::load, Incidents::new, DATA_NAME);
         var old = incidents.jobs.get(pos);
         if (old != null && old.kind == kind && old.stillPresent(after)) return;
         if (incidents.jobs.size() >= MAX_JOBS) {
@@ -160,21 +249,22 @@ public final class NpcEmergency {
             }
         }
         incidents.jobs.put(pos.immutable(), new Incident(pos, kind, before, after, level.getGameTime()));
+        incidents.setDirty();
     }
 
     public boolean begin(ServerLevel level, Predicate<BlockPos> inClaim) {
-        var incidents = LEVELS.get(level);
+        var incidents = incidents(level);
         long now = level.getGameTime();
-        if (assigned != null && assigned.kind != Kind.OBSTRUCTION) return false;
+        if (assigned != null && assigned.kind.urgent()) return false;
         if (incidents == null || incidents.jobs.isEmpty() || mob.isBaby() || now < nextSearch) return false;
         nextSearch = now + 12 + (mob.getId() & 7);
 
         Incident best = null;
         double bestDistance = Double.POSITIVE_INFINITY;
         for (var job : incidents.jobs.values()) {
-            if (job.assignedUntil > now || job.reportedAt + 4800 < now
+            if (job.assignedUntil > now || job.expired(now)
                     || retryAt > now && job.pos.equals(stalledIncident)
-                    || job.kind == Kind.OBSTRUCTION && (assigned != null || mob.isSleeping() || job.reportedAt + 40 > now)) continue;
+                    || !job.kind.urgent() && (assigned != null || mob.isSleeping() || job.reportedAt + 40 > now)) continue;
             double distance = job.pos.distToCenterSqr(mob.position());
             if (distance > RESPONSE_RANGE * RESPONSE_RANGE || best != null
                     && (job.kind.ordinal() > best.kind.ordinal() || job.kind == best.kind && distance >= bestDistance)) continue;
@@ -182,7 +272,7 @@ public final class NpcEmergency {
             best = job;
             bestDistance = distance;
         }
-        if (best == null || best.kind == Kind.OBSTRUCTION && !ForgeEventFactory.getMobGriefingEvent(level, mob)) return false;
+        if (best == null || !best.kind.urgent() && !ForgeEventFactory.getMobGriefingEvent(level, mob)) return false;
         stop();
         assigned = best;
         best.responder = mob.getUUID();
@@ -205,7 +295,7 @@ public final class NpcEmergency {
     public boolean advance(ServerLevel level, Predicate<BlockPos> inClaim) {
         var job = assigned;
         if (job == null) return false;
-        if (job.kind == Kind.OBSTRUCTION && begin(level, inClaim)) job = assigned;
+        if (!job.kind.urgent() && begin(level, inClaim)) job = assigned;
         long now = level.getGameTime();
         if (now >= giveUp) {
             defer(level, job);
@@ -222,8 +312,8 @@ public final class NpcEmergency {
             var hit = level.clip(new ClipContext(mob.getEyePosition(), center,
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mob));
             if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(job.pos)) {
-                finish(level, job);
-                stop();
+                if (finish(level, job)) stop();
+                else defer(level, job);
                 return false;
             }
         }
@@ -231,7 +321,10 @@ public final class NpcEmergency {
         nextMove = now + 15;
         var destinations = approachPositions(level, job.pos);
         var path = destinations.isEmpty() ? null : mob.getNavigation().createPath(destinations, 0);
-        if (path != null && path.canReach() && mob.getNavigation().moveTo(path, 1.12)) return true;
+        if (path != null && path.canReach() && mob.getNavigation().moveTo(path, 1.12)) {
+            approachPath = mob.getNavigation().getPath();
+            return true;
+        }
         defer(level, job);
         return false;
     }
@@ -250,23 +343,57 @@ public final class NpcEmergency {
                 if (level.hasChunkAt(pos) && level.getFluidState(pos).isEmpty() && level.getFluidState(pos.above()).isEmpty()
                         && level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()
                         && level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty()
-                        && level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) approaches.add(pos);
+                        && supportsApproach(level, pos.below())) approaches.add(pos);
             }
         }
         return approaches;
     }
 
-    private void finish(ServerLevel level, Incident job) {
-        if (job.kind == Kind.OBSTRUCTION && !ForgeEventFactory.getMobGriefingEvent(level, mob)) return;
+    private static boolean supportsApproach(ServerLevel level, BlockPos floor) {
+        var state = level.getBlockState(floor);
+        return state.isFaceSturdy(level, floor, Direction.UP) || state.is(BlockTags.STAIRS) || state.is(BlockTags.SLABS);
+    }
+
+    private boolean finish(ServerLevel level, Incident job) {
+        if (!job.kind.urgent() && !ForgeEventFactory.getMobGriefingEvent(level, mob)) return false;
         var current = level.getBlockState(job.pos);
         var replacement = job.kind == Kind.LAVA || job.kind == Kind.WATER
                 ? Blocks.COBBLESTONE.defaultBlockState() : job.previous;
-        if (!level.setBlockAndUpdate(job.pos, replacement)) return;
-        var incidents = LEVELS.get(level);
-        if (incidents != null) incidents.jobs.remove(job.pos, job);
+        var material = job.kind == Kind.REPAIR ? material(level, job.pos, replacement.getBlock().asItem()) : null;
+        if (job.kind == Kind.REPAIR && (material == null || !replacement.canSurvive(level, job.pos)
+                || !level.isUnobstructed(replacement, job.pos, CollisionContext.empty()))) return false;
+        if (!level.setBlockAndUpdate(job.pos, replacement)) return false;
+        if (material != null) material.run();
+        var incidents = incidents(level);
+        if (incidents != null && incidents.jobs.remove(job.pos, job)) incidents.setDirty();
         mob.swing(InteractionHand.MAIN_HAND);
-        if (job.kind == Kind.OBSTRUCTION) Block.dropResources(current, level, job.pos, null, mob, ItemStack.EMPTY);
-        else level.playSound(null, job.pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, .6f, 1);
+        if (job.kind == Kind.OBSTRUCTION) {
+            var item = current.getBlock().asItem();
+            if (item != Items.AIR) Block.popResource(level, job.pos, new ItemStack(item));
+            else Block.dropResources(current, level, job.pos, null, mob, ItemStack.EMPTY);
+        } else if (job.kind.urgent()) level.playSound(null, job.pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, .6f, 1);
+        return true;
+    }
+
+    private @Nullable Runnable material(ServerLevel level, BlockPos pos, Item item) {
+        for (var inventory : supplies.get()) {
+            for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+                if (!inventory.getItem(slot).is(item)) continue;
+                int source = slot;
+                return () -> inventory.removeItem(source, 1);
+            }
+        }
+        for (var drop : level.getEntitiesOfClass(ItemEntity.class, mob.getBoundingBox().inflate(2.5),
+                entity -> entity.isAlive() && !entity.hasPickUpDelay() && entity.getItem().is(item)
+                        && pos.closerToCenterThan(entity.position(), 2.5) && mob.hasLineOfSight(entity))) {
+            return () -> {
+                var remaining = drop.getItem().copy();
+                remaining.shrink(1);
+                if (remaining.isEmpty()) drop.discard();
+                else drop.setItem(remaining);
+            };
+        }
+        return null;
     }
 
     public void stop() {
@@ -276,11 +403,12 @@ public final class NpcEmergency {
             assigned.assignedUntil = 0;
         }
         assigned = null;
-        mob.getNavigation().stop();
+        if (approachPath != null && mob.getNavigation().getPath() == approachPath) mob.getNavigation().stop();
+        approachPath = null;
     }
 
     public static void prune(ServerLevel level) {
-        var incidents = LEVELS.get(level);
+        var incidents = incidents(level);
         if (incidents != null) incidents.prune(level);
     }
 }

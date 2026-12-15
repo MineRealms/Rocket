@@ -4,10 +4,12 @@ import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.storage.NpcAid;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
 import cn.minerealms.ImmersiveAstra.storage.NpcEmergency;
+import cn.minerealms.ImmersiveAstra.storage.NpcRescue;
 import cn.minerealms.ImmersiveAstra.storage.NpcSight;
 import cn.minerealms.ImmersiveAstra.storage.NpcLoadout;
 import cn.minerealms.ImmersiveAstra.storage.NpcMedicine;
 import cn.minerealms.ImmersiveAstra.storage.NpcStorageLids;
+import cn.minerealms.ImmersiveAstra.storage.NpcStoragePath;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -67,10 +69,16 @@ import net.minecraftforge.event.entity.living.MobSpawnEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = IA.MODID)
 public final class ResidentBehavior {
+    public static void exposeResidentsToThieves(net.minecraftforge.fml.event.lifecycle.InterModEnqueueEvent event) {
+        net.minecraftforge.fml.InterModComms.sendTo("astrathief", "civilian_detection",
+                () -> (Predicate<LivingEntity>) entity -> entity instanceof Resident);
+    }
+
     public interface Resident {
         @Nullable ResidentBehavior residentBehavior();
         default int territoryLeaderPriority() { return 0; }
@@ -107,6 +115,7 @@ public final class ResidentBehavior {
     private final NpcAid<PathfinderMob> aid;
     private final NpcCombat combat;
     private final NpcEmergency emergency;
+    private final NpcRescue rescue;
     private SimpleContainer supplies;
     private int useAgain, recoveredAfter, lastInjury;
     private AlienTerritory.Claim claim;
@@ -125,7 +134,11 @@ public final class ResidentBehavior {
         this.active = active;
         aid = new NpcAid<>(mob, PathfinderMob.class, other -> of(other).aid);
         combat = new NpcCombat(mob, () -> List.of(inventory()), this::mayClearObstruction);
-        emergency = new NpcEmergency(mob);
+        emergency = new NpcEmergency(mob, () -> List.of(inventory()));
+        rescue = new NpcRescue(mob, () -> List.of(inventory()), () -> true, pos -> {
+            var level = (ServerLevel) mob.level();
+            return AlienTerritory.permitsRescue(level, district(level), pos);
+        });
     }
 
     public void install(GoalSelector goals, int carePriority) {
@@ -133,6 +146,8 @@ public final class ResidentBehavior {
         if (role == Role.CASTER || role == Role.GUARD || role == Role.TERRITORY_ONLY)
             goals.addGoal(0, new RaisedTargetDefense());
         goals.addGoal(1, new Defend(!hasGeneralDefense()));
+        goals.addGoal(1, new TerrainRecovery());
+        goals.addGoal(3, new AlienFarming(mob, this));
         if (role == Role.TERRITORY_ONLY) {
             goals.addGoal(1, new EmergencyResponse());
             return;
@@ -146,6 +161,15 @@ public final class ResidentBehavior {
                 () -> active() && mob.getTarget() == null && !trading() && ResidentRest.night(mob.level()),
                 this::claimBed));
         goals.addGoal(carePriority, new SuppliesRun());
+    }
+
+    boolean availableForFarming() { return active() && !trading(); }
+
+    boolean canBecomeCultivator() {
+        var key = ForgeRegistries.ENTITY_TYPES.getKey(mob.getType());
+        if (key == null || key.getPath().equals("interstellar_banker")) return false;
+        return role == Role.CIVILIAN || role == Role.CLERK || role == Role.TERRITORY_ONLY
+                || key.getPath().equals("proxima_fungal_guard");
     }
 
     @Nullable static ResidentBehavior of(PathfinderMob mob) {
@@ -452,8 +476,10 @@ public final class ResidentBehavior {
 
         equipResident(mob);
         var district = mind.district(level);
-        if (district != null) AlienSettlementLaw.get(level).tickResident(district, mob);
-        else AlienSettlementLaw.updateTitle(mob, false);
+        if (district != null) {
+            AlienSettlementLaw.get(level).tickResident(district, mob);
+            AlienFarming.census(level, district);
+        } else AlienSettlementLaw.updateTitle(mob, false);
         if (mind.active()) mind.tickSupplies(level);
     }
 
@@ -645,7 +671,9 @@ public final class ResidentBehavior {
                     return true;
                 }
                 if (routes++ >= 3) break;
-                if (plan(pos, 1)) {
+                var approach = NpcStoragePath.approach(level, mob, pos);
+                if (approach != null && approach.canReach() && !approach.isDone()) {
+                    route = approach;
                     box = pos;
                     return true;
                 }
@@ -741,6 +769,25 @@ public final class ResidentBehavior {
             if (slot.isArmor() && mob.getItemBySlot(slot).isEmpty()) return true;
         }
         return false;
+    }
+
+    private final class TerrainRecovery extends Goal {
+        TerrainRecovery() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
+
+        private boolean available() { return active() && mob.getTarget() == null && !trading(); }
+
+        @Override public boolean canUse() {
+            return available() && mob.level() instanceof ServerLevel level && rescue.tick(level);
+        }
+
+        @Override public boolean canContinueToUse() { return available() && rescue.isRecovering(); }
+        @Override public boolean requiresUpdateEveryTick() { return true; }
+
+        @Override public void tick() {
+            if (mob.level() instanceof ServerLevel level) rescue.tick(level);
+        }
+
+        @Override public void stop() { rescue.stop(); }
     }
 
     private final class EmergencyResponse extends Goal {

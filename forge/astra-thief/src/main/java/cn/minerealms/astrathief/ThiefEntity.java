@@ -1,6 +1,5 @@
 package cn.minerealms.astrathief;
 
-import cn.minerealms.astrathief.storage.NpcSight;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -29,13 +28,15 @@ import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.fml.ModList;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
@@ -167,7 +168,7 @@ public final class ThiefEntity extends Monster {
             double best = 25;
             for (var player : level().players()) {
                 double distance = distanceToSqr(player);
-                if (!player.isCreative() && !player.isSpectator() && player.isAlive() && distance < best) {
+                if (!player.isCreative() && !player.isSpectator() && player.isAlive() && distance < best && notices(player)) {
                     nearest = player;
                     best = distance;
                 }
@@ -178,9 +179,8 @@ public final class ThiefEntity extends Monster {
                 for (Mob mob : level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(radius),
                         target -> target.isAlive() && !target.isSleeping() && (target.getTarget() == this || isGuard(target)))) {
                     double distance = distanceToSqr(mob);
-                    double pursuit = mob instanceof IronGolem ? 64 : mob.getTarget() == this ? 36 : 0;
-                    boolean noticed = distance < best && (pursuit > 0 ? distance <= pursuit && hasLineOfSight(mob)
-                            : NpcSight.spotsThief(mob, this));
+                    double pursuit = mob instanceof IronGolem || mob.getTarget() == this ? 64 : 6.25;
+                    boolean noticed = distance < best && distance <= pursuit && notices(mob);
                     if (noticed) {
                         nearest = mob;
                         best = distance;
@@ -193,8 +193,32 @@ public final class ThiefEntity extends Monster {
     }
 
     private static boolean isGuard(Mob mob) {
-        return mob.getType() == EntityType.IRON_GOLEM
-                || (mob.getType() == EntityType.VILLAGER && ModList.get().isLoaded("bandfolk"));
+        return mob instanceof IronGolem || mob instanceof AbstractVillager || ThiefStorage.alienResident(mob);
+    }
+
+    static boolean civilian(LivingEntity entity) {
+        return entity instanceof Player player ? !player.isSpectator()
+                : entity instanceof Mob mob && isGuard(mob);
+    }
+
+    boolean notices(LivingEntity other) {
+        return observes(other.getEyePosition()) || observes(other.position().add(0, other.getBbHeight() * .55, 0));
+    }
+
+    private boolean observes(Vec3 end) {
+        var start = getEyePosition();
+        var level = level();
+        int[] walls = {0};
+        var context = new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this);
+        return BlockGetter.traverseBlocks(start, end, context, (ray, pos) -> {
+            if (!level.hasChunkAt(pos)) return false;
+            var shape = ray.getBlockShape(level.getBlockState(pos), level, pos);
+            return shape.clip(start, end, pos) != null && ++walls[0] > 1 ? Boolean.FALSE : null;
+        }, ray -> true);
+    }
+
+    boolean injured() {
+        return getHealth() < getMaxHealth() * .4f;
     }
 
     private void rememberThreat(Vec3 position, @Nullable Mob pursuer) {
@@ -266,6 +290,7 @@ public final class ThiefEntity extends Monster {
         if (remaining != stack.getCount()) {
             stolen.setChanged();
             if (first) showFirstStolenItem();
+            lootEscapeComplete = false;
             beginLootEscape();
         }
         return stack.getCount() - remaining;
@@ -281,6 +306,8 @@ public final class ThiefEntity extends Monster {
         lootEscapeOrigin = blockPosition();
         lootEscapeComplete = false;
     }
+
+    boolean carryingUnsettledLoot() { return !stolen.isEmpty() && !lootEscapeComplete; }
 
     @Nullable BlockPos lootEscapeOrigin() {
         return lootEscapeOrigin;

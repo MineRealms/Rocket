@@ -75,7 +75,7 @@ final class HandBrain {
     }
 
     private boolean canClearCover(LivingEntity target, BlockPos pos) {
-        if (hand.commander() != null) return false;
+        if (hand.commander() != null || hand.wasHired()) return false;
         var level = (ServerLevel)hand.level();
         var home = VillageRules.home(hand);
         if (home != null && home.protects(pos) && level.getBlockState(pos).is(FORTIFICATIONS)) return false;
@@ -196,7 +196,6 @@ final class HandBrain {
         nextVillageDuty = hand.tickCount + 80 + hand.getRandom().nextInt(40);
         var village = VillageRules.home(hand);
         if (village == null || !village.contains(hand.blockPosition())) return;
-        hand.matchVillageWorkstation();
         var villagerBrain = hand.getBrain();
         if (villagerBrain.isActive(Activity.MEET)) {
             VillageRules.shareMeal(hand, village);
@@ -580,8 +579,9 @@ final class HandBrain {
         hand.setCombatReady(true);
         if (!hand.rangedStance() && !hand.isUsingItem()) hand.readyMeleeWeapon();
         var level = (ServerLevel)hand.level();
-        if (combat.continueDescent()) return;
-        if (canAdvance && combat.digUnderTarget(level, target)) {
+        boolean hired = hand.commander() != null;
+        if (!hired && combat.continueDescent()) return;
+        if (!hired && canAdvance && combat.digUnderTarget(level, target)) {
             stopRangedAttack();
             hand.readyMeleeWeapon();
             return;
@@ -619,6 +619,11 @@ final class HandBrain {
             if (combat.takeFiringPosition(level, target, pos -> village == null || village.canRespondFrom(pos))) {
                 hand.setRangedStance(true);
                 combat.stopDig();
+                return;
+            }
+            if (hired) {
+                if (target.getY() - hand.getY() >= 1.4 || !walk(target.blockPosition(), 1.15))
+                    hand.getNavigation().stop();
                 return;
             }
             if (combat.diggingFor(target) && combat.dig(level, target)) return;

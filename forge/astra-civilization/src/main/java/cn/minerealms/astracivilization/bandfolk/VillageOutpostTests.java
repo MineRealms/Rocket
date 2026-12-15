@@ -5,6 +5,7 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.serialization.JsonOps;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -211,6 +212,7 @@ public final class VillageOutpostTests {
         }
 
         int irrigationCovers = 0;
+        int crops = 0;
         for (var pos : BlockPos.betweenClosed(box.minX() + 5, ground, box.minZ() + 5,
                 box.maxX() - 5, ground, box.maxZ() - 5)) {
             var state = level.getBlockState(pos);
@@ -222,8 +224,14 @@ public final class VillageOutpostTests {
                         "Irrigation is exposed at " + pos.toShortString());
                 irrigationCovers++;
             }
+            if (level.getBlockState(pos.above()).getBlock() instanceof net.minecraft.world.level.block.CropBlock) {
+                test.assertTrue(state.is(Blocks.FARMLAND) && level.isEmptyBlock(pos.above(2)),
+                        "A crop intersected a building at " + pos.above().toShortString());
+                crops++;
+            }
         }
-        test.assertTrue(irrigationCovers == 24, "The four farms did not get covered irrigation");
+        test.assertTrue(irrigationCovers == 100 && crops == 44,
+                "Expected a planted cell for every resident and covered irrigation, found " + crops + " crops and " + irrigationCovers + " covers");
         var first = new BlockPos(box.minX() + 3, ground + 1, box.minZ() + 3);
         var last = new BlockPos(box.maxX() - 3, ground + 1, box.maxZ() - 3);
         var center = new BlockPos(box.minX() + 43, ground + 1, box.minZ() + 43);
@@ -282,6 +290,9 @@ public final class VillageOutpostTests {
     @GameTest(template = "hand_meadow", batch = "bandfolk_city_sanitation", timeoutTicks = 220)
     public static void residentsClearPlayerObstructionsAndSweepOldLitter(GameTestHelper test) {
         var level = test.getLevel();
+        long previousTime = level.getDayTime();
+        level.setDayTime(4000);
+        test.runAfterDelay(220, () -> level.setDayTime(previousTime));
         var chunk = new ChunkPos(test.absolutePos(new BlockPos(4, 2, 5)));
         var center = chunk.getBlockAt(8, 221, 8);
         for (var pos : BlockPos.betweenClosed(center.offset(-5, -1, -5), center.offset(5, -1, 5)))
@@ -292,8 +303,6 @@ public final class VillageOutpostTests {
         var resident = (HandEntity)EntityType.VILLAGER.create(level);
         resident.setPos(Vec3.atBottomCenterOf(center));
         resident.setHomeVillage(territory.id);
-        level.addFreshEntity(resident);
-
         var binPos = center.north(2);
         level.setBlockAndUpdate(binPos, Blocks.BARREL.defaultBlockState());
         var bin = (BarrelBlockEntity) level.getBlockEntity(binPos);
@@ -305,26 +314,62 @@ public final class VillageOutpostTests {
         var roadblock = center.south(2);
         level.setBlockAndUpdate(roadblock, Blocks.SNOW.defaultBlockState());
         var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "RoadBlockBuilder"));
-        for (var pos : java.util.List.of(roadblock, unusedLot)) {
+        var stairBlock = center.east(2);
+        level.setBlockAndUpdate(stairBlock.below(), Blocks.ACACIA_STAIRS.defaultBlockState());
+        var hardBlock = center.west(2);
+        for (var pos : java.util.List.of(roadblock, unusedLot, stairBlock, hardBlock)) {
+            if (pos.equals(stairBlock) || pos.equals(hardBlock)) player.setGameMode(GameType.CREATIVE);
             var snapshot = BlockSnapshot.create(level.dimension(), level, pos);
-            level.setBlockAndUpdate(pos, Blocks.OAK_PLANKS.defaultBlockState());
+            var obstacle = pos.equals(roadblock) ? Blocks.STONE : pos.equals(stairBlock) ? Blocks.OAK_FENCE
+                    : pos.equals(hardBlock) ? Blocks.IRON_BLOCK : Blocks.OAK_PLANKS;
+            level.setBlockAndUpdate(pos, obstacle.defaultBlockState());
             VillageRules.noteObstruction(new BlockEvent.EntityPlaceEvent(snapshot, level.getBlockState(pos.below()), player));
         }
-        var litterPos = center.east().getCenter();
+        level.setBlockAndUpdate(stairBlock, Blocks.OAK_FENCE.defaultBlockState().setValue(CrossCollisionBlock.NORTH, true));
+        var litterPos = center.north().getCenter();
         var litter = new ItemEntity(level, litterPos.x, litterPos.y, litterPos.z, new ItemStack(Items.ROTTEN_FLESH, 2));
         var itemData = litter.saveWithoutId(new CompoundTag());
         itemData.putShort("Age", (short) 240);
         litter.load(itemData);
         level.addFreshEntity(litter);
-        test.startSequence()
+        test.startSequence().thenIdle(45).thenExecute(() -> level.addFreshEntity(resident))
                 .thenWaitUntil(() -> test.assertTrue(level.getBlockState(roadblock).is(Blocks.SNOW),
                         "The resident did not clear the new obstruction and restore the snow layer"))
+                .thenWaitUntil(() -> test.assertTrue(level.getBlockState(stairBlock).isAir(),
+                        "The newly connected fence placed in creative on a public stair was ignored"))
                 .thenWaitUntil(() -> test.assertTrue(litter.isRemoved() && bin.countItem(Items.ROTTEN_FLESH) == 2,
                         "The resident did not sort the old litter into the refuse barrel"))
                 .thenExecute(() -> test.assertTrue(level.getBlockState(oldBench).is(Blocks.OAK_PLANKS)
-                                && level.getBlockState(unusedLot).is(Blocks.OAK_PLANKS),
-                        "Sanitation removed an existing structure or a placement outside the public walkway"))
+                                && level.getBlockState(unusedLot).is(Blocks.OAK_PLANKS)
+                                && level.getBlockState(hardBlock).is(Blocks.IRON_BLOCK),
+                        "Sanitation removed an existing structure, a placement outside the walkway or an iron block"))
+                .thenExecute(() -> level.setDayTime(previousTime))
                 .thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_population_farm", timeoutTicks = 115)
+    public static void aFarmerTillsOnePlotPerResident(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = test.absolutePos(BlockPos.ZERO).offset(7, 171, 7);
+        for (var floor : BlockPos.betweenClosed(center.offset(-3, -1, -3), center.offset(3, -1, 3)))
+            level.setBlockAndUpdate(floor, Blocks.DIRT.defaultBlockState());
+        var cells = List.of(center.north(), center.east(), center.south());
+        for (var pos : cells) level.setBlockAndUpdate(pos.below(2), Blocks.COARSE_DIRT.defaultBlockState());
+        var farmer = (HandEntity) EntityType.VILLAGER.create(level);
+        farmer.setNoAi(true);
+        farmer.setPos(Vec3.atBottomCenterOf(center));
+        level.addFreshEntity(farmer);
+        var other = (HandEntity) EntityType.VILLAGER.create(level);
+        var worker = new cn.minerealms.astracivilization.storage.NpcFarm(farmer);
+        var profile = new cn.minerealms.astracivilization.storage.NpcFarm.Profile(List.of(Blocks.WHEAT),
+                Blocks.FARMLAND.defaultBlockState().setValue(net.minecraft.world.level.block.FarmBlock.MOISTURE, 7),
+                state -> state.is(Blocks.FARMLAND));
+        cn.minerealms.astracivilization.storage.NpcFarm.census(level, center.asLong(), () -> List.of(farmer, other),
+                actor -> actor == farmer, actor -> false, actor -> {}, actor -> false, actor -> {});
+        test.onEachTick(() -> worker.work(level, center.asLong(), () -> cells, profile));
+        test.succeedWhen(() -> test.assertTrue(cells.stream().filter(pos -> level.getBlockState(pos).is(Blocks.WHEAT)).count() == 2
+                        && cells.stream().filter(pos -> level.getBlockState(pos.below()).is(Blocks.FARMLAND)).count() == 2,
+                "The farmer did not cultivate exactly one tile per resident"));
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_held_hazards")

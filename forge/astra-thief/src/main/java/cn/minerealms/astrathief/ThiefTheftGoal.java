@@ -79,7 +79,8 @@ final class ThiefTheftGoal extends Goal {
     }
 
     @Override public boolean canUse() {
-        if (thief.tickCount < nextSearch || !thief.onGround() || !thief.hasFreeSlot() || thief.danger() != null
+        if (thief.tickCount < nextSearch || !thief.onGround() || !thief.hasFreeSlot() || thief.injured()
+                || thief.lootEscapeOrigin() != null || thief.danger() != null
                 || !(thief.level() instanceof ServerLevel level)) return false;
         nextSearch = thief.tickCount + SEARCH_TICKS + (thief.getId() & 7);
         if (!ForgeEventFactory.getMobGriefingEvent(level, thief)) {
@@ -171,6 +172,16 @@ final class ThiefTheftGoal extends Goal {
             var feet = Vec3.atBottomCenterOf(stand);
             if (closeObstruction(level, box, feet) != null) positions.add(stand.immutable());
         }
+        for (var side : Direction.Plane.HORIZONTAL) {
+            for (int depth = 3; depth <= MAX_ACCESS_CUTS + 2; depth++) {
+                var outside = box.relative(side, depth);
+                for (int height = -1; height <= 1; height++) {
+                    var stand = outside.above(height);
+                    if (ThiefClimb.walkableTop(level, stand)
+                            && closeObstruction(level, box, Vec3.atBottomCenterOf(stand)) != null) positions.add(stand.immutable());
+                }
+            }
+        }
         if (!positions.contains(thief.blockPosition())) {
             var path = thief.pathToStorage(positions, box);
             if (path == null || !path.canReach()) return false;
@@ -181,7 +192,7 @@ final class ThiefTheftGoal extends Goal {
     }
 
     @Nullable private BlockPos closeObstruction(ServerLevel level, BlockPos box, Vec3 feet) {
-        if (!box.closerToCenterThan(feet, REACH)) return null;
+        if (!box.closerToCenterThan(feet, REACH + MAX_ACCESS_CUTS)) return null;
         var obstruction = clearableObstruction(level, box, feet.add(0, thief.getEyeHeight(), 0), Mth.floor(feet.y));
         if (obstruction != null) return obstruction;
         return clearableObstruction(level, box, ThiefStorage.lowerEyePosition(feet), Mth.floor(feet.y));
@@ -570,10 +581,9 @@ final class ThiefTheftGoal extends Goal {
     }
 
     private void finishRaid() {
-        if (lookingForMore) {
-            lookingForMore = false;
-            thief.retreatWithLoot();
-        }
+        if (!lookingForMore) return;
+        lookingForMore = false;
+        if (thief.lootEscapeOrigin() == null) thief.retreatWithLoot();
     }
 
     private boolean takeValuables(ThiefStorage.Storage storage) {

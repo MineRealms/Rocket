@@ -276,7 +276,7 @@ public final class VillageRules {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void noteObstruction(BlockEvent.EntityPlaceEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || bypass(player)) return;
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.isSpectator()) return;
         var level = player.serverLevel();
         var snapshots = event instanceof BlockEvent.EntityMultiPlaceEvent multi
                 ? multi.getReplacedBlockSnapshots() : java.util.List.of(event.getBlockSnapshot());
@@ -289,6 +289,7 @@ public final class VillageRules {
 
     @SubscribeEvent public static void hearExplosion(ExplosionEvent.Detonate event) {
         if (!(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
+        for (var pos : event.getAffectedBlocks()) noteHouseDamage(level, pos, level.getBlockState(pos));
         var center = event.getExplosion().getPosition();
         var area = new AABB(center, center).inflate(NpcEmergency.EXPLOSION_RANGE);
         for (var hand : level.getEntitiesOfClass(HandEntity.class, area, HandEntity::isAlive)) {
@@ -296,6 +297,12 @@ public final class VillageRules {
             if (hand.isSleeping()) hand.stopSleeping();
             hand.getLookControl().setLookAt(center.x, center.y, center.z, 30, 30);
         }
+    }
+
+    private static void noteHouseDamage(ServerLevel level, BlockPos pos, BlockState state) {
+        if (!NpcEmergency.isBuildingMaterial(state)) return;
+        var town = VillageTerritories.at(level, pos);
+        if (town != null && town.includesBuildingHeight(pos)) NpcEmergency.trackRepair(level, pos, state);
     }
 
     @SubscribeEvent public static void pruneEmergencyJobs(TickEvent.LevelTickEvent event) {
@@ -342,7 +349,9 @@ public final class VillageRules {
 
     record MiningAttempt(ServerLevel level, BlockState state, Runnable report) {
         void finish(BlockPos pos, boolean completed) {
-            if (completed && report != null && !level.getBlockState(pos).is(state.getBlock())) report.run();
+            if (!completed || level.getBlockState(pos).is(state.getBlock())) return;
+            if (report != null) report.run();
+            if (level.isEmptyBlock(pos)) noteHouseDamage(level, pos, state);
         }
     }
 

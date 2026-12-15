@@ -104,6 +104,16 @@ public final class AlienTerritory {
         return district.contains(action) && (district.claim().structure() == null || settlementNear(level, action, district.claim()) != null);
     }
 
+    static boolean permitsRescue(ServerLevel level, @Nullable AlienSettlementLaw.District own, BlockPos pos) {
+        return own != null && own.contains(pos) || !level.structureManager().getStructureWithPieceAt(pos, SITES).isValid();
+    }
+
+    private static void noteHouseDamage(ServerLevel level, BlockPos pos, BlockState state) {
+        if (!NpcEmergency.isBuildingMaterial(state)) return;
+        var site = level.structureManager().getStructureWithPieceAt(pos, SITES);
+        if (site.isValid() && pos.getY() > site.getBoundingBox().minY()) NpcEmergency.trackRepair(level, pos, state);
+    }
+
     @Nullable
     private static StructureStart settlementNear(ServerLevel level, BlockPos pos, @Nullable Claim expected) {
         var manager = level.structureManager();
@@ -175,7 +185,7 @@ public final class AlienTerritory {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void noteObstruction(BlockEvent.EntityPlaceEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player) || player.isCreative() || player.isSpectator()) return;
+        if (!(event.getEntity() instanceof ServerPlayer player) || player.isSpectator()) return;
         var level = player.serverLevel();
         var snapshots = event instanceof BlockEvent.EntityMultiPlaceEvent multi
                 ? multi.getReplacedBlockSnapshots() : java.util.List.of(event.getBlockSnapshot());
@@ -187,6 +197,7 @@ public final class AlienTerritory {
 
     @SubscribeEvent public static void hearExplosion(ExplosionEvent.Detonate event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
+        for (var pos : event.getAffectedBlocks()) noteHouseDamage(level, pos, level.getBlockState(pos));
         var center = event.getExplosion().getPosition();
         var area = new AABB(center, center).inflate(NpcEmergency.EXPLOSION_RANGE);
         for (var mob : level.getEntitiesOfClass(PathfinderMob.class, area,
@@ -257,9 +268,11 @@ public final class AlienTerritory {
         if (attempts == null) return;
         var attempt = attempts.pop();
         if (attempts.isEmpty()) MINING.remove();
-        if (completed && attempt.pos.equals(pos) && !attempt.districts.isEmpty()
-                && !attempt.player.serverLevel().getBlockState(pos).is(attempt.before.getBlock()))
+        if (!completed || !attempt.pos.equals(pos) || attempt.player == null) return;
+        var level = attempt.player.serverLevel();
+        if (!attempt.districts.isEmpty() && !level.getBlockState(pos).is(attempt.before.getBlock()))
             report(attempt.player, attempt.districts);
+        if (level.isEmptyBlock(pos)) noteHouseDamage(level, pos, attempt.before);
     }
 
     @SubscribeEvent public static void placeBlock(BlockEvent.EntityPlaceEvent event) {

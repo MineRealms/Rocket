@@ -43,6 +43,27 @@ import net.minecraftforge.registries.ForgeRegistries;
 @GameTestHolder(IA.MODID)
 @PrefixGameTestTemplate(false)
 public final class ResidentGameTests {
+    @GameTest(template = "drift_empty", batch = "alien_pit_rescue", timeoutTicks = 240)
+    public static void alienResidentUsesSharedNavigationAndBuildsItsWayOut(GameTestHelper test) {
+        var level = test.getLevel();
+        var bottom = test.absolutePos(new BlockPos(5, 3, 5)).atY(level.getMaxBuildHeight() - 60);
+        for (var pos : BlockPos.betweenClosed(bottom.offset(-2, -1, -2), bottom.offset(2, 2, 2))) {
+            if (pos.getY() < bottom.getY() || pos.getX() != bottom.getX() || pos.getZ() != bottom.getZ())
+                level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        var resident = Civilization.PORTER.get().create(level);
+        resident.setPos(Vec3.atBottomCenterOf(bottom));
+        level.addFreshEntity(resident);
+        test.assertTrue(resident.getNavigation() instanceof cn.minerealms.ImmersiveAstra.storage.NpcGroundNavigation,
+                "The alien resident did not get the shared safe walking planner");
+        test.succeedWhen(() -> {
+            test.assertTrue(resident.onGround() && resident.getY() >= bottom.getY() + 3
+                            && level.getBlockState(bottom).is(Blocks.COBBLESTONE),
+                    "The alien resident did not build its way out at " + resident.position());
+            resident.discard();
+        });
+    }
+
     @GameTest(template = "drift_empty")
     public static void onlyWitnessedActionsInAnAlienClaimAlert(GameTestHelper test) {
         floor(test);

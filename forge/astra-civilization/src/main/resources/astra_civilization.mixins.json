@@ -8,6 +8,7 @@
     "BandfolkVillagerBreedingMixin",
     "BandfolkTradeDisplayMixin",
     "BandfolkBonemealDisplayMixin",
+    "BandfolkFarmingMixin",
     "BandfolkZombieMixin",
     "BandfolkChestLootMixin",
     "BandfolkMiningMixin", "VillageEmergencyMixin"

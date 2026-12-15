@@ -2,6 +2,8 @@ package cn.minerealms.astracivilization.bandfolk;
 
 import cn.minerealms.astracivilization.storage.NpcCombat;
 import cn.minerealms.astracivilization.storage.NpcEmergency;
+import cn.minerealms.astracivilization.storage.NpcGroundNavigation;
+import cn.minerealms.astracivilization.storage.NpcRescue;
 import cn.minerealms.astracivilization.storage.NpcSight;
 import cn.minerealms.astracivilization.storage.NpcLoadout;
 import java.util.Locale;
@@ -85,6 +87,14 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     final SimpleContainer valuables = new SimpleContainer(4);
     final HandBrain brain = new HandBrain(this);
     final HandRecovery recovery = new HandRecovery(this);
+    private final VillageFarming farming = new VillageFarming(this);
+    private final NpcRescue rescue = new NpcRescue(this, () -> java.util.List.of(valuables, getInventory()),
+            () -> commander == null && !wasHired, this::canRescueAt);
+
+    private boolean canRescueAt(BlockPos pos) {
+        var town = VillageTerritories.at((ServerLevel) level(), pos);
+        return town == null || town == VillageRules.home(this);
+    }
 
     public HandEntity(EntityType<? extends Villager> type, Level level) { super(type, level); }
     public HandTrades handTrades() { return trades; }
@@ -132,14 +142,6 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     public void setProfession(Profession value) {
         entityData.set(JOB, value.ordinal());
         if (entityData.get(HIRED)) applyCrewStats(value);
-    }
-
-    void matchVillageWorkstation() {
-        if (isVillageLord()) return;
-        var trade = getVillagerData().getProfession();
-        if (trade == VillagerProfession.FARMER) setProfession(Profession.FARMHAND);
-        else if (profession() == Profession.FARMHAND && trade != VillagerProfession.NONE
-                && trade != VillagerProfession.NITWIT) setProfession(Profession.TRADER);
     }
 
     private void applyCrewStats(@Nullable Profession role) {
@@ -243,7 +245,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     @Override protected PathNavigation createNavigation(Level level) {
-        return new HandNavigation(this, level);
+        return new NpcGroundNavigation(this, level);
     }
 
     boolean swimFollowing() { return waterNavigation != null && navigation == waterNavigation; }
@@ -291,17 +293,30 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             boolean night = level().isNight();
             boolean canRunErrands = !night && brain.villageCanRunErrands();
             if (tickVillageDefense(night)) {
+                farming.stop(level);
+                emergency.stop();
+                brain.usePathDoors();
+                return;
+            }
+            if (!isTrading() && rescue.tick(level)) {
+                farming.stop(level);
                 emergency.stop();
                 brain.usePathDoors();
                 return;
             }
             if (!wasHired && !recovery.critical() && getTradingPlayer() == null && respondToEmergency(level)) {
+                farming.stop(level);
                 brain.usePathDoors();
                 return;
             }
             emergency.stop();
             if (recovery.seek(level, null, !night && (canRunErrands || recovery.critical()))) {
+                farming.stop(level);
                 recovery.tickApproach();
+                brain.usePathDoors();
+                return;
+            }
+            if (farming.tick(level)) {
                 brain.usePathDoors();
                 return;
             }
@@ -330,7 +345,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                 }
             }
         }
-        brain.tick();
+        if (isTrading() || !rescue.tick(level)) brain.tick();
         recovery.tickApproach();
         brain.usePathDoors();
         if (tickCount % 20 == 0 && profession() == Profession.TRADER) trades.tick();
@@ -799,6 +814,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         loyalty = Mth.clamp(crew.getInt("loyalty"),0,100); setHunger(crew.getInt("hunger"));
         valuables.clearContent();
         valuables.fromTag(crew.getList("Valuables", Tag.TAG_COMPOUND));
+        rescue.loadLegacy(crew);
         provisions.fromTag(crew.getList("Provisions",Tag.TAG_COMPOUND)); brain.load(crew); jobs.load(crew); trades.load(crew);
         restoreMembership = true;
     }

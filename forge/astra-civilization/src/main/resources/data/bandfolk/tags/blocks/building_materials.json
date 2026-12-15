@@ -1,0 +1,33 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:planks",
+    "#minecraft:logs",
+    "#minecraft:stairs",
+    "#minecraft:slabs",
+    "minecraft:bricks",
+    "minecraft:calcite",
+    "minecraft:cobblestone",
+    "minecraft:mossy_cobblestone",
+    "minecraft:stone_bricks",
+    "minecraft:mossy_stone_bricks",
+    "minecraft:deepslate_tiles",
+    "minecraft:cut_sandstone",
+    "minecraft:smooth_sandstone",
+    "minecraft:chiseled_sandstone",
+    "minecraft:mud_bricks",
+    "minecraft:packed_mud",
+    "minecraft:terracotta",
+    "minecraft:white_terracotta",
+    "minecraft:orange_terracotta",
+    "minecraft:yellow_terracotta",
+    "minecraft:red_terracotta",
+    "minecraft:green_terracotta",
+    "minecraft:blue_terracotta",
+    "minecraft:light_blue_terracotta",
+    "minecraft:brown_terracotta",
+    "minecraft:light_gray_terracotta",
+    "minecraft:glass",
+    "minecraft:glass_pane"
+  ]
+}

@@ -6,7 +6,7 @@
       "weight": 1,
       "element": {
         "element_type": "minecraft:single_pool_element",
-        "location": "bandfolk:citystates/gabled/plains",
+        "location": "bandfolk:citystates/fields/plains",
         "processors": "minecraft:empty",
         "projection": "rigid"
       }

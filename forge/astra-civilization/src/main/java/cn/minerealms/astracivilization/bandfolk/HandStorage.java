@@ -1,14 +1,12 @@
 package cn.minerealms.astracivilization.bandfolk;
 
-import java.util.LinkedHashSet;
+import cn.minerealms.astracivilization.storage.NpcStoragePath;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
@@ -16,9 +14,6 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.pathfinder.Path;
-import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
-import net.minecraft.world.phys.HitResult;
-import net.minecraft.world.phys.Vec3;
 
 final class HandStorage {
     private static final Component STREET_BIN = Component.translatable("container.bandfolk.street_bin");
@@ -59,31 +54,11 @@ final class HandStorage {
 
     static boolean inReach(ServerLevel level, HandEntity hand, BlockPos pos) {
         return level.hasChunkAt(pos) && pos.closerToCenterThan(hand.position(), 2.75)
-                && canReachFrom(level, hand, pos, hand.getEyePosition());
+                && NpcStoragePath.canReachFrom(level, hand, pos, hand.getEyePosition());
     }
 
     static Path approach(ServerLevel level, HandEntity hand, BlockPos container) {
-        var approaches = new LinkedHashSet<BlockPos>();
-        for (var direction : Direction.Plane.HORIZONTAL) {
-            var side = container.relative(direction);
-            for (int height = -1; height <= 1; height++) {
-                var feet = side.above(height);
-                if (!level.hasChunkAt(feet) || !level.getFluidState(feet).isEmpty()
-                        || level.getBlockState(feet.below()).getCollisionShape(level, feet.below()).isEmpty()) continue;
-                var standing = Vec3.atBottomCenterOf(feet).with(Direction.Axis.Y,
-                        WalkNodeEvaluator.getFloorLevel(level, feet));
-                var body = hand.getBoundingBox().move(standing.subtract(hand.position()));
-                if (level.getBlockCollisions(hand, body).iterator().hasNext()) continue;
-                if (canReachFrom(level, hand, container, standing.add(0, hand.getEyeHeight(), 0))) approaches.add(feet);
-            }
-        }
-        return approaches.isEmpty() ? null : hand.getNavigation().createPath(approaches, 0);
-    }
-
-    private static boolean canReachFrom(ServerLevel level, HandEntity hand, BlockPos pos, Vec3 eyes) {
-        var hit = level.clip(new ClipContext(eyes, Vec3.atCenterOf(pos),
-                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, hand));
-        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+        return NpcStoragePath.approach(level, hand, container);
     }
 
     static boolean locked(ServerLevel level, BlockPos pos) {

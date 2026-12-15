@@ -439,14 +439,17 @@ def city_state(variant, palette, template):
             build_shell(city, plot_x, z, kind, palette, enters_from_north, pattern)
             furnish_building(city, plot_x, z, kind, role, enters_from_north)
 
-    for x in (CENTER - 4, CENTER + 2):
-        for z in (17, SIZE - 23):
-            city.box(x, 5, z, x + 2, 5, z + 5, block("farmland"), moisture="7")
-            city.box(x + 1, 5, z, x + 1, 5, z + 5, block(wood + "_slab"), type="top", waterlogged="true")
-            city.box(x, 6, z, x, 6, z + 5, block("wheat"), age="7")
-            city.box(x + 2, 6, z, x + 2, 6, z + 5, block("carrots"), age="7")
-            for corner in (z - 1, z + 6):
-                city.set(x + 1, 5, corner, paving)
+    # One planted cell per starting resident. Reserve more soil for growth and
+    # keep the three central street columns clear between the irrigation covers.
+    for x, water_x, crop in ((CENTER - 3, CENTER - 2, "wheat"), (CENTER + 3, CENTER + 2, "carrots")):
+        for z in (*range(13, 38), *range(49, 74)):
+            city.set(x, GROUND - 1, z, block("coarse_dirt"))
+            city.set(water_x, GROUND, z, block(wood + "_slab"), type="top", waterlogged="true")
+            if z in range(14, 25) or z in range(62, 73):
+                city.set(x, GROUND, z, block("farmland"), moisture="7")
+                city.set(x, GROUND + 1, z, block(crop), age="4")
+            else:
+                city.set(x, GROUND, z, block("dirt"))
 
     for x in (CENTER - 3, CENTER + 3):
         for z in (CENTER - 3, CENTER + 3):
@@ -458,7 +461,7 @@ def city_state(variant, palette, template):
             city.set(x, 6, z, block(wood + "_stairs"), facing="west" if x < CENTER else "east",
                      half="bottom", shape="straight", waterlogged="false")
         for z in (12, 28, SIZE - 29, SIZE - 13):
-            street_bin(city, x, z)
+            street_bin(city, x + (1 if x < CENTER else -1), z)
     # An open canopy frames the civic bell without closing the crossroads.
     column = block("chiseled_sandstone") if desert else block("stripped_" + wood + "_log")
     for x in (CENTER - 1, CENTER + 1):
@@ -486,8 +489,7 @@ def city_state(variant, palette, template):
 
 def build():
     for variant, palette in PALETTES.items():
-        district = "oasis" if variant == "desert" else "gabled"
-        template = f"citystates/{district}/{variant}"
+        template = f"citystates/fields/{variant}"
         city_state(variant, palette, template)
         site = "bandfolk:citystates/" + variant
         json_file(DATA / f"bandfolk/worldgen/template_pool/citystates/{variant}.json", {
