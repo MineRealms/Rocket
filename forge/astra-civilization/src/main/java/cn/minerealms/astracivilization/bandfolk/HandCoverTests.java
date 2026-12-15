@@ -6,6 +6,7 @@ import com.mojang.authlib.GameProfile;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -20,6 +21,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.behavior.ShowTradesToPlayer;
 import net.minecraft.world.entity.ai.behavior.UseBonemeal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
@@ -29,6 +31,8 @@ import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.gametest.GameTestHolder;
@@ -263,6 +267,66 @@ public final class HandCoverTests {
                                 && hand.getX() > lower.getX() && hand.isAlive(),
                         "The fighter did not physically descend to the lower floor. Last position: " + hand.position()))
                 .thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_stair_route", timeoutTicks = 240)
+    public static void residentFollowsStairsBothWaysPastAnOpenLedge(GameTestHelper test) {
+        var level = test.getLevel();
+        var top = test.absolutePos(BlockPos.ZERO).offset(4, 180, 8);
+        var bottom = top.offset(2, -3, 2);
+        level.setBlockAndUpdate(top.below(), Blocks.STONE.defaultBlockState());
+        for (int step = 1; step <= 3; step++) {
+            level.setBlockAndUpdate(top.west(step).below(step),
+                    Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST));
+        }
+        for (var floor : BlockPos.betweenClosed(top.offset(-4, -4, 1), bottom.below()))
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(top.offset(-4, -4, 0), Blocks.STONE.defaultBlockState());
+        var resident = guard(test, top);
+        resident.setProfession(BandData.Profession.HAULER);
+        resident.setNoAi(false);
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(resident.onGround(), "The resident has not landed on the upper platform"))
+                .thenExecute(() -> {
+                    var route = resident.getNavigation().createPath(bottom, 0);
+                    test.assertTrue(route != null && route.canReach(), "The staircase did not have a safe route");
+                    for (int i = 1; i < route.getNodeCount(); i++)
+                        test.assertTrue(route.getNode(i - 1).y - route.getNode(i).y <= 1,
+                                "The route cut across the three-block drop");
+                    resident.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(bottom, .8f, 0));
+                })
+                .thenWaitUntil(() -> test.assertTrue(resident.blockPosition().equals(bottom) && resident.onGround(),
+                        "Resident did not finish following the stairs down. Position: " + resident.position()))
+                .thenExecute(() -> resident.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(top, .8f, 0)))
+                .thenWaitUntil(() -> test.assertTrue(resident.blockPosition().equals(top) && resident.onGround(),
+                        "Resident did not climb back to the top. Position: " + resident.position()))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_reachable_storage", timeoutTicks = 210)
+    public static void residentSortsLitterIntoReachableStorageInsteadOfTryingTheRoof(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = test.absolutePos(BlockPos.ZERO).offset(3, 182, 7);
+        var roof = center.east().above(4);
+        var groundBin = center.east(6);
+        for (var pos : BlockPos.betweenClosed(center.offset(-2, -1, -2), center.offset(8, -1, 2)))
+            level.setBlockAndUpdate(pos, Blocks.POLISHED_ANDESITE.defaultBlockState());
+        for (var pos : BlockPos.betweenClosed(roof.offset(-1, -1, -1), roof.offset(1, -1, 1)))
+            level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        for (var pos : List.of(roof, groundBin)) {
+            level.setBlockAndUpdate(pos, Blocks.BARREL.defaultBlockState());
+            ((BarrelBlockEntity) level.getBlockEntity(pos)).setCustomName(Component.translatable("container.bandfolk.street_bin"));
+        }
+        var resident = guard(test, center);
+        resident.setProfession(BandData.Profession.HAULER);
+        resident.valuables.setItem(0, new ItemStack(Items.STICK, 3));
+        resident.setNoAi(false);
+        test.onEachTick(() -> resident.jobs.storeSupplies(level, resident, null, true));
+        test.succeedWhen(() -> {
+            var barrel = (BarrelBlockEntity) level.getBlockEntity(groundBin);
+            test.assertTrue(barrel.countItem(Items.STICK) == 3 && resident.valuables.isEmpty(),
+                    "Resident did not finish delivering litter to the reachable street bin");
+        });
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_infinite_arrows", timeoutTicks = 105)

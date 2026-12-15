@@ -130,7 +130,7 @@ public final class HandJobs {
         var storage = HandStorage.available(level, band, pos);
         if (storage == null || capacity(storage, item) == 0 || HandStorage.locked(level, pos)) return false;
         if (!inReach) {
-            if (!hand.walkTo(pos, 0.9)) return false;
+            if (!hand.brain.walkToStorage(pos, 0.9)) return false;
             supplyStorage = pos;
             supplySlot = slot;
             supplyPath = hand.getNavigation().getPath();
@@ -167,7 +167,7 @@ public final class HandJobs {
                         BandService.cleanMark(level,band,pos);
                         continue;
                     }
-                    if (firstSlot(chest)>=0 && lease(level,pos,hand)) {
+                    if (firstSlot(chest) >= 0 && !hand.brain.routeDeferred(pos.pos()) && lease(level, pos, hand)) {
                         source = pos;
                         break;
                     }
@@ -178,7 +178,14 @@ public final class HandJobs {
             case GOTO_SOURCE -> {
                 if (!accessible(hand,source) || band.marks.get(source)!=ChestMode.INTAKE || !lease(level,source,hand) || travel++>18) reset();
                 else if (HandStorage.inReach(level, hand, source.pos())) step=Step.EXTRACT;
-                else hand.walkTo(source.pos(),1.0);
+                else {
+                    hand.brain.walkToStorage(source.pos(), 1.0);
+                    if (hand.brain.routeDeferred(source.pos())) {
+                        var leases = LOCKS.get(level);
+                        if (leases != null) leases.remove(source.pos());
+                        reset();
+                    }
+                }
             }
             case EXTRACT -> {
                 Container chest = accessible(hand,source) && band.marks.get(source)==ChestMode.INTAKE
@@ -221,7 +228,16 @@ public final class HandJobs {
             case GOTO_DEST -> {
                 if (!accessible(hand,destination) || !allowedDestination(band) || travel++>18) returnCargo(hand);
                 else if (HandStorage.inReach(level, hand, destination.pos())) step=Step.INSERT;
-                else hand.walkTo(destination.pos(),1.0);
+                else {
+                    hand.brain.walkToStorage(destination.pos(), 1.0);
+                    if (hand.brain.routeDeferred(destination.pos())) {
+                        var alternative = storageFor(level, hand, band, cargo, cargo.getCount());
+                        if (alternative != null) {
+                            destination = alternative;
+                            travel = 0;
+                        }
+                    }
+                }
             }
             case INSERT -> {
                 Container dest=accessible(hand,destination) && HandStorage.inReach(level, hand, destination.pos()) && allowedDestination(band)
@@ -283,12 +299,12 @@ public final class HandJobs {
                 BandService.cleanMark(level,band,p);
                 continue;
             }
-            if (capacity(c,stack)<needed || HandStorage.locked(level,p.pos())) continue;
+            if (hand.brain.routeDeferred(p.pos()) || capacity(c,stack)<needed || HandStorage.locked(level,p.pos())) continue;
             if (contains(c,stack)) return p;
             if (vacant==null) vacant=p;
         }
         if (vacant != null) return vacant;
-        if (!accessible(hand,band.strongbox)) return null;
+        if (!accessible(hand,band.strongbox) || hand.brain.routeDeferred(band.strongbox.pos())) return null;
         Container common = HandStorage.available(level, band, band.strongbox.pos());
         return common != null && capacity(common,stack)>=needed && !HandStorage.locked(level,band.strongbox.pos())
                 ? band.strongbox : null;

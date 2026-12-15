@@ -238,7 +238,7 @@ final class HandRecovery {
         nearby.sort(Comparator.comparingDouble(hand::distanceToSqr));
         for (var item : nearby.stream().limit(4).toList()) {
             if (takeDrop(level, item)) return true;
-            if (canLeave && walkTo(item.blockPosition(), 0)) {
+            if (canLeave && startSupplyPath(hand.getNavigation().createPath(item.blockPosition(), 0))) {
                 drop = item;
                 return true;
             }
@@ -264,7 +264,7 @@ final class HandRecovery {
             if (takeFromBox(level, team, pos, task)) return true;
             if (!canLeave) continue;
             if (routes++ >= 4) break;
-            if (walkTo(pos, 1)) {
+            if (startSupplyPath(HandStorage.approach(level, hand, pos))) {
                 box = pos;
                 errand = task;
                 return true;
@@ -298,9 +298,8 @@ final class HandRecovery {
         errand = null;
     }
 
-    private boolean walkTo(BlockPos pos, int tolerance) {
+    private boolean startSupplyPath(Path path) {
         var navigation = hand.getNavigation();
-        var path = navigation.createPath(pos, tolerance);
         if (path == null || !path.canReach() || path.isDone()) return false;
         hand.brain.stopScavenging();
         if (!navigation.moveTo(path, 0.9)) return false;

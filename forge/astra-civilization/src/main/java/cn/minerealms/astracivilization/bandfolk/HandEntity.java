@@ -242,6 +242,10 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         super.aiStep();
     }
 
+    @Override protected PathNavigation createNavigation(Level level) {
+        return new HandNavigation(this, level);
+    }
+
     boolean swimFollowing() { return waterNavigation != null && navigation == waterNavigation; }
 
     void swimFollowing(boolean enabled) {

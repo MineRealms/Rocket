@@ -3,6 +3,7 @@ package cn.minerealms.astracivilization.bandfolk;
 import cn.minerealms.astracivilization.storage.NpcCombat;
 import cn.minerealms.astracivilization.storage.NpcSight;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -34,6 +35,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.ForgeEventFactory;
@@ -54,10 +56,12 @@ final class HandBrain {
     private UUID anger, threat;
     private GlobalPos angerOrigin;
     private long angerDeathCount;
-    private int angerTicks, defenseTicks, pathFailures;
+    private int angerTicks, defenseTicks;
     private long nextDecision, nextPath, lastAttack;
     private long nextLootScan, nextWeaponScan, lootDeadline, nextShelterSearch, nextVillageDuty;
     private BlockPos destination, stay;
+    private final LinkedHashMap<BlockPos, Integer> blockedDestinations = new LinkedHashMap<>();
+    private Path directedPath;
     private ItemEntity supply;
     private LivingEntity lockedTarget;
     private Vec3 chaseOrigin;
@@ -606,7 +610,11 @@ final class HandBrain {
                 hand.getNavigation().stop();
                 return;
             }
-            if (combat.openBlockingDoor(level, target)) { nextPath = 0; return; }
+            if (combat.openBlockingDoor(level, target)) {
+                blockedDestinations.remove(target.blockPosition());
+                nextPath = 0;
+                return;
+            }
             var village = VillageRules.home(hand);
             if (combat.takeFiringPosition(level, target, pos -> village == null || village.canRespondFrom(pos))) {
                 hand.setRangedStance(true);
@@ -708,6 +716,7 @@ final class HandBrain {
         }
         if (!navigation.moveTo(path, 1.25)) return false;
         destination = pos;
+        directedPath = navigation.getPath();
         return true;
     }
 
@@ -734,16 +743,34 @@ final class HandBrain {
     }
 
     boolean walk(BlockPos pos,double speed) {
-        if(pos==null || !hand.blockPosition().closerThan(pos,48.01) || !hand.level().hasChunkAt(pos)) return false;
-        if (!hand.getNavigation().isDone() && pos.equals(destination)) return true;
-        if (hand.tickCount<nextPath) return false;
-        var path=hand.getNavigation().createPath(pos,1);
-        nextPath=hand.tickCount+10;
-        if (path==null || !path.canReach() || !hand.getNavigation().moveTo(path,speed)) {
-            if (++pathFailures>=5) {pathFailures=0; nextPath=hand.tickCount+200; hand.getNavigation().stop();}
+        return walk(pos, speed, false);
+    }
+
+    boolean walkToStorage(BlockPos pos, double speed) {
+        return walk(pos, speed, true);
+    }
+
+    boolean routeDeferred(BlockPos pos) {
+        return hand.tickCount < blockedDestinations.getOrDefault(pos, 0);
+    }
+
+    private boolean walk(BlockPos pos, double speed, boolean storage) {
+        if (pos == null || !hand.blockPosition().closerThan(pos, 48.01) || !hand.level().hasChunkAt(pos)) return false;
+        var navigation = hand.getNavigation();
+        if (!navigation.isDone() && navigation.getPath() == directedPath && pos.equals(destination)) return true;
+        if (hand.tickCount < nextPath || routeDeferred(pos)) return false;
+        var path = storage ? HandStorage.approach((ServerLevel) hand.level(), hand, pos) : navigation.createPath(pos, 1);
+        if (path == null || !path.canReach() || !navigation.moveTo(path, speed)) {
+            if (blockedDestinations.size() >= 8) blockedDestinations.remove(blockedDestinations.keySet().iterator().next());
+            blockedDestinations.put(pos.immutable(), hand.tickCount + 100);
+            nextPath = hand.tickCount + 2;
             return false;
         }
-        destination=pos.immutable(); pathFailures=0; return true;
+        blockedDestinations.remove(pos);
+        destination = pos.immutable();
+        directedPath = navigation.getPath();
+        nextPath = hand.tickCount + 10;
+        return true;
     }
 
     private BlockPos local(GlobalPos pos) {
@@ -760,6 +787,7 @@ final class HandBrain {
             order=current; stay=current==Order.STAY?hand.blockPosition():null;
             chaseOrigin = null;
             if (current != Order.FOLLOW) stopAssisting();
+            blockedDestinations.clear();
             hand.getNavigation().stop(); nextDecision=nextPath=0;
         }
     }
@@ -806,7 +834,18 @@ final class HandBrain {
         angerTicks = 0;
     }
 
-    void reset(){clearCombat(); clearWardAlert(); follow.clearAssistance(); order=null; stay=null; hand.getNavigation().stop(); nextDecision=nextPath=0;}
+    void reset() {
+        clearCombat();
+        clearWardAlert();
+        follow.clearAssistance();
+        order = null;
+        stay = null;
+        destination = null;
+        directedPath = null;
+        blockedDestinations.clear();
+        hand.getNavigation().stop();
+        nextDecision = nextPath = 0;
+    }
     void save(CompoundTag t){
         if(anger!=null)t.putUUID("angerTarget",anger);t.putInt("angerTicks",angerTicks);
         if (angerOrigin != null) {
