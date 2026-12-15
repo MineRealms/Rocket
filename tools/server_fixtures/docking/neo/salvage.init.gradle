@@ -65,6 +65,8 @@ allprojects { p ->
             task.duplicatesStrategy = DuplicatesStrategy.FAIL
         }
         p.dependencies.add('localRuntime', p.files(packaged))
+        def armory = p.providers.gradleProperty('beltAuditArmory').orElse('').get()
+        if (armory) p.dependencies.add('localRuntime', p.files(armory))
         def physics = p.providers.gradleProperty('beltAuditPhysics').orElse('').get().tokenize(',')
         physics.each { jar -> p.dependencies.add('localRuntime', p.files(jar)) }
         ['astra-civilization', 'astra-thief'].each { addon ->

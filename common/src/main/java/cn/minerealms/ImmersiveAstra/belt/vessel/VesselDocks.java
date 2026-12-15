@@ -181,36 +181,15 @@ public final class VesselDocks {
             }finally{s.systems.transferring=false;}
         }
         if(s.view!=null)s.view.mechanism(s.tier,0,s.systems.working,false);
-        if(!locked)return;
-        for(var p:List.copyOf(inner.players())){
-            if(!s.member(p.getUUID())||!s.contains(p.blockPosition())||p.isPassenger())continue;
-            var local=p.position().subtract(Vec3.atCenterOf(s.plot));
-            if(Math.abs(local.x)<1.3&&local.z< -5.76&&Math.abs(local.y)<2)disembark(p,s);
-        }
-        if(!outside.hasChunkAt(s.portPos))return;
-        for(var p:List.copyOf(outside.players())){
-            if(!s.member(p.getUUID())||p.isPassenger()||p.distanceToSqr(s.origin)>100)continue;
-            var delta=p.position().subtract(s.origin);
-            var axis=Vec3.atLowerCornerOf(s.forward.getNormal());double along=delta.dot(axis);
-            if(along< -8.4||along> -7.2||Math.abs(delta.y)>2||delta.subtract(axis.scale(along)).horizontalDistanceSqr()>1.44)continue;
-            if(verify(outside,s,p.getUUID(),false)!=null||!SalvagePlatform.canExit(outside,s.source,p.blockPosition(),p))continue;
-            var safe=Vessels.safe(inner,s.plot.offset(0,-1,-4));
-            if(safe!=null)cross(p,inner,safe,s.forward,true);
-        }
-    }
-    private static boolean cross(ServerPlayer p,ServerLevel to,Vec3 feet,Direction d,boolean in){
-        float delta=(float)Math.toDegrees(Math.atan2(d.getStepX(),d.getStepZ()))*(in?1:-1);
-        var vel=p.getDeltaMovement().yRot((float)-Math.toRadians(delta));
-        float yaw=p.getYRot()+delta;
-        if(!Vessels.move(p,to,feet))return false;
-        p.connection.teleport(feet.x,feet.y,feet.z,yaw,p.getXRot());p.setDeltaMovement(vel);p.hurtMarked=true;return true;
+        if(locked)s.passage.tick(inner,outside,s,tick);
+        else s.passage.clear();
     }
     static boolean disembark(ServerPlayer p,Ship s){
         var l=home(p.server,s);
         if(l==null||verify(l,s,p.getUUID(),false)!=null)return false;
         var pos=s.source.relative(s.forward.getOpposite(),10).below();
         if(!SalvagePlatform.canExit(l,s.source,pos,p))return false;
-        var feet=Vessels.safe(l,pos);return feet!=null&&cross(p,l,feet,s.forward,false);
+        var feet=Vessels.safe(l,pos);return feet!=null&&DockPassage.transfer(p,l,feet,s.forward,false);
     }
     static boolean retire(ServerPlayer p,Ship s){
         var l=p.serverLevel();var inner=Vessels.interior(p.server);var log=Vessels.log(p.server);

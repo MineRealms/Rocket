@@ -53,6 +53,9 @@ def main():
         assert z.read('shaders/lib/rocket/station_sky.glsl').decode('utf8').replace('\r\n', '\n') == SKY
         assert 'astraOrbitEarth(' in SKY and 'texture(AstraEarthMap' not in SKY
         assert b'ROCKET_ORBIT_TARGET_GUARD' in z.read('shaders/program/composite5.glsl')
+        deferred = z.read('shaders/program/deferred1.glsl')
+        assert deferred.count(b'ROCKET_WINDOW_SKY') == 1
+        assert deferred.index(b'astraStationSky(windowRay)') < deferred.index(b'// End of Actual Sky')
         assert any(row.startswith('entity.52010=') and 'immersiveastra:orbital_ferry' in row.split()
                    for row in z.read('shaders/entity.properties').decode('utf8').splitlines())
         assert len(z.namelist()) == len(set(z.namelist()))

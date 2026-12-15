@@ -112,7 +112,36 @@ public final class VesselMathAssertions {
                 nanos[1000]/1000d,nanos[1900]/1000d,sum);
     }
 
+    private static void weather(){
+        for(int scenario=0;scenario<3;scenario++){
+            var w=new HullWeather();
+            w.load(new int[0]);
+            w.begin(1100,55,42,3);
+            int hits=0;
+            while(w.left>0){
+                if(w.wave()&&(++hits<=3||scenario!=2))w.impact(2,scenario==1?9:18);
+                w.left--;
+                var resumed=new HullWeather();
+                resumed.load(w.save());
+                w=resumed;
+            }
+            check(hits==9&&w.hull==new int[]{0,49,76}[scenario],"wave schedule and damage");
+            check(w.plates[0]==30&&w.plates[2]==0&&w.x==1100&&w.direction==3,"persistent local plates");
+            if(scenario==0){
+                check(w.disabled()&&w.emergency==60&&w.cost(false)==2,"disabled ship");
+                w.repair(false);
+                check(!w.disabled()&&w.hull==20&&w.plates[2]==30,"emergency seal");
+                for(int i=0;i<6;i++)w.repair(false);
+                check(w.hull==80&&w.cost(false)==0&&w.cost(true)==2,"field limit");
+                w.repair(true);
+                check(w.hull==100,"dock repair");
+            }
+            check(!w.inside(70,70,0)&&w.inside(96,0,0),"3D escape");
+        }
+    }
+
     public static void main(String[] args){
+        weather();
         inertiaAndMomentum();
         obstacles();
         arcs();

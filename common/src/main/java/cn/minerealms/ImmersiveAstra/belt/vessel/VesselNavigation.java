@@ -176,6 +176,7 @@ final class VesselNavigation {
     static boolean request(ServerPlayer player,Ship ship,Action action){
         if(ship==null||ship.portId==null||ship.phase!=Phase.LIVE||!ship.member(player.getUUID())
                 ||!player.isAlive()||player.isSpectator())return false;
+        if(ship.weather.disabled())return reject(ship,"hull_disabled");
         var server=player.server;
         var book=Vessels.log(server);
         var inner=Vessels.interior(server);
@@ -243,6 +244,10 @@ final class VesselNavigation {
         }
         maintain(server,ship);
         return true;
+    }
+
+    static void clearHullWarning(Ship ship){
+        if("hull_disabled".equals(ship.nav.reason))ship.nav.reason="";
     }
 
     private static boolean reject(Ship ship,String reason){

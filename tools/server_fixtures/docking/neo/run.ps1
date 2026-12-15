@@ -8,7 +8,8 @@ param(
     [string]$AuthorizedGame,
     [ValidateSet('create21','sable')][string[]]$Physics = @(),
     [string]$PhysicsRoot = (Join-Path ([IO.Path]::GetTempPath()) 'astra-salvage-compat'),
-    [string]$ModJar
+    [string]$ModJar,
+    [string]$ArmoryJar
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath "$PSScriptRoot/../../../..").Path
@@ -85,6 +86,7 @@ foreach ($phase in $phases) {
         "-PastraNeoMods=$PackRoot/mods", "-PastraNeoServerExtras=$PackRoot/server-extras",
         '-I', "$PSScriptRoot/salvage.init.gradle",
         "-PbeltAuditHome=$fixture", "-PbeltAuditRepo=$root", "-PbeltAuditJar=$ModJar",
+        "-PbeltAuditArmory=$ArmoryJar",
         "-PbeltAuditPhysics=$($physicsFiles -join ',')",
         "-PbeltAuditMode=$phase", ':1.21.1-neoforge:runServer'
     )

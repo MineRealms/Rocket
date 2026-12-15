@@ -26,6 +26,8 @@ final class VesselLedger {
         long energy;
         BlockPos portPos;
         net.minecraft.core.Direction forward=net.minecraft.core.Direction.SOUTH;
+        final DockPassage passage=new DockPassage();
+        final HullWeather weather=new HullWeather();
         final VesselNavigation.Nav nav=new VesselNavigation.Nav();
         final VesselEquipment systems=new VesselEquipment();
         int ticketRadius(){return tier==0?2:4;}
@@ -66,7 +68,7 @@ final class VesselLedger {
                 t.putBoolean("Sandbox",sandbox);t.putString("Name",display);t.putUUID("Station",stationId);t.putUUID("Port",portId);t.putUUID("Core",coreId);
                 t.putLong("Dock",portPos.asLong());t.putInt("Tier",tier);
                 t.putString("Home",homeWorld);t.putString("Forward",forward.getName());
-                t.putLong("EU",energy);t.put("Flight",nav.write());
+                t.putLong("EU",energy);t.put("Flight",nav.write());t.putIntArray("Weather",weather.save());
             }
             if(landing!=null)t.putLong("Landing",landing.asLong());
             if(drive!=null)t.putUUID("Drive",drive);
@@ -88,7 +90,7 @@ final class VesselLedger {
                 s.homeWorld=t.getString("Home");s.tier=t.getInt("Tier");
                 s.forward=Objects.requireNonNull(net.minecraft.core.Direction.byName(t.getString("Forward")));
                 if(s.tier<1||s.tier>5||s.forward.getStepY()!=0)throw new IllegalArgumentException("bad dock record");
-                s.energy=Math.max(0,Math.min(s.capacity(),t.getLong("EU")));s.nav.read(t.getCompound("Flight"));
+                s.energy=Math.max(0,Math.min(s.capacity(),t.getLong("EU")));s.nav.read(t.getCompound("Flight"));s.weather.load(t.getIntArray("Weather"));
             }
             if(t.contains("Landing"))s.landing=BlockPos.of(t.getLong("Landing"));
             if(t.hasUUID("Drive"))s.drive=t.getUUID("Drive");

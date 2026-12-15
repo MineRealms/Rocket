@@ -94,7 +94,8 @@ public final class ShaderpackBridge {
     public static Object sharedPipelineDimension() {
         Minecraft client = Minecraft.getInstance();
         if (PACK_NAME == null || OVERWORLD_PIPELINE == null || client.level == null
-                || !(EarthOrbitVisuals.supported(client.level.dimension()) || managedGcyrSky(client.level.dimension())
+                || !(client.level.dimension().equals(cn.minerealms.ImmersiveAstra.belt.vessel.Vessels.WORLD)
+                || EarthOrbitVisuals.supported(client.level.dimension()) || managedGcyrSky(client.level.dimension())
                 || PlanetVisuals.profile(client.level) != null)) return null;
         try {
             Object name = PACK_NAME.invoke(null);
@@ -115,7 +116,8 @@ public final class ShaderpackBridge {
     }
 
     public static boolean vacuum(ResourceKey<Level> dimension) {
-        if(cn.minerealms.ImmersiveAstra.expedition.Expeditions.BELT.equals(dimension))return true;
+        if (cn.minerealms.ImmersiveAstra.belt.vessel.Vessels.WORLD.equals(dimension)
+                || cn.minerealms.ImmersiveAstra.expedition.Expeditions.BELT.equals(dimension)) return true;
         var environment = PlanetRegistry.clientEnvironment(dimension);
         return environment != null && !environment.atmosphere();
     }
@@ -143,8 +145,12 @@ public final class ShaderpackBridge {
         if (client.level == null) return 0;
         if (client.player != null && client.player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity cabin)
             return Math.max(0, cabin.distanceUp(cabin.getY()));
-        if (ClientStationScene.active() || lunarSurface(client.level.dimension())) return ClientFlightState.transitionAltitude();
+        if (CabinSky.inside() || ClientStationScene.active() || lunarSurface(client.level.dimension())) return ClientFlightState.transitionAltitude();
         return EarthOrbitVisuals.altitude(client.gameRenderer.getMainCamera().getPosition().y, client.level.dimension());
+    }
+
+    private static CabinSky cabinSky() {
+        return CabinSky.shaders(Minecraft.getInstance().getFrameTime());
     }
 
     public static void addUniforms(Object holder) {
@@ -210,11 +216,23 @@ public final class ShaderpackBridge {
                 var profile = PlanetVisuals.profile(Minecraft.getInstance().level);
                 return profile == null ? 1 : profile.exposure();
             });
-            scalar.invoke(holder, perFrame, "AstraSceneActive", (DoubleSupplier) () -> ClientStationScene.active()?1:0);
-            scalar.invoke(holder, perFrame, "AstraSunRadius", (DoubleSupplier) ClientStationScene::sunRadius);
-            vector.invoke(holder, perFrame, "AstraSun", (Supplier<Vector3f>) ClientStationScene::sun);
-            vector.invoke(holder, perFrame, "AstraEarth", (Supplier<Vector3f>) ClientStationScene::earth);
-            vector.invoke(holder, perFrame, "AstraMoon", (Supplier<Vector3f>) ClientStationScene::moon);
+            scalar.invoke(holder, perFrame, "AstraSceneActive", (DoubleSupplier) () -> (ClientStationScene.active() || cabinSky() != null) ? 1 : 0);
+            scalar.invoke(holder, perFrame, "AstraSunRadius", (DoubleSupplier) () -> {
+                var sky = cabinSky();
+                return sky == null ? ClientStationScene.sunRadius() : sky.radius();
+            });
+            vector.invoke(holder, perFrame, "AstraSun", (Supplier<Vector3f>) () -> {
+                var sky = cabinSky();
+                return sky == null ? ClientStationScene.sun() : sky.sun();
+            });
+            vector.invoke(holder, perFrame, "AstraEarth", (Supplier<Vector3f>) () -> {
+                var sky = cabinSky();
+                return sky == null ? ClientStationScene.earth() : sky.earth();
+            });
+            vector.invoke(holder, perFrame, "AstraMoon", (Supplier<Vector3f>) () -> {
+                var sky = cabinSky();
+                return sky == null ? ClientStationScene.moon() : sky.moon();
+            });
             vector.invoke(holder, perFrame, "AstraLocalBody", (Supplier<Vector3f>) ClientStationScene::localBody);
             scalar.invoke(holder, perFrame, "AstraLocalRadius", (DoubleSupplier) ClientStationScene::localRadius);
             vector.invoke(holder, perFrame, "AstraLocalColor", (Supplier<Vector3f>) ClientStationScene::localColor);
@@ -232,7 +250,7 @@ public final class ShaderpackBridge {
                     (Math.floorMod(AtmosphereRenderer.visualDayTime(), 2400000L) + 120000L) * 0.05);
             integer.invoke(holder, perFrame, "rocketSpacePass", (IntSupplier) () -> {
                 Minecraft client = Minecraft.getInstance();
-                return client.level != null && (EarthOrbitVisuals.supported(client.level.dimension())||lunarSurface(client.level.dimension())) ? 1 : 0;
+                return client.level != null && (CabinSky.inside() || EarthOrbitVisuals.supported(client.level.dimension())||lunarSurface(client.level.dimension())) ? 1 : 0;
             });
             integer.invoke(holder, perFrame, "rocketFixtureCount",
                     (IntSupplier) cn.minerealms.ImmersiveAstra.client.lighting.LampShaderLights::count);

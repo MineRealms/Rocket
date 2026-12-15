@@ -1,0 +1,48 @@
+def shared = rootProject.file(rootProject.name == 'mrarmory-forge' ? '../common/src' : 'common/src')
+sourceSets.main.java.srcDir new File(shared, 'main/java')
+sourceSets.main.resources.srcDir new File(shared, 'main/resources')
+sourceSets {
+    assertions {
+        java.srcDir new File(shared, 'test/java')
+        compileClasspath += sourceSets.main.output
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+tasks.register('verifyGear', JavaExec) {
+    dependsOn tasks.named('assertionsClasses')
+    classpath = sourceSets.assertions.output + sourceSets.main.output
+    mainClass = 'cn.minerealms.armory.GearAssertions'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+tasks.named('check') { dependsOn 'verifyGear' }
+
+// A local test server must never leave its automatic shutdown listener in a distributable.
+tasks.named('jar', Jar) {
+    exclude 'cn/minerealms/armory/ArmoryCheck.class', 'cn/minerealms/armory/CheckServer.class'
+}
+
+tasks.register('verifyArmoryAssets') {
+    dependsOn tasks.named('classes')
+    def folder = tasks.named('processResources').map { it.destinationDir }
+    inputs.dir(folder)
+    doLast {
+        def assets = new File(folder.get(), 'assets/mrarmory')
+        def json = new groovy.json.JsonSlurper()
+        def names = ['zh_cn', 'en_us'].collect { json.parse(new File(assets, "lang/${it}.json")) }
+        assert names[0].keySet() == names[1].keySet()
+        def models = new File(assets, 'models/item').listFiles().findAll { it.name.endsWith('.json') }
+        assert models.size() == 29
+        models.each { f ->
+            def id = f.name - '.json'
+            def block = json.parse(f).parent == "mrarmory:block/$id"
+            def key = (block ? 'block.' : 'item.') + 'mrarmory.' + id
+            assert names.every { it[key] }
+            if (block) {
+                assert json.parse(new File(assets, "models/block/${id}.json")).elements
+                assert json.parse(new File(assets, "blockstates/${id}.json")).variants
+            }
+        }
+    }
+}
+tasks.named('check') { dependsOn 'verifyArmoryAssets' }

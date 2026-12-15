@@ -21,6 +21,75 @@ public final class VesselDockAudit {
     static void at(ServerPlayer pilot,BlockPos pos){
         pilot.setPos(Vec3.atCenterOf(pos));pilot.setOldPosAndRot();pilot.getAbilities().flying=true;
     }
+    // Use a detached record and an existing ship projection. Do not mutate the live
+    // pilot roster or fast-forward the rest of the server to exercise storm timing.
+    static void weather(ServerLevel l,ServerLevel inside){
+        var book=Vessels.log(l.getServer());
+        var sample=VesselLedger.Ship.from(s.data());
+        var tag=sample.nav.write();tag.putString("Stage","FREE");sample.nav.read(tag);
+        sample.view=s.view;
+        sample.origin=new Vec3(8.5,221.5,8.5);
+        sample.body.attitude.identity();
+        sample.energy=1_000_000;
+        var w=sample.weather;
+        w.grace=0;w.trained=true;w.begin(8,221,8,Direction.UP.ordinal());w.left=45;
+        w.lastSeen=l.getGameTime();
+        BeltWeather.tick(inside,l,sample,book);
+        check(w.left==45,"unattended ship changed");
+        var crew=java.util.List.of(p);
+        var roof=new BlockPos(8,234,8);
+        var old=l.getBlockState(roof);
+        try{
+            l.setBlockAndUpdate(roof,net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+            BeltWeather.advance(l,sample,book,crew);
+            check(w.plates[1]==30&&w.left==44,"cover ignored");
+        }finally{l.setBlockAndUpdate(roof,old);}
+        w.left=40;w.shield=true;
+        BeltWeather.advance(l,sample,book,crew);
+        check(w.plates[1]==21&&sample.energy==976_000,"shield accounting "+w.plates[1]);
+        w.left=35;w.aid=1;
+        BeltWeather.advance(l,sample,book,crew);
+        check(w.plates[1]==21&&sample.energy==976_000&&w.aid==4,"aid reused shield");
+        w.left=30;sample.body.attitude.rotateX((float)Math.PI);
+        BeltWeather.advance(l,sample,book,crew);
+        check(w.plates[0]==21&&w.plates[1]==21,"rotated plate");
+        var copy=VesselLedger.Ship.from(sample.data());
+        check(java.util.Arrays.equals(w.save(),copy.weather.save()),"weather NBT lost");
+        w.left=25;sample.origin=sample.origin.add(0,100,0);
+        BeltWeather.advance(l,sample,book,crew);
+        check(sample.energy==952_000&&w.plates[0]==21,"escape costs energy");
+        check(!BeltWeather.support(q,"sunrise"),"outsider received aid");
+        System.out.println("HULL_WEATHER PASS offline, cover, shield, aid, rotation, save, escape, guest");
+    }
+    static void passage(ServerLevel outside,ServerLevel inside,VesselLedger.Ship r){
+        var center=Vec3.atCenterOf(r.plot);
+        var door=new DockPassage();
+        Vec3 fore=new Vec3(.37,-1.5,-5.63),aft=new Vec3(.37,-1.5,-6.05);
+        Vec3 world=r.origin.add(DockPassage.rotate(aft,r.forward,false));
+        Vec3 motion=new Vec3(.01,.02,-.23);
+        p.setPos(center.add(aft));p.setYRot(31);p.setXRot(9);
+        door.tick(inside,outside,r,10);
+        door.tick(inside,outside,r,11);
+        check(p.level()==inside,"lock ejected stationary passenger");
+        p.setPos(center.add(fore));door.tick(inside,outside,r,12);
+        q.setPos(world);
+        p.setPos(center.add(aft));door.tick(inside,outside,r,13);
+        check(p.level()==inside&&p.position().distanceToSqr(center.add(fore))<1e-6,"occupied exit");
+        at(q,a.north(4));
+        door.tick(inside,outside,r,14);
+        p.setDeltaMovement(motion);
+        p.setPos(center.add(aft));door.tick(inside,outside,r,15);
+        check(p.level()==outside&&p.position().distanceToSqr(world)<1e-6,"walking out "+r.forward+" "+p.position());
+        check(p.getDeltaMovement().distanceToSqr(DockPassage.rotate(motion,r.forward,false))<1e-6,"velocity");
+        door.tick(inside,outside,r,16);
+        check(p.level()==outside,"immediate bounce");
+        p.setPos(r.origin.add(DockPassage.rotate(fore,r.forward,false)));
+        door.tick(inside,outside,r,17);
+        check(p.level()==inside&&p.position().distanceToSqr(center.add(fore))<1e-6,"walk in "+r.forward);
+        check(Math.abs(p.getYRot()-31)<.01&&Math.abs(p.getXRot()-9)<.01,"view rotation");
+        check(p.getDeltaMovement().distanceToSqr(motion)<1e-6,"roundtrip velocity");
+        System.out.println("DOCK_PASSAGE PASS "+r.forward+" lock, occupied, offset, yaw, velocity, re-entry");
+    }
     static void survivalKit(ServerLevel level){
         p.setGameMode(GameType.SURVIVAL);
         var inv=p.getInventory();
@@ -77,6 +146,7 @@ public final class VesselDockAudit {
                     check(sys.grade(r)>0&&sys.nozzles==12,"systems tier="+r.tier+" ready="+sys.ready+" sealed="+sys.sealed+" frame="+sys.frame+" mass="+r.body.mass+" jets="+sys.nozzles+" connected="+r.connected+" status="+VesselNavigation.status(r));
                     check(VesselDocks.protectedAt(r,r.plot.offset(DockLayout.CORE))&&!VesselDocks.protectedAt(r,r.plot.south(4)),"cockpit protection");
                 }
+                weather(l,inside);
                 var furnace=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.parse("gtceu:iv_electric_furnace"));
                 check(inside.setBlockAndUpdate(s.plot.east(3),furnace.defaultBlockState()),"install IV frame load");
                 for(var r:new VesselLedger.Ship[]{s,t}) {
@@ -102,7 +172,15 @@ public final class VesselDockAudit {
                 check(Vessels.enter(p,s.id)&&Vessels.aboard(p)==s,"board");
                 System.out.println("VESSEL DOCK PASS systems, permissions and boarding");
             }
-            case 4 -> {check(Vessels.exit(p)&&p.serverLevel()==l,"exit");at(p,a.north(3));}
+            case 4 -> {
+                passage(l,inside,s);
+                check(Vessels.exit(p)&&p.serverLevel()==l,"exit");
+                at(p,b.west(3));
+                check(Vessels.enter(p,t.id),"second ship");
+                passage(l,inside,t);
+                check(Vessels.exit(p)&&p.serverLevel()==l,"second exit");
+                at(p,a.north(3));
+            }
             case 5 -> {
                 check(VesselDocks.retire(p,s)&&s.phase==VesselLedger.Phase.RETIRED,"retire");
                 check(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(l.getBlockState(s.source.offset(DockLayout.CORE)).getBlock()).getPath().endsWith("vessel_core_mk1"),"core restored");

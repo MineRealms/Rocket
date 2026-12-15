@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+[[mods]]
+modId="mrarmory"
+version="0.1.0"
+displayName="GregTech Armory"
+authors="MineRealms"
+description="Industrial expedition equipment, resonance blades and optional orbital events."
+
+[[dependencies.mrarmory]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.mrarmory]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.mrarmory]]
+modId="gtceu"
+type="required"
+versionRange="[7.5,8)"
+ordering="AFTER"
+side="BOTH"

@@ -91,6 +91,16 @@ final class VesselCommands {
                 var v=new Vec3(FloatArgumentType.getFloat(c,"x"),FloatArgumentType.getFloat(c,"y"),FloatArgumentType.getFloat(c,"z"));
                 return result(p,s!=null&&Vessels.control(p,s.id,op.equals("spin")?Vec3.ZERO:v,op.equals("spin")?v:Vec3.ZERO,false));
             })))));
+        var hull=literal("hull").executes(c->{
+            var p=c.getSource().getPlayerOrException();
+            return BeltWeather.command(p,current(p),"status");
+        });
+        for(String op:List.of("repair","shield","drone","drill"))
+            hull.then(literal(op).requires(src->!op.equals("drill")||src.hasPermission(2)).executes(c->{
+                var p=c.getSource().getPlayerOrException();
+                return BeltWeather.command(p,current(p),op);
+            }));
+        root.then(hull);
         d.register(root);
     }
 }

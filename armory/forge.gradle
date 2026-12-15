@@ -1,0 +1,22 @@
+plugins { id 'dev.kikugie.stonecutter' }
+
+// Keep the matrix task paths while running ForgeGradle from its own project.
+def forgeBuild = tasks.register('forgeBuild', Exec) {
+    workingDir rootProject.file('../forge')
+    def windows = System.getProperty('os.name').startsWith('Windows')
+    def args = windows ? ['cmd', '/c', '../../forge/gradlew.bat'] : ['sh', '../../forge/gradlew']
+    if (gradle.startParameter.offline) args += '--offline'
+    def paths = ['JAVA8_HOME', 'JAVA17_HOME', 'JAVA25_HOME'].collect { System.getenv(it) }.findAll()
+    if (paths) args += "-Dorg.gradle.java.installations.paths=${paths.join(',')}"
+    def ftb = providers.gradleProperty('ftbMaven').orNull
+    if (ftb) args += "-PftbMaven=${ftb}"
+    commandLine(args + ['--max-workers=1', '--no-configuration-cache', 'build'])
+}
+tasks.named('assemble') { dependsOn forgeBuild }
+tasks.named('check') { dependsOn forgeBuild }
+
+// Stonecutter supplies Java lifecycle tasks to every node. This node only delegates.
+tasks.withType(JavaCompile).configureEach { enabled = false }
+tasks.withType(ProcessResources).configureEach { enabled = false }
+tasks.withType(Test).configureEach { enabled = false }
+tasks.withType(Jar).configureEach { enabled = false }

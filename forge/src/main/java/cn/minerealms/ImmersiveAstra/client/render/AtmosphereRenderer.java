@@ -163,20 +163,13 @@ public final class AtmosphereRenderer {
         shader.getUniform("AstraSurfaceAir").set(ClientStationScene.surfaceAir());
         var cabin=cabin(client.gameRenderer.getMainCamera().getPosition());
         if(cabin!=null){
-            float p=cabin.vista("progress",partialTick);
-            // Compressed orbital arc. Keep the receding limb in view without following the camera.
-            float distance=1.055f*(float)Math.exp(p*(2+p*(4.1+2*p)));
-            double arc=Math.acos(1/distance)-Math.acos(1/1.055f);
-            float along=distance*(float)Math.sin(arc);
-            float fx=cabin.vista("fx",partialTick),fz=cabin.vista("fz",partialTick);
-            float ex=along*(.94f*fx+.341174f*fz),ez=along*(.94f*fz-.341174f*fx);
-            float ey=-distance*(float)Math.cos(arc);
+            var sky = CabinSky.sample(cabin, partialTick);
             shader.getUniform("AstraPlanetActive").set(0f);
             shader.getUniform("AstraSceneActive").set(1f);
-            shader.getUniform("AstraEarth").set(ex,ey,ez);
-            shader.getUniform("AstraSun").set(.53f,.46f,.71f);
-            shader.getUniform("AstraSunRadius").set(.00465f/(1+1.6f*p));
-            shader.getUniform("AstraMoon").set(3.67f*ex-18f,3.67f*ey-3f,3.67f*ez+190f);
+            shader.getUniform("AstraEarth").set(sky.earth());
+            shader.getUniform("AstraSun").set(sky.sun());
+            shader.getUniform("AstraSunRadius").set(sky.radius());
+            shader.getUniform("AstraMoon").set(sky.moon());
             shader.getUniform("AstraSurfaceAir").set(0f,0f,0f);
             shader.getUniform("AstraLocalRadius").set(0f);
         }

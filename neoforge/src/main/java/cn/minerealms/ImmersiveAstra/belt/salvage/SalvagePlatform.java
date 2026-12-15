@@ -96,7 +96,7 @@ public final class SalvagePlatform {
                     multi.getReplacedBlockSnapshots().stream().anyMatch(s->Salvage.obstructs(l,s.getPos())))e.setCanceled(true);
         });
     }
-    static boolean loaded(String id){return net.neoforged.fml.ModList.get().isLoaded(id);}
+    public static boolean loaded(String id){return net.neoforged.fml.ModList.get().isLoaded(id);}
     public static boolean flightArea(ServerLevel l,BlockPos source,net.minecraft.world.phys.AABB bounds,java.util.UUID owner){
         if(l.dimension().equals(Expeditions.BELT))return true;
         var site=StationSystems.claimAt(l,source);

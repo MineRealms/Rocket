@@ -30,7 +30,14 @@ public final class VesselRendering {
         event.registerEntityRenderer(Asteroids.type(),context -> new AsteroidRenderer(context,VesselRendering::vertex));
     }
 
-    @SubscribeEvent public static void tick(ClientTickEvent.Post event) { AsteroidRenderer.tick(); }
+    @SubscribeEvent public static void transition(net.neoforged.neoforge.client.event.ScreenEvent.Render.Pre e){
+        if(PassageView.screen(e.getScreen()))e.setCanceled(true);
+    }
+    @SubscribeEvent public static void frame(net.neoforged.neoforge.client.event.RenderGuiEvent.Post e){PassageView.render();}
+    @SubscribeEvent public static void tick(ClientTickEvent.Post event) { AsteroidRenderer.tick();PassageView.tick(); }
+    static boolean ready(BlockPos pos){
+        return net.minecraft.client.Minecraft.getInstance().levelRenderer.isSectionCompiled(pos);
+    }
     static List<VesselRenderer.Layer> faces(BakedModel model,BlockAndTintGetter scene,BlockPos pos,BlockState state) {
         var data=model.getModelData(scene,pos,state,ModelData.EMPTY);
         var layers=new ArrayList<VesselRenderer.Layer>();

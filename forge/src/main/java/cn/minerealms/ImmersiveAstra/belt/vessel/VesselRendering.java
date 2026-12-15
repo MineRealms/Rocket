@@ -32,9 +32,16 @@ public final class VesselRendering {
 
     @Mod.EventBusSubscriber(modid="immersiveastra",value=Dist.CLIENT)
     public static final class ClientTicks {
-        @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
-            if (event.phase == TickEvent.Phase.END) AsteroidRenderer.tick();
+        @SubscribeEvent public static void transition(net.minecraftforge.client.event.ScreenEvent.Render.Pre e){
+            if(PassageView.screen(e.getScreen()))e.setCanceled(true);
         }
+        @SubscribeEvent public static void frame(net.minecraftforge.client.event.RenderGuiEvent.Post e){PassageView.render();}
+        @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
+            if (event.phase == TickEvent.Phase.END) {AsteroidRenderer.tick();PassageView.tick();}
+        }
+    }
+    static boolean ready(BlockPos pos){
+        return net.minecraft.client.Minecraft.getInstance().levelRenderer.isChunkCompiled(pos);
     }
     static List<VesselRenderer.Layer> faces(BakedModel model,BlockAndTintGetter scene,BlockPos pos,BlockState state) {
         var data=model.getModelData(scene,pos,state,ModelData.EMPTY);

@@ -168,6 +168,22 @@ def planet_patches(pack, changes):
     return changes
 
 
+def station_window_sky(source):
+    # The late sky pass only sees depthtex0. Draw the same sky before transparent
+    # panes write depth, keeping their tint, reflections and the opaque frame.
+    if "ROCKET_WINDOW_SKY" in source:
+        return source
+    source = replace_once(source, "//Program//\nvoid main() {\n    vec3 color =",
+        '// ROCKET_WINDOW_SKY\n#include "/lib/rocket/station_sky.glsl"\n'
+        '//Program//\nvoid main() {\n    vec3 color =', "station sky uniforms")
+    anchor = "        #ifdef DISTANT_HORIZONS\n        } // End of Actual Sky"
+    return replace_once(source, anchor,
+        "        if (AstraSceneActive > .5 && rocketVacuumMode() && isEyeInWater == 0 && AstraPlanetActive == 0.0) {\n"
+        "            vec3 windowRay = normalize(mat3(gbufferModelViewInverse) * nViewPos);\n"
+        "            color = astraStationSky(windowRay) * (1.0 - maxBlindnessDarkness);\n"
+        "        }\n" + anchor, "station sky behind glass")
+
+
 def patches(pack):
     common_path = pack / "shaders/lib/common.glsl"
     deferred_path = pack / "shaders/program/deferred1.glsl"
@@ -324,6 +340,7 @@ def patches(pack):
 """
         composite = replace_once(composite, source, guard + source, "orbital frame binding")
     lighting_path = pack / "shaders/lib/lighting/mainLighting.glsl"
+    deferred = station_window_sky(deferred)
     changes = vacuum_patches(pack, {common_path: common, deferred_path: deferred, composite_path: composite,
             fog_path: fog, cave_path: cave, entities_path: entities, entity_ids_path: entity_ids,
             lighting_path: station_lighting_source(lighting_path.read_text(encoding="utf-8"))})

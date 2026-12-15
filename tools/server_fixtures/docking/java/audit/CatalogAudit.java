@@ -70,6 +70,25 @@ public final class CatalogAudit {
                 }
             }
         }
+        if (loaded.test("mrarmory")) {
+            var tab = tabs.getOptional(net.minecraft.resources.ResourceLocation.parse("mrarmory:equipment")).orElseThrow();
+            tab.buildContents(params);
+            var armory = new TreeSet<String>();
+            for (var stack : tab.getDisplayItems()) armory.add(items.getKey(stack.getItem()).getPath());
+            boolean space = loaded.test("gcyr");
+            var armRecipes = server.getRecipeManager().getRecipeIds()
+                    .filter(key -> key.getNamespace().equals("mrarmory")).map(key -> key.getPath()).sorted().toList();
+            Files.write(Path.of("armory-recipes.txt"), armRecipes);
+            Files.write(Path.of("armory-items.txt"), armory);
+            if (armory.size() != (space ? 29 : 26)) problems.add("Armory tab " + armory);
+            for (String id : List.of("sunrise","tranquility","judgement"))
+                if (space != armory.contains(id)) problems.add("Orbital gate " + id);
+            for (var id : armory) if (armRecipes.stream().noneMatch(path -> path.endsWith("/" + id)))
+                problems.add("Missing armory recipe " + id);
+            if (loaded.test("pollution") && items.containsKey(net.minecraft.resources.ResourceLocation.parse("pollution:astral_lens_basic"))
+                    && !armRecipes.contains("assembler/astral_phase")) problems.add("Pollution armory recipe");
+            System.out.println("ARMORY_AUDIT " + armory.size() + " items, " + armRecipes.size() + " recipes, space=" + space);
+        }
         for (var page : CatalogPage.values()) {
             if (!(PREFIX + page.icon).equals(icons.get(PREFIX + page.path))) problems.add("Icon " + page.path);
         }

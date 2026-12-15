@@ -29,6 +29,7 @@ final class VesselConsole extends Screen {
         id=tag.getUUID("id");data=tag;
     }
     static void receive(CompoundTag tag){
+        if(tag.contains("passageFrom")){PassageView.begin(tag);return;}
         var mc=Minecraft.getInstance();
         if(mc.player==null||!tag.hasUUID("id"))return;
         if(tag.getBoolean("open")){mc.setScreen(new VesselConsole(tag));return;}

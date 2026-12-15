@@ -1,0 +1,36 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '[7.0,8)'
+    id 'net.minecraftforge.renamer' version '1.1.8+'
+}
+group = 'cn.minerealms.armory'
+version = '0.1.0'
+base.archivesName = 'mrarmory-1.20.1-forge'
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+minecraft { mappings channel: 'official', version: '1.20.1' }
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:1.20.1-47.4.29")
+    compileOnly fileTree('../../forge/libs') { include 'gtceu-*.jar', 'ldlib-*.jar', 'Registrate-*.jar' }
+}
+tasks.named('jar', Jar) { archiveClassifier = 'unobfuscated' }
+renamer.mappings.from minecraft.dependency.toSrgFile
+renamer.classes(tasks.named('jar', Jar)) { archiveClassifier = '' }
+tasks.named('assemble') { dependsOn tasks.named('renameJar') }
+apply from: '../shared.gradle'
+
+if (providers.gradleProperty('armoryAudit').isPresent()) {
+    sourceSets.main.java.srcDirs '../audit/common', '../audit/forge'
+    minecraft.runs.register('server') {
+        workingDir.set(layout.dir(providers.gradleProperty('armoryAudit').map { file(it) }))
+        systemProperty 'mixin.env.remapRefMap', 'true'
+        systemProperty 'mixin.env.refMapRemappingFile', file('../../forge/build/dev-mods/srg-to-named.srg').absolutePath
+        args '--nogui'
+    }
+    tasks.matching { it.name == 'runServer' }.configureEach { maxHeapSize = '2600m' }
+}
