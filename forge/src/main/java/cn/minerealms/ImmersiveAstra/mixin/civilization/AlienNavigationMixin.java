@@ -10,9 +10,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(Mob.class)
+@Mixin(value = Mob.class, remap = false)
 abstract class AlienNavigationMixin {
-    @Inject(method = "createNavigation", at = @At("HEAD"), cancellable = true)
+    @Inject(method = {"createNavigation", "m_6037_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void astra$residentNavigation(Level level, CallbackInfoReturnable<PathNavigation> callback) {
         var mob = (Mob) (Object) this;
         if (mob instanceof ResidentBehavior.Resident) callback.setReturnValue(new NpcGroundNavigation(mob, level));
