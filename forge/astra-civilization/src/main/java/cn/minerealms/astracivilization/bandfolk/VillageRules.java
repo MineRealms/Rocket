@@ -21,6 +21,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -35,6 +36,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.FillBucketEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -285,6 +287,14 @@ public final class VillageRules {
             if (VillageTerritories.protectsTerrain(level, pos))
                 NpcEmergency.trackObstruction(level, pos, snapshot.getReplacedBlock(), level.getBlockState(pos));
         }
+    }
+
+    @SubscribeEvent public static void hearFuse(EntityJoinLevelEvent event) {
+        if (event.isCanceled() || !(event.getLevel() instanceof ServerLevel level)
+                || !(event.getEntity() instanceof PrimedTnt tnt)) return;
+        for (var hand : level.getEntitiesOfClass(HandEntity.class, tnt.getBoundingBox().inflate(NpcEmergency.EXPLOSION_RANGE),
+                hand -> hand.isAlive() && hand.distanceToSqr(tnt) <= NpcEmergency.EXPLOSION_RANGE * NpcEmergency.EXPLOSION_RANGE))
+            hand.heardFuse(tnt);
     }
 
     @SubscribeEvent public static void hearExplosion(ExplosionEvent.Detonate event) {

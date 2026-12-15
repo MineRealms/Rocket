@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.frontier.europa.Europa;
 import cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
 import cn.minerealms.ImmersiveAstra.venus.VenusContent;
@@ -62,6 +63,26 @@ public final class ResidentGameTests {
                     "The alien resident did not build its way out at " + resident.position());
             resident.discard();
         });
+    }
+
+    @GameTest(template = "drift_empty", batch = "alien_hull_repair", timeoutTicks = 160)
+    public static void residentsSealADamagedHullAfterWaterReachesTheOpening(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        var post = test.absolutePos(new BlockPos(5, 3, 5));
+        level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
+        var porter = test.spawn(Civilization.PORTER.get(), new BlockPos(6, 3, 5));
+        porter.restrictTo(post, 10);
+        var breach = post.east(3).above();
+        level.setBlockAndUpdate(breach.north(), Blocks.IRON_BLOCK.defaultBlockState());
+        level.setBlockAndUpdate(breach.south(), Blocks.IRON_BLOCK.defaultBlockState());
+        level.setBlockAndUpdate(breach, Europa.GLASS.get().defaultBlockState());
+        var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "HullRepairMiner"));
+        player.setGameMode(GameType.CREATIVE);
+        test.assertTrue(player.gameMode.destroyBlock(breach) && level.isEmptyBlock(breach), "The hull fixture was not broken");
+        level.setBlockAndUpdate(breach, Blocks.WATER.defaultBlockState());
+        test.succeedWhen(() -> test.assertTrue(level.getBlockState(breach).is(Europa.GLASS.get()),
+                "The resident did not restore the glass after water reached the opening"));
     }
 
     @GameTest(template = "drift_empty")

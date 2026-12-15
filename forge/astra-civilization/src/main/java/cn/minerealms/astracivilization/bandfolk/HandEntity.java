@@ -37,6 +37,7 @@ import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.ai.navigation.WaterBoundPathNavigation;
 import net.minecraft.world.entity.ai.village.ReputationEventType;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
@@ -281,6 +282,14 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         }
         if (commander == null || !isInWater()) swimFollowing(false);
         recovery.tickRest();
+        if (emergency.hasLiveFuse()) {
+            if (!emergency.isEvading()) stopForEmergency(level);
+            farming.stop(level);
+            emergency.fleeBlast(level);
+            brain.usePathDoors();
+            return;
+        }
+        if (emergency.isEvading()) emergency.stopEvading();
         if (commander == null) {
             if (!surveyedHome || homeVillage == null && (tickCount + getId()) % 60 == 0) identifyVillage();
             // Existing villagers and villagers loaded from a structure may never have run finalizeSpawn.
@@ -292,6 +301,11 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             }
             boolean night = level().isNight();
             boolean canRunErrands = !night && brain.villageCanRunErrands();
+            if (!wasHired && !isTrading() && respondToEmergency(level, true)) {
+                farming.stop(level);
+                brain.usePathDoors();
+                return;
+            }
             if (tickVillageDefense(night)) {
                 farming.stop(level);
                 emergency.stop();
@@ -304,7 +318,13 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                 brain.usePathDoors();
                 return;
             }
-            if (!wasHired && !recovery.critical() && getTradingPlayer() == null && respondToEmergency(level)) {
+            if (!night && !isSleeping() && !isTrading() && !recovery.critical()
+                    && (jobs.storingSupplies() && jobs.storeSupplies(level, this, null, true)
+                        || brain.gatheringSupplies() && brain.scavenge())) {
+                brain.usePathDoors();
+                return;
+            }
+            if (!wasHired && !recovery.critical() && getTradingPlayer() == null && respondToEmergency(level, false)) {
                 farming.stop(level);
                 brain.usePathDoors();
                 return;
@@ -322,7 +342,9 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             }
             if (!night && getTradingPlayer() == null && !isSleeping()) {
                 if (!canRunErrands) brain.stopScavenging();
-                if ((canRunErrands && brain.scavenge()) || jobs.storeSupplies(level, this, null, canRunErrands)) {
+                boolean carryLitter = valuables.hasAnyMatching(HandEntity::isStreetLitter);
+                if ((carryLitter && jobs.storeSupplies(level, this, null, true))
+                        || (canRunErrands && brain.scavenge()) || jobs.storeSupplies(level, this, null, canRunErrands)) {
                     brain.usePathDoors();
                     return;
                 }
@@ -361,18 +383,27 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         super.remove(reason);
     }
 
-    private boolean respondToEmergency(ServerLevel level) {
+    void heardFuse(PrimedTnt tnt) { emergency.heardFuse(tnt); }
+
+    private boolean respondToEmergency(ServerLevel level, boolean urgentOnly) {
         var village = VillageRules.home(this);
         if (village == null) return false;
-        if (!emergency.isWorking()) {
-            if (!emergency.begin(level, village::protects)) return false;
-            brain.stopScavenging();
-            jobs.stopStoring(this);
-            recovery.stopSeeking();
-            getBrain().stopAll(level, this);
-            getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        if (urgentOnly) {
+            if (emergency.beginUrgent(level, village::protects, village.id)) stopForEmergency(level);
+            if (!emergency.isUrgent()) return false;
+        } else if (!emergency.isWorking()) {
+            if (!emergency.begin(level, village::protects, village.id)) return false;
+            stopForEmergency(level);
         }
         return emergency.advance(level, village::protects);
+    }
+
+    private void stopForEmergency(ServerLevel level) {
+        brain.stopScavenging();
+        jobs.stopStoring(this);
+        recovery.stopSeeking();
+        getBrain().stopAll(level, this);
+        getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
     }
 
     private boolean tickVillageDefense(boolean night) {
@@ -391,7 +422,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             LivingEntity suspect = avenged == null ? brain.retainTarget() : avenged;
             if (suspect != null && !canDefendAgainst(suspect, night)) suspect = null;
             if (suspect == null) suspect = VillageRules.enemy(this);
-            if (suspect == null && playerAttacker != null && brain.canAcquire(playerAttacker)) suspect = playerAttacker;
+            if (suspect == null && playerAttacker != null) suspect = playerAttacker;
             LivingEntity attacker = getLastHurtByMob();
             if (suspect == null && (attacker instanceof Enemy || isHiredAggressor(attacker))
                     && attacker.isAlive() && attacker.level() == level() && brain.canEngage(attacker)
@@ -455,7 +486,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     private boolean canRepelRecentPlayerAttack(ServerPlayer player) {
         return !isBaby() && !player.isCreative() && !player.isSpectator() && !isAlliedTo(player)
                 && player.getUUID().equals(recentPlayerAttacker) && tickCount - recentPlayerAttackTick <= 120
-                && distanceToSqr(player) <= 16;
+                && (distanceToSqr(player) <= 16 || NpcCombat.isRaised(this, player)
+                    && NpcCombat.inReachOfPursuit(this, player, NpcSight.VIEW_RANGE));
     }
 
     private boolean isHiredAggressor(@Nullable LivingEntity attacker) {

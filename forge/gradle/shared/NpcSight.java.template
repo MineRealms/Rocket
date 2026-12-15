@@ -22,6 +22,17 @@ public final class NpcSight {
         return elevation <= depth * UPPER_LIMIT && elevation >= -depth * LOWER_LIMIT;
     }
 
+    static boolean canLookUpAt(LivingEntity watcher, Vec3 point) {
+        if (watcher.isSleeping()) return false;
+        var offset = point.subtract(watcher.getEyePosition());
+        if (offset.y <= 0) return false;
+        if (offset.horizontalDistanceSqr() < .25) return true;
+        var forward = Vec3.directionFromRotation(0, watcher.getYHeadRot());
+        double depth = offset.dot(forward);
+        var right = new Vec3(-forward.z, 0, forward.x);
+        return depth > 0 && Math.abs(offset.dot(right)) <= depth * SIDE_LIMIT;
+    }
+
     public static boolean spotsThief(LivingEntity watcher, LivingEntity thief) {
         double range = thief.isSprinting() ? 3.5 : 2.5;
         return watcher.distanceToSqr(thief) <= range * range

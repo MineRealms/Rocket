@@ -141,7 +141,7 @@ public final class NpcRescue {
         if (!level.getWorldBorder().isWithinBounds(pos) || !level.hasChunkAt(pos)) return false;
         var state = level.getBlockState(pos);
         if (state.isAir()) return true;
-        if (!canEdit.test(pos)) return false;
+        if (!canEdit.test(pos) || NpcEmergency.anotherWorkerIsClearing(level, mob, pos)) return false;
         return NpcEmergency.playerObstruction(level, pos) || !state.hasBlockEntity() && state.getFluidState().isEmpty()
                 && (state.is(Blocks.DIRT) || state.is(Blocks.COARSE_DIRT) || state.is(Blocks.GRAVEL)
                     || state.is(Blocks.SAND) || state.is(Blocks.RED_SAND));

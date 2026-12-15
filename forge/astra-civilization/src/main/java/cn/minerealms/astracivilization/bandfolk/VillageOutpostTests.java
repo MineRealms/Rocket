@@ -338,7 +338,9 @@ public final class VillageOutpostTests {
                 .thenWaitUntil(() -> test.assertTrue(level.getBlockState(stairBlock).isAir(),
                         "The newly connected fence placed in creative on a public stair was ignored"))
                 .thenWaitUntil(() -> test.assertTrue(litter.isRemoved() && bin.countItem(Items.ROTTEN_FLESH) == 2,
-                        "The resident did not sort the old litter into the refuse barrel"))
+                        "The resident did not sort the old litter into the refuse barrel. Resident: " + resident.position()
+                                + ", litter: " + litter.position() + "/" + litter.isRemoved()
+                                + ", carried: " + resident.valuables.countItem(Items.ROTTEN_FLESH)))
                 .thenExecute(() -> test.assertTrue(level.getBlockState(oldBench).is(Blocks.OAK_PLANKS)
                                 && level.getBlockState(unusedLot).is(Blocks.OAK_PLANKS)
                                 && level.getBlockState(hardBlock).is(Blocks.IRON_BLOCK),

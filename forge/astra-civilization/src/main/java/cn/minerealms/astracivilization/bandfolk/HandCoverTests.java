@@ -530,13 +530,19 @@ public final class HandCoverTests {
         var center = platform(test);
         var hand = guard(test, center);
         hand.setProfession(BandData.Profession.FARMHAND);
-        var ledge = center.offset(5, 31, 0);
-        for (int y = 0; y < 31; y++) test.getLevel().setBlockAndUpdate(center.offset(5, y, 0), Blocks.DIRT.defaultBlockState());
+        var pillar = center.east(8);
+        var ledge = pillar.above(28);
+        for (int y = 0; y < 28; y++) test.getLevel().setBlockAndUpdate(pillar.above(y), Blocks.DIRT.defaultBlockState());
         var zombie = EntityType.ZOMBIE.create(test.getLevel());
         zombie.setNoAi(true);
         zombie.setPos(Vec3.atBottomCenterOf(ledge));
         test.getLevel().addFreshEntity(zombie);
-        test.assertTrue(hand.brain.canAcquire(zombie), "The fixture did not expose the zombie's head above the pillar");
+        face(hand, center.west());
+        hand.setXRot(0);
+        test.assertTrue(!hand.brain.canAcquire(zombie), "The raised enemy was detected behind the resident");
+        face(hand, pillar);
+        hand.setXRot(0);
+        test.assertTrue(hand.brain.canAcquire(zombie), "The resident did not notice a visible head above its normal vertical scan");
         test.assertTrue(hand.brain.nearbyMonster() == zombie, "The villager ignored a hostile above its ground search radius");
         test.succeed();
     }
@@ -598,6 +604,21 @@ public final class HandCoverTests {
                 "The guard left the player's isolated pillar floating above its reach"));
     }
 
+    @GameTest(template = "hand_meadow", batch = "bandfolk_tall_pillar", timeoutTicks = 120)
+    public static void guardApproachesAReachableSupportBelowAHighEnemy(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = platform(test);
+        var pillar = center.east(2);
+        int height = 8;
+        for (int y = 0; y < height; y++) level.setBlockAndUpdate(pillar.above(y), Blocks.DIRT.defaultBlockState());
+        var hand = guard(test, center);
+        var opponent = target(test, pillar.above(height));
+        opponent.setOnGround(true);
+        test.onEachTick(() -> hand.brain.defendVillage(opponent));
+        test.succeedWhen(() -> test.assertTrue(level.isEmptyBlock(pillar.above(height - 1)),
+                "The guard did not dismantle the reachable support under the high isolated pillar"));
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_reachable_footing", timeoutTicks = 100)
     public static void armedGuardDigsReachableFootingBeforeShooting(GameTestHelper test) {
         var level = test.getLevel();
@@ -612,6 +633,7 @@ public final class HandCoverTests {
         hand.setItemInHand(InteractionHand.OFF_HAND, bow);
         var target = target(test, footing.above());
         target.setOnGround(true);
+        face(hand, target.blockPosition());
         test.assertTrue(hand.brain.canAcquire(target), "The fixture did not expose the target to the guard");
         test.onEachTick(() -> hand.brain.defendVillage(target));
         test.succeedWhen(() -> {

@@ -145,6 +145,8 @@ public final class HandJobs {
         return true;
     }
 
+    boolean storingSupplies() { return supplyStorage != null; }
+
     void stopStoring(HandEntity hand) {
         if (supplyPath != null && hand.getNavigation().getPath() == supplyPath) hand.getNavigation().stop();
         supplyPath = null;

@@ -1,8 +1,11 @@
 package @PACKAGE@;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -49,6 +52,7 @@ public final class NpcCombat {
     public static final int THIEF_SIGHT_MEMORY_TICKS = 10;
     public static final int MAX_RAISED_HEIGHT = 32;
     private static final int BOW_RANGE = 18;
+    private static final Map<ServerLevel, Map<BlockPos, DigClaim>> DIG_CLAIMS = new WeakHashMap<>();
     private static final TagKey<EntityType<?>> STEALTHY_THIEVES = TagKey.create(Registries.ENTITY_TYPE,
             ResourceLocation.fromNamespaceAndPath("astrathief", "stealthy_thieves"));
     private final PathfinderMob mob;
@@ -67,6 +71,7 @@ public final class NpcCombat {
     private BlockPos dropLanding, openedDoor;
     private int dropUntil;
     private record Support(BlockPos pos, BlockState state) {}
+    private record DigClaim(int worker, long until) {}
     private record ReadyBow(InteractionHand hand, ItemStack stack, @Nullable Container inventory, int slot) {
         void equip(PathfinderMob mob) {
             if (inventory == null) return;
@@ -226,8 +231,11 @@ public final class NpcCombat {
     }
 
     public static boolean canNotice(LivingEntity mob, LivingEntity target) {
-        return mob.distanceToSqr(target) <= NpcSight.VIEW_RANGE * NpcSight.VIEW_RANGE
-                && NpcSight.isFacing(mob, target.getEyePosition()) && canSee(mob, target);
+        var eyes = target.getEyePosition();
+        if (isStealthyThief(target)) return NpcSight.spotsThief(mob, target);
+        return inReachOfPursuit(mob, target, NpcSight.VIEW_RANGE)
+                && (NpcSight.isFacing(mob, eyes) || isRaised(mob, target) && NpcSight.canLookUpAt(mob, eyes))
+                && canSee(mob, target);
     }
 
     public static boolean canSee(LivingEntity mob, LivingEntity target) {
@@ -472,6 +480,7 @@ public final class NpcCombat {
     public boolean approachPillar(LivingEntity target, double speed) {
         if (!isRaised(mob, target)) return false;
         var base = target.blockPosition().atY(mob.getBlockY());
+        if (mob.level() instanceof ServerLevel level && reservedForOther(level, base)) return false;
         var navigation = mob.getNavigation();
         var current = navigation.getPath();
         if (current != null && !current.isDone() && current.getTarget().distSqr(base) <= 10) return true;
@@ -506,10 +515,25 @@ public final class NpcCombat {
         return digBlock(level, target, footing);
     }
 
+    public boolean digRaisedSupport(ServerLevel level, LivingEntity target) {
+        if (!isRaised(mob, target) || !target.onGround() || !canDig(level)) return false;
+        var feet = target.blockPosition();
+        int highest = Math.min(feet.getY() - 2, mob.getBlockY() + 3);
+        for (int y = highest; y >= mob.getBlockY() - 1; y--) {
+            var support = feet.atY(y);
+            if (!reservedForOther(level, support) && canReachBlock(level, target, support)
+                    && !isolatedPillarAbove(level, target, support).isEmpty()) {
+                stopBow();
+                return digBlock(level, target, support);
+            }
+        }
+        return false;
+    }
+
     @Nullable private BlockPos reachableFooting(ServerLevel level, LivingEntity target) {
         if (!isRaised(mob, target) || !target.onGround()) return null;
         var footing = target.getOnPos();
-        return canReachBlock(level, target, footing) ? footing : null;
+        return canReachBlock(level, target, footing) && !reservedForOther(level, footing) ? footing : null;
     }
 
     private boolean canDig(ServerLevel level) {
@@ -526,10 +550,12 @@ public final class NpcCombat {
     }
 
     private boolean digBlock(ServerLevel level, LivingEntity target, BlockPos pos) {
-        mob.getNavigation().stop();
         var state = level.getBlockState(pos);
-        if (diggingFor != target || !pos.equals(digging) || state != diggingState) {
-            stopDig();
+        boolean newBlock = diggingFor != target || !pos.equals(digging) || state != diggingState;
+        if (newBlock) stopDig();
+        if (!reserveDig(level, pos)) return false;
+        mob.getNavigation().stop();
+        if (newBlock) {
             diggingFor = target;
             digging = pos;
             diggingState = state;
@@ -556,6 +582,25 @@ public final class NpcCombat {
             }
         }
         stopDig();
+        return true;
+    }
+
+    private boolean reservedForOther(ServerLevel level, BlockPos pos) {
+        var claims = DIG_CLAIMS.get(level);
+        if (claims == null) return false;
+        long now = level.getGameTime();
+        for (int height = -2; height <= 2; height++) {
+            var claim = claims.get(pos.above(height));
+            if (claim != null && claim.worker() != mob.getId() && claim.until() > now) return true;
+        }
+        return false;
+    }
+
+    private boolean reserveDig(ServerLevel level, BlockPos pos) {
+        if (reservedForOther(level, pos)) return false;
+        var claims = DIG_CLAIMS.computeIfAbsent(level, ignored -> new HashMap<>());
+        if (!claims.containsKey(pos)) claims.values().removeIf(claim -> claim.until() <= level.getGameTime());
+        claims.put(pos.immutable(), new DigClaim(mob.getId(), level.getGameTime() + 12));
         return true;
     }
 
@@ -591,7 +636,7 @@ public final class NpcCombat {
         if (isRaised(mob, target)) {
             for (int y = mob.getBlockY(); y < Math.min(target.getBlockY(), mob.getBlockY() + 3); y++) {
                 var pillar = target.blockPosition().atY(y);
-                if (canReachBlock(level, target, pillar)) return pillar;
+                if (canReachBlock(level, target, pillar) && !reservedForOther(level, pillar)) return pillar;
             }
         }
         var eyes = mob.getEyePosition();
@@ -626,8 +671,12 @@ public final class NpcCombat {
     }
 
     public void stopDig() {
-        if (digging != null && mob.level() instanceof ServerLevel level)
+        if (digging != null && mob.level() instanceof ServerLevel level) {
+            var claims = DIG_CLAIMS.get(level);
+            var claim = claims == null ? null : claims.get(digging);
+            if (claim != null && claim.worker() == mob.getId()) claims.remove(digging);
             level.destroyBlockProgress(mob.getId(), digging, -1);
+        }
         digging = null;
         diggingState = null;
         diggingFor = null;

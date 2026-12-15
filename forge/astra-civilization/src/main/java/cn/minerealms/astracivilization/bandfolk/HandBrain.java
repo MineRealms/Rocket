@@ -144,6 +144,8 @@ final class HandBrain {
         return false;
     }
 
+    boolean gatheringSupplies() { return supply != null; }
+
     void stopScavenging() {
         if (supply == null) return;
         supply = null;
@@ -581,7 +583,7 @@ final class HandBrain {
         var level = (ServerLevel)hand.level();
         boolean hired = hand.commander() != null;
         if (!hired && combat.continueDescent()) return;
-        if (!hired && canAdvance && combat.digUnderTarget(level, target)) {
+        if (!hired && canAdvance && (combat.digUnderTarget(level, target) || combat.digRaisedSupport(level, target))) {
             stopRangedAttack();
             hand.readyMeleeWeapon();
             return;

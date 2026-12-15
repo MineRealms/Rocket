@@ -111,7 +111,7 @@ public final class AlienTerritory {
     private static void noteHouseDamage(ServerLevel level, BlockPos pos, BlockState state) {
         if (!NpcEmergency.isBuildingMaterial(state)) return;
         var site = level.structureManager().getStructureWithPieceAt(pos, SITES);
-        if (site.isValid() && pos.getY() > site.getBoundingBox().minY()) NpcEmergency.trackRepair(level, pos, state);
+        if (site.isValid() || inhabitedWorksite(level, pos)) NpcEmergency.trackRepair(level, pos, state);
     }
 
     @Nullable
@@ -191,8 +191,18 @@ public final class AlienTerritory {
                 ? multi.getReplacedBlockSnapshots() : java.util.List.of(event.getBlockSnapshot());
         for (var snapshot : snapshots) {
             var pos = snapshot.getPos();
-            NpcEmergency.trackObstruction(level, pos, snapshot.getReplacedBlock(), level.getBlockState(pos));
+            if (level.structureManager().getStructureWithPieceAt(pos, SITES).isValid()
+                    || inhabitedWorksite(level, pos))
+                NpcEmergency.trackObstruction(level, pos, snapshot.getReplacedBlock(), level.getBlockState(pos));
         }
+    }
+
+    private static boolean inhabitedWorksite(ServerLevel level, BlockPos pos) {
+        return !level.getEntitiesOfClass(PathfinderMob.class, new AABB(pos).inflate(WITNESS_RANGE), mob -> {
+            var behavior = ResidentBehavior.of(mob);
+            var district = behavior == null || !mob.isAlive() ? null : behavior.district(level);
+            return district != null && coversAction(level, district, pos);
+        }).isEmpty();
     }
 
     @SubscribeEvent public static void hearExplosion(ExplosionEvent.Detonate event) {

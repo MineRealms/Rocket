@@ -95,7 +95,7 @@ final class VillageTerritories extends SavedData {
 
         boolean includesBuildingHeight(BlockPos pos) {
             return footprint.stream().anyMatch(piece -> NpcSettlementFootprint.column(piece, pos, 0)
-                    && pos.getY() >= piece.minY() + (piece.getXSpan() == 87 && piece.getZSpan() == 87 ? 6 : 1)
+                    && pos.getY() >= piece.minY() + (piece.getXSpan() == 87 && piece.getZSpan() == 87 ? 5 : 0)
                     && pos.getY() <= piece.maxY());
         }
 

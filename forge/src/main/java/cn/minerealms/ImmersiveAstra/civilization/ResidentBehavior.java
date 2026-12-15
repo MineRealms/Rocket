@@ -41,6 +41,7 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.targeting.TargetingConditions;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
@@ -142,6 +143,8 @@ public final class ResidentBehavior {
     }
 
     public void install(GoalSelector goals, int carePriority) {
+        goals.addGoal(-2, new AvoidBlast());
+        goals.addGoal(-1, new EmergencyResponse(true));
         goals.addGoal(0, new TerritoryDefense());
         if (role == Role.CASTER || role == Role.GUARD || role == Role.TERRITORY_ONLY)
             goals.addGoal(0, new RaisedTargetDefense());
@@ -149,14 +152,14 @@ public final class ResidentBehavior {
         goals.addGoal(1, new TerrainRecovery());
         goals.addGoal(3, new AlienFarming(mob, this));
         if (role == Role.TERRITORY_ONLY) {
-            goals.addGoal(1, new EmergencyResponse());
+            goals.addGoal(1, new EmergencyResponse(false));
             return;
         }
         if (mob.getNavigation() instanceof GroundPathNavigation ground) {
             ground.setCanOpenDoors(true);
             goals.addGoal(2, new OpenDoorGoal(mob, true));
         }
-        goals.addGoal(1, new EmergencyResponse());
+        goals.addGoal(1, new EmergencyResponse(false));
         if (role == Role.CIVILIAN) goals.addGoal(2, new ResidentRest(mob,
                 () -> active() && mob.getTarget() == null && !trading() && ResidentRest.night(mob.level()),
                 this::claimBed));
@@ -183,7 +186,16 @@ public final class ResidentBehavior {
 
     @SubscribeEvent
     public static void prepareResidents(EntityJoinLevelEvent event) {
-        if (event.getLevel().isClientSide() || !(event.getEntity() instanceof PathfinderMob mob)) return;
+        if (!(event.getLevel() instanceof ServerLevel level) || event.isCanceled()) return;
+        if (event.getEntity() instanceof PrimedTnt tnt) {
+            for (var candidate : level.getEntitiesOfClass(PathfinderMob.class,
+                    tnt.getBoundingBox().inflate(NpcEmergency.EXPLOSION_RANGE), resident -> resident.isAlive()
+                            && resident.distanceToSqr(tnt) <= NpcEmergency.EXPLOSION_RANGE * NpcEmergency.EXPLOSION_RANGE)) {
+                var mind = of(candidate);
+                if (mind != null) mind.emergency.heardFuse(tnt);
+            }
+        }
+        if (!(event.getEntity() instanceof PathfinderMob mob)) return;
         var behavior = of(mob);
         if (behavior == null) return;
         equipResident(mob);
@@ -335,7 +347,7 @@ public final class ResidentBehavior {
 
     private void pursue(ServerLevel level, LivingEntity target, boolean replan) {
         if (combat.continueDescent()) return;
-        if (combat.digUnderTarget(level, target)) return;
+        if (combat.digUnderTarget(level, target) || combat.digRaisedSupport(level, target)) return;
         if (combat.shoot(level, target)) {
             combat.stopDig();
             return;
@@ -790,29 +802,56 @@ public final class ResidentBehavior {
         @Override public void stop() { rescue.stop(); }
     }
 
+    private final class AvoidBlast extends Goal {
+        AvoidBlast() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
+        @Override public boolean canUse() { return active() && emergency.hasLiveFuse(); }
+        @Override public boolean canContinueToUse() { return canUse(); }
+        @Override public boolean requiresUpdateEveryTick() { return true; }
+        @Override public void tick() { emergency.fleeBlast((ServerLevel) mob.level()); }
+        @Override public void stop() { emergency.stopEvading(); }
+    }
+
     private final class EmergencyResponse extends Goal {
-        EmergencyResponse() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
+        private final boolean urgent;
+        private final NpcEmergency work;
+
+        EmergencyResponse(boolean urgent) {
+            this.urgent = urgent;
+            work = urgent ? new NpcEmergency(mob, () -> List.of(inventory())) : emergency;
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
 
         @Override public boolean canUse() {
-            return active() && mob.getTarget() == null && !trading() && !needsCare()
-                    && mob.level() instanceof ServerLevel level && emergency.begin(level, pos -> inClaim(level, pos));
+            if (!active() || trading() || !urgent && (mob.getTarget() != null || needsCare())
+                    || !(mob.level() instanceof ServerLevel level)) return false;
+            var district = district(level);
+            if (district == null) return false;
+            Predicate<BlockPos> boundary = pos -> AlienTerritory.coversAction(level, district, pos);
+            long settlement = district.claim().min().asLong();
+            return urgent ? work.beginUrgent(level, boundary, settlement)
+                    : work.begin(level, boundary, settlement);
         }
 
         @Override public boolean canContinueToUse() {
-            return active() && mob.getTarget() == null && !needsCare() && emergency.isWorking();
+            return active() && work.isWorking() && (urgent || mob.getTarget() == null && !needsCare());
         }
 
         @Override public void tick() {
-            if (mob.level() instanceof ServerLevel level) emergency.advance(level, pos -> inClaim(level, pos));
+            if (mob.level() instanceof ServerLevel level) {
+                var district = district(level);
+                if (district == null) {
+                    work.stop();
+                    return;
+                }
+                Predicate<BlockPos> boundary = pos -> AlienTerritory.coversAction(level, district, pos);
+                if (urgent) work.beginUrgent(level, boundary, district.claim().min().asLong());
+                work.advance(level, boundary);
+            }
         }
 
-        @Override public void stop() { emergency.stop(); }
+        @Override public void stop() { work.stop(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
 
-        private boolean inClaim(ServerLevel level, BlockPos pos) {
-            var district = district(level);
-            return district != null && AlienTerritory.coversAction(level, district, pos);
-        }
     }
 
     private boolean belongsToMyGroup(PathfinderMob other) {
