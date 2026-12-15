@@ -4,7 +4,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
 public final class NpcSight {
-    public static final int VIEW_RANGE = 20;
+    public static final int VIEW_RANGE = 32;
     private static final double SIDE_LIMIT = Math.tan(Math.toRadians(60));
     private static final double UPPER_LIMIT = Math.tan(Math.toRadians(50));
     private static final double LOWER_LIMIT = Math.tan(Math.toRadians(70));

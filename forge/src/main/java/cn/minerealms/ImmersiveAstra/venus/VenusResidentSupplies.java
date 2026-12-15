@@ -40,7 +40,7 @@ import net.minecraftforge.event.ForgeEventFactory;
 final class VenusResidentSupplies {
     private static final ResourceKey<Structure> BASE =
             ResourceKey.create(Registries.STRUCTURE, VenusContent.id("venus_underground_base"));
-    private static final int STORAGE_RADIUS = 8;
+    private static final int STORAGE_RADIUS = NpcLoot.STORAGE_RADIUS;
     private final VenusResident resident;
     private final NpcAid<VenusResident> aid;
     private int nextMeal;
@@ -276,7 +276,7 @@ final class VenusResidentSupplies {
             if (!urgent && needsTreatment() && findStore(level, boxes, candidate -> mealSlot(candidate) >= 0)) return true;
             if (!canUseBoxes) return false;
             if (findStore(level, boxes, candidate -> gearSlot(candidate) >= 0 || canDeposit(candidate))) return true;
-            for (var item : NpcLoot.visibleDrops(resident, STORAGE_RADIUS, this::validDrop)) {
+            for (var item : NpcLoot.visibleDrops(resident, NpcLoot.PICKUP_RADIUS, this::validDrop)) {
                 if (resident.distanceToSqr(item) <= 2.25) {
                     drop = item;
                     return true;

@@ -29,7 +29,10 @@ public final class NpcStoragePath {
                 if (canReachFrom(level, mob, container, standing.add(0, mob.getEyeHeight(), 0))) approaches.add(feet);
             }
         }
-        return approaches.isEmpty() ? null : mob.getNavigation().createPath(approaches, 0);
+        if (approaches.isEmpty()) return null;
+        if (mob.getNavigation() instanceof NpcGroundNavigation ground
+                && !container.closerToCenterThan(mob.position(), 8)) return ground.workPath(approaches);
+        return mob.getNavigation().createPath(approaches, 0);
     }
 
     public static boolean canReachFrom(ServerLevel level, PathfinderMob mob, BlockPos pos, Vec3 eyes) {

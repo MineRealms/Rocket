@@ -5,6 +5,8 @@ import cn.minerealms.ImmersiveAstra.frontier.europa.Europa;
 import cn.minerealms.ImmersiveAstra.frontier.biology.BioResources;
 import cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
+import cn.minerealms.ImmersiveAstra.storage.NpcStoragePath;
+import cn.minerealms.ImmersiveAstra.storage.NpcTask;
 import cn.minerealms.ImmersiveAstra.venus.VenusContent;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
@@ -91,6 +93,51 @@ public final class ResidentGameTests {
             test.assertTrue(barrel.isEmpty() && worker.residentBehavior().inventory().countItem(Items.SPRUCE_STAIRS) == 3,
                     "The porter did not combine partial stocks into one batch");
         });
+    }
+
+    @GameTest(template = "drift_empty", batch = "alien_hidden_store", timeoutTicks = 540)
+    public static void antWalksAroundAnObstructionBeforeReportingMissingWood(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        var post = test.absolutePos(new BlockPos(4, 3, 7));
+        var store = post.north(2);
+        var site = post.east(3).above();
+        level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
+        level.setBlockAndUpdate(store, Blocks.BARREL.defaultBlockState());
+        var barrel = (Container) level.getBlockEntity(store);
+        level.setBlockAndUpdate(site.below(), Blocks.STONE_BRICKS.defaultBlockState());
+        var original = Blocks.SPRUCE_STAIRS.defaultBlockState();
+        level.setBlockAndUpdate(site, original);
+        var start = new BlockPos(11, 3, 9);
+        var ant = spawn(test, "proxima_ant_grower", start);
+        ant.restrictTo(post, 22);
+        var bag = ResidentBehavior.of(ant).inventory();
+        var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "AntStairMiner"));
+        player.setGameMode(GameType.CREATIVE);
+        var sequence = test.startSequence();
+        for (int round = 1; round <= 3; round++) {
+            int expected = round;
+            sequence.thenExecute(() -> {
+                // Keep the same resident and memory, but require fresh crafting every time.
+                bag.clearContent();
+                barrel.setItem(0, new ItemStack(Items.SPRUCE_LOG));
+                barrel.setItem(1, new ItemStack(Items.SPRUCE_PLANKS, 2));
+                ant.getNavigation().stop();
+                ant.setPos(Vec3.atBottomCenterOf(test.absolutePos(start)));
+                ant.setDeltaMovement(Vec3.ZERO);
+                test.assertTrue(player.gameMode.destroyBlock(site), "Could not remove the stair");
+                test.assertTrue(!NpcStoragePath.canReachFrom(level, ant, store, ant.getEyePosition()),
+                        "The pedestal must hide the barrel at the start");
+            }).thenWaitUntil(() -> test.assertTrue(level.getBlockState(site).equals(original), "Waiting for stair repair"))
+                    .thenExecute(() -> {
+                        var work = ant.getPersistentData().getCompound(NpcTask.KEY);
+                        test.assertTrue(work.getLong("SUCCESS") == expected && work.getLong("StartedCount") == expected
+                                        && work.getLong("FAILED") == 0 && barrel.isEmpty()
+                                        && bag.countItem(Items.SPRUCE_STAIRS) == 3,
+                                "Expected one batch and no retry in round " + expected + ": " + work);
+                    });
+        }
+        sequence.thenSucceed();
     }
 
     @GameTest(template = "drift_empty", batch = "alien_hull_repair", timeoutTicks = 160)
@@ -228,6 +275,55 @@ public final class ResidentGameTests {
                         "The Mars resident saw the zombie but did not approach. Started at " + center
                                 + ", porter: " + porter.position() + ", zombie: " + zombie.position()))
                 .thenExecute(() -> level.setDayTime(initialTime)).thenSucceed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "alien_range_swap", timeoutTicks = 200)
+    public static void antFiresAcrossTheStreetAndSwitchesWhenTheEnemyCloses(GameTestHelper test) {
+        var level = test.getLevel();
+        var origin = test.absolutePos(BlockPos.ZERO);
+        var center = new BlockPos((origin.getX() & ~15) + 1, 205, (origin.getZ() & ~15) + 8);
+        for (var pos : BlockPos.betweenClosed(center.offset(-1, -1, -2), center.offset(25, -1, 2)))
+            level.setBlockAndUpdate(pos, Blocks.STONE_BRICKS.defaultBlockState());
+        var ant = spawn(test, "proxima_ant_grower", new BlockPos(3, 3, 3));
+        ant.setPos(Vec3.atBottomCenterOf(center));
+        ant.restrictTo(center, 34);
+        var zombie = EntityType.ZOMBIE.create(level);
+        zombie.setNoAi(true);
+        zombie.setNoGravity(true);
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        zombie.setPos(Vec3.atBottomCenterOf(center.east(23)));
+        test.assertTrue(level.addFreshEntity(zombie), "Failed to add the distant enemy");
+        var bow = new ItemStack(Items.BOW);
+        bow.enchant(Enchantments.INFINITY_ARROWS, 1);
+        ant.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        ant.setItemSlot(EquipmentSlot.OFFHAND, bow);
+        face(ant, zombie.position());
+        test.onEachTick(() -> {
+            if (ant.getTarget() == null) ant.getLookControl().setLookAt(zombie, 30, 30);
+        });
+        test.startSequence().thenWaitUntil(() ->
+                test.assertTrue(ant.getTarget() == zombie && ant.isUsingItem() && ant.distanceToSqr(zombie) > 400,
+                        "The ant did not respond at distance: " + ant.position() + " versus " + zombie.position()))
+                .thenWaitUntil(() -> test.assertTrue(bow.getDamageValue() > 0 && zombie.getHealth() < zombie.getMaxHealth(),
+                        "The ant never landed a ranged hit"))
+                .thenExecute(() -> {
+                    zombie.setDeltaMovement(Vec3.ZERO);
+                    zombie.setPos(ant.position().add(1.5, 0, 0));
+                    zombie.invulnerableTime = 0;
+                    zombie.setHealth(zombie.getMaxHealth());
+                }).thenWaitUntil(() -> test.assertTrue(!ant.isUsingItem() && ant.swinging
+                        && ant.swingingArm == InteractionHand.MAIN_HAND && ant.getMainHandItem().is(Items.IRON_SWORD)
+                        && zombie.getHealth() < zombie.getMaxHealth(), "The ant failed to switch at close range: "
+                                + ant.position() + ", swinging=" + ant.swinging + "/" + ant.swingingArm
+                                + ", enemy=" + zombie.position() + " hp=" + zombie.getHealth()))
+                .thenIdle(10).thenExecute(() -> {
+                    test.assertTrue(!ant.swinging, "The first melee animation is still locked");
+                    zombie.setDeltaMovement(Vec3.ZERO);
+                    zombie.setPos(ant.position().add(1.5, 0, 0));
+                    zombie.setHealth(zombie.getMaxHealth());
+                }).thenWaitUntil(() -> test.assertTrue(ant.swinging && ant.swingingArm == InteractionHand.MAIN_HAND
+                        && zombie.getHealth() < zombie.getMaxHealth(), "The ant could not repeat its melee attack"))
+                .thenSucceed();
     }
 
     @GameTest(template = "drift_empty", batch = "alien_succession")
@@ -628,6 +724,30 @@ public final class ResidentGameTests {
     private static void floor(GameTestHelper test) {
         for (var pos : BlockPos.betweenClosed(new BlockPos(1, 2, 1), new BlockPos(13, 2, 12)))
             test.setBlock(pos, Blocks.STONE);
+    }
+
+    @GameTest(template = "drift_empty", batch = "alien_loot_return", timeoutTicks = 340)
+    public static void martianReturnsGemsToItsLocalBarrelAfterLeavingThePost(GameTestHelper test) {
+        var level = test.getLevel();
+        var post = test.absolutePos(new BlockPos(5, 3, 5)).atY(162);
+        for (var pos : BlockPos.betweenClosed(post.offset(-7, -1, -2), post.offset(8, -1, 2)))
+            level.setBlockAndUpdate(pos, Blocks.STONE_BRICKS.defaultBlockState());
+        level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
+        var store = post.west(6);
+        level.setBlockAndUpdate(store, Blocks.BARREL.defaultBlockState());
+        var box = (Container) level.getBlockEntity(store);
+        var worker = test.spawn(Civilization.PORTER.get(), new BlockPos(5, 3, 5));
+        worker.setPos(Vec3.atBottomCenterOf(post.east()));
+        worker.restrictTo(post, 16);
+        var drop = new ItemEntity(level, post.getX() + 6.5, post.getY() + .1, post.getZ() + .5,
+                new ItemStack(Items.DIAMOND, 6));
+        drop.setDeltaMovement(Vec3.ZERO);
+        drop.setDefaultPickUpDelay();
+        level.addFreshEntity(drop);
+        test.succeedWhen(() -> test.assertTrue(drop.isRemoved() && box.countItem(Items.DIAMOND) == 6
+                        && worker.residentBehavior().inventory().countItem(Items.DIAMOND) == 0,
+                "Resident did not deliver: drop=" + drop.isAlive() + " worker=" + worker.position()
+                        + " stored=" + box.countItem(Items.DIAMOND)));
     }
 
     @GameTest(template = "drift_empty", batch = "alien_selective_loot", timeoutTicks = 230)

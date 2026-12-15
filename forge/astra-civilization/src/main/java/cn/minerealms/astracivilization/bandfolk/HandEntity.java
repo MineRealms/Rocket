@@ -315,7 +315,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                 brain.usePathDoors();
                 return;
             }
-            if (!isTrading() && rescue.tick(level)) {
+            if (!isTrading() && !emergency.isWorking() && rescue.tick(level)) {
                 farming.stop(level);
                 emergency.stop();
                 brain.usePathDoors();

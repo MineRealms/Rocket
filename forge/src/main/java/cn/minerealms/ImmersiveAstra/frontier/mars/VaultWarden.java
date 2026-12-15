@@ -51,6 +51,7 @@ final class VaultWarden extends PathfinderMob implements ResidentBehavior.Reside
     }
 
     @Override public void aiStep() {
+        updateSwingTime();
         if (!level().isClientSide) {
             if (!hasRestriction()) restrictTo(blockPosition(), 19);
             var target = getTarget();

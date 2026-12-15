@@ -1,10 +1,13 @@
 package @PACKAGE@;
 
+import java.util.Set;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 
@@ -20,6 +23,12 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
 
     public NpcGroundNavigation(Mob mob, Level level) {
         super(mob, level);
+    }
+
+    // Short follow ranges on shopkeepers are a poor limit for a trip to a known store.
+    // Keep the existing node budget; only expand the range for a specific work destination.
+    public @Nullable Path workPath(Set<BlockPos> destinations) {
+        return createPath(destinations, 4, false, 0, NpcLoot.STORAGE_RADIUS + 4);
     }
 
     @Override protected PathFinder createPathFinder(int maxNodes) {

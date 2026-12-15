@@ -46,6 +46,11 @@ final class DeltaMob extends PathfinderMob implements ResidentBehavior.Resident 
 
     @Override public ResidentBehavior residentBehavior() { return resident; }
 
+    @Override public void aiStep() {
+        if (resident != null) updateSwingTime();
+        super.aiStep();
+    }
+
     static AttributeSupplier.Builder attributes(int hp, double speed, double damage) {
         return createMobAttributes().add(Attributes.MAX_HEALTH, hp).add(Attributes.MOVEMENT_SPEED, speed)
                 .add(Attributes.ATTACK_DAMAGE, damage).add(Attributes.FOLLOW_RANGE, 14);

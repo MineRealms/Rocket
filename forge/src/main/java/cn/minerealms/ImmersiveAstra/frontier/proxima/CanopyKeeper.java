@@ -49,6 +49,7 @@ final class CanopyKeeper extends AbstractVillager implements ResidentBehavior.Re
     }
 
     @Override public void aiStep() {
+        updateSwingTime();
         if (!level().isClientSide && !hasRestriction()) restrictTo(blockPosition(), 8);
         super.aiStep();
     }

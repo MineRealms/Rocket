@@ -88,7 +88,11 @@ final class HandBrain {
     }
 
     boolean isWorkingHauler() {
-        return hand.commander() != null && hand.profession() == Profession.HAULER && order == Order.WORK;
+        if (hand.commander() == null || hand.profession() != Profession.HAULER || order != Order.WORK
+                || !(hand.level() instanceof ServerLevel level)) return false;
+        // A dedicated hauling job owns the cargo only when it has an assigned destination.
+        var team = BandData.get(level).forHand(hand.getUUID());
+        return hand.jobs.isCarrying() || team != null && (team.strongbox != null || !team.marks.isEmpty());
     }
 
     boolean scavenge() {
@@ -111,7 +115,7 @@ final class HandBrain {
                 stopScavenging();
                 return true;
             }
-            if (hand.tickCount < lootDeadline && hand.canGather(supply) && hand.distanceToSqr(supply) <= 64
+            if (hand.tickCount < lootDeadline && hand.canGather(supply) && hand.distanceToSqr(supply) <= NpcLoot.PICKUP_DISTANCE_SQR
                     && hand.getNavigation().getPath() == supplyRoute && !hand.getNavigation().isDone()) {
                 hand.getLookControl().setLookAt(supply, 30, 30);
                 return true;
@@ -124,12 +128,12 @@ final class HandBrain {
         else nextLootScan = hand.tickCount + 20 + hand.getRandom().nextInt(12);
         // During a meeting or a work shift, tidy the pavement within reach without leaving the post.
         boolean localLitter = !canLeave && !weaponsOnly && hand.commander() == null;
-        double reach = canLeave ? 8 : localLitter ? 2.5 : 1.5;
+        double reach = canLeave ? NpcLoot.PICKUP_RADIUS : localLitter ? 2.5 : 1.5;
         var nearby = hand.level().getEntitiesOfClass(ItemEntity.class, hand.getBoundingBox().inflate(reach, 2, reach), item -> {
             var stack = item.getItem();
             return hand.distanceToSqr(item) <= reach * reach
                     && (weaponsOnly ? HandEntity.isMeleeWeapon(stack)
-                            : !localLitter && HandEntity.isCollectible(stack) || hand.canSweep(item))
+                            : HandEntity.isCollectible(stack) || hand.canSweep(item))
                     && hand.hasLineOfSight(item) && hand.canGather(item);
         }).stream().sorted(Comparator.comparing((ItemEntity item) -> !hand.canEquipDrop(item.getItem()))
                 .thenComparing(Comparator.comparingInt((ItemEntity item) -> NpcLoot.priority(item.getItem())).reversed())
@@ -328,8 +332,10 @@ final class HandBrain {
         }
         boolean canLeaveForSupplies = (order == Order.WORK || order == Order.PATROL)
                 && (guard || !level.isNight() || !level.canSeeSky(hand.blockPosition()));
-        if (hand.getTradingPlayer() == null && (canLeaveForSupplies && scavenge()
-                || hand.jobs.storeSupplies(level, hand, band, canLeaveForSupplies))) return;
+        if (hand.getTradingPlayer() == null && !hand.jobs.isCarrying()
+                && (hand.jobs.storingSupplies() && hand.jobs.storeSupplies(level, hand, band, canLeaveForSupplies)
+                    || canLeaveForSupplies && scavenge()
+                    || hand.jobs.storeSupplies(level, hand, band, canLeaveForSupplies))) return;
         stopScavenging();
         if (order==Order.STAY) { approach(stay,1,0.8); return; }
         if (order == Order.FOLLOW) {
@@ -575,19 +581,6 @@ final class HandBrain {
         return hand.distanceToSqr(target) <= 4 && NpcCombat.hasMeleeOpening(hand, target);
     }
 
-    private boolean clearMeleeApproach(LivingEntity target) {
-        if (Math.abs(hand.getY() - target.getY()) > .5 || !NpcCombat.hasMeleeOpening(hand, target)) return false;
-        var level = hand.level();
-        var offset = target.position().subtract(hand.position());
-        for (int step = 1; step <= 3; step++) {
-            var move = offset.scale(step / 3.0);
-            var floor = BlockPos.containing(hand.position().add(move)).below();
-            if (!level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)
-                    || level.getBlockCollisions(hand, hand.getBoundingBox().move(move)).iterator().hasNext()) return false;
-        }
-        return true;
-    }
-
     private boolean inCombatRange(@Nullable LivingEntity target) {
         return target != null && target.isAlive() && target.level() == hand.level()
                 && NpcCombat.inReachOfPursuit(hand, target, 48);
@@ -600,6 +593,7 @@ final class HandBrain {
         if (!hand.rangedStance() && !hand.isUsingItem()) hand.readyMeleeWeapon();
         var level = (ServerLevel)hand.level();
         boolean hired = hand.commander() != null;
+        if (!hired && canAdvance && combat.finishAscentStep(level, target)) return;
         if (!hired && combat.continueDescent()) return;
         if (!hired && canAdvance && (combat.digUnderTarget(level, target) || combat.digRaisedSupport(level, target))) {
             stopRangedAttack();
@@ -609,10 +603,7 @@ final class HandBrain {
         if (!withinMeleeReach(target)) {
             boolean finishingMeleeSwing = hand.swinging && hand.swingingArm == InteractionHand.MAIN_HAND
                     && HandEntity.isMeleeWeapon(hand.getMainHandItem());
-            // Use a wider margin to switch back to a bow than to start a melee attack.
-            boolean closingForMelee = canAdvance && !hand.rangedStance() && !hand.needsWeapon()
-                    && !NpcCombat.isRaised(hand, target) && hand.distanceToSqr(target) <= 9
-                    && clearMeleeApproach(target);
+            boolean closingForMelee = canAdvance && !hand.needsWeapon() && combat.shouldCloseForMelee(target);
             if (!finishingMeleeSwing && !closingForMelee && combat.shoot(level, target)) {
                 hand.setRangedStance(true);
                 combat.stopDig();
@@ -636,20 +627,23 @@ final class HandBrain {
                 return;
             }
             var village = VillageRules.home(hand);
-            if (combat.takeFiringPosition(level, target, pos -> village == null || village.canRespondFrom(pos))) {
+            if (!finishingMeleeSwing && combat.takeFiringPosition(level, target, pos -> village == null || village.canRespondFrom(pos))) {
                 hand.setRangedStance(true);
                 combat.stopDig();
                 return;
             }
             if (hired) {
-                if (target.getY() - hand.getY() >= 1.4 || !walk(target.blockPosition(), 1.15))
+                if (target.getY() - hand.getY() >= 1.4) {
+                    if (!combat.inBowRange(target) && combat.hasUsableBow() && combat.approachPillar(target, 1.15)) return;
                     hand.getNavigation().stop();
+                } else if (!walk(target.blockPosition(), 1.15)) hand.getNavigation().stop();
                 return;
             }
             if (combat.diggingFor(target) && combat.dig(level, target)) return;
             if (walk(target.blockPosition(), 1.15)) combat.stopDig();
             else if (combat.descendToward(level, target)) combat.stopDig();
-            else if (!combat.dig(level, target)) combat.approachPillar(target, 1.15);
+            else if (!combat.climbTo(level, target, pos -> canClearCover(target, pos))
+                    && !combat.dig(level, target)) combat.approachPillar(target, 1.15);
             return;
         }
         stopRangedAttack();

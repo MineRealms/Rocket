@@ -66,6 +66,7 @@ public final class InterstellarBanker extends AbstractVillager implements Reside
     }
 
     @Override public void aiStep() {
+        updateSwingTime();
         if (!level().isClientSide && !hasRestriction()) restrictTo(blockPosition(), 5);
         super.aiStep();
     }

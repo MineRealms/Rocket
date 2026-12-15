@@ -26,6 +26,8 @@ import static @PACKAGE@.NpcWoodPlan.*;
 
 /** One local work order per damaged block. The incident persists, transient leases and routes do not. */
 final class NpcWorkshop {
+    private static final int MAX_INSPECTIONS = 3;
+
     enum Result { WORKING, READY, DELIVERED, BLOCKED }
 
     static final class Order {
@@ -75,6 +77,8 @@ final class NpcWorkshop {
     private Order order;
     private Need commitment;
     private Fetch fetching;
+    private BlockPos inspecting;
+    private int inspections;
     private boolean solo;
     private Path path;
     private long nextPlan, nextMove, travelUntil, waitingSince, nextSourceCheck;
@@ -108,6 +112,7 @@ final class NpcWorkshop {
             int carried = count(inventory.apply(mob), order.need.item());
             if (carried > 0) commitment = new Need(order.need.item(), Math.min(carried, order.need.count()));
         }
+        inspections = 0;
         solo = false;
         delivering = false;
         failure = Reason.NONE;
@@ -146,7 +151,7 @@ final class NpcWorkshop {
         int missing = commitment.count() - count(bag, commitment.item());
         if (missing <= 0) {
             order.input = null;
-            if (fetching != null) cancelRoute();
+            if (fetching != null || inspecting != null) cancelRoute();
             if (recipient == null) return Result.READY;
             if (!delivering) {
                 task.action(NpcTask.Action.DELIVER);
@@ -161,6 +166,21 @@ final class NpcWorkshop {
             nextPlan = now;
         }
         if (fetching != null) return fetch(level, boundary, bag);
+        if (inspecting != null) {
+            if (now < nextSourceCheck) return Result.WORKING;
+            nextSourceCheck = now + 3;
+            if (!level.hasChunkAt(inspecting) || !boundary.test(inspecting) || !mob.isWithinRestriction(inspecting))
+                return retry(inspecting, now, Reason.DENIED);
+            if (!NpcStoragePath.canReachFrom(level, mob, inspecting, mob.getEyePosition())) {
+                if (now >= travelUntil) return retry(inspecting, now, Reason.TIMEOUT);
+                if (!moving(now) && !follow(NpcStoragePath.approach(level, mob, inspecting), now))
+                    return retry(inspecting, now, Reason.UNREACHABLE);
+                return Result.WORKING;
+            }
+            // Reobserve through the normal permission checks as soon as the view opens up.
+            cancelRoute();
+            nextPlan = now;
+        }
         if (now < nextPlan) return Result.WORKING;
         if (!fits(bag, new Need(commitment.item(), missing))) return blocked(Reason.FULL);
         unreachable.values().removeIf(until -> until <= now);
@@ -171,14 +191,26 @@ final class NpcWorkshop {
         boolean manufacture = assisting() || solo;
         var destination = recipient == null ? site : recipient.blockPosition();
         long started = System.nanoTime();
-        var state = memory.observe(level, mob, order.settlement, site, destination, commitment.item(), bag, boundary,
+        var state = memory.observe(level, mob, order.settlement, order.posted, site, destination,
+                commitment.item(), bag, boundary,
                 pos -> box(level, pos, boundary), unreachable::containsKey);
         var step = new NpcWoodPlan(level, state, commitment, manufacture, experience).choose();
         task.decision(started);
+        // Preserve the initial joinery request. Before requesting missing raw stock,
+        // walk around obstructions instead of waiting at the same blind spot.
+        if (step instanceof Request && manufacture && state.unseenStore() != null && inspections < MAX_INSPECTIONS) {
+            order.input = null;
+            inspecting = state.unseenStore();
+            inspections++;
+            task.action(NpcTask.Action.INSPECT);
+            travelUntil = now + 70;
+            return Result.WORKING;
+        }
         task.action(step.action());
         if (step instanceof Request request) {
             // A disabled recipe cannot recursively generate copies of its own job.
-            task.missing(request.need().item(), request.need().count());
+            // Asking a neighbor to make a finished piece is not a raw material shortage.
+            if (manufacture) task.missing(request.need().item(), request.need().count());
             if (assisting() && request.need().item() == commitment.item()) return blocked(Reason.RECIPE);
             if (order.input == null || !order.input.need.equals(request.need())) {
                 order.input = new Order(order.settlement, request.need(), mob.getUUID(), now);
@@ -341,6 +373,7 @@ final class NpcWorkshop {
         claimed = null;
         if (path != null && mob.getNavigation().getPath() == path) mob.getNavigation().stop();
         fetching = null;
+        inspecting = null;
         path = null;
         nextMove = 0;
         nextSourceCheck = 0;

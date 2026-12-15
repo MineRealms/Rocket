@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -21,7 +22,7 @@ import static @PACKAGE@.NpcWoodPlan.*;
 
 /** Immutable planning input. Actions resolve ids again in the current server world. */
 record NpcWorkState(UUID actor, ResourceLocation dimension, BlockPos here, BlockPos site, BlockPos destination,
-                    long tick, Map<Item, Integer> inventory, List<Source> sources) {
+                    long tick, Map<Item, Integer> inventory, List<Source> sources, @Nullable BlockPos unseenStore) {
     enum Origin { WAREHOUSE, GROUND }
     record Observation(Origin origin, long tick, Map<Item, Integer> stock) {}
 
@@ -45,7 +46,7 @@ record NpcWorkState(UUID actor, ResourceLocation dimension, BlockPos here, Block
 
         void forget(BlockPos pos) { warehouses.remove(pos); }
 
-        NpcWorkState observe(ServerLevel level, PathfinderMob mob, long settlement, BlockPos site,
+        NpcWorkState observe(ServerLevel level, PathfinderMob mob, long settlement, long posted, BlockPos site,
                              BlockPos destination, Item wanted, Container bag, Predicate<BlockPos> boundary,
                              Function<BlockPos, Container> permitted, Predicate<BlockPos> deferred) {
             var world = level.dimension().location();
@@ -72,8 +73,15 @@ record NpcWorkState(UUID actor, ResourceLocation dimension, BlockPos here, Block
             }
             boxes.sort(Comparator.comparingDouble((BlockPos p) -> p.distToCenterSqr(mob.position()))
                     .thenComparingLong(BlockPos::asLong));
+            BlockPos unseenStore = null;
             for (var pos : boxes.stream().limit(LIMIT).toList()) {
-                if (!NpcStoragePath.canReachFrom(level, mob, pos, mob.getEyePosition())) continue;
+                if (!NpcStoragePath.canReachFrom(level, mob, pos, mob.getEyePosition())) {
+                    // A local store's position is a lead, never evidence of its contents.
+                    // An empty observation from a previous order may predate a restock.
+                    var seen = warehouses.get(pos);
+                    if (unseenStore == null && (seen == null || seen.tick < posted)) unseenStore = pos;
+                    continue;
+                }
                 var box = permitted.apply(pos);
                 forget(pos);
                 if (box != null) warehouses.put(pos, new Observation(Origin.WAREHOUSE, now, contents(box, wanted)));
@@ -93,7 +101,8 @@ record NpcWorkState(UUID actor, ResourceLocation dimension, BlockPos here, Block
                 var stack = drop.getItem();
                 stock.add(new Source(drop.blockPosition(), drop.getUUID(), stack.getItem(), stack.getCount(), Origin.GROUND, now));
             }
-            return new NpcWorkState(mob.getUUID(), world, here, site, destination, now, contents(bag, wanted), List.copyOf(stock));
+            return new NpcWorkState(mob.getUUID(), world, here, site, destination, now,
+                    contents(bag, wanted), List.copyOf(stock), unseenStore);
         }
     }
 }

@@ -62,6 +62,11 @@ public final class VenusResident extends AbstractVillager implements ResidentBeh
     VenusResidentSupplies supplies() { return supplies; }
     @Override public ResidentBehavior residentBehavior() { return resident; }
 
+    @Override public void aiStep() {
+        updateSwingTime();
+        super.aiStep();
+    }
+
     void equipFoundGear(ItemStack stack) {
         setItemSlotAndDropWhenKilled(getEquipmentSlotForItem(stack), stack);
     }

@@ -87,6 +87,11 @@ class VenusActor extends PathfinderMob implements ResidentBehavior.Resident {
 
     @Override public ResidentBehavior residentBehavior() { return resident; }
 
+    @Override public void aiStep() {
+        if (resident != null) updateSwingTime();
+        super.aiStep();
+    }
+
     static AttributeSupplier.Builder attributes(Kind kind) {
         return createMobAttributes().add(Attributes.MAX_HEALTH, kind.health)
                 .add(Attributes.MOVEMENT_SPEED, kind == BLIND_PRELATE ? 0 : .23)

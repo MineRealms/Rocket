@@ -48,6 +48,11 @@ public final class SiteInhabitant extends PathfinderMob implements ResidentBehav
 
     @Override public ResidentBehavior residentBehavior() { return resident; }
 
+    @Override public void aiStep() {
+        if (resident != null) updateSwingTime();
+        super.aiStep();
+    }
+
     static AttributeSupplier.Builder attributes(EntityType<?> type) {
         boolean sentry = type == Civilization.SENTRY.get();
         boolean lurker = type == Civilization.LURKER.get();

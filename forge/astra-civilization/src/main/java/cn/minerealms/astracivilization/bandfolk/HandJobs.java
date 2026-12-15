@@ -91,7 +91,7 @@ public final class HandJobs {
     boolean hasRefuseSpace(HandEntity hand, ItemStack stack) {
         var level = (ServerLevel) hand.level();
         var nearby = new LinkedHashSet<BlockPos>();
-        HandStorage.nearby(level, hand, 8, nearby);
+        HandStorage.nearby(level, hand, NpcLoot.STORAGE_RADIUS, nearby);
         for (var pos : nearby) {
             if (!HandStorage.streetBin(level, pos) || HandStorage.locked(level, pos)) continue;
             var box = HandStorage.available(level, null, pos);
@@ -120,7 +120,7 @@ public final class HandJobs {
         storageRetries.values().removeIf(until -> until <= now);
         if (!ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
         var nearby = new LinkedHashSet<BlockPos>();
-        HandStorage.nearby(level, hand, canWalk ? 8 : 3, nearby);
+        HandStorage.nearby(level, hand, canWalk ? NpcLoot.STORAGE_RADIUS : 3, nearby);
         var boxes = nearby.stream().sorted(Comparator.comparingDouble(pos -> pos.distToCenterSqr(hand.position()))).toList();
         for (int i = 0; i < hand.valuables.getContainerSize(); i++) {
             ItemStack item = hand.valuables.getItem(i);
@@ -139,7 +139,7 @@ public final class HandJobs {
         if (!inReach && storageRetries.containsKey(pos)) return false;
         var item = hand.valuables.getItem(slot);
         if ((!inReach && !canWalk) || item.isEmpty() || hand.keepsArrows(item)) return false;
-        if (band == null && HandEntity.isStreetLitter(item) != HandStorage.streetBin(level, pos)) return false;
+        if (HandEntity.isStreetLitter(item) != HandStorage.streetBin(level, pos)) return false;
         if (band != null) {
             var key = BandService.canonical(level, pos);
             var mark = band.marks.get(key);
@@ -223,7 +223,7 @@ public final class HandJobs {
                 dispatch(level,hand,band);
             }
             case SEEK_GROUND -> {
-                var selected = NpcLoot.visibleDrops(hand, 8, item -> available(item, hand)).stream()
+                var selected = NpcLoot.visibleDrops(hand, NpcLoot.PICKUP_RADIUS, item -> available(item, hand)).stream()
                         .filter(item -> storageFor(level, hand, band, item.getItem(), 1) != null)
                         .findFirst().orElse(null);
                 ground = selected == null ? null : selected.getUUID();
@@ -233,7 +233,7 @@ public final class HandJobs {
             }
             case PICKUP -> {
                 if (!(level.getEntity(ground) instanceof ItemEntity item)) { reset(); break; }
-                if (!available(item, hand) || item.distanceToSqr(hand)>64 || travel++>12) {
+                if (!available(item, hand) || item.distanceToSqr(hand)>NpcLoot.PICKUP_DISTANCE_SQR || travel++>12) {
                     NpcLoot.release(item, hand);
                     reset();
                     break;

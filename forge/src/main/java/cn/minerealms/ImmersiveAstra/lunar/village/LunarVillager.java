@@ -51,6 +51,7 @@ public final class LunarVillager extends AbstractVillager implements ResidentBeh
     }
 
     @Override public void aiStep() {
+        updateSwingTime();
         if (!level().isClientSide() && !hasRestriction()) {
             restrictTo(blockPosition(), HOME_RADIUS);
         }

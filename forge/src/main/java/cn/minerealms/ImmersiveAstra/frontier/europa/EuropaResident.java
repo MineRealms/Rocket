@@ -55,6 +55,11 @@ final class EuropaResident extends AbstractVillager implements ResidentBehavior.
     }
 
     @Override public ResidentBehavior residentBehavior() { return resident; }
+
+    @Override public void aiStep() {
+        updateSwingTime();
+        super.aiStep();
+    }
     @Override public int territoryLeaderPriority() { return leader ? 1 : 0; }
     @Override public ResidentBehavior.Species leadershipSpecies() { return leader ? ResidentBehavior.Species.EUROPA_MEDUSAN : null; }
     @Override public boolean standsGround() { return leader; }

@@ -51,7 +51,7 @@ public final class NpcCombat {
     public static final int RAISED_TARGET_MEMORY_TICKS = 100;
     public static final int THIEF_SIGHT_MEMORY_TICKS = 10;
     public static final int MAX_RAISED_HEIGHT = 32;
-    private static final int BOW_RANGE = 18;
+    private static final int BOW_RANGE = 24;
     private static final Map<ServerLevel, Map<BlockPos, DigClaim>> DIG_CLAIMS = new WeakHashMap<>();
     private static final TagKey<EntityType<?>> STEALTHY_THIEVES = TagKey.create(Registries.ENTITY_TYPE,
             ResourceLocation.fromNamespaceAndPath("astrathief", "stealthy_thieves"));
@@ -60,10 +60,13 @@ public final class NpcCombat {
     private final BiPredicate<LivingEntity, BlockPos> mayBreak;
     private LivingEntity drawingAt;
     private int nextShot;
+    private int rangedTargetId, rangedUntil;
     private int nextFiringPosition;
     private LivingEntity firingTarget;
     private BlockPos firingPosition;
     private int nextPillarPath;
+    private NpcRescue ascent;
+    private LivingEntity climbingTo;
     private LivingEntity diggingFor;
     private BlockPos digging;
     private BlockState diggingState;
@@ -95,6 +98,31 @@ public final class NpcCombat {
         return inReachOfPursuit(mob, target, BOW_RANGE);
     }
 
+    /** Commit to a short walk only if the whole approach is open and supported.
+     * Keep a draw in progress through small changes in distance, but release it
+     * when an approaching enemy can reach us before it finishes. */
+    public boolean shouldCloseForMelee(LivingEntity target) {
+        double distance = mob.distanceToSqr(target);
+        if (distance > 25 || Math.abs(mob.getY() - target.getY()) > .5
+                || target.getType() == EntityType.CREEPER || !hasMeleeOpening(mob, target)) return false;
+        boolean ranged = drawingAt == target || rangedTargetId == target.getId() && mob.tickCount < rangedUntil;
+        var offset = target.position().subtract(mob.position());
+        double approach = target.getDeltaMovement().dot(offset.normalize());
+        double limit = ranged ? 2.8 : 4.2;
+        if (approach < -.08) limit += .7;
+        if (approach > .08 || mob.getHealth() < mob.getMaxHealth() * .5f) limit -= .75;
+        if (distance > limit * limit) return false;
+        var level = mob.level();
+        int steps = (int) Math.ceil(Math.sqrt(distance) * 2);
+        for (int step = 1; step <= steps; step++) {
+            var move = offset.scale((double) step / steps);
+            var floor = BlockPos.containing(mob.position().add(move)).below();
+            if (!level.hasChunkAt(floor) || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)
+                    || level.getBlockCollisions(mob, mob.getBoundingBox().move(move)).iterator().hasNext()) return false;
+        }
+        return true;
+    }
+
     public boolean shoot(ServerLevel level, LivingEntity target) {
         if (mob.isBaby() || mob.distanceToSqr(target) <= 4 && hasMeleeOpening(mob, target) || !inBowRange(target)
                 || isStealthyThief(target) && !canSee(mob, target)) {
@@ -109,6 +137,8 @@ public final class NpcCombat {
             return false;
         }
         choice.equip(mob);
+        rangedTargetId = target.getId();
+        rangedUntil = mob.tickCount + 10;
         var bow = choice.hand();
         var weapon = choice.stack();
         boolean infinite = infinite(weapon);
@@ -125,7 +155,7 @@ public final class NpcCombat {
         var shot = ProjectileUtil.getMobArrow(mob, arrows.copyWithCount(1), .9f);
         if (infinite) shot.pickup = AbstractArrow.Pickup.DISALLOWED;
         var delta = aim.subtract(shot.position());
-        if (delta.y > 8) {
+        if (delta.y > 8 || delta.horizontalDistanceSqr() > 18 * 18) {
             var velocity = raisedShotVelocity(delta);
             if (velocity == null) {
                 stopBow();
@@ -192,7 +222,7 @@ public final class NpcCombat {
     }
 
     public boolean takeFiringPosition(ServerLevel level, LivingEntity target, Predicate<BlockPos> allowed) {
-        if (!inBowRange(target) || mob.distanceToSqr(target) <= 9) return false;
+        if (mob.distanceToSqr(target) <= 9 || !inReachOfPursuit(mob, target, NpcSight.VIEW_RANGE)) return false;
         var navigation = mob.getNavigation();
         if (firingTarget == target && !navigation.isDone() && java.util.Objects.equals(firingPosition, navigation.getTargetPos()))
             return true;
@@ -200,11 +230,17 @@ public final class NpcCombat {
         nextFiringPosition = mob.tickCount + 16 + (mob.getId() & 7);
         if (!hasUsableBow()) return false;
 
-        var toward = target.position().subtract(mob.position()).multiply(1, 0, 1).normalize();
+        var delta = target.position().subtract(mob.position()).multiply(1, 0, 1);
+        var toward = delta.normalize();
         var side = new Vec3(-toward.z, 0, toward.x);
         if ((mob.getId() & 1) != 0) side = side.reverse();
-        for (double offset : new double[]{2, -2, 4, -4}) {
-            var pos = BlockPos.containing(mob.position().add(side.scale(offset)));
+        // The visible enemy can be beyond the navigator's path search budget.
+        // Look for a reachable firing spot, not a path to the top of the pillar.
+        boolean advance = !inBowRange(target);
+        var origin = advance ? mob.position().add(toward.scale(Math.max(2, delta.length() - BOW_RANGE + 2)))
+                             : mob.position();
+        for (double offset : advance ? new double[]{0, 2, -2, 4, -4} : new double[]{2, -2, 4, -4}) {
+            var pos = BlockPos.containing(origin.add(side.scale(offset)));
             if (!level.hasChunkAt(pos) || !allowed.test(pos)
                     || !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) continue;
             var feet = Vec3.atBottomCenterOf(pos);
@@ -305,12 +341,21 @@ public final class NpcCombat {
                                  Predicate<PathfinderMob> ally, Predicate<Mob> threatensGroup) {
         if (mob.getHealth() <= mob.getMaxHealth() * (retreating ? .60f : .35f)) return true;
         float damage = meleeDamage(danger, mob);
-        if (damage >= mob.getHealth()) return true;
-        boolean outmatched = damage * 2 >= mob.getHealth() && meleeDamage(mob, danger) * 2 < danger.getHealth();
+        // A distant, isolated melee threat is not an immediate loss if we can
+        // respond from here. Never override the low-health retreat above.
+        boolean distant = mob.distanceToSqr(danger) > 36;
+        if (damage >= mob.getHealth() && !distant) return true;
+        boolean outmatched = damage >= mob.getHealth()
+                || damage * 2 >= mob.getHealth() && meleeDamage(mob, danger) * 2 < danger.getHealth();
         int attackers = 1 + mob.level().getEntitiesOfClass(Mob.class, mob.getBoundingBox().inflate(6, 3, 6),
                 other -> other != danger && other != mob && other.isAlive() && other.distanceToSqr(mob) <= 36
                         && threatensGroup.test(other) && canNotice(mob, other)).size();
         if (!outmatched && attackers < 3) return false;
+        if (outmatched && attackers == 1 && distant && inBowRange(danger)
+                && !(danger instanceof net.minecraft.world.entity.monster.RangedAttackMob)
+                && mob.level() instanceof ServerLevel level && hasUsableBow() && clearShot(level, danger) != null)
+            return false;
+        if (damage >= mob.getHealth()) return true;
 
         int needed = outmatched ? attackers : attackers - 1;
         var nearby = mob.level().getEntitiesOfClass(PathfinderMob.class, mob.getBoundingBox().inflate(12, 5, 12),
@@ -467,6 +512,8 @@ public final class NpcCombat {
     }
 
     public void clearMovement() {
+        ascent = null;
+        climbingTo = null;
         dropLanding = null;
         closeDoor();
     }
@@ -475,6 +522,40 @@ public final class NpcCombat {
 
     public boolean diggingUnderTarget(LivingEntity target) {
         return digging != null && diggingFor == target && digging.equals(target.getOnPos());
+    }
+
+    public boolean finishAscentStep(ServerLevel level, LivingEntity target) {
+        if (ascent == null || !ascent.inJump()) return false;
+        if (climbingTo == target && target.isAlive() && mob.distanceToSqr(target.getX(), mob.getY(), target.getZ()) <= 6.25
+                && target.getY() > mob.getY()) return ascent.stepUp(level);
+        ascent.stop();
+        return false;
+    }
+
+    /** Last resort for a nearby ledge after ordinary navigation failed. */
+    public boolean climbTo(ServerLevel level, LivingEntity target, Predicate<BlockPos> allowed) {
+        if (!isRaised(mob, target) || !mob.onGround() || !canDig(level)) return false;
+        // Stationary entities do not always update onGround. Verify physical support
+        // directly while still ignoring flying, jumping or falling targets.
+        if (!target.onGround() && (Math.abs(target.getDeltaMovement().y) > .01
+                || !level.getBlockCollisions(target, target.getBoundingBox().move(0, -.04, 0)).iterator().hasNext())) return false;
+        // Choose a column immediately touching the ledge. A distance-only
+        // check can start one tile early and strand the worker across a gap.
+        int adjacent = Math.abs(mob.getBlockX() - target.getBlockX()) + Math.abs(mob.getBlockZ() - target.getBlockZ());
+        if (adjacent != 1 || reservedForOther(level, mob.blockPosition())) return false;
+        if (ascent == null || climbingTo != target) {
+            climbingTo = target;
+            ascent = new NpcRescue(mob, supplies, () -> false, allowed);
+        }
+        int rise = target.getBlockY() - mob.getBlockY();
+        if (rise < 2 || rise > Math.min(8, ascent.blocksAvailable() + 1)) return false;
+        for (int i = 0; i <= rise + 1; i++) {
+            var pos = mob.blockPosition().above(i);
+            if (!level.isEmptyBlock(pos) || i < rise - 1 && !allowed.test(pos)) return false;
+        }
+        if (!ascent.stepUp(level)) return false;
+        stopDig();
+        return true;
     }
 
     public boolean approachPillar(LivingEntity target, double speed) {

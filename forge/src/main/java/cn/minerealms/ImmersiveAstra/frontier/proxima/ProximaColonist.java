@@ -103,6 +103,11 @@ class ProximaColonist extends PathfinderMob implements ResidentBehavior.Resident
     }
 
     @Override public ResidentBehavior residentBehavior() { return resident; }
+
+    @Override public void aiStep() {
+        updateSwingTime();
+        super.aiStep();
+    }
     @Override public int territoryLeaderPriority() { return kind.royal ? 1 : 0; }
     @Override public ResidentBehavior.Species leadershipSpecies() {
         return ant() ? ResidentBehavior.Species.PROXIMA_ANT : ResidentBehavior.Species.PROXIMA_FUNGI;
