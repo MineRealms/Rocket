@@ -47,6 +47,7 @@ import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -109,28 +110,55 @@ public final class VillageOutpostTests {
             var jigsaw = (JigsawStructure) registry.get(ResourceLocation.fromNamespaceAndPath("minecraft", "village_" + variant));
             var json = JigsawStructure.CODEC.encodeStart(ops, jigsaw).result().orElseThrow().getAsJsonObject();
             test.assertTrue(json.get("start_pool").getAsString().equals("bandfolk:citystates/" + variant)
-                            && json.get("start_jigsaw_name").getAsString().equals("bandfolk:city_center"),
+                            && json.get("start_jigsaw_name").getAsString().equals("bandfolk:city_center")
+                            && json.get("biomes").getAsString().equals("#minecraft:has_structure/village_" + variant),
                     "The regular village generator is not using the city-state pool for " + variant);
         }
+        verifyCityState(test, "plains");
+    }
 
-        var structure = registry.get(ResourceLocation.fromNamespaceAndPath("minecraft", "village_plains"));
-        var startChunk = new ChunkPos(test.absolutePos(BlockPos.ZERO).offset(256, 0, 256));
+    @GameTest(template = "hand_meadow", batch = "bandfolk_desert_city")
+    public static void desertCityGeneratesSandstoneDistrictAndOasisCourtyards(GameTestHelper test) {
+        verifyCityState(test, "desert");
+    }
+
+    private static void verifyCityState(GameTestHelper test, String variant) {
+        var level = test.getLevel();
+        var access = level.registryAccess();
+        var registry = access.registryOrThrow(Registries.STRUCTURE);
+        boolean desert = variant.equals("desert");
+        var structure = registry.get(ResourceLocation.fromNamespaceAndPath("minecraft", "village_" + variant));
         var chunkSource = level.getChunkSource();
         var generator = chunkSource.getGenerator();
-        var start = structure.generate(access, generator, generator.getBiomeSource(), chunkSource.randomState(),
-                level.getStructureManager(), level.getSeed(), startChunk, 0, level, biome -> true);
+        var structureManager = level.structureManager();
+        var start = StructureStart.INVALID_START;
+        for (int attempt = 0; attempt < 6; attempt++) {
+            var chunk = new ChunkPos(test.absolutePos(BlockPos.ZERO).offset(256 + attempt * 160, 0, desert ? 512 : 256));
+            var site = structure.generate(access, generator, generator.getBiomeSource(), chunkSource.randomState(),
+                    level.getStructureManager(), level.getSeed(), chunk, 0, level, biome -> true);
+            if (!site.isValid() || site.getPieces().size() != 1) continue;
+            var footprint = site.getPieces().get(0).getBoundingBox();
+            // The flat test world can also generate natural villages. Pick a site with its own footprint.
+            boolean occupied = chunksOf(footprint).anyMatch(part -> structureManager.startsForStructure(part, other -> true)
+                    .stream().anyMatch(other -> other.getBoundingBox().intersects(footprint)));
+            if (!occupied) {
+                start = site;
+                break;
+            }
+        }
         test.assertTrue(start.isValid() && start.getPieces().size() == 1, "The city-state did not create a valid structure start");
+        var startChunk = start.getChunkPos();
         var box = start.getPieces().get(0).getBoundingBox();
         test.assertTrue(box.getXSpan() == 87 && box.getZSpan() == 87, "The city-state footprint has the wrong size");
-        var structureManager = level.structureManager();
         var originChunk = level.getChunk(startChunk.x, startChunk.z);
         structureManager.setStartForStructure(SectionPos.bottomOf(originChunk), structure, start, originChunk);
         int ground = box.minY() + 5;
         int gateDoors = 0;
         int buildingDoors = 0;
         int beds = 0;
-        var cityChunks = ChunkPos.rangeClosed(new ChunkPos(new BlockPos(box.minX(), ground, box.minZ())),
-                new ChunkPos(new BlockPos(box.maxX(), ground, box.maxZ()))).toList();
+        int streetBins = 0;
+        int fountainSlabs = 0;
+        var cityChunks = chunksOf(box).toList();
         cityChunks.forEach(chunk -> level.getChunk(chunk.x, chunk.z));
         for (var chunk : cityChunks) {
             var loaded = level.getChunk(chunk.x, chunk.z);
@@ -142,6 +170,8 @@ public final class VillageOutpostTests {
         for (var pos : BlockPos.betweenClosed(box.minX(), ground + 1, box.minZ(), box.maxX(), ground + 1, box.maxZ())) {
             var block = level.getBlockState(pos);
             if (block.is(BlockTags.BEDS)) beds++;
+            if (block.is(Blocks.BARREL) && HandStorage.streetBin(level, pos)) streetBins++;
+            if (block.is(Blocks.SMOOTH_SANDSTONE_SLAB) && !block.getFluidState().isEmpty()) fountainSlabs++;
             if (block.is(BlockTags.WOODEN_DOORS)) {
                 if (Math.abs(pos.getX() - box.minX() - 43) == 40 || Math.abs(pos.getZ() - box.minZ() - 43) == 40) gateDoors++;
                 else buildingDoors++;
@@ -150,6 +180,7 @@ public final class VillageOutpostTests {
         test.assertTrue(gateDoors == 16 && buildingDoors == 32 && beds == 200,
                 "Expected four gatehouses, 32 buildings and 100 beds: "
                         + gateDoors + " gate doors, " + buildingDoors + " building doors and " + beds + " bed blocks");
+        test.assertTrue(streetBins == 12, "Expected 12 usable street bins, found " + streetBins);
 
         int panes = 0;
         for (var pos : BlockPos.betweenClosed(box.minX() + 5, ground + 2, box.minZ() + 5,
@@ -171,18 +202,13 @@ public final class VillageOutpostTests {
         }
         test.assertTrue(panes == 1024, "Some of the framed windows disappeared during placement");
 
-        var roofAxes = java.util.EnumSet.noneOf(Direction.Axis.class);
-        var roofMaterials = new HashSet<net.minecraft.world.level.block.Block>();
-        for (var pos : BlockPos.betweenClosed(box.minX() + 6, ground + 7, box.minZ() + 6,
-                box.maxX() - 6, ground + 12, box.maxZ() - 6)) {
-            var roof = level.getBlockState(pos);
-            if (roof.getBlock() instanceof StairBlock) {
-                roofAxes.add(roof.getValue(StairBlock.FACING).getAxis());
-                roofMaterials.add(roof.getBlock());
-            }
+        if (desert) {
+            test.assertTrue(fountainSlabs == 32, "Expected four enclosed oasis fountains, found "
+                    + fountainSlabs + " fountain slabs");
+            verifyDesertRoofs(test, box, ground);
+        } else {
+            verifyGabledRoofs(test, box, ground);
         }
-        test.assertTrue(roofAxes.size() == 2 && roofMaterials.size() >= 3,
-                "Expected pitched roofs facing both ways with several materials: " + roofAxes + ", " + roofMaterials);
 
         int irrigationCovers = 0;
         for (var pos : BlockPos.betweenClosed(box.minX() + 5, ground, box.minZ() + 5,
@@ -202,7 +228,7 @@ public final class VillageOutpostTests {
         var last = new BlockPos(box.maxX() - 3, ground + 1, box.maxZ() - 3);
         var center = new BlockPos(box.minX() + 43, ground + 1, box.minZ() + 43);
         test.assertTrue(level.getBlockState(center).is(Blocks.BELL)
-                        && level.getBlockState(center.above(5)).is(Blocks.BRICKS),
+                        && level.getBlockState(center.above(5)).is(desert ? Blocks.SMOOTH_SANDSTONE : Blocks.BRICKS),
                 "The plaza bell or its roof is missing");
         var claim = VillageTerritories.at(level, first);
         test.assertTrue(claim != null && claim == VillageTerritories.at(level, last)
@@ -215,6 +241,37 @@ public final class VillageOutpostTests {
             long sentries = residents.stream().filter(hand -> hand.cityGuardPost() != null && hand.getOffhandItem().is(Items.BOW)).count();
             test.assertTrue(sentries == 4, "The city-state did not place four equipped gate wardens: " + sentries);
         });
+    }
+
+    private static java.util.stream.Stream<ChunkPos> chunksOf(BoundingBox box) {
+        return ChunkPos.rangeClosed(new ChunkPos(new BlockPos(box.minX(), box.minY(), box.minZ())),
+                new ChunkPos(new BlockPos(box.maxX(), box.maxY(), box.maxZ())));
+    }
+
+    private static void verifyDesertRoofs(GameTestHelper test, BoundingBox box, int ground) {
+        var level = test.getLevel();
+        int civicCaps = 0;
+        for (var pos : BlockPos.betweenClosed(box.minX() + 6, ground + 11, box.minZ() + 6,
+                box.maxX() - 6, ground + 12, box.maxZ() - 6)) {
+            if (level.getBlockState(pos).is(Blocks.SMOOTH_SANDSTONE)) civicCaps++;
+        }
+        test.assertTrue(civicCaps == 72, "Expected eight 3-by-3 sandstone roof caps, found " + civicCaps + " blocks");
+    }
+
+    private static void verifyGabledRoofs(GameTestHelper test, BoundingBox box, int ground) {
+        var level = test.getLevel();
+        var roofAxes = java.util.EnumSet.noneOf(Direction.Axis.class);
+        var roofMaterials = new HashSet<net.minecraft.world.level.block.Block>();
+        for (var pos : BlockPos.betweenClosed(box.minX() + 6, ground + 7, box.minZ() + 6,
+                box.maxX() - 6, ground + 12, box.maxZ() - 6)) {
+            var roof = level.getBlockState(pos);
+            if (roof.getBlock() instanceof StairBlock) {
+                roofAxes.add(roof.getValue(StairBlock.FACING).getAxis());
+                roofMaterials.add(roof.getBlock());
+            }
+        }
+        test.assertTrue(roofAxes.size() == 2 && roofMaterials.size() >= 3,
+                "Expected pitched roofs facing both ways with several materials: " + roofAxes + ", " + roofMaterials);
     }
 
     private static boolean windowEdge(net.minecraft.server.level.ServerLevel level, BlockPos pos, Direction face) {

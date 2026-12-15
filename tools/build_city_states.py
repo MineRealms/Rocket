@@ -62,7 +62,7 @@ def street_bin(city, x, z):
     }
 
 
-def window(city, x, z, axis, masonry, beam):
+def window(city, x, z, axis, masonry, lintel, *, timber=True):
     # Structure templates store the pane's shape. Set both arms along its wall.
     north_south = axis == "z"
     connections = dict(north=str(north_south).lower(), south=str(north_south).lower(),
@@ -71,7 +71,7 @@ def window(city, x, z, axis, masonry, beam):
         pane_x, pane_z = (x, z + offset) if north_south else (x + offset, z)
         city.set(pane_x, 6, pane_z, masonry)
         city.box(pane_x, 7, pane_z, pane_x, 8, pane_z, block("glass_pane"), **connections)
-        city.set(pane_x, 9, pane_z, beam, axis=axis)
+        city.set(pane_x, 9, pane_z, lintel, **({"axis": axis} if timber else {}))
 
 
 def roof_profile(city, x1, z1, eave, along_z, stairs, ridge, plaster, beam):
@@ -98,7 +98,7 @@ def roof_profile(city, x1, z1, eave, along_z, stairs, ridge, plaster, beam):
     line(4, eave + 4, 0, 8, ridge)
 
 
-def building(city, x1, z1, kind, role, palette, enters_from_north, pattern):
+def gabled_building(city, x1, z1, kind, palette, enters_from_north, pattern):
     stone, _, wood, roof, roof_stairs, plaster, accent = palette
     masonry, rafters, roofing, roof_steps, infill, color = map(
         block, (stone, wood + "_planks", roof, roof_stairs, plaster, accent))
@@ -109,7 +109,6 @@ def building(city, x1, z1, kind, role, palette, enters_from_north, pattern):
     deep_wall = z2 if enters_from_north else z1
     facing = "north" if enters_from_north else "south"
     toward_door = -1 if enters_from_north else 1
-    back = deep_wall + toward_door
     civic = kind not in ("farmhouse", "house")
     if kind == "house":
         infill = block((plaster, accent, "yellow_terracotta", "light_gray_terracotta")[pattern])
@@ -175,7 +174,92 @@ def building(city, x1, z1, kind, role, palette, enters_from_north, pattern):
         for x in (x1 + 2, x2 - 2):
             city.set(x, 6, entry + toward_door, block("potted_fern"))
     city.light(x1 + 1, 6, entry - toward_door)
-    city.light(x2 - 1, 6, back)
+    city.light(x2 - 1, 6, deep_wall + toward_door)
+
+
+def desert_building(city, x1, z1, kind, palette, enters_from_north, pattern):
+    stone, plaster, wood, _, _, _, accent = palette
+    masonry, wall, chiseled, blue, orange = map(block, (
+        stone, plaster, "chiseled_sandstone", "blue_terracotta", accent,
+    ))
+    x2, z2 = x1 + 8, z1 + 8
+    mid_x, mid_z = x1 + 4, z1 + 4
+    entry, rear = (z1, z2) if enters_from_north else (z2, z1)
+    outward = -1 if enters_from_north else 1
+    civic = kind not in ("house", "farmhouse")
+    deck = (12 if civic else 10) + pattern % 2
+    trim = blue if civic or pattern in (0, 3) else orange
+
+    city.box(x1, GROUND, z1, x2, deck, z2, wall)
+    city.box(x1 + 1, 6, z1 + 1, x2 - 1, deck - 1, z2 - 1, AIR)
+    for x in (x1, x2):
+        city.box(x, 6, z1, x, 6, z2, masonry)
+        for z in (z1, z2):
+            city.box(x, 7, z, x, deck, z, masonry)
+            city.set(x, 9, z, chiseled)
+        for z in (z1 + 1, z2 - 2):
+            window(city, x, z, "z", masonry, masonry, timber=False)
+    for z in (z1, z2):
+        city.box(x1, 6, z, x2, 6, z, masonry)
+        city.box(x1 + 1, 9, z, x2 - 1, 9, z, masonry)
+        for x in (x1 + 1, x2 - 2):
+            window(city, x, z, "x", masonry, masonry, timber=False)
+    door(city, mid_x, entry, wood, "north" if enters_from_north else "south")
+    for x, facing in ((mid_x - 1, "east"), (mid_x + 1, "west")):
+        city.box(x, 7, entry, x, 8, entry, chiseled)
+        city.set(x, 8, entry + outward, block("smooth_sandstone_stairs"),
+                 facing=facing, half="top", shape="straight", waterlogged="false")
+    city.set(mid_x, 8, entry, chiseled)
+    city.box(mid_x - 1, 9, entry, mid_x + 1, 9, entry, trim)
+
+    # Flat roofs have a cut-sandstone cornice and a low parapet with taller corner piers.
+    for x in (x1, x2):
+        city.box(x, deck, z1, x, deck, z2, masonry)
+        city.box(x, deck + 1, z1, x, deck + 1, z2, wall)
+        for z in (z1, mid_z, z2):
+            city.set(x, deck + 1, z, chiseled)
+    for z in (z1, z2):
+        city.box(x1, deck, z, x2, deck, z, masonry)
+        city.box(x1 + 1, deck + 1, z, x2 - 1, deck + 1, z, wall)
+        city.set(mid_x, deck + 1, z, trim)
+    for x in (x1, x2):
+        for z in (z1, z2):
+            city.set(x, deck + 2, z, chiseled)
+    if civic:
+        city.box(mid_x - 2, deck + 1, mid_z - 2, mid_x + 2, deck + 2, mid_z + 2, wall)
+        for x in (mid_x - 2, mid_x + 2):
+            city.box(x, deck + 2, mid_z - 1, x, deck + 2, mid_z + 1, trim)
+        for z in (mid_z - 2, mid_z + 2):
+            city.box(mid_x - 1, deck + 2, z, mid_x + 1, deck + 2, z, trim)
+        city.box(mid_x - 2, deck + 3, mid_z - 2, mid_x + 2, deck + 3, mid_z + 2, masonry)
+        city.box(mid_x - 1, deck + 4, mid_z - 1, mid_x + 1, deck + 4, mid_z + 1, wall)
+    elif pattern in (0, 2):
+        for x in (x1 + 1, x2 - 1):
+            for z in (mid_z - 1, mid_z + 1):
+                city.box(x, deck + 1, z, x, deck + 2, z, block(wood + "_fence"))
+        for z in range(mid_z - 1, mid_z + 2):
+            city.box(x1 + 1, deck + 3, z, x2 - 1, deck + 3, z, block(wood + "_slab"), type="bottom")
+
+    if kind in ("market", "bakery", "clinic"):
+        shade = {"market": "cyan_wool", "bakery": "orange_wool", "clinic": "red_wool"}[kind]
+        for x in range(mid_x - 3, mid_x + 4):
+            cloth = "white_wool" if (x - mid_x) % 2 else shade
+            city.box(x, 9, min(entry + outward, entry + 2 * outward),
+                     x, 9, max(entry + outward, entry + 2 * outward), block(cloth))
+        for x in (mid_x - 3, mid_x + 3):
+            city.box(x, 6, entry + 2 * outward, x, 8, entry + 2 * outward, block(wood + "_fence"))
+        city.set(mid_x, 8, entry + outward, block("lantern"), hanging="true", waterlogged="false")
+    else:
+        for x in (x1 + 2, x2 - 2):
+            city.set(x, 6, entry + outward, block("potted_dead_bush" if pattern % 2 else "potted_cactus"))
+    city.light(x1 + 1, 6, entry - outward)
+    city.light(x2 - 1, 6, rear + outward)
+
+
+def furnish_building(city, x1, z1, kind, role, enters_from_north):
+    x2, z2 = x1 + 8, z1 + 8
+    mid_x, mid_z = x1 + 4, z1 + 4
+    back = z2 - 1 if enters_from_north else z1 + 1
 
     if kind in ("farmhouse", "house"):
         bed_direction = "south" if enters_from_north else "north"
@@ -207,10 +291,24 @@ def building(city, x1, z1, kind, role, palette, enters_from_north, pattern):
     resident(city, mid_x, mid_z, role)
 
 
-def city_state(variant, palette):
+def desert_courtyard(city, x, z, masonry):
+    # The fountain's waterlogged slabs are enclosed on every side above a solid street grade.
+    city.box(x + 2, 6, z + 2, x + 6, 6, z + 6, masonry)
+    city.box(x + 3, 6, z + 3, x + 5, 6, z + 5, block("smooth_sandstone_slab"),
+             type="bottom", waterlogged="true")
+    city.set(x + 4, 6, z + 4, block("chiseled_sandstone"))
+    city.set(x + 4, 7, z + 4, block("blue_terracotta"))
+    for dx in (2, 6):
+        for dz in (2, 6):
+            city.set(x + dx, 7, z + dz, block("potted_cactus"))
+
+
+def city_state(variant, palette, template):
     stone, road, wood, roof, _, _, accent = palette
     masonry, paving, rafters, roofing, color = map(block, (stone, road, wood + "_planks", roof, accent))
     city = Template([SIZE, 23, SIZE])
+    desert = variant == "desert"
+    build_shell = desert_building if desert else gabled_building
 
     # The full courtyard is at one grade, including plot margins and wall passages.
     inner_min, inner_max = WALLS[0] + 1, WALLS[1] - 1
@@ -285,8 +383,12 @@ def city_state(variant, palette):
             city.box(x - 1, 6, z - 1, x + 1, cap, z + 1, masonry)
             for height in (12, cap - 1):
                 outside_x, outside_z = coords(boundary - inward, offset)
-                city.set(outside_x, height, outside_z, block("dark_oak_fence"),
-                         north="true", south="true", west="true", east="true")
+                if desert:
+                    city.set(outside_x, height, outside_z, block("chiseled_sandstone"))
+                    city.set(outside_x, height - 1, outside_z, block("blue_terracotta"))
+                else:
+                    city.set(outside_x, height, outside_z, block("dark_oak_fence"),
+                             north="true", south="true", west="true", east="true")
             for rise in range(3):
                 radius = 2 - rise
                 city.box(x - radius, cap + rise, z - radius, x + radius, cap + rise, z + radius, roofing)
@@ -317,19 +419,25 @@ def city_state(variant, palette):
         for column, x in enumerate(PLOTS):
             kind = districts[row][column]
             if kind == "garden":
-                for dx in (2, 6):
-                    for dz in (2, 6):
-                        city.set(x + dx, GROUND + 1, z + dz, block("moss_block"))
-                        city.set(x + dx, GROUND + 2, z + dz, block("potted_cactus" if variant == "desert" else "potted_fern"))
-                city.set(x + 4, GROUND + 1, z + 4, masonry)
-                city.light(x + 4, GROUND + 2, z + 4)
+                if desert:
+                    desert_courtyard(city, x, z, masonry)
+                else:
+                    for dx in (2, 6):
+                        for dz in (2, 6):
+                            city.set(x + dx, GROUND + 1, z + dz, block("moss_block"))
+                            city.set(x + dx, GROUND + 2, z + dz, block("potted_fern"))
+                    city.set(x + 4, GROUND + 1, z + 4, masonry)
+                    city.light(x + 4, GROUND + 2, z + 4)
                 street_bin(city, x + 1, z + 4)
-                resident(city, x + 4, z + 2, "TRADER")
+                resident(city, x + 4, z + (1 if desert else 2), "TRADER")
                 continue
             role = "FARMHAND" if kind == "farmhouse" else "HAULER" if kind == "house" else "TRADER"
             # Each pair of rows opens onto the same continuous side street.
-            building(city, x + (row % 2 if column != 2 else 0), z, kind, role, palette, row % 2 == 1,
-                     (row + column * 3) % 4)
+            plot_x = x + (row % 2 if column != 2 else 0)
+            enters_from_north = row % 2 == 1
+            pattern = (row + column * 3) % 4
+            build_shell(city, plot_x, z, kind, palette, enters_from_north, pattern)
+            furnish_building(city, plot_x, z, kind, role, enters_from_north)
 
     for x in (CENTER - 4, CENTER + 2):
         for z in (17, SIZE - 23):
@@ -351,11 +459,16 @@ def city_state(variant, palette):
                      half="bottom", shape="straight", waterlogged="false")
         for z in (12, 28, SIZE - 29, SIZE - 13):
             street_bin(city, x, z)
-    # A timber market canopy frames the civic bell without closing the crossroads.
+    # An open canopy frames the civic bell without closing the crossroads.
+    column = block("chiseled_sandstone") if desert else block("stripped_" + wood + "_log")
     for x in (CENTER - 1, CENTER + 1):
         for z in (CENTER - 1, CENTER + 1):
             city.set(x, GROUND + 1, z, masonry)
-            city.box(x, GROUND + 2, z, x, 10, z, block("stripped_" + wood + "_log"), axis="y")
+            if desert:
+                city.box(x, GROUND + 2, z, x, 10, z, column)
+                city.set(x, 9, z, block("blue_terracotta"))
+            else:
+                city.box(x, GROUND + 2, z, x, 10, z, column, axis="y")
     city.box(CENTER - 2, 11, CENTER - 2, CENTER + 2, 11, CENTER + 2, roofing)
     city.box(CENTER - 1, 12, CENTER - 1, CENTER + 1, 12, CENTER + 1, roofing)
     for z in (CENTER - 2, CENTER + 2):
@@ -368,17 +481,19 @@ def city_state(variant, palette):
         "final_state": (8, paving), "joint": (8, "rollable"),
     }
     # Existing starts reference the original template by name, including in partially generated cities.
-    city.save("citystates/gabled/" + variant, DATA / "bandfolk/structures")
+    city.save(template, DATA / "bandfolk/structures")
 
 
 def build():
     for variant, palette in PALETTES.items():
-        city_state(variant, palette)
+        district = "oasis" if variant == "desert" else "gabled"
+        template = f"citystates/{district}/{variant}"
+        city_state(variant, palette, template)
         site = "bandfolk:citystates/" + variant
         json_file(DATA / f"bandfolk/worldgen/template_pool/citystates/{variant}.json", {
             "name": site, "fallback": "minecraft:empty",
             "elements": [{"weight": 1, "element": {"element_type": "minecraft:single_pool_element",
-                          "location": "bandfolk:citystates/gabled/" + variant,
+                          "location": "bandfolk:" + template,
                           "processors": "minecraft:empty", "projection": "rigid"}}],
         })
         json_file(DATA / f"minecraft/worldgen/structure/village_{variant}.json", {
