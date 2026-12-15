@@ -121,6 +121,7 @@ public final class HandJobs {
         boolean inReach = HandStorage.inReach(level, hand, pos);
         var item = hand.valuables.getItem(slot);
         if ((!inReach && !canWalk) || item.isEmpty() || hand.keepsArrows(item)) return false;
+        if (band == null && HandEntity.isStreetLitter(item) != HandStorage.streetBin(level, pos)) return false;
         if (band != null) {
             var key = BandService.canonical(level, pos);
             var mark = band.marks.get(key);

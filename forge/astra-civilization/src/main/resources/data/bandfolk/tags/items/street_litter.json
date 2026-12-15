@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:dirt",
+    "minecraft:coarse_dirt",
+    "minecraft:rooted_dirt",
+    "#minecraft:planks",
+    "minecraft:cobblestone",
+    "minecraft:gravel",
+    "minecraft:stick",
+    "minecraft:rotten_flesh",
+    "minecraft:poisonous_potato"
+  ]
+}

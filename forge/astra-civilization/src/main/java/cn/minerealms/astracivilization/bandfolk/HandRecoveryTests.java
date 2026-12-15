@@ -339,6 +339,36 @@ public final class HandRecoveryTests {
         }
     }
 
+    @GameTest(template = "hand_meadow", batch = "bandfolk_civilian_triage", timeoutTicks = 240)
+    public static void civilianTriageReleasesItsErrandWhenTheHelperIsInjured(GameTestHelper test) {
+        var pos = new BlockPos(5, 49, 5);
+        clinic(test, pos);
+        var helper = (HandEntity) test.spawn(EntityType.VILLAGER, pos);
+        var casualty = stillPatient(test, pos.offset(3, 0, 3), 4);
+        var stranger = stillPatient(test, pos.west(3), 2);
+        long village = test.absolutePos(pos).asLong();
+        helper.setHomeVillage(village);
+        casualty.setHomeVillage(village);
+        stranger.setHomeVillage(village + 1);
+        var medicine = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.HEALING);
+        helper.provisions.setItem(0, medicine.copy());
+        var treatment = test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(!helper.getNavigation().isDone()
+                                && casualty.distanceToSqr(helper) < 18 && casualty.getHealth() == 4,
+                        "The civilian did not start a trip to the injured neighbor"))
+                .thenExecute(() -> helper.setHealth(4))
+                .thenWaitUntil(() -> test.assertTrue(helper.getHealth() == 8 && casualty.getHealth() == 4
+                                && helper.provisions.countItem(Items.POTION) == 0,
+                        "The injured helper did not stop and use its own medicine first"))
+                .thenExecute(() -> {
+                    helper.setHealth(helper.getMaxHealth());
+                    helper.provisions.setItem(0, medicine.copy());
+                })
+                .thenWaitUntil(() -> test.assertTrue(casualty.getHealth() == 8 && stranger.getHealth() == 2,
+                        "The recovered helper did not return to treating its own neighbor"));
+        treatment.thenSucceed();
+    }
+
     private static HandEntity stillPatient(GameTestHelper test, BlockPos pos, float health) {
         var hand = (HandEntity) test.spawnWithNoFreeWill(EntityType.VILLAGER, pos);
         hand.setNoAi(true);

@@ -116,9 +116,10 @@ final class HandBrain {
         var nearby = hand.level().getEntitiesOfClass(ItemEntity.class, hand.getBoundingBox().inflate(reach, 2, reach), item -> {
             var stack = item.getItem();
             return hand.distanceToSqr(item) <= reach * reach
-                    && (weaponsOnly ? HandEntity.isMeleeWeapon(stack) : HandEntity.isCollectible(stack))
+                    && (weaponsOnly ? HandEntity.isMeleeWeapon(stack) : HandEntity.isCollectible(stack) || hand.canSweep(item))
                     && hand.hasLineOfSight(item) && hand.canGather(item);
         }).stream().sorted(Comparator.comparing((ItemEntity item) -> !HandEntity.isCombatGear(item.getItem()))
+                .thenComparing(item -> !HandEntity.isCollectible(item.getItem()))
                 .thenComparingDouble(hand::distanceToSqr)).limit(4).toList();
         for (var candidate : nearby) {
             if (hand.distanceToSqr(candidate) <= 2.25) {

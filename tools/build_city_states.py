@@ -5,14 +5,21 @@ from pathlib import Path
 from build_lunar_ruins import AIR, Template
 
 DATA = Path(__file__).resolve().parents[1] / "forge/astra-civilization/src/main/resources/data"
-CENTER = 31
+SIZE = 87
+CENTER = SIZE // 2
+WALLS = (3, SIZE - 4)
 GROUND = 5
+PLOTS = (7, 19, 31, 47, 59, 71)
 PALETTES = {
-    "plains": ("stone_bricks", "cobblestone", "oak", "bricks"),
-    "desert": ("cut_sandstone", "smooth_sandstone", "acacia", "terracotta"),
-    "savanna": ("mud_bricks", "packed_mud", "acacia", "red_terracotta"),
-    "snowy": ("stone_bricks", "polished_andesite", "spruce", "deepslate_tiles"),
-    "taiga": ("mossy_stone_bricks", "cobblestone", "spruce", "dark_oak_planks"),
+    "plains": ("stone_bricks", "cobblestone", "oak", "bricks", "brick_stairs", "white_terracotta", "green_terracotta"),
+    "desert": ("cut_sandstone", "smooth_sandstone", "acacia", "smooth_sandstone", "smooth_sandstone_stairs",
+               "terracotta", "orange_terracotta"),
+    "savanna": ("mud_bricks", "packed_mud", "acacia", "red_sandstone", "red_sandstone_stairs",
+                "yellow_terracotta", "red_terracotta"),
+    "snowy": ("stone_bricks", "polished_andesite", "spruce", "deepslate_tiles", "deepslate_tile_stairs",
+              "calcite", "light_blue_terracotta"),
+    "taiga": ("mossy_stone_bricks", "cobblestone", "spruce", "dark_oak_planks", "dark_oak_stairs",
+              "white_terracotta", "brown_terracotta"),
 }
 
 
@@ -41,31 +48,157 @@ def resident(city, x, z, role):
     })
 
 
-def city_state(variant, stone, road, wood, roof):
-    masonry, paving, rafters, roofing = map(block, (stone, road, wood + "_planks", roof))
-    city = Template([63, 18, 63])
+def bed(city, x, head, direction, color="brown"):
+    foot = head + (1 if direction == "north" else -1)
+    for z, part in ((head, "head"), (foot, "foot")):
+        city.set(x, 6, z, block(color + "_bed"), part=part, facing=direction, occupied="false")
+
+
+def street_bin(city, x, z):
+    city.set(x, GROUND + 1, z, block("barrel"), facing="up", open="false")
+    city.block_entities[x, GROUND + 1, z] = {
+        "id": (8, "minecraft:barrel"),
+        "CustomName": (8, json.dumps({"translate": "container.bandfolk.street_bin"})),
+    }
+
+
+def window(city, x, z, axis, masonry, beam):
+    # Structure templates store the pane's shape. Set both arms along its wall.
+    north_south = axis == "z"
+    connections = dict(north=str(north_south).lower(), south=str(north_south).lower(),
+                       west=str(not north_south).lower(), east=str(not north_south).lower())
+    for offset in range(2):
+        pane_x, pane_z = (x, z + offset) if north_south else (x + offset, z)
+        city.set(pane_x, 6, pane_z, masonry)
+        city.box(pane_x, 7, pane_z, pane_x, 8, pane_z, block("glass_pane"), **connections)
+        city.set(pane_x, 9, pane_z, beam, axis=axis)
+
+
+def building(city, x1, z1, kind, role, palette, enters_from_north):
+    stone, _, wood, roof, roof_stairs, plaster, accent = palette
+    masonry, rafters, roofing, roof_steps, infill, color = map(
+        block, (stone, wood + "_planks", roof, roof_stairs, plaster, accent))
+    beam = block("stripped_" + wood + "_log")
+    x2, z2 = x1 + 8, z1 + 8
+    mid_x, mid_z = x1 + 4, z1 + 4
+    entry = z1 if enters_from_north else z2
+    deep_wall = z2 if enters_from_north else z1
+    facing = "north" if enters_from_north else "south"
+    toward_door = -1 if enters_from_north else 1
+    back = deep_wall + toward_door
+
+    city.box(x1, 5, z1, x2, 5, z2, rafters)
+    city.box(x1, 6, z1, x2, 9, z2, infill)
+    city.box(x1 + 1, 6, z1 + 1, x2 - 1, 9, z2 - 1, AIR)
+    for z in (z1, z2):
+        city.box(x1, 6, z, x2, 6, z, masonry)
+        city.box(x1, 9, z, x2, 9, z, beam, axis="x")
+    for x in (x1, x2):
+        city.box(x, 6, z1, x, 6, z2, masonry)
+        city.box(x, 9, z1, x, 9, z2, beam, axis="z")
+        for z in (z1, z2):
+            city.box(x, 7, z, x, 9, z, beam, axis="y")
+        city.box(x, 7, mid_z, x, 9, mid_z, beam, axis="y")
+        for z in (z1 + 1, z2 - 2):
+            window(city, x, z, "z", masonry, beam)
+    for z in (entry, deep_wall):
+        for x in (x1 + 1, x2 - 2):
+            window(city, x, z, "x", masonry, beam)
+    door(city, mid_x, entry, wood, facing)
+    for x in (mid_x - 1, mid_x + 1):
+        city.box(x, 7, entry, x, 8, entry, beam, axis="y")
+    city.box(mid_x - 1, 9, entry, mid_x + 1, 9, entry, color)
+
+    for rise in range(4):
+        y, north, south = 10 + rise, z1 + rise, z2 - rise
+        for x in (x1, x2):
+            city.box(x, y, north + 1, x, y, south - 1, infill)
+        for z, direction in ((north, "south"), (south, "north")):
+            city.box(x1, y, z, x2, y, z, roof_steps,
+                     facing=direction, half="bottom", shape="straight", waterlogged="false")
+    city.box(x1, 14, mid_z, x2, 14, mid_z, roofing)
+    if kind in ("farmhouse", "smithy"):
+        city.box(x2 - 2, 11, mid_z + 1, x2 - 2, 15, mid_z + 1, masonry)
+    elif kind in ("market", "clinic", "library"):
+        city.box(mid_x - 1, 9, entry + toward_door, mid_x + 1, 9, entry + toward_door, color)
+    city.light(x1 + 1, 6, entry - toward_door)
+    city.light(x2 - 1, 6, back)
+
+    if kind in ("farmhouse", "house"):
+        bed_direction = "south" if enters_from_north else "north"
+        for x in (x1 + 1, x1 + 3, x2 - 3, x2 - 1):
+            bed(city, x, back, bed_direction)
+        job = "composter" if kind == "farmhouse" else "barrel"
+        city.set(x1 + 1, 6, mid_z, block(job))
+        city.set(x2 - 1, 6, mid_z, block("barrel"), facing="up", open="false")
+        for x in ((x1 + 2, x2 - 2) if kind == "farmhouse" else (mid_x,)):
+            resident(city, x, mid_z, role)
+        return
+
+    fixtures = {
+        "smithy": ("blast_furnace", "anvil", "smithing_table", "grindstone"),
+        "market": ("cartography_table", "loom", "barrel", "barrel"),
+        "library": ("bookshelf", "lectern", "bookshelf", "bookshelf"),
+        "clinic": ("brewing_stand", "cauldron", "barrel", "barrel"),
+        "storehouse": ("barrel", "barrel", "chest", "barrel"),
+        "stonemason": ("stonecutter", "decorated_pot", "furnace", "barrel"),
+        "bakery": ("smoker", "furnace", "barrel", "crafting_table"),
+        "barracks": ("fletching_table", "barrel", "target", "smithing_table"),
+    }
+    for x, fixture in zip((x1 + 2, x1 + 3, x2 - 3, x2 - 2), fixtures[kind]):
+        city.set(x, 6, back, block(fixture))
+    if kind in ("clinic", "barracks"):
+        bed_direction = "south" if enters_from_north else "north"
+        bed(city, x1 + 1, mid_z, bed_direction, "white" if kind == "clinic" else "blue")
+        bed(city, x2 - 1, mid_z, bed_direction, "white" if kind == "clinic" else "blue")
+    resident(city, mid_x, mid_z, role)
+
+
+def city_state(variant, palette):
+    stone, road, wood, roof, _, _, accent = palette
+    masonry, paving, rafters, roofing, color = map(block, (stone, road, wood + "_planks", roof, accent))
+    city = Template([SIZE, 18, SIZE])
+
+    # The full courtyard is at one grade, including plot margins and wall passages.
+    inner_min, inner_max = WALLS[0] + 1, WALLS[1] - 1
+    city.box(inner_min, 3, inner_min, inner_max, GROUND, inner_max, paving)
+    city.box(inner_min, 6, inner_min, inner_max, 12, inner_max, AIR)
 
     def pave(x1, z1, x2, z2):
         city.box(x1, 4, z1, x2, 5, z2, paving)
         city.box(x1, 6, z1, x2, 9, z2, AIR)
 
-    pave(28, 0, 34, 62)
-    pave(0, 28, 62, 34)
-    pave(25, 6, 27, 56)
-    pave(35, 6, 37, 56)
-    pave(24, 24, 38, 38)
-    for low, high in ((5, 7), (55, 57)):
-        pave(low, 5, high, 57)
-        pave(5, low, 57, high)
-    for boundary in (3, 59):
+    pave(CENTER - 3, 0, CENTER + 3, SIZE - 1)
+    pave(0, CENTER - 3, SIZE - 1, CENTER + 3)
+    for edge in (CENTER - 3, CENTER + 3):
+        city.box(edge, GROUND, inner_min + 1, edge, GROUND, inner_max - 1, masonry)
+        city.box(inner_min + 1, GROUND, edge, inner_max - 1, GROUND, edge, masonry)
+    for x in range(CENTER - 3, CENTER + 4):
+        for z in range(CENTER - 3, CENTER + 4):
+            if abs(x - CENTER) + abs(z - CENTER) in (0, 2, 5):
+                city.set(x, GROUND, z, masonry)
+    for boundary in WALLS:
         for offset in (-1, 0, 1):
-            city.box(3, 1, boundary + offset, 59, 11, boundary + offset, masonry)
-            city.box(boundary + offset, 1, 3, boundary + offset, 11, 59, masonry)
-        for interval in range(4, 59, 2):
+            city.box(WALLS[0], 1, boundary + offset, WALLS[1], 11, boundary + offset, masonry)
+            city.box(boundary + offset, 1, WALLS[0], boundary + offset, 11, WALLS[1], masonry)
+        for interval in range(inner_min, WALLS[1], 2):
             city.set(interval, 12, boundary, masonry)
             city.set(boundary, 12, interval, masonry)
-    for x in (3, 59):
-        for z in (3, 59):
+        outer = boundary + (-1 if boundary == WALLS[0] else 1)
+        for interval in range(10, SIZE - 10, 8):
+            if abs(interval - CENTER) < 6:
+                continue
+            city.box(interval, 6, outer, interval, 11, outer, roofing)
+            city.box(outer, 6, interval, outer, 11, interval, roofing)
+        inner = boundary + (1 if boundary == WALLS[0] else -1)
+        for interval in range(7, SIZE - 7):
+            if interval == CENTER - 3:
+                continue
+            rail = block(wood + "_fence")
+            city.set(interval, 12, inner, rail, east="true", west="true")
+            city.set(inner, 12, interval, rail, north="true", south="true")
+    for x in WALLS:
+        for z in WALLS:
             city.box(x - 2, 1, z - 2, x + 2, 14, z + 2, masonry)
             city.box(x - 1, 6, z - 1, x + 1, 13, z + 1, AIR)
             for offset in (-2, 0, 2):
@@ -74,104 +207,116 @@ def city_state(variant, stone, road, wood, roof):
                     city.set(x + side, 15, z + offset, masonry)
             city.light(x, 15, z)
 
-    for boundary, inside, face, north_south in ((3, 8, "north", True), (59, 54, "south", True),
-                                               (3, 8, "west", False), (59, 54, "east", False)):
+    for boundary, face, north_south in ((WALLS[0], "north", True), (WALLS[1], "south", True),
+                                       (WALLS[0], "west", False), (WALLS[1], "east", False)):
         def coords(axis, offset):
             return (offset, axis) if north_south else (axis, offset)
 
-        for offset in (29, 30, 32, 33):
+        inward = 1 if boundary == WALLS[0] else -1
+        for shift in (-2, -1, 1, 2):
+            offset = CENTER + shift
             for axis in range(boundary - 1, boundary + 2):
                 x, z = coords(axis, offset)
                 pave(x, z, x, z)
                 city.set(x, 8, z, rafters)
                 city.set(x, 9, z, masonry)
             x, z = coords(boundary, offset)
-            door(city, x, z, wood, face, "left" if offset in (29, 32) else "right")
+            door(city, x, z, wood, face, "left" if shift in (-2, 1) else "right")
+        x, z = coords(boundary - 2 * inward, CENTER)
+        city.set(x, 7, z, masonry)
+        city.light(x, 8, z)
         # The larger gatehouse towers mark all four entrances.
-        for offset in (26, 36):
+        for offset in (CENTER - 5, CENTER + 5):
             x, z = coords(boundary, offset)
             city.box(x - 1, 6, z - 1, x + 1, 14, z + 1, masonry)
+            city.box(x - 1, 14, z - 1, x + 1, 14, z + 1, roofing)
             city.light(x, 15, z)
+        for offset in range(CENTER - 1, CENTER + 2):
+            x, z = coords(boundary, offset)
+            city.set(x, 10 + (offset == CENTER), z, color)
         # A stair inside each gate lets defenders reach the curtain wall from the street.
-        inward = 1 if boundary == 3 else -1
         for step in range(6):
-            x, z = coords(boundary + (7 - step) * inward, 24 if north_south else 27)
+            x, z = coords(boundary + (7 - step) * inward, CENTER - 3)
             if step > 0:
                 city.box(x, 6, z, x, 5 + step, z, masonry)
             city.set(x, 6 + step, z, block(wood + "_stairs"), facing=face,
                      half="bottom", shape="straight", waterlogged="false")
             city.box(x, 7 + step, z, x, 9 + step, z, AIR)
-        x, z = coords(inside, 30)
+        x, z = coords(boundary + 5 * inward, CENTER - 1)
         resident(city, x, z, "WARDEN")
 
-    houses = ((9, 23, 25, "east"), (39, 53, 37, "west"))
-    stations = (("composter", "FARMHAND"), ("smithing_table", "TRADER"),
-                ("fletching_table", "HAULER"), ("barrel", "TRADER"))
-    for x1, x2, street, face in houses:
-        for row, z1 in enumerate((8, 18, 36, 46)):
-            z2, entrance = z1 + 8, z1 + 4
-            dx = x2 if face == "east" else x1
-            pave(min(dx, street), entrance, max(dx, street), entrance + 1)
-            city.box(x1, 2, z1, x2, 5, z2, masonry)
-            city.box(x1, 6, z1, x2, 9, z2, rafters)
-            city.box(x1 + 1, 6, z1 + 1, x2 - 1, 9, z2 - 1, AIR)
-            for x in (x1, x2):
-                for z in (z1, z2):
-                    city.box(x, 6, z, x, 9, z, masonry)
-            for x in (x1 + 3, x1 + 7, x1 + 11):
-                for z in (z1, z2):
-                    city.set(x, 7, z, block("glass_pane"))
-            door(city, dx, entrance, wood, face)
-            for rise in range(4):
-                city.box(x1 - 1, 10 + rise, z1 - 1 + rise, x2 + 1, 10 + rise, z2 + 1 - rise, roofing)
-            for x in (x1 + 3, x1 + 6, x1 + 9, x1 + 12):
-                for z, part in ((z1 + 1, "head"), (z1 + 2, "foot")):
-                    city.set(x, 6, z, block("brown_bed"), part=part, facing="north", occupied="false")
-            city.light(x1 + 2, 6, z2 - 1)
-            station, role = stations[row]
-            for x in (x1 + 5, x1 + 10):
-                city.set(x, 6, z2 - 1, block(station))
-                resident(city, x, entrance, role)
-            city.set(x1 + 12, 6, z2 - 1, block("barrel"), facing="up", open="false")
+    districts = (
+        ("garden", "farmhouse", "house", "house", "farmhouse", "garden"),
+        ("house", "house", "smithy", "market", "house", "house"),
+        ("house", "house", "library", "clinic", "house", "house"),
+        ("house", "house", "storehouse", "stonemason", "house", "house"),
+        ("house", "house", "bakery", "barracks", "house", "house"),
+        ("garden", "farmhouse", "house", "house", "farmhouse", "garden"),
+    )
+    for row, z in enumerate(PLOTS):
+        for column, x in enumerate(PLOTS):
+            kind = districts[row][column]
+            if kind == "garden":
+                for dx in (2, 6):
+                    for dz in (2, 6):
+                        city.set(x + dx, GROUND + 1, z + dz, block("moss_block"))
+                        city.set(x + dx, GROUND + 2, z + dz, block("potted_cactus" if variant == "desert" else "potted_fern"))
+                city.set(x + 4, GROUND + 1, z + 4, masonry)
+                city.light(x + 4, GROUND + 2, z + 4)
+                street_bin(city, x + 1, z + 4)
+                resident(city, x + 4, z + 2, "TRADER")
+                continue
+            role = "FARMHAND" if kind == "farmhouse" else "HAULER" if kind == "house" else "TRADER"
+            # Each pair of rows opens onto the same continuous side street.
+            building(city, x, z, kind, role, palette, row % 2 == 1)
 
-    for x in (6, 54):
-        for z in (10, 38):
+    for x in (CENTER - 4, CENTER + 2):
+        for z in (17, SIZE - 23):
             city.box(x, 5, z, x + 2, 5, z + 5, block("farmland"), moisture="7")
-            city.box(x + 1, 5, z, x + 1, 5, z + 5, block("water"), level="0")
+            city.box(x + 1, 5, z, x + 1, 5, z + 5, block(wood + "_slab"), type="top", waterlogged="true")
             city.box(x, 6, z, x, 6, z + 5, block("wheat"), age="7")
             city.box(x + 2, 6, z, x + 2, 6, z + 5, block("carrots"), age="7")
             for corner in (z - 1, z + 6):
                 city.set(x + 1, 5, corner, paving)
 
-    for x in (27, 35):
-        for z in (27, 35):
-            city.box(x, 6, z, x, 7, z, masonry)
-            city.light(x, 8, z)
-            resident(city, x, z + (1 if z < CENTER else -1), "TRADER")
+    for x in (CENTER - 3, CENTER + 3):
+        for z in (CENTER - 3, CENTER + 3):
+            city.set(x, 6, z, masonry)
+            city.box(x, 7, z, x, 8, z, block(wood + "_fence"))
+            city.light(x, 9, z)
+    for x in (CENTER - 3, CENTER + 3):
+        for z in range(CENTER - 1, CENTER + 2):
+            city.set(x, 6, z, block(wood + "_stairs"), facing="west" if x < CENTER else "east",
+                     half="bottom", shape="straight", waterlogged="false")
+        for z in (12, 28, SIZE - 29, SIZE - 13):
+            street_bin(city, x, z)
+    city.set(CENTER, GROUND + 1, CENTER, block("bell"), attachment="floor", facing="north", powered="false")
     city.set(CENTER, GROUND, CENTER, block("jigsaw"), orientation="up_north")
     city.block_entities[CENTER, GROUND, CENTER] = {
         "id": (8, "minecraft:jigsaw"), "name": (8, "bandfolk:city_center"),
         "target": (8, "minecraft:empty"), "pool": (8, "minecraft:empty"),
         "final_state": (8, paving), "joint": (8, "rollable"),
     }
-    city.save("citystates/" + variant, DATA / "bandfolk/structures")
+    # Existing starts reference the original template by name, including in partially generated cities.
+    city.save("citystates/districts/" + variant, DATA / "bandfolk/structures")
 
 
 def build():
     for variant, palette in PALETTES.items():
-        city_state(variant, *palette)
+        city_state(variant, palette)
         site = "bandfolk:citystates/" + variant
         json_file(DATA / f"bandfolk/worldgen/template_pool/citystates/{variant}.json", {
             "name": site, "fallback": "minecraft:empty",
             "elements": [{"weight": 1, "element": {"element_type": "minecraft:single_pool_element",
-                          "location": site, "processors": "minecraft:empty", "projection": "rigid"}}],
+                          "location": "bandfolk:citystates/districts/" + variant,
+                          "processors": "minecraft:empty", "projection": "rigid"}}],
         })
         json_file(DATA / f"minecraft/worldgen/structure/village_{variant}.json", {
             "type": "minecraft:jigsaw", "biomes": f"#minecraft:has_structure/village_{variant}",
             "step": "surface_structures", "terrain_adaptation": "beard_box", "spawn_overrides": {},
             "start_pool": site, "start_jigsaw_name": "bandfolk:city_center",
             "start_height": {"absolute": -GROUND}, "project_start_to_heightmap": "WORLD_SURFACE_WG",
-            "size": 1, "max_distance_from_center": 48, "use_expansion_hack": False,
+            "size": 1, "max_distance_from_center": 60, "use_expansion_hack": False,
         })
 
 

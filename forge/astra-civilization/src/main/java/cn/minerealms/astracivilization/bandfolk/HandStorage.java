@@ -3,6 +3,7 @@ package cn.minerealms.astracivilization.bandfolk;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.level.ClipContext;
@@ -16,7 +17,14 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 final class HandStorage {
+    private static final Component STREET_BIN = Component.translatable("container.bandfolk.street_bin");
+
     private HandStorage() {}
+
+    static boolean streetBin(ServerLevel level, BlockPos pos) {
+        return level.hasChunkAt(pos) && level.getBlockEntity(pos) instanceof BarrelBlockEntity barrel
+                && STREET_BIN.equals(barrel.getCustomName());
+    }
 
     static void nearby(ServerLevel level, HandEntity hand, int radius, Set<BlockPos> boxes) {
         var origin = hand.blockPosition();

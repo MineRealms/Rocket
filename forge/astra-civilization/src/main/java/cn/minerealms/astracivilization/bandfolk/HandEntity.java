@@ -8,12 +8,15 @@ import java.util.Locale;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.*;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.InteractionHand;
@@ -59,6 +62,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     private static final String GUARD_BOW_ISSUED = "BandfolkGuardBowIssued";
     private static final String CITY_ROLE = "BandfolkCityRole";
     private static final String CITY_POST = "BandfolkCityPost";
+    private static final TagKey<Item> STREET_LITTER = TagKey.create(Registries.ITEM,
+            ResourceLocation.fromNamespaceAndPath(Bandfolk.ID, "street_litter"));
     private static final UUID CREW_ATTRIBUTE = UUID.fromString("9c676652-e106-4376-a255-cac7aea0892f");
     private TradeTheme theme = TradeTheme.FIELD;
     private UUID commander;
@@ -286,12 +291,13 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                 brain.usePathDoors();
                 return;
             }
-            if (!wasHired && !recovery.urgent() && getTradingPlayer() == null && respondToEmergency(level)) {
+            if (!wasHired && !recovery.critical() && getTradingPlayer() == null && respondToEmergency(level)) {
                 brain.usePathDoors();
                 return;
             }
             emergency.stop();
-            if (recovery.seek(level, null, !night && (canRunErrands || recovery.urgent()))) {
+            if (recovery.seek(level, null, !night && (canRunErrands || recovery.critical()))) {
+                recovery.tickApproach();
                 brain.usePathDoors();
                 return;
             }
@@ -539,7 +545,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
 
     @Override protected void pickUpItem(ItemEntity item) {
         var stack = item.getItem();
-        if (!isCollectible(stack)) {
+        if (!isCollectible(stack) && !canSweep(item)) {
             if (commander == null) super.pickUpItem(item);
             return;
         }
@@ -555,7 +561,20 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     boolean canGather(ItemEntity item) {
-        return item.isAlive() && !item.hasPickUpDelay() && wantsToPickUp(item.getItem()) && HandJobs.unreserved(item);
+        return item.isAlive() && !item.hasPickUpDelay() && HandJobs.unreserved(item)
+                && (wantsToPickUp(item.getItem()) || canSweep(item));
+    }
+
+    boolean canSweep(ItemEntity item) {
+        if (wasHired || commander != null || isBaby() || item.getAge() < 200 || !isStreetLitter(item.getItem())
+                || !valuables.canAddItem(item.getItem()) || valuables.hasAnyMatching(HandEntity::isStreetLitter)) return false;
+        var village = VillageRules.home(this);
+        return village != null && village.protects(item.blockPosition())
+                && NpcEmergency.isWalkway(level().getBlockState(item.blockPosition().below()));
+    }
+
+    static boolean isStreetLitter(ItemStack stack) {
+        return stack.is(STREET_LITTER);
     }
 
     boolean rangedStance() { return entityData.get(RANGED_STANCE); }

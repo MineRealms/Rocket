@@ -1,4 +1,5 @@
 {
+  "container.bandfolk.street_bin": "城邦杂物桶",
   "item.bandfolk.recall_staff": "伙计召唤杖",
   "recall.bandfolk.hint": "右键召回正在跟随你的已雇佣伙计。",
   "recall.bandfolk.summary": "已召回 %s 名伙计，正在寻找 %s 名不在已加载区块的伙计。",

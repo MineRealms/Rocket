@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:cobblestone",
+    "minecraft:smooth_sandstone",
+    "minecraft:packed_mud",
+    "minecraft:polished_andesite",
+    "minecraft:stone_bricks",
+    "minecraft:cut_sandstone",
+    "minecraft:mud_bricks",
+    "minecraft:mossy_stone_bricks"
+  ]
+}

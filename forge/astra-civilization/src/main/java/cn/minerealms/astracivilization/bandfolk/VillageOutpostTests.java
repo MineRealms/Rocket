@@ -29,6 +29,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.entity.schedule.Activity;
@@ -40,6 +41,10 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CrossCollisionBlock;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.structures.JigsawStructure;
 import net.minecraft.world.phys.AABB;
@@ -115,12 +120,13 @@ public final class VillageOutpostTests {
                 level.getStructureManager(), level.getSeed(), startChunk, 0, level, biome -> true);
         test.assertTrue(start.isValid() && start.getPieces().size() == 1, "The city-state did not create a valid structure start");
         var box = start.getPieces().get(0).getBoundingBox();
-        test.assertTrue(box.getXSpan() == 63 && box.getZSpan() == 63, "The city-state footprint has the wrong size");
+        test.assertTrue(box.getXSpan() == 87 && box.getZSpan() == 87, "The city-state footprint has the wrong size");
         var structureManager = level.structureManager();
         var originChunk = level.getChunk(startChunk.x, startChunk.z);
         structureManager.setStartForStructure(SectionPos.bottomOf(originChunk), structure, start, originChunk);
         int ground = box.minY() + 5;
-        int doors = 0;
+        int gateDoors = 0;
+        int buildingDoors = 0;
         int beds = 0;
         var cityChunks = ChunkPos.rangeClosed(new ChunkPos(new BlockPos(box.minX(), ground, box.minZ())),
                 new ChunkPos(new BlockPos(box.maxX(), ground, box.maxZ()))).toList();
@@ -135,24 +141,116 @@ public final class VillageOutpostTests {
         for (var pos : BlockPos.betweenClosed(box.minX(), ground + 1, box.minZ(), box.maxX(), ground + 1, box.maxZ())) {
             var block = level.getBlockState(pos);
             if (block.is(BlockTags.BEDS)) beds++;
-            if (block.is(BlockTags.WOODEN_DOORS) && (Math.abs(pos.getX() - box.minX() - 31) == 28
-                    || Math.abs(pos.getZ() - box.minZ() - 31) == 28)) doors++;
+            if (block.is(BlockTags.WOODEN_DOORS)) {
+                if (Math.abs(pos.getX() - box.minX() - 43) == 40 || Math.abs(pos.getZ() - box.minZ() - 43) == 40) gateDoors++;
+                else buildingDoors++;
+            }
         }
-        test.assertTrue(doors == 16 && beds == 64,
-                "The city-state must have four usable gatehouses and 32 beds: "
-                        + doors + " gate doors and " + beds + " bed blocks");
+        test.assertTrue(gateDoors == 16 && buildingDoors == 32 && beds == 200,
+                "Expected four gatehouses, 32 buildings and 100 beds: "
+                        + gateDoors + " gate doors, " + buildingDoors + " building doors and " + beds + " bed blocks");
+
+        int panes = 0;
+        for (var pos : BlockPos.betweenClosed(box.minX() + 5, ground + 2, box.minZ() + 5,
+                box.maxX() - 5, ground + 3, box.maxZ() - 5)) {
+            var state = level.getBlockState(pos);
+            if (!state.is(Blocks.GLASS_PANE)) continue;
+            boolean north = state.getValue(CrossCollisionBlock.NORTH);
+            boolean south = state.getValue(CrossCollisionBlock.SOUTH);
+            boolean east = state.getValue(CrossCollisionBlock.EAST);
+            boolean west = state.getValue(CrossCollisionBlock.WEST);
+            test.assertTrue(north == south && east == west && north != east,
+                    "The window pane does not run across its wall at " + pos.toShortString());
+            var side = north ? Direction.NORTH : Direction.WEST;
+            var firstEdge = pos.relative(side);
+            var lastEdge = pos.relative(side.getOpposite());
+            test.assertTrue(windowEdge(level, firstEdge, side.getOpposite()) && windowEdge(level, lastEdge, side),
+                    "The window is missing its neighbor or frame at " + pos.toShortString());
+            panes++;
+        }
+        test.assertTrue(panes == 1024, "Some of the framed windows disappeared during placement");
+
+        int irrigationCovers = 0;
+        for (var pos : BlockPos.betweenClosed(box.minX() + 5, ground, box.minZ() + 5,
+                box.maxX() - 5, ground, box.maxZ() - 5)) {
+            var state = level.getBlockState(pos);
+            var collision = state.getCollisionShape(level, pos);
+            test.assertTrue(!collision.isEmpty() && collision.max(Direction.Axis.Y) >= .9375,
+                    "The city-state has a surface gap at " + pos.toShortString());
+            if (!state.getFluidState().isEmpty()) {
+                test.assertTrue(state.hasProperty(SlabBlock.TYPE) && state.getValue(SlabBlock.TYPE) == SlabType.TOP,
+                        "Irrigation is exposed at " + pos.toShortString());
+                irrigationCovers++;
+            }
+        }
+        test.assertTrue(irrigationCovers == 24, "The four farms did not get covered irrigation");
         var first = new BlockPos(box.minX() + 3, ground + 1, box.minZ() + 3);
         var last = new BlockPos(box.maxX() - 3, ground + 1, box.maxZ() - 3);
+        var center = new BlockPos(box.minX() + 43, ground + 1, box.minZ() + 43);
         var claim = VillageTerritories.at(level, first);
         test.assertTrue(claim != null && claim == VillageTerritories.at(level, last)
-                        && claim.protects(last.above(8)) && VillageTerritories.at(level, first.west(12)) == null,
+                        && claim == VillageTerritories.at(level, center) && claim.protects(last.above(8))
+                        && !claim.protects(center.below(22)) && VillageTerritories.at(level, first.west(12)) == null,
                 "City walls in different chunks did not share a claim or the claim reached unbuilt terrain");
         test.succeedWhen(() -> {
             var residents = level.getEntitiesOfClass(HandEntity.class, AABB.of(box));
-            test.assertTrue(residents.size() == 24, "The city-state did not load its 24 adult residents: " + residents.size());
+            test.assertTrue(residents.size() == 44, "The city-state did not load its 44 adult residents: " + residents.size());
             long sentries = residents.stream().filter(hand -> hand.cityGuardPost() != null && hand.getOffhandItem().is(Items.BOW)).count();
             test.assertTrue(sentries == 4, "The city-state did not place four equipped gate wardens: " + sentries);
         });
+    }
+
+    private static boolean windowEdge(net.minecraft.server.level.ServerLevel level, BlockPos pos, Direction face) {
+        var state = level.getBlockState(pos);
+        return state.is(Blocks.GLASS_PANE) || state.isFaceSturdy(level, pos, face);
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_city_sanitation", timeoutTicks = 220)
+    public static void residentsClearPlayerObstructionsAndSweepOldLitter(GameTestHelper test) {
+        var level = test.getLevel();
+        var chunk = new ChunkPos(test.absolutePos(new BlockPos(4, 2, 5)));
+        var center = chunk.getBlockAt(8, 221, 8);
+        for (var pos : BlockPos.betweenClosed(center.offset(-5, -1, -5), center.offset(5, -1, 5)))
+            level.setBlockAndUpdate(pos, Blocks.POLISHED_ANDESITE.defaultBlockState());
+        var territory = VillageTerritories.get(level).register(chunk.toLong(), Set.of(chunk.toLong()));
+        territory.rememberFootprint(java.util.List.of(new BoundingBox(center.getX() - 5, 220, center.getZ() - 5,
+                center.getX() + 5, 225, center.getZ() + 5)));
+        var resident = (HandEntity)EntityType.VILLAGER.create(level);
+        resident.setPos(Vec3.atBottomCenterOf(center));
+        resident.setHomeVillage(territory.id);
+        level.addFreshEntity(resident);
+
+        var binPos = center.north(2);
+        level.setBlockAndUpdate(binPos, Blocks.BARREL.defaultBlockState());
+        var bin = (BarrelBlockEntity) level.getBlockEntity(binPos);
+        bin.setCustomName(net.minecraft.network.chat.Component.translatable("container.bandfolk.street_bin"));
+        var oldBench = center.west(3);
+        level.setBlockAndUpdate(oldBench, Blocks.OAK_PLANKS.defaultBlockState());
+        var unusedLot = center.east(4);
+        level.setBlockAndUpdate(unusedLot.below(), Blocks.GRASS_BLOCK.defaultBlockState());
+        var roadblock = center.south(2);
+        level.setBlockAndUpdate(roadblock, Blocks.SNOW.defaultBlockState());
+        var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "RoadBlockBuilder"));
+        for (var pos : java.util.List.of(roadblock, unusedLot)) {
+            var snapshot = BlockSnapshot.create(level.dimension(), level, pos);
+            level.setBlockAndUpdate(pos, Blocks.OAK_PLANKS.defaultBlockState());
+            VillageRules.noteObstruction(new BlockEvent.EntityPlaceEvent(snapshot, level.getBlockState(pos.below()), player));
+        }
+        var litterPos = center.east().getCenter();
+        var litter = new ItemEntity(level, litterPos.x, litterPos.y, litterPos.z, new ItemStack(Items.ROTTEN_FLESH, 2));
+        var itemData = litter.saveWithoutId(new CompoundTag());
+        itemData.putShort("Age", (short) 240);
+        litter.load(itemData);
+        level.addFreshEntity(litter);
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(level.getBlockState(roadblock).is(Blocks.SNOW),
+                        "The resident did not clear the new obstruction and restore the snow layer"))
+                .thenWaitUntil(() -> test.assertTrue(litter.isRemoved() && bin.countItem(Items.ROTTEN_FLESH) == 2,
+                        "The resident did not sort the old litter into the refuse barrel"))
+                .thenExecute(() -> test.assertTrue(level.getBlockState(oldBench).is(Blocks.OAK_PLANKS)
+                                && level.getBlockState(unusedLot).is(Blocks.OAK_PLANKS),
+                        "Sanitation removed an existing structure or a placement outside the public walkway"))
+                .thenSucceed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_held_hazards")

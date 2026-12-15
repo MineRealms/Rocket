@@ -11,11 +11,14 @@ import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.item.ItemStack;
@@ -26,11 +29,14 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.HitResult;
+import net.minecraftforge.event.ForgeEventFactory;
 
 public final class NpcEmergency {
     public static final int EXPLOSION_RANGE = 30;
     private static final int RESPONSE_RANGE = 20;
     private static final int MAX_JOBS = 512;
+    private static final TagKey<Block> STREETS = TagKey.create(Registries.BLOCK,
+            ResourceLocation.fromNamespaceAndPath("bandfolk", "city_walkways"));
     private static final Map<ServerLevel, Incidents> LEVELS = new WeakHashMap<>();
 
     private enum Kind { FIRE, LAVA, WATER, OBSTRUCTION }
@@ -79,6 +85,8 @@ public final class NpcEmergency {
     private long nextSearch;
     private long nextMove;
     private long giveUp;
+    private BlockPos stalledIncident;
+    private long retryAt;
 
     public NpcEmergency(PathfinderMob mob) { this.mob = mob; }
 
@@ -115,9 +123,15 @@ public final class NpcEmergency {
     }
 
     public static void trackObstruction(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
-        if (!before.isAir() || after.hasBlockEntity() || after.is(BlockTags.DOORS)
-                || after.getCollisionShape(level, pos).isEmpty() || !after.getFluidState().isEmpty()) return;
-        boolean blocksPath = level.getBlockState(pos.below()).is(Blocks.DIRT_PATH);
+        if (!before.canBeReplaced() || before.hasBlockEntity() || !before.getFluidState().isEmpty()
+                || after.hasBlockEntity() || after.is(BlockTags.DOORS)
+                || after.getCollisionShape(level, pos).isEmpty() || !after.getFluidState().isEmpty()
+                || after.getDestroySpeed(level, pos) < 0) return;
+        var floor = level.getBlockState(pos.below());
+        var incidents = LEVELS.get(level);
+        var underneath = incidents == null ? null : incidents.jobs.get(pos.below());
+        boolean blocksPath = isWalkway(floor)
+                || underneath != null && underneath.kind == Kind.OBSTRUCTION && underneath.stillPresent(floor);
         if (!blocksPath) {
             for (var direction : Direction.Plane.HORIZONTAL) {
                 if (level.getBlockState(pos.relative(direction)).is(BlockTags.DOORS)) {
@@ -127,6 +141,10 @@ public final class NpcEmergency {
             }
         }
         if (blocksPath) record(level, pos, before, after, Kind.OBSTRUCTION);
+    }
+
+    public static boolean isWalkway(BlockState state) {
+        return state.is(Blocks.DIRT_PATH) || state.is(STREETS);
     }
 
     private static void record(ServerLevel level, BlockPos pos, BlockState before, BlockState after, Kind kind) {
@@ -147,6 +165,7 @@ public final class NpcEmergency {
     public boolean begin(ServerLevel level, Predicate<BlockPos> inClaim) {
         var incidents = LEVELS.get(level);
         long now = level.getGameTime();
+        if (assigned != null && assigned.kind != Kind.OBSTRUCTION) return false;
         if (incidents == null || incidents.jobs.isEmpty() || mob.isBaby() || now < nextSearch) return false;
         nextSearch = now + 12 + (mob.getId() & 7);
 
@@ -154,7 +173,8 @@ public final class NpcEmergency {
         double bestDistance = Double.POSITIVE_INFINITY;
         for (var job : incidents.jobs.values()) {
             if (job.assignedUntil > now || job.reportedAt + 4800 < now
-                    || job.kind == Kind.OBSTRUCTION && (mob.isSleeping() || job.reportedAt + 40 > now)) continue;
+                    || retryAt > now && job.pos.equals(stalledIncident)
+                    || job.kind == Kind.OBSTRUCTION && (assigned != null || mob.isSleeping() || job.reportedAt + 40 > now)) continue;
             double distance = job.pos.distToCenterSqr(mob.position());
             if (distance > RESPONSE_RANGE * RESPONSE_RANGE || best != null
                     && (job.kind.ordinal() > best.kind.ordinal() || job.kind == best.kind && distance >= bestDistance)) continue;
@@ -162,7 +182,8 @@ public final class NpcEmergency {
             best = job;
             bestDistance = distance;
         }
-        if (best == null) return false;
+        if (best == null || best.kind == Kind.OBSTRUCTION && !ForgeEventFactory.getMobGriefingEvent(level, mob)) return false;
+        stop();
         assigned = best;
         best.responder = mob.getUUID();
         best.assignedUntil = now + 240;
@@ -184,8 +205,13 @@ public final class NpcEmergency {
     public boolean advance(ServerLevel level, Predicate<BlockPos> inClaim) {
         var job = assigned;
         if (job == null) return false;
+        if (job.kind == Kind.OBSTRUCTION && begin(level, inClaim)) job = assigned;
         long now = level.getGameTime();
-        if (now >= giveUp || !mob.getUUID().equals(job.responder) || !inClaim.test(job.pos)
+        if (now >= giveUp) {
+            defer(level, job);
+            return false;
+        }
+        if (!mob.getUUID().equals(job.responder) || !inClaim.test(job.pos)
                 || !level.hasChunkAt(job.pos) || !job.stillPresent(level.getBlockState(job.pos))) {
             stop();
             return false;
@@ -206,10 +232,14 @@ public final class NpcEmergency {
         var destinations = approachPositions(level, job.pos);
         var path = destinations.isEmpty() ? null : mob.getNavigation().createPath(destinations, 0);
         if (path != null && path.canReach() && mob.getNavigation().moveTo(path, 1.12)) return true;
-        job.responder = null;
-        assigned = null;
-        mob.getNavigation().stop();
+        defer(level, job);
         return false;
+    }
+
+    private void defer(ServerLevel level, Incident job) {
+        stalledIncident = job.pos;
+        retryAt = level.getGameTime() + 140;
+        stop();
     }
 
     private static Set<BlockPos> approachPositions(ServerLevel level, BlockPos job) {
@@ -227,6 +257,7 @@ public final class NpcEmergency {
     }
 
     private void finish(ServerLevel level, Incident job) {
+        if (job.kind == Kind.OBSTRUCTION && !ForgeEventFactory.getMobGriefingEvent(level, mob)) return;
         var current = level.getBlockState(job.pos);
         var replacement = job.kind == Kind.LAVA || job.kind == Kind.WATER
                 ? Blocks.COBBLESTONE.defaultBlockState() : job.previous;

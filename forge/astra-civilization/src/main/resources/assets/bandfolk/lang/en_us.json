@@ -1,4 +1,5 @@
 {
+  "container.bandfolk.street_bin": "City-State Refuse Barrel",
   "item.bandfolk.recall_staff": "Crew Recall Staff",
   "recall.bandfolk.hint": "Use to recall hired hands assigned to follow you.",
   "recall.bandfolk.summary": "Recalled %s. Finding %s in unloaded chunks.",

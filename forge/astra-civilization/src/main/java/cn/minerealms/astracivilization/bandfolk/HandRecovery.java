@@ -26,6 +26,7 @@ final class HandRecovery {
     private final HandEntity hand;
     private final NpcAid<HandEntity> aid;
     private int restTicks, nextSearch, nextUse, searchDeadline, nextEmergencySupplies;
+    private boolean prioritizingOwnRecovery;
     private Path supplyPath;
     private ItemEntity drop;
     private BlockPos box;
@@ -47,6 +48,10 @@ final class HandRecovery {
         return hand.getHealth() <= hand.getMaxHealth() * 0.4F && !hand.hasEffect(MobEffects.REGENERATION);
     }
 
+    boolean critical() {
+        return urgent() || hand.hunger() >= 80;
+    }
+
     void tickRest() {
         if (hand.getHealth() >= hand.getMaxHealth() || hand.getTarget() != null || hand.hasEffect(MobEffects.REGENERATION)) {
             restTicks = 0;
@@ -61,7 +66,13 @@ final class HandRecovery {
             stopSeeking();
             return false;
         }
-        boolean canHelp = !urgent() && !hand.isBaby()
+        boolean critical = critical();
+        if (critical && !prioritizingOwnRecovery) {
+            if (errand != Errand.MEAL && drop == null || patient != null) stopSeeking();
+            nextSearch = hand.tickCount;
+        }
+        prioritizingOwnRecovery = critical;
+        boolean canHelp = !critical && !hand.isBaby()
                 && (team != null || !hand.getBrain().isActive(Activity.MEET));
         if (!canHelp && patient != null) stopSeeking();
         if (patient != null) {
@@ -80,13 +91,13 @@ final class HandRecovery {
         nextSearch = hand.tickCount + 40 + hand.getRandom().nextInt(20);
 
         boolean needsMeal = hand.tickCount >= nextUse && (needsFood() || needsPotion());
-        if (needsMeal && urgent() && recover(level, team, canLeave)) return true;
+        if (needsMeal && critical && recover(level, team, canLeave)) return true;
         if (!hand.isBaby() && hand.brain.armFromGround(canLeave)) return true;
         if (canHelp) {
             patient = aid.select(level, canLeave, other -> canTreat(other, team));
             if (patient != null && help(level, team, canLeave)) return true;
         }
-        if (needsMeal && !urgent() && recover(level, team, canLeave)) return true;
+        if (needsMeal && !critical && recover(level, team, canLeave)) return true;
         if (hand.isBaby() || !NpcMedicine.needsGear(hand, HandEntity::isCombatGear)) return false;
         return takeGear(hand.valuables) || takeGear(hand.getInventory()) || seekBox(level, team, canLeave, Errand.GEAR);
     }
@@ -153,8 +164,8 @@ final class HandRecovery {
             hand.getNavigation().stop();
             // Resolve a short-lived line of sight now, rather than waiting another brain interval.
             var level = (ServerLevel) hand.level();
-            var team = BandData.get(level).owned(hand.commander());
-            if (team != null && team.hands.containsKey(hand.getUUID()) && canTreat(patient, team)) {
+            var team = hand.commander() == null ? null : BandData.get(level).owned(hand.commander());
+            if ((hand.commander() == null || team != null && team.hands.containsKey(hand.getUUID())) && canTreat(patient, team)) {
                 help(level, team, false);
             } else stopSeeking();
             return;
