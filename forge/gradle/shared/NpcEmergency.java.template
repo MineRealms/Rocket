@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
@@ -28,6 +31,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.item.PrimedTnt;
@@ -49,6 +53,8 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraftforge.event.ForgeEventFactory;
+import @PACKAGE@.NpcTask.Outcome;
+import @PACKAGE@.NpcTask.Reason;
 
 public final class NpcEmergency {
     public static final int EXPLOSION_RANGE = 30;
@@ -80,9 +86,12 @@ public final class NpcEmergency {
         final BlockState added;
         final long reportedAt;
         UUID responder;
+        NpcWorkshop.Order order;
         long assignedUntil;
         long lastFailure, retryAfter;
         int consecutiveFailures;
+        Reason failure;
+        boolean playerIntervened;
 
         Incident(BlockPos pos, Kind kind, BlockState previous, BlockState added, long reportedAt) {
             this.pos = pos.immutable();
@@ -193,8 +202,10 @@ public final class NpcEmergency {
     }
 
     private final PathfinderMob mob;
+    private final NpcTask task;
     private final Supplier<List<Container>> supplies;
     private Incident assigned;
+    private NpcWorkshop workshop;
     private long nextSearch, nextUrgentSearch;
     private long nextMove;
     private long giveUp;
@@ -212,7 +223,14 @@ public final class NpcEmergency {
 
     public NpcEmergency(PathfinderMob mob, Supplier<List<Container>> supplies) {
         this.mob = mob;
+        this.task = new NpcTask(mob);
         this.supplies = supplies;
+    }
+
+    public NpcEmergency woodworking(Function<PathfinderMob, SimpleContainer> inventory,
+                                    BiFunction<ServerLevel, BlockPos, Container> storage, BooleanSupplier carpenter) {
+        workshop = new NpcWorkshop(mob, inventory, storage, carpenter);
+        return this;
     }
 
     public static boolean isNewHazard(BlockState before, BlockState after) {
@@ -249,8 +267,13 @@ public final class NpcEmergency {
     }
 
     public static void trackObstruction(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
-        if (after.isAir() || after.getCollisionShape(level, pos).isEmpty()) return;
+        if (after.isAir()) return;
         var incidents = journal(level);
+        // Both callers run only for uncancelled player placement events.
+        var displaced = incidents.jobs.get(pos);
+        if (displaced != null && displaced.kind == Kind.REPAIR && displaced.stillPresent(before)
+                && !displaced.stillPresent(after)) displaced.playerIntervened = true;
+        if (after.getCollisionShape(level, pos).isEmpty()) return;
         if (!incidents.placements.containsKey(pos) && incidents.placements.size() >= MAX_PLACEMENTS)
             incidents.placements.remove(incidents.placements.keySet().iterator().next());
         incidents.placements.put(pos.immutable(), after.getBlock());
@@ -366,27 +389,55 @@ public final class NpcEmergency {
         else nextSearch = now + 12 + (mob.getId() & 7);
         retryAt.values().removeIf(time -> time <= now);
 
+        long started = System.nanoTime();
         Incident best = null;
-        double bestDistance = Double.POSITIVE_INFINITY;
+        NpcWorkshop.Order assistance = null;
+        double bestScore = Double.NEGATIVE_INFINITY;
         for (var job : incidents.jobs.values()) {
-            if (job.assignedUntil > now || job.retryAfter > now || job.expired(now) || retryAt.containsKey(job.pos)
+            if (job.retryAfter > now || job.expired(now) || retryAt.containsKey(job.pos)
                     || assigned != null && job.kind.ordinal() >= assigned.kind.ordinal()
                     || !job.kind.urgent() && (urgentOnly || mob.isSleeping() || job.reportedAt + 20 > now)) continue;
             double distance = job.pos.distToCenterSqr(mob.position());
-            if (distance > RESPONSE_RANGE * RESPONSE_RANGE || best != null
-                    && (job.kind.ordinal() > best.kind.ordinal() || job.kind == best.kind && distance >= bestDistance)) continue;
-            if (!level.hasChunkAt(job.pos) || !job.stillPresent(level.getBlockState(job.pos))
-                    || !inClaim.test(job.pos) || reservedNearby(incidents, mob, job, now)) continue;
+            if (distance > RESPONSE_RANGE * RESPONSE_RANGE || !level.hasChunkAt(job.pos)) continue;
+            NpcWorkshop.Order request = null;
+            if (job.assignedUntil > now) {
+                if (job.order == null || workshop == null) continue;
+                request = workshop.openRequest(job.order, settlement, now);
+                if (request == null) continue;
+            }
+            // Hazards retain strict precedence. Ordinary work competes on travel,
+            // age, immediately available materials and whether someone is waiting.
+            double score = job.kind.urgent() ? 1000 - 100 * job.kind.ordinal()
+                    : (request != null ? 50 : job.kind == Kind.OBSTRUCTION ? 20 : 12)
+                        + Math.min(30, (now - job.reportedAt) / 20.0);
+            score -= Math.sqrt(distance);
+            if (job.kind == Kind.REPAIR && request == null && supplies.get().stream()
+                    .anyMatch(bag -> bag.countItem(job.previous.getBlock().asItem()) > 0)) score += 12;
+            if (score <= bestScore || !job.stillPresent(level.getBlockState(job.pos))
+                    || !inClaim.test(job.pos) || request == null && reservedNearby(incidents, mob, job, now)) continue;
             best = job;
-            bestDistance = distance;
+            bestScore = score;
+            assistance = request;
         }
         if (best == null || !best.kind.urgent() && !ForgeEventFactory.getMobGriefingEvent(level, mob)) return false;
         stop();
         this.settlement = settlement;
         assigned = best;
-        best.responder = mob.getUUID();
-        best.assignedUntil = now + 240;
-        giveUp = now + 180;
+        task.begin(assistance == null ? best.kind.name() : "SUPPLY", best.pos,
+                assistance == null ? "SETTLEMENT" : "RESIDENT");
+        task.decision(started);
+        if (assistance != null) {
+            workshop.accept(assistance, now);
+        } else {
+            best.responder = mob.getUUID();
+            best.order = null;
+            if (workshop != null && best.kind == Kind.REPAIR && NpcWoodPlan.supported(best.previous.getBlock().asItem())) {
+                best.order = new NpcWorkshop.Order(settlement, new NpcWoodPlan.Need(best.previous.getBlock().asItem(), 1), null, now);
+                workshop.accept(best.order, now);
+            }
+            best.assignedUntil = now + (best.order == null ? 240 : 40);
+        }
+        giveUp = now + (best.order == null ? 180 : 400);
         nextMove = now;
         if (mob.isSleeping()) mob.stopSleeping();
         if (best.kind == Kind.FIRE) {
@@ -464,19 +515,47 @@ public final class NpcEmergency {
         if (job == null) return false;
         long now = level.getGameTime();
         if (now >= giveUp) {
-            defer(level, job);
+            defer(level, job, Reason.TIMEOUT);
             return false;
         }
-        if (!mob.getUUID().equals(job.responder) || !inClaim.test(job.pos)
-                || !level.hasChunkAt(job.pos) || !job.stillPresent(level.getBlockState(job.pos))) {
+        if (!inClaim.test(job.pos) || !level.hasChunkAt(job.pos) || !job.stillPresent(level.getBlockState(job.pos))
+                || journal(level).jobs.get(job.pos) != job
+                || !(job.order == null ? mob.getUUID().equals(job.responder)
+                        : workshop != null && workshop.assignedTo(job.order, now))) {
+            if (job.playerIntervened && mob.getUUID().equals(job.responder))
+                task.end(Outcome.INTERVENED, Reason.PLAYER);
+            else task.end(Outcome.INTERRUPTED, Reason.WORLD_CHANGED);
             stop();
             return false;
+        }
+        if (job.order != null) {
+            if (mob.isSleeping() || !ForgeEventFactory.getMobGriefingEvent(level, mob)) {
+                stop();
+                return false;
+            }
+            if (!workshop.assisting()) job.assignedUntil = now + 40;
+            switch (workshop.advance(level, job.pos, inClaim)) {
+                case WORKING -> { return true; }
+                case DELIVERED -> {
+                    task.end(Outcome.SUCCESS, Reason.NONE);
+                    stop();
+                    return false;
+                }
+                case BLOCKED -> {
+                    defer(level, job, workshop.failure());
+                    return false;
+                }
+                case READY -> { /* Builder now owns a real replacement. */ }
+            }
         }
         var center = job.pos.getCenter();
         mob.getLookControl().setLookAt(center.x, center.y, center.z, 30, 30);
         if (canWorkFrom(level, job, mob.getEyePosition())) {
-            if (finish(level, job)) stop();
-            else defer(level, job);
+            task.action(job.kind == Kind.REPAIR ? NpcTask.Action.RESTORE : NpcTask.Action.CLEAR);
+            if (finish(level, job)) {
+                task.end(Outcome.SUCCESS, Reason.NONE);
+                stop();
+            } else defer(level, job, Reason.NO_PROGRESS);
             return false;
         }
         var navigation = mob.getNavigation();
@@ -489,17 +568,22 @@ public final class NpcEmergency {
             approachPath = mob.getNavigation().getPath();
             return true;
         }
-        defer(level, job);
+        defer(level, job, Reason.UNREACHABLE);
         return false;
     }
 
-    private void defer(ServerLevel level, Incident job) {
+    private void defer(ServerLevel level, Incident job, Reason reason) {
         long now = level.getGameTime();
+        task.end(Outcome.FAILED, reason);
         retryAt.put(job.pos, now + 140);
-        if (!job.kind.urgent()) {
-            job.consecutiveFailures = now - job.lastFailure > 40 ? 1 : job.consecutiveFailures + 1;
+        // An assistant must never stall the builder or keep another supplier from volunteering.
+        if (!job.kind.urgent() && mob.getUUID().equals(job.responder)) {
+            job.consecutiveFailures = job.failure == reason && now - job.lastFailure < 1800
+                    ? Math.min(5, job.consecutiveFailures + 1) : 1;
             job.lastFailure = now;
-            if (job.consecutiveFailures >= 3) job.retryAfter = now + 100;
+            job.failure = reason;
+            if (reason == Reason.MISSING || reason == Reason.RECIPE || job.consecutiveFailures >= 3)
+                job.retryAfter = now + (60L << (job.consecutiveFailures - 1));
         }
         stop();
     }
@@ -553,10 +637,10 @@ public final class NpcEmergency {
             if (!replacement.canSurvive(level, job.pos)
                     || !level.isUnobstructed(replacement, job.pos, CollisionContext.empty())) return false;
             material = material(level, job.pos, replacement.getBlock().asItem());
-            if (material == null) material = stockMaterial(incidents, level.getGameTime());
+            if (material == null && job.order == null) material = stockMaterial(incidents, level.getGameTime());
             if (material == null) return false;
         }
-        if (!level.setBlockAndUpdate(job.pos, replacement)) return false;
+        if (!level.setBlockAndUpdate(job.pos, replacement) || !level.getBlockState(job.pos).equals(replacement)) return false;
         if (material != null) material.run();
         if (job.kind == Kind.OBSTRUCTION) incidents.placements.remove(job.pos);
         if (incidents.jobs.remove(job.pos, job)) incidents.setDirty();
@@ -581,11 +665,13 @@ public final class NpcEmergency {
     private @Nullable Runnable material(ServerLevel level, BlockPos pos, Item item) {
         for (var inventory : supplies.get()) {
             for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-                if (!inventory.getItem(slot).is(item)) continue;
+                if (!inventory.getItem(slot).is(item) || assigned.order != null
+                        && !NpcWoodPlan.plain(inventory.getItem(slot), item)) continue;
                 int source = slot;
                 return () -> inventory.removeItem(source, 1);
             }
         }
+        if (assigned.order != null) return null;
         for (var drop : level.getEntitiesOfClass(ItemEntity.class, mob.getBoundingBox().inflate(2.5),
                 entity -> entity.isAlive() && !entity.hasPickUpDelay() && entity.getItem().is(item)
                         && pos.closerToCenterThan(entity.position(), 2.5) && mob.hasLineOfSight(entity))) {
@@ -601,7 +687,10 @@ public final class NpcEmergency {
 
     public void stop() {
         if (assigned == null) return;
+        task.end(Outcome.INTERRUPTED, Reason.INTERRUPTED);
+        if (workshop != null) workshop.stop();
         if (mob.getUUID().equals(assigned.responder)) {
+            assigned.order = null;
             assigned.responder = null;
             assigned.assignedUntil = 0;
         }

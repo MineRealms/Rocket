@@ -134,7 +134,9 @@ public final class ResidentBehavior {
         this.active = active;
         aid = new NpcAid<>(mob, PathfinderMob.class, other -> of(other).aid);
         combat = new NpcCombat(mob, () -> List.of(inventory()), this::mayClearObstruction);
-        emergency = new NpcEmergency(mob, () -> List.of(inventory()));
+        emergency = new NpcEmergency(mob, () -> List.of(inventory())).woodworking(
+                worker -> worker == mob ? inventory() : belongsToMyGroup(worker) ? of(worker).inventory() : null,
+                ResidentBehavior::storage, this::canDoCivilianWork);
         rescue = new NpcRescue(mob, () -> List.of(inventory()), () -> true, pos -> {
             var level = (ServerLevel) mob.level();
             return AlienTerritory.permitsRescue(level, district(level), pos);
@@ -167,7 +169,9 @@ public final class ResidentBehavior {
 
     boolean availableForFarming() { return active() && !trading(); }
 
-    boolean canBecomeCultivator() {
+    boolean canBecomeCultivator() { return canDoCivilianWork(); }
+
+    private boolean canDoCivilianWork() {
         var key = ForgeRegistries.ENTITY_TYPES.getKey(mob.getType());
         if (key == null || key.getPath().equals("interstellar_banker")) return false;
         return role == Role.CIVILIAN || role == Role.CLERK || role == Role.TERRITORY_ONLY
@@ -820,9 +824,13 @@ public final class ResidentBehavior {
             setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
         }
 
+        private boolean available() {
+            return active() && !trading() && (urgent || mob.getTarget() == null && !needsCare()
+                    && !(role == Role.CIVILIAN && ResidentRest.night(mob.level())));
+        }
+
         @Override public boolean canUse() {
-            if (!active() || trading() || !urgent && (mob.getTarget() != null || needsCare())
-                    || !(mob.level() instanceof ServerLevel level)) return false;
+            if (!available() || !(mob.level() instanceof ServerLevel level)) return false;
             var district = district(level);
             if (district == null) return false;
             Predicate<BlockPos> boundary = pos -> AlienTerritory.coversAction(level, district, pos);
@@ -832,7 +840,7 @@ public final class ResidentBehavior {
         }
 
         @Override public boolean canContinueToUse() {
-            return active() && work.isWorking() && (urgent || mob.getTarget() == null && !needsCare());
+            return work.isWorking() && available();
         }
 
         @Override public void tick() {

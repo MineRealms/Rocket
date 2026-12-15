@@ -1,0 +1,215 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.PriorityQueue;
+import java.util.UUID;
+import java.util.Map;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.TransientCraftingContainer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+
+/** Goal-directed search inside the HTN's obtain-material subtask. Only the first action is committed. */
+final class NpcWoodPlan {
+    private record Pattern(Item ingredient, int... slots) {}
+    private static final Map<Item, Pattern> PATTERNS = new HashMap<>();
+    static {
+        wood(Items.OAK_LOG, Items.OAK_PLANKS, Items.OAK_STAIRS, Items.OAK_SLAB);
+        wood(Items.SPRUCE_LOG, Items.SPRUCE_PLANKS, Items.SPRUCE_STAIRS, Items.SPRUCE_SLAB);
+        wood(Items.BIRCH_LOG, Items.BIRCH_PLANKS, Items.BIRCH_STAIRS, Items.BIRCH_SLAB);
+        wood(Items.JUNGLE_LOG, Items.JUNGLE_PLANKS, Items.JUNGLE_STAIRS, Items.JUNGLE_SLAB);
+        wood(Items.ACACIA_LOG, Items.ACACIA_PLANKS, Items.ACACIA_STAIRS, Items.ACACIA_SLAB);
+        wood(Items.DARK_OAK_LOG, Items.DARK_OAK_PLANKS, Items.DARK_OAK_STAIRS, Items.DARK_OAK_SLAB);
+        wood(Items.MANGROVE_LOG, Items.MANGROVE_PLANKS, Items.MANGROVE_STAIRS, Items.MANGROVE_SLAB);
+        wood(Items.CHERRY_LOG, Items.CHERRY_PLANKS, Items.CHERRY_STAIRS, Items.CHERRY_SLAB);
+        wood(Items.CRIMSON_STEM, Items.CRIMSON_PLANKS, Items.CRIMSON_STAIRS, Items.CRIMSON_SLAB);
+        wood(Items.WARPED_STEM, Items.WARPED_PLANKS, Items.WARPED_STAIRS, Items.WARPED_SLAB);
+    }
+
+    private static void wood(Item log, Item planks, Item stairs, Item slab) {
+        PATTERNS.put(planks, new Pattern(log, 0));
+        PATTERNS.put(stairs, new Pattern(planks, 0, 3, 4, 6, 7, 8));
+        PATTERNS.put(slab, new Pattern(planks, 0, 1, 2));
+    }
+
+    static boolean supported(Item item) { return PATTERNS.containsKey(item); }
+
+    static boolean relevant(Item product, ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        while (true) {
+            if (plain(stack, product)) return true;
+            var pattern = PATTERNS.get(product);
+            if (pattern == null) return false;
+            product = pattern.ingredient;
+        }
+    }
+
+    record Need(Item item, int count) {}
+    record Source(BlockPos pos, @Nullable UUID drop, Item item, int count, NpcWorkState.Origin origin, long observed) {}
+    sealed interface Step permits Fetch, Make, Request {
+        NpcTask.Action action();
+        int ticks();
+    }
+    record Fetch(Source source, int count) implements Step {
+        public NpcTask.Action action() { return source.drop == null ? NpcTask.Action.FETCH : NpcTask.Action.PICK_UP; }
+        public int ticks() { return 2; }
+    }
+    record Make(Need input, Need output) implements Step {
+        public NpcTask.Action action() { return NpcTask.Action.MAKE; }
+        public int ticks() { return 6; }
+    }
+    record Request(Need need) implements Step {
+        public NpcTask.Action action() { return NpcTask.Action.REQUEST; }
+        public int ticks() { return 15; }
+    }
+
+    static boolean plain(ItemStack stack, Item item) {
+        return !stack.isEmpty() && stack.is(item) && ItemStack.isSameItemSameTags(stack, item.getDefaultInstance());
+    }
+
+    static int count(Container bag, Item item) {
+        int result = 0;
+        for (int i = 0; i < bag.getContainerSize(); i++) {
+            var stack = bag.getItem(i);
+            if (plain(stack, item)) result += stack.getCount();
+        }
+        return result;
+    }
+
+    // Only use the server's actual simple wood recipes. A removed recipe, extra tool,
+    // container remainder or substituted result must not become a free NPC crafting bypass.
+    private static @Nullable Make recipe(ServerLevel level, Item item) {
+        var pattern = PATTERNS.get(item);
+        if (pattern == null) return null;
+        var id = BuiltInRegistries.ITEM.getKey(item);
+        if (!(level.getRecipeManager().byKey(id).orElse(null) instanceof CraftingRecipe recipe)) return null;
+        var grid = new TransientCraftingContainer(new AbstractContainerMenu(null, -1) {
+            @Override public boolean stillValid(Player player) { return false; }
+            @Override public ItemStack quickMoveStack(Player player, int slot) { return ItemStack.EMPTY; }
+        }, 3, 3);
+        for (int slot : pattern.slots) grid.setItem(slot, new ItemStack(pattern.ingredient));
+        if (!recipe.matches(grid, level)) return null;
+        var result = recipe.assemble(grid, level.registryAccess());
+        if (!plain(result, item) || recipe.getRemainingItems(grid).stream().anyMatch(stack -> !stack.isEmpty())) return null;
+        return new Make(new Need(pattern.ingredient, pattern.slots.length), new Need(item, result.getCount()));
+    }
+
+    private record Node(BlockPos pos, int[] held, long used, double elapsed, Step first) {
+        Node after(Step action, BlockPos at, int[] inventory, long mask, double ticks) {
+            return new Node(at, inventory, mask, elapsed + ticks, first == null ? action : first);
+        }
+    }
+
+    private record Stock(int index, Source source, NpcExperience.Estimate estimate) {}
+    private final NpcWorkState state;
+    private final List<Item> chain = new ArrayList<>();
+    private final List<Make> recipes = new ArrayList<>();
+    private final List<NpcExperience.Estimate> processing = new ArrayList<>();
+    private final List<Stock> stock = new ArrayList<>();
+    private final Need goal;
+
+    NpcWoodPlan(ServerLevel level, NpcWorkState state, Need goal, boolean manufacture, NpcExperience experience) {
+        this.state = state;
+        this.goal = goal;
+        // Build the finite relevant action library backward from the goal.
+        for (Item item = goal.item; ; ) {
+            int index = chain.size();
+            chain.add(item);
+            Item key = item;
+            state.sources().stream().filter(s -> s.item == key)
+                    .sorted(Comparator.comparingDouble(s -> state.here().distSqr(s.pos))).limit(8)
+                    .forEach(s -> stock.add(new Stock(index, s, experience.estimate(
+                            s.drop == null ? NpcTask.Action.FETCH : NpcTask.Action.PICK_UP, key, s.pos))));
+            var make = manufacture ? recipe(level, item) : null;
+            if (make == null) break;
+            recipes.add(make);
+            processing.add(experience.estimate(make.action(), item, null));
+            item = make.input.item;
+        }
+    }
+
+    private int required(int index, int[] held) {
+        int deficit = goal.count;
+        for (int i = 0; i < index; i++) {
+            var make = recipes.get(i);
+            int batches = (Math.max(0, deficit - held[i]) + make.output.count - 1) / make.output.count;
+            deficit = batches * make.input.count;
+        }
+        return Math.max(0, deficit - held[index]);
+    }
+
+    // Uniform-cost forward search. A source may be spent only once in a hypothetical plan.
+    // The chain has at most three items and at most 24 source bits.
+    Step choose() {
+        var held = chain.stream().mapToInt(item -> state.inventory().getOrDefault(item, 0)).toArray();
+        var available = held.clone();
+        for (var entry : stock) available[entry.index] += entry.source.count;
+        int leaf = chain.size() - 1;
+        int missing = required(leaf, available);
+        if (missing > 0) return new Request(new Need(chain.get(leaf), missing));
+        var open = new PriorityQueue<Node>(Comparator.comparingDouble(Node::elapsed));
+        open.add(new Node(state.here(), held, 0, 0, null));
+        double best = Double.POSITIVE_INFINITY;
+        Step chosen = null;
+        for (int expanded = 0; expanded < 128 && !open.isEmpty(); expanded++) {
+            var node = open.remove();
+            if (node.elapsed >= best) break;
+            if (node.held[0] >= goal.count) {
+                double cost = node.elapsed + travel(node.pos, state.destination());
+                if (cost < best) {
+                    best = cost;
+                    chosen = node.first;
+                }
+                continue;
+            }
+            for (int i = 0; i < recipes.size(); i++) {
+                var action = recipes.get(i);
+                if (required(i, node.held) == 0 || node.held[i + 1] < action.input.count) continue;
+                int[] next = node.held.clone();
+                next[i + 1] -= action.input.count;
+                next[i] += action.output.count;
+                open.add(node.after(action, node.pos, next, node.used, processing.get(i).cost(action.ticks())));
+            }
+            for (int i = 0; i < stock.size(); i++) {
+                long bit = 1L << i;
+                if ((node.used & bit) != 0) continue;
+                var entry = stock.get(i);
+                var source = entry.source;
+                int amount = Math.min(required(entry.index, node.held), source.count);
+                if (amount == 0) continue;
+                var action = new Fetch(source, amount);
+                int[] next = node.held.clone();
+                next[entry.index] += amount;
+                double estimate = entry.estimate.cost(action.ticks() + travel(node.pos, source.pos));
+                open.add(node.after(action, source.pos, next, node.used | bit, estimate));
+            }
+        }
+        if (chosen != null) return chosen;
+        // Exhausting the planning budget must not be reported as a resource shortage.
+        // Commit one feasible operation that reduces the outstanding demand.
+        for (int i = 0; i < recipes.size(); i++) {
+            var action = recipes.get(i);
+            if (required(i, held) > 0 && held[i + 1] >= action.input.count) return action;
+        }
+        for (var entry : stock) {
+            int amount = Math.min(required(entry.index, held), entry.source.count);
+            if (amount > 0) return new Fetch(entry.source, amount);
+        }
+        throw new IllegalStateException("Inconsistent workshop inventory");
+    }
+
+    private static double travel(BlockPos from, BlockPos to) {
+        return Math.sqrt(from.distSqr(to)) * 2;
+    }
+}

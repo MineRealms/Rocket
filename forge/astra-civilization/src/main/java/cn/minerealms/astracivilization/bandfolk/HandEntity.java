@@ -49,7 +49,12 @@ import net.minecraft.world.item.trading.MerchantOffers;
 import cn.minerealms.astracivilization.bandfolk.BandData.*;
 
 public final class HandEntity extends Villager implements HandTrades.Host {
-    private final NpcEmergency emergency = new NpcEmergency(this);
+    private final NpcEmergency emergency = new NpcEmergency(this).woodworking(
+            worker -> worker instanceof HandEntity hand && hand.commander() == null && !hand.wasHired()
+                    && (worker == this || VillageRules.home(hand) == VillageRules.home(this)) ? hand.getInventory() : null,
+            (level, pos) -> HandStorage.streetBin(level, pos) || HandStorage.locked(level, pos)
+                    ? null : HandStorage.available(level, null, pos),
+            () -> profession() == Profession.HAULER && !isVillageLord());
     private UUID recentPlayerAttacker;
     private int recentPlayerAttackTick;
     private static final EntityDataAccessor<Integer> JOB = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.INT);
@@ -278,7 +283,10 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (commander == null || !isInWater()) swimFollowing(false);
         recovery.tickRest();
         if (emergency.hasLiveFuse()) {
-            if (!emergency.isEvading()) stopForEmergency(level);
+            if (!emergency.isEvading()) {
+                if (commander != null) HandTerrain.pause(this, false);
+                stopForEmergency(level);
+            }
             farming.stop(level);
             emergency.fleeBlast(level);
             brain.usePathDoors();
@@ -319,7 +327,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                 brain.usePathDoors();
                 return;
             }
-            if (!wasHired && !recovery.critical() && getTradingPlayer() == null && respondToEmergency(level, false)) {
+            if (!night && !wasHired && !recovery.critical() && getTradingPlayer() == null && respondToEmergency(level, false)) {
                 farming.stop(level);
                 brain.usePathDoors();
                 return;
@@ -339,7 +347,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                 if (!canRunErrands) brain.stopScavenging();
                 boolean carryLitter = valuables.hasAnyMatching(HandEntity::isStreetLitter);
                 if ((carryLitter && jobs.storeSupplies(level, this, null, true))
-                        || (canRunErrands && brain.scavenge()) || jobs.storeSupplies(level, this, null, canRunErrands)) {
+                        || (canRunErrands ? brain.scavenge() : brain.tidyWithinReach())
+                        || jobs.storeSupplies(level, this, null, canRunErrands)) {
                     brain.usePathDoors();
                     return;
                 }
@@ -369,6 +378,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     @Override public void remove(RemovalReason reason) {
+        emergency.stop();
         if (commander != null && level() instanceof ServerLevel level && reason == RemovalReason.UNLOADED_TO_CHUNK) {
             var data = BandData.get(level);
             var band = data.forHand(getUUID());
@@ -494,6 +504,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         boolean leaving = commander != null && (band == null || member == null);
         boolean joining = commander == null && band != null && member != null;
         if (leaving || joining) {
+            emergency.stop();
             recovery.stopSeeking();
             jobs.stopStoring(this);
         }

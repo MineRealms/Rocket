@@ -95,6 +95,10 @@ final class HandBrain {
         return scavenge(false, true);
     }
 
+    boolean tidyWithinReach() {
+        return scavenge(false, false);
+    }
+
     boolean armFromGround(boolean canLeave) {
         return hand.needsWeapon() && scavenge(true, canLeave);
     }
@@ -118,18 +122,21 @@ final class HandBrain {
                 || !ForgeEventFactory.getMobGriefingEvent(hand.level(), hand)) return false;
         if (weaponsOnly) nextWeaponScan = hand.tickCount + 16;
         else nextLootScan = hand.tickCount + 20 + hand.getRandom().nextInt(12);
-        double reach = canLeave ? 8 : 1.5;
+        // During a meeting or a work shift, tidy the pavement within reach without leaving the post.
+        boolean localLitter = !canLeave && !weaponsOnly && hand.commander() == null;
+        double reach = canLeave ? 8 : localLitter ? 2.5 : 1.5;
         var nearby = hand.level().getEntitiesOfClass(ItemEntity.class, hand.getBoundingBox().inflate(reach, 2, reach), item -> {
             var stack = item.getItem();
             return hand.distanceToSqr(item) <= reach * reach
-                    && (weaponsOnly ? HandEntity.isMeleeWeapon(stack) : HandEntity.isCollectible(stack) || hand.canSweep(item))
+                    && (weaponsOnly ? HandEntity.isMeleeWeapon(stack)
+                            : !localLitter && HandEntity.isCollectible(stack) || hand.canSweep(item))
                     && hand.hasLineOfSight(item) && hand.canGather(item);
         }).stream().sorted(Comparator.comparing((ItemEntity item) -> !hand.canEquipDrop(item.getItem()))
                 .thenComparing(Comparator.comparingInt((ItemEntity item) -> NpcLoot.priority(item.getItem())).reversed())
                 .thenComparingDouble(hand::distanceToSqr)).limit(4).toList();
         for (var candidate : nearby) {
             if (HandEntity.isStreetLitter(candidate.getItem()) && !hand.jobs.hasRefuseSpace(hand, candidate.getItem())) continue;
-            if (hand.distanceToSqr(candidate) <= 2.25) {
+            if (hand.distanceToSqr(candidate) <= (localLitter ? 6.25 : 2.25)) {
                 int count = candidate.getItem().getCount();
                 hand.pickUpItem(candidate);
                 if (!candidate.isAlive() || candidate.getItem().getCount() < count) {
@@ -284,6 +291,7 @@ final class HandBrain {
         lockOn(opponent);
         lockedFromAssistance = assistedLock;
         if (opponent != null) {
+            HandTerrain.pause(hand, false);
             nextDecision = Math.min(nextDecision, hand.tickCount + COMBAT_INTERVAL);
             chaseOrigin = lockedFromAssistance ? null : defensePost;
             stopScavenging();
@@ -302,6 +310,7 @@ final class HandBrain {
         }
         chaseOrigin = null;
         if (hand.recovery.seek(level, band, order == Order.WORK || order == Order.PATROL)) {
+            HandTerrain.pause(hand, false);
             hand.jobs.interrupt(hand);
             return;
         }
@@ -311,6 +320,12 @@ final class HandBrain {
             return;
         }
         if (order != Order.WORK) hand.jobs.interruptWork(hand);
+        // A committed delivery finishes first. Explicit work orders outrank optional scavenging.
+        if (order == Order.WORK && !hand.jobs.isCarrying() && HandTerrain.work(level, hand, band)) {
+            stopScavenging();
+            hand.jobs.interrupt(hand);
+            return;
+        }
         boolean canLeaveForSupplies = (order == Order.WORK || order == Order.PATROL)
                 && (guard || !level.isNight() || !level.canSeeSky(hand.blockPosition()));
         if (hand.getTradingPlayer() == null && (canLeaveForSupplies && scavenge()
@@ -337,10 +352,6 @@ final class HandBrain {
         }
         if (hand.jobs.isCarrying()) {
             hand.jobs.work(hand);
-            return;
-        }
-        if (order == Order.WORK && HandTerrain.work(level, hand, band)) {
-            hand.jobs.interrupt(hand);
             return;
         }
         switch (hand.profession()) {
@@ -798,6 +809,7 @@ final class HandBrain {
 
     void updateOrder(Order current) {
         if(current!=order){
+            if (order == Order.WORK && !hand.level().isClientSide) HandTerrain.pause(hand, true);
             order=current; stay=current==Order.STAY?hand.blockPosition():null;
             chaseOrigin = null;
             if (current != Order.FOLLOW) stopAssisting();

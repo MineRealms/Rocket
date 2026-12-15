@@ -1,5 +1,8 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcTask;
+import cn.minerealms.astracivilization.storage.NpcTask.Outcome;
+import cn.minerealms.astracivilization.storage.NpcTask.Reason;
 import java.util.BitSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -45,6 +48,8 @@ final class HandTerrain {
         private Path approachPath;
         private final BitSet finished = new BitSet();
         private boolean waiting;
+        private int lastFailedCell = -1, repeats;
+        private Reason lastFailure;
 
         Project(Kind kind, GlobalPos start, BlockPos end, int cursor) {
             this.kind = kind;
@@ -87,9 +92,25 @@ final class HandTerrain {
         tell(player, kind == Kind.INSPECT ? "inspect_target" : "first_corner");
     }
 
+    static void pause(HandEntity hand, boolean playerOrder) {
+        var d = hand.getPersistentData().getCompound(NpcTask.KEY);
+        if (!d.getBoolean("Active") || !"PLAYER".equals(d.getString("Origin"))) return;
+        var band = BandData.get((ServerLevel) hand.level()).forHand(hand.getUUID());
+        if (band != null && band.project != null && hand.getUUID().equals(band.project.worker)) {
+            stopApproach(band.project, hand);
+            band.project.reservedUntil = 0;
+        }
+        new NpcTask(hand).end(playerOrder ? Outcome.INTERVENED : Outcome.INTERRUPTED,
+                playerOrder ? Reason.PLAYER : Reason.INTERRUPTED);
+    }
+
     static void cancel(ServerPlayer player, BandData.Band band) {
         Draft draft = drafts.get(player);
         if (draft != null && draft.commander.equals(band.commander)) drafts.remove(player);
+        if (band.project != null && band.project.worker != null) {
+            var level = player.getServer().getLevel(band.project.start.dimension());
+            if (level != null && level.getEntity(band.project.worker) instanceof HandEntity hand) pause(hand, true);
+        }
         band.project = null;
         BandData.get(player.serverLevel()).setDirty();
         tell(player, "cancelled");
@@ -164,14 +185,23 @@ final class HandTerrain {
         long now = level.getGameTime();
         if (project.reservedUntil > now && !hand.getUUID().equals(project.worker)) return false;
         if (now < project.nextWork) return !project.waiting;
-        boolean inspecting = project.kind == Kind.INSPECT;
-        if (!inspecting && !ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
-        var ground = project.position();
-        if (!level.hasChunkAt(ground)) return defer(level, project, true);
-        if (!inspecting && !editable(level, ground)) {
-            advance(level, band, project);
-            return true;
+        var task = new NpcTask(hand);
+        long started = System.nanoTime();
+        task.begin(project.kind.name(), project.position(), "PLAYER");
+        try {
+            return perform(level, hand, band, project, task);
+        } finally {
+            task.decision(started);
         }
+    }
+
+    private static boolean perform(ServerLevel level, HandEntity hand, BandData.Band band, Project project, NpcTask task) {
+        boolean inspecting = project.kind == Kind.INSPECT;
+        task.action(inspecting ? NpcTask.Action.INSPECT : NpcTask.Action.WORK_CELL);
+        var ground = project.position();
+        if (!level.hasChunkAt(ground)) return defer(level, hand, project, true, Reason.UNLOADED);
+        if (!inspecting && (!ForgeEventFactory.getMobGriefingEvent(level, hand) || !editable(level, ground)))
+            return defer(level, hand, project, true, Reason.DENIED);
         if (!ground.closerToCenterThan(hand.position(), 4.5)) return travel(level, hand, project, ground);
         if (inspecting) return inspect(level, hand, band, project, ground);
         hand.getLookControl().setLookAt(ground.getX() + .5, ground.getY() + .5, ground.getZ() + .5, 30, 30);
@@ -183,15 +213,23 @@ final class HandTerrain {
             case PAVE -> pave(level, hand, band, ground);
             case INSPECT -> throw new IllegalStateException("Inspection uses its own work routine");
         };
-        if (result == Cell.NO_MATERIAL) return defer(level, project, project.kind != Kind.PLATFORM);
+        if (result == Cell.NO_MATERIAL) {
+            var block = project.kind == Kind.PLATFORM ? Blocks.COBBLESTONE :
+                    project.kind == Kind.PAVE ? Blocks.STONE_BRICKS : Blocks.DIRT;
+            task.missing(block.asItem(), 1);
+            return defer(level, hand, project, project.kind != Kind.PLATFORM, Reason.MISSING);
+        }
         if (result == Cell.BLOCKED) return travel(level, hand, project, ground);
         stopApproach(project, hand);
-        reserve(project, hand, now);
+        reserve(project, hand, level.getGameTime());
         // One mutation per crew, even if several workers arrive on the same tick.
         project.waiting = false;
         project.nextWork = level.getGameTime() + 5;
-        if (result == Cell.DONE) advance(level, band, project);
-        else hand.swing(InteractionHand.MAIN_HAND);
+        if (result == Cell.DONE) advance(level, hand, band, project);
+        else {
+            task.progress();
+            hand.swing(InteractionHand.MAIN_HAND);
+        }
         return true;
     }
 
@@ -200,14 +238,14 @@ final class HandTerrain {
         var players = level.getServer().getPlayerList();
         var requester = project.requester != null && band.canManage(project.requester) ? players.getPlayer(project.requester) : null;
         if (requester == null) requester = players.getPlayer(band.commander);
-        if (requester == null) return defer(level, project, false);
+        if (requester == null) return defer(level, hand, project, false, Reason.OFFLINE);
         var report = ModList.get().isLoaded("gtceu") ? GregTechInspection.inspect(level, controller)
                 : Component.translatable("bandfolk.terrain.inspect_unavailable");
-        if (report == null) return defer(level, project, false);
+        if (report == null) return defer(level, hand, project, false, Reason.WORLD_CHANGED);
         hand.getLookControl().setLookAt(controller.getX() + .5, controller.getY() + .5, controller.getZ() + .5, 30, 30);
         requester.sendSystemMessage(Component.translatable("bandfolk.terrain.inspect_report", hand.getDisplayName(), report));
         stopApproach(project, hand);
-        advance(level, band, project);
+        advance(level, hand, band, project);
         return true;
     }
 
@@ -224,7 +262,7 @@ final class HandTerrain {
         boolean followingRoute = project.approachPath != null && navigation.getPath() == project.approachPath && !navigation.isDone();
         if (now >= project.approachDeadline || !followingRoute && !approach(level, hand, ground)) {
             stopApproach(project, hand);
-            return defer(level, project, true);
+            return defer(level, hand, project, true, Reason.UNREACHABLE);
         }
         project.approachPath = navigation.getPath();
         reserve(project, hand, now);
@@ -245,15 +283,23 @@ final class HandTerrain {
         project.reservedUntil = now + 30;
     }
 
-    private static boolean defer(ServerLevel level, Project project, boolean tryAnotherCell) {
+    private static boolean defer(ServerLevel level, HandEntity hand, Project project, boolean tryAnotherCell, Reason reason) {
+        new NpcTask(hand).end(Outcome.FAILED, reason);
+        stopApproach(project, hand);
+        project.repeats = project.lastFailedCell == project.cursor && project.lastFailure == reason
+                ? Math.min(4, project.repeats + 1) : 0;
+        project.lastFailedCell = project.cursor;
+        project.lastFailure = reason;
         project.reservedUntil = 0;
         if (tryAnotherCell) project.nextCell();
         project.waiting = true;
-        project.nextWork = level.getGameTime() + 20;
+        project.nextWork = level.getGameTime() + (20L << project.repeats);
         return false;
     }
 
-    private static void advance(ServerLevel level, BandData.Band band, Project project) {
+    private static void advance(ServerLevel level, HandEntity hand, BandData.Band band, Project project) {
+        new NpcTask(hand).end(Outcome.SUCCESS, Reason.NONE);
+        project.lastFailedCell = -1;
         project.finished.set(project.cursor);
         if (project.completed() == project.size()) band.project = null;
         else project.nextCell();
@@ -351,7 +397,7 @@ final class HandTerrain {
         if (box == null) return Cell.NO_MATERIAL;
         for (int slot = 0; slot < box.getContainerSize(); slot++) {
             if (!box.getItem(slot).is(block.asItem())) continue;
-            if (!level.setBlockAndUpdate(pos, shape)) return Cell.BLOCKED;
+            if (!level.setBlockAndUpdate(pos, shape) || !level.getBlockState(pos).equals(shape)) return Cell.BLOCKED;
             box.removeItem(slot, 1);
             box.setChanged();
             return Cell.ALTERED;

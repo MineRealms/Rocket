@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcTask;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import java.util.Arrays;
@@ -16,6 +17,17 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 final class ModCommands {
     static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("bandfolk").requires(src -> src.hasPermission(2))
+                .then(Commands.literal("decision").then(Commands.argument("target", EntityArgument.entity())
+                        .executes(ctx -> {
+                            var target = EntityArgument.getEntity(ctx, "target");
+                            var d = target.getPersistentData().getCompound(NpcTask.KEY);
+                            long n = d.getLong("Decisions");
+                            ctx.getSource().sendSuccess(() -> Component.translatable("command.bandfolk.decision",
+                                    target.getDisplayName(), NpcTask.report(target), d.getLong("RepeatFailures"),
+                                    d.getLong("INTERVENED"), d.getLong("INTERRUPTED"), n,
+                                    d.getLong("DecisionNanos") / Math.max(1, n) / 1000, d.getLong("PeakNanos") / 1000), false);
+                            return 1;
+                        })))
                 .then(Commands.literal("spawn").then(Commands.argument("profession", StringArgumentType.word())
                         .suggests((ctx, suggestions) -> SharedSuggestionProvider.suggest(Arrays.stream(BandData.Profession.values())
                                 .map(job -> job.name().toLowerCase(Locale.ROOT)), suggestions))

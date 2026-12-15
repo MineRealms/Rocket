@@ -126,6 +126,11 @@ public final class HandTerrainTests {
                 .thenIdle(45).thenExecute(() -> {
                     test.assertTrue(level.getBlockState(gap).isAir() && band.project.cursor == 2,
                             "A platform was built with no materials");
+                    var stats = worker.getPersistentData().getCompound("AstraWork");
+                    test.assertTrue(stats.getString("Reason").equals("MISSING")
+                                    && "minecraft:cobblestone".equals(stats.getString("Need"))
+                                    && stats.getLong("RepeatFailures") > 0 && stats.getLong("Decisions") > 0,
+                            "The crew did not report the missing platform supply " + stats);
                     var restored = BandData.load(data.save(new CompoundTag())).owned(owner.getUUID()).project;
                     test.assertTrue(restored != null && restored.kind == HandTerrain.Kind.PLATFORM && restored.cursor == 2,
                             "Worksite progress was not saved");

@@ -127,6 +127,7 @@
   "ledger.bandfolk.safety": "Captains appoint admins on the Players tab. Admins can direct hands and invite players.",
   "command.bandfolk.unknown_job": "Unknown profession.",
   "command.bandfolk.list": "%s players, %s hands, %s missed paydays.",
+  "command.bandfolk.decision": "%s · %s · repeat failures %s · interventions %s · interruptions %s · %s decisions, mean %s µs, peak %s µs",
   "command.bandfolk.hand": "%s · %s · loyalty %s",
   "hand.bandfolk.name.0": "Gravel Ash",
   "hand.bandfolk.name.1": "Reed Shuttle",

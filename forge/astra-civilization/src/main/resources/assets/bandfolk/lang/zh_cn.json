@@ -127,6 +127,7 @@
   "ledger.bandfolk.safety": "队长可在玩家页任免管理员。管理员可派工、管理伙计和邀请玩家。",
   "command.bandfolk.unknown_job": "未知职业。",
   "command.bandfolk.list": "玩家 %s 名，伙计 %s 名，欠薪 %s 天。",
+  "command.bandfolk.decision": "%s · %s · 重复失败 %s · 玩家介入 %s · 中断 %s · 决策 %s 次，平均 %s 微秒，峰值 %s 微秒",
   "command.bandfolk.hand": "%s · %s · 忠诚 %s",
   "hand.bandfolk.name.0": "砾生",
   "hand.bandfolk.name.1": "苇杼",

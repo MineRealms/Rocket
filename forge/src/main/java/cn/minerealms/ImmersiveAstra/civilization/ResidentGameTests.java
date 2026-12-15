@@ -67,6 +67,32 @@ public final class ResidentGameTests {
         });
     }
 
+    @GameTest(template = "drift_empty", batch = "alien_wood_repair", timeoutTicks = 270)
+    public static void alienResidentCombinesPartialPlanksAndTimber(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        var post = test.absolutePos(new BlockPos(5, 3, 5));
+        level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
+        var worker = test.spawn(Civilization.PORTER.get(), new BlockPos(6, 3, 5));
+        worker.restrictTo(post, 10);
+        var site = post.east(3).above();
+        level.setBlockAndUpdate(site.below(), Blocks.STONE_BRICKS.defaultBlockState());
+        level.setBlockAndUpdate(site, Blocks.SPRUCE_STAIRS.defaultBlockState());
+        var store = post.north(2);
+        level.setBlockAndUpdate(store, Blocks.BARREL.defaultBlockState());
+        var barrel = (Container) level.getBlockEntity(store);
+        barrel.setItem(0, new ItemStack(Items.SPRUCE_LOG, 1));
+        barrel.setItem(1, new ItemStack(Items.SPRUCE_PLANKS, 2));
+        var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "StairMiner"));
+        player.setGameMode(GameType.CREATIVE);
+        test.assertTrue(player.gameMode.destroyBlock(site) && level.isEmptyBlock(site), "Could not damage stairs");
+        test.succeedWhen(() -> {
+            test.assertTrue(level.getBlockState(site).is(Blocks.SPRUCE_STAIRS), "The porter failed to restore spruce stairs");
+            test.assertTrue(barrel.isEmpty() && worker.residentBehavior().inventory().countItem(Items.SPRUCE_STAIRS) == 3,
+                    "The porter did not combine partial stocks into one batch");
+        });
+    }
+
     @GameTest(template = "drift_empty", batch = "alien_hull_repair", timeoutTicks = 160)
     public static void residentsSealADamagedHullAfterWaterReachesTheOpening(GameTestHelper test) {
         floor(test);

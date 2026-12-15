@@ -1,0 +1,371 @@
+package @PACKAGE@;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.item.ItemEntity;
+import @PACKAGE@.NpcTask.Reason;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.pathfinder.Path;
+import static @PACKAGE@.NpcWoodPlan.*;
+
+/** One local work order per damaged block. The incident persists, transient leases and routes do not. */
+final class NpcWorkshop {
+    enum Result { WORKING, READY, DELIVERED, BLOCKED }
+
+    static final class Order {
+        final long settlement;
+        final Need need;
+        final UUID recipient;
+        final long posted;
+        UUID worker;
+        boolean delivered;
+        long until;
+        Order input;
+
+        Order(long settlement, Need need, @Nullable UUID recipient, long now) {
+            this.settlement = settlement;
+            this.need = need;
+            this.recipient = recipient;
+            this.posted = now;
+        }
+
+        boolean staffed(long now) { return worker != null && until > now; }
+
+        boolean contains(Order other, long now) {
+            return staffed(now) && (this == other || input != null && input.contains(other, now));
+        }
+    }
+
+    private final NpcWorkState.Memory memory = new NpcWorkState.Memory();
+    private final NpcTask task;
+    private final NpcExperience experience;
+    private Reason failure;
+    private ItemEntity claimed;
+    private boolean delivering;
+
+    Reason failure() { return failure; }
+
+    private Result blocked(Reason reason) {
+        if (reason == Reason.UNREACHABLE || reason == Reason.RESULT_MISMATCH) experience.finish(false);
+        else experience.cancel();
+        failure = reason;
+        return Result.BLOCKED;
+    }
+    private final PathfinderMob mob;
+    private final Function<PathfinderMob, SimpleContainer> inventory;
+    private final BiFunction<ServerLevel, BlockPos, Container> storage;
+    private final BooleanSupplier carpenter;
+    private final Map<BlockPos, Long> unreachable = new HashMap<>();
+    private Order order;
+    private Need commitment;
+    private Fetch fetching;
+    private boolean solo;
+    private Path path;
+    private long nextPlan, nextMove, travelUntil, waitingSince, nextSourceCheck;
+
+    NpcWorkshop(PathfinderMob mob, Function<PathfinderMob, SimpleContainer> inventory,
+                BiFunction<ServerLevel, BlockPos, Container> storage, BooleanSupplier carpenter) {
+        this.mob = mob;
+        task = new NpcTask(mob);
+        experience = new NpcExperience(mob);
+        this.inventory = inventory;
+        this.storage = storage;
+        this.carpenter = carpenter;
+    }
+
+    @Nullable Order openRequest(Order root, long settlement, long now) {
+        if (root.settlement != settlement || !root.staffed(now)) return null;
+        var request = root.input;
+        while (request != null && request.staffed(now)) request = request.input;
+        if (request == null || request.delivered || mob.getUUID().equals(request.recipient)) return null;
+        if (request == root.input && supported(request.need.item()) && carpenter.getAsBoolean()) return request;
+        var bag = inventory.apply(mob);
+        return bag != null && count(bag, request.need.item()) > 0 ? request : null;
+    }
+
+    void accept(Order order, long now) {
+        this.order = order;
+        commitment = order.need;
+        // A neighbor may be able to contribute only part of the requested raw stock.
+        // The recipient replans from its actual inventory after each hand-off.
+        if (order.recipient != null && !supported(order.need.item())) {
+            int carried = count(inventory.apply(mob), order.need.item());
+            if (carried > 0) commitment = new Need(order.need.item(), Math.min(carried, order.need.count()));
+        }
+        solo = false;
+        delivering = false;
+        failure = Reason.NONE;
+        order.worker = mob.getUUID();
+        order.until = now + 40;
+        order.input = null;
+        nextPlan = now;
+        waitingSince = now;
+    }
+
+    boolean assisting() { return order != null && order.recipient != null; }
+
+    boolean assignedTo(Order root, long now) {
+        return order != null && root != null && root.contains(order, now) && mob.getUUID().equals(order.worker);
+    }
+
+    void stop() {
+        experience.cancel();
+        cancelRoute();
+        if (order != null && mob.getUUID().equals(order.worker)) {
+            order.input = null;
+            order.worker = null;
+        }
+        order = null;
+        unreachable.clear();
+    }
+
+    Result advance(ServerLevel level, BlockPos site, Predicate<BlockPos> boundary) {
+        long now = level.getGameTime();
+        order.until = now + 40;
+        var bag = inventory.apply(mob);
+        if (bag == null) return blocked(Reason.DENIED);
+        var recipient = assisting() && level.getEntity(order.recipient) instanceof PathfinderMob other ? other : null;
+        if (assisting() && (recipient == null || !recipient.isAlive() || inventory.apply(recipient) == null))
+            return blocked(Reason.RECIPIENT_GONE);
+        int missing = commitment.count() - count(bag, commitment.item());
+        if (missing <= 0) {
+            order.input = null;
+            if (fetching != null) cancelRoute();
+            if (recipient == null) return Result.READY;
+            if (!delivering) {
+                task.action(NpcTask.Action.DELIVER);
+                experience.start(NpcTask.Action.DELIVER, commitment.item(), null);
+                delivering = true;
+            }
+            return deliver(level, recipient, bag);
+        }
+        if (order.input != null && order.input.staffed(now)) return Result.WORKING;
+        if (order.input != null && order.input.delivered) {
+            order.input = null;
+            nextPlan = now;
+        }
+        if (fetching != null) return fetch(level, boundary, bag);
+        if (now < nextPlan) return Result.WORKING;
+        if (!fits(bag, new Need(commitment.item(), missing))) return blocked(Reason.FULL);
+        unreachable.values().removeIf(until -> until <= now);
+
+        // A builder checks for finished goods first. Give another resident time to take
+        // the joinery order before working alone in a small or busy settlement.
+        if (order.input != null && now - order.input.posted >= 40) solo = true;
+        boolean manufacture = assisting() || solo;
+        var destination = recipient == null ? site : recipient.blockPosition();
+        long started = System.nanoTime();
+        var state = memory.observe(level, mob, order.settlement, site, destination, commitment.item(), bag, boundary,
+                pos -> box(level, pos, boundary), unreachable::containsKey);
+        var step = new NpcWoodPlan(level, state, commitment, manufacture, experience).choose();
+        task.decision(started);
+        task.action(step.action());
+        if (step instanceof Request request) {
+            // A disabled recipe cannot recursively generate copies of its own job.
+            task.missing(request.need().item(), request.need().count());
+            if (assisting() && request.need().item() == commitment.item()) return blocked(Reason.RECIPE);
+            if (order.input == null || !order.input.need.equals(request.need())) {
+                order.input = new Order(order.settlement, request.need(), mob.getUUID(), now);
+                waitingSince = now;
+            }
+            nextPlan = now + request.ticks();
+            if (now - waitingSince < 80) return Result.WORKING;
+            return blocked(unreachable.isEmpty() ? Reason.MISSING : Reason.UNREACHABLE);
+        }
+        order.input = null;
+        if (step instanceof Fetch fetch) {
+            fetching = fetch;
+            experience.start(fetch.action(), fetch.source().item(), fetch.source().pos());
+            if (fetch.source().drop() != null) {
+                if (!(level.getEntity(fetch.source().drop()) instanceof ItemEntity drop) || !NpcLoot.available(drop, mob))
+                    return retry(fetch.source().pos(), now, Reason.SOURCE_CHANGED);
+                claimed = drop;
+                NpcLoot.reserve(drop, mob);
+            }
+            travelUntil = now + 120;
+            return fetch(level, boundary, bag);
+        }
+        if (step instanceof Make make) {
+            if (!fits(bag, make.output())) return blocked(Reason.FULL);
+            int before = count(bag, make.input().item());
+            if (before < make.input().count()) return blocked(Reason.SOURCE_CHANGED);
+            int result = count(bag, make.output().item());
+            experience.start(make.action(), make.output().item(), null);
+            take(bag, make.input());
+            put(bag, make.output());
+            if (count(bag, make.input().item()) != before - make.input().count()
+                    || count(bag, make.output().item()) != result + make.output().count())
+                return blocked(Reason.RESULT_MISMATCH);
+            experience.finish(true);
+            task.progress();
+            mob.swing(InteractionHand.MAIN_HAND);
+            nextPlan = now + make.ticks();
+            return Result.WORKING;
+        }
+        return blocked(Reason.NO_PROGRESS);
+    }
+
+    private @Nullable Container box(ServerLevel level, BlockPos pos, Predicate<BlockPos> boundary) {
+        if (!level.hasChunkAt(pos) || !boundary.test(pos) || !mob.isWithinRestriction(pos)) return null;
+        var state = level.getBlockState(pos);
+        if (state.getBlock() instanceof ChestBlock) {
+            var type = state.getValue(ChestBlock.TYPE);
+            if (type == ChestType.RIGHT || ChestBlock.isChestBlockedAt(level, pos)) return null;
+            if (type != ChestType.SINGLE) {
+                var other = pos.relative(ChestBlock.getConnectedDirection(state));
+                if (!level.hasChunkAt(other) || !boundary.test(other) || !mob.isWithinRestriction(other)
+                        || ChestBlock.isChestBlockedAt(level, other)) return null;
+            }
+        } else if (!(level.getBlockEntity(pos) instanceof BarrelBlockEntity)) return null;
+        return storage.apply(level, pos);
+    }
+
+    private Result fetch(ServerLevel level, Predicate<BlockPos> boundary, SimpleContainer bag) {
+        var source = fetching.source();
+        var need = new Need(source.item(), fetching.count());
+        var pos = source.pos();
+        var drop = claimed;
+        long now = level.getGameTime();
+        // Checking permissions may serialize a whole double chest. Recheck periodically
+        // on the walk and always at the actual withdrawal, never rely on a cached box.
+        boolean close = pos.closerToCenterThan(mob.position(), 2.6);
+        if (!close && drop == null && now < nextSourceCheck && now < travelUntil && moving(now))
+            return Result.WORKING;
+        nextSourceCheck = now + 5;
+        if (now >= travelUntil) return retry(pos, now, Reason.TIMEOUT);
+        if (!fits(bag, need)) return blocked(Reason.FULL);
+        if (!level.hasChunkAt(pos) || !boundary.test(pos) || !mob.isWithinRestriction(pos))
+            return retry(pos, now, Reason.DENIED);
+        boolean visible = drop == null ? NpcStoragePath.canReachFrom(level, mob, pos, mob.getEyePosition())
+                : mob.hasLineOfSight(drop);
+        var box = visible && drop == null ? box(level, pos, boundary) : null;
+        if (drop != null && (drop.level() != level || !NpcLoot.available(drop, mob) || !drop.blockPosition().equals(pos)
+                || !plain(drop.getItem(), need.item()) || drop.getItem().getCount() < need.count())
+                || drop == null && visible && (box == null || count(box, need.item()) < need.count()))
+            return retry(pos, now, Reason.SOURCE_CHANGED);
+        if (!close || !visible) {
+            if (!moving(now)) {
+                var route = drop == null ? NpcStoragePath.approach(level, mob, pos) : mob.getNavigation().createPath(drop, 1);
+                if (!follow(route, now)) return retry(pos, now, Reason.UNREACHABLE);
+            }
+            return Result.WORKING;
+        }
+        int before = count(bag, need.item());
+        int available = drop == null ? count(box, need.item()) : drop.getItem().getCount();
+        if (drop == null) {
+            take(box, need);
+            memory.forget(pos);
+            NpcStorageLids.open(level, pos, mob);
+        } else {
+            mob.take(drop, need.count());
+            var left = drop.getItem().copy();
+            left.shrink(need.count());
+            if (left.isEmpty()) drop.discard();
+            else drop.setItem(left);
+        }
+        int left = drop == null ? count(box, need.item()) : drop.isAlive() ? drop.getItem().getCount() : 0;
+        if (available - left != need.count()) return blocked(Reason.RESULT_MISMATCH);
+        put(bag, need);
+        if (count(bag, need.item()) - before != need.count()) return blocked(Reason.RESULT_MISMATCH);
+        experience.finish(true);
+        task.progress();
+        nextPlan = now + fetching.ticks();
+        cancelRoute();
+        return Result.WORKING;
+    }
+
+    private Result retry(BlockPos pos, long now, Reason reason) {
+        if (reason == Reason.UNREACHABLE || reason == Reason.TIMEOUT) experience.finish(false);
+        else experience.cancel(); // A disappearing stack says nothing about the quality of the route.
+        task.failure(reason, pos);
+        memory.forget(pos);
+        if (reason != Reason.SOURCE_CHANGED) unreachable.put(pos, now + 100);
+        cancelRoute();
+        nextPlan = now + 1;
+        return Result.WORKING;
+    }
+
+    private Result deliver(ServerLevel level, PathfinderMob recipient, SimpleContainer bag) {
+        var target = inventory.apply(recipient);
+        var need = commitment;
+        if (!fits(target, need)) return blocked(Reason.FULL);
+        if (mob.distanceToSqr(recipient) > 2.6 * 2.6 || !mob.hasLineOfSight(recipient)) {
+            long now = level.getGameTime();
+            if (!moving(now) && !follow(mob.getNavigation().createPath(recipient, 1), now))
+                return blocked(Reason.UNREACHABLE);
+            return Result.WORKING;
+        }
+        int sourceCount = count(bag, need.item()), targetCount = count(target, need.item());
+        take(bag, need);
+        put(target, need);
+        if (sourceCount - count(bag, need.item()) != need.count() || count(target, need.item()) - targetCount != need.count())
+            return blocked(Reason.RESULT_MISMATCH);
+        experience.finish(true);
+        order.delivered = true;
+        mob.swing(InteractionHand.MAIN_HAND);
+        return Result.DELIVERED;
+    }
+
+    private boolean moving(long now) {
+        // Ground navigation cannot produce a path while a newly spawned worker is
+        // settling onto the floor, or while it is stepping down. Do not blacklist that store.
+        return !mob.onGround() && !mob.isInWater() && !mob.isPassenger()
+                || now < nextMove || path != null && path == mob.getNavigation().getPath() && !mob.getNavigation().isDone();
+    }
+
+    private boolean follow(@Nullable Path route, long now) {
+        if (route == null || !route.canReach() || !mob.getNavigation().moveTo(route, 1.1)) return false;
+        path = mob.getNavigation().getPath();
+        nextMove = now + 8;
+        return true;
+    }
+
+    private void cancelRoute() {
+        if (claimed != null) NpcLoot.release(claimed, mob);
+        claimed = null;
+        if (path != null && mob.getNavigation().getPath() == path) mob.getNavigation().stop();
+        fetching = null;
+        path = null;
+        nextMove = 0;
+        nextSourceCheck = 0;
+    }
+
+    private static boolean fits(SimpleContainer bag, Need need) {
+        int left = need.count();
+        int limit = Math.min(bag.getMaxStackSize(), need.item().getDefaultInstance().getMaxStackSize());
+        for (int i = 0; i < bag.getContainerSize(); i++) {
+            var stack = bag.getItem(i);
+            if (stack.isEmpty() || plain(stack, need.item())) left -= limit - stack.getCount();
+            if (left <= 0) return true;
+        }
+        return false;
+    }
+
+    private static void take(Container bag, Need need) {
+        int left = need.count();
+        for (int i = 0; left > 0 && i < bag.getContainerSize(); i++) {
+            if (plain(bag.getItem(i), need.item())) left -= bag.removeItem(i, left).getCount();
+        }
+        bag.setChanged();
+    }
+
+    private static void put(SimpleContainer bag, Need need) {
+        bag.addItem(new ItemStack(need.item(), need.count()));
+    }
+}

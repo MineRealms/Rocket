@@ -1,0 +1,99 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import static @PACKAGE@.NpcWoodPlan.*;
+
+/** Immutable planning input. Actions resolve ids again in the current server world. */
+record NpcWorkState(UUID actor, ResourceLocation dimension, BlockPos here, BlockPos site, BlockPos destination,
+                    long tick, Map<Item, Integer> inventory, List<Source> sources) {
+    enum Origin { WAREHOUSE, GROUND }
+    record Observation(Origin origin, long tick, Map<Item, Integer> stock) {}
+
+    private static Map<Item, Integer> contents(Container bag, Item product) {
+        var result = new HashMap<Item, Integer>();
+        for (int i = 0; i < bag.getContainerSize(); i++) {
+            var stack = bag.getItem(i);
+            if (relevant(product, stack)) result.merge(stack.getItem(), stack.getCount(), Integer::sum);
+        }
+        return Map.copyOf(result);
+    }
+
+    static final class Memory {
+        private static final int RANGE = 20;
+        private static final int LIMIT = 16;
+        private static final int MAX_AGE = 200;
+        private final Map<BlockPos, Observation> warehouses = new LinkedHashMap<>();
+        private ResourceLocation dimension;
+        private long district;
+        private Item product;
+
+        void forget(BlockPos pos) { warehouses.remove(pos); }
+
+        NpcWorkState observe(ServerLevel level, PathfinderMob mob, long settlement, BlockPos site,
+                             BlockPos destination, Item wanted, Container bag, Predicate<BlockPos> boundary,
+                             Function<BlockPos, Container> permitted, Predicate<BlockPos> deferred) {
+            var world = level.dimension().location();
+            long now = level.getGameTime();
+            if (!world.equals(dimension) || district != settlement || product != wanted) {
+                warehouses.clear();
+                dimension = world;
+                district = settlement;
+                product = wanted;
+            }
+            warehouses.values().removeIf(o -> now - o.tick > MAX_AGE);
+            var boxes = new ArrayList<BlockPos>();
+            var here = mob.blockPosition();
+            for (int x = (here.getX() - RANGE) >> 4; x <= (here.getX() + RANGE) >> 4; x++) {
+                for (int z = (here.getZ() - RANGE) >> 4; z <= (here.getZ() + RANGE) >> 4; z++) {
+                    var chunk = level.getChunkSource().getChunkNow(x, z);
+                    if (chunk == null) continue;
+                    chunk.getBlockEntities().forEach((pos, entity) -> {
+                        if ((entity instanceof ChestBlockEntity || entity instanceof BarrelBlockEntity)
+                                && pos.distSqr(here) <= RANGE * RANGE && pos.distSqr(site) <= RANGE * RANGE
+                                && !deferred.test(pos) && boundary.test(pos) && mob.isWithinRestriction(pos)) boxes.add(pos);
+                    });
+                }
+            }
+            boxes.sort(Comparator.comparingDouble((BlockPos p) -> p.distToCenterSqr(mob.position()))
+                    .thenComparingLong(BlockPos::asLong));
+            for (var pos : boxes.stream().limit(LIMIT).toList()) {
+                if (!NpcStoragePath.canReachFrom(level, mob, pos, mob.getEyePosition())) continue;
+                var box = permitted.apply(pos);
+                forget(pos);
+                if (box != null) warehouses.put(pos, new Observation(Origin.WAREHOUSE, now, contents(box, wanted)));
+            }
+            while (warehouses.size() > LIMIT) warehouses.remove(warehouses.keySet().iterator().next());
+            var stock = new ArrayList<Source>();
+            warehouses.forEach((pos, observation) -> {
+                if (!deferred.test(pos) && pos.distSqr(site) <= RANGE * RANGE && level.hasChunkAt(pos)
+                        && boundary.test(pos) && mob.isWithinRestriction(pos)) {
+                    observation.stock.forEach((item, n) -> stock.add(new Source(pos, null, item, n,
+                            observation.origin, observation.tick)));
+                }
+            });
+            for (var drop : NpcLoot.visibleDrops(mob, RANGE, item -> relevant(wanted, item.getItem())
+                    && !deferred.test(item.blockPosition()) && boundary.test(item.blockPosition())
+                    && mob.isWithinRestriction(item.blockPosition()) && NpcLoot.available(item, mob))) {
+                var stack = drop.getItem();
+                stock.add(new Source(drop.blockPosition(), drop.getUUID(), stack.getItem(), stack.getCount(), Origin.GROUND, now));
+            }
+            return new NpcWorkState(mob.getUUID(), world, here, site, destination, now, contents(bag, wanted), List.copyOf(stock));
+        }
+    }
+}
