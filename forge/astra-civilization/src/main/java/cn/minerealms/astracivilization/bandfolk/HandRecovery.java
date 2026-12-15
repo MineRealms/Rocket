@@ -2,6 +2,7 @@ package cn.minerealms.astracivilization.bandfolk;
 
 import cn.minerealms.astracivilization.storage.NpcAid;
 import cn.minerealms.astracivilization.storage.NpcMedicine;
+import cn.minerealms.astracivilization.storage.NpcLoot;
 import cn.minerealms.astracivilization.storage.NpcStorageLids;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -240,6 +241,7 @@ final class HandRecovery {
             if (takeDrop(level, item)) return true;
             if (canLeave && startSupplyPath(hand.getNavigation().createPath(item.blockPosition(), 0))) {
                 drop = item;
+                NpcLoot.reserve(item, hand);
                 return true;
             }
         }
@@ -293,6 +295,7 @@ final class HandRecovery {
     private void stopSupply() {
         if (supplyPath != null && hand.getNavigation().getPath() == supplyPath) hand.getNavigation().stop();
         supplyPath = null;
+        if (drop != null) NpcLoot.release(drop, hand);
         drop = null;
         box = null;
         errand = null;
@@ -361,7 +364,7 @@ final class HandRecovery {
     private boolean eligibleDrop(ItemEntity item) {
         return item.isAlive() && !item.hasPickUpDelay() && item.getAge() > BandConfig.get().pickupDelayTicks
                 && hand.tickCount >= nextUse && NpcMedicine.treatmentScore(item.getItem(), hand, hand.hunger() >= 80) > 0
-                && hand.hasLineOfSight(item) && HandJobs.unreserved(item);
+                && hand.hasLineOfSight(item) && NpcLoot.available(item, hand);
     }
 
     private boolean takeDrop(ServerLevel level, ItemEntity item) {

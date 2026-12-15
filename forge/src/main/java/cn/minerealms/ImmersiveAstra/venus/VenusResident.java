@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.venus;
 
 import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
+import cn.minerealms.ImmersiveAstra.storage.NpcLoot;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentRest;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -172,7 +173,7 @@ public final class VenusResident extends AbstractVillager implements ResidentBeh
 
     @Override protected void pickUpItem(ItemEntity item) {
         var stack = item.getItem();
-        if (!hasLineOfSight(item) || !wantsToPickUp(stack)) return;
+        if (!hasLineOfSight(item) || !wantsToPickUp(stack) || !NpcLoot.available(item, this)) return;
         int before = stack.getCount();
         final ItemStack remaining;
         if (canEquipLoot(stack)) {

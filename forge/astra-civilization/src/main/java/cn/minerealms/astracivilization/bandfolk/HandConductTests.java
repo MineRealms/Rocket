@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcLoot;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -579,4 +580,47 @@ public final class HandConductTests {
             test.assertTrue(hand.wantsToPickUp(new ItemStack(Items.EMERALD)), "The worker failed to use the space it cleared");
         });
     }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_loan_free_loot", timeoutTicks = 200)
+    public static void aHiredHaulerSortsOreAndLeavesGroundLitter(GameTestHelper test) {
+        var level = test.getLevel();
+        var origin = test.absolutePos(new BlockPos(5, 9, 5));
+        for (var pos : BlockPos.betweenClosed(origin.offset(-2, -1, -2), origin.offset(3, -1, 3)))
+            level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        var boxPos = origin.east();
+        level.setBlockAndUpdate(boxPos, Blocks.BARREL.defaultBlockState());
+        var box = (net.minecraft.world.Container)level.getBlockEntity(boxPos);
+        var crew = new BandData.Band(UUID.randomUUID());
+        var data = BandData.get(level);
+        data.add(crew);
+        var mark = net.minecraft.core.GlobalPos.of(level.dimension(), boxPos);
+        crew.marks.put(mark, BandData.ChestMode.SORT_ORE);
+        crew.strongbox = mark;
+        var hand = (HandEntity)test.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(5, 9, 5));
+        var member = new BandData.Member("Sorter", BandData.Profession.HAULER, BandData.TradeTheme.GEAR);
+        data.addHand(crew, hand.getUUID(), member);
+        hand.syncBand(crew, member);
+        var other = test.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(3, 9, 5));
+        other.setNoAi(true);
+        other.setCanPickUpLoot(false);
+
+        var ore = new ItemEntity(level, hand.getX(), hand.getY(), hand.getZ() + .75, new ItemStack(Items.RAW_IRON, 3));
+        var junk = new ItemEntity(level, hand.getX(), hand.getY(), hand.getZ() + .3, new ItemStack(Items.DIRT, 4));
+        for (var drop : java.util.List.of(ore, junk)) {
+            drop.setDeltaMovement(Vec3.ZERO);
+            level.addFreshEntity(drop);
+        }
+        NpcLoot.reserve(ore, other);
+        test.runAfterDelay(45, () -> {
+            test.assertTrue(ore.isAlive() && box.countItem(Items.RAW_IRON) == 0, "The hauler took another worker's ore");
+            test.assertTrue(junk.isAlive() && box.countItem(Items.DIRT) == 0, "The hauler swept dirt into its strongbox");
+            NpcLoot.release(ore, other);
+        });
+        test.onEachTick(() -> hand.jobs.work(hand));
+        test.succeedWhen(() -> {
+            test.assertTrue(box.countItem(Items.RAW_IRON) == 3 && ore.isRemoved(), "The hauler did not collect or sort the ore after the lease was released");
+            test.assertTrue(box.countItem(Items.DIRT) == 0 && junk.isAlive(), "Ground clutter entered the valuables shipment");
+        });
+    }
+
 }

@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.frontier.europa.Europa;
+import cn.minerealms.ImmersiveAstra.frontier.biology.BioResources;
 import cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
 import cn.minerealms.ImmersiveAstra.venus.VenusContent;
@@ -22,6 +23,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionUtils;
@@ -601,4 +603,28 @@ public final class ResidentGameTests {
         for (var pos : BlockPos.betweenClosed(new BlockPos(1, 2, 1), new BlockPos(13, 2, 12)))
             test.setBlock(pos, Blocks.STONE);
     }
+
+    @GameTest(template = "drift_empty", batch = "alien_selective_loot", timeoutTicks = 230)
+    public static void venusResidentSeeksARecognizedRelicAndIgnoresDirt(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        var post = test.absolutePos(new BlockPos(5, 3, 5));
+        var resident = test.spawn(VenusContent.RESIDENT.get(), new BlockPos(6, 3, 5));
+        resident.restrictTo(post, 12);
+        var relic = new ItemEntity(level, post.getX() + 5.5, post.getY() + .2, post.getZ() + .5,
+                new ItemStack(BioResources.CRYSTAL.get()));
+        var junk = new ItemEntity(level, post.getX() + 1.5, post.getY() + .2, post.getZ() + 1.5, new ItemStack(Items.DIRT));
+        for (var drop : java.util.List.of(relic, junk)) {
+            drop.setDeltaMovement(Vec3.ZERO);
+            drop.setNoPickUpDelay();
+            level.addFreshEntity(drop);
+        }
+        test.succeedWhen(() -> {
+            test.assertTrue(relic.isRemoved() && resident.getInventory().countItem(BioResources.CRYSTAL.get()) == 1,
+                    "The Venus resident did not approach and take the modded collectible");
+            test.assertTrue(junk.isAlive() && resident.getInventory().countItem(Items.DIRT) == 0,
+                    "The Venus resident collected ground clutter");
+        });
+    }
+
 }

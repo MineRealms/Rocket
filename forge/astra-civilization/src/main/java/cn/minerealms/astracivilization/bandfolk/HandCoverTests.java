@@ -320,12 +320,14 @@ public final class HandCoverTests {
         var resident = guard(test, center);
         resident.setProfession(BandData.Profession.HAULER);
         resident.valuables.setItem(0, new ItemStack(Items.STICK, 3));
+        test.assertTrue(HandEntity.isStreetLitter(resident.valuables.getItem(0)), "Common sticks should be treated as litter");
         resident.setNoAi(false);
         test.onEachTick(() -> resident.jobs.storeSupplies(level, resident, null, true));
         test.succeedWhen(() -> {
             var barrel = (BarrelBlockEntity) level.getBlockEntity(groundBin);
             test.assertTrue(barrel.countItem(Items.STICK) == 3 && resident.valuables.isEmpty(),
-                    "Resident did not finish delivering litter to the reachable street bin");
+                    "Resident did not finish delivering litter to the reachable street bin at " + resident.position()
+                            + "; carried sticks: " + resident.valuables.countItem(Items.STICK));
         });
     }
 

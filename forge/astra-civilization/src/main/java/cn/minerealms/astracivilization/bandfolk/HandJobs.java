@@ -1,6 +1,8 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import cn.minerealms.astracivilization.storage.NpcStorageLids;
+import cn.minerealms.astracivilization.storage.NpcLoot;
+import cn.minerealms.astracivilization.storage.NpcMedicine;
 import com.mojang.logging.LogUtils;
 import java.util.*;
 import net.minecraft.core.BlockPos;
@@ -26,7 +28,6 @@ public final class HandJobs {
     enum Step { SEEK_SOURCE, GOTO_SOURCE, EXTRACT, GOTO_DEST, INSERT, SEEK_GROUND, PICKUP, IDLE }
     private record Lease(UUID holder, long end) {}
     private static final Map<ServerLevel,Map<BlockPos,Lease>> LOCKS = new WeakHashMap<>();
-    private static final List<TagKey<Item>> ORE = tags("ores","raw_materials","ingots","nuggets","gems","dusts");
     private static final List<TagKey<Item>> SEEDS = tags("seeds","crops");
     private static final TagKey<Item> CROPS = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("minecraft","crops"));
 
@@ -38,6 +39,7 @@ public final class HandJobs {
     private long nextWorkTick;
     private long nextSupplyCheck;
     private BlockPos supplyStorage;
+    private final Map<BlockPos, Long> storageRetries = new HashMap<>();
     private Path supplyPath;
     private int supplySlot;
     private BlockPos farmTarget;
@@ -50,10 +52,10 @@ public final class HandJobs {
     }
 
     private static ChestMode category(ItemStack stack) {
-        if (stack.isEdible()) return ChestMode.SORT_FOOD;
-        if (HandEntity.isValuable(stack) || ORE.stream().anyMatch(stack::is) || stack.is(Blocks.COBBLESTONE.asItem()))
-            return ChestMode.SORT_ORE;
+        if (stack.isEdible() || NpcMedicine.healingPotion(stack)) return ChestMode.SORT_FOOD;
         if (HandEntity.isStorableGear(stack)) return ChestMode.SORT_GEAR;
+        if (HandEntity.isValuable(stack) || NpcLoot.material(stack) || stack.is(Blocks.COBBLESTONE.asItem()))
+            return ChestMode.SORT_ORE;
         if (stack.is(CROPS) || SEEDS.stream().anyMatch(stack::is)) return ChestMode.SORT_CROP;
         return null;
     }
@@ -86,21 +88,36 @@ public final class HandJobs {
         }
     }
 
+    boolean hasRefuseSpace(HandEntity hand, ItemStack stack) {
+        var level = (ServerLevel) hand.level();
+        var nearby = new LinkedHashSet<BlockPos>();
+        HandStorage.nearby(level, hand, 8, nearby);
+        for (var pos : nearby) {
+            if (!HandStorage.streetBin(level, pos) || HandStorage.locked(level, pos)) continue;
+            var box = HandStorage.available(level, null, pos);
+            if (box != null && capacity(box, stack) > 0) return true;
+        }
+        return false;
+    }
+
     boolean storeSupplies(ServerLevel level, HandEntity hand, Band band, boolean canWalk) {
         if (!cargo.isEmpty() || hand.valuables.isEmpty()) {
             stopStoring(hand);
             return false;
         }
+        long now = level.getGameTime();
         if (supplyStorage != null) {
             if (HandStorage.inReach(level, hand, supplyStorage)) {
                 if (storeAt(level, hand, band, supplySlot, supplyStorage, false)) return true;
-            } else if (canWalk && hand.getNavigation().getPath() == supplyPath && !supplyPath.isDone()) {
-                return true;
+            } else if (canWalk && hand.getNavigation().getPath() == supplyPath) {
+                if (!supplyPath.isDone()) return true;
+                storageRetries.put(supplyStorage, now + 100);
             }
             stopStoring(hand);
         }
-        if (level.getGameTime() < nextSupplyCheck) return false;
-        nextSupplyCheck = level.getGameTime() + 20;
+        if (now < nextSupplyCheck) return false;
+        nextSupplyCheck = now + 20;
+        storageRetries.values().removeIf(until -> until <= now);
         if (!ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
         var nearby = new LinkedHashSet<BlockPos>();
         HandStorage.nearby(level, hand, canWalk ? 8 : 3, nearby);
@@ -119,6 +136,7 @@ public final class HandJobs {
 
     private boolean storeAt(ServerLevel level, HandEntity hand, Band band, int slot, BlockPos pos, boolean canWalk) {
         boolean inReach = HandStorage.inReach(level, hand, pos);
+        if (!inReach && storageRetries.containsKey(pos)) return false;
         var item = hand.valuables.getItem(slot);
         if ((!inReach && !canWalk) || item.isEmpty() || hand.keepsArrows(item)) return false;
         if (band == null && HandEntity.isStreetLitter(item) != HandStorage.streetBin(level, pos)) return false;
@@ -205,23 +223,33 @@ public final class HandJobs {
                 dispatch(level,hand,band);
             }
             case SEEK_GROUND -> {
-                ground=level.getEntitiesOfClass(ItemEntity.class,hand.getBoundingBox().inflate(8),item ->
-                        available(item) && item.distanceToSqr(hand)<=64).stream()
-                        .sorted(Comparator.comparingDouble(item->item.distanceToSqr(hand))).limit(6)
+                var selected = NpcLoot.visibleDrops(hand, 8, item -> available(item, hand)).stream()
                         .filter(item -> storageFor(level, hand, band, item.getItem(), 1) != null)
-                        .map(ItemEntity::getUUID).findFirst().orElse(null);
+                        .findFirst().orElse(null);
+                ground = selected == null ? null : selected.getUUID();
+                if (selected != null) NpcLoot.reserve(selected, hand);
                 travel=0;
                 step=ground==null?Step.IDLE:Step.PICKUP;
             }
             case PICKUP -> {
-                if (!(level.getEntity(ground) instanceof ItemEntity item) || !available(item)
-                        || item.distanceToSqr(hand)>64 || travel++>12) { reset(); break; }
+                if (!(level.getEntity(ground) instanceof ItemEntity item)) { reset(); break; }
+                if (!available(item, hand) || item.distanceToSqr(hand)>64 || travel++>12) {
+                    NpcLoot.release(item, hand);
+                    reset();
+                    break;
+                }
+                NpcLoot.reserve(item, hand);
                 if (item.distanceToSqr(hand)>5 || !hand.hasLineOfSight(item)) {hand.walkTo(item.blockPosition(),1.0);break;}
                 var remaining=item.getItem().copy();
                 destination = storageFor(level, hand, band, remaining, 1);
                 Container storage = BandService.container(level, destination);
-                if (storage == null) { reset(); break; }
+                if (storage == null) {
+                    NpcLoot.release(item, hand);
+                    reset();
+                    break;
+                }
                 cargo=remaining.split(Math.min(Math.max(1,BandConfig.get().haulBatch), capacity(storage, remaining)));
+                NpcLoot.release(item, hand);
                 if (remaining.isEmpty()) item.discard(); else item.setItem(remaining);
                 source=null;
                 travel=0;
@@ -260,16 +288,12 @@ public final class HandJobs {
         return destination!=null && (destination.equals(band.strongbox) || (mode!=null && mode==band.marks.get(destination)));
     }
 
-    private static boolean available(ItemEntity item) {
-        if (!item.isAlive() || item.getItem().isEmpty() || item.hasPickUpDelay() || item.getAge()<=BandConfig.get().pickupDelayTicks) return false;
-        return unreserved(item);
-    }
-
-    static boolean unreserved(ItemEntity item) {
-        // Mojang 1.20.1 exposes the thrower as getOwner(). The private pickup target is saved under Owner.
-        var nbt = new CompoundTag();
-        item.addAdditionalSaveData(nbt);
-        return !nbt.hasUUID("Owner");
+    private static boolean available(ItemEntity item, HandEntity hand) {
+        var stack = item.getItem();
+        return item.getAge() > BandConfig.get().pickupDelayTicks && !HandEntity.isStreetLitter(stack)
+                && (HandEntity.isCollectible(stack) || NpcMedicine.safeFood(stack, hand)
+                    || NpcMedicine.healingPotion(stack) || category(stack) == ChestMode.SORT_CROP)
+                && NpcLoot.available(item, hand);
     }
 
     private static boolean accessible(HandEntity hand, GlobalPos pos) {
@@ -352,12 +376,14 @@ public final class HandJobs {
 
     public void interrupt(HandEntity hand) {
         stopStoring(hand);
-        interruptWork();
+        interruptWork(hand);
     }
 
     boolean isCarrying() { return !cargo.isEmpty(); }
 
-    void interruptWork() {
+    void interruptWork(HandEntity hand) {
+        if (ground != null && hand.level() instanceof ServerLevel level && level.getEntity(ground) instanceof ItemEntity item)
+            NpcLoot.release(item, hand);
         farmTarget=null;
         if (isCarrying()) {
             step = Step.GOTO_DEST;

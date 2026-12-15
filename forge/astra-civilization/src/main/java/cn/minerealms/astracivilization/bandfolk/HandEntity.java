@@ -6,19 +6,17 @@ import cn.minerealms.astracivilization.storage.NpcGroundNavigation;
 import cn.minerealms.astracivilization.storage.NpcRescue;
 import cn.minerealms.astracivilization.storage.NpcSight;
 import cn.minerealms.astracivilization.storage.NpcLoadout;
+import cn.minerealms.astracivilization.storage.NpcLoot;
 import java.util.Locale;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.*;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.InteractionHand;
@@ -48,7 +46,6 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
-import net.minecraftforge.common.Tags;
 import cn.minerealms.astracivilization.bandfolk.BandData.*;
 
 public final class HandEntity extends Villager implements HandTrades.Host {
@@ -65,8 +62,6 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     private static final String GUARD_BOW_ISSUED = "BandfolkGuardBowIssued";
     private static final String CITY_ROLE = "BandfolkCityRole";
     private static final String CITY_POST = "BandfolkCityPost";
-    private static final TagKey<Item> STREET_LITTER = TagKey.create(Registries.ITEM,
-            ResourceLocation.fromNamespaceAndPath(Bandfolk.ID, "street_litter"));
     private static final UUID CREW_ATTRIBUTE = UUID.fromString("9c676652-e106-4376-a255-cac7aea0892f");
     private TradeTheme theme = TradeTheme.FIELD;
     private UUID commander;
@@ -579,13 +574,13 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     @Override public boolean wantsToPickUp(ItemStack stack) {
-        if (isCombatGear(stack) && isBaby()) return false;
+        if (isSleeping() || isTrading() || isCombatGear(stack) && isBaby()) return false;
         if (canEquipDrop(stack)) return true;
-        if (isCollectible(stack)) return !brain.isWorkingHauler() && valuables.canAddItem(stack);
-        return commander == null && super.wantsToPickUp(stack);
+        if (isCollectible(stack)) return getTarget() == null && !brain.isWorkingHauler() && valuables.canAddItem(stack);
+        return !isStreetLitter(stack) && commander == null && super.wantsToPickUp(stack);
     }
 
-    private boolean canEquipDrop(ItemStack stack) {
+    boolean canEquipDrop(ItemStack stack) {
         if (isBaby()) return false;
         if (stack.getItem() instanceof BowItem)
             return getOffhandItem().isEmpty() && !(getMainHandItem().getItem() instanceof BowItem);
@@ -596,11 +591,11 @@ public final class HandEntity extends Villager implements HandTrades.Host {
 
     @Override protected void pickUpItem(ItemEntity item) {
         var stack = item.getItem();
-        if (!isCollectible(stack) && !canSweep(item)) {
+        if (!canGather(item)) return;
+        if (!isCollectible(stack) && !isStreetLitter(stack)) {
             if (commander == null) super.pickUpItem(item);
             return;
         }
-        if (!canGather(item)) return;
         if (canEquipDrop(stack)) {
             equipFoundGear(stack.split(1));
             finishPickup(item, stack, 1);
@@ -612,12 +607,12 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     boolean canGather(ItemEntity item) {
-        return item.isAlive() && !item.hasPickUpDelay() && HandJobs.unreserved(item)
-                && (wantsToPickUp(item.getItem()) || canSweep(item));
+        return (wantsToPickUp(item.getItem()) || canSweep(item)) && NpcLoot.available(item, this);
     }
 
     boolean canSweep(ItemEntity item) {
-        if (wasHired || commander != null || isBaby() || item.getAge() < 200 || !isStreetLitter(item.getItem())
+        if (wasHired || commander != null || isBaby() || isSleeping() || isTrading() || getTarget() != null
+                || item.getAge() < 200 || !isStreetLitter(item.getItem())
                 || !valuables.canAddItem(item.getItem()) || valuables.hasAnyMatching(HandEntity::isStreetLitter)) return false;
         var village = VillageRules.home(this);
         return village != null && village.protects(item.blockPosition())
@@ -625,7 +620,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     static boolean isStreetLitter(ItemStack stack) {
-        return stack.is(STREET_LITTER);
+        return NpcLoot.litter(stack);
     }
 
     boolean rangedStance() { return entityData.get(RANGED_STANCE); }
@@ -698,19 +693,15 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     static boolean isValuable(ItemStack stack) {
-        return stack.is(Tags.Items.GEMS) || stack.is(Items.EMERALD) || stack.is(Items.AMETHYST_SHARD)
-                || stack.is(Items.GOLD_INGOT) || stack.is(Items.NETHERITE_INGOT)
-                || stack.is(Items.NETHERITE_SCRAP) || stack.is(Items.ANCIENT_DEBRIS);
+        return NpcLoot.valuable(stack);
     }
 
     static boolean isCollectible(ItemStack stack) {
-        return !stack.isEmpty() && (isValuable(stack) || isStorableGear(stack));
+        return NpcLoot.priority(stack) > 0;
     }
 
     static boolean isStorableGear(ItemStack stack) {
-        var item = stack.getItem();
-        return isCombatGear(stack) || stack.is(Items.ENCHANTED_BOOK) || item instanceof TieredItem || item instanceof ArrowItem
-                || item instanceof ShieldItem || item instanceof BowItem || item instanceof CrossbowItem || item instanceof ShearsItem;
+        return stack.is(Items.ENCHANTED_BOOK) || NpcLoot.equipment(stack);
     }
 
     public static boolean isCombatGear(ItemStack stack) {

@@ -7,6 +7,7 @@ import cn.minerealms.ImmersiveAstra.storage.NpcEmergency;
 import cn.minerealms.ImmersiveAstra.storage.NpcRescue;
 import cn.minerealms.ImmersiveAstra.storage.NpcSight;
 import cn.minerealms.ImmersiveAstra.storage.NpcLoadout;
+import cn.minerealms.ImmersiveAstra.storage.NpcLoot;
 import cn.minerealms.ImmersiveAstra.storage.NpcMedicine;
 import cn.minerealms.ImmersiveAstra.storage.NpcStorageLids;
 import cn.minerealms.ImmersiveAstra.storage.NpcStoragePath;
@@ -46,7 +47,6 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.AxeItem;
-import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -63,7 +63,6 @@ import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.Tags;
 import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.MobSpawnEvent;
@@ -419,9 +418,7 @@ public final class ResidentBehavior {
     }
 
     private boolean valuable(ItemStack stack) {
-        return biological() && (weapon(stack) || stack.getItem() instanceof BowItem || stack.getItem() instanceof ArrowItem
-                || stack.is(Tags.Items.GEMS) || stack.is(Items.ENCHANTED_BOOK)
-                || stack.is(Items.GOLD_INGOT) || stack.is(Items.ENCHANTED_GOLDEN_APPLE));
+        return biological() && (weapon(stack) || NpcLoot.priority(stack) > 0);
     }
 
     private boolean acceptsDrop(ItemStack stack) {
@@ -582,8 +579,11 @@ public final class ResidentBehavior {
     }
 
     private boolean canCarryToStore(Container box) {
-        for (int i = 0; i < box.getContainerSize(); i++) {
-            if (box.getItem(i).isEmpty()) return true;
+        var carried = inventory();
+        for (int i = 0; i < carried.getContainerSize(); i++) {
+            // Each matching stack can be topped up even when every slot is occupied.
+            var stack = carried.getItem(i);
+            if (valuable(stack) && NpcLoot.canDeposit(box, stack)) return true;
         }
         return false;
     }
@@ -656,10 +656,7 @@ public final class ResidentBehavior {
                 if (findBox(level, stores, candidate -> medicine(candidate) >= 0
                         || equipmentSlot(candidate) >= 0 || carrying && canCarryToStore(candidate))) return true;
             }
-            var items = level.getEntitiesOfClass(ItemEntity.class, mob.getBoundingBox().inflate(6, 2, 6),
-                    item -> validDrop(item) && mob.hasLineOfSight(item));
-            items.sort(Comparator.comparingDouble(mob::distanceToSqr));
-            for (var item : items.stream().limit(3).toList()) {
+            for (var item : NpcLoot.visibleDrops(mob, 8, this::validDrop)) {
                 if (mob.distanceToSqr(item) <= 3 || plan(item.blockPosition(), 0)) {
                     drop = item;
                     return true;
@@ -669,8 +666,8 @@ public final class ResidentBehavior {
         }
 
         private boolean validDrop(ItemEntity item) {
-            return item.isAlive() && !item.hasPickUpDelay() && mob.isWithinRestriction(item.blockPosition())
-                    && acceptsDrop(item.getItem());
+            return mob.isWithinRestriction(item.blockPosition()) && acceptsDrop(item.getItem())
+                    && NpcLoot.available(item, mob);
         }
 
         private boolean findBox(ServerLevel level, List<BlockPos> stores, Predicate<Container> useful) {
@@ -703,6 +700,7 @@ public final class ResidentBehavior {
         @Override public void start() {
             done = false;
             busy = true;
+            if (drop != null) NpcLoot.reserve(drop, mob);
             deadline = mob.tickCount + 145;
             if (route != null && !mob.getNavigation().moveTo(route, .85)) done = true;
         }
@@ -763,6 +761,7 @@ public final class ResidentBehavior {
             releaseRoute();
             aid.stop();
             box = null;
+            if (drop != null) NpcLoot.release(drop, mob);
             drop = null;
             patient = null;
         }

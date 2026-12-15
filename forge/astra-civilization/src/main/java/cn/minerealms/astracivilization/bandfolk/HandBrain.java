@@ -1,6 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import cn.minerealms.astracivilization.storage.NpcCombat;
+import cn.minerealms.astracivilization.storage.NpcLoot;
 import cn.minerealms.astracivilization.storage.NpcSight;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -63,6 +64,7 @@ final class HandBrain {
     private final LinkedHashMap<BlockPos, Integer> blockedDestinations = new LinkedHashMap<>();
     private Path directedPath;
     private ItemEntity supply;
+    private Path supplyRoute;
     private LivingEntity lockedTarget;
     private Vec3 chaseOrigin;
     private boolean lockedFromAssistance;
@@ -105,8 +107,8 @@ final class HandBrain {
                 stopScavenging();
                 return true;
             }
-            if (hand.tickCount < lootDeadline && hand.canGather(supply) && hand.distanceToSqr(supply) <= 36
-                    && !hand.getNavigation().isDone()) {
+            if (hand.tickCount < lootDeadline && hand.canGather(supply) && hand.distanceToSqr(supply) <= 64
+                    && hand.getNavigation().getPath() == supplyRoute && !hand.getNavigation().isDone()) {
                 hand.getLookControl().setLookAt(supply, 30, 30);
                 return true;
             }
@@ -116,16 +118,17 @@ final class HandBrain {
                 || !ForgeEventFactory.getMobGriefingEvent(hand.level(), hand)) return false;
         if (weaponsOnly) nextWeaponScan = hand.tickCount + 16;
         else nextLootScan = hand.tickCount + 20 + hand.getRandom().nextInt(12);
-        double reach = canLeave ? 6 : 1.5;
+        double reach = canLeave ? 8 : 1.5;
         var nearby = hand.level().getEntitiesOfClass(ItemEntity.class, hand.getBoundingBox().inflate(reach, 2, reach), item -> {
             var stack = item.getItem();
             return hand.distanceToSqr(item) <= reach * reach
                     && (weaponsOnly ? HandEntity.isMeleeWeapon(stack) : HandEntity.isCollectible(stack) || hand.canSweep(item))
                     && hand.hasLineOfSight(item) && hand.canGather(item);
-        }).stream().sorted(Comparator.comparing((ItemEntity item) -> !HandEntity.isCombatGear(item.getItem()))
-                .thenComparing(item -> !HandEntity.isCollectible(item.getItem()))
+        }).stream().sorted(Comparator.comparing((ItemEntity item) -> !hand.canEquipDrop(item.getItem()))
+                .thenComparing(Comparator.comparingInt((ItemEntity item) -> NpcLoot.priority(item.getItem())).reversed())
                 .thenComparingDouble(hand::distanceToSqr)).limit(4).toList();
         for (var candidate : nearby) {
+            if (HandEntity.isStreetLitter(candidate.getItem()) && !hand.jobs.hasRefuseSpace(hand, candidate.getItem())) continue;
             if (hand.distanceToSqr(candidate) <= 2.25) {
                 int count = candidate.getItem().getCount();
                 hand.pickUpItem(candidate);
@@ -137,7 +140,9 @@ final class HandBrain {
                 var path = hand.getNavigation().createPath(candidate.blockPosition(), 0);
                 if (path == null || !path.canReach() || !hand.getNavigation().moveTo(path, 0.9)) continue;
                 supply = candidate;
-                lootDeadline = hand.tickCount + 65;
+                supplyRoute = hand.getNavigation().getPath();
+                NpcLoot.reserve(candidate, hand);
+                lootDeadline = hand.tickCount + 80;
                 return true;
             }
         }
@@ -148,8 +153,10 @@ final class HandBrain {
 
     void stopScavenging() {
         if (supply == null) return;
+        NpcLoot.release(supply, hand);
         supply = null;
-        hand.getNavigation().stop();
+        if (hand.getNavigation().getPath() == supplyRoute) hand.getNavigation().stop();
+        supplyRoute = null;
     }
 
     void usePathDoors() {
@@ -303,7 +310,7 @@ final class HandBrain {
             roam(hand.blockPosition(), 5, 0.55);
             return;
         }
-        if (order != Order.WORK) hand.jobs.interruptWork();
+        if (order != Order.WORK) hand.jobs.interruptWork(hand);
         boolean canLeaveForSupplies = (order == Order.WORK || order == Order.PATROL)
                 && (guard || !level.isNight() || !level.canSeeSky(hand.blockPosition()));
         if (hand.getTradingPlayer() == null && (canLeaveForSupplies && scavenge()
