@@ -19,13 +19,13 @@ import net.minecraft.world.phys.shapes.*;
 
 public final class Asteroids {
     private Asteroids(){}
-    private static final String[] TYPES={"carbon_crust","silicate_crust","meteoric_iron","frost_breccia","void_breccia",
+    static final String[] TYPES={"carbon_crust","silicate_crust","meteoric_iron","frost_breccia","void_breccia",
             "carbon_seam","olivine_seam","nickel_seam","ice_seam","resonant_seam"};
     public static EntityType<AsteroidEntity> type(){return AsteroidPlatform.TYPE.get();}
     public static List<Vec3> crewPositions(ServerLevel level){return Vessels.occupiedOrigins(level);}
     private static long id(Rock r){return BlockPos.asLong(r.x(),r.y(),r.z());}
     static final Map<Long,AsteroidEntity> client=new LinkedHashMap<>();
-    private record Dig(long tick,BlockPos pos,float progress){}
+    record Dig(long tick,BlockPos pos,float progress){}
     static final class World {
         final Map<Long,AsteroidShape.Edits> mined=new HashMap<>();
         final LinkedHashMap<Long,AsteroidShape> cache=new LinkedHashMap<>(32,.75f,true);
@@ -62,6 +62,14 @@ public final class Asteroids {
             mined.put(key,body.edits);dirty.run();
             var message=new CompoundTag();message.putLong("at",key);message.putLong("cut",pos.asLong());
             subscriptions.forEach((p,set)->{if(set.contains(key)&&!p.isRemoved())AsteroidPlatform.send(p,message);});
+        }
+        void changedSections(AsteroidShape body,CompoundTag sections){
+            long key=id(body.rock());
+            mined.put(key,body.edits);
+            dirty.run();
+            subscriptions.forEach((p,set)->{
+                if(set.contains(key)&&!p.isRemoved())sendEdits(p,key,sections);
+            });
         }
         private void open(ServerPlayer p,AsteroidShape s){
             var tag=s.describe();
@@ -155,7 +163,7 @@ public final class Asteroids {
         int d=Math.max(32,rock.range());
         return min<rock.y()+d+1&&max>rock.y()-d;
     }
-    private static boolean bodies(Level level,AABB area,Predicate<AsteroidShape> test){
+    static boolean bodies(Level level,AABB area,Predicate<AsteroidShape> test){
         if(!level.dimension().equals(Expeditions.BELT)||area.maxY<=0||area.minY>=BeltField.HEIGHT)return false;
         if(level.isClientSide){
             for(var e:client.values())if(e.level()==level&&test.test(e.shape()))return true;
