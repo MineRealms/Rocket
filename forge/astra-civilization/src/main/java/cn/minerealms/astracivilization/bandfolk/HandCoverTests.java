@@ -17,11 +17,17 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.behavior.ShowTradesToPlayer;
+import net.minecraft.world.entity.ai.behavior.UseBonemeal;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
@@ -99,10 +105,97 @@ public final class HandCoverTests {
         });
     }
 
+    @GameTest(template = "hand_meadow", batch = "bandfolk_work_preserves_weapon")
+    public static void tradePreviewAndFarmingPreserveVillageWeapons(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = platform(test);
+        var hand = guard(test, center);
+        var weapon = new ItemStack(Items.IRON_SWORD);
+        weapon.setDamageValue(17);
+        hand.setItemSlot(EquipmentSlot.MAINHAND, weapon);
+
+        var customer = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "VillageCustomer"));
+        customer.setPos(Vec3.atBottomCenterOf(center.east()));
+        customer.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.EMERALD));
+        hand.getOffers().add(new MerchantOffer(new ItemStack(Items.EMERALD), new ItemStack(Items.BREAD), 8, 2, 0.05F));
+        hand.getBrain().setMemory(MemoryModuleType.INTERACTION_TARGET, customer);
+        var preview = new ShowTradesToPlayer(400, 1600);
+        test.assertTrue(preview.tryStart(level, hand, level.getGameTime()), "The player did not trigger the vanilla trade preview");
+        preview.tickOrStop(level, hand, level.getGameTime() + 1);
+        test.assertTrue(ItemStack.matches(hand.getMainHandItem(), weapon), "Previewing a trade overwrote the weapon");
+        preview.doStop(level, hand, level.getGameTime() + 2);
+        test.assertTrue(ItemStack.matches(hand.getMainHandItem(), weapon), "Ending a trade preview cleared the weapon");
+
+        hand.getBrain().eraseMemory(MemoryModuleType.LOOK_TARGET);
+        hand.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        hand.getInventory().addItem(new ItemStack(Items.BONE_MEAL, 4));
+        var crop = center.east();
+        level.setBlockAndUpdate(crop.below(), Blocks.FARMLAND.defaultBlockState());
+        level.setBlockAndUpdate(crop, Blocks.WHEAT.defaultBlockState());
+        var farming = new UseBonemeal();
+        test.assertTrue(farming.tryStart(level, hand, level.getGameTime()), "The villager did not start applying bone meal");
+        test.assertTrue(ItemStack.matches(hand.getMainHandItem(), weapon), "Starting farm work hid the weapon in the real slot");
+        farming.tickOrStop(level, hand, level.getGameTime() + 1);
+        farming.doStop(level, hand, level.getGameTime() + 2);
+        test.assertTrue(ItemStack.matches(hand.getMainHandItem(), weapon), "Ending farm work cleared the weapon");
+        test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_witness_arms", timeoutTicks = 110)
+    public static void unarmedLegacyResidentDrawsAndStrikesAWitnessedTntCarrier(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = platform(test);
+        var hand = guard(test, center);
+        long id = ChunkPos.asLong(center);
+        var village = VillageTerritories.get(level).register(id, java.util.Set.of(id));
+        var entrance = center.east(3);
+        village.rememberFootprint(List.of(new BoundingBox(entrance.getX(), center.getY() - 1, entrance.getZ() - 2,
+                entrance.getX() + 5, center.getY() + 4, entrance.getZ() + 2)));
+        hand.setHomeVillage(id);
+        hand.equipStartingGear();
+        hand.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        hand.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        hand.setNoAi(false);
+
+        var hits = new java.util.concurrent.atomic.AtomicInteger();
+        var intruder = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "DangerousIntruder")) {
+            @Override public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
+                if (source.getEntity() != hand || amount <= 0) return false;
+                hits.incrementAndGet();
+                return true;
+            }
+        };
+        var threshold = center.east();
+        intruder.setPos(Vec3.atBottomCenterOf(threshold));
+        level.addNewPlayer(intruder);
+        Runnable remove = () -> {
+            if (!intruder.isRemoved()) level.removePlayerImmediately(intruder, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+        };
+        test.runAfterDelay(106, remove);
+        test.startSequence().thenIdle(5).thenExecute(() -> {
+            test.assertTrue(hand.getMainHandItem().is(Items.IRON_SWORD) && hand.getTarget() == null
+                            && !hand.displaysGear(InteractionHand.MAIN_HAND),
+                    "The old loadout was not repaired quietly before the incident");
+            test.assertTrue(!village.contains(center) && village.canRespondFrom(center) && village.contains(threshold),
+                    "The fixture did not place the guard just outside the entrance");
+            face(hand, threshold);
+            intruder.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.TNT));
+            VillageRules.observeHeldHazard(intruder);
+            test.assertTrue(village.wanted.containsKey(intruder.getUUID()), "The TNT held at the entrance did not trigger a warrant");
+        }).thenWaitUntil(() -> test.assertTrue(hand.getTarget() == intruder && hand.displaysGear(InteractionHand.MAIN_HAND)
+                                && hits.get() > 0,
+                        "The local resident did not draw its weapon and deliver a real melee hit"))
+                .thenExecute(() -> intruder.setPos(Vec3.atBottomCenterOf(center.west(5))))
+                .thenWaitUntil(() -> test.assertTrue(hand.getTarget() == null, "The resident pursued outside its territory"))
+                .thenExecute(remove).thenSucceed();
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_collect_and_support")
     public static void villageHandsGatherNearbyValuablesAndSupportAnEngagedAlly(GameTestHelper test) {
         var level = test.getLevel();
-        var center = platform(test);
+        var center = test.absolutePos(new BlockPos(2, 2, 5)).atY(230);
+        for (var floor : BlockPos.betweenClosed(center.offset(-1, -1, -1), center.offset(20, -1, 1)))
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
         var hand = guard(test, center);
         face(hand, center.east());
         var ally = guard(test, center.east(18));
@@ -118,15 +211,28 @@ public final class HandCoverTests {
         level.addFreshEntity(item);
         test.assertTrue(hand.brain.scavenge() && item.isRemoved() && hand.valuables.countItem(Items.EMERALD) == 2,
                 "The hand did not pick up valuables already within reach");
-        test.assertTrue(hand.brain.villageSupport() == enemy, "The hand missed its village ally fighting 18 blocks away");
-        for (var block : BlockPos.betweenClosed(center.east(6), center.east(6).above(2)))
-            level.setBlockAndUpdate(block, Blocks.STONE.defaultBlockState());
-        test.assertTrue(hand.brain.villageSupport() == null, "The hand shared a distant target through a solid wall");
-        for (var block : BlockPos.betweenClosed(center.east(6), center.east(6).above(2)))
-            level.removeBlock(block, false);
-        ally.setHomeVillage(village + 1);
-        test.assertTrue(hand.brain.villageSupport() == null, "The hand shared a target with an unrelated village");
-        test.succeed();
+        var allyChunk = new ChunkPos(ally.blockPosition());
+        var threatChunk = new ChunkPos(enemy.blockPosition());
+        boolean forcedAlly = level.setChunkForced(allyChunk.x, allyChunk.z, true);
+        boolean forcedEnemy = level.setChunkForced(threatChunk.x, threatChunk.z, true);
+        Runnable releaseChunks = () -> {
+            if (forcedAlly) level.setChunkForced(allyChunk.x, allyChunk.z, false);
+            if (forcedEnemy) level.setChunkForced(threatChunk.x, threatChunk.z, false);
+        };
+        test.runAfterDelay(80, releaseChunks);
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(
+                        level.getEntitiesOfClass(HandEntity.class, ally.getBoundingBox()).contains(ally),
+                        "The distant ally's entity section did not load"))
+                .thenExecute(() -> {
+                    test.assertTrue(hand.brain.villageSupport() == enemy, "The hand missed its village ally fighting 18 blocks away");
+                    var wall = BlockPos.betweenClosed(center.east(6), center.east(6).above(2));
+                    for (var block : wall) level.setBlockAndUpdate(block, Blocks.STONE.defaultBlockState());
+                    test.assertTrue(hand.brain.villageSupport() == null, "The hand shared a distant target through a solid wall");
+                    for (var block : wall) level.removeBlock(block, false);
+                    ally.setHomeVillage(village + 1);
+                    test.assertTrue(hand.brain.villageSupport() == null, "The hand shared a target with an unrelated village");
+                    releaseChunks.run();
+                }).thenSucceed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_controlled_drop", timeoutTicks = 105)
@@ -652,6 +758,40 @@ public final class HandCoverTests {
         for (var floor : BlockPos.betweenClosed(center.offset(-1, -1, -1), center.offset(7, -1, 1)))
             level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
         return center;
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_elevated_firing_lane", timeoutTicks = 200)
+    public static void villageArcherMovesAroundAnAllyAndHitsARaisedEnemy(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = platform(test);
+        for (var pos : BlockPos.betweenClosed(center.offset(-3, -1, -4), center.offset(10, -1, 4)))
+            level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        var archer = guard(test, center);
+        archer.equipStartingGear();
+        var bow = archer.getOffhandItem();
+        test.assertTrue(bow.is(Items.BOW), "The wardens' issued loadout did not include a bow");
+        archer.setNoAi(false);
+        level.setBlockAndUpdate(center.east(2), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(center.east(2).above(), Blocks.STONE.defaultBlockState());
+        var ally = guard(test, center.east(2).above(2));
+        var perch = center.offset(8, 3, 0);
+        level.setBlockAndUpdate(perch.below(), Blocks.STONE_BRICKS.defaultBlockState());
+        var enemy = EntityType.ZOMBIE.create(level);
+        enemy.setNoAi(true);
+        enemy.setNoGravity(true);
+        enemy.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        enemy.setPos(Vec3.atBottomCenterOf(perch));
+        level.addFreshEntity(enemy);
+        float allyHealth = ally.getHealth();
+        test.onEachTick(() -> archer.brain.defendVillage(enemy));
+        test.succeedWhen(() -> {
+            test.assertTrue(enemy.getHealth() < enemy.getMaxHealth() && bow.getDamageValue() > 0
+                            && Math.abs(archer.getZ() - center.getZ() - .5) >= .25
+                            && ally.getHealth() == allyHealth && level.getBlockState(perch.below()).is(Blocks.STONE_BRICKS),
+                    "Archer at " + archer.position() + ", start " + center + ", bow wear " + bow.getDamageValue()
+                            + ", enemy health " + enemy.getHealth() + ", ally health " + ally.getHealth()
+                            + ", footing " + level.getBlockState(perch.below()));
+        });
     }
 
     private static HandEntity guard(GameTestHelper test, BlockPos pos) {

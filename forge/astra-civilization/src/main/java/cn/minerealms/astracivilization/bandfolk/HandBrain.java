@@ -31,6 +31,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.phys.HitResult;
@@ -41,6 +42,8 @@ import cn.minerealms.astracivilization.bandfolk.BandData.*;
 final class HandBrain {
     private static final TagKey<EntityType<?>> CREW_ENEMIES = TagKey.create(Registries.ENTITY_TYPE,
             ResourceLocation.fromNamespaceAndPath(Bandfolk.ID, "crew_enemies"));
+    private static final TagKey<Block> FORTIFICATIONS = TagKey.create(Registries.BLOCK,
+            ResourceLocation.fromNamespaceAndPath(Bandfolk.ID, "city_fortifications"));
     private static final int SIGHT_GRACE_TICKS = 40;
     private static final int INTRUDER_RADIUS = 8;
     private static final int COMBAT_INTERVAL = 4;
@@ -69,10 +72,12 @@ final class HandBrain {
 
     private boolean canClearCover(LivingEntity target, BlockPos pos) {
         if (hand.commander() != null) return false;
+        var level = (ServerLevel)hand.level();
         var home = VillageRules.home(hand);
+        if (home != null && home.protects(pos) && level.getBlockState(pos).is(FORTIFICATIONS)) return false;
         if (target instanceof ServerPlayer player && home != null && VillageRules.withinPursuit(hand, player))
             return home.contains(pos);
-        var village = VillageTerritories.at((ServerLevel)hand.level(), pos);
+        var village = VillageTerritories.at(level, pos);
         return village == null || village == home;
     }
 
@@ -192,8 +197,12 @@ final class HandBrain {
             VillageRules.shareMeal(hand, village);
         } else if (hand.profession() == Profession.WARDEN && villagerBrain.isActive(Activity.IDLE)
                 && !villagerBrain.hasMemoryValue(MemoryModuleType.WALK_TARGET)) {
-            var destination = LandRandomPos.getPos(hand, 8, 3, pos -> village.contains(pos) && level.hasChunkAt(pos)
-                    ? hand.getWalkTargetValue(pos) : Double.NEGATIVE_INFINITY);
+            var post = hand.cityGuardPost();
+            var destination = post != null && !post.closerThan(hand.blockPosition(), 5) && village.contains(post)
+                    ? Vec3.atBottomCenterOf(post)
+                    : LandRandomPos.getPos(hand, 8, 3, pos -> village.contains(pos) && level.hasChunkAt(pos)
+                            && (post == null || post.closerThan(pos, 8))
+                            ? hand.getWalkTargetValue(pos) : Double.NEGATIVE_INFINITY);
             if (destination != null)
                 villagerBrain.setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(destination, 0.75F, 0));
         }
@@ -489,7 +498,8 @@ final class HandBrain {
     @Nullable LivingEntity villageSupport() {
         if (hand.isSleeping()) return null;
         return combat.supportTarget(ally -> ally instanceof HandEntity fellow && sameVillage(fellow),
-                target -> target instanceof Enemy && canEngage(target));
+                target -> target instanceof Enemy && canEngage(target)
+                        || target instanceof ServerPlayer suspect && VillageRules.withinPursuit(hand, suspect));
     }
 
     @Nullable LivingEntity visibleIntruder(Vec3 post) {
@@ -538,7 +548,20 @@ final class HandBrain {
     }
 
     private boolean withinMeleeReach(LivingEntity target) {
-        return hand.distanceToSqr(target) <= 4 && hand.hasLineOfSight(target);
+        return hand.distanceToSqr(target) <= 4 && NpcCombat.hasMeleeOpening(hand, target);
+    }
+
+    private boolean clearMeleeApproach(LivingEntity target) {
+        if (Math.abs(hand.getY() - target.getY()) > .5 || !NpcCombat.hasMeleeOpening(hand, target)) return false;
+        var level = hand.level();
+        var offset = target.position().subtract(hand.position());
+        for (int step = 1; step <= 3; step++) {
+            var move = offset.scale(step / 3.0);
+            var floor = BlockPos.containing(hand.position().add(move)).below();
+            if (!level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)
+                    || level.getBlockCollisions(hand, hand.getBoundingBox().move(move)).iterator().hasNext()) return false;
+        }
+        return true;
     }
 
     private boolean inCombatRange(@Nullable LivingEntity target) {
@@ -563,10 +586,17 @@ final class HandBrain {
                     && HandEntity.isMeleeWeapon(hand.getMainHandItem());
             // Use a wider margin to switch back to a bow than to start a melee attack.
             boolean closingForMelee = canAdvance && !hand.rangedStance() && !hand.needsWeapon()
-                    && !NpcCombat.isRaised(hand, target) && hand.distanceToSqr(target) <= 9 && hand.hasLineOfSight(target);
+                    && !NpcCombat.isRaised(hand, target) && hand.distanceToSqr(target) <= 9
+                    && clearMeleeApproach(target);
             if (!finishingMeleeSwing && !closingForMelee && combat.shoot(level, target)) {
                 hand.setRangedStance(true);
                 combat.stopDig();
+                return;
+            }
+            if (closingForMelee) {
+                stopRangedAttack();
+                combat.stopDig();
+                walk(target.blockPosition(), 1.15);
                 return;
             }
             stopRangedAttack();
@@ -576,6 +606,12 @@ final class HandBrain {
                 return;
             }
             if (combat.openBlockingDoor(level, target)) { nextPath = 0; return; }
+            var village = VillageRules.home(hand);
+            if (combat.takeFiringPosition(level, target, pos -> village == null || village.canRespondFrom(pos))) {
+                hand.setRangedStance(true);
+                combat.stopDig();
+                return;
+            }
             if (combat.diggingFor(target) && combat.dig(level, target)) return;
             if (walk(target.blockPosition(), 1.15)) combat.stopDig();
             else if (combat.descendToward(level, target)) combat.stopDig();
@@ -583,7 +619,6 @@ final class HandBrain {
             return;
         }
         stopRangedAttack();
-        hand.setCombatReady(true);
         combat.stopDig();
         hand.getNavigation().stop();
         strike(target);
@@ -603,6 +638,7 @@ final class HandBrain {
             return;
         }
         stopRangedAttack();
+        hand.setCombatReady(true);
         var direction = target.position().subtract(hand.position());
         if (NpcCombat.isRaised(hand, target)) direction = direction.multiply(1, 0, 1);
         var toward = direction.normalize().scale(24);

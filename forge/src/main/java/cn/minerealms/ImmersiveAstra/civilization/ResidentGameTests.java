@@ -140,6 +140,9 @@ public final class ResidentGameTests {
         zombie.setPos(Vec3.atBottomCenterOf(center.east(19)));
         test.assertTrue(level.addFreshEntity(porter) && level.addFreshEntity(zombie),
                 "The Mars defense fixture did not load both mobs");
+        // Keep this a melee pursuit test when the resident's generated kit includes a bow.
+        porter.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        porter.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
         var initialTime = level.getDayTime();
         level.setDayTime(6000);
         test.runAfterDelay(215, () -> level.setDayTime(initialTime));

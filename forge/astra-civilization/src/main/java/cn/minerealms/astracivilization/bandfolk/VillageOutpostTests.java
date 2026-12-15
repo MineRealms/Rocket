@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -22,6 +23,7 @@ import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
@@ -59,39 +61,98 @@ public final class VillageOutpostTests {
     @GameTest(template = "hand_meadow", batch = "bandfolk_village_height")
     public static void villageTerrainProtectionKeepsItsHeightAfterReload(GameTestHelper test) {
         var level = test.getLevel();
-        var house = test.absolutePos(new BlockPos(5, 2, 5)).atY(98);
+        var chunk = new ChunkPos(test.absolutePos(new BlockPos(5, 2, 5)));
+        var house = chunk.getBlockAt(15, 98, 8);
         var sky = house.atY(220);
+        var porch = house.east();
+        var outbuilding = house.east(12);
+        var openGround = house.east(6);
         var data = VillageTerritories.get(level);
-        long chunk = ChunkPos.asLong(house);
-        var village = data.register(chunk, Set.of(chunk));
+        var village = data.register(chunk.toLong(), Set.of(chunk.toLong()));
         var piece = new BoundingBox(house.getX(), 92, house.getZ(), house.getX(), 104, house.getZ());
+        var annex = new BoundingBox(outbuilding.getX(), 97, outbuilding.getZ(), outbuilding.getX(), 101, outbuilding.getZ());
         village.rememberTerrain(piece);
-        village.rememberFootprint(java.util.List.of(piece));
-        var openGround = Math.floorMod(house.getX(), 16) == 15 ? house.west() : house.east();
-        test.assertTrue(VillageTerritories.protectsTerrain(level, house)
+        village.rememberFootprint(java.util.List.of(piece, annex));
+        test.assertTrue(VillageTerritories.at(level, porch) == village && VillageTerritories.at(level, outbuilding) == village
                         && VillageTerritories.protectsTerrain(level, house.atY(110))
                         && !VillageTerritories.protectsTerrain(level, sky)
                         && VillageTerritories.at(level, openGround) == null,
-                "Village terrain protection did not stop beyond the buildings");
-        var restored = VillageTerritories.load(data.save(new CompoundTag())).byId(chunk);
-        test.assertTrue(restored != null && restored.protectsAtHeight(house.getY())
-                        && !restored.protectsAtHeight(sky.getY()) && restored.contains(sky) && !restored.contains(openGround),
-                "Height-aware terrain protection or the separate claim footprint was lost on reload");
+                "A house entrance or outbuilding crossed the village boundary, or protection reached vacant terrain");
+
+        var legacySave = data.save(new CompoundTag());
+        for (var entry : legacySave.getList("Villages", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            var storedVillage = (CompoundTag) entry;
+            if (storedVillage.getLong("Start") == village.id)
+                storedVillage.putLongArray("Chunks", new long[] {chunk.toLong()});
+        }
+        var restored = VillageTerritories.load(legacySave).byId(village.id);
+        test.assertTrue(restored != null && restored.protects(house)
+                        && !restored.protects(sky) && restored.contains(porch) && restored.contains(outbuilding)
+                        && !restored.contains(openGround),
+                "The legacy save did not restore the height limits and reindex every building and entrance");
         test.succeed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_village_generation")
-    public static void vanillaVillagePoolsHaveRoomToGrow(GameTestHelper test) {
-        var access = test.getLevel().registryAccess();
+    public static void cityStateGeneratesGatesResidentsAndACompleteClaim(GameTestHelper test) {
+        var level = test.getLevel();
+        var access = level.registryAccess();
         var registry = access.registryOrThrow(Registries.STRUCTURE);
         var ops = RegistryOps.create(JsonOps.INSTANCE, access);
         for (String variant : java.util.List.of("plains", "desert", "savanna", "snowy", "taiga")) {
             var jigsaw = (JigsawStructure) registry.get(ResourceLocation.fromNamespaceAndPath("minecraft", "village_" + variant));
             var json = JigsawStructure.CODEC.encodeStart(ops, jigsaw).result().orElseThrow().getAsJsonObject();
-            test.assertTrue(json.get("size").getAsInt() == 7 && json.get("max_distance_from_center").getAsInt() == 104,
-                    "Village world generation is still using the old limits for " + variant);
+            test.assertTrue(json.get("start_pool").getAsString().equals("bandfolk:citystates/" + variant)
+                            && json.get("start_jigsaw_name").getAsString().equals("bandfolk:city_center"),
+                    "The regular village generator is not using the city-state pool for " + variant);
         }
-        test.succeed();
+
+        var structure = registry.get(ResourceLocation.fromNamespaceAndPath("minecraft", "village_plains"));
+        var startChunk = new ChunkPos(test.absolutePos(BlockPos.ZERO).offset(256, 0, 256));
+        var chunkSource = level.getChunkSource();
+        var generator = chunkSource.getGenerator();
+        var start = structure.generate(access, generator, generator.getBiomeSource(), chunkSource.randomState(),
+                level.getStructureManager(), level.getSeed(), startChunk, 0, level, biome -> true);
+        test.assertTrue(start.isValid() && start.getPieces().size() == 1, "The city-state did not create a valid structure start");
+        var box = start.getPieces().get(0).getBoundingBox();
+        test.assertTrue(box.getXSpan() == 63 && box.getZSpan() == 63, "The city-state footprint has the wrong size");
+        var structureManager = level.structureManager();
+        var originChunk = level.getChunk(startChunk.x, startChunk.z);
+        structureManager.setStartForStructure(SectionPos.bottomOf(originChunk), structure, start, originChunk);
+        int ground = box.minY() + 5;
+        int doors = 0;
+        int beds = 0;
+        var cityChunks = ChunkPos.rangeClosed(new ChunkPos(new BlockPos(box.minX(), ground, box.minZ())),
+                new ChunkPos(new BlockPos(box.maxX(), ground, box.maxZ()))).toList();
+        cityChunks.forEach(chunk -> level.getChunk(chunk.x, chunk.z));
+        for (var chunk : cityChunks) {
+            var loaded = level.getChunk(chunk.x, chunk.z);
+            structureManager.addReferenceForStructure(SectionPos.bottomOf(loaded), structure, startChunk.toLong(), loaded);
+            var chunkBox = new BoundingBox(chunk.getMinBlockX(), box.minY(), chunk.getMinBlockZ(),
+                    chunk.getMaxBlockX(), box.maxY(), chunk.getMaxBlockZ());
+            start.placeInChunk(level, structureManager, generator, level.random, chunkBox, chunk);
+        }
+        for (var pos : BlockPos.betweenClosed(box.minX(), ground + 1, box.minZ(), box.maxX(), ground + 1, box.maxZ())) {
+            var block = level.getBlockState(pos);
+            if (block.is(BlockTags.BEDS)) beds++;
+            if (block.is(BlockTags.WOODEN_DOORS) && (Math.abs(pos.getX() - box.minX() - 31) == 28
+                    || Math.abs(pos.getZ() - box.minZ() - 31) == 28)) doors++;
+        }
+        test.assertTrue(doors == 16 && beds == 64,
+                "The city-state must have four usable gatehouses and 32 beds: "
+                        + doors + " gate doors and " + beds + " bed blocks");
+        var first = new BlockPos(box.minX() + 3, ground + 1, box.minZ() + 3);
+        var last = new BlockPos(box.maxX() - 3, ground + 1, box.maxZ() - 3);
+        var claim = VillageTerritories.at(level, first);
+        test.assertTrue(claim != null && claim == VillageTerritories.at(level, last)
+                        && claim.protects(last.above(8)) && VillageTerritories.at(level, first.west(12)) == null,
+                "City walls in different chunks did not share a claim or the claim reached unbuilt terrain");
+        test.succeedWhen(() -> {
+            var residents = level.getEntitiesOfClass(HandEntity.class, AABB.of(box));
+            test.assertTrue(residents.size() == 24, "The city-state did not load its 24 adult residents: " + residents.size());
+            long sentries = residents.stream().filter(hand -> hand.cityGuardPost() != null && hand.getOffhandItem().is(Items.BOW)).count();
+            test.assertTrue(sentries == 4, "The city-state did not place four equipped gate wardens: " + sentries);
+        });
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_held_hazards")

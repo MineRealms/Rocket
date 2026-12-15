@@ -55,6 +55,10 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     private static final EntityDataAccessor<Boolean> VILLAGE_LORD = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> RANGED_STANCE = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> COMBAT_READY = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final String TRADE_WEAPON_REPAIRED = "BandfolkTradeWeaponRepaired";
+    private static final String GUARD_BOW_ISSUED = "BandfolkGuardBowIssued";
+    private static final String CITY_ROLE = "BandfolkCityRole";
+    private static final String CITY_POST = "BandfolkCityPost";
     private static final UUID CREW_ATTRIBUTE = UUID.fromString("9c676652-e106-4376-a255-cac7aea0892f");
     private TradeTheme theme = TradeTheme.FIELD;
     private UUID commander;
@@ -91,7 +95,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     Long homeVillage() { return homeVillage; }
     void setHomeVillage(long key) { homeVillage = key; }
     void identifyVillage() {
-        if (surveyedHome) return;
+        if (homeVillage != null || wasHired) return;
         VillageRules.assignHome(this);
         surveyedHome = true;
     }
@@ -151,7 +155,13 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     @Override public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty,
             MobSpawnType reason, @Nullable SpawnGroupData group, @Nullable CompoundTag tag) {
         group = super.finalizeSpawn(level, difficulty, reason, group, tag);
-        setProfession(Profession.values()[random.nextInt(Profession.values().length)]);
+        var cityRole = reason == MobSpawnType.STRUCTURE ? getPersistentData().getString(CITY_ROLE) : "";
+        setProfession(cityRole.isEmpty() ? Profession.values()[random.nextInt(Profession.values().length)]
+                : BandData.value(Profession.class, cityRole, Profession.HAULER));
+        if (!cityRole.isEmpty()) {
+            if (profession() == Profession.FARMHAND) setVillagerData(getVillagerData().setProfession(VillagerProfession.FARMER));
+            if (profession() == Profession.WARDEN) getPersistentData().putLong(CITY_POST, blockPosition().asLong());
+        }
         setTheme(TradeTheme.values()[random.nextInt(TradeTheme.values().length)]);
         entityData.set(NAME, random.nextInt(24));
         equipStartingGear();
@@ -160,6 +170,55 @@ public final class HandEntity extends Villager implements HandTrades.Host {
 
     void equipStartingGear() {
         NpcLoadout.equip(this, profession() == Profession.WARDEN, true);
+    }
+
+    @Nullable BlockPos cityGuardPost() {
+        var data = getPersistentData();
+        return profession() == Profession.WARDEN && data.contains(CITY_POST, Tag.TAG_LONG)
+                ? BlockPos.of(data.getLong(CITY_POST)) : null;
+    }
+
+    private void issueVillageGuardBow() {
+        var data = getPersistentData();
+        if (profession() != Profession.WARDEN || data.getBoolean(GUARD_BOW_ISSUED)) return;
+        if (!carriesBow() && !stashGuardBow()) return;
+        data.putBoolean(GUARD_BOW_ISSUED, true);
+    }
+
+    private boolean carriesBow() {
+        return getMainHandItem().getItem() instanceof BowItem || getOffhandItem().getItem() instanceof BowItem
+                || valuables.hasAnyMatching(stack -> stack.getItem() instanceof BowItem)
+                || getInventory().hasAnyMatching(stack -> stack.getItem() instanceof BowItem);
+    }
+
+    private boolean stashGuardBow() {
+        if (getOffhandItem().isEmpty()) {
+            setItemSlot(EquipmentSlot.OFFHAND, NpcLoadout.guardBow());
+            setDropChance(EquipmentSlot.OFFHAND, 0);
+            return true;
+        }
+        var bow = NpcLoadout.guardBow();
+        if (valuables.canAddItem(bow)) return valuables.addItem(bow).isEmpty();
+        return getInventory().addItem(bow).isEmpty();
+    }
+
+    private void repairWeaponLostToVanillaTasks() {
+        var savedData = getPersistentData();
+        if (savedData.getBoolean(TRADE_WEAPON_REPAIRED)) return;
+        savedData.putBoolean(TRADE_WEAPON_REPAIRED, true);
+        if (!NpcLoadout.hasIssuedEquipment(this) || !needsWeapon()
+                || valuables.hasAnyMatching(HandEntity::isMeleeWeapon) || getInventory().hasAnyMatching(HandEntity::isMeleeWeapon)) return;
+
+        var replacement = new ItemStack(Items.IRON_SWORD);
+        if (getMainHandItem().isEmpty() || getOffhandItem().isEmpty()) {
+            var slot = getMainHandItem().isEmpty() ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
+            setItemSlot(slot, replacement);
+            setDropChance(slot, 0);
+        } else if (valuables.canAddItem(replacement)) {
+            valuables.addItem(replacement);
+        } else if (getInventory().canAddItem(replacement)) {
+            getInventory().addItem(replacement);
+        }
     }
 
     @Override protected void registerGoals() {
@@ -212,13 +271,13 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (commander == null || !isInWater()) swimFollowing(false);
         recovery.tickRest();
         if (commander == null) {
-            if (!surveyedHome) {
-                identifyVillage();
-            }
+            if (!surveyedHome || homeVillage == null && (tickCount + getId()) % 60 == 0) identifyVillage();
             // Existing villagers and villagers loaded from a structure may never have run finalizeSpawn.
             if (!checkedVillageGear && !isBaby() && !wasHired) {
                 checkedVillageGear = true;
+                repairWeaponLostToVanillaTasks();
                 equipStartingGear();
+                issueVillageGuardBow();
             }
             boolean night = level().isNight();
             boolean canRunErrands = !night && brain.villageCanRunErrands();
@@ -322,12 +381,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             boolean retreat = suspect != null && avenged == null
                     && brain.shouldRetreat(suspect, suspect == villageTarget && villageRetreat);
             if (villageTarget != null && (suspect != villageTarget || retreat != villageRetreat)) brain.stopVillageDefense();
-            if (suspect != null && villageTarget == null) {
-                brain.stopScavenging();
-                getBrain().stopAll((ServerLevel)level(), this);
-                getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
-                if (isSleeping()) stopSleeping();
-            }
+            if (suspect != null && villageTarget == null) beginVillageDefense();
             villageTarget = suspect;
             villageRetreat = retreat;
             brain.lockOn(suspect);
@@ -344,6 +398,21 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (villageRetreat) brain.flee(villageTarget);
         else brain.defendVillage(villageTarget);
         return true;
+    }
+
+    void witnessedDangerousPlayer(ServerPlayer suspect) {
+        if (villageTarget != null || isBaby() || !VillageRules.withinPursuit(this, suspect)) return;
+        beginVillageDefense();
+        villageTarget = suspect;
+        villageRetreat = brain.shouldRetreat(suspect, false);
+        brain.lockOn(suspect);
+    }
+
+    private void beginVillageDefense() {
+        brain.stopScavenging();
+        getBrain().stopAll((ServerLevel) level(), this);
+        getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        if (isSleeping()) stopSleeping();
     }
 
     private boolean canDefendAgainst(LivingEntity target, boolean night) {

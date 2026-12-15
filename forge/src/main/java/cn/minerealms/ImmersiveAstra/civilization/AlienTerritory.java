@@ -5,12 +5,14 @@ import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
 import cn.minerealms.ImmersiveAstra.storage.NpcEmergency;
 import cn.minerealms.ImmersiveAstra.storage.NpcHazards;
 import cn.minerealms.ImmersiveAstra.storage.NpcSight;
+import cn.minerealms.ImmersiveAstra.storage.NpcSettlementFootprint;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -22,6 +24,7 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
@@ -29,6 +32,7 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -53,9 +57,18 @@ public final class AlienTerritory {
 
     record Claim(@Nullable ResourceLocation structure, BlockPos min, BlockPos max) {
         boolean contains(BlockPos pos) {
-            return pos.getX() >= min.getX() && pos.getX() <= max.getX()
-                    && pos.getY() >= min.getY() && pos.getY() <= max.getY()
-                    && pos.getZ() >= min.getZ() && pos.getZ() <= max.getZ();
+            return contains(pos, NpcSettlementFootprint.EDGE);
+        }
+
+        boolean canRespondFrom(BlockPos pos) {
+            return contains(pos, NpcSettlementFootprint.RESPONSE_EDGE);
+        }
+
+        private boolean contains(BlockPos pos, int margin) {
+            if (structure == null) margin = 0;
+            return pos.getX() >= min.getX() - margin && pos.getX() <= max.getX() + margin
+                    && pos.getY() >= min.getY() - margin && pos.getY() <= max.getY() + margin
+                    && pos.getZ() >= min.getZ() - margin && pos.getZ() <= max.getZ() + margin;
         }
     }
 
@@ -63,8 +76,8 @@ public final class AlienTerritory {
         if (!resident.hasRestriction()) return null;
         var center = resident.getRestrictCenter();
         if (!level.hasChunkAt(center)) return null;
-        var start = level.structureManager().getStructureWithPieceAt(center, SITES);
-        if (start.isValid()) {
+        var start = settlementNear(level, center, null);
+        if (start != null) {
             var bounds = start.getBoundingBox();
             var structure = level.registryAccess().registryOrThrow(Registries.STRUCTURE).getKey(start.getStructure());
             return new Claim(structure, new BlockPos(bounds.minX(), bounds.minY(), bounds.minZ()),
@@ -88,12 +101,45 @@ public final class AlienTerritory {
     static boolean isPost(BlockState state) { return state.is(POSTS); }
 
     static boolean coversAction(ServerLevel level, AlienSettlementLaw.District district, BlockPos action) {
-        if (!district.contains(action)) return false;
-        var key = district.claim().structure();
-        if (key == null) return true;
-        var start = level.structureManager().getStructureWithPieceAt(action, SITES);
-        return start.isValid() && key.equals(level.registryAccess().registryOrThrow(Registries.STRUCTURE).getKey(start.getStructure()))
-                && start.getBoundingBox().isInside(action);
+        return district.contains(action) && (district.claim().structure() == null || settlementNear(level, action, district.claim()) != null);
+    }
+
+    @Nullable
+    private static StructureStart settlementNear(ServerLevel level, BlockPos pos, @Nullable Claim expected) {
+        var manager = level.structureManager();
+        var registry = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
+        var exact = manager.getStructureWithPieceAt(pos, SITES);
+        if (exact.isValid() && matches(expected, registry.getKey(exact.getStructure()), exact)) return exact;
+
+        int edge = NpcSettlementFootprint.EDGE;
+        int firstX = SectionPos.blockToSectionCoord(pos.getX() - edge);
+        int lastX = SectionPos.blockToSectionCoord(pos.getX() + edge);
+        int firstZ = SectionPos.blockToSectionCoord(pos.getZ() - edge);
+        int lastZ = SectionPos.blockToSectionCoord(pos.getZ() + edge);
+        for (int x = firstX; x <= lastX; x++) {
+            for (int z = firstZ; z <= lastZ; z++) {
+                var loaded = level.getChunkSource().getChunkNow(x, z);
+                if (loaded == null || !loaded.hasAnyStructureReferences()) continue;
+                var starts = manager.startsForStructure(new ChunkPos(x, z), structure ->
+                        registry.getResourceKey(structure).flatMap(registry::getHolder)
+                                .filter(holder -> holder.is(SITES)).isPresent());
+                for (var start : starts) {
+                    if (matches(expected, registry.getKey(start.getStructure()), start) && start.getPieces().stream()
+                            .anyMatch(piece -> NpcSettlementFootprint.contains(piece.getBoundingBox(), pos, edge, edge))) return start;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean matches(@Nullable Claim expected, @Nullable ResourceLocation key, StructureStart start) {
+        if (expected == null) return true;
+        if (!expected.structure().equals(key)) return false;
+        var box = start.getBoundingBox();
+        var min = expected.min();
+        var max = expected.max();
+        return box.minX() == min.getX() && box.minY() == min.getY() && box.minZ() == min.getZ()
+                && box.maxX() == max.getX() && box.maxY() == max.getY() && box.maxZ() == max.getZ();
     }
 
     private static boolean forbidsHazards(ServerPlayer player, BlockPos pos) {
@@ -291,7 +337,7 @@ public final class AlienTerritory {
             var behavior = ResidentBehavior.of(mob);
             if (behavior == null) continue;
             var district = behavior.district(level);
-            if (district == null || !coversAction(level, district, action) || !district.contains(mob.blockPosition())
+            if (district == null || !coversAction(level, district, action) || !district.claim().canRespondFrom(mob.blockPosition())
                     || !NpcCombat.canNotice(mob, player)) continue;
             if (!heldItem) {
                 if (!action.closerToCenterThan(mob.getEyePosition(), WITNESS_RANGE)

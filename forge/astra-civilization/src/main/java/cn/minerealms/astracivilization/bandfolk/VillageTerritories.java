@@ -1,5 +1,6 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcSettlementFootprint;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -31,7 +32,7 @@ final class VillageTerritories extends SavedData {
         boolean contains(int y) { return y >= min && y <= max; }
     }
 
-    static final class Territory {
+    final class Territory {
         final long id;
         final Set<Long> chunks;
         final Set<UUID> permits = new HashSet<>();
@@ -43,23 +44,40 @@ final class VillageTerritories extends SavedData {
 
         Territory(long id, Set<Long> chunks) {
             this.id = id;
-            this.chunks = chunks;
+            this.chunks = new LinkedHashSet<>(chunks);
         }
 
         boolean permits(UUID player) { return lord != null && !lordDead && permits.contains(player); }
 
         boolean contains(BlockPos pos) {
             if (!chunks.contains(ChunkPos.asLong(pos))) return false;
-            return footprint.isEmpty() || footprint.stream().anyMatch(piece -> coversColumn(piece, pos));
+            return footprint.isEmpty() || footprint.stream()
+                    .anyMatch(piece -> NpcSettlementFootprint.column(piece, pos, NpcSettlementFootprint.EDGE));
         }
 
-        private static boolean coversColumn(BoundingBox piece, BlockPos pos) {
-            return pos.getX() >= piece.minX() && pos.getX() <= piece.maxX()
-                    && pos.getZ() >= piece.minZ() && pos.getZ() <= piece.maxZ();
+        boolean canRespondFrom(BlockPos pos) {
+            return contains(pos) || footprint.stream()
+                    .anyMatch(piece -> NpcSettlementFootprint.contains(piece, pos, NpcSettlementFootprint.RESPONSE_EDGE, 6));
+        }
+
+        private boolean coversExactColumn(BlockPos pos) {
+            return footprint.isEmpty() || footprint.stream().anyMatch(piece -> NpcSettlementFootprint.column(piece, pos, 0));
         }
 
         void rememberFootprint(List<BoundingBox> pieces) {
+            if (pieces.isEmpty() || footprint.equals(pieces)) return;
+            unindex(this);
             footprint = List.copyOf(pieces);
+            chunks.clear();
+            for (var box : footprint) {
+                int margin = NpcSettlementFootprint.EDGE;
+                for (int x = SectionPos.blockToSectionCoord(box.minX() - margin); x <= SectionPos.blockToSectionCoord(box.maxX() + margin); x++) {
+                    for (int z = SectionPos.blockToSectionCoord(box.minZ() - margin); z <= SectionPos.blockToSectionCoord(box.maxZ() + margin); z++)
+                        chunks.add(ChunkPos.asLong(x, z));
+                }
+            }
+            index(this);
+            setDirty();
         }
 
         void rememberTerrain(BoundingBox bounds) {
@@ -72,8 +90,7 @@ final class VillageTerritories extends SavedData {
 
         boolean protects(BlockPos pos) {
             return footprint.isEmpty() ? contains(pos) && protectsAtHeight(pos.getY())
-                    : footprint.stream().anyMatch(piece -> coversColumn(piece, pos)
-                            && pos.getY() >= piece.minY() - 6 && pos.getY() <= piece.maxY() + 6);
+                    : footprint.stream().anyMatch(piece -> NpcSettlementFootprint.contains(piece, pos, NpcSettlementFootprint.EDGE, 6));
         }
 
         AABB bounds(ServerLevel level) {
@@ -133,7 +150,7 @@ final class VillageTerritories extends SavedData {
         var chunk = new ChunkPos(pos);
         long key = chunk.toLong();
         var known = matching(key, pos);
-        if (known != null && !known.footprint.isEmpty() || checkedChunks.contains(key)) return known;
+        if (checkedChunks.contains(key)) return known;
         var loaded = level.getChunkSource().getChunkNow(chunk.x, chunk.z);
         if (loaded == null) return known;
         if (checkedChunks.size() >= 4096) checkedChunks.remove(checkedChunks.iterator().next());
@@ -142,11 +159,11 @@ final class VillageTerritories extends SavedData {
             for (var start : villageStarts(level, chunk)) {
                 long id = start.getChunkPos().toLong();
                 var village = territories.get(id);
-                if (village == null) village = register(id, villageChunks(start));
-                if (village.footprint.isEmpty()) {
-                    village.rememberFootprint(start.getPieces().stream().map(piece -> piece.getBoundingBox()).toList());
+                if (village == null) village = register(id, Set.of(id));
+                var pieces = start.getPieces().stream().map(piece -> piece.getBoundingBox()).toList();
+                if (!village.footprint.equals(pieces)) {
+                    village.rememberFootprint(pieces);
                     village.rememberTerrain(start.getBoundingBox());
-                    setDirty();
                 }
             }
         }
@@ -157,8 +174,14 @@ final class VillageTerritories extends SavedData {
         var candidates = byChunk.get(chunk);
         if (candidates == null) return null;
         Territory match = null;
+        boolean exactMatch = false;
         for (var village : candidates) {
-            if (village.contains(pos) && (match == null || village.id < match.id)) match = village;
+            if (!village.contains(pos)) continue;
+            boolean exact = village.coversExactColumn(pos);
+            if (match == null || exact && !exactMatch || exact == exactMatch && village.id < match.id) {
+                match = village;
+                exactMatch = exact;
+            }
         }
         return match;
     }
@@ -169,29 +192,28 @@ final class VillageTerritories extends SavedData {
                 registry.getResourceKey(structure).flatMap(registry::getHolder).filter(holder -> holder.is(StructureTags.VILLAGE)).isPresent());
     }
 
-    private static Set<Long> villageChunks(StructureStart start) {
-        Set<Long> chunks = new LinkedHashSet<>();
-        for (var piece : start.getPieces()) {
-            var box = piece.getBoundingBox();
-            for (int x = SectionPos.blockToSectionCoord(box.minX()); x <= SectionPos.blockToSectionCoord(box.maxX()); x++) {
-                for (int z = SectionPos.blockToSectionCoord(box.minZ()); z <= SectionPos.blockToSectionCoord(box.maxZ()); z++)
-                    chunks.add(ChunkPos.asLong(x, z));
-            }
+    private void index(Territory territory) {
+        territory.chunks.forEach(chunk -> byChunk.computeIfAbsent(chunk, ignored -> new LinkedHashSet<>()).add(territory));
+    }
+
+    private void unindex(Territory territory) {
+        for (long chunk : territory.chunks) {
+            var indexed = byChunk.get(chunk);
+            if (indexed != null && indexed.remove(territory) && indexed.isEmpty()) byChunk.remove(chunk);
         }
-        return chunks;
     }
 
     Territory register(long id, Set<Long> chunks) {
-        var territory = new Territory(id, Set.copyOf(chunks));
+        var territory = new Territory(id, chunks);
         var replaced = territories.put(id, territory);
-        if (replaced != null) replaced.chunks.forEach(chunk -> byChunk.get(chunk).remove(replaced));
-        chunks.forEach(chunk -> byChunk.computeIfAbsent(chunk, ignored -> new LinkedHashSet<>()).add(territory));
+        if (replaced != null) unindex(replaced);
+        index(territory);
         setDirty();
         return territory;
     }
 
     @Nullable ServerPlayer enemy(ServerLevel level, Territory territory, HandEntity resident, boolean vengeanceOnly) {
-        if (!territory.contains(resident.blockPosition()) || territory.wanted.isEmpty()) return null;
+        if (!territory.canRespondFrom(resident.blockPosition()) || territory.wanted.isEmpty()) return null;
         ServerPlayer nearest = null;
         var iterator = territory.wanted.entrySet().iterator();
         while (iterator.hasNext()) {

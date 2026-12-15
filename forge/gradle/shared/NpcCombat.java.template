@@ -56,6 +56,9 @@ public final class NpcCombat {
     private final BiPredicate<LivingEntity, BlockPos> mayBreak;
     private LivingEntity drawingAt;
     private int nextShot;
+    private int nextFiringPosition;
+    private LivingEntity firingTarget;
+    private BlockPos firingPosition;
     private int nextPillarPath;
     private LivingEntity diggingFor;
     private BlockPos digging;
@@ -88,7 +91,7 @@ public final class NpcCombat {
     }
 
     public boolean shoot(ServerLevel level, LivingEntity target) {
-        if (mob.isBaby() || mob.distanceToSqr(target) <= 4 || !inBowRange(target)
+        if (mob.isBaby() || mob.distanceToSqr(target) <= 4 && hasMeleeOpening(mob, target) || !inBowRange(target)
                 || isStealthyThief(target) && !canSee(mob, target)) {
             stopBow();
             return false;
@@ -141,6 +144,13 @@ public final class NpcCombat {
         return true;
     }
 
+    public static boolean hasMeleeOpening(LivingEntity attacker, LivingEntity target) {
+        var reachFrom = attacker.position().add(0, attacker.getBbHeight() * .55, 0);
+        var reachTo = target.position().add(0, target.getBbHeight() * .55, 0);
+        return attacker.level().clip(new ClipContext(reachFrom, reachTo, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, attacker)).getType() == HitResult.Type.MISS;
+    }
+
     @Nullable private static Vec3 raisedShotVelocity(Vec3 delta) {
         // Account for the arrow's drag and gravity over each candidate flight time.
         double drag = .99, gravity = .05, travel = 0;
@@ -161,7 +171,10 @@ public final class NpcCombat {
     }
 
     @Nullable private Vec3 clearShot(ServerLevel level, LivingEntity target) {
-        var origin = mob.getEyePosition().add(0, -.1, 0);
+        return clearShot(level, target, mob.getEyePosition().add(0, -.1, 0));
+    }
+
+    @Nullable private Vec3 clearShot(ServerLevel level, LivingEntity target, Vec3 origin) {
         var torso = target.position().add(0, target.getBbHeight() * .55, 0);
         var eyes = target.getEyePosition();
         var points = isRaised(mob, target) ? List.of(torso, eyes, nearSideOfHead(mob, target)) : List.of(torso, eyes);
@@ -171,6 +184,34 @@ public final class NpcCombat {
                             && entity.getBoundingBox().inflate(.2).clip(origin, aim).isPresent()).isEmpty()) return aim;
         }
         return null;
+    }
+
+    public boolean takeFiringPosition(ServerLevel level, LivingEntity target, Predicate<BlockPos> allowed) {
+        if (!inBowRange(target) || mob.distanceToSqr(target) <= 9) return false;
+        var navigation = mob.getNavigation();
+        if (firingTarget == target && !navigation.isDone() && java.util.Objects.equals(firingPosition, navigation.getTargetPos()))
+            return true;
+        if (mob.tickCount < nextFiringPosition) return false;
+        nextFiringPosition = mob.tickCount + 16 + (mob.getId() & 7);
+        if (!hasUsableBow()) return false;
+
+        var toward = target.position().subtract(mob.position()).multiply(1, 0, 1).normalize();
+        var side = new Vec3(-toward.z, 0, toward.x);
+        if ((mob.getId() & 1) != 0) side = side.reverse();
+        for (double offset : new double[]{2, -2, 4, -4}) {
+            var pos = BlockPos.containing(mob.position().add(side.scale(offset)));
+            if (!level.hasChunkAt(pos) || !allowed.test(pos)
+                    || !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) continue;
+            var feet = Vec3.atBottomCenterOf(pos);
+            if (!level.noCollision(mob, mob.getBoundingBox().move(feet.subtract(mob.position())))
+                    || clearShot(level, target, feet.add(0, mob.getEyeHeight() - .1, 0)) == null) continue;
+            var path = navigation.createPath(pos, 0);
+            if (path == null || !path.canReach() || !navigation.moveTo(path, 1.1)) continue;
+            firingTarget = target;
+            firingPosition = pos;
+            return true;
+        }
+        return false;
     }
 
     public static boolean isRaised(LivingEntity mob, LivingEntity target) {
@@ -226,7 +267,6 @@ public final class NpcCombat {
         var off = mob.getOffhandItem();
         if (usableBow(main, hasAmmo)) return new ReadyBow(InteractionHand.MAIN_HAND, main, null, -1);
         if (usableBow(off, hasAmmo)) return new ReadyBow(InteractionHand.OFF_HAND, off, null, -1);
-        if (!off.isEmpty() && !(off.getItem() instanceof ArrowItem)) return null;
         for (var inventory : supplies.get()) {
             for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
                 var bow = inventory.getItem(slot);

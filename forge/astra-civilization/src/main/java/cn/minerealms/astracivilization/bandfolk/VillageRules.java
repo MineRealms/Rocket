@@ -122,7 +122,7 @@ public final class VillageRules {
 
     static boolean withinPursuit(HandEntity resident, ServerPlayer suspect) {
         var village = home(resident);
-        return !resident.wasHired() && village != null && village.contains(resident.blockPosition())
+        return !resident.wasHired() && village != null && village.canRespondFrom(resident.blockPosition())
                 && VillageTerritories.targetable((ServerLevel)resident.level(), village, suspect)
                 && (village.wanted.getOrDefault(suspect.getUUID(), 0L) == Long.MAX_VALUE
                     || NpcCombat.inReachOfPursuit(resident, suspect, WITNESS_RANGE));
@@ -200,7 +200,7 @@ public final class VillageRules {
         if (resident.wasHired() || !(source.getEntity() instanceof ServerPlayer player)
                 || player.isCreative() || player.isSpectator() || source.is(DamageTypes.THORNS)) return;
         var village = home(resident);
-        if (village == null || player.level() != resident.level() || !village.contains(resident.blockPosition())
+        if (village == null || player.level() != resident.level() || !village.canRespondFrom(resident.blockPosition())
                 || !village.contains(player.blockPosition())) return;
         report(player.serverLevel(), village, player);
     }
@@ -234,7 +234,7 @@ public final class VillageRules {
         return !level.getEntitiesOfClass(HandEntity.class, new AABB(pos).inflate(WITNESS_RANGE),
                 hand -> hand.commander() == null && !hand.wasHired()
                         && Objects.equals(hand.homeVillage(), village.id)
-                        && village.contains(hand.blockPosition())
+                        && village.canRespondFrom(hand.blockPosition())
                         && canWitness(hand, player, pos, beforePlacement)).isEmpty();
     }
 
@@ -315,13 +315,16 @@ public final class VillageRules {
         var level = player.serverLevel();
         var pos = player.blockPosition();
         var village = VillageTerritories.at(level, pos);
-        if (village == null || level.getEntitiesOfClass(HandEntity.class, player.getBoundingBox().inflate(WITNESS_RANGE),
+        if (village == null) return;
+        var witnesses = level.getEntitiesOfClass(HandEntity.class, player.getBoundingBox().inflate(WITNESS_RANGE),
                 hand -> hand.commander() == null && !hand.wasHired() && Objects.equals(hand.homeVillage(), village.id)
-                        && village.contains(hand.blockPosition()) && canSeeSuspect(hand, player)).isEmpty()) return;
+                        && village.canRespondFrom(hand.blockPosition()) && canSeeSuspect(hand, player));
+        if (witnesses.isEmpty()) return;
         long until = village.wanted.getOrDefault(player.getUUID(), 0L);
         long now = level.getGameTime();
         if (until < now + ALERT_TICKS / 2) report(level, village, player);
         if (until <= now) message(player, "held_hazard");
+        witnesses.forEach(hand -> hand.witnessedDangerousPlayer(player));
     }
 
     private static void refreshPermit(ServerPlayer player) {

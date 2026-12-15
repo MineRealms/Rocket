@@ -189,7 +189,7 @@ public final class AlienSettlementLaw extends SavedData {
 
     static boolean eligible(District district, PathfinderMob mob, ServerPlayer player, boolean avenging) {
         return mob.level() == player.level() && player.isAlive() && !player.isCreative() && !player.isSpectator()
-                && !mob.isAlliedTo(player) && district.contains(mob.blockPosition())
+                && !mob.isAlliedTo(player) && district.claim().canRespondFrom(mob.blockPosition())
                 && (!(mob instanceof ResidentBehavior.Resident resident) || resident.mayPursueInTerritory(player))
                 && district.coversTarget(mob, player) && (avenging || NpcCombat.inReachOfPursuit(mob, player, NpcSight.VIEW_RANGE));
     }
@@ -213,7 +213,7 @@ public final class AlienSettlementLaw extends SavedData {
         if ((record.leader == null || leaderPriority(mob) > record.leaderPriority)
                 && record.vacancy != Vacancy.CLOSED && species != null
                 && (requiredSpecies == null || requiredSpecies == species)
-                && mob.isAlive() && !mob.isBaby() && district.contains(mob.blockPosition())) {
+                && mob.isAlive() && !mob.isBaby() && district.claim().canRespondFrom(mob.blockPosition())) {
             appoint(record, mob, species);
         }
         updateTitle(mob, mob.getUUID().equals(record.leader));
@@ -275,7 +275,7 @@ public final class AlienSettlementLaw extends SavedData {
         var candidates = level.getEntitiesOfClass(PathfinderMob.class, bounds, mob -> {
             var behavior = ResidentBehavior.of(mob);
             return mob != fallen && species == speciesOf(mob) && mob.isAlive() && !mob.isBaby() && behavior != null
-                    && district.equals(behavior.district(level)) && district.contains(mob.blockPosition());
+                    && district.equals(behavior.district(level)) && district.claim().canRespondFrom(mob.blockPosition());
         });
         if (!candidates.isEmpty()) {
             var successor = candidates.get(level.getRandom().nextInt(candidates.size()));
@@ -294,7 +294,7 @@ public final class AlienSettlementLaw extends SavedData {
         mob.getLookControl().setLookAt(attacker, 30, 30);
         if (!(attacker instanceof ServerPlayer player)) return;
         var district = behavior.district(level);
-        if (district != null && district.contains(mob.blockPosition()) && district.coversTarget(mob, player)
+        if (district != null && district.claim().canRespondFrom(mob.blockPosition()) && district.coversTarget(mob, player)
                 && !mob.isAlliedTo(player)) report(district, player);
     }
 

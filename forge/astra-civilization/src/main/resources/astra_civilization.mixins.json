@@ -6,6 +6,8 @@
   "mixins": [
     "BandfolkVillagerTypeMixin",
     "BandfolkVillagerBreedingMixin",
+    "BandfolkTradeDisplayMixin",
+    "BandfolkBonemealDisplayMixin",
     "BandfolkZombieMixin",
     "BandfolkChestLootMixin",
     "BandfolkMiningMixin", "VillageEmergencyMixin"

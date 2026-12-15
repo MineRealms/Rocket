@@ -125,6 +125,7 @@ public final class WellGameTests {
         monster.setOnGround(true);
         monster.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
         test.onEachTick(() -> {
+            if (resident.getTarget() == null) resident.getLookControl().setLookAt(monster, 30, 30);
             if (!level.isEmptyBlock(base.above()))
                 test.assertTrue(!Resonance.busy(resident), "The resident started a spell before digging the reachable footing");
         });

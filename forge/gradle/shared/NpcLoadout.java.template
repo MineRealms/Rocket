@@ -28,8 +28,12 @@ public final class NpcLoadout {
             Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS
     };
 
+    public static boolean hasIssuedEquipment(PathfinderMob mob) {
+        return mob.getPersistentData().getBoolean(ISSUED);
+    }
+
     public static void equip(PathfinderMob mob, boolean guard, boolean allowsArchery) {
-        if (mob.isBaby() || mob.getPersistentData().getBoolean(ISSUED)) return;
+        if (mob.isBaby() || hasIssuedEquipment(mob)) return;
         mob.getPersistentData().putBoolean(ISSUED, true);
         var random = mob.getRandom();
         int damage = guard ? 12 + random.nextInt(7) : 7 + random.nextInt(7);
@@ -40,10 +44,8 @@ public final class NpcLoadout {
             give(mob, EquipmentSlot.MAINHAND, weapon);
         }
         if (allowsArchery && mob.getOffhandItem().isEmpty() && !(mob.getMainHandItem().getItem() instanceof BowItem)
-                && random.nextInt(guard ? 3 : 7) == 0) {
-            var bow = new ItemStack(Items.BOW);
-            bow.enchant(Enchantments.INFINITY_ARROWS, 1);
-            give(mob, EquipmentSlot.OFFHAND, bow);
+                && (guard || random.nextInt(7) == 0)) {
+            give(mob, EquipmentSlot.OFFHAND, guardBow());
         }
         var material = armor >= 22 ? DIAMOND : armor >= 13 ? IRON : LEATHER;
         int chest = armor * 4 / 10, legs = armor * 3 / 10, boots = armor * 2 / 10;
@@ -57,8 +59,14 @@ public final class NpcLoadout {
         }
     }
 
+    public static ItemStack guardBow() {
+        var bow = new ItemStack(Items.BOW);
+        bow.enchant(Enchantments.INFINITY_ARROWS, 1);
+        return bow;
+    }
+
     public static void equipSidearm(PathfinderMob mob, Item item) {
-        if (mob.isBaby() || mob.getPersistentData().getBoolean(ISSUED)) return;
+        if (mob.isBaby() || hasIssuedEquipment(mob)) return;
         if (mob.getMainHandItem().isEmpty()) give(mob, EquipmentSlot.MAINHAND, new ItemStack(item));
         else if (mob.getOffhandItem().isEmpty()) give(mob, EquipmentSlot.OFFHAND, new ItemStack(item));
         mob.getPersistentData().putBoolean(ISSUED, true);

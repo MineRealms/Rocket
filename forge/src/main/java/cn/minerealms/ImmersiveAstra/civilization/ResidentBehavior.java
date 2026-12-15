@@ -318,6 +318,8 @@ public final class ResidentBehavior {
         }
         if (combat.diggingFor(target) && combat.dig(level, target) || !replan) return;
         if (combat.openBlockingDoor(level, target)) return;
+        if (combat.takeFiringPosition(level, target, pos -> mob.isWithinRestriction(pos)
+                && (!(target instanceof ServerPlayer) || withinTerritory(pos)))) return;
         var route = mob.getNavigation().createPath(target, 0);
         if (route != null && route.canReach() && mob.getNavigation().moveTo(route, 1.1)) {
             combat.stopDig();
@@ -793,7 +795,7 @@ public final class ResidentBehavior {
                     || !(mob.level() instanceof ServerLevel level)) return false;
             nextLook = mob.tickCount + 10 + (mob.getId() & 7);
             var district = district(level);
-            if (district == null || !district.contains(mob.blockPosition())) return false;
+            if (district == null || !district.claim().canRespondFrom(mob.blockPosition())) return false;
             var law = AlienSettlementLaw.get(level);
             target = law.target(level, district, mob);
             return target != null && (!mob.isSleeping() || law.wantedUntil(district, target.getUUID()) == Long.MAX_VALUE);
