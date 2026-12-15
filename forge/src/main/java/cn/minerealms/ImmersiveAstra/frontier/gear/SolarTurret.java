@@ -31,6 +31,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 final class SolarTurret extends BlockEntity {
+    private static final int CHARGE_CAPACITY = 24;
     private static final int AMMO_CAPACITY = 64;
     private static final int RANGE = 18;
     private final int phase;
@@ -46,7 +47,7 @@ final class SolarTurret extends BlockEntity {
     static void tick(Level level, BlockPos pos, BlockState state, SolarTurret turret) {
         if (!(level instanceof ServerLevel server)) return;
         long time = level.getGameTime() + turret.phase;
-        if (time % SolarBeam.CHARGE_INTERVAL == 0 && turret.charge < SolarBeam.CAPACITY && SolarBeam.sunny(level, pos.above())) {
+        if (time % SolarBeam.CHARGE_INTERVAL == 0 && turret.charge < CHARGE_CAPACITY && SolarBeam.sunny(level, pos.above())) {
             turret.charge++;
             turret.setChanged();
         }
@@ -109,7 +110,7 @@ final class SolarTurret extends BlockEntity {
 
     @Override public void load(CompoundTag data) {
         super.load(data);
-        charge = Mth.clamp(data.getInt("Charge"), 0, SolarBeam.CAPACITY);
+        charge = Mth.clamp(data.getInt("Charge"), 0, CHARGE_CAPACITY);
         powder = Mth.clamp(data.getInt("Powder"), 0, AMMO_CAPACITY);
         owner = data.hasUUID("Owner") ? data.getUUID("Owner") : null;
     }
@@ -138,7 +139,7 @@ final class SolarTurret extends BlockEntity {
                 if (stack.is(Items.GUNPOWDER)) turret.loadPowder(player, stack);
                 else if (player.isShiftKeyDown() && stack.isEmpty()) turret.dropPowder();
                 player.displayClientMessage(Component.translatable("gear.immersiveastra.turret_status",
-                        turret.charge, SolarBeam.CAPACITY, turret.powder, AMMO_CAPACITY), true);
+                        turret.charge, CHARGE_CAPACITY, turret.powder, AMMO_CAPACITY), true);
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }

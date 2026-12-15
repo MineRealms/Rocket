@@ -6,6 +6,10 @@
   "mixins": [
     "SalvageCollisionMixin",
     "PlanetDetectorMixin",
+    "AlienSleepMixin",
+    "ArmoredDriverInputMixin",
+    "PlanetLevelTimeMixin",
+    "PlanetServerTimeMixin",
     "MeshMovementMixin",
     "MeshSupportMixin",
     "ElevatorSneakMixin",
@@ -15,6 +19,7 @@
     "StationFluidMixin",
     "VacuumWeatherMixin",
     "VacuumPrecipitationMixin",
+    "PlanetSnowfallMixin",
     "OrbitalGravityMixin",
     "OrbitalMovementListenerMixin",
     "MicrogravityPlayerMixin",

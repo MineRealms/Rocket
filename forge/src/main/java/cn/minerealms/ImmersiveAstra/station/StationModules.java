@@ -227,6 +227,28 @@ public final class StationModules {
         return bay != null && bay.connectionIssue(fresh) == null;
     }
 
+    public static boolean permitsRespawnBinding(ServerLevel level, BlockPos pos, java.util.UUID player) {
+        var station = station(level, pos);
+        return station != null && station.status == StationData.Status.READY && station.accessible(player)
+                && upgraded(level, station, StationModule.EV_WORKSHOP, true);
+    }
+
+    public static boolean prepareRespawnStation(ServerLevel level, BlockPos pos) {
+        var station = station(level, pos);
+        if (station == null || station.status != StationData.Status.READY
+                || !StationModule.EV_WORKSHOP.supported(station.layout())
+                || !station.hasDeck(StationModule.EV_WORKSHOP.requiredDeck())) return false;
+        BlockPos workshop = StationModule.EV_WORKSHOP.position(station.anchor(), station.layout());
+        if (!level.getBlockState(workshop).is(machine(StationModule.EV_WORKSHOP).getBlock())) return false;
+        // A stationary station unloads when nobody is aboard. Pressure checks need its actual hull.
+        var unloaded = StationService.stationChunks(station).filter(chunk -> !level.hasChunk(chunk.x, chunk.z)).toList();
+        if (!unloaded.isEmpty()) {
+            unloaded.forEach(chunk -> level.getChunk(chunk.x, chunk.z));
+            cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.invalidate(level, station);
+        }
+        return true;
+    }
+
     public static boolean canRunNativeMultiblock(ServerLevel level, BlockPos pos) {
         var station = station(level, pos);
         return station == null || station.travel == StationData.Travel.IDLE

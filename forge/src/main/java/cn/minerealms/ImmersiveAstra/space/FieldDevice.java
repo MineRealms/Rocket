@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.space;
 
+import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
+
 import cn.minerealms.ImmersiveAstra.station.StationBlocks;
 import cn.minerealms.ImmersiveAstra.station.StationData;
 import cn.minerealms.ImmersiveAstra.station.StationService;
@@ -106,7 +108,12 @@ final class FieldDevice extends BlockEntity {
         if (!(level instanceof ServerLevel server) || isRemoved()) return;
         if (!enabled) { stop(Status.OFF); return; }
         if (server.hasNeighborSignal(worldPosition)) { stop(Status.SIGNAL); return; }
-        if (!SpaceEnvironment.inSpace(server)) { stop(Status.GROUND); return; }
+        boolean allowed = kind == SpaceFields.Kind.HEAT ? SpaceEnvironment.supportsHeating(server)
+                : SpaceEnvironment.inSpace(server) || PlanetRegistry.zeroGravity(server);
+        if (!allowed) {
+            stop(Status.GROUND);
+            return;
+        }
 
         boolean central = tier == FieldTier.LuV;
         var station = central || (useStation && owner != null && (energy < tier.baseEU || restarting)) ? linked(server) : null;

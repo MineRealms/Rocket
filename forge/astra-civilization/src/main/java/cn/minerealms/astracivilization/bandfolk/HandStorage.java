@@ -1,22 +1,29 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcStoragePath;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.properties.ChestType;
-import net.minecraft.world.phys.HitResult;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.pathfinder.Path;
 
 final class HandStorage {
+    private static final Component STREET_BIN = Component.translatable("container.bandfolk.street_bin");
+
     private HandStorage() {}
+
+    static boolean streetBin(ServerLevel level, BlockPos pos) {
+        return level.hasChunkAt(pos) && level.getBlockEntity(pos) instanceof BarrelBlockEntity barrel
+                && STREET_BIN.equals(barrel.getCustomName());
+    }
 
     static void nearby(ServerLevel level, HandEntity hand, int radius, Set<BlockPos> boxes) {
         var origin = hand.blockPosition();
@@ -46,10 +53,12 @@ final class HandStorage {
     }
 
     static boolean inReach(ServerLevel level, HandEntity hand, BlockPos pos) {
-        if (!pos.closerToCenterThan(hand.position(), 2.75) || !level.hasChunkAt(pos)) return false;
-        var hit = level.clip(new ClipContext(hand.getEyePosition(), Vec3.atCenterOf(pos),
-                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, hand));
-        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+        return level.hasChunkAt(pos) && pos.closerToCenterThan(hand.position(), 2.75)
+                && NpcStoragePath.canReachFrom(level, hand, pos, hand.getEyePosition());
+    }
+
+    static Path approach(ServerLevel level, HandEntity hand, BlockPos container) {
+        return NpcStoragePath.approach(level, hand, container);
     }
 
     static boolean locked(ServerLevel level, BlockPos pos) {

@@ -343,6 +343,38 @@ public final class StationSystems {
         return null;
     }
 
+    public static boolean permitsRespawnBinding(ServerLevel level, BlockPos pos, UUID player) {
+        var station = stationAt(level, pos);
+        return station != null && station.visit(player) && (StationWing.ready(level, station, StationModule.EV_WORKSHOP)
+                || station.ready() && StationModules.operational(level, station, StationModules.Bay.UPGRADE));
+    }
+
+    public static boolean prepareRespawnStation(ServerLevel level, BlockPos pos) {
+        var station = stationAt(level, pos);
+        if (station == null) return false;
+        if (StationWing.has(station, StationModule.EV_WORKSHOP)) {
+            BlockPos workshop = StationModule.EV_WORKSHOP.position(StationWing.anchor(station), StationLayout.PHASED);
+            if (!level.getBlockState(workshop).is(StationMachines.machines.get(StationModule.EV_WORKSHOP).getBlock())) return false;
+            StationWing.loadRoomForRespawn(level, station, pos);
+            for (Direction direction : Direction.Plane.HORIZONTAL) {
+                StationWing.loadRoomForRespawn(level, station, pos.relative(direction));
+            }
+            return true;
+        }
+        var upgrade = StationModules.Bay.UPGRADE;
+        if (!upgrade.active(station)) return false;
+        // The compact station's hull and EV upgrade can straddle a chunk boundary.
+        loadRespawnHull(level, station.center);
+        loadRespawnHull(level, upgrade.center(station));
+        var room = StationModules.at(station, pos);
+        if (room != null && room != upgrade) loadRespawnHull(level, room.center(station));
+        return StationModules.operational(level, station, upgrade);
+    }
+
+    private static void loadRespawnHull(ServerLevel level, BlockPos center) {
+        for (int x : new int[]{-3, 3}) for (int z : new int[]{-3, 3}) level.getChunkAt(center.offset(x, 0, z));
+    }
+
     private static StationService sceneStation(ServerLevel level, BlockPos pos) {
         if (!SpaceRuntime.inSpace(level)) return null;
         var physicalSite = StationIndex.get(level).protectedSite(pos.getX(), pos.getZ());

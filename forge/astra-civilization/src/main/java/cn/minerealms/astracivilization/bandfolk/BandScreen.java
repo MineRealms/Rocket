@@ -57,7 +57,7 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
         if (page == BandMenu.Page.GUIDE) return;
         if (page == BandMenu.Page.TERRAIN) {
             enumButtons("terrain", HandTerrain.Kind.values(), 11, 64);
-            button(11, 130, 130, 17, tr("cancel_terrain"), BandMenu.CANCEL_TERRAIN_BUTTON, false);
+            button(11, 159, 130, 17, tr("cancel_terrain"), BandMenu.CANCEL_TERRAIN_BUTTON, false);
             return;
         }
         if (page != BandMenu.Page.ORDERS) {
@@ -115,7 +115,7 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
     }
 
     private void enumButtons(String type, Enum<?>[] values, int x, int y) {
-        boolean compact = values.length > 4;
+        boolean compact = values.length > 4 && menu.page() != BandMenu.Page.TERRAIN;
         for (int i = 0; i < values.length; i++) {
             Component label = term(type, values[i].name());
             if (menu.page() == BandMenu.Page.THEME) label = tr("price", label, 1);

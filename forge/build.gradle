@@ -12,6 +12,7 @@ plugins {
 
 version = '1.0.0'
 apply from: rootProject.file('gradle/npc-storage-lids.gradle')
+apply from: rootProject.file('gradle/proxima-resource-pack.gradle')
 
 group = 'cn.minerealms.immersiveastra'
 base.archivesName = 'immersiveastra'
@@ -47,6 +48,7 @@ minecraft {
             // Exploded dev classes have no jar manifest. Use the same collision hooks as the release.
             args '--mixin', 'immersiveastra.launch.mixins.json'
             if (devThief) args '--mixin', 'astra_thief.mixins.json'
+            args '--mixin', 'immersiveastra.civilization.mixins.json'
 
             //systemProperty 'forge.logging.markers', 'REGISTRIES'
 
@@ -252,7 +254,7 @@ tasks.named('jar', Jar) {
                 'Implementation-Version'  : project.jar.archiveVersion,
                 'Implementation-Vendor'   : mod_authors
         ])
-        attributes['MixinConfigs'] = 'immersiveastra.client.mixins.json,immersiveastra.vehicle.mixins.json,immersiveastra.gcyr.mixins.json,immersiveastra.launch.mixins.json,immersiveastra.venus.mixins.json'
+        attributes['MixinConfigs'] = 'immersiveastra.client.mixins.json,immersiveastra.vehicle.mixins.json,immersiveastra.gcyr.mixins.json,immersiveastra.launch.mixins.json,immersiveastra.venus.mixins.json,immersiveastra.civilization.mixins.json'
     }
     // This artifact will not be renamed. While this will not launch in production
     // the artifact may be helpful for other developers if your mod is used as a library.

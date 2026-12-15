@@ -50,6 +50,7 @@ public final class IA {
     public IA(FMLJavaModLoadingContext context)
     {
         IEventBus modEventBus = context.getModEventBus();
+        modEventBus.addListener(cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior::exposeResidentsToThieves);
         cn.minerealms.ImmersiveAstra.civilization.Civilization.register(modEventBus);
         cn.minerealms.ImmersiveAstra.fauna.PlanetFauna.register(modEventBus);
         cn.minerealms.ImmersiveAstra.venus.VenusContent.register(modEventBus);
@@ -64,6 +65,7 @@ public final class IA {
         cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage.register(modEventBus);
         SpaceDevices.register(modEventBus);
         MartianAgriculture.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.civilization.AlienCrops.register(modEventBus);
         MarsFrontier.register(modEventBus);
         cn.minerealms.ImmersiveAstra.frontier.biology.BioResources.register(modEventBus);
         cn.minerealms.ImmersiveAstra.frontier.gear.FrontierGear.register(modEventBus);
@@ -71,6 +73,7 @@ public final class IA {
         cn.minerealms.ImmersiveAstra.frontier.vehicle.ArmoredVehicles.register(modEventBus);
         MercuryFrontier.register(modEventBus);
         ProximaFrontier.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.frontier.europa.Europa.register(modEventBus);
         LunarResonance.register(modEventBus);
         OrbitalSalvage.register(modEventBus);
         cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.register(modEventBus);

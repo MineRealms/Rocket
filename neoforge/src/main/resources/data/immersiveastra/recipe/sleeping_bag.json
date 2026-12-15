@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "CCW",
+    "SSS"
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:cyan_wool"
+    },
+    "W": {
+      "item": "minecraft:white_wool"
+    },
+    "S": {
+      "item": "minecraft:string"
+    }
+  },
+  "result": {
+    "id": "immersiveastra:sleeping_bag",
+    "count": 1
+  }
+}

@@ -1,6 +1,9 @@
 package cn.minerealms.ImmersiveAstra.station;
 
 import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
+import cn.minerealms.ImmersiveAstra.environment.Habitats;
+import cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic;
+import net.minecraft.world.entity.player.Player;
 import cn.minerealms.ImmersiveAstra.platform.forge.UniverseClockSavedData;
 import cn.minerealms.ImmersiveAstra.station.airlock.StationPressure;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
@@ -52,6 +55,7 @@ final class StationModuleVerification {
         event.getDispatcher().register(Commands.literal("astra").then(Commands.literal("station_fixture")
                 .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("build").executes(context -> execute(context.getSource(), "build")))
+                .then(Commands.literal("respawn").executes(context -> execute(context.getSource(), "respawn")))
                 .then(Commands.literal("hold").executes(context -> execute(context.getSource(), "hold")))
                 .then(Commands.literal("verify").executes(context -> execute(context.getSource(), "verify")))
                 .then(Commands.literal("inspect").executes(context -> execute(context.getSource(), "inspect")))
@@ -66,10 +70,12 @@ final class StationModuleVerification {
             var data = StationData.get(server);
             var owner = source.getPlayer() == null ? ACTOR : source.getPlayer().getUUID();
             var station = data.owned(owner).stream().filter(found -> found.name.equals(NAME)).findFirst().orElse(null);
-            if (action.equals("build")) {
+            if (action.equals("build") || action.equals("respawn")) {
                 check(station == null, "fixture already exists for this player");
                 station = data.reserve(owner, NAME);
-                build(level, station);
+                buildCore(level, station);
+                if (action.equals("respawn")) verifyRespawnAnchors(level, station);
+                else finishFixture(level, station);
                 data.setDirty();
             } else {
                 check(station != null, "fixture missing");
@@ -95,7 +101,7 @@ final class StationModuleVerification {
         }
     }
 
-    private static void build(ServerLevel level, StationData.Station station) {
+    private static void buildCore(ServerLevel level, StationData.Station station) {
         var anchor = station.anchor();
         hold(level, station);
         for (var cell : StationTemplate.cells(station)) level.setBlock(anchor.offset(cell.local()), cell.state(), 2);
@@ -106,7 +112,57 @@ final class StationModuleVerification {
         station.energy = 400_000;
         station.oxygen = station.absorber = 3600;
         station.status = StationData.Status.READY;
-        finishFixture(level, station);
+    }
+
+    private static void verifyRespawnAnchors(ServerLevel level, StationData.Station station) {
+        var crew = fixtureCrew(level, station);
+        var earth = level.getServer().overworld();
+        BlockPos earthSpawn = earth.getSharedSpawnPos();
+        crew.setRespawnPosition(earth.dimension(), earthSpawn, 0, false, false);
+        buildModule(level, station, HV_WORKSHOP);
+        BlockPos a = placementForRespawnTest(level, station);
+        placeAndUseAnchor(level, crew, a);
+        check(earthSpawn.equals(crew.getRespawnPosition()) && earth.dimension().equals(crew.getRespawnDimension()),
+                "HV station must leave the existing spawn alone");
+        level.removeBlock(a, false);
+
+        buildModule(level, station, EV_WORKSHOP);
+        placeAndUseAnchor(level, crew, a);
+        check(a.equals(crew.getRespawnPosition()) && level.dimension().equals(crew.getRespawnDimension()),
+                "EV station must bind its anchor");
+        check(Player.findRespawnPositionAndUseSpawnBlock(level, a, 0, false, false).isPresent(),
+                "Vanilla death respawn must resolve a safe landing beside the EV anchor");
+
+        BlockPos b = placementForRespawnTest(level, station);
+        placeAndUseAnchor(level, crew, b);
+        check(!a.equals(b) && b.equals(crew.getRespawnPosition()), "The latest activated anchor must replace the first one");
+        check(Player.findRespawnPositionAndUseSpawnBlock(level, b, 0, false, false).isPresent(),
+                "Latest anchor must resolve to a landing");
+        level.removeBlock(b, false);
+        check(Player.findRespawnPositionAndUseSpawnBlock(level, b, 0, false, false).isEmpty(),
+                "A broken anchor must fall back to vanilla world spawn");
+        level.removeBlock(a, false);
+    }
+
+    private static BlockPos placementForRespawnTest(ServerLevel level, StationData.Station station) {
+        for (BlockPos pos : BlockPos.betweenClosed(station.anchor().offset(-2, 1, -7), station.anchor().offset(5, 1, 8))) {
+            if (!level.isEmptyBlock(pos) || !Habitats.sample(level, pos).breathable()) continue;
+            for (Direction direction : Direction.Plane.HORIZONTAL) {
+                BlockPos feet = pos.relative(direction);
+                if (level.isEmptyBlock(feet) && level.isEmptyBlock(feet.above())
+                        && level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP)
+                        && Habitats.sample(level, feet).breathable() && Habitats.sample(level, feet.above()).breathable()) {
+                    return pos.immutable();
+                }
+            }
+        }
+        throw new IllegalStateException("No sealed respawn anchor site in verification station");
+    }
+
+    private static void placeAndUseAnchor(ServerLevel level, net.minecraftforge.common.util.FakePlayer actor, BlockPos pos) {
+        var state = HabitatCivic.RESPAWN_ANCHOR.get().defaultBlockState();
+        level.setBlockAndUpdate(pos, state);
+        state.use(level, actor, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
     }
 
     private static void hold(ServerLevel level, StationData.Station station) {

@@ -14,7 +14,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class SolarBeam {
-    static final int CAPACITY = 24;
     static final int CHARGE_INTERVAL = 12;
 
     record Hit(Vec3 end, @Nullable LivingEntity target) {}

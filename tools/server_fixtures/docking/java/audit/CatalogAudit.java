@@ -98,8 +98,16 @@ public final class CatalogAudit {
             if (!machines.contains(neo ? controller : base) || neo == machines.contains(base))
                 problems.add("GT role " + base);
         });
+        var forgeOnly = Set.of(
+                "sulfur_cress", "prism_grain", "europan_iceleaf",
+                "europa_tempered_glass", "europa_brine_pearl", "europa_magic_gel",
+                "europa_gravity_barrier", "proxima_survey_tracker", "proxima_mind_controller",
+                "proxima_mycelial_scepter", "europa_medusan_spawn_egg", "europa_medusan_leader_spawn_egg",
+                "europa_giant_krill_spawn_egg", "europa_super_jellyfish_spawn_egg", "proxima_ant_grower_spawn_egg",
+                "proxima_ant_scout_spawn_egg", "proxima_ant_watch_spawn_egg", "proxima_ant_queen_spawn_egg",
+                "proxima_fungal_guard_spawn_egg", "proxima_fungal_king_spawn_egg");
         for (var entry : ItemCatalog.entries()) {
-            boolean expected = neo || !split.containsValue(entry.id());
+            boolean expected = neo ? !forgeOnly.contains(entry.id()) : !split.containsValue(entry.id());
             if (registered.contains(entry.id()) != expected) problems.add("Registration " + entry.id());
         }
         for (var id : registered) {

@@ -1,0 +1,50 @@
+package @PACKAGE@;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.BucketItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.LiquidBlockContainer;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.BlockHitResult;
+
+public final class NpcHazards {
+    private static final TagKey<Item> DANGEROUS_ITEMS = TagKey.create(Registries.ITEM,
+            ResourceLocation.fromNamespaceAndPath("bandfolk", "settlement_hazards"));
+
+    public static boolean ignition(ItemStack stack) {
+        return stack.is(Items.FLINT_AND_STEEL) || stack.is(Items.FIRE_CHARGE);
+    }
+
+    public static boolean dangerous(ItemStack stack) {
+        return ignition(stack) || stack.is(Items.TNT) || stack.is(Items.TNT_MINECART) || stack.is(Items.END_CRYSTAL)
+                || stack.is(DANGEROUS_ITEMS);
+    }
+
+    public static boolean pours(ItemStack stack) {
+        return stack.getItem() instanceof BucketItem && !stack.is(Items.BUCKET);
+    }
+
+    public static BlockPos liquidDestination(ServerLevel level, BlockHitResult hit, ItemStack bucket) {
+        var pos = hit.getBlockPos();
+        var state = level.getBlockState(pos);
+        if (state.canBeReplaced() || bucket.is(Items.WATER_BUCKET)
+                && state.getBlock() instanceof LiquidBlockContainer container
+                && container.canPlaceLiquid(level, pos, state, Fluids.WATER)) return pos;
+        return pos.relative(hit.getDirection());
+    }
+
+    public static boolean placedFireOrLiquid(BlockState before, BlockState after) {
+        return after.is(BlockTags.FIRE) || !after.getFluidState().isEmpty()
+                && after.getFluidState().getType() != before.getFluidState().getType();
+    }
+
+    private NpcHazards() {}
+}

@@ -1,0 +1,22 @@
+{
+  "type": "immersiveastra:spring_tank_upgrade",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "item": "immersiveastra:armored_vehicle_kit"
+    },
+    {
+      "item": "gtceu:steel_spring"
+    },
+    {
+      "item": "gtceu:steel_spring"
+    },
+    {
+      "item": "gtceu:steel_spring"
+    }
+  ],
+  "result": {
+    "id": "immersiveastra:spring_tank_kit",
+    "count": 1
+  }
+}

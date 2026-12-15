@@ -132,7 +132,7 @@ public final class Expeditions {
                     if(level.dimension().equals(BELT) && p.isShiftKeyDown()) scan(p);
                     else open(p);
                 }
-            } else if (allowsManeuvering(level) && !player.isPassenger() && !player.isSpectator()) {
+            } else if (isExpeditionOrbit(level) && !player.isPassenger() && !player.isSpectator()) {
                 if (player instanceof ServerPlayer p && !suited(p)) {
                     tell(p,"pack");
                     return InteractionResultHolder.fail(player.getItemInHand(hand));
@@ -151,14 +151,14 @@ public final class Expeditions {
         public int getUseDuration(ItemStack stack,net.minecraft.world.entity.LivingEntity entity) { return 72000; }
         @Override public void onUseTick(Level world, net.minecraft.world.entity.LivingEntity entity, ItemStack stack, int remaining) {
             if (!atlas && entity instanceof ServerPlayer p) {
-                if (!allowsManeuvering(world) || !suited(p) || p.isPassenger() || p.isSpectator()) p.stopUsingItem();
+                if (!isExpeditionOrbit(world) || !suited(p) || p.isPassenger() || p.isSpectator()) p.stopUsingItem();
                 else if(p.isShiftKeyDown()) {BeltNavigation.brake(p);p.stopUsingItem();}
                 else BeltNavigation.thrust(p);
             }
         }
     }
 
-    static boolean allowsManeuvering(Level level) {
+    public static boolean isExpeditionOrbit(Level level) {
         var route = OuterRoutes.BY_WORLD.get(level.dimension());
         return level.dimension().equals(BELT) || route != null && route.orbital();
     }

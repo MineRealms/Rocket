@@ -212,6 +212,17 @@ final class StationWing {
         return m != PRECISION && m != CLEANROOM || StationMachines.at(level,s,MATERIALS) != null;
     }
 
+    static void loadRoomForRespawn(ServerLevel level, StationService station, BlockPos pos) {
+        var room = plan(station, pos, true);
+        if (room == null) return;
+        for (var module : MODULES) {
+            if (StationPlan.MODULES.get(module) == room) {
+                level.getChunkAt(module.position(anchor(station), PHASED));
+                return;
+            }
+        }
+    }
+
     private static boolean deckOpening(BlockPos local, int connectedDecks) {
         for (int deck = 1; deck <= connectedDecks; deck++) {
             if (StationTopology.deckConnection(deck).panels().contains(local)) return true;

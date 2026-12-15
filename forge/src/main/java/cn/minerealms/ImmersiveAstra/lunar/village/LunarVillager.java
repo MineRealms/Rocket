@@ -35,7 +35,6 @@ public final class LunarVillager extends AbstractVillager implements ResidentBeh
     }
 
     @Override public ResidentBehavior residentBehavior() { return resident; }
-    @Override public boolean protectsTerritory() { return false; }
 
     static AttributeSupplier.Builder attributes() {
         return createMobAttributes().add(Attributes.MAX_HEALTH, 20).add(Attributes.MOVEMENT_SPEED, 0.28)
@@ -52,6 +51,7 @@ public final class LunarVillager extends AbstractVillager implements ResidentBeh
     }
 
     @Override public void aiStep() {
+        updateSwingTime();
         if (!level().isClientSide() && !hasRestriction()) {
             restrictTo(blockPosition(), HOME_RADIUS);
         }

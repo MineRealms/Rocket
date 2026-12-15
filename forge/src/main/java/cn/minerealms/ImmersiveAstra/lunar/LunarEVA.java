@@ -54,13 +54,18 @@ public final class LunarEVA {
                 ||p.getVehicle() instanceof RocketEntity rocket && rocket.habitableCabin())return;
         if (!(p instanceof ServerPlayer player) || HabitatEquipment.oxygenProtected(player)) return;
         var level = player.serverLevel();
+        if (PlanetClimate.managesExpeditionHazards(level)) return;
         var eye = BlockPos.containing(p.getEyePosition());
         var climate = Habitats.controlled(level, eye);
         if (Expeditions.isOuterWorld(level)) {
             if (p.isCreative() || p.isSpectator() || climate.breathable()) return;
         } else if ((!PlanetClimate.lacksOxygen(level) && !Habitats.needsProtection(level, eye))
                 || (climate.breathable() && climate.temperate())) return;
-        ItemStack suit=p.getItemBySlot(EquipmentSlot.CHEST);
+        consumeAirSecond(player);
+    }
+
+    public static void consumeAirSecond(ServerPlayer player) {
+        ItemStack suit=player.getItemBySlot(EquipmentSlot.CHEST);
         int remaining=remainingSeconds(suit);
         if(remaining>0&&EvaSuitPower.consumeSecond(suit))suit.getOrCreateTag().putInt("UsedSeconds",CAPACITY_SECONDS-remaining+1);
     }

@@ -157,7 +157,7 @@ final class StationModules {
         return false;
     }
 
-    private static Bay at(StationService s, BlockPos pos) {
+    static Bay at(StationService s, BlockPos pos) {
         for (Bay bay : BAYS) if (bay.active(s)) {
             var center = bay.center(s);
             if (Math.abs(pos.getX() - center.getX()) <= 3 && Math.abs(pos.getZ() - center.getZ()) <= 3
@@ -300,7 +300,7 @@ final class StationModules {
         };
     }
 
-    private static boolean operational(ServerLevel level, StationService station, Bay bay) {
+    static boolean operational(ServerLevel level, StationService station, Bay bay) {
         return bay.active(station) && complete(level, bay.center(station));
     }
 

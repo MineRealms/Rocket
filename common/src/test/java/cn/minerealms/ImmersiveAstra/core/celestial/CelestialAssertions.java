@@ -179,11 +179,41 @@ public final class CelestialAssertions {
         check(PlanetEnvironment.clientSun("gcyr:mars")==null,"Invalid direction rejected");
     }
 
+    private static void checkLocalDays(CelestialEngine engine) {
+        check(PlanetDayCycle.duration("minecraft:overworld") == 12_000, "Earth day is ten minutes at 20 TPS");
+        near(PlanetDayCycle.duration("gcyr:luna") / 20.0, 17_718, 1, "Lunar gameplay day");
+        near(PlanetDayCycle.duration("gcyr:mercury") / 20.0, 105_564, 1, "Mercury gameplay day");
+        near(PlanetDayCycle.duration("immersiveastra:ceres") / 20.0, 227, 1, "Fast Ceres day");
+
+        for (var entry : PlanetEnvironment.profiles().entrySet()) {
+            String id = entry.getKey();
+            long cycle = PlanetDayCycle.duration(id);
+            if (entry.getValue().orbital() || !Double.isFinite(entry.getValue().solarDayHours())) {
+                check(cycle == 0, "No surface cycle for " + id);
+                continue;
+            }
+            long total = 0;
+            for (long tick = 73; tick < 73 + cycle; tick++) total += PlanetDayCycle.advance(tick, cycle);
+            check(total == PlanetDayCycle.DAY_LENGTH, "Exact full day for " + id);
+
+            var noon = PlanetEnvironment.sampleAtDayTime(engine, id, 0, 6000);
+            var midnight = PlanetEnvironment.sampleAtDayTime(engine, id, 0, 18000);
+            check(noon.light().starDirection().getY() > .25
+                    && midnight.light().starDirection().getY() < -.25, "Solar horizon follows the local clock for " + id);
+            near(midnight.surfaceWattsPerSquareMetre(), 0, 0, "No direct solar power at midnight on " + id);
+            near(noon.relativeTo(midnight).getNorm(), 0, 0, "Daylight preserves the ephemeris on " + id);
+        }
+        check(PlanetEnvironment.sampleAtDayTime(engine, "gcyr:venus", 0, 0).light().starDirection().getX() < 0
+                && PlanetEnvironment.sampleAtDayTime(engine, "gcyr:mars", 0, 0).light().starDirection().getX() > 0,
+                "Retrograde Venus sunrise direction");
+    }
+
     public static void main(String[] args) throws Exception {
         var engine = CelestialEngine.bundled();
         var defs = engine.definitions();
         checkViewsAndTransfers(engine);
         checkEnvironments(engine);
+        checkLocalDays(engine);
         stationOrbits(engine);
         for (String destination : new String[]{"moon", "mars", "europa", "proxima_centauri_b", "barnarda_c"}) {
             for (double seconds : new double[]{0, 86400, 86400 * 59}) {

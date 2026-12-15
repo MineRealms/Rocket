@@ -6,10 +6,13 @@ import net.minecraftforge.common.ForgeConfigSpec;
 import java.util.List;
 
 final class ThiefConfig {
+    static final int DEFAULT_CHEST_RADIUS = 62;
+    private static final int LEGACY_CHEST_RADIUS = 42;
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
-    static final ForgeConfigSpec.IntValue CHEST_RADIUS = BUILDER
-            .comment("Distance in blocks at which a thief can sense storage, even behind walls, in loaded chunks.")
-            .defineInRange("chestDetectionRadius", 42, 4, 42);
+    private static final ForgeConfigSpec.IntValue CHEST_RADIUS = BUILDER
+            .comment("Distance on each axis from the thief when sensing storage in loaded chunks, even behind walls.",
+                    "The old default of 42 uses the current default.")
+            .defineInRange("chestDetectionRadius", DEFAULT_CHEST_RADIUS, 4, DEFAULT_CHEST_RADIUS);
     static final ForgeConfigSpec.ConfigValue<List<? extends String>> VALUABLE = BUILDER
             .comment("Additional valuable item registry IDs. The blacklist takes precedence.")
             .defineListAllowEmpty(List.of("valuableItems"), List.of(), ThiefConfig::registryId);
@@ -20,6 +23,11 @@ final class ThiefConfig {
             .comment("Block registry IDs that thieves cannot open or excavate.")
             .defineListAllowEmpty(List.of("protectedBlocks"), List.of(), ThiefConfig::registryId);
     static final ForgeConfigSpec SPEC = BUILDER.build();
+
+    static int chestRadius() {
+        int configured = CHEST_RADIUS.get();
+        return configured == LEGACY_CHEST_RADIUS ? DEFAULT_CHEST_RADIUS : configured;
+    }
 
     private static boolean registryId(Object value) {
         return value instanceof String name && ResourceLocation.tryParse(name) != null;

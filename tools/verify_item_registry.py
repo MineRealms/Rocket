@@ -10,6 +10,15 @@ LEGACY = {'example_block', 'example_item', 's0_floor'}
 TEMPLATES = LEGACY - {'s0_floor'}
 
 
+FORGE_EXPANSION = set("""
+sulfur_cress prism_grain europan_iceleaf europa_tempered_glass
+europa_brine_pearl europa_magic_gel europa_gravity_barrier proxima_survey_tracker
+proxima_mind_controller proxima_mycelial_scepter europa_medusan_spawn_egg europa_medusan_leader_spawn_egg
+europa_giant_krill_spawn_egg europa_super_jellyfish_spawn_egg proxima_ant_grower_spawn_egg proxima_ant_scout_spawn_egg
+proxima_ant_watch_spawn_egg proxima_ant_queen_spawn_egg proxima_fungal_guard_spawn_egg proxima_fungal_king_spawn_egg
+""".split())
+
+
 def check(ok, message):
     if not ok:
         raise ValueError(message)
@@ -102,17 +111,17 @@ def main():
     f, fp, fl = read_dump(args.forge_dump, args.forge_jar)
     n, np, nl = read_dump(args.neo_dump, args.neo_jar)
     verify_recipes(args.forge_dump, args.neo_dump)
-    check(f.keys() - n.keys() == TEMPLATES, 'Unexpected Forge-only IDs')
+    check(f.keys() - n.keys() == TEMPLATES | FORGE_EXPANSION, 'Unexpected Forge-only IDs')
     split = {s + '_launch_pad': 'gt_' + s + '_launch_pad' for s in ('proto', 'light', 'medium', 'heavy')}
     split.update({k: k + '_controller' for k in f if k.startswith('station_') and k + '_controller' in n})
     check(len(split) == 14 and n.keys() - f.keys() == set(split.values()), 'Unexpected NeoForge-only IDs')
-    for key in fp:
+    for key in fp.keys() & np.keys():
         target = split.get(key, key)
         check(fp[key] == np[key] == np[target], f'Tab mismatch for {key}')
         check(f[key][0] == n[target][0], f'Item type mismatch for {key}')
         if key in split:
             check(f[key][0] == 'GT 控制器' and n[key][0] != 'GT 控制器', f'Controller mismatch for {key}')
-    print(f'Checked {len(fp)} shared visible IDs and {len(split)} separate controllers')
+    print(f'Checked {len(fp.keys() & np.keys())} shared visible IDs and {len(split)} separate controllers')
     if args.csv:
         with args.csv.open('w', newline='', encoding='utf-8-sig') as stream:
             out = csv.writer(stream)
@@ -120,6 +129,8 @@ def main():
             for key in np:
                 out.writerow([nl[key][1], PREFIX + key, fl.get(key, ('',))[0], f.get(key, ('',))[0],
                               nl[key][0], n[key][0], PREFIX + split[key] if key in split else ''])
+            for key in sorted(fp.keys() - np.keys()):
+                out.writerow([fl[key][1], PREFIX + key, fl[key][0], f[key][0], '', '', ''])
             for key in sorted(LEGACY):
                 out.writerow(['存档兼容', PREFIX + key, '', f.get(key, ('',))[0], '', n.get(key, ('',))[0], ''])
 

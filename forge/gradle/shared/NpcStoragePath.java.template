@@ -1,0 +1,43 @@
+package @PACKAGE@;
+
+import java.util.LinkedHashSet;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+public final class NpcStoragePath {
+    private NpcStoragePath() {}
+
+    public static @Nullable Path approach(ServerLevel level, PathfinderMob mob, BlockPos container) {
+        var approaches = new LinkedHashSet<BlockPos>();
+        for (var direction : Direction.Plane.HORIZONTAL) {
+            var side = container.relative(direction);
+            for (int height = -1; height <= 1; height++) {
+                var feet = side.above(height);
+                if (!level.hasChunkAt(feet) || !level.getFluidState(feet).isEmpty()
+                        || level.getBlockState(feet.below()).getCollisionShape(level, feet.below()).isEmpty()) continue;
+                var standing = Vec3.atBottomCenterOf(feet).with(Direction.Axis.Y, WalkNodeEvaluator.getFloorLevel(level, feet));
+                var body = mob.getBoundingBox().move(standing.subtract(mob.position()));
+                if (level.getBlockCollisions(mob, body).iterator().hasNext()) continue;
+                if (canReachFrom(level, mob, container, standing.add(0, mob.getEyeHeight(), 0))) approaches.add(feet);
+            }
+        }
+        if (approaches.isEmpty()) return null;
+        if (mob.getNavigation() instanceof NpcGroundNavigation ground
+                && !container.closerToCenterThan(mob.position(), 8)) return ground.workPath(approaches);
+        return mob.getNavigation().createPath(approaches, 0);
+    }
+
+    public static boolean canReachFrom(ServerLevel level, PathfinderMob mob, BlockPos pos, Vec3 eyes) {
+        var hit = level.clip(new ClipContext(eyes, Vec3.atCenterOf(pos),
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mob));
+        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
+    }
+}

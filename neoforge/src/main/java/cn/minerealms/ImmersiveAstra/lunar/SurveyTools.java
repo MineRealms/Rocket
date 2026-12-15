@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.lunar;
 
+import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
+
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
@@ -60,7 +62,7 @@ public final class SurveyTools {
 
         @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
             var stack = player.getItemInHand(hand);
-            if (!SpaceRuntime.inSpace(level) || player.isPassenger() || player.isSpectator()
+            if (!PlanetRegistry.zeroGravity(level) || player.isPassenger() || player.isSpectator()
                     || player.getAbilities().flying || player.getCooldowns().isOnCooldown(this))
                 return InteractionResultHolder.pass(stack);
             if (!level.isClientSide) {

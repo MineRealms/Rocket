@@ -33,8 +33,9 @@ public final class FrontierWorldgenTests {
         check(test, "venus", List.of("venus_glaze_hall"), List.of(), List.of("venus_chime_crawler", "venus_ash_oracle"));
         check(test, "mercury", List.of("mercury_solar_dispatch", "mercury_sorting_yard"),
                 List.of(), List.of("mercury_scree_beetle", "mercury_rift_spider"));
-        check(test, "proxima_centauri_b", List.of("proxima_seed_court", "proxima_night_lodge"),
-                List.of("proxima_grove_surface", "proxima_caves"), List.of("proxima_suncrest", "proxima_veil_deer"));
+        check(test, "proxima_centauri_b", List.of("proxima_seed_court", "proxima_night_lodge", "proxima_ant_nest", "proxima_fungal_colony"),
+                List.of("proxima_grove_surface", "proxima_caves"),
+                List.of("proxima_suncrest", "proxima_veil_deer", "proxima_ant_scout", "proxima_fungal_guard"));
         test.succeed();
     }
 
@@ -50,6 +51,11 @@ public final class FrontierWorldgenTests {
             test.assertTrue(mercury != null, "Mercury was not loaded");
             checkInitialPiece(test, mercury, id("mercury_solar_dispatch"));
             checkInitialPiece(test, mercury, id("mercury_sorting_yard"));
+            var proxima = overworld.getServer().getLevel(ResourceKey.create(Registries.DIMENSION,
+                    ResourceLocation.fromNamespaceAndPath("gcyr", "proxima_centauri_b")));
+            test.assertTrue(proxima != null, "Proxima b was not loaded");
+            checkInitialPiece(test, proxima, id("proxima_ant_nest"));
+            checkInitialPiece(test, proxima, id("proxima_fungal_colony"));
         }
         test.succeed();
     }

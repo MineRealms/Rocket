@@ -15,6 +15,7 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -24,27 +25,31 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 public final class ArmoredVehicleRenderer extends EntityRenderer<ArmoredVehicle> {
     private static final ResourceLocation TEXTURE = ArmoredVehicles.id("textures/entity/armored_vehicle.png");
     private final ModelPart hull;
+    private final ModelPart suspension;
     private final ModelPart[] rollers = new ModelPart[8];
 
     private ArmoredVehicleRenderer(EntityRendererProvider.Context context) {
         super(context);
         shadowRadius = 1.35f;
         hull = model().bakeRoot();
+        suspension = hull.getChild("spring_suspension");
         for (int i = 0; i < rollers.length; i++) rollers[i] = hull.getChild("roller_" + i);
     }
 
     @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ArmoredVehicles.VEHICLE.get(), ArmoredVehicleRenderer::new);
+        event.registerEntityRenderer(ArmoredVehicles.SPRING_TANK.get(), ArmoredVehicleRenderer::new);
     }
 
     @Override public ResourceLocation getTextureLocation(ArmoredVehicle entity) { return TEXTURE; }
 
     @Override public void render(ArmoredVehicle entity, float yaw, float partialTick, PoseStack pose,
                                  MultiBufferSource buffers, int light) {
-        for (var roller : rollers) roller.xRot = entity.treadAngle(partialTick);
+        suspension.visible = entity.springTank();
+        for (int i = 0; i < rollers.length; i++) rollers[i].xRot = entity.treadAngle(i / 4, partialTick);
         pose.pushPose();
         pose.translate(0, 2, 0);
-        pose.mulPose(Axis.YP.rotationDegrees(-yaw));
+        pose.mulPose(Axis.YP.rotationDegrees(-Mth.rotLerp(partialTick, entity.yRotO, entity.getYRot())));
         pose.scale(1, -1, 1);
         hull.render(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), light, OverlayTexture.NO_OVERLAY);
         pose.popPose();
@@ -55,8 +60,13 @@ public final class ArmoredVehicleRenderer extends EntityRenderer<ArmoredVehicle>
         var mesh = new MeshDefinition();
         var root = mesh.getRoot();
         box(root, "frame", 0, 66, 0, 15, -21, -13, 0, 0, 26, 12, 42);
-        box(root, "cabin", 0, 93, 0, 3, -10, -10, 0, 0, 20, 13, 22);
-        box(root, "roof", 0, 123, 0, 0, -6, -8, 0, 0, 16, 3, 15);
+        box(root, "cabin_base", 0, 93, 0, 14, -10, -10, 0, 0, 20, 3, 22);
+        box(root, "cabin_rear", 0, 93, 0, 3, -10, -10, 0, 0, 20, 11, 3);
+        box(root, "roof_rear", 0, 123, 0, 0, -8, -9, 0, 0, 18, 3, 6);
+        for (int side : new int[]{-1, 1}) {
+            box(root, "cabin_wall_" + side, 0, 93, side * 9, 3, -7, -1, 0, 0, 2, 11, 19);
+            box(root, "hatch_rim_" + side, 0, 123, side * 9, 0, -3, -1, 0, 0, 2, 3, 14);
+        }
         box(root, "nose", 0, 139, 0, 20, 20, -15, 0, 0, 30, 8, 4);
         box(root, "rear", 0, 157, 0, 18, -22, -12, 0, 0, 24, 9, 4);
         box(root, "windshield", 0, 203, 0, 7, 12, -8, 0, 0, 16, 4, 1);
@@ -73,6 +83,17 @@ public final class ArmoredVehicleRenderer extends EntityRenderer<ArmoredVehicle>
                 box(root, "roller_" + (side * 4 + index), 0, 170, sign * 15.15f, 27, -16 + index * 10,
                         -.65f, -2.8f, -2.8f, 1.3f, 5.6f, 5.6f);
             }
+        }
+        var springs = root.addOrReplaceChild("spring_suspension", CubeListBuilder.create(), PartPose.ZERO);
+        for (int side : new int[]{-1, 1}) for (int index = 0; index < 3; index++) {
+            int z = -12 + index * 12;
+            float x = side * 13.5f;
+            var coil = CubeListBuilder.create().texOffs(0, 203)
+                    .addBox(-.7f, 0, -.7f, 1.4f, 7, 1.4f);
+            for (int ring = 0; ring < 4; ring++) {
+                coil.texOffs(0, 222).addBox(-1.6f, ring * 1.75f, -2, 3.2f, .8f, 4);
+            }
+            springs.addOrReplaceChild("coil_" + side + "_" + index, coil, PartPose.offset(x, 15, z));
         }
         return LayerDefinition.create(mesh, 256, 256);
     }

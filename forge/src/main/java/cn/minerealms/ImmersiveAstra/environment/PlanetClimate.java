@@ -1,11 +1,14 @@
 package cn.minerealms.ImmersiveAstra.environment;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.frontier.europa.Europa;
+import net.minecraft.core.BlockPos;
 import cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem;
 import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import cn.minerealms.ImmersiveAstra.fauna.VenusFireBatVent;
 import cn.minerealms.ImmersiveAstra.rocket.RocketEntity;
 import cn.minerealms.ImmersiveAstra.station.StationService;
+import cn.minerealms.ImmersiveAstra.platform.forge.IntegrationService;
 import cn.minerealms.ImmersiveAstra.space.SpaceEnvironment;
 import cn.minerealms.ImmersiveAstra.space.SpaceFields;
 import com.google.gson.Gson;
@@ -24,8 +27,9 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -44,7 +48,7 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
     private static final TagKey<Item> ORBITAL_INSULATION = equipmentTag("orbital_insulation");
     private static volatile Map<ResourceLocation, Profile> profiles = Map.of();
 
-    private enum Regime { HOT, COLD, TEMPERATE }
+    public enum Regime { HOT, COLD, TEMPERATE }
 
     private record Profile(Regime regime, boolean oxygen, int shelterDepth) {}
 
@@ -77,6 +81,19 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         profiles = Map.copyOf(next);
     }
 
+    public static Regime waterClimate(Level level) {
+        if (Level.OVERWORLD.equals(level.dimension())) return Regime.TEMPERATE;
+        var profile = profiles.get(level.dimension().location());
+        if (profile != null) return profile.regime();
+
+        var catalog = level.isClientSide ? IntegrationService.clientCatalog() : IntegrationService.serverCatalog();
+        var binding = catalog.binding(level.dimension());
+        if (binding == null || !binding.surface()) return Regime.TEMPERATE;
+        double kelvin = binding.body().temperature();
+        if (kelvin < 273.15) return Regime.COLD;
+        return kelvin > 309.15 ? Regime.HOT : Regime.TEMPERATE;
+    }
+
     public static boolean controlsTemperature(Level level) {
         return SpaceEnvironment.inSpace(level) || profiles.containsKey(level.dimension().location());
     }
@@ -86,9 +103,17 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         return profile != null && !profile.oxygen();
     }
 
+    public static boolean managesExpeditionHazards(Level level) {
+        return expeditionProfile(level) != null;
+    }
+
+    private static Profile expeditionProfile(Level level) {
+        return Expeditions.BELT.equals(level.dimension()) || Expeditions.isOuterWorld(level)
+                ? profiles.get(level.dimension().location()) : null;
+    }
+
     static Habitats.Snapshot expeditionAmbient(Level level) {
-        if (!Expeditions.isOuterWorld(level)) return null;
-        var profile = profiles.get(level.dimension().location());
+        var profile = expeditionProfile(level);
         if (profile == null) return null;
         int temperature = switch (profile.regime()) {
             case HOT -> 55;
@@ -101,22 +126,40 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
 
     @SubscribeEvent public static void preventFireDamage(LivingAttackEvent event) {
         var entity = event.getEntity();
-        if (!(entity.level() instanceof ServerLevel level) || !event.getSource().is(DamageTypeTags.IS_FIRE)) return;
-        if ((entity instanceof Player player && wearsHeatProtection(player))
-                || VenusFireBatVent.toleratesVenus(entity, level)) {
+        if (!(entity.level() instanceof ServerLevel level)) return;
+        if (entity instanceof ServerPlayer player && event.getSource().is(DamageTypes.FREEZE)
+                && ExpeditionHazards.atmosphericFrost(player)) {
+            event.setCanceled(true);
+            return;
+        }
+        if (!event.getSource().is(DamageTypeTags.IS_FIRE)) return;
+        if (wearsHeatProtection(entity) || VenusFireBatVent.toleratesVenus(entity, level)) {
             entity.clearFire();
             event.setCanceled(true);
         }
     }
 
-    private static boolean wearsHeatProtection(Player player) {
-        return player.getItemBySlot(EquipmentSlot.CHEST).is(HEAT_PROTECTION);
+    private static boolean wearsHeatProtection(LivingEntity entity) {
+        return entity.getItemBySlot(EquipmentSlot.CHEST).is(HEAT_PROTECTION);
     }
 
     @SubscribeEvent public static void tick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player) || !player.isAlive()) return;
         if (player.getRemainingFireTicks() > 0 && wearsHeatProtection(player)) player.clearFire();
-        if (player.isCreative() || player.isSpectator() || player.tickCount % 10 != 0) return;
+        if (player.isCreative() || player.isSpectator()) {
+            ExpeditionHazards.clear(player);
+            return;
+        }
+        var expedition = expeditionProfile(player.level());
+        if (expedition != null) {
+            boolean cabin = StationService.habitable(player) || player.getVehicle() instanceof RocketEntity rocket && rocket.habitableCabin()
+                    || player.level().dimension().equals(Europa.DIMENSION)
+                        && Europa.dryHabitat(player.serverLevel(), BlockPos.containing(player.getEyePosition()));
+            ExpeditionHazards.tick(player, expedition.regime(), expedition.oxygen(), cabin);
+            return;
+        }
+        ExpeditionHazards.clear(player);
+        if (player.tickCount % 10 != 0) return;
         if (SpaceEnvironment.inSpace(player.level())) {
             var suit = player.getItemBySlot(EquipmentSlot.CHEST);
             if (suit.is(COLD_PROTECTION) || suit.is(ORBITAL_INSULATION) || suit.getItem() instanceof EvaSuitItem
@@ -137,22 +180,39 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         else freeze(player);
     }
 
-    private static void freeze(ServerPlayer player) {
-        player.setTicksFrozen(Math.max(player.getTicksFrozen(), player.getTicksRequiredToFreeze() + 20));
+    public static void tickExposedResident(LivingEntity resident) {
+        if (!(resident.level() instanceof ServerLevel) || resident.tickCount % 10 != 0) return;
+        var level = resident.level();
+        var suit = resident.getItemBySlot(EquipmentSlot.CHEST);
+        if (SpaceEnvironment.inSpace(level)) {
+            if (!suit.is(COLD_PROTECTION) && !suit.is(ORBITAL_INSULATION) && !(suit.getItem() instanceof EvaSuitItem)
+                    && !SpaceFields.heated(level, resident.blockPosition())) freeze(resident);
+            return;
+        }
+        var profile = profiles.get(level.dimension().location());
+        var regime = profile == null ? waterClimate(level) : profile.regime();
+        if (regime == Regime.TEMPERATE || !exposed(resident, profile)) return;
+        if (regime == Regime.HOT && !wearsHeatProtection(resident)) resident.setSecondsOnFire(2);
+        if (regime == Regime.COLD && !suit.is(COLD_PROTECTION) && !SpaceFields.heated(level, resident.blockPosition()))
+            freeze(resident);
     }
 
-    private static boolean exposed(ServerPlayer player, Profile profile) {
-        if ((player.getVehicle() instanceof RocketEntity rocket && rocket.habitableCabin()) || StationService.habitable(player))
+    private static void freeze(LivingEntity entity) {
+        entity.setTicksFrozen(Math.max(entity.getTicksFrozen(), entity.getTicksRequiredToFreeze() + 20));
+    }
+
+    private static boolean exposed(LivingEntity entity, Profile profile) {
+        if ((entity.getVehicle() instanceof RocketEntity rocket && rocket.habitableCabin()) || StationService.habitable(entity))
             return false;
-        if (cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.thermalProtected(player))
+        if (cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.thermalProtected(entity))
             return false;
-        var climate = Habitats.local(player.serverLevel(), player.blockPosition());
+        var level = (ServerLevel) entity.level();
+        var pos = entity.blockPosition();
+        var climate = Habitats.local(level, pos);
         if (climate != null && climate.temperate() && (climate.active() || climate.pressure() > 10)) return false;
-        if (profile.shelterDepth() == 0) return true;
-        var pos = player.blockPosition();
-        var level = player.serverLevel();
+        if (profile == null || profile.shelterDepth() == 0) return true;
         return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ())
-                - player.getEyeY() < profile.shelterDepth();
+                - entity.getEyeY() < profile.shelterDepth();
     }
 
     private static TagKey<Item> equipmentTag(String path) {

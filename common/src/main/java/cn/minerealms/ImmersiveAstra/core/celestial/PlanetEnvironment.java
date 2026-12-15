@@ -105,15 +105,33 @@ public final class PlanetEnvironment {
         return sample(engine,id,tt,0,0);
     }
     public static Sample sample(CelestialEngine engine, String id, double tt, double latitude, double longitude) {
+        return sample(engine, id, tt, latitude, longitude, Double.NaN);
+    }
+
+    /** Use the gameplay calendar for local sunrise while retaining the ephemeris epoch for orbital geometry. */
+    public static Sample sampleAtDayTime(CelestialEngine engine, String id, double tt, long dayTime) {
+        Profile profile = profile(id);
+        if (profile == null || profile.orbital() || !Double.isFinite(profile.solarDayHours())) return sample(engine, id, tt);
+        double progress = Math.floorMod(dayTime, PlanetDayCycle.DAY_LENGTH) / (double) PlanetDayCycle.DAY_LENGTH;
+        double hourAngle = (.25 - progress) * TAU * Math.signum(profile.spinHours());
+        return sample(engine, id, tt, 0, 0, hourAngle);
+    }
+
+    private static Sample sample(CelestialEngine engine, String id, double tt, double latitude, double longitude,
+                                 double hourAngle) {
         Profile p=profile(id);
         if (p==null || !Double.isFinite(latitude+longitude) || Math.abs(latitude)>Math.PI/2)
             throw new IllegalArgumentException("Invalid planetary observer "+id);
         engine.definitions().ephemeris().requireDate(tt);
         if (p.anchor()==null) {
-            var observer=engine.surfaceObserver(id,tt,latitude,longitude,1);
-            var sky=engine.observe(tt,observer);
             Vector3D pos=engine.position(id,tt);
             if (p.system().equals("sun")) pos=engine.solarCenter(engine.definitions().body(id).orekitName(),tt);
+            if (Double.isFinite(hourAngle)) {
+                var direction = engine.bodyFixedToInertial(id, tt).applyInverseTo(pos.negate());
+                longitude = Math.atan2(direction.getY(), direction.getX()) - hourAngle;
+            }
+            var observer=engine.surfaceObserver(id,tt,latitude,longitude,1);
+            var sky=engine.observe(tt,observer);
             if (p.body().equals("moon")) {
                 var earth=engine.solarCenter("Earth",tt).subtract(pos).subtract(observer.position());
                 return new Sample(p,sky,pos,observer.inertialToLocal().applyTo(earth.normalize()),
@@ -121,7 +139,7 @@ public final class PlanetEnvironment {
             }
             return new Sample(p,sky,pos,Vector3D.ZERO,0);
         }
-        var aligned = align(engine, p, tt, latitude, longitude);
+        var aligned = align(engine, p, tt, latitude, longitude, hourAngle);
         var position = aligned.position();
         var delta = aligned.fromParent();
         var basis = aligned.basis();
@@ -155,6 +173,11 @@ public final class PlanetEnvironment {
     }
 
     static Alignment align(CelestialEngine engine, Profile p, double tt, double latitude, double longitude) {
+        return align(engine, p, tt, latitude, longitude, Double.NaN);
+    }
+
+    private static Alignment align(CelestialEngine engine, Profile p, double tt, double latitude, double longitude,
+                                   double hourAngle) {
         boolean jupiter=p.anchor().equals("Jupiter"), saturn=p.anchor().equals("Saturn");
         boolean barnard=p.anchor().equals("barnard");
         Vector3D north=jupiter ? pole(268.1,64.5) : saturn ? pole(40.6,83.5)
@@ -166,6 +189,11 @@ public final class PlanetEnvironment {
         Vector3D position=center.add(delta);
         double angle=longitude+phase+p.radiansPerSecond()*tt;
         if (jupiter || saturn) angle=longitude+orbit+(p.orbital()?0:Math.PI);
+        if (Double.isFinite(hourAngle)) {
+            var x = equatorial(north, 0);
+            var y = Vector3D.crossProduct(north, x);
+            angle = Math.atan2(-position.dotProduct(y), -position.dotProduct(x)) - hourAngle;
+        }
         var horizontal=equatorial(north,angle);
         var east=Vector3D.crossProduct(north,horizontal).normalize();
         var up=new Vector3D(Math.cos(latitude),horizontal,Math.sin(latitude),north);

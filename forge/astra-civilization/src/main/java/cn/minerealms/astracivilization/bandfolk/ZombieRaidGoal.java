@@ -219,6 +219,7 @@ public final class ZombieRaidGoal extends Goal {
     static void keepCurrentTarget(LivingChangeTargetEvent event) {
         if (!(event.getEntity() instanceof Zombie zombie) || zombie instanceof ZombifiedPiglin
                 || !(zombie.level() instanceof ServerLevel) || zombie.isNoAi()
+                || zombie.getPersistentData().getLong("immersiveastra:mind_control_until") > zombie.level().getGameTime()
                 || event.getNewTarget() == zombie.getTarget()) return;
         for (var wrapped : zombie.goalSelector.getAvailableGoals()) {
             if (wrapped.getGoal() instanceof ZombieRaidGoal raid

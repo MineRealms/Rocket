@@ -15,13 +15,16 @@ public final class CatalogAssertions {
             require(ItemCatalog.find(page.icon).page() == page, page.icon);
         }
         require(pages.size() == 9, "page count");
-        require(ItemCatalog.entries().size() == 691, "review ID changes against both registries");
+        require(ItemCatalog.entries().size() == 714, "review ID changes against both registries");
         for (String id : ItemCatalog.LEGACY) require(ItemCatalog.find(id) == null, id);
         for (var entry : ItemCatalog.entries()) {
             require(entry.id().matches("[a-z0-9_]+"), entry.id());
             require(entry.requires().met(m -> false) == (entry.requires() == ItemCatalog.Requires.BASE), entry.id());
             require(entry.requires().met(m -> true), entry.id());
         }
+        require(ItemCatalog.find("station_respawn_anchor").page() == CatalogPage.STATION, "station anchor");
+        require(ItemCatalog.find("sleeping_bag").page() == CatalogPage.SETTLEMENTS, "sleeping bag");
+        require(ItemCatalog.find("europan_iceleaf").page() == CatalogPage.EXPLORATION, "iceleaf");
         var magic = Set.of("gtceu", "thaumcraft", "astralsorcery", "botania", "pollution");
         for (var mod : magic) {
             require(!ItemCatalog.find("alfheim_skiff").requires().met(m -> magic.contains(m) && !mod.equals(m)), mod);

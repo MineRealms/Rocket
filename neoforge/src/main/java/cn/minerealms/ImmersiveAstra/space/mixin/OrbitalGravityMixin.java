@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.space.mixin;
 
+import cn.minerealms.ImmersiveAstra.dimension.FlightGravity;
+import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import cn.minerealms.ImmersiveAstra.space.SpaceFields;
 import net.minecraft.tags.TagKey;
@@ -35,14 +37,16 @@ abstract class OrbitalGravityMixin {
         if (info.getReturnValue() == 0) return;
         // 1.21 routes these five vanilla gravity paths through Entity.getGravity.
         // GCYR vehicles integrate their own acceleration and must not receive this scale.
-        if (entity.level().dimension().location().equals(ASTRA_MOON)) {
+        var dimension = entity.level().dimension().location();
+        double surfaceScale = dimension.equals(ASTRA_MOON) ? 1.0 / 6.0 : FlightGravity.expeditionScale(dimension);
+        if (surfaceScale > 0 && surfaceScale != 1) {
             if (entity instanceof LivingEntity || entity instanceof ItemEntity || entity instanceof FallingBlockEntity
                     || entity instanceof AbstractArrow || entity instanceof ThrowableProjectile) {
-                info.setReturnValue(info.getReturnValue() / 6d);
+                info.setReturnValue(info.getReturnValue() * surfaceScale);
             }
             return;
         }
-        if (!SpaceRuntime.inSpace(entity.level()) || entity.getType().is(ASTRA_ANCHORED)) return;
+        if (entity.getType().is(ASTRA_ANCHORED) || (surfaceScale != 0 && !PlanetRegistry.zeroGravity(entity.level()))) return;
         int percent = SpaceFields.gravityPercent(entity.level(), entity.blockPosition());
         if (entity instanceof LivingEntity living) {
             var gravity = living.getAttribute(Attributes.GRAVITY);

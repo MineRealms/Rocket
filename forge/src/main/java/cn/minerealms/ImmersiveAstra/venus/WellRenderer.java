@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.venus;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.civilization.ResidentWeaponLayer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.ArmedModel;
 import net.minecraft.client.model.HierarchicalModel;
@@ -8,7 +9,6 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
-import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
@@ -24,7 +24,7 @@ public final class WellRenderer extends MobRenderer<VenusActor, WellRenderer.Rig
     private WellRenderer(EntityRendererProvider.Context ctx, DeepVenus.Kind kind) {
         super(ctx, new Rig(kind), kind.wild() ? .38f : .45f);
         texture = VenusContent.id("textures/entity/" + kind.id + ".png");
-        if (kind.focus != null) addLayer(new ItemInHandLayer<>(this, ctx.getItemInHandRenderer()));
+        if (kind.focus != null) addLayer(new ResidentWeaponLayer<>(this, ctx.getItemInHandRenderer(), true));
     }
 
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {

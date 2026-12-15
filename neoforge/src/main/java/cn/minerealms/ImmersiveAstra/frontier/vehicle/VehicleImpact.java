@@ -20,7 +20,7 @@ final class VehicleImpact {
     private static final float CRUSH_DAMAGE = 30f;
 
     static void breakAhead(ArmoredVehicle vehicle, ServerLevel level, ServerPlayer driver, Vec3 travel) {
-        if (!driver.mayBuild()) return;
+        if (vehicle.climbing() || !driver.mayBuild()) return;
         var old = vehicle.position();
         var next = old.add(travel);
         var lead = travel.normalize();

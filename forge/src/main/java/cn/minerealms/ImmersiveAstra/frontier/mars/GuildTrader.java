@@ -53,6 +53,7 @@ final class GuildTrader extends AbstractVillager implements ResidentBehavior.Res
     }
 
     @Override public void aiStep() {
+        updateSwingTime();
         if (!level().isClientSide) {
             if (!hasRestriction()) restrictTo(blockPosition(), 5);
             if (isTrading() && GuildRecord.embargo(getTradingPlayer())) setTradingPlayer(null);

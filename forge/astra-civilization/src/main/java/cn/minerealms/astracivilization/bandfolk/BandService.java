@@ -14,8 +14,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -31,7 +33,7 @@ public final class BandService {
         return false;
     }
     private static long day(ServerLevel level) { return Math.floorDiv(level.getServer().overworld().getDayTime(),24000L); }
-    private static HandEntity loaded(ServerLevel context, UUID id) {
+    static HandEntity loaded(ServerLevel context, UUID id) {
         for (ServerLevel level:context.getServer().getAllLevels())
             if (level.getEntity(id) instanceof HandEntity hand) return hand;
         return null;
@@ -450,6 +452,17 @@ public final class BandService {
                 && e.getTarget() instanceof ServerPlayer inviter && accept(p,inviter)) {
             e.setCancellationResult(InteractionResult.SUCCESS); e.setCanceled(true);
         }
+    }
+
+    @SubscribeEvent
+    public static void preventCrewTrample(BlockEvent.FarmlandTrampleEvent event) {
+        if (event.getEntity() instanceof HandEntity hand && hand.commander() != null) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void equipReturningHands(EntityJoinLevelEvent event) {
+        if (event.loadedFromDisk() && !event.getLevel().isClientSide() && event.getEntity() instanceof HandEntity hand)
+            hand.equipStartingGear();
     }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;

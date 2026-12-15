@@ -1,0 +1,127 @@
+package @PACKAGE@;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.Item;
+
+/** Server-side work diary. No reference to an entity is retained outside its owner. */
+public final class NpcTask {
+    public enum Outcome { SUCCESS, FAILED, INTERRUPTED, INTERVENED }
+    public enum Reason {
+        NONE, MISSING, FULL, UNREACHABLE, SOURCE_CHANGED, RECIPIENT_GONE, RECIPE, DENIED,
+        WORLD_CHANGED, TIMEOUT, NO_PROGRESS, INTERRUPTED, PLAYER, RESULT_MISMATCH, OFFLINE, UNLOADED
+    }
+    public enum Action {
+        SELECT, FETCH, PICK_UP, MAKE, REQUEST, DELIVER, RESTORE, CLEAR, WORK_CELL, INSPECT
+    }
+    public static final String KEY = "AstraWork";
+    private final Entity actor;
+
+    public NpcTask(Entity actor) { this.actor = actor; }
+
+    private static CompoundTag child(CompoundTag tag, String key) {
+        if (!tag.contains(key, Tag.TAG_COMPOUND)) tag.put(key, new CompoundTag());
+        return tag.getCompound(key);
+    }
+
+    private CompoundTag data() { return child(actor.getPersistentData(), KEY); }
+
+    private static void add(CompoundTag data, String key, long amount) {
+        data.putLong(key, data.getLong(key) + amount);
+        var goal = data.getString("Goal");
+        if (!goal.isEmpty()) {
+            var counters = child(child(data, "ByGoal"), goal);
+            counters.putLong(key, counters.getLong(key) + amount);
+        }
+    }
+
+    public void begin(String goal, BlockPos pos, String source) {
+        var d = data();
+        var dimension = actor.level().dimension().location().toString();
+        if (d.getBoolean("Active")) {
+            if (d.getString("Goal").equals(goal) && d.getLong("Site") == pos.asLong()
+                    && dimension.equals(d.getString("Dimension"))) return;
+            end(Outcome.INTERRUPTED, Reason.INTERRUPTED);
+        }
+        d.putBoolean("Active", true);
+        d.putString("Goal", goal);
+        d.putLong("Site", pos.asLong());
+        d.putString("Dimension", dimension);
+        d.putString("Origin", source);
+        d.putLong("Started", actor.level().getGameTime());
+        d.putString("Reason", Reason.NONE.name());
+        d.remove("Need");
+        d.remove("Missing");
+        d.remove("Outcome");
+        add(d, "StartedCount", 1);
+        action(Action.SELECT);
+    }
+
+    public void decision(long startedNanos) {
+        var d = data();
+        long elapsed = System.nanoTime() - startedNanos;
+        add(d, "Decisions", 1);
+        add(d, "DecisionNanos", elapsed);
+        d.putLong("PeakNanos", Math.max(d.getLong("PeakNanos"), elapsed));
+    }
+
+    public void action(Action action) {
+        var d = data();
+        d.putString("Action", action.name());
+        d.putLong("At", actor.level().getGameTime());
+        d.putLong("From", actor.blockPosition().asLong());
+    }
+
+    public void missing(Item item, int count) {
+        var d = data();
+        d.putString("Need", BuiltInRegistries.ITEM.getKey(item).toString());
+        d.putInt("Missing", count);
+        d.putString("Reason", Reason.MISSING.name());
+    }
+
+    public void progress() {
+        var d = data();
+        d.remove("Need");
+        d.remove("Missing");
+        d.remove("FailureKey");
+        d.putString("Reason", Reason.NONE.name());
+        d.putLong("ProgressAt", actor.level().getGameTime());
+    }
+
+    public void failure(Reason reason, BlockPos target) {
+        var d = data();
+        String key = d.getString("Goal") + "/" + d.getString("Dimension") + "/" + target.asLong()
+                + "/" + reason + "/" + d.getString("Need");
+        if (key.equals(d.getString("FailureKey"))) add(d, "RepeatFailures", 1);
+        d.putString("FailureKey", key);
+        d.putString("Reason", reason.name());
+        d.putLong("FailedAt", actor.level().getGameTime());
+        add(d, "ActionFailures", 1);
+    }
+
+    public void end(Outcome outcome, Reason reason) {
+        var d = data();
+        if (!d.getBoolean("Active")) return;
+        if (outcome == Outcome.FAILED) failure(reason, BlockPos.of(d.getLong("Site")));
+        if (outcome == Outcome.SUCCESS) progress();
+        d.putBoolean("Active", false);
+        d.putString("Outcome", outcome.name());
+        d.putString("Reason", reason.name());
+        d.putLong("Ended", actor.level().getGameTime());
+        add(d, outcome.name(), 1);
+        add(d, "WorkTicks", Math.max(0, d.getLong("Ended") - d.getLong("Started")));
+    }
+
+    public static String report(Entity entity) {
+        var d = entity.getPersistentData().getCompound(KEY);
+        if (d.isEmpty()) return "—";
+        long won = d.getLong("SUCCESS"), total = won + d.getLong("FAILED");
+        return d.getString("Goal") + " @ " + BlockPos.of(d.getLong("Site")).toShortString()
+                + " → " + d.getString("Action") + " " + (d.getBoolean("Active") ? "ACTIVE" : d.getString("Outcome"))
+                + " " + d.getString("Reason") + (d.contains("Need") ? " " + d.getString("Need") + " ×" + d.getInt("Missing") : "")
+                + " | " + won + "/" + total + (total == 0 ? "" : " (" + (100L * won / total) + "%)");
+    }
+}

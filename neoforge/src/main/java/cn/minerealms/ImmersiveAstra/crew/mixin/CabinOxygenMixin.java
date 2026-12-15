@@ -26,6 +26,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class CabinOxygenMixin {
     @Inject(method = "oxygenTick", at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private static void astra$breathing(LivingEntity entity, ServerLevel level, CallbackInfo ci) {
+        if (entity instanceof ServerPlayer && PlanetClimate.managesExpeditionHazards(level) && !entity.isEyeInFluid(FluidTags.WATER)) {
+            ci.cancel();
+            return;
+        }
         if (!IntegrationService.adaptsCabin()) return;
         var climate = Habitats.local(level, BlockPos.containing(entity.getEyePosition()));
         if ((climate != null && climate.breathable() && !entity.isEyeInFluid(FluidTags.WATER))

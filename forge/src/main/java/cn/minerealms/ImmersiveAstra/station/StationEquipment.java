@@ -129,7 +129,7 @@ public final class StationEquipment {
 
         @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
             var stack = player.getItemInHand(hand);
-            if (!PlanetRegistry.weightless(level) || player.isPassenger() || player.isSpectator()
+            if (!PlanetRegistry.zeroGravity(level) || player.isPassenger() || player.isSpectator()
                     || player.getAbilities().flying || player.getCooldowns().isOnCooldown(this)) {
                 return InteractionResultHolder.pass(stack);
             }

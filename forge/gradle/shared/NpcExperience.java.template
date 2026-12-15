@@ -1,0 +1,79 @@
+package @PACKAGE@;
+
+import java.util.Comparator;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.item.Item;
+
+/** Per-resident bounded observations, stored in Forge's entity save data. No global reputation. */
+final class NpcExperience {
+    private static final int LIMIT = 48;
+    private static final long MAX_AGE = 24000;
+    private final PathfinderMob mob;
+    private String current;
+    private long since;
+
+    NpcExperience(PathfinderMob mob) { this.mob = mob; }
+
+    // Bind each source once per decision, not once per search node.
+    record Estimate(double weight, double meanTicks, double penalty) {
+        static final Estimate NEW = new Estimate(0, 0, 0);
+        double cost(double expected) {
+            return Math.max(1, expected + weight * (meanTicks - expected) + penalty);
+        }
+    }
+
+    private String key(NpcTask.Action action, Item item, BlockPos target) {
+        return mob.level().dimension().location() + "/" + action + "/" + BuiltInRegistries.ITEM.getKey(item)
+                + (target == null ? "" : "/" + target.asLong());
+    }
+
+    Estimate estimate(NpcTask.Action action, Item item, BlockPos target) {
+        var diary = mob.getPersistentData().getCompound(NpcTask.KEY);
+        if (diary.getBoolean("IgnoreExperience")) return Estimate.NEW;
+        var stats = diary.getCompound("Experience").getCompound(key(action, item, target));
+        int ok = stats.getInt("Success"), failed = stats.getInt("Failure");
+        if (ok + failed == 0) return Estimate.NEW;
+        long age = Math.max(0, mob.level().getGameTime() - stats.getLong("At"));
+        double freshness = Math.max(0, 1.0 - age / (double) MAX_AGE);
+        // Smooth short runs. Even an unreliable store remains eligible if it is the only option.
+        return new Estimate(freshness * ok / (ok + 3.0), stats.getLong("SuccessTicks") / Math.max(1.0, ok),
+                freshness * 40.0 * failed / (ok + failed + 1.0));
+    }
+
+    void start(NpcTask.Action action, Item item, BlockPos target) {
+        since = mob.level().getGameTime();
+        current = key(action, item, target);
+    }
+
+    void cancel() { current = null; }
+
+    void finish(boolean success) {
+        if (current == null) return;
+        var diary = mob.getPersistentData().getCompound(NpcTask.KEY);
+        var history = diary.getCompound("Experience");
+        long now = mob.level().getGameTime();
+        if (!history.contains(current) && history.size() >= LIMIT)
+            history.getAllKeys().stream().min(Comparator.comparingLong(k -> history.getCompound(k).getLong("At")))
+                    .ifPresent(history::remove);
+        var stats = history.getCompound(current);
+        long age = now - stats.getLong("At");
+        if (age < 0 || age > MAX_AGE) stats = new CompoundTag();
+        if (stats.getInt("Success") + stats.getInt("Failure") >= 32) {
+            for (var field : new String[]{"Success", "Failure"}) {
+                int n = stats.getInt(field);
+                stats.putLong(field + "Ticks", stats.getLong(field + "Ticks") * (n / 2) / Math.max(1, n));
+                stats.putInt(field, n / 2);
+            }
+        }
+        String field = success ? "Success" : "Failure";
+        stats.putInt(field, stats.getInt(field) + 1);
+        stats.putLong(field + "Ticks", stats.getLong(field + "Ticks") + Math.max(1, now - since));
+        stats.putLong("At", now);
+        history.put(current, stats);
+        diary.put("Experience", history);
+        current = null;
+    }
+}

@@ -70,6 +70,7 @@ public final class ItemCatalog {
         launch.add(ALFHEIM, "alfheim_navigator alfheim_skiff alfheim_charge");
 
         var station = new Group(STATION, index);
+        station.add("station_respawn_anchor");
         station.add("s0_orbital_command_core s0_station_core_item s0_station_kit s0_station_frame");
         station.add(StationMaterials.CORE, StationMaterials.STRUCTURAL_PACK, StationMaterials.LAMINATED_MATRIX,
                 StationMaterials.PRECISION_FEED);
@@ -170,6 +171,7 @@ public final class ItemCatalog {
                 proxima_veilwood proxima_veilwood_planks proxima_reed_lattice proxima_pollen_lantern proxima_gloam_tile proxima_veil_fronds
                 habitat_regulator habitat_greenhouse habitat_oasis habitat_district habitat_field_pylon
                 terrain_road terrain_surveyor terrain_power_cell terrain_soil_mix
+                sleeping_bag
                 habitat_civic_berth habitat_civic_service habitat_civic_counter habitat_civic_ration habitat_civic_charter
                 """);
 
@@ -181,7 +183,7 @@ public final class ItemCatalog {
                 core_sampler field_journal survey_reader eclipse_resonance_baton ferric_guard_pick lunar_echo_whistle
                 venus_survey_pick venus_cave_blade venus_cave_axe venus_survey_helmet venus_well_probe
                 wall_pass_device solar_energy_collector solar_fire_laser solar_fire_turret
-                armored_vehicle_track armored_vehicle_hull armored_vehicle_kit
+                armored_vehicle_track armored_vehicle_hull armored_vehicle_kit spring_tank_kit
                 earth_biosample salt_swarm_sample high_energy_biofat magic_sulfur bottled_magic_sulfur
                 crystal_bug_crystal cloning_cell_sample universal_repair_compound cloning_machine biofuel_generator
                 dustroot_seeds dustroot silvermoss_spores silvermoss martian_hydroponic_bed martian_lantern_seeds
@@ -191,6 +193,16 @@ public final class ItemCatalog {
                 salt_swarm_spawn_egg ice_pack_beast_spawn_egg crystal_bug_spawn_egg sulfur_glider_spawn_egg mirror_moth_spawn_egg
                 interstellar_banker_spawn_egg mercury_solar_clerk_spawn_egg mercury_drill_walker_spawn_egg
                 mercury_scree_beetle_spawn_egg mercury_rift_spider_spawn_egg corona_jelly_spawn_egg
+                """);
+        // The settlement crops and Europa/Proxima expansion currently register on Forge only.
+        // CreativeInventory resolves actual holders after registration.
+        towns.add("europa_tempered_glass");
+        kit.add("""
+                sulfur_cress prism_grain europan_iceleaf europa_brine_pearl europa_magic_gel europa_gravity_barrier
+                europa_medusan_spawn_egg europa_medusan_leader_spawn_egg europa_giant_krill_spawn_egg europa_super_jellyfish_spawn_egg
+                proxima_survey_tracker proxima_mind_controller proxima_mycelial_scepter
+                proxima_ant_grower_spawn_egg proxima_ant_scout_spawn_egg proxima_ant_watch_spawn_egg proxima_ant_queen_spawn_egg
+                proxima_fungal_guard_spawn_egg proxima_fungal_king_spawn_egg
                 """);
         return Collections.unmodifiableMap(index);
     }

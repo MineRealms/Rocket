@@ -5,12 +5,17 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "PlanetDetectorMixin",
+    "PlanetLevelTimeMixin",
+    "ArmoredDriverInputMixin",
+    "PlanetServerTimeMixin",
     "GtcaElevatorTakeoverMixin",
     "OrbitalGravityMixin",
     "OrbitalMovementListenerMixin",
     "MicrogravityPlayerMixin",
     "VacuumOxygenMixin",
     "VacuumWeatherMixin",
+    "VacuumPrecipitationMixin",
+    "PlanetSnowfallMixin",
     "HabitatIrrigationMixin",
     "SpaceBlockChangeMixin",
     "SpaceBucketMixin",
@@ -23,6 +28,7 @@
   },
   "client": [
     "PlanetLightmapMixin",
+    "PlanetSnowRenderMixin",
     "IrisUniformsMixin",
     "IrisSamplersMixin"
   ]

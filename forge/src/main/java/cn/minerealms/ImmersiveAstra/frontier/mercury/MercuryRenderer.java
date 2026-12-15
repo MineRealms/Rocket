@@ -3,6 +3,9 @@ package cn.minerealms.ImmersiveAstra.frontier.mercury;
 import static cn.minerealms.ImmersiveAstra.frontier.mercury.MercuryFrontier.*;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.civilization.ResidentWeaponLayer;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.model.ArmedModel;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
@@ -29,6 +32,7 @@ public final class MercuryRenderer extends MobRenderer<DeltaMob, MercuryRenderer
     private MercuryRenderer(EntityRendererProvider.Context context, Form form, String name, float shadow) {
         super(context, new Body(form), shadow);
         texture = id("textures/entity/" + name + ".png");
+        if (form == Form.CLERK) addLayer(new ResidentWeaponLayer<>(this, context.getItemInHandRenderer()));
     }
 
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {
@@ -40,7 +44,7 @@ public final class MercuryRenderer extends MobRenderer<DeltaMob, MercuryRenderer
 
     @Override public ResourceLocation getTextureLocation(DeltaMob actor) { return actor.serviced() ? SERVICE : texture; }
 
-    static final class Body extends HierarchicalModel<DeltaMob> {
+    static final class Body extends HierarchicalModel<DeltaMob> implements ArmedModel {
         private final Form form;
         private final ModelPart root, head, tool;
         private final ModelPart[] legs;
@@ -110,6 +114,11 @@ public final class MercuryRenderer extends MobRenderer<DeltaMob, MercuryRenderer
         }
 
         @Override public ModelPart root() { return root; }
+
+        @Override public void translateToHand(HumanoidArm arm, PoseStack pose) {
+            root.getChild(arm == HumanoidArm.RIGHT ? "arm-1" : "arm1").translateAndRotate(pose);
+            pose.translate(0, .2, 0);
+        }
 
         @Override public void setupAnim(DeltaMob mob, float motion, float speed, float age, float yaw, float pitch) {
             head.yRot = yaw * Mth.DEG_TO_RAD * .72f;

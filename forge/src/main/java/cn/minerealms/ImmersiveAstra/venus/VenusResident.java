@@ -1,6 +1,8 @@
 package cn.minerealms.ImmersiveAstra.venus;
 
 import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
+import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
+import cn.minerealms.ImmersiveAstra.storage.NpcLoot;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentRest;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -29,7 +31,6 @@ import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.TradeWithPlayerGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
-import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
@@ -61,12 +62,9 @@ public final class VenusResident extends AbstractVillager implements ResidentBeh
     VenusResidentSupplies supplies() { return supplies; }
     @Override public ResidentBehavior residentBehavior() { return resident; }
 
-    @Override public void witnessedTrespass(Player player) {
-        if (getTarget() == null && canDefendAgainst(player)) {
-            lastSeenThreat = tickCount;
-            setTarget(player);
-            setTradingPlayer(null);
-        }
+    @Override public void aiStep() {
+        updateSwingTime();
+        super.aiStep();
     }
 
     void equipFoundGear(ItemStack stack) {
@@ -75,6 +73,7 @@ public final class VenusResident extends AbstractVillager implements ResidentBeh
 
     VenusResident(EntityType<? extends VenusResident> type, Level level) {
         super(type, level);
+        resident.install(goalSelector, 5);
         setCanPickUpLoot(true);
         goalSelector.addGoal(3, new ResidentRest(this,
                 () -> restTime(level()) && getTarget() == null && !isTrading(), resident::claimBed));
@@ -105,8 +104,8 @@ public final class VenusResident extends AbstractVillager implements ResidentBeh
         goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 7));
         goalSelector.addGoal(9, new RandomLookAroundGoal(this));
 
-        targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Mob.class, 20, true, false,
-                target -> target instanceof Enemy && isWithinRestriction(target.blockPosition())) {
+        targetSelector.addGoal(1, new ResidentBehavior.TallEnemyTargetGoal<>(this, Mob.class, 20,
+                target -> target instanceof Enemy && ResidentBehavior.withinCombatRestriction(this, target)) {
             @Override public boolean canUse() {
                 return !isSleeping() && getTarget() == null && super.canUse();
             }
@@ -121,15 +120,16 @@ public final class VenusResident extends AbstractVillager implements ResidentBeh
         super.customServerAiStep();
         if (!hasRestriction()) restrictTo(blockPosition(), POST_RADIUS);
         var target = getTarget();
-        if (target == null || getSensing().hasLineOfSight(target)) lastSeenThreat = tickCount;
-        if (target != null && (!canDefendAgainst(target) || tickCount - lastSeenThreat > 80
-                || target instanceof Player player && target != getLastHurtByMob()
-                && resident.reportedPlayer(player) && !resident.wantsToDefend(player))) setTarget(null);
+        if (target == null || NpcCombat.canSee(this, target)) lastSeenThreat = tickCount;
+        if (target != null && (!(target instanceof Player player) || !resident.wantsToDefend(player))
+                && (!canDefendAgainst(target) || tickCount - lastSeenThreat > 80
+                || target instanceof Player player && resident.withinTerritory(blockPosition()))) setTarget(null);
         if (getTarget() != null && isTrading()) setTradingPlayer(null);
         if (isSleeping() && (!restTime(level()) || getTarget() != null)) stopSleeping();
         if (spellDelay > 0) spellDelay--;
         if (spellDelay == 0 && getTarget() != null && !isSleeping() && !isTrading()
-                && getHealth() > getMaxHealth() * .35f && Resonance.castHeld(this)) {
+                && !resident.diggingUnderTarget(getTarget()) && getHealth() > getMaxHealth() * .35f
+                && Resonance.castHeld(this)) {
             spellDelay = ((Resonance.Focus) getMainHandItem().getItem()).spell.cooldown;
         }
         supplies.tick();
@@ -139,7 +139,8 @@ public final class VenusResident extends AbstractVillager implements ResidentBeh
         if (!super.hurt(source, amount)) return false;
         if (level() instanceof ServerLevel level && isAlive()) {
             supplies.damaged();
-            if (source.getEntity() instanceof LivingEntity attacker && canDefendAgainst(attacker)) {
+            if (source.getEntity() instanceof LivingEntity attacker && canDefendAgainst(attacker)
+                    && (!(attacker instanceof Player) || !resident.withinTerritory(blockPosition()))) {
                 if (getTarget() == null || !canDefendAgainst(getTarget())) {
                     setTarget(attacker);
                     lastSeenThreat = tickCount;
@@ -147,7 +148,7 @@ public final class VenusResident extends AbstractVillager implements ResidentBeh
                 setTradingPlayer(null);
                 for (var neighbor : level.getEntitiesOfClass(VenusResident.class, getBoundingBox().inflate(8, 4, 8),
                         resident -> resident != this && !resident.isSleeping() && resident.getTarget() == null
-                                && resident.canDefendAgainst(attacker) && resident.hasLineOfSight(attacker))) {
+                                && resident.canDefendAgainst(attacker) && NpcCombat.canNotice(resident, attacker))) {
                     neighbor.setTarget(attacker);
                     neighbor.setTradingPlayer(null);
                 }
@@ -159,7 +160,7 @@ public final class VenusResident extends AbstractVillager implements ResidentBeh
     private boolean canDefendAgainst(LivingEntity target) {
         return target != this && !(target instanceof VenusResident) && target.isAlive()
                 && EntitySelector.NO_CREATIVE_OR_SPECTATOR.test(target) && !isAlliedTo(target)
-                && isWithinRestriction(target.blockPosition()) && distanceToSqr(target) <= POST_RADIUS * POST_RADIUS;
+                && ResidentBehavior.withinCombatRestriction(this, target) && NpcCombat.inReachOfPursuit(this, target, POST_RADIUS);
     }
 
     @Override public boolean wantsToPickUp(ItemStack stack) {
@@ -177,7 +178,7 @@ public final class VenusResident extends AbstractVillager implements ResidentBeh
 
     @Override protected void pickUpItem(ItemEntity item) {
         var stack = item.getItem();
-        if (!hasLineOfSight(item) || !wantsToPickUp(stack)) return;
+        if (!hasLineOfSight(item) || !wantsToPickUp(stack) || !NpcLoot.available(item, this)) return;
         int before = stack.getCount();
         final ItemStack remaining;
         if (canEquipLoot(stack)) {

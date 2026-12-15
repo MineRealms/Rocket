@@ -248,6 +248,62 @@ for(const deer of [false,true]){
     }
     save(deer?'veil_deer':'suncrest','entity');
 }
+for (const [name, armor, accent, fungal] of [
+    ['ant_grower', ['391e24','662b22','843c2a','ae5c36'], '7ab14d', false],
+    ['ant_scout', ['302023','594032','8f6946','bc8b56'], '8bfaee', false],
+    ['ant_watch', ['25181e','481b23','762832','a44439'], 'ffb78b', false],
+    ['ant_queen', ['21182b','3c2547','683755','964d64'], 'ffd169', false],
+    ['fungal_guard', ['241730','4b2352','754473','bb69a3'], 'aefdb3', true],
+    ['fungal_king', ['35142d','642441','9c3451','d05365'], 'ffe0ac', true],
+    ['mushroom_follower', ['30242b','624638','9f7454','cba575'], 'e3ef87', true],
+]) {
+    make(128,64);
+    grid((x,y)=>armor[Math.max(0, Math.min(3, (y%7===0 ? 0 : 1)+rand(3)))]);
+    box(8,8,8,8,armor[1]);
+    box(8,10,8,3,ink);
+    box(9,11,2,1,accent);
+    box(13,11,2,1,accent);
+    if (fungal) {
+        box(34,0,54,14,armor[2]);
+        for (let i=0;i<18;i++) oval(36+rand(48),2+rand(11),1+rand(2),1, i%2 ? armor[3] : accent);
+        box(34,14,54,2,armor[0]);
+        for (let x=37;x<78;x+=4) stroke(x,14,x+2,20,armor[3]);
+        box(78,0,36,10,armor[2]);
+        for(let x=81;x<113;x+=5) oval(x,2+rand(6),1,1,accent);
+    } else {
+        for (const x of [88,36,56,75]) {
+            box(x,27,12,1,armor[0]);
+            box(x,28,12,2,armor[3]);
+        }
+        box(78,2,8,1,accent);
+        box(34,6,20,2,armor[3]);
+        box(11,14,2,1,accent);
+        if (name==='ant_queen') {
+            box(78,4,10,2,accent);
+            box(5,28,15,2,accent);
+        }
+    }
+    save(name,'entity');
+}
+make();
+oval(16,16,12,12,ink);
+oval(16,16,10,10,gold[2]);
+oval(16,16,8,8,blue[1]);
+for (const r of [3,6]) for (let a=0;a<20;a++) dot(16+Math.sin(a)*r,16+Math.cos(a)*r,blue[4]);
+stroke(16,16,22,10,mint,2); oval(22,10,1,1,butter);
+save('survey_tracker','item');
+make();
+stroke(4,24,13,9,ink,4); stroke(25,24,17,9,ink,4);
+stroke(5,23,13,10,gold[2],2); stroke(25,22,17,10,gold[2],2);
+oval(15,15,6,10,ink); oval(15,15,4,8,red[4]); oval(15,14,2,4,butter);
+stroke(12,23,19,23,gold[4],2); stroke(14,23,14,28,gold[2],3);
+save('mind_controller','item');
+make();
+stroke(5,27,20,11,ink,4); stroke(6,27,20,11,bark[5],2);
+stroke(8,24,11,24,mint);
+oval(22,9,8,5,ink); oval(22,8,7,4,red[4]); oval(22,10,5,2,gold[3]);
+for (const [x,y] of [[17,7],[23,6],[27,8]]) oval(x,y,1,1,butter);
+save('mycelial_scepter','item');
 make(640,512,'273141');
 for(const [i,sprite] of pack.entries()) {
     for(let j=0;j<sprite.length;j++) if(sprite[j])
