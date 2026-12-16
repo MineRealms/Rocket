@@ -176,7 +176,7 @@ public final class ThiefStorage {
 
     static List<BlockPos> nearby(ServerLevel level, ThiefEntity thief, int radius) {
         BlockPos origin = thief.blockPosition();
-        Vec3 center = thief.position().add(0, 0.5, 0);
+        Vec3 center = origin.getCenter();
         List<BlockPos> positions = new ArrayList<>();
         for (int x = SectionPos.blockToSectionCoord(origin.getX() - radius);
                 x <= SectionPos.blockToSectionCoord(origin.getX() + radius); x++) {

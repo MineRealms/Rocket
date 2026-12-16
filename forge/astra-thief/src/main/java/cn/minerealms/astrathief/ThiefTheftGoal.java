@@ -42,7 +42,8 @@ final class ThiefTheftGoal extends Goal {
     private static final int EMPTY_REVISIT_TICKS = 40;
     private static final int BLOCKED_REVISIT_TICKS = 240;
     private static final int RUMMAGE_TICKS = 8;
-    private static final int MAX_ACCESS_CUTS = 3;
+    private static final int MAX_ACCESS_CUTS = 18;
+    private static final int PROBE_DISTANCE = 3;
     static final double REACH = 2.6;
     private static final double APPROACH_SPEED = 1.05;
 
@@ -68,6 +69,7 @@ final class ThiefTheftGoal extends Goal {
     @Nullable private ThiefClimb climb;
     @Nullable private ThiefScaffold scaffold;
     private boolean breachPlanned;
+    @Nullable private ThiefTunnel tunnel;
     private int accessCuts;
     private boolean finished;
     private boolean lookingForMore;
@@ -89,7 +91,12 @@ final class ThiefTheftGoal extends Goal {
         }
         visitedBoxes.values().removeIf(until -> until <= thief.tickCount);
         var boxes = findBox(level);
-        if (boxes != BoxSearch.NONE) return boxes == BoxSearch.FOUND;
+        if (boxes == BoxSearch.MORE_TO_CHECK) {
+            // Resume the same bounded iterator at the next goal-selector update.
+            nextSearch = thief.tickCount + 3;
+            return false;
+        }
+        if (boxes == BoxSearch.FOUND) return true;
         if (findDrop(level)) return true;
         finishRaid();
         return false;
@@ -97,7 +104,7 @@ final class ThiefTheftGoal extends Goal {
 
     private BoxSearch findBox(ServerLevel level) {
         int radius = ThiefConfig.chestRadius();
-        var center = thief.position().add(0, .5, 0);
+        var center = thief.blockPosition().getCenter();
         if (queuedBoxes.isEmpty()) inspectBoxes(level, radius, center);
         int pathsLeft = PATH_BUDGET;
         while (!queuedBoxes.isEmpty()) {
@@ -161,7 +168,14 @@ final class ThiefTheftGoal extends Goal {
             route = build.path();
             return true;
         }
-        return planBreach(level, box);
+        if (!stands.isEmpty() && planBreach(level, box)) return true;
+        var passage = ThiefTunnel.plan(level, thief, box, MAX_ACCESS_CUTS - accessCuts);
+        if (passage != null) {
+            tunnel = passage;
+            route = passage.approach();
+            return true;
+        }
+        return stands.isEmpty() && planBreach(level, box);
     }
 
     private boolean planBreach(ServerLevel level, BlockPos box) {
@@ -173,7 +187,7 @@ final class ThiefTheftGoal extends Goal {
             if (closeObstruction(level, box, feet) != null) positions.add(stand.immutable());
         }
         for (var side : Direction.Plane.HORIZONTAL) {
-            for (int depth = 3; depth <= MAX_ACCESS_CUTS + 2; depth++) {
+            for (int depth = 3; depth <= PROBE_DISTANCE + 2; depth++) {
                 var outside = box.relative(side, depth);
                 for (int height = -1; height <= 1; height++) {
                     var stand = outside.above(height);
@@ -192,7 +206,7 @@ final class ThiefTheftGoal extends Goal {
     }
 
     @Nullable private BlockPos closeObstruction(ServerLevel level, BlockPos box, Vec3 feet) {
-        if (!box.closerToCenterThan(feet, REACH + MAX_ACCESS_CUTS)) return null;
+        if (!box.closerToCenterThan(feet, REACH + PROBE_DISTANCE)) return null;
         var obstruction = clearableObstruction(level, box, feet.add(0, thief.getEyeHeight(), 0), Mth.floor(feet.y));
         if (obstruction != null) return obstruction;
         return clearableObstruction(level, box, ThiefStorage.lowerEyePosition(feet), Mth.floor(feet.y));
@@ -336,6 +350,7 @@ final class ThiefTheftGoal extends Goal {
         route = null;
         climb = null;
         scaffold = null;
+        tunnel = null;
         breachPlanned = false;
         accessCuts = 0;
         failedAscentBases.clear();
@@ -384,7 +399,7 @@ final class ThiefTheftGoal extends Goal {
                 finished = true;
                 return;
             }
-            if (climb != null || scaffold != null || digging != null || stealAfter >= 0)
+            if (climb != null || scaffold != null || tunnel != null || digging != null || stealAfter >= 0)
                 nextRouteCheck = thief.tickCount + ROUTE_CHECK_TICKS;
         }
         if (climb != null) {
@@ -406,9 +421,20 @@ final class ThiefTheftGoal extends Goal {
         }
         if (!canReach(level, pos)) {
             stealAfter = -1;
+            if (tunnel != null) {
+                var step = tunnel.next(level, thief);
+                if (step.action() == ThiefTunnel.Action.WALK) return;
+                if (step.action() == ThiefTunnel.Action.DIG && accessCuts < MAX_ACCESS_CUTS
+                        && startDig(level, step.pos(), false)) return;
+                tunnel = null;
+                route = null;
+                thief.getNavigation().stop();
+                nextRouteCheck = thief.tickCount;
+            }
             if (!tryBreach(level, pos)) checkBoxRoute(level, pos);
             return;
         }
+        tunnel = null;
         var look = Vec3.atCenterOf(pos);
         thief.getLookControl().setLookAt(look.x, look.y, look.z);
         if (stealAfter < 0) {
@@ -458,7 +484,9 @@ final class ThiefTheftGoal extends Goal {
         navigation.stop();
         route = null;
         breachPlanned = false;
-        if (!planBoxApproach(level, pos) || route != null && !navigation.moveTo(route, APPROACH_SPEED)) {
+        if (!planBoxApproach(level, pos)
+                || (tunnel != null || breachPlanned) && accessCuts == 0 && queueEasierBox(level, pos)
+                || route != null && !navigation.moveTo(route, APPROACH_SPEED)) {
             remember(pos, BLOCKED_REVISIT_TICKS);
             finished = true;
             return;
@@ -466,6 +494,30 @@ final class ThiefTheftGoal extends Goal {
         if (climb != null) deadline = Math.max(deadline, climb.deadline() + 60);
         allowScaffoldTime();
         thief.setSprinting(true);
+    }
+
+    // The old route just closed. Compare a few accessible alternatives once,
+    // before paying for a tunnel. Never abandon a dig for fresh bait.
+    private boolean queueEasierBox(ServerLevel level, BlockPos original) {
+        int checks = BOX_INSPECTION_BUDGET;
+        int paths = PATH_BUDGET;
+        double distance = original.distToCenterSqr(thief.position());
+        for (var p : ThiefStorage.nearby(level, thief, Math.min(12, ThiefConfig.chestRadius()))) {
+            if (--checks < 0 || p.distToCenterSqr(thief.position()) >= distance) break;
+            if (visitedBoxes.containsKey(p)) continue;
+            var inventory = ThiefStorage.available(level, p);
+            if (inventory == null || ThiefStorage.lidObstruction(level, p) != null) continue;
+            int value = valuableSlots(inventory);
+            if (value == 0) continue;
+            if (!canReach(level, p)) {
+                if (paths-- <= 0) break;
+                var path = thief.pathToStorage(approachPositions(level, p), p);
+                if (path == null || !path.canReach()) continue;
+            }
+            queuedBoxes.addFirst(new BoxCandidate(p, value));
+            return true;
+        }
+        return false;
     }
 
     private void allowScaffoldTime() {
@@ -527,8 +579,7 @@ final class ThiefTheftGoal extends Goal {
 
     private void digTick(ServerLevel level, BlockPos box) {
         var dig = digging;
-        var storage = ThiefStorage.available(level, box);
-        if (storage == null || valuableSlots(storage) == 0 || !level.hasChunkAt(dig.pos())
+        if (!level.hasChunkAt(dig.pos()) || !level.hasChunkAt(box)
                 || level.getBlockState(dig.pos()) != dig.state() || !digReach(level, dig.pos())) {
             clearDig(level);
             return;
@@ -538,6 +589,13 @@ final class ThiefTheftGoal extends Goal {
         int elapsed = thief.tickCount - dig.start();
         if (elapsed < dig.duration()) {
             if (elapsed % 3 == 0) level.destroyBlockProgress(thief.getId(), dig.pos(), 10 * elapsed / dig.duration());
+            return;
+        }
+        // Revalidate inventory before each change as well as on the periodic route check.
+        var storage = ThiefStorage.available(level, box);
+        if (storage == null || valuableSlots(storage) == 0) {
+            finished = true;
+            clearDig(level);
             return;
         }
         var tool = digTool(level, dig.pos(), dig.state(), dig.chest());
@@ -554,6 +612,9 @@ final class ThiefTheftGoal extends Goal {
             } else if (level.destroyBlock(dig.pos(), false, thief)) {
                 Block.dropResources(dig.state(), level, dig.pos(), null, thief, tool);
                 accessCuts++;
+                // Progress bought another planning window, never a renewed digging allowance.
+                routeRetries = 0;
+                deadline = Math.max(deadline, thief.tickCount + 120);
                 nextRouteCheck = thief.tickCount;
             } else finished = true;
         } else finished = true;

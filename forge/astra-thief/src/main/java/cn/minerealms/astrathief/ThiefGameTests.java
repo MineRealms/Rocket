@@ -520,7 +520,7 @@ public final class ThiefGameTests {
     }
 
     @GameTest(template = "thief_field", batch = "thief_storage_maze", timeoutTicks = 520)
-    public static void thiefFindsAChestSixtyTwoBlocksAwayAndTakesTheMazeRoute(GameTestHelper test) {
+    public static void thiefFindsAChestAtTheSearchLimitAndTakesTheMazeRoute(GameTestHelper test) {
         var level = test.getLevel();
         var start = test.absolutePos(new BlockPos(3, 2, 5)).atY(level.getMaxBuildHeight() - 89);
         var target = start.east(ThiefConfig.DEFAULT_CHEST_RADIUS);
@@ -558,7 +558,7 @@ public final class ThiefGameTests {
         level.addFreshEntity(thief);
         test.assertTrue(!ThiefStorage.visible(thief, level, target)
                         && ThiefStorage.nearby(level, thief, ThiefConfig.chestRadius()).contains(target),
-                "The thief did not sense a chest 62 blocks away through the maze walls");
+                "The thief did not sense a chest at the search boundary through the maze walls");
         var crossed = new boolean[corners.length];
         test.onEachTick(() -> {
             for (int wall = 0; wall < corners.length; wall++) {
@@ -1061,6 +1061,87 @@ public final class ThiefGameTests {
                         && thief.scaffoldBlocks() < ThiefScaffold.CAPACITY,
                 "The thief did not build to the mushroom's edge and cross the cap: " + thief.position()
                         + ", supply=" + thief.scaffoldBlocks()));
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_storage_buried", timeoutTicks = 440)
+    public static void thiefDigsStepsToBuriedChest(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = raidPlatform(test, 194);
+        var box = start.east(6).below(4);
+        for (var p : BlockPos.betweenClosed(box.offset(-6, -1, -5), box.offset(6, 3, 5)))
+            level.setBlockAndUpdate(p, Blocks.DIRT.defaultBlockState());
+        level.setBlockAndUpdate(box, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity)level.getBlockEntity(box);
+        chest.setItem(0, new ItemStack(Items.EMERALD, 4));
+        var thief = spawnRaider(test, start);
+        test.succeedWhen(() -> test.assertTrue(thief.getMainHandItem().is(Items.EMERALD)
+                        && chest.isEmpty() && ItemStack.of(thief.saveWithoutId(new CompoundTag())
+                                .getList("StolenItems", Tag.TAG_COMPOUND).getCompound(0)).getCount() == 4
+                        && level.getBlockState(box).is(Blocks.CHEST) && level.isEmptyBlock(box.above())
+                        && level.getBlockState(box.below()).is(Blocks.DIRT),
+                "Did not clear a safe stair and lid to the buried chest: " + thief.position()));
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_storage_entombed", timeoutTicks = 350)
+    public static void thiefFindsTheOnlyDiggableExit(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = raidPlatform(test, 284);
+        for (var p : BlockPos.betweenClosed(start.offset(-2, 0, -2), start.offset(2, 2, 2))) {
+            if (p.equals(start) || p.equals(start.above())) continue;
+            boolean exit = p.getX() == start.getX() && p.getZ() < start.getZ() && p.getY() <= start.getY() + 1;
+            level.setBlockAndUpdate(p, (exit ? Blocks.OAK_PLANKS : Blocks.BEDROCK).defaultBlockState());
+        }
+        var box = start.east(9);
+        level.setBlockAndUpdate(box, Blocks.BARREL.defaultBlockState());
+        var barrel = (BarrelBlockEntity)level.getBlockEntity(box);
+        barrel.setItem(0, new ItemStack(Items.DIAMOND));
+        var thief = spawnRaider(test, start);
+        test.succeedWhen(() -> test.assertTrue(thief.getMainHandItem().is(Items.DIAMOND)
+                        && barrel.isEmpty() && level.isEmptyBlock(start.north(2)) && level.isEmptyBlock(start.north(2).above())
+                        && level.getBlockState(start.east()).is(Blocks.BEDROCK),
+                "Did not dig the side exit and resume the same theft: " + thief.position()));
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_storage_dense_limit", timeoutTicks = 420)
+    public static void thiefSpotsTheSixtyFourthBarrelPastEmptyStorage(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(2, 2, 5)).atY(111);
+        var box = start.east(64);
+        keepRouteTicking(level, start.offset(-1, 0, -4), box.offset(3, 0, 4));
+        for (var p : BlockPos.betweenClosed(start.offset(-1, -1, -4), box.offset(3, -1, 4)))
+            level.setBlockAndUpdate(p, Blocks.STONE.defaultBlockState());
+        for (var p : BlockPos.betweenClosed(start.offset(1, 4, -3), start.offset(28, 4, 3)))
+            level.setBlockAndUpdate(p, Blocks.BARREL.defaultBlockState());
+        level.setBlockAndUpdate(box, Blocks.BARREL.defaultBlockState());
+        var stock = (BarrelBlockEntity)level.getBlockEntity(box);
+        stock.setItem(0, new ItemStack(Items.EMERALD));
+        level.setBlockAndUpdate(box.east(), Blocks.BARREL.defaultBlockState());
+        var outside = (BarrelBlockEntity)level.getBlockEntity(box.east());
+        outside.setItem(0, new ItemStack(Items.DIAMOND));
+        var thief = spawnRaider(test, start);
+        thief.setPos(start.getX() + .12, start.getY(), start.getZ() + .6);
+        var seen = ThiefStorage.nearby(level, thief, ThiefConfig.chestRadius());
+        test.assertTrue(seen.contains(box) && !seen.contains(box.east()), "Off-center 64-block detection failed");
+        test.runAfterDelay(85, () -> test.assertTrue(thief.getX() > start.getX() + 3, "Empty containers stalled the sweep"));
+        test.succeedWhen(() -> test.assertTrue(stock.isEmpty() && !outside.isEmpty() && thief.getMainHandItem().is(Items.EMERALD),
+                "Lost the boundary barrel among 196 empty barrels: " + thief.position()));
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_buried_alone", timeoutTicks = 260)
+    public static void thiefEscapesBurialEvenWithoutLoot(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = raidPlatform(test, 302);
+        for (var p : BlockPos.betweenClosed(start.offset(-1, 0, -1), start.offset(1, 2, 1))) {
+            if (p.equals(start) || p.equals(start.above())) continue;
+            var exit = p.equals(start.south()) || p.equals(start.south().above());
+            level.setBlockAndUpdate(p, (exit ? Blocks.DIRT : Blocks.OBSIDIAN).defaultBlockState());
+        }
+        var thief = spawnRaider(test, start);
+        test.succeedWhen(() -> test.assertTrue(thief.blockPosition().getZ() >= start.getZ() + 2
+                        && level.isEmptyBlock(start.south()) && level.isEmptyBlock(start.south().above())
+                        && level.getBlockState(start.east()).is(Blocks.OBSIDIAN)
+                        && level.getBlockState(start.above(2)).is(Blocks.OBSIDIAN),
+                "Trapped without a target or ignored wooden tool limits: " + thief.position()));
     }
 
     private static BlockPos raidPlatform(GameTestHelper test) {

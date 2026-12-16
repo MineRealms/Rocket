@@ -6,12 +6,12 @@ import net.minecraftforge.common.ForgeConfigSpec;
 import java.util.List;
 
 final class ThiefConfig {
-    static final int DEFAULT_CHEST_RADIUS = 62;
+    static final int DEFAULT_CHEST_RADIUS = 64;
     private static final int LEGACY_CHEST_RADIUS = 42;
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
     private static final ForgeConfigSpec.IntValue CHEST_RADIUS = BUILDER
             .comment("Distance on each axis from the thief when sensing storage in loaded chunks, even behind walls.",
-                    "The old default of 42 uses the current default.")
+                    "Previous defaults of 42 and 62 use the current default.")
             .defineInRange("chestDetectionRadius", DEFAULT_CHEST_RADIUS, 4, DEFAULT_CHEST_RADIUS);
     static final ForgeConfigSpec.ConfigValue<List<? extends String>> VALUABLE = BUILDER
             .comment("Additional valuable item registry IDs. The blacklist takes precedence.")
@@ -26,7 +26,7 @@ final class ThiefConfig {
 
     static int chestRadius() {
         int configured = CHEST_RADIUS.get();
-        return configured == LEGACY_CHEST_RADIUS ? DEFAULT_CHEST_RADIUS : configured;
+        return configured == LEGACY_CHEST_RADIUS || configured == 62 ? DEFAULT_CHEST_RADIUS : configured;
     }
 
     private static boolean registryId(Object value) {

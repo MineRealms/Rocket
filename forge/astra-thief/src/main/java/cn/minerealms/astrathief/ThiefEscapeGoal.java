@@ -53,6 +53,8 @@ final class ThiefEscapeGoal extends Goal {
     private boolean seekingShelter;
     @Nullable private ThiefClimb climb;
     @Nullable private Dig dig;
+    @Nullable private ThiefTunnel breakout;
+    private int nextBurialCheck, breakoutDeadline;
 
     ThiefEscapeGoal(ThiefEntity thief) {
         this.thief = thief;
@@ -61,7 +63,19 @@ final class ThiefEscapeGoal extends Goal {
     }
 
     @Override public boolean canUse() {
-        if (thief.danger() != null || thief.lootEscapeOrigin() != null) return true;
+        if (breakout != null) return true;
+        var danger = thief.danger();
+        if (thief.tickCount >= nextBurialCheck && thief.onGround() && thief.level() instanceof ServerLevel level) {
+            nextBurialCheck = thief.tickCount + 15;
+            if (ForgeEventFactory.getMobGriefingEvent(level, thief)) {
+                breakout = ThiefTunnel.trapped(level, thief, danger == null ? thief.getDirection() : awayDirection(danger));
+                if (breakout != null) {
+                    breakoutDeadline = thief.tickCount + 320;
+                    return true;
+                }
+            }
+        }
+        if (danger != null || thief.lootEscapeOrigin() != null) return true;
         if (!thief.injured()) {
             injurySheltered = false;
             return false;
@@ -96,6 +110,7 @@ final class ThiefEscapeGoal extends Goal {
         climb = null;
         ThiefClimb.release(thief);
         finishDig();
+        breakout = null;
         lastThreat = null;
         darkTarget = null;
         lastRoutePosition = null;
@@ -106,6 +121,19 @@ final class ThiefEscapeGoal extends Goal {
 
     @Override public void tick() {
         if (!(thief.level() instanceof ServerLevel level)) return;
+        if (breakout != null) {
+            if (thief.tickCount < breakoutDeadline && ForgeEventFactory.getMobGriefingEvent(level, thief)) {
+                if (dig != null) { digTick(level); return; }
+                var step = breakout.next(level, thief);
+                if (step.action() == ThiefTunnel.Action.WALK) return;
+                if (step.action() == ThiefTunnel.Action.DIG && startDig(level, step.pos())) return;
+            }
+            finishDig();
+            breakout = null;
+            nextBurialCheck = thief.tickCount + 40;
+            nextPlan = 0;
+            return;
+        }
         if (climb != null) {
             if (climb.tick(level, thief, FLEE_SPEED)) return;
             if (!climb.completed(thief)) failedLedges.put(climb.base(), thief.tickCount + FAILED_LEDGE_RETRY_TICKS);
@@ -346,12 +374,19 @@ final class ThiefEscapeGoal extends Goal {
         if (!ForgeEventFactory.getMobGriefingEvent(level, thief)) return;
         var forward = thief.blockPosition().relative(direction);
         if (!level.hasChunkAt(forward) || !sturdy(level, forward.below(), Direction.UP)) return;
-        var pos = level.getBlockState(forward).isAir() ? forward.above() : forward;
+        startDig(level, level.getBlockState(forward).isAir() ? forward.above() : forward);
+    }
+
+    private boolean startDig(ServerLevel level, BlockPos pos) {
         var state = level.getBlockState(pos);
         var tool = woodTool(level, pos, state);
-        if (tool.isEmpty() || !ThiefStorage.visible(thief, level, pos)) return;
+        if (tool.isEmpty() || !ThiefStorage.visible(thief, level, pos)
+                || !pos.closerToCenterThan(thief.position(), 2.5)) return false;
+        navigation.stop();
         int duration = Math.max(10, (int) Math.ceil(30 * state.getDestroySpeed(level, pos) / tool.getDestroySpeed(state)));
         dig = new Dig(pos, state, thief.tickCount, duration);
+        thief.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        return true;
     }
 
     static ItemStack woodTool(ServerLevel level, BlockPos pos, BlockState state) {
@@ -376,9 +411,11 @@ final class ThiefEscapeGoal extends Goal {
         if (elapsed >= dig.duration()) {
             var tool = woodTool(level, pos, dig.state());
             if (!tool.isEmpty() && ForgeEventFactory.getMobGriefingEvent(level, thief)
+                    && dig.state().canEntityDestroy(level, pos, thief)
+                    && ForgeEventFactory.onEntityDestroyBlock(thief, pos, dig.state())
                     && level.destroyBlock(pos, false, thief)) {
                 Block.dropResources(dig.state(), level, pos, null, thief, tool);
-            }
+            } else if (breakout != null) breakoutDeadline = thief.tickCount;
             finishDig();
         } else if (elapsed % 4 == 0) {
             level.destroyBlockProgress(thief.getId(), pos, 10 * elapsed / dig.duration());

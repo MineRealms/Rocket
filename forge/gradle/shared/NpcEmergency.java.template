@@ -46,6 +46,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.StainedGlassBlock;
 import net.minecraft.world.level.block.StainedGlassPaneBlock;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -82,7 +83,7 @@ public final class NpcEmergency {
             ResourceLocation.fromNamespaceAndPath("immersiveastra", "settlement_pressure_hull"));
     private static final String DATA_NAME = NpcEmergency.class.getPackageName().replace('.', '_') + "_incidents";
 
-    private enum Kind { TNT, FIRE, LAVA, WATER, OBSTRUCTION, REPAIR;
+    private enum Kind { TNT, FIRE, LAVA, WATER, OBSTRUCTION, REPAIR, SNOW;
         boolean urgent() { return ordinal() < OBSTRUCTION.ordinal(); }
     }
 
@@ -121,7 +122,9 @@ public final class NpcEmergency {
                 case LAVA -> current.getBlock() instanceof LiquidBlock && current.getFluidState().is(FluidTags.LAVA);
                 case WATER -> current.getBlock() instanceof LiquidBlock && current.getFluidState().is(FluidTags.WATER);
                 case OBSTRUCTION -> current.is(added.getBlock()) && current.getFluidState().isEmpty();
-                case REPAIR -> current.isAir() || previous.is(PRESSURE_HULL)
+                case SNOW -> current.is(Blocks.SNOW);
+                // A snowfall in a gap must not retire the original repair ticket.
+                case REPAIR -> current.isAir() || current.is(Blocks.SNOW) || previous.is(PRESSURE_HULL)
                         && current.getBlock() instanceof LiquidBlock && current.getFluidState().is(FluidTags.WATER);
             };
         }
@@ -139,6 +142,8 @@ public final class NpcEmergency {
 
     private static final class Incidents extends SavedData {
         final Map<BlockPos, Incident> jobs = new LinkedHashMap<>();
+        // Re-observe weather on load instead of evicting persistent repairs for a snow layer.
+        final Map<BlockPos, Incident> sweeps = new HashMap<>();
         final Map<Long, Long> fireAlerts = new HashMap<>();
         final Map<BlockPos, Block> placements = new LinkedHashMap<>();
         final Map<Long, Stock> supplies = new HashMap<>();
@@ -150,6 +155,8 @@ public final class NpcEmergency {
             if (placements.entrySet().removeIf(entry -> level.hasChunkAt(entry.getKey())
                     && !level.getBlockState(entry.getKey()).is(entry.getValue()))) setDirty();
             fireAlerts.values().removeIf(last -> last < now);
+            sweeps.values().removeIf(job -> job.assignedUntil <= now || !level.hasChunkAt(job.pos)
+                    || !job.stillPresent(level.getBlockState(job.pos)));
         }
 
         static Incidents load(CompoundTag root) {
@@ -219,7 +226,7 @@ public final class NpcEmergency {
     private final Supplier<List<Container>> supplies;
     private Incident assigned;
     private NpcWorkshop workshop;
-    private long nextSearch, nextUrgentSearch;
+    private long nextSearch, nextUrgentSearch, nextSnowSurvey;
     private long nextMove;
     private long giveUp;
     private final Map<BlockPos, Long> retryAt = new HashMap<>();
@@ -284,7 +291,7 @@ public final class NpcEmergency {
     }
 
     public static void trackObstruction(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
-        if (after.isAir()) return;
+        if (after.isAir() || after.is(Blocks.SNOW)) return;
         var incidents = journal(level);
         // Both callers run only for uncancelled player placement events.
         var displaced = incidents.jobs.get(pos);
@@ -308,7 +315,8 @@ public final class NpcEmergency {
 
     private static boolean nextToDoor(ServerLevel level, BlockPos pos) {
         for (var direction : Direction.Plane.HORIZONTAL) {
-            if (level.getBlockState(pos.relative(direction)).is(BlockTags.DOORS)) return true;
+            var neighbor = pos.relative(direction);
+            if (level.hasChunkAt(neighbor) && level.getBlockState(neighbor).is(BlockTags.DOORS)) return true;
         }
         return false;
     }
@@ -396,13 +404,65 @@ public final class NpcEmergency {
         incidents.setDirty();
     }
 
+    private boolean carriesPart(Incident job) {
+        var item = job.previous.getBlock().asItem();
+        for (var bag : supplies.get()) if (NpcWoodPlan.count(bag, item) >= job.pieces()) return true;
+        return false;
+    }
+
     private static boolean reservedNearby(Incidents incidents, PathfinderMob worker, Incident job, long now) {
         for (var other : incidents.jobs.values()) {
             if (other.assignedUntil > now && !worker.getUUID().equals(other.responder)
                     && (other == job || !job.kind.urgent() && !other.kind.urgent()
-                        && other.pos.distSqr(job.pos) <= CREW_RADIUS_SQUARED)) return true;
+                        && other.pos.distSqr(job.pos) <= (job.kind == other.kind ? CREW_RADIUS_SQUARED : 4))) return true;
         }
         return false;
+    }
+
+    // Scan only the local walking surface. No column/roof searches or per-snowfall world events.
+    private @Nullable Incident findSnow(ServerLevel level, @Nullable Incidents board,
+                                        Predicate<BlockPos> inClaim, long now) {
+        var feet = mob.blockPosition();
+        BlockPos best = null;
+        double bestScore = Double.NEGATIVE_INFINITY;
+        if (board != null) {
+            // A builder waiting for timber can ask a spare pair of hands to clear the opening.
+            for (var job : board.jobs.values()) {
+                if (job.kind != Kind.REPAIR || job.assignedUntil <= now || job.order == null
+                        || !job.pos.closerToCenterThan(mob.position(), 8) || !level.hasChunkAt(job.pos)
+                        || !level.getBlockState(job.pos).is(Blocks.SNOW) || !inClaim.test(job.pos)
+                        || retryAt.containsKey(job.pos) || claimedSnow(board, job.pos, now)) continue;
+                return new Incident(job.pos, Kind.SNOW, Blocks.AIR.defaultBlockState(), level.getBlockState(job.pos), now);
+            }
+        }
+        for (var p : BlockPos.betweenClosed(feet.offset(-4, 0, -4), feet.offset(4, 0, 4))) {
+            if (!level.hasChunkAt(p)) continue;
+            var snow = level.getBlockState(p);
+            if (!snow.is(Blocks.SNOW) || retryAt.containsKey(p) || !inClaim.test(p)
+                    || board != null && (board.jobs.containsKey(p) || claimedSnow(board, p, now))) continue;
+            boolean entrance = nextToDoor(level, p);
+            if (!entrance && !isWalkway(level.getBlockState(p.below()))) continue;
+            double score = (entrance ? 40 : 0) + snow.getValue(SnowLayerBlock.LAYERS) * 3
+                    - Math.sqrt(p.distToCenterSqr(mob.position()));
+            if (score > bestScore && canTouch(level, p, mob.getEyePosition(), p.getCenter())) {
+                best = p.immutable();
+                bestScore = score;
+            }
+        }
+        return best == null ? null : new Incident(best, Kind.SNOW, Blocks.AIR.defaultBlockState(),
+                level.getBlockState(best), now);
+    }
+
+    private static boolean claimedSnow(Incidents board, BlockPos pos, long now) {
+        for (var sweep : board.sweeps.values())
+            if (sweep.assignedUntil > now && sweep.pos.distSqr(pos) <= CREW_RADIUS_SQUARED) return true;
+        return false;
+    }
+
+    private static boolean sweepable(ServerLevel level, Incidents board, BlockPos pos, long now) {
+        var repair = board.jobs.get(pos);
+        if (repair != null) return repair.kind == Kind.REPAIR && repair.assignedUntil > now;
+        return isWalkway(level.getBlockState(pos.below())) || nextToDoor(level, pos);
     }
 
     public boolean begin(ServerLevel level, Predicate<BlockPos> inClaim, long settlement) {
@@ -417,7 +477,7 @@ public final class NpcEmergency {
         var incidents = incidents(level);
         long now = level.getGameTime();
         if (assigned != null && assigned.kind == Kind.TNT) return false;
-        if (incidents == null || incidents.jobs.isEmpty() || mob.isBaby()
+        if (mob.isBaby() || urgentOnly && (incidents == null || incidents.jobs.isEmpty())
                 || now < (urgentOnly ? nextUrgentSearch : nextSearch)) return false;
         if (urgentOnly) nextUrgentSearch = now + 2 + (mob.getId() & 3);
         else nextSearch = now + 12 + (mob.getId() & 7);
@@ -427,13 +487,23 @@ public final class NpcEmergency {
         Incident best = null;
         NpcWorkshop.Order assistance = null;
         double bestScore = Double.NEGATIVE_INFINITY;
-        for (var job : incidents.jobs.values()) {
-            if (job.retryAfter > now || job.expired(now) || retryAt.containsKey(job.pos)
+        for (var job : incidents == null ? List.<Incident>of() : incidents.jobs.values()) {
+            if (job.expired(now)
                     || assigned != null && job.kind.ordinal() >= assigned.kind.ordinal()
                     || !job.kind.urgent() && (urgentOnly || mob.isSleeping() || job.reportedAt + 20 > now)) continue;
             double distance = job.pos.distToCenterSqr(mob.position());
             if (distance > RESPONSE_RANGE * RESPONSE_RANGE || !level.hasChunkAt(job.pos)) continue;
+            // A neighbor bringing a finished part changes the situation. Do not make
+            // them wait out another resident's missing-stock backoff.
+            if ((job.retryAfter > now || retryAt.containsKey(job.pos))
+                    && !(job.kind == Kind.REPAIR && job.failure == Reason.MISSING && carriesPart(job))) continue;
             NpcWorkshop.Order request = null;
+            if (job.assignedUntil > now && (!(level.getEntity(job.responder) instanceof PathfinderMob responder)
+                    || !responder.isAlive())) {
+                job.assignedUntil = 0;
+                job.responder = null;
+                job.order = null;
+            }
             if (job.assignedUntil > now) {
                 if (job.order == null || workshop == null) continue;
                 request = workshop.openRequest(job.order, settlement, now);
@@ -453,9 +523,7 @@ public final class NpcEmergency {
                 // A missing support must be restored before a door or ladder. Don't
                 // monopolize the crew while an unsupported part cannot be placed.
                 if (!job.previous.canSurvive(level, job.pos)) continue;
-                boolean carrying = supplies.get().stream()
-                        .anyMatch(bag -> bag.countItem(job.previous.getBlock().asItem()) >= job.pieces());
-                if (carrying) score += 12;
+                if (carriesPart(job)) score += 12;
                 else if (NpcWoodPlan.supported(job.previous.getBlock().asItem())) score -= 5;
                 if (job.previous.is(PRESSURE_HULL) && !current.getFluidState().isEmpty()) score += 45;
                 else if (job.door() || job.pos.getY() == mob.getBlockY() - 1) score += 10;
@@ -466,7 +534,14 @@ public final class NpcEmergency {
             bestScore = score;
             assistance = request;
         }
+        // Volunteers first answer actual material requests. Spare hands can prepare
+        // the work site or clear a different stretch of street at the same time.
+        if (best == null && !urgentOnly && assigned == null && !mob.isSleeping() && now >= nextSnowSurvey) {
+            nextSnowSurvey = now + 24 + (mob.getId() & 15);
+            best = findSnow(level, incidents, inClaim, now);
+        }
         if (best == null || !best.kind.urgent() && !ForgeEventFactory.getMobGriefingEvent(level, mob)) return false;
+        if (incidents == null) incidents = journal(level);
         stop();
         this.settlement = settlement;
         assigned = best;
@@ -483,7 +558,8 @@ public final class NpcEmergency {
                 best.order = new NpcWorkshop.Order(settlement, new NpcWoodPlan.Need(best.previous.getBlock().asItem(), best.pieces()), null, now);
                 workshop.accept(best.order, now);
             }
-            best.assignedUntil = now + (best.order == null ? 240 : 40);
+            best.assignedUntil = now + 40;
+            if (best.kind == Kind.SNOW) incidents.sweeps.put(best.pos, best);
         }
         giveUp = now + (best.order == null ? 180 : 400);
         nextMove = now;
@@ -569,7 +645,7 @@ public final class NpcEmergency {
         }
         if (!inClaim.test(job.pos) || !level.hasChunkAt(job.pos) || !job.stillPresent(level.getBlockState(job.pos))
                 || job.door() && (!inClaim.test(job.pos.above()) || !level.isEmptyBlock(job.pos.above()))
-                || journal(level).jobs.get(job.pos) != job
+                || (job.kind == Kind.SNOW ? journal(level).sweeps : journal(level).jobs).get(job.pos) != job
                 || !(job.order == null ? mob.getUUID().equals(job.responder)
                         : workshop != null && workshop.assignedTo(job.order, now))) {
             if (job.playerIntervened && mob.getUUID().equals(job.responder))
@@ -578,6 +654,7 @@ public final class NpcEmergency {
             stop();
             return false;
         }
+        if (job.order == null) job.assignedUntil = now + 40;
         if (job.order != null) {
             if (mob.isSleeping() || !ForgeEventFactory.getMobGriefingEvent(level, mob)) {
                 stop();
@@ -622,7 +699,7 @@ public final class NpcEmergency {
         // A worker can collect a stair while stepping down from a barrel. Vanilla
         // cannot start the return path in midair. Keep the claim until landing
         // instead of recording a blocked route and deferring the repair.
-        if (job.kind == Kind.REPAIR && navigation instanceof NpcGroundNavigation ground
+        if ((job.kind == Kind.REPAIR || job.kind == Kind.SNOW) && navigation instanceof NpcGroundNavigation ground
                 && !ground.readyForWorkPath()) return true;
         nextMove = now + 15;
         var destinations = approachPositions(level, job);
@@ -753,12 +830,20 @@ public final class NpcEmergency {
     private boolean finish(ServerLevel level, Incident job) {
         if (!job.kind.urgent() && !ForgeEventFactory.getMobGriefingEvent(level, mob)) return false;
         var current = level.getBlockState(job.pos);
+        if (job.kind == Kind.SNOW) {
+            if (!current.is(Blocks.SNOW) || !sweepable(level, journal(level), job.pos, level.getGameTime())
+                    || !level.setBlockAndUpdate(job.pos, Blocks.AIR.defaultBlockState())) return false;
+            level.playSound(null, job.pos, SoundEvents.SNOW_BREAK, SoundSource.BLOCKS, .65f, 1);
+            mob.swing(InteractionHand.MAIN_HAND);
+            return true;
+        }
         var replacement = job.kind == Kind.LAVA || job.kind == Kind.WATER
                 ? Blocks.COBBLESTONE.defaultBlockState() : job.previous;
         var incidents = journal(level);
         Runnable material = null;
         if (job.kind == Kind.REPAIR) {
             if (replacement.getBlock() instanceof net.minecraft.world.level.block.CrossCollisionBlock
+                    || replacement.is(BlockTags.STAIRS)
                     || replacement.is(BlockTags.WALLS))
                 replacement = Block.updateFromNeighbourShapes(replacement, level, job.pos);
             if (!replacement.is(job.previous.getBlock()) || !replacement.canSurvive(level, job.pos)
@@ -835,6 +920,10 @@ public final class NpcEmergency {
 
     public void stop() {
         if (assigned == null) return;
+        if (assigned.kind == Kind.SNOW && mob.level() instanceof ServerLevel level) {
+            var board = incidents(level);
+            if (board != null) board.sweeps.remove(assigned.pos, assigned);
+        }
         if (lift != null) lift.stop();
         lift = null;
         liftBase = null;

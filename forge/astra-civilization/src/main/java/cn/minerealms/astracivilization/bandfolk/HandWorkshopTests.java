@@ -72,6 +72,88 @@ public final class HandWorkshopTests {
         }
     }
 
+    @GameTest(template = "hand_meadow", batch = "work_snow_team", timeoutTicks = 300)
+    public static void neighborsSweepAndSupplyASnowedInRepair(GameTestHelper test) {
+        var site = new Site(test, 204);
+        var snow = Blocks.SNOW.defaultBlockState();
+        site.level.setBlockAndUpdate(site.hole, snow);
+        var street = site.center.south(3);
+        site.level.setBlockAndUpdate(street, snow);
+        var store = site.store(site.center.west(5), new ItemStack(Items.OAK_LOG, 3));
+        // The builder claims the repair first. The carpenter and sweeper then
+        // share a work site without consuming two sets of materials.
+        test.runAfterDelay(38, () -> {
+            test.assertTrue(site.level.getBlockState(site.hole).is(Blocks.SNOW), "Repair lost its snow cover too early");
+            var carpenter = site.worker(site.center.south(1), BandData.Profession.HAULER);
+            var helper = site.worker(site.center.east(3).south(), BandData.Profession.FARMHAND);
+            test.startSequence().thenWaitUntil(() -> {
+                test.assertTrue(site.level.isEmptyBlock(site.hole)
+                        && helper.getPersistentData().getCompound(NpcTask.KEY).getLong("SUCCESS") > 0,
+                        "No helper cleared the repair site while waiting for the carpenter");
+            }).thenWaitUntil(() -> {
+                site.repaired(test);
+                test.assertTrue(site.level.isEmptyBlock(street) && store.countItem(Items.OAK_LOG) == 1
+                                && carpenter.getInventory().countItem(Items.OAK_STAIRS) == 3,
+                        "Duplicate material withdrawal, blocked street or no delivery");
+            }).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "work_snow_priority", timeoutTicks = 120)
+    public static void snowWorkersRespectClaimsAndRecheckTheGround(GameTestHelper test) {
+        var site = new Site(test, 211);
+        var a = site.builder;
+        var b = site.worker(site.center.west(), BandData.Profession.FARMHAND);
+        a.setNoAi(true);
+        b.setNoAi(true);
+        var level = site.level;
+        var road = site.center.north();
+        var entry = site.center.south();
+        var drift = Blocks.SNOW.defaultBlockState().setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS, 5);
+        var garden = site.center.west(2);
+        var outside = site.center.west(3);
+        var solid = site.center.north(2);
+        level.setBlockAndUpdate(road, drift);
+        level.setBlockAndUpdate(garden.below(), Blocks.GRASS_BLOCK.defaultBlockState());
+        level.setBlockAndUpdate(garden, drift);
+        level.setBlockAndUpdate(outside, drift);
+        level.setBlockAndUpdate(solid, Blocks.SNOW_BLOCK.defaultBlockState());
+        level.setBlock(site.center.south(2), Blocks.OAK_DOOR.defaultBlockState(), 18);
+        level.setBlockAndUpdate(entry, Blocks.SNOW.defaultBlockState());
+        var first = new NpcEmergency(a);
+        var second = new NpcEmergency(b);
+        java.util.function.Predicate<BlockPos> boundary = p -> !p.equals(outside) && !p.equals(site.hole);
+        test.assertTrue(first.begin(level, boundary, site.town.id), "Did not notice the snow");
+        test.assertTrue(a.getPersistentData().getCompound(NpcTask.KEY).getLong("Site") == entry.asLong(),
+                "Clear entrances before open street");
+        test.assertTrue(!second.begin(level, boundary, site.town.id), "Duplicate crew at one doorway");
+        first.stop();
+        test.startSequence().thenIdle(42).thenExecute(() -> {
+            test.assertTrue(second.begin(level, boundary, site.town.id), "Vacated snow job was not reclaimed");
+            second.advance(level, boundary);
+            test.assertTrue(level.isEmptyBlock(entry), "Entrance still blocked");
+            test.assertTrue(first.begin(level, boundary, site.town.id), "Street not reclaimed");
+            level.setBlockAndUpdate(road, Blocks.BARREL.defaultBlockState());
+            first.advance(level, boundary);
+            test.assertTrue(level.getBlockState(road).is(Blocks.BARREL) && level.getBlockState(garden).equals(drift)
+                    && level.getBlockState(outside).equals(drift) && level.getBlockState(solid).is(Blocks.SNOW_BLOCK),
+                    "Digging outside the work order");
+        }).thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "work_snow_solo", timeoutTicks = 190)
+    public static void loneWorkerKeepsRepairThroughSnowAndPruning(GameTestHelper test) {
+        var site = new Site(test, 217);
+        site.builder.getInventory().addItem(new ItemStack(Items.OAK_STAIRS));
+        site.level.setBlockAndUpdate(site.hole, Blocks.SNOW.defaultBlockState());
+        test.runAfterDelay(4, () -> NpcEmergency.prune(site.level));
+        test.succeedWhen(() -> {
+            site.repaired(test);
+            test.assertTrue(site.builder.getInventory().countItem(Items.OAK_STAIRS) == 0,
+                    "Snow replaced without a real part");
+        });
+    }
+
     @GameTest(template = "hand_meadow", batch = "work_route_learning_north", timeoutTicks = 350)
     public static void learnsWhichNorthernStoreIsReachable(GameTestHelper test) {
         compareRoutes(test, 137, Direction.NORTH);
