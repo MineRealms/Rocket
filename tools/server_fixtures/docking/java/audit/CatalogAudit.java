@@ -80,10 +80,12 @@ public final class CatalogAudit {
                     .filter(key -> key.getNamespace().equals("mrarmory")).map(key -> key.getPath()).sorted().toList();
             Files.write(Path.of("armory-recipes.txt"), armRecipes);
             Files.write(Path.of("armory-items.txt"), armory);
-            if (armory.size() != (space ? 29 : 26)) problems.add("Armory tab " + armory);
+            if (armory.size() != (space ? 34 : 31)) problems.add("Armory tab " + armory);
             for (String id : List.of("sunrise","tranquility","judgement"))
                 if (space != armory.contains(id)) problems.add("Orbital gate " + id);
-            for (var id : armory) if (armRecipes.stream().noneMatch(path -> path.endsWith("/" + id)))
+            if (armRecipes.stream().anyMatch(path -> path.endsWith("/uv_heliostat")))
+                problems.add("Retired array recipe still enabled");
+            for (var id : armory) if (!id.equals("uv_heliostat") && armRecipes.stream().noneMatch(path -> path.endsWith("/" + id)))
                 problems.add("Missing armory recipe " + id);
             if (loaded.test("pollution") && items.containsKey(net.minecraft.resources.ResourceLocation.parse("pollution:astral_lens_basic"))
                     && !armRecipes.contains("assembler/astral_phase")) problems.add("Pollution armory recipe");
@@ -106,6 +108,12 @@ public final class CatalogAudit {
                 requiredRecipes.add("hv/fuel/" + vehicle + "/light_fuel");
             requiredRecipes.add("lunar_fuel/light_fuel");
         }
+        requiredRecipes.addAll(List.of("assembly_line/warp/substrate","assembly_line/warp/shield","assembly_line/warp/controller"));
+        for (String key : List.of("core","coil","cooler","pillar","node","cartridge"))
+            requiredRecipes.add("elevator_orbital_assembler/warp/" + key);
+        for (String mod : List.of("thaumcraft","astralsorcery","botania","pollution","gtca","gtnn"))
+            if (loaded.test(mod)) requiredRecipes.add("elevator_orbital_assembler/warp/field_seal_" + mod);
+        if (loaded.test("mrarmory")) requiredRecipes.add("elevator_orbital_assembler/warp/legacy_core");
         for (var id : requiredRecipes) {
             if (recipes.stream().noneMatch(path -> path.equals(id) || path.endsWith("/" + id))) problems.add("Missing recipe " + id);
         }

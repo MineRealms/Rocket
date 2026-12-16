@@ -37,6 +37,7 @@ allprojects { p ->
         }
         def compiled = p.tasks.register('compileBeltAudit', JavaCompile) { task ->
             if (mode.startsWith('asteroids')) task.source(asteroidFixture,
+                    new File(root, 'tools/server_fixtures/docking/java/audit/VesselWorkAudit.java'),
                     new File(root, 'tools/server_fixtures/docking/java/audit/AsteroidMeshAudit.java'))
             task.source(generated, new File(root, 'tools/server_fixtures/docking/java/audit/CatalogAudit.java'),
                     new File(root, 'tools/server_fixtures/docking/java/audit/SalvageStress.java'),

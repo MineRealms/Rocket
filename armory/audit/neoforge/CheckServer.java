@@ -9,6 +9,8 @@ import net.neoforged.neoforge.common.util.FakePlayerFactory;
 public final class CheckServer {
     @SubscribeEvent public static void check(ServerTickEvent.Post event) {
         if (event.getServer().getTickCount()==20)
-            ArmoryCheck.run(FakePlayerFactory.getMinecraft(event.getServer().overworld()));
+            ArmoryCheck.run(FakePlayerFactory.getMinecraft(event.getServer().overworld()),
+                    FakePlayerFactory.get(event.getServer().overworld(), new com.mojang.authlib.GameProfile(
+                            java.util.UUID.fromString("2940301e-db3f-42ed-8ff9-4dae8b251809"), "EchoTest")));
     }
 }

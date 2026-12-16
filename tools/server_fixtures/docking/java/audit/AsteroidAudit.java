@@ -312,6 +312,7 @@ public final class AsteroidAudit {
         check(checkpoint.getUUID("Asteroid").equals(asteroid.getUUID()) && belt.players().containsAll(List.of(first, second)),
                 "two players sharing the field see the same single relay asteroid " + asteroid.getUUID());
         generatedRelay();
+        cn.minerealms.ImmersiveAstra.belt.vessel.VesselWorkAudit.run(belt,checkpoint,resume);
         if (resume) {
             var pos = BlockPos.of(checkpoint.getLong("Mined"));
             belt.getChunkAt(pos);
