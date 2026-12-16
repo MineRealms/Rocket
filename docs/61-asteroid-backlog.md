@@ -2,7 +2,7 @@
 
 2026-12-15，代码基线 [69c9e9c](https://github.com/MineRealms/Rocket/commit/69c9e9c26c8018711597a301ba686b1a62a504fc)，适用 Forge 1.20.1 和 NeoForge 1.21.1。
 
-[岩体架构](belt-entity-study.md) · [主带玩法](asteroid-belt.md) · [打捞测试记录](research/asteroid-belt-tests.md) · [飞船接驳](vessel-docking.md) · [远征装备提案](62-expedition-equipment.md) · [主带陨石雨与船损](64-belt-hazards.md) · [轨道事件](65-orbital-events.md)
+[岩体架构](belt-entity-study.md) · [主带玩法](asteroid-belt.md) · [打捞测试记录](research/asteroid-belt-tests.md) · [飞船接驳](vessel-docking.md) · [远征装备提案](62-expedition-equipment.md) · [主带陨石雨与船损](64-belt-hazards.md) · [轨道事件](65-orbital-events.md) · [舰载激光炮与碎岩清障调研](68-belt-laser-study.md)
 
 ## 现状
 
