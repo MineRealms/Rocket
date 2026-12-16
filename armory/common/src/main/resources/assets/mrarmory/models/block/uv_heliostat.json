@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "mrarmory:block/optics_particle",
+    "grille": "mrarmory:block/solar_base",
+    "dark": "mrarmory:block/solar_base",
+    "silver": "mrarmory:block/solar_base"
+  },
+  "elements": [
+    {"from":[0,0,0],"to":[16,16,16],"faces":{"north":{"texture":"#grille","uv":[4.75,0.25,8.75,4.25]},"south":{"texture":"#grille","uv":[4.75,0.25,8.75,4.25]},"east":{"texture":"#dark","uv":[0.25,0.25,4.25,4.25]},"west":{"texture":"#dark","uv":[0.25,0.25,4.25,4.25]},"up":{"texture":"#silver","uv":[9.25,0.25,13.25,4.25]},"down":{"texture":"#dark","uv":[0.25,0.25,4.25,4.25]}}}
+  ]
+}
