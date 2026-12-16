@@ -16,6 +16,14 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 
 final class ModCommands {
     static void register(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("crew")
+                .executes(ctx -> CrewOrders.command(ctx.getSource().getPlayerOrException(), "帮助"))
+                .then(Commands.argument("message", StringArgumentType.greedyString()).executes(ctx ->
+                        CrewOrders.command(ctx.getSource().getPlayerOrException(), StringArgumentType.getString(ctx, "message")))));
+        event.getDispatcher().register(Commands.literal("errand")
+                .executes(ctx -> ErrandCommand.issue(ctx.getSource().getPlayerOrException(), "帮助"))
+                .then(Commands.argument("message", StringArgumentType.greedyString()).executes(ctx ->
+                        ErrandCommand.issue(ctx.getSource().getPlayerOrException(), StringArgumentType.getString(ctx, "message")))));
         event.getDispatcher().register(Commands.literal("bandfolk").requires(src -> src.hasPermission(2))
                 .then(Commands.literal("decision").then(Commands.argument("target", EntityArgument.entity())
                         .executes(ctx -> {

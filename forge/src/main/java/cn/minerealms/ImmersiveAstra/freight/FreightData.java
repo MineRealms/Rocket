@@ -1,7 +1,6 @@
 package cn.minerealms.ImmersiveAstra.freight;
 
 import cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels;
-import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips;
 import cn.minerealms.ImmersiveAstra.hv.HvCargo;
 import cn.minerealms.ImmersiveAstra.hv.HvVehicle;
@@ -31,7 +30,6 @@ import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler.FluidAction;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -43,7 +41,6 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 /** A server-side route ledger. Physical launch pads and elevator cabins execute its orders. */
-@Mod.EventBusSubscriber(modid = IA.MODID)
 public final class FreightData extends SavedData {
     private static final int MAX_CARRIERS = 8;
     private static final int LIFT_UNLOAD_WAIT = 2400;

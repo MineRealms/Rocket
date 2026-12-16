@@ -638,51 +638,59 @@ public final class SpaceGameTests {
             test.assertTrue(recipes.stream().noneMatch(r -> r instanceof CraftingRecipe
                     && r.getResultItem(level.registryAccess()).is(item)), "Workbench bypass for " + item);
         }
-        var line = GTRecipeTypes.ASSEMBLY_LINE_RECIPES;
-        var assembler = GTRecipeTypes.ASSEMBLER_RECIPES;
-        var expected = java.util.Map.ofEntries(
-                java.util.Map.entry("phase_array", SpaceDevices.PHASE_ARRAY.get()),
-                java.util.Map.entry("thermal_bus", SpaceDevices.THERMAL_BUS.get()),
-                java.util.Map.entry("control_matrix", SpaceDevices.CONTROL_MATRIX.get()),
-                java.util.Map.entry("gravity_hv", SpaceDevices.GRAVITY_GENERATOR.get().asItem()),
-                java.util.Map.entry("gravity_ev", SpaceDevices.GRAVITY_EV.get().asItem()),
-                java.util.Map.entry("gravity_iv", SpaceDevices.GRAVITY_IV.get().asItem()),
-                java.util.Map.entry("gravity_luv", SpaceDevices.GRAVITY_LUV.get().asItem()),
-                java.util.Map.entry("heater_hv", SpaceDevices.HEATER.get().asItem()),
-                java.util.Map.entry("heater_ev", SpaceDevices.HEATER_EV.get().asItem()),
-                java.util.Map.entry("heater_iv", SpaceDevices.HEATER_IV.get().asItem()),
-                java.util.Map.entry("heater_luv", SpaceDevices.HEATER_LUV.get().asItem()));
-        var cap = ItemRecipeCapability.CAP;
-        for (var entry : expected.entrySet()) {
-            var name = entry.getKey();
-            boolean high = name.endsWith("_luv") || name.equals("phase_array") || name.equals("thermal_bus");
-            var recipe = recipes.stream().filter(r -> r.getType() == (high ? line : assembler)
-                    && r.getId().getPath().endsWith("station/fields/" + name)).findFirst().orElseThrow();
-            var gt = (GTRecipe) recipe;
-            int count = name.equals("control_matrix") ? 4 : name.endsWith("_luv") ? 6 : 5;
-            test.assertTrue(gt.getInputContents(cap).size() == count && gt.getInputContents(cap).stream()
-                    .allMatch(c -> c.content instanceof Ingredient ing && ing.getItems().length > 0),
-                    "Missing GT ingredient for " + name);
-            test.assertTrue(gt.getOutputContents(cap).stream().anyMatch(c ->
-                    c.content instanceof Ingredient ing
-                    && java.util.Arrays.stream(ing.getItems()).anyMatch(stack -> stack.is(entry.getValue()))),
-                    "Wrong GT output for " + name);
-        }
-        for (var recipe : recipes) {
-            if (!(recipe instanceof GTRecipe gt)
-                    || !recipe.getId().getNamespace().equals(IA.MODID)) continue;
-            String path = recipe.getId().getPath();
-            long voltage = com.gregtechceu.gtceu.api.recipe.RecipeHelper.getRealEUt(gt).voltage();
-            if (voltage > FieldTier.IV.voltage && voltage <= FieldTier.LuV.voltage
-                    && gt.getType() != GTRecipeTypes.SCANNER_RECIPES) {
-                test.assertTrue(gt.getType() == line, "Non-assembly LuV recipe " + path);
+        if (!net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) { test.succeed(); return; }
+        FieldRecipes.check(test);
+    }
+
+    private static final class FieldRecipes {
+        static void check(GameTestHelper test) {
+            var recipes = test.getLevel().getRecipeManager().getRecipes();
+            var line = GTRecipeTypes.ASSEMBLY_LINE_RECIPES;
+            var assembler = GTRecipeTypes.ASSEMBLER_RECIPES;
+            var expected = java.util.Map.ofEntries(
+                    java.util.Map.entry("phase_array", SpaceDevices.PHASE_ARRAY.get()),
+                    java.util.Map.entry("thermal_bus", SpaceDevices.THERMAL_BUS.get()),
+                    java.util.Map.entry("control_matrix", SpaceDevices.CONTROL_MATRIX.get()),
+                    java.util.Map.entry("gravity_hv", SpaceDevices.GRAVITY_GENERATOR.get().asItem()),
+                    java.util.Map.entry("gravity_ev", SpaceDevices.GRAVITY_EV.get().asItem()),
+                    java.util.Map.entry("gravity_iv", SpaceDevices.GRAVITY_IV.get().asItem()),
+                    java.util.Map.entry("gravity_luv", SpaceDevices.GRAVITY_LUV.get().asItem()),
+                    java.util.Map.entry("heater_hv", SpaceDevices.HEATER.get().asItem()),
+                    java.util.Map.entry("heater_ev", SpaceDevices.HEATER_EV.get().asItem()),
+                    java.util.Map.entry("heater_iv", SpaceDevices.HEATER_IV.get().asItem()),
+                    java.util.Map.entry("heater_luv", SpaceDevices.HEATER_LUV.get().asItem()));
+            var cap = ItemRecipeCapability.CAP;
+            for (var entry : expected.entrySet()) {
+                var name = entry.getKey();
+                boolean high = name.endsWith("_luv") || name.equals("phase_array") || name.equals("thermal_bus");
+                var recipe = recipes.stream().filter(r -> r.getType() == (high ? line : assembler)
+                        && r.getId().getPath().endsWith("station/fields/" + name)).findFirst().orElseThrow();
+                var gt = (GTRecipe) recipe;
+                int count = name.equals("control_matrix") ? 4 : name.endsWith("_luv") ? 6 : 5;
+                test.assertTrue(gt.getInputContents(cap).size() == count && gt.getInputContents(cap).stream()
+                        .allMatch(c -> c.content instanceof Ingredient ing && ing.getItems().length > 0),
+                        "Missing GT ingredient for " + name);
+                test.assertTrue(gt.getOutputContents(cap).stream().anyMatch(c ->
+                        c.content instanceof Ingredient ing
+                        && java.util.Arrays.stream(ing.getItems()).anyMatch(stack -> stack.is(entry.getValue()))),
+                        "Wrong GT output for " + name);
             }
-            if (path.endsWith("orbital/astral/observatory_pollution") || path.endsWith("orbital/rift_gate")
-                    || path.endsWith("orbital/rift_reagent")) {
-                test.assertTrue(gt.getType() == line && !gt.getOutputContents(cap).isEmpty(), "LuV bypass " + path);
+            for (var recipe : recipes) {
+                if (!(recipe instanceof GTRecipe gt)
+                        || !recipe.getId().getNamespace().equals(IA.MODID)) continue;
+                String path = recipe.getId().getPath();
+                long voltage = com.gregtechceu.gtceu.api.recipe.RecipeHelper.getRealEUt(gt).voltage();
+                if (voltage > FieldTier.IV.voltage && voltage <= FieldTier.LuV.voltage
+                        && gt.getType() != GTRecipeTypes.SCANNER_RECIPES) {
+                    test.assertTrue(gt.getType() == line, "Non-assembly LuV recipe " + path);
+                }
+                if (path.endsWith("orbital/astral/observatory_pollution") || path.endsWith("orbital/rift_gate")
+                        || path.endsWith("orbital/rift_reagent")) {
+                    test.assertTrue(gt.getType() == line && !gt.getOutputContents(cap).isEmpty(), "LuV bypass " + path);
+                }
             }
+            test.succeed();
         }
-        test.succeed();
     }
 
     @GameTest(template = "venus_underground_base")

@@ -42,6 +42,7 @@ public final class LunarCraftEntity extends Entity {
     private Phase phase=Phase.DOCKED;
     private double altitude=100000,vertical,elapsed,phaseTime,propellant=4563.2,used,energy=200000,oxygen=900;
     private int transfers,exitTicks,lastExit=-100;
+    private Vec3 stationExitStart;
     private int preparationWait,transferFailures;
     private boolean descentDetached,sampled,free;
     private double groundY=80,landingX,landingZ;
@@ -82,6 +83,7 @@ public final class LunarCraftEntity extends Entity {
     }
 
     private DockingPose targetPort(ServerLevel level, StationData.Station home) {
+        if (!level.dimension().equals(StationService.host(level.getServer()))) return null;
         if (carrierId == null) {
             if (!home.lunarCollar && home.stacked() && home.status==StationData.Status.READY
                     && !cn.minerealms.ImmersiveAstra.station.StationLunarPort.install(level,home)) return null;
@@ -93,7 +95,8 @@ public final class LunarCraftEntity extends Entity {
     }
 
     private cn.minerealms.ImmersiveAstra.hv.HvRocketEntity carrier(ServerLevel level, StationData.Station home) {
-        if (carrierId != null && level.getEntity(carrierId) instanceof cn.minerealms.ImmersiveAstra.hv.HvRocketEntity craft
+        if (carrierId != null && level.dimension().equals(StationService.host(level.getServer()))
+                && level.getEntity(carrierId) instanceof cn.minerealms.ImmersiveAstra.hv.HvRocketEntity craft
                 && LunarCarrierPort.available(craft, home, owner)) return craft;
         return null;
     }
@@ -179,10 +182,15 @@ public final class LunarCraftEntity extends Entity {
     }
     private boolean safeEgress() {
         return free && (phase == Phase.LANDED && cabin.distanceTo(new Vec3(1.55,0,0)) < 1.15
-                || phase == Phase.DOCKED && Math.hypot(cabin.x, cabin.z) < .85 && approach.stage() == LunarApproach.Stage.LOCKED);
+                || phase == Phase.DOCKED && (stationExitStart != null || Math.hypot(cabin.x, cabin.z) < .85)
+                        && approach.stage() == LunarApproach.Stage.LOCKED);
     }
 
     private void sealTunnel() {
+        if (stationExitStart != null) {
+            cabin = stationExitStart;
+            stationExitStart = null;
+        }
         if (tunnelOpen && carrierId == null && level() instanceof ServerLevel server) {
             var home = StationData.get(server.getServer()).station(station);
             if (home != null) cn.minerealms.ImmersiveAstra.station.StationLunarPort.cycle(server, home, false);
@@ -227,6 +235,7 @@ public final class LunarCraftEntity extends Entity {
             sealTunnel();
             return;
         }
+        CrewSeats.follow(source,this,owner);
         source.setLunarCorridorPosition(0);
         free = true;
         cabinArrival = 28;
@@ -245,12 +254,25 @@ public final class LunarCraftEntity extends Entity {
 
     private boolean transferToCarrier(ServerPlayer actor) {
         var level = actor.serverLevel();
+        if (level != level() || !level.dimension().equals(StationService.host(level.getServer()))) return false;
         var home = StationData.get(level.getServer()).station(station);
         if (carrierId == null) {
             if (home == null || !sealsStationPort(home)) return false;
             var feet = cn.minerealms.ImmersiveAstra.station.StationLunarPort.transfer(level, home, actor);
-            if (feet == null || !equalize(actor) || !advanceToHatch()) return false;
+            if (feet == null || !equalize(actor)) return false;
+            if (stationExitStart == null) stationExitStart = cabin;
+            var destination = DockingPose.rotate(attitude().conjugate(), feet.subtract(position()));
+            var movement = destination.subtract(cabin);
+            if (movement.lengthSqr() > .14 * .14) {
+                cabin = cabin.add(movement.normalize().scale(.14));
+                return false;
+            }
+            cabin = destination;
+            stationExitStart = null;
+            positionRider(actor);
             SpaceTransit.authorized(actor::stopRiding);
+            // Vanilla can pick its own dismount position. Finish at the validated vestibule feet.
+            actor.setPos(feet);
             actor.teleportTo(feet.x,feet.y,feet.z);
             actor.setDeltaMovement(Vec3.ZERO);
             actor.fallDistance=0;
@@ -269,6 +291,7 @@ public final class LunarCraftEntity extends Entity {
             actor.startRiding(this, true);
             return false;
         }
+        CrewSeats.follow(this,target,owner);
         seatCabin();
         sealTunnel();
         sync();
@@ -326,7 +349,8 @@ public final class LunarCraftEntity extends Entity {
 
     public boolean boardFromStation(Player player, StationData.Station home) {
         if (!(level() instanceof ServerLevel level) || player.level()!=level || !home.id.equals(station)
-                || player.isPassenger() || !owner.equals(player.getUUID()) || !getPassengers().isEmpty()) return false;
+                || player.isPassenger() || !owner.equals(player.getUUID())
+                || getPassengers().stream().anyMatch(rider -> !CrewSeats.crew(rider,owner))) return false;
         if (carrierId != null) {
             player.displayClientMessage(Component.translatable("immersiveastra.lunar.board_via_carrier"),true);
             return false;
@@ -417,7 +441,7 @@ public final class LunarCraftEntity extends Entity {
         if (cabinArrival > 0) {
             cabin = new Vec3(0, (LunarMeshData.SOCKET.y - 1.5) * (--cabinArrival / 28d), 0);
             if (cabinArrival == 0) { sealTunnel();seatCabin();sync(); }
-        } else if(free){cabin=cabin.add(input.scale(.08));cabin=new Vec3(Math.max(-1.4,Math.min(1.75,cabin.x)),
+        } else if(free && stationExitStart==null){cabin=cabin.add(input.scale(.08));cabin=new Vec3(Math.max(-1.4,Math.min(1.75,cabin.x)),
                 phase == Phase.DOCKED && tickCount - lastExit <= 10 ? cabin.y : 0,Math.max(-1.1,Math.min(1.1,cabin.z)));}
         // Controls arrive at 20 Hz; brief network/render stalls must not restart a deliberate hold.
         if(cabinArrival==0&&tickCount-lastExit<=10&&safeEgress()&&getFirstPassenger() instanceof ServerPlayer p){
@@ -434,18 +458,26 @@ public final class LunarCraftEntity extends Entity {
                 }
                 }
             }
-        }else exitTicks=0;
+        }else {
+            if (stationExitStart != null) sealTunnel();
+            exitTicks=0;
+        }
         if (phase == Phase.APPROACH || phase == Phase.PARKING || phase == Phase.DESCENT_BURN)
             keepApproach((ServerLevel) level(), chunkPosition());
         int steps=Boolean.getBoolean("astra.lunar.fixture")?StationService.verificationSteps:1;
         for(int i=0;i<steps&&!isRemoved();i++)if(!advance(.05))break;
         if(isRemoved())return;
-        if(tickCount%5==0 || carrierEntry>0 || cabinArrival>0 || phase == Phase.APPROACH || phase == Phase.PARKING || phase == Phase.DESCENT_BURN)sync();
+        if(tickCount%5==0 || carrierEntry>0 || cabinArrival>0 || stationExitStart!=null
+                || phase == Phase.APPROACH || phase == Phase.PARKING || phase == Phase.DESCENT_BURN)sync();
         LunarMeshData.collision(this,descentDetached,false,surfaceDoorOpen());
     }
     private boolean advance(double dt){
         ServerLevel level=(ServerLevel)level();var s=StationData.get(level.getServer()).station(station);if(s==null)return false;
-        energy=Math.max(0,energy-dt*25);if(!getPassengers().isEmpty())oxygen=Math.max(0,oxygen-dt*.02);
+        energy=Math.max(0,energy-dt*25);if(!getPassengers().isEmpty())oxygen=Math.max(0,oxygen-dt*.02*getPassengers().size());
+        if ((phase == Phase.APPROACH || phase == Phase.DOCKED) && !level.dimension().equals(StationService.host(level.getServer()))) {
+            enterStationOrbit(level, s);
+            return false;
+        }
         if (phase == Phase.DOCKED) {
             var frame = targetPort(level, s);
             if (frame == null) { sealTunnel(); return false; }
@@ -508,20 +540,10 @@ public final class LunarCraftEntity extends Entity {
         }
         else if(phase==Phase.ASCENDING){
             vertical=Math.min(1300,vertical+10*dt);altitude=Math.min(100000,altitude+vertical*dt);setPos(landingX,groundY+5+altitude*(8000-groundY-5)/100000,landingZ);
-            if(altitude>=100000){ServerLevel host=level.getServer().getLevel(StationService.host(level.getServer()));if(host==null)return false;
-                StationService.keep(level.getServer(),s,true);
-                keepApproach(host, new ChunkPos(BlockPos.containing(s.berth())));
-                var frame = targetPort(host, s);
-                if (frame == null) { failure = "Waiting for the assigned docking collar in lunar orbit"; return false; }
-                failure = "";
-                approach.reset();sealTunnel();
-                Vec3 arrival = frame.outside(LunarApproach.ENTRY_RANGE).add(0, -LunarMeshData.SOCKET.y, 0);
-                keepApproach(host, new ChunkPos(BlockPos.containing(arrival)));
-                phase=Phase.APPROACH;phaseTime=0;Entity next=SpaceTransit.move(this,host,arrival);
-                if(next instanceof LunarCraftEntity r){releaseMoon(level);r.transfers++;r.sync();}
-                else if(++transferFailures>=5){phase=Phase.FAILED;failure="Return handoff rejected";}
-                else phase=Phase.ASCENDING;
-                return false;}
+            if (altitude >= 100000) {
+                enterStationOrbit(level, s);
+                return false;
+            }
         } else if (phase == Phase.APPROACH) {
             var target = targetPort(level, s);
             if (target == null) { failure = "Waiting for the assigned docking collar"; return false; }
@@ -541,6 +563,39 @@ public final class LunarCraftEntity extends Entity {
             if (phase == Phase.FAILED) return false;
         }
         return true;
+    }
+
+    private void enterStationOrbit(ServerLevel source, StationData.Station station) {
+        var server = source.getServer();
+        var host = server.getLevel(StationService.host(server));
+        if (host == null) return;
+        StationService.keep(server, station, true);
+        keepApproach(host, new ChunkPos(BlockPos.containing(station.berth())));
+        var frame = targetPort(host, station);
+        if (frame == null) {
+            failure = "Waiting for the assigned docking collar in lunar orbit";
+            return;
+        }
+        var arrival = frame.outside(LunarApproach.ENTRY_RANGE).add(0, -LunarMeshData.SOCKET.y, 0);
+        keepApproach(host, new ChunkPos(BlockPos.containing(arrival)));
+        var previousPhase = phase;
+        failure = "";
+        approach.reset();
+        sealTunnel();
+        phase = Phase.APPROACH;
+        phaseTime = 0;
+        if (source == host) {
+            setPos(arrival);
+        } else if (SpaceTransit.move(this, host, arrival) instanceof LunarCraftEntity lander) {
+            if (source.dimension().equals(StationService.moon(server))) releaseMoon(source);
+            lander.transfers++;
+            lander.sync();
+        } else if (++transferFailures >= 5) {
+            phase = Phase.FAILED;
+            failure = "Return handoff rejected";
+        } else {
+            phase = previousPhase;
+        }
     }
 
     private boolean retreat(double distance, double dt) {
@@ -578,8 +633,8 @@ public final class LunarCraftEntity extends Entity {
         return phase == Phase.LANDED && (player.isShiftKeyDown()?action(player,4):board(player))
                 ? InteractionResult.CONSUME : InteractionResult.PASS;
     }
-    @Override protected boolean canAddPassenger(Entity passenger){return passenger instanceof Player&&passenger.getUUID().equals(owner)&&getPassengers().isEmpty();}
-    @Override protected void positionRider(Entity passenger,MoveFunction move){if(hasPassenger(passenger)){var t=state();Vec3 local=level().isClientSide?new Vec3(t.getDouble("CabinX"),t.getDouble("CabinY"),t.getDouble("CabinZ")):cabin;Vec3 p=position().add(DockingPose.rotate(attitude(),local));move.accept(passenger,p.x,p.y,p.z);passenger.fallDistance=0;}}
+    @Override protected boolean canAddPassenger(Entity passenger){return CrewSeats.free(this,passenger,owner) || passenger instanceof Player&&passenger.getUUID().equals(owner)&&getPassengers().stream().noneMatch(p->p instanceof Player);}
+    @Override protected void positionRider(Entity passenger,MoveFunction move){if(hasPassenger(passenger)){var t=state();Vec3 local=level().isClientSide?new Vec3(t.getDouble("CabinX"),t.getDouble("CabinY"),t.getDouble("CabinZ")):cabin;if (!(passenger instanceof Player)) local=CrewSeats.seat(this,passenger,true);Vec3 p=position().add(DockingPose.rotate(attitude(),local));move.accept(passenger,p.x,p.y,p.z);passenger.fallDistance=0;}}
     @Override public boolean isPickable(){return true;}
     @Override public boolean shouldRiderSit(){return !isCabinFree();}
     @Override public boolean isInvulnerableTo(net.minecraft.world.damagesource.DamageSource source){return true;}

@@ -15,6 +15,7 @@ import cn.minerealms.ImmersiveAstra.rocket.RocketSounds;
 import com.google.gson.Gson;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
+import cn.minerealms.ImmersiveAstra.lunar.CrewSeats;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -122,13 +123,13 @@ public final class HvRocketEntity extends Entity {
                 || missionPurpose != HvMissionPurpose.CREW || !boardingOpen()) return false;
         var station = StationData.get(actor.server).station(stationId);
         if (station == null || !station.canDock(owner) || !station.accessible(guest)) return false;
-        if (getPassengers().stream().anyMatch(rider -> !rider.getUUID().equals(owner) && !rider.getUUID().equals(guest))) return false;
+        if (getPassengers().stream().anyMatch(rider -> !CrewSeats.crew(rider,owner) && !rider.getUUID().equals(owner) && !rider.getUUID().equals(guest))) return false;
         invitedPassenger = guest;
         return true;
     }
 
     private boolean availableSeat(net.minecraft.world.entity.player.Player player, ServerLevel level) {
-        if (getPassengers().size() >= 2) return false;
+        if (getPassengers().stream().filter(e -> e instanceof net.minecraft.world.entity.player.Player).count() >= 2) return false;
         if (player.getUUID().equals(owner)) return pilot() == null;
         var station = StationData.get(level.getServer()).station(stationId);
         return invitedPassenger != null && invitedPassenger.equals(player.getUUID()) && pilot() != null
@@ -212,7 +213,8 @@ public final class HvRocketEntity extends Entity {
         stationId=id;missionPurpose=purpose;stationDelivery=purpose==HvMissionPurpose.CONSTRUCTION;synchronize();return true;
     }
     public boolean sealsStationCollar(StationData.Station station) {
-        if (level() instanceof ServerLevel server && secondPort(server)) return false;
+        if (level() instanceof ServerLevel server
+                && (!server.dimension().equals(StationService.host(server.getServer())) || secondPort(server))) return false;
         if (vehicle() != HvVehicle.C20 || missionPurpose() != HvMissionPurpose.CREW || !docked()
                 || !station.id.equals(stationId) || !habitableCabin()) return false;
         var localFace = HvMeshData.hardpoint(HvVehicle.C20, "c20", "hatch_center").add(.25, -vehicle().payloadOrigin, 0);
@@ -338,7 +340,8 @@ public final class HvRocketEntity extends Entity {
     }
 
     private StationData.Station crewDockingStation(ServerLevel level){
-        if(docking==0||missionPurpose!=HvMissionPurpose.CREW)return null;
+        if(docking==0||missionPurpose!=HvMissionPurpose.CREW
+                || !level.dimension().equals(StationService.host(level.getServer())))return null;
         var station=StationData.get(level.getServer()).station(stationId);
         return station!=null&&station.canDock(owner)?station:null;
     }
@@ -419,7 +422,7 @@ public final class HvRocketEntity extends Entity {
             if(missionPurpose.uncrewed()&&(!getPassengers().isEmpty() || hasLuggage()))return false;
             if(missionPurpose.returnsAutomatically()&&StationService.hasServiceFlight(server.getServer(),stationId,getUUID()))return false;
             if(!missionPurpose.uncrewed()&&(!data.mayCrew(actor)||free||pilot()==null||!pilot().isAlive()
-                    ||getPassengers().stream().anyMatch(rider -> !owner.equals(rider.getUUID())
+                    ||getPassengers().stream().anyMatch(rider -> !CrewSeats.crew(rider,owner) && !owner.equals(rider.getUUID())
                         && (!rider.getUUID().equals(invitedPassenger) || !s.accessible(rider.getUUID())) )))return false;
             if(missionPurpose.logistics()&&!StationLogistics.get(server.getServer()).prepared(this))return false;
             if(missionPurpose==HvMissionPurpose.FREIGHT&&!FreightData.get(server.getServer()).permitsLaunch(server.getServer(),this))return false;
@@ -529,7 +532,13 @@ public final class HvRocketEntity extends Entity {
                 }
                 if(exitTicks>=60&&pilot()!=null){
                     var p=pilot();Vec3 exit=egressDestination(server,p);
-                    if(exit!=null){SpaceTransit.authorized(p::stopRiding);p.teleportTo(exit.x,exit.y,exit.z);p.setDeltaMovement(Vec3.ZERO);p.fallDistance=0;free=false;}
+                    if(exit!=null){
+                        if (stationExitStart != null) positionRider(p);
+                        SpaceTransit.authorized(p::stopRiding);
+                        if (stationExitStart != null) p.setPos(exit);
+                        p.teleportTo(exit.x,exit.y,exit.z);
+                        p.setDeltaMovement(Vec3.ZERO);p.fallDistance=0;free=false;
+                    }
                     if (collar) StationTemplate.openCrewCollar(server, station, false);
                     stationExitStart=null;
                     exitTicks=0;lastExit=-100;
@@ -573,7 +582,7 @@ public final class HvRocketEntity extends Entity {
         if (vehicle() == HvVehicle.C20 && missionPurpose == HvMissionPurpose.CREW && preflight) {
             var station = StationData.get(server.getServer()).station(stationId);
             if (pilot() == null || station == null || !station.canDock(owner)
-                    || getPassengers().stream().anyMatch(rider -> !station.accessible(rider.getUUID()))) {
+                    || getPassengers().stream().anyMatch(rider -> !station.accessible(CrewSeats.crew(rider,owner) ? owner : rider.getUUID()))) {
                 hold();
                 return false;
             }
@@ -582,11 +591,34 @@ public final class HvRocketEntity extends Entity {
         if(route==null){computer.fail("route_missing");finishUpdate();return false;}
         if(vehicle().orbitalDelivery()&&computer.phase()==HvFlightComputer.Phase.ORBIT){
             var s=StationData.get(server.getServer()).station(stationId);if(s==null){computer.fail("station_missing");finishUpdate();return false;}
+            // A saved approach may have started in a different orbit. Acquire the actual berth only after the handoff.
+            var stationHost = StationService.host(server.getServer());
+            if (!server.dimension().equals(stationHost)) {
+                var destination = server.getServer().getLevel(stationHost);
+                if (destination == null) {computer.fail("destination_missing");finishUpdate();return false;}
+                Vec3 arrival = orbitApproach(server, s, computer.altitude());
+                prepare(stationHost, arrival);
+                if (!prepared(stationHost)) return waitForPreparation();
+                if (SpaceTransit.move(this, destination, arrival) instanceof HvRocketEntity next) {
+                    s.undock(getUUID());
+                    StationData.get(server.getServer()).setDirty();
+                    next.docking = 0;
+                    next.dockingSeconds = 0;
+                    next.returnAltitude = 0;
+                    next.transfers++;
+                    next.keepTickets();
+                    next.synchronize();
+                    HvProgramData.get(server.getServer()).update(next);
+                } else {
+                    computer.fail("dimension_handoff_failed");finishUpdate();
+                }
+                return false;
+            }
             // Grants may change during ascent or while a ship is moored. Preserve the
             // mission and its unused cargo; return the pilot's craft to its own pad.
             if (s.orbiting(StationService.launchBody(server.getServer(),home)) && (!StationLogistics.authorized(s, missionPurpose, owner)
                     || missionPurpose == HvMissionPurpose.CREW
-                        && getPassengers().stream().anyMatch(rider -> !s.accessible(rider.getUUID())))) {
+                        && getPassengers().stream().anyMatch(rider -> !s.accessible(CrewSeats.crew(rider,owner) ? owner : rider.getUUID())))) {
                 if (missionPurpose.logistics()) StationLogistics.get(server.getServer()).abort(this, "Station access revoked");
                 returnAutomatically(server, s);
                 return false;
@@ -839,9 +871,14 @@ public final class HvRocketEntity extends Entity {
         if(vehicle().orbitalDelivery()&&!dimension.equals(home)&&level() instanceof ServerLevel server){var s=StationData.get(server.getServer()).station(stationId);if(s!=null){
             // A service craft may be at the outer berth or returning from an aborted approach.
             if(returnAltitude>0)return new Vec3(getX(),s.berth().y+(h-returnAltitude)*.001,getZ());
-            return (secondPort(server) ? orbitBerth(s).add(0, 12, -180) : s.approach()).add(0,Math.max(0,h-100000)*.0005,0);
+            return orbitApproach(server, s, h);
         }}
         return new Vec3(homeX,y,homeZ);
+    }
+
+    private Vec3 orbitApproach(ServerLevel level, StationData.Station station, double altitude) {
+        Vec3 arrival = secondPort(level) ? orbitBerth(station).add(0, 12, -180) : station.approach();
+        return arrival.add(0, Math.max(0, altitude - 100_000) * .0005, 0);
     }
 
     private void freightLandingEffects(ServerLevel level) {
@@ -860,9 +897,12 @@ public final class HvRocketEntity extends Entity {
         }
     }
     private void prepare(ResourceKey<Level> target){
+        if (!target.equals(preparing)) prepare(target, scenePosition(target));
+    }
+    private void prepare(ResourceKey<Level> target, Vec3 point){
         if(target.equals(preparing))return;
         ServerLevel destination=((ServerLevel)level()).getServer().getLevel(target);if(destination==null)return;
-        preparing=target;preparationStarted=tickCount;Vec3 point=scenePosition(target);ChunkPos center=new ChunkPos(BlockPos.containing(point.x,0,point.z));
+        preparing=target;preparationStarted=tickCount;ChunkPos center=new ChunkPos(BlockPos.containing(point.x,0,point.z));
         destination.getChunkSource().addRegionTicket(FLIGHT_TICKET,center,2,getUUID());
         HvFlightLeases.prepare(this,target,center);
         var list=new ArrayList<CompletableFuture<?>>();for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)list.add(destination.getChunkSource().getChunkFuture(center.x+x,center.z+z,ChunkStatus.FULL,true));preparation=List.copyOf(list);
@@ -987,10 +1027,12 @@ public final class HvRocketEntity extends Entity {
         return lock != null && player.serverLevel().getGameTime() >= mooredAt + 60
                 && (!atPort || player.distanceToSqr(Vec3.atCenterOf(lock.getBlockPos())) <= 64);
     }
-    @Override protected boolean canAddPassenger(Entity passenger){return vehicle()==HvVehicle.C20&&!debris&&!missionPurpose().uncrewed()&&passenger instanceof net.minecraft.world.entity.player.Player player
-            && level() instanceof ServerLevel level && availableSeat(player, level);}
+    @Override protected boolean canAddPassenger(Entity passenger){return vehicle()==HvVehicle.C20&&!debris&&!missionPurpose().uncrewed()
+            && (CrewSeats.free(this,passenger,owner) || passenger instanceof net.minecraft.world.entity.player.Player player
+            && level() instanceof ServerLevel level && availableSeat(player, level));}
     @Override protected void positionRider(Entity passenger,MoveFunction move){if(hasPassenger(passenger)){var t=state();Vec3 local=level().isClientSide?new Vec3(t.getDouble("CabinX"),t.getDouble("CabinY"),t.getDouble("CabinZ")):cabin;UUID pilotId = level().isClientSide && t.hasUUID("Owner") ? t.getUUID("Owner") : owner;
-        if (!passenger.getUUID().equals(pilotId)) local = PASSENGER_SEAT;
+        if (!(passenger instanceof net.minecraft.world.entity.player.Player)) local = CrewSeats.seat(this,passenger,false);
+        else if (!passenger.getUUID().equals(pilotId)) local = PASSENGER_SEAT;
         Vec3 p=localToWorld(local);move.accept(passenger,p.x,p.y,p.z);passenger.fallDistance=0;}}
     @Override public boolean shouldRiderSit(){return !isCabinFree();}
     @Override public boolean isInvulnerableTo(net.minecraft.world.damagesource.DamageSource source){return true;}

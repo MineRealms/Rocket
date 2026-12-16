@@ -247,6 +247,10 @@ final class HandBrain {
         if (defenseTicks > 0) defenseTicks--;
         if (hand.tickCount < nextDecision) return;
         nextDecision=hand.tickCount + (long)BandConfig.get().brainInterval * (hand.loyalty()<20 ? 2 : 1);
+        boolean carryingOrder = CrewOrder.assigned(level, hand);
+        if (hand.jobs.delivery.active() || carryingOrder)
+            nextDecision = Math.min(nextDecision, hand.tickCount + 5);
+        if (carryingOrder && LunarService.evacuate(level, hand, band)) return;
         updateOrder(band.effectiveOrder(hand.getUUID()));
         var leader = follow.leader(level, band);
         hand.swimFollowing(leader != null && leader.isInWater() && hand.isInWater());
@@ -313,6 +317,27 @@ final class HandBrain {
             return;
         }
         chaseOrigin = null;
+        if (order == Order.WORK && carryingOrder) {
+            stopScavenging();
+            if (hand.recovery.critical()) hand.recovery.seek(level, band, true);
+            else {
+                hand.recovery.stopSeeking();
+                CrewOrder.tick(level, hand, band);
+            }
+            return;
+        }
+        if (order == Order.WORK && hand.jobs.delivery.active()) {
+            stopScavenging();
+            if (hand.recovery.critical()) {
+                if (hand.hunger() >= 80) hand.jobs.delivery.tick(level, hand, band);
+                else hand.jobs.interrupt(hand);
+                hand.recovery.seek(level, band, true);
+            } else {
+                hand.recovery.stopSeeking();
+                hand.jobs.delivery.tick(level, hand, band);
+            }
+            return;
+        }
         if (hand.recovery.seek(level, band, order == Order.WORK || order == Order.PATROL)) {
             HandTerrain.pause(hand, false);
             hand.jobs.interrupt(hand);
@@ -350,6 +375,15 @@ final class HandBrain {
             if (center!=null) roam(center, Math.min(48,BandConfig.get().patrolRadius),0.75);
             else roam(hand.blockPosition(),8,0.65);
             return;
+        }
+        if (!guard && level.isNight() && !hand.jobs.isCarrying()) {
+            var bed = local(band.hands.get(hand.getUUID()).quarters);
+            if (bed != null && level.getBlockState(bed).is(net.minecraft.tags.BlockTags.BEDS)
+                    && bed.closerToCenterThan(hand.position(), 48) && !routeDeferred(bed)) {
+                hand.jobs.interrupt(hand);
+                approach(bed, 2, 0.85);
+                return;
+            }
         }
         if (!guard && level.isNight() && level.canSeeSky(hand.blockPosition())) {
             hand.jobs.interrupt(hand);

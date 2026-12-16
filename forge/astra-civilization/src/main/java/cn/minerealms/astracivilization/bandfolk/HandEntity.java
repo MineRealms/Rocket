@@ -243,6 +243,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     @Override public void aiStep() {
         updateSwingTime();
         super.aiStep();
+        if (commander!=null && level() instanceof ServerLevel server && net.minecraftforge.fml.ModList.get().isLoaded("immersiveastra"))
+            LunarService.life(server,this);
     }
 
     @Override protected PathNavigation createNavigation(Level level) {
@@ -285,6 +287,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (emergency.hasLiveFuse()) {
             if (!emergency.isEvading()) {
                 if (commander != null) HandTerrain.pause(this, false);
+                if (jobs.delivery.active()) jobs.interrupt(this);
                 stopForEmergency(level);
             }
             farming.stop(level);
@@ -318,6 +321,12 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             if (!isTrading() && !emergency.isWorking() && rescue.tick(level)) {
                 farming.stop(level);
                 emergency.stop();
+                brain.usePathDoors();
+                return;
+            }
+            if (!wasHired && !night && !isSleeping() && !isTrading() && !recovery.critical()
+                    && homeVillage != null && net.minecraftforge.fml.ModList.get().isLoaded("gtceu")
+                    && WorkshopCare.tick(level, this)) {
                 brain.usePathDoors();
                 return;
             }
@@ -371,13 +380,21 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                 }
             }
         }
-        if (isTrading() || !rescue.tick(level)) brain.tick();
+        if (jobs.delivery.active() && jobs.delivery.check(level, this, BandData.get(level).forHand(getUUID()))
+                && jobs.delivery.escape(level, this)) {
+            brain.usePathDoors();
+            return;
+        }
+        if (commander != null && CrewOrder.assigned(level, this)) {
+            if (!isPassenger()) brain.tick();
+        } else if (isTrading() || !rescue.tick(level)) brain.tick();
         recovery.tickApproach();
         brain.usePathDoors();
         if (tickCount % 20 == 0 && profession() == Profession.TRADER) trades.tick();
     }
 
     @Override public void remove(RemovalReason reason) {
+        if (jobs.delivery.active() && level() instanceof ServerLevel server) HandJobs.release(server, this);
         emergency.stop();
         if (commander != null && level() instanceof ServerLevel level && reason == RemovalReason.UNLOADED_TO_CHUNK) {
             var data = BandData.get(level);
@@ -510,9 +527,11 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         }
         if (leaving || (member != null && member.profession != profession())) {
             trades.close();
+            if (jobs.delivery.active() && level() instanceof ServerLevel server)
+                jobs.delivery.finish(server, this, ErrandPlan.Reason.WRONG_ORDER);
             jobs.returnCargo(this);
             brain.reset();
-            if (leaving) dropGear();
+            if (leaving) { jobs.releaseFreight(this); dropGear(); }
         }
         if (band == null || member == null) {
             commander = null;
@@ -795,7 +814,10 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (!level().isClientSide && !dead && level().getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBLOOT))
             valuables.removeAllItems().forEach(this::spawnAtLocation);
         if (!level().isClientSide && !dead && commander != null) {
-            jobs.dropCargo(this); dropGear();
+            jobs.releaseFreight(this);
+            jobs.dropCargo(this);
+            if (jobs.delivery.active()) jobs.delivery.finish((ServerLevel)level(), this, ErrandPlan.Reason.GONE);
+            dropGear();
             provisions.removeAllItems().forEach(this::spawnAtLocation);
             BandService.died(this);
         }

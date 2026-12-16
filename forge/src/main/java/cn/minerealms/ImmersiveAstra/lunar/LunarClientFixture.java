@@ -1,6 +1,5 @@
 package cn.minerealms.ImmersiveAstra.lunar;
 
-import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.hv.HvProgramData;
 import cn.minerealms.ImmersiveAstra.hv.HvVehicle;
 import cn.minerealms.ImmersiveAstra.hv.gt.*;
@@ -24,7 +23,6 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.items.ItemStackHandler;
@@ -32,7 +30,6 @@ import net.minecraftforge.registries.ForgeRegistries;
 import java.util.*;
 
 /** Opt-in, finite test supplies for missions operated by an online client. */
-@Mod.EventBusSubscriber(modid=IA.MODID)
 public final class LunarClientFixture extends SavedData {
     private static final BlockPos[] PADS={new BlockPos(0,81,80),new BlockPos(64,81,80)};
     private static final String KEY="immersiveastra_lunar_client_fixture";

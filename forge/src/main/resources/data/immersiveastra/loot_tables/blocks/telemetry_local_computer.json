@@ -5,8 +5,9 @@
       "rolls": 1,
       "entries": [
         {
-          "type": "minecraft:item",
-          "name": "immersiveastra:telemetry_local_computer"
+          "type": "minecraft:tag",
+          "expand": false,
+          "name": "immersiveastra:optional_drop/telemetry_local_computer"
         }
       ],
       "conditions": [

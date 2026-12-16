@@ -1,4 +1,5 @@
 {
+  "conditions": [ { "type": "forge:mod_loaded", "modid": "gtceu" } ],
   "type": "immersiveastra:spring_tank_upgrade",
   "category": "equipment",
   "ingredients": [

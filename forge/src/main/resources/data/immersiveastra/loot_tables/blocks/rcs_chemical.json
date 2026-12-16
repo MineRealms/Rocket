@@ -5,8 +5,9 @@
       "rolls": 1,
       "entries": [
         {
-          "type": "minecraft:item",
-          "name": "immersiveastra:rcs_chemical"
+          "type": "minecraft:tag",
+          "expand": false,
+          "name": "immersiveastra:optional_drop/rcs_chemical"
         }
       ],
       "conditions": [

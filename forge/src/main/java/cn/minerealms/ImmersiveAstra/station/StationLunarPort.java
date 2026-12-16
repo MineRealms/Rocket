@@ -109,7 +109,8 @@ public final class StationLunarPort {
     }
 
     public static boolean ready(ServerLevel level, StationData.Station station) {
-        return station.lunarCollar && station.status == StationData.Status.READY && intact(level, station);
+        return level.dimension().equals(StationService.host(level.getServer())) && station.lunarCollar
+                && station.status == StationData.Status.READY && intact(level, station);
     }
 
     static boolean replaces(BlockPos local) { return INNER_GATE.panels().contains(local); }
@@ -120,7 +121,7 @@ public final class StationLunarPort {
     }
 
     public static boolean cycle(ServerLevel level, StationData.Station station, boolean open) {
-        if (!station.lunarCollar) return false;
+        if (!level.dimension().equals(StationService.host(level.getServer())) || !station.lunarCollar) return false;
         if (!open && OUTER_GATE.panels().stream().allMatch(cell -> StationBulkhead.seals(level.getBlockState(station.anchor().offset(cell)), AXIS))) return true;
         if (!StationTopology.cycle(level, station, OUTER_GATE, open)) return false;
         StationPressure.invalidate(level, station);
@@ -128,7 +129,7 @@ public final class StationLunarPort {
     }
 
     public static Vec3 transfer(ServerLevel level, StationData.Station station, Player actor) {
-        if (!ready(level, station) || station.travel != StationData.Travel.IDLE || station.oxygen <= 0
+        if (actor.level() != level || !ready(level, station) || station.travel != StationData.Travel.IDLE || station.oxygen <= 0
                 || station.energy <= 0 || station.absorber <= 0 || !station.accessible(actor.getUUID())) return null;
         var feet = Vec3.atBottomCenterOf(station.anchor().offset(OUTER.east()));
         return StationPressure.habitable(level, station, feet.add(0, 1.6, 0))

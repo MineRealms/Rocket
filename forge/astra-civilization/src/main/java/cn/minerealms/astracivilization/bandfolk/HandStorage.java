@@ -42,12 +42,25 @@ final class HandStorage {
     }
 
     static Container available(ServerLevel level, BandData.Band team, BlockPos pos) {
+        return available(level, team, pos, false);
+    }
+
+    static Container forOrder(ServerLevel level, BandData.Band team, BlockPos pos) {
+        return available(level, team, pos, true);
+    }
+
+    private static Container available(ServerLevel level, BandData.Band team, BlockPos pos, boolean order) {
         if (!level.hasChunkAt(pos) || restricted(level, pos)) return null;
         var partner = otherHalf(level, pos);
         if (partner != null && (!level.hasChunkAt(partner) || restricted(level, partner))) return null;
         var key = BandService.canonical(level, pos);
         for (var owner : BandData.get(level).bands()) {
             if (owner != team && (key.equals(owner.strongbox) || owner.marks.containsKey(key))) return null;
+            if (!owner.workOrder.isEmpty() && (owner != team || !order)) {
+                for (String role : CrewOrders.SITES)
+                    if (owner.workOrder.contains(role) && CrewOrders.samePlace(owner.workOrder.getCompound(role), level, key.pos()))
+                        return null;
+            }
         }
         return BandService.container(level, key);
     }
@@ -58,12 +71,42 @@ final class HandStorage {
     }
 
     static Path approach(ServerLevel level, HandEntity hand, BlockPos container) {
-        return NpcStoragePath.approach(level, hand, container);
+        var adjacent = NpcStoragePath.approach(level, hand, container);
+        if (adjacent != null && adjacent.canReach() || !hand.jobs.delivery.active() && !CrewOrder.assigned(level, hand)) return adjacent;
+        // At a recessed hatch, standing in the opening may be impossible. A clear view from
+        // the outer edge still permits exactly the same reach check as the transfer itself.
+        var approaches = new java.util.LinkedHashSet<BlockPos>();
+        for (var direction : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            var feet = container.relative(direction, 2);
+            if (!level.hasChunkAt(feet) || !level.getFluidState(feet).isEmpty()
+                    || !level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), net.minecraft.core.Direction.UP))
+                continue;
+            var standing = net.minecraft.world.phys.Vec3.atBottomCenterOf(feet);
+            if (level.noCollision(hand, hand.getBoundingBox().move(standing.subtract(hand.position())))
+                    && NpcStoragePath.canReachFrom(level, hand, container, standing.add(0, hand.getEyeHeight(), 0)))
+                approaches.add(feet);
+        }
+        return approaches.isEmpty() ? adjacent : hand.getNavigation().createPath(approaches, 0);
     }
 
     static boolean locked(ServerLevel level, BlockPos pos) {
         var partner = otherHalf(level, pos);
         return hasLock(level, pos) || partner != null && hasLock(level, partner);
+    }
+
+    static boolean unlocks(ServerLevel level, BlockPos pos, HandEntity worker) {
+        var partner = otherHalf(level, pos);
+        return opensHalf(level, pos, worker) && (partner == null || opensHalf(level, partner, worker));
+    }
+
+    private static boolean opensHalf(ServerLevel level, BlockPos pos, HandEntity worker) {
+        if (!(level.getBlockEntity(pos) instanceof BaseContainerBlockEntity inventory)) return true;
+        var lock = net.minecraft.world.LockCode.fromTag(inventory.saveWithoutMetadata());
+        if (lock.unlocksWith(worker.getMainHandItem()) || lock.unlocksWith(worker.getOffhandItem())) return true;
+        for (Container bag : java.util.List.of(worker.getInventory(), worker.valuables, worker.provisions))
+            for (int slot = 0; slot < bag.getContainerSize(); slot++)
+                if (lock.unlocksWith(bag.getItem(slot))) return true;
+        return false;
     }
 
     private static boolean hasLock(ServerLevel level, BlockPos pos) {

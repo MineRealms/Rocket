@@ -1,7 +1,6 @@
 package cn.minerealms.ImmersiveAstra.client.rocket;
 
 import com.gregtechceu.gtceu.api.GTValues;
-import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.launch.LaunchMeshes;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenter;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenterMachine;
@@ -26,18 +25,15 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.common.Mod;
 
 import java.util.HashMap;
 import java.util.Map;
 
-@Mod.EventBusSubscriber(modid = IA.MODID, value = Dist.CLIENT)
 public final class TelemetryCenterPresentation {
     private static final String EXTERIOR = "telemetry_center/exterior.glb", INTERIOR = "telemetry_center/interior.glb";
     private static final double MODEL_RANGE = 144;

@@ -33,14 +33,12 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.server.*;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.items.*;
 import net.minecraftforge.registries.ForgeRegistries;
 import java.util.*;
 
-@Mod.EventBusSubscriber(modid=IA.MODID)
 public final class StationService {
     public enum DeliveryReceipt { REJECTED, PARTIAL, COMPLETE }
     private static final int ACTIVE_LEASE_TICKS = 40;

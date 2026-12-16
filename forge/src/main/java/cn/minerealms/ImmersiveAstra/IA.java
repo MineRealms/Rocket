@@ -89,12 +89,17 @@ public final class IA {
         cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.register(modEventBus);
         cn.minerealms.ImmersiveAstra.board.Boards.register(modEventBus);
         cn.minerealms.ImmersiveAstra.station.StationLunarPort.register(modEventBus);
-        cn.minerealms.ImmersiveAstra.freight.FreightBlocks.register(modEventBus);
         cn.minerealms.ImmersiveAstra.environment.HabitatBlocks.register(modEventBus);
         cn.minerealms.ImmersiveAstra.environment.terrain.TerrainEngineering.register(modEventBus);
         cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.register(modEventBus);
         cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic.register(modEventBus);
         if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
+            cn.minerealms.ImmersiveAstra.freight.FreightBlocks.register(modEventBus);
+            // Forge reflects over all method signatures on subscribers, including private GT parameters.
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(cn.minerealms.ImmersiveAstra.freight.FreightData.class);
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(cn.minerealms.ImmersiveAstra.lunar.LunarVerification.class);
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(cn.minerealms.ImmersiveAstra.lunar.LunarClientFixture.class);
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(cn.minerealms.ImmersiveAstra.station.StationService.class);
             cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenter.initBlocks();
             cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration.init(modEventBus);
             cn.minerealms.ImmersiveAstra.compat.industry.GtcaCasingMaterials.init(modEventBus);
@@ -150,6 +155,7 @@ public final class IA {
         {
             cn.minerealms.ImmersiveAstra.client.render.ClientStationScene.init();
             if (net.minecraftforge.fml.ModList.get().isLoaded("gtceu")) {
+                net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(cn.minerealms.ImmersiveAstra.client.rocket.TelemetryCenterPresentation.class);
                 cn.minerealms.ImmersiveAstra.client.rocket.MiningRigRenderer.init();
                 cn.minerealms.ImmersiveAstra.client.rocket.ShipyardRenderer.init();
             }

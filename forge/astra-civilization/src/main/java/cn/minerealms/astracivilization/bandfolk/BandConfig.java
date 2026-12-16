@@ -18,6 +18,9 @@ public final class BandConfig {
     private int rosterLimitsVersion = 1;
     public int maxHands=MAX_HANDS, maxPlayerMembers=MAX_PLAYERS, maxMarks=12, dailyWage=1;
     public int pickupDelayTicks=20, haulBatch=8, patrolRadius=12, farmRadius=4, brainInterval=20;
+    // Optional local OpenAI-compatible endpoint. No player text leaves the server host.
+    public int errandModelPort = 0;
+    public String errandModel = "";
     public int wardDurationTicks=600, wardBreakDurationTicks=1200;
     public boolean wardCreative=true, wardenAngersOnHopper=false, acceptUnknownContainers=false, debugHaul=false;
     public Map<String,Integer> hireCost=new HashMap<>(Map.of("trader",8,"farmhand",5,"hauler",5,"warden",10));

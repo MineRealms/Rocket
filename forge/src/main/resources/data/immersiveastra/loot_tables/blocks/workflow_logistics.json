@@ -5,8 +5,9 @@
       "rolls": 1,
       "entries": [
         {
-          "type": "minecraft:item",
-          "name": "immersiveastra:workflow_logistics"
+          "type": "minecraft:tag",
+          "expand": false,
+          "name": "immersiveastra:optional_drop/workflow_logistics"
         }
       ],
       "conditions": [

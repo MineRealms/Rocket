@@ -39,6 +39,8 @@ final class VillageTerritories extends SavedData {
         final Map<UUID, Long> wanted = new HashMap<>();
         UUID lord;
         boolean lordDead;
+        BlockPos publicHatch;
+        UUID hatchOwner;
         @Nullable private TerrainHeight terrainHeight;
         private List<BoundingBox> footprint = List.of();
 
@@ -281,6 +283,10 @@ final class VillageTerritories extends SavedData {
                 tag.put("Footprint", pieces);
             }
             if (territory.lord != null) tag.putUUID("Lord", territory.lord);
+            if (territory.publicHatch != null && territory.hatchOwner != null) {
+                tag.putLong("CommunityMaintenance", territory.publicHatch.asLong());
+                tag.putUUID("CommunityOwner", territory.hatchOwner);
+            }
             tag.putBoolean("LordDead", territory.lordDead);
             var permits = new ListTag();
             territory.permits.forEach(player -> permits.add(NbtUtils.createUUID(player)));
@@ -326,6 +332,10 @@ final class VillageTerritories extends SavedData {
                 if (box.length == 6) pieces.add(new BoundingBox(box[0], box[1], box[2], box[3], box[4], box[5]));
             }
             if (!pieces.isEmpty()) territory.rememberFootprint(pieces);
+            if (tag.contains("CommunityMaintenance") && tag.hasUUID("CommunityOwner")) {
+                territory.publicHatch = BlockPos.of(tag.getLong("CommunityMaintenance"));
+                territory.hatchOwner = tag.getUUID("CommunityOwner");
+            }
             territory.lordDead = tag.getBoolean("LordDead");
             territory.lord = !territory.lordDead && tag.hasUUID("Lord") ? tag.getUUID("Lord") : null;
             for (Tag permit : tag.getList("Permits", Tag.TAG_INT_ARRAY)) territory.permits.add(NbtUtils.loadUUID(permit));

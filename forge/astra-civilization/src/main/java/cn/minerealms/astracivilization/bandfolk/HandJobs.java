@@ -60,7 +60,35 @@ public final class HandJobs {
         return null;
     }
 
-    private static boolean lease(ServerLevel level, GlobalPos pos, HandEntity hand) {
+    final HandDelivery delivery = new HandDelivery();
+    final net.minecraft.world.SimpleContainer freight = new net.minecraft.world.SimpleContainer(9);
+    long dispatchAfter;
+    int routeTicks;
+    BlockPos routeTarget;
+    void releaseFreight(HandEntity hand) {
+        if (!hand.level().isClientSide) freight.removeAllItems().forEach(hand::spawnAtLocation);
+    }
+    ItemStack shipment() { return cargo; }
+    void receive(ItemStack goods, GlobalPos from, GlobalPos to) {
+        if (isCarrying()) throw new IllegalStateException("Occupied cargo slot");
+        cargo = goods;
+        source = from;
+        destination = to;
+        step = Step.GOTO_DEST;
+    }
+
+    static boolean availableTo(ServerLevel level, BlockPos pos, HandEntity hand) {
+        var locks = LOCKS.get(level);
+        var lock = locks == null ? null : locks.get(pos);
+        return lock == null || lock.end <= level.getGameTime() || lock.holder.equals(hand.getUUID());
+    }
+
+    static void release(ServerLevel level, HandEntity hand) {
+        var locks = LOCKS.get(level);
+        if (locks != null) locks.values().removeIf(l -> l.holder.equals(hand.getUUID()));
+    }
+
+    static boolean lease(ServerLevel level, GlobalPos pos, HandEntity hand) {
         Map<BlockPos,Lease> locks = LOCKS.computeIfAbsent(level, x -> new HashMap<>());
         long now = level.getGameTime();
         locks.values().removeIf(l -> l.end <= now);
@@ -78,6 +106,7 @@ public final class HandJobs {
             interrupt(hand);
             return;
         }
+        if (delivery.active()) { delivery.tick(level, hand, band); return; }
         if (level.getGameTime()<nextWorkTick) return;
         nextWorkTick=level.getGameTime()+20;
         Profession profession = band.hands.get(hand.getUUID()).profession;
@@ -171,6 +200,15 @@ public final class HandJobs {
         supplyStorage = null;
     }
 
+    private final Map<BlockPos,Long> intakeRetry = new HashMap<>();
+
+    private int firstSlotHere(ServerLevel level, HandEntity hand, Band band, GlobalPos pos) {
+        var chest = HandStorage.available(level, band, pos.pos());
+        if (chest == null || !HandStorage.unlocks(level, pos.pos(), hand)) return -1;
+        delivery.observe(level, hand, band, pos.pos(), chest);
+        return firstSlot(chest);
+    }
+
     private void haul(ServerLevel level, HandEntity hand, Band band) {
         switch (step) {
             case IDLE -> {
@@ -182,12 +220,10 @@ public final class HandJobs {
             case SEEK_SOURCE -> {
                 source = null;
                 for (GlobalPos pos : nearbyMarks(hand,band,ChestMode.INTAKE)) {
-                    Container chest = BandService.container(level,pos);
-                    if (chest == null) {
-                        BandService.cleanMark(level,band,pos);
-                        continue;
-                    }
-                    if (firstSlot(chest) >= 0 && !hand.brain.routeDeferred(pos.pos()) && lease(level, pos, hand)) {
+                    if (hand.brain.routeDeferred(pos.pos()) || !availableTo(level, pos.pos(), hand)
+                            || intakeRetry.getOrDefault(pos.pos(), 0L) > level.getGameTime()) continue;
+                    if (HandStorage.inReach(level, hand, pos.pos()) && firstSlotHere(level, hand, band, pos) < 0) continue;
+                    if (lease(level, pos, hand)) {
                         source = pos;
                         break;
                     }
@@ -210,15 +246,25 @@ public final class HandJobs {
             case EXTRACT -> {
                 Container chest = accessible(hand,source) && band.marks.get(source)==ChestMode.INTAKE
                         && HandStorage.inReach(level, hand, source.pos())
-                        && lease(level,source,hand) ? BandService.container(level,source) : null;
+                        && lease(level,source,hand) && HandStorage.unlocks(level, source.pos(), hand)
+                        && ForgeEventFactory.getMobGriefingEvent(level, hand) ? HandStorage.available(level,band,source.pos()) : null;
                 int slot=chest==null?-1:firstSlot(chest);
-                if (slot<0) { reset(); break; }
+                if (slot<0) {
+                    if (chest != null) delivery.observe(level, hand, band, source.pos(), chest);
+                    intakeRetry.values().removeIf(t -> t <= level.getGameTime());
+                    if (source != null) intakeRetry.put(source.pos(), level.getGameTime() + 100);
+                    release(level, hand);
+                    reset();
+                    break;
+                }
                 // Single server thread. removeItem is the sole extraction and returns ownership of the removed stack.
                 cargo=chest.removeItem(slot,Math.max(1,BandConfig.get().haulBatch));
                 chest.setChanged();
                 if (cargo.isEmpty()) { reset(); break; }
                 NpcStorageLids.open(level, source.pos(), hand);
                 ZombieChestOwnership.recordUse(level, source.pos());
+                delivery.observe(level, hand, band, source.pos(), chest);
+                release(level, hand);
                 if (BandConfig.get().debugHaul) LogUtils.getLogger().debug("Hauler {} extracted {} from {}",hand.getUUID(),cargo,source);
                 dispatch(level,hand,band);
             }
@@ -271,7 +317,8 @@ public final class HandJobs {
             }
             case INSERT -> {
                 Container dest=accessible(hand,destination) && HandStorage.inReach(level, hand, destination.pos()) && allowedDestination(band)
-                        ? BandService.container(level,destination):null;
+                        && HandStorage.unlocks(level, destination.pos(), hand) && ForgeEventFactory.getMobGriefingEvent(level, hand)
+                        ? HandStorage.available(level,band,destination.pos()):null;
                 if (dest!=null && capacity(dest,cargo)>=cargo.getCount()) {
                     if (BandConfig.get().debugHaul) LogUtils.getLogger().debug("Hauler {} inserts {} at {}",hand.getUUID(),cargo,destination);
                     NpcStorageLids.open(level, destination.pos(), hand);
@@ -382,6 +429,10 @@ public final class HandJobs {
     boolean isCarrying() { return !cargo.isEmpty(); }
 
     void interruptWork(HandEntity hand) {
+        if (hand.level() instanceof ServerLevel level && (delivery.active() || source != null)) {
+            release(level, hand);
+            delivery.interrupt();
+        }
         if (ground != null && hand.level() instanceof ServerLevel level && level.getEntity(ground) instanceof ItemEntity item)
             NpcLoot.release(item, hand);
         farmTarget=null;
@@ -401,7 +452,8 @@ public final class HandJobs {
         if (!(hand.level() instanceof ServerLevel level)) return;
         if (!cargo.isEmpty()) {
             Container origin = accessible(hand,source) && HandStorage.inReach(level, hand, source.pos())
-                    ? BandService.container(level,source) : null;
+                    && HandStorage.unlocks(level, source.pos(), hand) && ForgeEventFactory.getMobGriefingEvent(level, hand)
+                    ? HandStorage.available(level, BandData.get(level).forHand(hand.getUUID()), source.pos()) : null;
             if (origin!=null && capacity(origin, cargo) > 0) {
                 NpcStorageLids.open(level, source.pos(), hand);
                 insert(origin,cargo);
@@ -473,6 +525,13 @@ public final class HandJobs {
     }
 
     public void save(CompoundTag tag) {
+        delivery.save(tag);
+        if (!freight.isEmpty()) {
+            var manifest = new CompoundTag();
+            for (int slot = 0; slot < freight.getContainerSize(); slot++)
+                if (!freight.getItem(slot).isEmpty()) manifest.put("S" + slot, freight.getItem(slot).save(new CompoundTag()));
+            tag.put("CrewCargo", manifest);
+        }
         tag.putString("JobState",step.name());
         if (!cargo.isEmpty()) tag.put("HeldStack",cargo.save(new CompoundTag()));
         putPos(tag,"HaulSource",source);
@@ -481,6 +540,11 @@ public final class HandJobs {
 
     public void load(CompoundTag tag) {
         reset();
+        delivery.load(tag);
+        freight.clearContent();
+        var manifest = tag.getCompound("CrewCargo");
+        for (int slot = 0; slot < freight.getContainerSize(); slot++)
+            freight.setItem(slot, ItemStack.of(manifest.getCompound("S" + slot)));
         cargo=ItemStack.of(tag.getCompound("HeldStack"));
         source=getPos(tag,"HaulSource");
         destination=getPos(tag,"HaulDestination");
