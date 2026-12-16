@@ -372,6 +372,30 @@ public final class HandWorkshopTests {
                 }).thenSucceed();
     }
 
+    @GameTest(template = "hand_meadow", batch = "bandfolk_wood_landing", timeoutTicks = 200)
+    public static void landingAfterWithdrawalKeepsTheRepairOrder(GameTestHelper test) {
+        var site = new Site(test, 274);
+        var builder = site.builder;
+        var store = site.store(site.center.west(5), new ItemStack(Items.OAK_STAIRS, 2),
+                new ItemStack(Items.OAK_LOG, 2), new ItemStack(Items.OAK_PLANKS, 6));
+        test.startSequence().thenWaitUntil(() -> {
+            test.assertTrue(store.countItem(Items.OAK_STAIRS) == 1
+                    && builder.getInventory().countItem(Items.OAK_STAIRS) == 1, "Waiting for one real withdrawal");
+        }).thenExecute(() -> {
+            // Reproduce the step down from a one-block ledge just as the return route is requested.
+            builder.setPos(builder.getX(), site.center.getY() + .8, builder.getZ());
+            builder.setDeltaMovement(0, -.1, 0);
+            builder.setOnGround(false);
+        }).thenWaitUntil(() -> site.repaired(test)).thenExecute(() -> {
+            var task = builder.getPersistentData().getCompound(NpcTask.KEY);
+            test.assertTrue(task.getLong("FAILED") == 0 && task.getLong("StartedCount") == 1
+                            && task.getLong("SUCCESS") == 1 && store.countItem(Items.OAK_STAIRS) == 1
+                            && builder.getInventory().countItem(Items.OAK_STAIRS) == 0
+                            && store.countItem(Items.OAK_LOG) == 2 && store.countItem(Items.OAK_PLANKS) == 6,
+                    "A brief landing must keep the same job and consume only the reserved stair " + task);
+        }).thenSucceed();
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_wood_stock", timeoutTicks = 200)
     public static void existingStairsTakePrecedenceOverManufacturing(GameTestHelper test) {
         var site = new Site(test, 282);

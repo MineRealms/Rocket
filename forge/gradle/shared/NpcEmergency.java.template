@@ -619,6 +619,11 @@ public final class NpcEmergency {
         var navigation = mob.getNavigation();
         if (now < nextMove || approachPath != null && navigation.getPath() == approachPath && !navigation.isDone())
             return true;
+        // A worker can collect a stair while stepping down from a barrel. Vanilla
+        // cannot start the return path in midair. Keep the claim until landing
+        // instead of recording a blocked route and deferring the repair.
+        if (job.kind == Kind.REPAIR && navigation instanceof NpcGroundNavigation ground
+                && !ground.readyForWorkPath()) return true;
         nextMove = now + 15;
         var destinations = approachPositions(level, job);
         var path = destinations.isEmpty() ? null : mob.getNavigation().createPath(destinations, 0);

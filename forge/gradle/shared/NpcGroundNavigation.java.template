@@ -25,6 +25,10 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         super(mob, level);
     }
 
+    boolean readyForWorkPath() {
+        return canUpdatePath();
+    }
+
     // Short follow ranges on shopkeepers are a poor limit for a trip to a known store.
     // Keep the existing node budget; only expand the range for a specific work destination.
     public @Nullable Path workPath(Set<BlockPos> destinations) {
