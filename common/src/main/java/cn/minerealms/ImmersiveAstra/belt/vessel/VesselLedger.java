@@ -24,6 +24,7 @@ final class VesselLedger {
         net.minecraft.core.BlockPos homePos(){return portPos;}
         int tier;
         long energy;
+        long nextModuleWork; // transient shared cooldown for external maintenance modules
         BlockPos portPos;
         net.minecraft.core.Direction forward=net.minecraft.core.Direction.SOUTH;
         final DockPassage passage=new DockPassage();

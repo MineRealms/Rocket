@@ -185,6 +185,12 @@ final class VesselConsole extends Screen {
                 button(g,275,113,81,20,tr("button.request_dock"),ICE,owner&&free&&yes("home"));
                 button(g,360,113,82,21,tr("button.return_home"),ICE,owner&&free&&!yes("home"));
                 button(g,275,165,167,23,tr("button.brake"),GOLD,owner&&!locked);
+                int modules=i("modules");
+                if(modules>0){
+                    String label=net.minecraft.network.chat.Component.translatable("mrarmory.laser.helm",i("moduleIndex"),modules).getString();
+                    button(g,275,190,modules>1?138:167,26,label,MINT,owner&&yes("linked"));
+                    if(modules>1)button(g,417,190,25,27,">",ICE,true);
+                }
                 button(g,275,214,167,25,tr("button.disembark"),DIM,locked||free);
             }
             button(g,275,139,167,yes("paused")?30:29,tr(yes("paused")?"button.resume":"button.pause"),GOLD,owner&&auto);

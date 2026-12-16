@@ -300,6 +300,7 @@ public final class VesselDocks {
         final boolean port;
         final ResourceKey<Level> world;
         final net.minecraft.nbt.CompoundTag kit=new net.minecraft.nbt.CompoundTag();
+        int moduleIndex;
         int confirmUntil,heartbeat,input=-1,lastAction=-1;
         boolean piloting;
         Panel(ServerPlayer p,BlockPos pos,int tier,Ship aboard){
@@ -364,6 +365,11 @@ public final class VesselDocks {
                 tag.putInt("grade",s.systems.grade(s));tag.putInt("cargo",s.systems.cargo);
                 tag.putBoolean("sealed",s.systems.sealed);tag.putBoolean("ready",s.systems.ready);
                 tag.putBoolean("linked",s.connected);
+                if(!port && !s.systems.modules.isEmpty() && s.owner.equals(p.getUUID())){
+                    moduleIndex%=s.systems.modules.size();
+                    tag.putInt("modules",s.systems.modules.size());
+                    tag.putInt("moduleIndex",moduleIndex+1);
+                }
                 tag.putInt("confirm",Math.max(0,confirmUntil-p.server.getTickCount()));
             }
             ConsoleLink.send(p,tag);
@@ -384,6 +390,17 @@ public final class VesselDocks {
             if(slot==22&&port){close(p);Vessels.enter(p,s.id);return;}
             if(!port&&slot==25){close(p);Vessels.exit(p);return;}
             if(!p.getUUID().equals(s.owner))return;
+            if(!port && !piloting && (slot==26 || slot==27) && !s.systems.modules.isEmpty()){
+                int count=s.systems.modules.size();
+                if(slot==27){moduleIndex=(moduleIndex+1)%count;send(p,false);return;}
+                if(moduleIndex>=count)return;
+                var mount=s.plot.offset(s.systems.modules.get(moduleIndex));
+                if(VesselWork.manageV1(p,mount) && p.level().getBlockEntity(mount) instanceof net.minecraft.world.MenuProvider menu){
+                    close(p);
+                    p.openMenu(menu);
+                }
+                return;
+            }
             if(!port&&slot==22){
                 if(canFly(p)){
                     s.halt();piloting=true;input=p.server.getTickCount();send(p,false);
