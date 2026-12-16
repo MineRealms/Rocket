@@ -51,6 +51,16 @@ final class CrewOrder {
         return job.getBoolean("Active") && (matches(job, "A", hand.getUUID()) || matches(job, "B", hand.getUUID()));
     }
 
+    static boolean latePower(ServerLevel level, HandEntity hand, Band band) {
+        if (hand.jobs.nextPowerScan > level.getGameTime() || !band.workOrder.contains("Job")) return false;
+        var job = band.workOrder.getCompound("Job");
+        if (!job.contains("Line") || !matches(job,"A",hand.getUUID()) || job.getBoolean("Active")
+                || !job.getString("Stage").equals("完成") || job.getBoolean("PowerDone")) return false;
+        hand.jobs.nextPowerScan = level.getGameTime()+80;
+        return ModList.get().isLoaded("gtceu") && CrewOrders.eligible(hand,band)
+                && LinePower.resume(new CrewOrder(level,hand,band));
+    }
+
     static void tick(ServerLevel level, HandEntity hand, Band band) {
         var tools = hand.jobs;
         if (tools.dispatchAfter > level.getGameTime()) return;
@@ -65,6 +75,10 @@ final class CrewOrder {
                 return;
             }
             if (hand.isPassenger()) return;
+            if (work.actor.contains("Meal")) {
+                work.actor.remove("Meal");
+                tools.routeTicks = 0;
+            }
             work.advance();
         } finally {
             work.receipt();
@@ -109,6 +123,10 @@ final class CrewOrder {
 
     boolean reach(String key) {
         var pos = site(key);
+        return reach(key,pos);
+    }
+
+    boolean reach(String key,BlockPos pos) {
         if (pos == null) { pause("请在当前维度指定 " + key); return false; }
         if (!level.hasChunkAt(pos)) { pause(key + " 区块暂未加载 " + pos.toShortString()); return false; }
         if (HandStorage.inReach(level, hand, pos)) {
@@ -207,7 +225,7 @@ final class CrewOrder {
     }
 
     void advance() {
-        if (stage().equals("施工")) {
+        if (stage().equals("施工") || stage().equals("接电") || stage().equals("还钳")) {
             if (ModList.get().isLoaded("gtceu")) LineWork.tick(this);
             else pause("未安装 GTCEu，保留施工进度");
             return;
@@ -283,6 +301,7 @@ final class CrewOrder {
 
     void complete() {
         stage("完成");
+        receipt();
         job.putBoolean("Active", false);
         var player = level.getServer().getPlayerList().getPlayer(job.getUUID("Issuer"));
         if (player != null) player.sendSystemMessage(Component.literal("订单完成  " + CrewOrders.summary(book)));

@@ -32,6 +32,15 @@ final class LineChecks {
         var issuer=new FakePlayer(level,new GameProfile(band.commander,"TechLead"));
         level.addNewPlayer(issuer);
         var worker=hand(level,band,base.west(2),BandData.Profession.TRADER);
+        worker.setHunger(96);
+        var bread = new ItemStack(Items.BREAD);
+        var pantry=box(level,band,"食物箱",base.west(5),bread.copy());
+        var keep=bread.save(new CompoundTag());
+        keep.putString("Box","食物箱");
+        keep.putInt("Min",1);
+        var limits=new CompoundTag();
+        limits.put("S1",keep);
+        band.workOrder.put("Keep",limits);
         var store=base.offset(6,0,3);
         level.setBlockAndUpdate(store,Blocks.BARREL.defaultBlockState());
         var box=(Container)level.getBlockEntity(store);
@@ -49,7 +58,38 @@ final class LineChecks {
         var job=band.workOrder.getCompound("Job");
         t.assertTrue(job.getBoolean("Active"),"Build order not dispatched");
         boolean[] grouped={false,false};
+        boolean[] seen=new boolean[4];
+        var cable=base.offset(2,0,-1);
+        var source=cable.north();
+        var cutter=new ItemStack(net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(
+                net.minecraft.resources.ResourceLocation.parse("gtceu:steel_wire_cutter")));
         t.onEachTick(()->{
+            var note=job.getCompound("A");
+            if (!seen[0] && note.getString("Meal").contains("没有可取用")) {
+                t.assertTrue(pantry.countItem(Items.BREAD)==1 && job.getInt("Placed")==0,"Food reserve ignored");
+                pantry.setItem(0,bread.copyWithCount(2));
+                seen[0]=true;
+            }
+            if (seen[0] && !seen[1] && !job.getBoolean("Active")) {
+                t.assertTrue(pantry.countItem(Items.BREAD)==1 && !worker.recovery.hungry(),"Hungry worker failed to eat");
+                level.setBlockAndUpdate(source,net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(
+                        net.minecraft.resources.ResourceLocation.parse("gtceu:creative_energy")).defaultBlockState());
+                var tile=level.getBlockEntity(source);
+                var tag=tile.saveWithFullMetadata();
+                tag.putLong("voltage",128L);
+                tag.putInt("amps",5);
+                tag.putInt("setTier",2);
+                tag.putBoolean("active",true);
+                tag.putBoolean("source",true);
+                tile.load(tag);
+                seen[1]=true;
+            }
+            if (seen[1] && !seen[2] && note.getString("Message").contains("剪线钳")) {
+                t.assertTrue(!((IPipeNode<?,?>)level.getBlockEntity(cable)).isConnected(Direction.NORTH),"Connected without tool");
+                box.setItem(0,cutter.copy());
+                seen[2]=true;
+            }
+            if (!worker.jobs.freight.getItem(8).isEmpty()) seen[3]=true;
             var stack=worker.jobs.freight.getItem(0);
             if (stack.getCount()==5 && stack.is(plan.cells().get(5).block().asItem())) {
                 if (!grouped[0]) {
@@ -63,9 +103,14 @@ final class LineChecks {
             if (job.getCompound("A").getString("Message").contains("无安全")) grouped[1]=true;
         });
         t.succeedWhen(()->{
-            t.assertTrue(!job.getBoolean("Active"),CrewOrders.summary(band.workOrder)+" "+worker.blockPosition());
+            t.assertTrue(job.getBoolean("PowerDone") && !job.getBoolean("Active"),
+                    CrewOrders.summary(band.workOrder)+" "+worker.blockPosition()+" "+Arrays.toString(seen)+" "+job.getString("LinkIssue"));
+            t.assertTrue(seen[2] && seen[3] && box.countItem(cutter.getItem())==1 && box.getItem(0).getDamageValue()>0,
+                    "Missing tool or durability charge "+box.getItem(0).getTag());
+            for (var cell:plan.cells()) if (MetaMachine.getMachine(level,cell.pos()) instanceof SimpleTieredMachine m)
+                t.assertTrue(m.energyContainer.getEnergyStored()>0,"External supply did not reach "+cell.pos());
             t.assertTrue(grouped[0] && !grouped[1],"Cable pickup or false blockage "+Arrays.toString(grouped));
-            t.assertTrue(box.isEmpty() && worker.jobs.freight.isEmpty() && job.getInt("Placed")==10,"Incomplete debit");
+            t.assertTrue(box.getItem(0).is(cutter.getItem()) && worker.jobs.freight.isEmpty() && job.getInt("Placed")==10,"Incomplete debit");
             for (var cell:plan.cells()) {
                 t.assertTrue(LineGT.matches(level,cell),"Missing workstation "+cell.pos());
                 for (var side:Direction.values()) if (cell.links(side))

@@ -40,6 +40,17 @@ final class LineWork {
         return null;
     }
 
+    static LinePlan layout(CrewOrder w) {
+        var tools = w.hand.jobs;
+        var id = w.job.getUUID("Id");
+        if (!id.equals(tools.buildId)) {
+            try { tools.layout = LinePlan.read(w.job.getCompound("Line")); }
+            catch (IllegalArgumentException e) { w.pause(e.getMessage()); return null; }
+            tools.buildId = id;
+        }
+        return tools.layout;
+    }
+
     static void tick(CrewOrder w) {
         if (!w.job.getString("World").equals(w.level.dimension().location().toString())) {
             w.pause("请返回施工维度"); return;
@@ -48,13 +59,9 @@ final class LineWork {
             w.pause("等派工人返回施工维度核验权限"); return;
         }
         var tools = w.hand.jobs;
-        var id = w.job.getUUID("Id");
-        if (!id.equals(tools.buildId)) {
-            try { tools.layout = LinePlan.read(w.job.getCompound("Line")); }
-            catch (IllegalArgumentException e) { w.pause(e.getMessage()); return; }
-            tools.buildId = id;
-        }
-        var plan = tools.layout;
+        var plan = layout(w);
+        if (plan==null) return;
+        if (!w.stage().equals("施工")) { LinePower.tick(w,player,plan); return; }
         int index = w.job.getInt("Placed");
         if (index==plan.cells().size()) {
             finish(w,player,plan);
@@ -149,6 +156,6 @@ final class LineWork {
                 w.pause("请检查管线连接 "+cell.pos().toShortString()+" "+dir); return;
             }
         }
-        w.complete();
+        if (!LinePower.begin(w,player,plan)) w.complete();
     }
 }

@@ -49,8 +49,37 @@ final class HandRecovery {
         return hand.getHealth() <= hand.getMaxHealth() * 0.4F && !hand.hasEffect(MobEffects.REGENERATION);
     }
 
+    boolean hungry() { return hand.hunger() >= 80; }
+
     boolean critical() {
-        return urgent() || hand.hunger() >= 80;
+        return urgent() || hungry();
+    }
+
+    // Keep the actual order and cargo in place while taking a meal. A failed search
+    // has its own cooldown, independent of the production/transport retry timer.
+    void feedOnDuty(ServerLevel level, BandData.Band team) {
+        var work = new CrewOrder(level, hand, team);
+        if (!work.actor.contains("Meal")) {
+            stopSeeking();
+            nextSearch = hand.tickCount;
+        }
+        if (supplyPath != null) {
+            if (continueSupply(level, team)) return;
+            stopSupply();
+        }
+        if (hand.tickCount < nextUse || hand.tickCount < nextSearch) return;
+        nextSearch = hand.tickCount + 40 + hand.getRandom().nextInt(20);
+        boolean found = recover(level,team,true);
+        if (!hungry()) return;
+        String message = found ? "饥饿，正在找食物，吃完继续原订单"
+                : "饥饿，附近没有可取用的食物。请补充面包到仓库或 /crew 食物箱，或丢在伙计附近，补齐自动继续";
+        if (!message.equals(work.actor.getString("Meal"))) {
+            work.actor.putString("Meal",message);
+            BandData.get(level).setDirty();
+            var player=level.getServer().getPlayerList().getPlayer(work.job.getUUID("Issuer"));
+            if (player!=null) player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                    hand.getName().getString()+"  "+message+"  "+hand.blockPosition().toShortString()));
+        }
     }
 
     void tickRest() {
@@ -259,10 +288,19 @@ final class HandRecovery {
                     addTeamBox(level, boxes, pos);
             });
         }
+        if (team != null && canLeave && task == Errand.MEAL && hungry()) {
+            for (String key : FOOD_STORES) {
+                var site=team.workOrder.getCompound(key);
+                if (!level.dimension().location().toString().equals(site.getString("World"))) continue;
+                var pos=BlockPos.of(site.getLong("At"));
+                if (pos.closerToCenterThan(hand.position(),48)) boxes.add(pos);
+            }
+        }
         int routes = 0;
         for (BlockPos pos : boxes.stream().sorted(Comparator.comparingDouble(p -> p.distToCenterSqr(hand.position()))).limit(16).toList()) {
-            Container inventory = HandStorage.available(level, team, pos);
-            if (inventory == null || HandStorage.locked(level, pos) || slot(inventory, task) < 0) continue;
+            String key = foodStore(level,team,pos,task);
+            Container inventory = supplies(level,team,pos,key);
+            if (inventory == null || supplySlot(inventory,task,team,key) < 0) continue;
             if (takeFromBox(level, team, pos, task)) return true;
             if (!canLeave) continue;
             if (routes++ >= 4) break;
@@ -318,10 +356,11 @@ final class HandRecovery {
 
     private boolean takeFromBox(ServerLevel level, BandData.Band team, BlockPos pos, Errand task) {
         if (!HandStorage.inReach(level, hand, pos)) return false;
-        var container = HandStorage.available(level, team, pos);
-        if (container == null || HandStorage.locked(level, pos) || !ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
+        String key = foodStore(level,team,pos,task);
+        var container = supplies(level,team,pos,key);
+        if (container == null || !ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
         boolean took = switch (task) {
-            case MEAL -> takeMeal(container);
+            case MEAL -> takeMeal(container, supplySlot(container,task,team,key));
             case GEAR -> takeGear(container);
             case AID -> packMedicine(container);
         };
@@ -329,6 +368,35 @@ final class HandRecovery {
         NpcStorageLids.open(level, pos, hand);
         ZombieChestOwnership.recordUse(level, pos);
         return true;
+    }
+
+    private static final java.util.List<String> FOOD_STORES = java.util.List.of("食物箱","仓库","仓库2","仓库3");
+
+    private String foodStore(ServerLevel level,BandData.Band team,BlockPos pos,Errand task) {
+        if (team!=null && task==Errand.MEAL && hungry()) {
+            for (String key : FOOD_STORES)
+                if (CrewOrders.samePlace(team.workOrder.getCompound(key),level,pos)) return key;
+        }
+        return null;
+    }
+
+    private Container supplies(ServerLevel level,BandData.Band team,BlockPos pos,String key) {
+        if (!level.hasChunkAt(pos) || HandStorage.locked(level,pos)) return null;
+        if (key==null) return HandStorage.available(level,team,pos);
+        if (!CrewSpace.mayUse(level,pos,team.commander) || HandStorage.streetBin(level,pos)
+                || !HandJobs.availableTo(level,pos,hand) || !HandStorage.unlocks(level,pos,hand)) return null;
+        return HandStorage.forOrder(level,team,pos);
+    }
+
+    private int supplySlot(Container inventory,Errand task,BandData.Band team,String key) {
+        if (key==null) return slot(inventory,task);
+        if (hand.tickCount < nextUse) return -1;
+        for (int i=0; i<inventory.getContainerSize(); i++) {
+            var food=inventory.getItem(i);
+            if (NpcMedicine.safeFood(food,hand)
+                    && CrewOrder.count(inventory,food)>CrewOrder.reserve(team.workOrder,key,food)) return i;
+        }
+        return -1;
     }
 
     private int slot(Container inventory, Errand task) {
@@ -378,7 +446,10 @@ final class HandRecovery {
     }
 
     private boolean takeMeal(Container inventory) {
-        int slot = usableSlot(inventory);
+        return takeMeal(inventory,usableSlot(inventory));
+    }
+
+    private boolean takeMeal(Container inventory,int slot) {
         if (slot < 0) return false;
         var stack = inventory.removeItem(slot, 1);
         if (stack.isEmpty()) return false;

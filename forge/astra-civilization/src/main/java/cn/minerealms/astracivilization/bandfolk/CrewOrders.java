@@ -13,7 +13,7 @@ import net.minecraftforge.fml.ModList;
 import static cn.minerealms.astracivilization.bandfolk.BandData.*;
 
 final class CrewOrders {
-    static final Set<String> SITES = Set.of(LineOrders.BOX,"仓库","仓库2","仓库3","原料箱","成品仓","交付箱","机器","维护仓","工具箱",
+    static final Set<String> SITES = Set.of(LineOrders.BOX,"仓库","仓库2","仓库3","食物箱","原料箱","成品仓","交付箱","机器","维护仓","工具箱",
             "备件箱","输入箱","输出箱","集合点","基地仓","供氧机","安全点","月面维护仓","月面机器","月球维修箱");
     private static final Pattern TARGET = Pattern.compile("(?:补到|月球需要|生产|补货|月球)\\s*(\\d{1,2})(?!\\d)");
     private static int reply(ServerPlayer player,String msg) {
@@ -74,7 +74,7 @@ final class CrewOrders {
                 return reply(p,"请用获准使用、未上锁的普通箱子或木桶");
             boolean local = text.startsWith("月面") || Set.of("基地仓","供氧机","安全点","月球维修箱").contains(text);
             if (local && !CrewSpace.moon(level)) return reply(p,"请在月球基地登记");
-            if (job.getBoolean("Active") && !local && !Set.of("输入箱","输出箱","工具箱","备件箱").contains(text))
+            if (job.getBoolean("Active") && !local && !Set.of("输入箱","输出箱","工具箱","备件箱","食物箱").contains(text))
                 return reply(p,"本单进行中，不能改绑生产地点");
             if (!CrewSpace.mayUse(level,pos,band.commander)) return reply(p,"基地未授权");
             for (var other : data.bands()) {
@@ -82,6 +82,8 @@ final class CrewOrders {
                 for (String key : SITES)
                     if (samePlace(other.workOrder.getCompound(key),level,pos)) return reply(p,"此处已登记给其他队伍");
             }
+            if (job.getBoolean("Active") && text.equals(job.getString("ToolBox"))
+                    && pos.asLong()!=job.getLong("ToolHome")) return reply(p,"剪线钳尚未归还，请保留原工具箱");
             if (text.contains("箱") || text.startsWith("仓库") || text.endsWith("品仓") || text.equals("基地仓")) {
                 if (HandStorage.forOrder(level,band,pos) == null) return reply(p,"请选择有权使用的普通箱子或木桶");
                 pos = BandService.canonical(level,pos).pos();
@@ -117,6 +119,7 @@ final class CrewOrders {
         if (words.length == 3 && (words[0].equals("补给") || words[0].equals("保留"))) {
             boolean keep = words[0].equals("保留");
             boolean source = Set.of("仓库","仓库2","仓库3","原料箱","交付箱","工具箱","备件箱").contains(words[1])
+                    || keep && words[1].equals("食物箱")
                     || keep && words[1].equals(LineOrders.BOX) && ModList.get().isLoaded("gtceu");
             if (!source
                     || sample.isEmpty() || !words[2].matches("[1-9][0-9]?")) return reply(p,"手持样品并指定地面来源和数量");
@@ -137,7 +140,7 @@ final class CrewOrders {
         var target = TARGET.matcher(text);
         boolean freightOnly = text.equals("月球") || text.startsWith("你们两个把维修物资送到月球");
         if (!target.find() && !freightOnly)
-            return reply(p,"/crew 蓝图 查看产线建造，/crew 仓库、交付箱、机器、工具箱、集合点等标记；手持样品 /crew 补货 16 或 /crew 月球 16。另有 主办、协办、补给 工具箱 1、保留 备件箱 1、进度、登船、取消");
+            return reply(p,"/crew 蓝图 查看产线建造，/crew 仓库、食物箱、交付箱、机器、工具箱、集合点等标记；手持样品 /crew 补货 16 或 /crew 月球 16。另有 主办、协办、补给 工具箱 1、保留 备件箱 1、进度、登船、取消");
         int count = freightOnly ? 0 : Integer.parseInt(target.group(1));
         if (!freightOnly && (count<1 || sample.isEmpty() || count>sample.getMaxStackSize()))
             return reply(p,"主手拿目标样品，数量一组以内");
@@ -150,7 +153,8 @@ final class CrewOrders {
             return reply(p,"请先手持维修器材登记 /crew 补给 工具箱 1");
 
         var hands = level.getEntitiesOfClass(HandEntity.class,p.getBoundingBox().inflate(32),h -> eligible(h,band));
-        hands.sort(Comparator.comparingDouble(h -> score(h, book, moon)));
+        hands.sort(Comparator.comparing((HandEntity h) -> h.recovery.hungry())
+                .thenComparingDouble(h -> score(h, book, moon)));
         if (moon && book.hasUUID("Second") && !book.hasUUID("First"))
             hands.sort(Comparator.comparing(h -> h.getUUID().equals(book.getUUID("Second"))));
         var a = select(hands,book,"First");
@@ -163,7 +167,7 @@ final class CrewOrders {
     }
 
     static boolean eligible(HandEntity h,Band band) {
-        return h.isAlive() && !h.isPassenger() && !h.isLeashed() && !h.isTrading() && !h.recovery.critical()
+        return h.isAlive() && !h.isPassenger() && !h.isLeashed() && !h.isTrading() && !h.recovery.urgent()
                 && band.commander.equals(h.commander()) && band.hands.containsKey(h.getUUID())
                 && band.effectiveOrder(h.getUUID()) == Order.WORK && !h.jobs.delivery.active()
                 && !h.jobs.isCarrying() && h.jobs.freight.isEmpty();
@@ -248,14 +252,14 @@ final class CrewOrders {
             var worker=j.getCompound("A");
             return j.getString("Stage")+"  "+line.getString("Name")+"  已放置 "+j.getInt("Placed")+"/"
                     +line.getList("Cells",10).size()+"  "+worker.getString("Name")+" "+worker.getString("Location")
-                    +"  "+worker.getString("Load")+" "+worker.getString("Message");
+                    +"  "+worker.getString("Load")+" "+worker.getString("Message")+" "+worker.getString("Meal");
         }
         String result = j.getString("Stage")+"  目标 "+j.getInt("Count")+"  待交 "+j.getInt("Need")
                 +"  完成批次 "+j.getInt("Cycles")+"/"+j.getInt("Batches")+"  基地实收 "+j.getInt("Delivered")+"  已投胶带 "+j.getInt("TapeUsed")
                 +"  已补液 "+j.getInt("Filled")+" mB  "+j.getString("Readings");
         for (String role : CrewOrder.ROLES) {
             var a=j.getCompound(role);
-            if (a.hasUUID("Worker")) result+="\n"+a.getString("Name")+" "+a.getString("Location")+" "+a.getString("Load")+" 氧气 "+a.getInt("Air")+" 秒 "+a.getString("Message");
+            if (a.hasUUID("Worker")) result+="\n"+a.getString("Name")+" "+a.getString("Location")+" "+a.getString("Load")+" 氧气 "+a.getInt("Air")+" 秒 "+a.getString("Message")+" "+a.getString("Meal");
         }
         return result;
     }

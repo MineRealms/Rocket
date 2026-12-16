@@ -318,9 +318,12 @@ final class HandBrain {
             return;
         }
         chaseOrigin = null;
+        if (order == Order.WORK && !carryingOrder && !hand.jobs.delivery.active())
+            carryingOrder = CrewOrder.latePower(level, hand, band);
         if (order == Order.WORK && carryingOrder) {
             stopScavenging();
-            if (hand.recovery.critical()) hand.recovery.seek(level, band, true);
+            if (hand.recovery.hungry() && !hand.recovery.urgent()) hand.recovery.feedOnDuty(level,band);
+            else if (hand.recovery.critical()) hand.recovery.seek(level, band, true);
             else {
                 hand.recovery.stopSeeking();
                 CrewOrder.tick(level, hand, band);

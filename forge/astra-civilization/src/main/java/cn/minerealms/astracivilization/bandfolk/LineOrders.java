@@ -154,7 +154,8 @@ final class LineOrders {
                 return say(p,"工地各处需在建材箱 32 格内");
             var workers = level.getEntitiesOfClass(HandEntity.class,p.getBoundingBox().inflate(32),
                     h -> CrewOrders.eligible(h,band) && (!book.hasUUID("First") || book.getUUID("First").equals(h.getUUID())));
-            var hand = workers.stream().min(Comparator.comparingDouble(h->boxPos.distToCenterSqr(h.position()))).orElse(null);
+            var hand = workers.stream().min(Comparator.comparing((HandEntity h)->h.recovery.hungry())
+                    .thenComparingDouble(h->boxPos.distToCenterSqr(h.position()))).orElse(null);
             if (hand==null) return say(p,"需要附近空闲且处于干活状态的雇佣伙计，请检查主办人");
             start(band,p.getUUID(),hand,plan);
             BandData.get(level).setDirty();
