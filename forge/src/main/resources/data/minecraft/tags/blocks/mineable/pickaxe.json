@@ -195,6 +195,10 @@
     "immersiveastra:vessel_shell_mk3",
     "immersiveastra:vessel_shell_mk4",
     "immersiveastra:vessel_shell_mk5",
-    "immersiveastra:station_respawn_anchor"
+    "immersiveastra:station_respawn_anchor",
+    "immersiveastra:warp_pillar",
+    "immersiveastra:warp_node",
+    "immersiveastra:warp_cooler",
+    "immersiveastra:warp_coil"
   ]
 }
