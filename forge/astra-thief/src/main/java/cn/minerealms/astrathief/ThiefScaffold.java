@@ -52,7 +52,7 @@ final class ThiefScaffold {
 
     private static boolean usefulLanding(ServerLevel level, ThiefEntity thief, BlockPos box, BlockPos landing) {
         var feet = Vec3.atBottomCenterOf(landing);
-        if (box.closerToCenterThan(feet, ThiefTheftGoal.REACH)
+        if (ThiefTheftGoal.inHookRange(landing, box)
                 && ThiefStorage.visibleForTheft(thief, level, feet, box)) return true;
         // The edge of a mushroom cap can be farther from its chest than the thief's arm.
         for (var side : Direction.Plane.HORIZONTAL) {

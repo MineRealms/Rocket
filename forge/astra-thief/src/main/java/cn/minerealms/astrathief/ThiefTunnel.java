@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -23,6 +24,9 @@ final class ThiefTunnel {
     private Path approach;
     private int moveUntil;
     private int cuts;
+    private int digTicks;
+
+    int ticks() { return digTicks + stops.size() * 5; }
     private BlockPos from;
 
     private ThiefTunnel(BlockPos box, BlockPos entrance) {
@@ -67,8 +71,57 @@ final class ThiefTunnel {
                 }
             }
         }
-        // The destination can be open while the thief itself has been boxed in.
-        return exit(level, start, box, budget);
+        // A barrier may be nowhere near either end of the route.
+        var passage = acrossBarrier(level, thief, box, budget);
+        return passage != null ? passage : exit(level, start, box, budget);
+    }
+
+    @Nullable static ThiefTunnel shortcut(ServerLevel level, ThiefEntity thief, BlockPos box, int budget, Path detour) {
+        var start = thief.blockPosition();
+        if (budget <= 0 || box.getY() != start.getY()
+                || box.getX() != start.getX() && box.getZ() != start.getZ()
+                || detour.getNodeCount() < start.distManhattan(box) + 8) return null;
+        var path = acrossBarrier(level, thief, box, budget);
+        if (path == null) return null;
+        // Only replace an already working route if the entire stretch after the cut is clear.
+        var end = path.stops.getLast();
+        var side = Direction.getNearest(box.getX() - end.getX(), 0, box.getZ() - end.getZ());
+        int remaining = end.distManhattan(box);
+        for (int i = 1; i < remaining; i++) {
+            var p = end.relative(side, i);
+            if (!supported(level, p) || !open(level, p) || !open(level, p.above())) return null;
+        }
+        int approach = path.approach == null ? 0 : path.approach.getNodeCount();
+        int estimate = (approach + remaining) * 4 + path.ticks();
+        return estimate + 6 < detour.getNodeCount() * 4 ? path : null;
+    }
+
+    @Nullable private static ThiefTunnel acrossBarrier(ServerLevel level, ThiefEntity thief, BlockPos box, int budget) {
+        var start = thief.blockPosition();
+        var delta = box.subtract(start);
+        if (Math.abs(delta.getY()) > ThiefTheftGoal.HOOK_RADIUS) return null;
+        var direction = Direction.getNearest(delta.getX(), 0, delta.getZ());
+        if (direction.getAxis().isVertical()) return null;
+        int distance = Math.abs(direction.getAxis().choose(delta.getX(), 0, delta.getZ()));
+        for (int i = 1; i < distance; i++) {
+            var p = start.relative(direction, i);
+            if (!supported(level, p)) return null;
+            if (open(level, p) && open(level, p.above())) continue;
+            var entry = p.relative(direction.getOpposite());
+            var path = new ThiefTunnel(box, entry);
+            if (!entry.equals(start)) {
+                path.approach = thief.pathToStorage(Set.of(entry), box);
+                if (path.approach == null || !path.approach.canReach()) return null;
+                path.moveUntil = thief.tickCount + path.approach.getNodeCount() * 6 + 40;
+            }
+            for (int j = i; j < distance; j++) {
+                var next = start.relative(direction, j);
+                if (!path.extend(level, next, budget)) return null;
+                if (next.distSqr(box) == 1 || open(level, next) && open(level, next.above())) return path;
+            }
+            break;
+        }
+        return null;
     }
 
     @Nullable static ThiefTunnel trapped(ServerLevel level, ThiefEntity thief, Direction preferred) {
@@ -111,13 +164,18 @@ final class ThiefTunnel {
 
     private static boolean open(ServerLevel level, BlockPos p) {
         var state = level.getBlockState(p);
-        return state.getFluidState().isEmpty() && !state.is(BlockTags.FIRE) && !state.is(Blocks.POWDER_SNOW)
+        return state.getFluidState().isEmpty() && !state.is(BlockTags.FIRE) && !state.is(Blocks.POWDER_SNOW) && !state.is(Blocks.COBWEB)
                 && state.getCollisionShape(level, p).isEmpty();
     }
 
     private boolean canClear(ServerLevel level, BlockPos p, int budget) {
-        return open(level, p) || ++cuts <= budget
-                && !ThiefEscapeGoal.woodTool(level, p, level.getBlockState(p)).isEmpty();
+        if (open(level, p)) return true;
+        if (++cuts > budget) return false;
+        var state = level.getBlockState(p);
+        var tool = ThiefMining.tool(level, p, state);
+        if (tool.isEmpty()) return false;
+        digTicks += ThiefMining.ticks(level, p, state, tool);
+        return true;
     }
 
     private boolean extend(ServerLevel level, BlockPos feet, int budget) {

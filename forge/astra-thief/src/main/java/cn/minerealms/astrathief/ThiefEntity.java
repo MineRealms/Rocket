@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -37,6 +38,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.ForgeMod;
+import net.minecraftforge.fluids.FluidType;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
@@ -56,6 +59,30 @@ public final class ThiefEntity extends Monster {
     @Nullable private BlockPos lootEscapeOrigin;
     private boolean lootEscapeComplete;
     private boolean slidingDownWall;
+    @Nullable private Vec3 swimTarget;
+    private int swimmingUntil;
+
+    void swimTo(@Nullable Vec3 pos) {
+        swimTarget = pos;
+        swimmingUntil = pos == null ? 0 : tickCount + 2;
+    }
+
+    @Override public boolean canDrownInFluidType(FluidType type) {
+        return type != ForgeMod.WATER_TYPE.get() && super.canDrownInFluidType(type);
+    }
+
+    @Override public void travel(Vec3 input) {
+        var target = swimTarget;
+        swimTarget = null;
+        if (target != null && isEffectiveAi() && (isInWater()
+                || level().getFluidState(blockPosition().below()).is(FluidTags.WATER))) {
+            // One steering command per tick. Use vanilla travel for collision and fluid physics.
+            var delta = target.subtract(position());
+            double speed = isSprinting() ? .31 : .22;
+            setDeltaMovement(delta.lengthSqr() <= speed * speed ? delta : delta.normalize().scale(speed));
+            super.travel(Vec3.ZERO);
+        } else super.travel(input);
+    }
 
     ThiefEntity(EntityType<? extends ThiefEntity> type, Level level) {
         super(type, level);
@@ -104,7 +131,11 @@ public final class ThiefEntity extends Monster {
     }
 
     @Override protected void registerGoals() {
-        goalSelector.addGoal(0, new FloatGoal(this));
+        goalSelector.addGoal(0, new FloatGoal(this) {
+            @Override public boolean canUse() {
+                return tickCount >= swimmingUntil && super.canUse();
+            }
+        });
         goalSelector.addGoal(1, new ThiefEscapeGoal(this));
         goalSelector.addGoal(2, new OpenDoorGoal(this, true));
         goalSelector.addGoal(3, new ThiefTheftGoal(this));

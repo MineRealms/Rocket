@@ -8,8 +8,6 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -54,6 +52,8 @@ final class ThiefEscapeGoal extends Goal {
     @Nullable private ThiefClimb climb;
     @Nullable private Dig dig;
     @Nullable private ThiefTunnel breakout;
+    @Nullable private ThiefSwim swim;
+    private int nextSwimPlan;
     private int nextBurialCheck, breakoutDeadline;
 
     ThiefEscapeGoal(ThiefEntity thief) {
@@ -107,6 +107,9 @@ final class ThiefEscapeGoal extends Goal {
     @Override public void stop() {
         navigation.stop();
         thief.setSprinting(false);
+        thief.swimTo(null);
+        swim = null;
+        nextSwimPlan = 0;
         climb = null;
         ThiefClimb.release(thief);
         finishDig();
@@ -153,7 +156,8 @@ final class ThiefEscapeGoal extends Goal {
             people = nearbyPeople(level);
             if (seekDarkness && nearestPerson(thief.position(), people) >= REFUGE_RADIUS * REFUGE_RADIUS
                     && (theft == null || outsideTheftSite(thief.position(), theft) && darkAt(level, thief.blockPosition()))
-                    && walkable(level, thief.blockPosition())) {
+                    && (walkable(level, thief.blockPosition())
+                            || swim == null && ThiefSwim.atSurface(level, thief.blockPosition()))) {
                 if (theft != null) thief.reachLootShelter();
                 injurySheltered = thief.injured();
                 nextRefugeCheck = thief.tickCount + 40;
@@ -171,6 +175,23 @@ final class ThiefEscapeGoal extends Goal {
         if (dig != null) {
             digTick(level);
             return;
+        }
+        var web = ThiefMining.tanglingWeb(level, thief.blockPosition());
+        if (web != null && ForgeEventFactory.getMobGriefingEvent(level, thief) && startDig(level, web)) return;
+        if (thief.isInWater() || swim != null) {
+            if (swim == null && thief.tickCount >= nextSwimPlan) {
+                swim = ThiefSwim.escape(level, thief, reference);
+                nextSwimPlan = thief.tickCount + 20;
+            }
+            if (swim != null) {
+                nextPlan = thief.tickCount + REPLAN_TICKS;
+                seekingShelter = seekDarkness;
+                if (swim.tick(level, thief)) return;
+                swim = null;
+                nextPlan = 0;
+                // Re-evaluate safety before starting another leg, especially in open water.
+                return;
+            }
         }
         var direction = awayDirection(reference);
         if (thief.horizontalCollision && thief.tickCount >= nextClimbCheck) {
@@ -379,24 +400,14 @@ final class ThiefEscapeGoal extends Goal {
 
     private boolean startDig(ServerLevel level, BlockPos pos) {
         var state = level.getBlockState(pos);
-        var tool = woodTool(level, pos, state);
+        var tool = ThiefMining.tool(level, pos, state);
         if (tool.isEmpty() || !ThiefStorage.visible(thief, level, pos)
                 || !pos.closerToCenterThan(thief.position(), 2.5)) return false;
         navigation.stop();
-        int duration = Math.max(10, (int) Math.ceil(30 * state.getDestroySpeed(level, pos) / tool.getDestroySpeed(state)));
+        int duration = ThiefMining.ticks(level, pos, state, tool);
         dig = new Dig(pos, state, thief.tickCount, duration);
         thief.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         return true;
-    }
-
-    static ItemStack woodTool(ServerLevel level, BlockPos pos, BlockState state) {
-        if (state.isAir() || state.is(BlockTags.DOORS) || state.hasBlockEntity() || ThiefStorage.protectedBlock(state) || ThiefStorage.protectedLand(level, pos)
-                || !state.getFluidState().isEmpty() || state.getDestroySpeed(level, pos) < 0) return ItemStack.EMPTY;
-        var tool = state.is(BlockTags.MINEABLE_WITH_PICKAXE) ? Items.WOODEN_PICKAXE
-                : state.is(BlockTags.MINEABLE_WITH_AXE) ? Items.WOODEN_AXE
-                : state.is(BlockTags.MINEABLE_WITH_SHOVEL) ? Items.WOODEN_SHOVEL : Items.AIR;
-        var stack = new ItemStack(tool);
-        return !stack.isEmpty() && stack.isCorrectToolForDrops(state) ? stack : ItemStack.EMPTY;
     }
 
     private void digTick(ServerLevel level) {
@@ -409,7 +420,7 @@ final class ThiefEscapeGoal extends Goal {
         }
         int elapsed = thief.tickCount - dig.started();
         if (elapsed >= dig.duration()) {
-            var tool = woodTool(level, pos, dig.state());
+            var tool = ThiefMining.tool(level, pos, dig.state());
             if (!tool.isEmpty() && ForgeEventFactory.getMobGriefingEvent(level, thief)
                     && dig.state().canEntityDestroy(level, pos, thief)
                     && ForgeEventFactory.onEntityDestroyBlock(thief, pos, dig.state())
