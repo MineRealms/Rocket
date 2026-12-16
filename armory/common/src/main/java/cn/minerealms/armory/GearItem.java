@@ -34,6 +34,9 @@ final class GearItem extends Item {
         return TagKey.create(Registries.ENTITY_TYPE, Armory.id(name));
     }
 
+    static boolean laserImmune(LivingEntity mob) { return mob.getType().is(LASER); }
+    static boolean frostImmune(LivingEntity mob) { return mob.getType().is(FROST); }
+
     private boolean pay(Player player) {
         if (player.getCooldowns().isOnCooldown(this)) return false;
         if (gear.eu > 0 && !player.getAbilities().instabuild) {
@@ -79,7 +82,7 @@ final class GearItem extends Item {
 
     @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack held = player.getItemInHand(hand);
-        if (hand != InteractionHand.MAIN_HAND || gear.closeRange() || gear.kind == Gear.Kind.STORY)
+        if (hand != InteractionHand.MAIN_HAND || gear.closeRange() || gear.kind == Gear.Kind.STORY || gear.kind == Gear.Kind.FLIGHT)
             return InteractionResultHolder.pass(held);
         if (!(player instanceof ServerPlayer p)) return InteractionResultHolder.success(held);
         if (p.getCooldowns().isOnCooldown(this)) return InteractionResultHolder.fail(held);
@@ -159,6 +162,17 @@ final class GearItem extends Item {
     @Override public InteractionResult useOn(UseOnContext ctx) {
         var pos = ctx.getClickedPos();
         var block = ctx.getLevel().getBlockState(pos).getBlock();
+        if (gear.kind == Gear.Kind.FLIGHT) {
+            if (!block.equals(Armory.BLOCKS.get(Gear.AURORA_PAD).get()) || ctx.getHand() != InteractionHand.MAIN_HAND)
+                return InteractionResult.PASS;
+            if (ctx.getPlayer() instanceof ServerPlayer p) AuroraMissile.place(p, pos);
+            return InteractionResult.SUCCESS;
+        }
+        if (block instanceof WorkshopBlock desk && desk.gear == Gear.ARCHIVE_DESK) {
+            if (gear != Gear.STARFALL || ctx.getHand() != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+            if (ctx.getPlayer() instanceof ServerPlayer p) Colossus.open(p, pos);
+            return InteractionResult.SUCCESS;
+        }
         if (block instanceof WorkshopBlock station) {
             if (ctx.getPlayer() instanceof ServerPlayer p && ctx.getHand() == InteractionHand.MAIN_HAND) {
                 if (station.gear == Gear.DUMMY && gear.damage > 0 && pay(p))

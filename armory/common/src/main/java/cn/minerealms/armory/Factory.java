@@ -22,7 +22,7 @@ final class Factory {
         for (Gear gear : Gear.values()) {
             int tier = gear.tier;
             int slot = ++circuit[tier];
-            if (!gear.enabled(space)) continue;
+            if (!gear.enabled(space) || (gear == Gear.UV_HELIOSTAT && SolarPlant.replaced())) continue;
             boolean line = tier >= 6;
             var recipe = ArmoryAddon.builder(gear.id(), line)
                     .inputItems(gt(PLATES[tier] + "_plate"), tier + 1)
@@ -30,11 +30,23 @@ final class Factory {
                     .outputItems(Armory.item(gear), gear.kind == Gear.Kind.BURST ? 8 : 1)
                     .duration(60 * tier).EUt(GTValues.VA[tier]);
             if (!line) {
-                recipe.circuitMeta(slot);
+                if (gear == Gear.ARCHIVE_DESK) recipe.circuitMeta(23).inputItems(Items.BOOKSHELF)
+                        .inputItems(Items.PAPER, 4).inputItems(Items.GLASS_PANE, 2);
+                else if (gear == Gear.SHATTER_CROWN) recipe.circuitMeta(24).inputItems(Items.CALCITE, 4)
+                        .inputItems(Items.AMETHYST_SHARD, 3).inputItems(Items.SEA_LANTERN);
+                else if (gear == Gear.AURORA_PAD) recipe.circuitMeta(25).inputItems(Items.CHISELED_DEEPSLATE, 4)
+                        .inputItems(Items.DAYLIGHT_DETECTOR).inputItems(Items.COPPER_BLOCK, 2);
+                else if (gear == Gear.AURORA_MISSILE) recipe.circuitMeta(26).inputItems(Items.BLUE_ICE)
+                        .inputItems(Items.AMETHYST_CLUSTER).inputItems(Items.ENDER_PEARL);
+                else if (gear == Gear.LASER_CANNON) recipe.circuitMeta(27).inputItems(Armory.item(Gear.PULSE))
+                        .inputItems(Items.TINTED_GLASS, 2).inputItems(Items.END_ROD, 4);
+                else recipe.circuitMeta(slot);
                 if (gear.kind == Gear.Kind.SABER) recipe.inputItems(Items.AMETHYST_SHARD, 4);
             } else {
                 Item sample = Armory.item(switch (gear) {
                     case CORONA -> Gear.STELLAR;
+                    case LUV_LASER_CANNON -> Gear.LASER_CANNON;
+                    case UV_HELIOSTAT -> Gear.HALO;
                     case SPECTRUM -> Gear.PULSE;
                     case ARCHIVE -> Gear.STARFALL;
                     case SUNRISE -> Gear.ARC;
@@ -47,6 +59,9 @@ final class Factory {
                     default -> throw new IllegalStateException(gear.id());
                 });
                 recipe.inputItems(sample).inputItems(gt(VOLTAGE[tier] + "_emitter"), 2);
+                if (gear == Gear.UV_HELIOSTAT) recipe.inputItems(gt("high_power_casing"),4)
+                        .inputItems(gt("uv_field_generator")).inputItems(gt("uv_electric_motor"),4)
+                        .inputItems(gt("uv_electric_pump"),2).duration(2400);
                 if (tier == 6) recipe.scannerResearch(r -> r.researchStack(new ItemStack(sample))
                         .researchId("mrarmory/" + gear.id()).duration(1200).EUt(GTValues.VA[4]));
                 else recipe.stationResearch(r -> r.researchStack(new ItemStack(sample))
