@@ -13,7 +13,7 @@ import net.minecraftforge.fml.ModList;
 import static cn.minerealms.astracivilization.bandfolk.BandData.*;
 
 final class CrewOrders {
-    static final Set<String> SITES = Set.of("仓库","仓库2","仓库3","原料箱","成品仓","交付箱","机器","维护仓","工具箱",
+    static final Set<String> SITES = Set.of(LineOrders.BOX,"仓库","仓库2","仓库3","原料箱","成品仓","交付箱","机器","维护仓","工具箱",
             "备件箱","输入箱","输出箱","集合点","基地仓","供氧机","安全点","月面维护仓","月面机器","月球维修箱");
     private static final Pattern TARGET = Pattern.compile("(?:补到|月球需要|生产|补货|月球)\\s*(\\d{1,2})(?!\\d)");
     private static int reply(ServerPlayer player,String msg) {
@@ -33,6 +33,7 @@ final class CrewOrders {
         var job = book.getCompound("Job");
         String text = message.strip();
         var words = text.split("\\s+");
+        if (LineOrders.handles(words[0])) return LineOrders.command(p,band,words);
         if (text.equals("进度")) return reply(p,summary(book));
         if (text.equals("换装")) return reply(p,CrewSpace.resupply(p,band));
         if (text.equals("登船") || text.equals("确认发射"))
@@ -63,9 +64,14 @@ final class CrewOrders {
             return reply(p,"订单停止，已领物资在各自脚边掉落，机器内的批次仍由机器处理");
         }
         if (SITES.contains(text)) {
+            if (text.equals(LineOrders.BOX) && !ModList.get().isLoaded("gtceu")) return reply(p,"建造产线需要 GTCEu");
             if (!(p.pick(6,1,false) instanceof BlockHitResult hit) || hit.getType()!=HitResult.Type.BLOCK)
                 return reply(p,"请对准要登记的方块");
             var pos = hit.getBlockPos();
+            if (text.equals(LineOrders.BOX) && (!level.mayInteract(p,pos) || HandStorage.locked(level,pos)
+                    || HandStorage.streetBin(level,pos) || !(level.getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.ChestBlock
+                    || level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.BARREL))))
+                return reply(p,"请用获准使用、未上锁的普通箱子或木桶");
             boolean local = text.startsWith("月面") || Set.of("基地仓","供氧机","安全点","月球维修箱").contains(text);
             if (local && !CrewSpace.moon(level)) return reply(p,"请在月球基地登记");
             if (job.getBoolean("Active") && !local && !Set.of("输入箱","输出箱","工具箱","备件箱").contains(text))
@@ -109,9 +115,11 @@ final class CrewOrders {
         }
         ItemStack sample = p.getMainHandItem();
         if (words.length == 3 && (words[0].equals("补给") || words[0].equals("保留"))) {
-            if (!Set.of("仓库","仓库2","仓库3","原料箱","交付箱","工具箱","备件箱").contains(words[1])
-                    || sample.isEmpty() || !words[2].matches("[1-9][0-9]?")) return reply(p,"手持样品并指定地面来源和数量");
             boolean keep = words[0].equals("保留");
+            boolean source = Set.of("仓库","仓库2","仓库3","原料箱","交付箱","工具箱","备件箱").contains(words[1])
+                    || keep && words[1].equals(LineOrders.BOX) && ModList.get().isLoaded("gtceu");
+            if (!source
+                    || sample.isEmpty() || !words[2].matches("[1-9][0-9]?")) return reply(p,"手持样品并指定地面来源和数量");
             int amount = Integer.parseInt(words[2]);
             if (!keep && amount > sample.getMaxStackSize()) return reply(p,"每种补给最多一组");
             String list = keep ? "Keep" : "Supplies";
@@ -129,7 +137,7 @@ final class CrewOrders {
         var target = TARGET.matcher(text);
         boolean freightOnly = text.equals("月球") || text.startsWith("你们两个把维修物资送到月球");
         if (!target.find() && !freightOnly)
-            return reply(p,"/crew 仓库、交付箱、机器、工具箱、集合点等标记；手持样品 /crew 补货 16 或 /crew 月球 16。另有 主办、协办、补给 工具箱 1、保留 备件箱 1、进度、登船、取消");
+            return reply(p,"/crew 蓝图 查看产线建造，/crew 仓库、交付箱、机器、工具箱、集合点等标记；手持样品 /crew 补货 16 或 /crew 月球 16。另有 主办、协办、补给 工具箱 1、保留 备件箱 1、进度、登船、取消");
         int count = freightOnly ? 0 : Integer.parseInt(target.group(1));
         if (!freightOnly && (count<1 || sample.isEmpty() || count>sample.getMaxStackSize()))
             return reply(p,"主手拿目标样品，数量一组以内");
@@ -235,6 +243,13 @@ final class CrewOrders {
     static String summary(CompoundTag book) {
         var j = book.getCompound("Job");
         if (j.isEmpty()) return "尚无订单";
+        if (j.contains("Line")) {
+            var line=j.getCompound("Line");
+            var worker=j.getCompound("A");
+            return j.getString("Stage")+"  "+line.getString("Name")+"  已放置 "+j.getInt("Placed")+"/"
+                    +line.getList("Cells",10).size()+"  "+worker.getString("Name")+" "+worker.getString("Location")
+                    +"  "+worker.getString("Load")+" "+worker.getString("Message");
+        }
         String result = j.getString("Stage")+"  目标 "+j.getInt("Count")+"  待交 "+j.getInt("Need")
                 +"  完成批次 "+j.getInt("Cycles")+"/"+j.getInt("Batches")+"  基地实收 "+j.getInt("Delivered")+"  已投胶带 "+j.getInt("TapeUsed")
                 +"  已补液 "+j.getInt("Filled")+" mB  "+j.getString("Readings");

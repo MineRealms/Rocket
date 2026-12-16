@@ -152,7 +152,9 @@ final class CrewOrder {
         return n;
     }
 
-    int reserve(String key, ItemStack sample) {
+    int reserve(String key, ItemStack sample) { return reserve(book,key,sample); }
+
+    static int reserve(CompoundTag book,String key,ItemStack sample) {
         int keep = 0;
         var keyId = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(sample.getItem());
         if (book.getBoolean("KeepPump") && keyId != null && keyId.getPath().contains("electric_pump")) keep = 1;
@@ -205,6 +207,11 @@ final class CrewOrder {
     }
 
     void advance() {
+        if (stage().equals("施工")) {
+            if (ModList.get().isLoaded("gtceu")) LineWork.tick(this);
+            else pause("未安装 GTCEu，保留施工进度");
+            return;
+        }
         if (stage().equals("月面") || stage().equals("飞行")) {
             if (ModList.get().isLoaded("immersiveastra")) CrewSpace.lunar(this);
             else pause("缺少 Immersive Astra，保留订单");

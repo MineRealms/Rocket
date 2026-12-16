@@ -25,7 +25,7 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         super(mob, level);
     }
 
-    boolean readyForWorkPath() {
+    public boolean readyForWorkPath() {
         return canUpdatePath();
     }
 

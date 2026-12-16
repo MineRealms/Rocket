@@ -1,6 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import cn.minerealms.astracivilization.storage.NpcCombat;
+import cn.minerealms.astracivilization.storage.NpcGroundNavigation;
 import cn.minerealms.astracivilization.storage.NpcLoot;
 import cn.minerealms.astracivilization.storage.NpcSight;
 import java.util.Comparator;
@@ -812,6 +813,9 @@ final class HandBrain {
         var navigation = hand.getNavigation();
         if (!navigation.isDone() && navigation.getPath() == directedPath && pos.equals(destination)) return true;
         if (hand.tickCount < nextPath || routeDeferred(pos)) return false;
+        // A hop over a machine can leave the worker airborne at the next pickup.
+        // A missing path on this tick says nothing about the route from the landing.
+        if (storage && navigation instanceof NpcGroundNavigation ground && !ground.readyForWorkPath()) return false;
         var path = storage ? HandStorage.approach((ServerLevel) hand.level(), hand, pos) : navigation.createPath(pos, 1);
         if (path == null || !path.canReach() || !navigation.moveTo(path, speed)) {
             if (blockedDestinations.size() >= 8) blockedDestinations.remove(blockedDestinations.keySet().iterator().next());

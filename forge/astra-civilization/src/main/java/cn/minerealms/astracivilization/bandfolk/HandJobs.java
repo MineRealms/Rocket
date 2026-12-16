@@ -62,6 +62,8 @@ public final class HandJobs {
 
     final HandDelivery delivery = new HandDelivery();
     final net.minecraft.world.SimpleContainer freight = new net.minecraft.world.SimpleContainer(9);
+    UUID buildId;
+    LinePlan layout;
     long dispatchAfter;
     int routeTicks;
     BlockPos routeTarget;
