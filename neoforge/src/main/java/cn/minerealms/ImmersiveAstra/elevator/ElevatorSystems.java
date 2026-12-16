@@ -44,6 +44,11 @@ public final class ElevatorSystems {
     private ElevatorSystems() {}
 
     public static void init(IEventBus bus) {
+        var warpBlocks = net.neoforged.neoforge.registries.DeferredRegister.create(net.minecraft.core.registries.Registries.BLOCK,"immersiveastra");
+        var warpItems = net.neoforged.neoforge.registries.DeferredRegister.create(net.minecraft.core.registries.Registries.ITEM,"immersiveastra");
+        WarpParts.register(warpBlocks::register,warpItems::register);
+        warpBlocks.register(bus);
+        warpItems.register(bus);
         TYPES.register(bus);
         bus.addListener(ElevatorSystems::register);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(ElevatorRoutes::interact);

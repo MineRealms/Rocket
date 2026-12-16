@@ -11,6 +11,7 @@ final class ElevatorFormation {
 
     static boolean tryForm(MultiblockControllerMachine machine) {
         if (!(machine.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()) return false;
+        if (machine instanceof WarpMachine warp && !warp.loaded(level)) return false;
         var lock = machine.getPatternLock();
         if (!lock.tryLock()) return false;
         try {
