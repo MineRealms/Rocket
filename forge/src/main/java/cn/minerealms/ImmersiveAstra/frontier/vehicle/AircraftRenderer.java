@@ -60,6 +60,7 @@ public final class AircraftRenderer extends EntityRenderer<Aircraft> {
     }
 
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(ArmoredVehicles.BOMB.get(), net.minecraft.client.renderer.entity.TntRenderer::new);
         for (var type : List.of(ArmoredVehicles.FIGHTER, ArmoredVehicles.BOMBER))
             event.registerEntityRenderer(type.get(), context -> new AircraftRenderer(context, type.getId().getPath()));
     }

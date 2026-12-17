@@ -34,6 +34,9 @@ public final class ArmoredVehicles {
 
     public static final RegistryObject<EntityType<Aircraft>> FIGHTER = aircraft("space_fighter", 3.75f, 2.25f);
     public static final RegistryObject<EntityType<Aircraft>> BOMBER = aircraft("space_bomber", 4.5f, 2.4f);
+    static final RegistryObject<EntityType<ImpactBomb>> BOMB = ENTITIES.register("impact_bomb",
+            () -> EntityType.Builder.<ImpactBomb>of(ImpactBomb::new, MobCategory.MISC).sized(.98f, .98f).fireImmune()
+                    .clientTrackingRange(12).updateInterval(2).build(id("impact_bomb").toString()));
     public static final RegistryObject<EntityType<StarPilot>> PILOT = ENTITIES.register("star_pilot",
             () -> EntityType.Builder.of(StarPilot::new, MobCategory.MISC).sized(.6f, 1.84f)
                     .clientTrackingRange(12).build(id("star_pilot").toString()));

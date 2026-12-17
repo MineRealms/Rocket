@@ -45,7 +45,8 @@ public final class Aircraft extends Entity {
     @Override protected void defineSynchedData() {}
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket() { return NetworkHooks.getEntitySpawningPacket(this); }
     boolean bomber() { return getType() == ArmoredVehicles.BOMBER.get(); }
-    private float maxHull() { return bomber() ? 64 : 42; }
+    static int maxHull(boolean bomber) { return bomber ? 320 : 200; }
+    private float maxHull() { return maxHull(bomber()); }
     boolean patrol() { return patrol; }
     void beginPatrol() { patrol = true; }
     @Override public boolean shouldBeSaved() { return !patrol && super.shouldBeSaved(); }
@@ -238,19 +239,23 @@ public final class Aircraft extends Entity {
                 || source.getEntity() != null && hasPassenger(source.getEntity())) return false;
         if (level().isClientSide) return true;
         retaliate(source.getEntity());
-        hull -= amount;
+        hull -= ImpactBomb.damage(source, amount);
         if (hull <= 0) discard();
         return true;
     }
 
     @Override protected void addAdditionalSaveData(CompoundTag tag) {
         tag.putFloat("Hull", hull);
+        tag.putFloat("HullMax", maxHull());
         tag.putLong("WeaponReady", readyAt);
     }
 
     void restoreHull(CompoundTag tag) {
         float saved = tag.getFloat("Hull");
-        if (Float.isFinite(saved) && saved > 0) hull = Math.min(maxHull(), saved);
+        // Old deployed planes and recovered kits stored only the absolute 42/64-point hull.
+        float previousMax = tag.contains("HullMax") ? tag.getFloat("HullMax") : (bomber() ? 64 : 42);
+        if (Float.isFinite(saved) && saved > 0 && Float.isFinite(previousMax) && previousMax > 0)
+            hull = Math.min(maxHull(), previousMax == maxHull() ? saved : saved / previousMax * maxHull());
         readyAt = Math.max(0L, Math.min(tag.getLong("WeaponReady"), level().getGameTime() + 60));
     }
 

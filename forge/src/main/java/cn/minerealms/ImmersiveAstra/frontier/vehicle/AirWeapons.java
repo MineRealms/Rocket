@@ -11,7 +11,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -23,6 +22,7 @@ import org.joml.Vector3f;
 
 final class AirWeapons {
     static final int RANGE = 64;
+    static final int CANNON_DAMAGE = 28;
     private static final ResourceKey<DamageType> CANNON = ResourceKey.create(Registries.DAMAGE_TYPE,
             ArmoredVehicles.id("aircraft_cannon"));
     private static final DustParticleOptions TRACER = new DustParticleOptions(new Vector3f(.24f,.88f,1f), .88f);
@@ -41,7 +41,7 @@ final class AirWeapons {
     private static boolean release(ServerLevel level, Aircraft plane, LivingEntity pilot) {
         if (pilot instanceof StarPilot && !net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(level, pilot))
             return false;
-        var tnt = new PrimedTnt(level, plane.getX(), plane.getY() - 1.1, plane.getZ(), pilot);
+        var tnt = new ImpactBomb(plane, pilot);
         if (!level.noCollision(tnt, tnt.getBoundingBox()) || tnt.getY() < level.getMinBuildHeight()) return false;
         var ammo = ItemStack.EMPTY;
         if (pilot instanceof Player player && !player.getAbilities().instabuild) {
@@ -58,8 +58,6 @@ final class AirWeapons {
                 return false;
             }
         }
-        // Keep the vanilla fuse, blast, damage, drops and explosion event hooks.
-        tnt.setDeltaMovement(0, -.45, 0);
         if (!level.addFreshEntity(tnt)) return false;
         if (!ammo.isEmpty()) {
             ammo.shrink(1);
@@ -94,7 +92,7 @@ final class AirWeapons {
         if (hit != null && (!(pilot instanceof StarPilot) || plane.target(level) == hit)
                 && !(pilot instanceof Player a && hit instanceof Player b && !a.canHarmPlayer(b))) {
             var damage = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(CANNON);
-            hit.hurt(new DamageSource(damage, plane, pilot), 5f);
+            hit.hurt(new DamageSource(damage, plane, pilot), CANNON_DAMAGE);
         }
         var muzzle = plane.position().add(0,.82,0).add(Vec3.directionFromRotation(0, plane.getYRot()).scale(1.65));
         int steps = Math.min(16, (int)Math.ceil(muzzle.distanceTo(end)));

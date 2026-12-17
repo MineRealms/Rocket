@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.frontier.vehicle;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.hv.HvContent;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -9,7 +10,11 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.inventory.TransientCraftingContainer;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
@@ -59,27 +64,34 @@ public final class AircraftGameTests {
         return craft;
     }
 
+    private static Pig target(GameTestHelper t, Vec3 pos) {
+        var pig = EntityType.PIG.create(t.getLevel());
+        pig.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+        pig.setHealth(100);
+        pig.setNoAi(true);
+        pig.setNoGravity(true);
+        pig.setPos(pos);
+        t.getLevel().addFreshEntity(pig);
+        return pig;
+    }
+
     @GameTest(template = "drift_empty", batch = "air_weapons")
     public static void fighter(GameTestHelper t) {
         var p = player(t);
         var level = t.getLevel();
         var craft = deploy(t, p, false);
-        var target = EntityType.PIG.create(level);
-        target.setNoAi(true);
-        target.setNoGravity(true);
-        target.setPos(p.getEyePosition().add(0,-.4,6));
-        level.addFreshEntity(target);
+        var target = target(t, p.getEyePosition().add(0,-.4,6));
         var block = BlockPos.containing(p.getEyePosition().add(0,0,3));
         level.setBlockAndUpdate(block, Blocks.STONE.defaultBlockState());
         var aim = new Vec3(0,0,1);
         t.assertTrue(!craft.fire(player(t), aim), "Non-driver fired cannon");
-        t.assertTrue(craft.fire(p, aim) && target.getHealth() == 10 && !craft.fire(p, aim), "Wall or cooldown ignored");
+        t.assertTrue(craft.fire(p, aim) && target.getHealth() == 100 && !craft.fire(p, aim), "Wall or cooldown ignored");
         level.removeBlock(block, false);
         t.runAfterDelay(4, () -> {
-            t.assertTrue(craft.fire(p, aim) && target.getHealth() == 5, "First shot did not deal five damage");
+            t.assertTrue(craft.fire(p, aim) && target.getHealth() == 72, "First shot should deal 28 damage");
         });
         t.runAfterDelay(8, () -> {
-            t.assertTrue(craft.fire(p, aim) && !target.isAlive(), "Rapid second shot blocked by damage cooldown");
+            t.assertTrue(craft.fire(p, aim) && target.getHealth() == 44, "Rapid second shot should deal 28 damage");
             craft.discard();
             target.discard();
             t.succeed();
@@ -98,10 +110,21 @@ public final class AircraftGameTests {
         t.assertTrue(craft.fire(p, Vec3.ZERO) && !craft.fire(p, Vec3.ZERO)
                 && p.getMainHandItem().getCount() == 1, "Bomb consumption or cooldown");
         var bombs = level.getEntitiesOfClass(PrimedTnt.class, new AABB(sky(t)).inflate(3));
-        t.assertTrue(bombs.size() == 1 && bombs.get(0).getType() == EntityType.TNT
-                && bombs.get(0).getOwner() == p && bombs.get(0).getFuse() == 80, "Not vanilla primed TNT");
-        t.runAfterDelay(85, () -> {
-            t.assertTrue(bombs.get(0).isRemoved() && level.isEmptyBlock(floor), "TNT did not detonate on the target");
+        t.assertTrue(bombs.size() == 1 && bombs.get(0) instanceof ImpactBomb
+                && bombs.get(0).getOwner() == p, "Missing impact bomb or wrong pilot");
+        var center = target(t, Vec3.atBottomCenterOf(floor.above()));
+        var near = target(t, center.position().add(3,0,0));
+        var beyond = target(t, center.position().add(0,0,9));
+        t.runAfterDelay(4, () -> t.assertTrue(!bombs.get(0).isRemoved() && center.getHealth() == 100
+                && !level.isEmptyBlock(floor), "Bomb detonated in flight"));
+        t.runAfterDelay(21, () -> {
+            t.assertTrue(bombs.get(0).isRemoved() && level.isEmptyBlock(floor), "No explosion on landing");
+            t.assertTrue(center.getHealth() == 30, "Expected 70 at impact, remaining health " + center.getHealth());
+            t.assertTrue(near.getHealth() > 30 && near.getHealth() < 100 && beyond.getHealth() == 100,
+                    "Wrong TNT falloff or radius");
+            center.discard();
+            near.discard();
+            beyond.discard();
             craft.discard();
             t.succeed();
         });
@@ -198,10 +221,57 @@ public final class AircraftGameTests {
                     "Could not recover parked aircraft");
             var kit = p.getInventory().items.stream().filter(s -> s.is(ArmoredVehicles.BOMBER_KIT.get()))
                     .findFirst().orElse(ItemStack.EMPTY);
-            t.assertTrue(kit.hasTag() && kit.getTag().getFloat("Hull") == 57, "Recovered kit lost hull damage");
+            t.assertTrue(kit.hasTag() && kit.getTag().getFloat("Hull") == 313, "Recovered kit lost hull damage");
             level.removeBlock(pad, false);
             t.succeed();
         });
+    }
+
+    @GameTest(template = "drift_empty", batch = "air_workbench")
+    public static void workbench(GameTestHelper t) {
+        var level = t.getLevel();
+        var grid = new TransientCraftingContainer(player(t).inventoryMenu, 3, 3);
+        var steel = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("gtceu", "steel_block"));
+        t.assertTrue(steel != null && steel != Items.AIR, "Missing steel block");
+        for (boolean bomber : new boolean[] {false, true}) {
+            var weapon = bomber ? Items.TNT : Items.DISPENSER;
+            var engine = HvContent.P01_ENGINE.get();
+            var parts = new net.minecraft.world.item.Item[] {weapon, Items.TINTED_GLASS, weapon,
+                    steel, ArmoredVehicles.HULL.get(), steel, engine, HvContent.P01_AVIONICS.get(), engine};
+            for (int i = 0; i < parts.length; ++i) grid.setItem(i, new ItemStack(parts[i]));
+            var recipe = level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid, level);
+            var kit = (bomber ? ArmoredVehicles.BOMBER_KIT : ArmoredVehicles.FIGHTER_KIT).get();
+            t.assertTrue(recipe.isPresent(), "Missing recipe for " + kit);
+            var result = recipe.get().assemble(grid, level.registryAccess());
+            t.assertTrue(result.is(kit) && result.getCount() == 1, "Wrong aircraft output " + result);
+            grid.setItem(8, ItemStack.EMPTY);
+            t.assertTrue(!recipe.get().matches(grid, level), "Accepted a missing engine");
+        }
+        t.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "air_health")
+    public static void hull(GameTestHelper t) {
+        for (boolean bomber : new boolean[] {false, true}) {
+            var plane = (bomber ? ArmoredVehicles.BOMBER : ArmoredVehicles.FIGHTER).get().create(t.getLevel());
+            int full = bomber ? 320 : 200;
+            var data = new net.minecraft.nbt.CompoundTag();
+            plane.addAdditionalSaveData(data);
+            t.assertTrue(data.getFloat("Hull") == full, "Wrong new craft health");
+            data.remove("HullMax");
+            data.putFloat("Hull", bomber ? 32 : 21);
+            plane.restoreHull(data);
+            plane.addAdditionalSaveData(data);
+            t.assertTrue(data.getFloat("Hull") == full / 2f, "Legacy hull migration lost damage");
+            plane.restoreHull(data);
+            var source = t.getLevel().damageSources().generic();
+            plane.hurt(source, full / 2f - 1);
+            t.assertTrue(!plane.isRemoved(), "Hull destroyed too early");
+            plane.hurt(source, 1);
+            t.assertTrue(plane.isRemoved(), "Hull survived zero health");
+        }
+        t.succeed();
     }
 
     @GameTest(template = "drift_empty", batch = "air_pilot")

@@ -1,11 +1,14 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    " G ",
+    "WGW",
     "SHS",
-    "FWF"
+    "EAE"
   ],
   "key": {
+    "W": {
+      "item": "minecraft:dispenser"
+    },
     "G": {
       "item": "minecraft:tinted_glass"
     },
@@ -15,11 +18,11 @@
     "H": {
       "item": "immersiveastra:armored_vehicle_hull"
     },
-    "F": {
-      "item": "minecraft:fire_charge"
+    "E": {
+      "item": "immersiveastra:hv_p01_engine"
     },
-    "W": {
-      "item": "minecraft:dispenser"
+    "A": {
+      "item": "immersiveastra:hv_p01_avionics"
     }
   },
   "result": {

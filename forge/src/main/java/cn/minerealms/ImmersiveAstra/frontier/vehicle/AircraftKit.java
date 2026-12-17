@@ -41,8 +41,10 @@ final class AircraftKit extends Item {
     }
 
     @Override public void appendHoverText(ItemStack stack, Level level, List<Component> lines, TooltipFlag flags) {
+        lines.add(Component.translatable("aircraft.immersiveastra.hull", Aircraft.maxHull(bomber)));
         lines.add(Component.translatable("aircraft.immersiveastra.controls", Component.keybind("key.jump"),
                 Component.keybind("key.sprint"), Component.keybind("key.attack")));
-        lines.add(Component.translatable(bomber ? "aircraft.immersiveastra.bomb" : "aircraft.immersiveastra.gun"));
+        lines.add(Component.translatable(bomber ? "aircraft.immersiveastra.bomb" : "aircraft.immersiveastra.gun",
+                bomber ? ImpactBomb.DAMAGE : AirWeapons.CANNON_DAMAGE));
     }
 }
