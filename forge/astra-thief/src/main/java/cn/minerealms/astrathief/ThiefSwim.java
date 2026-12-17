@@ -21,22 +21,44 @@ final class ThiefSwim {
     private record Node(BlockPos pos, int cost, int estimate, @Nullable Node previous) {}
     private final ArrayDeque<BlockPos> steps = new ArrayDeque<>();
     private int stepDeadline;
+    @Nullable private BlockPos lastStep;
+    @Nullable private ThiefClimb bankClimb;
+    private int climbTicks;
     @Nullable private Path bankPath;
     private int bankDeadline;
 
     @Nullable Path bankPath() { return bankPath; }
 
     private ThiefSwim(Node end) {
-        for (var n = end; n.previous() != null; n = n.previous()) steps.addFirst(n.pos());
+        for (var n = end; n.previous() != null; n = n.previous()) {
+            steps.addFirst(n.pos());
+            var from = n.previous().pos();
+            if (n.pos().getY() > from.getY() && !n.pos().atY(from.getY()).equals(from))
+                climbTicks += 12 + (n.pos().getY() - from.getY()) * 4;
+            lastStep = from;
+        }
     }
 
-    int ticks() { return steps.size() * 5; }
+    int ticks() { return steps.size() * 5 + climbTicks; }
+
+    // A vault and its approach can both be dry, separated by a moat, stream or submerged passage.
+    // Sample at most one column per block. Do not run the 3-D search for ordinary land routes.
+    private static boolean crossesWater(ServerLevel level, BlockPos start, BlockPos box) {
+        int dx = box.getX() - start.getX(), dz = box.getZ() - start.getZ();
+        int steps = Math.max(Math.abs(dx), Math.abs(dz));
+        for (int i = 0; i < steps; i++) {
+            var p = start.offset(Math.round((float)dx * i / steps),
+                    Math.round((float)(box.getY() - start.getY()) * i / steps), Math.round((float)dz * i / steps));
+            if (wet(level, p) || wet(level, p.below())) return true;
+        }
+        return false;
+    }
 
     @Nullable static ThiefSwim approach(ServerLevel level, ThiefEntity thief, BlockPos box) {
-        if (!thief.isInWater() && !wet(level, box) && !wet(level, box.above())
-                && !wet(level, box.north()) && !wet(level, box.south())
-                && !wet(level, box.west()) && !wet(level, box.east())) return null;
-        if (!thief.isInWater() && !wet(level, thief.blockPosition().below())) {
+        boolean wetBox = wet(level, box) || wet(level, box.above()) || wet(level, box.north())
+                || wet(level, box.south()) || wet(level, box.west()) || wet(level, box.east());
+        if (!thief.isInWater() && !wetBox && !crossesWater(level, thief.blockPosition(), box)) return null;
+        if (!thief.isInWater() && wetBox && !wet(level, thief.blockPosition().below())) {
             var dive = fromBank(level, thief, box);
             if (dive != null) return dive;
         }
@@ -130,7 +152,17 @@ final class ThiefSwim {
             for (var side : SIDES) {
                 var next = p.relative(side);
                 int cost = current.cost() + 1;
-                if (costs.getOrDefault(next, Integer.MAX_VALUE) <= cost || !clear(level, next)) continue;
+                if (costs.getOrDefault(next, Integer.MAX_VALUE) <= cost) continue;
+                if (!clear(level, next)) {
+                    // From the waterline grip a solid face. A higher bank needs a real climb,
+                    // never a jump through the lip or a teleport onto the roof.
+                    if (side.getAxis().isVertical() || wet(level, p) || !wet(level, p.below())) continue;
+                    var climb = ThiefClimb.find(level, thief, p, side);
+                    if (climb == null) continue;
+                    next = climb.top();
+                    cost += next.getY() - p.getY() + 2;
+                    if (costs.getOrDefault(next, Integer.MAX_VALUE) <= cost) continue;
+                }
                 boolean water = wet(level, next);
                 if (side.getAxis().isVertical() && !water && !wet(level, p)) continue;
                 var floor = next.below();
@@ -184,10 +216,23 @@ final class ThiefSwim {
         }
         while (!steps.isEmpty()) {
             var p = steps.getFirst();
+            if (lastStep != null && p.getY() > lastStep.getY() && !p.atY(lastStep.getY()).equals(lastStep)) {
+                if (bankClimb == null) {
+                    var side = Direction.fromDelta(p.getX() - lastStep.getX(), 0, p.getZ() - lastStep.getZ());
+                    if (side == null) return false;
+                    bankClimb = ThiefClimb.find(level, thief, lastStep, side);
+                    if (bankClimb == null || !bankClimb.top().equals(p)) return false;
+                    thief.swimTo(null);
+                }
+                if (bankClimb.tick(level, thief, 1.1)) return true;
+                ThiefClimb.release(thief);
+                if (!bankClimb.completed(thief)) return false;
+                bankClimb = null;
+            }
             if (!clear(level, p)) return false;
             var target = Vec3.atBottomCenterOf(p);
             if (thief.position().distanceToSqr(target) < .07) {
-                steps.removeFirst();
+                lastStep = steps.removeFirst();
                 stepDeadline = 0;
                 continue;
             }
@@ -195,8 +240,12 @@ final class ThiefSwim {
             if (thief.tickCount >= stepDeadline) return false;
             thief.getNavigation().stop();
             thief.getLookControl().setLookAt(target.x, target.y + 1, target.z);
-            if (thief.isInWater() || wet(level, thief.blockPosition().below())) thief.swimTo(target);
-            else thief.getMoveControl().setWantedPosition(target.x, target.y, target.z, 1.1);
+            if (thief.isInWater() || wet(level, thief.blockPosition().below())) {
+                // A diagonal stroke towards the exact floor height approaches it asymptotically.
+                // Clear the collision edge before moving across it, even under a two-block ceiling.
+                boolean landing = !wet(level, p) && !wet(level, p.below()) && thief.getY() < target.y;
+                thief.swimTo(landing ? target.add(0, .06, 0) : target);
+            } else thief.getMoveControl().setWantedPosition(target.x, target.y, target.z, 1.1);
             return true;
         }
         return false;

@@ -1349,6 +1349,62 @@ public final class ThiefGameTests {
                 "Did not choose the quicker route to equal loot: " + thief.position()));
     }
 
+    @GameTest(template = "thief_field", batch = "thief_culvert", timeoutTicks = 200)
+    public static void thiefCrossesSubmergedPassageBetweenDryBanks(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(4, 2, 6)).atY(215);
+        keepRouteTicking(level, start.west(2), start.east(21));
+        // A dry entrance and vault. The only connection is a flooded tunnel under the wall.
+        for (var p : BlockPos.betweenClosed(start.offset(-2,-6,-1), start.offset(21,2,1))) {
+            int x = p.getX() - start.getX(), y = p.getY() - start.getY();
+            boolean solid = p.getZ() != start.getZ() || x == -2 || x == 21 || y == -6 || y == 2
+                    || (x <= 3 || x >= 14) && y < 0 || x >= 7 && x <= 10 && y >= -2;
+            level.setBlock(p, (solid ? Blocks.OBSIDIAN : y < 0 ? Blocks.WATER : Blocks.AIR)
+                    .defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+        var box = start.east(19);
+        level.setBlockAndUpdate(box, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity)level.getBlockEntity(box);
+        chest.setItem(0, new ItemStack(Items.DIAMOND, 3));
+        chest.setItem(1, new ItemStack(Items.DIRT));
+        var thief = spawnRaider(test, start);
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(thief.isInWater() && thief.getBlockX() >= start.getX() + 8
+                                && thief.getBlockY() <= start.getY() - 4,
+                        "Did not dive below the wall from dry ground: " + thief.position() + " start=" + start))
+                .thenWaitUntil(() -> test.assertTrue(thief.onGround() && !thief.isInWater()
+                                && thief.getMainHandItem().is(Items.DIAMOND) && chest.getItem(0).isEmpty()
+                                && chest.getItem(1).is(Items.DIRT) && level.getBlockState(start.east(8)).is(Blocks.OBSIDIAN),
+                        "Could not exit onto the opposite bank and loot the dry chest: " + thief.position()))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_current", timeoutTicks = 185)
+    public static void thiefSwimsUpstreamAndClimbsOntoHighBank(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(4, 2, 6)).atY(250);
+        keepRouteTicking(level, start.west(2), start.east(15));
+        for (var p : BlockPos.betweenClosed(start.offset(-2,-1,-1), start.offset(15,4,1))) {
+            int x = p.getX() - start.getX(), y = p.getY() - start.getY();
+            if (p.getZ() != start.getZ() || x == -2 || x == 15 || y == -1 || y == 4 || x >= 7 && y < 2)
+                level.setBlock(p, Blocks.OBSIDIAN.defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+        // A single source feeds seven blocks of real flowing water away from a two-block lip.
+        level.setBlockAndUpdate(start.east(6), Blocks.WATER.defaultBlockState());
+        var box = start.east(13).above(2);
+        level.setBlockAndUpdate(box, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity)level.getBlockEntity(box);
+        chest.setItem(0, new ItemStack(Items.EMERALD));
+        test.runAfterDelay(42, () -> {
+            var fluid = level.getFluidState(start.east(2));
+            test.assertTrue(fluid.getFlow(level, start.east(2)).x < 0, "Missing opposing current");
+            var thief = spawnRaider(test, start.east(2));
+            test.succeedWhen(() -> test.assertTrue(chest.isEmpty() && thief.getMainHandItem().is(Items.EMERALD)
+                            && thief.getY() >= start.getY() + 2 && !thief.isInWater(),
+                    "Trapped upstream below the lip: " + thief.position() + " start=" + start));
+        });
+    }
+
     @GameTest(template = "thief_field", batch = "thief_open_water", timeoutTicks = 250)
     public static void thiefEscapesAtTheSurfaceWithoutADryBank(GameTestHelper test) {
         var level = test.getLevel();
