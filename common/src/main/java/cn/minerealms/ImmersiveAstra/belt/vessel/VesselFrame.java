@@ -40,7 +40,7 @@ final class VesselFrame {
     }
 
     Vec3 local(Vec3 d) {return new Vec3(x.dot(d),y.dot(d),z.dot(d));}
-    private Vec3 world(Vec3 d) {return x.scale(d.x).add(y.scale(d.y)).add(z.scale(d.z));}
+    Vec3 world(Vec3 d) {return x.scale(d.x).add(y.scale(d.y)).add(z.scale(d.z));}
     private static double radius(Vec3 axis,AABB box) {
         return .5*(Math.abs(axis.x)*box.getXsize()+Math.abs(axis.y)*box.getYsize()+Math.abs(axis.z)*box.getZsize());
     }

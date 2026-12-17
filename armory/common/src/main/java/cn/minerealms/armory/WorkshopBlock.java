@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.state.*;
 import net.minecraft.world.level.block.state.properties.*;
 import net.minecraft.world.phys.*;
 
-final class WorkshopBlock extends Block {
+class WorkshopBlock extends Block {
     static final IntegerProperty POWER = BlockStateProperties.POWER;
     final Gear gear;
 
@@ -26,6 +26,15 @@ final class WorkshopBlock extends Block {
 
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(POWER);
+    }
+
+    @Override public net.minecraft.world.phys.shapes.VoxelShape getShape(BlockState state,
+            net.minecraft.world.level.BlockGetter level, BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context) {
+        if (gear == Gear.LASER_CANNON || gear == Gear.LUV_LASER_CANNON) return Block.box(1, 0, 1, 15, 15, 15);
+        if (gear == Gear.AURORA_PAD) return Block.box(0, 0, 0, 16, 16, 16);
+        if (gear == Gear.SHATTER_CROWN) return Block.box(2, 0, 2, 14, 15, 14);
+        if (gear == Gear.ARCHIVE_DESK) return Block.box(0, 0, 0, 16, 15, 16);
+        return super.getShape(state, level, pos, context);
     }
 
     void start(ServerPlayer p, BlockPos pos) {

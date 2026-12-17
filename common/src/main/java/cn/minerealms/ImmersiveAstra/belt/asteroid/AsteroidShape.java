@@ -15,7 +15,8 @@ public final class AsteroidShape {
     private final List<Piece> debris=new ArrayList<>();
     private final Map<Integer,BitSet> corridors=new HashMap<>();
     final Edits edits;
-    private record Piece(int x,int y,int z,int radius,int material) {}
+    record Piece(int x,int y,int z,int radius,int material) {}
+    List<Piece> fragments(){return Collections.unmodifiableList(debris);}
     static final class Edits {
         private final Map<Integer,long[]> holes=new ConcurrentHashMap<>();
         volatile int version;
@@ -26,6 +27,24 @@ public final class AsteroidShape {
             long[] bits=prior==null?new long[64]:prior.clone();
             bits[idx>>6]|=1L<<idx;
             holes.put(key,bits);version++;return true;
+        }
+        // Copy each affected section once. No partial write if any cell was mined meanwhile.
+        CompoundTag cutBatch(Collection<BlockPos> cells, Rock origin){
+            Map<Integer,long[]> next=new HashMap<>();
+            for(var p:cells){
+                int x=p.getX()-origin.x(),y=p.getY()-origin.y(),z=p.getZ()-origin.z();
+                int key=section(x>>4,y>>4,z>>4),i=cell(x,y,z);
+                var bits=next.computeIfAbsent(key,k->holes.containsKey(k)?holes.get(k).clone():new long[64]);
+                long mask=1L<<(i&63);
+                if((bits[i>>6]&mask)!=0)return null;
+                bits[i>>6]|=mask;
+            }
+            if(next.isEmpty())return null;
+            var packet=new CompoundTag();
+            next.forEach((k,bits)->packet.putLongArray(Integer.toString(k),bits));
+            holes.putAll(next);
+            version++;
+            return packet;
         }
         void read(CompoundTag tag){
             for(String name:tag.getAllKeys()){

@@ -151,6 +151,14 @@ public final class BeltActor extends BeltActorRig {
         return Asteroids.crewPositions(level).stream().anyMatch(point -> point.distanceToSqr(position()) < 80*80);
     }
 
+    /** Active encounter only. Porters carry a unique quest record. */
+    public ServerPlayer threatenedCrew() {
+        if (!(level() instanceof ServerLevel level) || kind == RAY || kind == PORTER
+                || level.getDifficulty() == Difficulty.PEACEFUL || !eligible(contact)
+                || encounter != null && BeltEncounters.pacified(level, encounter)) return null;
+        return contact;
+    }
+
     private boolean eligible(ServerPlayer player) {
         return player != null && player.isAlive() && !player.isRemoved() && player.level() == level()
                 && !player.isCreative() && !player.isSpectator() && !player.isInvulnerable()

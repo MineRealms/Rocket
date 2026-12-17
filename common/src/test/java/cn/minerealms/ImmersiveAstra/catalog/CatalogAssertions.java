@@ -15,7 +15,7 @@ public final class CatalogAssertions {
             require(ItemCatalog.find(page.icon).page() == page, page.icon);
         }
         require(pages.size() == 9, "page count");
-        require(ItemCatalog.entries().size() == 719, "review ID changes against both registries");
+        require(ItemCatalog.entries().size() == 734, "review ID changes against both registries");
         for (String id : ItemCatalog.LEGACY) require(ItemCatalog.find(id) == null, id);
         for (var entry : ItemCatalog.entries()) {
             require(entry.id().matches("[a-z0-9_]+"), entry.id());

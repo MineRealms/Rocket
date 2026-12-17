@@ -32,9 +32,17 @@ public enum Gear {
     TRANQUILITY(7, ORBIT, 0, 0, 100),
     HALO(8, FIELD, 0, 16384, 240),
     RING(8, RAY, 18, 8192, 14),
-    JUDGEMENT(8, ORBIT, 0, 0, 100);
+    JUDGEMENT(8, ORBIT, 0, 0, 100),
+    // Append only: the legacy assembler assigns circuit numbers in declaration order.
+    ARCHIVE_DESK(3, BLOCK, 0, 0, 0),
+    SHATTER_CROWN(5, BLOCK, 0, 0, 0),
+    AURORA_PAD(3, BLOCK, 0, 0, 0),
+    AURORA_MISSILE(3, FLIGHT, 0, 0, 0),
+    LASER_CANNON(5, BLOCK, 0, 0, 0),
+    LUV_LASER_CANNON(6, BLOCK, 0, 0, 0),
+    UV_HELIOSTAT(8, BLOCK, 0, 0, 0);
 
-    public enum Kind { MELEE, SABER, RAY, BLOCK, FIELD, BURST, STORY, ORBIT }
+    public enum Kind { MELEE, SABER, RAY, BLOCK, FIELD, BURST, STORY, ORBIT, FLIGHT }
     public final int tier, damage, eu, cooldown;
     public final Kind kind;
 

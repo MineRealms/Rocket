@@ -32,10 +32,47 @@ tasks.register('verifyArmoryAssets') {
         def names = ['zh_cn', 'en_us'].collect { json.parse(new File(assets, "lang/${it}.json")) }
         assert names[0].keySet() == names[1].keySet()
         def models = new File(assets, 'models/item').listFiles().findAll { it.name.endsWith('.json') }
-        assert models.size() == 29
+        assert models.size() == 36
+        def missile = json.parse(new File(assets, 'models/item/aurora_missile.json'))
+        def pad = json.parse(new File(assets, 'models/block/aurora_pad.json'))
+        def optics = json.parse(new File(assets, 'models/block/solar_collector.json'))
+        // Full-block density is 128 pixels. The MC model format still uses the 0..16 UV domain.
+        def dimensions = { path, expected ->
+            def image = javax.imageio.ImageIO.read(new File(assets, "textures/${path}.png"))
+            assert image.width == expected && image.height == expected
+        }
+        dimensions('entity/optics/collar', 64)
+        dimensions('block/optics_particle', 32)
+        assert new File(assets, 'models/solar_crown.glb').isFile()
+        ['solar_collector':'optics','laser_cannon':'iv_instrument','luv_laser_cannon':'luv_instrument','uv_heliostat':'solar_base'].each { name, atlas ->
+            def opticalModel = json.parse(new File(assets, "models/block/${name}.json"))
+            assert opticalModel.textures.particle == 'mrarmory:block/optics_particle'
+            ['', '_s', '_n'].each { suffix -> dimensions("block/${atlas}${suffix}",512) }
+            opticalModel.elements.each { box ->
+                def size = (0..2).collect { box.to[it] - box.from[it] }
+                box.faces.each { side, face ->
+                    assert opticalModel.textures[face.texture.substring(1)] == "mrarmory:block/${atlas}"
+                    def uv = face.uv.collect { it * 32 }
+                    assert uv.size() == 4 && uv.every { it >= 8 && it <= 504 && it == it.intValue() }
+                    def width = size[side in ['west','east'] ? 2 : 0]
+                    def height = size[side in ['up','down'] ? 2 : 1]
+                    assert uv[2]-uv[0] == Math.max(1L, Math.round(8*width.doubleValue()))
+                    assert uv[3]-uv[1] == Math.max(1L, Math.round(8*height.doubleValue()))
+                }
+            }
+        }
+        [missile, pad, optics].each { model ->
+            assert model.elements
+            model.elements.each { part ->
+                assert (0..2).every { i -> part.from[i] >= -16 && part.from[i] < part.to[i] && part.to[i] <= 32 }
+                assert part.faces.size() == 6
+                assert part.faces.values().every { face -> model.textures[face.texture.substring(1)] }
+            }
+        }
+        assert names.every { it['entity.mrarmory.aurora_missile'] && it['mrarmory.aurora.title'] }
         models.each { f ->
             def id = f.name - '.json'
-            def block = json.parse(f).parent == "mrarmory:block/$id"
+            def block = id == 'uv_heliostat' || json.parse(f).parent == "mrarmory:block/$id"
             def key = (block ? 'block.' : 'item.') + 'mrarmory.' + id
             assert names.every { it[key] }
             if (block) {

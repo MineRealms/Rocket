@@ -1,0 +1,55 @@
+import java.time.Duration
+
+// Apply to GCYR's NeoForge dev runtime alongside tools/neo-mods.init.gradle.
+// Inject the package-private test class into a disposable IA copy, not GCYR's
+// module. Neither the production jar nor a main source set is modified.
+allprojects { p ->
+    afterEvaluate {
+        if (p.name != '1.21.1-neoforge') return
+        def fixture = p.file(p.providers.gradleProperty('beltAuditHome').get())
+        def game = new File(fixture, 'game')
+        def ia = p.file(p.providers.gradleProperty('beltAuditJar').get())
+        def root = p.file(p.providers.gradleProperty('beltAuditRepo').get())
+        def compiled = p.tasks.register('compileBeltAudit', JavaCompile) { task ->
+            task.source(new File(root,'tools/server_fixtures/warp/common'), new File(root,'tools/server_fixtures/warp/neoforge'))
+            task.classpath = p.sourceSets.main.compileClasspath + p.files(ia)
+            task.destinationDirectory.set(new File(fixture, 'classes'))
+            task.options.encoding = 'UTF-8'
+            task.options.compilerArgs.add('-proc:none')
+            task.javaCompiler.set(p.tasks.named('compileJava', JavaCompile).get().javaCompiler)
+            task.options.release.set(21)
+        }
+        def contents = p.zipTree(ia)
+        // GCYR configures every Jar to point at GCYR/build/libs and rewrites its
+        // manifest. Keep the IA manifest byte-for-byte in the isolated test archive.
+        def packaged = p.tasks.register('packageBeltAudit', Zip) { task ->
+            task.archiveFileName.set(ia.name)
+            task.destinationDirectory.set(new File(fixture, 'lib'))
+            task.from(contents) { include 'META-INF/MANIFEST.MF' }
+            task.from(contents) { exclude 'META-INF/MANIFEST.MF' }
+            task.from(compiled.flatMap { it.destinationDirectory })
+            task.duplicatesStrategy = DuplicatesStrategy.FAIL
+        }
+        p.dependencies.add('localRuntime', p.files(packaged))
+        def armory = p.providers.gradleProperty('beltAuditArmory').orElse('').get()
+        if (armory) p.dependencies.add('localRuntime', p.files(armory))
+        def physics = p.providers.gradleProperty('beltAuditPhysics').orElse('').get().tokenize(',')
+        physics.each { jar -> p.dependencies.add('localRuntime', p.files(jar)) }
+        ['astra-civilization', 'astra-thief'].each { addon ->
+            def libs = new File(root, "neoforge/addons/$addon/build/libs")
+            def jarFile = p.fileTree(libs) {
+                include "$addon-*.jar"
+                exclude '*-sources.jar', '*-javadoc.jar', '*-dev.jar'
+            }.singleFile
+            p.dependencies.add('localRuntime', p.files(jarFile))
+        }
+        p.neoForge.runs.named('server') {
+            gameDirectory.set(game)
+            programArguments.addAll('--port', '0')
+        }
+        p.tasks.named('runServer', JavaExec) { task ->
+            task.dependsOn(packaged)
+            task.timeout.set(Duration.ofMinutes(6))
+        }
+    }
+}

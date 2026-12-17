@@ -122,6 +122,10 @@ public final class ItemCatalog {
                 space_elevator_ground_terminal space_elevator_orbit_terminal elevator_cabin_panel
                 orbital_mount orbital_calibrated_rail orbital_microgravity_substrate
                 elevator_orbital_assembler elevator_orbital_extractor elevator_orbital_miner
+                warp_field_generator warp_coil warp_pillar warp_cooler warp_node
+                phase_substrate magnetic_shield_pack raw_field_core phase_cartridge
+                field_seal_thaumcraft field_seal_astralsorcery field_seal_botania
+                field_seal_pollution field_seal_gtca field_seal_gtnn
                 heavy_space_elevator_ground_terminal heavy_space_elevator_orbit_terminal heavy_elevator_rail_laminate
                 heavy_elevator_drive_mk_1 heavy_elevator_drive_mk_2 heavy_elevator_drive_mk_3 heavy_elevator_drive_mk_4
                 heavy_elevator_orbital_assembler heavy_elevator_orbital_extractor heavy_elevator_orbital_miner

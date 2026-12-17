@@ -1,0 +1,19 @@
+{
+  "parent": "minecraft:block/block",
+  "loader": "gtceu:machine",
+  "machine": "immersiveastra:warp_field_generator",
+  "texture_overrides": {
+    "all": "gtceu:block/casings/solid/machine_casing_robust_tungstensteel"
+  },
+  "variants": {
+    "": {
+      "model": {
+        "parent": "gtceu:block/machine/template/cube_all/sided",
+        "textures": {
+          "all": "gtceu:block/casings/solid/machine_casing_robust_tungstensteel",
+          "overlay_front": "immersiveastra:block/warp_controller"
+        }
+      }
+    }
+  }
+}

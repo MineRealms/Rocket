@@ -19,6 +19,7 @@ final class Armory {
     static ResourceLocation id(String path) { return ResourceLocation.fromNamespaceAndPath(ID, path); }
     static Item item(Gear gear) { return ITEMS.get(gear).get(); }
     static Item create(Gear gear) {
+        if (gear == Gear.SHATTER_CROWN) return new CrownItem(BLOCKS.get(gear).get());
         if (gear.kind == Gear.Kind.BLOCK) return new BlockItem(BLOCKS.get(gear).get(), new Item.Properties());
         return new GearItem(gear);
     }
@@ -43,7 +44,7 @@ final class Armory {
         if (gear.eu > 0) lines.add(Component.translatable("mrarmory.cell", gear.eu)
                 .withStyle(net.minecraft.ChatFormatting.GRAY));
         if (gear.kind == Gear.Kind.BURST || gear.kind == Gear.Kind.ORBIT || gear.kind == Gear.Kind.STORY
-                || gear.kind == Gear.Kind.BLOCK || gear.kind == Gear.Kind.FIELD || gear == Gear.SPECTRUM) {
+                || gear.kind == Gear.Kind.BLOCK || gear.kind == Gear.Kind.FIELD || gear.kind == Gear.Kind.FLIGHT || gear == Gear.SPECTRUM) {
             lines.add(Component.translatable("mrarmory.hint." + gear.id()).withStyle(net.minecraft.ChatFormatting.GOLD));
         }
     }
