@@ -22,6 +22,7 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
+import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -265,6 +266,64 @@ public final class PursuitGameTests {
                 }).thenSucceed();
     }
 
+    private static FakePlayer respawn(GameTestHelper t, FakePlayer victim,
+                                      net.minecraft.world.damagesource.DamageSource source) {
+        // FakePlayer.die is a no-op. Run the same death hook and data transfer as ServerPlayer.
+        victim.setHealth(0);
+        t.assertTrue(!ForgeHooks.onLivingDeath(victim, source), "Player death was cancelled");
+        t.assertTrue(!victim.hasEffect(MobEffects.BLINDNESS) && !victim.hasEffect(MobEffects.DIG_SLOWDOWN),
+                "Duel effects survived player death");
+        var copy = new FakePlayer(victim.serverLevel(), victim.getGameProfile());
+        copy.restoreFrom(victim, false);
+        copy.setGameMode(GameType.SURVIVAL);
+        copy.setPos(victim.position());
+        return copy;
+    }
+
+    @GameTest(template = "drift_empty", batch = "sin_death")
+    public static void deathEndsPursuit(GameTestHelper t) {
+        arena(t, (p, other) -> {
+            for (int i = 0; i < 3; i++) {
+                Sin.increase(p, 99);
+                Sin.increase(other, 0);
+            }
+            Sin.advance(p, 599);
+            t.assertTrue(Sin.request(p, true), "Could not begin pursuit before the next roll");
+            var assassin = Sin.active(p);
+            var unrelated = Sin.active(other);
+            t.assertTrue(assassin != null && unrelated != null, "Expected two independent pursuits");
+            var survivor = respawn(t, p, p.damageSources().mobAttack(assassin));
+            Sin.advance(survivor, 1);
+            t.assertTrue(assassin.isRemoved() && Sin.active(survivor) == null && Sin.points(survivor) == 30
+                    && !survivor.hasEffect(MobEffects.BLINDNESS) && !survivor.hasEffect(MobEffects.DIG_SLOWDOWN),
+                    "Assassin returned on respawn");
+            t.assertTrue(Sin.active(other) == unrelated && other.hasEffect(MobEffects.BLINDNESS)
+                    && other.hasEffect(MobEffects.DIG_SLOWDOWN), "Death ended another player's pursuit");
+
+            Sin.advance(survivor, 598);
+            t.assertTrue(Sin.active(survivor) == null, "Death did not reset the timer");
+            for (int i = 0; i < 7; i++) Sin.increase(survivor, 99);
+            var judge = Sin.active(survivor);
+            t.assertTrue(judge != null && judge.getType() == Raiders.JUDGE.get(), "Missing judge");
+            var revived = respawn(t, survivor, survivor.damageSources().mobAttack(judge));
+            Sin.advance(revived, 599);
+            t.assertTrue(judge.isRemoved() && Sin.active(revived) == null && Sin.points(revived) == 100
+                    && !revived.hasEffect(MobEffects.BLINDNESS) && !revived.hasEffect(MobEffects.DIG_SLOWDOWN),
+                    "Judge returned early or cleared sin after killing player");
+            t.assertTrue(revived.level().getEntitiesOfClass(ItemEntity.class, new AABB(revived.blockPosition()).inflate(10),
+                    e -> e.getItem().is(Items.EMERALD)).isEmpty(), "Withdrawing awarded a bounty");
+            Sin.advance(revived, 1);
+            t.assertTrue(Sin.active(revived) != null && Sin.active(revived) != judge,
+                    "A new pursuit was not allowed after ten minutes");
+
+            other.addEffect(new MobEffectInstance(Exchange.WANTED.get(), 600));
+            Sin.advance(other, 1);
+            var paused = respawn(t, other, other.damageSources().fall());
+            Sin.advance(paused, 1);
+            t.assertTrue(Sin.active(paused) == null && Sin.points(paused) == 30, "Paused hunt resumed after death");
+        });
+    }
+
     @GameTest(template = "drift_empty", batch = "sin_potion")
     public static void potion(GameTestHelper t) {
         arena(t, (p, other) -> {
@@ -296,16 +355,17 @@ public final class PursuitGameTests {
             p.removeEffect(Exchange.WANTED.get());
             Sin.advance(p, 1);
             t.assertTrue(Sin.active(p) != null && Sin.active(p).getType() == Raiders.JUDGE.get(), "Missing deferred judge");
-            Sin.death(new net.minecraftforge.event.entity.living.LivingDeathEvent(p, p.damageSources().fall()));
-            t.assertTrue(Sin.active(p) == null && Sin.points(p) == 100, "Death reset sin");
-            p.setShiftKeyDown(false);
-            Sin.advance(p, 1);
-            t.assertTrue(Sin.active(p) != null && Sin.active(p).getType() == Raiders.JUDGE.get()
-                    && p.hasEffect(MobEffects.BLINDNESS) && p.hasEffect(MobEffects.DIG_SLOWDOWN),
-                    "Death let the player escape judgment");
-            t.assertTrue(item.finishUsingItem(drink, p.level(), p) == drink, "Stacked judge on respawn");
-            defeat(t, p, Sin.active(p));
-            t.assertTrue(Sin.points(p) == 0, "Full sin remained");
+            var original = Sin.active(p);
+            var revived = respawn(t, p, p.damageSources().fall());
+            Sin.advance(revived, 1);
+            t.assertTrue(original.isRemoved() && Sin.active(revived) == null && Sin.points(revived) == 100,
+                    "Falling did not end the judge pursuit");
+            var bottle = item.finishUsingItem(drink, revived.level(), revived);
+            var next = Sin.active(revived);
+            t.assertTrue(bottle.is(Items.GLASS_BOTTLE) && next != null && next != original
+                    && next.getType() == Raiders.JUDGE.get(), "Potion did not start a new pursuit");
+            defeat(t, revived, next);
+            t.assertTrue(Sin.points(revived) == 0, "Full sin remained");
         });
     }
 }

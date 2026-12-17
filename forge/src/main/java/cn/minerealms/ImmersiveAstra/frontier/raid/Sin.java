@@ -66,8 +66,14 @@ public final class Sin {
     public static void death(LivingDeathEvent event) {
         var victim = event.getEntity();
         if (victim instanceof ServerPlayer player) {
-            // PlayerPersisted carries the unfinished encounter to the respawned player.
-            if (record(player).contains(HUNT)) withdraw(player);
+            // End this encounter before Forge copies PlayerPersisted to the respawned player.
+            // A paused or queued pursuit may have no live mob to discard.
+            var data = record(player);
+            if (data.contains(HUNT)) {
+                withdraw(player);
+                data.remove(HUNT);
+                data.putInt("Seconds", 0);
+            }
             return;
         }
         if (!(event.getSource().getEntity() instanceof ServerPlayer killer) || killer.isSpectator()) return;
