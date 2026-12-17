@@ -13,7 +13,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
@@ -22,6 +21,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.MobEffectEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -66,11 +66,8 @@ public final class Sin {
     public static void death(LivingDeathEvent event) {
         var victim = event.getEntity();
         if (victim instanceof ServerPlayer player) {
-            if (record(player).contains(HUNT)) {
-                withdraw(player);
-                record(player).remove(HUNT);
-                record(player).putInt("Seconds", 0);
-            }
+            // PlayerPersisted carries the unfinished encounter to the respawned player.
+            if (record(player).contains(HUNT)) withdraw(player);
             return;
         }
         if (!(event.getSource().getEntity() instanceof ServerPlayer killer) || killer.isSpectator()) return;
@@ -78,6 +75,7 @@ public final class Sin {
             if (hunter.boundTo(killer)) {
                 var data = record(killer);
                 var hunt = data.getCompound(HUNT);
+                PursuitEffects.release(killer, hunt);
                 data.remove(HUNT);
                 if (hunt.getBoolean("Judge")) {
                     data.putInt("Points", 0);
@@ -145,7 +143,9 @@ public final class Sin {
     private static void withdraw(ServerPlayer player) {
         var live = active(player);
         if (live != null) live.discard();
-        record(player).getCompound(HUNT).remove("Live");
+        var hunt = record(player).getCompound(HUNT);
+        hunt.remove("Live");
+        PursuitEffects.release(player, hunt);
     }
 
     private static void arrive(ServerPlayer player, CompoundTag hunt) {
@@ -160,12 +160,25 @@ public final class Sin {
         hunt.remove("Waiting");
         hunt.putUUID("Live", hunter.getUUID());
         hunter.setTarget(player);
+        PursuitEffects.maintain(player, hunt, hunter);
         if (hunt.getBoolean("Arrived")) return;
         hunt.putBoolean("Arrived", true);
-        player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 60, 0));
-        player.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 200, 1));
         player.displayClientMessage(Component.translatable("sin.immersiveastra.invasion", hunter.getType().getDescription())
                 .withStyle(ChatFormatting.DARK_RED), false);
+    }
+
+    @SubscribeEvent public static void preventCure(MobEffectEvent.Remove event) {
+        if (event.getEntity() instanceof ServerPlayer player
+                && PursuitEffects.protectedEffect(record(player).getCompound(HUNT), event.getEffect()))
+            event.setCanceled(true);
+    }
+
+    @SubscribeEvent public static void otherEffect(MobEffectEvent.Added event) {
+        if (!(event.getEntity() instanceof ServerPlayer player) || event.getEffectSource() instanceof Pursuer) return;
+        var added = event.getEffectInstance();
+        if (added.getEffect() != MobEffects.BLINDNESS && added.getEffect() != MobEffects.DIG_SLOWDOWN) return;
+        var hunt = record(player).getCompound(HUNT);
+        if (PursuitEffects.protectedEffect(hunt, added.getEffect())) PursuitEffects.remember(player, hunt, added);
     }
 
     @SubscribeEvent public static void tick(TickEvent.PlayerTickEvent event) {
@@ -182,7 +195,10 @@ public final class Sin {
         }
         if (data.contains(HUNT)) {
             var hunter = active(player);
-            if (hunter != null && hunter.distanceToSqr(player) <= 64 * 64) return;
+            if (hunter != null && hunter.distanceToSqr(player) <= 64 * 64) {
+                PursuitEffects.maintain(player, data.getCompound(HUNT), hunter);
+                return;
+            }
             withdraw(player);
             arrive(player, data.getCompound(HUNT));
             return;

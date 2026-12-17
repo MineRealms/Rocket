@@ -14,6 +14,7 @@ import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -69,10 +70,7 @@ public final class Pursuer extends PathfinderMob {
         hunter.getAttribute(Attributes.MAX_HEALTH).setBaseValue(encounter.getFloat("Maximum"));
         hunter.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(encounter.getDouble("Attack"));
         hunter.setHealth(encounter.getFloat("Health"));
-        var weapon = new ItemStack(judge ? Items.NETHERITE_AXE : Items.NETHERITE_SWORD);
-        weapon.getOrCreateTag().put("AttributeModifiers", new ListTag());
-        hunter.setItemSlot(EquipmentSlot.MAINHAND, weapon);
-        hunter.setDropChance(EquipmentSlot.MAINHAND, 0);
+        hunter.mirrorEnchantments(player, judge);
         hunter.setCustomName(type.getDescription());
         hunter.setCustomNameVisible(true);
         if (!level.addFreshEntity(hunter)) return null;
@@ -82,6 +80,46 @@ public final class Pursuer extends PathfinderMob {
         }
         return hunter;
     }
+
+    private void mirrorEnchantments(ServerPlayer player, boolean judge) {
+        // Store only enchantment IDs and levels. Never clone the player's inventory data,
+        // durability, attributes, capabilities, or any contents stored inside the item.
+        if (!encounter.contains("Enchantments")) {
+            var snapshot = new CompoundTag();
+            for (var slot : EquipmentSlot.values()) {
+                var source = player.getItemBySlot(slot);
+                if (source.isEmpty()) continue;
+                var enchantments = source.getAllEnchantments();
+                if (enchantments.isEmpty()) continue;
+                var list = new ListTag();
+                enchantments.forEach((enchantment, level) -> list.add(
+                        EnchantmentHelper.storeEnchantment(EnchantmentHelper.getEnchantmentId(enchantment), level)));
+                snapshot.put(slot.getName(), list);
+            }
+            encounter.put("Enchantments", snapshot);
+        }
+        var snapshot = encounter.getCompound("Enchantments");
+        for (var slot : EquipmentSlot.values()) {
+            if (slot != EquipmentSlot.MAINHAND && !snapshot.contains(slot.getName())) continue;
+            var carrier = new ItemStack(switch (slot) {
+                case MAINHAND -> judge ? Items.NETHERITE_AXE : Items.NETHERITE_SWORD;
+                case OFFHAND -> Items.SHIELD;
+                case HEAD -> Items.NETHERITE_HELMET;
+                case CHEST -> Items.NETHERITE_CHESTPLATE;
+                case LEGS -> Items.NETHERITE_LEGGINGS;
+                case FEET -> Items.NETHERITE_BOOTS;
+            });
+            var tag = carrier.getOrCreateTag();
+            tag.put("AttributeModifiers", new ListTag());
+            tag.putBoolean("Unbreakable", true);
+            if (snapshot.contains(slot.getName())) tag.put("Enchantments", snapshot.get(slot.getName()).copy());
+            setItemSlot(slot, carrier);
+            setDropChance(slot, 0);
+        }
+    }
+
+    // Looting must not make the enchanted carriers obtainable.
+    @Override protected void dropEquipment() {}
 
     @Nullable private static BlockPos ambushPosition(ServerPlayer player, EntityType<Pursuer> type) {
         var level = player.serverLevel();
@@ -166,7 +204,7 @@ public final class Pursuer extends PathfinderMob {
     }
 
     @Override protected void dropCustomDeathLoot(DamageSource source, int looting, boolean recentlyHit) {
-        if (targetPlayer == null || source.getEntity() != targetPlayer) return;
+        if (getType() != Raiders.JUDGE.get() || targetPlayer == null || source.getEntity() != targetPlayer) return;
         var drop = spawnAtLocation(new ItemStack(Items.EMERALD, 3 + random.nextInt(62)));
         if (drop != null) drop.setTarget(targetPlayer.getUUID());
     }

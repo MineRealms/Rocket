@@ -12,11 +12,13 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
@@ -96,7 +98,14 @@ public final class PursuitGameTests {
         var gems = level.getEntitiesOfClass(ItemEntity.class, hunter.getBoundingBox().inflate(2),
                 e -> e.getItem().is(Items.EMERALD));
         int amount = gems.stream().mapToInt(e -> e.getItem().getCount()).sum();
-        t.assertTrue(!hunter.isAlive() && amount >= 3 && amount <= 64, "Wrong bounty " + amount);
+        t.assertTrue(!hunter.isAlive(), "Pursuer survived the killing blow");
+        if (hunter.getType() == Raiders.ASSASSIN.get()) {
+            t.assertTrue(gems.isEmpty(), "Assassin dropped " + amount + " emeralds");
+        } else {
+            t.assertTrue(amount >= 3 && amount <= 64, "Wrong judge bounty " + amount);
+        }
+        t.assertTrue(level.getEntitiesOfClass(ItemEntity.class, hunter.getBoundingBox().inflate(2),
+                item -> item.getItem().isEnchanted()).isEmpty(), "Mirrored gear escaped into loot");
         gems.forEach(Entity::discard);
         hunter.discard();
     }
@@ -116,6 +125,12 @@ public final class PursuitGameTests {
                     && mob.getAttributeValue(Attributes.ATTACK_DAMAGE) == 10, "Assassin stats or target");
             t.assertTrue(p.hasEffect(MobEffects.BLINDNESS) && p.hasEffect(MobEffects.DIG_SLOWDOWN)
                     && !other.hasEffect(MobEffects.BLINDNESS) && !other.hasEffect(MobEffects.DIG_SLOWDOWN), "Debuff leak");
+            t.assertTrue(p.getEffect(MobEffects.BLINDNESS).isInfiniteDuration()
+                    && p.getEffect(MobEffects.DIG_SLOWDOWN).isInfiniteDuration()
+                    && p.getEffect(MobEffects.DIG_SLOWDOWN).getAmplifier() == 1, "Timed pursuit effects");
+            p.curePotionEffects(new ItemStack(Items.MILK_BUCKET));
+            t.assertTrue(p.hasEffect(MobEffects.BLINDNESS) && p.hasEffect(MobEffects.DIG_SLOWDOWN)
+                    && !p.removeEffect(MobEffects.BLINDNESS), "Milk or cleansing cancelled a pursuit");
             mob.setTarget(other);
             t.assertTrue(mob.getTarget() == p && !mob.doHurtTarget(other) && !mob.canAttack(other)
                     && !mob.hurt(p.damageSources().playerAttack(other), 100) && !mob.hurt(p.damageSources().fall(), 100)
@@ -126,13 +141,16 @@ public final class PursuitGameTests {
             p.addEffect(new MobEffectInstance(Exchange.WANTED.get(), 600));
             Sin.advance(p, 1);
             t.assertTrue(mob.isRemoved() && Sin.active(p) == null, "Warrant did not suspend combat");
+            t.assertTrue(!p.hasEffect(MobEffects.BLINDNESS) && !p.hasEffect(MobEffects.DIG_SLOWDOWN),
+                    "Paused hunt left effects active");
             p.removeEffect(Exchange.WANTED.get());
-            p.removeEffect(MobEffects.BLINDNESS);
             Sin.advance(p, 1);
             var resumed = Sin.active(p);
-            t.assertTrue(resumed != null && resumed.getHealth() == hp && !p.hasEffect(MobEffects.BLINDNESS),
-                    "Resuming pursuit rerolled HP or debuffs");
+            t.assertTrue(resumed != null && resumed.getHealth() == hp && p.hasEffect(MobEffects.BLINDNESS)
+                    && p.hasEffect(MobEffects.DIG_SLOWDOWN), "Resuming pursuit lost HP or debuffs");
             defeat(t, p, resumed);
+            t.assertTrue(!p.hasEffect(MobEffects.BLINDNESS) && !p.hasEffect(MobEffects.DIG_SLOWDOWN),
+                    "Assassin's effects survived defeat");
             t.assertTrue(Sin.points(p) == 30 && Sin.active(p) == null, "Assassin reset score");
             for (int i = 0; i < 6; i++) Sin.increase(p, 99);
             Sin.advance(p, 599);
@@ -151,7 +169,66 @@ public final class PursuitGameTests {
             Sin.increase(p, 0);
             t.assertTrue(Sin.active(p) == judge && Sin.points(p) == 100, "Stacked pursuit");
             defeat(t, p, judge);
-            t.assertTrue(Sin.points(p) == 0, "Judge did not clear sin");
+            t.assertTrue(Sin.points(p) == 0 && !p.hasEffect(MobEffects.BLINDNESS)
+                    && !p.hasEffect(MobEffects.DIG_SLOWDOWN), "Judge did not clear sin and effects");
+        });
+    }
+
+    @GameTest(template = "drift_empty", batch = "sin_mirror")
+    public static void mirror(GameTestHelper t) {
+        arena(t, (p, other) -> {
+            for (var slot : EquipmentSlot.values()) {
+                var gear = new ItemStack(switch (slot) {
+                    case MAINHAND -> Items.DIAMOND_SWORD;
+                    case OFFHAND -> Items.SHIELD;
+                    case HEAD -> Items.DIAMOND_HELMET;
+                    case CHEST -> Items.DIAMOND_CHESTPLATE;
+                    case LEGS -> Items.DIAMOND_LEGGINGS;
+                    case FEET -> Items.DIAMOND_BOOTS;
+                });
+                gear.enchant(Enchantments.UNBREAKING, 3);
+                if (slot == EquipmentSlot.MAINHAND) {
+                    gear.enchant(Enchantments.SHARPNESS, 5);
+                    gear.enchant(Enchantments.MOB_LOOTING, 3);
+                }
+                if (slot == EquipmentSlot.CHEST) gear.enchant(Enchantments.ALL_DAMAGE_PROTECTION, 4);
+                gear.getOrCreateTag().putString("Private", "not part of an enchantment");
+                p.setItemSlot(slot, gear);
+            }
+            p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 400));
+            for (int i = 0; i < 3; i++) Sin.increase(p, 0);
+            var assassin = Sin.active(p);
+            t.assertTrue(assassin != null, "Missing assassin");
+            for (var slot : EquipmentSlot.values()) {
+                var copy = assassin.getItemBySlot(slot);
+                t.assertTrue(copy.getAllEnchantments().equals(p.getItemBySlot(slot).getAllEnchantments())
+                        && !copy.getTag().contains("Private") && copy.getAttributeModifiers(slot).isEmpty(),
+                        "Incorrect enchantment mirror " + slot);
+            }
+            assassin.hurt(p.damageSources().playerAttack(p), 8);
+            float health = assassin.getHealth();
+            t.assertTrue(health > 12 && health < 20, "Copied protection failed");
+            p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+            Sin.logout(new net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent(p));
+            Sin.advance(p, 1);
+            var resumed = Sin.active(p);
+            t.assertTrue(assassin.isRemoved() && resumed != null && resumed.getHealth() == health
+                    && resumed.getMainHandItem().getEnchantmentLevel(Enchantments.SHARPNESS) == 5
+                    && p.getEffect(MobEffects.BLINDNESS).isInfiniteDuration(), "Rejoin changed snapshot");
+            p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+            p.getMainHandItem().enchant(Enchantments.MOB_LOOTING, 3);
+            p.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 500, 2));
+            defeat(t, p, resumed);
+            t.assertTrue(p.getEffect(MobEffects.BLINDNESS).getDuration() == 400
+                    && p.getEffect(MobEffects.DIG_SLOWDOWN).getDuration() == 500
+                    && p.getEffect(MobEffects.DIG_SLOWDOWN).getAmplifier() == 2, "Other effects lost");
+            for (int i = 0; i < 7; i++) Sin.increase(p, 99);
+            var judge = Sin.active(p);
+            t.assertTrue(judge != null && judge.getMainHandItem().is(Items.NETHERITE_AXE)
+                    && judge.getMainHandItem().getEnchantmentLevel(Enchantments.MOB_LOOTING) == 3
+                    && judge.getItemBySlot(EquipmentSlot.CHEST).getEnchantmentLevel(
+                    Enchantments.ALL_DAMAGE_PROTECTION) == 4, "Judge did not copy latest gear");
+            defeat(t, p, judge);
         });
     }
 
@@ -164,12 +241,15 @@ public final class PursuitGameTests {
         var marked = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "AmbushTarget")) {
             int hits;
             @Override public boolean hurt(net.minecraft.world.damagesource.DamageSource src, float amount) {
-                if (src.getEntity() instanceof Pursuer && amount >= 10 && amount <= 15) hits++;
+                if (src.getEntity() instanceof Pursuer && Math.abs(amount - 13) < .01f) hits++;
                 return true;
             }
         };
         marked.setGameMode(GameType.SURVIVAL);
         marked.moveTo(center, 0, 0);
+        var sword = new ItemStack(Items.DIAMOND_SWORD);
+        sword.enchant(Enchantments.SHARPNESS, 5);
+        marked.setItemSlot(EquipmentSlot.MAINHAND, sword);
         for (var pos : floor) level.setBlock(pos, Blocks.STONE.defaultBlockState(), 2);
         Sin.increase(marked, 99);
         Sin.increase(marked, 99);
@@ -219,9 +299,11 @@ public final class PursuitGameTests {
             Sin.death(new net.minecraftforge.event.entity.living.LivingDeathEvent(p, p.damageSources().fall()));
             t.assertTrue(Sin.active(p) == null && Sin.points(p) == 100, "Death reset sin");
             p.setShiftKeyDown(false);
-            var bottle = item.finishUsingItem(drink, p.level(), p);
-            t.assertTrue(bottle.is(Items.GLASS_BOTTLE) && Sin.active(p) != null
-                    && Sin.active(p).getType() == Raiders.JUDGE.get(), "Full sin potion failed to summon judge");
+            Sin.advance(p, 1);
+            t.assertTrue(Sin.active(p) != null && Sin.active(p).getType() == Raiders.JUDGE.get()
+                    && p.hasEffect(MobEffects.BLINDNESS) && p.hasEffect(MobEffects.DIG_SLOWDOWN),
+                    "Death let the player escape judgment");
+            t.assertTrue(item.finishUsingItem(drink, p.level(), p) == drink, "Stacked judge on respawn");
             defeat(t, p, Sin.active(p));
             t.assertTrue(Sin.points(p) == 0, "Full sin remained");
         });
