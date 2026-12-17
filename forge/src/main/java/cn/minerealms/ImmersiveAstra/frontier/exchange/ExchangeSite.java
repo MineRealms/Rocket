@@ -77,6 +77,7 @@ final class ExchangeSite {
                     if (before != null) level.sendBlockUpdated(chest, before, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
                 }
             }
+            updateSign(chunk, site.center.offset(new BlockPos(-5, 2, -16).rotate(rotation)), "安全须知");
             updateSign(chunk, site.center.offset(new BlockPos(8, 2, -16).rotate(rotation)), "禁止开公箱");
             updateSign(chunk, site.center.offset(new BlockPos(-2, UPPER + 1, 9).rotate(rotation)), "金库专梯");
             updateSign(chunk, site.center.offset(new BlockPos(-2, LOWER + 1, 9).rotate(rotation)), "返回二层");
@@ -89,7 +90,10 @@ final class ExchangeSite {
         for (boolean front : new boolean[]{true, false}) {
             var text = front ? sign.getFrontText() : sign.getBackText();
             if (!oldTitle.equals(text.getMessage(0, false).getString())) continue;
-            if ("禁止开公箱".equals(oldTitle)) {
+            if ("安全须知".equals(oldTitle)) {
+                if (!"双手都检查".equals(text.getMessage(2, false).getString())) continue;
+                text = text.setMessage(2, Component.literal("射箭开枪即通缉"));
+            } else if ("禁止开公箱".equals(oldTitle)) {
                 text = text.setMessage(0, Component.literal("开箱或开电梯").withStyle(net.minecraft.ChatFormatting.BOLD))
                         .setMessage(1, Component.literal("全场通缉四十分钟"))
                         .setMessage(2, Component.literal("守卫分层执勤"));

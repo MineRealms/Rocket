@@ -13,6 +13,7 @@ def lidsSources = tasks.register('generateNpcStorageLids', Copy) {
         from(rootProject.file('gradle/shared/NpcCombat.java.template'))
         from(rootProject.file('gradle/shared/NpcLoadout.java.template'))
         from(rootProject.file('gradle/shared/NpcHazards.java.template'))
+        from(rootProject.file('gradle/shared/NpcGunfire.java.template'))
         from(rootProject.file('gradle/shared/NpcEmergency.java.template'))
         from(rootProject.file('gradle/shared/NpcWoodPlan.java.template'))
         from(rootProject.file('gradle/shared/NpcTask.java.template'))

@@ -1,0 +1,145 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import com.mojang.authlib.GameProfile;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.entity.projectile.Snowball;
+import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder(Bandfolk.ID)
+@PrefixGameTestTemplate(false)
+public final class CityFiringTests {
+    private static FakePlayer shooter(ServerLevel level, BlockPos at) {
+        var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "CityArcher"));
+        player.setGameMode(GameType.SURVIVAL);
+        player.moveTo(at, 0, -80);
+        return player;
+    }
+
+    @GameTest(template = "hand_meadow", batch = "city_gunfire")
+    public static void cityShotsAreLocalAndRequireDischarge(GameTestHelper test) {
+        var level = test.getLevel();
+        var chunk = new ChunkPos(test.absolutePos(BlockPos.ZERO));
+        var origin = chunk.getBlockAt(8, 225, 8);
+        var data = VillageTerritories.get(level);
+        var town = data.register(chunk.toLong(), Set.of(chunk.toLong()));
+        town.rememberFootprint(java.util.List.of(BoundingBox.fromCorners(origin.offset(-5, -1, -5), origin.offset(5, 6, 5))));
+        var other = new ChunkPos(origin.east(48)).toLong();
+        var neighbor = data.register(other, Set.of(other));
+        var archer = shooter(level, origin);
+        var passerby = shooter(level, origin.east());
+        var bow = new ItemStack(Items.BOW);
+        archer.setItemInHand(InteractionHand.MAIN_HAND, bow);
+        bow.releaseUsing(level, archer, bow.getUseDuration() - 20);
+        archer.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.ARROW, 3));
+        bow.releaseUsing(level, archer, bow.getUseDuration() - 1);
+        var arrow = new Arrow(level, archer);
+        MinecraftForge.EVENT_BUS.post(new EntityJoinLevelEvent(arrow, level, true));
+        level.addFreshEntity(new Snowball(level, archer));
+        level.addFreshEntity(new FireworkRocketEntity(level, archer, archer.getX(), archer.getY(), archer.getZ(),
+                new ItemStack(Items.FIREWORK_ROCKET)));
+        var guard = EntityType.VILLAGER.create(level);
+        guard.moveTo(origin, 0, 0);
+        level.addFreshEntity(new Arrow(level, guard));
+        test.assertTrue(town.wanted.isEmpty(), "No ammo, short draw, reload, snowball, handheld firework or guard shot raised an alarm");
+
+        archer.moveTo(origin.below(40), 0, -90);
+        bow.releaseUsing(level, archer, bow.getUseDuration() - 20);
+        var outside = shooter(level, origin.east(24));
+        var incoming = new Arrow(level, outside);
+        incoming.moveTo(origin, 0, 0);
+        level.addFreshEntity(incoming);
+        test.assertTrue(town.wanted.isEmpty(), "A shot from the mine or beyond the wall triggered city law");
+        archer.moveTo(origin, 0, -90);
+        bow.releaseUsing(level, archer, bow.getUseDuration() - 20);
+        test.assertTrue(town.wanted.keySet().equals(Set.of(archer.getUUID()))
+                        && !town.wanted.containsKey(passerby.getUUID()) && neighbor.wanted.isEmpty(),
+                "A missed shot must flag only the local shooter, even without a witness");
+        for (var ammo : new net.minecraft.world.item.Item[]{Items.ARROW, Items.FIREWORK_ROCKET}) {
+            var crossbowman = shooter(level, origin);
+            var crossbow = new ItemStack(Items.CROSSBOW);
+            var loads = new ListTag();
+            loads.add(new ItemStack(ammo).save(new CompoundTag()));
+            crossbow.getOrCreateTag().put("ChargedProjectiles", loads);
+            CrossbowItem.setCharged(crossbow, true);
+            crossbowman.setItemInHand(InteractionHand.MAIN_HAND, crossbow);
+            crossbow.use(level, crossbowman, InteractionHand.MAIN_HAND);
+            test.assertTrue(town.wanted.containsKey(crossbowman.getUUID()), "Missed crossbow shot " + ammo);
+        }
+
+        // Bandfolk must also run standalone.
+        BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse("immersiveastra:solar_fire_laser")).ifPresent(item -> {
+            var laser = new ItemStack(item);
+            passerby.setItemInHand(InteractionHand.OFF_HAND, laser);
+            laser.use(level, passerby, InteractionHand.OFF_HAND);
+            test.assertTrue(!town.wanted.containsKey(passerby.getUUID()), "Empty laser raised an alarm");
+            laser.getOrCreateTag().putInt("SolarCharge", 1);
+            laser.use(level, passerby, InteractionHand.OFF_HAND);
+            test.assertTrue(town.wanted.containsKey(passerby.getUUID()) && neighbor.wanted.isEmpty(),
+                    "Offhand laser missed the city alarm");
+        });
+        test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "city_optional_guns")
+    public static void optionalGunsRequirePower(GameTestHelper test) {
+        var level = test.getLevel();
+        var chunk = new ChunkPos(test.absolutePos(BlockPos.ZERO));
+        var origin = chunk.getBlockAt(8, 265, 8);
+        var town = VillageTerritories.get(level).register(chunk.toLong(), Set.of(chunk.toLong()));
+        town.rememberFootprint(java.util.List.of(BoundingBox.fromCorners(origin.offset(-5, -2, -5), origin.offset(5, 7, 5))));
+        for (var id : new String[]{"mrarmory:rivet", "botania:mana_gun"}) {
+            var item = BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(id));
+            if (item.isEmpty()) continue;
+            var player = shooter(level, origin);
+            var gun = new ItemStack(item.get());
+            player.moveTo(origin, 0, 0);
+            player.setItemInHand(InteractionHand.MAIN_HAND, gun);
+            var mob = EntityType.HUSK.create(level);
+            mob.moveTo(origin.south(4), 0, 0);
+            mob.setNoAi(true);
+            level.addFreshEntity(mob);
+            try {
+                gun.use(level, player, InteractionHand.MAIN_HAND);
+                test.assertTrue(!town.wanted.containsKey(player.getUUID()), "Empty gun raised alarm " + id);
+                if (id.equals("botania:mana_gun")) {
+                    var tablet = new ItemStack(BuiltInRegistries.ITEM.getOptional(
+                            ResourceLocation.parse("botania:mana_tablet")).orElseThrow());
+                    tablet.getOrCreateTag().putInt("mana", 100000);
+                    player.getInventory().setItem(2, tablet);
+                    player.getCooldowns().removeCooldown(item.get());
+                } else {
+                    player.setGameMode(GameType.CREATIVE);
+                    player.getAbilities().instabuild = true;
+                }
+                gun.use(level, player, InteractionHand.MAIN_HAND);
+                test.assertTrue(town.wanted.containsKey(player.getUUID()), "No alarm on successful shot " + id);
+            } finally {
+                mob.discard();
+            }
+        }
+        test.succeed();
+    }
+}

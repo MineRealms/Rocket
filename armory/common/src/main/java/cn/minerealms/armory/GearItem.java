@@ -16,6 +16,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.*;
 import java.util.Comparator;
@@ -95,6 +96,7 @@ final class GearItem extends Item {
                     e -> enemy(p, e) && e.getBoundingBox().inflate(.12).clip(eye, end).isPresent())
                     .stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
             if (target == null || !pay(p)) return InteractionResultHolder.fail(held);
+            level.gameEvent(GameEvent.PROJECTILE_SHOOT, p.position(), GameEvent.Context.of(p));
             hit(p, target);
             p.serverLevel().sendParticles(ParticleTypes.END_ROD, target.getX(), target.getEyeY(), target.getZ(),
                     8, .3, .3, .3, .04);

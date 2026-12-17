@@ -3,11 +3,13 @@ package cn.minerealms.astracivilization.bandfolk;
 import cn.minerealms.astracivilization.storage.NpcCombat;
 import cn.minerealms.astracivilization.storage.NpcEmergency;
 import cn.minerealms.astracivilization.storage.NpcHazards;
+import cn.minerealms.astracivilization.storage.NpcGunfire;
 import cn.minerealms.astracivilization.storage.NpcSight;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -36,6 +38,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.VanillaGameEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.FillBucketEvent;
@@ -208,14 +211,30 @@ public final class VillageRules {
         VillageTerritories.get(level).setDirty();
     }
 
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void projectileFired(EntityJoinLevelEvent event) {
+        onShot(NpcGunfire.shooter(event));
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void rayFired(VanillaGameEvent event) {
+        onShot(NpcGunfire.shooter(event));
+    }
+
+    private static void onShot(ServerPlayer player) {
+        if (player == null || player.level().dimension() != Level.OVERWORLD) return;
+        var level = player.serverLevel();
+        var village = VillageTerritories.at(level, player.blockPosition());
+        if (village == null || !village.protects(player.blockPosition())) return;
+        report(level, village, player);
+        message(player, "gunfire_alarm");
+    }
+
     static void opened(ServerLevel level, BlockPos pos, ServerPlayer player) {
         if (bypass(player) || !level.hasChunkAt(pos)) return;
         var storage = level.getBlockEntity(pos);
         if (!(storage instanceof ChestBlockEntity || storage instanceof BarrelBlockEntity || storage instanceof ShulkerBoxBlockEntity)) return;
-        var village = VillageTerritories.at(level, pos);
-        if (village == null || !witnessed(level, village, pos, player)) return;
-        report(level, village, player);
-        message(player, "storage_alarm");
+        reportIfWitnessed(player, pos, Map.of(), "storage_alarm");
     }
 
     static void attacked(HandEntity resident, DamageSource source) {
@@ -248,16 +267,16 @@ public final class VillageRules {
     }
 
     static boolean witnessed(ServerLevel level, VillageTerritories.Territory village, BlockPos pos, ServerPlayer player) {
-        return witnessed(level, village, pos, player, Map.of());
+        return !witnesses(level, village, pos, player, Map.of()).isEmpty();
     }
 
-    private static boolean witnessed(ServerLevel level, VillageTerritories.Territory village, BlockPos pos,
-                                       ServerPlayer player, Map<BlockPos, BlockState> beforePlacement) {
-        return !level.getEntitiesOfClass(HandEntity.class, new AABB(pos).inflate(WITNESS_RANGE),
+    private static List<HandEntity> witnesses(ServerLevel level, VillageTerritories.Territory village, BlockPos pos,
+                                              ServerPlayer player, Map<BlockPos, BlockState> beforePlacement) {
+        return level.getEntitiesOfClass(HandEntity.class, new AABB(pos).inflate(WITNESS_RANGE),
                 hand -> hand.commander() == null && !hand.wasHired()
                         && Objects.equals(hand.homeVillage(), village.id)
                         && village.canRespondFrom(hand.blockPosition())
-                        && canWitness(hand, player, pos, beforePlacement)).isEmpty();
+                        && canWitness(hand, player, pos, beforePlacement));
     }
 
     static boolean canSeeSuspect(HandEntity resident, ServerPlayer player) {
@@ -533,8 +552,12 @@ public final class VillageRules {
         if (bypass(player)) return false;
         var level = player.serverLevel();
         var village = VillageTerritories.at(level, pos);
-        if (village == null || !witnessed(level, village, pos, player, beforePlacement)) return false;
+        if (village == null) return false;
+        var observers = witnesses(level, village, pos, player, beforePlacement);
+        if (observers.isEmpty()) return false;
         report(level, village, player);
+        // Record the sighting now. A witness may turn away before its next ten-tick threat scan.
+        observers.forEach(hand -> hand.witnessedDangerousPlayer(player));
         message(player, alert);
         return true;
     }

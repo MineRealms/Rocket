@@ -247,6 +247,17 @@ public final class ExchangeGameTests {
                 .map(BlockPos::immutable).toList();
         t.assertTrue(cells.stream().noneMatch(p -> level.getBlockState(p).is(Blocks.ENDER_CHEST)),
                 "Private booth still contains an ender chest");
+        var rules = cells.stream().map(level::getBlockEntity)
+                .filter(net.minecraft.world.level.block.entity.SignBlockEntity.class::isInstance)
+                .map(net.minecraft.world.level.block.entity.SignBlockEntity.class::cast)
+                .filter(sign -> "安全须知".equals(sign.getFrontText().getMessage(0, false).getString()))
+                .findFirst().orElseThrow();
+        t.assertTrue("射箭开枪即通缉".equals(rules.getFrontText().getMessage(2, false).getString()), "New firing notice missing");
+        rules.setText(rules.getFrontText().setMessage(2, net.minecraft.network.chat.Component.literal("双手都检查")), true);
+        var signChunk = level.getChunkAt(rules.getBlockPos());
+        ExchangeLaw.loadBooths(new net.minecraftforge.event.level.ChunkEvent.Load(signChunk, false));
+        ExchangeSite.index(level).finishBooths(level);
+        t.assertTrue("射箭开枪即通缉".equals(rules.getFrontText().getMessage(2, false).getString()), "Old firing notice not upgraded");
         var oldFixture = site.center.offset(-11, 1, -10);
         var chunk = level.getChunkAt(oldFixture);
         var original = level.getBlockState(oldFixture);
@@ -348,6 +359,55 @@ public final class ExchangeGameTests {
         player.moveTo(pos, 0, 0);
         level.addNewPlayer(player);
         return player;
+    }
+
+    @GameTest(template = "drift_empty", batch = "exchange_firearms")
+    public static void exchangeShotsTriggerImmediateCollectiveAlarm(GameTestHelper t) {
+        var level = world(t, Exchange.MARS);
+        var center = new BlockPos(640, level.getMaxBuildHeight() - 36, 640);
+        var forced = loadSite(level, center, center.east(18));
+        ExchangeSite.index(level).register(level, center);
+        var gunner = visitor(level, center.above());
+        var guest = visitor(level, center.east(16).above());
+        var outside = visitor(level, center.east(17).above());
+        var observer = visitor(level, center.above(2));
+        try {
+            observer.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+            var gun = new ItemStack(cn.minerealms.ImmersiveAstra.frontier.gear.FrontierGear.LASER.get());
+            gunner.setItemInHand(InteractionHand.MAIN_HAND, gun);
+            gun.use(level, gunner, InteractionHand.MAIN_HAND);
+            var incoming = new net.minecraft.world.entity.projectile.Arrow(level, outside);
+            incoming.moveTo(center.above(), 0, 0);
+            level.addFreshEntity(incoming);
+            t.assertTrue(!ExchangeLaw.wanted(gunner) && !ExchangeLaw.wanted(guest) && !ExchangeLaw.wanted(outside),
+                    "An empty gun or incoming arrow alerted the exchange");
+            gun.getOrCreateTag().putInt("SolarCharge", 2);
+            gunner.setXRot(-90);
+            gun.use(level, gunner, InteractionHand.MAIN_HAND);
+            t.assertTrue(ExchangeLaw.wanted(gunner) && ExchangeLaw.wanted(guest)
+                            && guest.getEffect(Exchange.WANTED.get()).getDuration() == 48000
+                            && !ExchangeLaw.wanted(observer) && !ExchangeLaw.wanted(outside),
+                    "One laser shot should alert the whole exchange immediately");
+            for (var player : new ServerPlayer[]{gunner, guest}) {
+                player.removeEffect(Exchange.WANTED.get());
+                player.getPersistentData().remove("AstraExchangeWarrant");
+            }
+            gun.use(level, gunner, InteractionHand.MAIN_HAND);
+            t.assertTrue(!ExchangeLaw.wanted(gunner) && gun.getTag().getInt("SolarCharge") == 1,
+                    "Cooldown attempt was treated as a shot");
+            var bow = new ItemStack(Items.BOW);
+            guest.setItemInHand(InteractionHand.MAIN_HAND, bow);
+            guest.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.ARROW));
+            bow.releaseUsing(level, guest, bow.getUseDuration() - 20);
+            t.assertTrue(ExchangeLaw.wanted(guest) && ExchangeLaw.wanted(gunner)
+                            && !ExchangeLaw.wanted(observer) && !ExchangeLaw.wanted(outside),
+                    "Bow shot from the perimeter did not respect the exchange boundary");
+        } finally {
+            for (var player : new ServerPlayer[]{gunner, guest, outside, observer})
+                level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+            forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false));
+        }
+        t.succeed();
     }
 
     private static void exerciseAlarm(GameTestHelper t, ServerLevel level, ExchangeSite site, BlockPos pad, ItemStack key) {

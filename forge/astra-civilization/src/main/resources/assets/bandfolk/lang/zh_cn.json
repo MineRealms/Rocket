@@ -28,6 +28,7 @@
   "village.bandfolk.no_lord": "领主已死，本村的雇佣权已失效。",
   "village.bandfolk.permit_lost": "领主已死，你的村庄雇佣权已失效。",
   "village.bandfolk.lord_killed": "你杀死了领主，全村原住民正在通缉你！",
+  "village.bandfolk.gunfire_alarm": "你在城邦内射箭或开枪，已被本城通缉！",
   "village.bandfolk.storage_alarm": "你打开了村庄的储物箱，全村原住民已收到警报！",
   "village.bandfolk.protected_land": "村民阻止了你改变村庄里的方块或液体，你已被本村通缉！",
   "village.bandfolk.placement_alarm": "村民看见你在村庄里放置了方块，你已被本村通缉！",

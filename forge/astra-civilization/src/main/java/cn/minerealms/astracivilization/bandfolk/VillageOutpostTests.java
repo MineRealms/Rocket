@@ -739,8 +739,21 @@ public final class VillageOutpostTests {
             test.assertTrue(level.isNight() && guard.getTarget() == null && strikes.get() == 0,
                     "A guard attacked a neutral visitor before the alarm");
             var barrel = (Container) level.getBlockEntity(chest);
-            HandGuard.opened(new PlayerContainerEvent.Open(visitor, ChestMenu.threeRows(103, visitor.getInventory(), barrel)));
-            test.assertTrue(VillageRules.canPursue(guard, visitor), "The witnessed night trespass did not raise an alarm");
+            var menu = ChestMenu.threeRows(103, visitor.getInventory(), barrel);
+            try {
+                // The visitor is east of the sentry. Compare identical openings behind
+                // its back and in front, then look away before its next threat scan.
+                guard.setYHeadRot(90);
+                HandGuard.opened(new PlayerContainerEvent.Open(visitor, menu));
+                test.assertTrue(!village.wanted.containsKey(visitor.getUUID()), "An unseen opening raised an alarm");
+                guard.setYHeadRot(-90);
+                HandGuard.opened(new PlayerContainerEvent.Open(visitor, menu));
+                test.assertTrue(VillageRules.canPursue(guard, visitor), "A witnessed opening did not raise an alarm");
+                guard.setYHeadRot(0);
+            } catch (RuntimeException failure) {
+                restore.run();
+                throw failure;
+            }
         }).thenWaitUntil(() -> test.assertTrue(strikes.get() > 0, "The awake guard did not reach and hit the reported player at night"))
                 .thenExecute(() -> visitor.setPos(Vec3.atBottomCenterOf(chest.east(16))))
                 .thenWaitUntil(() -> test.assertTrue(guard.getTarget() != visitor, "The guard kept chasing outside the village"))

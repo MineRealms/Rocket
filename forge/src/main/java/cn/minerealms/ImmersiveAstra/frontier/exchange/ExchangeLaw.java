@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.frontier.exchange;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
+import cn.minerealms.ImmersiveAstra.storage.NpcGunfire;
 import cn.minerealms.ImmersiveAstra.storage.NpcSight;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -21,6 +22,8 @@ import net.minecraft.world.item.trading.Merchant;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.VanillaGameEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.event.entity.player.*;
@@ -105,6 +108,23 @@ public final class ExchangeLaw {
         if (event.isWasDeath()) clearDeath(player);
         else if (event.getOriginal().getPersistentData().contains(EXPIRY))
             player.getPersistentData().putLong(EXPIRY, event.getOriginal().getPersistentData().getLong(EXPIRY));
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void projectileFired(EntityJoinLevelEvent event) {
+        onShot(NpcGunfire.shooter(event));
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void rayFired(VanillaGameEvent event) {
+        onShot(NpcGunfire.shooter(event));
+    }
+
+    private static void onShot(ServerPlayer player) {
+        if (player == null) return;
+        var level = player.serverLevel();
+        var site = ExchangeSite.at(level, player.blockPosition());
+        if (site != null) alarm(level, site, player);
     }
 
     static boolean weapon(ItemStack stack) {

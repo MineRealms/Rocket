@@ -28,6 +28,7 @@
   "village.bandfolk.no_lord": "The lord is dead and village hiring rights have expired.",
   "village.bandfolk.permit_lost": "Your hiring rights expired when the lord died.",
   "village.bandfolk.lord_killed": "The village is hunting you for killing its lord!",
+  "village.bandfolk.gunfire_alarm": "You fired a weapon inside this city. You are now wanted here!",
   "village.bandfolk.storage_alarm": "Opening village storage alerted its residents!",
   "village.bandfolk.protected_land": "A resident stopped you from changing blocks or fluids. You are now wanted in this village!",
   "village.bandfolk.placement_alarm": "A resident saw you place a block. You are now wanted in this village!",
