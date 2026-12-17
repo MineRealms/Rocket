@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.frontier.mars;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentWeaponLayer;
 import cn.minerealms.ImmersiveAstra.frontier.banking.Banking;
+import cn.minerealms.ImmersiveAstra.frontier.raid.Raiders;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.ArmedModel;
 import net.minecraft.client.model.HierarchicalModel;
@@ -47,6 +48,8 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
     }
 
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {
+        for (var raider : java.util.List.of(Raiders.REGULAR, Raiders.ELITE))
+            event.registerEntityRenderer(raider.get(), ctx -> new RedvaultRenderer<>(ctx, raider.getId().getPath(), false));
         for (var citizen : MarsFrontier.GUILDS)
             event.registerEntityRenderer(citizen.get(), ctx -> new RedvaultRenderer<>(ctx, citizen.getId().getPath(), false));
         event.registerEntityRenderer(MarsFrontier.WARDEN.get(), ctx -> new RedvaultRenderer<>(ctx, "mars_city_warden", true));

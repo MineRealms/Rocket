@@ -1,6 +1,8 @@
 {
   "replace": false,
   "values": [
+    "immersiveastra:interstellar_raider",
+    "immersiveastra:elite_interstellar_raider",
     "immersiveastra:exchange_guard",
     "immersiveastra:interstellar_trader",
     "immersiveastra:ceres_black_marketeer",

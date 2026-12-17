@@ -100,6 +100,19 @@ public final class AlienTerritory {
 
     static boolean isPost(BlockState state) { return state.is(POSTS); }
 
+    public static boolean isSettlement(ServerLevel level, BlockPos pos) {
+        if (!level.hasChunkAt(pos)) return false;
+        if (settlementNear(level, pos, null) != null) return true;
+        for (var mob : level.getEntitiesOfClass(PathfinderMob.class, new AABB(pos).inflate(16),
+                entity -> entity instanceof ResidentBehavior.Resident && entity.isAlive())) {
+            var behavior = ResidentBehavior.of(mob);
+            if (behavior == null) continue;
+            var own = behavior.district(level);
+            if (own != null && own.claim().structure() == null && own.contains(pos)) return true;
+        }
+        return false;
+    }
+
     static boolean coversAction(ServerLevel level, AlienSettlementLaw.District district, BlockPos action) {
         return district.contains(action) && (district.claim().structure() == null || settlementNear(level, action, district.claim()) != null);
     }

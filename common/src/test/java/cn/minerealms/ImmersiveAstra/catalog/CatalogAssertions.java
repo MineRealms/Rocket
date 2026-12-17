@@ -15,7 +15,7 @@ public final class CatalogAssertions {
             require(ItemCatalog.find(page.icon).page() == page, page.icon);
         }
         require(pages.size() == 9, "page count");
-        require(ItemCatalog.entries().size() == 719, "review ID changes against both registries");
+        require(ItemCatalog.entries().size() == 722, "review ID changes against both registries");
         for (String id : ItemCatalog.LEGACY) require(ItemCatalog.find(id) == null, id);
         for (var entry : ItemCatalog.entries()) {
             require(entry.id().matches("[a-z0-9_]+"), entry.id());
@@ -27,7 +27,8 @@ public final class CatalogAssertions {
         require(ItemCatalog.find("europan_iceleaf").page() == CatalogPage.EXPLORATION, "iceleaf");
         require(ItemCatalog.find("exchange_white_bricks").page() == CatalogPage.SETTLEMENTS, "exchange masonry");
         for (var id : List.of("exchange_key", "interstellar_trader_spawn_egg", "exchange_guard_spawn_egg",
-                "ceres_black_marketeer_spawn_egg")) {
+                "ceres_black_marketeer_spawn_egg", "interstellar_raider_spawn_egg",
+                "elite_interstellar_raider_spawn_egg", "interstellar_omen_potion")) {
             require(ItemCatalog.find(id).page() == CatalogPage.EXPLORATION, id);
         }
         var magic = Set.of("gtceu", "thaumcraft", "astralsorcery", "botania", "pollution");
