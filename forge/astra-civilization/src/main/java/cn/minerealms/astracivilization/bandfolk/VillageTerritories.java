@@ -95,6 +95,13 @@ final class VillageTerritories extends SavedData {
                     : footprint.stream().anyMatch(piece -> NpcSettlementFootprint.contains(piece, pos, NpcSettlementFootprint.EDGE, 6));
         }
 
+        // A gun fired over town is still inside its airspace. Do not expand building/loot rules.
+        boolean protectsFromGunfire(BlockPos pos) {
+            if (footprint.isEmpty()) return contains(pos) && (terrainHeight == null || pos.getY() >= terrainHeight.min());
+            return footprint.stream().anyMatch(piece -> pos.getY() >= piece.minY() - 6
+                    && NpcSettlementFootprint.column(piece, pos, NpcSettlementFootprint.EDGE));
+        }
+
         boolean includesBuildingHeight(BlockPos pos) {
             return footprint.stream().anyMatch(piece -> NpcSettlementFootprint.column(piece, pos, 0)
                     && pos.getY() >= piece.minY() + (piece.getXSpan() == 87 && piece.getZSpan() == 87 ? 5 : 0)

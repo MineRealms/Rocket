@@ -22,7 +22,7 @@ public final class AirPatrols {
                 || level.getGameTime() % 1200 != 0 || level.players().isEmpty() || !Raiders.surfaceWorld(level)
                 || !level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)) return;
         for (var watcher : level.players()) {
-            if (watcher.isSpectator() || !watcher.isAlive() || level.random.nextInt(12) != 0
+            if (watcher.isSpectator() || !watcher.isAlive() || level.random.nextInt(8) != 0
                     || !level.canSeeSky(watcher.blockPosition())) continue;
             for (int i = 0; i < 4; ++i) {
                 float yaw = level.random.nextFloat() * 360;

@@ -34,6 +34,16 @@ public final class ArmoredVehicles {
 
     public static final RegistryObject<EntityType<Aircraft>> FIGHTER = aircraft("space_fighter", 3.75f, 2.25f);
     public static final RegistryObject<EntityType<Aircraft>> BOMBER = aircraft("space_bomber", 4.5f, 2.4f);
+    static final RegistryObject<EntityType<MountedGun>> AA_GUN = gun("anti_air_gun");
+    static final RegistryObject<EntityType<MountedGun>> FIELD_GUN = gun("ground_machine_gun");
+    static final RegistryObject<Item> AA_KIT = ITEMS.register("anti_air_gun_kit", () -> new MountedGun.Kit(true));
+    static final RegistryObject<Item> FIELD_KIT = ITEMS.register("ground_machine_gun_kit", () -> new MountedGun.Kit(false));
+
+    private static RegistryObject<EntityType<MountedGun>> gun(String name) {
+        return ENTITIES.register(name, () -> EntityType.Builder.of(MountedGun::new, MobCategory.MISC)
+                .sized(1.3f, 1.55f).clientTrackingRange(10).updateInterval(1).build(id(name).toString()));
+    }
+
     static final RegistryObject<EntityType<ImpactBomb>> BOMB = ENTITIES.register("impact_bomb",
             () -> EntityType.Builder.<ImpactBomb>of(ImpactBomb::new, MobCategory.MISC).sized(.98f, .98f).fireImmune()
                     .clientTrackingRange(12).updateInterval(2).build(id("impact_bomb").toString()));

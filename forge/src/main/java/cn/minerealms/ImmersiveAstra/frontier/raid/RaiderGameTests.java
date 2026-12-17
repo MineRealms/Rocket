@@ -135,7 +135,31 @@ public final class RaiderGameTests {
     @GameTest(template = "drift_empty", batch = "raider_waves")
     public static void waves(GameTestHelper t) {
         var level = t.getLevel();
-        var center = t.absolutePos(BlockPos.ZERO).atY(level.getMaxBuildHeight() - 15);
+        // Patrols can land 29 blocks outside this tiny fixture. Loaded terrain alone does
+        // not make the spawned raiders visible to ServerLevel entity queries.
+        var chunk = new net.minecraft.world.level.ChunkPos(t.absolutePos(BlockPos.ZERO));
+        var center = chunk.getMiddleBlockPosition(level.getMaxBuildHeight() - 15);
+        var ticket = net.minecraft.server.level.TicketType.create("astra_test_raid",
+                java.util.Comparator.comparingLong(net.minecraft.world.level.ChunkPos::toLong), 120);
+        var area = net.minecraft.world.level.ChunkPos.rangeClosed(chunk, 2).toList();
+        for (var pos : area) {
+            level.getChunkSource().addRegionTicket(ticket, pos, 2, pos, true);
+            level.getChunk(pos.x, pos.z);
+        }
+        t.startSequence().thenWaitUntil(() -> {
+            for (var pos : area) t.assertTrue(level.isPositionEntityTicking(pos.getMiddleBlockPosition(center.getY())),
+                    "Raid perimeter not ticking at " + pos);
+        }).thenExecute(() -> {
+            try {
+                runWaves(t, center);
+            } finally {
+                for (var pos : area) level.getChunkSource().removeRegionTicket(ticket, pos, 2, pos, true);
+            }
+        });
+    }
+
+    private static void runWaves(GameTestHelper t, BlockPos center) {
+        var level = t.getLevel();
         var player = visitor(level, center);
         var bottle = Raiders.POTION.get().finishUsingItem(new ItemStack(Raiders.POTION.get()), level, player);
         t.assertTrue(bottle.is(Items.GLASS_BOTTLE) && player.hasEffect(Raiders.OMEN.get()), "Outside drink did not wait");

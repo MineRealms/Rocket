@@ -274,6 +274,126 @@ public final class AircraftGameTests {
         t.succeed();
     }
 
+    @GameTest(template = "drift_empty", batch = "air_guns")
+    public static void mounts(GameTestHelper t) {
+        var level = t.getLevel();
+        var pad = sky(t).below();
+        t.assertTrue(MountedGun.inArc(false,-45) && !MountedGun.inArc(true,-45)
+                && !MountedGun.inArc(false,-46) && MountedGun.inArc(true,-46), "Overlapping firing arcs");
+        for (boolean aa : new boolean[]{false,true}) {
+            level.setBlockAndUpdate(pad, Blocks.STONE.defaultBlockState());
+            var player = player(t);
+            var kit = new ItemStack((aa ? ArmoredVehicles.AA_KIT : ArmoredVehicles.FIELD_KIT).get());
+            player.setItemInHand(InteractionHand.MAIN_HAND, kit);
+            var use = new UseOnContext(player, InteractionHand.MAIN_HAND,
+                    new BlockHitResult(pad.getCenter(), Direction.UP, pad, false));
+            t.assertTrue(kit.getItem().useOn(use).consumesAction() && kit.isEmpty(), "Could not place gun");
+            var gun = level.getEntitiesOfClass(MountedGun.class, new AABB(sky(t)).inflate(2)).get(0);
+            var start = gun.position();
+            gun.interact(player, InteractionHand.MAIN_HAND);
+            gun.positionRider(player);
+            t.assertTrue(MountControls.occupied(player), "Operator did not mount");
+            player.zza = 1;
+            var low = target(t, player.getEyePosition().add(0,-.4,5));
+            var high = target(t, player.getEyePosition().add(0,6,0));
+            player.setXRot(aa ? 0 : -90);
+            gun.controls(player, Aircraft.FIRE);
+            gun.tick();
+            t.assertTrue(high.getHealth() == 100 && low.getHealth() == 100, "Out-of-arc shot");
+            player.setXRot(aa ? -90 : 0);
+            gun.tick();
+            gun.tick();
+            t.assertTrue(aa ? high.getHealth() >= 55 && high.getHealth() <= 62 && low.getHealth() == 100
+                    : low.getHealth() == 82 && high.getHealth() == 100, "Mount damage or cooldown "
+                    + high.getHealth() + "/" + low.getHealth());
+            t.assertTrue(gun.position().equals(start), "Gun moved under throttle");
+            low.discard();
+            high.discard();
+            player.stopRiding();
+            level.removeBlock(pad,false);
+            gun.tick();
+            t.assertTrue(gun.isRemoved(), "Floating gun after losing its base");
+        }
+        t.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "air_motion")
+    public static void rollAndPack(GameTestHelper t) {
+        var p = player(t);
+        var plane = deploy(t,p,false);
+        var impostor = player(t);
+        plane.controls(impostor, Aircraft.ROLL_RIGHT);
+        t.assertTrue(plane.roll(0) == 0, "Remote roll");
+        plane.controls(p, Aircraft.ROLL_LEFT);
+        t.runAfterDelay(12, () -> t.assertTrue(plane.roll(0) < -120 && plane.roll(0) > -240, "Missing roll"));
+        t.runAfterDelay(26, () -> {
+            t.assertTrue(plane.roll(0) == 0, "Roll did not level out");
+            p.stopRiding();
+            t.assertTrue(!VehicleRecovery.recover(plane, impostor), "Non-owner collected aircraft");
+            plane.interact(p, InteractionHand.MAIN_HAND);
+            t.assertTrue(VehicleRecovery.recover(plane,p) && plane.isRemoved() && !p.isPassenger()
+                    && !VehicleRecovery.recover(plane,p), "Aircraft not recovered exactly once");
+            t.succeed();
+        });
+    }
+
+    @GameTest(template = "drift_empty", batch = "air_impact")
+    public static void impact(GameTestHelper t) {
+        var level = t.getLevel();
+        var p = player(t);
+        var plane = deploy(t,p,false);
+        var start = sky(t);
+        var wall = start.south(3);
+        level.setBlockAndUpdate(wall, Blocks.OBSIDIAN.defaultBlockState());
+        plane.setDeltaMovement(0,0,1.7);
+        plane.tick();
+        var tag = new net.minecraft.nbt.CompoundTag();
+        plane.addAdditionalSaveData(tag);
+        float afterWall = tag.getFloat("Hull");
+        t.assertTrue(afterWall < 200 && afterWall > 190, "No wall impact damage " + afterWall);
+        level.removeBlock(wall,false);
+        p.stopRiding();
+        var floor = start.below(16);
+        level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        t.runAfterDelay(36, () -> {
+            plane.addAdditionalSaveData(tag);
+            t.assertTrue(plane.onGround() && tag.getFloat("Hull") <= afterWall - 10, "No hard landing damage");
+            plane.discard();
+            level.removeBlock(floor,false);
+            t.succeed();
+        });
+    }
+
+    @GameTest(template = "drift_empty", batch = "air_water")
+    public static void water(GameTestHelper t) {
+        var level = t.getLevel();
+        var pos = sky(t).below(6);
+        for (var b : BlockPos.betweenClosed(pos.offset(-5,-4,-4),pos.offset(5,0,6)))
+            level.setBlock(b, Blocks.WATER.defaultBlockState(), 2);
+        var plane = ArmoredVehicles.BOMBER.get().create(level);
+        plane.moveTo(pos.west(3), 0, 0);
+        level.addFreshEntity(plane);
+        var tank = ArmoredVehicles.VEHICLE.get().create(level);
+        tank.moveTo(pos.east(3).north(2).below(),0,0);
+        level.addFreshEntity(tank);
+        var p = player(t);
+        tank.interact(p, InteractionHand.MAIN_HAND);
+        double startZ = tank.getZ();
+        p.zza = 1;
+        t.runAfterDelay(17, () -> {
+            var tag = new net.minecraft.nbt.CompoundTag();
+            plane.addAdditionalSaveData(tag);
+            t.assertTrue(tag.getFloat("Hull") == 310 && plane.getY() > pos.getY() + .4,
+                    "Plane submerged or wrong water damage " + tag + " " + plane.getY());
+            t.assertTrue(tank.getZ() > startZ + .8 && tank.getY() > pos.getY(), "Tank sank " + tank.position());
+            t.assertTrue(VehicleRecovery.recover(tank,p) && tank.isRemoved(), "Tank recall failed");
+            plane.discard();
+            for (var b : BlockPos.betweenClosed(pos.offset(-5,-4,-4),pos.offset(5,0,6)))
+                level.setBlock(b, Blocks.AIR.defaultBlockState(), 2);
+            t.succeed();
+        });
+    }
+
     @GameTest(template = "drift_empty", batch = "air_pilot")
     public static void controls(GameTestHelper t) {
         var p = player(t);

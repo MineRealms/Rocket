@@ -1,7 +1,7 @@
 package cn.minerealms.ImmersiveAstra.frontier.vehicle;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -18,14 +18,14 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
+
 
 final class AirWeapons {
     static final int RANGE = 64;
     static final int CANNON_DAMAGE = 28;
     private static final ResourceKey<DamageType> CANNON = ResourceKey.create(Registries.DAMAGE_TYPE,
             ArmoredVehicles.id("aircraft_cannon"));
-    private static final DustParticleOptions TRACER = new DustParticleOptions(new Vector3f(.24f,.88f,1f), .88f);
+
     private AirWeapons() {}
 
     static boolean fire(ServerLevel level, Aircraft plane, LivingEntity pilot, Vec3 direction) {
@@ -68,19 +68,25 @@ final class AirWeapons {
     }
 
     private static void cannon(ServerLevel level, Aircraft plane, LivingEntity pilot, Vec3 direction) {
+        shoot(level, plane, pilot, direction, RANGE, CANNON_DAMAGE);
+    }
+
+    static void shoot(ServerLevel level, net.minecraft.world.entity.Entity mount, LivingEntity pilot,
+                      Vec3 direction, int range, float power) {
         var start = pilot.getEyePosition();
         Vec3 end = start;
-        for (int d = 1; d <= RANGE; d++) {
+        for (int d = 1; d <= range; d++) {
             var next = start.add(direction.scale(d));
             if (!level.hasChunkAt(BlockPos.containing(next)) || !level.getWorldBorder().isWithinBounds(BlockPos.containing(next)))
                 break;
             end = next;
         }
-        end = level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, pilot)).getLocation();
+        var block = level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, pilot));
+        end = block.getLocation();
         double nearest = start.distanceToSqr(end);
         net.minecraft.world.entity.Entity hit = null;
-        for (var entity : level.getEntities(plane, new AABB(start, end).inflate(.15),
-                e -> e.isAlive() && e.isPickable() && !e.isSpectator() && !plane.isPassengerOfSameVehicle(e))) {
+        for (var entity : level.getEntities(mount, new AABB(start, end).inflate(.15),
+                e -> e.isAlive() && e.isPickable() && !e.isSpectator() && !mount.isPassengerOfSameVehicle(e))) {
             var box = entity.getBoundingBox().inflate(.08);
             var contact = box.contains(start) ? start : box.clip(start, end).orElse(null);
             if (contact == null || start.distanceToSqr(contact) >= nearest) continue;
@@ -89,17 +95,18 @@ final class AirWeapons {
             end = contact;
         }
         // A patrolling pilot must not start a second fight by shooting through a bystander.
-        if (hit != null && (!(pilot instanceof StarPilot) || plane.target(level) == hit)
+        if (hit != null && (!(pilot instanceof StarPilot) || mount instanceof Aircraft plane && plane.target(level) == hit)
                 && !(pilot instanceof Player a && hit instanceof Player b && !a.canHarmPlayer(b))) {
             var damage = level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(CANNON);
-            hit.hurt(new DamageSource(damage, plane, pilot), CANNON_DAMAGE);
+            hit.hurt(new DamageSource(damage, mount, pilot), power);
         }
-        var muzzle = plane.position().add(0,.82,0).add(Vec3.directionFromRotation(0, plane.getYRot()).scale(1.65));
-        int steps = Math.min(16, (int)Math.ceil(muzzle.distanceTo(end)));
-        for (int i = 0; i <= steps; i++) {
-            var point = muzzle.lerp(end, i / (double)Math.max(1, steps));
-            level.sendParticles(TRACER, point.x, point.y, point.z, 1, 0, 0, 0, 0);
-        }
-        level.playSound(null, plane.blockPosition(), SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS, .7f, 1.75f);
+        var muzzle = mount instanceof MountedGun ? mount.position().add(0,1.35,0).add(direction.scale(.94))
+                : mount.position().add(0,.82,0).add(Vec3.directionFromRotation(0, mount.getYRot()).scale(1.65));
+        int color = mount instanceof MountedGun gun ? gun.antiAir() ? 0xff632b : 0xffbe3d : 0x37dbff;
+        ArmoredVehicleNetwork.trace(mount, muzzle, end, color);
+        level.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 3, .045, .045, .045, .02);
+        if (hit != null || block.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK)
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, end.x, end.y, end.z, 7, .08, .08, .08, .14);
+        level.playSound(null, mount.blockPosition(), SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS, .7f, 1.75f);
     }
 }

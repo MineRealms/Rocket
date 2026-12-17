@@ -171,6 +171,29 @@ def kit(bomber):
     return draw
 
 
+def emplacement(aa):
+    def draw(r):
+        mark = orange if aa else 0xa1ac65
+        r(6,9,4,5,ink)
+        r(7,9,1,5,alloy)
+        r(2,13,12,2,ink)
+        r(4,13,8,1,rim)
+        for i in range(4):
+            r(4-i,10+i,2,2,dark)
+            r(10+i,10+i,2,2,dark)
+        for offset in ([0,3] if aa else [0]):
+            for i in range(6):
+                x,y = 6+i+offset,6-i if aa else 5
+                r(x,y,2,3,ink)
+                r(x,y,1,1,rim)
+            r(11+offset,1 if aa else 5,2,2,mark)
+        r(1,5,8,6,ink)
+        r(2,6,6,3,alloy)
+        r(2,6,5,1,mark)
+        r(6,8,2,2,gold)
+    return draw
+
+
 def pilot(r):
     r(0,0,64,64,dark)
     r(0,8,36,9,white)
@@ -206,5 +229,7 @@ if __name__ == "__main__":
             assert any(abs(u[i]*v[i-1]-v[i]*u[i-1]) > 1e-6 for i in range(3)), row
         (path / f"{key}.json").write_text("[\n" + ",\n".join(json.dumps(row,separators=(',',':')) for row in mesh) + "\n]\n")
         sprite(ART / f"textures/item/{key}_kit.png",16,16,kit(bomber))
+    sprite(ART / "textures/item/anti_air_gun_kit.png",16,16,emplacement(True))
+    sprite(ART / "textures/item/ground_machine_gun_kit.png",16,16,emplacement(False))
     sprite(ART / "textures/entity/star_pilot.png",64,64,pilot)
     sprite(ART / "textures/entity/aircraft_white.png",2,2,lambda r:r(0,0,2,2,0xffffff))

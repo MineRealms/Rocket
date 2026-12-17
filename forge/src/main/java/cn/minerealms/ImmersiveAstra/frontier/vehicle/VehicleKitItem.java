@@ -34,6 +34,7 @@ final class VehicleKitItem extends Item {
         if (vehicle == null) return InteractionResult.FAIL;
         vehicle.setYRot(Direction.fromYRot(player.getYRot()).toYRot());
         vehicle.setPos(Vec3.atBottomCenterOf(pos));
+        VehicleRecovery.claim(vehicle, player);
         vehicle.setIntegrity(stack.hasTag() && stack.getTag().contains("HullIntegrity")
                 ? stack.getTag().getFloat("HullIntegrity") : ArmoredVehicle.MAX_INTEGRITY);
         vehicle.setClimbing(stack.hasTag() && stack.getTag().getBoolean("ClimbMode"));

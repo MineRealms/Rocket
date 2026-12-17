@@ -225,9 +225,10 @@ public final class VillageRules {
         if (player == null || player.level().dimension() != Level.OVERWORLD) return;
         var level = player.serverLevel();
         var village = VillageTerritories.at(level, player.blockPosition());
-        if (village == null || !village.protects(player.blockPosition())) return;
+        if (village == null || !village.protectsFromGunfire(player.blockPosition())) return;
+        boolean alreadyWanted = village.wanted.getOrDefault(player.getUUID(), 0L) > level.getGameTime();
         report(level, village, player);
-        message(player, "gunfire_alarm");
+        if (!alreadyWanted) message(player, "gunfire_alarm");
     }
 
     static void opened(ServerLevel level, BlockPos pos, ServerPlayer player) {

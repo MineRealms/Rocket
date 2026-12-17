@@ -142,7 +142,8 @@ public final class ArmoredVehicle extends Entity {
         float throttle = driver == null ? 0 : driver.zza;
         float desiredSpeed = throttle >= 0 ? throttle * (climbing() ? .18f : .34f)
                 : throttle * (climbing() ? .12f : .20f);
-        if (isInWater() || isInLava()) desiredSpeed *= .35f;
+        if (isInWaterOrBubble()) desiredSpeed *= .68f;
+        else if (isInLava()) desiredSpeed *= .35f;
         boolean braking = throttle == 0 || speed * throttle < 0;
         speed = Mth.approach(speed, desiredSpeed, braking ? .062f : .034f);
 
@@ -157,6 +158,11 @@ public final class ArmoredVehicle extends Entity {
         jumpRequested = false;
         double fall = jump ? SPRING_LAUNCH_SPEED
                 : isNoGravity() ? getDeltaMovement().y : Math.max(-.75, getDeltaMovement().y - .08);
+        if (isInWaterOrBubble()) {
+            double depth = getFluidHeight(net.minecraft.tags.FluidTags.WATER);
+            fall = Mth.clamp((depth - .38) * .55 + getDeltaMovement().y * .28, -.12, .36);
+            resetFallDistance();
+        }
         move(MoverType.SELF, new Vec3(travel.x, fall, travel.z));
         var moved = position().subtract(origin);
         if (ramming && moved.horizontalDistance() >= RAM_SPEED)
@@ -275,12 +281,12 @@ public final class ArmoredVehicle extends Entity {
         if (level().isClientSide) return InteractionResult.SUCCESS;
         if (player.isShiftKeyDown() && player.getItemInHand(hand).isEmpty() && Math.abs(speed) < .05
                 && player.mayBuild() && level().mayInteract(player, blockPosition())) {
-            var kit = getPickResult();
-            if (!player.addItem(kit)) player.drop(kit, false);
-            discard();
+            VehicleRecovery.recover(this, player);
             return InteractionResult.CONSUME;
         }
-        return player.startRiding(this) ? InteractionResult.CONSUME : InteractionResult.PASS;
+        if (!player.startRiding(this)) return InteractionResult.PASS;
+        VehicleRecovery.claim(this, player);
+        return InteractionResult.CONSUME;
     }
 
     @Override public ItemStack getPickResult() {

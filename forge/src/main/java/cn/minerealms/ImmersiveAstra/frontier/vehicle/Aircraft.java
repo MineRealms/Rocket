@@ -5,6 +5,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -24,7 +27,12 @@ import java.util.UUID;
 
 /** Server-authoritative, single-seat VTOL. The two variants have different flight and weapon envelopes. */
 public final class Aircraft extends Entity {
-    static final int ASCEND = 1, DESCEND = 2, FIRE = 4;
+    static final int ASCEND = 1, DESCEND = 2, FIRE = 4, ROLL_LEFT = 8, ROLL_RIGHT = 16;
+    private static final EntityDataAccessor<Long> ROLL = SynchedEntityData.defineId(Aircraft.class, EntityDataSerializers.LONG);
+    private static final int ROLL_TICKS = 24;
+    private double diveDistance;
+    private int nextWaterDamage;
+    private float bank, previousBank;
     private float hull;
     private int input, inputUntil, driverId;
     private long readyAt;
@@ -42,7 +50,17 @@ public final class Aircraft extends Entity {
         hull = maxHull();
     }
 
-    @Override protected void defineSynchedData() {}
+    @Override protected void defineSynchedData() { entityData.define(ROLL, 0L); }
+
+    float roll(float partial) {
+        float lean = Mth.lerp(partial, previousBank, bank);
+        long start = entityData.get(ROLL);
+        if (start == 0) return lean;
+        float elapsed = (level().getGameTime() + 1 - Math.abs(start)) + partial;
+        if (elapsed < 0 || elapsed >= ROLL_TICKS) return lean;
+        float t = elapsed / ROLL_TICKS;
+        return lean + Math.signum(start) * 360f * t * t * (3 - 2 * t);
+    }
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket() { return NetworkHooks.getEntitySpawningPacket(this); }
     boolean bomber() { return getType() == ArmoredVehicles.BOMBER.get(); }
     static int maxHull(boolean bomber) { return bomber ? 320 : 200; }
@@ -91,12 +109,12 @@ public final class Aircraft extends Entity {
         if (level().isClientSide) return InteractionResult.SUCCESS;
         if (player.isShiftKeyDown() && player.getMainHandItem().isEmpty() && onGround()
                 && player.mayBuild() && level().mayInteract(player, blockPosition())) {
-            var kit = getPickResult();
-            if (!player.addItem(kit)) player.drop(kit, false);
-            discard();
+            VehicleRecovery.recover(this, player);
             return InteractionResult.CONSUME;
         }
         if (!player.startRiding(this)) return InteractionResult.PASS;
+        player.stopUsingItem();
+        VehicleRecovery.claim(this, player);
         player.displayClientMessage(Component.translatable("aircraft.immersiveastra.controls",
                 Component.keybind("key.jump"), Component.keybind("key.sprint"), Component.keybind("key.attack")), true);
         return InteractionResult.CONSUME;
@@ -111,15 +129,25 @@ public final class Aircraft extends Entity {
     void controls(ServerPlayer driver, int flags) {
         if (getFirstPassenger() != driver || driver.isSpectator() || !driver.isAlive()) return;
         driverId = driver.getId();
-        input = flags & 7;
+        int requested = flags & (ROLL_LEFT | ROLL_RIGHT);
+        long now = level().getGameTime() + 1;
+        long last = Math.abs(entityData.get(ROLL));
+        if ((requested == ROLL_LEFT || requested == ROLL_RIGHT) && (input & requested) == 0
+                && (last == 0 || now - last >= ROLL_TICKS) && !onGround()
+                && level().noCollision(this, getBoundingBox().move(0, -1, 0))) {
+            entityData.set(ROLL, requested == ROLL_LEFT ? -now : now);
+        }
+        input = flags & 31;
         inputUntil = tickCount + 10;
     }
 
     private Vec3 fly(ServerPlayer driver) {
         if (driver.getId() != driverId || tickCount > inputUntil) input = 0;
-        setYRot(Mth.approachDegrees(getYRot(), driver.getYRot(), bomber() ? 6 : 10));
+        float turn = Mth.wrapDegrees(driver.getYRot() - getYRot());
+        float limit = bomber() ? 7 : 11;
+        setYRot(getYRot() + Mth.clamp(turn * .32f, -limit, limit));
         float pitch = Mth.clamp(driver.getXRot(), -60, 60);
-        setXRot(Mth.approach(getXRot(), pitch, 5));
+        setXRot(getXRot() + Mth.clamp((pitch - getXRot()) * .26f, -6, 6));
         double vertical = ((input & ASCEND) != 0 ? 1 : 0) - ((input & DESCEND) != 0 ? 1 : 0);
         if ((input & FIRE) != 0) fire(driver, driver.getLookAngle());
         var forward = Vec3.directionFromRotation(getXRot(), getYRot());
@@ -176,12 +204,17 @@ public final class Aircraft extends Entity {
     @Override public void tick() {
         super.tick();
         if (!(level() instanceof ServerLevel level)) {
+            previousBank = bank;
+            float yawBefore = getYRot();
             if (lerpTicks > 0) {
                 float fraction = 1f / lerpTicks--;
                 setYRot(Mth.rotLerp(fraction, getYRot(), nextYaw));
                 setXRot(Mth.lerp(fraction, getXRot(), nextPitch));
                 setPos(position().lerp(next, fraction));
             }
+            float turn = Mth.wrapDegrees(getYRot() - yawBefore);
+            float desired = onGround() ? 0 : Mth.clamp(turn * 3.2f, -32, 32);
+            bank = Mth.lerp(.23f, bank, desired);
             return;
         }
         var occupant = getFirstPassenger();
@@ -199,10 +232,25 @@ public final class Aircraft extends Entity {
         } else {
             input = 0;
             setXRot(Mth.approach(getXRot(), 0, 4));
-            wanted = new Vec3(0, -.18, 0);
+            wanted = Vec3.ZERO;
         }
-        var motion = getDeltaMovement().lerp(wanted, wanted.lengthSqr() < .001 ? .34 : .20);
+        var motion = getDeltaMovement().lerp(wanted, wanted.lengthSqr() < .001 ? .29 : .22);
+        if (occupant == null) {
+            // An unpiloted aircraft cannot hover. Keep its inertia and use vanilla falling drag.
+            motion = new Vec3(motion.x, (getDeltaMovement().y - .08) * .98, motion.z);
+        }
         if (horizontalCollision && occupant instanceof StarPilot) motion = new Vec3(0, .45, 0);
+        if (isInWaterOrBubble()) {
+            if (tickCount >= nextWaterDamage) {
+                nextWaterDamage = tickCount + 20;
+                hurt(level.damageSources().drown(), 10);
+                if (occupant instanceof ServerPlayer pilot)
+                    pilot.displayClientMessage(Component.translatable("aircraft.immersiveastra.flood", Math.max(0, Mth.ceil(hull))), true);
+                if (isRemoved()) return;
+            }
+            double depth = getFluidHeight(net.minecraft.tags.FluidTags.WATER);
+            motion = new Vec3(motion.x * .36, Math.max(motion.y, Mth.clamp(depth - .12, 0, .42)), motion.z * .36);
+        }
         if (getY() + motion.y + getBbHeight() >= level.getMaxBuildHeight()) motion = motion.with(net.minecraft.core.Direction.Axis.Y, -.1);
         var nextBox = getBoundingBox().move(motion);
         if (!level.getWorldBorder().isWithinBounds(nextBox) || !level.hasChunksAt(
@@ -216,16 +264,41 @@ public final class Aircraft extends Entity {
             return;
         }
         setDeltaMovement(motion);
+        var before = position();
         move(MoverType.SELF, motion);
+        accountForImpact(level, motion, position().subtract(before));
         resetFallDistance();
+    }
+
+    private void accountForImpact(ServerLevel level, Vec3 requested, Vec3 moved) {
+        // Accumulate only an uninterrupted dive. Braking to a hover cancels the fall.
+        if (requested.y < -.30 && !isInWater()) diveDistance += Math.max(0, -moved.y);
+        else diveDistance = 0;
+        double impact = 0;
+        if (horizontalCollision) {
+            // Vanilla elytra wall damage depends on speed lost, not speed along the wall.
+            impact = (requested.horizontalDistance() - moved.horizontalDistance()) * 10 - 3;
+        }
+        if (verticalCollision) {
+            if (requested.y < 0) impact = Math.max(impact, Math.ceil(diveDistance - 3));
+            else impact = Math.max(impact, (requested.y - moved.y) * 10 - 3);
+            diveDistance = 0;
+        }
+        if (impact <= 0) return;
+        var driver = getFirstPassenger();
+        hurt(level.damageSources().flyIntoWall(), (float)impact);
+        playSound(net.minecraft.sounds.SoundEvents.ANVIL_LAND, .55f, 1.35f);
+        if (driver instanceof ServerPlayer player)
+            player.displayClientMessage(Component.translatable("aircraft.immersiveastra.crash",
+                    Math.max(0, Mth.ceil(hull)), (int)maxHull()), true);
     }
 
     @Override public void lerpTo(double x, double y, double z, float yaw, float pitch, int steps, boolean teleport) {
         next = new Vec3(x,y,z);
         nextYaw = yaw;
         nextPitch = pitch;
-        lerpTicks = 2;
-        if (teleport || position().distanceToSqr(next) > 25) {
+        lerpTicks = Mth.clamp(steps, 2, 3);
+        if (position().distanceToSqr(next) > 25) {
             lerpTicks = 0;
             setYRot(yaw);
             setXRot(pitch);
@@ -248,6 +321,7 @@ public final class Aircraft extends Entity {
         tag.putFloat("Hull", hull);
         tag.putFloat("HullMax", maxHull());
         tag.putLong("WeaponReady", readyAt);
+        if (diveDistance > 0) tag.putDouble("Dive", diveDistance);
     }
 
     void restoreHull(CompoundTag tag) {
@@ -259,5 +333,8 @@ public final class Aircraft extends Entity {
         readyAt = Math.max(0L, Math.min(tag.getLong("WeaponReady"), level().getGameTime() + 60));
     }
 
-    @Override protected void readAdditionalSaveData(CompoundTag data) { restoreHull(data); }
+    @Override protected void readAdditionalSaveData(CompoundTag data) {
+        restoreHull(data);
+        diveDistance = data.getDouble("Dive");
+    }
 }

@@ -1,6 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
 import com.mojang.authlib.GameProfile;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -100,6 +101,37 @@ public final class CityFiringTests {
             test.assertTrue(town.wanted.containsKey(passerby.getUUID()) && neighbor.wanted.isEmpty(),
                     "Offhand laser missed the city alarm");
         });
+        test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "city_mounts")
+    public static void mountedShotsAndAirspace(GameTestHelper test) {
+        var level = test.getLevel();
+        var chunk = new ChunkPos(test.absolutePos(BlockPos.ZERO));
+        var origin = chunk.getBlockAt(8, 180, 8);
+        var town = VillageTerritories.get(level).register(chunk.toLong(), Set.of(chunk.toLong()));
+        town.rememberFootprint(java.util.List.of(BoundingBox.fromCorners(origin.offset(-5,-1,-5), origin.offset(5,6,5))));
+        var shot = net.minecraft.world.level.gameevent.GameEvent.PROJECTILE_SHOOT;
+        for (String name : List.of("space_fighter", "space_bomber", "anti_air_gun", "ground_machine_gun")) {
+            var type = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.parse("immersiveastra:" + name));
+            // The civilization module also runs without the aerospace module.
+            if (type.isEmpty()) continue;
+            var craft = type.get().create(level);
+            var at = name.startsWith("space_") ? origin.above(55) : origin;
+            var p = shooter(level, at.east(25));
+            craft.moveTo(at.east(25),0,0);
+            level.addFreshEntity(craft);
+            test.assertTrue(p.startRiding(craft), "Cannot mount " + name);
+            level.gameEvent(shot,p.position(),net.minecraft.world.level.gameevent.GameEvent.Context.of(p));
+            test.assertTrue(!town.wanted.containsKey(p.getUUID()), "Out-of-town gunfire alarm");
+            craft.moveTo(at,0,0);
+            craft.positionRider(p);
+            test.assertTrue(!town.wanted.containsKey(p.getUUID()), "Mount alone triggered city alarm");
+            level.gameEvent(shot,p.position(),net.minecraft.world.level.gameevent.GameEvent.Context.of(p));
+            test.assertTrue(town.wanted.containsKey(p.getUUID()), "Unreported gunfire from " + name);
+            p.stopRiding();
+            craft.discard();
+        }
         test.succeed();
     }
 

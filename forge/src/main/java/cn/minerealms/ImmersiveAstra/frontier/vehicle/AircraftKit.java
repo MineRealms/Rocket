@@ -28,6 +28,7 @@ final class AircraftKit extends Item {
         var plane = (bomber ? ArmoredVehicles.BOMBER : ArmoredVehicles.FIGHTER).get().create(level);
         if (plane == null) return InteractionResult.FAIL;
         plane.moveTo(pad, Direction.fromYRot(pilot.getYRot()).toYRot(), 0);
+        VehicleRecovery.claim(plane, pilot);
         if (kit.hasTag()) plane.restoreHull(kit.getTag());
         var box = plane.getBoundingBox();
         if (!level.getWorldBorder().isWithinBounds(box) || !level.noCollision(plane, box)
@@ -42,6 +43,8 @@ final class AircraftKit extends Item {
 
     @Override public void appendHoverText(ItemStack stack, Level level, List<Component> lines, TooltipFlag flags) {
         lines.add(Component.translatable("aircraft.immersiveastra.hull", Aircraft.maxHull(bomber)));
+        lines.add(Component.translatable("aircraft.immersiveastra.roll", Component.keybind("key.immersiveastra.roll_left"),
+                Component.keybind("key.immersiveastra.roll_right"), Component.keybind("key.immersiveastra.recover")));
         lines.add(Component.translatable("aircraft.immersiveastra.controls", Component.keybind("key.jump"),
                 Component.keybind("key.sprint"), Component.keybind("key.attack")));
         lines.add(Component.translatable(bomber ? "aircraft.immersiveastra.bomb" : "aircraft.immersiveastra.gun",

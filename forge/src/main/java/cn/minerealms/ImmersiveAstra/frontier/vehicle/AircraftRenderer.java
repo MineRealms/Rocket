@@ -6,6 +6,9 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -31,6 +34,7 @@ public final class AircraftRenderer extends EntityRenderer<Aircraft> {
     private static final ResourceLocation WHITE = ArmoredVehicles.id("textures/entity/aircraft_white.png");
     private final List<Panel> opaque = new ArrayList<>();
     private final List<Panel> glass = new ArrayList<>();
+    private final PlayerModel<AbstractClientPlayer> pilot, slimPilot;
 
     private record Panel(int rgb, int alpha, boolean lit, float[] vertices, Vector3f normal) {
         void draw(PoseStack.Pose transform, VertexConsumer buffer, int light) {
@@ -46,6 +50,8 @@ public final class AircraftRenderer extends EntityRenderer<Aircraft> {
     private AircraftRenderer(EntityRendererProvider.Context context, String name) {
         super(context);
         shadowRadius = 1.4f;
+        pilot = new PlayerModel<>(context.bakeLayer(ModelLayers.PLAYER), false);
+        slimPilot = new PlayerModel<>(context.bakeLayer(ModelLayers.PLAYER_SLIM), true);
         var file = ArmoredVehicles.id("airframes/" + name + ".json");
         try (var reader = Minecraft.getInstance().getResourceManager().openAsReader(file)) {
             for (var v : new Gson().fromJson(reader, float[][].class)) {
@@ -61,6 +67,8 @@ public final class AircraftRenderer extends EntityRenderer<Aircraft> {
 
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ArmoredVehicles.BOMB.get(), net.minecraft.client.renderer.entity.TntRenderer::new);
+        event.registerEntityRenderer(ArmoredVehicles.AA_GUN.get(), MountedGunRenderer::new);
+        event.registerEntityRenderer(ArmoredVehicles.FIELD_GUN.get(), MountedGunRenderer::new);
         for (var type : List.of(ArmoredVehicles.FIGHTER, ArmoredVehicles.BOMBER))
             event.registerEntityRenderer(type.get(), context -> new AircraftRenderer(context, type.getId().getPath()));
     }
@@ -69,13 +77,32 @@ public final class AircraftRenderer extends EntityRenderer<Aircraft> {
 
     @Override public void render(Aircraft plane, float yaw, float partial, PoseStack stack,
                                  MultiBufferSource buffers, int light) {
+        var mc = Minecraft.getInstance();
+        if (mc.options.getCameraType().isFirstPerson() && mc.getCameraEntity() != null
+                && mc.getCameraEntity().getVehicle() == plane) return;
         stack.pushPose();
-        stack.mulPose(Axis.YP.rotationDegrees(-Mth.rotLerp(partial, plane.yRotO, plane.getYRot())));
+        float heading = Mth.rotLerp(partial, plane.yRotO, plane.getYRot());
+        stack.mulPose(Axis.YP.rotationDegrees(-heading));
         stack.translate(0, .85, 0);
-        stack.mulPose(Axis.XP.rotationDegrees(.28f * Mth.lerp(partial, plane.xRotO, plane.getXRot())));
-        float roll = Mth.clamp(Mth.wrapDegrees(plane.getYRot() - plane.yRotO) * -1.4f, -13, 13);
-        stack.mulPose(Axis.ZP.rotationDegrees(roll));
+        stack.mulPose(Axis.XP.rotationDegrees((plane.onGround() ? 0 : .28f) * Mth.lerp(partial, plane.xRotO, plane.getXRot())));
+        stack.mulPose(Axis.ZP.rotationDegrees(plane.roll(partial)));
         stack.translate(0, -.85, 0);
+        if (plane.getFirstPassenger() instanceof AbstractClientPlayer rider && !rider.isInvisible()) {
+            var skin = "slim".equals(rider.getModelName()) ? slimPilot : pilot;
+            stack.pushPose();
+            stack.translate(0, 1.45, plane.bomber() ? .375 : .1875);
+            stack.scale(.68f, -.68f, -.68f);
+            skin.riding = true;
+            skin.setupAnim(rider, 0, 0, rider.tickCount + partial,
+                    Mth.clamp(Mth.wrapDegrees(rider.getViewYRot(partial) - heading), -42, 42),
+                    Mth.clamp(rider.getViewXRot(partial), -18, 18));
+            skin.leftArm.xRot = skin.rightArm.xRot = -1.15f;
+            skin.leftSleeve.copyFrom(skin.leftArm);
+            skin.rightSleeve.copyFrom(skin.rightArm);
+            skin.renderToBuffer(stack, buffers.getBuffer(RenderType.entityCutoutNoCull(rider.getSkinTextureLocation())),
+                    light, OverlayTexture.NO_OVERLAY, 1, 1, 1, 1);
+            stack.popPose();
+        }
         stack.scale(.0625f, .0625f, .0625f);
         var solid = buffers.getBuffer(RenderType.entityCutoutNoCull(WHITE));
         for (var panel : opaque) panel.draw(stack.last(), solid, light);
