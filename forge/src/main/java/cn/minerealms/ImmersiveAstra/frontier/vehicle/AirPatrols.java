@@ -1,0 +1,62 @@
+package cn.minerealms.ImmersiveAstra.frontier.vehicle;
+
+import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.frontier.raid.Raiders;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import javax.annotation.Nullable;
+
+@Mod.EventBusSubscriber(modid = IA.MODID)
+public final class AirPatrols {
+    private AirPatrols() {}
+    @SubscribeEvent public static void tick(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)
+                || level.getGameTime() % 1200 != 0 || level.players().isEmpty() || !Raiders.surfaceWorld(level)
+                || !level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)) return;
+        for (var watcher : level.players()) {
+            if (watcher.isSpectator() || !watcher.isAlive() || level.random.nextInt(12) != 0
+                    || !level.canSeeSky(watcher.blockPosition())) continue;
+            for (int i = 0; i < 4; ++i) {
+                float yaw = level.random.nextFloat() * 360;
+                var start = watcher.position().subtract(Vec3.directionFromRotation(0, yaw).scale(36));
+                var pos = BlockPos.containing(start);
+                if (!level.isPositionEntityTicking(pos)) continue;
+                double y = Math.max(watcher.getY(), level.getHeight(Heightmap.Types.MOTION_BLOCKING,
+                        pos.getX(), pos.getZ())) + 18 + level.random.nextInt(9);
+                if (y + 3 >= level.getMaxBuildHeight()) continue;
+                if (spawn(level, new Vec3(start.x, y, start.z), yaw, level.random.nextInt(3) == 0) != null) return;
+            }
+        }
+    }
+
+    @Nullable static Aircraft spawn(ServerLevel level, Vec3 pos, float yaw, boolean bomber) {
+        var center = BlockPos.containing(pos);
+        if (!Raiders.surfaceWorld(level) || !level.isPositionEntityTicking(center)
+                || !level.hasChunksAt(center.offset(-3, 0, -3), center.offset(3, 0, 3))
+                || !level.getEntitiesOfClass(Aircraft.class, new AABB(pos,pos).inflate(112), Aircraft::patrol).isEmpty())
+            return null;
+        var craft = (bomber ? ArmoredVehicles.BOMBER : ArmoredVehicles.FIGHTER).get().create(level);
+        var pilot = ArmoredVehicles.PILOT.get().create(level);
+        if (craft == null || pilot == null) return null;
+        craft.moveTo(pos.x, pos.y, pos.z, yaw, 0);
+        pilot.moveTo(pos.x, pos.y + .4, pos.z, yaw, 0);
+        craft.beginPatrol();
+        var box = craft.getBoundingBox();
+        if (!level.getWorldBorder().isWithinBounds(box) || !level.noCollision(craft, box)
+                || !level.isUnobstructed(craft) || !level.addFreshEntity(craft)) return null;
+        if (!level.addFreshEntity(pilot) || !pilot.startRiding(craft)) {
+            pilot.discard();
+            craft.discard();
+            return null;
+        }
+        return craft;
+    }
+}

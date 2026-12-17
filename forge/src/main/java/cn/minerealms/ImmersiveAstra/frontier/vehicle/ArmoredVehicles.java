@@ -32,12 +32,27 @@ public final class ArmoredVehicles {
             ENTITIES.register("spring_tank", () -> EntityType.Builder.of(ArmoredVehicle::new, MobCategory.MISC)
                     .sized(2.0f, 2.0f).clientTrackingRange(10).updateInterval(1).build(id("spring_tank").toString()));
 
+    public static final RegistryObject<EntityType<Aircraft>> FIGHTER = aircraft("space_fighter", 3.75f, 2.25f);
+    public static final RegistryObject<EntityType<Aircraft>> BOMBER = aircraft("space_bomber", 4.5f, 2.4f);
+    public static final RegistryObject<EntityType<StarPilot>> PILOT = ENTITIES.register("star_pilot",
+            () -> EntityType.Builder.of(StarPilot::new, MobCategory.MISC).sized(.6f, 1.84f)
+                    .clientTrackingRange(12).build(id("star_pilot").toString()));
+    static final RegistryObject<Item> FIGHTER_KIT = ITEMS.register("space_fighter_kit", () -> new AircraftKit(false));
+    static final RegistryObject<Item> BOMBER_KIT = ITEMS.register("space_bomber_kit", () -> new AircraftKit(true));
+
+    private static RegistryObject<EntityType<Aircraft>> aircraft(String name, float width, float height) {
+        return ENTITIES.register(name, () -> EntityType.Builder.of(Aircraft::new, MobCategory.MISC)
+                .sized(width, height).clientTrackingRange(12).updateInterval(1).build(id(name).toString()));
+    }
+
     static ResourceLocation id(String path) { return ResourceLocation.fromNamespaceAndPath(IA.MODID, path); }
 
     public static void register(IEventBus bus) {
         ITEMS.register(bus);
         ENTITIES.register(bus);
         SERIALIZERS.register(bus);
+        bus.addListener((net.minecraftforge.event.entity.EntityAttributeCreationEvent e) ->
+                e.put(PILOT.get(), StarPilot.attributes().build()));
         ArmoredVehicleNetwork.register();
     }
 

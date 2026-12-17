@@ -81,7 +81,10 @@ public final class RaiderGameTests {
         t.assertTrue(Raiders.night(13000) && !Raiders.night(23000) && !Raiders.night(6000)
                 && Raiders.weight(100, false) == 10 && Raiders.weight(100, true) == 5, "Night schedule or weights");
         var level = t.getLevel();
-        var pos = t.absolutePos(new BlockPos(3, 2, 3));
+        // Keep both the mob and its scattered drops inside the test's ticking chunk.
+        var pos = new net.minecraft.world.level.ChunkPos(t.absolutePos(BlockPos.ZERO))
+                .getMiddleBlockPosition(level.getMaxBuildHeight() - 38);
+        t.assertTrue(level.isPositionEntityTicking(pos), "Raider loot test has no ticking chunk at " + pos);
         for (boolean elite : new boolean[]{false, true}) {
             var type = (elite ? Raiders.ELITE : Raiders.REGULAR).get();
             var mob = type.spawn(level, pos, MobSpawnType.EVENT);

@@ -56,6 +56,7 @@ public final class Sin {
 
     static boolean civilian(LivingEntity victim) {
         if (victim instanceof Enemy) return false;
+        if (victim instanceof cn.minerealms.ImmersiveAstra.frontier.vehicle.StarPilot) return true;
         if (victim instanceof AbstractVillager || victim instanceof ExchangeMerchant
                 || ExchangeSecurity.staff(victim)) return true;
         return victim instanceof ResidentBehavior.Resident resident && resident.residentBehavior() != null

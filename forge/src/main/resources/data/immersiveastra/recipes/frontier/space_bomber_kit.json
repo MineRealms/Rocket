@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " G ",
+    "SHS",
+    "FWF"
+  ],
+  "key": {
+    "G": {
+      "item": "minecraft:tinted_glass"
+    },
+    "S": {
+      "tag": "immersiveastra:vehicle_steel_blocks"
+    },
+    "H": {
+      "item": "immersiveastra:armored_vehicle_hull"
+    },
+    "F": {
+      "item": "minecraft:fire_charge"
+    },
+    "W": {
+      "item": "minecraft:tnt"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:space_bomber_kit"
+  }
+}

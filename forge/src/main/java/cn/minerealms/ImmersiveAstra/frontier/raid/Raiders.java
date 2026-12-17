@@ -91,7 +91,7 @@ public final class Raiders {
         });
     }
 
-    static boolean surfaceWorld(Level level) {
+    public static boolean surfaceWorld(Level level) {
         return level.dimension() == Level.OVERWORLD || PLANETS.contains(level.dimension().location().toString());
     }
 

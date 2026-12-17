@@ -52,6 +52,8 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
             event.registerEntityRenderer(raider.get(), ctx -> new RedvaultRenderer<>(ctx, raider.getId().getPath(), false));
         for (var hunter : java.util.List.of(Raiders.ASSASSIN, Raiders.JUDGE))
             event.registerEntityRenderer(hunter.get(), ctx -> new RedvaultRenderer<>(ctx, hunter.getId().getPath(), false));
+        event.registerEntityRenderer(cn.minerealms.ImmersiveAstra.frontier.vehicle.ArmoredVehicles.PILOT.get(),
+                ctx -> new RedvaultRenderer<>(ctx, "star_pilot", false));
         for (var citizen : MarsFrontier.GUILDS)
             event.registerEntityRenderer(citizen.get(), ctx -> new RedvaultRenderer<>(ctx, citizen.getId().getPath(), false));
         event.registerEntityRenderer(MarsFrontier.WARDEN.get(), ctx -> new RedvaultRenderer<>(ctx, "mars_city_warden", true));
@@ -130,6 +132,12 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
             var hand = entity.getMainArm() == HumanoidArm.RIGHT ? rightArm : leftArm;
             hand.xRot -= attackTime * 1.8f;
             if (entity instanceof GuildTrader trader && trader.isTrading()) leftArm.xRot = -1.2f;
+            if (entity.getVehicle() instanceof cn.minerealms.ImmersiveAstra.frontier.vehicle.Aircraft) {
+                leftLeg.xRot = rightLeg.xRot = -1.32f;
+                leftArm.xRot = rightArm.xRot = -1.1f;
+                leftArm.zRot = -.21f;
+                rightArm.zRot = .21f;
+            }
         }
     }
 }
