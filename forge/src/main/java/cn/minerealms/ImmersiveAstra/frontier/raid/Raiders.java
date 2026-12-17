@@ -50,6 +50,15 @@ public final class Raiders {
     static final RegistryObject<MobEffect> OMEN = EFFECTS.register("interstellar_omen",
             () -> new MobEffect(MobEffectCategory.HARMFUL, 0xbd233c) {});
     static final RegistryObject<Item> POTION = ITEMS.register("interstellar_omen_potion", OmenPotion::new);
+    static final RegistryObject<Item> ASSASSIN_POTION = ITEMS.register("assassin_potion", AssassinPotion::new);
+    public static final RegistryObject<EntityType<Pursuer>> ASSASSIN = pursuer("interstellar_assassin");
+    public static final RegistryObject<EntityType<Pursuer>> JUDGE = pursuer("grand_judge");
+
+    // A pursuit is saved once on the player. The physical attacker is only its live representation.
+    private static RegistryObject<EntityType<Pursuer>> pursuer(String name) {
+        return MOBS.register(name, () -> EntityType.Builder.of(Pursuer::new, MobCategory.MONSTER)
+                .sized(.63f, 1.94f).clientTrackingRange(9).noSave().noSummon().build(id(name).toString()));
+    }
     private static final TagKey<Biome> HABITATS = TagKey.create(Registries.BIOME, id("raider_habitats"));
     private static final TagKey<EntityType<?>> NIGHT_MOBS = TagKey.create(Registries.ENTITY_TYPE, id("night_hostiles"));
     static final Set<String> PLANETS = Set.of("gcyr:luna", "gcyr:venus", "gcyr:mars", "gcyr:mercury",
@@ -72,6 +81,8 @@ public final class Raiders {
         bus.addListener((EntityAttributeCreationEvent event) -> {
             event.put(REGULAR.get(), StarRaider.attributes(false).build());
             event.put(ELITE.get(), StarRaider.attributes(true).build());
+            event.put(ASSASSIN.get(), Pursuer.attributes().build());
+            event.put(JUDGE.get(), Pursuer.attributes().build());
         });
         bus.addListener((SpawnPlacementRegisterEvent event) -> {
             for (var type : List.of(REGULAR, ELITE))

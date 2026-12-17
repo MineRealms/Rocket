@@ -1,4 +1,13 @@
 {
+  "entity.immersiveastra.interstellar_assassin": "星际刺客",
+  "entity.immersiveastra.grand_judge": "大审判者",
+  "item.immersiveastra.assassin_potion": "刺客药水",
+  "sin.immersiveastra.potion": "仅创造物品栏提供。罪恶值 30～90 点召来星际刺客，100 点召来大审判者。",
+  "sin.immersiveastra.insufficient": "罪恶值 %s/100，未达到 30 点，刺客药水未消耗。",
+  "sin.immersiveastra.status": "罪恶值 %s %s/100  ·  追杀概率 %s%%",
+  "sin.immersiveastra.invasion": "%s 已锁定你！只有你能对其造成伤害。",
+  "sin.immersiveastra.unavailable": "已有追杀、通缉中或当前无法战斗，药水未消耗。",
+  "sin.immersiveastra.waiting": "追杀者正在等待落脚点，进入开阔地后会现身。",
   "entity.immersiveastra.interstellar_raider": "星际劫掠者",
   "entity.immersiveastra.elite_interstellar_raider": "精英星际劫掠者",
   "item.immersiveastra.interstellar_raider_spawn_egg": "星际劫掠者刷怪蛋",

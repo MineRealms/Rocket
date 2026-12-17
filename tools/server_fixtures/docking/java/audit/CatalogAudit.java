@@ -118,7 +118,7 @@ public final class CatalogAudit {
                 problems.add("GT role " + base);
         });
         var forgeOnly = Set.of(
-                "interstellar_raider_spawn_egg", "elite_interstellar_raider_spawn_egg", "interstellar_omen_potion",
+                "interstellar_raider_spawn_egg", "elite_interstellar_raider_spawn_egg", "interstellar_omen_potion", "assassin_potion",
                 "exchange_white_bricks", "exchange_key", "interstellar_trader_spawn_egg",
                 "exchange_guard_spawn_egg", "ceres_black_marketeer_spawn_egg",
                 "sulfur_cress", "prism_grain", "europan_iceleaf",

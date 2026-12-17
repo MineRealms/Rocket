@@ -76,6 +76,7 @@ final class MindController extends Item {
     }
 
     static boolean command(ServerPlayer player, Mob mob) {
+        if (mob instanceof cn.minerealms.ImmersiveAstra.frontier.raid.Pursuer) return false;
         if (!mob.isAlive() || mob.level() != player.level() || !player.hasLineOfSight(mob)
                 || mob.distanceToSqr(player) > 36 || hired(mob) || CONTROLS.containsKey(mob)) return false;
         var control = new Control(mob, player.getUUID());

@@ -1,4 +1,13 @@
 {
+  "entity.immersiveastra.interstellar_assassin": "Interstellar Assassin",
+  "entity.immersiveastra.grand_judge": "Grand Judge",
+  "item.immersiveastra.assassin_potion": "Assassin Potion",
+  "sin.immersiveastra.potion": "Creative inventory only. Summons an assassin at 30–90 sin or the Grand Judge at 100.",
+  "sin.immersiveastra.insufficient": "Sin %s/100. Requires at least 30. Potion not consumed.",
+  "sin.immersiveastra.status": "Sin %s %s/100  ·  Pursuit chance %s%%",
+  "sin.immersiveastra.invasion": "%s has marked you! Only you can hurt them.",
+  "sin.immersiveastra.unavailable": "Pursuit active, wanted, or combat unavailable. Potion not consumed.",
+  "sin.immersiveastra.waiting": "A pursuer is waiting for safe footing. Move into the open.",
   "entity.immersiveastra.interstellar_raider": "Interstellar Raider",
   "entity.immersiveastra.elite_interstellar_raider": "Elite Interstellar Raider",
   "item.immersiveastra.interstellar_raider_spawn_egg": "Interstellar Raider Spawn Egg",
