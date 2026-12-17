@@ -31,7 +31,7 @@ public final class AirPatrols {
                 if (!level.isPositionEntityTicking(pos)) continue;
                 double y = Math.max(watcher.getY(), level.getHeight(Heightmap.Types.MOTION_BLOCKING,
                         pos.getX(), pos.getZ())) + 18 + level.random.nextInt(9);
-                if (y + 3 >= level.getMaxBuildHeight()) continue;
+                if (y > Aircraft.MAX_ALTITUDE) continue;
                 if (spawn(level, new Vec3(start.x, y, start.z), yaw, level.random.nextInt(3) == 0) != null) return;
             }
         }
@@ -39,8 +39,8 @@ public final class AirPatrols {
 
     @Nullable static Aircraft spawn(ServerLevel level, Vec3 pos, float yaw, boolean bomber) {
         var center = BlockPos.containing(pos);
-        if (!Raiders.surfaceWorld(level) || !level.isPositionEntityTicking(center)
-                || !level.hasChunksAt(center.offset(-3, 0, -3), center.offset(3, 0, 3))
+        if (pos.y > Aircraft.MAX_ALTITUDE || !Raiders.surfaceWorld(level) || !level.isPositionEntityTicking(center)
+                || !level.hasChunksAt(center.getX() - 3, center.getZ() - 3, center.getX() + 3, center.getZ() + 3)
                 || !level.getEntitiesOfClass(Aircraft.class, new AABB(pos,pos).inflate(112), Aircraft::patrol).isEmpty())
             return null;
         var craft = (bomber ? ArmoredVehicles.BOMBER : ArmoredVehicles.FIGHTER).get().create(level);

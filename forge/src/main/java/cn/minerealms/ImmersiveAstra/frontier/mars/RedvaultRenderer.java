@@ -63,6 +63,11 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
         event.registerEntityRenderer(cn.minerealms.ImmersiveAstra.frontier.exchange.Exchange.BROKER.get(), ctx -> new RedvaultRenderer<>(ctx, "ceres_black_marketeer", false));
     }
 
+    public static net.minecraft.client.model.EntityModel<cn.minerealms.ImmersiveAstra.frontier.vehicle.StarPilot>
+    cockpitPilot(EntityRendererProvider.Context context) {
+        return new Suit<>(context.bakeLayer(CITIZEN));
+    }
+
     @Override public ResourceLocation getTextureLocation(T entity) { return texture; }
 
     @Override protected void scale(T entity, PoseStack pose, float partialTick) {

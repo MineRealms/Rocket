@@ -46,6 +46,11 @@ public final class ArmoredVehicleControls {
         if (event.getEntity().getVehicle() instanceof Aircraft) event.setCanceled(true);
     }
 
+    @SubscribeEvent public static void seatedPilot(net.minecraftforge.client.event.RenderLivingEvent.Pre<?, ?> event) {
+        if (event.getEntity() instanceof StarPilot pilot && pilot.getVehicle() instanceof Aircraft)
+            event.setCanceled(true);
+    }
+
     private ArmoredVehicleControls() {}
 
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {

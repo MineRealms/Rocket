@@ -21,6 +21,7 @@ final class AircraftKit extends Item {
         var pilot = context.getPlayer();
         if (pilot == null || pilot.isSpectator() || context.getClickedFace() != Direction.UP) return InteractionResult.PASS;
         var pad = context.getClickedPos().above();
+        if (pad.getY() > Aircraft.MAX_ALTITUDE) return InteractionResult.FAIL;
         var kit = context.getItemInHand();
         if (!pilot.mayUseItemAt(pad, Direction.UP, kit) || !context.getLevel().mayInteract(pilot, pad))
             return InteractionResult.FAIL;
@@ -43,6 +44,7 @@ final class AircraftKit extends Item {
 
     @Override public void appendHoverText(ItemStack stack, Level level, List<Component> lines, TooltipFlag flags) {
         lines.add(Component.translatable("aircraft.immersiveastra.hull", Aircraft.maxHull(bomber)));
+        lines.add(Component.translatable("aircraft.immersiveastra.ceiling", Aircraft.MAX_ALTITUDE));
         lines.add(Component.translatable("aircraft.immersiveastra.roll", Component.keybind("key.immersiveastra.roll_left"),
                 Component.keybind("key.immersiveastra.roll_right"), Component.keybind("key.immersiveastra.recover")));
         lines.add(Component.translatable("aircraft.immersiveastra.controls", Component.keybind("key.jump"),

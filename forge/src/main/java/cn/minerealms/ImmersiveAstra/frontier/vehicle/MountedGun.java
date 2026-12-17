@@ -6,6 +6,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -27,8 +30,11 @@ import net.minecraftforge.network.NetworkHooks;
 
 /** Manually operated emplacement. The kit has no handheld firing action. */
 public final class MountedGun extends Entity {
-    private long readyAt;
+    // Positive elevation, negative Minecraft pitch. Low passes are covered by both weapons at 30–35°.
+    static final int AA_MIN_ELEVATION = 30, FIELD_MAX_ELEVATION = 35;
+    private static final EntityDataAccessor<Long> READY_AT = SynchedEntityData.defineId(MountedGun.class, EntityDataSerializers.LONG);
     private int firingUntil = -1, nextHint;
+    private boolean leftBarrel;
 
     public MountedGun(EntityType<? extends MountedGun> type, Level level) {
         super(type, level);
@@ -41,9 +47,22 @@ public final class MountedGun extends Entity {
         var below = blockPosition().below();
         return level().getBlockState(below).isFaceSturdy(level(), below, Direction.UP);
     }
-    @Override protected void defineSynchedData() {}
+    @Override protected void defineSynchedData() { entityData.define(READY_AT, 0L); }
+    long readyAt() { return entityData.get(READY_AT); }
+    int range() { return antiAir() ? AirWeapons.AA_RANGE : AirWeapons.RANGE; }
+    int pivot() { return antiAir() ? 24 : 22; }
+
+    Vec3 nextMuzzle(Vec3 direction) {
+        var tip = position().add(0, pivot() / 16.0, 0).add(direction.scale((antiAir() ? 44 : 37) / 16.0));
+        if (!antiAir()) return tip;
+        leftBarrel = !leftBarrel;
+        return tip.add(Vec3.directionFromRotation(0, getYRot() + 90).scale((leftBarrel ? 5 : -5) / 16.0));
+    }
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket() {
         return NetworkHooks.getEntitySpawningPacket(this);
+    }
+    @Override public net.minecraft.world.phys.AABB getBoundingBoxForCulling() {
+        return getBoundingBox().inflate(1.7, 2.4, 1.7);
     }
     @Override public boolean isPickable() { return !isRemoved(); }
     @Override public boolean canBeCollidedWith() { return !isRemoved(); }
@@ -51,8 +70,8 @@ public final class MountedGun extends Entity {
     @Override protected boolean canAddPassenger(Entity rider) { return !isVehicle() && rider instanceof Player; }
     @Override protected void positionRider(Entity rider, MoveFunction move) {
         if (!hasPassenger(rider)) return;
-        Vec3 seat = position().subtract(Vec3.directionFromRotation(0, rider.getYRot()).scale(.34));
-        move.accept(rider, seat.x, seat.y + .02, seat.z);
+        Vec3 seat = position().subtract(Vec3.directionFromRotation(0, rider.getYRot()).scale(.96));
+        move.accept(rider, seat.x, seat.y + .24, seat.z);
     }
     @Override protected void removePassenger(Entity rider) {
         firingUntil = -1;
@@ -61,7 +80,7 @@ public final class MountedGun extends Entity {
 
     @Override public ItemStack getPickResult() {
         var stack = new ItemStack((antiAir() ? ArmoredVehicles.AA_KIT : ArmoredVehicles.FIELD_KIT).get());
-        if (readyAt > level().getGameTime()) addAdditionalSaveData(stack.getOrCreateTag());
+        if (readyAt() > level().getGameTime()) addAdditionalSaveData(stack.getOrCreateTag());
         return stack;
     }
 
@@ -84,11 +103,12 @@ public final class MountedGun extends Entity {
 
     static boolean inArc(boolean antiAir, float pitch) {
         if (!Float.isFinite(pitch) || Math.abs(pitch) > 90) return false;
-        return antiAir ? pitch < -45 : pitch >= -45;
+        return antiAir ? -pitch >= AA_MIN_ELEVATION : -pitch <= FIELD_MAX_ELEVATION;
     }
 
     static Component hint(boolean aa) {
-        return Component.translatable(aa ? "gun.immersiveastra.aa" : "gun.immersiveastra.field");
+        return aa ? Component.translatable("gun.immersiveastra.aa", AA_MIN_ELEVATION, AirWeapons.AA_RANGE)
+                : Component.translatable("gun.immersiveastra.field", FIELD_MAX_ELEVATION);
     }
 
     void controls(ServerPlayer player, int flags) {
@@ -108,8 +128,9 @@ public final class MountedGun extends Entity {
         if (!(getFirstPassenger() instanceof ServerPlayer player) || !player.isAlive() || player.isSpectator()) return;
         setYRot(player.getYRot());
         float pitch = player.getXRot();
-        setXRot(antiAir() ? Mth.clamp(pitch, -90, -45) : Mth.clamp(pitch, -45, 90));
-        if (tickCount > firingUntil || level.getGameTime() < readyAt) return;
+        setXRot(antiAir() ? Mth.clamp(pitch, -90, -AA_MIN_ELEVATION)
+                : Mth.clamp(pitch, -FIELD_MAX_ELEVATION, 90));
+        if (tickCount > firingUntil || level.getGameTime() < readyAt()) return;
         if (!inArc(antiAir(), pitch)) {
             if (tickCount >= nextHint) {
                 player.displayClientMessage(hint(antiAir()), true);
@@ -117,15 +138,15 @@ public final class MountedGun extends Entity {
             }
             return;
         }
-        readyAt = level.getGameTime() + 4;
+        entityData.set(READY_AT, level.getGameTime() + AirWeapons.SHOT_TICKS);
         int damage = antiAir() ? 38 + random.nextInt(8) : 18;
-        AirWeapons.shoot(level, this, player, player.getLookAngle(), antiAir() ? 128 : 64, damage);
+        AirWeapons.shoot(level, this, player, player.getLookAngle(), range(), damage);
         level.gameEvent(GameEvent.PROJECTILE_SHOOT, player.position(), GameEvent.Context.of(player));
     }
 
-    @Override protected void addAdditionalSaveData(CompoundTag tag) { tag.putLong("WeaponReady", readyAt); }
+    @Override protected void addAdditionalSaveData(CompoundTag tag) { tag.putLong("WeaponReady", readyAt()); }
     @Override protected void readAdditionalSaveData(CompoundTag tag) {
-        readyAt = Math.min(level().getGameTime() + 4, tag.getLong("WeaponReady"));
+        entityData.set(READY_AT, Math.min(level().getGameTime() + AirWeapons.SHOT_TICKS, tag.getLong("WeaponReady")));
     }
 
     static final class Kit extends Item {

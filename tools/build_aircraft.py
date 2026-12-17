@@ -144,13 +144,119 @@ class Mesh:
             self.box(s*6.2,17,z,1.4,3,16,body,cheek)
             self.box(s*6.3,18.6,z-3,1,.5,6,accent)
             self.box(s*4,15.4,z+8,2.3,1.3,.9,0xfff5c9,None,-1)
-        self.shell(0,[(z-8,19,5.7,2),(z-5,25,7.1,8),(z+4,25,7.1,8),(z+11,19,5.2,2)],
-                   (glass,glass,0x147699,blue,blue,blue,0x147699,glass),glass,90)
-        self.box(0,17,z+9,11,1.4,1.4,accent)
+        # Glaze only the exposed faces. Both lower rails sit inside the sill, with
+        # the windscreen toe and the headrest fairing flush against the end frames.
+        def arch(d, top, width, shoulder):
+            return [(x,y,z+d) for x,y in [(-5.95,18.3),(-6.05,shoulder),(-width,top),
+                                         (width,top),(6.05,shoulder),(5.95,18.3)]]
+        arches = [arch(-8,20.4,4.5,19), arch(-4.6,29.4,4.1,26),
+                  arch(0,29.9,4.25,26.6), arch(4.5,29.4,4.1,26),
+                  arch(8,19.3,4.5,18.75)]
+        for a, c in zip(arches, arches[1:]):
+            for j, tint in enumerate((0x197ca2,glass,0x80e2f4,glass,0x197ca2)):
+                self.face(tint, [a[j],c[j],c[j+1],a[j+1]], 82)
+        self.cap(arches[0], alloy)
+        self.cap(arches[-1][::-1], dark)
+        self.box(0,17.5,z+8,12,1.7,1.25,accent)
+        self.box(0,17.45,z-8,12,1.8,1.25,alloy)
         self.box(0,17,z-12,5,1.4,6,body,dark)
         for i in range(3):
             self.box(0,17.8,z-13+i*1.6,3,.38,.65,ink)
         return self.faces
+
+
+def emplacement_mesh(aa):
+    """Three local frames: fixed foundation, yaw carriage, recoiling elevation group."""
+    base, cradle, gun = (Mesh(False) for _ in range(3))
+    paint = 0x516783 if aa else 0x657550
+    edge = 0x93a7b8 if aa else 0x9da882
+    stripe = 0xff6438 if aa else 0xffb631
+    pivot = 24 if aa else 22
+
+    def pad(m, y, x, z, h, c, e):
+        m.plate([(-x+.25*x,-z),(x-.25*x,-z),(x,-.72*z),(x,.72*z),
+                 (x-.25*x,z),(-x+.25*x,z),(-x,.72*z),(-x,-.72*z)], y,h,c,e)
+
+    # Broad adjustable outriggers on the flak mount, three splayed legs on the field gun.
+    def leg(end_x, end_z, w):
+        def ring(x,y,z):
+            return [(x-w,y-1.6,z),(x-w,y+1.6,z),(x+w,y+1.6,z),(x+w,y-1.6,z)]
+        base.skin(ring(0,8,0), ring(end_x,2.5,end_z), (dark,alloy,dark,ink))
+        base.box(end_x,1,end_z,2*w+2,2,6,ink,dark)
+        base.box(end_x,2.4,end_z,2*w+1,1,5,paint,alloy)
+        base.box(end_x,3.35,end_z,2.4,1,2.4,stripe,ink)
+
+    for side in (-1,1):
+        for fore in ((-1,1) if aa else (-1,)):
+            leg(side*(15 if aa else 12),fore*(13 if aa else 11),3 if aa else 2.3)
+    if not aa:
+        leg(0,16,2.4)
+    if aa:
+        pad(base,4,13,12,3,alloy,ink)
+        pad(base,6,12,11,2,paint,dark)
+    pad(base,9,10 if aa else 7,9 if aa else 6,4,dark,alloy)
+    pad(base,10,9 if aa else 6,8 if aa else 5,1,rim,ink)
+    pad(cradle,13,13 if aa else 9,10 if aa else 7,3,paint,dark)
+    # Open rear station, operator footplate and fork-shaped trunnion.
+    cradle.box(0,3,-12,14,1.4,11,dark,alloy)
+    cradle.box(0,10,-15,5,9,5,alloy,ink)
+    cradle.box(0,13.5,-15,12,2,9,ink,paint)
+    cradle.box(0,18,-20,11,10,2,ink,paint)
+    cradle.box(0,20.5,-21.1,7,1,.3,stripe)
+    for side in (-1,1):
+        x = side*(11 if aa else 7)
+        cradle.box(x, (pivot+12)/2,0,4.2,pivot-10,9,alloy,paint)
+        cradle.box(x+side*2.3,pivot-1,0,1.2,7,7,ink,alloy)
+        cradle.box(x+side*3.1,pivot-1,0,.9,4,4,rim,dark)
+        cradle.box(side*5,7,-8,2,7,3,alloy,ink)
+        if aa:
+            # Angled shield cheeks with hazard stripe, optics and recessed vents.
+            for low,high,shade in [(11,26,paint),(26,28,stripe),(28,31,edge)]:
+                x0 = 9 if low < 26 else 11
+                outline = [(side*a,b) for a,b in [(x0,8),(18,4),(18,7),(x0,11)]]
+                cradle.plate(outline,high,high-low,shade,shade)
+            for i in range(3):
+                cradle.box(side*18.1,15+i*2.4,5.55,.35,1,2.5,ink)
+            cradle.box(side*15,17,-6,7,10,9,dark,paint)
+            cradle.box(side*15,22,-6,7.5,1.5,9.5,alloy,ink)
+            cradle.box(side*15,17,-10.65,4,2,.4,stripe)
+            cradle.box(side*14,28.9,8.85,2.6,1,.5,flame,None,-1)
+    gun.box(0,0,-1,20 if aa else 14,4,5,alloy,dark)
+    gun.box(0,0,-4,9,7,9,paint,dark)
+    for s in (-1,1):
+        gun.box(s*3,0,-9,1.4,5,1.6,ink,alloy)
+    # Raised collimator. The lens is inset in a dark frame.
+    gun.box(0,4,0,4.2,2.2,6,dark,ink)
+    gun.box(0,5.9,-1.5,3.6,2,1,alloy,ink)
+    gun.box(0,6,-2.05,2.4,.9,.2,flame,None,-1)
+    if not aa:
+        gun.box(-10,-1,4,8,9,10,paint,dark)
+        gun.box(-10,3.5,4,8.5,1,10.5,edge,alloy)
+        gun.box(-10,-1,9.1,5,1,.3,gold)
+        for i in range(6):
+            x,y = -11+i*1.45, 4.4+min(i,5-i)*.58
+            gun.box(x,y,4,1,1,4.2,0xf2c469,0xbe8939)
+            gun.box(x,y,6.4,.75,.75,1,orange)
+        gun.box(5,0,5,2,4,8,alloy,ink)
+    # Tapered receivers, ribbed cooling shrouds and open muzzle brakes.
+    for x in ([-5,5] if aa else [0]):
+        length = 44 if aa else 37
+        gun.shell(x,[(-6,0,3.3,3.4),(0,0,4.1,4.1),(11,0,4.1,4.1),(14,0,3.2,3.2)],
+                  (edge,paint,paint,dark,ink,dark,paint,paint),dark)
+        gun.box(x,4.1,6,5.2,.8,8,alloy,dark)
+        gun.box(x,4.6,8,5,.3,1.8,stripe)
+        gun.shell(x,[(13,0,3,3),(17,0,3,3),(length-9,0,2.2,2.2)],alloy,ink)
+        for j in range(5):
+            radius = 3.13 - j*.16
+            z = 16+j*(3.6 if aa else 2.5)
+            gun.shell(x,[(z,0,radius,radius),(z+1.25,0,radius,radius)],ink,dark)
+        gun.shell(x,[(length-10,0,1.65,1.65),(length-4,0,1.65,1.65)],dark,ink)
+        gun.shell(x,[(length-5,0,2.5,2.5),(length-1,0,2.5,2.5),(length,0,2.1,2.1)],alloy,rim)
+        gun.shell(x,[(length-4.6,0,2.58,2.58),(length-3.3,0,2.58,2.58)],stripe,ink)
+        for s in (-1,1):
+            gun.box(x+s*2.51,0,length-2.1,.1,1.65,1.3,ink)
+        gun.shell(x,[(length,0,1.55,1.55),(length+.1,0,1.55,1.55)],ink,ink)
+    return base.faces, cradle.faces, gun.faces
 
 
 def kit(bomber):
@@ -229,6 +335,12 @@ if __name__ == "__main__":
             assert any(abs(u[i]*v[i-1]-v[i]*u[i-1]) > 1e-6 for i in range(3)), row
         (path / f"{key}.json").write_text("[\n" + ",\n".join(json.dumps(row,separators=(',',':')) for row in mesh) + "\n]\n")
         sprite(ART / f"textures/item/{key}_kit.png",16,16,kit(bomber))
+    path = ART / "emplacements"
+    path.mkdir(parents=True, exist_ok=True)
+    for aa, key in [(True, "anti_air_gun"), (False, "ground_machine_gun")]:
+        for part, faces in zip(("base","cradle","barrels"), emplacement_mesh(aa)):
+            assert all(len(row) == 14 for row in faces)
+            (path / f"{key}_{part}.json").write_text("[\n" + ",\n".join(json.dumps(row,separators=(',',':')) for row in faces) + "\n]\n")
     sprite(ART / "textures/item/anti_air_gun_kit.png",16,16,emplacement(True))
     sprite(ART / "textures/item/ground_machine_gun_kit.png",16,16,emplacement(False))
     sprite(ART / "textures/entity/star_pilot.png",64,64,pilot)

@@ -28,14 +28,15 @@ import java.util.UUID;
 /** Server-authoritative, single-seat VTOL. The two variants have different flight and weapon envelopes. */
 public final class Aircraft extends Entity {
     static final int ASCEND = 1, DESCEND = 2, FIRE = 4, ROLL_LEFT = 8, ROLL_RIGHT = 16;
+    static final int MAX_ALTITUDE = 1000;
     private static final EntityDataAccessor<Long> ROLL = SynchedEntityData.defineId(Aircraft.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Long> READY_AT = SynchedEntityData.defineId(Aircraft.class, EntityDataSerializers.LONG);
     private static final int ROLL_TICKS = 24;
     private double diveDistance;
     private int nextWaterDamage;
     private float bank, previousBank;
     private float hull;
     private int input, inputUntil, driverId;
-    private long readyAt;
     private boolean patrol;
     private UUID aggressor;
     private int alertUntil;
@@ -50,7 +51,13 @@ public final class Aircraft extends Entity {
         hull = maxHull();
     }
 
-    @Override protected void defineSynchedData() { entityData.define(ROLL, 0L); }
+    @Override protected void defineSynchedData() {
+        entityData.define(ROLL, 0L);
+        entityData.define(READY_AT, 0L);
+    }
+
+    long readyAt() { return entityData.get(READY_AT); }
+    int reloadTicks() { return bomber() ? AirWeapons.BOMB_TICKS : AirWeapons.SHOT_TICKS; }
 
     float roll(float partial) {
         float lean = Mth.lerp(partial, previousBank, bank);
@@ -69,6 +76,9 @@ public final class Aircraft extends Entity {
     void beginPatrol() { patrol = true; }
     @Override public boolean shouldBeSaved() { return !patrol && super.shouldBeSaved(); }
     @Override public boolean isPickable() { return !isRemoved(); }
+    @Override public boolean shouldRenderAtSqrDistance(double distance) {
+        return distance <= AirWeapons.AA_RANGE * AirWeapons.AA_RANGE || super.shouldRenderAtSqrDistance(distance);
+    }
     @Override public boolean canBeCollidedWith() { return !isRemoved(); }
     @Override public boolean canCollideWith(Entity other) {
         return !isPassengerOfSameVehicle(other) && other.canBeCollidedWith();
@@ -122,7 +132,7 @@ public final class Aircraft extends Entity {
 
     @Override public ItemStack getPickResult() {
         var kit = new ItemStack((bomber() ? ArmoredVehicles.BOMBER_KIT : ArmoredVehicles.FIGHTER_KIT).get());
-        if (hull < maxHull() || readyAt > level().getGameTime()) addAdditionalSaveData(kit.getOrCreateTag());
+        if (hull < maxHull() || readyAt() > level().getGameTime()) addAdditionalSaveData(kit.getOrCreateTag());
         return kit;
     }
 
@@ -158,10 +168,10 @@ public final class Aircraft extends Entity {
     }
 
     boolean fire(LivingEntity driver, Vec3 direction) {
-        if (!(level() instanceof ServerLevel level) || level.getGameTime() < readyAt
+        if (!(level() instanceof ServerLevel level) || level.getGameTime() < readyAt()
                 || driver != getFirstPassenger() || !driver.isAlive() || driver.isSpectator()) return false;
         if (!AirWeapons.fire(level, this, driver, direction)) return false;
-        readyAt = level.getGameTime() + (bomber() ? 60 : 4);
+        entityData.set(READY_AT, level.getGameTime() + reloadTicks());
         return true;
     }
 
@@ -251,11 +261,14 @@ public final class Aircraft extends Entity {
             double depth = getFluidHeight(net.minecraft.tags.FluidTags.WATER);
             motion = new Vec3(motion.x * .36, Math.max(motion.y, Mth.clamp(depth - .12, 0, .42)), motion.z * .36);
         }
-        if (getY() + motion.y + getBbHeight() >= level.getMaxBuildHeight()) motion = motion.with(net.minecraft.core.Direction.Axis.Y, -.1);
+        // Cap the aircraft's Y coordinate, preserving horizontal velocity and allowing immediate descent.
+        // Above-limit imports descend gradually rather than teleporting through terrain.
+        double maxRise = Math.max(-.75, MAX_ALTITUDE - getY());
+        if (motion.y > maxRise) motion = motion.with(net.minecraft.core.Direction.Axis.Y, maxRise);
         var nextBox = getBoundingBox().move(motion);
+        // The 3D overload rejects positions above build height, even over a loaded column.
         if (!level.getWorldBorder().isWithinBounds(nextBox) || !level.hasChunksAt(
-                BlockPos.containing(nextBox.minX, nextBox.minY, nextBox.minZ),
-                BlockPos.containing(nextBox.maxX, nextBox.maxY, nextBox.maxZ))
+                Mth.floor(nextBox.minX), Mth.floor(nextBox.minZ), Mth.floor(nextBox.maxX), Mth.floor(nextBox.maxZ))
                 || patrol && !level.isPositionEntityTicking(BlockPos.containing(position().add(motion)))) {
             if (patrol) {
                 occupant.discard();
@@ -320,7 +333,7 @@ public final class Aircraft extends Entity {
     @Override protected void addAdditionalSaveData(CompoundTag tag) {
         tag.putFloat("Hull", hull);
         tag.putFloat("HullMax", maxHull());
-        tag.putLong("WeaponReady", readyAt);
+        tag.putLong("WeaponReady", readyAt());
         if (diveDistance > 0) tag.putDouble("Dive", diveDistance);
     }
 
@@ -330,7 +343,7 @@ public final class Aircraft extends Entity {
         float previousMax = tag.contains("HullMax") ? tag.getFloat("HullMax") : (bomber() ? 64 : 42);
         if (Float.isFinite(saved) && saved > 0 && Float.isFinite(previousMax) && previousMax > 0)
             hull = Math.min(maxHull(), previousMax == maxHull() ? saved : saved / previousMax * maxHull());
-        readyAt = Math.max(0L, Math.min(tag.getLong("WeaponReady"), level().getGameTime() + 60));
+        entityData.set(READY_AT, Math.max(0L, Math.min(tag.getLong("WeaponReady"), level().getGameTime() + reloadTicks())));
     }
 
     @Override protected void readAdditionalSaveData(CompoundTag data) {

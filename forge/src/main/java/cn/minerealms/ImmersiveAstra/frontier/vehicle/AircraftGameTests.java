@@ -75,6 +75,151 @@ public final class AircraftGameTests {
         return pig;
     }
 
+    @GameTest(template = "drift_empty", batch = "air_ceiling")
+    public static void ceiling(GameTestHelper t) {
+        var level = t.getLevel();
+        for (boolean bomber : new boolean[]{false, true}) {
+            var p = player(t);
+            var craft = deploy(t, p, bomber);
+            craft.setPos(craft.getX(), level.getMaxBuildHeight() - .02, craft.getZ());
+            craft.controls(p, Aircraft.ASCEND);
+            craft.tick();
+            t.assertTrue(craft.getY() > level.getMaxBuildHeight(), "Plane stopped at build height");
+            var top = new Vec3(craft.getX(), 1000, craft.getZ());
+            craft.setPos(top.subtract(0, .05, 0));
+            p.zza = 1;
+            for (int tick = 0; tick < 6; tick++) craft.tick();
+            t.assertTrue(Math.abs(craft.getY() - 1000) < 1e-6 && craft.getZ() > top.z + 1
+                    && Math.abs(craft.getDeltaMovement().y) < 1e-6, "Ceiling overshoot, bounce or frozen horizontal motion");
+            p.zza = 0;
+            craft.controls(p, Aircraft.DESCEND);
+            craft.tick();
+            t.assertTrue(craft.getY() < 1000 && !craft.getPickResult().hasTag(), "Cannot descend or ceiling caused damage");
+            craft.discard();
+            t.assertTrue(AirPatrols.spawn(level, top.add(0, 1, 0), 0, bomber) == null, "Patrol above ceiling");
+            var patrol = AirPatrols.spawn(level, top.subtract(0, .01, 0), 0, bomber);
+            t.assertTrue(patrol != null, "Failed to spawn high-altitude patrol");
+            patrol.setDeltaMovement(0, .7, 0);
+            patrol.tick();
+            t.assertTrue(patrol.isAlive() && patrol.getY() == 1000, "Patrol bypassed ceiling or vanished");
+            patrol.getFirstPassenger().discard();
+            patrol.discard();
+        }
+        t.succeed();
+    }
+
+    private static MountedGun antiAir(GameTestHelper t, FakePlayer gunner) {
+        var level = t.getLevel();
+        var pad = sky(t).below();
+        level.setBlockAndUpdate(pad, Blocks.STONE.defaultBlockState());
+        var gun = ArmoredVehicles.AA_GUN.get().create(level);
+        gun.moveTo(pad.above(), 0, -90);
+        t.assertTrue(level.addFreshEntity(gun) && gunner.startRiding(gun), "Cannot operate AA mount");
+        gun.positionRider(gunner);
+        gunner.setXRot(-90);
+        return gun;
+    }
+
+    @GameTest(template = "drift_empty", batch = "air_long_range")
+    public static void longRange(GameTestHelper t) {
+        var level = t.getLevel();
+        var p = player(t);
+        var gun = antiAir(t, p);
+        var eye = p.getEyePosition();
+        var up = p.getLookAngle();
+        var craft = ArmoredVehicles.FIGHTER.get().create(level);
+        craft.setPos(eye.x, 1000, eye.z);
+        t.assertTrue(level.addFreshEntity(craft), "Missing ceiling target");
+        var roof = BlockPos.containing(eye.add(0, 9, 0));
+        level.setBlockAndUpdate(roof, Blocks.STONE.defaultBlockState());
+        var blocked = AirWeapons.aim(level, gun, p, up, gun.range());
+        t.assertTrue(blocked.terrain() && blocked.hit() == null, "AA sight looked through roof");
+        level.removeBlock(roof, false);
+        gun.controls(p, Aircraft.FIRE);
+        gun.tick();
+        var hull = craft.getPickResult().getOrCreateTag().getFloat("Hull");
+        t.assertTrue(hull >= 155 && hull <= 162, "AA could not damage aircraft at Y=1000");
+        craft.discard();
+        var far = target(t, eye.add(0, 1101, 0));
+        var miss = AirWeapons.aim(level, gun, p, up, gun.range());
+        t.assertTrue(miss.hit() == null && Math.abs(miss.end().distanceTo(eye) - 1100) < .001,
+                "AA range not exactly 1100 m");
+        var edge = target(t, eye.add(0, 1100, 0));
+        t.assertTrue(AirWeapons.aim(level, gun, p, up, gun.range()).hit() == edge, "Missed 1100 m target");
+        AirWeapons.shoot(level, gun, p, up, gun.range(), 38);
+        t.assertTrue(edge.getHealth() == 62 && far.getHealth() == 100, "AA damage crossed range limit");
+        edge.discard();
+        far.discard();
+        gun.discard();
+        level.removeBlock(sky(t).below(), false);
+        t.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "air_handoff")
+    public static void handoff(GameTestHelper t) {
+        var level = t.getLevel();
+        var pad = sky(t).below();
+        level.setBlockAndUpdate(pad, Blocks.STONE.defaultBlockState());
+        for (boolean aa : new boolean[]{true, false}) {
+            var p = player(t);
+            var gun = (aa ? ArmoredVehicles.AA_GUN : ArmoredVehicles.FIELD_GUN).get().create(level);
+            gun.moveTo(pad.above(), 0, 0);
+            t.assertTrue(level.addFreshEntity(gun) && p.startRiding(gun), "Failed to mount for low pass");
+            gun.positionRider(p);
+            gun.controls(p, Aircraft.FIRE);
+            p.setXRot(aa ? -29.99f : -35.01f);
+            gun.tick();
+            t.assertTrue(gun.readyAt() == 0, "Fired just outside elevation limit");
+            p.setXRot(aa ? -30 : -35);
+            var low = target(t, p.getEyePosition().add(p.getLookAngle().scale(8)).add(0, -.4, 0));
+            gun.tick();
+            t.assertTrue(aa ? low.getHealth() >= 55 && low.getHealth() <= 62 : low.getHealth() == 82,
+                    "Missed low pass at elevation limit " + -p.getXRot());
+            low.discard();
+            gun.discard();
+        }
+        level.removeBlock(pad, false);
+        t.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "air_loaded_only")
+    public static void loadedOnly(GameTestHelper t) {
+        var level = t.getLevel();
+        var p = player(t);
+        var gun = antiAir(t, p);
+        var start = p.getEyePosition();
+        var source = level.getChunkSource();
+        int cx = gun.chunkPosition().x, cz = gun.chunkPosition().z;
+        int firstMissing = cx + 1;
+        while (firstMissing <= cx + 47 && source.getChunkNow(firstMissing, cz) != null) firstMissing++;
+        t.assertTrue(firstMissing <= cx + 47, "Test needs an unloaded column within the AA firing arc");
+        p.setYRot(-90);
+        p.setXRot(-30);
+        var direction = p.getLookAngle();
+        int before = source.getLoadedChunksCount();
+        gun.controls(p, Aircraft.FIRE);
+        gun.tick();
+        t.assertTrue(gun.readyAt() > level.getGameTime(), "AA trigger failed at loaded edge");
+        for (int i = 0; i < 40; i++) {
+            var aim = AirWeapons.aim(level, gun, p, direction, gun.range());
+            t.assertTrue(!aim.terrain() && aim.hit() == null && Math.abs(aim.end().x - firstMissing * 16) < .001,
+                    "Shot did not stop at the first missing column");
+            if (i != 0) AirWeapons.shoot(level, gun, p, direction, gun.range(), 38);
+            var up = new Vec3(0, 1, 0);
+            var clear = AirWeapons.aim(level, gun, p, up, gun.range());
+            t.assertTrue(clear.end().distanceTo(start) == 1100, "Clear vertical column cut short");
+            AirWeapons.shoot(level, gun, p, up, gun.range(), 38);
+        }
+        int after = source.getLoadedChunksCount();
+        t.assertTrue(source.getChunkNow(firstMissing, cz) == null && before == after,
+                "AA sight or firing loaded new chunks: " + before + " to " + after);
+        System.out.println("AA loaded-only check: 80 sight samples + 80 shots, chunks " + before + " -> " + after
+                + ", boundary at " + (firstMissing * 16 - start.x) + " horizontal blocks");
+        gun.discard();
+        level.removeBlock(sky(t).below(), false);
+        t.succeed();
+    }
+
     @GameTest(template = "drift_empty", batch = "air_weapons")
     public static void fighter(GameTestHelper t) {
         var p = player(t);
@@ -84,9 +229,14 @@ public final class AircraftGameTests {
         var block = BlockPos.containing(p.getEyePosition().add(0,0,3));
         level.setBlockAndUpdate(block, Blocks.STONE.defaultBlockState());
         var aim = new Vec3(0,0,1);
+        var covered = AirWeapons.aim(level, craft, p, aim, AirWeapons.RANGE);
+        t.assertTrue(covered.terrain() && covered.hit() == null, "Sight marked target behind wall");
         t.assertTrue(!craft.fire(player(t), aim), "Non-driver fired cannon");
         t.assertTrue(craft.fire(p, aim) && target.getHealth() == 100 && !craft.fire(p, aim), "Wall or cooldown ignored");
+        t.assertTrue(craft.readyAt() == level.getGameTime() + 4, "Wrong cannon reload indication");
         level.removeBlock(block, false);
+        t.assertTrue(AirWeapons.aim(level, craft, p, aim, AirWeapons.RANGE).hit() == target
+                && target.getHealth() == 100, "Sight missed visible target or applied damage");
         t.runAfterDelay(4, () -> {
             t.assertTrue(craft.fire(p, aim) && target.getHealth() == 72, "First shot should deal 28 damage");
         });
@@ -104,11 +254,31 @@ public final class AircraftGameTests {
         var craft = deploy(t, p, true);
         var level = t.getLevel();
         var floor = sky(t).below(12);
+        var deep = floor.below(26);
+        level.setBlockAndUpdate(deep, Blocks.STONE.defaultBlockState());
+        t.assertTrue(Vec3.atBottomCenterOf(deep.above()).equals(ImpactBomb.predict(craft).impact()),
+                "Missed terrain more than two sections below the aircraft");
+        level.removeBlock(deep, false);
         level.setBlockAndUpdate(floor, Blocks.DIRT.defaultBlockState());
-        t.assertTrue(!craft.fire(p, Vec3.ZERO), "Survival bomber ignored missing TNT");
+        t.assertTrue(AirWeapons.bombAmmo(p).isEmpty() && !craft.fire(p, Vec3.ZERO), "Survival bomber ignored missing TNT");
+        var ceiling = sky(t).below();
+        level.setBlockAndUpdate(ceiling, Blocks.STONE.defaultBlockState());
+        t.assertTrue(ImpactBomb.predict(craft).obstructed(), "Sight missed obstructed bomb bay");
+        level.removeBlock(ceiling, false);
+        var ledge = floor.above(2).east();
+        craft.setPos(craft.position().add(.2, 0, 0));
+        level.setBlockAndUpdate(ledge, Blocks.STONE_SLAB.defaultBlockState());
+        var predicted = ImpactBomb.predict(craft).impact();
+        t.assertTrue(predicted != null && Math.abs(predicted.y - ledge.getY() - .5) < .001,
+                "Sight missed partial block under edge of bomb");
+        level.removeBlock(ledge, false);
+        craft.setPos(Vec3.atBottomCenterOf(sky(t)));
+        t.assertTrue(Vec3.atBottomCenterOf(floor.above()).equals(ImpactBomb.predict(craft).impact()),
+                "Incorrect vertical drop mark");
         p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.TNT, 2));
         t.assertTrue(craft.fire(p, Vec3.ZERO) && !craft.fire(p, Vec3.ZERO)
                 && p.getMainHandItem().getCount() == 1, "Bomb consumption or cooldown");
+        t.assertTrue(craft.readyAt() == level.getGameTime() + 60, "Wrong bomb reload indication");
         var bombs = level.getEntitiesOfClass(PrimedTnt.class, new AABB(sky(t)).inflate(3));
         t.assertTrue(bombs.size() == 1 && bombs.get(0) instanceof ImpactBomb
                 && bombs.get(0).getOwner() == p, "Missing impact bomb or wrong pilot");
@@ -278,8 +448,13 @@ public final class AircraftGameTests {
     public static void mounts(GameTestHelper t) {
         var level = t.getLevel();
         var pad = sky(t).below();
-        t.assertTrue(MountedGun.inArc(false,-45) && !MountedGun.inArc(true,-45)
-                && !MountedGun.inArc(false,-46) && MountedGun.inArc(true,-46), "Overlapping firing arcs");
+        t.assertTrue(!MountedGun.inArc(true, 0) && !MountedGun.inArc(true,-29.99f)
+                && MountedGun.inArc(true,-90), "Invalid anti-air limits");
+        t.assertTrue(MountedGun.inArc(false, 90) && MountedGun.inArc(false, 0)
+                && !MountedGun.inArc(false,-35.01f), "Invalid field gun limits");
+        for (float elevation : new float[]{30, 32.5f, 35})
+            t.assertTrue(MountedGun.inArc(true,-elevation) && MountedGun.inArc(false,-elevation),
+                    "Low-pass coverage gap at " + elevation);
         for (boolean aa : new boolean[]{false,true}) {
             level.setBlockAndUpdate(pad, Blocks.STONE.defaultBlockState());
             var player = player(t);
@@ -290,6 +465,14 @@ public final class AircraftGameTests {
             t.assertTrue(kit.getItem().useOn(use).consumesAction() && kit.isEmpty(), "Could not place gun");
             var gun = level.getEntitiesOfClass(MountedGun.class, new AABB(sky(t)).inflate(2)).get(0);
             var start = gun.position();
+            t.assertTrue(gun.getBbWidth() >= (aa ? 2.1f : 1.75f), "Undersized emplacement");
+            var axis = Vec3.directionFromRotation(aa ? -60 : 0, gun.getYRot());
+            var pivot = start.add(0, gun.pivot() / 16.0, 0);
+            var muzzle = gun.nextMuzzle(axis);
+            var second = gun.nextMuzzle(axis);
+            t.assertTrue(Math.abs(muzzle.subtract(pivot).dot(axis) - (aa ? 44 : 37) / 16.0) < .001
+                    && Math.abs(second.distanceTo(muzzle) - (aa ? .625 : 0)) < .001,
+                    "Tracer start does not match gun barrels");
             gun.interact(player, InteractionHand.MAIN_HAND);
             gun.positionRider(player);
             t.assertTrue(MountControls.occupied(player), "Operator did not mount");
@@ -299,13 +482,16 @@ public final class AircraftGameTests {
             player.setXRot(aa ? 0 : -90);
             gun.controls(player, Aircraft.FIRE);
             gun.tick();
-            t.assertTrue(high.getHealth() == 100 && low.getHealth() == 100, "Out-of-arc shot");
+            t.assertTrue(high.getHealth() == 100 && low.getHealth() == 100 && gun.readyAt() == 0
+                    && gun.getXRot() == (aa ? -30 : -35), "Out-of-arc shot or unclamped barrel");
             player.setXRot(aa ? -90 : 0);
             gun.tick();
             gun.tick();
             t.assertTrue(aa ? high.getHealth() >= 55 && high.getHealth() <= 62 && low.getHealth() == 100
                     : low.getHealth() == 82 && high.getHealth() == 100, "Mount damage or cooldown "
                     + high.getHealth() + "/" + low.getHealth());
+            t.assertTrue(gun.readyAt() == level.getGameTime() + 4 && gun.range() == (aa ? 1100 : 64),
+                    "Incorrect gun reload or sight range");
             t.assertTrue(gun.position().equals(start), "Gun moved under throttle");
             low.discard();
             high.discard();

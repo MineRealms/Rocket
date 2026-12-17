@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.frontier.vehicle;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
@@ -8,6 +9,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -20,6 +22,7 @@ import java.util.UUID;
 @Mod.EventBusSubscriber(modid = IA.MODID)
 public final class ImpactBomb extends PrimedTnt {
     static final int DAMAGE = 70;
+    private static final double RELEASE_OFFSET = 1.1;
     // TNT power 4, diameter 8. The blast origin is just above the ground, so a
     // standing target directly below the drop takes 56 unmitigated points.
     private static final float POINT_BLANK = 56f;
@@ -35,8 +38,34 @@ public final class ImpactBomb extends PrimedTnt {
         this(ArmoredVehicles.BOMB.get(), plane.level());
         pilot = owner;
         pilotId = owner.getUUID();
-        moveTo(plane.getX(), plane.getY() - 1.1, plane.getZ(), 0, 0);
+        var start = releasePosition(plane);
+        moveTo(start.x, start.y, start.z, 0, 0);
         setDeltaMovement(0, -.45, 0);
+    }
+
+    private static Vec3 releasePosition(Aircraft plane) {
+        return plane.position().subtract(0, RELEASE_OFFSET, 0);
+    }
+
+    record Prediction(boolean obstructed, @Nullable Vec3 impact) {}
+
+    // No forward impulse. Sweep the actual bomb footprint, including partial blocks at its edges.
+    static Prediction predict(Aircraft plane) {
+        var level = plane.level();
+        var start = releasePosition(plane);
+        var bounds = ArmoredVehicles.BOMB.get().getDimensions().makeBoundingBox(start);
+        if (start.y < level.getMinBuildHeight() || !level.noCollision(null, bounds))
+            return new Prediction(true, null);
+        // Check short sections from the top so a low pass never scans down to bedrock.
+        var cursor = bounds.move(0, Math.min(0, level.getMaxBuildHeight() + 1 - bounds.minY), 0);
+        while (cursor.minY >= level.getMinBuildHeight()) {
+            double fall = -16;
+            for (var shape : level.getBlockCollisions(null, cursor.expandTowards(0, -16, 0)))
+                fall = shape.collide(Direction.Axis.Y, cursor, fall);
+            if (fall > -16) return new Prediction(false, new Vec3(start.x, cursor.minY + fall, start.z));
+            cursor = cursor.move(0, -16, 0);
+        }
+        return new Prediction(false, null);
     }
 
     @Override @Nullable public LivingEntity getOwner() {
