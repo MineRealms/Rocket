@@ -331,6 +331,10 @@ public final class ThiefGameTests {
         test.assertTrue(ThiefMining.tool(level, pos, Blocks.IRON_ORE.defaultBlockState()).is(Items.IRON_PICKAXE)
                         && ThiefMining.tool(level, pos, Blocks.OAK_LOG.defaultBlockState()).is(Items.IRON_AXE)
                         && ThiefMining.tool(level, pos, Blocks.DIRT.defaultBlockState()).is(Items.IRON_SHOVEL)
+                        && ThiefMining.tool(level, pos, Blocks.SAND.defaultBlockState()).is(Items.IRON_SHOVEL)
+                        && ThiefMining.tool(level, pos, Blocks.RED_SAND.defaultBlockState()).is(Items.IRON_SHOVEL)
+                        && !ThiefMining.tool(level, pos, Blocks.CACTUS.defaultBlockState()).isEmpty()
+                        && ThiefMining.tool(level, pos, Blocks.IRON_DOOR.defaultBlockState()).is(Items.IRON_PICKAXE)
                         && ThiefMining.tool(level, pos, Blocks.HAY_BLOCK.defaultBlockState()).is(Items.IRON_HOE)
                         && ThiefMining.tool(level, pos, Blocks.COBWEB.defaultBlockState()).is(Items.SHEARS)
                         && ThiefMining.tool(level, pos, Blocks.WHITE_WOOL.defaultBlockState()).is(Items.SHEARS)
@@ -1239,6 +1243,49 @@ public final class ThiefGameTests {
         });
     }
 
+    @GameTest(template = "thief_field", batch = "thief_desert_screen", timeoutTicks = 325)
+    public static void thiefClearsCactusWoolSandAndDirtToReachLoot(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = raidPlatform(test, 80);
+        var box = start.east(11);
+        var cactus = start.east(4);
+        // A cactus must have air on all four sides or it will break before the thief arrives.
+        for (var p : BlockPos.betweenClosed(start.offset(-1, 0, -2), box.offset(1, 2, 2))) {
+            int dx = p.getX() - start.getX();
+            int dz = Math.abs(p.getZ() - start.getZ());
+            if (dx >= 0 && dx <= 11 && p.getY() < start.getY() + 2 && (dz == 0 || dx == 4 && dz == 1))
+                continue;
+            level.setBlockAndUpdate(p, Blocks.OBSIDIAN.defaultBlockState());
+        }
+        level.setBlockAndUpdate(cactus.below(2), Blocks.OBSIDIAN.defaultBlockState());
+        level.setBlockAndUpdate(cactus.below(), Blocks.SAND.defaultBlockState());
+        for (int y = 0; y <= 1; y++) {
+            level.setBlockAndUpdate(cactus.above(y), Blocks.CACTUS.defaultBlockState());
+            level.setBlockAndUpdate(start.east(6).above(y), Blocks.RED_WOOL.defaultBlockState());
+            level.setBlockAndUpdate(start.east(7).above(y), Blocks.SAND.defaultBlockState());
+            level.setBlockAndUpdate(start.east(8).above(y), Blocks.DIRT.defaultBlockState());
+        }
+        level.setBlockAndUpdate(box, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity)level.getBlockEntity(box);
+        chest.setItem(0, new ItemStack(Items.DIAMOND, 2));
+        chest.setItem(1, new ItemStack(Items.DIRT, 7));
+        var thief = spawnRaider(test, start);
+        test.runAfterDelay(4, () -> test.assertTrue(level.getBlockState(cactus).is(Blocks.CACTUS)
+                        && level.getBlockState(cactus.above()).is(Blocks.CACTUS), "Cactus broke by itself"));
+        test.succeedWhen(() -> {
+            test.assertTrue(chest.getItem(0).isEmpty() && chest.getItem(1).getCount() == 7
+                            && thief.getMainHandItem().is(Items.DIAMOND),
+                    "Mixed obstacles stalled theft at " + thief.position() + " target=" + thief.getNavigation().getTargetPos());
+            for (int x : new int[]{4, 6, 7, 8}) {
+                test.assertTrue(level.isEmptyBlock(start.east(x)) && level.isEmptyBlock(start.east(x).above()),
+                        "Failed to cut both blocks at offset " + x);
+            }
+            test.assertTrue(level.getBlockState(cactus.below()).is(Blocks.SAND)
+                            && level.getBlockState(cactus.above(2)).is(Blocks.OBSIDIAN),
+                    "The thief removed the floor or ceiling");
+        });
+    }
+
     @GameTest(template = "thief_field", batch = "thief_shortcut", timeoutTicks = 170)
     public static void thiefCutsAThinWoolScreenInsteadOfALongDetour(GameTestHelper test) {
         var level = test.getLevel();
@@ -1325,6 +1372,44 @@ public final class ThiefGameTests {
                         && thief.getBlockY() >= surface.getY() && thief.lootEscapeOrigin() == null,
                 "Did not leave the underwater theft site for a safe surface: " + thief.position()
                         + " start=" + start + " lootOrigin=" + thief.lootEscapeOrigin() + " hand=" + thief.getMainHandItem()));
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_dive_limit", timeoutTicks = 535)
+    public static void thiefTracksASubmergedChestAtSixtyFourAcrossARaisedBank(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(3, 2, 5)).atY(105).south(96);
+        var box = start.east(64).below(9);
+        keepRouteTicking(level, start.offset(-3, 0, -4), start.offset(68, 0, 4));
+        for (var p : BlockPos.betweenClosed(start.offset(-2, -1, -3), start.offset(38, -1, 3))) {
+            level.setBlock(p, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+            if (p.getX() - start.getX() >= 10 && p.getX() - start.getX() <= 14)
+                level.setBlock(p.above(), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+        for (var p : BlockPos.betweenClosed(start.offset(38, -10, -3), start.offset(67, -1, 3))) {
+            int dx = p.getX() - start.getX();
+            boolean wall = dx == 38 || dx == 67 || Math.abs(p.getZ() - start.getZ()) == 3
+                    || p.getY() == start.getY() - 10;
+            level.setBlock(p, (wall ? Blocks.OBSIDIAN : Blocks.WATER).defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+        var wetChest = Blocks.CHEST.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true)
+                .setValue(ChestBlock.TYPE, ChestType.SINGLE);
+        level.setBlock(box, wetChest, Block.UPDATE_CLIENTS);
+        var outside = box.east().north(2);
+        level.setBlock(outside, wetChest, Block.UPDATE_CLIENTS);
+        var cargo = (ChestBlockEntity)level.getBlockEntity(box);
+        var extra = (ChestBlockEntity)level.getBlockEntity(outside);
+        cargo.setItem(0, new ItemStack(Items.EMERALD, 3));
+        extra.setItem(0, new ItemStack(Items.DIAMOND));
+        extra.setItem(1, new ItemStack(Items.GOLD_INGOT));
+        var thief = spawnRaider(test, start);
+        var sensed = ThiefStorage.nearby(level, thief, ThiefConfig.chestRadius());
+        test.assertTrue(sensed.contains(box) && !sensed.contains(outside) && !ThiefStorage.visible(thief, level, box),
+                "Failed to sense the submerged chest at +64 while excluding +65");
+        test.succeedWhen(() -> test.assertTrue(cargo.isEmpty() && !extra.isEmpty()
+                        && thief.getMainHandItem().is(Items.EMERALD) && thief.isInWater(),
+                "Sensed but never reached submerged target at 64: " + thief.position() + " from " + start
+                        + " held=" + thief.getMainHandItem() + " nav=" + thief.getNavigation().getTargetPos()));
     }
 
     @GameTest(template = "thief_field", batch = "thief_dive", timeoutTicks = 390)

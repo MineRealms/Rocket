@@ -1,0 +1,430 @@
+package cn.minerealms.ImmersiveAstra.frontier.exchange;
+
+import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.frontier.banking.Banking;
+import com.mojang.authlib.GameProfile;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+@GameTestHolder(IA.MODID)
+@PrefixGameTestTemplate(false)
+public final class ExchangeGameTests {
+    private static ServerLevel world(GameTestHelper t, ResourceLocation key) {
+        return Objects.requireNonNull(t.getLevel().getServer().getLevel(ResourceKey.create(Registries.DIMENSION, key)));
+    }
+
+    // The GameTest player is in the Overworld. The Mars chunk also needs its two
+    // neighbours on every side fully loaded before the engine can tick entities.
+    private static List<ChunkPos> loadSite(ServerLevel level, BlockPos from, BlockPos to) {
+        var min = new ChunkPos(from);
+        var max = new ChunkPos(to);
+        var forced = ChunkPos.rangeClosed(min, max)
+                .filter(chunk -> level.setChunkForced(chunk.x, chunk.z, true)).toList();
+        ChunkPos.rangeClosed(new ChunkPos(min.x - 2, min.z - 2), new ChunkPos(max.x + 2, max.z + 2))
+                .forEach(chunk -> level.getChunk(chunk.x, chunk.z));
+        return forced;
+    }
+
+    @GameTest(template = "drift_empty", batch = "exchange_theft", timeoutTicks = 500)
+    public static void protectedStock(GameTestHelper t) {
+        if (!net.minecraftforge.fml.ModList.get().isLoaded("astrathief")) {
+            t.succeed();
+            return;
+        }
+        var level = world(t, Exchange.MARS);
+        var center = new BlockPos(768, level.getMaxBuildHeight() - 30, 768);
+        var edge = center.east(ExchangeSite.RADIUS).above();
+        var outside = edge.east(10);
+        var forced = loadSite(level, edge, outside);
+        for (var p : BlockPos.betweenClosed(edge.offset(-3, -1, -3), outside.offset(3, -1, 3)))
+            level.setBlockAndUpdate(p, Blocks.OBSIDIAN.defaultBlockState());
+        level.setBlockAndUpdate(edge, Blocks.BARREL.defaultBlockState());
+        level.setBlockAndUpdate(outside, Blocks.BARREL.defaultBlockState());
+        var safe = (Container)level.getBlockEntity(edge);
+        var publicStock = (Container)level.getBlockEntity(outside);
+        safe.setItem(0, new ItemStack(Items.DIAMOND, 9));
+        safe.setItem(1, new ItemStack(Items.EMERALD, 7));
+        // A double chest spanning the perimeter is a single protected inventory.
+        var pair = edge.south(2);
+        var chest = Blocks.CHEST.defaultBlockState();
+        level.setBlockAndUpdate(pair, chest.setValue(ChestBlock.TYPE, ChestType.LEFT));
+        level.setBlockAndUpdate(pair.east(), chest.setValue(ChestBlock.TYPE, ChestType.RIGHT));
+        t.assertTrue(level.getBlockState(pair).getValue(ChestBlock.TYPE) == ChestType.LEFT
+                        && level.getBlockState(pair.east()).getValue(ChestBlock.TYPE) == ChestType.RIGHT,
+                "Test double chest is disconnected");
+        var outerHalf = (Container)level.getBlockEntity(pair.east());
+        outerHalf.setItem(0, new ItemStack(Items.DIAMOND, 5));
+        ExchangeSite.index(level).register(level, center);
+        t.assertTrue(ExchangeLaw.protectedBlock(level, edge) && !ExchangeLaw.protectedBlock(level, edge.east()),
+                "The exchange boundary is off by a block");
+        var drop = new ItemEntity(level, edge.getX() + .5, edge.getY(), edge.getZ() + 1.5,
+                new ItemStack(Items.GOLD_INGOT), 0, 0, 0);
+        drop.setNoPickUpDelay();
+        level.addFreshEntity(drop);
+        var type = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(
+                ResourceLocation.parse("astrathief:martian_thief")).orElseThrow();
+        var thief = (Mob)type.create(level);
+        thief.moveTo(edge.east(2), 0, 0);
+        thief.setPersistenceRequired();
+        t.assertTrue(level.addFreshEntity(thief), "Thief spawn rejected");
+        t.startSequence().thenWaitUntil(() -> t.assertTrue(thief.tickCount >= 40 && thief.isAlive(),
+                        "Thief did not tick " + thief.tickCount + " " + thief.getRemovalReason()
+                                + " loaded=" + level.isPositionEntityTicking(thief.blockPosition())))
+                .thenExecute(() -> {
+                    t.assertTrue(thief.getMainHandItem().isEmpty() && drop.isAlive()
+                                    && safe.countItem(Items.DIAMOND) == 9 && outerHalf.countItem(Items.DIAMOND) == 5,
+                            "Thief took protected items from across the boundary");
+                    publicStock.setItem(0, new ItemStack(Items.IRON_INGOT, 5));
+                }).thenWaitUntil(() -> t.assertTrue(publicStock.isEmpty() && thief.getMainHandItem().is(Items.IRON_INGOT)
+                                && safe.countItem(Items.EMERALD) == 7 && safe.countItem(Items.DIAMOND) == 9
+                                && outerHalf.countItem(Items.DIAMOND) == 5 && drop.isAlive(),
+                        "Thief did not distinguish public from protected stock at " + thief.position()
+                                + " ticks=" + thief.tickCount + " hand=" + thief.getMainHandItem()
+                                + " public=" + publicStock.getItem(0) + " drop=" + drop.isAlive()))
+                .thenExecute(() -> {
+                    thief.discard();
+                    drop.discard();
+                    forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false));
+                }).thenSucceed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "exchange_post", timeoutTicks = 350)
+    public static void guardPost(GameTestHelper t) {
+        var level = t.getLevel();
+        var post = t.absolutePos(new BlockPos(5, 2, 5)).atY(level.getMaxBuildHeight() - 32);
+        for (var p : BlockPos.betweenClosed(post.offset(-5, -1, -5), post.offset(6, -1, 5)))
+            level.setBlockAndUpdate(p, Blocks.STONE.defaultBlockState());
+        var guard = Exchange.GUARD.get().create(level);
+        guard.moveTo(post, 0, 0);
+        level.addFreshEntity(guard);
+        var region = new net.minecraft.world.level.ChunkPos(post);
+        boolean forced = level.setChunkForced(region.x, region.z, true);
+        t.startSequence().thenWaitUntil(() -> t.assertTrue(guard.tickCount > 4, "Guard not ticking"))
+                .thenExecute(() -> {
+                    guard.moveTo(post.east(5), 0, 0);
+                    var save = new CompoundTag();
+                    guard.addAdditionalSaveData(save);
+                    var restored = Exchange.GUARD.get().create(level);
+                    restored.readAdditionalSaveData(save);
+                    t.assertTrue(post.equals(restored.post()), "Displaced guard forgot its assigned post");
+                })
+                .thenExecuteAfter(65, () -> t.assertTrue(guard.distanceToSqr(post.getX()+.5, post.getY(), post.getZ()+.5)
+                        < .36, "Guard did not walk back " + guard.position()))
+                .thenExecuteFor(120, () -> t.assertTrue(guard.distanceToSqr(post.getX()+.5, post.getY(), post.getZ()+.5)
+                        < .36, "Idle guard wandered " + guard.position()))
+                .thenExecute(() -> {
+                    guard.discard();
+                    if (forced) level.setChunkForced(region.x, region.z, false);
+                }).thenSucceed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "exchange_market", timeoutTicks = 150)
+    public static void market(GameTestHelper t) {
+        var level = t.getLevel();
+        var trader = Exchange.TRADER.get().create(level);
+        var broker = Exchange.BROKER.get().create(level);
+        t.assertTrue(!ExchangeSecurity.staff(broker) && ExchangeSecurity.staff(trader), "Broker drawn into exchange security");
+        var names = new HashSet<>();
+        for (var offer : trader.getOffers()) {
+            var goods = offer.getResult();
+            t.assertTrue(!goods.is(Items.BEDROCK) && !goods.is(Items.BARRIER) && !goods.isEmpty()
+                    && names.add(goods.getItem()) && offer.getBaseCostA().is(Items.EMERALD), "Invalid listing");
+        }
+        t.assertTrue(names.size() == 8 && broker.getOffers().size() == 5, "Missing offers");
+        for (var offer : broker.getOffers()) {
+            var id = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(offer.getResult().getItem());
+            t.assertTrue(id != null && id.getPath().endsWith("_ore"), "Non-ore in black market " + id);
+        }
+        var save = new CompoundTag();
+        trader.getOffers().get(0).increaseUses();
+        trader.addAdditionalSaveData(save);
+        t.assertTrue(save.getLong("RefreshAt") == level.getGameTime() + 6000, "Wrong refresh clock");
+        trader.readAdditionalSaveData(save);
+        t.assertTrue(trader.getOffers().get(0).getUses() == 1, "Stock reset on load");
+        save.putLong("RefreshAt", level.getGameTime());
+        trader.readAdditionalSaveData(save);
+        t.assertTrue(trader.getOffers().get(0).getUses() == 0, "Expired stock not replaced");
+        int total = 0;
+        for (int i = 0; i < 100; i++) total += ExchangeTerminal.winnings(i);
+        t.assertTrue(total == 688, "Wrong lottery return");
+        var cursed = new ItemStack(Items.EMERALD, 64);
+        cursed.enchant(Enchantments.VANISHING_CURSE, 1);
+        cursed.enchant(Enchantments.UNBREAKING, 1);
+        t.assertTrue(ExchangeMerchant.cleanse(cursed) && !EnchantmentHelper.hasVanishingCurse(cursed)
+                && EnchantmentHelper.getItemEnchantmentLevel(Enchantments.UNBREAKING, cursed) == 1
+                && cursed.getCount() == 64, "Cleanse corrupted other data");
+        t.assertTrue(Exchange.WHITE_BRICKS.get().defaultDestroyTime() == 100 * Blocks.OBSIDIAN.defaultDestroyTime(),
+                "White brick hardness");
+        t.assertTrue(ExchangeSite.at(level, t.absolutePos(BlockPos.ZERO)) == null, "Exchange leaked to overworld");
+        t.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "exchange_ceres", timeoutTicks = 160)
+    public static void ceres(GameTestHelper t) {
+        var level = world(t, Exchange.CERES);
+        for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) level.getChunk(x, z);
+        var origin = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, BlockPos.ZERO);
+        t.assertTrue(!ExchangeMerchant.placeBroker(t.getLevel(), origin), "Unexpected overworld spawn");
+        boolean spawned = false;
+        for (int i = 0; i < 8 && !spawned; i++) spawned = ExchangeMerchant.placeBroker(level, origin);
+        t.assertTrue(spawned, "No viable surface post on Ceres");
+        var brokers = level.getEntities(Exchange.BROKER.get(), new AABB(origin).inflate(50), Entity::isAlive);
+        t.assertTrue(!brokers.isEmpty() && brokers.stream().allMatch(mob -> level.noCollision(mob)),
+                "Spawned in terrain");
+        brokers.forEach(Entity::discard);
+        t.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "exchange_mars", timeoutTicks = 500)
+    public static void mars(GameTestHelper t) {
+        var level = world(t, Exchange.MARS);
+        var key = ResourceKey.create(Registries.STRUCTURE, Exchange.id("interstellar_exchange"));
+        var structure = level.registryAccess().registryOrThrow(Registries.STRUCTURE).getHolderOrThrow(key);
+        var found = level.getChunkSource().getGenerator().findNearestMapStructure(level, HolderSet.direct(structure),
+                BlockPos.ZERO, 64, false);
+        t.assertTrue(found != null, "No natural Martian exchange");
+        var start = level.getChunkAt(found.getFirst()).getStartForStructure(structure.value());
+        t.assertTrue(start != null && start.isValid(), "Invalid structure start");
+        var box = start.getBoundingBox();
+        var middle = new BlockPos(box.getCenter().getX(), box.minY() + 7, box.getCenter().getZ());
+        var forced = loadSite(level, middle.offset(-16, 0, -16), middle.offset(16, 0, 16));
+        t.assertTrue(level.getBlockState(middle).is(Exchange.CORE.get()), "Missing core at " + middle);
+        t.startSequence().thenWaitUntil(() -> {
+            var site = ExchangeSite.at(level, middle);
+            t.assertTrue(site != null, "Marker not registered");
+            var guards = level.getEntities(Exchange.GUARD.get(), site.bounds, Entity::isAlive);
+            var traders = level.getEntities(Exchange.TRADER.get(), site.bounds, Entity::isAlive);
+            var bankers = level.getEntities(Banking.BANKER.get(), site.bounds, ExchangeSecurity::staff);
+            t.assertTrue(guards.size() == 8 && traders.size() == 4 && bankers.size() == 2,
+                    "Staff count " + guards.size() + "/" + traders.size() + "/" + bankers.size());
+        }).thenExecute(() -> inspect(t, level, ExchangeSite.at(level, middle)))
+                .thenExecute(() -> forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false)))
+                .thenSucceed();
+    }
+
+    private static void inspect(GameTestHelper t, ServerLevel level, ExchangeSite site) {
+        for (var guard : level.getEntities(Exchange.GUARD.get(), site.bounds, Entity::isAlive)) {
+            var attack = guard.getAttributeValue(Attributes.ATTACK_DAMAGE);
+            t.assertTrue(guard.getHealth() == 50 && attack >= 12 && attack <= 32 && guard.rating() >= 20
+                    && guard.rating() <= 50 && !guard.getMainHandItem().isEmpty(), "Guard ratings " + guard.getHealth() + "/" + attack + "/" + guard.rating());
+        }
+        var middle = site.center;
+        var cells = BlockPos.betweenClosedStream(middle.offset(-16, -7, -16), middle.offset(16, 17, 16))
+                .map(BlockPos::immutable).toList();
+        t.assertTrue(cells.stream().noneMatch(p -> level.getBlockState(p).is(Blocks.ENDER_CHEST)),
+                "Private booth still contains an ender chest");
+        var oldFixture = site.center.offset(-11, 1, -10);
+        var chunk = level.getChunkAt(oldFixture);
+        var original = level.getBlockState(oldFixture);
+        chunk.setBlockState(oldFixture, Blocks.ENDER_CHEST.defaultBlockState(), false);
+        ExchangeLaw.loadBooths(new net.minecraftforge.event.level.ChunkEvent.Load(chunk, false));
+        t.assertTrue(chunk.getBlockState(oldFixture).is(Blocks.ENDER_CHEST), "Chunk changed before load completed");
+        ExchangeSite.index(level).finishBooths(level);
+        t.assertTrue(level.getBlockState(oldFixture).isAir(), "Old booth not upgraded");
+        chunk.setBlockState(oldFixture, original, false);
+        var pad = cells.stream().filter(p -> p.getY() == middle.getY() + 7
+                && level.getBlockState(p).is(Exchange.LIFT.get())).findFirst().orElseThrow();
+        t.assertTrue(level.getBlockState(pad.below(13)).is(Exchange.LIFT.get()), "Lift alignment");
+        t.assertTrue(!level.setBlockAndUpdate(middle.above(), Blocks.WATER.defaultBlockState()), "Water placement allowed");
+        t.assertTrue(!level.setBlockAndUpdate(middle, Blocks.AIR.defaultBlockState()), "Core removed");
+        int count = site.vault.countItem(Items.EMERALD);
+        t.assertTrue(count >= 192 && count <= 448 && count % 64 == 0
+                && EnchantmentHelper.hasVanishingCurse(site.vault.getItem(0)), "Vault loot count " + count);
+        var key = site.desk.getItem(4).copy();
+        t.assertTrue(ExchangeTerminal.key(key, site) && !ExchangeTerminal.key(new ItemStack(Exchange.KEY.get()), site),
+                "Unbound key accepted");
+        var copy = ExchangeSite.Index.load(ExchangeSite.index(level).save(new CompoundTag()));
+        var snapshot = copy.register(level, middle);
+        snapshot.vault.clearContent();
+        t.assertTrue(ExchangeSite.Index.load(copy.save(new CompoundTag())).register(level, middle).vault.isEmpty(),
+                "Loot regenerated after reload");
+        exerciseAlarm(t, level, site, pad, key);
+        exerciseLiftAlarm(t, level, site, pad, key);
+    }
+
+    private static void pressPad(ServerPlayer player, BlockPos pad) {
+        var level = player.serverLevel();
+        var hit = new net.minecraft.world.phys.BlockHitResult(pad.getCenter(), net.minecraft.core.Direction.UP, pad, false);
+        level.getBlockState(pad).use(level, player, InteractionHand.MAIN_HAND, hit);
+    }
+
+    // Start without an existing warrant from a key chest, a weapon or another player.
+    private static void exerciseLiftAlarm(GameTestHelper t, ServerLevel level, ExchangeSite site,
+                                          BlockPos pad, ItemStack key) {
+        var rider = visitor(level, pad.above());
+        var lobby = visitor(level, site.center.above());
+        var outside = visitor(level, site.center.offset(19, 1, 0));
+        var data = rider.getPersistentData();
+        try {
+            pressPad(rider, pad);
+            rider.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Exchange.KEY.get()));
+            pressPad(rider, pad);
+            t.assertTrue(!data.contains("AstraLiftReady") && !ExchangeLaw.wanted(rider) && !ExchangeLaw.wanted(lobby),
+                    "Denied call raised the alarm");
+            rider.setItemInHand(InteractionHand.MAIN_HAND, key.copy());
+            pressPad(rider, pad);
+            t.assertTrue(data.getLong("AstraLiftReady") == level.getGameTime() + 600
+                    && ExchangeLaw.wanted(rider) && ExchangeLaw.wanted(lobby) && !ExchangeLaw.wanted(outside)
+                    && rider.getEffect(Exchange.WANTED.get()).getDuration() == 48000
+                    && !ExchangeTerminal.access(rider, site), "Down lift did not alert the hall immediately");
+            outside.moveTo(site.center.above(), 0, 0);
+            pressPad(rider, pad);
+            t.assertTrue(!ExchangeLaw.wanted(outside), "Duplicate click raised another alarm");
+            outside.moveTo(site.center.offset(19, 1, 0), 0, 0);
+            rider.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            ExchangeTerminal.tick(rider, site);
+            t.assertTrue(!data.contains("AstraLiftReady") && ExchangeLaw.wanted(rider) && ExchangeLaw.wanted(lobby),
+                    "Cancelling a trip cleared the warrant");
+
+            rider.setItemInHand(InteractionHand.MAIN_HAND, key.copy());
+            pressPad(rider, pad);
+            data.putLong("AstraLiftReady", level.getGameTime());
+            ExchangeTerminal.tick(rider, site);
+            t.assertTrue(ExchangeTerminal.access(rider, site), "Rider never reached the vault");
+            for (var guest : new ServerPlayer[]{rider, lobby}) {
+                guest.getPersistentData().putLong("AstraExchangeWarrant", level.getGameTime());
+                ExchangeLaw.check(guest);
+                t.assertTrue(!ExchangeLaw.wanted(guest), "Prior warrant did not expire");
+            }
+            rider.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            pressPad(rider, pad.below(13));
+            t.assertTrue(ExchangeLaw.wanted(rider) && ExchangeLaw.wanted(lobby) && !ExchangeLaw.wanted(outside)
+                    && data.getLong("AstraLiftReady") == level.getGameTime() + 600,
+                    "Keyless return did not alert the hall at countdown start");
+        } finally {
+            for (var guest : new ServerPlayer[]{ rider, lobby, outside })
+                level.removePlayerImmediately(guest, Entity.RemovalReason.DISCARDED);
+        }
+    }
+
+    private static void open(GameTestHelper t, ServerPlayer player, BlockPos pos, net.minecraft.world.item.Item item) {
+        var level = player.serverLevel();
+        var hit = new net.minecraft.world.phys.BlockHitResult(pos.getCenter(), net.minecraft.core.Direction.UP, pos, false);
+        var result = level.getBlockState(pos).use(level, player, InteractionHand.MAIN_HAND, hit);
+        t.assertTrue(result.consumesAction() && player.containerMenu instanceof net.minecraft.world.inventory.ChestMenu menu
+                && menu.getContainer().countItem(item) > 0 && menu.stillValid(player), "Cannot access chest at " + pos);
+        player.closeContainer();
+    }
+
+    private static FakePlayer visitor(ServerLevel level, BlockPos pos) {
+        var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "Guest" + level.random.nextInt(100000))) {
+            // Forge's FakePlayerNetHandler discards both teleport packets without moving the entity.
+            @Override public void teleportTo(double x, double y, double z) { moveTo(x, y, z, getYRot(), getXRot()); }
+        };
+        player.moveTo(pos, 0, 0);
+        level.addNewPlayer(player);
+        return player;
+    }
+
+    private static void exerciseAlarm(GameTestHelper t, ServerLevel level, ExchangeSite site, BlockPos pad, ItemStack key) {
+        var first = visitor(level, site.center.above());
+        var second = visitor(level, pad.above());
+        var outside = visitor(level, site.center.offset(19, 1, 0));
+        try {
+            first.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.IRON_SWORD));
+            for (int i = 0; i < 59; i++) ExchangeLaw.check(first);
+            t.assertTrue(!ExchangeLaw.wanted(first), "Early weapon alarm");
+            ExchangeLaw.check(first);
+            t.assertTrue(first.getEffect(Exchange.WANTED.get()).getDuration() == 48000 && ExchangeLaw.wanted(second)
+                    && !ExchangeLaw.wanted(outside), "Collective alarm scope");
+            var trader = Exchange.TRADER.get().create(level);
+            var broker = Exchange.BROKER.get().create(level);
+            var sale = new net.minecraftforge.event.entity.player.PlayerInteractEvent.EntityInteract(
+                    first, InteractionHand.MAIN_HAND, trader);
+            ExchangeLaw.interact(sale);
+            t.assertTrue(sale.isCanceled(), "Wanted player allowed to trade");
+            var blackMarket = new net.minecraftforge.event.entity.player.PlayerInteractEvent.EntityInteract(
+                    first, InteractionHand.MAIN_HAND, broker);
+            ExchangeLaw.interact(blackMarket);
+            t.assertTrue(!blackMarket.isCanceled(), "Black market refused wanted player");
+            for (var guard : level.getEntities(Exchange.GUARD.get(), site.bounds, Entity::isAlive)) {
+                var suspect = ExchangeLaw.nearbyWanted(guard, level);
+                int floor = site.floor(guard.post());
+                t.assertTrue(suspect == (floor < 0 ? null : floor == 0 ? first : second), "Wrong guard floor " + floor);
+                t.assertTrue(!guard.canRespond(outside), "Guard left the building");
+            }
+            var banker = level.getEntities(Banking.BANKER.get(), site.bounds, ExchangeSecurity::staff).get(0);
+            t.assertTrue(ExchangeLaw.nearbyWanted(banker, level) != null, "Banker failed to acquire a fugitive");
+            var resident = Banking.BANKER.get().create(level);
+            resident.moveTo(site.center.above(), 0, 0);
+            t.assertTrue(resident.residentBehavior().wantsToDefend(first), "Ordinary resident ignored warrant");
+            first.removeEffect(Exchange.WANTED.get());
+            ExchangeLaw.check(first);
+            t.assertTrue(first.hasEffect(Exchange.WANTED.get()), "Cleansed warrant early");
+            var potion = new LivingEntityUseItemEvent.Start(second, new ItemStack(Items.POTION), 32);
+            ExchangeLaw.drink(potion);
+            t.assertTrue(potion.isCanceled(), "Potion allowed");
+            second.setItemInHand(InteractionHand.MAIN_HAND, key);
+            ExchangeTerminal.startLift(second, site, pad);
+            var data = second.getPersistentData();
+            t.assertTrue(data.getLong("AstraLiftReady") - level.getGameTime() == 600, "Lift wait");
+            ExchangeTerminal.tick(second, site);
+            t.assertTrue(!ExchangeTerminal.access(second, site), "Lift granted access too early");
+            data.putLong("AstraLiftReady", level.getGameTime());
+            ExchangeTerminal.tick(second, site);
+            t.assertTrue(ExchangeTerminal.access(second, site) && second.blockPosition().equals(pad.below(12)),
+                    "Lift did not reach basement " + second.blockPosition());
+            var vault = BlockPos.betweenClosedStream(site.center.offset(-6, -4, -6), site.center.offset(6, -4, 6))
+                    .filter(p -> level.getBlockState(p).is(Exchange.VAULT.get())).findFirst().orElseThrow().immutable();
+            second.moveTo(vault.above(), 0, 0);
+            open(t, second, vault, Items.EMERALD);
+            second.moveTo(pad.below(12), 0, 0);
+            second.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            ExchangeTerminal.startLift(second, site, pad.below(13));
+            data.putLong("AstraLiftReady", level.getGameTime());
+            ExchangeTerminal.tick(second, site);
+            t.assertTrue(!ExchangeTerminal.access(second, site) && second.blockPosition().equals(pad.above()), "Return trip");
+            outside.moveTo(pad.below(12), 0, 0);
+            ExchangeTerminal.tick(outside, site);
+            t.assertTrue(outside.blockPosition().equals(site.center.above()) && ExchangeLaw.wanted(outside),
+                    "Bypassed lift via teleportation");
+            first.getInventory().setItem(1, new ItemStack(Items.EMERALD, 15));
+            first.getInventory().setItem(2, site.vault.getItem(0).copy());
+            ExchangeLaw.death(new LivingDeathEvent(first, level.damageSources().generic()));
+            t.assertTrue(!ExchangeLaw.wanted(first) && first.getInventory().countItem(Items.EMERALD) == 15,
+                    "Death removed ordinary emeralds or kept the curse");
+            var desk = BlockPos.betweenClosedStream(site.center.offset(-12, 2, -12), site.center.offset(12, 2, 12))
+                    .filter(p -> level.getBlockState(p).is(Exchange.DESK.get())).findFirst().orElseThrow().immutable();
+            first.moveTo(desk.above(), 0, 0);
+            open(t, first, desk, Exchange.KEY.get());
+            t.assertTrue(ExchangeLaw.wanted(first), "Opening the key chest did not raise the alarm");
+        } finally {
+            for (ServerPlayer player : new ServerPlayer[]{ first, second, outside })
+                level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+        }
+    }
+}

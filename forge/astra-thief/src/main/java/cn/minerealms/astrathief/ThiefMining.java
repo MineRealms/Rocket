@@ -33,17 +33,22 @@ final class ThiefMining {
     }
 
     static ItemStack tool(ServerLevel level, BlockPos pos, BlockState state) {
-        if (state.hasBlockEntity() || state.is(BlockTags.DOORS) || !state.getFluidState().isEmpty()
+        if (state.hasBlockEntity() || state.is(BlockTags.WOODEN_DOORS) || !state.getFluidState().isEmpty()
                 || !breakable(level, pos, state)) return ItemStack.EMPTY;
         var item = Items.SHEARS.getDestroySpeed(ItemStack.EMPTY, state) > 1 || Items.SHEARS.isCorrectToolForDrops(state) ? Items.SHEARS
                 : state.is(BlockTags.MINEABLE_WITH_AXE) ? Items.IRON_AXE
                 : state.is(BlockTags.MINEABLE_WITH_SHOVEL) ? Items.IRON_SHOVEL
                 : state.is(BlockTags.MINEABLE_WITH_HOE) ? Items.IRON_HOE : Items.IRON_PICKAXE;
-        var tool = new ItemStack(item);
-        return !state.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(state) ? tool : ItemStack.EMPTY;
+        // As for a player, a harvest-level requirement affects speed and drops, not removal.
+        return new ItemStack(item);
     }
 
     static int ticks(ServerLevel level, BlockPos pos, BlockState state, ItemStack tool) {
-        return Math.max(10, (int)Math.ceil(24 * state.getDestroySpeed(level, pos) / tool.getDestroySpeed(state)));
+        int effort = harvestable(state, tool) ? 24 : 80;
+        return Math.max(10, (int)Math.ceil(effort * state.getDestroySpeed(level, pos) / tool.getDestroySpeed(state)));
+    }
+
+    static boolean harvestable(BlockState state, ItemStack tool) {
+        return !state.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(state);
     }
 }

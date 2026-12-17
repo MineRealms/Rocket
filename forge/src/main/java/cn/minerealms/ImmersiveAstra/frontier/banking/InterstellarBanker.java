@@ -59,6 +59,7 @@ public final class InterstellarBanker extends AbstractVillager implements Reside
 
     @Override protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
+        cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity.install(this, goalSelector);
         goalSelector.addGoal(2, new TradeWithPlayerGoal(this));
         goalSelector.addGoal(3, new MoveTowardsRestrictionGoal(this, .9));
         goalSelector.addGoal(4, new WaterAvoidingRandomStrollGoal(this, .55));

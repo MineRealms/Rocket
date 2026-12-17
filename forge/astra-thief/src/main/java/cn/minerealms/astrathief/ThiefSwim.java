@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 /** Bounded three-dimensional search, including the transition from a bank into water. */
@@ -20,6 +21,10 @@ final class ThiefSwim {
     private record Node(BlockPos pos, int cost, int estimate, @Nullable Node previous) {}
     private final ArrayDeque<BlockPos> steps = new ArrayDeque<>();
     private int stepDeadline;
+    @Nullable private Path bankPath;
+    private int bankDeadline;
+
+    @Nullable Path bankPath() { return bankPath; }
 
     private ThiefSwim(Node end) {
         for (var n = end; n.previous() != null; n = n.previous()) steps.addFirst(n.pos());
@@ -31,7 +36,61 @@ final class ThiefSwim {
         if (!thief.isInWater() && !wet(level, box) && !wet(level, box.above())
                 && !wet(level, box.north()) && !wet(level, box.south())
                 && !wet(level, box.west()) && !wet(level, box.east())) return null;
+        if (!thief.isInWater() && !wet(level, thief.blockPosition().below())) {
+            var dive = fromBank(level, thief, box);
+            if (dive != null) return dive;
+        }
         return search(level, thief, box, null);
+    }
+
+    // Search backwards through connected water. Dry terrain (stairs, doors and hills)
+    // belongs to ground navigation, not to the six-direction swimming graph.
+    @Nullable private static ThiefSwim fromBank(ServerLevel level, ThiefEntity thief, BlockPos box) {
+        var start = thief.blockPosition();
+        var pending = new PriorityQueue<>(Comparator.comparingInt(Node::estimate)
+                .thenComparing(Comparator.comparingInt(Node::cost).reversed()));
+        var costs = new HashMap<BlockPos, Integer>();
+        int r = ThiefTheftGoal.HOOK_RADIUS;
+        for (var p : BlockPos.withinManhattan(box, r, r, r)) {
+            if (!wet(level, p) || !clear(level, p)
+                    || !ThiefStorage.visibleForTheft(thief, level, Vec3.atBottomCenterOf(p), box)) continue;
+            var end = p.immutable();
+            pending.add(new Node(end, 0, end.distManhattan(start), null));
+            costs.put(end, 0);
+        }
+        var entries = new HashMap<BlockPos, Node>();
+        for (int n = 0; n < NODE_BUDGET && !pending.isEmpty() && entries.size() < 12; n++) {
+            var node = pending.remove();
+            var p = node.pos();
+            if (costs.get(p) < node.cost()) continue;
+            if (!wet(level, p.above()) && clear(level, p.above())) {
+                for (var side : Direction.Plane.HORIZONTAL) {
+                    var bank = p.above().relative(side);
+                    if (!ThiefClimb.walkableTop(level, bank)) continue;
+                    entries.putIfAbsent(bank, node);
+                    if (bank.equals(start)) return new ThiefSwim(node, null);
+                }
+            }
+            for (var side : SIDES) {
+                var next = p.relative(side);
+                int cost = node.cost() + 1;
+                if (costs.getOrDefault(next, Integer.MAX_VALUE) <= cost
+                        || !wet(level, next) || !clear(level, next)) continue;
+                costs.put(next, cost);
+                pending.add(new Node(next, cost, cost + next.distManhattan(start), node));
+            }
+        }
+        if (entries.isEmpty()) return null;
+        var path = thief.pathToStorage(entries.keySet(), box);
+        if (path == null || !path.canReach()) return null;
+        var entry = entries.get(path.getTarget());
+        return entry == null ? null : new ThiefSwim(entry, path);
+    }
+
+    private ThiefSwim(Node entry, @Nullable Path approach) {
+        bankPath = approach;
+        steps.add(entry.pos().above());
+        for (var n = entry; n != null; n = n.previous()) steps.addLast(n.pos());
     }
 
     @Nullable static ThiefSwim escape(ServerLevel level, ThiefEntity thief, Vec3 danger) {
@@ -117,6 +176,12 @@ final class ThiefSwim {
     }
 
     boolean tick(ServerLevel level, ThiefEntity thief) {
+        if (bankPath != null) {
+            if (bankDeadline == 0) bankDeadline = thief.tickCount + bankPath.getNodeCount() * 6 + 30;
+            if (thief.position().distanceToSqr(Vec3.atBottomCenterOf(bankPath.getTarget())) > 1.1)
+                return !thief.getNavigation().isDone() && thief.tickCount < bankDeadline;
+            bankPath = null;
+        }
         while (!steps.isEmpty()) {
             var p = steps.getFirst();
             if (!clear(level, p)) return false;

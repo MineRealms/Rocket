@@ -74,7 +74,7 @@ def window(city, x, z, axis, masonry, lintel, *, timber=True):
         city.set(pane_x, 9, pane_z, lintel, **({"axis": axis} if timber else {}))
 
 
-def roof_profile(city, x1, z1, eave, along_z, stairs, ridge, plaster, beam):
+def roof_profile(city, x1, z1, eave, along_z, stairs, ridge, plaster, beam, wood):
     # Work across the roof in u and along the ridge in v.
     def point(u, y, v):
         return (x1 + u, y, z1 + v) if along_z else (x1 + v, y, z1 + u)
@@ -96,6 +96,20 @@ def roof_profile(city, x1, z1, eave, along_z, stairs, ridge, plaster, beam):
         for u, direction in ((rise, inward[0]), (8 - rise, inward[1])):
             line(u, y, 0, 8, stairs, facing=direction, half="bottom", shape="straight", waterlogged="false")
     line(4, eave + 4, 0, 8, ridge)
+
+    # Project the gable one block past the wall. Contrast the verge with the tiles.
+    for v, end in ((-1, 0), (9, 8)):
+        for rise in range(4):
+            for u, direction in ((rise, inward[0]), (8 - rise, inward[1])):
+                city.set(*point(u, eave + rise, v), block(wood + "_stairs"), facing=direction)
+        for u in (0, 8):
+            city.set(*point(u, eave - 1, v), beam, axis="z" if along_z else "x")
+        for u in (3, 5):
+            city.set(*point(u, eave + 1, end), block("light_blue_stained_glass"))
+        city.set(*point(4, eave + 4, v), beam, axis="z" if along_z else "x")
+        city.set(*point(4, eave + 3, v), block("lantern"), hanging="true")
+    for u in (-1, 9):
+        line(u, eave - 1, -1, 9, block(wood + "_slab"), type="top")
 
 
 def gabled_building(city, x1, z1, kind, palette, enters_from_north, pattern):
@@ -161,8 +175,16 @@ def gabled_building(city, x1, z1, kind, palette, enters_from_north, pattern):
         if abs(entry + toward_door - CENTER) > 3:
             city.box(x1, 10, entry + toward_door, x2, 10, entry + toward_door, beam, axis="x")
     along_z = civic or pattern < 2
-    roof_profile(city, x1, z1, eave, along_z, roof_steps, roofing, infill, beam)
-    if kind in ("farmhouse", "smithy"):
+    roof_profile(city, x1, z1, eave, along_z, roof_steps, roofing, infill, beam, wood)
+    # Lintels and corbels stay above both the walkable strip and the panes.
+    for dx in (-3, 3):
+        city.set(mid_x + dx, 9, entry + toward_door, block(wood + "_stairs"),
+                 facing="south" if enters_from_north else "north", half="top")
+    if kind not in ("market", "bakery", "clinic"):
+        city.box(mid_x - 1, 9, entry + toward_door, mid_x + 1, 9, entry + toward_door,
+                 block(wood + "_stairs"), facing="south" if enters_from_north else "north")
+        city.set(mid_x, 8, entry + toward_door, block("lantern"), hanging="true")
+    if kind in ("farmhouse", "smithy", "bakery"):
         city.box(x2 - 2, 11, mid_z + 1, x2 - 2, eave + 5, mid_z + 1, masonry)
         city.set(x2 - 2, eave + 6, mid_z + 1, block("stone_brick_wall"))
     if kind in ("market", "clinic", "bakery"):
@@ -212,6 +234,16 @@ def desert_building(city, x1, z1, kind, palette, enters_from_north, pattern):
     city.set(mid_x, 8, entry, chiseled)
     city.box(mid_x - 1, 9, entry, mid_x + 1, 9, entry, trim)
 
+    # Recess the blue and ochre tile band under an overhanging stone cornice.
+    for z, sign in ((entry, outward), (rear, -outward)):
+        for dx in (-3, -2, 0, 2, 3):
+            city.set(mid_x + dx, deck, z, trim if abs(dx) != 3 else chiseled)
+        for dx in range(-4, 5):
+            city.set(mid_x + dx, deck, z + sign, block("sandstone_slab"), type="top")
+    if kind not in ("market", "bakery", "clinic"):
+        city.box(mid_x - 1, 9, entry + outward, mid_x + 1, 9, entry + outward, trim)
+        city.set(mid_x, 8, entry + outward, block("lantern"), hanging="true")
+
     # Flat roofs have a cut-sandstone cornice and a low parapet with taller corner piers.
     for x in (x1, x2):
         city.box(x, deck, z1, x, deck, z2, masonry)
@@ -222,6 +254,8 @@ def desert_building(city, x1, z1, kind, palette, enters_from_north, pattern):
         city.box(x1, deck, z, x2, deck, z, masonry)
         city.box(x1 + 1, deck + 1, z, x2 - 1, deck + 1, z, wall)
         city.set(mid_x, deck + 1, z, trim)
+        for dx in (-2, 2):
+            city.set(mid_x + dx, deck + 1, z, block("sandstone_wall"))
     for x in (x1, x2):
         for z in (z1, z2):
             city.set(x, deck + 2, z, chiseled)
@@ -303,6 +337,95 @@ def desert_courtyard(city, x, z, masonry):
             city.set(x + dx, 7, z + dz, block("potted_cactus"))
 
 
+# Street paving, tower caps and their stair materials are independent of the house tiles.
+CIVIC_STONE = {
+    "plains": ("andesite", "deepslate_tiles", "deepslate_tile_stairs"),
+    "savanna": ("terracotta", "red_sandstone", "red_sandstone_stairs"),
+    "snowy": ("polished_diorite", "dark_prismarine", "dark_prismarine_stairs"),
+    "taiga": ("andesite", "dark_oak_planks", "dark_oak_stairs"),
+    "desert": ("sandstone", "prismarine_bricks", "prismarine_brick_stairs"),
+}
+
+
+def streets(city, variant, masonry):
+    tile = block(CIVIC_STONE[variant][0])
+    # Alternating cobbles and paired kerbs lead from all four gates to the square.
+    for x in range(5, SIZE - 5):
+        for z in range(5, SIZE - 5):
+            dx, dz = abs(x - CENTER), abs(z - CENTER)
+            near, far = sorted((dx, dz))
+            if far <= 6:
+                if dx + dz in (3, 7) or far == 5:
+                    city.set(x, GROUND, z, masonry)
+                elif (x + z) % 2 == 0:
+                    city.set(x, GROUND, z, tile)
+            elif near <= 3:
+                if near == 3 or (near == 0 and far % 6 == 0):
+                    city.set(x, GROUND, z, masonry)
+                elif near == 2 or (near == 1 and far % 6 == 0):
+                    city.set(x, GROUND, z, tile)
+            elif (dx in (14, 26) or dz == 26) and (x + z) % 4 != 0:
+                city.set(x, GROUND, z, tile)
+
+
+def spire(city, x, z, base, radius, variant):
+    _, cap, stairs = CIVIC_STONE[variant]
+    for r in range(radius, 0, -1):
+        y = base + radius - r
+        city.box(x - r, y, z - r, x + r, y, z + r, block(cap))
+        for offset in range(1 - r, r):
+            for sign, across, along in ((-1, "east", "south"), (1, "west", "north")):
+                city.set(x + sign * r, y, z + offset, block(stairs), facing=across)
+                city.set(x + offset, y, z + sign * r, block(stairs), facing=along)
+    city.set(x, base + radius, z, block("chiseled_sandstone" if variant == "desert" else "stone_brick_wall"))
+    city.light(x, base + radius + 1, z)
+
+
+def clock_tower(city, variant, column):
+    # Preserve the bell's open arcade. All four faces share the corner pillars.
+    c = CENTER
+    rim = block("blue_terracotta" if variant == "desert" else "polished_blackstone_bricks")
+    city.box(c - 2, 12, c - 2, c + 2, 17, c + 2, rim)
+    for side in (-2, 2):
+        for edge in (-2, 2):
+            city.box(c + side, 12, c + edge, c + side, 17, c + edge, column)
+        city.set(c, 12, c + side, block("ochre_froglight"))
+        city.set(c + side, 12, c, block("ochre_froglight"))
+    # Project a five-block dial out from the frame, mirroring the hands so
+    # the same time is visible from each of the gate streets.
+    for sign in (-1, 1):
+        for u in range(-2, 3):
+            for y in range(13, 18):
+                dial = block("bone_block")
+                if abs(u) + abs(y - 15) == 4 or (u, y) in ((0, 17), (0, 16), (1, 15)):
+                    dial = rim
+                elif u == 0 and y == 15:
+                    dial = block("shroomlight")
+                city.set(c + u * sign, y, c + 3 * sign, dial)
+                city.set(c + 3 * sign, y, c - u * sign, dial)
+    spire(city, c, c, 18, 3, variant)
+
+
+def courtyard_trees(city, x, z, variant):
+    species = {"desert": "jungle", "snowy": "spruce", "taiga": "spruce",
+               "plains": "oak", "savanna": "acacia"}[variant]
+    for offset in (1, 7):
+        tx, tz = x + offset, z + offset
+        top = 11 if variant in ("desert", "taiga", "snowy") else 10
+        city.box(tx, 6, tz, tx, top, tz, block(species + "_log"), axis="y")
+        for dx in range(-2, 3):
+            for dz in range(-2, 3):
+                dist = abs(dx) + abs(dz)
+                if dist > 2:
+                    continue
+                leaves = block(species + "_leaves")
+                if variant == "desert" and dx * dz != 0:
+                    continue
+                city.set(tx + dx, top + 1 - dist, tz + dz, leaves, persistent="true")
+                if dist and variant != "desert":
+                    city.set(tx + dx, top, tz + dz, leaves, persistent="true")
+
+
 def city_state(variant, palette, template):
     stone, road, wood, roof, _, _, accent = palette
     masonry, paving, rafters, roofing, color = map(block, (stone, road, wood + "_planks", roof, accent))
@@ -321,13 +444,7 @@ def city_state(variant, palette, template):
 
     pave(CENTER - 3, 0, CENTER + 3, SIZE - 1)
     pave(0, CENTER - 3, SIZE - 1, CENTER + 3)
-    for edge in (CENTER - 3, CENTER + 3):
-        city.box(edge, GROUND, inner_min + 1, edge, GROUND, inner_max - 1, masonry)
-        city.box(inner_min + 1, GROUND, edge, inner_max - 1, GROUND, edge, masonry)
-    for x in range(CENTER - 3, CENTER + 4):
-        for z in range(CENTER - 3, CENTER + 4):
-            if abs(x - CENTER) + abs(z - CENTER) in (0, 2, 5):
-                city.set(x, GROUND, z, masonry)
+    streets(city, variant, masonry)
     for boundary in WALLS:
         for offset in (-1, 0, 1):
             city.box(WALLS[0], 1, boundary + offset, WALLS[1], 11, boundary + offset, masonry)
@@ -356,14 +473,58 @@ def city_state(variant, palette, template):
                 for side in (-2, 2):
                     city.set(x + offset, 15, z + side, masonry)
                     city.set(x + side, 15, z + offset, masonry)
-            city.light(x, 15, z)
+            for side in (-2, 2):
+                for offset in (-2, 2):
+                    city.box(x + side, 6, z + offset, x + side, 14, z + offset,
+                             block("chiseled_sandstone" if desert else "stripped_" + wood + "_log"))
+                city.set(x, 13, z + side, block("ochre_froglight"))
+                city.set(x + side, 13, z, block("ochre_froglight"))
+            spire(city, x, z, 16, 3, variant)
 
-    for boundary, face, north_south in ((WALLS[0], "north", True), (WALLS[1], "south", True),
-                                       (WALLS[0], "west", False), (WALLS[1], "east", False)):
+    gate_sides = ((WALLS[0], "north", True), (WALLS[1], "south", True),
+                  (WALLS[0], "west", False), (WALLS[1], "east", False))
+    for boundary, face, north_south in gate_sides:
         def coords(axis, offset):
             return (offset, axis) if north_south else (axis, offset)
 
         inward = 1 if boundary == WALLS[0] else -1
+        # The outer skin never touches the sentry walk or the stair landing.
+        outer = boundary - 2 * inward
+        trim = block("chiseled_sandstone" if desert else "chiseled_stone_bricks")
+        sill = block("sandstone_stairs" if desert else "stone_brick_stairs")
+        for offset in range(7, SIZE - 7):
+            if abs(offset - CENTER) < 7:
+                continue
+            x, z = coords(outer, offset)
+            city.set(x, 11, z, sill, facing=face, half="top")
+            if abs(offset - CENTER) in (8, 9, 10):
+                # Stepped pennants set into the masonry beside each gate.
+                px, pz = coords(boundary - inward, offset)
+                middle = abs(offset - CENTER) == 9
+                city.box(px, 7 if middle else 8, pz, px, 10, pz, color)
+                if middle:
+                    city.set(px, 9, pz, trim)
+            if abs(offset - CENTER) % 8 == 1:
+                city.box(x, 2, z, x, 9, z, masonry)
+                city.set(x, 6, z, trim)
+                city.set(x, 10, z, trim)
+            elif abs(offset - CENTER) % 8 == 5:
+                city.set(x, 10, z, block("lantern"), hanging="true")
+        for dx in range(-3, 4):
+            x, z = coords(outer, CENTER + dx)
+            y = 11 - abs(dx)
+            if abs(dx) == 3:
+                city.box(x, 3, z, x, 10, z, masonry)
+                city.set(x, 8, z, trim)
+            elif dx:
+                city.set(x, y, z, sill, half="top", facing=("west" if dx < 0 else "east")
+                         if north_south else ("north" if dx < 0 else "south"))
+                city.box(x, y + 1, z, x, 11, z, masonry)
+            else:
+                city.set(x, 11, z, trim)
+            city.set(x, 12, z, color if abs(dx) <= 1 else masonry)
+            city.set(x, 13, z, sill, facing={"north": "south", "south": "north",
+                                             "east": "west", "west": "east"}[face])
         for shift in (-2, -1, 1, 2):
             offset = CENTER + shift
             for axis in range(boundary - 1, boundary + 2):
@@ -374,13 +535,21 @@ def city_state(variant, palette, template):
             x, z = coords(boundary, offset)
             door(city, x, z, wood, face, "left" if shift in (-2, 1) else "right")
         x, z = coords(boundary - 2 * inward, CENTER)
-        city.set(x, 7, z, masonry)
+        city.box(x, 4, z, x, 7, z, masonry)
         city.light(x, 8, z)
         # The larger gatehouse towers mark all four entrances.
         for offset in (CENTER - 5, CENTER + 5):
             x, z = coords(boundary, offset)
             cap = 16 if offset < CENTER else 18
             city.box(x - 1, 6, z - 1, x + 1, cap, z + 1, masonry)
+            for dx in (-1, 1):
+                px, pz = coords(boundary - inward, offset + dx)
+                city.box(px, 6, pz, px, cap - 1, pz,
+                         block("cut_sandstone" if desert else "stripped_" + wood + "_log"))
+                city.set(px, 10, pz, trim)
+            px, pz = coords(outer, offset)
+            city.set(px, 9, pz, block("lantern"), hanging="true")
+            city.set(px, 10, pz, sill, facing=face, half="top")
             for height in (12, cap - 1):
                 outside_x, outside_z = coords(boundary - inward, offset)
                 if desert:
@@ -389,21 +558,10 @@ def city_state(variant, palette, template):
                 else:
                     city.set(outside_x, height, outside_z, block("dark_oak_fence"),
                              north="true", south="true", west="true", east="true")
-            for rise in range(3):
-                radius = 2 - rise
-                city.box(x - radius, cap + rise, z - radius, x + radius, cap + rise, z + radius, roofing)
-            city.light(x, cap + 3, z)
+            spire(city, x, z, cap, 2, variant)
         for offset in range(CENTER - 1, CENTER + 2):
             x, z = coords(boundary, offset)
             city.set(x, 10 + (offset == CENTER), z, color)
-        # A stair inside each gate lets defenders reach the curtain wall from the street.
-        for step in range(6):
-            x, z = coords(boundary + (7 - step) * inward, CENTER - 3)
-            if step > 0:
-                city.box(x, 6, z, x, 5 + step, z, masonry)
-            city.set(x, 6 + step, z, block(wood + "_stairs"), facing=face,
-                     half="bottom", shape="straight", waterlogged="false")
-            city.box(x, 7 + step, z, x, 9 + step, z, AIR)
         x, z = coords(boundary + 5 * inward, CENTER - 1)
         resident(city, x, z, "WARDEN")
 
@@ -428,6 +586,7 @@ def city_state(variant, palette, template):
                             city.set(x + dx, GROUND + 2, z + dz, block("potted_fern"))
                     city.set(x + 4, GROUND + 1, z + 4, masonry)
                     city.light(x + 4, GROUND + 2, z + 4)
+                courtyard_trees(city, x, z, variant)
                 street_bin(city, x + 1, z + 4)
                 resident(city, x + 4, z + (1 if desert else 2), "TRADER")
                 continue
@@ -438,6 +597,19 @@ def city_state(variant, palette, template):
             pattern = (row + column * 3) % 4
             build_shell(city, plot_x, z, kind, palette, enters_from_north, pattern)
             furnish_building(city, plot_x, z, kind, role, enters_from_north)
+
+    # Cut stair clearance last so neighbouring gables and shop awnings cannot
+    # block the sentry route, particularly the west and east approaches.
+    for boundary, face, north_south in gate_sides:
+        inward = 1 if boundary == WALLS[0] else -1
+        for step in range(6):
+            axis = boundary + (7 - step) * inward
+            x, z = (CENTER - 3, axis) if north_south else (axis, CENTER - 3)
+            if step > 0:
+                city.box(x, 6, z, x, 5 + step, z, masonry)
+            city.set(x, 6 + step, z, block(wood + "_stairs"), facing=face,
+                     half="bottom", shape="straight", waterlogged="false")
+            city.box(x, 7 + step, z, x, 9 + step, z, AIR)
 
     # One planted cell per starting resident. Reserve more soil for growth and
     # keep the three central street columns clear between the irrigation covers.
@@ -473,7 +645,7 @@ def city_state(variant, palette, template):
             else:
                 city.box(x, GROUND + 2, z, x, 10, z, column, axis="y")
     city.box(CENTER - 2, 11, CENTER - 2, CENTER + 2, 11, CENTER + 2, roofing)
-    city.box(CENTER - 1, 12, CENTER - 1, CENTER + 1, 12, CENTER + 1, roofing)
+    clock_tower(city, variant, column)
     for z in (CENTER - 2, CENTER + 2):
         city.set(CENTER, 10, z, block("lantern"), hanging="true", waterlogged="false")
     city.set(CENTER, GROUND + 1, CENTER, block("bell"), attachment="floor", facing="north", powered="false")

@@ -2,6 +2,8 @@ package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.storage.NpcAid;
+import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeLaw;
+import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
 import cn.minerealms.ImmersiveAstra.storage.NpcEmergency;
 import cn.minerealms.ImmersiveAstra.storage.NpcGroundNavigation;
@@ -78,6 +80,8 @@ public final class ResidentBehavior {
     public static void exposeResidentsToThieves(net.minecraftforge.fml.event.lifecycle.InterModEnqueueEvent event) {
         net.minecraftforge.fml.InterModComms.sendTo("astrathief", "civilian_detection",
                 () -> (Predicate<LivingEntity>) entity -> entity instanceof Resident);
+        net.minecraftforge.fml.InterModComms.sendTo("astrathief", "exchange_protection",
+                () -> (java.util.function.BiPredicate<ServerLevel, BlockPos>) ExchangeLaw::protectedBlock);
     }
 
     public interface Resident {
@@ -224,7 +228,7 @@ public final class ResidentBehavior {
         }
     }
 
-    boolean active() { return active.getAsBoolean(); }
+    boolean active() { return active.getAsBoolean() && !ExchangeSecurity.staff(mob); }
     public boolean busy() { return busy; }
 
     public boolean diggingUnderTarget(LivingEntity target) {
@@ -271,6 +275,8 @@ public final class ResidentBehavior {
 
     public boolean wantsToDefend(Player player) {
         if (!(player instanceof ServerPlayer suspect) || !(mob.level() instanceof ServerLevel level)) return false;
+        if (player.level() == level && ExchangeLaw.hostile(player)
+                && NpcCombat.inReachOfPursuit(mob, player, NpcSight.VIEW_RANGE)) return true;
         var district = district(level);
         if (district == null) return false;
         long until = AlienSettlementLaw.get(level).wantedUntil(district, player.getUUID());
@@ -901,6 +907,8 @@ public final class ResidentBehavior {
             if (!active() || mob.isBaby() || mob.isNoAi() || mob.tickCount < nextLook
                     || !(mob.level() instanceof ServerLevel level)) return false;
             nextLook = mob.tickCount + 10 + (mob.getId() & 7);
+            target = ExchangeLaw.nearbyWanted(mob, level);
+            if (target != null && !mob.isSleeping()) return true;
             var district = district(level);
             if (district == null || !district.claim().canRespondFrom(mob.blockPosition())) return false;
             var law = AlienSettlementLaw.get(level);

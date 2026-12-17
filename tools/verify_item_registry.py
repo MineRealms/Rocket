@@ -11,6 +11,7 @@ TEMPLATES = LEGACY - {'s0_floor'}
 
 
 FORGE_EXPANSION = set("""
+exchange_white_bricks exchange_key interstellar_trader_spawn_egg exchange_guard_spawn_egg ceres_black_marketeer_spawn_egg
 sulfur_cress prism_grain europan_iceleaf europa_tempered_glass
 europa_brine_pearl europa_magic_gel europa_gravity_barrier proxima_survey_tracker
 proxima_mind_controller proxima_mycelial_scepter europa_medusan_spawn_egg europa_medusan_leader_spawn_egg

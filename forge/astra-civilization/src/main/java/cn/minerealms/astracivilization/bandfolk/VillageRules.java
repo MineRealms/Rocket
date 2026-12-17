@@ -109,8 +109,27 @@ public final class VillageRules {
         return enemy(resident, true);
     }
 
+    // Optional host integration. The standalone civilization jar has no dependency on its classes.
+    static boolean interstellarWanted(ServerPlayer player) {
+        var effect = net.minecraftforge.registries.ForgeRegistries.MOB_EFFECTS.getValue(
+                net.minecraft.resources.ResourceLocation.parse("immersiveastra:interstellar_wanted"));
+        return effect != null && player.hasEffect(effect);
+    }
+
+    private static boolean interstellarTarget(HandEntity resident, ServerPlayer suspect) {
+        return resident.commander() == null && !resident.wasHired() && !resident.isBaby()
+                && suspect.level() == resident.level() && suspect.isAlive() && !suspect.isCreative()
+                && !suspect.isSpectator() && NpcCombat.inReachOfPursuit(resident, suspect, NpcSight.VIEW_RANGE)
+                && interstellarWanted(suspect);
+    }
+
     private static ServerPlayer enemy(HandEntity resident, boolean vengeanceOnly) {
         if (resident.wasHired() || vengeanceOnly && resident.isBaby()) return null;
+        if (!vengeanceOnly && resident.level() instanceof ServerLevel world) {
+            var suspect = world.players().stream().filter(p -> interstellarTarget(resident, p) && NpcCombat.canNotice(resident, p))
+                    .min(java.util.Comparator.comparingDouble(resident::distanceToSqr)).orElse(null);
+            if (suspect != null) return suspect;
+        }
         var village = home(resident);
         if (village == null) return null;
         var level = (ServerLevel)resident.level();
@@ -123,6 +142,7 @@ public final class VillageRules {
     }
 
     static boolean withinPursuit(HandEntity resident, ServerPlayer suspect) {
+        if (interstellarTarget(resident, suspect)) return true;
         var village = home(resident);
         return !resident.wasHired() && village != null && village.canRespondFrom(resident.blockPosition())
                 && VillageTerritories.targetable((ServerLevel)resident.level(), village, suspect)

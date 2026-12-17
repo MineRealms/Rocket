@@ -63,6 +63,11 @@ public final class ThiefStorage {
                 .map(message -> message.messageSupplier().get())
                 .filter(BiPredicate.class::isInstance).findFirst()
                 .ifPresent(access -> bandfolkProtectedLand = (BiPredicate<ServerLevel, BlockPos>) access);
+        event.getIMCStream("exchange_protection"::equals)
+                .filter(message -> "immersiveastra".equals(message.senderModId()))
+                .map(message -> message.messageSupplier().get())
+                .filter(BiPredicate.class::isInstance).findFirst()
+                .ifPresent(access -> ThiefExchange.connect((BiPredicate<ServerLevel, BlockPos>) access));
         event.getIMCStream("civilian_detection"::equals)
                 .filter(message -> "immersiveastra".equals(message.senderModId()))
                 .map(message -> message.messageSupplier().get())
@@ -73,7 +78,7 @@ public final class ThiefStorage {
     static boolean alienResident(LivingEntity entity) { return alienResidents.test(entity); }
 
     static boolean protectedLand(ServerLevel level, BlockPos pos) {
-        return bandfolkProtectedLand.test(level, pos);
+        return ThiefExchange.protects(level, pos) || bandfolkProtectedLand.test(level, pos);
     }
 
     static void playerPlaced(BlockEvent.EntityPlaceEvent event) {
@@ -154,7 +159,7 @@ public final class ThiefStorage {
     }
 
     private static boolean protectedStorage(ServerLevel level, BlockPos pos, BlockEntity box) {
-        return recentlyPlaced(level, box) || box.getPersistentData().getBoolean(GENERATED)
+        return ThiefExchange.protects(level, pos) || recentlyPlaced(level, box) || box.getPersistentData().getBoolean(GENERATED)
                 || box instanceof RandomizableContainerBlockEntity loot && LootEvidence.hasPendingLoot(loot)
                 || box instanceof BaseContainerBlockEntity locked && LootEvidence.locked(locked)
                 || protectedBlock(box.getBlockState()) || bandfolkStorage.applyAsInt(level, pos) < 0;
@@ -185,7 +190,8 @@ public final class ThiefStorage {
                 var chunk = level.getChunkSource().getChunkNow(x, z);
                 if (chunk == null) continue;
                 chunk.getBlockEntities().forEach((pos, entity) -> {
-                    if (inRange(pos, center, radius) && supported(entity) && !recentlyPlaced(level, entity))
+                    if (inRange(pos, center, radius) && supported(entity) && !recentlyPlaced(level, entity)
+                            && !ThiefExchange.protects(level, pos))
                         positions.add(pos);
                 });
             }

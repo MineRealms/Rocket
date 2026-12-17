@@ -238,6 +238,16 @@ public final class VillageOutpostTests {
         test.assertTrue(level.getBlockState(center).is(Blocks.BELL)
                         && level.getBlockState(center.above(5)).is(desert ? Blocks.SMOOTH_SANDSTONE : Blocks.BRICKS),
                 "The plaza bell or its roof is missing");
+        for (var direction : Direction.Plane.HORIZONTAL) {
+            test.assertTrue(level.getBlockState(center.above(9).relative(direction, 3)).is(Blocks.SHROOMLIGHT),
+                    "Missing clock face on the " + direction + " side");
+            // A gate has two pairs of doors. The outer arch must leave both passages open.
+            for (int offset : new int[] {-2, -1, 1, 2}) {
+                var arch = center.relative(direction, 42).relative(direction.getClockWise(), offset);
+                test.assertTrue(level.isEmptyBlock(arch) && level.isEmptyBlock(arch.above()),
+                        "Gate ornament blocked a passage at " + arch);
+            }
+        }
         var claim = VillageTerritories.at(level, first);
         test.assertTrue(claim != null && claim == VillageTerritories.at(level, last)
                         && claim == VillageTerritories.at(level, center) && claim.protects(last.above(8))

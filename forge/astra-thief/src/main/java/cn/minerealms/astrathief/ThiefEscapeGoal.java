@@ -425,7 +425,7 @@ final class ThiefEscapeGoal extends Goal {
                     && dig.state().canEntityDestroy(level, pos, thief)
                     && ForgeEventFactory.onEntityDestroyBlock(thief, pos, dig.state())
                     && level.destroyBlock(pos, false, thief)) {
-                Block.dropResources(dig.state(), level, pos, null, thief, tool);
+                if (ThiefMining.harvestable(dig.state(), tool)) Block.dropResources(dig.state(), level, pos, null, thief, tool);
             } else if (breakout != null) breakoutDeadline = thief.tickCount;
             finishDig();
         } else if (elapsed % 4 == 0) {

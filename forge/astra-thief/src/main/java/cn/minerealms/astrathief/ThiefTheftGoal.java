@@ -193,7 +193,7 @@ final class ThiefTheftGoal extends Goal {
 
     @Nullable private Plan planBoxApproach(ServerLevel level, BlockPos box) {
         var water = ThiefSwim.approach(level, thief, box);
-        if (water != null) return new Plan(null, null, null, null, water, false);
+        if (water != null) return new Plan(water.bankPath(), null, null, null, water, false);
         var stands = approachPositions(level, box);
         var nearby = new HashSet<>(stands);
         nearby.removeIf(stand -> stand.distSqr(box) > 2);
@@ -576,10 +576,10 @@ final class ThiefTheftGoal extends Goal {
     }
 
     private void allowApproachTime() {
-        if (swim != null) deadline = Math.max(deadline, thief.tickCount + swim.ticks() + 80);
-        if (tunnel != null) deadline = Math.max(deadline, thief.tickCount + tunnel.ticks() + 100);
-        if (scaffold == null) return;
         int travel = route == null ? 0 : approachTicks(route);
+        if (swim != null) deadline = Math.max(deadline, thief.tickCount + travel + swim.ticks() + 80);
+        if (tunnel != null) deadline = Math.max(deadline, thief.tickCount + travel + tunnel.ticks() + 100);
+        if (scaffold == null) return;
         deadline = Math.max(deadline, thief.tickCount + travel + scaffold.workTicks() + 60);
     }
 
@@ -667,7 +667,7 @@ final class ThiefTheftGoal extends Goal {
                 }
                 finished = true;
             } else if (level.destroyBlock(dig.pos(), false, thief)) {
-                Block.dropResources(dig.state(), level, dig.pos(), null, thief, tool);
+                if (ThiefMining.harvestable(dig.state(), tool)) Block.dropResources(dig.state(), level, dig.pos(), null, thief, tool);
                 accessCuts++;
                 // Progress bought another planning window, never a renewed digging allowance.
                 routeRetries = 0;
@@ -730,6 +730,7 @@ final class ThiefTheftGoal extends Goal {
     }
 
     private static boolean valid(ItemEntity item) {
-        return item.isAlive() && !item.hasPickUpDelay() && ThiefValues.valuable(item.getItem());
+        return item.isAlive() && !item.hasPickUpDelay() && ThiefValues.valuable(item.getItem())
+                && item.level() instanceof ServerLevel level && !ThiefExchange.protects(level, item.blockPosition());
     }
 }

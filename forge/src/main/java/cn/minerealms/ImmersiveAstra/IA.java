@@ -70,6 +70,7 @@ public final class IA {
         cn.minerealms.ImmersiveAstra.frontier.biology.BioResources.register(modEventBus);
         cn.minerealms.ImmersiveAstra.frontier.gear.FrontierGear.register(modEventBus);
         cn.minerealms.ImmersiveAstra.frontier.banking.Banking.register(modEventBus);
+        cn.minerealms.ImmersiveAstra.frontier.exchange.Exchange.register(modEventBus);
         cn.minerealms.ImmersiveAstra.frontier.vehicle.ArmoredVehicles.register(modEventBus);
         MercuryFrontier.register(modEventBus);
         ProximaFrontier.register(modEventBus);

@@ -1,6 +1,9 @@
 {
   "replace": false,
   "values": [
+    "immersiveastra:exchange_guard",
+    "immersiveastra:interstellar_trader",
+    "immersiveastra:ceres_black_marketeer",
     "immersiveastra:interstellar_banker",
     "immersiveastra:pump_engineer",
     "immersiveastra:ice_porter",

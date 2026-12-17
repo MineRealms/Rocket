@@ -42,6 +42,27 @@ import net.minecraftforge.registries.ForgeRegistries;
 @GameTestHolder(Bandfolk.ID)
 @PrefixGameTestTemplate(false)
 public final class HandCoverTests {
+    @GameTest(template = "hand_meadow", batch = "interstellar_warrant")
+    public static void warrantExemptsHiredHands(GameTestHelper test) {
+        var effect = ForgeRegistries.MOB_EFFECTS.getValue(ResourceLocation.parse("immersiveastra:interstellar_wanted"));
+        if (effect == null) {
+            test.succeed(); // Standalone civilization installs have no exchange.
+            return;
+        }
+        var level = test.getLevel();
+        var center = platform(test);
+        var player = new FakePlayer(level, new com.mojang.authlib.GameProfile(UUID.randomUUID(), "WantedGuest"));
+        player.moveTo(center, 0, 0);
+        var free = guard(test, center.east(4));
+        var hired = hiredGuard(test, center.east(2));
+        player.addEffect(new net.minecraft.world.effect.MobEffectInstance(effect, 48000));
+        test.assertTrue(VillageRules.withinPursuit(free, player), "Free villager ignored warrant");
+        test.assertTrue(!VillageRules.withinPursuit(hired, player), "Hired hand enforced warrant");
+        player.removeEffect(effect);
+        test.assertTrue(!VillageRules.withinPursuit(free, player), "Warrant left a permanent local feud");
+        test.succeed();
+    }
+
     @GameTest(template = "hand_meadow", batch = "bandfolk_thief_awareness")
     public static void handNoticesThievesOnlyCloseAndInItsFieldOfView(GameTestHelper test) {
         var type = ForgeRegistries.ENTITY_TYPES.getValue(ResourceLocation.fromNamespaceAndPath("astrathief", "thief"));

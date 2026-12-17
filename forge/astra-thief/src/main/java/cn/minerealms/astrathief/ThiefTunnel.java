@@ -131,7 +131,7 @@ final class ThiefTunnel {
         if (open(level, feet.above(2))) return null;
         for (var side : Direction.Plane.HORIZONTAL) {
             var p = feet.relative(side);
-            if (!level.hasChunkAt(p) || level.getBlockState(p).is(BlockTags.DOORS)
+            if (!level.hasChunkAt(p) || level.getBlockState(p).is(BlockTags.WOODEN_DOORS)
                     || open(level, p.above()) && (open(level, p) || open(level, p.above(2)))) return null;
         }
         return exit(level, feet, feet.relative(preferred, LENGTH), 8);

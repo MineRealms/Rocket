@@ -51,6 +51,9 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
             event.registerEntityRenderer(citizen.get(), ctx -> new RedvaultRenderer<>(ctx, citizen.getId().getPath(), false));
         event.registerEntityRenderer(MarsFrontier.WARDEN.get(), ctx -> new RedvaultRenderer<>(ctx, "mars_city_warden", true));
         event.registerEntityRenderer(Banking.BANKER.get(), ctx -> new RedvaultRenderer<>(ctx, "interstellar_banker", false));
+        event.registerEntityRenderer(cn.minerealms.ImmersiveAstra.frontier.exchange.Exchange.GUARD.get(), ctx -> new RedvaultRenderer<>(ctx, "exchange_guard", false));
+        event.registerEntityRenderer(cn.minerealms.ImmersiveAstra.frontier.exchange.Exchange.TRADER.get(), ctx -> new RedvaultRenderer<>(ctx, "interstellar_trader", false));
+        event.registerEntityRenderer(cn.minerealms.ImmersiveAstra.frontier.exchange.Exchange.BROKER.get(), ctx -> new RedvaultRenderer<>(ctx, "ceres_black_marketeer", false));
     }
 
     @Override public ResourceLocation getTextureLocation(T entity) { return texture; }

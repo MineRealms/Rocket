@@ -575,6 +575,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         var stack = player.getItemInHand(hand);
         if (stack.is(Bandfolk.LEDGER.get()) || stack.is(Items.NAME_TAG) || stack.getItem() instanceof SpawnEggItem) return InteractionResult.PASS;
         boolean hiring = !isBaby() && player.isShiftKeyDown() && stack.is(Items.EMERALD);
+        if (commander == null && player instanceof ServerPlayer suspect && VillageRules.interstellarWanted(suspect))
+            return InteractionResult.FAIL;
         if (hiring && commander == null && player instanceof ServerPlayer) identifyVillage();
         if (isVillageLord()) {
             if (player instanceof ServerPlayer server) {
@@ -599,7 +601,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         }
         if (hand == InteractionHand.MAIN_HAND && band.canManage(player.getUUID()))
             BandService.toggleFollow(serverPlayer, this, band);
-        else if (profession() == Profession.TRADER) trades.open(serverPlayer);
+        else if (profession() == Profession.TRADER && !VillageRules.interstellarWanted(serverPlayer)) trades.open(serverPlayer);
         return InteractionResult.CONSUME;
     }
 
