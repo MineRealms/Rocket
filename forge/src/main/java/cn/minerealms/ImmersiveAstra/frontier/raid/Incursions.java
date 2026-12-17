@@ -46,6 +46,7 @@ public final class Incursions extends SavedData {
     // Keep the unfinished part of a wave when an entrance is blocked or a chunk unloads.
     static final class Assault {
         final BlockPos center;
+        final RaidHealth health = new RaidHealth();
         int wave = 1;
         int remaining = size(1);
         long next;
@@ -89,7 +90,16 @@ public final class Incursions extends SavedData {
     }
 
     void forget(BlockPos center) {
-        if (assaults.removeIf(a -> a.center.equals(center))) setDirty();
+        if (assaults.removeIf(a -> {
+            if (!a.center.equals(center)) return false;
+            a.health.hide();
+            return true;
+        })) setDirty();
+    }
+
+    @Nullable RaidHealth healthAt(BlockPos center) {
+        for (var a : assaults) if (a.center.equals(center)) return a.health;
+        return null;
     }
 
     boolean nearRaid(BlockPos center) {
@@ -103,46 +113,58 @@ public final class Incursions extends SavedData {
 
     @SubscribeEvent public static void tick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)
-                || level.getGameTime() % 20 != 0 || level.players().isEmpty() || !enabled(level)) return;
+                || level.getGameTime() % 5 != 0 || !Raiders.surfaceWorld(level)) return;
         var data = get(level);
-        for (var player : level.players()) if (player.hasEffect(Raiders.OMEN.get())) tryStart(player);
-        data.advance(level, level.getGameTime(), level.players());
-        data.patrol(level);
+        if (level.players().isEmpty()) {
+            for (var assault : data.assaults) assault.health.hide();
+            return;
+        }
+        long now = level.getGameTime();
+        boolean checkSpawns = now % 20 == 0 && enabled(level);
+        if (checkSpawns) {
+            for (var player : level.players()) if (player.hasEffect(Raiders.OMEN.get())) tryStart(player);
+        }
+        data.advance(level, now, level.players());
+        if (checkSpawns) data.patrol(level);
     }
 
     void advance(ServerLevel level, long now, List<ServerPlayer> witnesses) {
         var it = assaults.iterator();
         while (it.hasNext()) {
             var assault = it.next();
-            if (now < assault.next || !level.hasChunkAt(assault.center)
-                    || witnesses.stream().noneMatch(p -> p.isAlive() && !p.isSpectator()
-                            && p.blockPosition().closerThan(assault.center, 80))) continue;
-            if (sendWave(level, assault, now)) it.remove();
-            setDirty();
+            if (assault.remaining > 0 && now >= assault.next && enabled(level) && level.hasChunkAt(assault.center)
+                    && witnesses.stream().anyMatch(p -> RaidHealth.inRange(level, assault.center, p))) {
+                sendWave(level, assault, now);
+                setDirty();
+            }
+            if (assault.health.update(level, assault.center, witnesses)) setDirty();
+            if (assault.remaining == 0 && assault.health.empty()) {
+                it.remove();
+                setDirty();
+            }
         }
     }
 
-    private static boolean sendWave(ServerLevel level, Assault assault, long now) {
+    private static void sendWave(ServerLevel level, Assault assault, long now) {
         int room = CAP - nearby(level, assault.center);
         int before = assault.remaining;
         for (int i = 0; i < room && assault.remaining > 0; i++) {
             boolean elite = assault.remaining <= assault.wave;
-            if (!spawn(level, assault.center, elite, false, 0)) break;
+            var member = spawn(level, assault.center, elite, false, 0);
+            if (member == null) break;
+            assault.health.add(assault.wave, member);
             assault.remaining--;
         }
         if (before == Assault.size(assault.wave) && before > assault.remaining)
             announce(level, assault.center, "raid.immersiveastra.wave", assault.wave, WAVES);
         if (assault.remaining > 0) {
             assault.next = now + 100;
-            return false;
-        }
-        if (assault.wave == WAVES) {
+        } else if (assault.wave == WAVES) {
             announce(level, assault.center, "raid.immersiveastra.last");
-            return true;
+        } else {
+            assault.remaining = Assault.size(++assault.wave);
+            assault.next = now + WAVE_DELAY;
         }
-        assault.remaining = Assault.size(++assault.wave);
-        assault.next = now + WAVE_DELAY;
-        return false;
     }
 
     private void patrol(ServerLevel level) {
@@ -166,14 +188,14 @@ public final class Incursions extends SavedData {
     static void sendPatrol(ServerLevel level, BlockPos center) {
         int size = 3 + level.random.nextInt(3);
         double bearing = level.random.nextDouble() * Math.PI * 2;
-        for (int i = 0; i < size; i++) if (!spawn(level, center, false, true, bearing)) break;
+        for (int i = 0; i < size; i++) if (spawn(level, center, false, true, bearing) == null) break;
     }
 
     private static int nearby(ServerLevel level, BlockPos center) {
         return level.getEntitiesOfClass(StarRaider.class, new AABB(center).inflate(64), StarRaider::isAlive).size();
     }
 
-    private static boolean spawn(ServerLevel level, BlockPos center, boolean elite, boolean patrol, double bearing) {
+    @Nullable private static StarRaider spawn(ServerLevel level, BlockPos center, boolean elite, boolean patrol, double bearing) {
         var random = level.random;
         var type = (elite ? Raiders.ELITE : Raiders.REGULAR).get();
         // Search around this floor, including underground habitats. Never generate a chunk
@@ -192,12 +214,12 @@ public final class Incursions extends SavedData {
                 if (!level.noCollision(bounds) || !level.getEntitiesOfClass(LivingEntity.class, bounds, LivingEntity::isAlive).isEmpty()
                         || level.players().stream().anyMatch(p -> !p.isSpectator() && p.distanceToSqr(pos.getCenter()) < 36)) continue;
                 var mob = type.spawn(level, pos, patrol ? MobSpawnType.PATROL : MobSpawnType.EVENT);
-                if (mob == null || mob.isRemoved()) return false;
+                if (mob == null || mob.isRemoved()) return null;
                 mob.marchTo(center);
-                return true;
+                return mob;
             }
         }
-        return false;
+        return null;
     }
 
     static boolean safe(ServerLevel level, BlockPos pos) {
@@ -216,6 +238,7 @@ public final class Incursions extends SavedData {
             entry.putInt("Wave", a.wave);
             entry.putInt("Remaining", a.remaining);
             entry.putLong("Next", a.next);
+            entry.put("WaveHealth", a.health.save());
             list.add(entry);
         }
         tag.put("Assaults", list);
@@ -231,7 +254,10 @@ public final class Incursions extends SavedData {
             a.wave = entry.getInt("Wave");
             a.remaining = entry.getInt("Remaining");
             a.next = entry.getLong("Next");
-            if (a.wave >= 1 && a.wave <= WAVES && a.remaining > 0 && a.remaining <= Assault.size(a.wave))
+            a.health.load(entry.getCompound("WaveHealth"));
+            boolean pending = a.remaining > 0 && a.remaining <= Assault.size(a.wave);
+            boolean finalWave = a.wave == WAVES && a.remaining == 0 && !a.health.empty();
+            if (a.wave >= 1 && a.wave <= WAVES && (pending || finalWave))
                 result.assaults.add(a);
         }
         return result;

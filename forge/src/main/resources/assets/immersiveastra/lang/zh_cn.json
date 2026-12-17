@@ -11,6 +11,7 @@
   "raid.immersiveastra.active": "附近已有星际劫掠者来袭，本次不会叠加。",
   "raid.immersiveastra.start": "星际劫掠者来袭！目标位于 %s，%s，%s。",
   "raid.immersiveastra.wave": "星际劫掠者第 %s / %s 波抵达。",
+  "raid.immersiveastra.health": "星际劫掠 · 第 %s/%s 波 · 生命 %s/%s",
   "raid.immersiveastra.last": "最后一波已经抵达，留意剩余敌人！",
   "item.immersiveastra.lunar_analysis_cell": "月样分析单元",
   "item.immersiveastra.lunar_lander_fueled": "加注完毕的登月组合体",

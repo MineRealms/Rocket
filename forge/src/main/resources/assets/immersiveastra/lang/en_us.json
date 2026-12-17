@@ -11,6 +11,7 @@
   "raid.immersiveastra.active": "An assault is already underway nearby.",
   "raid.immersiveastra.start": "Raiders inbound at %s, %s, %s!",
   "raid.immersiveastra.wave": "Interstellar raiders have arrived. Wave %s of %s.",
+  "raid.immersiveastra.health": "Interstellar raid · Wave %s/%s · HP %s/%s",
   "raid.immersiveastra.last": "The final wave has arrived. Watch for remaining attackers!",
   "item.immersiveastra.lunar_analysis_cell": "Lunar Analysis Cell",
   "item.immersiveastra.lunar_lander_fueled": "Fueled Lunar Stack",

@@ -8,9 +8,12 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -27,6 +30,7 @@ import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 
@@ -160,21 +164,50 @@ public final class RaiderGameTests {
             t.assertTrue(patrol.size() >= 3 && patrol.size() <= 5
                     && patrol.stream().allMatch(m -> m.getType() == Raiders.REGULAR.get()
                     && center.equals(m.getRestrictCenter())), "Patrol did not assemble");
-            patrol.forEach(Entity::discard);
+            checkPartialWave(t, center, player, snapshot);
             int[] counts = {5, 12, 21};
+            int[] maxHp = {165, 240, 315};
+            var seen = new HashSet<UUID>();
             for (int i = 0; i < 3; i++) {
                 long due = 100L + i * Incursions.WAVE_DELAY;
-                raid = Incursions.load(raid.save(new CompoundTag()));
                 raid.advance(level, due - 1, List.of(player));
+                if (i > 0) checkBar(t, raid.healthAt(center).bar(), i, maxHp[i-1] - 10, maxHp[i-1], 1);
                 raid.advance(level, due, List.of());
                 t.assertTrue(level.getEntitiesOfClass(StarRaider.class, new AABB(center).inflate(26)).size()
                         == (i == 0 ? 0 : counts[i-1]), "Raid advanced early or while unattended");
                 raid.advance(level, due, List.of(player, other));
-                boolean done = !raid.nearRaid(center);
                 var mobs = level.getEntitiesOfClass(StarRaider.class, new AABB(center).inflate(26));
-                t.assertTrue(done == (i == 2) && mobs.size() == counts[i], "Wave " + i + " count " + mobs.size());
+                t.assertTrue(raid.nearRaid(center) && mobs.size() == counts[i], "Wave " + i + " count " + mobs.size());
                 t.assertTrue(mobs.stream().filter(m -> m.getType() == Raiders.ELITE.get()).count() == (i+1)*(i+2)/2,
                         "Incorrect elite count");
+                // Leave earlier waves alive. Neither their remaining HP nor patrols belong in this bar.
+                var fresh = mobs.stream().filter(m -> seen.add(m.getUUID())).toList();
+                var bar = raid.healthAt(center).bar();
+                int cap = maxHp[i];
+                checkBar(t, bar, i + 1, cap, cap, 2);
+                var target = fresh.get(0);
+                target.setHealth(target.getHealth() - 10);
+                other.setPos(center.east(90).getCenter());
+                raid.advance(level, due + 5, List.of(player, other));
+                checkBar(t, bar, i + 1, cap - 10, cap, 1);
+                t.assertTrue(bar.getPlayers().contains(player), "The wrong player kept the bar");
+                raid.advance(level, due + 10, List.of());
+                t.assertTrue(bar.getPlayers().isEmpty(), "Unattended bar still visible");
+
+                raid = Incursions.load(raid.save(new CompoundTag()));
+                other.setPos(center.getCenter());
+                raid.advance(level, due + 15, List.of(player, other));
+                bar = raid.healthAt(center).bar();
+                checkBar(t, bar, i + 1, cap - 10, cap, 2);
+                if (i + 1 == Incursions.WAVES) {
+                    target.setHealth(0);
+                    raid.advance(level, due + 20, List.of(player, other));
+                    checkBar(t, bar, i + 1, cap - (int)target.getMaxHealth(), cap, 2);
+                    fresh.forEach(m -> m.setHealth(0));
+                    raid.advance(level, due + 25, List.of(player, other));
+                    checkBar(t, bar, i + 1, 0, cap, 0);
+                    t.assertTrue(!raid.nearRaid(center), "Cleared final wave still blocks another assault");
+                }
             }
             level.removeBlock(center, false);
             t.assertTrue(Incursions.target(player) == null, "A missing bed was used as a raid beacon");
@@ -186,6 +219,50 @@ public final class RaiderGameTests {
             data.forget(center);
         }
         t.succeed();
+    }
+
+    private static void checkPartialWave(GameTestHelper t, BlockPos center, FakePlayer player, CompoundTag snapshot) {
+        var level = t.getLevel();
+        var area = new AABB(center).inflate(32);
+        // Leave room for just one attacker. The patrol and the other bystanders must not count.
+        var bystanders = level.getEntitiesOfClass(StarRaider.class, area);
+        for (int i = bystanders.size(); i < Incursions.CAP - 1; i++) {
+            var mob = Raiders.REGULAR.get().create(level);
+            mob.setPos(center.getCenter());
+            level.addFreshEntity(mob);
+        }
+        var others = level.getEntitiesOfClass(StarRaider.class, area);
+        var raid = Incursions.load(snapshot);
+        raid.advance(level, 0, List.of(player));
+        var bar = raid.healthAt(center).bar();
+        checkBar(t, bar, 1, 30, 30, 1);
+        others.forEach(Entity::discard);
+        var first = level.getEntitiesOfClass(StarRaider.class, area);
+        t.assertTrue(first.size() == 1, "Expected just one available raider slot");
+        first.get(0).setHealth(0);
+        raid.advance(level, 5, List.of(player));
+        checkBar(t, bar, 1, 0, 30, 0);
+        first.get(0).discard();
+
+        // Reopening the world must not reset the denominator or count the fallen raider twice.
+        raid = Incursions.load(raid.save(new CompoundTag()));
+        raid.advance(level, 100, List.of(player));
+        bar = raid.healthAt(center).bar();
+        checkBar(t, bar, 1, 135, 165, 1);
+        raid.forget(center);
+        t.assertTrue(bar.getPlayers().isEmpty(), "Cancelled raid left a bar behind");
+        level.getEntitiesOfClass(StarRaider.class, area).forEach(Entity::discard);
+    }
+
+    private static void checkBar(GameTestHelper t, ServerBossEvent bar, int wave, int hp, int max, int viewers) {
+        t.assertTrue(bar.getColor() == BossEvent.BossBarColor.PURPLE
+                && bar.getOverlay() == BossEvent.BossBarOverlay.PROGRESS, "Expected a solid purple raid bar");
+        t.assertTrue(bar.getPlayers().size() == viewers, "Wrong viewer count in wave " + wave);
+        t.assertTrue(Math.abs(bar.getProgress() - (float)hp / max) < 0.0001f, "Wrong HP fraction in wave " + wave);
+        t.assertTrue(bar.getName().getContents() instanceof TranslatableContents title
+                && title.getKey().equals("raid.immersiveastra.health")
+                && List.of(title.getArgs()).equals(List.of(wave, Incursions.WAVES, hp, max)),
+                "Wrong raid title " + bar.getName());
     }
 
     @GameTest(template = "drift_empty", batch = "raider_settlement", timeoutTicks = 420)
