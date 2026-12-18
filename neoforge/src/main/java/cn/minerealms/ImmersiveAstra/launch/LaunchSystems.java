@@ -13,6 +13,7 @@ import com.gregtechceu.gtceu.api.multiblock.FactoryBlockPattern;
 import com.gregtechceu.gtceu.api.multiblock.util.RelativeDirection;
 import com.gregtechceu.gtceu.data.block.GTBlocks;
 import com.gregtechceu.gtceu.data.item.GTItems;
+import com.gregtechceu.gtceu.data.material.GTMaterials;
 import com.gregtechceu.gtceu.data.machine.GTMachines;
 import com.gregtechceu.gtceu.data.recipe.GTRecipeTypes;
 import net.minecraft.core.BlockPos;
@@ -51,7 +52,7 @@ public final class LaunchSystems {
         if (complex != null) return;
         stand = laboratory("hv_test_stand", "HV Propulsion Test Stand", true);
         analysis = laboratory("hv_telemetry_station", "HV Telemetry Station", false);
-        complex = register("launch_complex", "EV Launch Complex", null);
+        complex = register("launch_complex", "LuV Launch Complex", null);
         for (var vehicle : HvVehicle.values()) {
             var id = "gt_" + vehicle.assetDirectory + "_launch_pad";
             PADS.put(vehicle, register(id, vehicle.display + " Fueling Pad", vehicle));
@@ -66,7 +67,7 @@ public final class LaunchSystems {
         int tier = vehicle == null ? GTValues.EV : GTValues.HV;
         return AstraGTAddon.REGISTRATE.multiblock(id, holder -> new LaunchComplexMachine(holder, vehicle))
                 .langValue(name).rotationState(RotationState.NON_Y_AXIS)
-                .allowFlip(false).allowExtendedFacing(false).tier(tier)
+                .allowFlip(false).allowExtendedFacing(false).tier(vehicle == null ? GTValues.LuV : tier)
                 .pattern(definition -> {
                     var shape = FactoryBlockPattern.start(RelativeDirection.RIGHT, RelativeDirection.UP, RelativeDirection.BACK);
                     if (vehicle == null) {
@@ -119,11 +120,14 @@ public final class LaunchSystems {
                     .inputItems(GroundSystems.CONSOLE.get().asItem()).inputItems(GTItems.ELECTRIC_PUMP_HV.get(), 2)
                     .outputItems(PADS.get(vehicle).asStack()).EUt(GTValues.VA[GTValues.HV]).duration(320).save(out);
         }
-        GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(id("launch/heavy"))
-                .inputItems(Propulsion.C20_KIT.get()).inputItems(Propulsion.C20_SERVICE.get())
-                .inputItems(GTItems.ELECTRIC_PUMP_EV.get(), 2).inputItems(GTItems.CONVEYOR_MODULE_EV.get(), 2)
-                .notConsumable(Propulsion.ORBITAL_DATA.get()).outputItems(HEAVY.get())
-                .EUt(GTValues.VA[GTValues.EV]).duration(1200).save(out);
+        GTRecipeTypes.ASSEMBLER_RECIPES.recipeBuilder(id("industry/luv/s50_kit"))
+                .inputItems(com.gregtechceu.gtceu.api.tag.TagPrefix.plate, GTMaterials.HSSE, 24)
+                .inputItems(com.gregtechceu.gtceu.data.tag.CustomTags.LuV_CIRCUITS, 4)
+                .inputItems(GTItems.ELECTRIC_PUMP_LuV.get(), 4)
+                .inputItems(cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.PRESSURE_LAMINATE.get(), 16)
+                .inputItems(cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.ORBITAL_THERMAL_PANEL.get(), 8)
+                .inputFluids(GTMaterials.SolderingAlloy.getFluid(576))
+                .outputItems(HEAVY.get()).EUt(GTValues.VA[GTValues.LuV]).duration(1800).save(out);
     }
 
     public static boolean isController(Level level, BlockPos pos) {

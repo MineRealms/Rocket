@@ -22,7 +22,7 @@
   "astra.flight.berth_moored": "Moored",
   "astra.flight.berth_reserved_status": "Reserved",
   "astra.flight.berth_fixture": "Requires powered guidance and three S-0 Casings centered at",
-  "astra.flight.passenger_invite": "%s invited you aboard. Use /astra board <pilot> by the spacecraft or station console.",
+  "astra.flight.passenger_invite": "%s invited you aboard. Use /ia flight board <pilot> by the spacecraft or station console.",
   "astra.flight.luggage_mass": "Onboard luggage %s / %s kg",
   "astra.flight.luggage_unload": "Unload luggage and disembark before recovering the spacecraft"
 }

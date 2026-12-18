@@ -8,13 +8,19 @@ import java.util.zip.ZipOutputStream
 import javax.imageio.ImageIO
 
 @CacheableTask
-abstract class ProximaResourcePack extends DefaultTask {
+abstract class HalfSizeResourcePack extends DefaultTask {
     @InputFiles
     @PathSensitive(PathSensitivity.RELATIVE)
     abstract ConfigurableFileCollection getTextures()
 
     @Internal
     abstract DirectoryProperty getTextureDirectory()
+
+    @Input
+    abstract Property<String> getPackTitle()
+
+    @Input
+    abstract Property<Boolean> getMaterialMaps()
 
     @OutputFile
     abstract RegularFileProperty getPackFile()
@@ -27,8 +33,8 @@ abstract class ProximaResourcePack extends DefaultTask {
         def staging = Files.createTempFile(output.parent, 'proxima-resource-pack-', '.zip')
         try {
             new ZipOutputStream(Files.newOutputStream(staging)).withCloseable { zip ->
-                def metadata = [pack: [pack_format: 15, description: 'Immersive Astra | 比邻星 b 16x']]
-                ProximaResourcePack.addEntry(zip, 'pack.mcmeta')
+                def metadata = [pack: [pack_format: 15, description: packTitle.get()]]
+                HalfSizeResourcePack.addEntry(zip, 'pack.mcmeta')
                 zip.write(JsonOutput.toJson(metadata).getBytes(StandardCharsets.UTF_8))
                 zip.closeEntry()
                 textures.files.sort { it.path }.each { file ->
@@ -36,9 +42,9 @@ abstract class ProximaResourcePack extends DefaultTask {
                     def source = ImageIO.read(file)
                     if (source == null || source.width < 2 || source.height < 2
                             || source.width % 2 != 0 || source.height % 2 != 0)
-                        throw new GradleException("Expected an even-sized PNG for the Proxima pack: ${relative}")
-                    ProximaResourcePack.addEntry(zip, "assets/immersiveastra/textures/${relative}")
-                    ImageIO.write(ProximaResourcePack.halfResolution(source), 'PNG', zip)
+                        throw new GradleException("Expected an even-sized PNG for the resource pack: ${relative}")
+                    HalfSizeResourcePack.addEntry(zip, "assets/immersiveastra/textures/${relative}")
+                    ImageIO.write(HalfSizeResourcePack.halfResolution(source, materialMaps.get()), 'PNG', zip)
                     zip.closeEntry()
                 }
             }
@@ -54,12 +60,17 @@ abstract class ProximaResourcePack extends DefaultTask {
         zip.putNextEntry(entry)
     }
 
-    static BufferedImage halfResolution(BufferedImage source) {
+    static BufferedImage halfResolution(BufferedImage source, boolean materialMaps) {
         def reduced = new BufferedImage(source.width.intdiv(2), source.height.intdiv(2), BufferedImage.TYPE_INT_ARGB)
         for (int y = 0; y < reduced.height; y++) {
             for (int x = 0; x < reduced.width; x++) {
                 int column = x * 2
                 int row = y * 2
+                // LabPBR alpha is data. Sample all three maps at identical UVs, including seams.
+                if (materialMaps) {
+                    reduced.setRGB(x, y, source.getRGB(column, row))
+                    continue
+                }
                 int pixel = source.getRGB(column + 1, row + 1)
                 // Keep thin sprite details that would otherwise land between samples.
                 if ((pixel >>> 24) == 0) {
@@ -78,9 +89,11 @@ abstract class ProximaResourcePack extends DefaultTask {
 }
 
 def proximaTextures = layout.projectDirectory.dir('src/main/resources/assets/immersiveastra/textures')
-def pack = tasks.register('proxima16ResourcePack', ProximaResourcePack) {
+def pack = tasks.register('proxima16ResourcePack', HalfSizeResourcePack) {
     group = 'distribution'
     description = 'Build the optional 16x resource pack for Proxima b.'
+    packTitle.set('Immersive Astra | 比邻星 b 16x')
+    materialMaps.set(false)
     textureDirectory.set(proximaTextures)
     textures.from(proximaTextures.asFileTree.matching {
         include 'block/proxima_*.png', 'item/proxima_*.png', 'entity/proxima_*.png'
@@ -89,4 +102,22 @@ def pack = tasks.register('proxima16ResourcePack', ProximaResourcePack) {
     packFile.set(layout.buildDirectory.file('distributions/Immersive-Astra-Proxima-16x.zip'))
 }
 
-tasks.named('assemble') { dependsOn pack }
+def frontier = tasks.register('frontier16ResourcePack', HalfSizeResourcePack) {
+    group = 'distribution'
+    description = 'Build the optional Frontier 16x LabPBR pack.'
+    packTitle.set('Immersive Astra | 载具、星际居民与交易所 16x • LabPBR')
+    materialMaps.set(true)
+    textureDirectory.set(proximaTextures)
+    def masks = rootProject.file('../art/frontier')
+    def files = fileTree(masks).matching { include '*/*.png' }.files.collectMany { file ->
+        def stem = masks.toPath().relativize(file.toPath()).toString().replace(File.separator, '/').dropRight(4)
+        ['', '_n', '_s'].collect { stem + it + '.png' }
+    }
+    textures.from(proximaTextures.asFileTree.matching {
+        include 'entity/frontier/*.png', 'item/frontier/*.png'
+        include files
+    })
+    packFile.set(layout.buildDirectory.file('distributions/Immersive-Astra-Frontier-16x.zip'))
+}
+
+tasks.named('assemble') { dependsOn pack, frontier }

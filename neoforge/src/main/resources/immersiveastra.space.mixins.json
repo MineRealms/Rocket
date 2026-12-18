@@ -9,6 +9,7 @@
     "ArmoredDriverInputMixin",
     "PlanetServerTimeMixin",
     "GtcaElevatorTakeoverMixin",
+    "AstralSetupMixin",
     "OrbitalGravityMixin",
     "OrbitalMovementListenerMixin",
     "MicrogravityPlayerMixin",

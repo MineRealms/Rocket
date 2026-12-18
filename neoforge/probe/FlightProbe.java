@@ -84,12 +84,12 @@ public class FlightProbe {
             var station = StationSystems.stationAt(space,pos);
             if (!ids.add(station.id) || pos.closerThan(existing,32768)
                     || neighborHome!=null && neighborHome.closerThan(pos,32768)) throw new AssertionError("Overlapping S-0");
-            if (dispatcher.execute("station "+station.id+" rename 广寒 货运港",source)!=1
+            if (dispatcher.execute("ia station "+station.id+" rename 广寒 货运港",source)!=1
                     || !station.name().equals("广寒 货运港")) throw new AssertionError("Unicode duplicate name");
             neighborHome = pos;
         }
-        if (dispatcher.execute("stations",source)!=1 || dispatcher.execute("station "+other.id+" select",source)!=0
-                || dispatcher.execute("station "+other.id+" rename 拒绝",source)!=0
+        if (dispatcher.execute("ia station directory",source)!=1 || dispatcher.execute("ia station "+other.id+" select",source)!=0
+                || dispatcher.execute("ia station "+other.id+" rename 拒绝",source)!=0
                 || !StationSystems.station(neighbor,space).equals(neighborHome))
             throw new AssertionError("Foreign station command or wrong target");
         neighbor.teleportTo(existing.getX()+.5,existing.getY(),existing.getZ()+.5);
@@ -128,10 +128,10 @@ public class FlightProbe {
                 checkModule(() -> FreightProbe.test(level,pilot));
                 checkModule(() -> WorkflowProbe.test(level,pilot));
                 checkModule(() -> TelemetryProbe.test(level,pilot));
-                var root = server.getCommands().getDispatcher().getRoot().getChild("astra");
+                var root = server.getCommands().getDispatcher().getRoot().getChild("ia");
                 var source = pilot.createCommandSourceStack().withPermission(0);
-                if (!root.canUse(source) || !root.getChild("return").canUse(source)
-                        || root.getChild("celestial").canUse(source) || root.getChild("integration").canUse(source))
+                if (!root.canUse(source) || !root.getChild("flight").getChild("return").canUse(source)
+                        || root.getChild("op").canUse(source) || root.getChild("op").getChild("integration") == null)
                     throw new AssertionError("Incorrect command permissions");
             }
             var pad = new BlockPos(8, 228, 8);
@@ -399,7 +399,7 @@ public class FlightProbe {
                 String item = action.equals("commission") ? "lunar_transfer_stage" : "eva_life_support_cartridge";
                 pilot.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM
                         .getOptional(ResourceLocation.parse("immersiveastra:" + item)).orElseThrow()));
-                if (dispatcher.execute("station " + action,source) != 1 || !pilot.getMainHandItem().isEmpty())
+                if (dispatcher.execute("ia station " + action,source) != 1 || !pilot.getMainHandItem().isEmpty())
                     throw new AssertionError("Station " + action);
             }
             // Only accelerate the station clock. Use the same per-second burn and cost logic as the server.
@@ -409,7 +409,7 @@ public class FlightProbe {
             var tick = orbit.getClass().getDeclaredMethod("tick",tank.getClass());
             tick.setAccessible(true);
             for (String body : java.util.List.of("moon","earth")) {
-                if (dispatcher.execute("station " + body,source) != 1) throw new AssertionError("Course " + body);
+                if (dispatcher.execute("ia station " + body,source) != 1) throw new AssertionError("Course " + body);
                 if (MissionControl.returnToEarth(pilot)) throw new AssertionError("Undocked while moving");
                 for (int step = 0; step < 265; step++) {
                     tick.invoke(orbit,tank);

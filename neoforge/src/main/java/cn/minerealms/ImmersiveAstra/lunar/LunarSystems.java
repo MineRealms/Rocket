@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.lunar;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.crew.CrewSystems;
 import cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem;
@@ -53,6 +54,9 @@ public final class LunarSystems {
     public static final DeferredItem<Item> COLD_EVA_SUIT = ITEMS.register("cold_eva_suit", EvaSuitItem::new);
     public static final DeferredItem<Item> HEAT_EVA_SUIT = ITEMS.register("heat_eva_suit", EvaSuitItem::new);
     public static final DeferredItem<Item> SUPPLY_CARTRIDGE = ITEMS.registerSimpleItem("eva_life_support_cartridge");
+    public static final DeferredItem<Item> ICE_SAMPLE = ITEMS.registerSimpleItem("lunar_ice_sample");
+    public static final DeferredItem<Item> ILMENITE_CONCENTRATE = ITEMS.registerSimpleItem("lunar_ilmenite_concentrate");
+    public static final DeferredItem<Item> SUPPORT_KIT = ITEMS.registerSimpleItem("lunar_support_kit");
     public static final DeferredItem<Item> LUNAR_DATA = ITEMS.registerSimpleItem("lunar_data", new Item.Properties().stacksTo(1));
     public static final DeferredItem<Item> ANALYSIS_CELL = ITEMS.registerSimpleItem("lunar_analysis_cell");
     public static final DeferredItem<Item> LUNAR_SAMPLE = ITEMS.register("lunar_sample", () -> new MissionItem(false));
@@ -105,7 +109,7 @@ public final class LunarSystems {
             cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.deployLander(level, lander.id());
             return 1;
         }));
-        for (String key : List.of("exit", "board", "return", "sample", "status")) {
+        for (String key : List.of("exit", "board", "return", "sample", "status", "cargo")) {
             branch.then(Commands.literal(key).executes(ctx -> {
                 var pilot = ctx.getSource().getPlayerOrException();
                 if (pilot.isSpectator() || !pilot.isAlive()) return 0;
@@ -118,7 +122,7 @@ public final class LunarSystems {
                 return 0;
             }));
         }
-        event.getDispatcher().register(Commands.literal("astra").then(branch));
+        IaCommands.mount(event.getDispatcher(), branch);
     }
 
     private static final class MissionItem extends Item {

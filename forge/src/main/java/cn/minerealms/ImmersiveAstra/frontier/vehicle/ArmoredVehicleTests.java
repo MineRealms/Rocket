@@ -205,6 +205,7 @@ public final class ArmoredVehicleTests {
         var grid = new TransientCraftingContainer(new CraftingMenu(0, driver.getInventory()), 3, 3);
         var base = ArmoredVehicles.KIT.get().getDefaultInstance();
         base.getOrCreateTag().putFloat("HullIntegrity", 49);
+        base.getOrCreateTag().putFloat("HullMaxIntegrity", 300);
         base.getOrCreateTag().putBoolean("ClimbMode", true);
         grid.setItem(1, base);
         grid.setItem(3, new ItemStack(steelSpring));
@@ -274,6 +275,166 @@ public final class ArmoredVehicleTests {
             test.assertTrue(spring.getY() > ground + 1.5, "The spring tank could not jump again after landing");
             test.succeed();
         });
+    }
+
+    @GameTest(template = "drift_empty", batch = "armor_health")
+    public static void hullMigrationAndRecovery(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        var source = level.damageSources().generic();
+        var floor = test.absolutePos(new BlockPos(5, 2, 6));
+        for (var type : java.util.List.of(ArmoredVehicles.VEHICLE.get(), ArmoredVehicles.SPRING_TANK.get())) {
+            var tank = type.create(level);
+            test.assertTrue(tank.integrity() == 300, "Fresh hull must have 300 HP");
+            var old = new net.minecraft.nbt.CompoundTag();
+            old.putFloat("HullIntegrity", 80);
+            tank.readAdditionalSaveData(old);
+            test.assertTrue(tank.integrity() == 300, "Legacy full hull was damaged on upgrade");
+            old.putFloat("HullIntegrity", 40);
+            old.putBoolean("ClimbMode", true);
+            tank.readAdditionalSaveData(old);
+            test.assertTrue(tank.integrity() == 150 && tank.climbing(), "Legacy hull percentage lost");
+            tank.hurt(source, 101);
+            var saved = new net.minecraft.nbt.CompoundTag();
+            tank.addAdditionalSaveData(saved);
+            tank.readAdditionalSaveData(saved);
+            test.assertTrue(tank.integrity() == 49, "Reopening the world healed the tank");
+            var owner = driver(test);
+            tank.setPos(Vec3.atBottomCenterOf(floor.above()));
+            level.addFreshEntity(tank);
+            VehicleRecovery.claim(tank, owner);
+            owner.setPos(tank.position());
+            test.assertTrue(owner.startRiding(tank) && VehicleRecovery.recover(tank, owner),
+                    "Owner could not recover the vehicle");
+            var kit = owner.getMainHandItem();
+            owner.setPos(Vec3.atBottomCenterOf(floor.above().north(3)));
+            var context = new UseOnContext(owner, InteractionHand.MAIN_HAND,
+                    new BlockHitResult(floor.getCenter().add(0, .5, 0), Direction.UP, floor, false));
+            test.assertTrue(kit.useOn(context).consumesAction(), "Could not deploy recovered vehicle");
+            var restored = level.getEntities(type, new AABB(floor).inflate(3), e -> true);
+            test.assertTrue(restored.size() == 1 && restored.get(0).integrity() == 49 && restored.get(0).climbing(),
+                    "Packing or redeploying restored hull points");
+            var deployed = restored.get(0);
+            deployed.hurt(source, 48);
+            test.assertTrue(!deployed.isRemoved() && deployed.integrity() == 1, "Destroyed with one HP remaining");
+            var attacker = driver(test);
+            attacker.setGameMode(GameType.CREATIVE);
+            attacker.getAbilities().instabuild = true;
+            deployed.hurt(level.damageSources().playerAttack(attacker), .5f);
+            test.assertTrue(!deployed.isRemoved() && deployed.integrity() == .5f, "Creative damage bypassed the hull");
+            deployed.hurt(source, .5f);
+            test.assertTrue(deployed.isRemoved(), "Vehicle survived zero HP");
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "armor_turret")
+    public static void turretFollowsDriverAndStopsAtWalls(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        var driver = driver(test);
+        var stranger = driver(test);
+        var tank = vehicle(test, new BlockPos(5, 3, 4), driver);
+        driver.setPlayerInput(0, 0, false, false);
+        tank.setYRot(90);
+        driver.setYRot(0);
+        driver.setXRot(0);
+        tank.positionRider(driver);
+        tank.tick();
+        var box = tank.getBoundingBox();
+        var rider = driver.getBoundingBox();
+        test.assertTrue(box.contains(rider.minX, rider.minY, rider.minZ)
+                && box.contains(rider.maxX, rider.maxY, rider.maxZ)
+                && Math.abs(driver.getEyeY() - tank.getY() - ArmoredVehicle.GUN_HEIGHT) < .01,
+                "Driver exposed outside armor or sight misaligned");
+        var target = test.spawnWithNoFreeWill(EntityType.IRON_GOLEM, new BlockPos(5, 3, 12));
+        float hp = target.getHealth();
+        tank.controls(stranger, Aircraft.FIRE);
+        tank.tick();
+        test.assertTrue(tank.readyAt() == 0, "Passenger validation failed");
+        var wrong = new ItemStack(ArmoredVehicles.AA_ROUND.get(), 2);
+        driver.setItemInHand(InteractionHand.MAIN_HAND, wrong);
+        tank.controls(driver, Aircraft.FIRE);
+        tank.tick();
+        test.assertTrue(tank.readyAt() == 0 && wrong.getCount() == 2 && target.getHealth() == hp,
+                "Turret fired with anti-air ammunition");
+        var rounds = new ItemStack(ArmoredVehicles.FIELD_ROUND.get(), 2);
+        driver.setItemInHand(InteractionHand.OFF_HAND, rounds);
+        driver.setXRot(-36);
+        tank.controls(driver, Aircraft.FIRE);
+        tank.tick();
+        test.assertTrue(tank.readyAt() == 0 && !ArmoredVehicle.inArc(13) && ArmoredVehicle.inArc(-35)
+                && ArmoredVehicle.inArc(12), "Elevation stops incorrect");
+        driver.setXRot(0);
+        tank.tick();
+        test.assertTrue(target.getHealth() == hp - 18 && tank.getYRot() == 90, "Turret did not fire independently of hull");
+        long ready = tank.readyAt();
+        tank.tick();
+        test.assertTrue(ready == level.getGameTime() + 8 && target.getHealth() == hp - 18
+                && wrong.getCount() == 2 && rounds.getCount() == 1, "Reload or wrong ammo consumption");
+        var copy = ArmoredVehicles.VEHICLE.get().create(level);
+        copy.readAdditionalSaveData(tank.getPickResult().getTag());
+        test.assertTrue(copy.readyAt() == ready, "Recovery reset turret reload");
+        var wall = test.absolutePos(new BlockPos(5, 5, 5));
+        level.setBlockAndUpdate(wall, Blocks.IRON_BLOCK.defaultBlockState());
+        test.runAfterDelay(5, () -> {
+            test.assertTrue(tank.readyAt() == ready && rounds.getCount() == 1, "Turret fired before 8 ticks");
+            tank.controls(driver, Aircraft.FIRE);
+        });
+        test.runAfterDelay(9, () -> {
+            test.assertTrue(tank.readyAt() == ready + 8 && rounds.isEmpty()
+                    && target.getHealth() == hp - 18 && level.getBlockState(wall).is(Blocks.IRON_BLOCK),
+                    "Turret fired through a wall inside its barrel");
+            level.removeBlock(wall, false);
+            tank.controls(driver, Aircraft.FIRE);
+            driver.stopRiding();
+            stranger.setGameMode(GameType.CREATIVE);
+            stranger.getAbilities().instabuild = true;
+            test.assertTrue(stranger.startRiding(tank), "Could not change drivers");
+            stranger.setYRot(0);
+            stranger.setXRot(0);
+        });
+        test.runAfterDelay(18, () -> {
+            test.assertTrue(target.getHealth() == hp - 18, "Old trigger input survived handoff");
+            tank.controls(stranger, Aircraft.FIRE);
+        });
+        test.runAfterDelay(20, () -> {
+            test.assertTrue(target.getHealth() == hp - 36, "Creative driver cannot fire without ammunition");
+            test.succeed();
+        });
+    }
+
+    @GameTest(template = "drift_empty", batch = "armor_steering")
+    public static void steering(GameTestHelper test) {
+        floor(test);
+        for (var type : java.util.List.of(ArmoredVehicles.VEHICLE.get(), ArmoredVehicles.SPRING_TANK.get())) {
+            var driver = driver(test);
+            var tank = vehicle(test, new BlockPos(5, 3, 5), driver, type);
+            var start = tank.position();
+            driver.setPlayerInput(1, 0, false, false);
+            for (int i = 0; i < 4; i++) tank.tick();
+            float pivot = -tank.getYRot();
+            test.assertTrue(pivot > 13 && tank.position().subtract(start).horizontalDistance() < .001,
+                    "Pivot should turn without driving forward");
+            driver.setPlayerInput(0, 1, false, false);
+            for (int i = 0; i < 9; i++) tank.tick();
+            var yaw = tank.getYRot();
+            driver.setPlayerInput(1, 1, false, false);
+            for (int i = 0; i < 4; i++) tank.tick();
+            float movingTurn = yaw - tank.getYRot();
+            test.assertTrue(movingTurn > 0 && movingTurn < pivot && tank.getZ() > start.z + 2,
+                    "High speed steering must turn more gently than a pivot");
+            driver.setPlayerInput(0, -1, false, false);
+            for (int i = 0; i < 4; i++) tank.tick();
+            test.assertTrue(tank.getDeltaMovement().horizontalDistance() < .001, "Reversal did not brake first");
+            var stop = tank.position();
+            yaw = tank.getYRot();
+            driver.setPlayerInput(1, -1, false, false);
+            for (int i = 0; i < 4; i++) tank.tick();
+            test.assertTrue(tank.getYRot() > yaw && tank.getZ() < stop.z, "Reverse must steer the rear left");
+            tank.discard();
+        }
+        test.succeed();
     }
 
     private static void assertRecipe(GameTestHelper test, FakePlayer driver, Item output, Item... ingredients) {

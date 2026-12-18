@@ -140,7 +140,7 @@ final class CrewOrders {
         var target = TARGET.matcher(text);
         boolean freightOnly = text.equals("月球") || text.startsWith("你们两个把维修物资送到月球");
         if (!target.find() && !freightOnly)
-            return reply(p,"/crew 蓝图 查看产线建造，/crew 仓库、食物箱、交付箱、机器、工具箱、集合点等标记；手持样品 /crew 补货 16 或 /crew 月球 16。另有 主办、协办、补给 工具箱 1、保留 备件箱 1、进度、登船、取消");
+            return reply(p,"/ia crew 蓝图 查看产线建造，/ia crew 仓库、食物箱、交付箱、机器、工具箱、集合点等标记；手持样品 /ia crew 补货 16 或 /ia crew 月球 16。另有 主办、协办、补给 工具箱 1、保留 备件箱 1、进度、登船、取消");
         int count = freightOnly ? 0 : Integer.parseInt(target.group(1));
         if (!freightOnly && (count<1 || sample.isEmpty() || count>sample.getMaxStackSize()))
             return reply(p,"主手拿目标样品，数量一组以内");
@@ -150,7 +150,7 @@ final class CrewOrders {
             return reply(p,"找不到已加载的月球维度，请核对 Immersive Astra 版本与月球绑定，尚未取货");
         if (!freightOnly && (!book.contains("交付箱") || !book.contains("仓库"))) return reply(p,"先登记交付箱和仓库");
         if (moon && book.getCompound("Supplies").isEmpty() && (freightOnly || text.contains("维修工具")))
-            return reply(p,"请先手持维修器材登记 /crew 补给 工具箱 1");
+            return reply(p,"请先手持维修器材登记 /ia crew 补给 工具箱 1");
 
         var hands = level.getEntitiesOfClass(HandEntity.class,p.getBoundingBox().inflate(32),h -> eligible(h,band));
         hands.sort(Comparator.comparing((HandEntity h) -> h.recovery.hungry())

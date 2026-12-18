@@ -22,7 +22,7 @@
   "astra.flight.berth_moored": "已硬锁",
   "astra.flight.berth_reserved_status": "已预订",
   "astra.flight.berth_fixture": "需要供电的引导器和三块相邻的 S-0 舱壁，中央坐标",
-  "astra.flight.passenger_invite": "%s 邀请你登船。请在飞船或站控附近输入 /astra board <驾驶员>。",
+  "astra.flight.passenger_invite": "%s 邀请你登船。请在飞船或站控附近输入 /ia flight board <驾驶员>。",
   "astra.flight.luggage_mass": "随舱行李 %s / %s 千克",
   "astra.flight.luggage_unload": "请先取出行李并离舱，再回收飞船"
 }

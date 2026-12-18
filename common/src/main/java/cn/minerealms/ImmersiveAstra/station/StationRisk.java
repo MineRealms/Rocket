@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.station;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.shipyard.DriveBayMachine;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.CommandSourceStack;
@@ -274,12 +275,23 @@ public final class StationRisk {
         Random sequence = new Random(site.level().getSeed() ^ id.getMostSignificantBits()
                 ^ Long.rotateLeft(id.getLeastSignificantBits(), 23) ^ Long.rotateLeft(state.sequence * 0x9e3779b97f4a7c15L, 17));
         int result = sequence.nextInt(10_000);
-        if (result < 150) {
+        // Logical parent, never the Earth host dimension. Keep occupied-time gates and repair cooldown.
+        int particles = switch (site.body()) {
+            case "jupiter", "jupiter_orbit", "io", "europa", "proxima_centauri_b" -> 300;
+            case "mercury", "ganymede" -> 225;
+            default -> 150;
+        };
+        int debris = switch (site.body()) {
+            case "saturn", "saturn_rings", "asteroid_belt" -> 150;
+            case "luna", "moon", "enceladus" -> 100;
+            default -> 75;
+        };
+        if (result < particles) {
             state.warning = PARTICLE_WARNING;
             present.announce("weather_warning", PARTICLE_WARNING / 20);
             return;
         }
-        if (result >= 225 || state.part != null || state.cooldown > 0 || !canOpenOrder(present)) return;
+        if (result >= particles + debris || state.part != null || state.cooldown > 0 || !canOpenOrder(present)) return;
         List<Surface> surfaces = new ArrayList<>(site.surfaces());
         Collections.shuffle(surfaces, sequence);
         if (sequence.nextInt(3) == 0)
@@ -501,11 +513,11 @@ public final class StationRisk {
     }
 
     static void commands(CommandDispatcher<CommandSourceStack> dispatcher) {
-        var root = Commands.literal("stationrisk").executes(ctx -> command(ctx.getSource().getPlayerOrException(), "status"));
+        var root = Commands.literal("risk").executes(ctx -> command(ctx.getSource().getPlayerOrException(), "status"));
         for (String action : List.of("status", "align", "install", "enable", "disable", "deposit", "withdraw", "uninstall")) {
             root.then(Commands.literal(action).executes(ctx -> command(ctx.getSource().getPlayerOrException(), action)));
         }
-        dispatcher.register(root);
+        IaCommands.mount(dispatcher, Commands.literal("station").then(root));
     }
 
     private static int command(ServerPlayer player, String action) {

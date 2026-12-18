@@ -67,6 +67,12 @@ public final class ThiefEntity extends Monster {
         swimmingUntil = pos == null ? 0 : tickCount + 2;
     }
 
+    @Override public boolean isVisuallySwimming() {
+        // Surface strokes do not always submerge the eyes. Keep the standing collision box
+        // used by the two-block clearance checks, and blend back to upright at the bank.
+        return super.isVisuallySwimming() || isSprinting() && isInWater() && !climbing() && !isPassenger();
+    }
+
     @Override public boolean canDrownInFluidType(FluidType type) {
         return type != ForgeMod.WATER_TYPE.get() && super.canDrownInFluidType(type);
     }

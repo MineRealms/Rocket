@@ -306,7 +306,7 @@ final class HandBrain {
             stopScavenging();
             hand.recovery.stopSeeking();
             hand.recovery.combatSupplies(level, band, true);
-            hand.jobs.interrupt(hand);
+            hand.jobs.pauseWork(hand);
             fight(opponent, canAdvance);
             return;
         }
@@ -344,11 +344,11 @@ final class HandBrain {
         }
         if (hand.recovery.seek(level, band, order == Order.WORK || order == Order.PATROL)) {
             HandTerrain.pause(hand, false);
-            hand.jobs.interrupt(hand);
+            hand.jobs.pauseWork(hand);
             return;
         }
         if (hand.hunger() >= 80 && (order == Order.WORK || order == Order.PATROL)) {
-            hand.jobs.interrupt(hand);
+            hand.jobs.pauseWork(hand);
             roam(hand.blockPosition(), 5, 0.55);
             return;
         }
@@ -361,7 +361,7 @@ final class HandBrain {
         }
         boolean canLeaveForSupplies = (order == Order.WORK || order == Order.PATROL)
                 && (guard || !level.isNight() || !level.canSeeSky(hand.blockPosition()));
-        if (hand.getTradingPlayer() == null && !hand.jobs.isCarrying()
+        if (hand.getTradingPlayer() == null && !hand.jobs.pursuingWork()
                 && (hand.jobs.storingSupplies() && hand.jobs.storeSupplies(level, hand, band, canLeaveForSupplies)
                     || canLeaveForSupplies && scavenge()
                     || hand.jobs.storeSupplies(level, hand, band, canLeaveForSupplies))) return;
@@ -797,6 +797,15 @@ final class HandBrain {
         if(pos==null) {roam(hand.blockPosition(),6,0.65); return;}
         if(hand.blockPosition().closerThan(pos,radius+0.5)) hand.getNavigation().stop();
         else walk(pos,speed);
+    }
+
+    void resumeAfterEscape() {
+        // A route rejected from the pit floor may now be reachable. Keep the order and cargo.
+        blockedDestinations.clear();
+        destination = null;
+        directedPath = null;
+        nextDecision = nextPath = 0;
+        hand.jobs.resumeAfterEscape();
     }
 
     boolean walk(BlockPos pos,double speed) {

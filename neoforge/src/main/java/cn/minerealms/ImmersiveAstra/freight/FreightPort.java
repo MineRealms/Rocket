@@ -133,6 +133,22 @@ final class FreightPort {
         return selected;
     }
 
+    boolean containsShipment(List<ItemStack> shipment) {
+        int[] free = new int[SLOTS];
+        for (int slot = 0; slot < SLOTS; slot++) free[slot] = stock.getStackInSlot(slot).getCount();
+        for (var wanted : shipment) {
+            int remaining = wanted.getCount();
+            for (int slot = 0; slot < SLOTS && remaining > 0; slot++) {
+                if (free[slot] == 0 || !ItemStack.isSameItemSameComponents(stock.getStackInSlot(slot), wanted)) continue;
+                int count = Math.min(free[slot], remaining);
+                free[slot] -= count;
+                remaining -= count;
+            }
+            if (remaining != 0) return false;
+        }
+        return true;
+    }
+
     void take(List<ItemStack> shipment) {
         for (var stack : shipment) {
             int left = stack.getCount();

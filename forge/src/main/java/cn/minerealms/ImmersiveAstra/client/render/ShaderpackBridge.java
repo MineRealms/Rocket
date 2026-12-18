@@ -51,6 +51,7 @@ public final class ShaderpackBridge {
             return;
         }
         if (sharedPipelineDimension() != null && isActive()) historyTranslation = historyTranslation.add(handoffTranslation);
+        if(EarthOrbitVisuals.orbit(level.dimension()))ClientStationScene.arrivingFromEarth();
         AtmosphereRenderer.finishFlightHandoff();
         handoffTarget = null;
         handoffTranslation = Vec3.ZERO;

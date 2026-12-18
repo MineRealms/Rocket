@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.elevator;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import cn.minerealms.ImmersiveAstra.core.station.StationRegions;
 import net.minecraft.world.level.block.Blocks;
@@ -338,7 +339,7 @@ public final class ElevatorRoutes extends SavedData {
         var id = Commands.argument("id",UuidArgument.uuid()).suggests((context,builder) -> {
             var player = context.getSource().getPlayer();
             if (player != null) for (var route : get(player.serverLevel()).routes) {
-                if (route.independent() && route.owner.equals(player.getUUID())) builder.suggest(route.id.toString());
+                if (route.independent() && route.owner.equals(player.getUUID()) && route.id.toString().startsWith(builder.getRemainingLowerCase())) builder.suggest(route.id.toString());
             }
             return builder.buildFuture();
         });
@@ -365,7 +366,7 @@ public final class ElevatorRoutes extends SavedData {
                         return 1;
                     })));
         }
-        event.getDispatcher().register(root.then(id));
+        IaCommands.mount(event.getDispatcher(), root.then(id));
     }
 
     private static void panel(ServerPlayer player, BlockPos pos) {

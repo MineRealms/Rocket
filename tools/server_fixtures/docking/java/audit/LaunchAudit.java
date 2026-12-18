@@ -52,8 +52,8 @@ public final class LaunchAudit {
             if(t==24){
                 var commands=server.getCommands();
                 var source=server.createCommandSourceStack();
-                if(mode.equals("hv"))commands.performPrefixedCommand(source,"astra hv fixture");
-                commands.performPrefixedCommand(source,"astra hv verify "+(mode.equals("hv")?"start":"resume"));
+                if(mode.equals("hv"))commands.performPrefixedCommand(source,"ia op hv fixture");
+                commands.performPrefixedCommand(source,"ia op hv verify "+(mode.equals("hv")?"start":"resume"));
             }
             if(mode.equals("hv") && interrupted>=0) interruptCountdown(server,t);
             if(t%10!=0)return;

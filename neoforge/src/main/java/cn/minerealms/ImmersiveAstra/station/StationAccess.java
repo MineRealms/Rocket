@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.station;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -31,8 +32,9 @@ final class StationAccess {
         root.then(Commands.literal("list").executes(c -> handle(c,"list",null,null)));
         var site = Commands.argument("id",UuidArgument.uuid()).suggests((ctx,builder) -> {
             var player = ctx.getSource().getPlayer();
-            if (player != null) for (var s : StationSystems.all(player.server))
-                if (visible(s,player.getUUID())) builder.suggest(s.id.toString(),Component.literal(s.name));
+            var space = player == null ? null : player.server.getLevel(SpaceRuntime.host());
+            if (space != null) for (var s : StationSystems.all(player.server))
+                if (visible(s, player.getUUID(), space.getGameTime()) && s.id.toString().startsWith(builder.getRemainingLowerCase())) builder.suggest(s.id.toString(),Component.literal(s.name));
             return builder.buildFuture();
         });
         permissions(site,true);
@@ -45,7 +47,7 @@ final class StationAccess {
                 .executes(c -> handle(c,"rename",null,UuidArgument.getUuid(c,"id")))));
         site.then(Commands.literal("transfer").then(Commands.argument("player",GameProfileArgument.gameProfile())
                 .executes(c -> handle(c,"transfer",null,UuidArgument.getUuid(c,"id")))));
-        event.getDispatcher().register(root.then(site));
+        IaCommands.mount(event.getDispatcher(), root.then(site));
     }
 
     private static void permissions(ArgumentBuilder<CommandSourceStack,?> root, boolean explicit) {
@@ -65,8 +67,9 @@ final class StationAccess {
         root.then(team);
     }
 
-    private static boolean visible(StationService station, UUID actor) {
-        return station.owns(actor) || station.visit(actor) || station.pendingCaptain(actor) || actor.equals(station.offeredTo);
+    private static boolean visible(StationService station, UUID actor, long now) {
+        return station.owns(actor) || station.visit(actor) || station.pendingCaptain(actor)
+                || (actor.equals(station.offeredTo) && !station.teamOwned && station.offerExpires > now);
     }
 
     private static int handle(CommandContext<CommandSourceStack> ctx, String action, Role role, UUID id)
@@ -86,7 +89,7 @@ final class StationAccess {
         var here = StationSystems.stationAt(actor.serverLevel(),actor.blockPosition());
         var s = id != null ? data.byId(id) : here != null && here.owns(who) ? here : data.service(who);
         if (action.equals("list")) {
-            for (var entry : data.all()) if (visible(entry,who))
+            for (var entry : data.all()) if (visible(entry, who, space.getGameTime()))
                 actor.displayClientMessage(Component.literal(entry.name + "  " + entry.id),false);
             return 1;
         }
@@ -145,7 +148,7 @@ final class StationAccess {
                 s.offeredTo = target;
                 s.offerExpires = space.getGameTime()+6000;
                 receiver.displayClientMessage(Component.translatable("astra.station.offered",actor.getScoreboardName(),
-                        s.name,"/station " + s.id + " accept"),false);
+                        s.name,"/ia station " + s.id + " accept"),false);
             }
             case "cancel" -> s.offeredTo = null;
             case "seal" -> {

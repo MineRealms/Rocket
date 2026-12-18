@@ -342,7 +342,7 @@ public final class ErrandGameTests {
                         && ErrandCommand.modelRequest(valid.replace("deliver", "cancel")) == null
                         && ErrandCommand.modelRequest(valid.replace("}", ",\"cmd\":\"op\"}")) == null
                         && ErrandCommand.parse("不要把8份小麦送到厨房") == null, "Request schema accepted an unsafe intent");
-        k.level.getServer().getCommands().performPrefixedCommand(player.createCommandSourceStack(), "errand 天黑前把8份小麦送到厨房");
+        k.level.getServer().getCommands().performPrefixedCommand(player.createCommandSourceStack(), "ia errand 天黑前把8份小麦送到厨房");
         t.assertTrue(hand.jobs.delivery.active(), "Command did not reach hauler");
         t.succeedWhen(() -> {
             t.assertTrue(source.countItem(Items.WHEAT) == 2 && sink.countItem(Items.WHEAT) == 8

@@ -193,11 +193,11 @@ public final class AstraIndustryRecipes {
                     .outputItems(item("airlock_frame"), 16).save(provider);
         }
 
-        recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "ev/launch_complex", EV, 1000)
-                .inputItems(GTMachines.HULL[EV])
-                .inputItems(CustomTags.EV_CIRCUITS, 2)
-                .inputItems(PRESSURE_LAMINATE.get(), 8)
-                .inputItems(GTItems.ELECTRIC_PISTON_EV.get(), 2)
+        recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "luv/launch_complex", LuV, 1000)
+                .inputItems(GTMachines.HULL[LuV])
+                .inputItems(CustomTags.LuV_CIRCUITS, 2)
+                .inputItems(PRESSURE_LAMINATE.get(), 16)
+                .inputItems(GTItems.ELECTRIC_PISTON_LuV.get(), 2)
                 .inputFluids(GTMaterials.SolderingAlloy.getFluid(288))
                 .outputItems(cn.minerealms.ImmersiveAstra.launch.LaunchSystems.controller().asStack()).save(provider);
 

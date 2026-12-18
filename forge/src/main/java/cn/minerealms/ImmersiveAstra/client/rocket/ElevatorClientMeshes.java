@@ -41,6 +41,8 @@ import java.util.Set;
 public final class ElevatorClientMeshes {
     private static final double ROUTE_LENGTH = ElevatorCabinEntity.LENGTH;
     private static final int SECTION_LENGTH = 32;
+    private static boolean shadowSeen;
+    private static final int CABLE_LIGHT = (239 << 16) | 27;
     private static final double MAX_RENDER_DISTANCE = 512;
     private static final double MAX_CABLE_DISTANCE = 1024;
     private static final String ROOT = "elevator/compiled/";
@@ -113,10 +115,61 @@ public final class ElevatorClientMeshes {
         if (world != null && world.dimension().location().toString().equals(dimension)) ElevatorMeshSolids.replace(world, collision);
     }
 
-    static void clearResources() { SECTORS.clear(); IMPORTED.clear(); }
+    // Using the real draw path also primes Oculus vertex buffers and texture uploads.
+    // A positive view-space Z places the warm-up geometry behind the eye, outside the clip volume.
+    private static final java.util.ArrayDeque<String> destination = new java.util.ArrayDeque<>();
+    private static java.util.UUID warming;
+    private static boolean destinationGround;
+    private static int warmCount;
+    private static void resetDestination() {
+        destination.clear();
+        warming=null;
+    }
+    static void clearResources() { SECTORS.clear(); IMPORTED.clear(); resetDestination(); }
+
+    public static boolean destinationReady(ElevatorCabinEntity cabin) {
+        return !LaunchMeshes.available() || cabin.getUUID().equals(warming) && destination.isEmpty();
+    }
+
+    private static void prefetch(ElevatorCabinEntity cabin,MultiBufferSource buffers,float partial) {
+        if(cabin==null) {resetDestination();return;}
+        if(!cabin.getUUID().equals(warming)) {
+            resetDestination();
+            warming=cabin.getUUID();
+            destinationGround=!cabin.ground();
+            String family=cabin.heavy()?"heavy":"standard";
+            String folder=ROOT+family+"_modules/"+family+"_";
+            var lane=Vec3.atLowerCornerOf(ElevatorTrips.laneOffset(cabin.heavy(),cabin.lane()));
+            sectors(cabin.heavy()).stream().filter(s->s.ground==destinationGround)
+                    .sorted(java.util.Comparator.comparingDouble(s->s.bounds.distanceToSqr(lane)))
+                    .map(Sector::asset).forEach(destination::add);
+            if(!destinationGround)for(String name:List.of("assembly","extraction","mining"))
+                destination.add(folder+"module_"+name);
+            if(destinationGround && cabin.heavy())for(String tier:DRIVE_VARIANTS)destination.add(folder+"drive_"+tier);
+            for(String type:List.of("passenger","cargo"))for(String part:List.of("","_left","_right"))
+                destination.add(folder+"pod_"+type+part);
+            destination.removeIf(IMPORTED::contains);
+            warmCount=destination.size();
+        }
+        if(destination.isEmpty())return;
+        long start=System.nanoTime();
+        var clipped=new PoseStack();
+        clipped.translate(0,0,4096);
+        for(int i=0;i<2 && !destination.isEmpty();i++) {
+            String model=destination.removeFirst();
+            if(IMPORTED.add(model)){
+                NativeLaunchRenderer.drawModel(model+".glb",clipped,buffers,LightTexture.FULL_BRIGHT,partial);
+                importsThisFrame++;
+            }
+            if(System.nanoTime()-start>=1_500_000L)break;
+        }
+        if(destination.isEmpty())com.mojang.logging.LogUtils.getLogger().info(
+                "Elevator destination warm ground={} models={} y={}",destinationGround,warmCount,cabin.getY());
+    }
 
     @SubscribeEvent public static void disconnect(ClientPlayerNetworkEvent.LoggingOut event) {
         frames = List.of();
+        resetDestination();
         dimension = "";
     }
 
@@ -127,13 +180,14 @@ public final class ElevatorClientMeshes {
         if (client.level == null) return;
         boolean localFrames = client.level.dimension().location().toString().equals(dimension);
         var cabin = client.player != null && client.player.getVehicle() instanceof ElevatorCabinEntity riding ? riding : null;
+        importsThisFrame = 0;
+        var buffers = client.renderBuffers().bufferSource();
+        prefetch(cabin,buffers,event.getPartialTick());
         if (!localFrames && cabin == null) return;
         double age = (System.nanoTime() - received) / 50_000_000.0;
         if (age > 80 && cabin == null) return;
         var camera = event.getCamera().getPosition();
-        var buffers = client.renderBuffers().bufferSource();
         double range = Math.min(MAX_RENDER_DISTANCE, 16.0 * client.options.getEffectiveRenderDistance());
-        importsThisFrame = 0;
         if (localFrames) for (var frame : frames) {
             renderFrame(frame, age, camera, range, event.getFrustum(), event.getPoseStack(), buffers, event.getPartialTick());
         }
@@ -255,6 +309,43 @@ public final class ElevatorClientMeshes {
         return ROUTE_LENGTH * (start == 0 ? eased : 1 - eased);
     }
 
+    // Forge AFTER_ENTITIES is not part of the Oculus shadow map pass. Only submit the
+    // load-bearing core and rails, bounded to the nearby shadow volume, not the entire tower.
+    public static void shadowCables(PoseStack pose,MultiBufferSource buffers,Frustum frustum,Vec3 eye,float partial) {
+        var mc=Minecraft.getInstance();
+        if(mc.level==null || frames.isEmpty() || !LaunchMeshes.available()
+                || System.nanoTime()-received>4_000_000_000L
+                || !mc.level.dimension().location().toString().equals(dimension))return;
+        for(var frame:frames) {
+            if(frame.viewer>=0)continue;
+            String family=frame.heavy?"heavy":"standard";
+            double hub=frame.heavy?0:.5;
+            int turns=frame.heavy?0:Math.floorMod(2-frame.facing,4);
+            var vis=new Visibility(frustum,frame.datum,hub,turns);
+            double base=frame.ground?(frame.heavy?30:9):(frame.heavy?-14:-10)-ROUTE_LENGTH;
+            var rel=frame.datum.subtract(eye).add(hub,0,hub);
+            if(rel.horizontalDistanceSqr()>224*224)continue;
+            double top=base+ROUTE_LENGTH+(frame.heavy?14:0);
+            String model=ROOT+family+"_modules/"+family+"_cable_32m_lod1.glb";
+            int first=Math.max(0,(int)Math.floor((-rel.y-192-base)/SECTION_LENGTH));
+            double r=frame.heavy?32:11;
+            for(double y=base+first*SECTION_LENGTH;y<top&&y+rel.y<256;y+=SECTION_LENGTH) {
+                double height=Math.min(SECTION_LENGTH,top-y);
+                if(!vis.sees(new AABB(hub-r,y,hub-r,hub+r,y+height,hub+r)))continue;
+                pose.pushPose();
+                try {
+                    pose.translate(rel.x,rel.y+y,rel.z);
+                    if(turns!=0)pose.mulPose(Axis.YP.rotationDegrees(turns*90));
+                    if(height!=SECTION_LENGTH)pose.scale(1,(float)(height/SECTION_LENGTH),1);
+                    if(NativeLaunchRenderer.drawModel(model,pose,buffers,CABLE_LIGHT,partial) && !shadowSeen) {
+                        shadowSeen=true;
+                        com.mojang.logging.LogUtils.getLogger().info("Elevator shadow geometry submitted: {}",model);
+                    }
+                } finally {pose.popPose();}
+            }
+        }
+    }
+
     private static void drawCables(String family, double hub, double width, double start, double end, Vec3 view,
                                    double range, Visibility visibility, PoseStack pose, MultiBufferSource buffers, float partial) {
         int first = Math.max(0, (int) Math.floor((view.y - start - range) / SECTION_LENGTH));
@@ -347,6 +438,7 @@ public final class ElevatorClientMeshes {
 
     private static void draw(String asset, double x, double y, double z, float rotation, float yScale,
                              PoseStack pose, MultiBufferSource buffers, float partial) {
+        if(!asset.startsWith(ROOT))asset=ROOT+asset;
         if (!IMPORTED.contains(asset)) {
             if (importsThisFrame >= 6) return;
             IMPORTED.add(asset);
@@ -356,8 +448,10 @@ public final class ElevatorClientMeshes {
         pose.translate(x, y, z);
         if (rotation != 0) pose.mulPose(Axis.YP.rotationDegrees(rotation));
         if (yScale != 1) pose.scale(1, yScale, 1);
-        NativeLaunchRenderer.drawModel((asset.startsWith(ROOT) ? asset : ROOT + asset) + ".glb",
-                pose, buffers, LightTexture.FULL_BRIGHT, partial);
-        pose.popPose();
+        try {
+            // Non-grid UV2 pair marks cable steel for RocketFlow. Ordinary packs see dim block light, full sky.
+            int light = asset.contains("_cable_32m") ? CABLE_LIGHT : LightTexture.FULL_BRIGHT;
+            NativeLaunchRenderer.drawModel(asset + ".glb", pose, buffers, light, partial);
+        } finally { pose.popPose(); }
     }
 }

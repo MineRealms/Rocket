@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "immersiveastra:io_sinter",
+    "immersiveastra:europa_sinter",
+    "immersiveastra:titan_sinter",
+    "immersiveastra:enceladus_sinter",
+    "immersiveastra:ceres_sinter",
+    "immersiveastra:pluto_sinter",
+    "immersiveastra:ganymede_sinter",
+    "immersiveastra:barnarda_c_sinter"
+  ]
+}

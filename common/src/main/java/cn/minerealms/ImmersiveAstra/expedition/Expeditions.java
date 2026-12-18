@@ -1,6 +1,8 @@
 package cn.minerealms.ImmersiveAstra.expedition;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import com.mojang.brigadier.CommandDispatcher;
+import cn.minerealms.ImmersiveAstra.environment.weather.PlanetWeather;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -167,6 +169,8 @@ public final class Expeditions {
         var root=Commands.literal("expedition").executes(c->{open(c.getSource().getPlayerOrException());return 1;});
         root.then(Commands.literal("return").executes(c->{request(c.getSource().getPlayerOrException(),null);return 1;}));
         root.then(Commands.literal("scan").executes(c->{scan(c.getSource().getPlayerOrException());return 1;}));
+        IaCommands.install(dispatcher);
+        PlanetWeather.commands(dispatcher,root);
         BeltFlights.commands(root);
         root.then(Commands.literal("cancel").executes(c->{
             var p=c.getSource().getPlayerOrException();
@@ -178,7 +182,7 @@ public final class Expeditions {
         for(var r:Route.values()) root.then(Commands.literal(r.code()).executes(c->{
             request(c.getSource().getPlayerOrException(),r);return 1;
         }));
-        dispatcher.register(root);
+        IaCommands.mount(dispatcher, root);
     }
 
     private static void open(ServerPlayer p) {
@@ -304,10 +308,11 @@ public final class Expeditions {
     private static void release(UUID id,Leg leg) {
         leg.target.getChunkSource().removeRegionTicket(ARRIVAL,new ChunkPos(leg.focus),3,id);
     }
-    public static void stopped(MinecraftServer server) {pending.remove(server); BeltTraffic.clear(server); BeltNavigation.clear(server);}
+    public static void stopped(MinecraftServer server) {PlanetWeather.stop(server); pending.remove(server); BeltTraffic.clear(server); BeltNavigation.clear(server);}
 
     static void tick(MinecraftServer server) {
         cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids.tick(server);
+        PlanetWeather.tick(server);
         BeltTraffic.tick(server);
         BeltFlights.tick(server);
         var jobs=flights(server);

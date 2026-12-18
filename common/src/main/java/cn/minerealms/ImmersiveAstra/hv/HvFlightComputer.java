@@ -10,12 +10,23 @@ public final class HvFlightComputer {
     public enum Phase { PAD, COUNTDOWN, IGNITION, ASCENT1, SEPARATION, ASCENT2, COAST,
         ORBIT, DEORBIT, REENTRY, PARACHUTE, LANDED, FAILED }
     public static final double RADIUS=6_371_000, MU=3.986004418e14, G0=9.80665;
+    public record Burn(double thrust, double radialFraction) {}
     public record Snapshot(HvVehicle vehicle, Phase phase, double elapsed, double phaseTime,
         double altitude, double radialSpeed, double tangentSpeed, double propellant1,
         double propellant2, double usedPropellant, double jettisonedPropellant, double peakAltitude, double maxDynamicPressure,
         double heatLoad, double energyUsed, int separations, boolean firstStageDropped,
         boolean fairingDropped, boolean payloadReleased, boolean orbitVerified,
-        boolean flightVerified, String failure, double payloadMass, HvPropulsion propulsion) {}
+        boolean flightVerified, String failure, double payloadMass, HvPropulsion propulsion, Burn burn) {
+        // Also accept legacy snapshots and external telemetry producers.
+        public Snapshot(HvVehicle vehicle, Phase phase, double elapsed, double phaseTime,
+        double altitude, double radialSpeed, double tangentSpeed, double propellant1,
+        double propellant2, double usedPropellant, double jettisonedPropellant, double peakAltitude, double maxDynamicPressure,
+        double heatLoad, double energyUsed, int separations, boolean firstStageDropped,
+        boolean fairingDropped, boolean payloadReleased, boolean orbitVerified,
+        boolean flightVerified, String failure, double payloadMass, HvPropulsion propulsion) {
+            this(vehicle,phase,elapsed,phaseTime,altitude,radialSpeed,tangentSpeed,propellant1,propellant2,usedPropellant,jettisonedPropellant,peakAltitude,maxDynamicPressure,heatLoad,energyUsed,separations,firstStageDropped,fairingDropped,payloadReleased,orbitVerified,flightVerified,failure,payloadMass,propulsion,null);
+        }
+    }
     private final HvVehicle vehicle;
     private final HvPropulsion propulsion;
     private Phase phase=Phase.PAD;
@@ -164,9 +175,18 @@ public final class HvFlightComputer {
     public double apoapsis(){return apsides()[1];}
     private boolean finite(){return Double.isFinite(altitude)&&Double.isFinite(vr)&&Double.isFinite(vt)&&Double.isFinite(energy)&&p1>=0&&p2>=0&&used>=0;}
     private void enter(Phase value){phase=value;phaseTime=0;}
-    public Snapshot snapshot(){return new Snapshot(vehicle,phase,time,phaseTime,altitude,vr,vt,p1,p2,used,jettisoned,peak,qMax,heat,energy,separations,stage1Dropped,fairingDropped,payloadReleased,orbitVerified,flightVerified,failure,payloadMass,propulsion);}
+    public Snapshot snapshot(){return new Snapshot(vehicle,phase,time,phaseTime,altitude,vr,vt,p1,p2,used,jettisoned,peak,qMax,heat,energy,separations,stage1Dropped,fairingDropped,payloadReleased,orbitVerified,flightVerified,failure,payloadMass,propulsion,new Burn(thrust,radialFraction));}
     public static HvFlightComputer restore(Snapshot s){
         HvFlightComputer f=new HvFlightComputer(s.vehicle(),s.propulsion()==null?HvPropulsion.CHEMICAL:s.propulsion());f.phase=s.phase();f.time=s.elapsed();f.phaseTime=s.phaseTime();f.altitude=s.altitude();f.vr=s.radialSpeed();f.vt=s.tangentSpeed();f.p1=s.propellant1();f.p2=s.propellant2();f.used=s.usedPropellant();f.jettisoned=s.jettisonedPropellant();f.peak=s.peakAltitude();f.qMax=s.maxDynamicPressure();f.heat=s.heatLoad();f.energy=s.energyUsed();f.separations=s.separations();f.stage1Dropped=s.firstStageDropped();f.fairingDropped=s.fairingDropped();f.payloadReleased=s.payloadReleased();f.orbitVerified=s.orbitVerified();f.flightVerified=s.flightVerified();f.failure=s.failure();
+        // The initial tracker packet after a level change precedes the next integration step.
+        if(s.burn()!=null) {
+            Burn burn=s.burn();
+            if(!Double.isFinite(burn.thrust()) || burn.thrust()<0
+                    || !Double.isFinite(burn.radialFraction()) || Math.abs(burn.radialFraction())>1)
+                throw new IllegalArgumentException("Invalid HV thrust vector");
+            f.thrust=burn.thrust();
+            f.radialFraction=burn.radialFraction();
+        }
         // Older snapshots omit the component and deserialize it as zero.
         if(!Double.isFinite(s.payloadMass())||s.payloadMass()<0)throw new IllegalArgumentException("Invalid HV payload mass");
         if(s.payloadMass()>0)f.payloadMass=s.payloadMass();

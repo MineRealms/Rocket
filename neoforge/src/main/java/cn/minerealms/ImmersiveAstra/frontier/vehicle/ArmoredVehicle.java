@@ -271,14 +271,22 @@ public final class ArmoredVehicle extends Entity {
     @Override public InteractionResult interact(Player player, InteractionHand hand) {
         if (hand != InteractionHand.MAIN_HAND || player.isSpectator() || isVehicle()) return InteractionResult.PASS;
         if (level().isClientSide) return InteractionResult.SUCCESS;
+        float repaired=VehicleMaintenance.repair(this,player,integrity(),MAX_INTEGRITY,onGround() && Math.abs(speed)<.05);
+        if(repaired>=0){
+            if(repaired>0)setIntegrity(repaired);
+            return InteractionResult.CONSUME;
+        }
         if (player.isShiftKeyDown() && player.getItemInHand(hand).isEmpty() && Math.abs(speed) < .05
                 && player.mayBuild() && level().mayInteract(player, blockPosition())) {
+            if(!VehicleMaintenance.allowed(this,player))return InteractionResult.FAIL;
             var kit = getPickResult();
             if (!player.addItem(kit)) player.drop(kit, false);
             discard();
             return InteractionResult.CONSUME;
         }
-        return player.startRiding(this) ? InteractionResult.CONSUME : InteractionResult.PASS;
+        if(!player.startRiding(this))return InteractionResult.PASS;
+        VehicleMaintenance.claim(this,player);
+        return InteractionResult.CONSUME;
     }
 
     @Override public ItemStack getPickResult() {

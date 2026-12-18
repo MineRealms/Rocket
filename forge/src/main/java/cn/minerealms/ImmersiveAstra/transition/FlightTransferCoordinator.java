@@ -68,11 +68,58 @@ public final class FlightTransferCoordinator {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) sendConfig(player);
     }
 
+    /** SpaceTransit moves the real craft after its riders. Queue the already ticketed
+     * arrival neighbourhood first, followed by a one-shot commit, then vanilla respawn.
+     * Do not send a provisional vehicle with a stale entity ID. */
+    private record Preview(UUID id, ResourceKey<Level> source, ResourceKey<Level> target,
+                           ChunkPos center, double y, long config, long expires) {}
+    private static final Map<UUID, Preview> VIEWS = new HashMap<>();
+
+    public static boolean prepareCarrierView(ServerPlayer player, ServerLevel destination, Vec3 arrival) {
+        if (player instanceof net.minecraftforge.common.util.FakePlayer || player.level()==destination
+                || !player.isAlive() || player.connection==null || SESSIONS.containsKey(player.getUUID())) return false;
+        var center = new ChunkPos(BlockPos.containing(arrival));
+        var existing=VIEWS.get(player.getUUID());
+        if (existing!=null && existing.source.equals(player.level().dimension()) && existing.target.equals(destination.dimension())
+                && existing.config==revision && existing.center.equals(center) && Math.abs(existing.y-arrival.y)<12
+                && existing.expires > player.server.getTickCount()) return true;
+        var window = new java.util.ArrayList<net.minecraft.world.level.chunk.LevelChunk>(9);
+        for (int dx=-1;dx<=1;dx++) for (int dz=-1;dz<=1;dz++) {
+            var chunk = destination.getChunkSource().getChunkNow(center.x+dx, center.z+dz);
+            if (chunk==null || !chunk.isLightCorrect()) return false;
+            window.add(chunk);
+        }
+        UUID id=UUID.randomUUID();
+        FlightNetwork.send(player,new FlightNetwork.ServerMessage(FlightNetwork.Kind.CARRIER,id,
+                ++nextSequence,revision,enabled,threshold,player.level().dimension(),destination.dimension(),
+                center.x,center.z,1,player.getY(),player.getY()>arrival.y,arrival.y,altitude(player),-1,"carrier"));
+        FlightNetwork.sendScene(player, new FlightNetwork.SceneDescription(id, revision,
+                new ClientboundRespawnPacket(destination.dimensionTypeId(), destination.dimension(),
+                        BiomeManager.obfuscateSeed(destination.getSeed()), player.gameMode.getGameModeForPlayer(),
+                        player.gameMode.getPreviousGameModeForPlayer(), destination.isDebug(), destination.isFlat(),
+                        ClientboundRespawnPacket.KEEP_ALL_DATA, player.getLastDeathLocation(), player.getPortalCooldown())));
+        for (var chunk:window) FlightNetwork.sendArrival(player,new FlightNetwork.ArrivalChunk(id,revision,
+                new net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket(chunk,destination.getLightEngine(),null,null)));
+        VIEWS.put(player.getUUID(),new Preview(id,player.level().dimension(),destination.dimension(),center,
+                arrival.y,revision,player.server.getTickCount()+300));
+        return true;
+    }
+
+    public static boolean stageCarrierView(ServerPlayer player, ServerLevel destination, Vec3 arrival) {
+        if (!prepareCarrierView(player,destination,arrival)) return false;
+        UUID id=VIEWS.remove(player.getUUID()).id;
+        FlightNetwork.sendCommit(player,new FlightNetwork.TransferCommit(id,revision,destination.dimension(),
+                arrival,Vec3.ZERO,player.getYRot(),player.getXRot(),false,-1,new CompoundTag()));
+        return true;
+    }
+
     public static void sendConfig(ServerPlayer player) {
         send(player, FlightNetwork.Kind.CONFIG, null, "server configuration");
     }
 
     public static void tick(MinecraftServer server) {
+        if (!VIEWS.isEmpty()) VIEWS.entrySet().removeIf(entry -> entry.getValue().expires<=server.getTickCount()
+                || server.getPlayerList().getPlayer(entry.getKey())==null);
         configure(server, enabled, threshold);
         long now = server.getTickCount();
         int chunkBudget = CHUNKS_PER_TICK;
@@ -122,7 +169,8 @@ public final class FlightTransferCoordinator {
                             subject.hurtMarked = true;
                             player.connection.send(new ClientboundSetEntityMotionPacket(subject));
                         }
-                        if (distanceToBoundary(player) <= 0 || session.emergency) transfer(session, now);
+                        // Crew members prepare independent client views. Only ElevatorTrips moves the shared cabin.
+                        if (!groupCabin(player) && (distanceToBoundary(player) <= 0 || session.emergency)) transfer(session, now);
                     } else holdBeforeBoundary(player, session);
                 }
             } else if (enabled && eligible(player, true) && (approachingBoundary(player) || belowReturnBoundary(player))
@@ -152,6 +200,8 @@ public final class FlightTransferCoordinator {
         if (destination == null) return;
         Session session = new Session(player, route, destination, now, ++nextSequence);
         SESSIONS.put(player.getUUID(), session);
+        if (player.getVehicle() instanceof ElevatorCabinEntity car)
+            LOGGER.info("Elevator context started at y={} remaining={} countdown={}", player.getY(), distanceToBoundary(player),car.countdown());
         send(player, FlightNetwork.Kind.PREPARE, session, "waiting for destination");
         FlightNetwork.sendScene(player, new FlightNetwork.SceneDescription(session.id, revision,
                 new ClientboundRespawnPacket(destination.dimensionTypeId(), destination.dimension(),
@@ -324,7 +374,7 @@ public final class FlightTransferCoordinator {
             return (vehicle instanceof ElevatorCabinEntity || Config.rocketSpaceFlight || targetSide)
                     && vehicle.isPrimaryCraft() && (preparing ? vehicle.canPrepareBoundary() : vehicle.canCrossBoundary())
                     && (vehicle instanceof RocketEntity ship ? player.getUUID().equals(ship.driverId())
-                        : player.getVehicle().getFirstPassenger() == player);
+                        : vehicle instanceof ElevatorCabinEntity || player.getVehicle().getFirstPassenger() == player);
         }
         return !player.isPassenger() && (route.legacy() && targetSide
                 || Config.debugElytraSpaceFlight && player.isFallFlying()
@@ -398,6 +448,7 @@ public final class FlightTransferCoordinator {
     }
 
     private static boolean approachingBoundary(ServerPlayer player) {
+        if (player.getVehicle() instanceof ElevatorCabinEntity car && car.preparingDescent()) return true;
         FlightRoute route = route(player);
         if (route == null) return false;
         double sign = route.ascending() ? 1 : -1;
@@ -405,17 +456,45 @@ public final class FlightTransferCoordinator {
     }
 
     private static double preparationDistance(ServerPlayer player) {
+        if (player.getVehicle() instanceof ElevatorCabinEntity) return ElevatorCabinEntity.PREPARE_BLOCKS;
         FlightRoute route = route(player);
         double speed = Math.max(0, flightEntity(player).getDeltaMovement().y * (route != null && !route.ascending() ? -1 : 1));
         return Math.min(2048, Math.max(PREPARE_DISTANCE, speed * speed / .3 + speed * 46));
     }
 
+    private static boolean groupCabin(ServerPlayer player) {
+        return player.getVehicle() instanceof ElevatorCabinEntity cabin && cabin.getPassengers().size()>1;
+    }
+
+    public static boolean crewReady(java.util.List<ServerPlayer> crew, ElevatorCabinEntity car, ServerLevel target) {
+        if (target==null || crew.size()<2 || crew.size()!=car.getPassengers().size())return false;
+        for(var player:crew){
+            Session session=SESSIONS.get(player.getUUID());
+            if(player.getVehicle()!=car || session==null || !car.getUUID().equals(session.vehicleId)
+                    || !canCross(player,target.dimension()))return false;
+        }
+        return true;
+    }
+
+    /** Called only after all seats passed collision checks and the destination accepted the new car. */
+    public static void commitCabinSeat(ServerPlayer player, ElevatorCabinEntity next, Vec3 seat, float yaw) {
+        Session session=SESSIONS.get(player.getUUID());
+        var vehicle=new CompoundTag();
+        next.save(vehicle);
+        FlightNetwork.sendCommit(player,new FlightNetwork.TransferCommit(session.id, revision, session.target,
+                seat, next.getDeltaMovement(), yaw, player.getXRot(), false, next.getId(), vehicle));
+    }
+
     private static void holdBeforeBoundary(ServerPlayer player, Session session) {
+        if(groupCabin(player))return;
         double sign = session.route.ascending() ? 1 : -1;
         Entity subject = flightEntity(player);
         double towardSpeed = Math.max(0, subject.getDeltaMovement().y * sign);
         if (!session.holding && towardSpeed > 0.05) session.heldVelocity = subject.getDeltaMovement();
-        double brakingDistance = Math.max(12, towardSpeed * towardSpeed / 0.3 + towardSpeed * 6);
+        // Cable cars follow their own eased path. Applying free-flight braking here freezes
+        // the car hundreds of blocks before the seam, consuming the handoff timeout.
+        double brakingDistance = subject instanceof ElevatorCabinEntity ? Math.max(12, towardSpeed * 2)
+                : Math.max(12, towardSpeed * towardSpeed / 0.3 + towardSpeed * 6);
         if (session.holding || distanceToBoundary(player) <= brakingDistance) {
             if (!session.holding) {
                 session.oldNoGravity = EntityGravityState.explicitNoGravity(subject);
@@ -438,6 +517,7 @@ public final class FlightTransferCoordinator {
     }
 
     private static void preventUnpreparedCrossing(ServerPlayer player) {
+        if(groupCabin(player))return;
         if (distanceToBoundary(player) > 12) return;
         FlightRoute route = route(player);
         if (route == null) return;

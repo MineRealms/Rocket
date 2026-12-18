@@ -148,6 +148,8 @@ public final class SalvageAudit {
         p.setPos(r.pos.add(-4.5,0,0));p.setYRot(-90);p.setOldPosAndRot();
         check(Salvage.act(p,"cut")&&l.getBlockState(r.anchor().above()).isAir(),"recut restored barrel without scattering drops");
         var active=b.tow(p.getUUID());
+        if(active!=null&&!active.cargo.equals(r.cargo))
+            System.out.println("BELT recut difference: expected="+r.cargo+" actual="+active.cargo);
         check(active!=null&&active.hull.cells.size()==51&&active.cargo.equals(r.cargo),"recut preserved edited state");
         check(Salvage.act(p,"hold")&&Salvage.land(p,active,false),"set down for dispatch");
         var bus=cn.minerealms.ImmersiveAstra.freight.FreightBlocks.SEND.get();

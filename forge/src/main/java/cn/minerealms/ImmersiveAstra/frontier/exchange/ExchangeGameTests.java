@@ -24,6 +24,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.properties.ChestType;
@@ -209,6 +210,40 @@ public final class ExchangeGameTests {
         t.succeed();
     }
 
+    @GameTest(template = "drift_empty", batch = "exchange_sanctuary", timeoutTicks = 300)
+    public static void exchangeSanctuary(GameTestHelper t) {
+        var level = world(t, Exchange.MARS);
+        var center = new BlockPos(1176, level.getMaxBuildHeight() - 36, 1176);
+        var edge = center.east(ExchangeSite.RADIUS);
+        var forced = loadSite(level, center.offset(-16, 0, -16), edge.offset(10, 0, 16));
+        for (var pos : BlockPos.betweenClosed(edge.offset(-6, 0, -4), edge.offset(8, 0, 4)))
+            level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        ExchangeSite.index(level).register(level, center);
+        t.startSequence().thenWaitUntil(() -> t.assertTrue(level.isPositionEntityTicking(edge.east(6)),
+                "Exchange border not ready")).thenExecute(() -> {
+            cn.minerealms.ImmersiveAstra.frontier.raid.RaiderGameTests.checkSanctuary(t, level, edge);
+            for (var id : List.of("anti_air_gun_kit", "ground_machine_gun_kit")) {
+                for (var pad : List.of(edge.west(3), edge, edge.east(), edge.east(3))) {
+                    var user = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "GunPlacement"));
+                    user.setGameMode(GameType.SURVIVAL);
+                    user.moveTo((pad.equals(edge.west(3)) ? edge.west() : edge.east(3)).above().south(3), 0, 0);
+                    var kit = new ItemStack(net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(Exchange.id(id)));
+                    user.setItemInHand(InteractionHand.MAIN_HAND, kit);
+                    var use = new net.minecraft.world.item.context.UseOnContext(user, InteractionHand.MAIN_HAND,
+                            new net.minecraft.world.phys.BlockHitResult(pad.getCenter(), net.minecraft.core.Direction.UP, pad, false));
+                    var result = kit.getItem().useOn(use);
+                    boolean outside = pad.equals(edge.east(3));
+                    var guns = level.getEntitiesOfClass(cn.minerealms.ImmersiveAstra.frontier.vehicle.MountedGun.class,
+                            new AABB(pad.above()).inflate(2));
+                    t.assertTrue(result.consumesAction() == outside && kit.isEmpty() == outside
+                                    && guns.size() == (outside ? 1 : 0) && ExchangeLaw.wanted(user) != outside,
+                            "Bad gun placement or alarm for " + id + " at " + pad + " result=" + result);
+                    guns.forEach(Entity::discard);
+                }
+            }
+        }).thenExecute(() -> forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false))).thenSucceed();
+    }
+
     @GameTest(template = "drift_empty", batch = "exchange_mars", timeoutTicks = 500)
     public static void mars(GameTestHelper t) {
         var level = world(t, Exchange.MARS);
@@ -223,21 +258,32 @@ public final class ExchangeGameTests {
         var middle = new BlockPos(box.getCenter().getX(), box.minY() + 7, box.getCenter().getZ());
         var forced = loadSite(level, middle.offset(-16, 0, -16), middle.offset(16, 0, 16));
         t.assertTrue(level.getBlockState(middle).is(Exchange.CORE.get()), "Missing core at " + middle);
+        var legacy = new ExchangeSite.Index[1];
         t.startSequence().thenWaitUntil(() -> {
             var site = ExchangeSite.at(level, middle);
             t.assertTrue(site != null, "Marker not registered");
             var guards = level.getEntities(Exchange.GUARD.get(), site.bounds, Entity::isAlive);
             var traders = level.getEntities(Exchange.TRADER.get(), site.bounds, Entity::isAlive);
             var bankers = level.getEntities(Banking.BANKER.get(), site.bounds, ExchangeSecurity::staff);
-            t.assertTrue(guards.size() == 8 && traders.size() == 4 && bankers.size() == 2,
+            t.assertTrue(guards.size() == 14 && traders.size() == 4 && bankers.size() == 2
+                            && guards.stream().allMatch(g -> level.isPositionEntityTicking(g.post())),
                     "Staff count " + guards.size() + "/" + traders.size() + "/" + bankers.size());
-        }).thenExecute(() -> inspect(t, level, ExchangeSite.at(level, middle)))
+        }).thenExecute(() -> legacy[0] = inspect(t, level, ExchangeSite.at(level, middle)))
+                .thenWaitUntil(() -> checkReinforcements(t, level, legacy[0], middle))
                 .thenExecute(() -> forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false)))
                 .thenSucceed();
     }
 
-    private static void inspect(GameTestHelper t, ServerLevel level, ExchangeSite site) {
-        for (var guard : level.getEntities(Exchange.GUARD.get(), site.bounds, Entity::isAlive)) {
+    private static ExchangeSite.Index inspect(GameTestHelper t, ServerLevel level, ExchangeSite site) {
+        var staff = level.getEntities(Exchange.GUARD.get(), site.bounds, Entity::isAlive);
+        t.assertTrue(staff.stream().map(ExchangeGuard::post).distinct().count() == 14, "Duplicate guard posts");
+        for (int floor : new int[]{-1, 0, 1}) {
+            t.assertTrue(staff.stream().filter(g -> site.floor(g.post()) == floor).count() == (floor == 0 ? 6 : 4),
+                    "Unexpected guard count on floor " + floor);
+        }
+        for (var guard : staff) {
+            t.assertTrue(level.noCollision(guard) && level.getBlockState(guard.post().below())
+                    .isFaceSturdy(level, guard.post().below(), net.minecraft.core.Direction.UP), "Bad post " + guard.post());
             var attack = guard.getAttributeValue(Attributes.ATTACK_DAMAGE);
             t.assertTrue(guard.getHealth() == 50 && attack >= 12 && attack <= 32 && guard.rating() >= 20
                     && guard.rating() <= 50 && !guard.getMainHandItem().isEmpty(), "Guard ratings " + guard.getHealth() + "/" + attack + "/" + guard.rating());
@@ -247,6 +293,17 @@ public final class ExchangeGameTests {
                 .map(BlockPos::immutable).toList();
         t.assertTrue(cells.stream().noneMatch(p -> level.getBlockState(p).is(Blocks.ENDER_CHEST)),
                 "Private booth still contains an ender chest");
+        var rules = cells.stream().map(level::getBlockEntity)
+                .filter(net.minecraft.world.level.block.entity.SignBlockEntity.class::isInstance)
+                .map(net.minecraft.world.level.block.entity.SignBlockEntity.class::cast)
+                .filter(sign -> "安全须知".equals(sign.getFrontText().getMessage(0, false).getString()))
+                .findFirst().orElseThrow();
+        t.assertTrue("射箭开枪即通缉".equals(rules.getFrontText().getMessage(2, false).getString()), "New firing notice missing");
+        rules.setText(rules.getFrontText().setMessage(2, net.minecraft.network.chat.Component.literal("双手都检查")), true);
+        var signChunk = level.getChunkAt(rules.getBlockPos());
+        ExchangeLaw.loadBooths(new net.minecraftforge.event.level.ChunkEvent.Load(signChunk, false));
+        ExchangeSite.index(level).finishBooths(level);
+        t.assertTrue("射箭开枪即通缉".equals(rules.getFrontText().getMessage(2, false).getString()), "Old firing notice not upgraded");
         var oldFixture = site.center.offset(-11, 1, -10);
         var chunk = level.getChunkAt(oldFixture);
         var original = level.getBlockState(oldFixture);
@@ -274,6 +331,37 @@ public final class ExchangeGameTests {
                 "Loot regenerated after reload");
         exerciseAlarm(t, level, site, pad, key);
         exerciseLiftAlarm(t, level, site, pad, key);
+        return legacySite(t, level, site, pad);
+    }
+
+    private static ExchangeSite.Index legacySite(GameTestHelper t, ServerLevel level, ExchangeSite site, BlockPos lift) {
+        var rotation = java.util.Arrays.stream(net.minecraft.world.level.block.Rotation.values())
+                .filter(r -> site.center.offset(new BlockPos(0, 7, 9).rotate(r)).equals(lift)).findFirst().orElseThrow();
+        var posts = ExchangeSite.EXTRA_POSTS.stream().map(p -> site.center.offset(p.rotate(rotation))).toList();
+        var additions = level.getEntities(Exchange.GUARD.get(), site.bounds, g -> posts.contains(g.post()));
+        t.assertTrue(additions.size() == 6, "Template posts do not match the old-save upgrade");
+        additions.forEach(Entity::discard);
+        var old = ExchangeSite.index(level).save(new CompoundTag());
+        for (var entry : old.getList("Sites", 10)) ((CompoundTag) entry).remove("ExtraPosts");
+        return ExchangeSite.Index.load(old);
+    }
+
+    private static void checkReinforcements(GameTestHelper t, ServerLevel level, ExchangeSite.Index migrated, BlockPos middle) {
+        // Worldgen guards may already exist while the chunk's saved entities are still loading.
+        var site = migrated.register(level, middle);
+        site.reinforce(level);
+        var guards = level.getEntities(Exchange.GUARD.get(), site.bounds, Entity::isAlive);
+        t.assertTrue(guards.size() == 14 && guards.stream().map(ExchangeGuard::post).distinct().count() == 14,
+                "Missing or duplicate guards in legacy exchange " + guards.size());
+        var lift = java.util.Arrays.stream(net.minecraft.world.level.block.Rotation.values())
+                .filter(r -> level.getBlockState(middle.offset(new BlockPos(0, 7, 9).rotate(r))).is(Exchange.LIFT.get()))
+                .findFirst().orElseThrow();
+        var post = middle.offset(ExchangeSite.EXTRA_POSTS.get(0).rotate(lift));
+        guards.stream().filter(g -> post.equals(g.post())).findFirst().orElseThrow().discard();
+        var reloaded = ExchangeSite.Index.load(migrated.save(new CompoundTag()));
+        reloaded.register(level, middle).reinforce(level);
+        t.assertTrue(level.getEntities(Exchange.GUARD.get(), site.bounds, Entity::isAlive).size() == 13,
+                "Reloading duplicated staff or revived a guard");
     }
 
     private static void pressPad(ServerPlayer player, BlockPos pad) {
@@ -348,6 +436,83 @@ public final class ExchangeGameTests {
         player.moveTo(pos, 0, 0);
         level.addNewPlayer(player);
         return player;
+    }
+
+    @GameTest(template = "drift_empty", batch = "exchange_bombing")
+    public static void bombingExchangeAirspace(GameTestHelper t) {
+        var level = world(t, Exchange.MARS);
+        var center = new BlockPos(896, level.getMaxBuildHeight() - 50, 896);
+        var forced = loadSite(level, center, center.east(23));
+        ExchangeSite.index(level).register(level, center);
+        var boundary = center.east(ExchangeSite.RADIUS).atY(990);
+        var guest = visitor(level, center.above());
+        var outside = visitor(level, center.east(17));
+        var pilot = visitor(level, boundary);
+        var passerby = visitor(level, boundary.east(6));
+        try {
+            cn.minerealms.ImmersiveAstra.frontier.vehicle.AircraftGameTests.testBombRelease(t, passerby, boundary.east(6));
+            t.assertTrue(!ExchangeLaw.wanted(guest) && !ExchangeLaw.wanted(passerby),
+                    "Dropping outside the exchange perimeter raised an alarm");
+            cn.minerealms.ImmersiveAstra.frontier.vehicle.AircraftGameTests.testBombRelease(t, pilot, boundary);
+            t.assertTrue(ExchangeLaw.wanted(pilot) && ExchangeLaw.wanted(guest)
+                            && guest.getEffect(Exchange.WANTED.get()).getDuration() == 48000
+                            && !ExchangeLaw.wanted(outside) && !ExchangeLaw.wanted(passerby),
+                    "High-altitude bomb release missed the exchange or flagged distant players");
+        } finally {
+            for (var player : new ServerPlayer[]{pilot, guest, outside, passerby})
+                level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+            forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false));
+        }
+        t.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "exchange_firearms")
+    public static void exchangeShotsTriggerImmediateCollectiveAlarm(GameTestHelper t) {
+        var level = world(t, Exchange.MARS);
+        var center = new BlockPos(640, level.getMaxBuildHeight() - 36, 640);
+        var forced = loadSite(level, center, center.east(18));
+        ExchangeSite.index(level).register(level, center);
+        var gunner = visitor(level, center.above());
+        var guest = visitor(level, center.east(16).above());
+        var outside = visitor(level, center.east(17).above());
+        var observer = visitor(level, center.above(2));
+        try {
+            observer.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+            var gun = new ItemStack(cn.minerealms.ImmersiveAstra.frontier.gear.FrontierGear.LASER.get());
+            gunner.setItemInHand(InteractionHand.MAIN_HAND, gun);
+            gun.use(level, gunner, InteractionHand.MAIN_HAND);
+            var incoming = new net.minecraft.world.entity.projectile.Arrow(level, outside);
+            incoming.moveTo(center.above(), 0, 0);
+            level.addFreshEntity(incoming);
+            t.assertTrue(!ExchangeLaw.wanted(gunner) && !ExchangeLaw.wanted(guest) && !ExchangeLaw.wanted(outside),
+                    "An empty gun or incoming arrow alerted the exchange");
+            gun.getOrCreateTag().putInt("SolarCharge", 2);
+            gunner.setXRot(-90);
+            gun.use(level, gunner, InteractionHand.MAIN_HAND);
+            t.assertTrue(ExchangeLaw.wanted(gunner) && ExchangeLaw.wanted(guest)
+                            && guest.getEffect(Exchange.WANTED.get()).getDuration() == 48000
+                            && !ExchangeLaw.wanted(observer) && !ExchangeLaw.wanted(outside),
+                    "One laser shot should alert the whole exchange immediately");
+            for (var player : new ServerPlayer[]{gunner, guest}) {
+                player.removeEffect(Exchange.WANTED.get());
+                player.getPersistentData().remove("AstraExchangeWarrant");
+            }
+            gun.use(level, gunner, InteractionHand.MAIN_HAND);
+            t.assertTrue(!ExchangeLaw.wanted(gunner) && gun.getTag().getInt("SolarCharge") == 1,
+                    "Cooldown attempt was treated as a shot");
+            var bow = new ItemStack(Items.BOW);
+            guest.setItemInHand(InteractionHand.MAIN_HAND, bow);
+            guest.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.ARROW));
+            bow.releaseUsing(level, guest, bow.getUseDuration() - 20);
+            t.assertTrue(ExchangeLaw.wanted(guest) && ExchangeLaw.wanted(gunner)
+                            && !ExchangeLaw.wanted(observer) && !ExchangeLaw.wanted(outside),
+                    "Bow shot from the perimeter did not respect the exchange boundary");
+        } finally {
+            for (var player : new ServerPlayer[]{gunner, guest, outside, observer})
+                level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+            forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false));
+        }
+        t.succeed();
     }
 
     private static void exerciseAlarm(GameTestHelper t, ServerLevel level, ExchangeSite site, BlockPos pad, ItemStack key) {

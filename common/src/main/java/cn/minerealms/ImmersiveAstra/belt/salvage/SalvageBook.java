@@ -44,7 +44,7 @@ final class SalvageBook {
             state=State.valueOf(t.getString("State"));
             dimension=t.getString("World");revision=t.getLong("Revision");
             pos=read(t,"Pos");if(t.contains("Goal"))target=read(t,"Goal");
-            delivered=t.getBoolean("Delivered");towing=t.getBoolean("Tow");cargo=t.getCompound("Barrel");
+            delivered=t.getBoolean("Delivered");towing=t.getBoolean("Tow");cargo=CargoMetadata.portable(t.getCompound("Barrel").copy());
             if(t.contains("Source")){
                 source=BlockPos.of(t.getLong("Source"));sourceWorld=t.getString("SourceWorld");
                 verifySource=state==State.DRIFT||state==State.STOWED;

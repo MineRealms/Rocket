@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "immersiveastra:s0_solar_base",
     "immersiveastra:belt_grid_coupler",
     "immersiveastra:belt_recovery_winch",
     "immersiveastra:belt_phase_probe",
@@ -204,6 +205,11 @@
     "immersiveastra:warp_pillar",
     "immersiveastra:warp_node",
     "immersiveastra:warp_cooler",
-    "immersiveastra:warp_coil"
+    "immersiveastra:warp_coil",
+    "#immersiveastra:weather_minerals",
+    "immersiveastra:sulfur_fumarole",
+    "immersiveastra:methane_geyser",
+    "immersiveastra:ice_geyser",
+    "immersiveastra:brine_fumarole"
   ]
 }

@@ -3,8 +3,45 @@
   "generator": {
     "type": "minecraft:noise",
     "biome_source": {
-      "type": "minecraft:fixed",
-      "biome": "immersiveastra:barnarda_c"
+      "type": "minecraft:multi_noise",
+      "biomes": [
+        {
+          "biome": "immersiveastra:barnarda_c_seep",
+          "parameters": {
+            "temperature": -0.48,
+            "humidity": 0,
+            "continentalness": 0,
+            "erosion": 0,
+            "depth": 0,
+            "weirdness": 0,
+            "offset": 0
+          }
+        },
+        {
+          "biome": "immersiveastra:barnarda_c",
+          "parameters": {
+            "temperature": 0,
+            "humidity": 0,
+            "continentalness": 0,
+            "erosion": 0,
+            "depth": 0,
+            "weirdness": 0,
+            "offset": 0
+          }
+        },
+        {
+          "biome": "immersiveastra:barnarda_c_highlands",
+          "parameters": {
+            "temperature": 0.48,
+            "humidity": 0,
+            "continentalness": 0,
+            "erosion": 0,
+            "depth": 0,
+            "weirdness": 0,
+            "offset": 0
+          }
+        }
+      ]
     },
     "settings": "immersiveastra:barnarda_c"
   }

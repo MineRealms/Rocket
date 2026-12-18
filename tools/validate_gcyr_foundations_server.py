@@ -386,7 +386,7 @@ def shutdown(report, state, phase):
 
 
 def run_assertions(report, console, phase, restart=False):
-    integration_line = command(report, console, phase, "astra integration",
+    integration_line = command(report, console, phase, "ia op integration",
                                re.compile(r"gcyr present="))
     integration = parse_integration(integration_line)
     provider = re.search(r"\bready; provider=(\w+); bindings=(\d+)\b", integration_line)
@@ -402,7 +402,7 @@ def run_assertions(report, console, phase, restart=False):
           and integration["flight"] == "true" and integration["environment"] == "true"
           and integration["failures"] == "", repr(integration))
 
-    status_line = command(report, console, phase, "astra celestial status",
+    status_line = command(report, console, phase, "ia op celestial status",
                           re.compile(r"ASTRA_CELESTIAL_STATUS "))
     status = STATUS_RE.search(status_line)
     if not status:
@@ -431,7 +431,7 @@ def run_assertions(report, console, phase, restart=False):
         ("MV", "false", "true", ""),
         ("HV", "true", "false", "P-01,L-10,C-20"),
     ):
-        line = command(report, console, phase, f"astra progression {tier}",
+        line = command(report, console, phase, f"ia op progression {tier}",
                        re.compile(r"ASTRA_PROGRESSION "))
         match = PROGRESSION_RE.search(line)
         if not match:
@@ -441,17 +441,17 @@ def run_assertions(report, console, phase, restart=False):
               found["tier"] == tier and found["aerospace"] == aero
               and found["basic"] == basic and found["families"] == families, repr(found))
 
-    paused = PAUSED_RE.search(command(report, console, phase, "astra celestial pause true",
+    paused = PAUSED_RE.search(command(report, console, phase, "ia op celestial pause true",
                                       re.compile(r"ASTRA_CELESTIAL_PAUSED ")))
     check(report, "pause true", bool(paused) and paused.group("paused") == "true",
           paused.group("paused") if paused else "no reply")
-    time_line = command(report, console, phase, "astra celestial time 12345.125",
+    time_line = command(report, console, phase, "ia op celestial time 12345.125",
                         re.compile(r"ASTRA_CELESTIAL_TIME "))
     timed = TIME_RE.search(time_line)
     check(report, "celestial time set", bool(timed)
           and math.isclose(float(timed.group("tt")), 12345.125, abs_tol=1e-9), time_line)
 
-    first_line = command(report, console, phase, "astra celestial observe immersiveastra:earth",
+    first_line = command(report, console, phase, "ia op celestial observe immersiveastra:earth",
                          re.compile(r"ASTRA_CELESTIAL body=immersiveastra:earth "))
     first = parse_observation(first_line)
     validate_observation(report, "earth observe #1", first, "immersiveastra:earth")
@@ -460,7 +460,7 @@ def run_assertions(report, console, phase, restart=False):
                          "execute in gcyr:overworld_orbit run time set night", TIME_SET_RE)
     check(report, "orbit time set night", bool(TIME_SET_RE.search(night_line)), night_line)
 
-    second_line = command(report, console, phase, "astra celestial observe immersiveastra:earth",
+    second_line = command(report, console, phase, "ia op celestial observe immersiveastra:earth",
                           re.compile(r"ASTRA_CELESTIAL body=immersiveastra:earth "))
     second = parse_observation(second_line)
     validate_observation(report, "earth observe #2", second, "immersiveastra:earth")
@@ -469,16 +469,16 @@ def run_assertions(report, console, phase, restart=False):
         f"first={first} second={second}")
     report.setdefault("observations", {})["earth"] = [first, second]
 
-    rejected_time = command(report, console, phase, "astra celestial time 3000000000",
+    rejected_time = command(report, console, phase, "ia op celestial time 3000000000",
                             re.compile(r"Date outside JPL-DE430 validity"))
     check(report, "out-of-range epoch rejected", "Date outside" in rejected_time, rejected_time)
-    rejected_body = command(report, console, phase, "astra celestial observe gcyr:black_hole_orbit",
+    rejected_body = command(report, console, phase, "ia op celestial observe gcyr:black_hole_orbit",
                             re.compile(r"No celestial model for gcyr:black_hole_orbit"))
     check(report, "unknown body has no Earth fallback", "No celestial model" in rejected_body, rejected_body)
 
     for body in ("immersiveastra:moon", "immersiveastra:mars", "immersiveastra:venus",
                  "immersiveastra:mercury", "immersiveastra:proxima_centauri_b"):
-        line = command(report, console, phase, f"astra celestial observe {body}",
+        line = command(report, console, phase, f"ia op celestial observe {body}",
                        re.compile(r"ASTRA_CELESTIAL body=" + re.escape(body) + r" "))
         observation = parse_observation(line)
         validate_observation(report, body + " observe", observation, body)

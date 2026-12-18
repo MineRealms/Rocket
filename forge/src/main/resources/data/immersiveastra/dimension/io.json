@@ -3,8 +3,45 @@
   "generator": {
     "type": "minecraft:noise",
     "biome_source": {
-      "type": "minecraft:fixed",
-      "biome": "immersiveastra:io"
+      "type": "minecraft:multi_noise",
+      "biomes": [
+        {
+          "biome": "immersiveastra:io_caldera",
+          "parameters": {
+            "temperature": -0.48,
+            "humidity": 0,
+            "continentalness": 0,
+            "erosion": 0,
+            "depth": 0,
+            "weirdness": 0,
+            "offset": 0
+          }
+        },
+        {
+          "biome": "immersiveastra:io",
+          "parameters": {
+            "temperature": 0,
+            "humidity": 0,
+            "continentalness": 0,
+            "erosion": 0,
+            "depth": 0,
+            "weirdness": 0,
+            "offset": 0
+          }
+        },
+        {
+          "biome": "immersiveastra:io_sulfur_flats",
+          "parameters": {
+            "temperature": 0.48,
+            "humidity": 0,
+            "continentalness": 0,
+            "erosion": 0,
+            "depth": 0,
+            "weirdness": 0,
+            "offset": 0
+          }
+        }
+      ]
     },
     "settings": "immersiveastra:io"
   }

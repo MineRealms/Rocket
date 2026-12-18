@@ -29,7 +29,7 @@ final class LineOrders {
 
     private static MutableComponent button(String label, String cmd) {
         return Component.literal(" ["+label+"]").withStyle(style -> style.withColor(ChatFormatting.AQUA)
-                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/crew "+cmd)));
+                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/ia crew "+cmd)));
     }
 
     static int command(ServerPlayer p, Band band, String[] words) {
@@ -45,7 +45,7 @@ final class LineOrders {
                     for (String preset : LinePlan.PRESETS) menu.append(button(preset,"预览 "+preset));
                     for (String saved : new TreeSet<>(library.getAllKeys())) menu.append(button(saved,"预览 "+saved));
                     p.sendSystemMessage(menu);
-                    return say(p,"预设默认 LV，可用 /crew 预览 拉丝线 MV。复制设备请对准两角分别输入 /crew 框选 和 /crew 记录 名称");
+                    return say(p,"预设默认 LV，可用 /ia crew 预览 拉丝线 MV。复制设备请对准两角分别输入 /ia crew 框选 和 /ia crew 记录 名称");
                 }
                 case "收图" -> {
                     drafts.remove(p);
@@ -55,12 +55,12 @@ final class LineOrders {
                 }
                 case "框选" -> {
                     corners.put(p,GlobalPos.of(level.dimension(),target(p,false)));
-                    return say(p,"已记下第一角，对准包含设备的对角方块输入 /crew 记录 名称");
+                    return say(p,"已记下第一角，对准包含设备的对角方块输入 /ia crew 记录 名称");
                 }
                 case "记录" -> {
                     GlobalPos first = corners.get(p);
                     if (first==null || !first.dimension().equals(level.dimension()))
-                        return say(p,"请在本维度先 /crew 框选");
+                        return say(p,"请在本维度先 /ia crew 框选");
                     if (!name.matches("[一-鿿A-Za-z0-9_-]{1,16}") || LinePlan.PRESETS.contains(name)
                             || library.contains(name) || library.size()>=8)
                         return say(p,"每队最多 8 张。请用未占用的 1 至 16 位汉字、字母、数字、下划线或短横线命名");
@@ -75,7 +75,7 @@ final class LineOrders {
                     book.put(LIBRARY,library);
                     BandData.get(level).setDirty();
                     corners.remove(p);
-                    return say(p,"已记录 "+plan.cells().size()+" 格布局，不含库存、能量、流体和覆盖板。选址后 /crew 预览 "+name);
+                    return say(p,"已记录 "+plan.cells().size()+" 格布局，不含库存、能量、流体和覆盖板。选址后 /ia crew 预览 "+name);
                 }
                 case "删除蓝图" -> {
                     if (!band.commander.equals(p.getUUID()) || !library.contains(name)) return say(p,"仅队长能删除已有自定义蓝图");
@@ -120,7 +120,7 @@ final class LineOrders {
                 return 1;
             }
             if (draft==null || !draft.owner.equals(band.commander) || !draft.start.dimension().equals(level.dimension()))
-                return say(p,"先对准地面 /crew 预览 拉丝线，或查看 /crew 蓝图");
+                return say(p,"先对准地面 /ia crew 预览 拉丝线，或查看 /ia crew 蓝图");
             if (!draft.start.pos().closerToCenterThan(p.position(),32)) return say(p,"请回到工地 32 格内操作");
             if (words[0].equals("旋转")) {
                 draft = new Draft(draft.owner,draft.start,draft.plan,draft.rotation.getRotated(Rotation.CLOCKWISE_90));
@@ -142,14 +142,14 @@ final class LineOrders {
                     +"  绿 可建 / 黄 缺料 / 红 受阻"));
             report(p,needs,missing);
             if (!issues.isEmpty()) say(p,issues.values().iterator().next());
-            if (box==null) say(p,"请对准独立、未上锁的普通箱子或木桶 /crew 建材箱，再用 /crew 材料 刷新");
+            if (box==null) say(p,"请对准独立、未上锁的普通箱子或木桶 /ia crew 建材箱，再用 /ia crew 材料 刷新");
             if (!words[0].equals("开工")) {
                 p.sendSystemMessage(button("旋转90°","旋转").append(button("刷新材料","材料"))
                         .append(button("确认开工","开工")).append(button("收图","收图")));
                 return 1;
             }
             if (box==null || !issues.isEmpty()) return say(p,"尚未开工，处理上方提示后再确认");
-            if (book.getCompound("Job").getBoolean("Active")) return say(p,"本队已有订单，输入 /crew 进度");
+            if (book.getCompound("Job").getBoolean("Active")) return say(p,"本队已有订单，输入 /ia crew 进度");
             if (plan.cells().stream().anyMatch(cell-> !cell.pos().closerThan(boxPos,32)))
                 return say(p,"工地各处需在建材箱 32 格内");
             var workers = level.getEntitiesOfClass(HandEntity.class,p.getBoundingBox().inflate(32),

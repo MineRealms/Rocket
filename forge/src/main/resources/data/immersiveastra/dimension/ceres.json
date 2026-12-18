@@ -3,8 +3,45 @@
   "generator": {
     "type": "minecraft:noise",
     "biome_source": {
-      "type": "minecraft:fixed",
-      "biome": "immersiveastra:ceres"
+      "type": "minecraft:multi_noise",
+      "biomes": [
+        {
+          "biome": "immersiveastra:ceres_ice_faults",
+          "parameters": {
+            "temperature": -0.48,
+            "humidity": 0,
+            "continentalness": 0,
+            "erosion": 0,
+            "depth": 0,
+            "weirdness": 0,
+            "offset": 0
+          }
+        },
+        {
+          "biome": "immersiveastra:ceres",
+          "parameters": {
+            "temperature": 0,
+            "humidity": 0,
+            "continentalness": 0,
+            "erosion": 0,
+            "depth": 0,
+            "weirdness": 0,
+            "offset": 0
+          }
+        },
+        {
+          "biome": "immersiveastra:ceres_salt_pans",
+          "parameters": {
+            "temperature": 0.48,
+            "humidity": 0,
+            "continentalness": 0,
+            "erosion": 0,
+            "depth": 0,
+            "weirdness": 0,
+            "offset": 0
+          }
+        }
+      ]
     },
     "settings": "immersiveastra:ceres"
   }

@@ -255,7 +255,7 @@ P-01 保持 HV 化学原型，不为每个家族重做所有火箭。先做 L-10
 
 原生神秘推进剂在 EV 搅拌机消耗乙醇、魔尘及火和秩序碎片。星辉推进剂在 EV 搅拌机消耗等量的液态星能与蒸馏水。四个载荷上限由既有 L-10 无人舱包络决定。发射需要轨道研究资格，在 LP-1 输入总线放入 L-10 套件和对应发动机，选择相应的组装按钮。向推进剂输入仓注入对应混合液，并充入电力。更换推进方案时先清空输入仓中的旧燃料。魔法混合液包含工质，独立液氧预算为零。飞控保存版本化推进方案及剩余燃料，旧飞船档案按化学方案读取。
 
-分别完成两种 IV 发动机的无人入轨、返航与地面回收后，玩家在主世界持亚尔夫海姆航标右键即可进入 `pollution:alfheim`。航标由神秘喷注器、星辉聚焦器、IV 传感器、钨钢与月光树脂在 IV 装配机制造。航权来自玩家的真实任务账本。航标预载区块后检查落脚点，返程回到主世界的出发区域，航标遗失时可在亚尔夫海姆执行 `/astra alfheim return`。Pollution 的原生门仍通向地下世界。
+分别完成两种 IV 发动机的无人入轨、返航与地面回收后，玩家在主世界持亚尔夫海姆航标右键即可进入 `pollution:alfheim`。航标由神秘喷注器、星辉聚焦器、IV 传感器、钨钢与月光树脂在 IV 装配机制造。航权来自玩家的真实任务账本。航标预载区块后检查落脚点，返程回到主世界的出发区域，航标遗失时可在亚尔夫海姆执行 `/ia alfheim return`。Pollution 的原生门仍通向地下世界。
 
 精灵尘和妖精石英分布更广，龙石居中，源质金属的矿脉权重更低。这些资源保留为到达后的探索奖励。上游维度、矿脉和原生门以捆绑版对应提交为准。[维度定义](https://github.com/MineRealms/Pollution-Unofficial-1.20.1/blob/e2a6b8b4f04f48adac73a6187eaeee193482146d/src/main/java/meowmel/pollution/dimension/PollutionDimensions.java) · [矿脉权重](https://github.com/MineRealms/Pollution-Unofficial-1.20.1/blob/e2a6b8b4f04f48adac73a6187eaeee193482146d/src/main/java/meowmel/pollution/dimension/worldgen/PollutionOreVeins.java#L125-L137) · [原生传送门](https://github.com/MineRealms/Pollution-Unofficial-1.20.1/blob/e2a6b8b4f04f48adac73a6187eaeee193482146d/src/main/java/meowmel/pollution/common/block/tile/PortalBlock.java#L101-L155)
 
@@ -296,7 +296,7 @@ EV 格雷装配机使用进阶炼金构件、EV 传感器与流体泵、钛板�
 
 在甲板放置 LuV 轨道裂缝门。站主须完成 TC4R 的外域与元始珍珠研究、在同一空间站完成过付费炉芯处理，并备好充电的舱外服。手持试剂右键开启，扣除一份试剂和 1,250,000 EU，窗口内再右键入场。同站完成过星辉观测可将入场时间由 30 秒延至 60 秒。
 
-进入后依次激活西侧琥珀、东侧紫色、北侧青色封印，再使用样本台。使用返航信标并安全返回后，领取一次裂缝回响。入场窗口关闭后仍可使用信标或在裂缝内执行 `/astra rift return`。若出发站无法安全落脚，返程会转送至主世界。
+进入后依次激活西侧琥珀、东侧紫色、北侧青色封印，再使用样本台。使用返航信标并安全返回后，领取一次裂缝回响。入场窗口关闭后仍可使用信标或在裂缝内执行 `/ia rift return`。若出发站无法安全落脚，返程会转送至主世界。
 
 ### 实机验收
 

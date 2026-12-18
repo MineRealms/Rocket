@@ -68,7 +68,7 @@ P-01 总装使用不消耗的地面认证物品；L-10 总装消耗制导数据�
 5. 任务返回后自动检查回收条件，向输出总线交付飞行数据和热盾样品；输出满则保留返回舱等待。
 6. 把飞行数据放进遥测台分析，200 tick × 480 EU/t，得到制导数据。之后按同样流程使用 LP-1 与 L-10。
 
-操作校验距离、玩家身份、结构状态、资源与资质。调试命令 `/astra hv action <控制器坐标> <操作>` 同样要求在线玩家在 8 格内且权限等级 2；普通生存操作直接用 GUI。
+操作校验距离、玩家身份、结构状态、资源与资质。调试命令 `/ia op hv action <控制器坐标> <操作>` 同样要求在线玩家在 8 格内且权限等级 2；普通生存操作直接用 GUI。
 
 ## 4. 物理、资源与场景坐标
 
@@ -133,10 +133,10 @@ Assimp 专服包 SHA256 为 `d88653a0677fee09043537e071a59f27a894f79da5d79735d30
 测试命令只允许显式 fixture 的独立专服：
 
 ```text
-astra hv fixture
-astra hv verify start
-astra hv status
-astra hv verify resume
+ia op hv fixture
+ia op hv verify start
+ia op hv status
+ia op hv verify resume
 ```
 
 这些不是生存模式的免费建造命令。客户端 GUI、原版/Oculus 画面、逐面碰撞站立、尾焰和声音还需要另一次客户端验收；专服成功不能代替这些项目。

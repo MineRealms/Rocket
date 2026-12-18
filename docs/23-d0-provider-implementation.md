@@ -54,7 +54,7 @@ earthOrbitVisuals = true
 
 服务器每次启动生成新 epoch，重建递增 revision。只有准确确认当前快照的连接才能开始跨界准备或提交；未确认时每 100 tick 重发。确认包不能通过超大 revision/不同 hash 提前获得放行。每次重建都会终止旧交接租约并重新同步。
 
-诊断命令：`/astra integration`，权限等级 2。输出有效后端、目录 hash、确认数量、预检结果、实际应用的 Mixin 和失败原因。
+诊断命令：`/ia op integration`，权限等级 2。输出有效后端、目录 hash、确认数量、预检结果、实际应用的 Mixin 和失败原因。
 
 ## 固定验证基线
 

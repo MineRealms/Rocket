@@ -56,11 +56,11 @@ import java.util.UUID;
 public final class ElevatorTrips extends SavedData {
     private static final int LANE_COUNT = 8;
     private static final long HEAVY_TRIP_EU = 16_777_216;
-    private static final int HANDOFF_WAIT = 60;
+    private static final int HANDOFF_WAIT = 200;
     private static final int RESCUE_WAIT = 240;
     private static final int RECONNECT_WAIT = 1_200;
     private static final int BOARDING_COUNTDOWN = 60;
-    private static final int[] HEAVY_TIMES = {900, 780, 660, 540};
+    private static final int[] HEAVY_TIMES = {960, 860, 760, 660};
     private static final int[] HEAVY_RECOVERY = {10, 15, 20, 25};
     private static final String RIDE = "AstraElevatorRide";
     private static final TicketType<UUID> STATION_TICKET =
@@ -744,7 +744,7 @@ public final class ElevatorTrips extends SavedData {
         player.sendSystemMessage(Component.translatable("ia.lift.trip.platform", cabin.lane + 1)
                 .withStyle(style -> style.withColor(0x82ebbe).withUnderlined(true).withClickEvent(
                         new net.minecraft.network.chat.ClickEvent(net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND,
-                                "/astra elevator board"))));
+                                "/ia elevator board"))));
         return true;
     }
 
@@ -1007,11 +1007,6 @@ public final class ElevatorTrips extends SavedData {
             return;
         }
 
-        if (mounted.size() > 1 && !car.serverCrossing()) {
-            for (var player : mounted)
-                FlightTransferCoordinator.abort(player.getUUID(), "elevator group handoff", server.getTickCount());
-            car.useServerCrossing();
-        }
         boolean destinationGround = cabin.dock.other() == Dock.GROUND;
         double distance = up(cabin);
         if (car.ground() != destinationGround) {
@@ -1020,14 +1015,16 @@ public final class ElevatorTrips extends SavedData {
                 keep(destination, route.id, BlockPos.containing(car.positionAt(distance, destinationGround)));
             boolean passedSeam = car.requiresTransfer(distance, destinationGround);
             if (car.transferHeld() || passedSeam) {
-                if (!car.serverCrossing()) {
-                    if (IntegrationService.ready(pilot) && ++cabin.handoffWait < HANDOFF_WAIT) return;
-                    FlightTransferCoordinator.abort(pilot.getUUID(), "elevator using server handoff", server.getTickCount());
+                boolean prepared = !car.serverCrossing() && FlightTransferCoordinator.crewReady(mounted,car,destination);
+                if (!car.serverCrossing() && !prepared) {
+                    if (mounted.stream().allMatch(IntegrationService::ready) && ++cabin.handoffWait < HANDOFF_WAIT) return;
+                    for(var member:mounted)
+                        FlightTransferCoordinator.abort(member.getUUID(), "elevator using server handoff", server.getTickCount());
                     car.useServerCrossing();
                 }
                 if (passedSeam) {
                     var next = cabin.failedHandoff++ % 10 == 0 && destination != null
-                            ? transferCabin(mounted, car, destination, distance) : null;
+                            ? transferCabin(mounted, car, destination, distance, prepared) : null;
                     if (next == null) {
                         if (cabin.failedHandoff >= RESCUE_WAIT) {
                             if (car.ground()) emergencyReturn(pilot, route, cabin, car);
@@ -1054,7 +1051,7 @@ public final class ElevatorTrips extends SavedData {
     }
 
     private static ElevatorCabinEntity transferCabin(List<ServerPlayer> players, ElevatorCabinEntity original,
-                                                     ServerLevel destination, double distance) {
+                                                     ServerLevel destination, double distance, boolean prepared) {
         var pos = original.positionAt(distance, destination.dimension().equals(Level.OVERWORLD));
         if (!destination.getWorldBorder().isWithinBounds(BlockPos.containing(pos))) return null;
         keep(destination, original.routeId(), BlockPos.containing(pos));
@@ -1074,6 +1071,16 @@ public final class ElevatorTrips extends SavedData {
         }
         if (!destination.addFreshEntity(next)) return null;
 
+        if(prepared){
+            if(!FlightTransferCoordinator.crewReady(players,original,destination)){
+                next.discard();
+                return null;
+            }
+            for(var player:players){
+                var seat=pos.add(next.riderOffset(next.getYRot(),player.getUUID()));
+                FlightTransferCoordinator.commitCabinSeat(player,next,seat,player.getYRot()-original.handoffRotation());
+            }
+        }
         var advanced = new ArrayList<ServerPlayer>();
         for (var player : players) {
             var seat = pos.add(next.riderOffset(next.getYRot(), player.getUUID()));
@@ -1084,6 +1091,10 @@ public final class ElevatorTrips extends SavedData {
             }
         }
         if (advanced.size() != players.size() && original.level() instanceof ServerLevel source) {
+            if(prepared){
+                for(var member:players)FlightTransferCoordinator.abort(member.getUUID(),"cabin transfer vetoed",source.getServer().getTickCount());
+                original.useServerCrossing();
+            }
             // If another handler vetoed a rider after the preflight, try to keep the party together at the source seam.
             advanced.removeIf(player -> {
                 var feet = original.position().add(original.riderOffset(original.getYRot(), player.getUUID()));
@@ -1204,7 +1215,7 @@ public final class ElevatorTrips extends SavedData {
     }
 
     private static void commands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("astra").then(Commands.literal("elevator")
+        event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("elevator")
                 .then(Commands.literal("board").executes(ctx -> {
                     var player = ctx.getSource().getPlayerOrException();
                     if (boardAtPlatform(player)) return 1;

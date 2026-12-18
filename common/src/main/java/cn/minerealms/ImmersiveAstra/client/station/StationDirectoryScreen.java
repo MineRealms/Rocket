@@ -74,7 +74,7 @@ public final class StationDirectoryScreen extends Screen {
     }
 
     private void page(int n) {
-        run(freight ? "stations freight " + snapshot.getUUID("Station") + " " + n : "stations " + n);
+        run(freight ? "ia station directory freight " + snapshot.getUUID("Station") + " " + n : "ia station directory " + n);
     }
 
     private void prompt(String action) {
@@ -90,7 +90,7 @@ public final class StationDirectoryScreen extends Screen {
     }
 
     private String prefix(CompoundTag row) {
-        return (neo ? "station " : "rocket station ") + row.getUUID("Id") + " ";
+        return "ia station " + row.getUUID("Id") + " ";
     }
 
     private void confirm(CompoundTag row) {
@@ -183,7 +183,7 @@ public final class StationDirectoryScreen extends Screen {
                 label(g,row.getString("Name") + "   /   " + row.getString("Status"),10,145,292,WHITE);
                 boolean on = row.getBoolean("Enabled");
                 button(g,156,200,147,text(on ? "pause" : "enable"),on ? GOLD : BLUE,() ->
-                        run("stations route " + snapshot.getUUID("Station") + " " + row.getUUID("Id") + " " + !on));
+                        run("ia station directory route " + snapshot.getUUID("Station") + " " + row.getUUID("Id") + " " + !on));
             } else actions(g,row);
         }
         g.pose().popPose();
@@ -264,7 +264,7 @@ public final class StationDirectoryScreen extends Screen {
         label(g,row.getString("Name"),9,139,185,WHITE);
         label(g,text(owner ? "own" : "shared") + "  /  " + text("deck") + " " + (1+row.getInt("Deck")),197,139,106,DIM);
         if (row.getBoolean("Dock")) button(g,8,154,69,text("select"),BLUE,() -> run(prefix(row)+"select"));
-        if (row.getBoolean("Cargo")) button(g,81,154,70,text("freight"),BLUE,() -> run("stations freight "+row.getUUID("Id")+" 0"));
+        if (row.getBoolean("Cargo")) button(g,81,154,70,text("freight"),BLUE,() -> run("ia station directory freight "+row.getUUID("Id")+" 0"));
         if (row.getBoolean("PendingCaptain")) {
             button(g,8,175,147,text("confirm_captain"),GOLD,() -> run(prefix(row)+"team confirm"));
         }
@@ -292,7 +292,7 @@ public final class StationDirectoryScreen extends Screen {
             for (int i=0;i<StationDirectory.TYPES.size();i++) {
                 String type = StationDirectory.TYPES.get(i);
                 button(g,10+i%3*99,140+i/3*19,94,text(type),WHITE,
-                        () -> run("stations type " + row.getUUID("Id") + " " + type));
+                        () -> run("ia station directory type " + row.getUUID("Id") + " " + type));
             }
         } else {
             String title = switch (dialog) {

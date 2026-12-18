@@ -26,7 +26,7 @@ public final class LunarCarrierPort {
 
     public static boolean available(HvRocketEntity carrier, StationData.Station room, UUID pilot) {
         return carrier.vehicle() == HvVehicle.C20 && carrier.missionPurpose() == HvMissionPurpose.CREW
-                && carrier.docked() && !carrier.isRemoved() && pilot.equals(carrier.owner())
+                && carrier.docked() && !carrier.axialBerth() && !carrier.isRemoved() && pilot.equals(carrier.owner())
                 && room.id.equals(carrier.stationId()) && room.docked.contains(carrier.getUUID());
     }
 

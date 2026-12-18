@@ -53,6 +53,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     private Vec3 cabinPosition = SEAT, cabinVelocity = Vec3.ZERO, input = Vec3.ZERO;
     private Vec3 angularVelocity=Vec3.ZERO,renderOffset=Vec3.ZERO;
     private float roll, pitch, yaw, pitchInput, yawInput, rollInput;
+    private static final boolean TRACE_ASCENT = Boolean.getBoolean("immersiveastra.traceAscent");
     private int interpolationSteps;
     private Vec3 interpolationTarget=Vec3.ZERO;
     private final Quaternionf clientAttitude=new Quaternionf(), previousAttitude=new Quaternionf();
@@ -275,10 +276,27 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     }
     @Override public void lerpTo(double x,double y,double z,float yaw,float pitch,int steps,boolean teleport) {
         if(!level().isClientSide){super.lerpTo(x,y,z,yaw,pitch,steps,teleport);return;}
-        interpolationTarget=new Vec3(x,y,z);
-        if(teleport || position().distanceToSqr(interpolationTarget)>256*256){
+        Vec3 nextTarget = new Vec3(x, y, z);
+        // The tracker periodically sends an absolute packet even in continuous flight.
+        // Compare two network samples, not the smoothed position several ticks behind.
+        boolean continuous = teleport && renderInitialized && interpolationSteps > 0
+                && isAscentSample(phase(), interpolationTarget, nextTarget)
+                && position().distanceToSqr(nextTarget) <= 16 * 16;
+        if (TRACE_ASCENT && teleport) {
+            com.mojang.logging.LogUtils.getLogger().info(
+                    "IA ascent sync entity={} phase={} tick={} clientY={} lastY={} targetY={} remaining={} steps={} continuous={}",
+                    getId(), phase(), tickCount, getY(), interpolationTarget.y, y, interpolationSteps, steps, continuous);
+        }
+        interpolationTarget = nextTarget;
+        if((teleport && !continuous) || position().distanceToSqr(interpolationTarget)>256*256){
             setPos(x,y,z);setOldPosAndRot();interpolationSteps=0;
         }else interpolationSteps=Math.max(1,steps);
+    }
+    private static boolean isAscentSample(MissionPhase phase, Vec3 previous, Vec3 next) {
+        if (phase != MissionPhase.ASCENT1 && phase != MissionPhase.ASCENT2 && phase != MissionPhase.ASCENT3) return false;
+        // Ascent is vertical. Allow for the 1/4096 block coordinate quantization.
+        return Math.abs(next.x - previous.x) < 0.001 && Math.abs(next.z - previous.z) < 0.001
+                && next.y > previous.y && next.y - previous.y <= 4;
     }
     private void clientTick() {
         if(interpolationSteps>0){setPos(position().lerp(interpolationTarget,1.0/interpolationSteps));interpolationSteps--;}

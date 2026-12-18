@@ -13,7 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 import static cn.minerealms.astracivilization.bandfolk.HandDelivery.Goods;
 import static cn.minerealms.astracivilization.bandfolk.ErrandPlan.Reason;
 
-/** Only explicit /errand messages are eligible for the optional local parser. No model output runs as a command. */
+/** Only explicit /ia errand messages are eligible for the optional local parser. No model output runs as a command. */
 final class ErrandCommand {
     record Request(Goods item, int count) {}
     private record Pending(UUID worker, long expires, Request request) {}
@@ -62,7 +62,7 @@ final class ErrandCommand {
         if (player.isSpectator() || !player.isAlive()) return 0;
         String text = message.strip();
         if (text.length() > 160 || text.isEmpty() || text.equals("帮助"))
-            return reply(player, "找附近处于干活状态的搬运伙计。示例 /errand 天黑前把8份小麦送到厨房。也可输入 进度、取消、确认、住所、取消住所。");
+            return reply(player, "找附近处于干活状态的搬运伙计。示例 /ia errand 天黑前把8份小麦送到厨房。也可输入 进度、取消、确认、住所、取消住所。");
         var level = player.serverLevel();
         var data = BandData.get(level);
         var workers = level.getEntitiesOfClass(HandEntity.class, player.getBoundingBox().inflate(12), h -> {
@@ -158,7 +158,7 @@ final class ErrandCommand {
     private static int interpret(ServerPlayer player, UUID worker, String text) {
         var cfg = BandConfig.get();
         if (cfg.errandModelPort < 1 || cfg.errandModelPort > 65535 || cfg.errandModel == null || cfg.errandModel.isBlank())
-            return reply(player, "伙计没听懂。试试 /errand 把8份小麦送到厨房 或 /errand 把4根原木送到材料仓");
+            return reply(player, "伙计没听懂。试试 /ia errand 把8份小麦送到厨房 或 /ia errand 把4根原木送到材料仓");
         var server = player.serverLevel().getServer();
         var ticket = new Pending(worker, player.serverLevel().getGameTime() + 220, null);
         PENDING.put(player, ticket);
@@ -187,7 +187,7 @@ final class ErrandCommand {
             }
             PENDING.put(player, new Pending(worker, player.serverLevel().getGameTime() + 600, request));
             reply(player, "伙计理解为天黑前送 " + request.count + " 份" + request.item.title
-                    + (request.item == Goods.OAK_LOG ? "到材料仓" : "到厨房") + "。30 秒内输入 /errand 确认");
+                    + (request.item == Goods.OAK_LOG ? "到材料仓" : "到厨房") + "。30 秒内输入 /ia errand 确认");
         }));
         reply(player, "正在请本机模型理解这条送货请求。");
         return 1;

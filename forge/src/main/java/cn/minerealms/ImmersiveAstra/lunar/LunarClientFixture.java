@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.lunar;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.hv.HvProgramData;
 import cn.minerealms.ImmersiveAstra.hv.HvVehicle;
 import cn.minerealms.ImmersiveAstra.hv.gt.*;
@@ -138,7 +139,7 @@ public final class LunarClientFixture extends SavedData {
         return out.toString();
     }
     @SubscribeEvent public static void commands(RegisterCommandsEvent event){
-        event.getDispatcher().register(Commands.literal("astra").then(Commands.literal("lunar").then(Commands.literal("client").requires(c->c.hasPermission(2)&&enabled())
+        IaCommands.mount(event.getDispatcher(), IaCommands.admin().then(Commands.literal("lunar").then(Commands.literal("client").requires(c->c.hasPermission(2)&&enabled())
             .then(Commands.literal("setup").then(Commands.argument("player",EntityArgument.player()).executes(c->{var self=get(c.getSource().getServer());self.setup(c.getSource().getServer(),EntityArgument.getPlayer(c,"player"));c.getSource().sendSuccess(()->Component.literal("Client fixture ready; TEST-SEEDED HV prerequisites, manufactured hardware, finite supplies. Operate mission buttons and board manually. "+self.status(c.getSource().getServer())),false);return 1;})))
             .then(Commands.literal("status").executes(c->{c.getSource().sendSuccess(()->Component.literal(get(c.getSource().getServer()).status(c.getSource().getServer())),false);return 1;}))
             .then(Commands.literal("station_supply").then(Commands.argument("station",UuidArgument.uuid()).executes(c->{var self=get(c.getSource().getServer());self.stationSupply(c.getSource().getServer(),UuidArgument.getUuid(c,"station"));c.getSource().sendSuccess(()->Component.literal("Finite station source enabled (idempotent); resources enter the actual hatch. "+self.status(c.getSource().getServer())),false);return 1;})))

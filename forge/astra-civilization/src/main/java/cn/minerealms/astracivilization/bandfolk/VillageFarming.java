@@ -18,6 +18,8 @@ final class VillageFarming {
     }
 
     void stop(ServerLevel level) { farm.stop(level); }
+    void pause() { farm.pause(); }
+    boolean isWorking() { return farm.isWorking(); }
 
     boolean tick(ServerLevel level) {
         var town = VillageRules.home(hand);

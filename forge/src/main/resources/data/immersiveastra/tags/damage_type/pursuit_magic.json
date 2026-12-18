@@ -1,0 +1,30 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:magic",
+    "minecraft:indirect_magic",
+    "minecraft:dragon_breath",
+    "minecraft:wither",
+    "minecraft:wither_skull",
+    { "id": "#forge:is_magic", "required": false },
+    { "id": "thaumcraft:focus_magic", "required": false },
+    { "id": "thaumcraft:focus_indirect_magic", "required": false },
+    { "id": "thaumcraft:focus_direct", "required": false },
+    { "id": "thaumcraft:focus_mob_attack", "required": false },
+    { "id": "thaumcraft:focus_projectile", "required": false },
+    { "id": "thaumcraft:focus_fireball", "required": false },
+    { "id": "thaumcraft:focus_explosion", "required": false },
+    { "id": "thaumcraft:dissolve", "required": false },
+    { "id": "thaumcraft:flux_taint", "required": false },
+    { "id": "thaumcraft:air_arrow", "required": false },
+    { "id": "thaumcraft:fire_arrow", "required": false },
+    { "id": "thaumcraft:order_arrow", "required": false },
+    { "id": "thaumcraft:swarm", "required": false },
+    { "id": "thaumcraft:tentacle", "required": false },
+    { "id": "tainted_magic:nightshade", "required": false },
+    { "id": "tainted_magic:katana_slash", "required": false },
+    { "id": "thaumictinkerer:cursed_spirit_blade", "required": false },
+    { "id": "botania:key_explosion", "required": false },
+    { "id": "botania:relic_damage", "required": false }
+  ]
+}

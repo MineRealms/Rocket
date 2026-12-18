@@ -204,13 +204,13 @@ public final class StationTopology {
             for (int x = 1; x <= 3; x++) for (int y = 0; y <= 3; y++) {
                 var pos = new BlockPos(x, y, z);
                 if (x != 2 || y == 0 || y == 3) blocks.put(pos, rib);
-                else if (z == -3) blocks.put(pos, StationBulkhead.panel(Direction.Axis.Z));
+                else if (z == -3) blocks.put(pos, y == 1 ? StationBulkhead.panel(Direction.Axis.Z) : rib);
                 else rooms.add(pos);
             }
         }
         // The terminal hatch isolates the adapter. Internal transfer uses the service-side door.
-        gates.add(new Gate(Direction.Axis.Z, new Port(new BlockPos(2, 1, 0), Direction.NORTH).panels(), null, true));
-        gates.add(new Gate(Direction.Axis.Z, new Port(new BlockPos(2, 1, -3), Direction.NORTH).panels(), null, false));
+        gates.add(new Gate(Direction.Axis.Z, new Port(new BlockPos(2, 1, 0), Direction.NORTH, true).panels(), null, true));
+        gates.add(new Gate(Direction.Axis.Z, new Port(new BlockPos(2, 1, -3), Direction.NORTH, true).panels(), null, false));
         for (StationModule module : StationModule.values()) {
             if (module == StationModule.EV_WORKSHOP || !module.supported(layout)) continue;
             gates.add(pair(port(layout, module), moduleEntrance(layout, module), module));
@@ -315,6 +315,10 @@ public final class StationTopology {
             if (station.hasDeck(deck(station.layout(), cell))
                     && (!station.openPassages || cell.getY() != 2 || !serviceNeck(station.layout(), cell))) volume.add(cell);
         }
+        // Open-plan builds have no inner leaf. Keep the vestibule at standing height,
+        // with a single cell only at the exterior pressure boundary.
+        if (station.openPassages && station.stacked() && level.getBlockState(anchor.offset(2,2,0)).isAir())
+            volume.add(new BlockPos(2,2,0));
         for (var annex : station.annexes) volume.addAll(annex.interior());
         if (station.lunarCollar) volume.addAll(StationLunarPort.VOLUME);
         for (var gate : gates(station)) {
@@ -366,7 +370,7 @@ public final class StationTopology {
                 room.add(current);
                 for (Direction side : Direction.values()) {
                     if (sealedBerth && side == Direction.NORTH && current.getX() == 2 && current.getZ() == -3
-                            && (current.getY() == 1 || current.getY() == 2)) continue;
+                            && current.getY() == 1) continue;
                     if (sealedLunar && side == Direction.WEST && StationLunarPort.OUTER_GATE.panels().contains(current)) continue;
                     var next = current.relative(side);
                     if (remaining.remove(next)) queue.add(next);

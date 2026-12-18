@@ -8,6 +8,7 @@ param(
     [string]$AuthorizedGame,
     [ValidateSet('create21','sable')][string[]]$Physics = @(),
     [string]$PhysicsRoot = (Join-Path ([IO.Path]::GetTempPath()) 'astra-salvage-compat'),
+    [switch]$SerialSetup,
     [string]$ModJar,
     [string]$ArmoryJar
 )
@@ -50,6 +51,11 @@ if ($Mode -in 'beltResume','vesselResume','asteroidsResume') {
     if (Test-Path -LiteralPath $fixture) { throw "Use a new -Run name or -Mode beltResume. $fixture already exists." }
     New-Item -ItemType Directory -Path $game | Out-Null
     Copy-Item -LiteralPath $eula -Destination "$game/eula.txt"
+    if ($SerialSetup) {
+        # This only affects the new, isolated fixture. Never overwrite the source pack config.
+        New-Item -ItemType Directory -Path "$game/config" | Out-Null
+        'maxThreads = 1' | Set-Content -LiteralPath "$game/config/fml.toml" -Encoding ascii
+    }
     @(
         'server-ip=127.0.0.1','server-port=0','level-name=belt','level-seed=988720',
         'level-type=minecraft\:flat','generate-structures=false','spawn-protection=0',

@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)][string]$RunRoot,
     [string]$Gradle,
     [Parameter(Mandatory)][switch]$AcceptEula,
-    [ValidateSet('all','dock','supplydemo','heavy','heavyresume','hatches','checkpoint','resume','faults','s50first','s50resume','custody','custodyresume','showcase','signal','signalresume','pipeworkshop','elevatorcrew')][string]$Stage = 'all',
+    [ValidateSet('all','dock','supplydemo','c20refit','heavy','heavyresume','hatches','checkpoint','resume','faults','s50first','s50resume','commissioningflight','commissioningresume','custody','custodyresume','showcase','signal','signalresume','pipeworkshop','elevatorcrew','auditfixes')][string]$Stage = 'all',
     [string]$SeedWorld,
     [int]$Port = 25648,
     [string]$JavaInstallations
@@ -29,9 +29,9 @@ foreach ($phase in $stages) {
         throw "Choose a fresh RunRoot for $phase. Existing world preserved at $stageRoot"
     }
     New-Item -ItemType Directory -Force $stageRoot | Out-Null
-    if ($phase -in @('showcase','heavyresume')) {
+    if ($phase -in @('showcase','heavyresume','commissioningresume')) {
         if (!$SeedWorld -or !(Test-Path -LiteralPath (Join-Path $SeedWorld 'level.dat'))) {
-            throw 'Provide the custody or heavy freight world directory with -SeedWorld.'
+            throw 'Provide an appropriate fixture world directory with -SeedWorld.'
         }
         Copy-Item -LiteralPath (Resolve-Path -LiteralPath $SeedWorld).Path -Destination (Join-Path $stageRoot 'world') -Recurse
     }
@@ -48,7 +48,7 @@ foreach ($phase in $stages) {
         'spawn-protection=0', 'view-distance=5', 'simulation-distance=5', 'max-tick-time=-1'
     ) | Set-Content -Encoding ascii (Join-Path $stageRoot 'server.properties')
 
-    if ($phase -in @('faults','s50first','s50resume','elevatorcrew')) {
+    if ($phase -in @('faults','s50first','s50resume','commissioningflight','commissioningresume','elevatorcrew','auditfixes')) {
         $configDir = Join-Path $stageRoot 'config'
         New-Item -ItemType Directory -Force $configDir | Out-Null
         $gtConfig = Join-Path $configDir 'gtceu.yaml'
@@ -73,7 +73,8 @@ foreach ($phase in $stages) {
     $marker = if ($phase.StartsWith('s50')) { 'S50 PASS' } elseif ($phase -eq 'showcase') {
         'FACTORY SHOWCASE PASS'
     } elseif ($phase.StartsWith('signal')) { 'ASTRA SIGNAL PASS' }
-    elseif ($phase -eq 'pipeworkshop') { 'PIPE WORKSHOP PASS' } elseif ($phase -eq 'elevatorcrew') { 'ASTRA_ELEVATOR_CREW PASS' } elseif ($phase -eq 'hatches') { 'PAD HATCHES PASS' } else { 'ORBITAL_LOOP PASS' }
+    elseif ($phase.StartsWith('commissioning')) { 'ASTRA_COMMISSIONING PASS' }
+    elseif ($phase -eq 'pipeworkshop') { 'PIPE WORKSHOP PASS' } elseif ($phase -eq 'elevatorcrew') { 'ASTRA_ELEVATOR_CREW PASS' } elseif ($phase -eq 'auditfixes') { 'ASTRA AUDIT FIXES PASS' } elseif ($phase -eq 'hatches') { 'PAD HATCHES PASS' } else { 'ORBITAL_LOOP PASS' }
     $required = @($marker)
     if ($phase -eq 'elevatorcrew') {
         $required += @('ASTRA_ELEVATOR_REGRESSION PASS UV+heavy formed','ASTRA_ELEVATOR_SHUTTLE PASS','ASTRA_ELEVATOR_FREIGHT PASS','ASTRA_ELEVATOR_SIGNAL PASS',

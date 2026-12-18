@@ -3,6 +3,14 @@
     {
       "id": "immersiveastra:ceres",
       "required": false
+    },
+    {
+      "id": "immersiveastra:ceres_ice_faults",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:ceres_salt_pans",
+      "required": false
     }
   ]
 }

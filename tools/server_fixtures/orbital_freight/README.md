@@ -19,6 +19,10 @@
 | `elevatorcrew` | UV 和重型电梯专服客运，双向连续骑乘、同一轿厢身份、单次换维及运行中轿厢丢失后的安全恢复。另测单井供电选舱、并行物品上行、流体下行与跨维信号。 | `ASTRA_ELEVATOR_CREW PASS`、`ASTRA_ELEVATOR_SIGNAL PASS`、`ASTRA_ELEVATOR_FREIGHT PASS` |
 | `faults` | 预留运单超时、主动撤销、轨道满仓和拆端后的返货。另检查工作流必填项、输入超时、远端区块加载、UV／重型终端自动成型、施工障碍、主控拆换及 LuV 研究门槛 | `ASTRA_*_REGRESSION PASS` · `ORBITAL_LOOP PASS` |
 | `s50first` → `s50resume` | 让已有远地点飞船继续跑真实实体逻辑，分四次签收 128 块，检查重启后的建材、余料、返航、自动成型及历史回收事件 | `S50 PASS` · `ASTRA_S50_RECOVERY_REGRESSION PASS` |
+| `commissioningflight` | 成型 GT 发射场组装、装填、发射及回收四趟 S‑50，接续轨道自动施工和首批双向货运 | `ASTRA_COMMISSIONING PASS` |
+| `commissioningresume` | 用已签收首批上行的施工测试世界重新启动，校验保存的建材、电量和签收记录，再实运首批下行 | `ASTRA_COMMISSIONING PASS` |
+| `auditfixes` | GT 配方和实物制造、月原采水、无人泊位碰撞以及运单托管 | `ASTRA AUDIT FIXES PASS` |
+| `c20refit` | C‑20 地球轨道货运结束后，翻修实际回收的返回舱，装配第二套并走同一补货路线 | `ORBITAL_LOOP PASS` |
 
 默认运行重启闭环、故障用例和 S-50 两阶段。用 `-Stage` 单跑某个阶段。C-20 原料和成品都由实际 GT 设备加工，闭环工作流会输出为测试目录下的 JSON。故障注入会填满接收总线并移除它，触发游戏内返货逻辑。S-50 测试从可持久化的滑行段开始，复核操作时需要完整发射台的现场测试。
 

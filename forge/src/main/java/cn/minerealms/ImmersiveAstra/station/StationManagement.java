@@ -118,7 +118,7 @@ public final class StationManagement {
                     s.offerExpires = now + 6000;
                     s.offerRevision = s.revision;
                     to.sendSystemMessage(Component.translatable("immersiveastra.station.manage.offer",
-                            actor.getDisplayName(),s.label(),"/rocket station " + s.id + " accept"));
+                            actor.getDisplayName(),s.label(),"/ia station " + s.id + " accept"));
                 }
                 case "cancel" -> s.offeredTo = null;
                 default -> { return fail(ctx,"denied"); }

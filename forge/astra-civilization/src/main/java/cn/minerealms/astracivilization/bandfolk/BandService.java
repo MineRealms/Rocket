@@ -383,7 +383,7 @@ public final class BandService {
                     : "bandfolk.status.confirm_party_invite", inviter.getDisplayName())
                     .withStyle(style -> style.withUnderlined(true).withClickEvent(new net.minecraft.network.chat.ClickEvent(
                             net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND,
-                            "/bandfolk_accept " + crew.commander + " " + crew.offerToken)));
+                            "/ia crew accept " + crew.commander + " " + crew.offerToken)));
             recipient.sendSystemMessage(confirm);
         }
         tell(inviter, "pending");
@@ -405,7 +405,8 @@ public final class BandService {
     }
     @SubscribeEvent public static void registerConsent(net.minecraftforge.event.RegisterCommandsEvent event) {
         var uuid=net.minecraft.commands.arguments.UuidArgument.uuid();
-        event.getDispatcher().register(net.minecraft.commands.Commands.literal("bandfolk_accept")
+        event.getDispatcher().register(net.minecraft.commands.Commands.literal("ia")
+                .then(net.minecraft.commands.Commands.literal("crew").then(net.minecraft.commands.Commands.literal("accept")
                 .then(net.minecraft.commands.Commands.argument("commander",uuid)
                 .then(net.minecraft.commands.Commands.argument("offer",uuid).executes(ctx->{
                     var p=ctx.getSource().getPlayerOrException();
@@ -415,7 +416,7 @@ public final class BandService {
                     if (band == null) return 0;
                     var inviter = p.getServer().getPlayerList().getPlayer(band.offerIssuer());
                     return inviter != null && acceptLink(p, inviter, band, token) ? 1 : 0;
-                }))));
+                }))))));
     }
     static boolean acceptLink(ServerPlayer player, ServerPlayer inviter, Band band, UUID token) {
         return (band.transfer || band.inviteParty != null) && token.equals(band.offerToken)

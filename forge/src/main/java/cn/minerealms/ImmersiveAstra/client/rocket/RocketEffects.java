@@ -24,6 +24,16 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 final class RocketEffects extends RenderType {
+    // Draw after translucent blocks. Test against water and geometry, never occlude either.
+    static final RenderType VAPOR = create("rocket_launch_vapor", DefaultVertexFormat.NEW_ENTITY,
+            VertexFormat.Mode.QUADS, 131072, false, true, CompositeState.builder()
+                    .setShaderState(RENDERTYPE_ENTITY_TRANSLUCENT_EMISSIVE_SHADER)
+                    .setTextureState(new TextureStateShard(ResourceLocation.fromNamespaceAndPath("immersiveastra",
+                            "textures/effect/launch_vapor.png"), true, false))
+                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY).setCullState(NO_CULL)
+                    .setLightmapState(LIGHTMAP).setOverlayState(OVERLAY)
+                    .setDepthTestState(LEQUAL_DEPTH_TEST).setOutputState(TRANSLUCENT_TARGET)
+                    .setWriteMaskState(COLOR_WRITE).createCompositeState(false));
     private static final RenderType PACK_EXHAUST = create("rocket_pack_exhaust", DefaultVertexFormat.NEW_ENTITY,
             VertexFormat.Mode.QUADS, 65536, false, true, CompositeState.builder()
                     .setShaderState(RENDERTYPE_ENTITY_TRANSLUCENT_EMISSIVE_SHADER)
@@ -45,6 +55,20 @@ final class RocketEffects extends RenderType {
     static void renderHv(PoseStack pose,MultiBufferSource buffers,float radius,float throttle,boolean vacuum,float time){
         if(ShaderpackBridge.isActive()||OrbitShaders.plume()==null)texturedPlume(pose,buffers.getBuffer(PACK_EXHAUST),radius,Math.min(1,throttle),vacuum?1:0,false,false,time);
         else plume(pose,buffers.getBuffer(EXHAUST),radius,Math.min(1,throttle),vacuum?1:0,false,false);
+    }
+
+    static void renderC20Cluster(PoseStack pose, MultiBufferSource buffers, float throttle, boolean vacuum, float time) {
+        // Match the four 1.14 m first-stage bells and keep the flared amber edges
+        // distinguishable against the cooler white trail.
+        boolean pack = ShaderpackBridge.isActive() || OrbitShaders.plume() == null;
+        VertexConsumer out = buffers.getBuffer(pack ? PACK_EXHAUST : EXHAUST);
+        for (int x = -1; x <= 1; x += 2) for (int z = -1; z <= 1; z += 2) {
+            pose.pushPose();
+            pose.translate(1.65 * x, 0, 1.65 * z);
+            if (pack) texturedPlume(pose, out, 1.14f, throttle, vacuum ? 1 : 0, true, false, time + 2*x + 5*z);
+            else plume(pose, out, 1.14f, throttle, vacuum ? 1 : 0, true, false);
+            pose.popPose();
+        }
     }
 
     static void renderDockingJet(PoseStack pose,MultiBufferSource buffers,float throttle,float time){
@@ -89,22 +113,8 @@ final class RocketEffects extends RenderType {
             }
             pose.popPose();
         }
-    }
-
-    static void tick(RocketEntity rocket) {
-        if((rocket.parts()&RocketParts.S1)==0||rocket.engineThrottle(0)<.08||rocket.tickCount%2!=0)return;
-        if(rocket.phase()!=MissionPhase.COUNTDOWN&&rocket.phase()!=MissionPhase.ASCENT1)return;
-        var random=rocket.level().random;
-        for(int i=0;i<3;i++){
-            Vec3 point=rocket.renderLocalToWorld(new Vec3((random.nextDouble()-.5)*9,-114,0),1);
-            rocket.level().addParticle(net.minecraft.core.particles.ParticleTypes.CAMPFIRE_SIGNAL_SMOKE,
-                    point.x,point.y,point.z,(random.nextDouble()-.5)*.15,-.18,(random.nextDouble()-.5)*.15);
-        }
-        if(rocket.phase()==MissionPhase.COUNTDOWN||rocket.telemetry().getInt("PhaseTicks")<35){
-            Vec3 vent=rocket.renderLocalToWorld(new Vec3((random.nextDouble()-.5)*15,-117.5,25),1);
-            for(int i=0;i<4;i++)rocket.level().addParticle(net.minecraft.core.particles.ParticleTypes.CLOUD,
-                    vent.x,vent.y,vent.z,(random.nextDouble()-.5)*.7,.12+random.nextDouble()*.12,.8+random.nextDouble()*.5);
-        }
+        if (active.equals("s1") && throttle > .02f && (rocket.parts() & RocketParts.S1) != 0 && vacuum < .98f)
+            LaunchVapor.trail(rocket, pose, partial, throttle, vacuum);
     }
 
     private static boolean blocked(String part, int parts) {
@@ -145,17 +155,20 @@ final class RocketEffects extends RenderType {
     private static void texturedVertex(VertexConsumer out, PoseStack pose, float nozzle, float length, float vacuum,
                                        float u, float v, int layer, int frame, float time, boolean kerosene, float throttle) {
         double angle = u * Math.PI * 2;
-        float ripple = 1 + v * .055f * (float) Math.sin(v * 38 - time * .5 + angle * 3);
+        float ripple = 1 + v * (kerosene ? .18f : .055f) * (float) Math.sin(v * 38 - time * .5 + angle * 3);
         float radius = nozzle * (layer == 0 ? 1 : .42f) * (1 + (1.1f + vacuum * 2.8f) * v)
                 * (1 - .75f * v * v) * ripple;
+        if (kerosene) radius *= 1 + .68f * v;
         float heat = (float) Math.exp(-v * 5) * .8f + (layer == 1 ? .5f : 0);
+        float fade = kerosene ? 1 - v * v : 1;
+        float intensity = kerosene ? Math.min(1, throttle * 4.5f) : throttle;
         float red = kerosene ? 1 : .4f + .6f * heat;
         float green = kerosene ? .48f + .5f * heat : .7f + .3f * heat;
         float blue = kerosene ? .12f + .85f * heat : 1;
         // ENTITY carries overlay, light and normal attributes required by Oculus's entity shader.
         out.vertex(pose.last().pose(), (float) Math.cos(angle) * radius, -v * length - .04f,
                         (float) Math.sin(angle) * radius)
-                .color(red, green, blue, throttle * (layer == 0 ? .82f : .92f))
+                .color(red, green, blue, intensity * fade * (layer == 0 ? .82f : .92f))
                 .uv(u, (frame * 128 + .5f + v * 127) / 2048f)
                 .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT)
                 .normal(pose.last().normal(), (float) Math.cos(angle), 0, (float) Math.sin(angle)).endVertex();

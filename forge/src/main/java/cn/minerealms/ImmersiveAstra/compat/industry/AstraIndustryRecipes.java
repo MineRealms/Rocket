@@ -174,13 +174,22 @@ public final class AstraIndustryRecipes {
                     .outputItems(AirlockBlocks.FRAME_ITEM.get(), 16).save(provider);
         }
 
-        recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "ev/launch_complex", EV, 1000)
-                .inputItems(GTMachines.HULL[EV])
-                .inputItems(CustomTags.EV_CIRCUITS, 2)
-                .inputItems(PRESSURE_LAMINATE.get(), 8)
-                .inputItems(GTItems.ELECTRIC_PISTON_EV.get(), 2)
+        recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "luv/launch_complex", LuV, 1000)
+                .inputItems(GTMachines.HULL[LuV])
+                .inputItems(CustomTags.LuV_CIRCUITS, 2)
+                .inputItems(PRESSURE_LAMINATE.get(), 16)
+                .inputItems(GTItems.ELECTRIC_PISTON_LuV.get(), 2)
                 .inputFluids(GTMaterials.SolderingAlloy.getFluid(288))
                 .outputItems(LaunchComplexRegistration.LAUNCH_COMPLEX).save(provider);
+
+        recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "luv/s50_kit", LuV, 1800)
+                .inputItems(plate, GTMaterials.HSSE, 24)
+                .inputItems(CustomTags.LuV_CIRCUITS, 4)
+                .inputItems(GTItems.ELECTRIC_PUMP_LuV.asStack(4))
+                .inputItems(PRESSURE_LAMINATE.get(), 16)
+                .inputItems(ORBITAL_THERMAL_PANEL.get(), 8)
+                .inputFluids(GTMaterials.SolderingAlloy.getFluid(576))
+                .outputItems(cn.minerealms.ImmersiveAstra.IA.LAUNCH_VEHICLE_KIT.get()).save(provider);
 
         baffle("iv/vacuum_baffle", 600)
                 .inputItems(plate, GTMaterials.TungstenSteel, 4).save(provider);

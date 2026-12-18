@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "PMP",
+    "RGR",
+    "PMP"
+  ],
+  "key": {
+    "P": {
+      "item": "gtceu:aluminium_plate"
+    },
+    "M": {
+      "tag": "immersiveastra:weather_minerals"
+    },
+    "R": {
+      "item": "gtceu:rubber_plate"
+    },
+    "G": {
+      "item": "immersiveastra:ground_optical_glass"
+    }
+  },
+  "result": {
+    "id": "immersiveastra:field_screen",
+    "count": 1
+  }
+}

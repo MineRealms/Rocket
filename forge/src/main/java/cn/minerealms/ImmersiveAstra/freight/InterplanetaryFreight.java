@@ -60,6 +60,8 @@ final class InterplanetaryFreight {
         long due;
         int signed;
         boolean carried;
+        // Legacy flights removed source stock when the order was created.
+        boolean withdrawn;
 
         Flight(long travel, int loaded, long due) {
             this.travel = travel;
@@ -79,6 +81,7 @@ final class InterplanetaryFreight {
             tag.putInt("Loaded", loaded);
             tag.putInt("Signed", signed);
             tag.putBoolean("Carried", carried);
+            tag.putBoolean("Withdrawn", withdrawn);
             return tag;
         }
 
@@ -88,6 +91,7 @@ final class InterplanetaryFreight {
             catch (IllegalArgumentException invalid) { flight.stage = Stage.REFUND; }
             flight.signed = tag.getInt("Signed");
             flight.carried = tag.getBoolean("Carried");
+            flight.withdrawn = !tag.contains("Withdrawn") || tag.getBoolean("Withdrawn");
             return flight;
         }
     }

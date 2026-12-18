@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.station;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
 import cn.minerealms.ImmersiveAstra.environment.Habitats;
 import cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic;
@@ -52,7 +53,7 @@ final class StationModuleVerification {
     private StationModuleVerification() {}
 
     static void commands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("astra").then(Commands.literal("station_fixture")
+        IaCommands.mount(event.getDispatcher(), IaCommands.admin().then(Commands.literal("station")
                 .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("build").executes(context -> execute(context.getSource(), "build")))
                 .then(Commands.literal("respawn").executes(context -> execute(context.getSource(), "respawn")))

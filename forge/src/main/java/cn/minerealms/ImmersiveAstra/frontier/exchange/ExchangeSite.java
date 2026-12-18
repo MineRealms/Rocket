@@ -23,6 +23,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.AABB;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Saved per Mars world. The marker is the centre tile of the ground floor, independent of rotation. */
@@ -31,6 +32,45 @@ final class ExchangeSite {
     final BlockPos center;
     final AABB bounds;
     final SimpleContainer desk, vault;
+
+    // Offsets from the core in the unrotated template. Only saves predating these
+    // posts need upgrading. Record individual placements, not the number alive.
+    static final List<BlockPos> EXTRA_POSTS = List.of(
+            new BlockPos(-4, 2, 11), new BlockPos(4, 2, 11),
+            new BlockPos(-4, 8, 8), new BlockPos(4, 8, 8),
+            new BlockPos(-4, -5, -5), new BlockPos(4, -5, -5));
+    private static final int ALL_POSTS = (1 << EXTRA_POSTS.size()) - 1;
+    private int extraPosts = ALL_POSTS;
+    private long nextStaffCheck;
+
+    void reinforce(ServerLevel level) {
+        if (extraPosts == ALL_POSTS || level.getGameTime() < nextStaffCheck) return;
+        nextStaffCheck = level.getGameTime() + 40;
+        if (!level.hasChunkAt(center) || !level.getBlockState(center).is(Exchange.CORE.get())) return;
+        for (var rotation : Rotation.values()) {
+            var lift = center.offset(new BlockPos(0, UPPER, 9).rotate(rotation));
+            if (!level.hasChunkAt(lift) || !level.getBlockState(lift).is(Exchange.LIFT.get())) continue;
+            var guards = level.getEntities(Exchange.GUARD.get(), bounds, guard -> guard.isAlive());
+            for (int i = 0; i < EXTRA_POSTS.size(); i++) {
+                if ((extraPosts & (1 << i)) != 0) continue;
+                var post = center.offset(EXTRA_POSTS.get(i).rotate(rotation));
+                if (!level.isPositionEntityTicking(post) || !level.areEntitiesLoaded(new ChunkPos(post).toLong())) continue;
+                if (guards.stream().noneMatch(guard -> post.equals(guard.post()))) {
+                    var box = Exchange.GUARD.get().getAABB(post.getX() + .5, post.getY(), post.getZ() + .5);
+                    if (!level.getBlockState(post.below()).isFaceSturdy(level, post.below(), net.minecraft.core.Direction.UP)
+                            || !level.noCollision(box) || !level.getEntities(null, box).isEmpty()) continue;
+                    var guard = Exchange.GUARD.get().create(level);
+                    if (guard == null) continue;
+                    guard.moveTo(post, 0, 0);
+                    guard.addTag("astra_exchange_staff");
+                    if (!level.addFreshEntity(guard)) continue;
+                }
+                extraPosts |= 1 << i;
+                index(level).setDirty();
+            }
+            return;
+        }
+    }
 
     static final class Core extends Block implements EntityBlock {
         Core() { super(Exchange.stone()); }
@@ -52,9 +92,16 @@ final class ExchangeSite {
     }
 
     static ExchangeSite at(ServerLevel level, BlockPos pos) {
+        return at(level, pos, false);
+    }
+
+    static ExchangeSite at(ServerLevel level, BlockPos pos, boolean includeAirspace) {
         if (!onMars(level)) return null;
         var site = index(level).chunks.get(new ChunkPos(pos).toLong());
-        return site != null && site.contains(pos) ? site : null;
+        if (site == null) return null;
+        // Project a vertical bomb release onto the floor, never a shot from beneath the vault.
+        if (includeAirspace && pos.getY() > site.center.getY()) pos = pos.atY(site.center.getY());
+        return site.contains(pos) ? site : null;
     }
 
     boolean contains(BlockPos pos) { return bounds.contains(pos.getCenter()); }
@@ -77,6 +124,8 @@ final class ExchangeSite {
                     if (before != null) level.sendBlockUpdated(chest, before, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
                 }
             }
+            updateSign(chunk, site.center.offset(new BlockPos(-5, 2, -16).rotate(rotation)), "安全须知");
+            updateSign(chunk, site.center.offset(new BlockPos(5, 2, -16).rotate(rotation)), "严禁施工");
             updateSign(chunk, site.center.offset(new BlockPos(8, 2, -16).rotate(rotation)), "禁止开公箱");
             updateSign(chunk, site.center.offset(new BlockPos(-2, UPPER + 1, 9).rotate(rotation)), "金库专梯");
             updateSign(chunk, site.center.offset(new BlockPos(-2, LOWER + 1, 9).rotate(rotation)), "返回二层");
@@ -89,7 +138,13 @@ final class ExchangeSite {
         for (boolean front : new boolean[]{true, false}) {
             var text = front ? sign.getFrontText() : sign.getBackText();
             if (!oldTitle.equals(text.getMessage(0, false).getString())) continue;
-            if ("禁止开公箱".equals(oldTitle)) {
+            if ("安全须知".equals(oldTitle)) {
+                if (!"双手都检查".equals(text.getMessage(2, false).getString())) continue;
+                text = text.setMessage(2, Component.literal("射箭开枪即通缉"));
+            } else if ("严禁施工".equals(oldTitle)) {
+                if (!"禁止倒水倒桶".equals(text.getMessage(2, false).getString())) continue;
+                text = text.setMessage(2, Component.literal("禁架枪禁倒桶"));
+            } else if ("禁止开公箱".equals(oldTitle)) {
                 text = text.setMessage(0, Component.literal("开箱或开电梯").withStyle(net.minecraft.ChatFormatting.BOLD))
                         .setMessage(1, Component.literal("全场通缉四十分钟"))
                         .setMessage(2, Component.literal("守卫分层执勤"));
@@ -167,6 +222,7 @@ final class ExchangeSite {
             for (int i = 0; i < list.size(); i++) {
                 var tag = list.getCompound(i);
                 var site = index.add(BlockPos.of(tag.getLong("Center")));
+                site.extraPosts = tag.getInt("ExtraPosts") & ALL_POSTS;
                 site.desk.fromTag(tag.getList("Desk", Tag.TAG_COMPOUND));
                 site.vault.fromTag(tag.getList("Vault", Tag.TAG_COMPOUND));
             }
@@ -178,6 +234,7 @@ final class ExchangeSite {
             for (var site : sites.values()) {
                 var tag = new CompoundTag();
                 tag.putLong("Center", site.center.asLong());
+                tag.putInt("ExtraPosts", site.extraPosts);
                 tag.put("Desk", site.desk.createTag());
                 tag.put("Vault", site.vault.createTag());
                 list.add(tag);

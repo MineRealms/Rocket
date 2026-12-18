@@ -76,7 +76,7 @@ public final class ItemCatalog {
                 StationMaterials.PRECISION_FEED);
         station.add("""
                 cabin_core station_diagnostic station_node_kit station_cargo_kit upper_deck_kit lower_deck_kit
-                s0_casing s0_rib s0_thermal s0_shield s0_mli_blanket s0_window s0_pressure_bulkhead s0_lunar_collar
+                s0_casing s0_solar_base s0_rib s0_thermal s0_shield s0_mli_blanket s0_window s0_pressure_bulkhead s0_lunar_collar
                 airlock_controller airlock_frame station_light_panel station_light_industrial station_light_deck
                 station_light_strip_2 station_light_strip_3 station_light_strip_4 lighting_dimmer
                 hv_pv_cell hv_pv_string hv_photovoltaic_panel hv_photovoltaic_station station_power_coupler station_radiator
@@ -145,10 +145,16 @@ public final class ItemCatalog {
                 """);
 
         var rocks = new Group(GEOLOGY, index);
+        rocks.add("""
+                io_sinter europa_sinter ceres_sinter enceladus_sinter ganymede_sinter titan_sinter pluto_sinter barnarda_c_sinter
+                sulfur_fumarole brine_fumarole ice_geyser methane_geyser
+                """);
         var industry = new Group(INDUSTRY, index);
+        industry.add("field_screen");
         for (var part : PlanetSeries.ALL) (part.isTerrain() ? rocks : industry).add(part.id());
         industry.add("""
                 survey_canister lunar_sample lunar_data lunar_analysis_cell sealed_regolith_core lunar_mineral_concentrate
+                lunar_ice_sample lunar_ilmenite_concentrate lunar_support_kit
                 lunar_rock_flour martian_rock_flour sintered_regolith_binder ground_optical_glass
                 etched_resonance_plate ferric_head_blank fired_ferric_head barnard_c_unknown_liquid_bucket
                 """);
@@ -203,6 +209,9 @@ public final class ItemCatalog {
         towns.add("europa_tempered_glass exchange_white_bricks");
         kit.add("""
                 exchange_key interstellar_trader_spawn_egg exchange_guard_spawn_egg ceres_black_marketeer_spawn_egg
+                interstellar_raider_spawn_egg elite_interstellar_raider_spawn_egg interstellar_omen_potion assassin_potion
+                space_fighter_kit space_bomber_kit anti_air_gun_kit ground_machine_gun_kit
+                anti_air_round ground_machine_gun_round
                 sulfur_cress prism_grain europan_iceleaf europa_brine_pearl europa_magic_gel europa_gravity_barrier
                 europa_medusan_spawn_egg europa_medusan_leader_spawn_egg europa_giant_krill_spawn_egg europa_super_jellyfish_spawn_egg
                 proxima_survey_tracker proxima_mind_controller proxima_mycelial_scepter

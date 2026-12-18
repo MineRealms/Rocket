@@ -254,6 +254,41 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         onChanged();return true;
     }
 
+    public WorkflowResult workflowGroundCommand(String command, UUID actor) {
+        if (!(getLevel() instanceof ServerLevel level) || actor == null || !commissioned()) {
+            return new WorkflowResult(false, "asset_unavailable", null);
+        }
+        var registration = cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.get(level.getServer()).registered(level, getPos());
+        if (registration == null || !actor.equals(registration.owner()) || pad() == null) {
+            return new WorkflowResult(false, "asset_unavailable", null);
+        }
+        int control = switch (command) {
+            case "assemble" -> 1;
+            case "fuel" -> 2;
+            case "hold" -> 3;
+            case "recover" -> 8;
+            default -> 0;
+        };
+        if (control == 0) return new WorkflowResult(false, "unsupported_flight", rocketId);
+        UUID before = rocketId;
+        var craft = rocket();
+        if (control == 3 && !pendingLaunch && (craft == null || craft.phase() != MissionPhase.PAD
+                && craft.phase() != MissionPhase.COUNTDOWN)) {
+            return new WorkflowResult(false, "locked", before);
+        }
+        action(control);
+        boolean accepted = switch (control) {
+            case 1 -> before == null && rocketId != null;
+            case 2 -> loading && status.equals("loading");
+            case 3 -> status.equals("holding");
+            case 8 -> before != null && rocketId == null;
+            default -> false;
+        };
+        return new WorkflowResult(accepted, status, rocketId == null ? before : rocketId);
+    }
+
+    public record WorkflowResult(boolean accepted, String status, UUID ship) {}
+
     private java.util.List<cn.minerealms.ImmersiveAstra.station.StationData.Station> constructionTargets(Player player) {
         if (!(getLevel() instanceof ServerLevel level) || !level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
                 || !cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.controls(level, getPos(), player.getUUID())) {

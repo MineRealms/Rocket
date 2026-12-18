@@ -137,6 +137,6 @@
   "immersiveastra.station.travel.capture_burn": "航行: 捕获点火",
   "astra.station.supply": "主手持舱外补给筒，检查氧气和吸收剂储量。",
   "astra.station.hold": "调轨暂停，检查着陆器、气闸及舱体。",
-  "astra.station.commission": "主手持月球转移级，储备 100,000 EU 后执行 /station commission。",
+  "astra.station.commission": "主手持月球转移级，储备 100,000 EU 后执行 /ia station commission。",
   "astra.station.reserve": "出发需燃料和液氧按 1:1.8 储备，前往月球时含返程用量，并保留 300,000 EU、400 氧气与吸收剂。"
 }

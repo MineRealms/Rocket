@@ -64,6 +64,7 @@ public final class StationRiskHooks {
 
     record Site(ServerLevel level, StationService station) {
         UUID id() { return station.id; }
+        String body() { return station.orbitalBody(); }
         StationRisk.State state() { return station.risk; }
         BlockPos anchor() { return station.anchor(); }
         BlockPos console() { return station.stacked() ? StationWing.anchor(station).offset(1, 1, 0) : station.core(); }

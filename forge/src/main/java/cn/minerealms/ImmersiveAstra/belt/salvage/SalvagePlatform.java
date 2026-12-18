@@ -144,12 +144,15 @@ public final class SalvagePlatform {
     }
     static CompoundTag save(BarrelBlockEntity barrel,ServerLevel l){
         var t=barrel.saveWithFullMetadata();
-        t.remove("x");t.remove("y");t.remove("z");return t;
+        t.remove("x");t.remove("y");t.remove("z");return CargoMetadata.portable(t);
     }
     static void load(BarrelBlockEntity barrel,CompoundTag tag,ServerLevel l){
+        long grace=barrel.getPersistentData().getLong(CargoMetadata.GRACE);
+        CargoMetadata.portable(tag);
         var at=barrel.getBlockPos();
         tag.putInt("x",at.getX());tag.putInt("y",at.getY());tag.putInt("z",at.getZ());
         barrel.load(tag);
+        if(grace>0)barrel.getPersistentData().putLong(CargoMetadata.GRACE,grace);
     }
-    static boolean matches(BarrelBlockEntity barrel,CompoundTag t,ServerLevel l){return save(barrel,l).equals(t);}
+    static boolean matches(BarrelBlockEntity barrel,CompoundTag t,ServerLevel l){return save(barrel,l).equals(CargoMetadata.portable(t.copy()));}
 }

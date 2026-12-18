@@ -16,15 +16,20 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 
 final class ModCommands {
     static void register(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("crew")
+        event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("crew")
                 .executes(ctx -> CrewOrders.command(ctx.getSource().getPlayerOrException(), "帮助"))
-                .then(Commands.argument("message", StringArgumentType.greedyString()).executes(ctx ->
-                        CrewOrders.command(ctx.getSource().getPlayerOrException(), StringArgumentType.getString(ctx, "message")))));
-        event.getDispatcher().register(Commands.literal("errand")
+                .then(Commands.argument("message", StringArgumentType.greedyString())
+                        .suggests((ctx,builder) -> SharedSuggestionProvider.suggest(java.util.List.of("帮助","蓝图","预览","框选","记录","建材箱","材料","补货","月球","进度","仓库","取消"),builder))
+                        .executes(ctx ->
+                        CrewOrders.command(ctx.getSource().getPlayerOrException(), StringArgumentType.getString(ctx, "message"))))));
+        event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("errand")
                 .executes(ctx -> ErrandCommand.issue(ctx.getSource().getPlayerOrException(), "帮助"))
-                .then(Commands.argument("message", StringArgumentType.greedyString()).executes(ctx ->
-                        ErrandCommand.issue(ctx.getSource().getPlayerOrException(), StringArgumentType.getString(ctx, "message")))));
-        event.getDispatcher().register(Commands.literal("bandfolk").requires(src -> src.hasPermission(2))
+                .then(Commands.argument("message", StringArgumentType.greedyString())
+                        .suggests((ctx,builder) -> SharedSuggestionProvider.suggest(java.util.List.of("帮助"),builder))
+                        .executes(ctx ->
+                        ErrandCommand.issue(ctx.getSource().getPlayerOrException(), StringArgumentType.getString(ctx, "message"))))));
+        event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("op").requires(src -> src.hasPermission(2))
+                .then(Commands.literal("bandfolk").requires(src -> src.hasPermission(2))
                 .then(Commands.literal("decision").then(Commands.argument("target", EntityArgument.entity())
                         .executes(ctx -> {
                             var target = EntityArgument.getEntity(ctx, "target");
@@ -85,6 +90,6 @@ final class ModCommands {
                             "command.bandfolk.hand",hand.name,Component.translatable("profession.bandfolk." +
                                     hand.profession.name().toLowerCase(Locale.ROOT)),hand.loyalty),false));
                     return band.hands.size();
-                })));
+                })))));
     }
 }

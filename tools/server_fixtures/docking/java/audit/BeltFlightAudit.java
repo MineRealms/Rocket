@@ -32,7 +32,7 @@ public final class BeltFlightAudit {
         System.out.println("BELT_FLIGHT PASS "+what);
     }
     private static void action(ServerPlayer player,String label) {
-        player.server.getCommands().performPrefixedCommand(player.createCommandSourceStack(),"expedition "+label);
+        player.server.getCommands().performPrefixedCommand(player.createCommandSourceStack(),"ia expedition "+label);
     }
     private static void warm(ServerLevel world,BlockPos pos) {
         var start=System.nanoTime();
@@ -91,7 +91,7 @@ public final class BeltFlightAudit {
         }
     }
     private static void salvage(String action) {
-        server.getCommands().performPrefixedCommand(pilot.createCommandSourceStack(),"salvage "+action);
+        server.getCommands().performPrefixedCommand(pilot.createCommandSourceStack(),"ia salvage "+action);
     }
     private static void aim(Vec3 target){
         pilot.setPos(target.add(0,0,4.5));

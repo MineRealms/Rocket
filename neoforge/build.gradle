@@ -130,6 +130,7 @@ tasks.named('processResources') {
         include 'blockstates/geo_*.json', 'models/block/geo_*.json', 'models/item/geo_*.json',
                 'models/item/krypton_*.json', 'textures/block/geo_*.png', 'textures/item/geo_*.png', 'textures/item/krypton_*.png'
         include 'blockstates/*whiteboard.json', 'models/block/*whiteboard.json', 'models/item/*whiteboard.json', 'textures/block/*whiteboard*.png'
+        include 'textures/item/frontier/spring*.png', 'textures/item/frontier/hull*.png', 'textures/item/frontier/track*.png'
         include 'models/block/belt_*.json', 'textures/block/belt_*.png', 'textures/item/belt_*.png'
         include 'shipyard/*.glb','shipyard/*.png','mining/*.glb','spacecraft/elevator/compiled/**','spacecraft/elevator/*_station/palette/*.png'
         include 'spacecraft/elevator/*_modules/*_pod_*.obj', 'shaders/**', 'textures/environment/**',

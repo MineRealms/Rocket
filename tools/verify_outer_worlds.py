@@ -84,16 +84,54 @@ for name in name_order:
     dimension = load(f'dimension/{name}')
     config = dimension['generator']
     assert config['type'] == 'minecraft:noise'
-    assert config['biome_source'] == {'type': 'minecraft:fixed', 'biome': 'immersiveastra:' + name}
+    regions = config['biome_source']
+    if name in orbit:
+        assert regions == {'type': 'minecraft:fixed', 'biome': 'immersiveastra:' + name}
+    else:
+        assert regions['type'] == 'minecraft:multi_noise'
+        points = regions['biomes']
+        assert [row['parameters']['temperature'] for row in points] == [-.48, 0, .48]
+        keys = [path_from_key(row['biome']) for row in points]
+        assert keys[1] == name and len(set(keys)) == 3
+        shared = root/'common/src/main/resources/data/immersiveastra'
+        for key in (keys[0],keys[2]):
+            assert key.startswith(name+'_')
+            for loader in ['forge','neoforge']:
+                platform = root/loader/'src/main/resources/data/immersiveastra'
+                tag = json.loads((platform/f'tags/worldgen/biome/planet_mining/{name}.json').read_text())
+                assert {row['id'] for row in tag['values']} == {'immersiveastra:'+k for k in keys}
+                base = platform if name == 'europa' else shared
+                section = json.loads((base/f'worldgen/biome/{key}.json').read_text())
+                assert 'immersiveastra:weather_outcrop' in section['features'][9]
+                if name == 'europa':
+                    original = json.loads((base/'worldgen/biome/europa.json').read_text())
+                    assert section['spawners'] == original['spawners']
+                    assert all(set(a).issubset(b) for a,b in zip(original['features'],section['features'], strict=True))
+                    europa = json.loads((base/'dimension/europa.json').read_text())['generator']
+                    assert europa['biome_source'] == regions
+                    assert europa['settings'] == ('immersiveastra:europa_ocean' if loader == 'forge' else 'immersiveastra:europa')
+                else:
+                    assert section['spawners'] == {}
+        assert load('worldgen/noise_settings/'+name)['noise_router']['temperature']['noise'] == 'immersiveastra:'+name
     dim = load('dimension_type/' + path_from_key(dimension['type']))
     biome = load('worldgen/biome/' + name)
     settings = load('worldgen/noise_settings/' + path_from_key(config['settings']))
     climate = load('planet_climate/immersiveastra/' + name)
     assert climate == {'temperature': 'hot' if name == 'io' else 'cold', 'oxygen': False}
     assert settings['disable_mob_generation'] and not settings['aquifers_enabled'] and not settings['ore_veins_enabled']
-    assert not biome['spawners'] and not biome['carvers'] and not biome['has_precipitation']
+    assert not biome['carvers'] and not biome['has_precipitation']
+    if name == 'europa':
+        assert {mob['type'] for mob in biome['spawners']['monster']} == {
+            'immersiveastra:europa_giant_krill', 'immersiveastra:europa_super_jellyfish'}
+    else:
+        assert not biome['spawners']
     assert (dim['min_y'], dim['height']) == (settings['noise']['min_y'], settings['noise']['height'])
     assert dim['height'] == 256 and not dim['bed_works'] and not dim['respawn_anchor_works']
+    if name == 'europa':
+        assert settings['default_fluid']['Name'] == 'minecraft:water' and settings['sea_level'] == 50
+        assert settings['noise_router']['temperature']['noise'] == 'immersiveastra:europa'
+        assert settings['noise_router']['initial_density_without_jaggedness']['min_inclusive'] == -40
+        settings = load('worldgen/noise_settings/europa')  # NeoForge's existing dry profile
     assert settings['default_fluid']['Name'] == 'minecraft:air'
     if name in orbit:
         assert dim['min_y'] == 0 and not dim['has_skylight']
@@ -104,7 +142,9 @@ for name in name_order:
             configured = load('worldgen/configured_feature/' + path_from_key(placed['feature']))
             assert not placed['placement'] and configured == {'type': 'immersiveastra:outer_orbit', 'config': {}}
     else:
-        assert dim['min_y'] == -64 and dim['has_skylight'] and all(not f for f in biome['features'])
+        assert dim['min_y'] == -64 and dim['has_skylight']
+        assert [feature for group in biome['features'] for feature in group] == (
+            ['immersiveastra:europa_seafloor'] if name == 'europa' else [])
         assert settings['default_block']['Name'] == f'immersiveastra:geo_{name}_02'
         assert f'immersiveastra:geo_{name}_01' in set(members(settings['surface_rule'], 'Name'))
         assert 'minecraft:bedrock' in set(members(settings['surface_rule'], 'Name'))

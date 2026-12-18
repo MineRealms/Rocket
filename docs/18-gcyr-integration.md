@@ -20,7 +20,7 @@ ROCKET / Immersive Astra 拥有自研的沉浸式火箭管线：128 格方形三
 在 **不修改 GCYR 源码、不复制 GCYR 代码** 的前提下，以独立 addon 形式（Form A）让 GCYR 生态中的火箭流程被 Immersive Astra 完整替换：
 
 - GCYR 的旧火箭不再可生成、不可点火，也不使用其飞行/转移逻辑。
-- 正式流程改为 GT 多方块底座、AssimpLoader 巨构、电梯登船和飞行任务面板；`/rocket site|board|launch|return` 保留作调试入口。具体分批实施见 [发射场计划](19-launch-complex.md)。
+- 正式流程改为 GT 多方块底座、AssimpLoader 巨构、电梯登船和飞行任务面板；管理员可用 `/ia op flight site`、`/ia op flight board` 调试，乘员使用 `/ia flight launch` 和 `/ia flight return`。具体分批实施见 [发射场计划](19-launch-complex.md)。
 - GCYR 的行星/轨道维度作为目的地：玩家用 GCYR 的 ID 芯片/行星选择器选定目标，Immersive Astra 负责上升、跨维度、再入与着陆。
 - GCYR 的星球数据、重力/大气/温度、天空渲染、空间站/卫星等系统继续作为规则与表现来源。
 - 缺少 GCYR 时，Immersive Astra 保持原有 Overworld ⇄ `immersiveastra:space` 流程，行为不变。
@@ -44,7 +44,7 @@ ROCKET / Immersive Astra 拥有自研的沉浸式火箭管线：128 格方形三
 
 1. GCYR + GTM 客户端同时加载 Immersive Astra 与 GCYR，无 mixin 应用错误、无 `NoClassDefFoundError`。
 2. GCYR 旧火箭流程失效：`setRocketBuilt` 被取消，`startRocket`/`goToDestination` 不执行。
-3. `/rocket site` → `board` → `launch` 可在 GCYR 行星表面（如 Luna/Mars）起飞，经 ID 芯片选定目的地完成往返。
+3. `/ia op flight site` → `/ia op flight board` → `/ia flight launch` 可在 GCYR 行星表面（如 Luna/Mars）起飞，经 ID 芯片选定目的地完成往返。
 4. 无 ID 芯片时，默认路线为当前行星表面 ⇄ 其轨道维度。
 5. 跨维度沿用有界预载 + Ready 握手 + 帧边界交接，无加载界面；玩家、火箭 UUID、任务 ID、乘坐关系保留。
 6. 着陆/开伞/出舱在目标行星维度可用；非固体轨道维度不会误判为可着陆。

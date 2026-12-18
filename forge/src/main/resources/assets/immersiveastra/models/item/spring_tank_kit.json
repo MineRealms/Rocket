@@ -1,10 +1,10 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "particle": "minecraft:block/iron_block",
-    "hull": "minecraft:block/oxidized_cut_copper",
-    "track": "minecraft:block/polished_blackstone",
-    "spring": "minecraft:block/iron_block"
+    "particle": "immersiveastra:item/frontier/spring",
+    "hull": "immersiveastra:item/frontier/hull",
+    "track": "immersiveastra:item/frontier/track",
+    "spring": "immersiveastra:item/frontier/spring"
   },
   "elements": [
     {"from":[3,4,2],"to":[13,8,14],"faces":{"down":{"texture":"#hull"},"up":{"texture":"#hull"},"north":{"texture":"#hull"},"south":{"texture":"#hull"},"east":{"texture":"#hull"},"west":{"texture":"#hull"}}},

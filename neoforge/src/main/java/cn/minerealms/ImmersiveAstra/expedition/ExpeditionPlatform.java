@@ -4,6 +4,9 @@ import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.environment.Habitats;
 import cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment;
 import cn.minerealms.ImmersiveAstra.station.*;
+import cn.minerealms.ImmersiveAstra.environment.weather.WeatherGeology;
+import cn.minerealms.ImmersiveAstra.environment.weather.PlanetWeather;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -30,7 +33,9 @@ public final class ExpeditionPlatform {
         DeferredRegister<Feature<?>> features = DeferredRegister.create(Registries.FEATURE, "immersiveastra");
         features.register("asteroid_belt", BeltFeature::new);
         features.register("outer_orbit", OuterOrbitFeature::new);
+        features.register("weather_outcrop", WeatherGeology::new);
         features.register(bus);
+        WeatherGeology.register(Astra.BLOCKS::register, Astra.ITEMS::register);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.LevelEvent.Load event)->{
             if(event.getLevel() instanceof net.minecraft.server.level.ServerLevel level&&level.dimension().equals(Expeditions.BELT))
                 BeltRegions.prepare(level);
@@ -50,6 +55,10 @@ public final class ExpeditionPlatform {
         }
         var events = NeoForge.EVENT_BUS;
         events.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent e) -> Expeditions.stopped(e.getServer()));
+        events.addListener(net.neoforged.bus.api.EventPriority.LOWEST, (BlockEvent.BreakEvent e) -> {
+            if (e.getPlayer() instanceof ServerPlayer p && e.getLevel() instanceof net.minecraft.server.level.ServerLevel level)
+                PlanetWeather.mined(p, level, e.getPos(), e.getState());
+        });
         events.addListener((RegisterCommandsEvent e) -> Expeditions.commands(e.getDispatcher()));
         events.addListener(net.neoforged.bus.api.EventPriority.LOWEST, (PlayerInteractEvent.RightClickBlock e) -> {
             if (e.getUseBlock()==net.neoforged.neoforge.common.util.TriState.FALSE) return;

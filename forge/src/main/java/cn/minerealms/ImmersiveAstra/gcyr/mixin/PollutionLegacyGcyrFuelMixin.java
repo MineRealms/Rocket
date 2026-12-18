@@ -15,10 +15,12 @@ import java.util.function.Consumer;
 @Mixin(targets = "meowmel.pollution.loaders.recipes.GCYRRocketFuels", remap = false)
 public abstract class PollutionLegacyGcyrFuelMixin {
     @Inject(method = "init(Ljava/util/function/Consumer;)V", at = @At("HEAD"), cancellable = true)
-    private static void immersiveastra$skipRemovedFuelApi(Consumer<FinishedRecipe> provider, CallbackInfo callback) {
-        LogUtils.getLogger().warn("[Immersive Astra] Skipping Pollution's two legacy GCYR rocket fuel recipes: "
-                + "this GCYR uses codec rocket_fuel recipes. Other Pollution recipes remain enabled; "
-                + "native codec fuel integration is not implemented yet.");
+    private static void immersiveastra$replaceRemovedFuelApi(Consumer<FinishedRecipe> provider, CallbackInfo callback) {
+        if (cn.minerealms.ImmersiveAstra.compat.GcyrCompatibility.codecFuelBuilder()) {
+            cn.minerealms.ImmersiveAstra.gcyr.PollutionFuels.register(provider);
+        } else {
+            LogUtils.getLogger().warn("[Immersive Astra] Unsupported GCYR fuel API, omitting two legacy Pollution fuels");
+        }
         callback.cancel();
     }
 }

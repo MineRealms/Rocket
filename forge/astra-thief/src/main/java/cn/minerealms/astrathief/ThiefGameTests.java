@@ -1349,6 +1349,158 @@ public final class ThiefGameTests {
                 "Did not choose the quicker route to equal loot: " + thief.position()));
     }
 
+    // A 25-block river four blocks below two dry banks. No route around the ends.
+    private static BlockPos river(GameTestHelper test, int y, boolean shelf) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(4,2,6)).atY(y);
+        keepRouteTicking(level, start.offset(-2,0,-5), start.offset(44,0,5));
+        for (var p : BlockPos.betweenClosed(start.offset(-2,-20,-5),start.offset(44,4,5))) {
+            int x = p.getX() - start.getX(), dy = p.getY() - start.getY();
+            boolean end = Math.abs(p.getZ()-start.getZ()) == 5 || x == -2 || x == 44;
+            boolean bank = x <= 6 || x >= 32;
+            boolean roof = shelf && x >= 21 && x <= 31 && dy == -10;
+            var block = end || dy == -20 || bank && dy < 0 || roof ? Blocks.OBSIDIAN
+                    : dy < -4 ? Blocks.WATER : Blocks.AIR;
+            level.setBlock(p, block.defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+        return start;
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_high_river", timeoutTicks = 380)
+    public static void thiefCrossesRiverBelowDryBanks(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = river(test, 146, false);
+        var box = start.east(41);
+        level.setBlockAndUpdate(box, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity)level.getBlockEntity(box);
+        chest.setItem(0, new ItemStack(Items.EMERALD, 4));
+        var thief = spawnRaider(test, start);
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(thief.isInWater() && thief.isVisuallySwimming() && thief.getBlockX() > start.getX() + 16,
+                        "Did not swim across the river: " + thief.position() + " start=" + start))
+                .thenWaitUntil(() -> test.assertTrue(chest.isEmpty() && thief.onGround() && !thief.isInWater()
+                                && thief.getMainHandItem().is(Items.EMERALD) && thief.getBlockX() >= box.getX() - 2,
+                        "Did not climb out and loot the opposite bank: " + thief.position() + " start=" + start))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_river_steps", timeoutTicks = 430)
+    public static void thiefHandlesTerracedBanks(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = river(test, 48, false);
+        for (int x = 3; x <= 37; x++) {
+            int cut = x <= 6 ? (x - 1) / 2 : x >= 32 ? (39 - x) / 2 : 0;
+            for (int z = -4; z <= 4; z++) for (int step = 1; step <= cut; step++)
+                level.setBlock(start.offset(x,-step,z), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+        var box = start.east(42).south(3);
+        level.setBlockAndUpdate(box, Blocks.BARREL.defaultBlockState());
+        var barrel = (BarrelBlockEntity)level.getBlockEntity(box);
+        barrel.setItem(0, new ItemStack(Items.GOLD_INGOT, 2));
+        var thief = spawnRaider(test, start);
+        test.assertTrue(ThiefSwim.approach(level, thief, box) != null,
+                "No direct river plan from the initial bank, before wandering");
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(thief.isInWater() && thief.getBlockX() > start.getX() + 19,
+                        "Failed to descend the terraced riverbank: " + thief.position() + " start=" + start))
+                .thenWaitUntil(() -> test.assertTrue(barrel.isEmpty() && thief.onGround() && !thief.isInWater()
+                                && thief.getMainHandItem().is(Items.GOLD_INGOT) && thief.getBlockY() == box.getY(),
+                        "Failed to follow the stepped shore to the barrel: " + thief.position() + " start=" + start))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_high_dive", timeoutTicks = 480)
+    public static void thiefDivesFromHighShoreUnderShelf(GameTestHelper test) {
+        diveUnderShelf(test, 272, 4);
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_ten_block_dive", timeoutTicks = 480)
+    public static void thiefJumpsTenBlocksIntoDeepWater(GameTestHelper test) {
+        diveUnderShelf(test, 190, 10);
+    }
+
+    private static void diveUnderShelf(GameTestHelper test, int y, int drop) {
+        var level = test.getLevel();
+        var bank = river(test, y, true);
+        var start = bank.above(drop - 4);
+        if (drop > 4) {
+            for (var p : BlockPos.betweenClosed(bank.offset(-2,0,-5),start.offset(6,-1,5)))
+                level.setBlock(p, Blocks.OBSIDIAN.defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+        var box = bank.east(28).below(19);
+        level.setBlockAndUpdate(box, Blocks.CHEST.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true));
+        var chest = (ChestBlockEntity)level.getBlockEntity(box);
+        chest.setItem(0, new ItemStack(Items.DIAMOND, 3));
+        chest.setItem(1, new ItemStack(Items.DIRT));
+        var thief = spawnRaider(test, start);
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(thief.isInWater() && thief.getBlockY() <= box.getY()+2
+                                && chest.getItem(0).isEmpty() && chest.getItem(1).is(Items.DIRT)
+                                && thief.getMainHandItem().is(Items.DIAMOND),
+                        "Failed to dive under the shelf: " + thief.position() + " start=" + start))
+                .thenWaitUntil(() -> test.assertTrue(!thief.isInWater() && thief.onGround() && thief.getY() >= bank.getY()
+                                && thief.getHealth() == thief.getMaxHealth() && thief.getMainHandItem().is(Items.DIAMOND),
+                        "Failed to surface and climb out: " + thief.position() + " start=" + start))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_culvert", timeoutTicks = 200)
+    public static void thiefCrossesSubmergedPassageBetweenDryBanks(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(4, 2, 6)).atY(215);
+        keepRouteTicking(level, start.west(2), start.east(21));
+        // A dry entrance and vault. The only connection is a flooded tunnel under the wall.
+        for (var p : BlockPos.betweenClosed(start.offset(-2,-6,-1), start.offset(21,2,1))) {
+            int x = p.getX() - start.getX(), y = p.getY() - start.getY();
+            boolean solid = p.getZ() != start.getZ() || x == -2 || x == 21 || y == -6 || y == 2
+                    || (x <= 3 || x >= 14) && y < 0 || x >= 7 && x <= 10 && y >= -2;
+            level.setBlock(p, (solid ? Blocks.OBSIDIAN : y < 0 ? Blocks.WATER : Blocks.AIR)
+                    .defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+        var box = start.east(19);
+        level.setBlockAndUpdate(box, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity)level.getBlockEntity(box);
+        chest.setItem(0, new ItemStack(Items.DIAMOND, 3));
+        chest.setItem(1, new ItemStack(Items.DIRT));
+        var thief = spawnRaider(test, start);
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(thief.isInWater() && thief.getBlockX() >= start.getX() + 8
+                                && thief.getBlockY() <= start.getY() - 4,
+                        "Did not dive below the wall from dry ground: " + thief.position() + " start=" + start))
+                .thenWaitUntil(() -> test.assertTrue(thief.onGround() && !thief.isInWater()
+                                && thief.getMainHandItem().is(Items.DIAMOND) && chest.getItem(0).isEmpty()
+                                && chest.getItem(1).is(Items.DIRT) && level.getBlockState(start.east(8)).is(Blocks.OBSIDIAN),
+                        "Could not exit onto the opposite bank and loot the dry chest: " + thief.position()))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_current", timeoutTicks = 185)
+    public static void thiefSwimsUpstreamAndClimbsOntoHighBank(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(4, 2, 6)).atY(250);
+        keepRouteTicking(level, start.west(2), start.east(15));
+        for (var p : BlockPos.betweenClosed(start.offset(-2,-1,-1), start.offset(15,4,1))) {
+            int x = p.getX() - start.getX(), y = p.getY() - start.getY();
+            if (p.getZ() != start.getZ() || x == -2 || x == 15 || y == -1 || y == 4 || x >= 7 && y < 2)
+                level.setBlock(p, Blocks.OBSIDIAN.defaultBlockState(), Block.UPDATE_CLIENTS);
+        }
+        // A single source feeds seven blocks of real flowing water away from a two-block lip.
+        level.setBlockAndUpdate(start.east(6), Blocks.WATER.defaultBlockState());
+        var box = start.east(13).above(2);
+        level.setBlockAndUpdate(box, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity)level.getBlockEntity(box);
+        chest.setItem(0, new ItemStack(Items.EMERALD));
+        test.runAfterDelay(42, () -> {
+            var fluid = level.getFluidState(start.east(2));
+            test.assertTrue(fluid.getFlow(level, start.east(2)).x < 0, "Missing opposing current");
+            var thief = spawnRaider(test, start.east(2));
+            test.succeedWhen(() -> test.assertTrue(chest.isEmpty() && thief.getMainHandItem().is(Items.EMERALD)
+                            && thief.getY() >= start.getY() + 2 && !thief.isInWater(),
+                    "Trapped upstream below the lip: " + thief.position() + " start=" + start));
+        });
+    }
+
     @GameTest(template = "thief_field", batch = "thief_open_water", timeoutTicks = 250)
     public static void thiefEscapesAtTheSurfaceWithoutADryBank(GameTestHelper test) {
         var level = test.getLevel();

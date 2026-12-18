@@ -33,7 +33,7 @@ public final class LaunchComplexRegistration {
         LAUNCH_COMPLEX = REGISTRATE.multiblock("launch_complex", LaunchComplexMachine::new)
                 .langValue("Launch Complex Controller")
                 .rotationState(RotationState.NON_Y_AXIS)
-                .allowFlip(false).allowExtendedFacing(false).tier(GTValues.EV)
+                .allowFlip(false).allowExtendedFacing(false).tier(GTValues.LuV)
                 .pattern(definition -> pattern(definition, false))
                 .workableCasingModel(ResourceLocation.fromNamespaceAndPath("gtceu",
                                 "block/casings/solid/machine_casing_solid_steel"),

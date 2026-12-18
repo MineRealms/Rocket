@@ -51,6 +51,14 @@ public final class StationRecipes {
                 .outputItems(StationBlocks.RIB_ITEM.get(), 8)
                 .EUt(GTValues.VA[GTValues.HV]).duration(260).save(provider);
 
+        assembler("s0_solar_base")
+                .inputItems(cn.minerealms.ImmersiveAstra.hv.HvBlocks.PHOTOVOLTAIC_PANEL_ITEM.get(), 8)
+                .inputItems(StationBlocks.RIB_ITEM.get())
+                .inputItems(com.gregtechceu.gtceu.common.data.GTItems.ELECTRIC_MOTOR_HV.get())
+                .inputItems(plate, GTMaterials.Aluminium, 2)
+                .outputItems(StationBlocks.SOLAR_BASE_ITEM.get())
+                .EUt(GTValues.VA[GTValues.HV]).duration(320).save(provider);
+
         assembler("s0_thermal")
                 .inputItems(StationBlocks.CASING_ITEM.get(), 4)
                 .inputItems(StationBlocks.BLANKET.get(), 2)

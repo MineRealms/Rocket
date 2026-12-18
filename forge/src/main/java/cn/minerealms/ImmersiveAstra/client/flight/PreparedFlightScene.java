@@ -49,7 +49,7 @@ import java.util.function.Supplier;
 public final class PreparedFlightScene {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int RADIUS = 2;
-    private static final int CHUNK_COUNT = 25;
+    private final int radius,chunkCount;
     private static final long FRAME_BUDGET_NANOS = 2_000_000;
     private static PreparedFlightScene current;
     private static volatile long resourceGeneration;
@@ -76,6 +76,8 @@ public final class PreparedFlightScene {
         this.connection = client.getConnection();
         this.source = client.level;
         this.description = description;
+        this.radius = preparation.radius();
+        this.chunkCount = (2*radius+1)*(2*radius+1);
         this.centerX = preparation.chunkX();
         this.centerZ = preparation.chunkZ();
         this.viewDistance = Math.max(RADIUS, ((PreparedFlightConnection) connection).rocket$serverViewDistance());
@@ -116,13 +118,13 @@ public final class PreparedFlightScene {
         if (scene == null || scene.failed || !scene.validSession() || !scene.id.equals(message.id())
                 || scene.revision != message.revision()) return;
         var packet = message.packet();
-        if (Math.abs((long) packet.getX() - scene.centerX) > RADIUS
-                || Math.abs((long) packet.getZ() - scene.centerZ) > RADIUS) return;
+        if (Math.abs((long) packet.getX() - scene.centerX) > scene.radius
+                || Math.abs((long) packet.getZ() - scene.centerZ) > scene.radius) return;
         long key = ChunkPos.asLong(packet.getX(), packet.getZ());
         if (!scene.installed.contains(key)) scene.pending.put(key, packet);
     }
 
-    /** A soft time budget and a hard one-chunk limit keep packet work off the transfer frame. */
+    /** A soft time budget and a hard per-frame limit keep packet work off the transfer frame. */
     public static void prepareFrame() {
         PreparedFlightScene scene = current;
         if (scene == null) return;
@@ -134,13 +136,15 @@ public final class PreparedFlightScene {
         long started = System.nanoTime();
         try {
             Iterator<Map.Entry<Long, ClientboundLevelChunkWithLightPacket>> iterator = scene.pending.entrySet().iterator();
-            if (iterator.hasNext() && System.nanoTime() - started < FRAME_BUDGET_NANOS) {
+            var rider = Minecraft.getInstance().player;
+            int limit = rider != null && rider.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity ? 3 : 1;
+            while (limit-- > 0 && iterator.hasNext() && System.nanoTime() - started < FRAME_BUDGET_NANOS) {
                 var entry = iterator.next();
                 scene.install(entry.getValue());
                 scene.installed.add(entry.getKey());
                 iterator.remove();
             }
-            // Vanilla exposes a whole-engine drain, so limit input to one bounded chunk per frame.
+            // Feed the lighting engine in bounded batches and drain it once per frame.
             if (scene.level.getLightEngine().hasLightWork()) scene.level.getLightEngine().runLightUpdates();
         } catch (RuntimeException exception) {
             scene.failed = true;
@@ -152,7 +156,7 @@ public final class PreparedFlightScene {
 
     public static boolean ready() {
         PreparedFlightScene scene = current;
-        return scene != null && !scene.failed && scene.validSession() && scene.installed.size() == CHUNK_COUNT
+        return scene != null && !scene.failed && scene.validSession() && scene.installed.size() == scene.chunkCount
                 && scene.pending.isEmpty() && !scene.level.getLightEngine().hasLightWork();
     }
 
@@ -160,7 +164,7 @@ public final class PreparedFlightScene {
         PreparedFlightScene scene = current;
         if (scene == null) return "awaiting destination description";
         if (scene.failed) return "destination preparation failed";
-        return "destination chunks=" + scene.installed.size() + "/" + CHUNK_COUNT;
+        return "destination chunks=" + scene.installed.size() + "/" + scene.chunkCount;
     }
 
     public static double lastFrameMillis() { return current == null ? 0 : current.lastFrameMillis; }
@@ -201,8 +205,8 @@ public final class PreparedFlightScene {
         current = null;
         if (scene == null) return;
         scene.pending.clear();
-        for (int x = -RADIUS; x <= RADIUS; x++) {
-            for (int z = -RADIUS; z <= RADIUS; z++) scene.level.getChunkSource().drop(scene.centerX + x, scene.centerZ + z);
+        for (int x = -scene.radius; x <= scene.radius; x++) {
+            for (int z = -scene.radius; z <= scene.radius; z++) scene.level.getChunkSource().drop(scene.centerX + x, scene.centerZ + z);
         }
         scene.installed.clear();
         scene.level.clearTintCaches();
@@ -216,7 +220,7 @@ public final class PreparedFlightScene {
         return generation == resourceGeneration && client.getConnection() == connection && client.level == source && preparation != null
                 && preparation.id().equals(id) && ClientFlightState.revision() == revision
                 && preparation.chunkX() == centerX && preparation.chunkZ() == centerZ
-                && preparation.radius() == RADIUS && preparation.source().equals(source.dimension())
+                && preparation.radius() == radius && preparation.source().equals(source.dimension())
                 && preparation.target().equals(description.getDimension());
     }
 

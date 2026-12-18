@@ -3,6 +3,14 @@
     {
       "id": "immersiveastra:ganymede",
       "required": false
+    },
+    {
+      "id": "immersiveastra:ganymede_aurora_belt",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:ganymede_old_crust",
+      "required": false
     }
   ]
 }

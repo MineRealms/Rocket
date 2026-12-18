@@ -1,0 +1,31 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "WGW",
+    "SHS",
+    "EAE"
+  ],
+  "key": {
+    "W": {
+      "item": "minecraft:tnt"
+    },
+    "G": {
+      "item": "minecraft:tinted_glass"
+    },
+    "S": {
+      "tag": "immersiveastra:vehicle_steel_blocks"
+    },
+    "H": {
+      "item": "immersiveastra:armored_vehicle_hull"
+    },
+    "E": {
+      "item": "immersiveastra:hv_p01_engine"
+    },
+    "A": {
+      "item": "immersiveastra:hv_p01_avionics"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:space_bomber_kit"
+  }
+}

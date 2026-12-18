@@ -16,11 +16,11 @@ import static cn.minerealms.ImmersiveAstra.client.rocket.CockpitButton.Symbol.*;
 public final class LunarFlightScreen extends FlightConsole {
     private final Entity ship;
     private final boolean c20;
-    private CockpitButton restraints, primary, lunarPort;
+    private CockpitButton restraints, primary, lunarPort, cargo, exchange;
 
     public LunarFlightScreen(Entity ship) {
         super(Component.translatable(ship instanceof HvRocketEntity
-                ? "immersiveastra.console.vehicle.c20" : "immersiveastra.console.vehicle.lander"), ship instanceof HvRocketEntity ? 219 : 194);
+                ? "immersiveastra.console.vehicle.c20" : "immersiveastra.console.vehicle.lander"), 219);
         this.ship = ship;
         c20 = ship instanceof HvRocketEntity;
     }
@@ -38,17 +38,27 @@ public final class LunarFlightScreen extends FlightConsole {
             onClose();
         });
         if (c20) {
-            lunarPort = control(10, 190, panelWidth - 20, "immersiveastra.lunar.carrier.transfer", COCKPIT, false, b -> {
+            lunarPort = control(10, 190, column, "immersiveastra.lunar.carrier.transfer", COCKPIT, false, b -> {
                 LunarFlightClient.action(4);
                 onClose();
             });
         }
+        cargo = control(c20 ? 16 + column : 10, 190, column, c20 ? "immersiveastra.cargo.title"
+                : "immersiveastra.lunar.cargo.title", COCKPIT, false, b -> {
+            LunarFlightClient.action(5);
+            onClose();
+        });
+        if (!c20) exchange = control(16 + column, 190, column, "immersiveastra.lunar.cargo.from_carrier",
+                COCKPIT, false, b -> {
+                    LunarFlightClient.action(6);
+                    onClose();
+                });
         refreshControls();
     }
 
     private int primaryAction() {
         String phase = LunarFlightClient.state(ship).getString("Phase");
-        return c20 ? phase.equals("PAD") ? 1 : 3 : phase.equals("LANDED") ? 3 : 1;
+        return c20 ? phase.equals("PAD") ? 1 : 3 : phase.equals("FAILED") ? 7 : phase.equals("LANDED") ? 3 : 1;
     }
 
     private void refreshControls() {
@@ -62,13 +72,22 @@ public final class LunarFlightScreen extends FlightConsole {
             lunarPort.visible = telemetry.getBoolean("LunarPort");
             lunarPort.active = owner && LunarFlightClient.free(ship);
         }
+        cargo.active = owner && (c20 ? pad || landed || telemetry.getInt("Docking") == 3
+                : landed || phase.equals("DOCKED") || phase.equals("FAILED"));
+        if (exchange != null) {
+            exchange.visible = phase.equals("DOCKED") && telemetry.hasUUID("Carrier");
+            exchange.active = owner && exchange.visible;
+            exchange.setMessage(Component.translatable(telemetry.getBoolean("ReturnedFromSurface")
+                    ? "immersiveastra.lunar.cargo.to_carrier" : "immersiveastra.lunar.cargo.from_carrier"));
+        }
         restraints.active = owner && LunarFlightClient.exitPhase(ship);
         String command = c20 ? pad ? "immersiveastra.hv.action.launch" : "immersiveastra.station.action.earth"
+                : phase.equals("FAILED") ? "immersiveastra.lunar.cargo.evacuate"
                 : landed ? "immersiveastra.lunar.flight.ascent" : "immersiveastra.lunar.flight.descent";
         primary.setMessage(Component.translatable(command));
         primary.setSymbol((c20 ? pad : landed) ? LAUNCH : RETURN);
         primary.active = owner && (c20 ? (pad && telemetry.getBoolean("Loaded") && !telemetry.getBoolean("Free"))
-                || telemetry.getInt("Docking") == 3 : phase.equals("DOCKED") || landed);
+                || telemetry.getInt("Docking") == 3 : phase.equals("DOCKED") || landed || phase.equals("FAILED"));
         primary.setTooltip(!c20 && landed && !telemetry.getBoolean("Sampled")
                 ? Tooltip.create(Component.translatable("immersiveastra.lunar.surface.sample_hint")) : null);
     }

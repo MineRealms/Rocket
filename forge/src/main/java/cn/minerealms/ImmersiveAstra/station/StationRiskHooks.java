@@ -50,6 +50,7 @@ public final class StationRiskHooks {
 
     record Site(ServerLevel level, StationData.Station station) {
         UUID id() { return station.id; }
+        String body() { return station.body; }
         StationRisk.State state() { return station.risk; }
         BlockPos anchor() { return station.anchor(); }
         BlockPos console() { return station.core(); }

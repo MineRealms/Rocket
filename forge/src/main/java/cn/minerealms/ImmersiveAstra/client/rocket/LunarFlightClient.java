@@ -36,7 +36,7 @@ public final class LunarFlightClient {
             return Math.hypot(t.getDouble("CabinX"), t.getDouble("CabinZ")) < .85;
         }
         if (ship instanceof HvRocketEntity && t.getInt("Docking")==3 && t.getInt("ExitTicks")>=40) return true;
-        double x=t.getDouble("CabinX")-(ship instanceof HvRocketEntity?1.7:1.55);
+        double x=t.getDouble("CabinX")-(ship instanceof HvRocketEntity?(t.getBoolean("AxialBerth")?0:1.7):1.55);
         double y=t.getDouble("CabinY")-(ship instanceof HvRocketEntity?.33:0);
         double z=t.getDouble("CabinZ");
         return x*x+y*y+z*z<2.25;
@@ -91,7 +91,7 @@ public final class LunarFlightClient {
         if(held)mc.player.displayClientMessage(exitMessage(ship),true);
         return true;
     }
-    public static void action(int id) { if(id>=1&&id<=4)pendingAction=id; }
+    public static void action(int id) { if(id>=1&&id<=7)pendingAction=id; }
     private static double defaultDistance(Entity ship) { return ship instanceof HvRocketEntity rocket?(rocket.parts()&1)!=0?110:28:24; }
     public static double distance(Entity ship) {
         if(!active(ship)||Minecraft.getInstance().options.getCameraType().isFirstPerson())return 0;

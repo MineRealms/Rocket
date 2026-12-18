@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.belt.salvage;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import java.util.*;
 import net.minecraft.server.*;
 import net.minecraft.server.level.*;
@@ -391,14 +392,14 @@ public final class Salvage {
                 return 1;
             }));
         }
-        dispatcher.register(root);
+        IaCommands.mount(dispatcher, root);
     }
     static int help(ServerPlayer p){
         p.sendSystemMessage(Component.translatable("immersiveastra.salvage.help"));
         var line=Component.empty();
         for(String s:List.of("cut","tow","hold","turn","preview","place","cargo","strip","unload","dispatch","status")){
             line.append(Component.translatable("immersiveastra.salvage.cmd."+s).withStyle(style->style
-                    .withColor(0x78d9ea).withUnderlined(true).withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/salvage "+s)))).append("  ");
+                    .withColor(0x78d9ea).withUnderlined(true).withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/ia salvage "+s)))).append("  ");
         }
         p.sendSystemMessage(line);return 1;
     }

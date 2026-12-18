@@ -137,6 +137,6 @@
   "immersiveastra.station.travel.capture_burn": "Travel: Capture burn",
   "astra.station.supply": "Hold an EVA cartridge and check the oxygen and scrubber buffers.",
   "astra.station.hold": "Transfer held. Check the lander, airlocks and hull.",
-  "astra.station.commission": "Hold a lunar transfer stage with 100,000 EU stored and run /station commission.",
+  "astra.station.commission": "Hold a lunar transfer stage with 100,000 EU stored and run /ia station commission.",
   "astra.station.reserve": "Stock fuel and LOX at 1:1.8, including return reserves for lunar orbit. Keep 300,000 EU and 400 oxygen and scrubber units."
 }

@@ -48,8 +48,8 @@ public final class HvMeshData {
     }
 
     public static Vec3 partOrigin(HvRocketEntity entity, String id, Vec3 origin) {
-        if (id.equals("c20_return_cover") && entity.lunarTunnelOpen()) return origin.add(1.43, 0, 0);
-        if (id.equals("c20_hatch") && entity.pressureHatchOpen()) return origin.add(0, 1.95, 0);
+        if (id.equals("c20_return_cover") && (entity.lunarTunnelOpen() || entity.axialBerth() && entity.pressureHatchOpen())) return origin.add(1.43, 0, 0);
+        if (id.equals("c20_hatch") && !entity.axialBerth() && entity.pressureHatchOpen()) return origin.add(0, 1.95, 0);
         return origin;
     }
 

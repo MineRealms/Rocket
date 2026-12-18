@@ -133,7 +133,7 @@ final class StationOrbit {
                         || action.equals(body) || !(action.equals("earth") || action.equals("moon")))
                     return deny(player,"commission");
                 if (StationBerths.get(player.server).blocksTransfer(s.id)
-                        || cn.minerealms.ImmersiveAstra.freight.FreightData.get(player.server).stationBusy(player.server,s.id)
+                        || cn.minerealms.ImmersiveAstra.freight.FreightData.get(player.server).holdsStationOrbit(player.server,s.id)
                         || LunarSystems.active(player.serverLevel(),s.center)
                         || !StationSystems.intact(player.serverLevel(),s.center)
                         || !cn.minerealms.ImmersiveAstra.station.airlock.AirlockController.sealed(player.serverLevel(),s))

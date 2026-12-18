@@ -13,6 +13,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class FlightLevelHandoffMixin {
     @Inject(method = {"updateScreenAndTick", "m_91362_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void rocket$skipIntermediateFrame(Screen screen, CallbackInfo ci) {
-        if (screen instanceof ProgressScreen && ClientFlightHandoff.suppressReceivingScreen()) ci.cancel();
+        if ((screen instanceof ProgressScreen || screen instanceof net.minecraft.client.gui.screens.ReceivingLevelScreen) && ClientFlightHandoff.suppressReceivingScreen()) ci.cancel();
     }
 }

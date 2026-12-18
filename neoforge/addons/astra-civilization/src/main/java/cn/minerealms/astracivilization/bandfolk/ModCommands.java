@@ -15,7 +15,8 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 final class ModCommands {
     static void register(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("bandfolk").requires(src -> src.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("op").requires(src -> src.hasPermission(2))
+                .then(Commands.literal("bandfolk").requires(src -> src.hasPermission(2))
                 .then(Commands.literal("spawn").then(Commands.argument("profession", StringArgumentType.word())
                         .suggests((ctx, suggestions) -> SharedSuggestionProvider.suggest(Arrays.stream(BandData.Profession.values())
                                 .map(job -> job.name().toLowerCase(Locale.ROOT)), suggestions))
@@ -65,6 +66,6 @@ final class ModCommands {
                             "command.bandfolk.hand",hand.name,Component.translatable("profession.bandfolk." +
                                     hand.profession.name().toLowerCase(Locale.ROOT)),hand.loyalty),false));
                     return band.hands.size();
-                })));
+                })))));
     }
 }

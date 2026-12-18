@@ -172,6 +172,12 @@ public final class ResidentBehavior {
         goals.addGoal(carePriority, new SuppliesRun());
     }
 
+    /** Civilian affiliation is stable even when a resident retaliates or is defending a settlement. */
+    public boolean civilian() {
+        return role != Role.MACHINE && role != Role.GUARD && community != Community.PROXIMA_FUNGI
+                && community != Community.VENUS_CHOIR;
+    }
+
     boolean availableForFarming() { return active() && !trading(); }
 
     boolean canBecomeCultivator() { return canDoCivilianWork(); }

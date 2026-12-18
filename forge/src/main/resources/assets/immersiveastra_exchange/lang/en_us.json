@@ -16,7 +16,7 @@
   "exchange.immersiveastra.payout": "Paid 8 emeralds. Payout: %s.",
   "exchange.immersiveastra.clean": "Vanishing curse removed from this stack.",
   "exchange.immersiveastra.wanted": "Exchange alarm! Everyone present is wanted for 40 minutes.",
-  "exchange.immersiveastra.warning": "Put your weapon away! Holding it for 3 seconds triggers the alarm.",
+  "exchange.immersiveastra.warning": "Holster your weapon! Holding it for 3 seconds or firing once triggers an exchange-wide alarm.",
   "entity.immersiveastra.interstellar_trader": "Interstellar Trader",
   "entity.immersiveastra.exchange_guard": "Interstellar Guard",
   "entity.immersiveastra.ceres_black_marketeer": "Ceres Black Marketeer",

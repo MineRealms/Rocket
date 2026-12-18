@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.station;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.hv.HvRocketEntity;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -20,11 +21,19 @@ import java.util.Locale;
 public final class StationAccessCommands {
     private StationAccessCommands() {}
 
+    private static boolean visible(StationData.Station station, net.minecraft.server.level.ServerPlayer player) {
+        var actor = player.getUUID();
+        return station.owns(actor) || station.accessible(actor)
+                || (actor.equals(station.offeredTo) && !station.teamOwned && station.offerRevision == station.revision
+                    && station.offerExpires > player.server.overworld().getGameTime());
+    }
+
     @SubscribeEvent
     public static void register(RegisterCommandsEvent event) {
         var station = Commands.argument("id", UuidArgument.uuid()).suggests((ctx, builder) -> {
             var player = ctx.getSource().getPlayer();
-            if (player != null) StationData.get(player.server).owned(player.getUUID()).stream()
+            if (player != null) StationData.get(player.server).all().stream()
+                    .filter(s -> visible(s, player) && s.id.toString().startsWith(builder.getRemainingLowerCase()))
                     .forEach(s -> builder.suggest(s.id.toString(), Component.literal(s.label())));
             return builder.buildFuture();
         });
@@ -48,13 +57,14 @@ public final class StationAccessCommands {
         var root = Commands.literal("station").executes(ctx -> {
             var p = ctx.getSource().getPlayerOrException();
             for (var s : StationData.get(p.server).all()) {
-                if (s.owns(p.getUUID()) || s.accessible(p.getUUID()))
+                if (visible(s, p))
                     ctx.getSource().sendSuccess(() -> Component.literal(s.label() + "  " + s.id
                             + (s.retired ? " [retired]" : s.archived ? " [archived]" : "")), false);
             }
             return 1;
         }).then(station);
-        root.then(Commands.literal("passenger").then(Commands.argument("player", GameProfileArgument.gameProfile()).executes(ctx -> {
+        var flight = Commands.literal("flight");
+        flight.then(Commands.literal("passenger").then(Commands.argument("player", GameProfileArgument.gameProfile()).executes(ctx -> {
             var pilot = ctx.getSource().getPlayerOrException();
             var guests = GameProfileArgument.getGameProfiles(ctx, "player");
             if (guests.size() != 1) return failed(ctx);
@@ -68,13 +78,13 @@ public final class StationAccessCommands {
                     "immersiveastra.station.permissions.boarding_invite", pilot.getDisplayName()));
             return result(ctx, true, "invited");
         })));
-        root.then(Commands.literal("disembark").executes(ctx -> {
+        flight.then(Commands.literal("disembark").executes(ctx -> {
             var p = ctx.getSource().getPlayerOrException();
             var vehicle = p.getVehicle();
             return result(ctx, vehicle instanceof HvRocketEntity rocket ? rocket.leavePassengerSeat(p)
                     : vehicle instanceof cn.minerealms.ImmersiveAstra.rocket.RocketEntity ship && ship.leavePassengerSeat(p), "left");
         }));
-        root.then(Commands.literal("berths").executes(ctx -> {
+        flight.then(Commands.literal("berths").executes(ctx -> {
             var pilot = ctx.getSource().getPlayerOrException();
             var desk = StationData.get(pilot.server).at(pilot.getX(), pilot.getZ());
             if (!pilot.level().dimension().equals(StationService.host(pilot.server)) || desk == null || !desk.canDock(pilot.getUUID()) || !pilot.blockPosition().closerThan(desk.core(), 6)) return 0;
@@ -90,7 +100,8 @@ public final class StationAccessCommands {
             }
             return 1;
         }));
-        event.getDispatcher().register(Commands.literal("rocket").then(root));
+        IaCommands.mount(event.getDispatcher(), root);
+        IaCommands.mount(event.getDispatcher(), flight);
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> roles(boolean enable) {

@@ -10,8 +10,11 @@ import com.gregtechceu.gtceu.data.recipe.GTRecipeTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.fluids.FluidStack;
 
 import static com.gregtechceu.gtceu.api.tag.TagPrefix.dust;
@@ -23,8 +26,52 @@ final class LunarRecipes {
                 GTRecipeTypes.ASSEMBLER_RECIPES);
     }
 
+    private static void surfaceIndustry(RecipeOutput provider, int hv) {
+        assembler("lunar_support_kit")
+                .inputItems(plate, GTMaterials.Aluminium, 2)
+                .inputItems(Propulsion.SEAL.get())
+                .inputItems(dust, GTMaterials.Carbon, 2)
+                .outputItems(LunarSystems.SUPPORT_KIT.get(), 4)
+                .dimension(Level.OVERWORLD)
+                .EUt(hv).duration(160).save(provider);
+
+        var moon = ResourceLocation.fromNamespaceAndPath("gcyr", "luna");
+        var sand = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("gcyr", "lunar_sand"));
+        var regolith = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("gcyr", "lunar_mare_regolith"));
+        int ev = GTValues.VA[GTValues.EV];
+        if (sand != null && sand != Items.AIR) {
+            assembler("lunar_ice_separation")
+                    .inputItems(new ItemStack(sand, 8))
+                    .inputItems(LunarSystems.SUPPORT_KIT.get())
+                    .outputItems(LunarSystems.ICE_SAMPLE.get(), 2)
+                    .dimension(moon)
+                    .biome(ResourceKey.create(Registries.BIOME, ResourceLocation.fromNamespaceAndPath("gcyr", "lunar_plains")))
+                    .EUt(ev).duration(200).save(provider);
+        }
+        if (regolith != null && regolith != Items.AIR) {
+            assembler("lunar_ilmenite_concentrate")
+                    .inputItems(new ItemStack(regolith, 8))
+                    .inputItems(LunarSystems.SUPPORT_KIT.get())
+                    .outputItems(LunarSystems.ILMENITE_CONCENTRATE.get(), 2)
+                    .dimension(moon)
+                    .biome(ResourceKey.create(Registries.BIOME, ResourceLocation.fromNamespaceAndPath("gcyr", "lunar_mare")))
+                    .EUt(ev).duration(240).save(provider);
+        }
+        GTRecipeBuilder.of(ResourceLocation.fromNamespaceAndPath(LunarSystems.MODID, "lunar_ice_melting"), GTRecipeTypes.EXTRACTOR_RECIPES)
+                .inputItems(LunarSystems.ICE_SAMPLE.get())
+                .outputFluids(GTMaterials.Water.getFluid(500))
+                .EUt(hv).duration(80).save(provider);
+        GTRecipeBuilder.of(ResourceLocation.fromNamespaceAndPath(LunarSystems.MODID, "lunar_concentrate_refining"), GTRecipeTypes.CENTRIFUGE_RECIPES)
+                .inputItems(LunarSystems.ILMENITE_CONCENTRATE.get(), 2)
+                .outputItems(dust, GTMaterials.Ilmenite, 3)
+                .outputItems(dust, GTMaterials.Iron, 1)
+                .dimension(Level.OVERWORLD)
+                .EUt(ev).duration(160).save(provider);
+    }
+
     static void register(RecipeOutput provider) {
         int hv = GTValues.VA[GTValues.HV];
+        surfaceIndustry(provider, hv);
         assembler("lunar_transfer_stage")
                 .inputItems(plate, GTMaterials.Aluminium, 6)
                 .inputItems(Propulsion.TANK_PANEL.get(), 4)

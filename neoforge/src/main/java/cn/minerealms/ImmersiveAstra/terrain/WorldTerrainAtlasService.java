@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.terrain;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
@@ -186,7 +187,7 @@ public final class WorldTerrainAtlasService {
     }
 
     @SubscribeEvent public static void commands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("immersiveastra").requires(source -> source.hasPermission(2))
+        IaCommands.mount(event.getDispatcher(), IaCommands.admin()
                 .then(Commands.literal("terrain").then(Commands.literal("status").executes(context -> {
                     ServerPlayer player = context.getSource().getPlayerOrException();
                     context.getSource().sendSuccess(() -> Component.literal(status(player)), false); return 1;

@@ -230,6 +230,14 @@ public final class SalvageStress {
         seed.setItem(0,new ItemStack(Items.COPPER_INGOT,47));
         seed.setItem(26,new ItemStack(Items.IRON_NUGGET,13));
         var cargo=SalvagePlatform.save(seed,l);
+        var legacy=cargo.copy();
+        var other=new net.minecraft.nbt.CompoundTag();
+        other.putLong(CargoMetadata.GRACE,123);
+        other.putString("other:lock","preserve");
+        legacy.put("ForgeData",other);
+        require(!SalvagePlatform.matches(seed,legacy,l),"keep unrelated cargo metadata");
+        other.remove("other:lock");
+        require(SalvagePlatform.matches(seed,legacy,l) && other.contains(CargoMetadata.GRACE),"ignore only placement grace without mutating journal");
         r.cargo=cargo.copy();
         var old=p.position();
         float yaw=p.getYRot(),pitch=p.getXRot();

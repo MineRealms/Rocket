@@ -143,6 +143,9 @@ vec3 rocketScattering(vec3 ray, vec3 sun, out vec3 transmission) {
 
 vec3 rocketAtmosphere(vec3 original, vec3 ray, vec3 sun) {
     if (AstraPlanetActive < -.5) return original;
+    float orbitalView = AstraSceneActive > .5 ? 1.0 : smoothstep(720.0,1400.0,rocketReferenceAltitude);
+    if (orbitalView > 0.0 && (AstraPlanetActive == 0.0 || AstraSceneActive > .5))
+        ray = normalize(mix(ray,astraSkyRay(ray,normalize(rocketCameraForward)),orbitalView));
     #ifdef ASTRA_PLANET_ENVIRONMENT
         if (AstraPlanetActive > .5 && isEyeInWater == 0)
             return astraPlanetSky(ray, AstraSceneActive > .5);
@@ -155,6 +158,9 @@ vec3 rocketAtmosphere(vec3 original, vec3 ray, vec3 sun) {
     float height = rocketReferenceAltitude;
     float ascent = smoothstep(180.0, 1250.0, height);
     if (ascent <= 0.0 || isEyeInWater != 0) return original;
+    // Converge on the destination shading before changing world contexts.
+    float orbitalSolution = smoothstep(1160.0, 1510.0, height);
+    if (orbitalSolution >= 1.0) return astraStationSky(ray);
     vec3 transmission;
     vec3 sky = rocketScattering(ray, sun, transmission);
     float sceneHeight = rocketSceneHeight();
@@ -172,6 +178,9 @@ vec3 rocketAtmosphere(vec3 original, vec3 ray, vec3 sun) {
     float starVisibility = exp(-dot(sky, vec3(0.2126, 0.7152, 0.0722)) * 18.0);
     vec3 starColor = mix(vec3(0.78, 0.86, 1.0), vec3(1.0, 0.90, 0.76), float(starHash % 37u) / 36.0);
     sky += star * starColor * 0.6 * ascent * starVisibility * transmission;
+
+    if (!hitsGround && orbitalView > 0.0)
+        sky += astraNebula(ray) * starVisibility * transmission * orbitalView;
 
     if (hitsGround) {
         // Both resolutions share this hit. Terrain height never moves either map.
@@ -193,9 +202,17 @@ vec3 rocketAtmosphere(vec3 original, vec3 ray, vec3 sun) {
             surfaceColor = mix(surfaceColor, terrain.rgb, known * detailBlend);
         }
         vec3 ground = pow(surfaceColor, vec3(2.2)) * (0.025 + 1.25 * max(sun.y, 0.0));
+        // Keep the sampled Minecraft terrain during ascent. Resolve the spherical
+        // orbital surface as the moving local atlas loses resolution.
+        if (orbitalView > 0.0) {
+            vec3 normal = normalize(groundEye + ray * groundShell.x);
+            ground = mix(ground, astraOrbitEarth(normal, sun, ray), orbitalView);
+        }
         ground = ground * transmission + sky;
         float mapBlend = smoothstep(240.0, 640.0, height);
         sky = mix(sky, ground, mapBlend);
     }
-    return mix(original, sky, ascent);
+    vec3 surfaceSolution = mix(original, sky, ascent);
+    if (orbitalSolution <= 0.0) return surfaceSolution;
+    return mix(surfaceSolution, astraStationSky(ray), orbitalSolution);
 }

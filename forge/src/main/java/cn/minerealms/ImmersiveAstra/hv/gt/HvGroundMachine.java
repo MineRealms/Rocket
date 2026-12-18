@@ -601,6 +601,8 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
     private void tickSolar(){
         if(getLevel().getGameTime()%20!=0||energy()==null)return;
         double power=CelestialService.photovoltaicPower(getLevel().dimension().location(),49,.2);
+        if (power > 0 && getLevel() instanceof net.minecraft.server.level.ServerLevel server)
+            power *= cn.minerealms.ImmersiveAstra.environment.weather.PlanetWeather.transmission(server,world(4,layout().height(),4));
         if(!Double.isFinite(power)||power<0)power=0;
         // The game conversion is explicit: 1 EU per joule, 20 ticks per second.
         boolean clear=true;for(int x=1;x<8;x+=2)for(int z=1;z<8;z+=2)if(!CelestialService.exposed(getLevel(),world(x,layout().height(),z)))clear=false;

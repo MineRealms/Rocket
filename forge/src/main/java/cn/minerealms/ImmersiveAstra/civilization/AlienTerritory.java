@@ -39,6 +39,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraftforge.event.entity.player.FillBucketEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.VanillaGameEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
@@ -100,12 +101,30 @@ public final class AlienTerritory {
 
     static boolean isPost(BlockState state) { return state.is(POSTS); }
 
+    public static boolean isSettlement(ServerLevel level, BlockPos pos) {
+        if (!level.hasChunkAt(pos)) return false;
+        if (settlementNear(level, pos, null) != null) return true;
+        for (var mob : level.getEntitiesOfClass(PathfinderMob.class, new AABB(pos).inflate(16),
+                entity -> entity instanceof ResidentBehavior.Resident && entity.isAlive())) {
+            var behavior = ResidentBehavior.of(mob);
+            if (behavior == null) continue;
+            var own = behavior.district(level);
+            if (own != null && own.claim().structure() == null && own.contains(pos)) return true;
+        }
+        return false;
+    }
+
     static boolean coversAction(ServerLevel level, AlienSettlementLaw.District district, BlockPos action) {
         return district.contains(action) && (district.claim().structure() == null || settlementNear(level, action, district.claim()) != null);
     }
 
     static boolean permitsRescue(ServerLevel level, @Nullable AlienSettlementLaw.District own, BlockPos pos) {
         return own != null && own.contains(pos) || !level.structureManager().getStructureWithPieceAt(pos, SITES).isValid();
+    }
+
+    @SubscribeEvent(receiveCanceled = true)
+    public static void vehicleDamage(VanillaGameEvent event) {
+        NpcEmergency.onRamDamage(event, AlienTerritory::noteHouseDamage);
     }
 
     private static void noteHouseDamage(ServerLevel level, BlockPos pos, BlockState state) {

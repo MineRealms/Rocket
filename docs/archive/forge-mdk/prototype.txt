@@ -28,8 +28,8 @@ Automatic altitude transition
   height does not limit how high a player can fly.
 - The arrival position keeps X/Z and maps Y to 64 + (departure Y - threshold).
   Creative flight is recommended when trying the empty space dimension.
-- /immersiveastra flight altitude 512 still simulates crossing the threshold.
-  /immersiveastra flight return returns to the Overworld spawn. Both commands need
+- /ia op transition altitude 512 still simulates crossing the threshold.
+  /ia op transition return returns to the Overworld spawn. Both commands need
   commands enabled or operator permission.
 - Future rocket flight code should call
   FlightDimensionTransition.onVirtualAltitudeChanged(pilot, virtualY) with the

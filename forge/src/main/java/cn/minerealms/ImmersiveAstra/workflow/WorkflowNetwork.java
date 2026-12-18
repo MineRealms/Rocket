@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.workflow;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenterMachine;
 import net.minecraft.nbt.CompoundTag;
@@ -101,7 +102,7 @@ public final class WorkflowNetwork {
     }
 
     private static void commands(RegisterCommandsEvent event) {
-        var command = Commands.literal("iaworkflow")
+        var command = Commands.literal("workflow")
                 .then(Commands.literal("open").executes(context -> {
                     var player = context.getSource().getPlayerOrException();
                     if (player.pick(8, 1, false) instanceof BlockHitResult hit) {
@@ -159,7 +160,14 @@ public final class WorkflowNetwork {
             return slot.revisions.size();
         }));
         command.then(Commands.literal("restore")
-                .then(Commands.argument("revision", LongArgumentType.longArg(1)).executes(context -> {
+                .then(Commands.argument("revision", LongArgumentType.longArg(1))
+                        .suggests((ctx,builder) -> {
+                            var player = ctx.getSource().getPlayer();
+                            var slot = player == null ? null : selectedSlot(player);
+                            if (slot == null) return builder.buildFuture();
+                            return net.minecraft.commands.SharedSuggestionProvider.suggest(
+                                    slot.revisions.stream().map(v -> Long.toString(v.number())),builder);
+                        }).executes(context -> {
                     var player = context.getSource().getPlayerOrException();
                     var slot = selectedSlot(player);
                     if (slot == null) return 0;
@@ -183,7 +191,7 @@ public final class WorkflowNetwork {
                             "immersiveastra.workflow.status.restored_draft", number), false);
                     return 1;
                 })));
-        event.getDispatcher().register(command);
+        IaCommands.mount(event.getDispatcher(), command);
     }
 
     private static WorkflowStore.Slot selectedSlot(ServerPlayer player) {

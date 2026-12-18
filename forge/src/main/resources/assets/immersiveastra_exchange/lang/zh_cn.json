@@ -16,7 +16,7 @@
   "exchange.immersiveastra.payout": "已支付 8 颗绿宝石，本次返还 %s 颗",
   "exchange.immersiveastra.clean": "这组绿宝石的消失诅咒已解除",
   "exchange.immersiveastra.wanted": "交易所警报！全场星际通缉 40 分钟",
-  "exchange.immersiveastra.warning": "请立即收起武器，连续持械 3 秒将触发全场警报",
+  "exchange.immersiveastra.warning": "请收起武器！持械 3 秒将报警，射箭或开枪立即全场通缉",
   "entity.immersiveastra.interstellar_trader": "星际交易员",
   "entity.immersiveastra.exchange_guard": "星际守卫",
   "entity.immersiveastra.ceres_black_marketeer": "谷神星黑市商人",

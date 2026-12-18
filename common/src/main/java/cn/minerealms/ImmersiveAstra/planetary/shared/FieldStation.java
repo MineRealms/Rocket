@@ -47,9 +47,12 @@ public final class FieldStation {
         var core=PlanetContent.item(site.part(2));
         boolean bonus=site.favorable(a.getY(),level.canSeeSky(a.above()),level.getMaxLocalRawBrightness(a.above()),
                 level.getDayTime(),Math.max(Math.abs(a.getX()),Math.abs(a.getZ())));
+        int weather = cn.minerealms.ImmersiveAstra.environment.weather.PlanetWeather.sampling(level,a);
+        if (weather != 0) bonus = weather > 0;
         var sample=PlanetContent.item(site.part(8));
         if (held.isEmpty()) return tell(p,"hint",kit.getDescription(),core.getDescription(),sample.getDescription(),
-                bonus?2:1,Component.translatable("ia.geo.bonus."+site.id));
+                bonus?2:1,Component.translatable(weather == 0 ? "ia.geo.bonus."+site.id
+                        : weather > 0 ? "ia.weather.rich" : "ia.weather.disturbed"));
         if (!p.mayBuild() || !level.mayInteract(p,a) || !level.mayInteract(p,b)) return true;
         if (p.getCooldowns().isOnCooldown(kit)) return true;
         var feed=p.getInventory().items.stream().filter(stack -> stack.is(core) && !stack.isEmpty()).findFirst().orElse(null);

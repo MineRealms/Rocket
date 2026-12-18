@@ -133,9 +133,9 @@ def parse_status(line):
 
 def query_status(report, console, phase, timeout=None):
     if timeout is None:
-        entry = console.send("astra hv status", STATUS_RE)
+        entry = console.send("ia op hv status", STATUS_RE)
     else:
-        entry = console.send("astra hv status", STATUS_RE, timeout=timeout)
+        entry = console.send("ia op hv status", STATUS_RE, timeout=timeout)
     entry["phase"] = phase
     report["commands"].append(entry)
     return parse_status(entry["matchedLine"])
@@ -356,10 +356,10 @@ def main():
             report["logs"][f"{phase}Log"] = str(validation_log(prefix, phase))
 
         console = base.boot(prefix, "boot1", report, state)
-        fixture_line = base.command(report, console, "boot1", "astra hv fixture", FIXTURE_RE)
+        fixture_line = base.command(report, console, "boot1", "ia op hv fixture", FIXTURE_RE)
         base.check(report, "boot1 fixture ready", bool(FIXTURE_RE.search(fixture_line)),
                    fixture_line)
-        start_line = base.command(report, console, "boot1", "astra hv verify start", START_RE)
+        start_line = base.command(report, console, "boot1", "ia op hv verify start", START_RE)
         base.check(report, "boot1 verify started", bool(START_RE.search(start_line)),
                    start_line)
         checkpoint = wait_for(report, console, "boot1", at_checkpoint,
@@ -384,7 +384,7 @@ def main():
                    {"result": frozen["result"], "checkpoint": frozen["checkpoint"]})
         compare_summary(report, "restart frozen p01", checkpoint, frozen, ("p01",))
         report["snapshots"]["preResume"] = frozen
-        resume_line = base.command(report, console, "boot2", "astra hv verify resume",
+        resume_line = base.command(report, console, "boot2", "ia op hv verify resume",
                                    RESUME_RE)
         base.check(report, "boot2 verify resumed", bool(RESUME_RE.search(resume_line)),
                    resume_line)

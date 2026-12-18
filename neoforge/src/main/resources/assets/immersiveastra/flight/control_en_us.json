@@ -3,7 +3,7 @@
   "astra.flight.pad": "Check launch structure, console and vertical clearance.",
   "astra.flight.staged": "%s staged. Select a mission at the control console.",
   "astra.flight.empty": "No staged rocket owned by you. Check the launch structure.",
-  "astra.flight.orbit_ready": "Orbit confirmed. Use a station core or type /astra return.",
+  "astra.flight.orbit_ready": "Orbit confirmed. Use a station core or type /ia flight return.",
   "astra.flight.docked": "Docked. Exit via the airlock and right-click the ship to return.",
   "astra.flight.returning": "%s deorbiting.",
   "astra.flight.telemetry": "%s   ALT %s m   SPD %s m/s",

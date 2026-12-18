@@ -430,13 +430,36 @@ public final class HandJobs {
 
     boolean isCarrying() { return !cargo.isEmpty(); }
 
-    void interruptWork(HandEntity hand) {
+    void resumeAfterEscape() {
+        travel = 0;
+        // Range, ownership and space must be checked again from the new position.
+        if (step == Step.INSERT) step = Step.GOTO_DEST;
+        if (step == Step.EXTRACT) step = Step.GOTO_SOURCE;
+    }
+
+    boolean pursuingWork() {
+        return isCarrying() || farmTarget != null || step == Step.GOTO_SOURCE || step == Step.EXTRACT || step == Step.PICKUP;
+    }
+
+    // Combat and recovery release shared leases, not the underlying job. The next
+    // work step must reacquire permission and check the actual source or crop.
+    void pauseWork(HandEntity hand) {
+        stopStoring(hand);
+        releaseReservations(hand);
+        resumeAfterEscape();
+    }
+
+    private void releaseReservations(HandEntity hand) {
         if (hand.level() instanceof ServerLevel level && (delivery.active() || source != null)) {
             release(level, hand);
             delivery.interrupt();
         }
         if (ground != null && hand.level() instanceof ServerLevel level && level.getEntity(ground) instanceof ItemEntity item)
             NpcLoot.release(item, hand);
+    }
+
+    void interruptWork(HandEntity hand) {
+        releaseReservations(hand);
         farmTarget=null;
         if (isCarrying()) {
             step = Step.GOTO_DEST;
@@ -474,6 +497,7 @@ public final class HandJobs {
         source=null;
         destination=null;
         ground=null;
+        farmTarget=null;
         travel=0;
         step=Step.SEEK_SOURCE;
     }
@@ -535,6 +559,8 @@ public final class HandJobs {
             tag.put("CrewCargo", manifest);
         }
         tag.putString("JobState",step.name());
+        if (ground != null && step == Step.PICKUP) tag.putUUID("JobPickup", ground);
+        if (farmTarget != null) tag.putLong("JobCrop", farmTarget.asLong());
         if (!cargo.isEmpty()) tag.put("HeldStack",cargo.save(new CompoundTag()));
         putPos(tag,"HaulSource",source);
         putPos(tag,"HaulDestination",destination);
@@ -550,8 +576,15 @@ public final class HandJobs {
         cargo=ItemStack.of(tag.getCompound("HeldStack"));
         source=getPos(tag,"HaulSource");
         destination=getPos(tag,"HaulDestination");
-        // Discard transient claims and path targets. A carried stack always resumes on the delivery side.
+        // Only restore intent. No lock, route or unchecked extraction survives a reload.
+        String saved = tag.getString("JobState");
         if (!cargo.isEmpty()) step=Step.GOTO_DEST;
+        else if (source != null && (Step.GOTO_SOURCE.name().equals(saved) || Step.EXTRACT.name().equals(saved)))
+            step = Step.GOTO_SOURCE;
+        else if (Step.PICKUP.name().equals(saved) && tag.hasUUID("JobPickup")) {
+            ground = tag.getUUID("JobPickup");
+            step = Step.PICKUP;
+        } else if (tag.contains("JobCrop")) farmTarget = BlockPos.of(tag.getLong("JobCrop"));
     }
 
     private static void putPos(CompoundTag tag,String key,GlobalPos pos) {

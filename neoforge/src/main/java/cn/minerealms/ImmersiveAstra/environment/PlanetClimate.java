@@ -185,7 +185,7 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         player.setTicksFrozen(Math.max(player.getTicksFrozen(), player.getTicksRequiredToFreeze() + 20));
     }
 
-    private static boolean pressurizedCabin(ServerPlayer player) {
+    public static boolean pressurizedCabin(ServerPlayer player) {
         return CrewSystems.supplied(player)
                 || player.getVehicle() instanceof LunarCraftEntity craft && craft.habitableCabin()
                 || player.getVehicle() instanceof ElevatorCabinEntity cabin && !cabin.cargo()

@@ -90,6 +90,7 @@ public final class StationTemplate {
         int max = coreMax(layout);
         for (int z = 0; z < layout.serviceLength; z++) for (int y = min; y <= max; y++) for (int x = min; x <= max; x++) {
             char c = symbol(x, y, z, layout);
+            if (layout.stacked() && x == 2 && y == 2 && z == 0) c = 'C';
             if (c != ' ' && c != 'A') list.add(new Cell(new BlockPos(x, y, z), state(c, y)));
         }
         if (layout.stacked()) {
@@ -115,7 +116,7 @@ public final class StationTemplate {
     private static final class Blueprints {
         static final Map<StationLayout, Set<BlockPos>> MOUNTS = new EnumMap<>(StationLayout.class);
         static final Map<StationLayout, Blueprint> ALL = new EnumMap<>(StationLayout.class);
-        static final Blueprint OPEN, OPEN_LEGACY;
+        static final Blueprint OPEN, OPEN_PV, OPEN_LEGACY;
         static {
             for (var layout : StationLayout.values()) {
                 var cells = buildCells(layout);
@@ -133,9 +134,28 @@ public final class StationTemplate {
                 ALL.put(layout, new Blueprint(cells, starter, withUpper, upper, lower, buildBill(starter)));
             }
             var old = ALL.get(StationLayout.PHASED);
-            OPEN = opened(old, true);
+            OPEN_PV = opened(old, true);
+            var starter = withDrives(OPEN_PV.starter());
+            OPEN = new Blueprint(withDrives(OPEN_PV.cells()),starter,withDrives(OPEN_PV.withUpper()),
+                    OPEN_PV.upper(),OPEN_PV.lower(),buildBill(starter));
             OPEN_LEGACY = opened(old, false);
         }
+    }
+
+    public static BlockPos solarRoot(boolean east) {
+        return new BlockPos(east ? 6 : -2,1,3);
+    }
+
+    private static List<Cell> withDrives(List<Cell> original) {
+        var result=new ArrayList<Cell>();
+        for(var cell:original) {
+            var pos=cell.local();
+            if (cell.state().is(HvBlocks.PHOTOVOLTAIC_PANEL.get())) {
+                if(pos.equals(solarRoot(false))||pos.equals(solarRoot(true)))
+                    result.add(new Cell(pos,StationBlocks.SOLAR_BASE.get().defaultBlockState()));
+            } else if (!(pos.getZ()==-3 && pos.getY()==3 && Math.abs(pos.getX()-2)<=1)) result.add(cell);
+        }
+        return List.copyOf(result);
     }
 
     private static Blueprint opened(Blueprint source, boolean composite) {
@@ -167,7 +187,7 @@ public final class StationTemplate {
 
     private static Blueprint blueprint(StationData.Station station) {
         if (!station.phased() || !station.openPassages) return Blueprints.ALL.get(station.layout());
-        return station.compositeShell ? Blueprints.OPEN : Blueprints.OPEN_LEGACY;
+        return !station.compositeShell ? Blueprints.OPEN_LEGACY : station.solarPedestals ? Blueprints.OPEN : Blueprints.OPEN_PV;
     }
 
     private record Blueprint(List<Cell> cells, List<Cell> starter, List<Cell> withUpper, List<Cell> upper,
@@ -262,7 +282,9 @@ public final class StationTemplate {
         if (station.stacked()) {
             var cap = lower.north(3);
             return StationBulkhead.seals(level.getBlockState(cap), Direction.Axis.Z)
-                    && StationBulkhead.seals(level.getBlockState(cap.above()), Direction.Axis.Z);
+                    && (StationBulkhead.seals(level.getBlockState(cap.above()), Direction.Axis.Z)
+                        || level.getBlockState(cap.above()).is(GTBlocks.CASING_STEEL_SOLID.get())
+                        || StationSkin.matches(level.getBlockState(cap.above()),StationBlocks.RIB.get()));
         }
         return StationBulkhead.seals(level.getBlockState(lower), Direction.Axis.Z)
                 && StationBulkhead.seals(level.getBlockState(lower.above()), Direction.Axis.Z);
@@ -277,7 +299,7 @@ public final class StationTemplate {
     }
 
     public static Vec3 crewMatingFace(StationData.Station station) {
-        return Vec3.atLowerCornerOf(station.anchor()).add(2.5, 2, -2.625);
+        return Vec3.atLowerCornerOf(station.anchor()).add(2.5, 1.5, station.phased() && station.solarPedestals ? -3.24 : -2.625);
     }
 
     public static cn.minerealms.ImmersiveAstra.hv.HvRocketEntity sealedCrewCarrier(ServerLevel level, StationData.Station station) {
@@ -321,6 +343,10 @@ public final class StationTemplate {
     }
 
     static boolean matchesCell(StationData.Station station, Cell cell, BlockState actual) {
+        // A sealed upper leaf on an older build can stay as a fixed wall.
+        if (station.stacked() && cell.local().getX()==2 && cell.local().getY()==2
+                && (cell.local().getZ()==0 || cell.local().getZ()==-3)
+                && StationBulkhead.seals(actual, Direction.Axis.Z)) return true;
         if (station.lunarCollar && StationLunarPort.replaces(cell.local()))
             return actual.is(StationBlocks.BULKHEAD.get()) && actual.getValue(BlockStateProperties.AXIS) == Direction.Axis.X;
         if (actual.is(StationBlocks.BULKHEAD.get()) && cell.state().is(StationBlocks.BULKHEAD.get()))

@@ -3,6 +3,14 @@
     {
       "id": "immersiveastra:europa",
       "required": false
+    },
+    {
+      "id": "immersiveastra:europa_fractures",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:europa_ice_plain",
+      "required": false
     }
   ]
 }

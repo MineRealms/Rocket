@@ -413,7 +413,7 @@ public final class VesselDocks {
             var action=switch(slot){
                 case 19 -> port?null:VesselNavigation.Action.BELT;
                 case 20 -> port?null:VesselNavigation.Action.DOCK;
-                case 21 -> port?null:VesselNavigation.Action.RETURN;
+                case 21 -> VesselNavigation.Action.RETURN;
                 case 23 -> port?null:VesselNavigation.Action.BRAKE;
                 case 29 -> VesselNavigation.Action.PAUSE;
                 case 30 -> VesselNavigation.Action.RESUME;

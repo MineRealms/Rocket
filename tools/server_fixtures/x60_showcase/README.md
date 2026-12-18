@@ -10,7 +10,7 @@
 .\gradlew.bat --no-configuration-cache --no-build-cache -PdevShaders=false -PquickPlay=X60 -I ..\tools\server_fixtures\x60_showcase\showcase.init.gradle "-Dastra.showcase.dir=$preview" :runClient
 ```
 
-进入世界后输入 `/x60`，点普通梯或重型梯，等主控加载后选“调度面板”。普通梯可选 01 客舱，重型梯使用 07 客舱和 08 货舱的 Mk1 动力井。`/x60 ride` 会自动选能运行的客舱。按 R 发车，到站再按 R 出舱。回程点聊天消息或在原栈桥输入 `/astra elevator board`。重型井缺电时可在预览世界用 `/x60 recharge` 充电。
+进入世界后输入 `/x60`，点普通梯或重型梯，等主控加载后选“调度面板”。普通梯可选 01 客舱，重型梯使用 07 客舱和 08 货舱的 Mk1 动力井。`/x60 ride` 会自动选能运行的客舱。按 R 发车，到站再按 R 出舱。回程点聊天消息或在原栈桥输入 `/ia elevator board`。重型井缺电时可在预览世界用 `/x60 recharge` 充电。
 
 `/x60 overview` 和 `/x60 tower` 是地面观景位。地面切换观察位置只能在离舱后使用。跨维度行程、预约、回收电能、扣费和调度均使用模组的正常逻辑。
 

@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.compat.industry;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.core.progression.Tier;
 import cn.minerealms.ImmersiveAstra.station.StationModule;
@@ -44,12 +45,12 @@ public final class IndustryVerification {
             Tier.MV, List.of("hv/seal", "hv/tank_panel"),
             Tier.HV, List.of("hv/p01_kit", "hv/l10_kit", "lunar/c20_kit", "lunar/hv_eva_kit", "lunar/hv_thermal_shield",
                     "lunar/hv_thermal_shield_researched", "station/s0_core", "station/s0_floor", "station_modules/station_hv_workshop"),
-            Tier.EV, List.of("industry/ev/pressure_laminate", "industry/ev/launch_complex", "industry/ev/airlock_frames",
+            Tier.EV, List.of("industry/ev/pressure_laminate", "industry/ev/airlock_frames",
                     "station_modules/station_ev_workshop"),
             Tier.IV, List.of("industry/iv/vacuum_baffle", "industry/iv/bulk_station_casing", "station_modules/station_iv_orbital_assembly",
                     "station_modules/station_iv_gravity_chamber", "station_modules/mount", "station_modules/calibrated_rail",
                     "station_modules/load_ring", "station_modules/thermal_panel", "station_modules/bulkhead_batch"),
-            Tier.LuV, List.of("industry/luv/cryogenic_manifold", "station_modules/station_luv_vacuum_chamber",
+            Tier.LuV, List.of("industry/luv/launch_complex", "industry/luv/s50_kit", "industry/luv/cryogenic_manifold", "station_modules/station_luv_vacuum_chamber",
                     "station_modules/station_luv_orbital_materials", "station_modules/station_luv_gravity_control",
                     "station_engineering/brazed_blank", "station_modules/vacuum_baffles",
                     "station_modules/microgravity_substrate", "station_modules/cryogenic_manifolds"),
@@ -78,7 +79,7 @@ public final class IndustryVerification {
 
     @SubscribeEvent
     public static void commands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("astra")
+        IaCommands.mount(event.getDispatcher(), IaCommands.admin()
                 .then(Commands.literal("industry").requires(source -> source.hasPermission(2))
                         .then(Commands.literal("verify").executes(context -> {
                             try {

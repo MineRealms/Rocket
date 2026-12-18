@@ -173,7 +173,7 @@ public final class StationService {
     public static boolean depart(StationData.Station s,UUID actor,String target,ServerLevel level){
         if(s==null||s.isElevator()||!s.owns(actor)||!level.dimension().equals(host(level.getServer()))||s.status!=StationData.Status.READY||s.travel!=StationData.Travel.IDLE||!Set.of("earth","moon").contains(target)||!Set.of("earth","moon").contains(s.body)||s.body.equals(target))return false;
         if(StationBerths.get(level.getServer()).blocksTransfer(s.id)
-                || cn.minerealms.ImmersiveAstra.freight.FreightData.get(level.getServer()).stationBusy(level.getServer(),s.id)){
+                || cn.minerealms.ImmersiveAstra.freight.FreightData.get(level.getServer()).holdsStationOrbit(level.getServer(),s.id)){
             s.failure="Wait for freight and reserved berths to clear";return false;
         }
         if(s.expansionJob != 0){s.failure="Wait for the deck expansion to finish";return false;}
@@ -195,6 +195,16 @@ public final class StationService {
     }
     public static double dryMass(StationData.Station s){return 3500+StationTemplate.cells(s).size()*HvCargo.ITEM_MASS+s.dockedMass();}
     public static boolean hasServiceFlight(MinecraftServer server,UUID station,UUID exceptShip){
+        return hasStandardServiceFlight(server,station,exceptShip)
+                || HvProgramData.get(server).missions().stream().anyMatch(mission -> mission.active
+                && mission.vehicle == HvVehicle.H40 && mission.purpose == HvMissionPurpose.FREIGHT
+                && station.equals(mission.station) && !mission.entity.equals(exceptShip)
+                && switch (mission.phase) {
+                    case "COUNTDOWN", "IGNITION", "ASCENT1", "SEPARATION", "ASCENT2", "COAST", "ORBIT" -> true;
+                    default -> false;
+                });
+    }
+    public static boolean hasStandardServiceFlight(MinecraftServer server,UUID station,UUID exceptShip){
         return hasBerthFlight(server,station,exceptShip,true);
     }
     public static boolean hasCrewFlight(MinecraftServer server,UUID station,UUID exceptShip){
@@ -280,7 +290,7 @@ public final class StationService {
             s.failure="Lander already deployed";return false;
         }
         var carrier = shipDock ? cn.minerealms.ImmersiveAstra.lunar.LunarCarrierPort.find(level, s, actor.getUUID()) : null;
-        if(shipDock && carrier == null){s.failure="A crewed C-20 must be hard-docked at this station";return false;}
+        if(shipDock && carrier == null){s.failure="Need a docked C-20 with a free nose port. Use the station lunar port when P1 is occupied.";return false;}
         var inventory=actor.getInventory();
         int slot=LunarContent.findFueledLander(inventory, false);
         boolean packaged = slot >= 0;
@@ -296,7 +306,7 @@ public final class StationService {
         LunarCraftEntity craft=LunarEntities.LANDER.get().create(level);if(craft==null)return false;
         if (!shipDock && !StationLunarPort.install(level,s)) {s.failure="Clear or repair the station's side docking port";return false;}
         craft.initialize(s.id,s.owner,carrier);if(!level.addFreshEntity(craft))return false;
-        if (previous != null) previous.discard();
+        if (previous != null && !previous.hasCargo()) previous.discard();
         if (commissioned != null) cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.deployLander(level,commissioned.id());
         else inventory.removeItem(slot,1);
         s.lander=craft.getUUID();

@@ -338,8 +338,12 @@ final class WorkflowEnvironment {
         var machine = machine(id);
         UUID destination = uuid(target);
         if (machine instanceof LaunchComplexMachine heavy) {
+            if (!type.equals("launch")) {
+                var result = heavy.workflowGroundCommand(type, actor);
+                return new Result(result.accepted(), result.status(), result.ship());
+            }
             var rocket = heavy.rocket();
-            if (!type.equals("launch") || destination == null || asset(target) == null
+            if (destination == null || asset(target) == null
                     || !asset(target).kind.equals("elevator") || rocket == null) {
                 return new Result(false, "unsupported_flight", null);
             }

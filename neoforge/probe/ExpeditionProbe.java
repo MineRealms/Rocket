@@ -46,7 +46,7 @@ final class ExpeditionProbe {
     }
 
     private record Trip(Route route, String motor, String tier, int cells, int ticks, Suit suit, int slot) {
-        String command() { return "expedition " + route.name().toLowerCase(Locale.ROOT); }
+        String command() { return "ia expedition " + route.name().toLowerCase(Locale.ROOT); }
         Item drive() { return item(motor + "_drive"); }
         Item cell() { return item(motor + "_cell"); }
     }
@@ -105,7 +105,7 @@ final class ExpeditionProbe {
                 // The return record survives loss of the atlas and reusable drive.
                 player.getInventory().setItem(ATLAS_SLOT, ItemStack.EMPTY);
                 player.getInventory().setItem(DRIVE_SLOT, ItemStack.EMPTY);
-                run(player, "expedition return");
+                run(player, "ia expedition return");
             } else {
                 if (!stationReady(player, space, trip, now)) return false;
                 checkSurvivalGates(player, trip);
@@ -117,7 +117,7 @@ final class ExpeditionProbe {
                     run(player, trip.command());
                 }
             }
-            System.out.println("ASTRA_EXPERIMENT " + (back ? "expedition return" : trip.command()) + " " + player.position());
+            System.out.println("ASTRA_EXPERIMENT " + (back ? "ia expedition return" : trip.command()) + " " + player.position());
             since = now;
             return false;
         }
@@ -190,7 +190,7 @@ final class ExpeditionProbe {
         if (trip.route() == Route.BELT_SURVEY) {
             if (!level.getBlockState(new BlockPos(0, 124, 5)).is(ExpeditionPlatform.block("relay_console")))
                 throw new AssertionError("Relay not generated");
-            run(player, "expedition scan");
+            run(player, "ia expedition scan");
         }
         if (trip.route() == Route.JUPITER_ORBIT || trip.route() == Route.SATURN_RINGS) {
             if (player.blockPosition().getY() != 124 || !level.getFluidState(floor).isEmpty())
@@ -229,13 +229,13 @@ final class ExpeditionProbe {
         inventory.setItem(FARE_SLOT, new ItemStack(trip.cell(), trip.cells()));
 
         run(player, trip.command());
-        if (run(player, "expedition cancel") != 1 || inventory.countItem(trip.cell()) != trip.cells())
+        if (run(player, "ia expedition cancel") != 1 || inventory.countItem(trip.cell()) != trip.cells())
             throw new AssertionError("Correct supplies rejected or cancellation billed for " + trip.route());
     }
 
     private static void rejected(ServerPlayer player, Trip trip, String reason) throws Exception {
         run(player, trip.command());
-        if (run(player, "expedition cancel") != 0) throw new AssertionError(reason + " on " + trip.route());
+        if (run(player, "ia expedition cancel") != 0) throw new AssertionError(reason + " on " + trip.route());
     }
 
     private static int run(ServerPlayer player, String command) throws Exception {

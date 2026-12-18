@@ -37,6 +37,8 @@ public final class SpaceTransit {
         // Keep the original hull available until all riders have reached the destination.
         for (var rider : riders) {
             Entity entity = rider.entity();
+            if (!entity.isPassenger() && entity instanceof ServerPlayer player && ship instanceof cn.minerealms.ImmersiveAstra.hv.HvRocketEntity)
+                cn.minerealms.ImmersiveAstra.transition.FlightTransferCoordinator.stageCarrierView(player,target,position);
             Entity next = entity.isPassenger() ? null : travel(entity, target, position);
             transferred.add(new Rider(next == null ? entity : next, rider.departure()));
             if (next == null || next.level() != target) {

@@ -31,7 +31,7 @@
 - Oculus 下尾焰改用受支持的实体自发光材质和原创动画纹理，保留无光影时的 GLSL 路径；增加下级未分离时的点火遮挡联锁，并在实体渲染阶段提交尾焰批次。
 - 相机插值改用原版实体渲染所用的 `xOld/yOld/zOld`，位置突变时同步重置两组历史坐标，修复传送后单帧箭体与相机错位的代码路径。
 - 发射时归零任务计时，PAD/LANDED 不再累计；地面高度、速度、轨道状态归零，着陆时清除残留导航速度。
-- `/rocket site` 拒绝附近已有发射架的重叠创建；`/rocket board` 过滤不可登乘飞船并优先选择待发射火箭。
+- `/ia op flight site` 拒绝附近已有发射架的重叠创建；`/ia op flight board` 过滤不可登乘飞船并优先选择待发射火箭。
 
 本次方形版自然任务已从 PAD 经 ORBIT 返回 LANDED，根实体与任务 ID、乘坐关系保留，最终租约为 0。连续记录从 COAST 开始，因此不能据此称已逐阶段验收所有分离画面。下表早期低帧率数据保留为历史基线，当前采样另列。
 
@@ -95,6 +95,6 @@ python tools/spacecraft_probe.py none --camera assembly --capture whole-rocket
 
 调试桥为本机 48792，认证从本地 token 文件读取。独立存档、日志和启动记录在 `.local-cache/production/client/`；性能记录在 `.local-cache/validation/rocket-frame-profile.jfr`。这些与 token 均不提交。当前运行客户端不一定对应最新构建，应核对 `production-launch.json` 的安装记录。
 
-操作：`/rocket site`、`/rocket board`、`/rocket launch`、`/rocket return`；R 面板、Z/X 滚转、滚轮远近。G 长按 3 秒仅在 PAD/LANDED、解除约束、靠近舱门且外部安全时出舱；Shift 禁止直接脱离。
+操作：`/ia op flight site`、`/ia op flight board`、`/ia flight launch`、`/ia flight return`；R 面板、Z/X 滚转、滚轮远近。G 长按 3 秒仅在 PAD/LANDED、解除约束、靠近舱门且外部安全时出舱；Shift 禁止直接脱离。
 
 任务设计见 [10](10-crewed-orbital-mission.md)，资产规格见 [11](11-spacecraft-asset-spec.md)，历史验收见 [05](05-p0-p1-acceptance.md)。

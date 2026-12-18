@@ -44,6 +44,7 @@ final class VehicleKitItem extends Item {
             vehicle.discard();
             return InteractionResult.FAIL;
         }
+        VehicleMaintenance.claim(vehicle,player);
         if (!player.getAbilities().instabuild) stack.shrink(1);
         return InteractionResult.CONSUME;
     }

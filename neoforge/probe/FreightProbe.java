@@ -281,7 +281,7 @@ public final class FreightProbe {
         check(station != null && data.stationBusy(level.getServer(), station.id), "pending freight not protected");
         String display = heavy ? "广寒 货运港" : "天宫一号";
         try {
-            int result = level.getServer().getCommands().getDispatcher().execute("station " + station.id
+            int result = level.getServer().getCommands().getDispatcher().execute("ia station " + station.id
                     + " rename " + display, player.createCommandSourceStack().withPermission(0));
             check(result == 1 && display.equals(station.name()), "rename");
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) { throw new AssertionError(e); }

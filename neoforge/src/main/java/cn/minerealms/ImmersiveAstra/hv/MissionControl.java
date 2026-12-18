@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.hv;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.ground.GroundSystems;
 import cn.minerealms.ImmersiveAstra.station.StationSystems;
 import cn.minerealms.ImmersiveAstra.station.StationBerths;
@@ -56,8 +57,8 @@ public final class MissionControl {
                     execute(player, order.console, order.rocket, order.mode);
             });
         });
-        NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> event.getDispatcher().register(
-                Commands.literal("astra")
+        NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> IaCommands.mount(event.getDispatcher(),
+                Commands.literal("flight")
                         .then(Commands.literal("return").executes(ctx -> returnToEarth(ctx.getSource().getPlayerOrException()) ? 1 : 0))
                         .then(Commands.literal("board").then(Commands.argument("pilot", EntityArgument.player()).executes(ctx -> {
                             var player = ctx.getSource().getPlayerOrException();

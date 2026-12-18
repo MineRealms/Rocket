@@ -110,7 +110,7 @@ public final class CrewProbe {
         shipId = ship.getUUID();
         check(!ship.invitePassenger(pilot, guest.getUUID()) && !ship.boardCrew(guest), "ungranted visitor denied");
         var dispatcher = server.getCommands().getDispatcher();
-        check(dispatcher.execute("station " + station.id + " grant visitor " + guest.getGameProfile().getName(),
+        check(dispatcher.execute("ia station " + station.id + " grant visitor " + guest.getGameProfile().getName(),
                 pilot.createCommandSourceStack().withPermission(0)) == 1, "grant visitor access");
         check(station.visit(guest.getUUID()) && !station.dock(guest.getUUID()), "guest has cabin access without docking rights");
         check(ship.invitePassenger(pilot, guest.getUUID()) && ship.boardCrew(guest), "accept invitation and board");

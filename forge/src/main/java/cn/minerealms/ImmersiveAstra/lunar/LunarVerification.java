@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.lunar;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.hv.*;
 import cn.minerealms.ImmersiveAstra.hv.gt.*;
 import cn.minerealms.ImmersiveAstra.station.*;
@@ -139,13 +140,11 @@ public final class LunarVerification extends SavedData {
         var nbt = ship.saveWithoutId(new CompoundTag());
         nbt.putUUID("Station", room.id);
         nbt.putInt("Docking", 3);
-        nbt.putBoolean("CollarBerth", true);
+        nbt.putBoolean("AxialBerth", true);
         nbt.putString("MissionPurpose", "CREW");
         nbt.putString("Flight", new Gson().toJson(flight.snapshot()));
         ship.load(nbt);
-        var face = HvMeshData.hardpoint(HvVehicle.C20,"c20","hatch_center")
-                .add(.25, -HvVehicle.C20.payloadOrigin, 0);
-        ship.setPos(StationTemplate.crewMatingFace(room).subtract(DockingPose.rotate(ship.visualRotation(),face)));
+        ship.setPos(HvRocketEntity.crewNoseBerth(room));
         host.getChunkAt(ship.blockPosition());
         if (!host.addFreshEntity(ship)) throw new IllegalStateException("C20 seed rejected");
         room.dock(ship.getUUID(), flight.totalMass());
@@ -361,7 +360,7 @@ public final class LunarVerification extends SavedData {
                 var carrier=restoredCrew(server);
                 var actor=pilot(host);
                 if (actor.getVehicle()==carrier) {
-                    carrier.crewControl(actor,0,stageTicks<15?1:0,0,stageTicks>=15);
+                    carrier.crewControl(actor,0,0,0,stageTicks>=15);
                     return;
                 }
                 var berth=StationTemplate.crewVestibule(host,s,actor);
@@ -550,7 +549,7 @@ public final class LunarVerification extends SavedData {
         }
         return out;
     }
-    @SubscribeEvent public static void commands(RegisterCommandsEvent event){event.getDispatcher().register(Commands.literal("astra").then(Commands.literal("lunar").requires(c->c.hasPermission(2))
+    @SubscribeEvent public static void commands(RegisterCommandsEvent event){IaCommands.mount(event.getDispatcher(), IaCommands.admin().then(Commands.literal("lunar").requires(c->c.hasPermission(2))
         .then(Commands.literal("rendezvous_fixture").executes(c->{var f=get(c.getSource().getServer());try{f.rendezvousFixture(c.getSource().getServer());}catch(Exception e){f.fail(e);}c.getSource().sendSuccess(()->Component.literal("ASTRA_LUNAR_STATUS "+f.status(c.getSource().getServer())),false);return f.result.equals("FAIL")?0:1;}))
         .then(Commands.literal("fixture").executes(c->{get(c.getSource().getServer()).fixture(c.getSource().getServer());c.getSource().sendSuccess(()->Component.literal("ASTRA_LUNAR_FIXTURE READY"),false);return 1;}))
         .then(Commands.literal("verify").then(Commands.literal("start").executes(c->{var s=get(c.getSource().getServer());require(c.getSource().getServer());if(!s.built||!s.stage.equals("FIXTURE_READY"))throw new IllegalStateException("Fresh fixture required");s.next("FORMING");c.getSource().sendSuccess(()->Component.literal("ASTRA_LUNAR_VERIFY STARTED"),false);return 1;}))

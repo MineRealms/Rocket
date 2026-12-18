@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.dimension.SpaceDimension;
 import com.mojang.logging.LogUtils;
 import net.minecraft.commands.Commands;
@@ -39,9 +40,8 @@ public final class FlightDimensionTransition {
 
     @SubscribeEvent
     public static void registerCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("immersiveastra")
-                .requires(source -> source.hasPermission(2))
-                .then(Commands.literal("flight")
+        IaCommands.mount(event.getDispatcher(), IaCommands.admin()
+                .then(Commands.literal("transition")
                         .then(Commands.literal("status").executes(context -> {
                             ServerPlayer player = context.getSource().getPlayerOrException();
                             context.getSource().sendSuccess(() -> Component.literal(String.format(
@@ -94,7 +94,7 @@ public final class FlightDimensionTransition {
         if (!player.level().dimension().equals(Level.OVERWORLD) || player.isPassenger() || player.isSpectator()
                 || !player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)
                 || !ElytraItem.isFlyEnabled(player.getItemBySlot(EquipmentSlot.CHEST))) {
-            player.sendSystemMessage(Component.literal("Launch requires an unmounted player wearing Elytra in the Overworld. Use /immersiveastra flight kit first."));
+            player.sendSystemMessage(Component.literal("Launch requires an unmounted player wearing Elytra in the Overworld. Use /ia op transition kit first."));
             return 0;
         }
         int groundY = player.serverLevel().getHeight(Heightmap.Types.MOTION_BLOCKING, player.getBlockX(), player.getBlockZ());

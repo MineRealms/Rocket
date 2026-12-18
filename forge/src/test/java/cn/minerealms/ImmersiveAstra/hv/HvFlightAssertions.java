@@ -16,7 +16,13 @@ public final class HvFlightAssertions {
                     check(!f.returnFromOrbit(),"duplicate deorbit rejected");commandedReturn=true;
                 }
                 if(f.phase()!=previous){System.out.printf("HV %s t=%.1f %s h=%.0f v=%.0f pe=%.0f ap=%.0f fuel=%.0f%n",vehicle,f.snapshot().elapsed(),f.phase(),f.altitude(),f.speed(),f.periapsis(),f.apoapsis(),vehicle.propellantMass()-f.usedPropellant());previous=f.phase();}
-                if(step%997==0){var saved=f.snapshot();f=HvFlightComputer.restore(saved);check(f.snapshot().equals(saved),"snapshot roundtrip");}
+                if(step%997==0){
+                    var saved=f.snapshot();
+                    double pitch=f.pitchDegrees(), thrust=f.thrust();
+                    f=HvFlightComputer.restore(saved);
+                    check(f.snapshot().equals(saved),"snapshot roundtrip");
+                    check(f.pitchDegrees()==pitch && f.thrust()==thrust,"first rendered pose after transfer");
+                }
                 check(f.usedPropellant()<=vehicle.propellantMass()+1e-6,"finite propellant budget");
                 check(f.energyUsed()<=vehicle.batteryEu,"finite battery budget");
             }

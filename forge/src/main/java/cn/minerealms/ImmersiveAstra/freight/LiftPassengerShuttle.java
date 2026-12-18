@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.freight;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardTier;
 import cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels;
 import cn.minerealms.ImmersiveAstra.core.celestial.TransitPlan;
@@ -109,13 +110,13 @@ public final class LiftPassengerShuttle extends SavedData {
 
     @SubscribeEvent
     public static void register(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("liftshuttle")
+        IaCommands.mount(event.getDispatcher(), Commands.literal("elevator").then(Commands.literal("shuttle")
                 .then(Commands.literal("list").executes(context -> {
                     var player = context.getSource().getPlayerOrException();
                     var choices = destinations(player);
                     if (choices.isEmpty()) say(player, "none", "No authorized transfer destinations from this location.");
                     for (var stop : choices) {
-                        var action = new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/liftshuttle book " + stop.id);
+                        var action = new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/ia elevator shuttle book " + stop.id);
                         var hint = new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(stop.id.toString()));
                         player.sendSystemMessage(Component.literal("› " + stop.name + "  ·  " + stop.id.toString().substring(0, 8))
                                 .withStyle(style -> style.withColor(ChatFormatting.AQUA)
@@ -123,10 +124,18 @@ public final class LiftPassengerShuttle extends SavedData {
                     }
                     return choices.size();
                 }))
-                .then(Commands.literal("book").then(Commands.argument("destination", UuidArgument.uuid()).executes(context ->
+                .then(Commands.literal("book").then(Commands.argument("destination", UuidArgument.uuid())
+                        .suggests((ctx,builder) -> {
+                            var player = ctx.getSource().getPlayer();
+                            if (player != null) for (var stop : destinations(player)) {
+                                String id = stop.id.toString();
+                                if (id.startsWith(builder.getRemainingLowerCase())) builder.suggest(id, Component.literal(stop.name));
+                            }
+                            return builder.buildFuture();
+                        }).executes(context ->
                         book(context.getSource().getPlayerOrException(), UuidArgument.getUuid(context, "destination")) ? 1 : 0)))
                 .then(Commands.literal("cancel").executes(context ->
-                        cancel(context.getSource().getPlayerOrException()) ? 1 : 0)));
+                        cancel(context.getSource().getPlayerOrException()) ? 1 : 0))));
     }
 
     public static List<Stop> destinations(ServerPlayer player) {

@@ -113,6 +113,36 @@ public final class VesselAudit {
         require(level.getEntitiesOfClass(ItemEntity.class, new AABB(base).inflate(7)).isEmpty(), "dropped cargo");
     }
 
+    private static void reconcileProbe() {
+        var origin=new BlockPos(22,245,22);
+        var plot=new BlockPos(222,125,222);
+        inside.getChunkAt(plot);
+        var ship=new VesselLedger.Ship(UUID.randomUUID(),pilot.getUUID(),belt.dimension().location().toString(),origin,plot);
+        var journal=ship.data();
+        var rows=new net.minecraft.nbt.ListTag();
+        for(int i=0;i<2;i++){
+            var state=(i==0?Blocks.LODESTONE:Blocks.IRON_BLOCK).defaultBlockState();
+            var row=new net.minecraft.nbt.CompoundTag();
+            row.putLong("Offset",new BlockPos(i,0,0).asLong());
+            row.put("State",net.minecraft.nbt.NbtUtils.writeBlockState(state));
+            rows.add(row);
+            belt.setBlockAndUpdate(origin.east(i),state);
+        }
+        journal.put("Blocks",rows);
+        ship.phase=VesselLedger.Phase.CONFLICT;
+        require(VesselReconciliation.inspect(ship,journal,inside,belt)==VesselLedger.Phase.RETIRED,"single original copy");
+        inside.setBlockAndUpdate(plot,Blocks.LODESTONE.defaultBlockState());
+        inside.setBlockAndUpdate(plot.east(),Blocks.IRON_BLOCK.defaultBlockState());
+        require(VesselReconciliation.inspect(ship,journal,inside,belt)==VesselLedger.Phase.CONFLICT,"duplicated hull stays isolated");
+        belt.setBlockAndUpdate(origin,Blocks.AIR.defaultBlockState());
+        require(VesselReconciliation.inspect(ship,journal,inside,belt)==VesselLedger.Phase.CONFLICT,"partial copy stays isolated");
+        belt.setBlockAndUpdate(origin.east(),Blocks.AIR.defaultBlockState());
+        require(VesselReconciliation.inspect(ship,journal,inside,belt)==VesselLedger.Phase.LIVE,"single transferred copy");
+        inside.setBlockAndUpdate(plot,Blocks.AIR.defaultBlockState());
+        inside.setBlockAndUpdate(plot.east(),Blocks.AIR.defaultBlockState());
+        System.out.println("VESSEL RECONCILIATION PASS only one intact copy permitted");
+    }
+
     private static void build() {
         empty(belt, CORE);
         for (int x = -2; x <= 2; x++) for (int z = -4; z <= 2; z++) {
@@ -223,6 +253,7 @@ public final class VesselAudit {
                     stage = 6;
                 } else {
                     require(!Files.exists(file(server)), "start requires a fresh world");
+                    reconcileProbe();
                     build();
                     stage = 1;
                 }

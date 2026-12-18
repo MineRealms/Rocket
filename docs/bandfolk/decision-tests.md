@@ -37,7 +37,7 @@
 
 ## 诊断与经验
 
-- 具有二级命令权限时，可使用 `/bandfolk decision @e[type=minecraft:villager,sort=nearest,limit=1]` 查看最近伙计。也可以指定外星居民的 UUID。详细数据位于实体的 `ForgeData.AstraWork`，各类工单独立计数放在 `ByGoal`。
+- 具有二级命令权限时，可使用 `/ia op bandfolk decision @e[type=minecraft:villager,sort=nearest,limit=1]` 查看最近伙计。也可以指定外星居民的 UUID。详细数据位于实体的 `ForgeData.AstraWork`，各类工单独立计数放在 `ByGoal`。
 - `MISSING` 表示缺少后面列出的物品，`FULL` 表示空间不足，`UNREACHABLE` 表示无法到达，`SOURCE_CHANGED` 表示来源已变，`DENIED` 表示无权限，`RESULT_MISMATCH` 表示实际数量与预期不一致。
 - 个人工作记忆按聚落、维度和产品隔离。居民只读取视线内、有权使用的仓库，记住最近 16 处，最多保留 200 游戏刻，重新看见会校正。已知位置可以用来找路，取货时仍需当面重新确认。
 - 每人保存至多 48 条动作经验。取料经验按动作、维度、物品和目标坐标区分。记录成功与失败的次数和耗时，最近 32 次后减半旧样本权重。过时信息的影响逐渐减弱，经过 24000 游戏刻归零。手动改动和中断不记作路线失败。经验只能改变成本，不能绕过权限、物料和配方限制。

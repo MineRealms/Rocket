@@ -328,7 +328,7 @@ public final class AlfheimTravel {
     }
 
     @SubscribeEvent public static void commands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("astra").then(Commands.literal("alfheim")
+        event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("alfheim")
                 .then(Commands.literal("return").executes(c -> request(c.getSource().getPlayerOrException(), true) ? 1 : 0))));
     }
 

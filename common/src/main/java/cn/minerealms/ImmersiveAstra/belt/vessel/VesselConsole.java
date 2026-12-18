@@ -177,6 +177,7 @@ final class VesselConsole extends Screen {
             boolean auto=!locked&&!free;
             if(yes("port")){
                 button(g,275,61,167,22,tr("button.board"),MINT,locked);
+                button(g,275,87,167,21,tr("button.recall"),ICE,owner&&free&&!yes("home"));
                 int remaining=i("confirm");
                 button(g,275,214,167,34,tr(remaining>0?"console.confirm":"button.retire"),RED,owner&&locked&&remaining<=110);
             }else{

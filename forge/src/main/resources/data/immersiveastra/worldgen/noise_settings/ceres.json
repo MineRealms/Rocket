@@ -21,7 +21,12 @@
     "fluid_level_floodedness": 0,
     "fluid_level_spread": 0,
     "lava": 0,
-    "temperature": 0,
+    "temperature": {
+      "type": "minecraft:noise",
+      "noise": "immersiveastra:ceres",
+      "xz_scale": 1,
+      "y_scale": 0
+    },
     "vegetation": 0,
     "continents": 0,
     "erosion": 0,

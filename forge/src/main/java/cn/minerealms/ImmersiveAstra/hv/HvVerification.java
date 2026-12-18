@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.hv;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.hv.gt.*;
 import cn.minerealms.ImmersiveAstra.platform.forge.UniverseClockSavedData;
@@ -259,12 +260,17 @@ public final class HvVerification extends SavedData {
         JsonArray machines=new JsonArray();for(int i=0;i<5;i++){var m=machine(server,i);JsonObject value=new JsonObject();value.addProperty("kind",i);if(m!=null){value.addProperty("status",m.status());value.addProperty("spentEu",m.spentEu());value.addProperty("spentFuel",m.spentFuel());value.addProperty("storedEu",m.energy()==null?0:m.energy().energyContainer.getEnergyStored());}machines.add(value);}out.add("machines",machines);return out;
     }
     @SubscribeEvent public static void commands(RegisterCommandsEvent event){
-        event.getDispatcher().register(Commands.literal("astra").then(Commands.literal("hv").requires(s->s.hasPermission(2))
+        IaCommands.mount(event.getDispatcher(), IaCommands.admin().then(Commands.literal("hv").requires(s->s.hasPermission(2))
             .then(Commands.literal("fixture").executes(c->{try{get(c.getSource().getServer()).fixture(c.getSource().getServer());c.getSource().sendSuccess(()->Component.literal("ASTRA_HV_FIXTURE READY"),false);return 1;}catch(Exception e){c.getSource().sendFailure(Component.literal(e.getMessage()));return 0;}}))
             .then(Commands.literal("verify").then(Commands.literal("start").executes(c->{get(c.getSource().getServer()).start(c.getSource().getServer());c.getSource().sendSuccess(()->Component.literal("ASTRA_HV_VERIFY STARTED"),false);return 1;}))
                 .then(Commands.literal("resume").executes(c->{get(c.getSource().getServer()).resume(c.getSource().getServer());c.getSource().sendSuccess(()->Component.literal("ASTRA_HV_VERIFY RESUMED"),false);return 1;})))
             .then(Commands.literal("status").executes(c->{c.getSource().sendSuccess(()->Component.literal("ASTRA_HV_STATUS "+get(c.getSource().getServer()).status(c.getSource().getServer())),false);return 1;}))
-            .then(Commands.literal("action").then(Commands.argument("pos",BlockPosArgument.blockPos()).then(Commands.argument("action",StringArgumentType.word()).executes(c->{var source=c.getSource();var pos=BlockPosArgument.getLoadedBlockPos(c,"pos");if(source.getPlayer()==null||source.getPlayer().distanceToSqr(Vec3.atCenterOf(pos))>64)return 0;if(!(MetaMachine.getMachine(source.getLevel(),pos) instanceof HvGroundMachine m))return 0;return m.action(StringArgumentType.getString(c,"action"),source.getPlayer().getUUID())?1:0;}))))));
+            .then(Commands.literal("action").then(Commands.argument("pos",BlockPosArgument.blockPos()).then(Commands.argument("action",StringArgumentType.word())
+                    .suggests((ctx,builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(java.util.List.of(
+                            "hold","assemble","assemble_thaumic_ev","assemble_starlight_ev","assemble_thaumic_iv","assemble_starlight_iv",
+                            "load","unload","new_station","next_station","launch","cancel_cargo","test","vacuum_test",
+                            "crew_certify","analyze_sample","analyze","recover"),builder))
+                    .executes(c->{var source=c.getSource();var pos=BlockPosArgument.getLoadedBlockPos(c,"pos");if(source.getPlayer()==null||source.getPlayer().distanceToSqr(Vec3.atCenterOf(pos))>64)return 0;if(!(MetaMachine.getMachine(source.getLevel(),pos) instanceof HvGroundMachine m))return 0;return m.action(StringArgumentType.getString(c,"action"),source.getPlayer().getUUID())?1:0;}))))));
     }
     private static HvVerification load(CompoundTag tag){
         HvVerification loaded=loadBase(tag);if(tag.contains("Manufacturing"))for(JsonElement e:JsonParser.parseString(tag.getString("Manufacturing")).getAsJsonArray())loaded.manufacturingRuns.add(e);return loaded;

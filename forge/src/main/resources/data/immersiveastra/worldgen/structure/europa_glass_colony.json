@@ -1,6 +1,10 @@
 {
   "type": "minecraft:jigsaw",
-  "biomes": "immersiveastra:europa",
+  "biomes": [
+    "immersiveastra:europa_fractures",
+    "immersiveastra:europa",
+    "immersiveastra:europa_ice_plain"
+  ],
   "step": "surface_structures",
   "spawn_overrides": {},
   "terrain_adaptation": "none",

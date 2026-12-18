@@ -25,6 +25,10 @@ public final class StationBlocks {
             () -> new Block(BlockBehaviour.Properties.copy(CASING.get())));
     public static final RegistryObject<Item> RIB_ITEM = IA.ITEMS.register("s0_rib",
             () -> new BlockItem(RIB.get(), new Item.Properties()));
+    public static final RegistryObject<Block> SOLAR_BASE = IA.BLOCKS.register("s0_solar_base",
+            () -> new Block(BlockBehaviour.Properties.copy(CASING.get())));
+    public static final RegistryObject<Item> SOLAR_BASE_ITEM = IA.ITEMS.register("s0_solar_base",
+            () -> new BlockItem(SOLAR_BASE.get(), new Item.Properties()));
     public static final RegistryObject<Block> THERMAL = IA.BLOCKS.register("s0_thermal",
             () -> new Block(BlockBehaviour.Properties.copy(CASING.get())));
     public static final RegistryObject<Item> THERMAL_ITEM = IA.ITEMS.register("s0_thermal",

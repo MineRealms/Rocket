@@ -366,7 +366,7 @@ public final class OrbitalRift {
     }
 
     @SubscribeEvent public static void commands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("astra").then(Commands.literal("rift")
+        event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("rift")
                 .requires(source->source.getEntity() instanceof ServerPlayer actor
                         && (enabled()||actor.level().dimension().equals(LEVEL)))
                 .then(Commands.literal("return").requires(source->source.getEntity() instanceof ServerPlayer)

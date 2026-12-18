@@ -137,6 +137,19 @@ public class LaunchPadEntity extends Entity {
                 if(valid!=active())activate(valid);
             }
             RocketEntity rocket=rocket();
+            // Synchronize the deluge edges only. The cloud stays at the pad after liftoff.
+            boolean spraying = active() && rocket != null && rocket.engineThrottle(0) > .04f
+                    && (rocket.phase() == MissionPhase.COUNTDOWN ||
+                    rocket.phase() == MissionPhase.ASCENT1 && rocket.getY() - getY() < 164);
+            if (spraying != (state().contains("VentStart") && !state().contains("VentStop"))) {
+                long now = level().getGameTime();
+                change(t -> {
+                    if (spraying) {
+                        t.putLong("VentStart", now);
+                        t.remove("VentStop");
+                    } else t.putLong("VentStop", now);
+                });
+            }
             boolean flight=rocket!=null?rocket.phase()!=MissionPhase.PAD&&rocket.phase()!=MissionPhase.COUNTDOWN:released();
             if(flight!=released())change(t->t.putBoolean("Released",flight));
             if(active()) {

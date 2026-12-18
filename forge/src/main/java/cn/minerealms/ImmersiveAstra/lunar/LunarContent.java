@@ -35,6 +35,9 @@ public final class LunarContent {
     public static final RegistryObject<Item> SUPPLY_CARTRIDGE = normal("eva_life_support_cartridge");
     public static final RegistryObject<Item> LUNAR_SAMPLE = normal("lunar_sample");
     public static final RegistryObject<Item> ANALYSIS_CELL = ITEMS.register("lunar_analysis_cell", LunarAnalysisCell::new);
+    public static final RegistryObject<Item> ICE_SAMPLE = normal("lunar_ice_sample");
+    public static final RegistryObject<Item> ILMENITE_CONCENTRATE = normal("lunar_ilmenite_concentrate");
+    public static final RegistryObject<Item> SUPPORT_KIT = normal("lunar_support_kit");
     public static final RegistryObject<Item> LUNAR_DATA = single("lunar_data");
     public static final RegistryObject<Item> CREW_CERTIFICATE = single("hv_crew_certificate");
     public static final RegistryObject<Item> VACUUM_CERTIFICATE = single("hv_vacuum_certificate");

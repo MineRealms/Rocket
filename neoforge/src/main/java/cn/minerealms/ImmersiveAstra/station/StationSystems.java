@@ -63,6 +63,8 @@ public final class StationSystems {
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(ID);
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(ID);
     static final DeferredBlock<Block> HULL = panel("s0_casing", 0, false);
+    static final DeferredBlock<Block> SOLAR_BASE = panel("s0_solar_base", 0, false);
+    public static final DeferredItem<net.minecraft.world.item.BlockItem> SOLAR_BASE_ITEM = ITEMS.registerSimpleBlockItem(SOLAR_BASE);
     static final DeferredBlock<Block> RIB = panel("s0_rib", 0, false);
     public static final DeferredItem<net.minecraft.world.item.BlockItem> RIB_ITEM = ITEMS.registerSimpleBlockItem(RIB);
     static final DeferredBlock<Block> THERMAL = panel("s0_thermal", 0, false);
@@ -99,7 +101,7 @@ public final class StationSystems {
 
     private static DeferredBlock<Block> panel(String name, int light, boolean glass) {
         // Detached casing and bulkhead parts can be used in industrial recipes.
-        if (name.equals("s0_casing") || name.equals("s0_pressure_bulkhead"))
+        if (name.equals("s0_casing") || name.equals("s0_solar_base") || name.equals("s0_pressure_bulkhead"))
             return BLOCKS.registerSimpleBlock(name, BlockBehaviour.Properties.of().strength(5, 3600000)
                     .sound(SoundType.METAL).pushReaction(PushReaction.BLOCK).lightLevel(s -> light));
         var props = BlockBehaviour.Properties.of().strength(light == 0 ? 5 : -1, 3600000).pushReaction(PushReaction.BLOCK)
@@ -179,6 +181,15 @@ public final class StationSystems {
                 .inputItems(Propulsion.SEAL.get(), 2)
                 .outputItems(StationSystems.RIB_ITEM.get(), 8)
                 .EUt(GTValues.VA[GTValues.HV]).duration(260).save(output);
+
+        GTRecipeBuilder.of(ResourceLocation.fromNamespaceAndPath(ID, "station/s0_solar_base"), GTRecipeTypes.ASSEMBLER_RECIPES)
+                .inputItems(net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(
+                        ResourceLocation.fromNamespaceAndPath(ID,"hv_photovoltaic_panel")).orElseThrow(), 8)
+                .inputItems(StationSystems.RIB_ITEM.get())
+                .inputItems(GTItems.ELECTRIC_MOTOR_HV.get())
+                .inputItems(plate, GTMaterials.Aluminium, 2)
+                .outputItems(StationSystems.SOLAR_BASE_ITEM.get())
+                .EUt(GTValues.VA[GTValues.HV]).duration(320).save(output);
 
         GTRecipeBuilder.of(ResourceLocation.fromNamespaceAndPath(ID, "station/s0_thermal"), GTRecipeTypes.ASSEMBLER_RECIPES)
                 .inputItems(StationSystems.CASING_ITEM.get(), 4)

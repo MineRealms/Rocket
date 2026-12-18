@@ -146,6 +146,16 @@ final class VesselLedger {
     boolean intent(Ship ship,CompoundTag blocks){
         return save(ship,dir.resolve(ship.id+".transfer"),blocks);
     }
+    CompoundTag journal(Ship ship) throws IOException {
+        var file=dir.resolve(ship.id+".transfer");
+        if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS) || Files.size(file)>32L*1024*1024)
+            throw new IOException("missing or oversized journal");
+        try(var in=new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))){
+            var data=NbtIo.read(in);
+            if(data==null || in.read()!=-1)throw new IOException("invalid transfer journal");
+            return data;
+        }
+    }
     void clearIntent(Ship ship){
         try{Files.deleteIfExists(dir.resolve(ship.id+".transfer"));}
         catch(IOException e){LogUtils.getLogger().warn("Stale transit snapshot {}",ship.id,e);}

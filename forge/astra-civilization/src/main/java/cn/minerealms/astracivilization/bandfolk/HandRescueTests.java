@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.Container;
@@ -86,6 +88,67 @@ public final class HandRescueTests {
             test.assertTrue(level.getBlockState(hired.east().above()).is(Blocks.DIRT),
                     "A hired hand broke part of an exit");
             test.succeed();
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_ram_repair", timeoutTicks = 360)
+    public static void repairAfterArmoredVehicle(GameTestHelper test) {
+        ramHouse(test, "armored_vehicle", GameType.CREATIVE, 164);
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_spring_repair", timeoutTicks = 360)
+    public static void repairAfterSpringTank(GameTestHelper test) {
+        ramHouse(test, "spring_tank", GameType.SURVIVAL, 196);
+    }
+
+    private static void ramHouse(GameTestHelper test, String name, GameType mode, int height) {
+        var type = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.fromNamespaceAndPath("immersiveastra", name));
+        if (type.isEmpty()) { // Bandfolk can run without Immersive Astra.
+            test.succeed();
+            return;
+        }
+        var level = test.getLevel();
+        var chunk = new ChunkPos(test.absolutePos(BlockPos.ZERO));
+        var center = chunk.getBlockAt(8, height, 8);
+        for (var pos : BlockPos.betweenClosed(center.offset(-6,-1,-7), center.offset(6,-1,7)))
+            level.setBlockAndUpdate(pos, Blocks.STONE_BRICKS.defaultBlockState());
+        var town = VillageTerritories.get(level).register(chunk.toLong(), Set.of(chunk.toLong()));
+        town.rememberFootprint(List.of(BoundingBox.fromCorners(center.offset(-6,-2,-7), center.offset(6,5,7))));
+        for (int x = -2; x <= 2; x++) {
+            level.setBlockAndUpdate(center.east(x), Blocks.STONE_BRICKS.defaultBlockState());
+            level.setBlockAndUpdate(center.east(x).above(), Blocks.GLASS.defaultBlockState());
+        }
+        var barricade = center.north(2);
+        level.setBlockAndUpdate(barricade, Blocks.OAK_PLANKS.defaultBlockState());
+        NpcEmergency.trackObstruction(level, barricade, Blocks.AIR.defaultBlockState(), level.getBlockState(barricade));
+        var driver = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "RamDriver"));
+        driver.setGameMode(mode);
+        var tank = type.get().create(level);
+        tank.moveTo(center.north(5), 0, 0);
+        driver.setPos(tank.position());
+        test.assertTrue(level.addFreshEntity(tank) && driver.startRiding(tank), "Failed to board " + name);
+        driver.setPlayerInput(0, 1, false, false);
+        test.runAfterDelay(28, () -> {
+            test.assertTrue(tank.getZ() > center.getZ() + 2 && level.isEmptyBlock(barricade), "Tank did not pass the house");
+            for (int x = -1; x <= 1; x++) {
+                var base = center.east(x);
+                test.assertTrue(level.isEmptyBlock(base) && level.isEmptyBlock(base.above()), "Wall survived impact");
+            }
+            driver.stopRiding();
+            tank.discard();
+            var worker = resident(test, center.north(3));
+            worker.setHomeVillage(town.id);
+            worker.getInventory().addItem(new ItemStack(Items.GLASS, 3));
+            worker.getInventory().addItem(new ItemStack(Items.STONE_BRICKS, 3));
+            test.succeedWhen(() -> {
+                for (int x = -1; x <= 1; x++) {
+                    var base = center.east(x);
+                    test.assertTrue(level.getBlockState(base).is(Blocks.STONE_BRICKS)
+                            && level.getBlockState(base.above()).is(Blocks.GLASS),
+                            name + " left an unrepaired breach at " + base + ", worker at " + worker.position());
+                }
+                test.assertTrue(level.isEmptyBlock(barricade), "Rebuilt the player's temporary barricade");
+            });
         });
     }
 
@@ -392,6 +455,196 @@ public final class HandRescueTests {
                     && level.getBlockState(ledge.west().above(2)).is(Blocks.COBBLESTONE)
                     && worker.getPersistentData().contains("AstraRescueStone"), "Expected a real climb beside the intact ledge");
         });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_stand_interruption", timeoutTicks = 300)
+    public static void workerTakesDownStandWhenAnotherBuilderFinishes(GameTestHelper test) {
+        interruptRoof(test, Interruption.ANOTHER_BUILDER);
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_roof_fuse", timeoutTicks = 380)
+    public static void resumesRoofBeforeEasierWorkAfterDanger(GameTestHelper test) {
+        interruptRoof(test, Interruption.DANGER);
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_roof_reload", timeoutTicks = 440)
+    public static void remembersRoofAndStandAfterReloadAwayFromSite(GameTestHelper test) {
+        interruptRoof(test, Interruption.RELOAD);
+    }
+
+    private enum Interruption { ANOTHER_BUILDER, DANGER, RELOAD }
+
+    private static void interruptRoof(GameTestHelper test, Interruption event) {
+        var level = test.getLevel();
+        var chunk = new ChunkPos(test.absolutePos(BlockPos.ZERO));
+        var home = chunk.getBlockAt(8, 245 + event.ordinal() * 12, 8);
+        for (var p : BlockPos.betweenClosed(home.offset(-5, -1, -5), home.offset(5, -1, 5)))
+            level.setBlockAndUpdate(p, Blocks.SMOOTH_STONE.defaultBlockState());
+        var town = VillageTerritories.get(level).register(chunk.toLong(), Set.of(chunk.toLong()));
+        town.rememberFootprint(List.of(new BoundingBox(home.getX() - 5, home.getY() - 2, home.getZ() - 5,
+                home.getX() + 5, home.getY() + 10, home.getZ() + 5)));
+        var worker = resident(test, home);
+        worker.setHomeVillage(town.id);
+        var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "RoofMiner"));
+        player.setGameMode(GameType.CREATIVE);
+        var roof = home.west().above(8);
+        var floor = home.east(3).below();
+        level.setBlockAndUpdate(roof.west(), Blocks.OAK_PLANKS.defaultBlockState());
+        level.setBlockAndUpdate(roof, Blocks.OAK_PLANKS.defaultBlockState());
+        worker.getInventory().addItem(new ItemStack(Items.OAK_PLANKS));
+        test.assertTrue(player.gameMode.destroyBlock(roof), "Could not open the roof");
+        var id = worker.getUUID();
+        var interrupted = new boolean[1];
+        test.onEachTick(() -> {
+            if (interrupted[0] && level.isEmptyBlock(roof))
+                test.assertTrue(level.isEmptyBlock(floor), "A newer, easier floor job displaced the roof repair");
+        });
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(
+                        worker.getPersistentData().getInt("AstraRescueStone") == 3, "No work stand built"))
+                .thenExecute(() -> {
+                    test.assertTrue(player.gameMode.destroyBlock(floor), "Could not open the floor");
+                    interrupted[0] = true;
+                    if (event == Interruption.ANOTHER_BUILDER) {
+                        level.setBlockAndUpdate(roof, Blocks.OAK_PLANKS.defaultBlockState());
+                    } else if (event == Interruption.DANGER) {
+                        // A fuse inside hearing distance but outside the evacuation radius pauses work.
+                        var fuse = new PrimedTnt(level, worker.getX() + 16, worker.getY(), worker.getZ(), null);
+                        fuse.setFuse(90);
+                        fuse.setNoGravity(true);
+                        fuse.setDeltaMovement(Vec3.ZERO);
+                        level.addFreshEntity(fuse);
+                        worker.heardFuse(fuse);
+                        test.runAfterDelay(28, () -> {
+                            test.assertTrue(level.isEmptyBlock(roof)
+                                            && worker.getPersistentData().getInt("AstraRescueStone") == 3,
+                                    "Kept building during the alarm");
+                            fuse.discard();
+                        });
+                    } else {
+                        var save = worker.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+                        worker.discard();
+                        test.runAfterDelay(28, () -> {
+                            var restored = (HandEntity) EntityType.VILLAGER.create(level);
+                            restored.load(save);
+                            restored.setPos(Vec3.atBottomCenterOf(home.south(4)));
+                            restored.setDeltaMovement(Vec3.ZERO);
+                            restored.setHomeVillage(town.id);
+                            test.assertTrue(level.addFreshEntity(restored), "Could not restore the builder");
+                        });
+                    }
+                }).thenWaitUntil(() -> {
+                    var builder = (HandEntity) level.getEntity(id);
+                    test.assertTrue(builder != null && level.getBlockState(roof).is(Blocks.OAK_PLANKS),
+                            "Never returned to the unfinished roof");
+                    test.assertTrue(builder.getPersistentData().getInt("AstraRescueStone") == 4
+                                    && builder.onGround() && builder.getBlockY() == home.getY(),
+                            "Abandoned work stand: " + builder.position());
+                    test.assertTrue(level.getBlockState(floor).is(Blocks.SMOOTH_STONE), "No follow-up repair");
+                    for (var p : BlockPos.betweenClosed(home.offset(-4, 0, -4), home.offset(4, 4, 4)))
+                        test.assertTrue(!level.getBlockState(p).is(Blocks.COBBLESTONE), "Abandoned support " + p);
+                }).thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_opening_mid_jump", timeoutTicks = 180)
+    public static void escapeStopsWhenAWalkableExitOpens(GameTestHelper test) {
+        var level = test.getLevel();
+        var bottom = pit(test, 1, 198);
+        var worker = resident(test, bottom);
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(worker.getY() > bottom.getY() + .1
+                        && level.isEmptyBlock(bottom), "The escape jump never started"))
+                .thenExecute(() -> {
+                    for (int i = 1; i <= 2; i++) {
+                        for (int y = 0; y < 3; y++) level.removeBlock(bottom.west(i).above(y), false);
+                        level.setBlockAndUpdate(bottom.west(i).below(), Blocks.DIRT_PATH.defaultBlockState());
+                    }
+                }).thenIdle(55).thenExecute(() -> {
+                    test.assertTrue(level.isEmptyBlock(bottom) && !worker.getPersistentData().contains("AstraRescueStone"),
+                            "Worker built a pillar despite an open village path");
+                }).thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_escape_redirect", timeoutTicks = 180)
+    public static void interruptedRescueDoesNotBuildBesideAnUnrelatedWall(GameTestHelper test) {
+        var level = test.getLevel();
+        var bottom = pit(test, 3, 207);
+        var road = bottom.above(10);
+        for (var p : BlockPos.betweenClosed(road.offset(-5, -1, -5), road.offset(5, 1, 5))) {
+            if (p.getY() < road.getY() || p.getX() > road.getX())
+                level.setBlockAndUpdate(p, Blocks.STONE.defaultBlockState());
+        }
+        var worker = resident(test, bottom);
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(!worker.getNavigation().isDone(),
+                        "Worker never started for the pit edge"))
+                .thenExecute(() -> {
+                    worker.getNavigation().stop();
+                    worker.moveTo(road, 0, 0);
+                    worker.setOnGround(true);
+                    worker.setDeltaMovement(Vec3.ZERO);
+                }).thenIdle(55).thenExecute(() -> {
+                    test.assertTrue(level.isEmptyBlock(road) && !worker.getPersistentData().contains("AstraRescueStone"),
+                            "An interrupted escape built a pillar at the new location");
+                }).thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_resume_cargo", timeoutTicks = 320)
+    public static void haulerResumesTheSameDeliveryAfterEscaping(GameTestHelper test) {
+        var level = test.getLevel();
+        var bottom = pit(test, 1, 231);
+        var dest = bottom.above(3).west(5);
+        for (var p : BlockPos.betweenClosed(dest.below().north(), dest.below().south().east(2)))
+            level.setBlockAndUpdate(p, Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(dest, Blocks.CHEST.defaultBlockState());
+        var chest = (Container) level.getBlockEntity(dest);
+        var worker = resident(test, dest.east());
+        var data = BandData.get(level);
+        var band = new BandData.Band(UUID.randomUUID());
+        data.add(band);
+        var member = new BandData.Member("Porter", BandData.Profession.HAULER, BandData.TradeTheme.GEAR);
+        data.addHand(band, worker.getUUID(), member);
+        band.order = BandData.Order.WORK;
+        band.strongbox = net.minecraft.core.GlobalPos.of(level.dimension(), dest);
+        worker.syncBand(band, member);
+        worker.jobs.receive(new ItemStack(Items.EMERALD, 7),
+                net.minecraft.core.GlobalPos.of(level.dimension(), bottom.east(5)), band.strongbox);
+        worker.jobs.work(worker); // Already in range, about to insert, when the floor gives way.
+        worker.moveTo(bottom, 0, 0);
+        worker.setOnGround(true);
+        test.onEachTick(() -> test.assertTrue(worker.jobs.isCarrying() || chest.countItem(Items.EMERALD) == 7,
+                "Worker abandoned cargo instead of walking back to the original chest"));
+        test.succeedWhen(() -> {
+            test.assertTrue(level.getBlockState(bottom.above()).is(Blocks.COBBLESTONE)
+                            && worker.getPersistentData().getInt("AstraRescueStone") == 2,
+                    "Hauler failed to climb out with exactly two steps at " + worker.position());
+            test.assertTrue(!worker.jobs.isCarrying() && chest.countItem(Items.EMERALD) == 7
+                            && worker.valuables.countItem(Items.EMERALD) == 0,
+                    "Interrupted delivery lost or duplicated cargo at " + worker.position());
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_partial_step_exit")
+    public static void raisedSlabIsAnExitNotAPit(GameTestHelper test) {
+        var level = test.getLevel();
+        var feet = pit(test, 1, 184);
+        for (int i = 1; i <= 2; i++) {
+            level.setBlockAndUpdate(feet.west(i), Blocks.STONE_SLAB.defaultBlockState());
+            level.removeBlock(feet.west(i).above(), false);
+            level.removeBlock(feet.west(i).above(2), false);
+        }
+        var worker = resident(test, feet);
+        worker.setOnGround(true);
+        var rescue = new cn.minerealms.astracivilization.storage.NpcRescue(worker, List::of, () -> true, pos -> true);
+        test.assertTrue(!rescue.tick(level) && !rescue.inJump(), "A half-block step started an escape");
+        test.succeed();
+    }
+
+    private static BlockPos pit(GameTestHelper test, int radius, int y) {
+        var bottom = new ChunkPos(test.absolutePos(BlockPos.ZERO)).getBlockAt(8, y, 8);
+        int width = radius + 1;
+        for (var p : BlockPos.betweenClosed(bottom.offset(-width, -1, -width), bottom.offset(width, 2, width)))
+            if (p.getY() < y || Math.abs(p.getX() - bottom.getX()) >= radius
+                    || Math.abs(p.getZ() - bottom.getZ()) >= radius)
+                test.getLevel().setBlockAndUpdate(p, Blocks.STONE.defaultBlockState());
+        return bottom;
     }
 
     private static HandEntity resident(GameTestHelper test, BlockPos pos) {

@@ -52,21 +52,82 @@ float astraField(vec3 p) {
     return mix(v.x, v.y, w.z);
 }
 
-vec3 astraOrbitEarth(vec3 n, float light, float incidence) {
-    vec3 p = n * 4.8 + vec3(9,13,2);
-    float relief = .54 * astraField(p) + .27 * astraField(p.yzx*2.1)
-                 + .13 * astraField(p.zxy*4.5) + .06 * astraField(p*10.2);
-    float land = smoothstep(.51, .55, relief);
-    vec3 sea = mix(vec3(.011,.055,.174),vec3(.026,.24,.36),smoothstep(.39,.55,relief));
-    vec3 rock = mix(vec3(.055,.128,.064),vec3(.35,.27,.15),smoothstep(.57,.76,relief));
-    vec3 surface = mix(sea, rock, land);
-    vec3 q = n * 11.0;
-    q.z += 1.9*sin(q.x*.88 + q.y*.52) + relief*1.9;
-    q.y *= 2.2;
-    float storm = .5*astraField(q) + .28*astraField(q*2.25) + .15*astraField(q*5.1) + .07*astraField(q*12.5);
-    float cloud = smoothstep(.47,.73,storm);
-    vec3 air = vec3(.026,.079,.16) * (1.0 - smoothstep(-.3,.2,incidence));
-    return mix(surface, vec3(.78,.84,.92), .86*cloud) * max(.064, light) + .088*air;
+// Inverse stereographic projection keeps the limb circular even away from the
+// optical axis. Match the perspective scale at the centre of the viewport.
+vec3 astraSkyRay(vec3 ray, vec3 forward) {
+    vec3 plane = ray / max(dot(ray, forward), .001) - forward;
+    float r2 = .25 * dot(plane, plane);
+    return (plane + forward * (1.0 - r2)) / (1.0 + r2);
+}
+
+// World-fixed galactic dust, with a dark central lane and localized emission.
+vec3 astraNebula(vec3 ray) {
+    float d = dot(ray, normalize(vec3(.38,.86,-.34)));
+    if (abs(d) > .62) return vec3(0.0);
+    vec3 p = ray * 7.0 + vec3(3,12,17);
+    float swirl = astraField(p);
+    p.y += swirl * 1.8;
+    float lace = .54*astraField(p*1.8) + .28*astraField(p.zxy*4.5)
+               + .13*astraField(p*12.3) + .05*astraField(p.yzx*28.0);
+    float lane = d + .19*(swirl-.5) + .12*(lace-.5);
+    float dust = exp(-lane*lane*19.0) * smoothstep(.24,.75,lace);
+    dust *= .25 + .75*smoothstep(.01,.09,abs(lane));
+    vec3 tint = mix(vec3(.015,.034,.077), vec3(.074,.026,.060), smoothstep(.35,.79,swirl));
+    float knots = smoothstep(.57,.81,lace) * exp(-lane*lane*36.0);
+    return (dust*tint + vec3(.044,.054,.083)*knots) * (1.0-smoothstep(.42,.62,abs(d)));
+}
+
+vec3 astraOrbitEarth(vec3 n, vec3 sun, vec3 ray) {
+    float incidence = dot(n,sun);
+    float day = smoothstep(-.20,.29,incidence);
+    float grazing = 1.0 - clamp(dot(n,-ray),0.0,1.0);
+    vec3 p = n * 5.6 + vec3(9,13,2);
+    float relief = .51*astraField(p) + .26*astraField(p.yzx*2.1)
+                 + .13*astraField(p.zxy*4.5) + .06*astraField(p*10.2)
+                 + .028*astraField(p*23.2) + .012*astraField(p*52.0);
+    // Break up the coast, mountain ridges and ocean glint at low orbital altitudes.
+    float closeUp = AstraSceneActive < .5 ? 1.0 : 1.0-smoothstep(1.15,1.85,length(AstraEarth));
+    closeUp *= smoothstep(.04, .32, 1.0-grazing);
+    vec3 detailPos = n*355.0;
+    float detail = .5;
+    if (closeUp > 0.0) {
+        detail = mix(detail, .56*astraField(detailPos) + .29*astraField(detailPos.yzx*2.3)
+                     + .15*astraField(detailPos.zxy*5.7), closeUp);
+    }
+    relief += (detail-.5)*.026;
+    float land = smoothstep(.515,.521,relief);
+    float shelf = smoothstep(.46,.521,relief);
+    vec3 sea = mix(vec3(.008,.054,.196),vec3(.012,.26,.34),shelf*shelf);
+    float ripples = .63*detail + .37*astraField(n*122.0);
+    sea *= .85 + .34*ripples;
+    sea += vec3(.85,.80,.62)*pow(max(0.0,dot(reflect(ray,n),sun)),69.0)*(.05+.34*ripples*ripples);
+    float ridge = abs(2.0*(.5*astraField(p*29.0)+.5*detail)-1.0);
+    float peaks = smoothstep(.54,.69,relief) * (1.0-ridge);
+    vec3 rock = mix(vec3(.042,.149,.073),vec3(.42,.29,.156),smoothstep(.56,.74,relief));
+    rock = mix(rock,vec3(.85,.89,.93),smoothstep(.67,.93,peaks));
+    vec3 surface = mix(sea,rock*(.57+.84*ridge+.52*detail),land);
+    // Evaluate weather on a slightly larger shell, not painted onto the terrain.
+    float cosView = max(0.0,dot(n,-ray));
+    vec3 cloudN = normalize(n - ray * (sqrt(cosView*cosView+.004)-cosView));
+    vec3 q = cloudN*17.0;
+    q.z += 1.55*sin(q.x*.71 + q.y*.38) + 1.7*astraField(q*.63);
+    q.y *= 2.4;
+    if (closeUp > 0.0)
+        q += .32*closeUp*vec3(astraField(q*2.4),astraField(q.zxy*3.6),astraField(q.yzx*5.2));
+    float storm = .46*astraField(q) + .27*astraField(q*2.25) + .15*astraField(q*5.1)
+                + .08*astraField(q*12.5) + .04*astraField(q*31.0);
+    if (closeUp > 0.0) {
+        vec3 billow = cloudN*335.0 + q*3.2;
+        float flecks = .54*astraField(billow) + .30*astraField(billow.yzx*2.1) + .16*astraField(billow.zxy*5.3);
+        storm += closeUp * (.25*(flecks-.49) + .12*(astraField(q*7.7)-.5));
+    }
+    float cloud = smoothstep(.43+.044*closeUp,.705-.034*closeUp,storm);
+    float shadow = smoothstep(.43,.65,storm + .16*(astraField(q + sun*.32)-.5));
+    surface *= 1.0 - shadow*.54;
+    vec3 clouds = mix(vec3(.44,.56,.68),vec3(1.18,1.23,1.28),smoothstep(.48,.74,storm));
+    vec3 ground = mix(surface,clouds,cloud*.95) * (.30 + .24*day + .98*max(incidence,0.0));
+    vec3 air = mix(vec3(.028,.084,.18), vec3(.064,.31,.72),day);
+    return ground + air*(.13 + .42*grazing*grazing + .73*pow(grazing,6.0));
 }
 
 // Reuse the existing Earth and Moon surfaces for the lunar sky.
@@ -88,10 +149,7 @@ vec4 astraStationBody(vec3 ray, vec3 sun) {
         vec3 normal = normalize(ray * (earth ? earthHit : moonHit) - (earth ? AstraEarth : AstraMoon));
         float lighting = .025 + 1.15 * max(dot(normal, sun), 0.0);
         if (earth) {
-            vec3 color = astraOrbitEarth(normal, lighting, dot(normal, sun));
-            float limb = pow(1.0 - max(0.0, dot(normal, -ray)), 5.0);
-            color += vec3(.035, .11, .21) * limb * max(.1, dot(normal, sun));
-            return vec4(color, 1.0);
+            return vec4(astraOrbitEarth(normal, sun, ray), 1.0);
         }
         return vec4(astraLunarSurface(normal) * lighting, 1.0);
     }
@@ -106,13 +164,16 @@ vec3 astraStationSky(vec3 ray) {
     if (body.a == 0.0) {
         float sunDisc = smoothstep(cos(AstraSunRadius * 1.12), max(cos(AstraSunRadius * .88), cos(AstraSunRadius * 1.12) + 1e-7), dot(ray, sun));
         color += vec3(5.5, 4.9, 3.9) * sunDisc;
+        color += astraNebula(ray);
         float hash = astraHash(floor(ray * 850.0));
         float stars = step(.9991, hash);
         color += stars * mix(vec3(.65, .75, 1), vec3(1, .88, .72), astraHash(floor(ray * 851.0))) * .65;
         float earthAngle = acos(clamp(dot(ray, normalize(AstraEarth)), -1.0, 1.0));
         float edge = asin(clamp(1.0 / length(AstraEarth), 0.0, 1.0));
-        float air = exp(-max(0.0, earthAngle - edge) / .003) * step(earthAngle, edge + .02);
-        color += vec3(.025, .09, .19) * air / max(1.0, length(AstraEarth) * .7);
+        float width = min(.017, .018*edge);
+        float dist = max(0.0,earthAngle-edge) / max(width,.00001);
+        vec3 limb = vec3(.085,.39,.88)*exp(-dist*2.9) + vec3(.015,.064,.23)*exp(-dist*.7);
+        color += limb * (.36 + .64*smoothstep(-.20,.29,dot(ray-normalize(AstraEarth),sun)));
     }
     float path = exp(-max(0.0, ray.y) * 2.4);
     float daylight = smoothstep(-.16, .22, sun.y);

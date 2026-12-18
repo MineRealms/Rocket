@@ -234,6 +234,8 @@ public final class TelemetryCenterMachine extends MultiblockControllerMachine im
                 }
             }
             double watts = clear ? CelestialService.photovoltaicPower(level.dimension().location(), 49, .2) : 0;
+            if (watts > 0) watts *= cn.minerealms.ImmersiveAstra.environment.weather.PlanetWeather.transmission(level,
+                    getPos().relative(front.getOpposite(),4).above());
             availableWatts = Double.isFinite(watts) ? Math.max(0,watts) : 0;
         }
         if (availableWatts <= 0) return;

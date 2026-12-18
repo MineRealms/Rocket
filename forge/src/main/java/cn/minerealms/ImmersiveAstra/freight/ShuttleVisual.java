@@ -191,13 +191,16 @@ final class ShuttleVisual {
             }
         }
 
-        void advance(long now) {
+        Vec3 positionAt(long now) {
             double fraction = Math.max(0, Math.min(1, (now - legStart) / (double) PORT_TICKS));
             double offset = movement == 0 ? 0 : movement > 0 ? fraction : 1 - fraction;
             offset = offset * offset * (3 - 2 * offset);
-            var point = dock.add(direction.scale(offset * 48)).add(0, 16 * offset * offset, 0);
-            if (!level.hasChunkAt(BlockPos.containing(point)) || !level.getWorldBorder().isWithinBounds(BlockPos.containing(point))
-                    || level.players().stream().noneMatch(player -> player.distanceToSqr(point) < 128 * 128)) {
+            return dock.add(direction.scale(offset * 48)).add(0, 16 * offset * offset, 0);
+        }
+
+        void advance(long now) {
+            var point = positionAt(now);
+            if (!level.hasChunkAt(BlockPos.containing(point)) || !level.getWorldBorder().isWithinBounds(BlockPos.containing(point))) {
                 discard();
                 return;
             }
@@ -225,10 +228,10 @@ final class ShuttleVisual {
         }
     }
 
-    static void showFreighter(MinecraftServer server, UUID ship, FreightAddress yard, FreightAddress terminal,
+    static boolean placeFreighter(MinecraftServer server, UUID ship, FreightAddress yard, FreightAddress terminal,
                               long now, long legStart, int movement) {
         var level = terminal.level(server);
-        if (level == null || !level.hasChunkAt(terminal.pos())) return;
+        if (level == null || !level.hasChunkAt(terminal.pos())) return false;
         var port = level.getBlockState(terminal.pos());
         Direction heading = port.hasProperty(HorizontalDirectionalBlock.FACING)
                 ? port.getValue(HorizontalDirectionalBlock.FACING) : Direction.SOUTH;
@@ -260,6 +263,12 @@ final class ShuttleVisual {
         scene.legStart = legStart;
         scene.movement = movement;
         scene.engine=cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.drive(level,ship);
+        var position = BlockPos.containing(scene.positionAt(now));
+        if (level.getWorldBorder().isWithinBounds(position)) {
+            FreightData.lease(server, ship, new FreightAddress(level, position), 2);
+        }
+        scene.advance(now);
+        return scene.visual != null && scene.visual.isAlive() && scene.visual.position().distanceToSqr(dock) < .01;
     }
 
     static void clearFreighters(MinecraftServer server) {

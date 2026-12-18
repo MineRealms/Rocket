@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.frontier.exchange;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
+import cn.minerealms.ImmersiveAstra.storage.NpcGunfire;
 import cn.minerealms.ImmersiveAstra.storage.NpcSight;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -14,6 +15,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -21,6 +23,8 @@ import net.minecraft.world.item.trading.Merchant;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.VanillaGameEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.event.entity.player.*;
@@ -107,6 +111,23 @@ public final class ExchangeLaw {
             player.getPersistentData().putLong(EXPIRY, event.getOriginal().getPersistentData().getLong(EXPIRY));
     }
 
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void projectileFired(EntityJoinLevelEvent event) {
+        onShot(NpcGunfire.discharge(event));
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void rayFired(VanillaGameEvent event) {
+        onShot(NpcGunfire.discharge(event));
+    }
+
+    private static void onShot(NpcGunfire.Discharge shot) {
+        if (shot == null) return;
+        var level = shot.player().serverLevel();
+        var site = ExchangeSite.at(level, shot.origin(), shot.bombing());
+        if (site != null) alarm(level, site, shot.player());
+    }
+
     static boolean weapon(ItemStack stack) {
         if (stack.isEmpty()) return false;
         if (stack.getItem() instanceof ProjectileWeaponItem
@@ -136,6 +157,7 @@ public final class ExchangeLaw {
         if (player.containerMenu instanceof MerchantMenu && wanted(player) && !brokerSession(player))
             player.closeContainer();
         var site = ExchangeSite.at(level, player.blockPosition());
+        if (site != null) site.reinforce(level);
         ExchangeTerminal.tick(player, site);
         if (site == null || player.isSpectator() || !player.isHolding(ExchangeLaw::weapon)) {
             ARMED.remove(player);
@@ -196,6 +218,25 @@ public final class ExchangeLaw {
     public static boolean protectedBlock(Level world, BlockPos pos) {
         return world instanceof ServerLevel level && ExchangeSite.onMars(level) && level.getServer().isSameThread()
                 && ExchangeSite.at(level, pos) != null;
+    }
+
+    // Gun kits place entities, so Forge's block placement event cannot protect the hall.
+    public static boolean blockGunDeployment(ServerLevel level, Player user, BlockPos base, AABB footprint) {
+        if (!ExchangeSite.onMars(level)) return false;
+        var site = ExchangeSite.at(level, user.blockPosition());
+        if (site == null) site = ExchangeSite.at(level, base);
+        if (site == null) {
+            var from = BlockPos.containing(footprint.minX, footprint.minY, footprint.minZ);
+            var to = BlockPos.containing(Math.nextDown(footprint.maxX), Math.nextDown(footprint.maxY),
+                    Math.nextDown(footprint.maxZ));
+            for (var pos : BlockPos.betweenClosed(from, to)) {
+                site = ExchangeSite.at(level, pos);
+                if (site != null) break;
+            }
+        }
+        if (site == null) return false;
+        if (user instanceof ServerPlayer player) alarm(level, site, player);
+        return true;
     }
 
     private static boolean violation(ServerPlayer player, BlockPos pos) {

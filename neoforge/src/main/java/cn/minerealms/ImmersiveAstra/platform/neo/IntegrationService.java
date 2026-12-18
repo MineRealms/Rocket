@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.platform.neo;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.compat.builtin.BuiltinPlanetProvider;
@@ -187,7 +188,7 @@ public final class IntegrationService {
     }
 
     @SubscribeEvent public static void commands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("astra")
+        IaCommands.mount(event.getDispatcher(), IaCommands.admin()
                 .then(Commands.literal("integration").requires(source -> source.hasPermission(2)).executes(context -> {
                     IntegrationSnapshot snapshot = serverState;
                     context.getSource().sendSuccess(() -> Component.literal(snapshot == null ? "not ready"

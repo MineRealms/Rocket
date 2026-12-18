@@ -81,6 +81,11 @@ public final class StationNetwork {
             cn.minerealms.ImmersiveAstra.space.SpaceFields.writeStation(player.level(),current.anchor(),root);
             root.putUUID("Current",current.id);
             root.putInt("CurrentSlot",current.slot);
+            if (current.stacked() && current.commissioned && !current.isElevator()) {
+                root.putLong("ArrayOrigin",current.anchor().asLong());
+                root.putBoolean("ArrayDrives",current.phased() && current.openPassages && current.compositeShell && current.solarPedestals);
+                root.putInt("ArrayStart",current.layout() == StationLayout.EXTENDED ? 7 : current.phased() ? 2 : 1);
+            }
             root.putString("CurrentBody",current.body);
             root.putLong("Revision",current.revision);
         }

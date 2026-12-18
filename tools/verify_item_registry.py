@@ -11,6 +11,9 @@ TEMPLATES = LEGACY - {'s0_floor'}
 
 
 FORGE_EXPANSION = set("""
+interstellar_raider_spawn_egg elite_interstellar_raider_spawn_egg interstellar_omen_potion assassin_potion
+space_fighter_kit space_bomber_kit anti_air_gun_kit ground_machine_gun_kit
+anti_air_round ground_machine_gun_round
 exchange_white_bricks exchange_key interstellar_trader_spawn_egg exchange_guard_spawn_egg ceres_black_marketeer_spawn_egg
 sulfur_cress prism_grain europan_iceleaf europa_tempered_glass
 europa_brine_pearl europa_magic_gel europa_gravity_barrier proxima_survey_tracker
@@ -43,6 +46,10 @@ def verify_models(archive, names, items, pages):
                 png = root + 'textures/' + texture.removeprefix(PREFIX) + '.png'
                 check(png in names, f'{path} references missing {png}')
 
+    # Check every model, including placed blocks not reachable from their inventory models.
+    for path in sorted(names):
+        if path.startswith(root + "models/") and path.endswith(".json"):
+            visit(path)
     for key in pages:
         if items[key][0] != 'GT 控制器':
             visit(f'{root}models/item/{key}.json')
@@ -64,13 +71,15 @@ def read_dump(dump, jar):
     check(items and pages.keys() == items.keys() - LEGACY, f'Unclassified items in {dump}')
     with ZipFile(jar) as archive:
         names = set(archive.namelist())
-        check(not any(p.startswith('audit/') or p.endswith('/SalvageAudit.class') for p in names),
+        fixture_classes = ('/SalvageAudit.class', '/VesselAudit.class', '/CabinRecoveryProbe.class',
+                           '/FreightRecoveryProbe.class', '/AuditFixesFixture.class', '/OrbitalLoopFixture.class')
+        check(not any(p.startswith('audit/') or p.endswith(fixture_classes) for p in names),
               f'Audit code in {jar}')
         verify_models(archive, names, items, pages)
         for locale in ('zh_cn', 'en_us'):
             lang = {}
             for name in sorted(names):
-                if name.startswith('assets/immersiveastra') and name.endswith(f'/lang/{locale}.json'):
+                if name.startswith(('assets/immersiveastra', 'assets/ia_weather/')) and name.endswith(f'/lang/{locale}.json'):
                     lang.update(json.loads(archive.read(name)))
             for path, page in pages.items():
                 tab = f'itemGroup.immersiveastra.{page}'
@@ -87,7 +96,7 @@ def verify_recipes(forge, neo):
         return set(dump.with_name('catalog-recipes.txt').read_text(encoding='utf-8').splitlines())
 
     f, n = read(forge), read(neo)
-    common = {'assembler/hv/mission_control', 'assembler/station/station_core',
+    common = {'assembler/hv/mission_control', 'assembler/station/station_core', 'assembler/station/s0_solar_base',
               'assembler/station_engineering/hull_pack', 'assembly_line/station_laminated_matrix',
               'assembly_line/station_precision_feed'}
     for fuel in ('light_fuel', 'kerosene', 'rp_1_rocket_fuel'):

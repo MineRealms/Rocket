@@ -120,7 +120,14 @@ public final class ElevatorCabinEntity extends Entity implements FlightVehicle {
         return anchor(onGround).add(0, distance - (onGround ? 0 : LENGTH), 0);
     }
 
-    boolean nearHandoff(double distance) { return Math.abs(distance - CROSSING) <= 256; }
+    // The orbital platform is just 64 blocks from the seam. Prepare on door closure there.
+    public static final int PREPARE_BLOCKS = 2048;
+    public boolean preparingDescent() {
+        return !ground() && countdown() > 0 && !moving() && !serverCrossing && !getPassengers().isEmpty();
+    }
+    @Override public boolean canPrepareBoundary() { return canCrossBoundary() || preparingDescent(); }
+
+    boolean nearHandoff(double distance) { return Math.abs(distance - CROSSING) <= PREPARE_BLOCKS; }
 
     boolean requiresTransfer(double distance, boolean destinationGround) {
         return ground() != destinationGround && (ground() ? distance >= CROSSING : distance <= CROSSING);
@@ -142,7 +149,7 @@ public final class ElevatorCabinEntity extends Entity implements FlightVehicle {
     }
 
     public FlightRoute handoffRoute() {
-        if (!(level() instanceof ServerLevel server) || !canCrossBoundary()) return null;
+        if (!(level() instanceof ServerLevel server) || !canPrepareBoundary()) return null;
         var target = ground() ? StationService.host(server.getServer()) : Level.OVERWORLD;
         var from = PlanetRegistry.environment(level().dimension());
         var to = PlanetRegistry.environment(target);

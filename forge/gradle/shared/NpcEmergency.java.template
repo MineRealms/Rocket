@@ -24,6 +24,7 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
@@ -58,9 +59,11 @@ import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.event.VanillaGameEvent;
 import @PACKAGE@.NpcTask.Outcome;
 import @PACKAGE@.NpcTask.Reason;
 
@@ -339,6 +342,31 @@ public final class NpcEmergency {
         return job != null && job.kind == Kind.OBSTRUCTION && reservedNearby(incidents, worker, job, level.getGameTime());
     }
 
+    public static boolean armoredDriver(ServerPlayer player) {
+        var vehicle = player.getVehicle();
+        if (vehicle == null || vehicle.getFirstPassenger() != player || !player.isAlive() || player.isSpectator())
+            return false;
+        var id = BuiltInRegistries.ENTITY_TYPE.getKey(vehicle.getType());
+        return id.getNamespace().equals("immersiveastra")
+                && (id.getPath().equals("armored_vehicle") || id.getPath().equals("spring_tank"));
+    }
+
+    @FunctionalInterface
+    public interface HouseDamage {
+        void record(ServerLevel level, BlockPos pos, BlockState before);
+    }
+
+    // Ramming calls Level.destroyBlock directly, bypassing the player mining mixin.
+    // BLOCK_DESTROY supplies the original state only after the removal succeeded.
+    public static void onRamDamage(VanillaGameEvent event, HouseDamage damage) {
+        if (event.getVanillaEvent() != GameEvent.BLOCK_DESTROY || !(event.getLevel() instanceof ServerLevel level)
+                || !(event.getCause() instanceof ServerPlayer driver) || !armoredDriver(driver)) return;
+        var previous = event.getContext().affectedState();
+        if (previous == null || previous.isAir()) return;
+        var pos = BlockPos.containing(event.getEventPosition());
+        if (level.hasChunkAt(pos) && level.isEmptyBlock(pos)) damage.record(level, pos, previous);
+    }
+
     public static void trackRepair(ServerLevel level, BlockPos pos, BlockState previous) {
         if (previous.hasBlockEntity() || !previous.getFluidState().isEmpty() || previous.getBlock().asItem() == Items.AIR) return;
         var incidents = incidents(level);
@@ -465,6 +493,96 @@ public final class NpcEmergency {
         return isWalkway(level.getBlockState(pos.below())) || nextToDoor(level, pos);
     }
 
+    // Long-lived intent belongs to the resident. Route, work order leases and suppliers
+    // are re-evaluated against the live settlement board, never restored from a save.
+    private static final String GOAL = "AstraBuildingGoal";
+    private static final String STAND = "AstraWorkStand";
+    private long nextStandAttempt;
+
+    public boolean hasCommitment() {
+        var memory = mob.getPersistentData();
+        return isWorking() || memory.contains(GOAL) || memory.contains(STAND);
+    }
+
+    public void abandonCivilianWork() {
+        stop();
+        mob.getPersistentData().remove(GOAL);
+        mob.getPersistentData().remove(STAND);
+    }
+
+    private CompoundTag location(BlockPos pos) {
+        var tag = new CompoundTag();
+        tag.putString("Dimension", mob.level().dimension().location().toString());
+        tag.putLong("Settlement", settlement);
+        tag.putLong("Pos", pos.asLong());
+        return tag;
+    }
+
+    private boolean local(CompoundTag tag, long district) {
+        return tag.getLong("Settlement") == district
+                && tag.getString("Dimension").equals(mob.level().dimension().location().toString());
+    }
+
+    private void remember(Incident job) {
+        var tag = location(job.pos);
+        tag.putString("Kind", job.kind.name());
+        tag.putLong("ReportedAt", job.reportedAt);
+        mob.getPersistentData().put(GOAL, tag);
+    }
+
+    private @Nullable Incident remembered(@Nullable Incidents board, long district) {
+        var memory = mob.getPersistentData();
+        if (!memory.contains(GOAL)) return null;
+        var tag = memory.getCompound(GOAL);
+        var job = board == null ? null : board.jobs.get(BlockPos.of(tag.getLong("Pos")));
+        if (job != null && local(tag, district) && tag.getLong("ReportedAt") == job.reportedAt
+                && tag.getString("Kind").equals(job.kind.name())) return job;
+        memory.remove(GOAL);
+        return null;
+    }
+
+    private void saveStand() {
+        if (liftHeight == 0) {
+            mob.getPersistentData().remove(STAND);
+            return;
+        }
+        var tag = location(liftBase);
+        tag.putInt("Height", liftHeight);
+        mob.getPersistentData().put(STAND, tag);
+    }
+
+    // Only the recorded column can be reused or reclaimed. Player placements,
+    // broken supports and a change of settlement invalidate ownership.
+    private boolean restoreStand(ServerLevel level, long district, Predicate<BlockPos> inClaim) {
+        var memory = mob.getPersistentData();
+        if (!memory.contains(STAND) || level.getGameTime() < nextStandAttempt) return false;
+        var tag = memory.getCompound(STAND);
+        var base = BlockPos.of(tag.getLong("Pos"));
+        int height = tag.getInt("Height");
+        if (!local(tag, district) || height < 1 || height > NpcRescue.STARTER_BLOCKS) {
+            memory.remove(STAND);
+            return false;
+        }
+        if (!level.hasChunkAt(base) || !base.closerToCenterThan(mob.position(), RESPONSE_RANGE)) return false;
+        for (int i = 0; i < height; i++) {
+            if (!ownsStep(level, base.above(i), inClaim)) {
+                memory.remove(STAND);
+                return false;
+            }
+        }
+        settlement = district;
+        lift = new NpcRescue(mob, List::of, () -> false, inClaim);
+        liftBase = base;
+        liftHeight = height;
+        return true;
+    }
+
+    private boolean ownsStep(ServerLevel level, BlockPos pos, Predicate<BlockPos> inClaim) {
+        var board = incidents(level);
+        return level.hasChunkAt(pos) && inClaim.test(pos) && level.getBlockState(pos).is(Blocks.COBBLESTONE)
+                && (board == null || board.placements.get(pos) != Blocks.COBBLESTONE);
+    }
+
     public boolean begin(ServerLevel level, Predicate<BlockPos> inClaim, long settlement) {
         return begin(level, inClaim, settlement, false);
     }
@@ -476,7 +594,7 @@ public final class NpcEmergency {
     private boolean begin(ServerLevel level, Predicate<BlockPos> inClaim, long settlement, boolean urgentOnly) {
         var incidents = incidents(level);
         long now = level.getGameTime();
-        if (assigned != null && assigned.kind == Kind.TNT) return false;
+        if (!urgentOnly && isWorking() || assigned != null && assigned.kind == Kind.TNT) return false;
         if (mob.isBaby() || urgentOnly && (incidents == null || incidents.jobs.isEmpty())
                 || now < (urgentOnly ? nextUrgentSearch : nextSearch)) return false;
         if (urgentOnly) nextUrgentSearch = now + 2 + (mob.getId() & 3);
@@ -487,6 +605,7 @@ public final class NpcEmergency {
         Incident best = null;
         NpcWorkshop.Order assistance = null;
         double bestScore = Double.NEGATIVE_INFINITY;
+        var commitment = urgentOnly ? null : remembered(incidents, settlement);
         for (var job : incidents == null ? List.<Incident>of() : incidents.jobs.values()) {
             if (job.expired(now)
                     || assigned != null && job.kind.ordinal() >= assigned.kind.ordinal()
@@ -529,6 +648,8 @@ public final class NpcEmergency {
                 else if (job.door() || job.pos.getY() == mob.getBlockY() - 1) score += 10;
                 score -= Math.max(0, job.pos.getY() - mob.getBlockY() - 3) * 1.5;
             }
+            // Resume the same feasible job ahead of routine work but never ahead of a hazard.
+            if (job == commitment && request == null) score = 500;
             if (score <= bestScore || request == null && reservedNearby(incidents, mob, job, now)) continue;
             best = job;
             bestScore = score;
@@ -540,9 +661,20 @@ public final class NpcEmergency {
             nextSnowSurvey = now + 24 + (mob.getId() & 15);
             best = findSnow(level, incidents, inClaim, now);
         }
-        if (best == null || !best.kind.urgent() && !ForgeEventFactory.getMobGriefingEvent(level, mob)) return false;
+        if (best == null || !best.kind.urgent()) {
+            if (urgentOnly || !ForgeEventFactory.getMobGriefingEvent(level, mob)) return false;
+            if (restoreStand(level, settlement, inClaim)
+                    && (best == null || best != commitment || assistance != null
+                        || !mob.blockPosition().equals(liftBase.above(liftHeight)))) {
+                // We left the stand to deal with danger. Retrieve it before starting a new column.
+                descending = true;
+                giveUp = now + 140;
+                nextMove = now;
+                return true;
+            }
+            if (best == null) return false;
+        } else stop();
         if (incidents == null) incidents = journal(level);
-        stop();
         this.settlement = settlement;
         assigned = best;
         task.begin(assistance == null ? best.kind.name() : "SUPPLY", best.pos,
@@ -551,6 +683,7 @@ public final class NpcEmergency {
         if (assistance != null) {
             workshop.accept(assistance, now);
         } else {
+            if (best.kind == Kind.REPAIR || best.kind == Kind.OBSTRUCTION) remember(best);
             best.responder = mob.getUUID();
             best.order = null;
             if (workshop != null && best.kind == Kind.REPAIR && (NpcWoodPlan.supported(best.previous.getBlock().asItem())
@@ -639,10 +772,7 @@ public final class NpcEmergency {
         var job = assigned;
         if (job == null) return false;
         long now = level.getGameTime();
-        if (now >= giveUp) {
-            defer(level, job, Reason.TIMEOUT);
-            return false;
-        }
+        if (now >= giveUp) return defer(level, job, Reason.TIMEOUT);
         if (!inClaim.test(job.pos) || !level.hasChunkAt(job.pos) || !job.stillPresent(level.getBlockState(job.pos))
                 || job.door() && (!inClaim.test(job.pos.above()) || !level.isEmptyBlock(job.pos.above()))
                 || (job.kind == Kind.SNOW ? journal(level).sweeps : journal(level).jobs).get(job.pos) != job
@@ -651,8 +781,8 @@ public final class NpcEmergency {
             if (job.playerIntervened && mob.getUUID().equals(job.responder))
                 task.end(Outcome.INTERVENED, Reason.PLAYER);
             else task.end(Outcome.INTERRUPTED, Reason.WORLD_CHANGED);
-            stop();
-            return false;
+            if (job == remembered(incidents(level), settlement)) mob.getPersistentData().remove(GOAL);
+            return finishStand(level);
         }
         if (job.order == null) job.assignedUntil = now + 40;
         if (job.order != null) {
@@ -665,33 +795,29 @@ public final class NpcEmergency {
                 case WORKING -> { return true; }
                 case DELIVERED -> {
                     task.end(Outcome.SUCCESS, Reason.NONE);
-                    stop();
-                    return false;
+                    return finishStand(level);
                 }
-                case BLOCKED -> {
-                    defer(level, job, workshop.failure());
-                    return false;
-                }
+                case BLOCKED -> { return defer(level, job, workshop.failure()); }
                 case READY -> { /* Builder now owns a real replacement. */ }
             }
         }
         var center = job.pos.getCenter();
         mob.getLookControl().setLookAt(center.x, center.y, center.z, 30, 30);
         if (lift != null && (lift.inJump() || !mob.onGround())) {
-            if (lift.inJump() && lift.stepUp(level) && !lift.inJump()) liftHeight++;
+            if (lift.inJump() && lift.stepUp(level) && !lift.inJump()) {
+                liftHeight++;
+                saveStand();
+            }
             return true;
         }
         if (canWorkFrom(level, job, mob.getEyePosition())) {
             task.action(job.kind == Kind.REPAIR ? NpcTask.Action.RESTORE : NpcTask.Action.CLEAR);
             if (finish(level, job)) {
+                if (job.kind == Kind.REPAIR || job.kind == Kind.OBSTRUCTION) mob.getPersistentData().remove(GOAL);
                 task.end(Outcome.SUCCESS, Reason.NONE);
-                if (liftHeight > 0) {
-                    descending = true;
-                    return true;
-                }
-                stop();
-            } else defer(level, job, Reason.NO_PROGRESS);
-            return false;
+                return finishStand(level);
+            }
+            return defer(level, job, Reason.NO_PROGRESS);
         }
         var navigation = mob.getNavigation();
         if (now < nextMove || approachPath != null && navigation.getPath() == approachPath && !navigation.isDone())
@@ -702,6 +828,8 @@ public final class NpcEmergency {
         if ((job.kind == Kind.REPAIR || job.kind == Kind.SNOW) && navigation instanceof NpcGroundNavigation ground
                 && !ground.readyForWorkPath()) return true;
         nextMove = now + 15;
+        // Once on a work stand, either reach this job or take down the stand before walking away.
+        if (liftHeight > 0) return raiseStand(level, job, inClaim) || defer(level, job, Reason.UNREACHABLE);
         var destinations = approachPositions(level, job);
         var path = destinations.isEmpty() ? null : mob.getNavigation().createPath(destinations, 0);
         if (path != null && path.canReach() && mob.getNavigation().moveTo(path, 1.12)) {
@@ -710,13 +838,13 @@ public final class NpcEmergency {
         }
         if ((job.kind == Kind.REPAIR || job.kind == Kind.OBSTRUCTION) && job.pos.getY() - mob.getBlockY() >= 4
                 && raiseStand(level, job, inClaim)) return true;
-        defer(level, job, Reason.UNREACHABLE);
-        return false;
+        return defer(level, job, Reason.UNREACHABLE);
     }
 
     private boolean raiseStand(ServerLevel level, Incident job, Predicate<BlockPos> inClaim) {
         if (!mob.onGround() || !ForgeEventFactory.getMobGriefingEvent(level, mob)) return false;
         if (lift == null) {
+            if (mob.getPersistentData().contains(STAND)) return false;
             // Use only the responder's finite reusable reserve, never the materials for the order.
             lift = new NpcRescue(mob, List::of, () -> false, inClaim);
             var nearby = new LinkedHashSet<BlockPos>();
@@ -724,14 +852,7 @@ public final class NpcEmergency {
             for (var base : BlockPos.betweenClosed(pos.offset(-2, 0, -2), pos.offset(2, 0, 2))) {
                 if (!level.hasChunkAt(base) || !level.getBlockState(base.below()).isFaceSturdy(level, base.below(), Direction.UP)
                         || isWalkway(level.getBlockState(base.below()))) continue;
-                for (int rise = 1; rise <= lift.blocksAvailable(); rise++) {
-                    var next = base.above(rise);
-                    if (!inClaim.test(next.below()) || !level.isEmptyBlock(next.below())
-                            || !level.isEmptyBlock(next) || !level.isEmptyBlock(next.above())) break;
-                    if (!canWorkFrom(level, job, Vec3.atBottomCenterOf(next).add(0, mob.getEyeHeight(), 0))) continue;
-                    nearby.add(base.immutable());
-                    break;
-                }
+                if (reachableFromStand(level, job, inClaim, base)) nearby.add(base.immutable());
             }
             if (nearby.contains(mob.blockPosition())) liftBase = mob.blockPosition().immutable();
             else {
@@ -742,29 +863,68 @@ public final class NpcEmergency {
                 return true;
             }
         }
-        if (!mob.blockPosition().equals(liftBase.above(liftHeight)) || !inClaim.test(mob.blockPosition())) return false;
-        return lift.stepUp(level);
+        return mob.blockPosition().equals(liftBase.above(liftHeight))
+                && reachableFromStand(level, job, inClaim, mob.blockPosition()) && lift.stepUp(level);
+    }
+
+    private boolean reachableFromStand(ServerLevel level, Incident job, Predicate<BlockPos> inClaim, BlockPos base) {
+        int available = lift.blocksAvailable();
+        for (int rise = 1; rise <= available; rise++) {
+            var next = base.above(rise);
+            if (!inClaim.test(next.below()) || !level.isEmptyBlock(next.below())
+                    || !level.isEmptyBlock(next) || !level.isEmptyBlock(next.above())) break;
+            if (canWorkFrom(level, job, Vec3.atBottomCenterOf(next).add(0, mob.getEyeHeight(), 0))) return true;
+        }
+        return false;
+    }
+
+    private boolean finishStand(ServerLevel level) {
+        if (liftHeight == 0) {
+            stop();
+            return false;
+        }
+        // A changed target or timeout ends the job, not ownership of the temporary steps.
+        lift.stop();
+        descending = true;
+        giveUp = Math.max(giveUp, level.getGameTime() + 20L * (liftHeight + 1));
+        return true;
     }
 
     private boolean lowerStand(ServerLevel level, Predicate<BlockPos> inClaim) {
-        if (level.getGameTime() < giveUp && !mob.onGround()) return true;
-        if (liftHeight > 0 && level.getGameTime() < giveUp) {
+        long now = level.getGameTime();
+        if (now < giveUp && !mob.onGround()) return true;
+        if (liftHeight > 0 && now < giveUp) {
             var top = liftBase.above(liftHeight - 1);
-            if (mob.blockPosition().equals(top.above()) && inClaim.test(top) && level.getBlockState(top).is(Blocks.COBBLESTONE)
-                    && !playerObstruction(level, top) && ForgeEventFactory.getMobGriefingEvent(level, mob)
-                    && level.getEntities(mob, new AABB(top.above()), entity -> entity.isAlive() && entity.isPickable()).isEmpty()
-                    && level.removeBlock(top, false)) {
+            if (!ownsStep(level, top, inClaim) || !ForgeEventFactory.getMobGriefingEvent(level, mob)) {
+                stop();
+                return false;
+            }
+            var eyes = mob.getEyePosition();
+            if (!mob.blockPosition().equals(top.above()) && !canTouch(level, top, eyes, top.getCenter())) {
+                var navigation = mob.getNavigation();
+                if (approachPath != null && navigation.getPath() == approachPath && !navigation.isDone()) return true;
+                if (now < nextMove) return true;
+                nextMove = now + 15;
+                var path = NpcStoragePath.approach(level, mob, liftBase);
+                if (path != null && path.canReach() && navigation.moveTo(path, 1.05)) {
+                    approachPath = navigation.getPath();
+                    return true;
+                }
+            } else if (level.getEntities(mob, new AABB(top.above()),
+                    entity -> entity.isAlive() && entity.isPickable()).isEmpty() && level.removeBlock(top, false)) {
                 lift.returnStep();
                 liftHeight--;
+                saveStand();
                 mob.swing(InteractionHand.MAIN_HAND);
                 return true;
             }
         }
+        if (liftHeight > 0) nextStandAttempt = now + 100;
         stop();
         return false;
     }
 
-    private void defer(ServerLevel level, Incident job, Reason reason) {
+    private boolean defer(ServerLevel level, Incident job, Reason reason) {
         long now = level.getGameTime();
         task.end(Outcome.FAILED, reason);
         retryAt.put(job.pos, now + 140);
@@ -777,7 +937,7 @@ public final class NpcEmergency {
             if (reason == Reason.MISSING || reason == Reason.RECIPE || job.consecutiveFailures >= 3)
                 job.retryAfter = now + (60L << (job.consecutiveFailures - 1));
         }
-        stop();
+        return finishStand(level);
     }
 
     private boolean canWorkFrom(ServerLevel level, Incident job, Vec3 eyes) {
@@ -919,8 +1079,8 @@ public final class NpcEmergency {
     }
 
     public void stop() {
-        if (assigned == null) return;
-        if (assigned.kind == Kind.SNOW && mob.level() instanceof ServerLevel level) {
+        if (assigned == null && !descending) return;
+        if (assigned != null && assigned.kind == Kind.SNOW && mob.level() instanceof ServerLevel level) {
             var board = incidents(level);
             if (board != null) board.sweeps.remove(assigned.pos, assigned);
         }
@@ -929,9 +1089,9 @@ public final class NpcEmergency {
         liftBase = null;
         liftHeight = 0;
         descending = false;
-        task.end(Outcome.INTERRUPTED, Reason.INTERRUPTED);
+        if (assigned != null) task.end(Outcome.INTERRUPTED, Reason.INTERRUPTED);
         if (workshop != null) workshop.stop();
-        if (mob.getUUID().equals(assigned.responder)) {
+        if (assigned != null && mob.getUUID().equals(assigned.responder)) {
             assigned.order = null;
             assigned.responder = null;
             assigned.assignedUntil = 0;

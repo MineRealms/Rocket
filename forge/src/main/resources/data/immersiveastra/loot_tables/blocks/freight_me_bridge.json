@@ -7,7 +7,7 @@
         {
           "type": "minecraft:tag",
           "expand": false,
-          "name": "immersiveastra:optional_drop/freight_me_bridge"
+          "name": "immersiveastra:freight_me_bridge_drop"
         }
       ],
       "conditions": [

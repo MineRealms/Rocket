@@ -17,6 +17,10 @@ public final class SpaceMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.endsWith(".AstralSetupMixin")) {
+            var mods = FMLLoader.getLoadingModList();
+            return mods != null && mods.getModFileById("astralsorcery") != null;
+        }
         return !mixinClassName.endsWith(".GtcaElevatorTakeoverMixin") || canTakeOverGtcaElevator();
     }
 

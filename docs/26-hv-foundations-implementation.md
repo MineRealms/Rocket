@@ -10,7 +10,7 @@
 
 `core/progression/ProgressionCatalog` 定义六个运输家族，P-01 与 L-10 均为 HV 起步；LV 没有航天内容，MV 仅允许通用材料阶段。EV 载人、IV 重型、LuV 超重型和 UV 高能系统仍按 24 号计划推进。
 
-这是服务端可查询的电压元数据，不是制造、科研或任务授权实现。当前没有注册这些新机器/配方，不能凭目录查询获得免费载具或建站权限。诊断入口为 `/astra progression HV` 等档位查询。
+这是服务端可查询的电压元数据，不是制造、科研或任务授权实现。当前没有注册这些新机器/配方，不能凭目录查询获得免费载具或建站权限。诊断入口为 `/ia op progression HV` 等档位查询。
 
 普通目录代码通过 OpenCode `opencode/hy4-flash-free` 编写，审核后修正了原型箭操作分类；核心天体计算由主代理实现。
 
@@ -86,13 +86,13 @@
 以下命令需权限等级 2。时间单位为自 J2000 TT 起的 SI 秒；更改只影响新宇宙时钟。
 
 ```text
-/astra celestial status
-/astra celestial observe immersiveastra:earth
-/astra celestial surface immersiveastra:earth 0 0
-/astra celestial pause true
-/astra celestial time 12345.125
-/astra celestial pause false
-/astra progression HV
+/ia op celestial status
+/ia op celestial observe immersiveastra:earth
+/ia op celestial surface immersiveastra:earth 0 0
+/ia op celestial pause true
+/ia op celestial time 12345.125
+/ia op celestial pause false
+/ia op progression HV
 ```
 
 `observe` 使用诊断参考轨道，`surface` 接收纬度和经度。重新运行专服脚本会新建隔离小存档并保存日志/报告，不会续跑用户试玩世界。

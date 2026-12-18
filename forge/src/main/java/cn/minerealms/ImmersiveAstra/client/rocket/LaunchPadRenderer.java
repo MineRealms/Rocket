@@ -45,6 +45,7 @@ public class LaunchPadRenderer extends EntityRenderer<LaunchPadEntity>{
             }
             pose.popPose();
         }
+        LaunchVapor.pad(entity, pose, buffers, partial);
         super.render(entity,yaw,partial,pose,buffers,light);
     }
 

@@ -143,6 +143,13 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         return entity.getItemBySlot(EquipmentSlot.CHEST).is(HEAT_PROTECTION);
     }
 
+    public static boolean pressurizedCabin(ServerPlayer player) {
+        return StationService.habitable(player)
+                || player.getVehicle() instanceof RocketEntity rocket && rocket.habitableCabin()
+                || player.level().dimension().equals(Europa.DIMENSION)
+                    && Europa.dryHabitat(player.serverLevel(), BlockPos.containing(player.getEyePosition()));
+    }
+
     @SubscribeEvent public static void tick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player) || !player.isAlive()) return;
         if (player.getRemainingFireTicks() > 0 && wearsHeatProtection(player)) player.clearFire();
@@ -152,9 +159,7 @@ public final class PlanetClimate extends SimpleJsonResourceReloadListener {
         }
         var expedition = expeditionProfile(player.level());
         if (expedition != null) {
-            boolean cabin = StationService.habitable(player) || player.getVehicle() instanceof RocketEntity rocket && rocket.habitableCabin()
-                    || player.level().dimension().equals(Europa.DIMENSION)
-                        && Europa.dryHabitat(player.serverLevel(), BlockPos.containing(player.getEyePosition()));
+            boolean cabin = pressurizedCabin(player);
             ExpeditionHazards.tick(player, expedition.regime(), expedition.oxygen(), cabin);
             return;
         }

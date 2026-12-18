@@ -33,6 +33,9 @@ public final class StationData extends SavedData {
         void completeRefit(int decks) {
             layout = StationLayout.PHASED;
             openPassages = true;
+            // StationRefit builds the current template and charges its current bill.
+            compositeShell = true;
+            solarPedestals = true;
             completedDecks = decks;
             cursor = StationTemplate.cells(this).size();
             revision++;
@@ -43,6 +46,8 @@ public final class StationData extends SavedData {
         boolean openPassages = true;
         // A shipment already in flight retains the exact bill used when it was packed.
         boolean compositeShell = true;
+        // Preserve installed hardware and the manifest of any shipment already in flight.
+        boolean solarPedestals = true;
         int completedDecks, expansionJob, expansionCursor;
         int industrialHeat, radiatorCount, busCount, gravityMode, gravityRadius = 1;
         int busDraw;
@@ -130,6 +135,7 @@ public final class StationData extends SavedData {
             t.putInt("HullLayout", layout.id);
             t.putBoolean("OpenPassages", openPassages);
             t.putBoolean("CompositeShell", compositeShell);
+            t.putBoolean("SolarPedestals",solarPedestals);
             t.putInt("CompletedDecks", completedDecks);
             t.putDouble("Fuel",fuel);t.putDouble("Oxidizer",oxidizer);
             if(lander!=null)t.putUUID("Lander",lander);
@@ -205,6 +211,7 @@ public final class StationData extends SavedData {
             s.layout = t.contains("HullLayout", Tag.TAG_INT) ? StationLayout.byId(t.getInt("HullLayout"))
                     : t.getBoolean("CylindricalHull") ? StationLayout.CYLINDRICAL : StationLayout.LEGACY;
             s.openPassages = t.getBoolean("OpenPassages");
+            s.solarPedestals = t.getBoolean("SolarPedestals");
             s.compositeShell = t.contains("CompositeShell") ? t.getBoolean("CompositeShell")
                     : s.status != Status.BUILDING && s.delivery == null && s.shipmentCraft == null
                     && s.escrow.getList("Items", Tag.TAG_COMPOUND).isEmpty()

@@ -210,9 +210,20 @@ final class VesselNavigation {
             stop(ship);
             return book.write(ship);
         }
-        if(!aboard||!ship.owner.equals(player.getUUID()))return false;
+        boolean recall=!aboard && atPort && action==Action.RETURN
+                && outside.dimension().equals(Expeditions.BELT) && nav.stage==Stage.FREE;
+        if((!aboard&&!recall)||!ship.owner.equals(player.getUUID()))return false;
         if(engaged(ship))return false;
-        if(!ship.systems.helmNear(ship,player))return reject(ship,"captain_must_use_helm");
+        if(recall){
+            if(ship.view==null || ship.checkSource || !ship.pinned){
+                ship.wake=200;
+                return reject(ship,"recall_waking");
+            }
+            var area=ship.body.bounds(ship.origin,ship.body.attitude).inflate(1);
+            if(inner.players().stream().anyMatch(person->ship.contains(person.blockPosition()))
+                    || outside.players().stream().anyMatch(person->area.intersects(person.getBoundingBox()))
+                    || !ship.view.getPassengers().isEmpty())return reject(ship,"recall_occupied");
+        }else if(!ship.systems.helmNear(ship,player))return reject(ship,"captain_must_use_helm");
         if(ship.view==null||ship.checkSource)return reject(ship,"projection_unavailable");
         if(!ship.connected)return reject(ship,"disconnected_hull");
         if(!stationary(ship))return reject(ship,"ship_must_be_stationary");

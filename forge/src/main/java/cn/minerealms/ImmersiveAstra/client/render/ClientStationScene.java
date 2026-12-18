@@ -24,6 +24,9 @@ public final class ClientStationScene {
     private record Frame(ResourceLocation dimension,UUID station,String body,boolean surface,Vec3 sun,
                          Vec3 earth,Vec3 moon,double sunRadius,Vec3 localBody,double localRadius,double groundLight) {}
     private static Frame previous,current;
+    static net.minecraft.core.BlockPos arrayOrigin;
+    static int arrayStart;
+    static boolean arrayDrives;
     private static ResourceLocation host;
     private static int stationSlot=-1;
     private static long ticks,received;
@@ -54,6 +57,10 @@ public final class ClientStationScene {
         host=ResourceLocation.tryParse(packet.getString("Host"));
         UUID station=packet.hasUUID("Current")?packet.getUUID("Current"):null;
         stationSlot=stationSlot(packet,station);
+        arrayOrigin=station!=null && packet.contains("ArrayOrigin",Tag.TAG_LONG)
+                ? net.minecraft.core.BlockPos.of(packet.getLong("ArrayOrigin")) : null;
+        arrayStart=packet.getInt("ArrayStart");
+        arrayDrives=packet.getBoolean("ArrayDrives");
         Vec3 sun=vector(tag,"Sun"),earth=vector(tag,"Earth"),moon=vector(tag,"Moon");
         double radius=tag.getDouble("SunRadius");
         if(dimension==null||!finite(sun)||!finite(earth)||!finite(moon)||sun.lengthSqr()<.99
@@ -83,7 +90,7 @@ public final class ClientStationScene {
         }
         return -1;
     }
-    private static void clear(){current=previous=null;}
+    private static void clear(){arrayOrigin=null;current=previous=null;}
     public static void resourcesReloaded(){clear();}
     private static boolean inCurrentRegion(){
         var player=Minecraft.getInstance().player;
@@ -108,8 +115,23 @@ public final class ClientStationScene {
     public static boolean surface(){return active()&&current.surface;}
     public static String body(){return active()?current.body:"";}
     private static double blend(){return Math.min(1,Math.max(0,(ticks-received+Minecraft.getInstance().getFrameTime())/20d));}
-    public static Vector3f sun(){return new Vector3f(active()?previous.sun.lerp(current.sun,blend()).normalize().toVector3f():new Vector3f(0,1,0));}
-    public static Vector3f earth(){return active()?previous.earth.lerp(current.earth,blend()).toVector3f():new Vector3f(0,-1.063f,0);}
+    private static final Vec3 ASCENT_SUN=new Vec3(-.22,.88,.42).normalize();
+    private static final Vec3 ASCENT_EARTH=new Vec3(0,-1.06144,0);
+    private static long arrival=-1;
+    static void arrivingFromEarth(){arrival=ticks;}
+    private static double arrivalBlend(){
+        if(arrival<0 || current.surface || !"earth".equals(current.body))return 1;
+        double t=Math.min(1,(ticks-arrival+Minecraft.getInstance().getFrameTime())/150d);
+        return t*t*(3-2*t);
+    }
+    public static Vector3f sun(){
+        if(!active())return ASCENT_SUN.toVector3f();
+        return ASCENT_SUN.lerp(previous.sun.lerp(current.sun,blend()).normalize(),arrivalBlend()).normalize().toVector3f();
+    }
+    public static Vector3f earth(){
+        if(!active())return ASCENT_EARTH.toVector3f();
+        return ASCENT_EARTH.lerp(previous.earth.lerp(current.earth,blend()),arrivalBlend()).toVector3f();
+    }
     public static Vector3f moon(){return active()?previous.moon.lerp(current.moon,blend()).toVector3f():new Vector3f(0,1000,0);}
     public static double sunRadius(){return active()?current.sunRadius:.00465;}
     public static Vector3f localBody() {
@@ -141,5 +163,5 @@ public final class ClientStationScene {
         return active()?(float)net.minecraft.util.Mth.lerp(blend(),previous.groundLight,current.groundLight):0;
     }
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){if(event.phase==TickEvent.Phase.END&&!Minecraft.getInstance().isPaused())ticks++;}
-    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){PlanetEnvironment.clearClient();clear();host=null;stationSlot=-1;ticks=received=0;}
+    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){PlanetEnvironment.clearClient();clear();host=null;stationSlot=-1;ticks=received=0;arrival=-1;}
 }

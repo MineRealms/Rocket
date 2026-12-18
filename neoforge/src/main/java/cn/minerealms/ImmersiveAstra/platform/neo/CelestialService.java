@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.platform.neo;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.core.celestial.CelestialEngine;
 import cn.minerealms.ImmersiveAstra.core.celestial.PlanetEnvironment;
@@ -229,7 +230,7 @@ public final class CelestialService {
     }
 
     @SubscribeEvent public static void commands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("astra")
+        IaCommands.mount(event.getDispatcher(), IaCommands.admin()
                 .then(Commands.literal("celestial").requires(source -> source.hasPermission(2))
                         .then(Commands.literal("environment").executes(c -> {
                             var id=c.getSource().getLevel().dimension().location();
@@ -249,8 +250,14 @@ public final class CelestialService {
                                     + "; dimensions=" + referenceObservations.size());
                         }))
                         .then(Commands.literal("observe").then(Commands.argument("body", ResourceLocationArgument.id())
+                                .suggests((ctx,builder) -> engine == null ? builder.buildFuture()
+                                        : net.minecraft.commands.SharedSuggestionProvider.suggest(engine.definitions().bodies()
+                                                .stream().map(body -> body.id()),builder))
                                 .executes(c -> observe(c.getSource(), ResourceLocationArgument.getId(c, "body").toString(), null, null))))
                         .then(Commands.literal("surface").then(Commands.argument("body", ResourceLocationArgument.id())
+                                .suggests((ctx,builder) -> engine == null ? builder.buildFuture()
+                                        : net.minecraft.commands.SharedSuggestionProvider.suggest(engine.definitions().bodies()
+                                                .stream().map(body -> body.id()),builder))
                                 .then(Commands.argument("latitude", DoubleArgumentType.doubleArg(-90, 90))
                                         .then(Commands.argument("longitude", DoubleArgumentType.doubleArg(-180, 180))
                                                 .executes(c -> observe(c.getSource(), ResourceLocationArgument.getId(c, "body").toString(),
@@ -272,6 +279,8 @@ public final class CelestialService {
                                     return output(c.getSource(), "ASTRA_CELESTIAL_PAUSED " + saved.clock().snapshot().paused());
                                 }))))
                 .then(Commands.literal("progression").then(Commands.argument("tier", StringArgumentType.word())
+                        .suggests((ctx,builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
+                                java.util.Arrays.stream(Tier.values()).map(Enum::name),builder))
                         .executes(c -> {
                             try {
                                 Tier tier = Tier.valueOf(StringArgumentType.getString(c, "tier"));

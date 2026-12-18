@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.core.station;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.freight.FreightData;
 import cn.minerealms.ImmersiveAstra.station.DirectoryBridge;
 import com.mojang.brigadier.CommandDispatcher;
@@ -47,12 +48,23 @@ public final class StationDirectory {
         }
     }
 
+    private static com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack,UUID> stationId(boolean manage) {
+        return Commands.argument("id", UuidArgument.uuid()).suggests((ctx,builder) -> {
+            var player = ctx.getSource().getPlayer();
+            if (player != null) DirectoryBridge.visible(player)
+                    .filter(s -> manage ? s.manages : s.cargo && !s.archived)
+                    .filter(s -> s.id.toString().startsWith(builder.getRemainingLowerCase()))
+                    .forEach(s -> builder.suggest(s.id.toString(), Component.literal(s.name)));
+            return builder.buildFuture();
+        });
+    }
+
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        var command = Commands.literal("stations")
+        var command = Commands.literal("directory")
                 .executes(c -> open(c.getSource().getPlayerOrException(), 0))
                 .then(Commands.argument("page", IntegerArgumentType.integer(0))
                         .executes(c -> open(c.getSource().getPlayerOrException(), IntegerArgumentType.getInteger(c,"page"))));
-        var edit = Commands.argument("id", UuidArgument.uuid());
+        var edit = stationId(true);
         for (String type : TYPES) {
             edit.then(Commands.literal(type).executes(c -> {
                 var player = c.getSource().getPlayerOrException();
@@ -61,15 +73,25 @@ public final class StationDirectory {
             }));
         }
         command.then(Commands.literal("type").then(edit));
-        command.then(Commands.literal("freight").then(Commands.argument("id", UuidArgument.uuid())
+        command.then(Commands.literal("freight").then(stationId(false)
                 .then(Commands.argument("page", IntegerArgumentType.integer(0)).executes(c ->
                         freight(c.getSource().getPlayerOrException(), UuidArgument.getUuid(c,"id"),
                                 IntegerArgumentType.getInteger(c,"page"), null, false)))));
-        command.then(Commands.literal("route").then(Commands.argument("id", UuidArgument.uuid())
-                .then(Commands.argument("route", UuidArgument.uuid()).then(Commands.argument("enabled", BoolArgumentType.bool())
+        command.then(Commands.literal("route").then(stationId(false)
+                .then(Commands.argument("route", UuidArgument.uuid())
+                        .suggests((ctx,builder) -> {
+                            var player = ctx.getSource().getPlayer();
+                            var id = UuidArgument.getUuid(ctx,"id");
+                            var entry = player == null ? null : DirectoryBridge.lookup(player,id);
+                            if (entry != null && entry.cargo && !entry.archived)
+                                for (var route : FreightData.get(player.server).stationRoutes(player.server,id,player.getUUID()))
+                                    if (route.id().toString().startsWith(builder.getRemainingLowerCase()))
+                                        builder.suggest(route.id().toString(),Component.literal(route.name()));
+                            return builder.buildFuture();
+                        }).then(Commands.argument("enabled", BoolArgumentType.bool())
                         .executes(c -> freight(c.getSource().getPlayerOrException(), UuidArgument.getUuid(c,"id"), 0,
                                 UuidArgument.getUuid(c,"route"), BoolArgumentType.getBool(c,"enabled")))))));
-        dispatcher.register(command);
+        IaCommands.mount(dispatcher, Commands.literal("station").then(command));
     }
 
     private static int denied(ServerPlayer player) {

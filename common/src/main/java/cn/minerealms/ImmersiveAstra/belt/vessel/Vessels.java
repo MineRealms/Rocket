@@ -189,7 +189,7 @@ public final class Vessels {
         if(inner==null||book.offline||l==inner||p.isPassenger()||!SalvagePlatform.destination(p)
                 ||!build(p,anchor)||!p.blockPosition().closerThan(anchor,7)||!VesselTransfer.within(anchor,min,max)
                 ||!VesselTransfer.within(min,anchor.offset(-7,-7,-7),anchor)||!VesselTransfer.within(max,anchor,anchor.offset(7,7,7)))return null;
-        // Survival construction is authorised at the owner's station. Wild belt debris uses /salvage.
+        // Survival construction is authorised at the owner's station. Wild belt debris uses /ia salvage.
         if(!p.isCreative())return null; // Legacy selection is restricted to creative sandboxes.
         if(book.ships.values().stream().anyMatch(x->!x.paired()&&x.owner.equals(p.getUUID())&&x.phase!=Phase.RETIRED&&x.phase!=Phase.CONFLICT)){
             tell(p,"busy");return null;
@@ -359,7 +359,7 @@ public final class Vessels {
             VesselDocks.updateGantry(inner.getServer(),s,tick);
         }
         boolean autopilot=s.paired()&&VesselNavigation.engaged(s);
-        follow(outside,s,crew||autopilot);
+        follow(outside,s,crew||autopilot||s.paired()&&s.wake>0);
         boolean active=crew||autopilot||s.wake>0||outside.players().stream().anyMatch(p->p.distanceToSqr(s.origin)<144*144);
         if(s.wake>0)s.wake--;
         if(!active&&!s.pinned)return;

@@ -81,7 +81,7 @@ record LinePlan(String name, List<Cell> cells) {
             case "压板线" -> List.of("bender");
             case "粉碎冶炼线" -> List.of("macerator", "electric_furnace");
             case "元件技术线" -> List.of("lathe", "bender", "wiremill", "assembler", "circuit_assembler");
-            default -> throw new IllegalArgumentException("没有这张蓝图，请先查看 /crew 蓝图");
+            default -> throw new IllegalArgumentException("没有这张蓝图，请先查看 /ia crew 蓝图");
         };
         boolean production = !name.equals("元件技术线");
         var cells = new ArrayList<Cell>();

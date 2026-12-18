@@ -3,6 +3,14 @@
     {
       "id": "immersiveastra:barnarda_c",
       "required": false
+    },
+    {
+      "id": "immersiveastra:barnarda_c_seep",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:barnarda_c_highlands",
+      "required": false
     }
   ]
 }

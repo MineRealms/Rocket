@@ -22,6 +22,8 @@ final class CabinScreen extends Screen {
     private int r=4,d=13,tier,kind,roll,port,core,bank,arms=1,drag,age;
     private boolean box,cut=true,dirty=true;
     private String notice="";
+    private int cancelRevision=-1;
+    private UUID selectedWorker;
     private int x,y,w,h,left,right,view,span,high;
     private ListTag ports,cores,wings;
     private long[] hull;
@@ -40,7 +42,7 @@ final class CabinScreen extends Screen {
     private void accept(CompoundTag data){
         if(!data.getString("Message").startsWith("@"))notice=data.getString("Message");
         if(data.contains("Hull"))hull=data.getLongArray("Hull");
-        if(state!=null && !Objects.equals(state.get("Job"),data.get("Job")))notice="";
+        if(state!=null && !Objects.equals(state.get("Job"),data.get("Job")))cancelRevision=-1;
         dirty|=state==null || !Objects.equals(state.get("Wings"),data.get("Wings"))
                 || !Objects.equals(state.get("Ports"),data.get("Ports")) || !Objects.equals(state.get("Cores"),data.get("Cores"))
                 || !Objects.equals(state.get("Job"),data.get("Job")) || data.contains("Hull");
@@ -81,7 +83,11 @@ final class CabinScreen extends Screen {
             t.putUUID("Site",state.getUUID("Site"));
             t.putString("Do",action);
             if(action.isEmpty())t.putBoolean("Poll",true);
-            if(state.hasUUID("Job"))t.putUUID("Job",state.getUUID("Job"));
+            if(state.hasUUID("Job")){
+                t.putUUID("Job",state.getUUID("Job"));
+                t.putInt("Revision",state.getInt("Revision"));
+            }
+            if(action.equals("Assign") && selectedWorker!=null)t.putUUID("Worker",selectedWorker);
             if(action.equals("Upgrade"))t.putUUID("Target",wings.getCompound(bank).getUUID("Serial"));
             if(action.equals("Start")){
                 if(ports.isEmpty()||cores.isEmpty())return;
@@ -223,13 +229,34 @@ final class CabinScreen extends Screen {
             text(g,done+"  /  "+total+" 格",right,b+15,110,PAPER);
             meter(g,right,b+30,104,(double)done/total);
             var bill=state.getList("Bill",10);
-            for(int i=0;i<bill.size() && b+41+i*13<y+h-81;i++){
+            for(int i=0;i<bill.size() && b+41+i*13<y+h-102;i++){
                 var row=bill.getCompound(i);
                 var item=BuiltInRegistries.ITEM.get(ResourceLocation.parse(row.getString("Id")));
                 text(g,row.getInt("Count")+" × "+item.getDescription().getString(),right,b+41+i*13,112,AMBER);
             }
-            button(g,right,y+h-66,110,"从背包补料",true,()->send("Supply"));
-            button(g,right,y+h-45,110,"暂停 / 继续",false,()->send("Pause"));
+            var workers=state.getList("Workers",10);
+            if(!workers.isEmpty()){
+                int index=0;
+                for(int i=0;i<workers.size();i++)if(workers.getCompound(i).getUUID("Id").equals(selectedWorker))index=i;
+                var worker=workers.getCompound(index);
+                selectedWorker=worker.getUUID("Id");
+                int next=(index+1)%workers.size();
+                button(g,right,y+h-87,72,worker.getString("Name")+" ›",false,
+                        ()->selectedWorker=workers.getCompound(next).getUUID("Id"));
+                button(g,right+75,y+h-87,35,"指派",true,()->send("Assign"));
+            }else button(g,right,y+h-87,110,"从背包补料",true,()->send("Supply"));
+            if(state.getBoolean("Builder"))
+                button(g,right,y+h-66,110,state.getBoolean("Bus")?"解除收货总线":"绑定脚下收货总线",false,()->send("Bus"));
+            else if(state.getBoolean("Owner"))
+                button(g,right,y+h-66,110,"接管施工",false,()->send("Take"));
+            boolean paused=state.getBoolean("Paused");
+            button(g,right,y+h-45,51,paused?"继续":"暂停",false,()->send("Pause"));
+            if(paused && state.getBoolean("Owner")){
+                int rev=state.getInt("Revision");
+                button(g,right+54,y+h-45,56,cancelRevision==rev?"确认终止":"终止",false,()->{
+                    if(cancelRevision==rev){cancelRevision=-1;send("Cancel");}else cancelRevision=rev;
+                });
+            }
         } else {
             text(g,"02   接驳施工",right,b,110,TEAL);
             if(!cores.isEmpty()){

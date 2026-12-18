@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.belt.vessel;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.FloatArgumentType;
 import net.minecraft.commands.CommandSourceStack;
@@ -78,14 +79,19 @@ final class VesselCommands {
         if(add)s.crew.remove(who);else s.crew.add(who);
         return result(p,false);
     }
+    private static com.mojang.brigadier.builder.RequiredArgumentBuilder<CommandSourceStack,Float> axis(String name) {
+        return argument(name, FloatArgumentType.floatArg(-1,1)).suggests((ctx, builder) ->
+                net.minecraft.commands.SharedSuggestionProvider.suggest(List.of("-1","-0.5","0","0.5","1"),builder));
+    }
+
     static void register(CommandDispatcher<CommandSourceStack> d){
         var root=literal("vessel").executes(c->run(c.getSource().getPlayerOrException(),"help"));
         for(String op:List.of("first","second","assemble","enter","exit","bind","align","helm","brake","coast","restore","status"))
             root.then(literal(op).executes(c->run(c.getSource().getPlayerOrException(),op)));
         for(String op:List.of("allow","revoke"))root.then(literal(op).then(argument("player",EntityArgument.player())
             .executes(c->roster(c.getSource().getPlayerOrException(),EntityArgument.getPlayer(c,"player"),op.equals("allow")))));
-        for(String op:List.of("thrust","spin"))root.then(literal(op).then(argument("x",FloatArgumentType.floatArg(-1,1))
-            .then(argument("y",FloatArgumentType.floatArg(-1,1)).then(argument("z",FloatArgumentType.floatArg(-1,1)).executes(c->{
+        for(String op:List.of("thrust","spin"))root.then(literal(op).then(axis("x")
+            .then(axis("y").then(axis("z").executes(c->{
                 var p=c.getSource().getPlayerOrException();
                 var s=Vessels.aboard(p);
                 var v=new Vec3(FloatArgumentType.getFloat(c,"x"),FloatArgumentType.getFloat(c,"y"),FloatArgumentType.getFloat(c,"z"));
@@ -95,12 +101,24 @@ final class VesselCommands {
             var p=c.getSource().getPlayerOrException();
             return BeltWeather.command(p,current(p),"status");
         });
-        for(String op:List.of("repair","shield","drone","drill"))
-            hull.then(literal(op).requires(src->!op.equals("drill")||src.hasPermission(2)).executes(c->{
+        for(String op:List.of("repair","shield","drone"))
+            hull.then(literal(op).executes(c->{
                 var p=c.getSource().getPlayerOrException();
                 return BeltWeather.command(p,current(p),op);
             }));
         root.then(hull);
-        d.register(root);
+        IaCommands.mount(d,root);
+        IaCommands.mount(d,IaCommands.admin().then(literal("vessel").then(literal("conflicts")
+                .executes(c->VesselReconciliation.list(c.getSource()))
+                .then(argument("ship",net.minecraft.commands.arguments.UuidArgument.uuid())
+                    .executes(c->VesselReconciliation.reconcile(c.getSource(),
+                            net.minecraft.commands.arguments.UuidArgument.getUuid(c,"ship"),false))
+                    .then(literal("confirm").executes(c->VesselReconciliation.reconcile(c.getSource(),
+                            net.minecraft.commands.arguments.UuidArgument.getUuid(c,"ship"),true)))))));
+        IaCommands.mount(d,IaCommands.admin().then(literal("vessel").then(literal("hull").then(
+                literal("drill").executes(c -> {
+                    var player=c.getSource().getPlayerOrException();
+                    return BeltWeather.command(player,current(player),"drill");
+                })))));
     }
 }

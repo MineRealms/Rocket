@@ -410,8 +410,8 @@
   "resources": [
     {
       "file": "shaderpacks/RocketFlow_ROCKET.zip",
-      "size": 461031,
-      "sha256": "2ac82e05fa0f790319ad78af0b34d50637e56894b275455584323b147d6825e9",
+      "size": 464803,
+      "sha256": "6cb86a1256f46d809eb41d79b5461ea836024ac8412db4c406f0cdaf03bc2872",
       "scope": "shader",
       "source": "Existing RocketFlow_ROCKET pack plus repository shaderpack-extension overrides"
     }

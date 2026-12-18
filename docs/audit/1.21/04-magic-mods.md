@@ -152,7 +152,7 @@
 | 保住星辉 | 改用**上游官方 AS 2.0.x（NeoForge 21.1.252+）**，放弃 MineRealms 1.20.1 fork 作为 1.21 目标 | 新增 observerlib + gander 硬前置；2.0.x 为重写线，玩法完整度需实机核对；ARR |
 | 保住植物魔法功能 | 选 **Botania Revived**（非官方，NeoForge 21.1.240+，3.0.1）并接受「与官方附属 API 不兼容」的风险；或直接把 Botania 从 1.21 配方中降级为纯可选装饰 | Revived 需 Patchouli 1.21.1-93；TC4R/Forbidden Magic 的 Botania 联动在 1.21.1 **无官方支持**，只能在 Revived 上单独验证 |
 | Pollution 污染玩法 | 三条路：**(a)** 1.21 主线不带 Pollution，把污染定位为 1.20.1 分支专属；**(b)** 自建最小「GT 消声仓排放 + 区块标量」适配器（AGPL 上游代码不可直接抄，需自写或遵守 AGPL）；**(c)** 不采用 `Pollution of the Realms` 顶替（设计不同，且无灵气/源质/消声仓概念） | (b) 相当于重做 Pollution 的 GT 侧 1/3，工作量以「周」计；(a) 代价最低 |
-| Alfheim | 自建 `immersiveastra:alfheim` 维度（地形可用 Botania Revived 方块，或自备生成器），保留 `AlfheimTravel` 的「任务账本准入 + 航标物品 + `/astra alfheim return`」契约，仅替换维度键与生成器；或删除航标与相关配方/权限字段 | 需重做维度生成、矿脉、原生门；`AlfheimTravel.java:38` 单点改动 + datapack |
+| Alfheim | 自建 `immersiveastra:alfheim` 维度（地形可用 Botania Revived 方块，或自备生成器），保留 `AlfheimTravel` 的「任务账本准入 + 航标物品 + `/ia alfheim return`」契约，仅替换维度键与生成器；或删除航标与相关配方/权限字段 | 需重做维度生成、矿脉、原生门；`AlfheimTravel.java:38` 单点改动 + datapack |
 | 魔力采掘 `impuremana` | 改为 Botania 的 mana 语义（花瓣/魔力池）或换成 Astra 自建流体；否则删除该分支 | `SpaceMining.java:116` 一处入口 + 配方守卫 |
 | 魔法推进配方 | 保留 6 条核心配方，**删除 4 条 Pollution 守卫配方**（`thaumic_propellant_essentia`、`starlight_focus_industrial`、`alfheim_navigator` 及月光树脂相关），重新做「无 Pollution」成本表 | `ArcaneRecipes.java:34-92` 已有 `ModList`/注册表双守卫，删代码即可，不会崩 |
 | GT 侧 | 先按 `data.item.GTItems`/`data.material.GTMaterials`/`data.recipe.GTRecipeTypes` 迁移 import，再逐项核对 `gtceu:` 流体 ID 与 `GTValues.VA` 语义 | 与 1.21 GT 审计组交叉确认 |

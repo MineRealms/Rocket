@@ -72,7 +72,7 @@ final class HandRecovery {
         boolean found = recover(level,team,true);
         if (!hungry()) return;
         String message = found ? "饥饿，正在找食物，吃完继续原订单"
-                : "饥饿，附近没有可取用的食物。请补充面包到仓库或 /crew 食物箱，或丢在伙计附近，补齐自动继续";
+                : "饥饿，附近没有可取用的食物。请补充面包到仓库或 /ia crew 食物箱，或丢在伙计附近，补齐自动继续";
         if (!message.equals(work.actor.getString("Meal"))) {
             work.actor.putString("Meal",message);
             BandData.get(level).setDirty();

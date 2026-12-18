@@ -49,7 +49,7 @@ public final class ClientFlightHandoff {
     }
 
     static boolean validEnvelope(FlightNetwork.ServerMessage message) {
-        return message.radius() == 2 && Double.isFinite(message.sourceY())&&Double.isFinite(message.targetY());
+        return message.radius() == (message.kind()==FlightNetwork.Kind.CARRIER ? 1 : 2) && Double.isFinite(message.sourceY())&&Double.isFinite(message.targetY());
     }
 
     static boolean sameEnvelope(FlightNetwork.ServerMessage a, FlightNetwork.ServerMessage b) {
@@ -67,7 +67,7 @@ public final class ClientFlightHandoff {
         var prepared = ClientFlightState.preparation();
         if (!matches(message.id(), message.revision()) || commit != null || !validEnvelope(prepared)) return;
         var packet = message.packet();
-        if (Math.abs((long) packet.getX() - prepared.chunkX()) > 2 || Math.abs((long) packet.getZ() - prepared.chunkZ()) > 2) return;
+        if (Math.abs((long) packet.getX() - prepared.chunkX()) > prepared.radius() || Math.abs((long) packet.getZ() - prepared.chunkZ()) > prepared.radius()) return;
         chunks.put(ChunkPos.asLong(packet.getX(), packet.getZ()), packet);
         PreparedFlightScene.enqueue(message);
     }
@@ -77,7 +77,8 @@ public final class ClientFlightHandoff {
     static void receiveCommit(FlightNetwork.TransferCommit message) {
         var prepared = ClientFlightState.preparation();
         Player player = Minecraft.getInstance().player;
-        if (!matches(message.id(), message.revision()) || !ClientFlightState.isArmed() || !hasAllChunks() || player == null
+        if (!matches(message.id(), message.revision()) || player == null
+                || (ClientFlightState.carrierView() ? chunks.size()!=9 || message.vehicleEntityId()!=-1 : !ClientFlightState.isArmed() || !hasAllChunks())
                 || !prepared.source().equals(player.level().dimension()) || !prepared.target().equals(message.target())
                 || !finite(message.playerPosition()) || !finite(message.velocity()) || !Float.isFinite(message.yaw()) || !Float.isFinite(message.pitch())
                 || message.vehicleData() == null
@@ -100,8 +101,9 @@ public final class ClientFlightHandoff {
         Player player = Minecraft.getInstance().player;
         return commit != null && prepared != null && ClientFlightState.ticks() - committedAt <= 100
                 && packet.getDimension().equals(commit.target()) && player != null
-                && player.level().dimension().equals(prepared.source()) && ClientFlightState.isArmed()
-                && hasAllChunks() && PreparedFlightScene.matchesRespawn(packet);
+                && player.level().dimension().equals(prepared.source()) && player.isAlive()
+                && (ClientFlightState.carrierView() ? chunks.size()==9 && ClientFlightState.ticks()-committedAt<=40
+                    : ClientFlightState.isArmed() && hasAllChunks() && PreparedFlightScene.matchesRespawn(packet));
     }
 
     public static void adoptedPreparedScene() {
@@ -122,6 +124,7 @@ public final class ClientFlightHandoff {
             var player = Minecraft.getInstance().player;
             Vec3 offset = player != null && player.getVehicle() instanceof ElevatorCabinEntity cabin
                     ? cabin.handoffTranslation() : new Vec3(0, prepared.targetY()-prepared.sourceY(), 0);
+            if (ClientFlightState.carrierView() && player!=null) offset=commit.playerPosition().subtract(player.position());
             ShaderpackBridge.beginFlightHandoff(packet.getDimension(), offset);
         }
     }
@@ -160,6 +163,12 @@ public final class ClientFlightHandoff {
         client.setCameraEntity(player);
         ShaderpackBridge.finishFlightHandoff();
         awaitingPosition = true;
+        if (ClientFlightState.carrierView()) {
+            com.mojang.logging.LogUtils.getLogger().info("ASTRA_CARRIER_HANDOFF installed=9 target={} barrier={} adopted={}",
+                    commit.target().location(),FlightPacketBarrier.isRenderFlush(),adoptedPreparedScene);
+            if (!adoptedPreparedScene) PreparedFlightScene.dispose();
+            ClientFlightState.finishCarrier();
+        }
         completedTransfers++;
         lastInstallMillis = (System.nanoTime() - started) / 1_000_000.0;
         lastRespawnMillis = (System.nanoTime() - respawnStarted) / 1_000_000.0;

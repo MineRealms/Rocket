@@ -93,9 +93,17 @@ class PropulsionManufacturing(unittest.TestCase):
             data = ROOT / loader / "src/main/resources/data"
             mineable = read_json(data / "minecraft/tags" / tags_dir / "mineable/pickaxe.json")["values"]
             for name in RCS:
-                self.assertIn("immersiveastra:" + name, mineable)
+                self.assertIn("immersiveastra:" + name, [e["id"] if isinstance(e, dict) else e for e in mineable])
                 loot = read_json(data / "immersiveastra" / loot_dir / "blocks" / (name + ".json"))
-                self.assertEqual(loot["pools"][0]["entries"][0]["name"], "immersiveastra:" + name)
+                entry = loot["pools"][0]["entries"][0]
+                if entry["type"] == "minecraft:tag":
+                    self.assertEqual(entry["name"], "immersiveastra:optional_drop/" + name)
+                    folder = "items" if loader == "forge" else "item"
+                    tag = read_json(data / "immersiveastra/tags" / folder / "optional_drop" / (name + ".json"))
+                    self.assertEqual(tag["values"], [{"id": "immersiveastra:" + name, "required": False}])
+                else:
+                    self.assertEqual(entry["type"], "minecraft:item")
+                    self.assertEqual(entry["name"], "immersiveastra:" + name)
 
     def assert_texture(self, location):
         namespace, path = location.split(":", 1)
