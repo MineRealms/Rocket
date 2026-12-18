@@ -3,7 +3,7 @@
 param(
     [Parameter(Mandatory)][string]$WorkRoot,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]{1,48}$')][string]$Run,
-    [ValidateSet('catalog','beltStart','beltResume','both','vessel','vesselResume','vesselBoth','vesselMotion','vesselDock','dockTrip','asteroids','asteroidsResume','asteroidsBoth')][string]$Mode = 'both',
+    [ValidateSet('catalog','terrain','beltStart','beltResume','both','vessel','vesselResume','vesselBoth','vesselMotion','vesselDock','dockTrip','asteroids','asteroidsResume','asteroidsBoth')][string]$Mode = 'both',
     [string]$PackRoot,
     [string]$AuthorizedGame,
     [ValidateSet('create21','sable')][string[]]$Physics = @(),
@@ -58,7 +58,7 @@ if ($Mode -in 'beltResume','vesselResume','asteroidsResume') {
     }
     @(
         'server-ip=127.0.0.1','server-port=0','level-name=belt','level-seed=988720',
-        'level-type=minecraft\:flat','generate-structures=false','spawn-protection=0',
+        $(if ($Mode -eq 'terrain') { 'level-type=minecraft\:normal' } else { 'level-type=minecraft\:flat' }),'generate-structures=false','spawn-protection=0',
         'enable-query=false','enable-rcon=false','view-distance=3','simulation-distance=3',
         'online-mode=true','max-tick-time=180000'
     ) | Set-Content -LiteralPath "$game/server.properties" -Encoding ascii
@@ -100,6 +100,10 @@ foreach ($phase in $phases) {
     & $runner -GradleArguments $arguments 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $log
     if ($LASTEXITCODE -ne 0) { throw "Gradle failed ($LASTEXITCODE). See $log." }
     $result = Get-Content -LiteralPath $log -Raw
+    if ($phase -eq 'terrain') {
+        if (!$result.Contains('TERRAIN_AUDIT COMPLETE') -or $result.Contains('TERRAIN_AUDIT FAIL')) { throw "Incomplete $phase. See $log." }
+        continue
+    }
     if ($phase -eq 'catalog') {
         if (!$result.Contains('CATALOG_AUDIT COMPLETE') -or $result.Contains('CATALOG_AUDIT FAIL') -or !(Test-Path -LiteralPath "$game/catalog.tsv")) { throw "Incomplete $phase. See $log." }
         continue

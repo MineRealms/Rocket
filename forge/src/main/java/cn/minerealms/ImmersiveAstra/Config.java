@@ -33,8 +33,8 @@ public class Config
             .define("debugElytraSpaceFlight", true);
 
     private static final ForgeConfigSpec.BooleanValue GENERATE_ORBITAL_TERRAIN = BUILDER
-            .comment("Generate actual Overworld chunks for the persistent 32 km orbital LOD atlas.",
-                    "One chunk request at a time, at most five starts per second while a player is above Y=300 or in space.")
+            .comment("Enable the orbital terrain atlas. Reads loaded chunks and estimates distant terrain without generating chunks.",
+                    "Older versions could add about 16 GiB of Overworld region files per atlas. Existing regions are not deleted.")
             .define("generateOrbitalTerrain", true);
 
     // a list of strings that are treated as resource locations for items

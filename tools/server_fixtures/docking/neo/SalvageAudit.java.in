@@ -118,6 +118,10 @@ public final class SalvageAudit {
     public static void ready(ServerTickEvent.Post event) {
         var mode = System.getProperty("astra.audit.mode", "");
         var server = event.getServer();
+        if (mode.equals("terrain")) {
+            cn.minerealms.ImmersiveAstra.terrain.TerrainAudit.run(server);
+            return;
+        }
         if (mode.equals("catalog")) {
             CatalogAudit.run(server, true, net.neoforged.fml.ModList.get()::isLoaded);
             return;

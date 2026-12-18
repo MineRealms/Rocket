@@ -63,3 +63,15 @@ $asteroids = Join-Path $env:TEMP ia-asteroids-test
 ```
 
 首轮通过服务端真实 tick 和两个模拟玩家验证岩体、碎片、运动碰撞、一次性采挖、同一岩体的激活去重，以及遗迹、托盘、劫掠者和突袭艇的兼容性。看到 `ASTEROID_AUDIT CHECKPOINT` 和 `ASTEROID_AUDIT COMPLETE asteroids` 后，再运行第二轮。第二轮应出现 `ASTEROID_AUDIT RESTORED` 和 `ASTEROID_AUDIT COMPLETE asteroidsResume`，确认岩体、突袭艇、三名船员的 UUID 以及采挖缺口和相邻岩石跨重启保留。首轮还会核对飞船旋转扫掠碰撞、重建网格与 35,937 个局部采样点。NeoForge 使用[同一套检查](neo/README.md)。两轮都会自动关服，检查日志中没有 `ASTEROID_AUDIT FAIL`。此夹具使用服务端采挖接口，客户端输入和渲染需另外验证。
+
+## 轨道地形采样
+
+为 [#5](https://github.com/MineRealms/Rocket/issues/5) 准备一个空白专服目录。Forge 设置 `level-type=minecraft:normal`、`level-seed=988720` 和 `generate-structures=false`，从 forge 目录执行以下命令。NeoForge 使用本目录下 `neo/run.ps1` 的 `-Mode terrain`，提供同一测试环境的 WorkRoot、PackRoot 和一个未使用的 Run 名称。脚本会选择普通地形。
+
+```powershell
+$init = (Resolve-Path ../tools/server_fixtures/docking/forge.gradle).Path
+$terrain = Join-Path $env:TEMP ia-terrain-test
+.\gradlew.bat --no-configuration-cache -I $init "-Dastra.audit.dir=$terrain" "-Dastra.audit.mode=terrain" :runServer
+```
+
+测试每 tick 直接调用采样器 32 次并逐点回放，跳过玩家资格与网络发包。加速运行可能出现慢 tick，不代表正式采样的帧耗。确认日志出现 `TERRAIN_AUDIT COMPLETE estimates=16384`、`remote_mca=0 v2=ok measured=1` 且没有 `TERRAIN_AUDIT FAIL`。停服后再检查主世界 `region`、`poi` 和 `entities` 中 region 坐标 X 127～192、Z −193～−127 的文件数应为零。出生点附近的正常世界文件不在检查范围内。

@@ -1,4 +1,4 @@
-"""Validate actual-world atlas progress, cached replay, and GPU texture rebuild."""
+"""Validate orbital atlas progress, measured and estimated samples, and GPU texture rebuild."""
 import argparse
 import json
 import time
@@ -29,12 +29,13 @@ return "selected terrain validation region";
             state = snapshot()
             report["samples"].append(state)
             print(f"ATLAS {state['terrainCells']}/16384 represented: {state['terrainStatus']}", flush=True)
-            actual = int(state["terrainStatus"].split("samples ", 1)[1].split("/", 1)[0])
-            if actual >= 1024:
+            status = state["terrainStatus"]
+            received = int(status.split("samples ", 1)[1].split("/", 1)[0]) if "samples " in status else 0
+            if received >= 1024:
                 break
             time.sleep(10)
         else:
-            raise RuntimeError("Fewer than 1024 actual terrain samples arrived within 300 seconds")
+            raise RuntimeError("Fewer than 1024 terrain samples arrived within 300 seconds")
         report["coarseReadySeconds"] = time.monotonic() - started
         capture("actual-atlas-32x32-down", report, ROOT / ".local-cache/production/client")
         report["textureRebuild"] = client('''

@@ -43,7 +43,10 @@ public final class SpaceRuntime {
     private static final ModConfigSpec.BooleanValue GLIDERS = BUILDER
             .comment("Development route inherited from Forge. Disable for spacecraft-only progression.")
             .define("debugElytraSpaceFlight", true);
-    public static final ModConfigSpec.BooleanValue TERRAIN = BUILDER.define("generateOrbitalTerrain", false);
+    public static final ModConfigSpec.BooleanValue TERRAIN = BUILDER
+            .comment("Enable the orbital terrain atlas. Reads loaded chunks and estimates distant terrain without generating chunks.",
+                    "Older versions could add about 16 GiB of Overworld region files per atlas. Existing regions are not deleted.")
+            .define("generateOrbitalTerrain", false);
     private static final ModConfigSpec CONFIG = BUILDER.build();
     private static volatile Predicate<LivingEntity> gravityField = entity -> false;
 
