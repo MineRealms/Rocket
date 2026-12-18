@@ -3,6 +3,8 @@ package cn.minerealms.ImmersiveAstra.frontier.mars;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentWeaponLayer;
 import cn.minerealms.ImmersiveAstra.frontier.banking.Banking;
+import cn.minerealms.ImmersiveAstra.frontier.gear.FrontierGear;
+import cn.minerealms.ImmersiveAstra.frontier.raid.Pursuer;
 import cn.minerealms.ImmersiveAstra.frontier.raid.Raiders;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.ArmedModel;
@@ -135,7 +137,15 @@ public final class RedvaultRenderer<T extends Mob> extends MobRenderer<T, Redvau
             leftArm.zRot = -.065f + .025f * Mth.cos(age * .08f);
             rightArm.zRot = -leftArm.zRot;
             var hand = entity.getMainArm() == HumanoidArm.RIGHT ? rightArm : leftArm;
-            hand.xRot -= attackTime * 1.8f;
+            leftArm.yRot = rightArm.yRot = 0;
+            if (entity instanceof Pursuer && entity.getMainHandItem().is(FrontierGear.LASER.get())) {
+                var support = hand == rightArm ? leftArm : rightArm;
+                float side = hand == rightArm ? 1 : -1;
+                hand.xRot = head.xRot - Mth.HALF_PI - .16f * Mth.sin(attackTime * Mth.PI);
+                hand.yRot = head.yRot - .12f * side;
+                support.xRot = head.xRot - 1.34f;
+                support.yRot = head.yRot + .55f * side;
+            } else hand.xRot -= attackTime * 1.8f;
             if (entity instanceof GuildTrader trader && trader.isTrading()) leftArm.xRot = -1.2f;
             if (entity.getVehicle() instanceof cn.minerealms.ImmersiveAstra.frontier.vehicle.Aircraft) {
                 leftLeg.xRot = rightLeg.xRot = -1.32f;

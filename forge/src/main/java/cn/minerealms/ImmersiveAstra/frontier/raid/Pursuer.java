@@ -1,6 +1,13 @@
 package cn.minerealms.ImmersiveAstra.frontier.raid;
 
+import cn.minerealms.ImmersiveAstra.frontier.gear.FrontierGear;
+import cn.minerealms.ImmersiveAstra.frontier.gear.SolarBeam;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,10 +31,15 @@ import javax.annotation.Nullable;
 /** A private encounter, not a general-purpose Enemy that would attract the entire settlement. */
 public final class Pursuer extends PathfinderMob {
     private static final int[] FLOOR_OFFSETS = {0, 1, -1, 2, -2};
+    private static final TagKey<DamageType> SPELLS = TagKey.create(Registries.DAMAGE_TYPE, Raiders.id("pursuit_magic"));
+    private static final TagKey<EntityType<?>> SPELL_ENTITIES = TagKey.create(Registries.ENTITY_TYPE, Raiders.id("pursuit_magic"));
     private ServerPlayer targetPlayer;
     private CompoundTag encounter;
     private int defense;
-    private int nextStrike;
+    private int nextStrike, readyToAim, unseenTicks, stalledTicks, obstructedShots;
+    private long nextBlink;
+    private double lastDistance = Double.POSITIVE_INFINITY;
+    private ItemStack blade = ItemStack.EMPTY, rifle = ItemStack.EMPTY;
 
     Pursuer(EntityType<? extends Pursuer> type, Level level) {
         super(type, level);
@@ -72,7 +84,7 @@ public final class Pursuer extends PathfinderMob {
         hunter.setHealth(encounter.getFloat("Health"));
         hunter.mirrorEnchantments(player, judge);
         hunter.setCustomName(type.getDescription());
-        hunter.setCustomNameVisible(true);
+        hunter.setAggressive(true);
         if (!level.addFreshEntity(hunter)) return null;
         if (level.getEntity(hunter.getUUID()) != hunter || !hunter.isAlive()) {
             hunter.discard();
@@ -116,12 +128,16 @@ public final class Pursuer extends PathfinderMob {
             setItemSlot(slot, carrier);
             setDropChance(slot, 0);
         }
+        blade = getMainHandItem();
+        rifle = new ItemStack(FrontierGear.LASER.get());
+        // Both weapons carry the same sanitized enchantment snapshot, not the player's actual item.
+        rifle.setTag(blade.getOrCreateTag().copy());
     }
 
     // Looting must not make the enchanted carriers obtainable.
     @Override protected void dropEquipment() {}
 
-    @Nullable private static BlockPos ambushPosition(ServerPlayer player, EntityType<Pursuer> type) {
+    @Nullable private static BlockPos ambushPosition(ServerPlayer player, EntityType<?> type) {
         var level = player.serverLevel();
         var random = player.getRandom();
         double behind = Math.toRadians(player.getYRot());
@@ -170,16 +186,93 @@ public final class Pursuer extends PathfinderMob {
         if (getTarget() != targetPlayer) setTarget(targetPlayer);
         getLookControl().setLookAt(targetPlayer, 50, 40);
         double distance = distanceToSqr(targetPlayer);
-        if (distance > 3.24 || !hasLineOfSight(targetPlayer)) {
+        boolean visible = distance <= 32 * 32 && hasLineOfSight(targetPlayer);
+        unseenTicks = visible ? 0 : unseenTicks + 1;
+        if (distance > 32 * 32) {
+            catchUp();
+            return;
+        }
+
+        // When no landing spot is safe, keep navigating instead of freezing in place.
+        if ((unseenTicks >= 60 || obstructedShots >= 8) && catchUp()) return;
+        boolean aiming = getMainHandItem().is(FrontierGear.LASER.get());
+        // Hold the current weapon in the transition band. Take a shot at a ledge or a blocked approach.
+        boolean ranged = distance > 3.24 && (distance >= (aiming ? 36 : 64)
+                || Math.abs(targetPlayer.getY() - getY()) > 1.8 || stalledTicks >= 40);
+        if (ranged && visible) {
+            if (!aiming) {
+                setItemSlot(EquipmentSlot.MAINHAND, rifle);
+                readyToAim = tickCount + 10;
+                getNavigation().stop();
+            }
+            if (tickCount >= readyToAim && tickCount >= nextStrike) {
+                if (SolarBeam.fireAt(targetPlayer.serverLevel(), this, targetPlayer)) {
+                    getNavigation().stop();
+                    obstructedShots = 0;
+                    swing(InteractionHand.MAIN_HAND);
+                    nextStrike = tickCount + 32;
+                } else {
+                    // A bystander or cover intercepted the sight line. Move instead of shooting through it.
+                    obstructedShots++;
+                    readyToAim = tickCount + 8;
+                    findFiringPosition();
+                }
+            }
+            return;
+        }
+        if (aiming) setItemSlot(EquipmentSlot.MAINHAND, blade);
+        obstructedShots = 0;
+        if (!visible || distance > 3.24) {
+            if (distance + .25 < lastDistance) stalledTicks = 0;
+            else stalledTicks++;
+            lastDistance = distance;
             if (tickCount % 8 == 1) getNavigation().moveTo(targetPlayer, 1.15);
             return;
         }
+        stalledTicks = 0;
+        lastDistance = Double.POSITIVE_INFINITY;
         getNavigation().stop();
         if (tickCount >= nextStrike) {
             nextStrike = tickCount + 20;
             swing(InteractionHand.MAIN_HAND);
             doHurtTarget(targetPlayer);
         }
+    }
+
+    private void findFiringPosition() {
+        var level = targetPlayer.serverLevel();
+        var offset = targetPlayer.position().subtract(position());
+        var side = new Vec3(-offset.z, 0, offset.x).normalize();
+        // Test just two nearby flanks, and never choose a firing lane through another player.
+        for (int sign : new int[]{1, -1}) {
+            var pos = BlockPos.containing(position().add(side.scale(sign * 2.5)));
+            if (!level.isPositionEntityTicking(pos) || !level.getWorldBorder().isWithinBounds(pos)
+                    || !Incursions.safe(level, pos)) continue;
+            var feet = Vec3.atBottomCenterOf(pos);
+            var box = getBoundingBox().move(feet.subtract(position()));
+            if (!level.noCollision(this, box) || !level.getEntitiesOfClass(LivingEntity.class, box).isEmpty()
+                    || !SolarBeam.clearShot(level, this, feet.add(0, getEyeHeight(), 0), targetPlayer)) continue;
+            var path = getNavigation().createPath(pos, 0);
+            if (path != null && path.canReach() && getNavigation().moveTo(path, 1.1)) return;
+        }
+        getNavigation().moveTo(targetPlayer, 1.1);
+    }
+
+    boolean catchUp() {
+        long now = level().getGameTime();
+        if (now < nextBlink || !engaged()) return false;
+        nextBlink = now + 20;
+        var pos = ambushPosition(targetPlayer, getType());
+        if (pos == null) return false;
+        getNavigation().stop();
+        teleportTo(pos.getX() + .5, pos.getY(), pos.getZ() + .5);
+        setDeltaMovement(Vec3.ZERO);
+        resetFallDistance();
+        unseenTicks = stalledTicks = obstructedShots = 0;
+        lastDistance = Double.POSITIVE_INFINITY;
+        nextBlink = now + 60;
+        nextStrike = Math.max(nextStrike, tickCount + 10);
+        return true;
     }
 
     @Override public void setTarget(@Nullable LivingEntity target) {
@@ -191,9 +284,14 @@ public final class Pursuer extends PathfinderMob {
         return victim == targetPlayer && engaged() && super.doHurtTarget(victim);
     }
 
+    @Override public boolean canBeAffected(MobEffectInstance effect) {
+        return effect.getEffect().getCategory() != MobEffectCategory.HARMFUL && super.canBeAffected(effect);
+    }
+
     @Override public boolean hurt(DamageSource source, float amount) {
         // getEntity is the shooter for arrows. Traps, third parties and environmental damage are rejected.
-        if (source.getEntity() != targetPlayer || !engaged()) return false;
+        if (source.getEntity() != targetPlayer || !engaged() || source.is(SPELLS)
+                || source.getDirectEntity() != null && source.getDirectEntity().getType().is(SPELL_ENTITIES)) return false;
         boolean hit = super.hurt(source, amount);
         if (hit && isAlive()) encounter.putFloat("Health", getHealth());
         return hit;

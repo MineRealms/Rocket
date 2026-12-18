@@ -5,6 +5,7 @@ import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeLaw;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeMerchant;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity;
+import cn.minerealms.ImmersiveAstra.frontier.vehicle.MountControls;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.Commands;
 import net.minecraft.nbt.CompoundTag;
@@ -14,6 +15,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.AbstractVillager;
@@ -34,6 +36,7 @@ public final class Sin {
     static final int INTERVAL = 10 * 60;
     private static final String KEY = "AstraSin";
     private static final String HUNT = "Pursuit";
+    private static final String ABOARD = "Aboard";
 
     private Sin() {}
 
@@ -117,6 +120,14 @@ public final class Sin {
                 || player.level().getDifficulty() == Difficulty.PEACEFUL;
     }
 
+    public static boolean blocksBoarding(ServerPlayer player, Entity mount) {
+        var data = record(player);
+        if (!data.contains(HUNT) || suspended(player)) return false;
+        var hunt = data.getCompound(HUNT);
+        // Restore the original seat on login, but do not permit swapping vehicles to evade a queued duel.
+        return player.tickCount != 0 || !hunt.hasUUID(ABOARD) || !hunt.getUUID(ABOARD).equals(mount.getUUID());
+    }
+
     static boolean request(ServerPlayer player, boolean potion) {
         int score = points(player);
         if (score < 30) {
@@ -156,22 +167,17 @@ public final class Sin {
     }
 
     private static void arrive(ServerPlayer player, CompoundTag hunt) {
-        var hunter = Pursuer.place(player, hunt);
-        if (hunter == null) {
-            if (!hunt.getBoolean("Waiting")) {
-                hunt.putBoolean("Waiting", true);
-                player.displayClientMessage(Component.translatable("sin.immersiveastra.waiting"), false);
-            }
+        // Keep the roll, not a live enemy. Apply no effects and reveal nothing until the player exits.
+        if (MountControls.occupied(player)) {
+            hunt.putUUID(ABOARD, player.getVehicle().getUUID());
             return;
         }
-        hunt.remove("Waiting");
+        hunt.remove(ABOARD);
+        var hunter = Pursuer.place(player, hunt);
+        if (hunter == null) return;
         hunt.putUUID("Live", hunter.getUUID());
         hunter.setTarget(player);
         PursuitEffects.maintain(player, hunt, hunter);
-        if (hunt.getBoolean("Arrived")) return;
-        hunt.putBoolean("Arrived", true);
-        player.displayClientMessage(Component.translatable("sin.immersiveastra.invasion", hunter.getType().getDescription())
-                .withStyle(ChatFormatting.DARK_RED), false);
     }
 
     @SubscribeEvent public static void preventCure(MobEffectEvent.Remove event) {
@@ -189,9 +195,14 @@ public final class Sin {
     }
 
     @SubscribeEvent public static void tick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)
-                || player.tickCount % 20 != 0) return;
-        advance(player, 1);
+        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) return;
+        if (player.tickCount % 20 == 0) advance(player, 1);
+        else if (!MountControls.occupied(player)) {
+            // The dismount event precedes seat removal and safe repositioning. Check after both have completed.
+            var data = record(player);
+            if (data.contains(HUNT) && data.getCompound(HUNT).hasUUID(ABOARD) && !suspended(player))
+                advance(player, 0);
+        }
     }
 
     static void advance(ServerPlayer player, int seconds) {
@@ -201,13 +212,24 @@ public final class Sin {
             return;
         }
         if (data.contains(HUNT)) {
+            var hunt = data.getCompound(HUNT);
+            if (MountControls.occupied(player)) {
+                // Also covers a restored seat from an old save or a warrant that just expired.
+                if (!hunt.hasUUID(ABOARD)) {
+                    withdraw(player);
+                    hunt.putUUID(ABOARD, player.getVehicle().getUUID());
+                }
+                return;
+            }
             var hunter = active(player);
-            if (hunter != null && hunter.distanceToSqr(player) <= 64 * 64) {
-                PursuitEffects.maintain(player, data.getCompound(HUNT), hunter);
+            if (hunter != null) {
+                // A distant hunter may no longer be ticking. Keep its original health and equipment.
+                if (hunter.distanceToSqr(player) > 32 * 32) hunter.catchUp();
+                PursuitEffects.maintain(player, hunt, hunter);
                 return;
             }
             withdraw(player);
-            arrive(player, data.getCompound(HUNT));
+            arrive(player, hunt);
             return;
         }
         int score = points(player);
