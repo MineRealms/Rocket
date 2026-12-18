@@ -136,6 +136,37 @@ public final class CityFiringTests {
         test.succeed();
     }
 
+    @GameTest(template = "hand_meadow", batch = "city_bomber")
+    public static void bomberReleaseColumn(GameTestHelper test) {
+        var level = test.getLevel();
+        var type = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.parse("immersiveastra:space_bomber"));
+        if (type.isEmpty()) {
+            test.succeed();
+            return;
+        }
+        var chunk = new ChunkPos(test.absolutePos(BlockPos.ZERO));
+        var at = chunk.getBlockAt(8, 180, 8);
+        var town = VillageTerritories.get(level).register(chunk.toLong(), Set.of(chunk.toLong()));
+        town.rememberFootprint(List.of(BoundingBox.fromCorners(at.offset(-4, -1, -4), at.offset(4, 5, 4))));
+        var edge = at.east(6).atY(990);
+        var craft = type.get().create(level);
+        var pilot = shooter(level, edge);
+        craft.moveTo(edge.getX() + .95, edge.getY(), edge.getZ() + .5, -90, 0);
+        test.assertTrue(level.addFreshEntity(craft) && pilot.startRiding(craft), "Cannot board bomber");
+        try {
+            craft.positionRider(pilot);
+            test.assertTrue(!town.contains(pilot.blockPosition()) && town.contains(craft.blockPosition()),
+                    "Expected cockpit beyond the town limit but bomb bay over the town");
+            test.assertTrue(!town.wanted.containsKey(pilot.getUUID()), "Flying overhead raised an alarm");
+            var event = net.minecraft.world.level.gameevent.GameEvent.PROJECTILE_SHOOT;
+            level.gameEvent(event, pilot.position(), net.minecraft.world.level.gameevent.GameEvent.Context.of(pilot));
+            test.assertTrue(town.wanted.containsKey(pilot.getUUID()), "Bomb bay over the wall missed the alarm");
+        } finally {
+            craft.discard();
+        }
+        test.succeed();
+    }
+
     @GameTest(template = "hand_meadow", batch = "city_armor")
     public static void armoredDriversAreWantedLocally(GameTestHelper test) {
         var level = test.getLevel();

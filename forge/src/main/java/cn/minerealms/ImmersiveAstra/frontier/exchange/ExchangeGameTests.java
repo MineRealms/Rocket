@@ -361,6 +361,34 @@ public final class ExchangeGameTests {
         return player;
     }
 
+    @GameTest(template = "drift_empty", batch = "exchange_bombing")
+    public static void bombingExchangeAirspace(GameTestHelper t) {
+        var level = world(t, Exchange.MARS);
+        var center = new BlockPos(896, level.getMaxBuildHeight() - 50, 896);
+        var forced = loadSite(level, center, center.east(23));
+        ExchangeSite.index(level).register(level, center);
+        var boundary = center.east(ExchangeSite.RADIUS).atY(990);
+        var guest = visitor(level, center.above());
+        var outside = visitor(level, center.east(17));
+        var pilot = visitor(level, boundary);
+        var passerby = visitor(level, boundary.east(6));
+        try {
+            cn.minerealms.ImmersiveAstra.frontier.vehicle.AircraftGameTests.testBombRelease(t, passerby, boundary.east(6));
+            t.assertTrue(!ExchangeLaw.wanted(guest) && !ExchangeLaw.wanted(passerby),
+                    "Dropping outside the exchange perimeter raised an alarm");
+            cn.minerealms.ImmersiveAstra.frontier.vehicle.AircraftGameTests.testBombRelease(t, pilot, boundary);
+            t.assertTrue(ExchangeLaw.wanted(pilot) && ExchangeLaw.wanted(guest)
+                            && guest.getEffect(Exchange.WANTED.get()).getDuration() == 48000
+                            && !ExchangeLaw.wanted(outside) && !ExchangeLaw.wanted(passerby),
+                    "High-altitude bomb release missed the exchange or flagged distant players");
+        } finally {
+            for (var player : new ServerPlayer[]{pilot, guest, outside, passerby})
+                level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+            forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false));
+        }
+        t.succeed();
+    }
+
     @GameTest(template = "drift_empty", batch = "exchange_firearms")
     public static void exchangeShotsTriggerImmediateCollectiveAlarm(GameTestHelper t) {
         var level = world(t, Exchange.MARS);

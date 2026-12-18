@@ -26,7 +26,7 @@ import javax.annotation.Nullable;
 
 final class AirWeapons {
     static final int SHOT_TICKS = 4, BOMB_TICKS = 60;
-    static final int RANGE = 64, AA_RANGE = 1100;
+    static final int RANGE = 64, FIELD_RANGE = 110, AA_RANGE = 1100;
     static final int CANNON_DAMAGE = 28, FIELD_DAMAGE = 18;
     private static final int ENTITY_STEP = 64;
     private static final ResourceKey<DamageType> CANNON = ResourceKey.create(Registries.DAMAGE_TYPE,

@@ -35,6 +35,8 @@ public final class ArmoredVehicle extends Entity {
     static final float MAX_INTEGRITY = 300;
     private static final float LEGACY_INTEGRITY = 80;
     static final int MAX_ELEVATION = 35, MAX_DEPRESSION = 12;
+    static final int RELOAD_TICKS = 8;
+    private static final float DRIVE_SPEED = .34f;
     static final double GUN_HEIGHT = 2.125;
     static final double BARREL_LENGTH = 2.125;
     static final double TURRET_LIFT = .5;
@@ -56,6 +58,8 @@ public final class ArmoredVehicle extends Entity {
     private static final EntityDataAccessor<Long> READY_AT =
             SynchedEntityData.defineId(ArmoredVehicle.class, EntityDataSerializers.LONG);
     private int firingUntil = -1;
+    private int nextAmmoHint;
+    private float clientTravel;
     private float speed;
     private float turnSpeed;
     private ServerPlayer jumpDriver;
@@ -129,6 +133,7 @@ public final class ArmoredVehicle extends Entity {
     }
 
     long readyAt() { return entityData.get(READY_AT); }
+    float clientTravel() { return clientTravel; }
 
     void controls(ServerPlayer player, int flags) {
         if (isDriver(player)) firingUntil = (flags & Aircraft.FIRE) != 0 ? tickCount + 10 : -1;
@@ -136,6 +141,7 @@ public final class ArmoredVehicle extends Entity {
 
     @Override protected void removePassenger(Entity rider) {
         firingUntil = -1;
+        nextAmmoHint = 0;
         super.removePassenger(rider);
     }
 
@@ -145,8 +151,16 @@ public final class ArmoredVehicle extends Entity {
 
     private void fireTurret(ServerLevel level, ServerPlayer driver) {
         if (tickCount > firingUntil || level.getGameTime() < readyAt() || !inArc(driver.getXRot())) return;
-        entityData.set(READY_AT, level.getGameTime() + AirWeapons.SHOT_TICKS);
-        AirWeapons.shoot(level, this, driver, driver.getLookAngle(), AirWeapons.RANGE, AirWeapons.FIELD_DAMAGE);
+        if (!MountedGun.consumeRound(driver, false)) {
+            if (tickCount >= nextAmmoHint) {
+                driver.displayClientMessage(Component.translatable("gun.immersiveastra.empty",
+                        ArmoredVehicles.FIELD_ROUND.get().getDescription()), true);
+                nextAmmoHint = tickCount + 20;
+            }
+            return;
+        }
+        entityData.set(READY_AT, level.getGameTime() + RELOAD_TICKS);
+        AirWeapons.shoot(level, this, driver, driver.getLookAngle(), AirWeapons.FIELD_RANGE, AirWeapons.FIELD_DAMAGE);
         level.gameEvent(GameEvent.PROJECTILE_SHOOT, driver.position(), GameEvent.Context.of(driver));
     }
 
@@ -172,14 +186,16 @@ public final class ArmoredVehicle extends Entity {
             fireTurret(server, driver);
         }
         setBoundingBox(makeBoundingBox());
-        steer(driver == null ? 0 : driver.xxa);
-        float throttle = driver == null ? 0 : driver.zza;
-        float desiredSpeed = throttle >= 0 ? throttle * (climbing() ? .18f : .34f)
+        float throttle = driver == null ? 0 : Mth.clamp(driver.zza, -1, 1);
+        float desiredSpeed = throttle >= 0 ? throttle * (climbing() ? .18f : DRIVE_SPEED)
                 : throttle * (climbing() ? .12f : .20f);
         if (isInWaterOrBubble()) desiredSpeed *= .68f;
         else if (isInLava()) desiredSpeed *= .35f;
-        boolean braking = throttle == 0 || speed * throttle < 0;
-        speed = Mth.approach(speed, desiredSpeed, braking ? .062f : .034f);
+        boolean reversing = speed * throttle < 0;
+        // Brake through neutral before reversing. Do not ram while coasting.
+        speed = Mth.approach(speed, reversing ? 0 : desiredSpeed,
+                reversing ? .10f : throttle == 0 ? .085f : .038f);
+        steer(driver == null ? 0 : driver.xxa, throttle);
 
         Vec3 travel = Vec3.directionFromRotation(0, getYRot()).scale(speed);
         var origin = position();
@@ -208,9 +224,15 @@ public final class ArmoredVehicle extends Entity {
         setDeltaMovement(new Vec3(moved.x, verticalCollision ? 0 : fall, moved.z));
     }
 
-    private void steer(float input) {
-        float desired = Mth.clamp(input, -1, 1) * (climbing() ? 4.5f : 5.5f);
-        turnSpeed = Mth.approach(turnSpeed, desired, 2.7f);
+    private void steer(float input, float throttle) {
+        // At rest A/D pivot the tracks. Under reverse power, steer the rear toward the key.
+        float fraction = Mth.clamp(Math.abs(speed) / DRIVE_SPEED, 0, 1);
+        float limit = Mth.lerp(fraction, climbing() ? 4.5f : 5.5f, 3.2f);
+        float desired = Mth.clamp(input, -1, 1) * limit;
+        if (throttle < 0) desired = -desired;
+        if (speed * throttle < 0) desired = 0;
+        if (desired * turnSpeed < 0) turnSpeed = 0;
+        turnSpeed = Mth.approach(turnSpeed, desired, desired == 0 ? 3.6f : 1.45f);
         if (Math.abs(turnSpeed) < .03f) return;
         float yaw = Mth.wrapDegrees(getYRot() - turnSpeed);
         var turningBox = hullAt(position(), yaw, getBoundingBox().getYsize());
@@ -235,6 +257,7 @@ public final class ArmoredVehicle extends Entity {
 
     private void animateMotion() {
         System.arraycopy(treadAngles, 0, previousTreadAngles, 0, treadAngles.length);
+        clientTravel = 0;
         if (interpolation <= 0) return;
         Vec3 from = position();
         float fromYaw = getYRot();
@@ -258,7 +281,15 @@ public final class ArmoredVehicle extends Entity {
         }
 
         float distance = (float) position().subtract(from).dot(Vec3.directionFromRotation(0, getYRot()));
-        float pivot = Mth.wrapDegrees(getYRot() - fromYaw) * Mth.DEG_TO_RAD * (float) HALF_WIDTH;
+        clientTravel = distance;
+        float turn = Mth.wrapDegrees(getYRot() - fromYaw);
+        // Preserve the driver's relative viewing angle instead of leaving the camera
+        // behind on a turn. Never force the turret back to the center of the hull.
+        if (getFirstPassenger() instanceof Player player && player.isLocalPlayer()) {
+            player.setYRot(player.getYRot() + turn);
+            player.setYHeadRot(player.getYHeadRot() + turn);
+        }
+        float pivot = turn * Mth.DEG_TO_RAD * (float) HALF_WIDTH;
         for (int side = 0; side < treadAngles.length; side++) {
             treadAngles[side] += (distance + (side == 0 ? pivot : -pivot)) * 6;
             if (Math.abs(treadAngles[side]) > Mth.TWO_PI) {
@@ -362,7 +393,7 @@ public final class ArmoredVehicle extends Entity {
             float saved = data.getFloat("HullIntegrity");
             setIntegrity(previousMax > 0 && previousMax != MAX_INTEGRITY ? saved * MAX_INTEGRITY / previousMax : saved);
         }
-        entityData.set(READY_AT, Math.min(level().getGameTime() + AirWeapons.SHOT_TICKS, data.getLong("WeaponReady")));
+        entityData.set(READY_AT, Math.min(level().getGameTime() + RELOAD_TICKS, data.getLong("WeaponReady")));
         setClimbing(data.getBoolean("ClimbMode"));
         reapplyPosition();
     }

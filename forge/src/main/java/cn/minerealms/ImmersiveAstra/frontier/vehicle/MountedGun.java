@@ -49,7 +49,7 @@ public final class MountedGun extends Entity {
     }
     @Override protected void defineSynchedData() { entityData.define(READY_AT, 0L); }
     long readyAt() { return entityData.get(READY_AT); }
-    int range() { return antiAir() ? AirWeapons.AA_RANGE : AirWeapons.RANGE; }
+    int range() { return antiAir() ? AirWeapons.AA_RANGE : AirWeapons.FIELD_RANGE; }
     int pivot() { return antiAir() ? 24 : 22; }
 
     Vec3 nextMuzzle(Vec3 direction) {
@@ -108,18 +108,28 @@ public final class MountedGun extends Entity {
 
     static Component hint(boolean aa) {
         return aa ? Component.translatable("gun.immersiveastra.aa", AA_MIN_ELEVATION, AirWeapons.AA_RANGE)
-                : Component.translatable("gun.immersiveastra.field", FIELD_MAX_ELEVATION);
+                : Component.translatable("gun.immersiveastra.field", FIELD_MAX_ELEVATION, AirWeapons.FIELD_RANGE);
     }
 
     private static Item ammo(boolean aa) {
         return (aa ? ArmoredVehicles.AA_ROUND : ArmoredVehicles.FIELD_ROUND).get();
     }
 
-    ItemStack rounds(Player player) {
-        var item = ammo(antiAir());
-        for (var stack : player.getInventory().items) if (stack.is(item) && !stack.isEmpty()) return stack;
-        var offhand = player.getOffhandItem();
-        return offhand.is(item) ? offhand : ItemStack.EMPTY;
+    static boolean consumeRound(Player player, boolean aa) {
+        if (player.getAbilities().instabuild) return true;
+        var item = ammo(aa);
+        var bag = player.getInventory();
+        var round = player.getOffhandItem();
+        for (var stack : bag.items) {
+            if (stack.is(item) && !stack.isEmpty()) {
+                round = stack;
+                break;
+            }
+        }
+        if (round.isEmpty() || !round.is(item)) return false;
+        round.shrink(1);
+        bag.setChanged();
+        return true;
     }
 
     void controls(ServerPlayer player, int flags) {
@@ -149,18 +159,13 @@ public final class MountedGun extends Entity {
             }
             return;
         }
-        if (!player.getAbilities().instabuild) {
-            var stack = rounds(player);
-            if (stack.isEmpty()) {
-                if (tickCount >= nextHint) {
-                    player.displayClientMessage(Component.translatable("gun.immersiveastra.empty",
-                            ammo(antiAir()).getDescription()), true);
-                    nextHint = tickCount + 20;
-                }
-                return;
+        if (!consumeRound(player, antiAir())) {
+            if (tickCount >= nextHint) {
+                player.displayClientMessage(Component.translatable("gun.immersiveastra.empty",
+                        ammo(antiAir()).getDescription()), true);
+                nextHint = tickCount + 20;
             }
-            stack.shrink(1);
-            player.getInventory().setChanged();
+            return;
         }
         entityData.set(READY_AT, level.getGameTime() + AirWeapons.SHOT_TICKS);
         int damage = antiAir() ? 38 + random.nextInt(8) : AirWeapons.FIELD_DAMAGE;

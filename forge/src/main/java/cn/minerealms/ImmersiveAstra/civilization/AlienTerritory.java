@@ -39,6 +39,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraftforge.event.entity.player.FillBucketEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.VanillaGameEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
@@ -119,6 +120,11 @@ public final class AlienTerritory {
 
     static boolean permitsRescue(ServerLevel level, @Nullable AlienSettlementLaw.District own, BlockPos pos) {
         return own != null && own.contains(pos) || !level.structureManager().getStructureWithPieceAt(pos, SITES).isValid();
+    }
+
+    @SubscribeEvent(receiveCanceled = true)
+    public static void vehicleDamage(VanillaGameEvent event) {
+        NpcEmergency.onRamDamage(event, AlienTerritory::noteHouseDamage);
     }
 
     private static void noteHouseDamage(ServerLevel level, BlockPos pos, BlockState state) {

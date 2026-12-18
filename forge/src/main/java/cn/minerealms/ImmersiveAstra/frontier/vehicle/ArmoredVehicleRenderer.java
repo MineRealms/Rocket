@@ -69,7 +69,7 @@ public final class ArmoredVehicleRenderer extends EntityRenderer<ArmoredVehicle>
         float delay = entity.readyAt() - entity.level().getGameTime() - partialTick;
         // ModelPart uses down-positive Y. Pitch and recoil are relative to the turntable, not the hull.
         barrel.xRot = -pitch * Mth.DEG_TO_RAD;
-        barrel.z = -1.6f * Mth.clamp(delay / AirWeapons.SHOT_TICKS, 0, 1) * Mth.cos(barrel.xRot);
+        barrel.z = -1.6f * Mth.clamp(delay / ArmoredVehicle.RELOAD_TICKS, 0, 1) * Mth.cos(barrel.xRot);
         barrel.y = -barrel.z * Mth.sin(barrel.xRot);
         pose.pushPose();
         pose.translate(0, ArmoredVehicle.GUN_HEIGHT - (rider == null ? ArmoredVehicle.TURRET_LIFT : 0), 0);

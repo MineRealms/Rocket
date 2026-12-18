@@ -15,7 +15,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.server.level.ServerLevel;
@@ -214,22 +213,24 @@ public final class VillageRules {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void projectileFired(EntityJoinLevelEvent event) {
-        onShot(NpcGunfire.shooter(event));
+        onShot(NpcGunfire.discharge(event));
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void rayFired(VanillaGameEvent event) {
-        onShot(NpcGunfire.shooter(event));
+        onShot(NpcGunfire.discharge(event));
     }
 
-    private static void onShot(ServerPlayer player) {
-        if (player == null || player.level().dimension() != Level.OVERWORLD) return;
+    private static void onShot(NpcGunfire.Discharge shot) {
+        if (shot == null || shot.player().level().dimension() != Level.OVERWORLD) return;
+        var player = shot.player();
         var level = player.serverLevel();
-        var village = VillageTerritories.at(level, player.blockPosition());
-        if (village == null || !village.protectsFromGunfire(player.blockPosition())) return;
+        var village = VillageTerritories.at(level, shot.origin());
+        if (village == null || !village.protectsFromGunfire(shot.origin())) return;
         boolean alreadyWanted = village.wanted.getOrDefault(player.getUUID(), 0L) > level.getGameTime();
         report(level, village, player);
-        if (!alreadyWanted) message(player, "gunfire_alarm");
+        if (shot.bombing()) message(player, "bomb_alarm");
+        else if (!alreadyWanted) message(player, "gunfire_alarm");
     }
 
     static void opened(ServerLevel level, BlockPos pos, ServerPlayer player) {
@@ -350,6 +351,12 @@ public final class VillageRules {
         }
     }
 
+    @SubscribeEvent(receiveCanceled = true)
+    public static void vehicleDamage(VanillaGameEvent event) {
+        if (event.getLevel().dimension() == Level.OVERWORLD)
+            NpcEmergency.onRamDamage(event, VillageRules::noteHouseDamage);
+    }
+
     private static void noteHouseDamage(ServerLevel level, BlockPos pos, BlockState state) {
         if (!NpcEmergency.isBuildingMaterial(state)) return;
         var town = VillageTerritories.at(level, pos);
@@ -369,14 +376,9 @@ public final class VillageRules {
     }
 
     static void observeArmoredDriver(ServerPlayer player) {
-        var vehicle = player.getVehicle();
-        if (vehicle == null || vehicle.getFirstPassenger() != player || !player.isAlive() || player.isSpectator()
-                || player.level().dimension() != Level.OVERWORLD) return;
-        var id = BuiltInRegistries.ENTITY_TYPE.getKey(vehicle.getType());
-        if (!id.getNamespace().equals("immersiveastra")
-                || !(id.getPath().equals("armored_vehicle") || id.getPath().equals("spring_tank"))) return;
+        if (player.level().dimension() != Level.OVERWORLD || !NpcEmergency.armoredDriver(player)) return;
         var level = player.serverLevel();
-        var pos = vehicle.blockPosition();
+        var pos = player.getVehicle().blockPosition();
         var village = VillageTerritories.at(level, pos);
         if (village == null || !village.protects(pos)) return;
         long now = level.getGameTime();

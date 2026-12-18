@@ -252,6 +252,34 @@ public final class AircraftGameTests {
         });
     }
 
+    /** Drive a real bomb release, including the survival ammo check, without detonating it in the test site. */
+    public static void testBombRelease(GameTestHelper t, FakePlayer pilot, BlockPos at) {
+        var level = pilot.serverLevel();
+        var craft = ArmoredVehicles.BOMBER.get().create(level);
+        craft.moveTo(at.getX() + .95, at.getY(), at.getZ() + .5, -90, 0);
+        pilot.setGameMode(GameType.SURVIVAL);
+        pilot.setYRot(-90);
+        t.assertTrue(level.addFreshEntity(craft) && pilot.startRiding(craft), "Unable to board the bomber");
+        try {
+            craft.positionRider(pilot);
+            t.assertTrue(pilot.blockPosition().equals(at.east()), "Cockpit must be ahead of the release column");
+            craft.controls(pilot, Aircraft.FIRE);
+            craft.tick();
+            t.assertTrue(craft.readyAt() == 0, "Empty bomber fired");
+            pilot.getInventory().setItem(8, new ItemStack(Items.TNT, 2));
+            craft.controls(pilot, Aircraft.FIRE);
+            craft.tick();
+            t.assertTrue(craft.readyAt() == level.getGameTime() + 60 && pilot.getInventory().getItem(8).getCount() == 1,
+                    "Bomb did not release from the vehicle trigger");
+            t.assertTrue(level.getEntitiesOfClass(ImpactBomb.class, craft.getBoundingBox().inflate(3),
+                    bomb -> bomb.getOwner() == pilot).size() == 1, "Expected one live bomb from the pilot");
+        } finally {
+            level.getEntitiesOfClass(ImpactBomb.class, craft.getBoundingBox().inflate(3),
+                    bomb -> bomb.getOwner() == pilot).forEach(Entity::discard);
+            craft.discard();
+        }
+    }
+
     @GameTest(template = "drift_empty", batch = "air_bombs", timeoutTicks = 140)
     public static void bomber(GameTestHelper t) {
         var p = player(t);
@@ -490,6 +518,41 @@ public final class AircraftGameTests {
         t.succeed();
     }
 
+    @GameTest(template = "drift_empty", batch = "ground_range")
+    public static void groundRange(GameTestHelper t) {
+        var level = t.getLevel();
+        var pad = sky(t).below();
+        level.setBlockAndUpdate(pad, Blocks.STONE.defaultBlockState());
+        // Prepare a loaded firing lane in the fixture. The weapons themselves must never load it.
+        for (int i = 0; i <= 128; i += 16) level.getChunkAt(pad.south(i));
+        for (var type : java.util.List.of(ArmoredVehicles.FIELD_GUN.get(), ArmoredVehicles.VEHICLE.get(),
+                ArmoredVehicles.SPRING_TANK.get())) {
+            var mount = type.create(level);
+            mount.moveTo(pad.above(), 0, 0);
+            var p = player(t);
+            var round = new ItemStack(ArmoredVehicles.FIELD_ROUND.get());
+            p.getInventory().setItem(6, round);
+            t.assertTrue(level.addFreshEntity(mount) && p.startRiding(mount), "Cannot board " + type);
+            mount.positionRider(p);
+            var start = p.getEyePosition();
+            var far = target(t, start.add(0, -.4, 111));
+            var aim = AirWeapons.aim(level, mount, p, new Vec3(0, 0, 1), AirWeapons.FIELD_RANGE);
+            t.assertTrue(aim.hit() == null && Math.abs(aim.end().distanceTo(start) - 110) < .01,
+                    "Incorrect clear range for " + type + " " + start.distanceTo(aim.end()));
+            var edge = target(t, start.add(0, -.4, 110));
+            if (mount instanceof MountedGun gun) gun.controls(p, Aircraft.FIRE);
+            else ((ArmoredVehicle) mount).controls(p, Aircraft.FIRE);
+            mount.tick();
+            t.assertTrue(edge.getHealth() == 82 && far.getHealth() == 100 && round.isEmpty(),
+                    "Expected 18 damage at 110 and none at 111 for " + type);
+            edge.discard();
+            far.discard();
+            mount.discard();
+        }
+        level.removeBlock(pad, false);
+        t.succeed();
+    }
+
     @GameTest(template = "drift_empty", batch = "air_guns")
     public static void mounts(GameTestHelper t) {
         var level = t.getLevel();
@@ -538,7 +601,7 @@ public final class AircraftGameTests {
             t.assertTrue(aa ? high.getHealth() >= 55 && high.getHealth() <= 62 && low.getHealth() == 100
                     : low.getHealth() == 82 && high.getHealth() == 100, "Mount damage or cooldown "
                     + high.getHealth() + "/" + low.getHealth());
-            t.assertTrue(gun.readyAt() == level.getGameTime() + 4 && gun.range() == (aa ? 1100 : 64),
+            t.assertTrue(gun.readyAt() == level.getGameTime() + 4 && gun.range() == (aa ? 1100 : 110),
                     "Incorrect gun reload or sight range");
             t.assertTrue(gun.position().equals(start), "Gun moved under throttle");
             low.discard();

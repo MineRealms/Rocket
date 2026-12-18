@@ -52,9 +52,16 @@ final class ExchangeSite {
     }
 
     static ExchangeSite at(ServerLevel level, BlockPos pos) {
+        return at(level, pos, false);
+    }
+
+    static ExchangeSite at(ServerLevel level, BlockPos pos, boolean includeAirspace) {
         if (!onMars(level)) return null;
         var site = index(level).chunks.get(new ChunkPos(pos).toLong());
-        return site != null && site.contains(pos) ? site : null;
+        if (site == null) return null;
+        // Project a vertical bomb release onto the floor, never a shot from beneath the vault.
+        if (includeAirspace && pos.getY() > site.center.getY()) pos = pos.atY(site.center.getY());
+        return site.contains(pos) ? site : null;
     }
 
     boolean contains(BlockPos pos) { return bounds.contains(pos.getCenter()); }

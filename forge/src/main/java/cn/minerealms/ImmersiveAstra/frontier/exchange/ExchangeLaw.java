@@ -112,19 +112,19 @@ public final class ExchangeLaw {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void projectileFired(EntityJoinLevelEvent event) {
-        onShot(NpcGunfire.shooter(event));
+        onShot(NpcGunfire.discharge(event));
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void rayFired(VanillaGameEvent event) {
-        onShot(NpcGunfire.shooter(event));
+        onShot(NpcGunfire.discharge(event));
     }
 
-    private static void onShot(ServerPlayer player) {
-        if (player == null) return;
-        var level = player.serverLevel();
-        var site = ExchangeSite.at(level, player.blockPosition());
-        if (site != null) alarm(level, site, player);
+    private static void onShot(NpcGunfire.Discharge shot) {
+        if (shot == null) return;
+        var level = shot.player().serverLevel();
+        var site = ExchangeSite.at(level, shot.origin(), shot.bombing());
+        if (site != null) alarm(level, site, shot.player());
     }
 
     static boolean weapon(ItemStack stack) {

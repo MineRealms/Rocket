@@ -24,6 +24,7 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
@@ -58,9 +59,11 @@ import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.event.VanillaGameEvent;
 import @PACKAGE@.NpcTask.Outcome;
 import @PACKAGE@.NpcTask.Reason;
 
@@ -337,6 +340,31 @@ public final class NpcEmergency {
         var incidents = incidents(level);
         var job = incidents == null ? null : incidents.jobs.get(pos);
         return job != null && job.kind == Kind.OBSTRUCTION && reservedNearby(incidents, worker, job, level.getGameTime());
+    }
+
+    public static boolean armoredDriver(ServerPlayer player) {
+        var vehicle = player.getVehicle();
+        if (vehicle == null || vehicle.getFirstPassenger() != player || !player.isAlive() || player.isSpectator())
+            return false;
+        var id = BuiltInRegistries.ENTITY_TYPE.getKey(vehicle.getType());
+        return id.getNamespace().equals("immersiveastra")
+                && (id.getPath().equals("armored_vehicle") || id.getPath().equals("spring_tank"));
+    }
+
+    @FunctionalInterface
+    public interface HouseDamage {
+        void record(ServerLevel level, BlockPos pos, BlockState before);
+    }
+
+    // Ramming calls Level.destroyBlock directly, bypassing the player mining mixin.
+    // BLOCK_DESTROY supplies the original state only after the removal succeeded.
+    public static void onRamDamage(VanillaGameEvent event, HouseDamage damage) {
+        if (event.getVanillaEvent() != GameEvent.BLOCK_DESTROY || !(event.getLevel() instanceof ServerLevel level)
+                || !(event.getCause() instanceof ServerPlayer driver) || !armoredDriver(driver)) return;
+        var previous = event.getContext().affectedState();
+        if (previous == null || previous.isAir()) return;
+        var pos = BlockPos.containing(event.getEventPosition());
+        if (level.hasChunkAt(pos) && level.isEmptyBlock(pos)) damage.record(level, pos, previous);
     }
 
     public static void trackRepair(ServerLevel level, BlockPos pos, BlockState previous) {

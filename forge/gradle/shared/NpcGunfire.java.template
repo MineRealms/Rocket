@@ -29,12 +29,13 @@ public final class NpcGunfire {
     private static final TagKey<Item> GUNS = TagKey.create(Registries.ITEM, ResourceLocation.parse("forge:guns"));
     private static final ResourceLocation BLASTER = ResourceLocation.parse("botania:mana_gun");
     private static final ResourceLocation LASER = ResourceLocation.parse("immersiveastra:solar_fire_laser");
+    public record Discharge(ServerPlayer player, BlockPos origin, boolean bombing) {}
     private record Shot(ResourceKey<Level> dimension, long tick, BlockPos origin) {}
     private static final Map<ServerPlayer, Shot> LAST = new WeakHashMap<>();
 
     private NpcGunfire() {}
 
-    @Nullable public static ServerPlayer shooter(EntityJoinLevelEvent event) {
+    @Nullable public static Discharge discharge(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level) || event.loadedFromDisk()
                 || !(event.getEntity() instanceof Projectile shot) || shot.tickCount != 0
                 || !(shot.getOwner() instanceof ServerPlayer player) || player.level() != level) return null;
@@ -42,7 +43,7 @@ public final class NpcGunfire {
         if (shot instanceof FireworkRocketEntity firework) {
             if (!firework.isShotAtAngle()) return null; // Only a crossbow launches angled rockets.
         } else if (!(shot instanceof AbstractArrow) && !bullet(shot, player)) return null;
-        return once(player);
+        return once(player, false);
     }
 
     private static boolean bullet(Projectile shot, ServerPlayer player) {
@@ -58,7 +59,7 @@ public final class NpcGunfire {
 
     // Ray weapons signal a successful discharge at the shooter's feet. Vanilla
     // projectiles also emit PROJECTILE_SHOOT on first tick at the projectile position.
-    @Nullable public static ServerPlayer shooter(VanillaGameEvent event) {
+    @Nullable public static Discharge discharge(VanillaGameEvent event) {
         if (event.getVanillaEvent() != GameEvent.PROJECTILE_SHOOT
                 || !(event.getCause() instanceof ServerPlayer player) || player.level() != event.getLevel()
                 || !event.getEventPosition().equals(player.position())) return null;
@@ -68,19 +69,21 @@ public final class NpcGunfire {
                 case "space_fighter", "space_bomber", "anti_air_gun", "ground_machine_gun",
                         "armored_vehicle", "spring_tank" -> true;
                 default -> false;
-            }) return once(player);
+            }) return once(player, mount.getPath().equals("space_bomber"));
         }
         if (!player.isHolding(stack -> {
             var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
             return LASER.equals(id) || id.getNamespace().equals("mrarmory") || stack.is(GUNS);
         })) return null;
-        return once(player);
+        return once(player, false);
     }
 
     // Multishot and weapons with multiple pellets must only raise one alarm.
-    @Nullable private static ServerPlayer once(ServerPlayer player) {
+    @Nullable private static Discharge once(ServerPlayer player, boolean bombing) {
         if (player.isSpectator() || !player.isAlive()) return null;
-        var shot = new Shot(player.level().dimension(), player.level().getGameTime(), player.blockPosition());
-        return shot.equals(LAST.put(player, shot)) ? null : player;
+        // Bombs drop vertically from the hull centre. The cockpit can be across a border.
+        var origin = bombing ? player.getVehicle().blockPosition() : player.blockPosition();
+        var shot = new Shot(player.level().dimension(), player.level().getGameTime(), origin);
+        return shot.equals(LAST.put(player, shot)) ? null : new Discharge(player, origin, bombing);
     }
 }

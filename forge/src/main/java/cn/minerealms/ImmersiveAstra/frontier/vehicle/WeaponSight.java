@@ -64,7 +64,8 @@ public final class WeaponSight {
             distance = -1;
             return;
         }
-        int range = mount instanceof MountedGun gun ? gun.range() : AirWeapons.RANGE;
+        int range = mount instanceof MountedGun gun ? gun.range()
+                : mount instanceof ArmoredVehicle ? AirWeapons.FIELD_RANGE : AirWeapons.RANGE;
         var aim = AirWeapons.aim(mount.level(), mount, pilot, pilot.getLookAngle(), range);
         target = aim.hit() != null;
         distance = target || aim.terrain() ? Math.round((float)pilot.getEyePosition().distanceTo(aim.end())) : -1;
@@ -89,6 +90,12 @@ public final class WeaponSight {
 
     @SubscribeEvent public static void draw(RenderGuiEvent.Post event) {
         var mc = Minecraft.getInstance();
+        if (mc.player != null && mc.player.getVehicle() instanceof ArmoredVehicle tank
+                && mc.getCameraEntity() == mc.player && !mc.options.hideGui && mc.screen == null
+                && mc.player.isAlive() && tank.getFirstPassenger() == mc.player) {
+            var gui = event.getGuiGraphics();
+            gui.drawManaged(() -> TankDashboard.draw(gui, mc.player, tank, event.getPartialTick()));
+        }
         if (!active(mc)) {
             mountId = -1;
             return;
@@ -101,7 +108,8 @@ public final class WeaponSight {
         long ready = mount instanceof Aircraft a ? a.readyAt()
                 : mount instanceof ArmoredVehicle tank ? tank.readyAt() : ((MountedGun)mount).readyAt();
         float delay = Math.max(0, ready - mount.level().getGameTime() - event.getPartialTick());
-        int reload = mount instanceof Aircraft a ? a.reloadTicks() : AirWeapons.SHOT_TICKS;
+        int reload = mount instanceof Aircraft a ? a.reloadTicks()
+                : mount instanceof ArmoredVehicle ? ArmoredVehicle.RELOAD_TICKS : AirWeapons.SHOT_TICKS;
         float charge = Mth.clamp(1 - delay / reload, 0, 1);
         g.drawManaged(() -> {
             if (mount instanceof Aircraft plane && plane.getY() >= Aircraft.MAX_ALTITUDE - .001)
@@ -116,8 +124,6 @@ public final class WeaponSight {
 
     private static void sight(GuiGraphics g, Player pilot, Entity mount, int x, int y, float charge) {
         boolean blocked = outsideArc(mount, pilot.getXRot());
-        if (mount instanceof ArmoredVehicle tank)
-            label(g, x, y - 34, "hull", CYAN, Mth.ceil(tank.integrity()), (int)ArmoredVehicle.MAX_INTEGRITY);
         boolean fighter = mount instanceof Aircraft;
         int color = fighter ? (target ? ICE : BLUE) : blocked ? RED : target ? GOLD : CYAN;
         for (int sign = -1; sign <= 1; sign += 2) {

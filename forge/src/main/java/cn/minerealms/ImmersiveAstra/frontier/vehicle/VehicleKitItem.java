@@ -50,7 +50,8 @@ final class VehicleKitItem extends Item {
     @Override public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> lines, TooltipFlag flag) {
         lines.add(Component.translatable("vehicle.immersiveastra.controls", Component.keybind("key.immersiveastra.armored_climb")));
         lines.add(Component.translatable("vehicle.immersiveastra.turret", Component.keybind("key.attack"),
-                ArmoredVehicle.MAX_DEPRESSION, ArmoredVehicle.MAX_ELEVATION));
+                ArmoredVehicle.MAX_DEPRESSION, ArmoredVehicle.MAX_ELEVATION, AirWeapons.FIELD_RANGE));
+        lines.add(Component.translatable("gun.immersiveastra.ammo", ArmoredVehicles.FIELD_ROUND.get().getDescription()));
         if (spring) lines.add(Component.translatable("vehicle.immersiveastra.spring_jump", Component.keybind("key.jump")));
     }
 }

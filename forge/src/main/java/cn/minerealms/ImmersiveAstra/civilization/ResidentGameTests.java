@@ -2,6 +2,7 @@ package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.frontier.europa.Europa;
+import cn.minerealms.ImmersiveAstra.frontier.vehicle.ArmoredVehicles;
 import cn.minerealms.ImmersiveAstra.frontier.biology.BioResources;
 import cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
@@ -138,6 +139,42 @@ public final class ResidentGameTests {
                     });
         }
         sequence.thenSucceed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "alien_ram_repair", timeoutTicks = 320)
+    public static void porterRepairsStairsAfterVehicleImpact(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        var post = test.absolutePos(new BlockPos(4, 3, 7));
+        level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
+        var porter = test.spawn(Civilization.PORTER.get(), new BlockPos(5, 3, 7));
+        porter.restrictTo(post, 10);
+        var site = post.east(4);
+        var original = Blocks.SPRUCE_STAIRS.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.StairBlock.FACING, Direction.WEST);
+        level.setBlockAndUpdate(site.east(2), Blocks.STONE_BRICKS.defaultBlockState());
+        level.setBlockAndUpdate(site.east(), Blocks.STONE_BRICKS.defaultBlockState());
+        level.setBlockAndUpdate(site, original);
+        var bag = porter.residentBehavior().inventory();
+        bag.addItem(new ItemStack(Items.SPRUCE_STAIRS));
+        var tank = ArmoredVehicles.VEHICLE.get().create(level);
+        var driver = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "PortDriver"));
+        driver.setGameMode(GameType.CREATIVE);
+        tank.moveTo(site.north(5), 0, 0);
+        driver.setPos(tank.position());
+        test.assertTrue(level.addFreshEntity(tank) && driver.startRiding(tank), "Failed to board at the outpost");
+        driver.setPlayerInput(0, 1, false, false);
+        test.startSequence()
+                .thenWaitUntil(() -> test.assertTrue(level.isEmptyBlock(site) && level.isEmptyBlock(site.east()),
+                        "Tank did not break the stairs and adjoining wall"))
+                .thenExecute(() -> {
+                    driver.stopRiding();
+                    tank.discard();
+                })
+                .thenWaitUntil(() -> test.assertTrue(level.getBlockState(site).equals(original)
+                                && level.getBlockState(site.east()).is(Blocks.STONE_BRICKS),
+                        "Porter failed to restore both the stair facing and adjoining wall"))
+                .thenSucceed();
     }
 
     @GameTest(template = "drift_empty", batch = "alien_hull_repair", timeoutTicks = 160)

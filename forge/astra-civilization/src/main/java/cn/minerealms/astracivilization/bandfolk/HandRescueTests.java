@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.Container;
@@ -86,6 +88,67 @@ public final class HandRescueTests {
             test.assertTrue(level.getBlockState(hired.east().above()).is(Blocks.DIRT),
                     "A hired hand broke part of an exit");
             test.succeed();
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_ram_repair", timeoutTicks = 360)
+    public static void repairAfterArmoredVehicle(GameTestHelper test) {
+        ramHouse(test, "armored_vehicle", GameType.CREATIVE, 164);
+    }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_spring_repair", timeoutTicks = 360)
+    public static void repairAfterSpringTank(GameTestHelper test) {
+        ramHouse(test, "spring_tank", GameType.SURVIVAL, 196);
+    }
+
+    private static void ramHouse(GameTestHelper test, String name, GameType mode, int height) {
+        var type = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.fromNamespaceAndPath("immersiveastra", name));
+        if (type.isEmpty()) { // Bandfolk can run without Immersive Astra.
+            test.succeed();
+            return;
+        }
+        var level = test.getLevel();
+        var chunk = new ChunkPos(test.absolutePos(BlockPos.ZERO));
+        var center = chunk.getBlockAt(8, height, 8);
+        for (var pos : BlockPos.betweenClosed(center.offset(-6,-1,-7), center.offset(6,-1,7)))
+            level.setBlockAndUpdate(pos, Blocks.STONE_BRICKS.defaultBlockState());
+        var town = VillageTerritories.get(level).register(chunk.toLong(), Set.of(chunk.toLong()));
+        town.rememberFootprint(List.of(BoundingBox.fromCorners(center.offset(-6,-2,-7), center.offset(6,5,7))));
+        for (int x = -2; x <= 2; x++) {
+            level.setBlockAndUpdate(center.east(x), Blocks.STONE_BRICKS.defaultBlockState());
+            level.setBlockAndUpdate(center.east(x).above(), Blocks.GLASS.defaultBlockState());
+        }
+        var barricade = center.north(2);
+        level.setBlockAndUpdate(barricade, Blocks.OAK_PLANKS.defaultBlockState());
+        NpcEmergency.trackObstruction(level, barricade, Blocks.AIR.defaultBlockState(), level.getBlockState(barricade));
+        var driver = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "RamDriver"));
+        driver.setGameMode(mode);
+        var tank = type.get().create(level);
+        tank.moveTo(center.north(5), 0, 0);
+        driver.setPos(tank.position());
+        test.assertTrue(level.addFreshEntity(tank) && driver.startRiding(tank), "Failed to board " + name);
+        driver.setPlayerInput(0, 1, false, false);
+        test.runAfterDelay(28, () -> {
+            test.assertTrue(tank.getZ() > center.getZ() + 2 && level.isEmptyBlock(barricade), "Tank did not pass the house");
+            for (int x = -1; x <= 1; x++) {
+                var base = center.east(x);
+                test.assertTrue(level.isEmptyBlock(base) && level.isEmptyBlock(base.above()), "Wall survived impact");
+            }
+            driver.stopRiding();
+            tank.discard();
+            var worker = resident(test, center.north(3));
+            worker.setHomeVillage(town.id);
+            worker.getInventory().addItem(new ItemStack(Items.GLASS, 3));
+            worker.getInventory().addItem(new ItemStack(Items.STONE_BRICKS, 3));
+            test.succeedWhen(() -> {
+                for (int x = -1; x <= 1; x++) {
+                    var base = center.east(x);
+                    test.assertTrue(level.getBlockState(base).is(Blocks.STONE_BRICKS)
+                            && level.getBlockState(base.above()).is(Blocks.GLASS),
+                            name + " left an unrepaired breach at " + base + ", worker at " + worker.position());
+                }
+                test.assertTrue(level.isEmptyBlock(barricade), "Rebuilt the player's temporary barricade");
+            });
         });
     }
 
