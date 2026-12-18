@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.frontier.raid;
 
+import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeLaw;
+
 import cn.minerealms.ImmersiveAstra.IA;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.BlockPos;
@@ -104,6 +106,7 @@ public final class Raiders {
                               BlockPos pos, RandomSource random) {
         var level = world.getLevel();
         return surfaceWorld(level) && level.getDifficulty() != Difficulty.PEACEFUL && night(level.getDayTime())
+                && !ExchangeLaw.protectedBlock(level, pos)
                 && world.getBrightness(LightLayer.BLOCK, pos) == 0
                 && pos.getY() == world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ())
                 && Mob.checkMobSpawnRules(type, world, reason, pos, random)

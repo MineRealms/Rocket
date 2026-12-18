@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.frontier.raid;
 
 import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
+import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeLaw;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -73,7 +74,8 @@ public final class StarRaider extends Monster {
                 getNavigation().moveTo(objective.getX() + .5, objective.getY(), objective.getZ() + .5, 1.0);
             }
             @Override public boolean canContinueToUse() {
-                return getTarget() == null && !getNavigation().isDone() && !objective.closerToCenterThan(position(), 4);
+                return objective != null && getTarget() == null && !getNavigation().isDone()
+                        && !objective.closerToCenterThan(position(), 4);
             }
             @Override public void stop() { getNavigation().stop(); }
         });
@@ -88,7 +90,26 @@ public final class StarRaider extends Monster {
     }
 
     @Override public boolean canAttack(LivingEntity target) {
-        return !(target instanceof StarRaider) && super.canAttack(target);
+        return !(target instanceof StarRaider) && !ExchangeLaw.protectedBlock(level(), target.blockPosition())
+                && !ExchangeLaw.protectedBlock(level(), blockPosition()) && super.canAttack(target);
+    }
+
+    @Override public boolean doHurtTarget(Entity victim) {
+        return victim instanceof LivingEntity living && canAttack(living) && super.doHurtTarget(victim);
+    }
+
+    @Override protected void customServerAiStep() {
+        // Raiders saved before the protection update may still be marching on this site.
+        if (objective != null && ExchangeLaw.protectedBlock(level(), objective)) {
+            objective = null;
+            clearRestriction();
+            getNavigation().stop();
+        }
+        if (getTarget() != null && !canAttack(getTarget())) {
+            setTarget(null);
+            getNavigation().stop();
+        }
+        super.customServerAiStep();
     }
 
     // Preserve the part of the suit rating above vanilla's 30 point attribute ceiling.

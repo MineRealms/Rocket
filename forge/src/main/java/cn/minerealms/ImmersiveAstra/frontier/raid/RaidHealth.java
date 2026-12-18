@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.frontier.raid;
 
+import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeLaw;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -47,7 +49,8 @@ final class RaidHealth {
 
     static boolean inRange(ServerLevel level, BlockPos center, ServerPlayer player) {
         return player.level() == level && player.isAlive() && !player.isSpectator()
-                && player.blockPosition().closerThan(center, RANGE);
+                && player.blockPosition().closerThan(center, RANGE)
+                && !ExchangeLaw.protectedBlock(level, player.blockPosition());
     }
 
     void hide() {

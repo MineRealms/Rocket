@@ -292,6 +292,48 @@ public final class RaiderGameTests {
                 "Wrong raid title " + bar.getName());
     }
 
+    public static void checkSanctuary(GameTestHelper t, ServerLevel level, BlockPos edge) {
+        var inside = edge.above();
+        var outside = inside.east(5);
+        var player = visitor(level, inside);
+        var bed = Blocks.RED_BED.defaultBlockState();
+        level.setBlock(outside.relative(bed.getValue(BedBlock.FACING).getOpposite()), bed, 2);
+        level.setBlock(outside, bed.setValue(BedBlock.PART, BedPart.HEAD), 2);
+        // Ordinary beds cannot set an offworld spawn. Exercise a command-bound bed.
+        player.setRespawnPosition(level.dimension(), outside, 0, true, false);
+        t.assertTrue(outside.equals(player.getRespawnPosition()), "Could not set a forced Mars spawn");
+        player.addEffect(new net.minecraft.world.effect.MobEffectInstance(Raiders.OMEN.get(), 1200));
+        t.assertTrue(Incursions.target(player) == null && !Incursions.tryStart(player)
+                        && player.hasEffect(Raiders.OMEN.get()) && !RaidHealth.inRange(level, outside, player),
+                "An outside bed triggered a raid in the exchange");
+        t.assertTrue(!Incursions.safe(level, inside) && Incursions.safe(level, inside.east(2)),
+                "Spawn protection did not stop at the exchange boundary");
+        var legacy = new CompoundTag();
+        legacy.putLong("Center", inside.asLong());
+        legacy.putInt("Wave", 2);
+        legacy.putInt("Remaining", 7);
+        var entries = new net.minecraft.nbt.ListTag();
+        entries.add(legacy);
+        var save = new CompoundTag();
+        save.put("Assaults", entries);
+        var pending = Incursions.load(save);
+        t.assertTrue(pending.nearRaid(inside), "Legacy raid fixture missing");
+        pending.advance(level, level.getGameTime(), List.of(player));
+        t.assertTrue(!pending.nearRaid(inside), "Legacy assault continued inside the exchange");
+        var guard = cn.minerealms.ImmersiveAstra.frontier.exchange.Exchange.GUARD.get().create(level);
+        guard.moveTo(inside.west(), 0, 0);
+        for (var type : List.of(Raiders.REGULAR, Raiders.ELITE)) {
+            var raider = type.get().create(level);
+            raider.moveTo(inside.east(), 0, 0);
+            t.assertTrue(!raider.canAttack(guard) && !raider.canAttack(player) && !raider.doHurtTarget(guard)
+                            && guard.getHealth() == guard.getMaxHealth(), "Raider attacked across the exchange boundary");
+            player.moveTo(outside.south(2), 0, 0);
+            t.assertTrue(raider.canAttack(player), "Outside player incorrectly exempt");
+            t.assertTrue(outside.equals(Incursions.target(player)), "Outside bed incorrectly exempt");
+            player.moveTo(inside, 0, 0);
+        }
+    }
+
     @GameTest(template = "drift_empty", batch = "raider_settlement", timeoutTicks = 420)
     public static void settlement(GameTestHelper t) {
         var level = t.getLevel().getServer().getLevel(ResourceKey.create(Registries.DIMENSION,

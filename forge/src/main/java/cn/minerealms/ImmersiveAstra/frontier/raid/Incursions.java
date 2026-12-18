@@ -62,14 +62,16 @@ public final class Incursions extends SavedData {
     @Nullable static BlockPos target(ServerPlayer player) {
         var level = player.serverLevel();
         var pos = player.blockPosition();
+        // Check the sanctuary before nearby beds or overlapping settlement claims.
+        if (ExchangeLaw.protectedBlock(level, pos)) return null;
         var bed = player.getRespawnPosition();
         if (bed != null && level.dimension().equals(player.getRespawnDimension())
                 && bed.distSqr(pos) <= BED_RADIUS * BED_RADIUS && level.hasChunkAt(bed)
-                && level.getBlockState(bed).is(BlockTags.BEDS)) return bed;
+                && !ExchangeLaw.protectedBlock(level, bed) && level.getBlockState(bed).is(BlockTags.BEDS)) return bed;
         if (!level.hasChunkAt(pos)) return null;
         if (level.dimension() == Level.OVERWORLD)
             return level.structureManager().getStructureWithPieceAt(pos, StructureTags.VILLAGE).isValid() ? pos : null;
-        return AlienTerritory.isSettlement(level, pos) || ExchangeLaw.protectedBlock(level, pos) ? pos : null;
+        return AlienTerritory.isSettlement(level, pos) ? pos : null;
     }
 
     static boolean tryStart(ServerPlayer player) {
@@ -107,7 +109,8 @@ public final class Incursions extends SavedData {
     }
 
     private static void announce(ServerLevel level, BlockPos center, String key, Object... args) {
-        for (var player : level.players()) if (player.blockPosition().closerThan(center, 96))
+        for (var player : level.players()) if (player.blockPosition().closerThan(center, 96)
+                && !ExchangeLaw.protectedBlock(level, player.blockPosition()))
             player.displayClientMessage(Component.translatable(key, args), false);
     }
 
@@ -132,6 +135,13 @@ public final class Incursions extends SavedData {
         var it = assaults.iterator();
         while (it.hasNext()) {
             var assault = it.next();
+            // Retire old saved exchange raids before dispatching another wave.
+            if (ExchangeLaw.protectedBlock(level, assault.center)) {
+                assault.health.hide();
+                it.remove();
+                setDirty();
+                continue;
+            }
             if (assault.remaining > 0 && now >= assault.next && enabled(level) && level.hasChunkAt(assault.center)
                     && witnesses.stream().anyMatch(p -> RaidHealth.inRange(level, assault.center, p))) {
                 sendWave(level, assault, now);
@@ -186,6 +196,7 @@ public final class Incursions extends SavedData {
     }
 
     static void sendPatrol(ServerLevel level, BlockPos center) {
+        if (ExchangeLaw.protectedBlock(level, center)) return;
         int size = 3 + level.random.nextInt(3);
         double bearing = level.random.nextDouble() * Math.PI * 2;
         for (int i = 0; i < size; i++) if (spawn(level, center, false, true, bearing) == null) break;
@@ -223,6 +234,7 @@ public final class Incursions extends SavedData {
     }
 
     static boolean safe(ServerLevel level, BlockPos pos) {
+        if (ExchangeLaw.protectedBlock(level, pos)) return false;
         var floor = level.getBlockState(pos.below());
         return floor.isFaceSturdy(level, pos.below(), Direction.UP) && !floor.is(Blocks.MAGMA_BLOCK)
                 && !floor.is(Blocks.CACTUS) && !floor.is(BlockTags.CAMPFIRES) && floor.getFluidState().isEmpty()

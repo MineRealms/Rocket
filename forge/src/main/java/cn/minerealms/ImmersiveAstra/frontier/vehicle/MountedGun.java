@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.frontier.vehicle;
 
+import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeLaw;
 import java.util.List;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -195,7 +196,8 @@ public final class MountedGun extends Entity {
             gun.moveTo(pad, player.getYRot(), aa ? -60 : 0);
             if (stack.hasTag()) gun.readAdditionalSaveData(stack.getTag());
             var box = gun.getBoundingBox();
-            if (!gun.supported() || !level.getWorldBorder().isWithinBounds(box) || !level.noCollision(gun, box)
+            if (ExchangeLaw.blockGunDeployment(level, player, context.getClickedPos(), box)
+                    || !gun.supported() || !level.getWorldBorder().isWithinBounds(box) || !level.noCollision(gun, box)
                     || !level.isUnobstructed(gun) || !level.addFreshEntity(gun)) return InteractionResult.FAIL;
             if (!player.getAbilities().instabuild) stack.shrink(1);
             return InteractionResult.CONSUME;

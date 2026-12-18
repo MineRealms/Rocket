@@ -15,6 +15,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -156,6 +157,7 @@ public final class ExchangeLaw {
         if (player.containerMenu instanceof MerchantMenu && wanted(player) && !brokerSession(player))
             player.closeContainer();
         var site = ExchangeSite.at(level, player.blockPosition());
+        if (site != null) site.reinforce(level);
         ExchangeTerminal.tick(player, site);
         if (site == null || player.isSpectator() || !player.isHolding(ExchangeLaw::weapon)) {
             ARMED.remove(player);
@@ -216,6 +218,25 @@ public final class ExchangeLaw {
     public static boolean protectedBlock(Level world, BlockPos pos) {
         return world instanceof ServerLevel level && ExchangeSite.onMars(level) && level.getServer().isSameThread()
                 && ExchangeSite.at(level, pos) != null;
+    }
+
+    // Gun kits place entities, so Forge's block placement event cannot protect the hall.
+    public static boolean blockGunDeployment(ServerLevel level, Player user, BlockPos base, AABB footprint) {
+        if (!ExchangeSite.onMars(level)) return false;
+        var site = ExchangeSite.at(level, user.blockPosition());
+        if (site == null) site = ExchangeSite.at(level, base);
+        if (site == null) {
+            var from = BlockPos.containing(footprint.minX, footprint.minY, footprint.minZ);
+            var to = BlockPos.containing(Math.nextDown(footprint.maxX), Math.nextDown(footprint.maxY),
+                    Math.nextDown(footprint.maxZ));
+            for (var pos : BlockPos.betweenClosed(from, to)) {
+                site = ExchangeSite.at(level, pos);
+                if (site != null) break;
+            }
+        }
+        if (site == null) return false;
+        if (user instanceof ServerPlayer player) alarm(level, site, player);
+        return true;
     }
 
     private static boolean violation(ServerPlayer player, BlockPos pos) {

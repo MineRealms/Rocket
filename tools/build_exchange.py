@@ -118,7 +118,7 @@ def build():
 
     for x, lines in [(8, ["星际交易所", "禁止抢劫", "违规全场通缉", "持续四十分钟"]),
                      (11, ["安全须知", "持械三秒报警", "射箭开枪即通缉", "禁止攻击员工"]),
-                     (21, ["严禁施工", "禁止破坏放置", "禁止倒水倒桶", "禁止饮用药水"]),
+                     (21, ["严禁施工", "禁止破坏放置", "禁架枪禁倒桶", "禁止饮用药水"]),
                      (24, ["开箱或开电梯", "全场通缉四十分钟", "守卫分层执勤", "通缉期间禁售"])]:
         put(x, 8, 0, trim)
         sign(x, 9, 0, lines)
@@ -162,6 +162,10 @@ def build():
         staff(side(12), 8, 5, "exchange_guard")
         staff(side(11), 15, 14, "exchange_guard")
         staff(side(11), 2, 19, "exchange_guard")
+        # Reception, upper lift approach and vault flank. Old sites use the same six posts.
+        staff(side(12), 9, 27, "exchange_guard")
+        staff(side(12), 15, 24, "exchange_guard")
+        staff(side(12), 2, 11, "exchange_guard")
 
     for x in range(11, 22):
         for z in range(24, 30):
