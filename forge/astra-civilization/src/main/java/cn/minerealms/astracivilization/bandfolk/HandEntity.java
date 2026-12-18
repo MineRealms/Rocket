@@ -89,6 +89,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     final HandBrain brain = new HandBrain(this);
     final HandRecovery recovery = new HandRecovery(this);
     private final VillageFarming farming = new VillageFarming(this);
+    private boolean escapingPit;
     private final NpcRescue rescue = new NpcRescue(this, () -> java.util.List.of(valuables, getInventory()),
             () -> commander == null && !wasHired, this::canRescueAt);
 
@@ -275,6 +276,22 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         } else super.travel(input);
     }
 
+    private boolean escapePit(ServerLevel level) {
+        if (!isTrading() && !emergency.isWorking() && rescue.tick(level)) {
+            escapingPit = true;
+            return true;
+        }
+        endEscape();
+        return false;
+    }
+
+    private void endEscape() {
+        if (!escapingPit) return;
+        escapingPit = false;
+        rescue.stop();
+        brain.resumeAfterEscape();
+    }
+
     @Override protected void customServerAiStep() {
         var level = (ServerLevel)level();
         if (restoreMembership) {
@@ -285,12 +302,13 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (commander == null || !isInWater()) swimFollowing(false);
         recovery.tickRest();
         if (emergency.hasLiveFuse()) {
+            endEscape();
             if (!emergency.isEvading()) {
                 if (commander != null) HandTerrain.pause(this, false);
-                if (jobs.delivery.active()) jobs.interrupt(this);
+                if (commander != null) jobs.pauseWork(this);
                 stopForEmergency(level);
             }
-            farming.stop(level);
+            farming.pause();
             emergency.fleeBlast(level);
             brain.usePathDoors();
             return;
@@ -308,24 +326,34 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             boolean night = level().isNight();
             boolean canRunErrands = !night && brain.villageCanRunErrands();
             if (!wasHired && !isTrading() && respondToEmergency(level, true)) {
-                farming.stop(level);
+                farming.pause();
                 brain.usePathDoors();
                 return;
             }
             if (tickVillageDefense(night)) {
-                farming.stop(level);
+                endEscape();
+                farming.pause();
                 emergency.stop();
                 brain.usePathDoors();
                 return;
             }
-            if (!isTrading() && !emergency.isWorking() && rescue.tick(level)) {
-                farming.stop(level);
-                emergency.stop();
+            if (escapePit(level)) {
+                farming.pause();
                 brain.usePathDoors();
                 return;
             }
-            if (!wasHired && !night && !isSleeping() && !isTrading() && !recovery.critical()
-                    && homeVillage != null && net.minecraftforge.fml.ModList.get().isLoaded("gtceu")
+            boolean canWork = !night && !wasHired && !isSleeping() && !isTrading() && !recovery.critical();
+            boolean committed = canWork && emergency.hasCommitment();
+            if (committed && respondToEmergency(level, false)) {
+                farming.pause();
+                brain.usePathDoors();
+                return;
+            }
+            if (canWork && farming.isWorking() && farming.tick(level)) {
+                brain.usePathDoors();
+                return;
+            }
+            if (canWork && homeVillage != null && net.minecraftforge.fml.ModList.get().isLoaded("gtceu")
                     && WorkshopCare.tick(level, this)) {
                 brain.usePathDoors();
                 return;
@@ -336,14 +364,14 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                 brain.usePathDoors();
                 return;
             }
-            if (!night && !wasHired && !recovery.critical() && getTradingPlayer() == null && respondToEmergency(level, false)) {
-                farming.stop(level);
+            if (canWork && !committed && respondToEmergency(level, false)) {
+                farming.pause();
                 brain.usePathDoors();
                 return;
             }
             emergency.stop();
             if (recovery.seek(level, null, !night && (canRunErrands || recovery.critical()))) {
-                farming.stop(level);
+                farming.pause();
                 recovery.tickApproach();
                 brain.usePathDoors();
                 return;
@@ -382,12 +410,17 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         }
         if (jobs.delivery.active() && jobs.delivery.check(level, this, BandData.get(level).forHand(getUUID()))
                 && jobs.delivery.escape(level, this)) {
+            endEscape();
             brain.usePathDoors();
             return;
         }
         if (commander != null && CrewOrder.assigned(level, this)) {
+            endEscape();
             if (!isPassenger()) brain.tick();
-        } else if (isTrading() || !rescue.tick(level)) brain.tick();
+        } else if (escapePit(level)) {
+            brain.usePathDoors();
+            return;
+        } else brain.tick();
         recovery.tickApproach();
         brain.usePathDoors();
         if (tickCount % 20 == 0 && profession() == Profession.TRADER) trades.tick();
@@ -421,6 +454,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     private void stopForEmergency(ServerLevel level) {
+        endEscape();
         brain.stopScavenging();
         jobs.stopStoring(this);
         recovery.stopSeeking();
@@ -521,7 +555,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         boolean leaving = commander != null && (band == null || member == null);
         boolean joining = commander == null && band != null && member != null;
         if (leaving || joining) {
-            emergency.stop();
+            emergency.abandonCivilianWork();
+            if (level() instanceof ServerLevel level) farming.stop(level);
             recovery.stopSeeking();
             jobs.stopStoring(this);
         }

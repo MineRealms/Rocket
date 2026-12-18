@@ -65,7 +65,10 @@ final class AlienFarming extends Goal {
     @Override public boolean canContinueToUse() { return available() && farm.isWorking(); }
     @Override public boolean requiresUpdateEveryTick() { return true; }
     @Override public void tick() { if (mob.level() instanceof ServerLevel level) work(level); }
-    @Override public void stop() { if (mob.level() instanceof ServerLevel level) farm.stop(level); }
+    @Override public void stop() {
+        if (cultivator(mob) && !mob.isSleeping()) farm.pause();
+        else if (mob.level() instanceof ServerLevel level) farm.stop(level);
+    }
 
     private boolean work(ServerLevel level) {
         var district = resident.district(level);

@@ -99,7 +99,10 @@ public final class NpcFarm {
                 nextTask = now + 8;
                 return true;
             } else if (path != null && mob.getNavigation().getPath() == path && !path.isDone()) return true;
-            else stop(level);
+            else {
+                if (path == null && approach(level, target)) return true;
+                stop(level);
+            }
         }
         if (now < nextTask) return false;
         nextTask = now + 12 + (mob.getId() & 7);
@@ -122,15 +125,27 @@ public final class NpcFarm {
                 nextTask = now + 8;
                 return true;
             }
-            var approach = NpcStoragePath.approach(level, mob, pos);
-            if (approach == null || !approach.canReach() || approach.isDone() || !mob.getNavigation().moveTo(approach, .95)) continue;
+            if (!approach(level, pos)) continue;
             target = pos;
-            path = mob.getNavigation().getPath();
             deadline = now + 120;
             settlement.claims.put(pos, new WorkClaim(mob.getUUID(), deadline));
             return true;
         }
         return false;
+    }
+
+    private boolean approach(ServerLevel level, BlockPos pos) {
+        var approach = NpcStoragePath.approach(level, mob, pos);
+        if (approach == null || !approach.canReach() || approach.isDone() || !mob.getNavigation().moveTo(approach, .95))
+            return false;
+        path = mob.getNavigation().getPath();
+        return true;
+    }
+
+    // Preserve the plot reservation only until its original deadline.
+    public void pause() {
+        if (path != null && mob.getNavigation().getPath() == path) mob.getNavigation().stop();
+        path = null;
     }
 
     public boolean isWorking() { return target != null; }
@@ -139,8 +154,7 @@ public final class NpcFarm {
         if (target == null) return;
         var claim = district(level, group).claims.get(target);
         if (claim != null && claim.worker().equals(mob.getUUID())) district(level, group).claims.remove(target);
-        if (path != null && mob.getNavigation().getPath() == path) mob.getNavigation().stop();
-        path = null;
+        pause();
         target = null;
     }
 
