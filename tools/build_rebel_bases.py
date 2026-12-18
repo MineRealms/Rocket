@@ -63,6 +63,17 @@ def finish(site, name):
     site.save(name, OUT)
 
 
+def workshop_bay(site, x, z, *, rare_roll):
+    # The prison_workshop processor replaces these vanilla markers when GT is present.
+    site.box(x, 5, z, x+2, 5, z+1, BAY)
+    site.set(x+1, 6, z, "minecraft:blast_furnace", facing="north")
+    site.box(x, 6, z+1, x, 8, z+1, BAY)
+    site.set(x+2, 6, z, COPPER)
+    site.set(x+1, 9, z, LAMP)
+    if rare_roll:
+        site.set(x+1, 6, z+1, "minecraft:lodestone")
+
+
 def prison():
     s = Template([63, 23, 63])
     b, p = s.box, s.set
@@ -157,15 +168,9 @@ def prison():
         b(x, 10, 50, x+2, 10, 55, AIR)
         for i in range(6):
             b(x, 5+i, 50+i, x+2, 5+i, 50+i, "minecraft:polished_deepslate_stairs", facing="south")
-    # Rows of machine stations; markers become real GT blocks via the pool processor.
     for x in (17, 24, 36, 43):
         for z in (51, 56):
-            b(x, 5, z, x+2, 5, z+1, BAY)
-            p(x+1, 6, z, "minecraft:blast_furnace", facing="north")
-            b(x, 6, z+1, x, 8, z+1, BAY)
-            p(x+2, 6, z, COPPER)
-            p(x+1, 9, z, LAMP)
-        p(x+1, 6, 57, "minecraft:lodestone")
+            workshop_bay(s, x, z, rare_roll=z == 56)
         b(x, 11, 57, x+2, 12, 57, "minecraft:bookshelf")
         b(x, 11, 53, x+2, 11, 53, "minecraft:spruce_slab", type="top")
         b(x, 5, 5, x+2, 5, 5, "minecraft:barrel", facing="up")
@@ -217,7 +222,7 @@ def mountain():
     for x in (14, 26):
         b(x-1, 5, 13, x+1, 8, 14, AIR)
         b(x-1, 4, 13, x+1, 4, 22, OCHRE)
-    # Barracks, magazine, map room. Two cross passages connect the rooms.
+    # Barracks, workshop, map room. Two cross passages connect the rooms.
     b(2, 5, 22, 38, 10, 22, STONE)
     for x in (8, 20, 32):
         b(x-1, 5, 22, x+1, 8, 22, AIR)
@@ -231,8 +236,12 @@ def mountain():
         b(3, 5, z, 5, 5, z, "minecraft:spruce_slab", type="bottom")
         b(3, 7, z, 5, 7, z, "minecraft:spruce_slab", type="bottom")
         b(11, 5, z, 12, 5, z, "minecraft:barrel", facing="west")
-        b(35, 5, z, 37, 6, z, "minecraft:barrel", facing="west")
-        b(29, 5, z, 30, 5, z, "minecraft:smithing_table")
+        # Keep the three-wide central aisle and a clear approach to each machine.
+        b(38, 5, z-1, 38, 6, z+1, "minecraft:barrel", facing="west")
+        for x in (28, 34):
+            workshop_bay(s, x, z, rare_roll=z >= 32)
+    for z in (23, 34):
+        b(27, 5, z, 27, 5, z+3, "minecraft:smithing_table")
     b(17, 5, 33, 23, 5, 35, "minecraft:dark_oak_planks")
     p(20, 5, 34, "minecraft:cartography_table")
     b(16, 5, 38, 24, 7, 38, "minecraft:bookshelf")

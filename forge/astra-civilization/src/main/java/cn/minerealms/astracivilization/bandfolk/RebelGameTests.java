@@ -262,10 +262,19 @@ public final class RebelGameTests {
         }
         var bounds = AABB.of(box);
         t.assertTrue(RebelSites.BRICK.get().defaultDestroyTime() == Blocks.OBSIDIAN.defaultDestroyTime(), "Wall hardness");
-        if (!mountain && ModList.get().isLoaded("gtceu")) {
-            long count = BlockPos.betweenClosedStream(box).filter(pos -> ForgeRegistries.BLOCKS.getKey(
-                    level.getBlockState(pos).getBlock()).getNamespace().equals("gtceu")).count();
-            t.assertTrue(count >= 80, "GT workshop had only " + count + " blocks");
+        if (ModList.get().isLoaded("gtceu")) {
+            var workshop = BlockPos.betweenClosedStream(box)
+                    .map(pos -> ForgeRegistries.BLOCKS.getKey(level.getBlockState(pos).getBlock()))
+                    .filter(id -> id.getNamespace().equals("gtceu")).map(ResourceLocation::getPath).toList();
+            var machines = java.util.List.of(RebelSites.Workshop.MACHINES);
+            t.assertTrue(workshop.size() == 84 && workshop.stream().filter(machines::contains).count() == 8,
+                    key + " expected 8 machines and 76 technical blocks, found " + workshop);
+        } else {
+            for (var marker : java.util.Map.of(Blocks.CHISELED_STONE_BRICKS, 72, Blocks.BLAST_FURNACE, 8,
+                    Blocks.LODESTONE, 4).entrySet()) {
+                long count = BlockPos.betweenClosedStream(box).filter(pos -> level.getBlockState(pos).is(marker.getKey())).count();
+                t.assertTrue(count == marker.getValue(), key + " fallback " + marker.getKey() + " count " + count);
+            }
         }
         boolean vehicles = ModList.get().isLoaded("immersiveastra");
         var car = new Entity[1];

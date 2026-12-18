@@ -7,7 +7,7 @@
       "element": {
         "element_type": "minecraft:single_pool_element",
         "location": "bandfolk:mountain_base",
-        "processors": "minecraft:empty",
+        "processors": "bandfolk:prison_workshop",
         "projection": "rigid"
       }
     }
