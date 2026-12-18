@@ -65,7 +65,8 @@ public final class NpcGunfire {
         if (player.getVehicle() != null) {
             var mount = BuiltInRegistries.ENTITY_TYPE.getKey(player.getVehicle().getType());
             if (mount.getNamespace().equals("immersiveastra") && switch (mount.getPath()) {
-                case "space_fighter", "space_bomber", "anti_air_gun", "ground_machine_gun" -> true;
+                case "space_fighter", "space_bomber", "anti_air_gun", "ground_machine_gun",
+                        "armored_vehicle", "spring_tank" -> true;
                 default -> false;
             }) return once(player);
         }

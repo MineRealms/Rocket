@@ -111,6 +111,17 @@ public final class MountedGun extends Entity {
                 : Component.translatable("gun.immersiveastra.field", FIELD_MAX_ELEVATION);
     }
 
+    private static Item ammo(boolean aa) {
+        return (aa ? ArmoredVehicles.AA_ROUND : ArmoredVehicles.FIELD_ROUND).get();
+    }
+
+    ItemStack rounds(Player player) {
+        var item = ammo(antiAir());
+        for (var stack : player.getInventory().items) if (stack.is(item) && !stack.isEmpty()) return stack;
+        var offhand = player.getOffhandItem();
+        return offhand.is(item) ? offhand : ItemStack.EMPTY;
+    }
+
     void controls(ServerPlayer player, int flags) {
         if (getFirstPassenger() != player || !player.isAlive() || player.isSpectator()) return;
         firingUntil = (flags & Aircraft.FIRE) != 0 ? tickCount + 10 : -1;
@@ -138,8 +149,21 @@ public final class MountedGun extends Entity {
             }
             return;
         }
+        if (!player.getAbilities().instabuild) {
+            var stack = rounds(player);
+            if (stack.isEmpty()) {
+                if (tickCount >= nextHint) {
+                    player.displayClientMessage(Component.translatable("gun.immersiveastra.empty",
+                            ammo(antiAir()).getDescription()), true);
+                    nextHint = tickCount + 20;
+                }
+                return;
+            }
+            stack.shrink(1);
+            player.getInventory().setChanged();
+        }
         entityData.set(READY_AT, level.getGameTime() + AirWeapons.SHOT_TICKS);
-        int damage = antiAir() ? 38 + random.nextInt(8) : 18;
+        int damage = antiAir() ? 38 + random.nextInt(8) : AirWeapons.FIELD_DAMAGE;
         AirWeapons.shoot(level, this, player, player.getLookAngle(), range(), damage);
         level.gameEvent(GameEvent.PROJECTILE_SHOOT, player.position(), GameEvent.Context.of(player));
     }
@@ -174,6 +198,7 @@ public final class MountedGun extends Entity {
 
         @Override public void appendHoverText(ItemStack stack, Level level, List<Component> lines, TooltipFlag flags) {
             lines.add(hint(aa));
+            lines.add(Component.translatable("gun.immersiveastra.ammo", ammo(aa).getDescription()));
             lines.add(Component.translatable("gun.immersiveastra.deploy"));
         }
     }

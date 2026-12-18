@@ -8,7 +8,7 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 final class ArmoredVehicleNetwork {
-    private static final String PROTOCOL = "3";
+    private static final String PROTOCOL = "4";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ArmoredVehicles.id("armored_drive"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
 
@@ -31,6 +31,7 @@ final class ArmoredVehicleNetwork {
                     if (player == null || player.getVehicle() == null || player.getVehicle().getId() != message.id()) return;
                     if (player.getVehicle() instanceof Aircraft plane) plane.controls(player, message.flags());
                     if (player.getVehicle() instanceof MountedGun gun) gun.controls(player, message.flags());
+                    if (player.getVehicle() instanceof ArmoredVehicle tank) tank.controls(player, message.flags());
                 }).add();
         CHANNEL.messageBuilder(Recover.class, 2, NetworkDirection.PLAY_TO_SERVER)
                 .encoder((message, buf) -> buf.writeVarInt(message.id()))

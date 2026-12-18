@@ -201,6 +201,7 @@ public final class ItemCatalog {
                 exchange_key interstellar_trader_spawn_egg exchange_guard_spawn_egg ceres_black_marketeer_spawn_egg
                 interstellar_raider_spawn_egg elite_interstellar_raider_spawn_egg interstellar_omen_potion assassin_potion
                 space_fighter_kit space_bomber_kit anti_air_gun_kit ground_machine_gun_kit
+                anti_air_round ground_machine_gun_round
                 sulfur_cress prism_grain europan_iceleaf europa_brine_pearl europa_magic_gel europa_gravity_barrier
                 europa_medusan_spawn_egg europa_medusan_leader_spawn_egg europa_giant_krill_spawn_egg europa_super_jellyfish_spawn_egg
                 proxima_survey_tracker proxima_mind_controller proxima_mycelial_scepter

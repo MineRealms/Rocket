@@ -26,19 +26,24 @@ import net.minecraft.world.entity.vehicle.DismountHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkHooks;
 
 public final class ArmoredVehicle extends Entity {
-    static final float MAX_INTEGRITY = 80;
+    static final float MAX_INTEGRITY = 300;
+    private static final float LEGACY_INTEGRITY = 80;
+    static final int MAX_ELEVATION = 35, MAX_DEPRESSION = 12;
+    static final double GUN_HEIGHT = 2.125;
+    static final double BARREL_LENGTH = 2.125;
+    static final double TURRET_LIFT = .5;
     static final double HALF_WIDTH = 1;
     static final double HALF_LENGTH = 1.5;
     static final double HEIGHT = 2;
     private static final double RAM_SPEED = .11;
     private static final double SPRING_LAUNCH_SPEED = .60;
-    private static final double SEAT_HEIGHT = .65;
-    private static final double SEAT_FORWARD = .35;
+    private static final double SEAT_HEIGHT = GUN_HEIGHT - 1.62;
     private static final float NORMAL_STEP = .55f;
     private static final float CLIMB_STEP = 1.05f;
     private static final EntityDataAccessor<Float> INTEGRITY =
@@ -48,6 +53,9 @@ public final class ArmoredVehicle extends Entity {
 
     final Map<UUID, Long> recentImpacts = new HashMap<>();
     final Map<BlockPos, Long> deniedBlocks = new HashMap<>();
+    private static final EntityDataAccessor<Long> READY_AT =
+            SynchedEntityData.defineId(ArmoredVehicle.class, EntityDataSerializers.LONG);
+    private int firingUntil = -1;
     private float speed;
     private float turnSpeed;
     private ServerPlayer jumpDriver;
@@ -69,6 +77,7 @@ public final class ArmoredVehicle extends Entity {
     @Override protected void defineSynchedData() {
         entityData.define(INTEGRITY, MAX_INTEGRITY);
         entityData.define(CLIMBING, false);
+        entityData.define(READY_AT, 0L);
     }
 
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket() { return NetworkHooks.getEntitySpawningPacket(this); }
@@ -78,7 +87,8 @@ public final class ArmoredVehicle extends Entity {
     }
 
     private static double clearanceFor(Entity passenger) {
-        return passenger == null ? HEIGHT : Math.max(HEIGHT, SEAT_HEIGHT + passenger.getBbHeight());
+        // The roof gun retracts into the cabin when parked. Check its deployed height before boarding.
+        return passenger == null ? HEIGHT : Math.max(HEIGHT + TURRET_LIFT, SEAT_HEIGHT + passenger.getBbHeight());
     }
 
     private static AABB hullAt(Vec3 center, float yaw, double height) {
@@ -118,6 +128,28 @@ public final class ArmoredVehicle extends Entity {
         return getFirstPassenger() == player && player.isAlive() && !player.isSpectator();
     }
 
+    long readyAt() { return entityData.get(READY_AT); }
+
+    void controls(ServerPlayer player, int flags) {
+        if (isDriver(player)) firingUntil = (flags & Aircraft.FIRE) != 0 ? tickCount + 10 : -1;
+    }
+
+    @Override protected void removePassenger(Entity rider) {
+        firingUntil = -1;
+        super.removePassenger(rider);
+    }
+
+    static boolean inArc(float pitch) {
+        return pitch >= -MAX_ELEVATION && pitch <= MAX_DEPRESSION;
+    }
+
+    private void fireTurret(ServerLevel level, ServerPlayer driver) {
+        if (tickCount > firingUntil || level.getGameTime() < readyAt() || !inArc(driver.getXRot())) return;
+        entityData.set(READY_AT, level.getGameTime() + AirWeapons.SHOT_TICKS);
+        AirWeapons.shoot(level, this, driver, driver.getLookAngle(), AirWeapons.RANGE, AirWeapons.FIELD_DAMAGE);
+        level.gameEvent(GameEvent.PROJECTILE_SHOOT, driver.position(), GameEvent.Context.of(driver));
+    }
+
     public boolean climbing() { return entityData.get(CLIMBING); }
 
     void setClimbing(boolean enabled) {
@@ -136,6 +168,8 @@ public final class ArmoredVehicle extends Entity {
         if (driver == null) {
             jumpDriver = null;
             jumpPressed = jumpRequested = false;
+        } else {
+            fireTurret(server, driver);
         }
         setBoundingBox(makeBoundingBox());
         steer(driver == null ? 0 : driver.xxa);
@@ -271,8 +305,7 @@ public final class ArmoredVehicle extends Entity {
 
     @Override protected void positionRider(Entity passenger, MoveFunction move) {
         if (!hasPassenger(passenger)) return;
-        var position = position().add(new Vec3(0, SEAT_HEIGHT, SEAT_FORWARD).yRot(-getYRot() * Mth.DEG_TO_RAD));
-        move.accept(passenger, position.x, position.y, position.z);
+        move.accept(passenger, getX(), getY() + SEAT_HEIGHT, getZ());
         passenger.resetFallDistance();
     }
 
@@ -285,27 +318,30 @@ public final class ArmoredVehicle extends Entity {
             return InteractionResult.CONSUME;
         }
         if (!player.startRiding(this)) return InteractionResult.PASS;
+        player.stopUsingItem();
         VehicleRecovery.claim(this, player);
         return InteractionResult.CONSUME;
     }
 
     @Override public ItemStack getPickResult() {
         var stack = new ItemStack(springTank() ? ArmoredVehicles.SPRING_KIT.get() : ArmoredVehicles.KIT.get());
-        if (integrity() < MAX_INTEGRITY || climbing()) addAdditionalSaveData(stack.getOrCreateTag());
+        if (integrity() < MAX_INTEGRITY || climbing() || readyAt() > level().getGameTime())
+            addAdditionalSaveData(stack.getOrCreateTag());
         return stack;
     }
 
     float integrity() { return entityData.get(INTEGRITY); }
 
     void setIntegrity(float integrity) {
-        entityData.set(INTEGRITY, Float.isFinite(integrity) ? Mth.clamp(integrity, 1, MAX_INTEGRITY) : MAX_INTEGRITY);
+        entityData.set(INTEGRITY, Float.isFinite(integrity) ? Mth.clamp(integrity, Float.MIN_NORMAL, MAX_INTEGRITY) : MAX_INTEGRITY);
     }
 
     @Override public boolean hurt(DamageSource source, float damage) {
-        if (isInvulnerableTo(source) || isRemoved() || !(damage > 0) || hasPassenger(source.getEntity())) return false;
+        if (isInvulnerableTo(source) || isRemoved() || !Float.isFinite(damage) || damage <= 0
+                || source.getEntity() != null && hasPassenger(source.getEntity())) return false;
         if (level().isClientSide) return true;
-        if (source.getEntity() instanceof Player player && player.getAbilities().instabuild) discard();
-        else if (damage >= integrity()) {
+        damage = ImpactBomb.damage(source, damage);
+        if (damage >= integrity()) {
             if (level().getGameRules().getBoolean(GameRules.RULE_DOENTITYDROPS))
                 spawnAtLocation(new ItemStack(ArmoredVehicles.TRACK.get()));
             discard();
@@ -315,11 +351,18 @@ public final class ArmoredVehicle extends Entity {
 
     @Override protected void addAdditionalSaveData(CompoundTag data) {
         data.putFloat("HullIntegrity", integrity());
+        data.putFloat("HullMaxIntegrity", MAX_INTEGRITY);
+        if (readyAt() > level().getGameTime()) data.putLong("WeaponReady", readyAt());
         data.putBoolean("ClimbMode", climbing());
     }
 
     @Override protected void readAdditionalSaveData(CompoundTag data) {
-        if (data.contains("HullIntegrity")) setIntegrity(data.getFloat("HullIntegrity"));
+        if (data.contains("HullIntegrity")) {
+            float previousMax = data.contains("HullMaxIntegrity") ? data.getFloat("HullMaxIntegrity") : LEGACY_INTEGRITY;
+            float saved = data.getFloat("HullIntegrity");
+            setIntegrity(previousMax > 0 && previousMax != MAX_INTEGRITY ? saved * MAX_INTEGRITY / previousMax : saved);
+        }
+        entityData.set(READY_AT, Math.min(level().getGameTime() + AirWeapons.SHOT_TICKS, data.getLong("WeaponReady")));
         setClimbing(data.getBoolean("ClimbMode"));
         reapplyPosition();
     }

@@ -117,6 +117,7 @@ public final class AircraftGameTests {
         t.assertTrue(level.addFreshEntity(gun) && gunner.startRiding(gun), "Cannot operate AA mount");
         gun.positionRider(gunner);
         gunner.setXRot(-90);
+        gunner.getInventory().setItem(5, new ItemStack(ArmoredVehicles.AA_ROUND.get()));
         return gun;
     }
 
@@ -165,16 +166,19 @@ public final class AircraftGameTests {
             var gun = (aa ? ArmoredVehicles.AA_GUN : ArmoredVehicles.FIELD_GUN).get().create(level);
             gun.moveTo(pad.above(), 0, 0);
             t.assertTrue(level.addFreshEntity(gun) && p.startRiding(gun), "Failed to mount for low pass");
+            var round = new ItemStack((aa ? ArmoredVehicles.AA_ROUND : ArmoredVehicles.FIELD_ROUND).get());
+            p.setItemInHand(InteractionHand.OFF_HAND, round);
             gun.positionRider(p);
             gun.controls(p, Aircraft.FIRE);
             p.setXRot(aa ? -29.99f : -35.01f);
             gun.tick();
-            t.assertTrue(gun.readyAt() == 0, "Fired just outside elevation limit");
+            t.assertTrue(gun.readyAt() == 0 && round.getCount() == 1, "Fired or used ammo outside elevation limit");
             p.setXRot(aa ? -30 : -35);
             var low = target(t, p.getEyePosition().add(p.getLookAngle().scale(8)).add(0, -.4, 0));
             gun.tick();
             t.assertTrue(aa ? low.getHealth() >= 55 && low.getHealth() <= 62 : low.getHealth() == 82,
                     "Missed low pass at elevation limit " + -p.getXRot());
+            t.assertTrue(round.isEmpty(), "Offhand ammo was not consumed");
             low.discard();
             gun.discard();
         }
@@ -444,6 +448,48 @@ public final class AircraftGameTests {
         t.succeed();
     }
 
+    @GameTest(template = "drift_empty", batch = "air_ammo")
+    public static void ammunition(GameTestHelper t) {
+        var level = t.getLevel();
+        var pad = sky(t).below();
+        level.setBlockAndUpdate(pad, Blocks.STONE.defaultBlockState());
+        for (boolean aa : new boolean[]{true, false}) {
+            var p = player(t);
+            var ammo = (aa ? ArmoredVehicles.AA_ROUND : ArmoredVehicles.FIELD_ROUND).get();
+            var other = (aa ? ArmoredVehicles.FIELD_ROUND : ArmoredVehicles.AA_ROUND).get();
+            for (int size : new int[]{2, 3}) {
+                var grid = new TransientCraftingContainer(p.inventoryMenu, size, size);
+                grid.setItem(size * size - 1, new ItemStack(aa ? Items.IRON_INGOT : Items.COPPER_INGOT));
+                grid.setItem(0, new ItemStack(Items.GUNPOWDER));
+                var recipe = level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid, level);
+                t.assertTrue(recipe.isPresent(), "Missing cartridge recipe " + ammo);
+                var result = recipe.get().assemble(grid, level.registryAccess());
+                t.assertTrue(result.is(ammo) && result.getCount() == (aa ? 2 : 4), "Incorrect output " + result);
+                grid.setItem(0, ItemStack.EMPTY);
+                t.assertTrue(!recipe.get().matches(grid, level), "Missing gunpowder was accepted");
+            }
+            var gun = (aa ? ArmoredVehicles.AA_GUN : ArmoredVehicles.FIELD_GUN).get().create(level);
+            gun.moveTo(pad.above(), 0, 0);
+            t.assertTrue(level.addFreshEntity(gun) && p.startRiding(gun), "Cannot board");
+            gun.positionRider(p);
+            p.setXRot(aa ? -60 : 0);
+            var wrong = new ItemStack(other, 4);
+            p.getInventory().setItem(0, wrong);
+            gun.controls(p, Aircraft.FIRE);
+            gun.tick();
+            t.assertTrue(gun.readyAt() == 0 && wrong.getCount() == 4, "Fired with wrong ammo");
+            var supply = new ItemStack(ammo, 3);
+            p.getInventory().setItem(30, supply);
+            gun.tick();
+            gun.tick();
+            t.assertTrue(gun.readyAt() > level.getGameTime() && supply.getCount() == 2
+                    && wrong.getCount() == 4, "Shot, dry trigger or cooldown took wrong quantity");
+            gun.discard();
+        }
+        level.removeBlock(pad, false);
+        t.succeed();
+    }
+
     @GameTest(template = "drift_empty", batch = "air_guns")
     public static void mounts(GameTestHelper t) {
         var level = t.getLevel();
@@ -476,6 +522,8 @@ public final class AircraftGameTests {
             gun.interact(player, InteractionHand.MAIN_HAND);
             gun.positionRider(player);
             t.assertTrue(MountControls.occupied(player), "Operator did not mount");
+            player.setGameMode(GameType.CREATIVE);
+            player.getAbilities().instabuild = true;
             player.zza = 1;
             var low = target(t, player.getEyePosition().add(0,-.4,5));
             var high = target(t, player.getEyePosition().add(0,6,0));
@@ -536,18 +584,81 @@ public final class AircraftGameTests {
         var tag = new net.minecraft.nbt.CompoundTag();
         plane.addAdditionalSaveData(tag);
         float afterWall = tag.getFloat("Hull");
-        t.assertTrue(afterWall < 200 && afterWall > 190, "No wall impact damage " + afterWall);
+        t.assertTrue(afterWall == 112, "Overspeed crash did not scale with lost speed " + afterWall);
         level.removeBlock(wall,false);
         p.stopRiding();
         var floor = start.below(16);
         level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
         t.runAfterDelay(36, () -> {
             plane.addAdditionalSaveData(tag);
-            t.assertTrue(plane.onGround() && tag.getFloat("Hull") <= afterWall - 10, "No hard landing damage");
+            t.assertTrue(plane.onGround() && tag.getFloat("Hull") <= afterWall - 30, "No hard landing damage");
             plane.discard();
             level.removeBlock(floor,false);
             t.succeed();
         });
+    }
+
+    @GameTest(template = "drift_empty", batch = "air_pitch")
+    public static void fighterElevation(GameTestHelper t) {
+        for (boolean bomber : new boolean[]{false, true}) {
+            var p = player(t);
+            var plane = deploy(t, p, bomber);
+            p.setXRot(-90);
+            plane.tick();
+            t.assertTrue(plane.getXRot() == (bomber ? -6 : -3), "Nose-up response incorrect");
+            for (int i = 0; i < 30; i++) plane.tick();
+            t.assertTrue(Math.abs(plane.getXRot() + (bomber ? 60 : 30)) < .1, "Pitch limit incorrect");
+            if (!bomber) {
+                p.setXRot(-30.01f);
+                t.assertTrue(!plane.fire(p, p.getLookAngle()) && plane.readyAt() == 0, "Shot above elevation limit");
+                p.setXRot(-30);
+                t.assertTrue(plane.fire(p, p.getLookAngle()), "Cannot fire at 30 degrees");
+            }
+            p.setXRot(60);
+            for (int i = 0; i < 42; i++) plane.tick();
+            t.assertTrue(plane.getXRot() > 59.9, "Dive control lost");
+            plane.discard();
+        }
+        t.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "air_crash")
+    public static void crashSeverity(GameTestHelper t) {
+        var level = t.getLevel();
+        var wall = sky(t).south(3);
+        var saved = new net.minecraft.nbt.CompoundTag();
+        for (boolean bomber : new boolean[]{false, true}) {
+            var p = player(t);
+            var plane = deploy(t, p, bomber);
+            level.setBlockAndUpdate(wall, Blocks.OBSIDIAN.defaultBlockState());
+            int full = Aircraft.maxHull(bomber);
+            double speed = bomber ? .64 : .92;
+            p.zza = 1;
+            plane.setDeltaMovement(0, 0, speed);
+            plane.tick();
+            plane.addAdditionalSaveData(saved);
+            t.assertTrue(plane.horizontalCollision && saved.getFloat("Hull") == full * .7f,
+                    "Head-on impact should cost 30 percent, remaining " + saved.getFloat("Hull"));
+            // Holding forward at rest or sliding parallel to the wall must not keep taking damage.
+            plane.tick();
+            p.zza = 0;
+            plane.setDeltaMovement(.85, 0, .16);
+            plane.tick();
+            plane.addAdditionalSaveData(saved);
+            t.assertTrue(saved.getFloat("Hull") == full * .7f, "Scraping or pushing against a wall damaged hull");
+            level.removeBlock(wall, false);
+            plane.discard();
+            var landing = deploy(t, player(t), bomber);
+            var pad = sky(t).below(3);
+            level.setBlockAndUpdate(pad, Blocks.STONE.defaultBlockState());
+            landing.setDeltaMovement(0, -1.4, 0);
+            for (int i = 0; i < 7; i++) landing.tick();
+            landing.addAdditionalSaveData(saved);
+            t.assertTrue(landing.getY() == pad.getY() + 1 && saved.getFloat("Hull") == full, "Short drop damaged hull");
+            level.removeBlock(pad, false);
+            landing.discard();
+        }
+        t.succeed();
     }
 
     @GameTest(template = "drift_empty", batch = "air_water")

@@ -137,29 +137,29 @@ class Mesh:
         self.box(0,1.55,15,3.1,2.7,6,ink)
         # Recessed cockpit and angled glazed windscreen. Keep the camera clear of opaque bars.
         z = 6 if b else 3
-        self.box(0,16 if b else 15,z,12,4,15,ink,dark)
-        self.box(0,20,z-6.8,9,9,2,dark,alloy)
-        self.box(0,24.7,z-6.8,6,1,2,accent)
+        self.box(0,16 if b else 15,z,10,4,13,ink,dark)
+        self.box(0,19.8,z-5.45,7.6,5.6,1.6,dark,alloy)
+        self.box(0,22.8,z-5.45,5,.55,1.6,accent)
         for s in (-1,1):
-            self.box(s*6.2,17,z,1.4,3,16,body,cheek)
-            self.box(s*6.3,18.6,z-3,1,.5,6,accent)
-            self.box(s*4,15.4,z+8,2.3,1.3,.9,0xfff5c9,None,-1)
+            self.box(s*5.2,17,z,1.55,2.8,13.8,body,cheek)
+            self.box(s*5.4,18.42,z-2.4,.7,.35,5,accent)
+            self.box(s*3.6,15.4,z+7,2,1.3,.9,0xfff5c9,None,-1)
         # Glaze only the exposed faces. Both lower rails sit inside the sill, with
         # the windscreen toe and the headrest fairing flush against the end frames.
         def arch(d, top, width, shoulder):
-            return [(x,y,z+d) for x,y in [(-5.95,18.3),(-6.05,shoulder),(-width,top),
-                                         (width,top),(6.05,shoulder),(5.95,18.3)]]
-        arches = [arch(-8,20.4,4.5,19), arch(-4.6,29.4,4.1,26),
-                  arch(0,29.9,4.25,26.6), arch(4.5,29.4,4.1,26),
-                  arch(8,19.3,4.5,18.75)]
+            return [(x,y,z+d) for x,y in [(-4.95,18.24),(-4.82,shoulder),(-width,top),
+                                         (width,top),(4.82,shoulder),(4.95,18.24)]]
+        arches = [arch(-6.7,19.6,4.1,18.9), arch(-4.1,25.55,3.5,23.7),
+                  arch(0,26.2,3.65,24), arch(3.9,25.45,3.45,23.6),
+                  arch(6.7,19.1,4.05,18.65)]
         for a, c in zip(arches, arches[1:]):
             for j, tint in enumerate((0x197ca2,glass,0x80e2f4,glass,0x197ca2)):
                 self.face(tint, [a[j],c[j],c[j+1],a[j+1]], 82)
         self.cap(arches[0], alloy)
         self.cap(arches[-1][::-1], dark)
-        self.box(0,17.5,z+8,12,1.7,1.25,accent)
-        self.box(0,17.45,z-8,12,1.8,1.25,alloy)
-        self.box(0,17,z-12,5,1.4,6,body,dark)
+        self.box(0,17.5,z+6.7,10,1.7,1.25,accent)
+        self.box(0,17.45,z-6.7,10,1.8,1.25,alloy)
+        self.box(0,17,z-11,5,1.4,8,body,dark)
         for i in range(3):
             self.box(0,17.8,z-13+i*1.6,3,.38,.65,ink)
         return self.faces
@@ -300,6 +300,28 @@ def emplacement(aa):
     return draw
 
 
+def ammunition(aa):
+    def draw(r):
+        # A single belted steel shell or a pair of narrower copper cartridges.
+        shadow, case, highlight = (alloy, rim, white) if aa else (0x84442d, 0xd17a4b, 0xffbc7c)
+        for x in ([4] if aa else [1, 8]):
+            width = 8 if aa else 7
+            r(x, 7, width, 8, ink)
+            r(x+1, 5, width-2, 3, ink)
+            r(x+2, 2, width-4, 4, ink)
+            r(x+3, 1, width-6, 1, ink)
+            r(x+3, 2, width-6, 1, white)
+            r(x+3, 3, width-6, 3, orange if aa else gold)
+            r(x+2, 6, width-4, 2, shadow)
+            r(x+1, 8, width-2, 4, shadow)
+            r(x+1, 8, width-3, 4, case)
+            r(x+2, 8, 1, 4, highlight)
+            r(x+1, 13, width-2, 1, case)
+            if aa:
+                r(x+1, 9, width-2, 1, red)
+    return draw
+
+
 def pilot(r):
     r(0,0,64,64,dark)
     r(0,8,36,9,white)
@@ -341,6 +363,8 @@ if __name__ == "__main__":
         for part, faces in zip(("base","cradle","barrels"), emplacement_mesh(aa)):
             assert all(len(row) == 14 for row in faces)
             (path / f"{key}_{part}.json").write_text("[\n" + ",\n".join(json.dumps(row,separators=(',',':')) for row in faces) + "\n]\n")
+    sprite(ART / "textures/item/anti_air_round.png",16,16,ammunition(True))
+    sprite(ART / "textures/item/ground_machine_gun_round.png",16,16,ammunition(False))
     sprite(ART / "textures/item/anti_air_gun_kit.png",16,16,emplacement(True))
     sprite(ART / "textures/item/ground_machine_gun_kit.png",16,16,emplacement(False))
     sprite(ART / "textures/entity/star_pilot.png",64,64,pilot)

@@ -112,7 +112,8 @@ public final class CityFiringTests {
         var town = VillageTerritories.get(level).register(chunk.toLong(), Set.of(chunk.toLong()));
         town.rememberFootprint(java.util.List.of(BoundingBox.fromCorners(origin.offset(-5,-1,-5), origin.offset(5,6,5))));
         var shot = net.minecraft.world.level.gameevent.GameEvent.PROJECTILE_SHOOT;
-        for (String name : List.of("space_fighter", "space_bomber", "anti_air_gun", "ground_machine_gun")) {
+        for (String name : List.of("space_fighter", "space_bomber", "anti_air_gun", "ground_machine_gun",
+                "armored_vehicle", "spring_tank")) {
             var type = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.parse("immersiveastra:" + name));
             // The civilization module also runs without the aerospace module.
             if (type.isEmpty()) continue;
@@ -131,6 +132,48 @@ public final class CityFiringTests {
             test.assertTrue(town.wanted.containsKey(p.getUUID()), "Unreported gunfire from " + name);
             p.stopRiding();
             craft.discard();
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "city_armor")
+    public static void armoredDriversAreWantedLocally(GameTestHelper test) {
+        var level = test.getLevel();
+        var chunk = new ChunkPos(test.absolutePos(BlockPos.ZERO));
+        var origin = chunk.getBlockAt(8, 205, 8);
+        var data = VillageTerritories.get(level);
+        var town = data.register(chunk.toLong(), Set.of(chunk.toLong()));
+        town.rememberFootprint(List.of(BoundingBox.fromCorners(origin.offset(-5,-1,-5), origin.offset(5,6,5))));
+        var other = new ChunkPos(origin.east(48)).toLong();
+        var neighbor = data.register(other, Set.of(other));
+        for (String name : List.of("armored_vehicle", "spring_tank")) {
+            var type = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.parse("immersiveastra:" + name));
+            if (type.isEmpty()) continue;
+            var craft = type.get().create(level);
+            var driver = shooter(level, origin.east(25));
+            var bystander = shooter(level, origin.east(3));
+            craft.moveTo(origin.east(25), 0, 0);
+            level.addFreshEntity(craft);
+            try {
+                test.assertTrue(driver.startRiding(craft), "Cannot enter " + name);
+                VillageRules.observeArmoredDriver(driver);
+                test.assertTrue(!town.wanted.containsKey(driver.getUUID()), "Alarm outside city");
+                craft.moveTo(origin, 0, 0);
+                craft.positionRider(driver);
+                driver.tickCount = 5;
+                VillageRules.playerTick(new net.minecraftforge.event.TickEvent.PlayerTickEvent(
+                        net.minecraftforge.event.TickEvent.Phase.END, driver));
+                test.assertTrue(town.wanted.getOrDefault(driver.getUUID(), 0L) > level.getGameTime()
+                        && !neighbor.wanted.containsKey(driver.getUUID()), "Missing or nonlocal driver alarm");
+                driver.stopRiding();
+                town.wanted.remove(driver.getUUID());
+                VillageRules.observeArmoredDriver(driver);
+                VillageRules.observeArmoredDriver(bystander);
+                test.assertTrue(!town.wanted.containsKey(driver.getUUID()) && !town.wanted.containsKey(bystander.getUUID()),
+                        "Parked vehicle or bystander triggered an alarm");
+            } finally {
+                craft.discard();
+            }
         }
         test.succeed();
     }

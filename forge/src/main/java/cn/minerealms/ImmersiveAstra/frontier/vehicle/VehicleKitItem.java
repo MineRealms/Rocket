@@ -35,9 +35,7 @@ final class VehicleKitItem extends Item {
         vehicle.setYRot(Direction.fromYRot(player.getYRot()).toYRot());
         vehicle.setPos(Vec3.atBottomCenterOf(pos));
         VehicleRecovery.claim(vehicle, player);
-        vehicle.setIntegrity(stack.hasTag() && stack.getTag().contains("HullIntegrity")
-                ? stack.getTag().getFloat("HullIntegrity") : ArmoredVehicle.MAX_INTEGRITY);
-        vehicle.setClimbing(stack.hasTag() && stack.getTag().getBoolean("ClimbMode"));
+        if (stack.hasTag()) vehicle.readAdditionalSaveData(stack.getTag());
         var box = vehicle.getBoundingBox();
         if (!server.getWorldBorder().isWithinBounds(box) || !server.noCollision(vehicle, box)
                 || !server.isUnobstructed(vehicle) || !server.addFreshEntity(vehicle)) {
@@ -51,6 +49,8 @@ final class VehicleKitItem extends Item {
 
     @Override public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> lines, TooltipFlag flag) {
         lines.add(Component.translatable("vehicle.immersiveastra.controls", Component.keybind("key.immersiveastra.armored_climb")));
+        lines.add(Component.translatable("vehicle.immersiveastra.turret", Component.keybind("key.attack"),
+                ArmoredVehicle.MAX_DEPRESSION, ArmoredVehicle.MAX_ELEVATION));
         if (spring) lines.add(Component.translatable("vehicle.immersiveastra.spring_jump", Component.keybind("key.jump")));
     }
 }

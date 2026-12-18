@@ -29,6 +29,10 @@ import java.util.UUID;
 public final class Aircraft extends Entity {
     static final int ASCEND = 1, DESCEND = 2, FIRE = 4, ROLL_LEFT = 8, ROLL_RIGHT = 16;
     static final int MAX_ALTITUDE = 1000;
+    static final int FIGHTER_ELEVATION = 30;
+    private static final double SAFE_SPEED = .30;
+    private static final double CRUISE_IMPACT = .30;
+    private static final double DROP_PER_BLOCK = .015;
     private static final EntityDataAccessor<Long> ROLL = SynchedEntityData.defineId(Aircraft.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Long> READY_AT = SynchedEntityData.defineId(Aircraft.class, EntityDataSerializers.LONG);
     private static final int ROLL_TICKS = 24;
@@ -151,25 +155,32 @@ public final class Aircraft extends Entity {
         inputUntil = tickCount + 10;
     }
 
+    private double cruiseSpeed() { return bomber() ? .64 : .92; }
+
+    boolean inArc(float pitch) { return bomber() || pitch >= -FIGHTER_ELEVATION; }
+
     private Vec3 fly(ServerPlayer driver) {
         if (driver.getId() != driverId || tickCount > inputUntil) input = 0;
         float turn = Mth.wrapDegrees(driver.getYRot() - getYRot());
         float limit = bomber() ? 7 : 11;
         setYRot(getYRot() + Mth.clamp(turn * .32f, -limit, limit));
-        float pitch = Mth.clamp(driver.getXRot(), -60, 60);
-        setXRot(getXRot() + Mth.clamp((pitch - getXRot()) * .26f, -6, 6));
+        float upper = bomber() ? -60 : -FIGHTER_ELEVATION;
+        float pitch = Mth.clamp(driver.getXRot(), upper, 60);
+        float noseUpRate = !bomber() && pitch < 0 ? 3 : 6;
+        setXRot(Math.max(upper, getXRot() + Mth.clamp((pitch - getXRot()) * .26f, -noseUpRate, 6)));
         double vertical = ((input & ASCEND) != 0 ? 1 : 0) - ((input & DESCEND) != 0 ? 1 : 0);
         if ((input & FIRE) != 0) fire(driver, driver.getLookAngle());
         var forward = Vec3.directionFromRotation(getXRot(), getYRot());
         var left = Vec3.directionFromRotation(0, getYRot() - 90);
         var travel = forward.scale(Mth.clamp(driver.zza, -.45f, 1))
                 .add(left.scale(Mth.clamp(driver.xxa, -1, 1) * .6)).add(0, vertical * .65, 0);
-        return (travel.lengthSqr() > 1 ? travel.normalize() : travel).scale(bomber() ? .64 : .92);
+        return (travel.lengthSqr() > 1 ? travel.normalize() : travel).scale(cruiseSpeed());
     }
 
     boolean fire(LivingEntity driver, Vec3 direction) {
         if (!(level() instanceof ServerLevel level) || level.getGameTime() < readyAt()
                 || driver != getFirstPassenger() || !driver.isAlive() || driver.isSpectator()) return false;
+        if (driver instanceof ServerPlayer && !inArc(driver.getXRot())) return false;
         if (!AirWeapons.fire(level, this, driver, direction)) return false;
         entityData.set(READY_AT, level.getGameTime() + reloadTicks());
         return true;
@@ -285,19 +296,22 @@ public final class Aircraft extends Entity {
 
     private void accountForImpact(ServerLevel level, Vec3 requested, Vec3 moved) {
         // Accumulate only an uninterrupted dive. Braking to a hover cancels the fall.
-        if (requested.y < -.30 && !isInWater()) diveDistance += Math.max(0, -moved.y);
+        if (requested.y < -SAFE_SPEED && !isInWater()) diveDistance += Math.max(0, -moved.y);
         else diveDistance = 0;
-        double impact = 0;
-        if (horizontalCollision) {
-            // Vanilla elytra wall damage depends on speed lost, not speed along the wall.
-            impact = (requested.horizontalDistance() - moved.horizontalDistance()) * 10 - 3;
-        }
+        // Contact stops the entire velocity component normal to the surface, even
+        // when the wall is reached at the end of the tick. Sliding speed is harmless.
+        double x = horizontalCollision && !Mth.equal(requested.x, moved.x) ? requested.x : 0;
+        double z = horizontalCollision && !Mth.equal(requested.z, moved.z) ? requested.z : 0;
+        double up = verticalCollision && requested.y > 0 ? requested.y : 0;
+        double speed = Math.sqrt(x * x + z * z + up * up);
+        double loss = CRUISE_IMPACT * (speed - SAFE_SPEED) / (cruiseSpeed() - SAFE_SPEED);
         if (verticalCollision) {
-            if (requested.y < 0) impact = Math.max(impact, Math.ceil(diveDistance - 3));
-            else impact = Math.max(impact, (requested.y - moved.y) * 10 - 3);
+            if (requested.y < 0) loss = Math.max(loss, DROP_PER_BLOCK * Math.ceil(diveDistance - 3));
             diveDistance = 0;
         }
-        if (impact <= 0) return;
+        if (loss <= 0) return;
+        double impact = Math.round(maxHull() * Math.min(1, loss));
+        if (impact < 1) return;
         var driver = getFirstPassenger();
         hurt(level.damageSources().flyIntoWall(), (float)impact);
         playSound(net.minecraft.sounds.SoundEvents.ANVIL_LAND, .55f, 1.35f);

@@ -21,6 +21,7 @@ import org.joml.Vector4f;
 public final class WeaponSight {
     private static final int CYAN = 0xff65faff, GOLD = 0xffffcf65, RED = 0xffff6656;
     private static final int WHITE = 0xfffcffff, INK = 0xc00b1722;
+    private static final int BLUE = 0xff4199ff, ICE = 0xffa4d6ff, AZURE = 0xff64b3ff;
     private static long sampledAt;
     private static int mountId = -1;
     private static boolean target, projected;
@@ -42,6 +43,12 @@ public final class WeaponSight {
             event.setCanceled(true);
     }
 
+    private static boolean outsideArc(Entity mount, float pitch) {
+        return mount instanceof MountedGun gun && !MountedGun.inArc(gun.antiAir(), pitch)
+                || mount instanceof ArmoredVehicle && !ArmoredVehicle.inArc(pitch)
+                || mount instanceof Aircraft plane && !plane.inArc(pitch);
+    }
+
     // Do at most one collision query per game tick. Do not retain any level or entity references.
     private static void sample(Player pilot, Entity mount) {
         long now = mount.level().getGameTime();
@@ -52,7 +59,7 @@ public final class WeaponSight {
             prediction = ImpactBomb.predict(plane);
             return;
         }
-        if (mount instanceof MountedGun gun && !MountedGun.inArc(gun.antiAir(), pilot.getXRot())) {
+        if (outsideArc(mount, pilot.getXRot())) {
             target = false;
             distance = -1;
             return;
@@ -91,13 +98,14 @@ public final class WeaponSight {
         sample(player, mount);
         var g = event.getGuiGraphics();
         int x = g.guiWidth() / 2, y = g.guiHeight() / 2;
-        long ready = mount instanceof Aircraft a ? a.readyAt() : ((MountedGun)mount).readyAt();
+        long ready = mount instanceof Aircraft a ? a.readyAt()
+                : mount instanceof ArmoredVehicle tank ? tank.readyAt() : ((MountedGun)mount).readyAt();
         float delay = Math.max(0, ready - mount.level().getGameTime() - event.getPartialTick());
         int reload = mount instanceof Aircraft a ? a.reloadTicks() : AirWeapons.SHOT_TICKS;
         float charge = Mth.clamp(1 - delay / reload, 0, 1);
         g.drawManaged(() -> {
             if (mount instanceof Aircraft plane && plane.getY() >= Aircraft.MAX_ALTITUDE - .001)
-                label(g, x, y - 45, "ceiling", GOLD, Aircraft.MAX_ALTITUDE);
+                label(g, x, y - 45, "ceiling", ICE, Aircraft.MAX_ALTITUDE);
             if (mount instanceof Aircraft plane && plane.bomber()) {
                 bomb(g, player, plane, x, y, charge);
             } else {
@@ -107,29 +115,45 @@ public final class WeaponSight {
     }
 
     private static void sight(GuiGraphics g, Player pilot, Entity mount, int x, int y, float charge) {
-        boolean blocked = mount instanceof MountedGun gun && !MountedGun.inArc(gun.antiAir(), pilot.getXRot());
-        int color = blocked ? RED : target ? GOLD : CYAN;
+        boolean blocked = outsideArc(mount, pilot.getXRot());
+        if (mount instanceof ArmoredVehicle tank)
+            label(g, x, y - 34, "hull", CYAN, Mth.ceil(tank.integrity()), (int)ArmoredVehicle.MAX_INTEGRITY);
+        boolean fighter = mount instanceof Aircraft;
+        int color = fighter ? (target ? ICE : BLUE) : blocked ? RED : target ? GOLD : CYAN;
         for (int sign = -1; sign <= 1; sign += 2) {
             line(g, x + sign * 10 - 3, y, 7, 1, color);
             line(g, x + sign * 7, y - 2, 1, 5, color);
         }
         line(g, x, y - 10, 1, 5, color);
         line(g, x, y + 6, 1, 3, color);
-        line(g, x, y, 1, 1, blocked ? RED : WHITE);
+        line(g, x, y, 1, 1, fighter ? ICE : blocked ? RED : WHITE);
+        if (fighter && blocked) {
+            label(g, x, y + 17, "lower", ICE, Aircraft.FIGHTER_ELEVATION);
+            return;
+        }
         if (blocked) {
-            boolean aa = ((MountedGun)mount).antiAir();
-            label(g, x, y + 17, aa ? "raise" : "lower", RED,
-                    aa ? MountedGun.AA_MIN_ELEVATION : MountedGun.FIELD_MAX_ELEVATION);
+            boolean raise = mount instanceof MountedGun gun ? gun.antiAir() : pilot.getXRot() > 0;
+            int limit = mount instanceof ArmoredVehicle
+                    ? (raise ? -ArmoredVehicle.MAX_DEPRESSION : ArmoredVehicle.MAX_ELEVATION)
+                    : (raise ? MountedGun.AA_MIN_ELEVATION : MountedGun.FIELD_MAX_ELEVATION);
+            label(g, x, y + 17, raise ? "raise" : "lower", RED, limit);
             return;
         }
         bar(g, x, y + 13, charge, color);
-        if (distance >= 0) label(g, x, y + 18, "range", color, distance);
+        if (fighter && target) {
+            // Keep the target clear. Corner ticks distinguish a hit solution even against a blue sky.
+            for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) {
+                line(g, x + i * 9 - 2, y + j * 9, 5, 1, BLUE);
+                line(g, x + i * 11, y + j * 7, 1, 4, BLUE);
+            }
+        }
+        if (distance >= 0) label(g, x, y + 18, "range", fighter ? ICE : color, distance);
     }
 
     private static void bomb(GuiGraphics g, Player pilot, Aircraft plane, int x, int y, float charge) {
         boolean empty = !pilot.getAbilities().instabuild && AirWeapons.bombAmmo(pilot).isEmpty();
         boolean blocked = prediction.obstructed();
-        int color = blocked || empty ? RED : GOLD;
+        int color = blocked || empty ? RED : BLUE;
         int px = Math.round(u * g.guiWidth()), py = Math.round(v * g.guiHeight());
         boolean visible = projected && px > 9 && px < g.guiWidth() - 9 && py > 9 && py < g.guiHeight() - 10;
         // Paint all shadows first so adjacent pixels of the diagonal stay bright.
@@ -144,14 +168,14 @@ public final class WeaponSight {
                     g.fill(col - pad, py - dy - pad, col + 1 + pad, py - dy + 1 + pad, tint);
             }
         }
-        if (visible) line(g, px, py, 1, 1, WHITE);
+        if (visible) line(g, px, py, 1, 1, ICE);
         // Keep text clear of the moving impact mark when looking down.
         int offset = visible && Math.abs(px - x) < 58 && py > y + 4 && py < y + 38 ? -1 : 1;
         bar(g, x, y + 14 * offset, charge, color);
         int textY = y + (offset > 0 ? 19 : -28);
         if (blocked || empty) label(g, x, textY, blocked ? "bay" : "empty", RED);
-        else if (prediction.impact() == null) label(g, x, textY, "unknown", GOLD);
-        else label(g, x, textY, visible ? "impact" : "below", GOLD,
+        else if (prediction.impact() == null) label(g, x, textY, "unknown", AZURE);
+        else label(g, x, textY, visible ? "impact" : "below", ICE,
                     Math.round(plane.getY() - prediction.impact().y));
     }
 

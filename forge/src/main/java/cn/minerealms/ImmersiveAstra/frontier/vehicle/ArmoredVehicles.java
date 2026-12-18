@@ -38,6 +38,8 @@ public final class ArmoredVehicles {
     static final RegistryObject<EntityType<MountedGun>> FIELD_GUN = gun("ground_machine_gun", 1.8f, 1.8f);
     static final RegistryObject<Item> AA_KIT = ITEMS.register("anti_air_gun_kit", () -> new MountedGun.Kit(true));
     static final RegistryObject<Item> FIELD_KIT = ITEMS.register("ground_machine_gun_kit", () -> new MountedGun.Kit(false));
+    static final RegistryObject<Item> AA_ROUND = ITEMS.register("anti_air_round", () -> new Item(new Item.Properties()));
+    static final RegistryObject<Item> FIELD_ROUND = ITEMS.register("ground_machine_gun_round", () -> new Item(new Item.Properties()));
 
     private static RegistryObject<EntityType<MountedGun>> gun(String name, float width, float height) {
         return ENTITIES.register(name, () -> EntityType.Builder.of(MountedGun::new, MobCategory.MISC)

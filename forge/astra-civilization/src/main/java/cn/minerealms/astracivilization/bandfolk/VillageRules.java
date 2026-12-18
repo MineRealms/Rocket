@@ -15,6 +15,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.server.level.ServerLevel;
@@ -364,6 +365,24 @@ public final class VillageRules {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) return;
         if (player.tickCount % 40 == 0) refreshPermit(player);
         if (player.tickCount % 20 == 0) observeHeldHazard(player);
+        if (player.isPassenger() && player.tickCount % 5 == 0) observeArmoredDriver(player);
+    }
+
+    static void observeArmoredDriver(ServerPlayer player) {
+        var vehicle = player.getVehicle();
+        if (vehicle == null || vehicle.getFirstPassenger() != player || !player.isAlive() || player.isSpectator()
+                || player.level().dimension() != Level.OVERWORLD) return;
+        var id = BuiltInRegistries.ENTITY_TYPE.getKey(vehicle.getType());
+        if (!id.getNamespace().equals("immersiveastra")
+                || !(id.getPath().equals("armored_vehicle") || id.getPath().equals("spring_tank"))) return;
+        var level = player.serverLevel();
+        var pos = vehicle.blockPosition();
+        var village = VillageTerritories.at(level, pos);
+        if (village == null || !village.protects(pos)) return;
+        long now = level.getGameTime();
+        long until = village.wanted.getOrDefault(player.getUUID(), 0L);
+        if (until < now + ALERT_TICKS - 20) report(level, village, player);
+        if (until <= now) message(player, "armor_alarm");
     }
 
     static void observeHeldHazard(ServerPlayer player) {

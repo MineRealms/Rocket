@@ -27,7 +27,7 @@ import javax.annotation.Nullable;
 final class AirWeapons {
     static final int SHOT_TICKS = 4, BOMB_TICKS = 60;
     static final int RANGE = 64, AA_RANGE = 1100;
-    static final int CANNON_DAMAGE = 28;
+    static final int CANNON_DAMAGE = 28, FIELD_DAMAGE = 18;
     private static final int ENTITY_STEP = 64;
     private static final ResourceKey<DamageType> CANNON = ResourceKey.create(Registries.DAMAGE_TYPE,
             ArmoredVehicles.id("aircraft_cannon"));
@@ -84,7 +84,8 @@ final class AirWeapons {
 
     // Both the client sight and server fire control stop at the first solid obstruction.
     static Aim aim(Level level, Entity mount, LivingEntity pilot, Vec3 direction, int range) {
-        var start = pilot.getEyePosition();
+        var start = mount instanceof ArmoredVehicle ? mount.position().add(0, ArmoredVehicle.GUN_HEIGHT, 0)
+                : pilot.getEyePosition();
         var view = new LoadedAirspace(level);
         var axis = direction.normalize();
         var block = view.clip(new ClipContext(start, start.add(axis.scale(range)),
@@ -125,11 +126,14 @@ final class AirWeapons {
             hit.hurt(new DamageSource(damage, mount, pilot), power);
         }
         var muzzle = mount instanceof MountedGun gunMount ? gunMount.nextMuzzle(direction)
+                : mount instanceof ArmoredVehicle ? mount.position().add(0, ArmoredVehicle.GUN_HEIGHT, 0)
+                        .add(direction.scale(ArmoredVehicle.BARREL_LENGTH))
                 : mount.position().add(0,.82,0).add(Vec3.directionFromRotation(0, mount.getYRot()).scale(1.65));
         // A nearby surface can be closer than the end of a long barrel.
-        if (mount instanceof MountedGun && end.subtract(muzzle).dot(direction) < 0)
+        if (!(mount instanceof Aircraft) && end.subtract(muzzle).dot(direction) < 0)
             muzzle = pilot.getEyePosition().lerp(end, .45);
-        int color = mount instanceof MountedGun gun ? gun.antiAir() ? 0xff632b : 0xffbe3d : 0x37dbff;
+        int color = mount instanceof Aircraft ? 0x37dbff
+                : mount instanceof MountedGun gun && gun.antiAir() ? 0xff632b : 0xffbe3d;
         ArmoredVehicleNetwork.trace(mount, muzzle, end, color);
         level.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 3, .045, .045, .045, .02);
         if (hit != null || aim.terrain())

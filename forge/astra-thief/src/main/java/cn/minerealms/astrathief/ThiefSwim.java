@@ -17,6 +17,7 @@ import net.minecraft.world.phys.Vec3;
 /** Bounded three-dimensional search, including the transition from a bank into water. */
 final class ThiefSwim {
     private static final int NODE_BUDGET = 1024;
+    private static final int MAX_DROP = ThiefClimb.MAX_JUMP_DOWN;
     private static final Direction[] SIDES = Direction.values();
     private record Node(BlockPos pos, int cost, int estimate, @Nullable Node previous) {}
     private final ArrayDeque<BlockPos> steps = new ArrayDeque<>();
@@ -49,9 +50,19 @@ final class ThiefSwim {
         for (int i = 0; i < steps; i++) {
             var p = start.offset(Math.round((float)dx * i / steps),
                     Math.round((float)(box.getY() - start.getY()) * i / steps), Math.round((float)dz * i / steps));
-            if (wet(level, p) || wet(level, p.below())) return true;
+            if (wet(level, p) || waterBelow(level, p) != null) return true;
         }
         return false;
+    }
+
+    // Only look down a clear column. A pool under a solid path is not a river crossing.
+    @Nullable private static BlockPos waterBelow(ServerLevel level, BlockPos edge) {
+        for (int depth = 1; depth <= MAX_DROP + 1; depth++) {
+            var p = edge.below(depth);
+            if (!clear(level, p)) break;
+            if (wet(level, p)) return p;
+        }
+        return null;
     }
 
     @Nullable static ThiefSwim approach(ServerLevel level, ThiefEntity thief, BlockPos box) {
@@ -85,12 +96,18 @@ final class ThiefSwim {
             var node = pending.remove();
             var p = node.pos();
             if (costs.get(p) < node.cost()) continue;
-            if (!wet(level, p.above()) && clear(level, p.above())) {
-                for (var side : Direction.Plane.HORIZONTAL) {
-                    var bank = p.above().relative(side);
-                    if (!ThiefClimb.walkableTop(level, bank)) continue;
-                    entries.putIfAbsent(bank, node);
-                    if (bank.equals(start)) return new ThiefSwim(node, null);
+            if (!wet(level, p.above())) {
+                // The launch ledge may be well above the surface. Check headroom for the
+                // entire descent; never enter through a roof, shelf or closed ice sheet.
+                for (int height = 1; height <= MAX_DROP + 1; height++) {
+                    var edge = p.above(height);
+                    if (!clear(level, edge) || wet(level, edge)) break;
+                    for (var side : Direction.Plane.HORIZONTAL) {
+                        var bank = edge.relative(side);
+                        if (!ThiefClimb.walkableTop(level, bank)) continue;
+                        entries.putIfAbsent(bank, node);
+                        if (bank.equals(start)) return new ThiefSwim(node, null);
+                    }
                 }
             }
             for (var side : SIDES) {
@@ -154,9 +171,10 @@ final class ThiefSwim {
                 int cost = current.cost() + 1;
                 if (costs.getOrDefault(next, Integer.MAX_VALUE) <= cost) continue;
                 if (!clear(level, next)) {
-                    // From the waterline grip a solid face. A higher bank needs a real climb,
-                    // never a jump through the lip or a teleport onto the roof.
-                    if (side.getAxis().isVertical() || wet(level, p) || !wet(level, p.below())) continue;
+                    // Climb out at the waterline. On a terraced approach allow one-block
+                    // rises only, leaving tall dry walls to the ordinary climbing planner.
+                    if (side.getAxis().isVertical() || wet(level, p) || !level.hasChunkAt(next)) continue;
+                    if (!wet(level, p.below()) && !ThiefClimb.walkableTop(level, next.above())) continue;
                     var climb = ThiefClimb.find(level, thief, p, side);
                     if (climb == null) continue;
                     next = climb.top();
@@ -167,13 +185,28 @@ final class ThiefSwim {
                 if (side.getAxis().isVertical() && !water && !wet(level, p)) continue;
                 var floor = next.below();
                 if (!water && wet(level, floor) && !wet(level, p) && wet(level, p.below())) continue;
-                if (!water && !wet(level, floor) && !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP))
-                    continue;
+                if (!water && !wet(level, floor) && !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)) {
+                    // Step out from a ledge, then fall into the river. Mid-air cells are
+                    // never walkable nodes and cannot be used to cross holes.
+                    if (side.getAxis().isVertical() || wet(level, p) || wet(level, p.below())) continue;
+                    if (ThiefClimb.walkableTop(level, floor)) {
+                        next = floor;
+                    } else {
+                        var entry = waterBelow(level, next);
+                        if (entry == null || !clear(level, entry.above())) continue;
+                        next = entry.above();
+                    }
+                    cost += p.getY() - next.getY();
+                    if (costs.getOrDefault(next, Integer.MAX_VALUE) <= cost) continue;
+                }
                 int score;
                 if (box != null) {
-                    score = cost + Math.max(0, Math.abs(next.getX() - box.getX()) - ThiefTheftGoal.HOOK_RADIUS)
+                    // With a fixed node budget, a wide river can exhaust the search on
+                    // parallel underwater lanes before it pays for the last few shore climbs.
+                    int remaining = Math.max(0, Math.abs(next.getX() - box.getX()) - ThiefTheftGoal.HOOK_RADIUS)
                             + Math.max(0, Math.abs(next.getY() - box.getY()) - ThiefTheftGoal.HOOK_RADIUS)
                             + Math.max(0, Math.abs(next.getZ() - box.getZ()) - ThiefTheftGoal.HOOK_RADIUS);
+                    score = 2 * cost + 3 * remaining;
                 } else {
                     // Climb to air first, then prefer a bank away from the pursuer.
                     score = 2 * cost - 2 * (next.getY() - start.getY())
@@ -236,15 +269,21 @@ final class ThiefSwim {
                 stepDeadline = 0;
                 continue;
             }
-            if (stepDeadline == 0) stepDeadline = thief.tickCount + 22;
+            if (stepDeadline == 0) stepDeadline = thief.tickCount + 22 + Math.max(0, thief.getBlockY() - p.getY()) * 2;
             if (thief.tickCount >= stepDeadline) return false;
             thief.getNavigation().stop();
-            thief.getLookControl().setLookAt(target.x, target.y + 1, target.z);
+            thief.getLookControl().setLookAt(target.x, target.y + thief.getEyeHeight(), target.z);
             if (thief.isInWater() || wet(level, thief.blockPosition().below())) {
                 // A diagonal stroke towards the exact floor height approaches it asymptotically.
                 // Clear the collision edge before moving across it, even under a two-block ceiling.
                 boolean landing = !wet(level, p) && !wet(level, p.below()) && thief.getY() < target.y;
                 thief.swimTo(landing ? target.add(0, .06, 0) : target);
+            } else if (thief.getY() > target.y + .4 && wet(level, p.below())) {
+                // Steer over the lip without overshooting a narrow channel. Gravity and
+                // collision still govern the actual fall, swimming starts upon contact.
+                var delta = target.subtract(thief.position()).multiply(1, 0, 1);
+                if (delta.lengthSqr() > .09) delta = delta.normalize().scale(.3);
+                thief.setDeltaMovement(delta.x, thief.getDeltaMovement().y, delta.z);
             } else thief.getMoveControl().setWantedPosition(target.x, target.y, target.z, 1.1);
             return true;
         }

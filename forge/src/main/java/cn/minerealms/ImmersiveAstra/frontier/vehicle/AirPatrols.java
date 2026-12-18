@@ -16,13 +16,14 @@ import javax.annotation.Nullable;
 
 @Mod.EventBusSubscriber(modid = IA.MODID)
 public final class AirPatrols {
+    private static final int PATROL_CHANCE = 6;
     private AirPatrols() {}
     @SubscribeEvent public static void tick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)
                 || level.getGameTime() % 1200 != 0 || level.players().isEmpty() || !Raiders.surfaceWorld(level)
                 || !level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)) return;
         for (var watcher : level.players()) {
-            if (watcher.isSpectator() || !watcher.isAlive() || level.random.nextInt(8) != 0
+            if (watcher.isSpectator() || !watcher.isAlive() || level.random.nextInt(PATROL_CHANCE) != 0
                     || !level.canSeeSky(watcher.blockPosition())) continue;
             for (int i = 0; i < 4; ++i) {
                 float yaw = level.random.nextFloat() * 360;

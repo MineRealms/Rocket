@@ -15,7 +15,8 @@ public final class MountControls {
     private MountControls() {}
 
     static boolean occupied(Player player) {
-        return player.getVehicle() instanceof Aircraft || player.getVehicle() instanceof MountedGun;
+        return player.getVehicle() instanceof Aircraft || player.getVehicle() instanceof MountedGun
+                || player.getVehicle() instanceof ArmoredVehicle;
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)

@@ -60,14 +60,15 @@ public final class AircraftRenderer extends EntityRenderer<Aircraft> {
         stack.translate(0, -.85, 0);
         // Both pilots share the airframe's pitch and roll, including during a full roll.
         stack.pushPose();
-        stack.translate(0, 1.35, plane.bomber() ? .375 : .1875);
-        stack.scale(.655f, -.655f, -.655f);
+        // The narrow canopy is 9.9 model units wide. Lower the seat and allow room for the hat layer.
+        stack.translate(0, 1.21, plane.bomber() ? .375 : .1875);
+        stack.scale(.56f, -.56f, -.56f);
         if (plane.getFirstPassenger() instanceof AbstractClientPlayer rider && !rider.isInvisible()) {
             var skin = "slim".equals(rider.getModelName()) ? slimPilot : pilot;
             skin.riding = true;
             skin.setupAnim(rider, 0, 0, rider.tickCount + partial,
-                    Mth.clamp(Mth.wrapDegrees(rider.getViewYRot(partial) - heading), -42, 42),
-                    Mth.clamp(rider.getViewXRot(partial), -18, 18));
+                    Mth.clamp(Mth.wrapDegrees(rider.getViewYRot(partial) - heading), -32, 32),
+                    Mth.clamp(rider.getViewXRot(partial), -10, 10));
             skin.leftArm.xRot = skin.rightArm.xRot = -1.15f;
             skin.leftSleeve.copyFrom(skin.leftArm);
             skin.rightSleeve.copyFrom(skin.rightArm);

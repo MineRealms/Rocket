@@ -41,9 +41,10 @@ public final class ArmoredVehicleControls {
             event.setRoll(event.getRoll() + plane.roll((float)event.getPartialTick()));
     }
 
-    // The aircraft renderer draws a seated avatar in the local coordinate system of the cockpit.
+    // Aircraft draw their own pilot. The tank driver is completely enclosed by the armor.
     @SubscribeEvent public static void seated(net.minecraftforge.client.event.RenderPlayerEvent.Pre event) {
-        if (event.getEntity().getVehicle() instanceof Aircraft) event.setCanceled(true);
+        var mount = event.getEntity().getVehicle();
+        if (mount instanceof Aircraft || mount instanceof ArmoredVehicle) event.setCanceled(true);
     }
 
     @SubscribeEvent public static void seatedPilot(net.minecraftforge.client.event.RenderLivingEvent.Pre<?, ?> event) {
