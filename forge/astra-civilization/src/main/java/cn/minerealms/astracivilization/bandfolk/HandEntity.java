@@ -827,7 +827,20 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                 if (isSleeping()) stopSleeping();
                 getLookControl().setLookAt(attacker, 30, 30);
                 if (commander != null) brain.attacked(attacker);
-                else if (attacker instanceof ServerPlayer player && !player.isCreative() && !player.isSpectator()
+                else if (attacker instanceof RebelEntity && villageTarget == null && !isBaby()
+                        && !source.is(DamageTypes.THORNS) && canDefendAgainst(attacker, false)
+                        && hasLineOfSight(attacker)) {
+                    // A real hit gives a direction. A one-tick look request alone is
+                    // overwritten by the villager's walk target before it can turn.
+                    lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, attacker.getEyePosition());
+                    if (brain.canAcquire(attacker)) {
+                        beginVillageDefense();
+                        getNavigation().stop();
+                        villageTarget = attacker;
+                        villageRetreat = brain.shouldRetreat(attacker, false);
+                        brain.lockOn(attacker);
+                    }
+                } else if (attacker instanceof ServerPlayer player && !player.isCreative() && !player.isSpectator()
                         && !isAlliedTo(player) && !source.is(DamageTypes.THORNS)) {
                     recentPlayerAttacker = player.getUUID();
                     recentPlayerAttackTick = tickCount;

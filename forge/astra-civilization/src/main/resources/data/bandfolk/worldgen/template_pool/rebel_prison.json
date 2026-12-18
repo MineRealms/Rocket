@@ -1,0 +1,15 @@
+{
+  "name": "bandfolk:rebel_prison",
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "bandfolk:rebel_prison",
+        "processors": "bandfolk:prison_workshop",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

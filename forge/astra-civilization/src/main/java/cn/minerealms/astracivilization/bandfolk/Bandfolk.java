@@ -51,7 +51,7 @@ public final class Bandfolk {
             () -> IForgeMenuType.create((id, inventory, buffer) -> new HandEquipmentMenu(id, inventory, null)));
     private static final RegistryObject<CreativeModeTab> TAB = TABS.register("bandfolk", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.bandfolk")).icon(() -> LEDGER.get().getDefaultInstance())
-            .displayItems((params, out) -> { out.accept(LEDGER.get()); out.accept(SEAL.get()); out.accept(RECALL_STAFF.get()); })
+            .displayItems((params, out) -> { out.accept(LEDGER.get()); out.accept(SEAL.get()); out.accept(RECALL_STAFF.get()); out.accept(RebelSites.BRICK_ITEM.get()); })
             .build());
 
     public Bandfolk(FMLJavaModLoadingContext context) {
@@ -61,6 +61,8 @@ public final class Bandfolk {
         EFFECTS.register(bus);
         ENTITIES.register(bus);
         TABS.register(bus);
+        RebelSites.register(bus);
+        RebelSpawns.register(bus);
         BandConfig.load();
         BandNetwork.register();
         bus.addListener((EntityAttributeModificationEvent event) -> {

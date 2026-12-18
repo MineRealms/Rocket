@@ -68,7 +68,7 @@ public final class MountedGun extends Entity {
     @Override public boolean isPickable() { return !isRemoved(); }
     @Override public boolean canBeCollidedWith() { return !isRemoved(); }
     @Override public PushReaction getPistonPushReaction() { return PushReaction.IGNORE; }
-    @Override protected boolean canAddPassenger(Entity rider) { return !isVehicle() && rider instanceof Player; }
+    @Override protected boolean canAddPassenger(Entity rider) { return !isVehicle() && (rider instanceof Player || !antiAir() && RebelCrew.operator(rider)); }
     @Override protected void positionRider(Entity rider, MoveFunction move) {
         if (!hasPassenger(rider)) return;
         Vec3 seat = position().subtract(Vec3.directionFromRotation(0, rider.getYRot()).scale(.96));
@@ -145,6 +145,11 @@ public final class MountedGun extends Entity {
         if (!supported()) {
             if (level.getGameRules().getBoolean(GameRules.RULE_DOENTITYDROPS)) spawnAtLocation(getPickResult());
             discard();
+            return;
+        }
+        if (!antiAir() && getFirstPassenger() instanceof net.minecraft.world.entity.Mob gunner && RebelCrew.operator(gunner)) {
+            if (level.getGameTime() >= readyAt() && tickCount % 4 == 0 && RebelCrew.fire(level, this, gunner))
+                entityData.set(READY_AT, level.getGameTime() + AirWeapons.SHOT_TICKS);
             return;
         }
         if (!(getFirstPassenger() instanceof ServerPlayer player) || !player.isAlive() || player.isSpectator()) return;

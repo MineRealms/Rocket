@@ -187,6 +187,11 @@ public final class ArmoredVehicle extends Entity {
         }
         setBoundingBox(makeBoundingBox());
         float throttle = driver == null ? 0 : Mth.clamp(driver.zza, -1, 1);
+        if (!springTank() && getFirstPassenger() instanceof net.minecraft.world.entity.Mob crew && RebelCrew.operator(crew)) {
+            if (server.getGameTime() >= readyAt() && tickCount % 4 == 0 && RebelCrew.fire(server, this, crew))
+                entityData.set(READY_AT, server.getGameTime() + RELOAD_TICKS);
+            throttle = RebelCrew.patrol(this);
+        }
         float desiredSpeed = throttle >= 0 ? throttle * (climbing() ? .18f : DRIVE_SPEED)
                 : throttle * (climbing() ? .12f : .20f);
         if (isInWaterOrBubble()) desiredSpeed *= .68f;
@@ -311,7 +316,7 @@ public final class ArmoredVehicle extends Entity {
     }
     @Override public boolean canRiderInteract() { return true; }
     @Override protected boolean canAddPassenger(Entity passenger) {
-        return passenger instanceof Player && !isVehicle() && (level().isClientSide
+        return (passenger instanceof Player || !springTank() && RebelCrew.operator(passenger)) && !isVehicle() && (level().isClientSide
                 || clearsBlocks(hullAt(position(), getYRot(), clearanceFor(passenger))));
     }
 
