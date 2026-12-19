@@ -59,6 +59,7 @@ public final class AstraThief {
         bus.addListener(AstraThief::spawnPlacements);
         bus.addListener(AstraThief::creativeItems);
         bus.addListener(ThiefStorage::connectBandfolk);
+        MinecraftForge.EVENT_BUS.addListener(ThiefValues::refreshGems);
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, ThiefStorage::playerPlaced);
         NpcStorageLids.register(MinecraftForge.EVENT_BUS);
         context.registerConfig(ModConfig.Type.COMMON, ThiefConfig.SPEC);
