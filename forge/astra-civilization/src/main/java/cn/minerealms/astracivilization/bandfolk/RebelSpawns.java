@@ -1,8 +1,10 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import com.google.common.math.IntMath;
 import com.mojang.serialization.Codec;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
@@ -25,6 +27,7 @@ import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.*;
 
 final class RebelSpawns {
+    private static final int CHICKEN_WEIGHT_PER_SQUAD = 10;
     private static final DeferredRegister<Codec<? extends BiomeModifier>> MODIFIERS =
             DeferredRegister.create(ForgeRegistries.Keys.BIOME_MODIFIER_SERIALIZERS, Bandfolk.ID);
     private static final RegistryObject<Codec<Scouts>> SCOUTS =
@@ -51,18 +54,25 @@ final class RebelSpawns {
         }
     }
 
-    // Use the same lottery as chickens, including chunk population. Only the
-    // scout is drawn. The rest assemble together on the server, never in a generation thread.
+    // One draw selects one wilderness scout. Structure garrisons use their own templates.
     record Scouts() implements BiomeModifier {
         @Override public void modify(Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder info) {
             if (phase != Phase.AFTER_EVERYTHING || !biome.is(BiomeTags.IS_OVERWORLD)) return;
-            var pool = info.getMobSpawnSettings().getSpawner(MobCategory.CREATURE);
-            int chickens = pool.stream().filter(s -> s.type == EntityType.CHICKEN).mapToInt(s -> s.getWeight().asInt()).sum();
-            if (chickens >= 5)
-                pool.add(new MobSpawnSettings.SpawnerData(Bandfolk.REBEL.get(), (chickens + 9) / 10, 1, 1));
+            addScouts(info.getMobSpawnSettings().getSpawner(MobCategory.CREATURE));
         }
 
         @Override public Codec<? extends BiomeModifier> codec() { return SCOUTS.get(); }
+    }
+
+    static void addScouts(List<MobSpawnSettings.SpawnerData> pool) {
+        int chickens = pool.stream().filter(s -> s.type == EntityType.CHICKEN).mapToInt(s -> s.getWeight().asInt()).sum();
+        if (chickens == 0) return;
+        // Weights are integers. Use the smallest common multiplier for fractional tenths.
+        int scale = CHICKEN_WEIGHT_PER_SQUAD / IntMath.gcd(chickens, CHICKEN_WEIGHT_PER_SQUAD);
+        if (scale != 1) {
+            pool.replaceAll(s -> new MobSpawnSettings.SpawnerData(s.type, s.getWeight().asInt() * scale, s.minCount, s.maxCount));
+        }
+        pool.add(new MobSpawnSettings.SpawnerData(Bandfolk.REBEL.get(), chickens * scale / CHICKEN_WEIGHT_PER_SQUAD, 1, 1));
     }
 
     static boolean outsideSettlement(ServerLevel level, BlockPos at) {

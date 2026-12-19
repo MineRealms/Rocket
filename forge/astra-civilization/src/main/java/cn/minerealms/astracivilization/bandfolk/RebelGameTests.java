@@ -10,12 +10,14 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.biome.MobSpawnSettings;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
@@ -95,11 +97,24 @@ public final class RebelGameTests {
     @GameTest(template = "hand_meadow", batch = "rebel_wilderness")
     public static void wilderness(GameTestHelper t) {
         var level = t.getLevel();
-        var pool = level.registryAccess().registryOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS)
-                .getMobSettings().getMobs(MobCategory.CREATURE).unwrap();
-        int chickens = pool.stream().filter(p -> p.type == EntityType.CHICKEN).mapToInt(p -> p.getWeight().asInt()).sum();
-        int squads = pool.stream().filter(p -> p.type == Bandfolk.REBEL.get()).mapToInt(p -> p.getWeight().asInt()).sum();
-        t.assertTrue(chickens > 0 && squads * 10 >= chickens && squads * 5 <= chickens, "Chicken and rebel weights " + chickens + "/" + squads);
+        var biomes = level.registryAccess().registryOrThrow(Registries.BIOME);
+        biomes.holders().forEach(biome -> {
+            var pool = biome.value().getMobSettings().getMobs(MobCategory.CREATURE).unwrap();
+            int chickens = pool.stream().filter(p -> p.type == EntityType.CHICKEN).mapToInt(p -> p.getWeight().asInt()).sum();
+            int squads = pool.stream().filter(p -> p.type == Bandfolk.REBEL.get()).mapToInt(p -> p.getWeight().asInt()).sum();
+            if (biome.is(Biomes.PLAINS)) t.assertTrue(squads > 0, "No plains scouts");
+            t.assertTrue(biome.is(BiomeTags.IS_OVERWORLD) ? squads * 10 == chickens : squads == 0,
+                    biome.key().location() + " chicken/scout weights " + chickens + "/" + squads);
+        });
+        var custom = new java.util.ArrayList<MobSpawnSettings.SpawnerData>();
+        custom.add(new MobSpawnSettings.SpawnerData(EntityType.CHICKEN, 3, 2, 4));
+        custom.add(new MobSpawnSettings.SpawnerData(EntityType.PIG, 8, 1, 3));
+        RebelSpawns.addScouts(custom);
+        t.assertTrue(custom.size() == 3 && custom.get(2).type == Bandfolk.REBEL.get()
+                && custom.get(2).minCount == 1 && custom.get(2).maxCount == 1
+                && custom.get(2).getWeight().asInt() * 10 == custom.get(0).getWeight().asInt()
+                && custom.get(1).getWeight().asInt() * 3 == custom.get(0).getWeight().asInt() * 8,
+                "Modded chicken weight rounded or other creature odds changed");
         var pos = new ChunkPos(t.absolutePos(BlockPos.ZERO)).getMiddleBlockPosition(level.getMaxBuildHeight() - 22);
         var time = level.getDayTime();
         try {
