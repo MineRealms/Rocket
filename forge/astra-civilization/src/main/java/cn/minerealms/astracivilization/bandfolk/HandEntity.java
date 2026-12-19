@@ -117,6 +117,12 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         surveyedHome = true;
     }
     boolean isVillageLord() { return entityData.get(VILLAGE_LORD); }
+
+    boolean availableForRetraining() {
+        return isAlive() && !isBaby() && !wasHired && commander == null && !isVillageLord()
+                && cityGuardPost() == null && !isTrading() && !isSleeping() && villageTarget == null
+                && !emergency.isWorking() && !emergency.hasCommitment() && !farming.isWorking();
+    }
     void setVillageLord(boolean lord) { entityData.set(VILLAGE_LORD, lord); setCustomNameVisible(lord); }
 
     @Override protected void defineSynchedData() {

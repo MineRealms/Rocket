@@ -314,6 +314,8 @@ public final class VillageRules {
     }
 
     public static void emergencyBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
+        if (after.isAir() && level.dimension() == Level.OVERWORLD)
+            NpcEmergency.observeLoss(level, pos, before, after, VillageRules::noteHouseDamage);
         if (NpcEmergency.isNewHazard(before, after))
             NpcEmergency.trackHazard(level, pos, before, after, neighbor -> VillageTerritories.protectsTerrain(level, neighbor));
     }
@@ -352,9 +354,9 @@ public final class VillageRules {
     }
 
     @SubscribeEvent(receiveCanceled = true)
-    public static void vehicleDamage(VanillaGameEvent event) {
+    public static void playerBlockDamage(VanillaGameEvent event) {
         if (event.getLevel().dimension() == Level.OVERWORLD)
-            NpcEmergency.onRamDamage(event, VillageRules::noteHouseDamage);
+            NpcEmergency.onPlayerDamage(event, VillageRules::noteHouseDamage);
     }
 
     private static void noteHouseDamage(ServerLevel level, BlockPos pos, BlockState state) {

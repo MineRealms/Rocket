@@ -16,8 +16,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.gametest.GameTestHolder;
@@ -34,6 +38,10 @@ public final class HandWorkshopTests {
         final HandEntity builder;
 
         Site(GameTestHelper test, int height) {
+            this(test, height, true);
+        }
+
+        Site(GameTestHelper test, int height, boolean damagedStair) {
             level = test.getLevel();
             var chunk = new ChunkPos(test.absolutePos(BlockPos.ZERO));
             center = chunk.getBlockAt(8, height, 8);
@@ -44,9 +52,11 @@ public final class HandWorkshopTests {
             town.rememberFootprint(List.of(new BoundingBox(center.getX() - 7, height - 2, center.getZ() - 7,
                     center.getX() + 7, height + 5, center.getZ() + 7)));
             level.setBlockAndUpdate(hole.below(), Blocks.STONE_BRICKS.defaultBlockState());
-            level.setBlockAndUpdate(hole, original);
-            NpcEmergency.trackRepair(level, hole, original);
-            level.removeBlock(hole, false);
+            if (damagedStair) {
+                level.setBlockAndUpdate(hole, original);
+                NpcEmergency.trackRepair(level, hole, original);
+                level.removeBlock(hole, false);
+            }
             builder = worker(center.east(2), BandData.Profession.FARMHAND);
         }
 
@@ -70,6 +80,141 @@ public final class HandWorkshopTests {
             test.assertTrue(level.getBlockState(hole).equals(original),
                     "Expected west-facing oak stair, found " + level.getBlockState(hole) + ", builder " + builder.position());
         }
+    }
+
+    @GameTest(template = "hand_meadow", batch = "wood_roles", timeoutTicks = 200)
+    public static void aTownFillsOneVacancyAtATime(GameTestHelper test) {
+        var site = new Site(test, 259, false);
+        var residents = new java.util.ArrayList<HandEntity>();
+        for (int i = 0; i < 6; i++) {
+            var member = site.worker(site.center.offset(i - 3, 0, 3), BandData.Profession.TRADER);
+            member.setNoAi(true);
+            residents.add(member);
+        }
+        site.builder.setNoAi(true);
+        Runnable census = () -> cn.minerealms.astracivilization.storage.NpcFarm.census(
+                site.level, site.center.asLong(), () -> residents, VillageFarming::balance);
+        census.run();
+        test.startSequence().thenIdle(125).thenExecute(() -> {
+            census.run();
+            test.assertTrue(residents.stream().filter(h -> h.profession() == BandData.Profession.FARMHAND).count() == 1
+                    && residents.stream().filter(h -> h.profession() == BandData.Profession.TRADER).count() == 5,
+                    "One missing farmer triggered multiple job changes");
+            for (int i = 0; i < 5; i++) VillageFarming.balance(residents);
+            test.assertTrue(residents.stream().map(HandEntity::profession).distinct().count() == 4,
+                    "A missing trade was never staffed");
+            test.assertTrue(residents.stream().filter(h -> h.profession() == BandData.Profession.TRADER).count() == 2
+                    && VillageFarming.balance(residents) == null, "An uneven trade split or endless retraining");
+        }).thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "wood_chain", timeoutTicks = 640)
+    public static void directAreaMiningRestoresEveryPart(GameTestHelper test) {
+        var site = new Site(test, 234, false);
+        var level = site.level;
+        site.builder.setProfession(BandData.Profession.TRADER);
+        var pos = site.center.east(4);
+        var stock = site.store(site.center.west(2), new ItemStack(Items.STRIPPED_SPRUCE_LOG),
+                new ItemStack(Items.SPRUCE_LOG, 2), new ItemStack(Items.BIRCH_LOG, 5));
+        var door = Blocks.SPRUCE_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.WEST)
+                .setValue(DoorBlock.HINGE, DoorHingeSide.RIGHT);
+        var upper = door.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER);
+        level.setBlock(pos, door, 18);
+        level.setBlock(pos.above(), upper, 18);
+        level.setBlockAndUpdate(pos.north(), Blocks.SPRUCE_TRAPDOOR.defaultBlockState());
+        level.setBlockAndUpdate(pos.south(), Blocks.DIRT.defaultBlockState());
+        level.setBlockAndUpdate(pos.south(2), Blocks.COBBLESTONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.south(3), Blocks.BLUE_WOOL.defaultBlockState());
+        // A chained tool can remove the other positions with no secondary BreakEvent.
+        var player = new net.minecraftforge.common.util.FakePlayer(level,
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "AreaMiner"));
+        player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+        test.assertTrue(player.gameMode.destroyBlock(pos.above()), "Door break failed");
+        level.removeBlock(pos.north(), false);
+        level.setBlockAndUpdate(pos.south(), Blocks.AIR.defaultBlockState());
+        level.removeBlock(pos.south(2), false);
+        level.removeBlock(pos.south(3), false);
+        test.succeedWhen(() -> {
+            test.assertTrue(level.getBlockState(pos).equals(door) && level.getBlockState(pos.above()).equals(upper)
+                    && level.getBlockState(pos.north()).is(Blocks.SPRUCE_TRAPDOOR) && level.getBlockState(pos.south()).is(Blocks.DIRT)
+                    && level.getBlockState(pos.south(2)).is(Blocks.COBBLESTONE) && level.getBlockState(pos.south(3)).is(Blocks.BLUE_WOOL),
+                    "Area damage only partially repaired " + site.builder.getPersistentData().getCompound(NpcTask.KEY));
+            var inventory = site.builder.getInventory();
+            test.assertTrue(stock.countItem(Items.BIRCH_LOG) == 5 && stock.countItem(Items.SPRUCE_LOG) == 0
+                    && stock.countItem(Items.STRIPPED_SPRUCE_LOG) == 0 && inventory.countItem(Items.SPRUCE_DOOR) == 2
+                    && inventory.countItem(Items.SPRUCE_TRAPDOOR) == 1, "Wrong timber or duplicate door charge");
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "wood_fence", timeoutTicks = 550)
+    public static void guardMakesFenceAndGateWithoutAHauler(GameTestHelper test) {
+        var site = new Site(test, 236, false);
+        site.builder.setProfession(BandData.Profession.WARDEN);
+        var pos = site.center.east(4);
+        var gate = Blocks.DARK_OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, Direction.WEST);
+        var stock = site.store(site.center.west(2), new ItemStack(Items.DARK_OAK_PLANKS, 10));
+        site.level.setBlockAndUpdate(pos, gate);
+        site.level.setBlockAndUpdate(pos.north(), Blocks.DARK_OAK_FENCE.defaultBlockState());
+        site.level.removeBlock(pos.north(), false);
+        site.level.removeBlock(pos, false);
+        test.succeedWhen(() -> {
+            test.assertTrue(site.level.getBlockState(pos).equals(gate)
+                    && site.level.getBlockState(pos.north()).is(Blocks.DARK_OAK_FENCE),
+                    "Guard failed to rebuild joinery " + site.builder.getPersistentData().getCompound(NpcTask.KEY));
+            var inventory = site.builder.getInventory();
+            test.assertTrue(stock.isEmpty() && inventory.countItem(Items.DARK_OAK_FENCE) == 2
+                    && inventory.countItem(Items.STICK) == 2, "Fence/gate recipe did not conserve planks and sticks");
+        });
+    }
+
+    @GameTest(template = "hand_meadow", batch = "wood_blast", timeoutTicks = 560)
+    public static void repairTimberAfterTntDetonation(GameTestHelper test) {
+        var site = new Site(test, 272, false);
+        var level = site.level;
+        var wall = site.center.east(4);
+        site.builder.setPos(Vec3.atBottomCenterOf(site.center.west(4)));
+        site.builder.getInventory().addItem(new ItemStack(Items.OAK_PLANKS, 2));
+        level.setBlockAndUpdate(wall, Blocks.OAK_PLANKS.defaultBlockState());
+        level.setBlockAndUpdate(wall.above(), Blocks.OAK_PLANKS.defaultBlockState());
+        var tnt = new net.minecraft.world.entity.item.PrimedTnt(level,
+                wall.getX() + .5, wall.getY() + .5, wall.getZ() + .5, null);
+        tnt.setFuse(3);
+        tnt.setNoGravity(true);
+        tnt.setDeltaMovement(Vec3.ZERO);
+        level.addFreshEntity(tnt);
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(tnt.isRemoved() && level.isEmptyBlock(wall)
+                && level.isEmptyBlock(wall.above()), "TNT did not breach both planks"))
+                .thenWaitUntil(() -> test.assertTrue(level.getBlockState(wall).is(Blocks.OAK_PLANKS)
+                        && level.getBlockState(wall.above()).is(Blocks.OAK_PLANKS),
+                        "Missing post-blast repair " + site.builder.getPersistentData().getCompound(NpcTask.KEY)))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "hand_meadow", batch = "wood_debris", timeoutTicks = 420)
+    public static void debrisAndTntDoNotEraseRepairs(GameTestHelper test) {
+        var site = new Site(test, 238, false);
+        var level = site.level;
+        var hole = site.center.east(4);
+        var other = hole.north(2);
+        var junk = hole.south(2);
+        site.builder.getInventory().addItem(new ItemStack(Items.ACACIA_PLANKS, 2));
+        for (var pos : List.of(hole, other)) {
+            level.setBlockAndUpdate(pos, Blocks.ACACIA_PLANKS.defaultBlockState());
+            level.removeBlock(pos, false);
+        }
+        level.setBlockAndUpdate(junk.below(), Blocks.DIRT.defaultBlockState());
+        for (var pos : List.of(hole, junk)) {
+            level.setBlockAndUpdate(pos, Blocks.DIRT.defaultBlockState());
+            NpcEmergency.trackObstruction(level, pos, Blocks.AIR.defaultBlockState(), level.getBlockState(pos));
+        }
+        level.setBlockAndUpdate(other, Blocks.TNT.defaultBlockState());
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(!level.getBlockState(other).is(Blocks.TNT), "TNT ignored"))
+                .thenWaitUntil(() -> test.assertTrue(level.getBlockState(hole).is(Blocks.ACACIA_PLANKS)
+                        && level.getBlockState(other).is(Blocks.ACACIA_PLANKS) && level.isEmptyBlock(junk)
+                        && level.getBlockState(junk.below()).is(Blocks.DIRT), "Cleanup lost the original repair order"))
+                .thenIdle(45).thenExecute(() -> test.assertTrue(level.isEmptyBlock(junk)
+                        && site.builder.getInventory().countItem(Items.ACACIA_PLANKS) == 0, "Rebuilt player debris"))
+                .thenSucceed();
     }
 
     @GameTest(template = "hand_meadow", batch = "work_snow_team", timeoutTicks = 300)

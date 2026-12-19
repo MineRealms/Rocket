@@ -523,7 +523,8 @@ public final class HandRescueTests {
                     } else {
                         var save = worker.saveWithoutId(new net.minecraft.nbt.CompoundTag());
                         worker.discard();
-                        test.runAfterDelay(28, () -> {
+                        // Reload while the previous instance's 40-tick work reservation is still live.
+                        test.runAfterDelay(22, () -> {
                             var restored = (HandEntity) EntityType.VILLAGER.create(level);
                             restored.load(save);
                             restored.setPos(Vec3.atBottomCenterOf(home.south(4)));

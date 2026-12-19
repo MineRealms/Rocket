@@ -8,8 +8,10 @@ import cn.minerealms.ImmersiveAstra.storage.NpcSight;
 import cn.minerealms.ImmersiveAstra.storage.NpcSettlementFootprint;
 import java.util.ArrayDeque;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.WeakHashMap;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
@@ -40,6 +42,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraftforge.event.entity.player.FillBucketEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.VanillaGameEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
@@ -55,6 +58,8 @@ public final class AlienTerritory {
     private static final TagKey<Structure> SITES = TagKey.create(Registries.STRUCTURE, SETTLEMENTS);
     private static final TagKey<Block> POSTS = TagKey.create(Registries.BLOCK, SETTLEMENTS);
     private static final ThreadLocal<ArrayDeque<MiningAttempt>> MINING = new ThreadLocal<>();
+    private record Nearby(long tick, BlockPos center, int[] residents) {}
+    private static final Map<ServerLevel, Nearby> CREWS = new WeakHashMap<>();
 
     record Claim(@Nullable ResourceLocation structure, BlockPos min, BlockPos max) {
         boolean contains(BlockPos pos) {
@@ -123,8 +128,8 @@ public final class AlienTerritory {
     }
 
     @SubscribeEvent(receiveCanceled = true)
-    public static void vehicleDamage(VanillaGameEvent event) {
-        NpcEmergency.onRamDamage(event, AlienTerritory::noteHouseDamage);
+    public static void playerBlockDamage(VanillaGameEvent event) {
+        NpcEmergency.onPlayerDamage(event, AlienTerritory::noteHouseDamage);
     }
 
     private static void noteHouseDamage(ServerLevel level, BlockPos pos, BlockState state) {
@@ -189,6 +194,8 @@ public final class AlienTerritory {
     }
 
     public static void emergencyBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
+        if (after.isAir())
+            NpcEmergency.observeLoss(level, pos, before, after, AlienTerritory::noteHouseDamage);
         if (!NpcEmergency.isNewHazard(before, after)) return;
         var area = new AABB(pos).inflate(NpcSight.VIEW_RANGE);
         Set<AlienSettlementLaw.District> districts = new HashSet<>();
@@ -216,12 +223,30 @@ public final class AlienTerritory {
         }
     }
 
+    @SubscribeEvent public static void residentArrived(EntityJoinLevelEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof PathfinderMob mob
+                && ResidentBehavior.of(mob) != null) CREWS.remove(level);
+    }
+
     private static boolean inhabitedWorksite(ServerLevel level, BlockPos pos) {
-        return !level.getEntitiesOfClass(PathfinderMob.class, new AABB(pos).inflate(WITNESS_RANGE), mob -> {
+        // A blast or area tool removes many blocks in one tick. Reuse just the
+        // candidate IDs, never another position's territory or permission decision.
+        var nearby = CREWS.get(level);
+        if (nearby == null || nearby.tick != level.getGameTime() || nearby.center.distSqr(pos) > 64) {
+            var area = new AABB(pos).inflate(WITNESS_RANGE + 8);
+            int[] ids = level.getEntitiesOfClass(PathfinderMob.class, area, mob -> ResidentBehavior.of(mob) != null)
+                    .stream().mapToInt(PathfinderMob::getId).toArray();
+            nearby = new Nearby(level.getGameTime(), pos.immutable(), ids);
+            CREWS.put(level, nearby);
+        }
+        var range = new AABB(pos).inflate(WITNESS_RANGE);
+        for (int id : nearby.residents) {
+            if (!(level.getEntity(id) instanceof PathfinderMob mob) || !mob.getBoundingBox().intersects(range)) continue;
             var behavior = ResidentBehavior.of(mob);
             var district = behavior == null || !mob.isAlive() ? null : behavior.district(level);
-            return district != null && coversAction(level, district, pos);
-        }).isEmpty();
+            if (district != null && coversAction(level, district, pos)) return true;
+        }
+        return false;
     }
 
     @SubscribeEvent public static void hearExplosion(ExplosionEvent.Detonate event) {

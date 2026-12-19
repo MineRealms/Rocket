@@ -98,7 +98,8 @@ final class NpcWorkshop {
         var request = root.input;
         while (request != null && request.staffed(now)) request = request.input;
         if (request == null || request.delivered || mob.getUUID().equals(request.recipient)) return null;
-        if (request == root.input && supported(request.need.item()) && carpenter.getAsBoolean()) return request;
+        if (request == root.input && craftable(request.need.item())
+                && (carpenter.getAsBoolean() || now - request.posted >= 20)) return request;
         var bag = inventory.apply(mob);
         return bag != null && count(bag, request.need.item()) > 0 ? request : null;
     }
@@ -108,7 +109,7 @@ final class NpcWorkshop {
         commitment = order.need;
         // A neighbor may be able to contribute only part of the requested raw stock.
         // The recipient replans from its actual inventory after each hand-off.
-        if (order.recipient != null && !supported(order.need.item())) {
+        if (order.recipient != null && !craftable(order.need.item())) {
             int carried = count(inventory.apply(mob), order.need.item());
             if (carried > 0) commitment = new Need(order.need.item(), Math.min(carried, order.need.count()));
         }
@@ -235,14 +236,20 @@ final class NpcWorkshop {
         }
         if (step instanceof Make make) {
             if (!fits(bag, make.output())) return blocked(Reason.FULL);
-            int before = count(bag, make.input().item());
-            if (before < make.input().count()) return blocked(Reason.SOURCE_CHANGED);
+            var before = new HashMap<Item, Integer>();
+            for (var input : make.inputs()) {
+                int have = count(bag, input.item());
+                if (have < input.count()) return blocked(Reason.SOURCE_CHANGED);
+                before.put(input.item(), have);
+            }
             int result = count(bag, make.output().item());
             experience.start(make.action(), make.output().item(), null);
-            take(bag, make.input());
+            make.inputs().forEach(input -> take(bag, input));
             put(bag, make.output());
-            if (count(bag, make.input().item()) != before - make.input().count()
-                    || count(bag, make.output().item()) != result + make.output().count())
+            for (var input : make.inputs())
+                if (count(bag, input.item()) != before.get(input.item()) - input.count())
+                    return blocked(Reason.RESULT_MISMATCH);
+            if (count(bag, make.output().item()) != result + make.output().count())
                 return blocked(Reason.RESULT_MISMATCH);
             experience.finish(true);
             task.progress();

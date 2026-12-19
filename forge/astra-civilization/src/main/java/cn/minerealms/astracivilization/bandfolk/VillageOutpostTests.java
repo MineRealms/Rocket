@@ -351,10 +351,11 @@ public final class VillageOutpostTests {
                         "The resident did not sort the old litter into the refuse barrel. Resident: " + resident.position()
                                 + ", litter: " + litter.position() + "/" + litter.isRemoved()
                                 + ", carried: " + resident.valuables.countItem(Items.ROTTEN_FLESH)))
+                .thenWaitUntil(() -> test.assertTrue(level.isEmptyBlock(unusedLot),
+                        "A new obstruction placed on grass inside the town was ignored"))
                 .thenExecute(() -> test.assertTrue(level.getBlockState(oldBench).is(Blocks.OAK_PLANKS)
-                                && level.getBlockState(unusedLot).is(Blocks.OAK_PLANKS)
                                 && level.getBlockState(hardBlock).is(Blocks.IRON_BLOCK),
-                        "Sanitation removed an existing structure, a placement outside the walkway or an iron block"))
+                        "Sanitation removed an existing structure or an iron block"))
                 .thenExecute(() -> level.setDayTime(previousTime))
                 .thenSucceed();
     }
