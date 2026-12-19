@@ -241,11 +241,14 @@ public final class VillageRules {
     }
 
     static void attacked(HandEntity resident, DamageSource source) {
-        if (resident.wasHired() || !(source.getEntity() instanceof ServerPlayer player)
-                || player.isCreative() || player.isSpectator() || source.is(DamageTypes.THORNS)) return;
+        if (resident.wasHired() || source.is(DamageTypes.THORNS)) return;
+        boolean direct = source.getEntity() instanceof ServerPlayer;
+        var player = direct ? (ServerPlayer) source.getEntity() : NpcCombat.orderIssuer(source, resident);
+        if (player == null || player.isCreative() || player.isSpectator()) return;
         var village = home(resident);
+        // Stepping just outside the border cannot erase a commissioned assault inside it.
         if (village == null || player.level() != resident.level() || !village.canRespondFrom(resident.blockPosition())
-                || !village.contains(player.blockPosition())) return;
+                || !village.contains(direct ? player.blockPosition() : resident.blockPosition())) return;
         report(player.serverLevel(), village, player);
     }
 

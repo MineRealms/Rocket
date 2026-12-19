@@ -42,6 +42,10 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
 
     @Override protected void init() {
         super.init();
+        boolean empty = menu.commander() == null;
+        button(empty ? 12 : 269, empty ? 138 : 4, empty ? 150 : 27, empty ? 19 : 14,
+                empty ? Component.translatable("item.bandfolk.handbook") : Component.literal("?"),
+                () -> CrewHandbookScreen.open(this), false);
         if (menu.commander() == null) return;
         var page = menu.page();
         boolean owner = menu.data.getBoolean("owner");
@@ -53,7 +57,6 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
                     page == tab || i == 2 && page == BandMenu.Page.TERRAIN
                             || i == 0 && page.ordinal() >= BandMenu.Page.PROFESSION.ordinal() && page.ordinal() <= BandMenu.Page.DISMISS.ordinal());
         }
-        button(269,4,27,14,Component.literal("?"),15,page == BandMenu.Page.GUIDE);
         if (page == BandMenu.Page.GUIDE) return;
         if (page == BandMenu.Page.TERRAIN) {
             enumButtons("terrain", HandTerrain.Kind.values(), 11, 64);
@@ -125,11 +128,15 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
     }
 
     private void button(int x, int y, int w, int h, Component name, int id, boolean selected) {
+        button(x, y, w, h, name, () -> {
+            if (minecraft != null && minecraft.gameMode != null)
+                minecraft.gameMode.handleInventoryButtonClick(menu.containerId, id);
+        }, selected);
+    }
+
+    private void button(int x, int y, int w, int h, Component name, Runnable action, boolean selected) {
         addRenderableWidget(new AbstractButton(leftPos + x, topPos + y, w, h, name) {
-            @Override public void onPress() {
-                if (minecraft != null && minecraft.gameMode != null)
-                    minecraft.gameMode.handleInventoryButtonClick(menu.containerId, id);
-            }
+            @Override public void onPress() { action.run(); }
             @Override protected void renderWidget(GuiGraphics g, int mx, int my, float dt) {
                 int x = getX(), y = getY();
                 g.fill(x,y,x+width,y+height, isHoveredOrFocused() ? 0xFF535147 : selected ? 0xFF45443B : 0xFF343630);

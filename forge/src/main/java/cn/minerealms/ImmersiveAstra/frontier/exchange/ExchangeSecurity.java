@@ -11,7 +11,9 @@ import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -57,12 +59,25 @@ public final class ExchangeSecurity {
             clerk.setTradingPlayer(null);
     }
 
+    private static ExchangeSite post(ServerLevel level, LivingEntity victim) {
+        var site = ExchangeSite.at(level, victim.blockPosition());
+        if (site == null && victim instanceof Mob mob && mob.hasRestriction()) site = ExchangeSite.at(level, mob.getRestrictCenter());
+        return site;
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void directedAssault(LivingDamageEvent event) {
+        var victim = event.getEntity();
+        if (event.getAmount() <= 0 || !staff(victim) || !(victim.level() instanceof ServerLevel level)) return;
+        var issuer = NpcCombat.orderIssuer(event.getSource(), victim);
+        if (issuer != null) ExchangeLaw.alarm(level, post(level, victim), issuer);
+    }
+
     @SubscribeEvent public static void assault(LivingAttackEvent event) {
         if (!staff(event.getEntity()) || !(event.getEntity().level() instanceof ServerLevel level)
                 || !(event.getSource().getEntity() instanceof LivingEntity attacker) || staff(attacker)) return;
         var victim = event.getEntity();
-        var site = ExchangeSite.at(level, victim.blockPosition());
-        if (site == null && victim instanceof Mob mob && mob.hasRestriction()) site = ExchangeSite.at(level, mob.getRestrictCenter());
+        var site = post(level, victim);
         if (attacker instanceof ServerPlayer player) ExchangeLaw.alarm(level, site, player);
         var bounds = site == null ? victim.getBoundingBox().inflate(24) : site.bounds;
         for (var member : level.getEntitiesOfClass(PathfinderMob.class, bounds, ExchangeSecurity::staff)) {
