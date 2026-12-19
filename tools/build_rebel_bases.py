@@ -27,6 +27,14 @@ def squad(site, positions):
 
 def finish(site, name):
     states = list(site.palette)
+    # Spread roughly the same total supplies over 12 prison or 32 mountain barrels.
+    supplies = "rebel_prison_supplies" if name == "rebel_prison" else "rebel_supplies"
+    for pos, index in site.blocks.items():
+        if states[index][0] == "minecraft:barrel":
+            site.block_entities[pos] = {
+                "id": (8, "minecraft:barrel"),
+                "LootTable": (8, "bandfolk:chests/" + supplies),
+            }
     for entry in site.entities:
         x, y, z = entry["blockPos"][1][1]
         role = entry["nbt"][1].get("RebelStation", (8, ""))[1]

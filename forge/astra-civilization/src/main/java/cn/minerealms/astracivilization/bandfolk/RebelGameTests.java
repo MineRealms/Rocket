@@ -9,6 +9,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -16,6 +17,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
@@ -222,6 +224,26 @@ public final class RebelGameTests {
         });
     }
 
+    private static void checkSupplies(GameTestHelper t, ServerLevel level, BoundingBox box, boolean mountain) {
+        String table = mountain ? "bandfolk:chests/rebel_supplies" : "bandfolk:chests/rebel_prison_supplies";
+        var barrels = BlockPos.betweenClosedStream(box).filter(pos -> level.getBlockState(pos).is(Blocks.BARREL))
+                .map(BlockPos::immutable).toList();
+        t.assertTrue(barrels.size() == (mountain ? 32 : 12), table + " barrel count " + barrels.size());
+        for (var pos : barrels) {
+            var barrel = (BarrelBlockEntity) level.getBlockEntity(pos);
+            t.assertTrue(barrel != null && table.equals(barrel.saveWithoutMetadata().getString("LootTable")),
+                    "Missing " + table + " at " + pos);
+            barrel.unpackLootTable(null);
+            int total = 0;
+            for (int slot = 0; slot < barrel.getContainerSize(); slot++) total += barrel.getItem(slot).getCount();
+            t.assertTrue(total >= (mountain ? 1 : 2) && total <= (mountain ? 5 : 15),
+                    "Unexpected supply count " + total + " at " + pos);
+            barrel.clearContent();
+            barrel.unpackLootTable(null);
+            t.assertTrue(barrel.isEmpty(), "Loot regenerated at " + pos);
+        }
+    }
+
     private static void base(GameTestHelper t, boolean mountain) {
         var level = t.getLevel();
         var access = level.registryAccess();
@@ -261,6 +283,7 @@ public final class RebelGameTests {
             start.placeInChunk(level, level.structureManager(), generator, level.random, clip, c);
         }
         var bounds = AABB.of(box);
+        checkSupplies(t, level, box, mountain);
         t.assertTrue(RebelSites.BRICK.get().defaultDestroyTime() == Blocks.OBSIDIAN.defaultDestroyTime(), "Wall hardness");
         if (ModList.get().isLoaded("gtceu")) {
             var workshop = BlockPos.betweenClosedStream(box)
