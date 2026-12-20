@@ -7,8 +7,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.inventory.MenuType;
+import net.minecraftforge.network.NetworkHooks;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -38,15 +37,12 @@ final class ExchangeTerminal extends Block {
             boolean vault = this == Exchange.VAULT.get();
             ExchangeLaw.alarm(level, site, player);
             if (vault && !access(player, site)) return InteractionResult.FAIL;
-            var storage = vault ? site.vault : site.desk;
-            player.openMenu(new SimpleMenuProvider((id, inventory, p) ->
-                    new ChestMenu(MenuType.GENERIC_9x1, id, inventory, storage, 1) {
-                        @Override public boolean stillValid(Player viewer) {
-                            return viewer.level() == level && pos.closerToCenterThan(viewer.position(), 6)
-                                    && level.getBlockState(pos).is(ExchangeTerminal.this)
-                                    && (!vault || access(player, site));
-                        }
-                    }, getName()));
+            NetworkHooks.openScreen(player, new SimpleMenuProvider((id, inventory, p) ->
+                    new ExchangeMenu(id, inventory, vault, pos, site), getName()),
+                    buffer -> {
+                        buffer.writeBoolean(vault);
+                        buffer.writeBlockPos(pos);
+                    });
         }
         return InteractionResult.CONSUME;
     }

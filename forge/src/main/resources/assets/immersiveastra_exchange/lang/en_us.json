@@ -1,4 +1,13 @@
 {
+  "exchange.immersiveastra.ui.desk": "MARS EXCHANGE / Trading Cabinet",
+  "exchange.immersiveastra.ui.vault": "MARS EXCHANGE / Vault",
+  "exchange.immersiveastra.ui.capacity": "Occupied compartments  %s / 9",
+  "exchange.immersiveastra.ui.public": "Shared access",
+  "exchange.immersiveastra.ui.authorized": "Site clearance active",
+  "exchange.immersiveastra.ui.desk_scope": "Reception inventory\nShared by this exchange",
+  "exchange.immersiveastra.ui.vault_scope": "Restricted inventory\nClearance required at this site",
+  "exchange.immersiveastra.ui.inventory": "Personal inventory",
+  "exchange.immersiveastra.ui.terminal": "TERMINAL  %s / %s / %s",
   "block.immersiveastra.exchange_white_bricks": "Exchange White Bricks",
   "block.immersiveastra.exchange_core": "Exchange Core",
   "block.immersiveastra.exchange_key_chest": "Reception Key Chest",

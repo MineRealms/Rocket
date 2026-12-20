@@ -7,11 +7,13 @@ import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.*;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraftforge.common.ForgeSpawnEggItem;
+import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.*;
@@ -26,6 +28,9 @@ public final class Exchange {
     private static final DeferredRegister<BlockEntityType<?>> TILES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, IA.MODID);
     private static final DeferredRegister<EntityType<?>> MOBS = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, IA.MODID);
     private static final DeferredRegister<MobEffect> EFFECTS = DeferredRegister.create(ForgeRegistries.MOB_EFFECTS, IA.MODID);
+    private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(ForgeRegistries.MENU_TYPES, IA.MODID);
+    public static final RegistryObject<MenuType<ExchangeMenu>> MENU = MENUS.register("exchange_storage",
+            () -> IForgeMenuType.create(ExchangeMenu::new));
 
     static ResourceLocation id(String path) { return ResourceLocation.fromNamespaceAndPath(IA.MODID, path); }
 
@@ -76,6 +81,7 @@ public final class Exchange {
         ITEMS.register(bus);
         MOBS.register(bus);
         EFFECTS.register(bus);
+        MENUS.register(bus);
         bus.addListener((EntityAttributeCreationEvent event) -> {
             event.put(TRADER.get(), ExchangeMerchant.attributes().build());
             event.put(BROKER.get(), ExchangeMerchant.attributes().build());

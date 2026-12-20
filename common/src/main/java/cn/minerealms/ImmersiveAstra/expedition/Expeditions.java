@@ -187,49 +187,7 @@ public final class Expeditions {
 
     private static void open(ServerPlayer p) {
         if(!p.isCreative() && count(p,item("orbital_atlas"))==0) { tell(p,"atlas");return; }
-        p.openMenu(new SimpleMenuProvider((id,inv,who)->new Chart(id,inv,p),msg("title")));
-    }
-
-    /** Vanilla container transport only. Preview stacks are server-owned and cannot be picked up. */
-    private static final class Chart extends ChestMenu {
-        private static final int[] ROUTE_SLOTS = {10, 11, 12, 13, 14, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30};
-        private static final int RETURN_SLOT = 34;
-
-        Chart(int id,Inventory inv,ServerPlayer p) {
-            super(MenuType.GENERIC_9x4,id,inv,new SimpleContainer(36),4);
-            for(var route:Route.values()) {
-                var name=msg("line",route.nameText(),route.tier,route.cell().getDescription(),route.cells);
-                getSlot(ROUTE_SLOTS[route.ordinal()]).set(label(new ItemStack(p.server.getLevel(route.world)==null?
-                        Items.BARRIER:route.drive()),name));
-            }
-            getSlot(31).set(label(new ItemStack(item("transfer_pod")),BeltFlights.preview(p)));
-            getSlot(32).set(label(new ItemStack(item("belt_pack")),msg("helm")));
-            getSlot(33).set(label(new ItemStack(item("orbital_atlas")),msg("radar")));
-            getSlot(RETURN_SLOT).set(label(new ItemStack(item("transfer_pod")),msg("return")));
-            getSlot(35).set(label(new ItemStack(item("orbital_atlas")),msg("hint")));
-        }
-        @Override public void clicked(int slot,int button,ClickType type,Player player) {
-            if(!(player instanceof ServerPlayer p) || type!=ClickType.PICKUP || button!=0) return;
-            if (slot>=31 && slot<=33) {
-                p.closeContainer();
-                if(slot==31) BeltFlights.depart(p);
-                if(slot==32) BeltFlights.helm(p);
-                if(slot==33) scan(p);
-                return;
-            }
-            if (slot == RETURN_SLOT) {
-                p.closeContainer();
-                request(p, null);
-                return;
-            }
-            for (Route route : Route.values()) {
-                if (slot != ROUTE_SLOTS[route.ordinal()]) continue;
-                p.closeContainer();
-                request(p, route);
-                return;
-            }
-        }
-        @Override public ItemStack quickMoveStack(Player p,int slot) {return ItemStack.EMPTY;}
+        ExpeditionPlatform.openChart(p);
     }
 
     static CompoundTag persisted(ServerPlayer p) {
@@ -244,8 +202,14 @@ public final class Expeditions {
 
     static boolean busy(ServerPlayer p) {return flights(p.server).containsKey(p.getUUID());}
 
-    private static void request(ServerPlayer p,Route route) {
+    static void request(ServerPlayer p,Route route) {
         request(p, route, false);
+    }
+
+    static boolean canReturnFromMenu(ServerPlayer player) {
+        if (busy(player) || player.isPassenger()) return false;
+        var ticket = persisted(player).getCompound(TAG);
+        return ticket.hasUUID("Station") && player.level().dimension().location().toString().equals(ticket.getString("Target"));
     }
 
     private static void request(ServerPlayer p,Route route,boolean rescue) {

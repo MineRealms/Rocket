@@ -423,9 +423,73 @@ public final class ExchangeGameTests {
         var level = player.serverLevel();
         var hit = new net.minecraft.world.phys.BlockHitResult(pos.getCenter(), net.minecraft.core.Direction.UP, pos, false);
         var result = level.getBlockState(pos).use(level, player, InteractionHand.MAIN_HAND, hit);
-        t.assertTrue(result.consumesAction() && player.containerMenu instanceof net.minecraft.world.inventory.ChestMenu menu
-                && menu.getContainer().countItem(item) > 0 && menu.stillValid(player), "Cannot access chest at " + pos);
+        t.assertTrue(result.consumesAction() && player.containerMenu instanceof ExchangeMenu menu
+                && menu.slots.size() == 45 && menu.terminalPos().equals(pos)
+                && menu.vault() == level.getBlockState(pos).is(Exchange.VAULT.get())
+                && menu.slots.subList(0, 9).stream().anyMatch(slot -> slot.getItem().is(item))
+                && menu.stillValid(player), "Cannot access exchange storage at " + pos);
         player.closeContainer();
+    }
+
+    @GameTest(template = "drift_empty", batch = "exchange_storage")
+    public static void storageTransfersAndRevokedAccess(GameTestHelper t) {
+        var level = world(t, Exchange.MARS);
+        var center = new BlockPos(1152, level.getMaxBuildHeight() - 40, 1152);
+        var pos = center.east(2).above();
+        var forced = loadSite(level, center, pos);
+        var previousCore = level.getBlockState(center);
+        var previousTerminal = level.getBlockState(pos);
+        level.setBlockAndUpdate(center, Exchange.CORE.get().defaultBlockState());
+        // The core protects even command placement; fixture edits use the chunk API, like world generation.
+        level.getChunkAt(pos).setBlockState(pos, Exchange.VAULT.get().defaultBlockState(), false);
+        var site = ExchangeSite.index(level).register(level, center);
+        var previousStock = site.vault.createTag();
+        var player = visitor(level, pos.above());
+        ExchangeMenu menu = null;
+        try {
+            site.vault.clearContent();
+            site.vault.setItem(0, new ItemStack(Items.DIAMOND, 5));
+            player.getPersistentData().putLong("AstraLiftAccess", site.center.asLong());
+            menu = new ExchangeMenu(901, player.getInventory(), true, pos, site);
+            t.assertTrue(menu.stillValid(player) && menu.getSlot(0).x == 26 && menu.getSlot(0).y == 58
+                    && menu.getSlot(9).x == 69 && menu.getSlot(9).y == 144
+                    && menu.getSlot(36).y == 202, "Exchange menu geometry or access changed: valid=" + menu.stillValid(player)
+                    + ", alive=" + player.isAlive() + ", spectator=" + player.isSpectator()
+                    + ", distance=" + pos.distToCenterSqr(player.position()) + ", pass=" + ExchangeTerminal.access(player, site)
+                    + ", indexed=" + (ExchangeSite.at(level, pos) == site) + ", terminal=" + level.getBlockState(pos)
+                    + ", core=" + level.getBlockState(center) + ", slots=" + menu.getSlot(0).x + "/" + menu.getSlot(0).y
+                    + "/" + menu.getSlot(9).x + "/" + menu.getSlot(9).y + "/" + menu.getSlot(36).y);
+            t.assertTrue(menu.quickMoveStack(player, 0).getCount() == 5 && site.vault.isEmpty()
+                    && player.getInventory().countItem(Items.DIAMOND) == 5, "Storage-to-player shift transfer failed");
+            int playerSlot = -1;
+            for (int i = 9; i < menu.slots.size(); i++)
+                if (menu.getSlot(i).getItem().is(Items.DIAMOND)) { playerSlot = i; break; }
+            t.assertTrue(playerSlot >= 0 && menu.quickMoveStack(player, playerSlot).getCount() == 5
+                    && site.vault.countItem(Items.DIAMOND) == 5
+                    && player.getInventory().countItem(Items.DIAMOND) == 0, "Player-to-storage shift transfer failed");
+            player.getPersistentData().remove("AstraLiftAccess");
+            menu.clicked(0, 0, net.minecraft.world.inventory.ClickType.PICKUP, player);
+            t.assertTrue(!menu.stillValid(player) && menu.quickMoveStack(player, 0).isEmpty()
+                    && !menu.getSlot(0).mayPickup(player) && !menu.getSlot(0).mayPlace(new ItemStack(Items.DIAMOND))
+                    && menu.getCarried().isEmpty() && site.vault.countItem(Items.DIAMOND) == 5,
+                    "Revoked vault pass still allowed inventory actions");
+            player.getPersistentData().putLong("AstraLiftAccess", site.center.asLong());
+            t.assertTrue(menu.stillValid(player), "Valid pass did not restore access");
+            level.getChunkAt(pos).setBlockState(pos, Exchange.DESK.get().defaultBlockState(), false);
+            t.assertTrue(!menu.stillValid(player) && menu.quickMoveStack(player, 0).isEmpty(),
+                    "Replaced terminal still allowed inventory actions");
+            level.getChunkAt(pos).setBlockState(pos, Exchange.VAULT.get().defaultBlockState(), false);
+            menu.removed(player);
+            t.assertTrue(!menu.stillValid(player), "Closed menu remained usable");
+        } finally {
+            if (menu != null) menu.removed(player);
+            site.vault.fromTag(previousStock);
+            level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+            level.getChunkAt(pos).setBlockState(pos, previousTerminal, false);
+            level.getChunkAt(center).setBlockState(center, previousCore, false);
+            forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false));
+        }
+        t.succeed();
     }
 
     private static FakePlayer visitor(ServerLevel level, BlockPos pos) {

@@ -1,0 +1,37 @@
+// Isolated menu regression run. Apply only to runGameTestServer, never release builds.
+gradle.afterProject { p ->
+    if (p == p.rootProject && p.plugins.hasPlugin('net.minecraftforge.gradle')) {
+        def fixtureSources = p.layout.buildDirectory.dir('menu-test-sources')
+        def prepare = p.tasks.register('prepareMenuTestSources', Sync) {
+            from(p.file('src/cabinTest/java')) {
+                include '**/expedition/ExpeditionMenuGameTests.java'
+            }
+            into fixtureSources
+        }
+        p.sourceSets.main.java.srcDir fixtureSources
+        p.sourceSets.main.java.srcDir p.file('src/menuTest/java')
+        p.tasks.named('compileJava') { dependsOn prepare }
+        p.tasks.named('processResources') {
+            from(p.file('src/main/resources/data/immersiveastra/structures/drift_empty.nbt')) {
+                into 'data/iamenu/structures'
+                rename { 'empty.nbt' }
+            }
+        }
+        p.tasks.withType(Jar).configureEach {
+            exclude '**/ExpeditionMenuGameTests*', '**/MenuRegressionTests*', 'data/iamenu/**'
+        }
+        def cleanup = p.tasks.register('cleanupMenuTestFixtures', Delete) {
+            delete p.sourceSets.main.output.asFileTree.matching {
+                include '**/ExpeditionMenuGameTests*', '**/MenuRegressionTests*', 'data/iamenu/**'
+            }
+        }
+        p.minecraft.runs.named('gameTestServer') {
+            workingDir.set(p.layout.buildDirectory.dir('menu-game-test/' + System.currentTimeMillis()))
+            systemProperty 'forge.enabledGameTestNamespaces', 'iamenu'
+        }
+        p.tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+            maxHeapSize = '4000m'
+            finalizedBy cleanup
+        }
+    }
+}

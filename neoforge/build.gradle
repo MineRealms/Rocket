@@ -136,6 +136,7 @@ tasks.named('processResources') {
         include 'spacecraft/elevator/*_modules/*_pod_*.obj', 'shaders/**', 'textures/environment/**',
                 'textures/effect/**','textures/item/orbital_magic/**','sounds/**','sounds.json'
         include 'spacecraft/native/rocket_*.obj','spacecraft/native/square_atlas.png','spacecraft/native/square_panels.png'
+        include 'textures/gui/console/**'
         include 'textures/block/cover/pipe_signal_*', 'textures/block/station_custody_*', 'models/block/station_custody_*',
                 'spacecraft/return_dock/**', 'spacecraft/telemetry_center/**', 'spacecraft/equipment/docking_collar.*'
         ['freight_*','signal_*','pipe_signal_*','workflow_*','return_dock','c20_recovered_capsule','s0_lunar_collar','sleeping_bag*','station_respawn_anchor','spring_tank_kit'].each { family ->

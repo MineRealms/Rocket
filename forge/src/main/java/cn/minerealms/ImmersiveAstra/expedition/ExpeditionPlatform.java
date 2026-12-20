@@ -25,10 +25,15 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 
 public final class ExpeditionPlatform {
+    private static final DeferredRegister<net.minecraft.world.inventory.MenuType<?>> MENUS =
+            DeferredRegister.create(net.minecraftforge.registries.ForgeRegistries.MENU_TYPES, "immersiveastra");
+    public static final net.minecraftforge.registries.RegistryObject<net.minecraft.world.inventory.MenuType<ExpeditionMenu>> MENU =
+            MENUS.register("expedition_chart", () -> net.minecraftforge.common.extensions.IForgeMenuType.create(ExpeditionMenu::read));
     private static final Map<String,Supplier<? extends Block>> blocks = new LinkedHashMap<>();
     private static final Map<String,Supplier<? extends Item>> items = new LinkedHashMap<>();
 
     public static void register(IEventBus bus) {
+        MENUS.register(bus);
         cn.minerealms.ImmersiveAstra.belt.asteroid.AsteroidPlatform.register(bus);
         DeferredRegister<Feature<?>> features = DeferredRegister.create(Registries.FEATURE, "immersiveastra");
         features.register("asteroid_belt", BeltFeature::new);
@@ -73,6 +78,11 @@ public final class ExpeditionPlatform {
         });
     }
     public static Block block(String id) { return blocks.get(id).get(); }
+    static void openChart(ServerPlayer player) {
+        net.minecraftforge.network.NetworkHooks.openScreen(player, new net.minecraft.world.SimpleMenuProvider(
+                (id, inventory, viewer) -> new ExpeditionMenu(id, inventory), Expeditions.msg("title")),
+                buffer -> ExpeditionMenu.write(buffer, player));
+    }
     public static Item item(String id) { return items.get(id).get(); }
     static ItemStack label(ItemStack stack,Component name) {
         stack.setHoverName(name);

@@ -1,4 +1,13 @@
 {
+  "exchange.immersiveastra.ui.desk": "火星交易所 / 交易柜",
+  "exchange.immersiveastra.ui.vault": "火星交易所 / 金库",
+  "exchange.immersiveastra.ui.capacity": "已用储物格  %s / 9",
+  "exchange.immersiveastra.ui.public": "本所公共库存",
+  "exchange.immersiveastra.ui.authorized": "本所通行许可有效",
+  "exchange.immersiveastra.ui.desk_scope": "前台共享储物\n库存属于当前交易所",
+  "exchange.immersiveastra.ui.vault_scope": "受限储物区\n需要当前交易所的通行许可",
+  "exchange.immersiveastra.ui.inventory": "随身物品",
+  "exchange.immersiveastra.ui.terminal": "终端  %s / %s / %s",
   "block.immersiveastra.exchange_white_bricks": "交易所白石砖",
   "block.immersiveastra.exchange_core": "交易所中枢",
   "block.immersiveastra.exchange_key_chest": "前台钥匙箱",

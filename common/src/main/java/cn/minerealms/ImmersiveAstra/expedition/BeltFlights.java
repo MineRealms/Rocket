@@ -219,6 +219,27 @@ public final class BeltFlights {
                 && !busy(p) && (p.isCreative() || suited(p) && count(p,item("belt_pack"))>0);
     }
 
+    static boolean canReturnFromMenu(ServerPlayer player) {
+        var run = get(player.server).byCrew.get(player.getUUID());
+        return run != null && run.captain.equals(player.getUUID()) && run.phase == Phase.FIELD
+                && player.level().dimension().equals(BELT) && equipped(player)
+                && authorizedPilot(player, run.station, run.anchor);
+    }
+
+    static boolean canDepart(ServerPlayer player) {
+        if (get(player.server).byCrew.containsKey(player.getUUID())) return canReturnFromMenu(player);
+        var home = station(player);
+        return home != null && authorizedPilot(player, home.id(), home.anchor()) && equipped(player)
+                && !Salvage.towing(player) && BeltPort.ready(player.serverLevel(), home.id(), home.anchor())
+                && offer(player, home) != null && player.server.getLevel(BELT) != null;
+    }
+
+    static boolean canHelm(ServerPlayer player) {
+        var run = get(player.server).byCrew.get(player.getUUID());
+        return run != null && run.captain.equals(player.getUUID()) && (run.phase == Phase.HELM
+                || canReturnFromMenu(player) && player.position().distanceToSqr(run.field) <= 24 * 24);
+    }
+
     static void depart(ServerPlayer p){
         var log=get(p.server);
         var run=log.byCrew.get(p.getUUID());
