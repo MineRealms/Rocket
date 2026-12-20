@@ -1,8 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
-import java.util.Comparator;
+import cn.minerealms.astracivilization.storage.NpcLessons;
 import java.util.UUID;
-import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 
@@ -10,7 +9,7 @@ import net.minecraft.util.Mth;
  * Evidence from completed work, separate from the short-lived inventory and reservation data.
  * These scores are estimates, never permission to claim an item, enter a site or change an order.
  */
-final class WorkLessons {
+final class WorkLessons extends NpcLessons<HandEntity> {
     enum Job {
         HAUL("搬运"), MAKE("制作"), SMELT("熔炼");
         final String label;
@@ -18,15 +17,9 @@ final class WorkLessons {
     }
 
     private static final String KEY="WorkLessons";
-    private static final int HORIZON=48000;
-    private final HandEntity self;
+    WorkLessons(HandEntity self) { super(self); }
 
-    WorkLessons(HandEntity self) { this.self=self; }
-
-    private long now() { return self.level().getGameTime(); }
-    private String world() { return self.level().dimension().location().toString(); }
-
-    private CompoundTag journal(boolean write) {
+    @Override protected CompoundTag journal(boolean write) {
         var team=self.commander();
         if (team==null) return null;
         var root=self.getPersistentData();
@@ -38,89 +31,6 @@ final class WorkLessons {
         book.putUUID("Team",team);
         root.put(KEY,book);
         return book;
-    }
-
-    private CompoundTag read(String group,String key) {
-        var book=journal(false);
-        if (book==null || !book.contains(group)) return null;
-        var rows=book.getCompound(group);
-        return rows.contains(key) ? rows.getCompound(key) : null;
-    }
-
-    private double freshness(CompoundTag row) {
-        return row==null ? 0 : Mth.clamp(1-(now()-row.getLong("When"))/(double)HORIZON,0,1);
-    }
-
-    // A recent result can reverse an old trend. Retain totals for inspection, but don't let a
-    // veteran with thousands of old successes drown out a change in the world.
-    private void record(String group,int limit,String key,String label,boolean ok,int ticks,double delta) {
-        var book=journal(true);
-        if (book==null) return;
-        var rows=book.getCompound(group);
-        if (!book.contains(group)) book.put(group,rows);
-        if (!rows.contains(key) && rows.size()>=limit)
-            rows.getAllKeys().stream().min(Comparator.comparingLong(k -> rows.getCompound(k).getLong("When")))
-                    .ifPresent(rows::remove);
-        var row=rows.getCompound(key);
-        double old=freshness(row);
-        if (old==0) row=new CompoundTag();
-        int n=row.getInt("Count");
-        double inertia=n==0 ? 0 : .52*old;
-        row.putDouble("Cost",inertia*row.getDouble("Cost")+(1-inertia)*delta);
-        row.putInt("Count",Math.min(1000000,n+1));
-        if (ok) row.putInt("Success",Math.min(1000000,row.getInt("Success")+1));
-        row.putInt("Ticks",(int)Math.round((row.getInt("Ticks")*(double)n+ticks)/(n+1)));
-        row.putLong("When",now());
-        rows.put(key,row);
-        book.putString(group+"Last",label+"  成功 "+row.getInt("Success")+"/"+row.getInt("Count")
-                +"  平均 "+row.getInt("Ticks")+" 刻"+(ok ? "" : "  上次受阻"));
-        book.putLong(group+"At",now());
-    }
-
-    private double estimate(String group,String key) {
-        return estimate(read(group,key));
-    }
-
-    private double estimate(CompoundTag row) {
-        if (row==null) return 0;
-        double confidence=1-1.0/(1+row.getInt("Count"));
-        return row.getDouble("Cost")*confidence*freshness(row);
-    }
-
-    private String path(BlockPos from,BlockPos to) {
-        return world()+"/"+(from.getX()>>3)+"/"+(from.getY()>>3)+"/"+(from.getZ()>>3)+"/"+to.asLong();
-    }
-
-    boolean sameLeg(BlockPos a,BlockPos b,BlockPos to) {
-        return path(a,to).equals(path(b,to));
-    }
-
-    // A receipt proves the store is reachable from somewhere. If the worker started
-    // elsewhere, retire the veto without inventing an outbound travel time.
-    void reconsider(BlockPos bench,BlockPos store) {
-        var old=read("Road",path(bench,store));
-        if (old!=null && !old.getBoolean("Open")) old.putDouble("Cost",0);
-    }
-
-    double routeCost(BlockPos from,BlockPos to) {
-        var key=path(from,to);
-        var row=read("Road",key);
-        if (row==null) return 0;
-        return estimate(row)*Mth.clamp(1-(now()-row.getLong("When"))/6000.0,0,1);
-    }
-
-    void route(BlockPos from,BlockPos to,boolean reached,int ticks) {
-        if (ticks<=0 || self.commander()==null) return;
-        String key=path(from,to);
-        var last=read("Road",key);
-        if (!reached && last!=null && !last.getBoolean("Open") && now()-last.getLong("When")<100) return;
-        double travel=Math.max(5,(Math.sqrt(from.distSqr(to))-2)*5);
-        // Evidence that a closed route has reopened supersedes the old obstruction.
-        if (reached && last!=null && !last.getBoolean("Open")) last.putDouble("Cost",0);
-        record("Road",32,key,to.toShortString(),reached,ticks,
-                reached ? Mth.clamp((ticks-travel)/5,-3,10) : 21);
-        read("Road",key).putBoolean("Open",reached);
-        journal(true).putString("RoadWorld",world());
     }
 
     // Count only intervals during active execution. Time offline, on standby, in combat or

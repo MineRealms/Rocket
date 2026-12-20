@@ -244,6 +244,14 @@ public final class NpcEmergency {
     private final Supplier<List<Container>> supplies;
     private Incident assigned;
     private NpcWorkshop workshop;
+    private ResidentMind mind;
+    private long assignedAt;
+
+    public NpcEmergency learn(ResidentMind mind) {
+        this.mind = mind;
+        workshop.learn(mind);
+        return this;
+    }
     private long nextSearch, nextUrgentSearch, nextSnowSurvey;
     private long nextMove;
     private long giveUp;
@@ -672,7 +680,14 @@ public final class NpcEmergency {
             var current = level.getBlockState(job.pos);
             if (!job.stillPresent(current) || !inClaim.test(job.pos)
                     || job.door() && (!inClaim.test(job.pos.above()) || !level.isEmptyBlock(job.pos.above()))) continue;
-            if (!job.kind.urgent()) score -= 6 * job.consecutiveFailures;
+            if (!job.kind.urgent()) {
+                score -= 6 * job.consecutiveFailures;
+                if (mind != null) {
+                    String skill = request == null ? job.kind.name()
+                            : NpcWoodPlan.craftable(request.need.item()) ? "MAKE" : "HAUL";
+                    score -= mind.workCost(skill, job.pos);
+                }
+            }
             if (job.kind == Kind.REPAIR && request == null) {
                 // A missing support must be restored before a door or ladder. Don't
                 // monopolize the crew while an unsupported part cannot be placed.
@@ -712,6 +727,7 @@ public final class NpcEmergency {
         if (incidents == null) incidents = journal(level);
         this.settlement = settlement;
         assigned = best;
+        assignedAt = now;
         task.begin(assistance == null ? best.kind.name() : "SUPPLY", best.pos,
                 assistance == null ? "SETTLEMENT" : "RESIDENT");
         task.decision(started);
@@ -857,6 +873,7 @@ public final class NpcEmergency {
         if (canWorkFrom(level, job, mob.getEyePosition())) {
             task.action(job.kind == Kind.REPAIR ? NpcTask.Action.RESTORE : NpcTask.Action.CLEAR);
             if (finish(level, job)) {
+                if (mind != null) mind.result(job.kind.name(), true, (int)(now - assignedAt));
                 if (job.kind == Kind.REPAIR || job.kind == Kind.OBSTRUCTION) mob.getPersistentData().remove(GOAL);
                 task.end(Outcome.SUCCESS, Reason.NONE);
                 return finishStand(level);
@@ -971,6 +988,8 @@ public final class NpcEmergency {
     private boolean defer(ServerLevel level, Incident job, Reason reason) {
         long now = level.getGameTime();
         task.end(Outcome.FAILED, reason);
+        if (mind != null && !workshop.assisting() && (reason == Reason.UNREACHABLE || reason == Reason.NO_PROGRESS))
+            mind.result(job.kind.name(), false, (int)(now - assignedAt));
         retryAt.put(job.pos, now + 140);
         // An assistant must never stall the builder or keep another supplier from volunteering.
         if (!job.kind.urgent() && mob.getUUID().equals(job.responder)) {

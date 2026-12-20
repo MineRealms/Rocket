@@ -1,0 +1,14 @@
+# 外星居民专用服压测
+
+只在一次性的 Forge 开发服上运行。脚本会修改时间和刷怪规则、强制加载一片区块、布置据点并加入带有固定 UUID 的真实居民实体。它不会检查或备份已有玩家存档。不要用生产世界。
+
+从 `forge` 目录运行。每轮用全新的 `build/resident-trials/<编号>` 目录，准备已接受许可的测试服配置。测试采用原版平坦世界，草方块在 Y=-61，固定种子 532593，关结构生成，模拟和视距各 4，服务器仅监听本机。不要把这份关结构生成的配置用于自然建筑 GameTest。
+
+```powershell
+.\gradlew.bat --no-daemon --no-configuration-cache --max-workers=2 :runServer -I ../tools/server_fixtures/alien_load/forge.gradle -PresidentTrial=sample01 -PdevThief=false -PdevShaders=false -PdevBundledMods=true
+```
+
+- 只在显式指定该初始化脚本时编译测量代码。每档先预热 100 刻，默认正式记录 400 刻，可加 `-PresidentTicks=800`。加 `-PresidentPlayers=true` 会加入两个服务器端模拟玩家，不产生实际网络连接。
+- 每组 20 人，10 种居民，固定据点、面包桶和活动范围。每 80 刻投放绿宝石并让一名居民受伤。不开无 AI，不改生物移动速度。采样从服务端 START 到 END 事件，不计等待下一刻的休眠。TPS 单独使用墙钟测量。检查每个实体实际经历的刻数。记录 50 毫秒以上的刻数、每秒抽样的行走人数总和、导航实际切换到新路径的次数、采样结束时 JVM 已用堆。路经计数不含未采用的寻路尝试，已用堆包括其他模组和待回收对象。
+- 看到 `ALIEN_TRIAL_END` 后用控制台执行 `save-all flush` 和 `stop`。使用同一目录和命令追加 `-PverifyResidents=true` 重启，不会再次生成人群。检查 `ALIEN_RELOADED`、确认保存的居民重新活动并保有个人记录，再正常停服。
+- 压测完毕后去掉 `-I` 和压测参数再构建发行包，检查包里没有 `audit/AlienLoad`。两次对照需使用相同配置、人数、堆大小和模组。

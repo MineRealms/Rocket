@@ -13,6 +13,7 @@ final class NpcExperience {
     private static final long MAX_AGE = 24000;
     private final PathfinderMob mob;
     private String current;
+    ResidentMind mind;
     private long since;
 
     NpcExperience(PathfinderMob mob) { this.mob = mob; }
@@ -35,12 +36,13 @@ final class NpcExperience {
         if (diary.getBoolean("IgnoreExperience")) return Estimate.NEW;
         var stats = diary.getCompound("Experience").getCompound(key(action, item, target));
         int ok = stats.getInt("Success"), failed = stats.getInt("Failure");
-        if (ok + failed == 0) return Estimate.NEW;
+        double road = mind != null && target != null ? mind.routeCost(mob.blockPosition(), target) * 4 : 0;
+        if (ok + failed == 0) return road == 0 ? Estimate.NEW : new Estimate(0, 0, road);
         long age = Math.max(0, mob.level().getGameTime() - stats.getLong("At"));
         double freshness = Math.max(0, 1.0 - age / (double) MAX_AGE);
         // Smooth short runs. Even an unreliable store remains eligible if it is the only option.
         return new Estimate(freshness * ok / (ok + 3.0), stats.getLong("SuccessTicks") / Math.max(1.0, ok),
-                freshness * 40.0 * failed / (ok + failed + 1.0));
+                road + freshness * 40.0 * failed / (ok + failed + 1.0));
     }
 
     void start(NpcTask.Action action, Item item, BlockPos target) {
