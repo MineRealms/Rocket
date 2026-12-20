@@ -241,11 +241,14 @@ public final class VillageRules {
     }
 
     static void attacked(HandEntity resident, DamageSource source) {
-        if (resident.wasHired() || !(source.getEntity() instanceof ServerPlayer player)
-                || player.isCreative() || player.isSpectator() || source.is(DamageTypes.THORNS)) return;
+        if (resident.wasHired() || source.is(DamageTypes.THORNS)) return;
+        boolean direct = source.getEntity() instanceof ServerPlayer;
+        var player = direct ? (ServerPlayer) source.getEntity() : NpcCombat.orderIssuer(source, resident);
+        if (player == null || player.isCreative() || player.isSpectator()) return;
         var village = home(resident);
+        // Stepping just outside the border cannot erase a commissioned assault inside it.
         if (village == null || player.level() != resident.level() || !village.canRespondFrom(resident.blockPosition())
-                || !village.contains(player.blockPosition())) return;
+                || !village.contains(direct ? player.blockPosition() : resident.blockPosition())) return;
         report(player.serverLevel(), village, player);
     }
 
@@ -314,6 +317,8 @@ public final class VillageRules {
     }
 
     public static void emergencyBlockChanged(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
+        if (after.isAir() && level.dimension() == Level.OVERWORLD)
+            NpcEmergency.observeLoss(level, pos, before, after, VillageRules::noteHouseDamage);
         if (NpcEmergency.isNewHazard(before, after))
             NpcEmergency.trackHazard(level, pos, before, after, neighbor -> VillageTerritories.protectsTerrain(level, neighbor));
     }
@@ -352,9 +357,9 @@ public final class VillageRules {
     }
 
     @SubscribeEvent(receiveCanceled = true)
-    public static void vehicleDamage(VanillaGameEvent event) {
+    public static void playerBlockDamage(VanillaGameEvent event) {
         if (event.getLevel().dimension() == Level.OVERWORLD)
-            NpcEmergency.onRamDamage(event, VillageRules::noteHouseDamage);
+            NpcEmergency.onPlayerDamage(event, VillageRules::noteHouseDamage);
     }
 
     private static void noteHouseDamage(ServerLevel level, BlockPos pos, BlockState state) {

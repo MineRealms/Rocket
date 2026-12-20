@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
@@ -39,7 +40,7 @@ public final class NpcFarm {
     private record WorkClaim(UUID worker, long until) {}
 
     private static final class Settlement {
-        long nextCount, nextPlots;
+        long nextCount, nextPlots, nextRoleChange;
         int population;
         List<BlockPos> plots = List.of();
         final Map<BlockPos, WorkClaim> claims = new HashMap<>();
@@ -52,6 +53,21 @@ public final class NpcFarm {
     public static <T extends PathfinderMob> void census(ServerLevel level, long key, Supplier<List<T>> roster,
                                                         Predicate<T> farmer, Predicate<T> candidate, Consumer<T> train,
                                                         Predicate<T> retiree, Consumer<T> retire) {
+        census(level, key, roster, people -> {
+            long farmers = people.stream().filter(farmer).count();
+            int wanted = (people.size() + 5) / 6;
+            if (farmers >= wanted && farmers <= wanted + 1) return null;
+            boolean recruit = farmers < wanted;
+            var resident = people.stream().filter(recruit ? candidate : retiree)
+                    .min(Comparator.comparing(PathfinderMob::getUUID)).orElse(null);
+            if (resident != null) (recruit ? train : retire).accept(resident);
+            return resident;
+        });
+    }
+
+    /** One district-wide cooldown, even if the last volunteer has since unloaded. */
+    public static <T extends PathfinderMob> void census(ServerLevel level, long key, Supplier<List<T>> roster,
+                                                       Function<List<T>, T> balance) {
         var district = district(level, key);
         long now = level.getGameTime();
         if (now < district.nextCount) return;
@@ -60,18 +76,14 @@ public final class NpcFarm {
         int population = people.size();
         if (district.population != population) district.nextPlots = 0;
         district.population = population;
-        if (population == 0) return;
-        long farmers = people.stream().filter(farmer).count();
-        int wanted = (population + 5) / 6;
-        if (farmers >= wanted && farmers <= wanted + 1) return;
+        if (population == 0 || now < district.nextRoleChange) return;
         if (people.stream().map(PathfinderMob::getPersistentData)
                 .anyMatch(data -> data.contains(LAST_CHANGE) && data.getLong(LAST_CHANGE) > now - ROLE_INTERVAL)) return;
-        boolean recruit = farmers < wanted;
-        people.stream().filter(recruit ? candidate : retiree).min(Comparator.comparing(PathfinderMob::getUUID)).ifPresent(resident -> {
-            if (recruit) train.accept(resident);
-            else retire.accept(resident);
-            resident.getPersistentData().putLong(LAST_CHANGE, now);
-        });
+        var changed = balance.apply(people);
+        if (changed != null) {
+            district.nextRoleChange = now + ROLE_INTERVAL;
+            changed.getPersistentData().putLong(LAST_CHANGE, now);
+        }
     }
 
     private final PathfinderMob mob;

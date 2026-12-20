@@ -39,6 +39,7 @@ public final class Bandfolk {
     private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ID);
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
     public static final RegistryObject<Item> LEDGER = ITEMS.register("ledger", BandLedger::new);
+    public static final RegistryObject<Item> HANDBOOK = ITEMS.register("handbook", CrewHandbook::new);
     public static final RegistryObject<Item> SEAL = ITEMS.register("seal", BandSeal::new);
     public static final RegistryObject<Item> RECALL_STAFF = ITEMS.register("recall_staff", CrewRecall::new);
     public static final RegistryObject<MobEffect> HIRING_RIGHT = EFFECTS.register("hiring_right",
@@ -51,7 +52,13 @@ public final class Bandfolk {
             () -> IForgeMenuType.create((id, inventory, buffer) -> new HandEquipmentMenu(id, inventory, null)));
     private static final RegistryObject<CreativeModeTab> TAB = TABS.register("bandfolk", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.bandfolk")).icon(() -> LEDGER.get().getDefaultInstance())
-            .displayItems((params, out) -> { out.accept(LEDGER.get()); out.accept(SEAL.get()); out.accept(RECALL_STAFF.get()); out.accept(RebelSites.BRICK_ITEM.get()); })
+            .displayItems((params, out) -> {
+                out.accept(HANDBOOK.get());
+                out.accept(LEDGER.get());
+                out.accept(SEAL.get());
+                out.accept(RECALL_STAFF.get());
+                out.accept(RebelSites.BRICK_ITEM.get());
+            })
             .build());
 
     public Bandfolk(FMLJavaModLoadingContext context) {

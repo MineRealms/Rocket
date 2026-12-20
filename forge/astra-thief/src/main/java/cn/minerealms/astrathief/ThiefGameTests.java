@@ -909,15 +909,20 @@ public final class ThiefGameTests {
     @GameTest(template = "thief_field")
     public static void thiefRecognizesValuablesAcrossTheModpack(GameTestHelper test) {
         for (var item : List.of(Items.IRON_INGOT, Items.HEART_OF_THE_SEA, Items.BEACON,
-                Items.DIAMOND_PICKAXE, Items.ENCHANTED_GOLDEN_APPLE)) {
+                Items.DIAMOND_PICKAXE, Items.ENCHANTED_GOLDEN_APPLE, Items.DIAMOND, Items.EMERALD,
+                Items.LAPIS_LAZULI, Items.AMETHYST_SHARD, Items.QUARTZ)) {
             test.assertTrue(ThiefValues.valuable(new ItemStack(item)), "A vanilla valuable was overlooked: " + item);
         }
-        for (var item : List.of(Items.FERMENTED_SPIDER_EYE, Items.COBBLESTONE, Items.DIRT, Items.APPLE, Items.WHEAT_SEEDS)) {
+        for (var item : List.of(Items.FERMENTED_SPIDER_EYE, Items.COBBLESTONE, Items.DIRT, Items.APPLE,
+                Items.WHEAT_SEEDS, Items.COAL, Items.CHARCOAL, Items.FLINT, Items.GLASS, Items.SUGAR)) {
             test.assertTrue(!ThiefValues.valuable(new ItemStack(item)), "The thief would steal common supplies: " + item);
         }
         for (String example : List.of("immersiveastra:venus_inscribed_plate", "immersiveastra:gravity_chip",
                 "immersiveastra:solar_fire_laser", "immersiveastra:wall_pass_device", "immersiveastra:cloning_machine",
                 "immersiveastra:cloning_cell_sample", "immersiveastra:high_energy_biofat", "immersiveastra:proxima_mind_controller",
+                "gtceu:chipped_ruby_gem", "gtceu:flawed_emerald_gem", "gtceu:sapphire_gem",
+                "gtceu:flawless_diamond_gem", "gtceu:exquisite_opal_gem", "gtca:flawless_red_zircon_gem",
+                "pollution:flawless_infused_cold_gem", "astralsorcery:aquamarine", "thaumcraft:amber",
                 "astralsorcery:attuned_rock_crystal", "thaumcraft:primordial_pearl", "thaumictinkerer:ichor",
                 "forbidden_magic:mob_crystal", "tainted_magic:primordial_mote", "botania:odin_ring",
                 "ae2:engineering_processor", "gtceu:micro_processor", "gtca:optical_processor",
@@ -929,6 +934,45 @@ public final class ThiefGameTests {
                     "A valuable from a loaded integration was overlooked: " + example);
         }
         test.succeed();
+    }
+
+    @GameTest(template = "thief_field", batch = "thief_gems", timeoutTicks = 140)
+    public static void thiefRaidsGemChestAndReturnsAllFiveStacks(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = raidPlatform(test);
+        var pos = start.east(5);
+        level.setBlockAndUpdate(pos, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity) level.getBlockEntity(pos);
+        chest.setItem(0, new ItemStack(Items.COAL, 32));
+        var ids = ModList.get().isLoaded("gtceu")
+                ? List.of("gtceu:chipped_ruby_gem", "gtceu:flawed_emerald_gem", "gtceu:flawless_diamond_gem",
+                        "gtceu:exquisite_opal_gem", ModList.get().isLoaded("astralsorcery") ? "astralsorcery:aquamarine" : "gtceu:sapphire_gem")
+                : List.of("minecraft:diamond", "minecraft:emerald", "minecraft:lapis_lazuli", "minecraft:amethyst_shard", "minecraft:quartz");
+        var stacks = new java.util.ArrayList<ItemStack>();
+        for (String id : ids) {
+            var stack = new ItemStack(ForgeRegistries.ITEMS.getValue(ResourceLocation.parse(id)), stacks.size() + 2);
+            test.assertFalse(stack.isEmpty(), "Missing gem " + id);
+            stacks.add(stack);
+            chest.setItem(stacks.size(), stack.copy());
+        }
+        var thief = spawnRaider(test, start);
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(!thief.hasFreeSlot(), "Gem chest not emptied"))
+                .thenExecute(() -> {
+                    test.assertTrue(thief.getMainHandItem().is(stacks.get(0).getItem())
+                            && chest.getItem(0).is(Items.COAL) && chest.getItem(0).getCount() == 32,
+                            "Thief took bulk supplies or held the wrong gem");
+                    var bounds = thief.getBoundingBox().inflate(2);
+                    thief.hurt(level.damageSources().genericKill(), Float.MAX_VALUE);
+                    var drops = level.getEntitiesOfClass(ItemEntity.class, bounds);
+                    for (int i = 0; i < stacks.size(); i++) {
+                        var stack = stacks.get(i);
+                        int count = drops.stream().map(ItemEntity::getItem).filter(s -> ItemStack.isSameItemSameTags(s, stack))
+                                .mapToInt(ItemStack::getCount).sum();
+                        test.assertTrue(chest.getItem(i+1).isEmpty() && count == stack.getCount(),
+                                "Missing or duplicated loot " + stack + ", dropped " + count);
+                    }
+                    drops.forEach(Entity::discard);
+                }).thenSucceed();
     }
 
     @GameTest(template = "thief_field", timeoutTicks = 225)

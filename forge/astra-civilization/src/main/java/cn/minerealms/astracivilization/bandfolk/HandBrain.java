@@ -273,8 +273,15 @@ final class HandBrain {
                 : order == Order.FOLLOW && leader != null ? leader.position()
                 : chaseOrigin == null ? hand.position() : chaseOrigin;
         boolean canFollowOrder = inCombatRange(assisted) && canAcquire(assisted);
-        if (!canFollowOrder && inCombatRange(assisted))
+        if (!canFollowOrder && inCombatRange(assisted)) {
             hand.getLookControl().setLookAt(assisted, 30, 30);
+            // An explicit order gives a direction to face. Ordinary detection,
+            // obstructions and the thief's shorter visibility range still apply.
+            if (!hand.isSleeping() && !NpcCombat.isStealthyThief(assisted) && hand.hasLineOfSight(assisted)) {
+                hand.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, assisted.getEyePosition());
+                canFollowOrder = canAcquire(assisted);
+            }
+        }
         boolean assistedLock = lockedFromAssistance && opponent != null && opponent == assisted;
         boolean canAdvance = order == Order.FOLLOW || order == Order.PATROL;
         boolean canShoot = combat.hasUsableBow();
@@ -595,6 +602,10 @@ final class HandBrain {
         return lockedFromAssistance && lockedTarget == target;
     }
 
+    private @Nullable ServerPlayer issuer(LivingEntity target) {
+        return hand.commander() != null && isOrderedTarget(target) ? follow.issuer(target) : null;
+    }
+
     private boolean canDefendAtPost(@Nullable LivingEntity target, Vec3 post, boolean canAdvance, boolean canShoot) {
         if (!inCombatRange(target) || !canEngage(target)) return false;
         if (withinMeleeReach(target)) return true;
@@ -642,7 +653,7 @@ final class HandBrain {
             boolean finishingMeleeSwing = hand.swinging && hand.swingingArm == InteractionHand.MAIN_HAND
                     && HandEntity.isMeleeWeapon(hand.getMainHandItem());
             boolean closingForMelee = canAdvance && !hand.needsWeapon() && combat.shouldCloseForMelee(target);
-            if (!finishingMeleeSwing && !closingForMelee && combat.shoot(level, target)) {
+            if (!finishingMeleeSwing && !closingForMelee && combat.shoot(level, target, issuer(target))) {
                 hand.setRangedStance(true);
                 combat.stopDig();
                 return;
@@ -694,7 +705,7 @@ final class HandBrain {
         if (hand.tickCount - lastAttack < 20 || hand.swinging) return;
         hand.readyMeleeWeapon();
         hand.swing(InteractionHand.MAIN_HAND);
-        hand.doHurtTarget(target);
+        combat.strike(target, issuer(target));
         lastAttack = hand.tickCount;
     }
 

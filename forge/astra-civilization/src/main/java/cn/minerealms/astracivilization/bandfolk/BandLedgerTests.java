@@ -8,10 +8,15 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.TransientCraftingContainer;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SpawnEggItem;
@@ -26,6 +31,41 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class BandLedgerTests {
+    @GameTest(template = "hand_meadow", batch = "bandfolk_handbook")
+    public static void handbookCraftsAndLinksEveryChapter(GameTestHelper test) {
+        var level = test.getLevel();
+        var grid = new TransientCraftingContainer(new AbstractContainerMenu(null, -1) {
+            @Override public boolean stillValid(net.minecraft.world.entity.player.Player player) { return false; }
+            @Override public ItemStack quickMoveStack(net.minecraft.world.entity.player.Player player, int slot) {
+                return ItemStack.EMPTY;
+            }
+        }, 2, 2);
+        grid.setItem(0, new ItemStack(Items.PAPER));
+        grid.setItem(3, new ItemStack(Items.BOOK));
+        var recipe = level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid, level).orElseThrow();
+        var guide = recipe.assemble(grid, level.registryAccess());
+        test.assertTrue(guide.is(Bandfolk.HANDBOOK.get()) && guide.getCount() == 1, "Book and paper gave " + guide);
+        var reader = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "FirstReader"));
+        reader.setItemInHand(InteractionHand.MAIN_HAND, guide);
+        var result = guide.use(level, reader, InteractionHand.MAIN_HAND);
+        test.assertTrue(result.getResult().consumesAction() && result.getObject() == guide && guide.getCount() == 1,
+                "New players must be able to read without using up the guide");
+        var pages = CrewHandbook.pages();
+        var index = pageLinks(pages.get(0));
+        test.assertTrue(pages.size() == 12 && index.size() == pages.size() - 1, "Missing handbook chapters");
+        for (int page = 1; page < pages.size(); page++) {
+            test.assertTrue(index.get(page - 1).equals(Integer.toString(page + 1)), "Bad link to chapter " + page);
+            test.assertTrue(pageLinks(pages.get(page)).equals(java.util.List.of("1")), "No return link on " + page);
+        }
+        test.succeed();
+    }
+
+    private static java.util.List<String> pageLinks(Component page) {
+        return page.getSiblings().stream().map(part -> part.getStyle().getClickEvent())
+                .filter(click -> click != null && click.getAction() == ClickEvent.Action.CHANGE_PAGE)
+                .map(ClickEvent::getValue).toList();
+    }
+
     @GameTest(template = "crew_yard")
     public static void fieldControlsHonorAdministratorAuthorizationAndPersistOrders(GameTestHelper test) {
         var level = test.getLevel();

@@ -14,8 +14,10 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
@@ -23,6 +25,9 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.Container;
 import net.minecraft.world.damagesource.CombatRules;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -123,7 +128,49 @@ public final class NpcCombat {
         return true;
     }
 
+    // Bandfolk and the optional planetary law handlers read the same server-side
+    // stamp. Keep the real attacker for retaliation, loot, and vanilla damage rules.
+    private static final String ORDER = "bandfolk:directed_strike";
+
+    private void stamp(Entity carrier, LivingEntity target, ServerPlayer issuer) {
+        var order = new CompoundTag();
+        order.putUUID("Issuer", issuer.getUUID());
+        order.putUUID("Attacker", mob.getUUID());
+        order.putUUID("Target", target.getUUID());
+        carrier.getPersistentData().put(ORDER, order);
+    }
+
+    public static @Nullable ServerPlayer orderIssuer(DamageSource source, LivingEntity victim) {
+        var carrier = source.getDirectEntity();
+        if (carrier == null || !(source.getEntity() instanceof net.minecraft.world.entity.npc.Villager attacker)
+                || !(victim.level() instanceof ServerLevel level) || source.is(DamageTypes.THORNS)
+                || !carrier.getPersistentData().contains(ORDER)) return null;
+        var order = carrier.getPersistentData().getCompound(ORDER);
+        if (!order.hasUUID("Target") || !order.getUUID("Target").equals(victim.getUUID())
+                || !order.hasUUID("Attacker") || !order.getUUID("Attacker").equals(attacker.getUUID())
+                || !order.hasUUID("Issuer")) return null;
+        return level.getPlayerByUUID(order.getUUID("Issuer")) instanceof ServerPlayer player
+                && player.isAlive() && !player.isSpectator() ? player : null;
+    }
+
+    public void strike(LivingEntity target, @Nullable ServerPlayer issuer) {
+        if (issuer == null) {
+            mob.doHurtTarget(target);
+            return;
+        }
+        stamp(mob, target, issuer);
+        try {
+            mob.doHurtTarget(target);
+        } finally {
+            mob.getPersistentData().remove(ORDER);
+        }
+    }
+
     public boolean shoot(ServerLevel level, LivingEntity target) {
+        return shoot(level, target, null);
+    }
+
+    public boolean shoot(ServerLevel level, LivingEntity target, @Nullable ServerPlayer issuer) {
         if (mob.isBaby() || mob.distanceToSqr(target) <= 4 && hasMeleeOpening(mob, target) || !inBowRange(target)
                 || isStealthyThief(target) && !canSee(mob, target)) {
             stopBow();
@@ -165,6 +212,8 @@ public final class NpcCombat {
         } else {
             shot.shoot(delta.x, delta.y + delta.horizontalDistance() * .14, delta.z, 1.55f, 1.5f);
         }
+        // Orders can be canceled or replaced while an arrow is already in flight.
+        if (issuer != null) stamp(shot, target, issuer);
         if (level.addFreshEntity(shot)) {
             if (!infinite) {
                 arrows.shrink(1);

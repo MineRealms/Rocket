@@ -117,6 +117,12 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         surveyedHome = true;
     }
     boolean isVillageLord() { return entityData.get(VILLAGE_LORD); }
+
+    boolean availableForRetraining() {
+        return isAlive() && !isBaby() && !wasHired && commander == null && !isVillageLord()
+                && cityGuardPost() == null && !isTrading() && !isSleeping() && villageTarget == null
+                && !emergency.isWorking() && !emergency.hasCommitment() && !farming.isWorking();
+    }
     void setVillageLord(boolean lord) { entityData.set(VILLAGE_LORD, lord); setCustomNameVisible(lord); }
 
     @Override protected void defineSynchedData() {
@@ -872,7 +878,10 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             BandService.died(this);
         }
         super.die(source);
-        if (notifyVillage && dead) VillageRules.lordDied(this, source.getEntity());
+        if (notifyVillage && dead) {
+            var issuer = NpcCombat.orderIssuer(source, this);
+            VillageRules.lordDied(this, issuer != null && !issuer.isCreative() ? issuer : source.getEntity());
+        }
     }
 
     @Override public void addAdditionalSaveData(CompoundTag tag) {

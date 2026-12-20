@@ -95,6 +95,7 @@ public final class NpcEmergency {
         final Kind kind;
         final BlockState previous;
         final BlockState added;
+        BlockState resume;
         final long reportedAt;
         UUID responder;
         NpcWorkshop.Order order;
@@ -150,6 +151,17 @@ public final class NpcEmergency {
         final Map<Long, Long> fireAlerts = new HashMap<>();
         final Map<BlockPos, Block> placements = new LinkedHashMap<>();
         final Map<Long, Stock> supplies = new HashMap<>();
+        @Nullable BlockPos reclaiming;
+
+        boolean reclaimStep(ServerLevel level, BlockPos top) {
+            // Ignore only this synchronous removal, not other cobblestone mined in a chain.
+            reclaiming = top;
+            try {
+                return level.removeBlock(top, false);
+            } finally {
+                reclaiming = null;
+            }
+        }
 
         void prune(ServerLevel level) {
             long now = level.getGameTime();
@@ -171,8 +183,10 @@ public final class NpcEmergency {
                 try { kind = Kind.valueOf(tag.getString("Kind")); }
                 catch (IllegalArgumentException ignored) { continue; }
                 var pos = BlockPos.of(tag.getLong("Pos"));
-                incidents.jobs.put(pos, new Incident(pos, kind, NbtUtils.readBlockState(blocks, tag.getCompound("Previous")),
-                        NbtUtils.readBlockState(blocks, tag.getCompound("Added")), tag.getLong("ReportedAt")));
+                var job = new Incident(pos, kind, NbtUtils.readBlockState(blocks, tag.getCompound("Previous")),
+                        NbtUtils.readBlockState(blocks, tag.getCompound("Added")), tag.getLong("ReportedAt"));
+                if (tag.contains("Resume")) job.resume = NbtUtils.readBlockState(blocks, tag.getCompound("Resume"));
+                incidents.jobs.put(pos, job);
             }
             for (var entry : root.getList("Placements", Tag.TAG_COMPOUND)) {
                 var tag = (CompoundTag) entry;
@@ -195,6 +209,7 @@ public final class NpcEmergency {
                 tag.putString("Kind", job.kind.name());
                 tag.put("Previous", NbtUtils.writeBlockState(job.previous));
                 tag.put("Added", NbtUtils.writeBlockState(job.added));
+                if (job.resume != null) tag.put("Resume", NbtUtils.writeBlockState(job.resume));
                 tag.putLong("ReportedAt", job.reportedAt);
                 entries.add(tag);
             }
@@ -294,26 +309,24 @@ public final class NpcEmergency {
     }
 
     public static void trackObstruction(ServerLevel level, BlockPos pos, BlockState before, BlockState after) {
-        if (after.isAir() || after.is(Blocks.SNOW)) return;
+        if (after.isAir() || after.is(Blocks.SNOW) || after.is(Blocks.TNT)) return;
         var incidents = journal(level);
         // Both callers run only for uncancelled player placement events.
         var displaced = incidents.jobs.get(pos);
         if (displaced != null && displaced.kind == Kind.REPAIR && displaced.stillPresent(before)
-                && !displaced.stillPresent(after)) displaced.playerIntervened = true;
-        if (after.getCollisionShape(level, pos).isEmpty()) return;
+                && !displaced.stillPresent(after)) {
+            displaced.playerIntervened = true;
+            if (after.is(displaced.previous.getBlock())) return;
+        }
+        if (after.getCollisionShape(level, pos).isEmpty() && !isBuildingMaterial(after)) return;
         if (!incidents.placements.containsKey(pos) && incidents.placements.size() >= MAX_PLACEMENTS)
             incidents.placements.remove(incidents.placements.keySet().iterator().next());
         incidents.placements.put(pos.immutable(), after.getBlock());
         incidents.setDirty();
         if (!before.canBeReplaced() || before.hasBlockEntity() || !before.getFluidState().isEmpty()
                 || !clearable(level, pos, after)) return;
-        var floorPos = pos.below();
-        var floor = level.getBlockState(floorPos);
-        var underneath = incidents.jobs.get(floorPos);
-        boolean existingFloor = incidents.placements.get(floorPos) != floor.getBlock()
-                && (isWalkway(floor) || isBuildingMaterial(floor));
-        if (existingFloor || underneath != null && underneath.kind == Kind.OBSTRUCTION && underneath.stillPresent(floor)
-                || nextToDoor(level, pos)) record(level, pos, before, after, Kind.OBSTRUCTION);
+        // Confirmed player placements may also be on soil or attached to a wall.
+        record(level, pos, before, after, Kind.OBSTRUCTION);
     }
 
     private static boolean nextToDoor(ServerLevel level, BlockPos pos) {
@@ -356,25 +369,40 @@ public final class NpcEmergency {
         void record(ServerLevel level, BlockPos pos, BlockState before);
     }
 
-    // Ramming calls Level.destroyBlock directly, bypassing the player mining mixin.
-    // BLOCK_DESTROY supplies the original state only after the removal succeeded.
-    public static void onRamDamage(VanillaGameEvent event, HouseDamage damage) {
+    // Vehicles and area tools can both skip ServerPlayerGameMode.destroyBlock.
+    public static void onPlayerDamage(VanillaGameEvent event, HouseDamage damage) {
         if (event.getVanillaEvent() != GameEvent.BLOCK_DESTROY || !(event.getLevel() instanceof ServerLevel level)
-                || !(event.getCause() instanceof ServerPlayer driver) || !armoredDriver(driver)) return;
+                || !(event.getCause() instanceof ServerPlayer)) return;
         var previous = event.getContext().affectedState();
         if (previous == null || previous.isAir()) return;
         var pos = BlockPos.containing(event.getEventPosition());
         if (level.hasChunkAt(pos) && level.isEmptyBlock(pos)) damage.record(level, pos, previous);
     }
 
+    // Some vein tools remove secondary blocks directly, without a player break
+    // event. Only accept an actual gap in an already loaded block on the server.
+    public static void observeLoss(ServerLevel level, BlockPos pos, BlockState before, BlockState after,
+                                   HouseDamage damage) {
+        if (!after.isAir() || before.isAir() || !level.getServer().isSameThread()
+                || level.restoringBlockSnapshots || !level.hasChunkAt(pos)) return;
+        var board = incidents(level);
+        if (board != null && pos.equals(board.reclaiming)) return;
+        var active = board == null ? null : board.jobs.get(pos);
+        if (active != null && active.kind == Kind.REPAIR && active.stillPresent(after)) return;
+        if (active != null && active.kind != Kind.REPAIR && active.stillPresent(before)) {
+            if (active.resume != null) record(level, pos, active.resume, after, Kind.REPAIR);
+            return;
+        }
+        if (before.is(Blocks.TNT) || before.hasBlockEntity() || !before.getFluidState().isEmpty()) return;
+        if (isBuildingMaterial(before)) damage.record(level, pos, before);
+    }
+
     public static void trackRepair(ServerLevel level, BlockPos pos, BlockState previous) {
         if (previous.hasBlockEntity() || !previous.getFluidState().isEmpty() || previous.getBlock().asItem() == Items.AIR) return;
         var incidents = incidents(level);
-        if (incidents != null && incidents.placements.get(pos) == previous.getBlock()) {
-            incidents.placements.remove(pos);
-            incidents.setDirty();
-            return;
-        }
+        // State change, game event and mining callback can report the same hole.
+        // Keep the player marker until the normal prune to suppress all three.
+        if (incidents != null && incidents.placements.get(pos) == previous.getBlock()) return;
         // Either half reports the same door. Keep facing, hinge and open state on the lower half.
         if (previous.getBlock() instanceof DoorBlock) {
             if (previous.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER) {
@@ -401,6 +429,8 @@ public final class NpcEmergency {
 
     public static boolean isBuildingMaterial(BlockState state) {
         return state.is(STRUCTURE_MATERIALS) || state.is(ALIEN_MATERIALS) || state.is(PRESSURE_HULL) || state.is(BlockTags.PLANKS) || state.is(BlockTags.LOGS)
+                || state.is(BlockTags.DIRT) || state.is(Blocks.DIRT_PATH) || state.is(Blocks.STONE)
+                || state.is(BlockTags.WOODEN_BUTTONS) || state.is(BlockTags.WOODEN_PRESSURE_PLATES)
                 || state.is(BlockTags.STAIRS) || state.is(BlockTags.SLABS)
                 || state.is(BlockTags.WALLS) || state.is(BlockTags.FENCES) || state.is(BlockTags.FENCE_GATES)
                 || state.is(BlockTags.DOORS) || state.is(BlockTags.TRAPDOORS) || state.is(BlockTags.TERRACOTTA)
@@ -428,7 +458,9 @@ public final class NpcEmergency {
                 oldest.remove();
             }
         }
-        incidents.jobs.put(pos.immutable(), new Incident(pos, kind, before, after, level.getGameTime()));
+        var job = new Incident(pos, kind, before, after, level.getGameTime());
+        if (old != null && kind != Kind.REPAIR) job.resume = old.kind == Kind.REPAIR ? old.previous : old.resume;
+        incidents.jobs.put(pos.immutable(), job);
         incidents.setDirty();
     }
 
@@ -617,7 +649,10 @@ public final class NpcEmergency {
             if ((job.retryAfter > now || retryAt.containsKey(job.pos))
                     && !(job.kind == Kind.REPAIR && job.failure == Reason.MISSING && carriesPart(job))) continue;
             NpcWorkshop.Order request = null;
-            if (job.assignedUntil > now && (!(level.getEntity(job.responder) instanceof PathfinderMob responder)
+            // Reloading a worker restores its saved goal before the old lease expires.
+            // The previous instance's transient workshop order cannot be resumed as a helper.
+            if (job.assignedUntil > now && (assigned == null && mob.getUUID().equals(job.responder)
+                    || !(level.getEntity(job.responder) instanceof PathfinderMob responder)
                     || !responder.isAlive())) {
                 job.assignedUntil = 0;
                 job.responder = null;
@@ -797,7 +832,16 @@ public final class NpcEmergency {
                     task.end(Outcome.SUCCESS, Reason.NONE);
                     return finishStand(level);
                 }
-                case BLOCKED -> { return defer(level, job, workshop.failure()); }
+                case BLOCKED -> {
+                    // These parts could already use the shared, finite emergency stock.
+                    // Prefer real joinery, then retain that fallback for a missing part.
+                    if (workshop.assisting() || workshop.failure() != Reason.MISSING
+                            || !NpcWoodPlan.reserveEligible(job.previous.getBlock().asItem())
+                            || stockMaterial(journal(level), now, job.pieces()) == null)
+                        return defer(level, job, workshop.failure());
+                    workshop.stop();
+                    job.order = null;
+                }
                 case READY -> { /* Builder now owns a real replacement. */ }
             }
         }
@@ -911,7 +955,7 @@ public final class NpcEmergency {
                     return true;
                 }
             } else if (level.getEntities(mob, new AABB(top.above()),
-                    entity -> entity.isAlive() && entity.isPickable()).isEmpty() && level.removeBlock(top, false)) {
+                    entity -> entity.isAlive() && entity.isPickable()).isEmpty() && journal(level).reclaimStep(level, top)) {
                 lift.returnStep();
                 liftHeight--;
                 saveStand();

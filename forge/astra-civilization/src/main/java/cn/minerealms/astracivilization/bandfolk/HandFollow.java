@@ -128,6 +128,10 @@ final class HandFollow {
         return target instanceof Mob;
     }
 
+    @Nullable ServerPlayer issuer(LivingEntity target) {
+        return assistance != null && assistance.target() == target ? assistance.leader() : null;
+    }
+
     void clearAssistance() {
         assistance = null;
     }

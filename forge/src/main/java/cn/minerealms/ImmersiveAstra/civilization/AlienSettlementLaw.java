@@ -292,9 +292,12 @@ public final class AlienSettlementLaw extends SavedData {
         if (behavior == null || mob.level() != attacker.level() || mob.isAlliedTo(attacker)) return;
         if (mob.isSleeping()) mob.stopSleeping();
         mob.getLookControl().setLookAt(attacker, 30, 30);
-        if (!(attacker instanceof ServerPlayer player)) return;
+        var player = attacker instanceof ServerPlayer direct ? direct
+                : behavior.civilian() ? NpcCombat.orderIssuer(event.getSource(), mob) : null;
+        if (player == null) return;
         var district = behavior.district(level);
-        if (district != null && district.claim().canRespondFrom(mob.blockPosition()) && district.coversTarget(mob, player)
+        if (district != null && district.claim().canRespondFrom(mob.blockPosition())
+                && (attacker == player ? district.coversTarget(mob, player) : district.contains(mob.blockPosition()))
                 && !mob.isAlliedTo(player)) report(district, player);
     }
 
@@ -307,7 +310,8 @@ public final class AlienSettlementLaw extends SavedData {
             if (behavior == null) return;
             var district = behavior.district(level);
             if (district != null) get(level).leaderDied(level, district, mob,
-                    event.getSource().getEntity() instanceof ServerPlayer player ? player : null);
+                    event.getSource().getEntity() instanceof ServerPlayer player ? player
+                            : behavior.civilian() ? NpcCombat.orderIssuer(event.getSource(), mob) : null);
         }
     }
 
