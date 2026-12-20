@@ -337,15 +337,15 @@ public final class Expeditions {
             if (world == null) continue;
             for (ServerPlayer player : world.players()) {
                 if (player.isSpectator() || !player.isAlive()) continue;
-                if (route.orbital() && !player.isPassenger()) {
+                if (route.orbital() && !player.isPassenger() && !player.getAbilities().flying) {
                     boolean fallingIntoVoid = player.getY() < 96;
                     if (fallingIntoVoid && time % 10 == 0 && !jobs.containsKey(player.getUUID())) {
                         request(player, null, true);
                     }
-                    if (!player.onGround() && (fallingIntoVoid || count(player, item("belt_pack")) > 0 && suited(player))) {
+                    // Dimension physics already removes gravity. Only the void rescue needs lift.
+                    if (!player.onGround() && fallingIntoVoid) {
                         Vec3 v = player.getDeltaMovement();
-                        player.setDeltaMovement(fallingIntoVoid ? new Vec3(v.x * .8, .04, v.z * .8)
-                                : new Vec3(v.x, Math.max(-.18, v.y + .062), v.z));
+                        player.setDeltaMovement(new Vec3(v.x * .8, .04, v.z * .8));
                         player.hurtMarked = true;
                         player.fallDistance = 0;
                     }
@@ -357,15 +357,14 @@ public final class Expeditions {
         }
         var belt=server.getLevel(BELT);
         if(belt!=null) for(var p:List.copyOf(belt.players())) {
-            if(p.isSpectator() || p.isPassenger() || !p.isAlive()) continue;
+            if(p.isSpectator() || p.isPassenger() || !p.isAlive() || p.getAbilities().flying) continue;
             if(p.getY()<10 && !jobs.containsKey(p.getUUID())) {
                 if (time%10==0) request(p,null,true);
             }
             if (p.serverLevel()==belt && BeltNavigation.coast(p)) continue;
-            if(p.serverLevel()==belt && !p.onGround() && (p.getY()<12 || count(p,item("belt_pack"))>0 && suited(p))) {
+            if(p.serverLevel()==belt && !p.onGround() && p.getY()<12) {
                 Vec3 v=p.getDeltaMovement();
-                double y=p.getY()<12?.12:Math.max(-.18,v.y+.062);
-                p.setDeltaMovement(v.x,y,v.z);
+                p.setDeltaMovement(v.x,.12,v.z);
                 p.hurtMarked=true;p.fallDistance=0;
             }
         }
