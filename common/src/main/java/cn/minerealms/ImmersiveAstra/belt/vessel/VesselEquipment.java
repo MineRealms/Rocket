@@ -1,6 +1,5 @@
 package cn.minerealms.ImmersiveAstra.belt.vessel;
 
-import cn.minerealms.ImmersiveAstra.docking.DockLayout;
 import cn.minerealms.ImmersiveAstra.docking.gt.DockMachines;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.BuiltInRegistries;

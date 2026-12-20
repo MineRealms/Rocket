@@ -62,7 +62,7 @@
 
 **现有航图远征。** 生存模式需要防护、航图、机动背包、三只氩舱，另需氩离子转移级或符合位置条件的在役穿梭艇。200 刻后向主带落点转移玩家，抵达后扣氩舱。返程等待 100 刻。这个入口不会把船体和货物一起送过去。首版保留现有 10 秒去程、5 秒返回，允许带走个人采样。以后若调整快捷远征，先保留老玩家的返程凭据。不得通过该入口携带活动结构、恢复凭证或绕过大型货舱运单。
 
-**实体船远征。** 复用 [IV 发射港](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalShipyardTier.java)、[船籍和动力储备](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalVessels.java) 与 [TransitPlan](../../common/src/main/java/cn/minerealms/ImmersiveAstra/core/celestial/TransitPlan.java)。现有函数已经识别主带。下表第二列为直接调用地球到主带的计算结果，不代表已经开通实体航班。建议仅对新实体远征缩短巡航，保留原有站际、地月、货船排程和旧存档计时。
+**实体船远征。** 复用 [IV 发射港](../../common/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalShipyardTier.java)、[船籍和动力储备](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalVessels.java) 与 [TransitPlan](../../common/src/main/java/cn/minerealms/ImmersiveAstra/core/celestial/TransitPlan.java)。现有函数已经识别主带。下表第二列为直接调用地球到主带的计算结果，不代表已经开通实体航班。建议仅对新实体远征缩短巡航，保留原有站际、地月、货船排程和旧存档计时。
 
 | 主机 | 原航程公式 | 新实体远征单程目标 | 带内空载巡航上限 | 用途 |
 | --- | ---: | ---: | ---: | --- |

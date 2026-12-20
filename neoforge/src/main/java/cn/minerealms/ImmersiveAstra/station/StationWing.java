@@ -4,7 +4,6 @@ import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.EnergyHatchPartMachine;
-import com.gregtechceu.gtceu.data.block.GTBlocks;
 import com.gregtechceu.gtceu.data.machine.GTMachines;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;

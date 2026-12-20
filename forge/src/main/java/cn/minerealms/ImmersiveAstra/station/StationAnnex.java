@@ -2,7 +2,6 @@ package cn.minerealms.ImmersiveAstra.station;
 
 import cn.minerealms.ImmersiveAstra.station.StationTopology.Port;
 import cn.minerealms.ImmersiveAstra.station.airlock.StationPressure;
-import com.gregtechceu.gtceu.common.data.GTBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;

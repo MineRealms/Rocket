@@ -49,7 +49,7 @@
 
 - **结构**　用 3 × 3 格围框。中心留空，四个邻块各从内侧退 4/16 格，留下 12/16 格厚的边，四角也要切出对应的 4/16 × 4/16 缺口。标准半砖两侧各退半格会得到 2 格。用自定义阶梯碰撞框，圆角和压边放在净空之外。短颈全长、两端盖和母站适配口一起改，避免中途又缩回一格。
 - **气密**　八块框件与中心门扇组成一个受控开口。关门时边条同步补齐四周与角落，整圈校验后才算密封。现有 [密封判断](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/airlock/PressureSeal.java) 与按整格记录的舱室需要识别整套框件。缺件报漏，区块未加载标记未知并暂停操作。关门前检查门扇扫过的所有实体，堵门时保持开启并告警。
-- **运动**　复用 [失重姿态](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/space/MicrogravityMotion.java) 与 [窄道辅助](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/space/LowPassage.java)。双击并按住前进键入姿，松开时有足够净空再恢复。补左右弱引导，玩家主动偏航或反向时立即放手。测试上下左右六向、斜入、倒退、两人交会、重力场边界和断电关门。1.5 格不承诺两人随意错身，舱口前后留避让空间。
+- **运动**　复用 [失重姿态](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/space/MicrogravityMotion.java) 与 [窄道辅助](../../common/src/main/java/cn/minerealms/ImmersiveAstra/space/LowPassage.java)。双击并按住前进键入姿，松开时有足够净空再恢复。补左右弱引导，玩家主动偏航或反向时立即放手。测试上下左右六向、斜入、倒退、两人交会、重力场边界和断电关门。1.5 格不承诺两人随意错身，舱口前后留避让空间。
 - **存档**　新增几何版本，旧版 1–3 舱芯、既有工单、账单和存档按旧尺寸读取。老接口用过渡环明确标出最窄位置。新蓝图分别保存用途、尾口模式和口径。服务舱把储能和外接光伏留在侧壁，加工舱把组装机移到侧面机架。危险实验和真空工艺保留独立密闭支舱，让主廊始终能走通。
 
 ## 四、墙面供电与物料接口
@@ -73,7 +73,7 @@
 **操作台的第一件样件** 建议做一个靠墙的接驳台。背面一块安装板，下面是突出约半格的折面操作面，两侧有握把，屏幕显示泊位号、锁定状态、距离与相对速度。右键先查看绑定飞船，权限通过后才能请求接驳或召回。远端数据过期显示离线，并禁用执行键。飞船自身的自动校正、占港、航行条件仍由原系统处理。
 
 - Blender 按 1 米一格建模，墙面中心作安装基准。白色喷涂铝、银灰支架、深色软管，表面细微分材质噪点，按每格 32 像素统一密度，提供 16 像素回退。静态壳体走烘焙模型或可选 GLB，活动件单独分组。照明只让数字与指示灯发光，分别检查普通渲染与 RocketFlow 的法线、材质和曝光。
-- 模型和碰撞分别制作。给机背、斜台、握把导出 3–6 个简化盒子，服务端和客户端共用旋转后的 `VoxelShape`。朝向与滚转都要转换，射线选框可略细。支架不遮掉后方整张墙面。超过一格用从属部件占位，拆除时只掉落一次。可参考 [薄型灯具](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/lighting/FixtureBlock.java) 和 [船坞渲染](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/client/rocket/ShipyardRenderer.java)。
+- 模型和碰撞分别制作。给机背、斜台、握把导出 3–6 个简化盒子，服务端和客户端共用旋转后的 `VoxelShape`。朝向与滚转都要转换，射线选框可略细。支架不遮掉后方整张墙面。超过一格用从属部件占位，拆除时只掉落一次。可参考 [薄型灯具](../../common/src/main/java/cn/minerealms/ImmersiveAstra/station/lighting/FixtureBlock.java) 和 [船坞渲染](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/client/rocket/ShipyardRenderer.java)。
 - 每台机器用 `BlockEntity` 保存绑定和配置，主控仍唯一。数字由 [Forge 方块实体渲染器](https://docs.minecraftforge.net/en/1.20.x/blockentities/ber/) 与 [NeoForge 方块实体渲染器](https://docs.neoforged.net/docs/1.21.1/blockentities/ber/) 绘制，实例数据留在方块实体中。借鉴 [数字白板](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/board/PanelRenderer.java) 的显示能力。状态变化时同步附近观察者，连续读数先按每秒 2–5 次试验，远处只保留静态屏面。
 - [母站主控](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationMachine.java) 已有近距离操作校验。远端终端单独校验玩家离终端的距离、视线、站点绑定、白名单或 FTB Teams、目标所有权与泊位状态，再调用同一条业务逻辑。避免复制主控库存、能量和工单。公共屏只显示允许公开的数据。
 

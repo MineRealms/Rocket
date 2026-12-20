@@ -26,7 +26,6 @@ import net.minecraft.core.registries.Registries;
 import java.util.function.Supplier;
 
 import java.util.List;
-import java.util.function.Consumer;
 
 import static com.gregtechceu.gtceu.api.GTValues.*;
 import static com.gregtechceu.gtceu.api.tag.TagPrefix.plate;

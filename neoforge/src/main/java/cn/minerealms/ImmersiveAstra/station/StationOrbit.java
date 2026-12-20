@@ -6,7 +6,6 @@ import cn.minerealms.ImmersiveAstra.lunar.LunarSystems;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;

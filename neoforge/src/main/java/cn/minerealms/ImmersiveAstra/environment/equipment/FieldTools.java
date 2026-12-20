@@ -3,7 +3,6 @@ package cn.minerealms.ImmersiveAstra.environment.equipment;
 import cn.minerealms.ImmersiveAstra.environment.Habitats;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,7 +26,6 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.HitResult;
 
-import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 

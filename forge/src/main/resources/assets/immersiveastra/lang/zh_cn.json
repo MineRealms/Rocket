@@ -2758,6 +2758,7 @@
   "ia.docking.phase.retired": "已退役",
   "ia.docking.phase.conflict": "已隔离",
   "ia.docking.reason.access_revoked": "权限已撤销",
+  "ia.docking.reason.hull_disabled": "船体失能，请先抢修",
   "ia.docking.reason.hull_changed": "船体结构已变化",
   "ia.docking.reason.drive_unavailable": "推进系统不可用",
   "ia.docking.reason.queue_obstructed": "排队区域受阻",

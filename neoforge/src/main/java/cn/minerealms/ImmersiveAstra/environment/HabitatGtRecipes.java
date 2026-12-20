@@ -10,7 +10,6 @@ import com.gregtechceu.gtceu.data.tag.CustomTags;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.resources.ResourceLocation;
 
-import java.util.function.Consumer;
 
 /** GT tiers determine access. Fluid and power connections use Forge capabilities. */
 public final class HabitatGtRecipes {

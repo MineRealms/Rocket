@@ -5,7 +5,6 @@ import cn.minerealms.ImmersiveAstra.lunar.DockingPose;
 import cn.minerealms.ImmersiveAstra.lunar.LunarCraftEntity;
 import cn.minerealms.ImmersiveAstra.rocket.CapsuleSafety;
 import cn.minerealms.ImmersiveAstra.station.airlock.StationPressure;
-import com.gregtechceu.gtceu.common.data.GTBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;

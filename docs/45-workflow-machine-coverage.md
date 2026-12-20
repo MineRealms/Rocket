@@ -26,7 +26,7 @@
 | `elevator_orbital_assembler`、`elevator_orbital_extractor`、`elevator_orbital_miner`、`heavy_elevator_orbital_assembler`、`heavy_elevator_orbital_extractor`、`heavy_elevator_orbital_miner` | 6 | 普通与重型电梯的生产舱各自使用 GT 配方。 | 六个主控都没有自己的设备项、加工状态、产出事件或启停。 |
 | `space_miner_ev`、`space_miner_iv`、`space_miner_luv`、`space_miner_zpm` | 4 | 本地按矿脉、能量、钻井液与 GT 仓口运行。用螺丝刀在停机时切换采矿和抽液。 | 四级都没有设备项。流程读不到矿种、剩余储量、当前模式、仓口缺料或矿脉耗尽，也不能请求切换模式。 |
 
-关键调用在 [WorkflowEnvironment](../forge/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowEnvironment.java)、[WorkflowNodes](../forge/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowNodes.java) 和 [TelemetryAssets](../forge/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/TelemetryAssets.java)。其中 `TelemetryAssets.trackable()` 决定哪些 GT 方块会登记，`WorkflowEnvironment` 还会从登记结果中筛选。任务设施绑定器只接扩展和任务信号端口。[WorkflowLinker](../forge/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowLinker.java)
+关键调用在 [WorkflowEnvironment](../forge/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowEnvironment.java)、[WorkflowNodes](../common/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowNodes.java) 和 [TelemetryAssets](../forge/src/main/java/cn/minerealms/ImmersiveAstra/telemetry/TelemetryAssets.java)。其中 `TelemetryAssets.trackable()` 决定哪些 GT 方块会登记，`WorkflowEnvironment` 还会从登记结果中筛选。任务设施绑定器只接扩展和任务信号端口。[WorkflowLinker](../forge/src/main/java/cn/minerealms/ImmersiveAstra/workflow/WorkflowLinker.java)
 
 S-50 的常规补给工作流由发射台所有者提交，签收再次检查站点货权和 H1 状态。建议将 `signed` 和 `landed` 的等待超时各设为 24,000 刻，再回收飞船。签收表明物品已归入站点缓冲区。领取操作由有货权的玩家到站执行 `/ia s50 collect`。 [L-10 与 S-50 玩家步骤](wiki/README.md#用-l-10-布设中继)
 

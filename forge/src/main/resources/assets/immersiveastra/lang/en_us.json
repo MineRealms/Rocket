@@ -2758,6 +2758,7 @@
   "ia.docking.phase.retired": "Retired",
   "ia.docking.phase.conflict": "Quarantined",
   "ia.docking.reason.access_revoked": "Access revoked",
+  "ia.docking.reason.hull_disabled": "Hull disabled. Repair before departure.",
   "ia.docking.reason.hull_changed": "Hull changed",
   "ia.docking.reason.drive_unavailable": "Drive unavailable",
   "ia.docking.reason.queue_obstructed": "Queue area obstructed",
