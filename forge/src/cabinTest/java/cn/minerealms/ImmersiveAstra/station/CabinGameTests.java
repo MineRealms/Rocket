@@ -52,8 +52,15 @@ public final class CabinGameTests {
         var old=new StationData.Station();
         old.compositeShell=false;
         t.assertTrue(StationTemplate.bill(old).containsKey(StationBlocks.FLOOR_ITEM.get()),"part delivered legacy kit");
+        // Compare material generations with the same solar layout. New builds replace the panel fields.
+        var composite=new StationData.Station();
+        composite.solarPedestals=false;
         t.assertTrue(StationTemplate.cells(old).stream().map(StationTemplate.Cell::local).toList().equals(
-                StationTemplate.cells().stream().map(StationTemplate.Cell::local).toList()),"construction order");
+                StationTemplate.cells(composite).stream().map(StationTemplate.Cell::local).toList()),"legacy construction order");
+        var bases=StationTemplate.cells().stream().filter(c->c.state().is(StationBlocks.SOLAR_BASE.get()))
+                .map(StationTemplate.Cell::local).toList();
+        t.assertTrue(bases.size()==2 && bases.contains(StationTemplate.solarRoot(false))
+                && bases.contains(StationTemplate.solarRoot(true)),"two aligned solar bases");
         var port=new StationTopology.Port(BlockPos.ZERO,Direction.NORTH);
         var v2=new CabinDesign(4,13,false,1,0,2).generate(port,0);
         var v3=new CabinDesign(4,13,false,1,0).generate(port,0);
@@ -74,6 +81,30 @@ public final class CabinGameTests {
                 for(int z=1;z<d-1;z++)t.assertTrue(g.rooms().contains(g.entrance().lower().relative(dir,z)),"axis");
             }
         }
+        for (var dir:Direction.values()) for (int roll=0;roll<4;roll++) {
+            var parent=new StationTopology.Port(BlockPos.ZERO,dir);
+            for (int kind:new int[]{CabinDesign.SERVICE,CabinDesign.THROUGH,CabinDesign.FACTORY}) {
+                var spec=new CabinDesign(3,7,false,1,kind,4,true);
+                var shape=spec.generate(parent,roll);
+                t.assertTrue(CabinDesign.read(spec.save()).equals(spec),"v4 through setting");
+                t.assertTrue(shape.exits().size()==1,"one through exit");
+                for(int z=1;z<=3;z++) {
+                    var center=parent.lower().relative(dir,z);
+                    t.assertTrue(shape.rooms().contains(center) && !shape.walls().containsKey(center),"clear neck");
+                    var frame=CabinDesign.aperture(center,dir.getAxis(),false);
+                    t.assertTrue(frame.size()==8 && shape.walls().entrySet().containsAll(frame.entrySet()),"complete collar");
+                }
+                for(int z=1;z<spec.depth()-1;z++){
+                    var center=shape.entrance().lower().relative(dir,z);
+                    t.assertTrue(shape.rooms().contains(center) && !shape.walls().containsKey(center),"unobstructed v4 axis");
+                }
+                for(var end:java.util.List.of(shape.entrance(),shape.exits().get(0))) {
+                    var frame=CabinDesign.aperture(end.lower(),dir.getAxis(),true);
+                    t.assertTrue(frame.size()==9 && shape.walls().entrySet().containsAll(frame.entrySet()),"3x3 bulkhead");
+                }
+            }
+        }
+        System.out.println("CABIN_THROUGH_PASS 72");
         System.out.println("CABIN_SIZES_PASS 7200");
         t.succeed();
     }
