@@ -96,7 +96,7 @@
 | 拾荒搬运工与任务货箱 | 首版排除，防止干扰 [transferRecord](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/life/BeltEncounters.java) 的唯一任务物品结算 |
 | 普通 MC 敌怪 | 保留同盟、所属、激光免疫、难度、伤害事件与可见性校验，未知中立模组生物默认排除 |
 | 玩家船、无人货船、劫掠艇船体、可打捞结构 | 不属于敌怪或自然碎岩。不得删除或改写船籍、库存、货舱和附属实体 |
-| 陨石雨 | [BeltWeather](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/BeltWeather.java) 是定时事件，没有逐颗可清除的岩体。首版不抵消船损，仍由护幕、维修和飞行避让处理 |
+| 陨石雨 | [BeltWeather](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/BeltWeather.java) 可在船上有人时生成来袭岩体，飞船停稳时也可能遇到。来袭路径、天然小岩体与舰载激光清障各有判定，拦截范围需按[恶劣环境](64-belt-hazards.md)分别验证。护幕、维修与避让仍适用 |
 
 船内玩家和主带怪物可能不在一个维度，现有 `BeltActor.eligible` 也会排除异世界玩家。首版应明确展示“舱外队友受到威胁”这一场景。若要让生物主动威胁飞船本身，另做船只敌对事件，不能把附近所有生物都强制改为敌对。主带怪物与原版怪物分别回归测试。
 

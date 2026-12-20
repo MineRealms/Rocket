@@ -67,15 +67,15 @@
 
 ## 截图
 
-- [整箭与发射架](validation/square-20261207/pad.png)。这是清除本次测试重复塔架后的截图；远景仍有碎纹和云层颗粒，光影外观尚未全部验收。
-- [ASCENT2 五机尾焰](validation/square-20261207/ascent2-engines.png)。原始自动命名含 first-stage，实际采样阶段是 ASCENT2。
-- [Space 入轨](validation/square-20261207/orbit.png)。这是窗洞封边修复前的画面，仍可见黑色碎纹。
-- [返回主世界](validation/square-20261207/reentry.png)。
-- [自然任务着陆](validation/square-20261207/landed.png)。
-- [方形舱内与实时仪表](validation/square-20261207/cabin.png)。
-- [修复后的减速伞](validation/square-20261207/drogue-fixed.png)。
-- [修复后的主伞](validation/square-20261207/main-fixed.png)。
-- [最终待发射面板](validation/square-20261207/ready-panel.png)。
+- [整箭与发射架](../validation/square-20261207/pad.png)。这是清除本次测试重复塔架后的截图；远景仍有碎纹和云层颗粒，光影外观尚未全部验收。
+- [ASCENT2 五机尾焰](../validation/square-20261207/ascent2-engines.png)。原始自动命名含 first-stage，实际采样阶段是 ASCENT2。
+- [Space 入轨](../validation/square-20261207/orbit.png)。这是窗洞封边修复前的画面，仍可见黑色碎纹。
+- [返回主世界](../validation/square-20261207/reentry.png)。
+- [自然任务着陆](../validation/square-20261207/landed.png)。
+- [方形舱内与实时仪表](../validation/square-20261207/cabin.png)。
+- [修复后的减速伞](../validation/square-20261207/drogue-fixed.png)。
+- [修复后的主伞](../validation/square-20261207/main-fixed.png)。
+- [最终待发射面板](../validation/square-20261207/ready-panel.png)。
 
 ## 复现与余项
 

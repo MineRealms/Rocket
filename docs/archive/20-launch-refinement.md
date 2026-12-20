@@ -32,7 +32,7 @@
 
 主机与点火来自 [NASA STS-131 发射录音](https://www.nasa.gov/historical-sounds/)，经过截取、循环交叉淡化、单声道转换及电平调整。舱内版本增加低通。分离与 RCS 是原创合成效果，不能称为实录。
 
-来源、授权说明与再生成方法见 [音效署名](rocket-audio-credits.md)。素材生成初稿交由 OpenCode `opencode/hy4-flash-free` 完成；主代理审核修复了循环回跳接缝。游戏声音逻辑、渲染和物理由主代理实现。
+来源、授权说明与再生成方法见 [音效署名](../rocket-audio-credits.md)。素材生成初稿交由 OpenCode `opencode/hy4-flash-free` 完成；主代理审核修复了循环回跳接缝。游戏声音逻辑、渲染和物理由主代理实现。
 
 ## 材质丢失与黑面
 

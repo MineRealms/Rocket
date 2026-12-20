@@ -1,6 +1,6 @@
 # Independent altitude flight
 
-Updated 2026-12-07. This page describes the current Forge 1.20.1 implementation
+Updated 2026-12-07. This page records the independent Forge 1.20.1 implementation
 and the evidence for its tested scope. Older IP architecture and runtime pages
 remain historical records. Build configuration and saved-world migration are in
 [Independent Forge build](16-independent-build.md).
@@ -9,7 +9,9 @@ remain historical records. Build configuration and saved-world migration are in
 
 ROCKET owns the bounded arrival preloading, readiness protocol, vehicle transfer,
 and client presentation for altitude flight between Overworld and
-`rocketmod:space`. It no longer uses IP or Cloth Config dependencies, portal
+`immersiveastra:space` when using the built-in backend. GCYR orbital
+worlds are resolved separately by the optional GCYR provider. The prototype used `rocketmod:space`.
+The built-in route has no IP or Cloth Config dependencies, portal
 entities, or IP-targeting mixins. The transfer uses Forge's `ITeleporter` and the
 vanilla dimension-change path; it does not create a portal.
 

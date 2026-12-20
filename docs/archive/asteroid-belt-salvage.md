@@ -1,6 +1,6 @@
 # 主小行星带 · 漂移、登船与回收
 
-2026-12-14 研究提案，代码基线 [9e446e6](https://github.com/MineRealms/Rocket/tree/9e446e6)。文中的目标数值供试玩调整。本页保留开发前的采样与阶段目标。当前操作和限制见[主带远征与货舱打捞](asteroid-belt.md)。
+2026-12-14 研究提案，代码基线 [9e446e6](https://github.com/MineRealms/Rocket/tree/9e446e6)。文中的目标数值供试玩调整。本页保留开发前的采样与阶段目标。当前操作和限制见[主带远征与货舱打捞](../asteroid-belt.md)。
 
 [已有内容](#现有主带) · [采样](#先解决找不到目标的问题) · [推进](#发动机和飞行速度) · [探索](#第一趟远征) · [还原](#方块能还原到什么程度) · [验证](#先做哪一段)
 
@@ -12,17 +12,17 @@
 
 | 现有实现 | 直接影响 |
 | --- | --- |
-| [BeltField](../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltField.java) 和 [BeltFeature](../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltFeature.java) | 每 256 × 256 格一次候选，概率 25%，主体外接范围之间至少留 96 格。半径 9～96 格，四种形状、五类岩性，每颗带 0～3 组碎石。岩体、遗迹和矿缝本来就是可挖的世界方块。 |
-| [远征与遭遇](../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/Expeditions.java) | 固定起点 (0, 124, 0)，向西 256 格为矿井，向东 256 格为拾荒者据点。五类遗址共用厅堂和入口，矿井与库房有下层。操作控制台后，用重新命名的卫道士或末影螨模拟遭遇。 |
-| [BeltTraffic](../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltTraffic.java) | 来袭短艇是一个放大的 BlockDisplay，240 刻后删除，不存档。没有独立货舱、乘员或能拆回的船体结构。已有显示艇无法凭空恢复成原来未记录的方块。 |
-| [抵达条件](../forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/ExpeditionPlatform.java) | Forge 生存模式从有对接权、可访问的地球轨道站出发。远征航图按玩家记返程。临时航程存于内存，不能直接充当持久船籍。 |
-| [NeoForge 构建](../neoforge/build.gradle) 和 [注册入口](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/ExpeditionPlatform.java) | 1.21.1 复用 Belt、Expeditions 等共享源码，两版各自处理注册与事件。新结构数据和计算应只有一套，方块实体读写、网络包与渲染分版本适配。 |
+| [BeltField](../../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltField.java) 和 [BeltFeature](../../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltFeature.java) | 每 256 × 256 格一次候选，概率 25%，主体外接范围之间至少留 96 格。半径 9～96 格，四种形状、五类岩性，每颗带 0～3 组碎石。岩体、遗迹和矿缝本来就是可挖的世界方块。 |
+| [远征与遭遇](../../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/Expeditions.java) | 固定起点 (0, 124, 0)，向西 256 格为矿井，向东 256 格为拾荒者据点。五类遗址共用厅堂和入口，矿井与库房有下层。操作控制台后，用重新命名的卫道士或末影螨模拟遭遇。 |
+| [BeltTraffic](../../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltTraffic.java) | 来袭短艇是一个放大的 BlockDisplay，240 刻后删除，不存档。没有独立货舱、乘员或能拆回的船体结构。已有显示艇无法凭空恢复成原来未记录的方块。 |
+| [抵达条件](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/ExpeditionPlatform.java) | Forge 生存模式从有对接权、可访问的地球轨道站出发。远征航图按玩家记返程。临时航程存于内存，不能直接充当持久船籍。 |
+| [NeoForge 构建](../../neoforge/build.gradle) 和 [注册入口](../../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/expedition/ExpeditionPlatform.java) | 1.21.1 复用 Belt、Expeditions 等共享源码，两版各自处理注册与事件。新结构数据和计算应只有一套，方块实体读写、网络包与渲染分版本适配。 |
 
-旧稿 [52 节 8](52-station-multiplayer-and-asteroid-belt.md#8-小行星带研究清单) 中的低密度与五类据点已有雏形。多房间任务、活动艇、真空飞行怪和打捞还原尚需开发。另见[远征航图](53-planet-expeditions.md)、[工业材料](57-planet-industries.md)、[遭遇草案](research/58-encounters.md)及[空间灾害](research/space-weather-and-hazards.md)。
+旧稿 [52 节 8](../52-station-multiplayer-and-asteroid-belt.md#8-小行星带研究清单) 中的低密度与五类据点已有雏形。多房间任务、活动艇、真空飞行怪和打捞还原尚需开发。另见[远征航图](../53-planet-expeditions.md)、[工业材料](../57-planet-industries.md)、[遭遇草案](../research/58-encounters.md)及[空间灾害](../research/space-weather-and-hazards.md)。
 
 ## 先解决找不到目标的问题
 
-直接运行仓库里的 Java 生成器。原有 [BeltAssertions](../common/src/test/java/cn/minerealms/ImmersiveAstra/expedition/BeltAssertions.java) 在 32 个种子中得到 496 颗主岩体，四种形状、五种材料、五种遗址均出现。再按种子 0～4095 各抽一个距出生区较远的 2048 × 2048 水平窗口，按岩心是否落入窗口统计，不生成世界区块。
+直接运行仓库里的 Java 生成器。原有 [BeltAssertions](../../common/src/test/java/cn/minerealms/ImmersiveAstra/expedition/BeltAssertions.java) 在 32 个种子中得到 496 颗主岩体，四种形状、五种材料、五种遗址均出现。再按种子 0～4095 各抽一个距出生区较远的 2048 × 2048 水平窗口，按岩心是否落入窗口统计，不生成世界区块。
 
 | 样本 | 结果 |
 | --- | --- |
@@ -62,7 +62,7 @@
 
 **现有航图远征。** 生存模式需要防护、航图、机动背包、三只氩舱，另需氩离子转移级或符合位置条件的在役穿梭艇。200 刻后向主带落点转移玩家，抵达后扣氩舱。返程等待 100 刻。这个入口不会把船体和货物一起送过去。首版保留现有 10 秒去程、5 秒返回，允许带走个人采样。以后若调整快捷远征，先保留老玩家的返程凭据。不得通过该入口携带活动结构、恢复凭证或绕过大型货舱运单。
 
-**实体船远征。** 复用 [IV 发射港](../forge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalShipyardTier.java)、[船籍和动力储备](../forge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalVessels.java) 与 [TransitPlan](../common/src/main/java/cn/minerealms/ImmersiveAstra/core/celestial/TransitPlan.java)。现有函数已经识别主带。下表第二列为直接调用地球到主带的计算结果，不代表已经开通实体航班。建议仅对新实体远征缩短巡航，保留原有站际、地月、货船排程和旧存档计时。
+**实体船远征。** 复用 [IV 发射港](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalShipyardTier.java)、[船籍和动力储备](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalVessels.java) 与 [TransitPlan](../../common/src/main/java/cn/minerealms/ImmersiveAstra/core/celestial/TransitPlan.java)。现有函数已经识别主带。下表第二列为直接调用地球到主带的计算结果，不代表已经开通实体航班。建议仅对新实体远征缩短巡航，保留原有站际、地月、货船排程和旧存档计时。
 
 | 主机 | 原航程公式 | 新实体远征单程目标 | 带内空载巡航上限 | 用途 |
 | --- | ---: | ---: | ---: | --- |
@@ -75,7 +75,7 @@
 
 - 离港、减速和靠泊在常规航程内各留约 8～12 秒，曲率沿用专门的短时序。按 20 TPS 计算。只压缩巡航段，通过主带独立的时间函数结算并冻结本趟时长，避免更改全局倍率。
 - 对 26 个航行日的 312,000 个出发刻逐一计算，常规裂变及聚变主带单程消耗为 135～169 储备，曲率为 340～425，未含 RCS 优惠。建议出发时冻结去程报价和最坏返程额，IV 最多占 338，UHV 最多 850。返程按实际时刻释放差额。保留原配方补给与进出港资源消耗，氩舱票和整船航行不重复扣费。待编入无人航线时按新时长重算回程相位。
-- [站际穿梭](../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/LiftPassengerShuttle.java)两端都在轨道宿主维度，主带却是[独立维度](../forge/src/main/resources/data/immersiveastra/dimension_type/asteroid_belt.json)，实际高度为 0～255。源端可用高空演出，目标端按信标与岩体求净空。不能把站际 Y=6000 的姿态直接复制过去。预约主站泊位和主带临时锚位，近交接才加载目标，先确认落区再交接船籍、乘客与货物。目标失败回源，返程撤权则进入救援锚地，不能越权回私人站。
+- [站际穿梭](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/freight/LiftPassengerShuttle.java)两端都在轨道宿主维度，主带却是[独立维度](../../forge/src/main/resources/data/immersiveastra/dimension_type/asteroid_belt.json)，实际高度为 0～255。源端可用高空演出，目标端按信标与岩体求净空。不能把站际 Y=6000 的姿态直接复制过去。预约主站泊位和主带临时锚位，近交接才加载目标，先确认落区再交接船籍、乘客与货物。目标失败回源，返程撤权则进入救援锚地，不能越权回私人站。
 - **玩家也要快。** 现在背包右键给出 1.55 格/刻的瞬时速度，20 TPS 下相当于初速 31 格/秒，潜行为刹停。增加按住持续加速和松开辅助刹车，建议普通机动 12、IV 巡航 32、LuV 巡航 44 格/秒，关闭舱外巡航后保留点动。低于 32 格进入靠近模式，舱口限 3 格/秒。速度加成只在真空开放区生效。
 - 用扫掠碰撞检查整艘船与拖挂体。预留距离至少覆盖 v²/(2a) 加网络与服务器延迟余量。按 24 格/秒² 制动，72 格/秒本身就要 108 格才刹停。只有已经加载且确认清空的前方航路足够长才允许加速，先限速再进入近场。载货越重加速度越低，不能跨越未加载区块或直接穿入地牢。单点停靠、拆接、多人登舱时禁用巡航。
 
@@ -93,7 +93,7 @@
 | 拾荒者船坞 | 敌对短艇带着可见货箱掠过，警戒后靠上侧栈桥，NPC 转移物资。可避让、潜入或夺回已脱离的货舱 | 有来源编号的遗失箱、船籍记录，不能生成玩家真实运单的副本 |
 | 异常观测所 | 穿过静电尘区校准三台探头，选择关闭裂隙或回收样本。无魔法模组时用工业仪器完整通关 | 保留相位矿芯与氙加工线。TC4R、星辉或 Pollution 在加载且材料可用时增加译读或分离支线 |
 
-遗迹优先使用 IA 本地岩材、回收舱壁和工业构件。拟新增断裂桁架、废弃散热管、磨蚀舷窗、切离环、夹具导轨、矿匣、低温封套、航标反射器和应急蓄电器。32×32 贴图，白银灰底、低对比磨损，彩色只标识危险和接口。拆解主要产出旧件，修复后才获得有效设备。沿用[主带工业链](57-planet-industries.md)和[采矿系统](41-space-mining.md)，不要让恢复结构重置矿层、地牢奖励或复制完整高阶机器。
+遗迹优先使用 IA 本地岩材、回收舱壁和工业构件。拟新增断裂桁架、废弃散热管、磨蚀舷窗、切离环、夹具导轨、矿匣、低温封套、航标反射器和应急蓄电器。32×32 贴图，白银灰底、低对比磨损，彩色只标识危险和接口。拆解主要产出旧件，修复后才获得有效设备。沿用[主带工业链](../57-planet-industries.md)和[采矿系统](../41-space-mining.md)，不要让恢复结构重置矿层、地牢奖励或复制完整高阶机器。
 
 ### 开放真空中的生物与劫掠船
 
@@ -119,7 +119,7 @@
 | Valkyrien Skies 2 + Eureka | VS 把船放入远处真实区块并通过位姿变换映射到玩家位置。[VS 装配代码](https://github.com/ValkyrienSkies/Valkyrien-Skies-2/blob/9a09dd2609d482948f261a02c8103c1ba44ba5c1/common/src/main/kotlin/org/valkyrienskies/mod/common/assembly/ShipAssembler.kt#L103-L261)解释搬移过程。[Eureka 船舵](https://valkyrienskies.org/wiki/Ship_Helm)提供对齐与拆回方块操作。 | 1.20.1 Forge 自由建造船候选。需另测与 IA 的远距离站区过滤、区块票、GT 邻接和光影。[兼容表](https://valkyrienskies.org/wiki/Compatibility_list)列出特定版本 GTCEu 机器显示问题，无法据此断言本包完全兼容。 |
 | Create Aeronautics + Sable | [装配器](https://github.com/Creators-of-Aeronautics/Simulated-Project/blob/1080f2a98658bd4444586c5b8fd2d7776eadb4ab/simulated/common/src/main/java/dev/simulated_team/simulated/content/blocks/physics_assembler/PhysicsAssemblerBlockEntity.java#L138-L165)连续检查姿态和位置，达标后回填。[SimAssemblyHelper](https://github.com/Creators-of-Aeronautics/Simulated-Project/blob/1080f2a98658bd4444586c5b8fd2d7776eadb4ab/simulated/common/src/main/java/dev/simulated_team/simulated/util/SimAssemblyHelper.java#L39-L119)读取子世界现有格子，[Sable](https://github.com/ryanhcode/sable/blob/mc1.21.1-2.0.6-neoforge/common/src/main/java/dev/ryanhcode/sable/api/SubLevelAssemblyHelper.java#L295-L380)保存并向目标方块实体载入带组件的数据。 | 1.21.1 NeoForge 大型可行走飞行器候选。可借鉴对齐、追踪和停靠逻辑。不能假设正在工作的 GT 机器换世界后能接着跑。 |
 
-建议两版共用 IA 的结构格式和船籍，先不引入新的必装依赖。只有在玩家明确需要边飞边施工、多个自由刚体相互作用时，再做 VS 或 Sable 可选实验。一个结构同一时刻只能由一种物理系统控制。版本、依赖与许可见[活动方块调研](research/moving-blocks.md)。
+建议两版共用 IA 的结构格式和船籍，先不引入新的必装依赖。只有在玩家明确需要边飞边施工、多个自由刚体相互作用时，再做 VS 或 Sable 可选实验。一个结构同一时刻只能由一种物理系统控制。版本、依赖与许可见[活动方块调研](../research/moving-blocks.md)。
 
 ### 给玩家的还原规则
 

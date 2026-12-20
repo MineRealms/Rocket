@@ -1,8 +1,8 @@
 # Research, Station Logistics and EVA Power
 
-2026-12-09 follow-up to [34](34-material-chain-and-equipment-audit.md) and [35](35-equipment-models-and-eva.md).
+2026-12-09 follow-up to [34](archive/34-material-chain-and-equipment-audit.md) and [35](35-equipment-models-and-eva.md).
 
-**Status: COMPILED ONLY / 未运行验证.** This change receives compile-only verification by the coordinating agent. No client, dedicated server, game, Rosetta session or runtime test is run for this change. The earlier runtime evidence in documents 34 and 35 belongs to those earlier snapshots and does not verify the features below. Compile output, when recorded, establishes source compatibility only.
+**2026-12-09 verification: compile only.** Later tests and current workflows are recorded in [the production readiness audit](50-launch-production-readiness.md), [the recovery and logistics follow-up](audit/2026-12-20-belt-and-freight.md#历史审计边界与仍有效结论), and [the EVA player guide](35-equipment-models-and-eva.md). Check those records for the game version and scenario that ran.
 
 ## Research and Certificates
 

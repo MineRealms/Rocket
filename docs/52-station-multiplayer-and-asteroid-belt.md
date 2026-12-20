@@ -1,10 +1,10 @@
 # 私人空间站、多人航班与小行星带
 
-> 本文保留开发前的调查和备选方案。实际操作和船型请看[空间站](40-modular-orbital-station.md)、[站际货运](42-freight-dispatch.md)和[行星远征](53-planet-expeditions.md)。
+> 本文保留开发前的调查和备选方案。实际操作和船型请看[空间站](40-modular-orbital-station.md)、[站际货运](42-freight-dispatch.md)、[行星远征](53-planet-expeditions.md)和[主带当前实现](61-asteroid-backlog.md)。
 
 **设计研究稿 · 2026 年 12 月 13 日**　[返回 README](../README.md) · [现行建站指南](40-modular-orbital-station.md) · [现行货运指南](42-freight-dispatch.md)
 
-依据本地 `main` 的 `4a73962` 和工作区尚未提交的多站改动，分别核对 Forge 1.20.1 和 NeoForge 1.21.1。第 1 节记录代码现状。后面各节为拟议规则，船型容量、耗时、泊位上限和生成密度都是首轮调试值。本次仅查阅代码、资产和资料，没有启服、压测、改存档或改玩法。
+依据本地 `main` 的 `4a73962` 和工作区尚未提交的多站改动，分别核对 Forge 1.20.1 和 NeoForge 1.21.1。第 1 节记录该提交的代码状态。后面各节为拟议规则，船型容量、耗时、泊位上限和生成密度都是首轮调试值。本次仅查阅代码、资产和资料，没有启服、压测、改存档或改玩法。
 
 [现状](#1-两版实际有什么) · [站区](#2-距离边界和区块负载) · [白名单](#3-谁能来谁能做什么) · [泊位](#4-一个接口一次只接一艘船) · [飞船](#5-座位和有效载荷) · [站际运输](#6-从矿物站直接运到材料站) · [协作与导航](#7-遥测工作流与轨道图) · [小行星带](#8-小行星带研究清单) · [验证顺序](#9-建议的实施顺序与验证条件)
 
@@ -16,7 +16,7 @@
 
 阿青看到北辰的引导灯和舱门，附近没有其他玩家的站体。离站一千格左右会收到边界提示。要去隔壁的「砧星材料站」，得先拿到那里的权限，再安排航班。北辰送去的镍铁精矿可以直接抵达砧星的收货口，运单上的签收时间以材料真正入库为准。
 
-**本期范围**包括私人站白名单、可选团队共享、多泊位、多人同乘、客货分型、站际货运、工作流协作、用途差异和授权轨道图。所有玩家站默认私有。没有公开站、公开停靠申请、站内分区授权和交易市场。小行星带单列为探索研究，暂不排入施工。
+**本期范围**包括私人站白名单、可选团队共享、多泊位、多人同乘、客货分型、站际货运、工作流协作、用途差异和授权轨道图。所有玩家站默认私有。没有公开站、公开停靠申请、站内分区授权和交易市场。本段为设计稿当时的排期。主带目前已有小岩体逐格采掘，新区名义半径至少 40 格或带据点的岩体走真实方块，冻结旧区遵循历史规则。
 
 ## 1. 两版实际有什么
 
@@ -178,7 +178,7 @@ P1、P2 支持 C-20。P3、P5 采用中型接口，P4、P6 采用大型接口。
 | 登月器 | 两版均按船主单人登乘 | 现有舱 1 座，未来双座舱另改模型、气闸和返航质量 |
 | 电梯 | 单个客舱一次一人，独立货舱无人 | 保留单座轿厢与并行车道，不占飞船座位 |
 
-[现有 C-20 模型](../forge/src/main/resources/assets/immersiveastra/spacecraft/medium/manifest.json) · [方形航天器资产](../forge/src/main/resources/assets/immersiveastra/spacecraft/saturn_square.json) · [座椅设计记录](11-spacecraft-asset-spec.md) · [Forge 大型飞船](../forge/src/main/java/cn/minerealms/ImmersiveAstra/rocket/RocketEntity.java) · [NeoForge 大型飞船](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/rocket/RocketEntity.java)
+[现有 C-20 模型](../forge/src/main/resources/assets/immersiveastra/spacecraft/medium/manifest.json) · [方形航天器资产](../forge/src/main/resources/assets/immersiveastra/spacecraft/saturn_square.json) · [座椅设计记录](archive/11-spacecraft-asset-spec.md) · [Forge 大型飞船](../forge/src/main/java/cn/minerealms/ImmersiveAstra/rocket/RocketEntity.java) · [NeoForge 大型飞船](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/rocket/RocketEntity.java)
 
 每个座位登记座号、驾驶资格、局部位置、眼点、视角限制、登离舱点和安全带状态。以服务器认可的舱型清单为准，客户端模型逐席对照。三个可见座椅最多发三张登船票，升级必须真的增加椅子、氧气、出口空间和质量。NeoForge 的大型 RocketEntity 继承 FlightRocket，当前 `vehicle()` 返回 C20，分配座位和泊位需读取真实舱型，不能单用基础枚举判断。
 

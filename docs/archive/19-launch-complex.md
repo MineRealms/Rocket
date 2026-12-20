@@ -84,7 +84,7 @@ Blender 源文件：`art/spacecraft/launch_complex/asterion_launch_complex.blend
 
 朝向/卸载证据为 `.local-cache/launch-orientations.json`、`launch-unload.json`、`launch-reload.json`。首轮批量搭建并改向时记录过一次 GT 异步组装数组越界，之后四朝向与重载复测均成型；该日志的触发点未确认，未将其列为已修复项。
 
-构建通过，16 项 Python 资产/启动器检查、独立 Java 底座布局与扫掠碰撞检查通过。截图见 [验证画面](validation/launch-complex-20261208/)。
+构建通过，16 项 Python 资产/启动器检查、独立 Java 底座布局与扫掠碰撞检查通过。截图见 [验证画面](../validation/launch-complex-20261208/)。
 
 最后一轮修正了 native OBJ 与拟合源的 Z 轴坐标约定。客户端实际加载 jar SHA-1 `e4be94a08576c6e933c005ee883aae0a76ae7aad`；通过真实鼠标右键乘电梯和登舱，实际按键走过模型栈桥。随后 21 个地面回归检查点、EAST/SOUTH/WEST 三个附加朝向全部再次通过；总览与栈桥截图已更新为修正后的版本。完整轨道往返记录来自本次修正前，未重复整段任务。
 

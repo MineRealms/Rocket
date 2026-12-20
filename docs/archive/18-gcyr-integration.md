@@ -3,7 +3,7 @@
 状态：M1/M2 与 GT 发射场完整流程已实现；GCYR 地球轨道往返、分级、返回着陆、货物回收已实测。其他行星完整任务与多人仍待验证。
 更新日期：2026-12-08。
 
-> 后续目标已更新：Immersive Astra 定位为拥有独立内容的胶水 Mod，GCYR 与未来的 Ad Astra 均为可选后端；双装共有星球以 Ad Astra 为主，保留差异内容。本文件保留已实现的 GCYR 阶段方案与实测记录。后续执行以 [轨道工业与行星任务](21-orbital-industry-roadmap.md)、[可选后端与底层解耦](22-provider-decoupling.md) 为准；近期先解耦，远期通过分组 Mixin 完成双装融合。
+> 后续目标已更新：Immersive Astra 定位为拥有独立内容的胶水 Mod，GCYR 与未来的 Ad Astra 均为可选后端；双装共有星球以 Ad Astra 为主，保留差异内容。本文件保留已实现的 GCYR 阶段方案与实测记录。后续执行以 [轨道工业与行星任务](21-orbital-industry-roadmap.md)、[可选后端与底层解耦](../22-provider-decoupling.md) 为准；近期先解耦，远期通过分组 Mixin 完成双装融合。
 
 ---
 

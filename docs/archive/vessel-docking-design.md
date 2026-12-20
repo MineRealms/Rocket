@@ -4,11 +4,11 @@
 
 建议把一艘船当作长期经营的移动工厂。玩家从自己的接驳站领到第一艘可飞的小船，回港后保留船体、机器、货仓和驾驶台，再用下一批材料把它改成矿运船或外勤艇。造新船要再建一个站。只有退役才把船交还给方块世界。
 
-[旋转与逐层查看](vessel-dock-viewer.html)　·　[Blender 原件](../art/vessel_dock/IA-IV-01.blend)　·　[接驳动画](images/vessel-dock/approach.mp4)　·　[逐格坐标表](../art/vessel_dock/layout.json)　·　[离线试算](../art/vessel_dock/checks.json)
+[旋转与逐层查看](../vessel-dock-viewer.html)　·　[Blender 原件](../../art/vessel_dock/IA-IV-01.blend)　·　[接驳动画](../images/vessel-dock/approach.mp4)　·　[逐格坐标表](../../art/vessel_dock/layout.json)　·　[离线试算](../../art/vessel_dock/checks.json)
 
-![IV 船体锁定在 01 港，带五格宽的全景前窗](images/vessel-dock/hero.png)
+![IV 船体锁定在 01 港，带五格宽的全景前窗](../images/vessel-dock/hero.png)
 
-本文保留设计推演和初始平衡值。已接入游戏的内容与限制见[接驳控制站操作指南](vessel-docking.md)。图像来自 Blender。
+本文保留设计推演和初始平衡值。已接入游戏的内容与限制见[接驳控制站操作指南](../vessel-docking.md)。图像来自 Blender。
 
 ## 1　玩家的一趟航班
 
@@ -52,7 +52,7 @@ flowchart LR
 | 驾驶台 | (0,−1,2)，下有两块支座 | 可移动，前移 3 格后仍在初始编辑盒内 |
 | 站端 | X −6…6、Y −5…5、Z −12…−8，13×11×5 | 294 个实际方块，Z=−7 是活动套筒行程。中心贯通，站后连接 3×3 气密通廊 |
 
-![剖视图。由左至右是站端、套筒、船上 GT 环、可扩展空间与全景窗](images/vessel-dock/cutaway.png)
+![剖视图。由左至右是站端、套筒、船上 GT 环、可扩展空间与全景窗](../images/vessel-dock/cutaway.png)
 
 **初始物料清单**　船用 360 块先进飞船结构框架、16 块尾接环、4 个共用一台小型主机的喷口、12 个姿控喷口、25 块玻璃、48 格 GT 环、1 台驾驶台和 2 个支座。小型主机装在核心槽内，另计材料，不重复计为外壳方块。草模中的座椅、饰条、管路、灯具和仪表是外观示意。前端可改，初始承力壳、尾环、核心及贯通孔保护区不可拆。可换的主机、喷口与舱口应通过停机检修槽更换，不允许拆掉核心再刷一条船。
 
@@ -60,7 +60,7 @@ flowchart LR
 
 ## 3　接驳控制站是一座独立的 GT 多方块
 
-两端参考 [OrbitalShipyards.java](../forge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalShipyards.java) 的 `FactoryBlockPattern` 和 [OrbitalShipyardMachine.java](../forge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalShipyardMachine.java) 的工作逻辑。造船厂继续负责原有穿梭艇和货船。新港使用单独的五级主控、结构表及配方类型。若 AssimpLoader 不可用，GT 框架、信号灯和伸缩方块仍能表达所有作业状态。
+两端参考 [OrbitalShipyards.java](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalShipyards.java) 的 `FactoryBlockPattern` 和 [OrbitalShipyardMachine.java](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/shipyard/OrbitalShipyardMachine.java) 的工作逻辑。造船厂继续负责原有穿梭艇和货船。新港使用单独的五级主控、结构表及配方类型。若 AssimpLoader 不可用，GT 框架、信号灯和伸缩方块仍能表达所有作业状态。
 
 | 站端部件 | 数量 | 用途 |
 |---|---:|---|
@@ -73,7 +73,7 @@ flowchart LR
 
 ### 一次配对与多船
 
-- 新建三个不可伪造的服务端序号 `portId / coreId / vesselId`，独立于方块坐标、船名和玩家 UUID。一个站可以建多个港，一个玩家可以有多艘船，每个港只认一枚核心。去掉 [Vessels.assemble](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/Vessels.java) 当前按船主限一艘的检查。交互明确携带船号，不能沿用最近一艘的选择方式。
+- 新建三个不可伪造的服务端序号 `portId / coreId / vesselId`，独立于方块坐标、船名和玩家 UUID。一个站可以建多个港，一个玩家可以有多艘船，每个港只认一枚核心。去掉 [Vessels.assemble](../../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/Vessels.java) 当前按船主限一艘的检查。交互明确携带船号，不能沿用最近一艘的选择方式。
 - 核心插入后原子预留三个序号和材料，先生成隔离船内区块，再验证 GT 环、初始能量与外部净空，最后提交唯一配对。未提交时按事务号回滚。已提交后服务端保存已用序号，复制 NBT、精准采集、重复发包、回档残件都不能创建第二艘船。
 - 同一对设备可在原位更换等级部件并保留身份。控制站断电或局部损坏进入维修，停止装卸，已硬锁船只保留机械锁。主控丢失时仅在原站备案坐标，凭船主和站管授权恢复原序号。禁止重新绑定另一枚核心。失去母港时进入安全等待，提供管理员审计恢复，不让船在虚空无限漂移。
 - 建议将**永久母港**与**临时来访**分开。第一版只允许回自己的绑定港。其他站即使授权也只允许到访待泊区。以后要开放访客硬接驳，应另建不具备初始化能力的临时泊位。这样可避免“授权到访”挤掉另一艘船的回港位。
@@ -89,7 +89,7 @@ flowchart LR
 
 ## 4　接近、捕获、锁定、接管
 
-![初始接近，机身后端对准导向环](images/vessel-dock/interface.png)
+![初始接近，机身后端对准导向环](../images/vessel-dock/interface.png)
 
 借鉴 [NASA IDSS Rev G 软捕获与硬捕获定义](https://www.nasa.gov/wp-content/uploads/2026/01/m2m-idss-idd-rev-g-clean-1-23-2026.pdf#page=20) 的分段思路。所有速度和容差都是 IA 的建议值，不按现实设备公差缩放。
 
@@ -103,19 +103,19 @@ flowchart LR
 | 硬锁定 | 夹具贴合专用受力面，约束剩余相对运动。残差 ≤0.015 格且 ≤0.2° 后固定相对位姿 | 保留船的实体和船籍。推进器互锁，不能再手动加速 |
 | 接通 | 校验电压与背压，岸电预充，接数据和物流，再检查压力并开人行道 | 单条管线故障只隔离该通道，记录最后一笔已确认传输 |
 
-![导轨、液压缸、夹爪和接头](images/vessel-dock/latch.png)
+![导轨、液压缸、夹爪和接头](../images/vessel-dock/latch.png)
 
 外部机械臂和母港本体仍参与碰撞，唯一豁免是指定的配合面在正确阶段的接触。离港按相反顺序执行，先关通道和管线、清掉在途缓存、解锁机械臂，再沿 +Z 移出。不能在夹具里直接向上喷射。Blender 时间轴为 24 fps，1–57 帧接近，58–88 帧对中，89–102 帧贴合，103–121 帧夹紧，122–145 帧接管。游戏中等待由服务器条件触发，客户端按状态进度插值，禁止本地动画自行认定接通。
 
 ### 权限和并发
 
-复用 [站点权限](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationData.java) 和 [NeoForge 站点服务](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationService.java)。船长需有驾驶授权与站点对接权。每位下船者单独验访问权，物流需要额外的货运权。白名单和可选 FTB Teams 沿用现有判定，登船不隐式加入团队。权限变更时重新校验，拒绝未授权乘客下船；不能把人抛到真空。硬锁后撤权关闭交互和货运，保留安全离港通道。
+复用 [站点权限](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationData.java) 和 [NeoForge 站点服务](../../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationService.java)。船长需有驾驶授权与站点对接权。每位下船者单独验访问权，物流需要额外的货运权。白名单和可选 FTB Teams 沿用现有判定，登船不隐式加入团队。权限变更时重新校验，拒绝未授权乘客下船；不能把人抛到真空。硬锁后撤权关闭交互和货运，保留安全离港通道。
 
-现有 [StationBerths](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationBerths.java) 使用固定 P1/P2/P3/F1/H1/L1。新增按站号与港号建立的动态泊位表，和旧表共享航道冲突检测与站体迁移互锁。不同港口的扫掠体相交时排队。不用整站独占锁，互不干涉的港可同时装卸。船主多船时从驾驶台绑定当前船，从站端列表按船名和短号选船。
+现有 [StationBerths](../../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationBerths.java) 使用固定 P1/P2/P3/F1/H1/L1。新增按站号与港号建立的动态泊位表，和旧表共享航道冲突检测与站体迁移互锁。不同港口的扫掠体相交时排队。不用整站独占锁，互不干涉的港可同时装卸。船主多船时从驾驶台绑定当前船，从站端列表按船名和短号选船。
 
 ## 5　IV 到 UHV 的制造线
 
-以项目[推进制造表](propulsion-manufacturing.md)和[两端材料核对](research/propulsion-materials.md)为基础。建议先进飞船结构框架按 **每批 8 块** 生产。统一投入同级承力框 2、主板 8、双股线缆 2、聚苯并咪唑箔 8 和下列流体。若某材料没有生成 GT 框架形态，改用该材料的长杆和螺栓制作专用承力框，避免引用不存在的物品。基础船的 360 块框架需要 45 批，不把 360 张同级电路塞进墙里。
+以项目[推进制造表](../propulsion-manufacturing.md)和[两端材料核对](../research/propulsion-materials.md)为基础。建议先进飞船结构框架按 **每批 8 块** 生产。统一投入同级承力框 2、主板 8、双股线缆 2、聚苯并咪唑箔 8 和下列流体。若某材料没有生成 GT 框架形态，改用该材料的长杆和螺栓制作专用承力框，避免引用不存在的物品。基础船的 360 块框架需要 45 批，不把 360 张同级电路塞进墙里。
 
 | 框架 | 主结构和白漆边框建议 | 线路 | 每批流体建议 | 制造与研究 |
 |---|---|---|---|---|
@@ -127,7 +127,7 @@ flowchart LR
 
 - 站端主控建议为同级机壳、同级电路 4、同级传感器 2、场发生器 1、机械臂 2、超导线和密封套件。船端核心用同级电路 2、姿态计算器、动力背板、保险器和一次性配对件。机械臂可用前一档已能实际生产的型号并联。UHV 本体以湿件主机、UV 执行机构与 UHV 超导母排为基线，不把缺配方的 UHV 泵、马达或机械臂设成必需品。
 - LuV 起按项目惯例走装配线和研究前置。GTNN、GTCA 可在加载后给出更省料的替代配方，标准版只依赖共同 GT 材料。所有新增表要对照双端注册表、JEI 和实际完工产物验证。表里的颜色用于识别，未从材料注册表直接取色。
-- 结构主体保持白陶瓷漆，等级色占可见面约 8%–12%。框边做金属，漆面走非金属，倒角只用轻微法线。建议沿用 [128² LabPBR 管线](../art/shipyard/station_surfaces.py) 的底色、`_n`、`_s`，玻璃中央无噪点，窗外框才有密封条。关闭光影保留真实方块光照与基础色。草模为 Blender 程序化材质，未导出游戏纹理。
+- 结构主体保持白陶瓷漆，等级色占可见面约 8%–12%。框边做金属，漆面走非金属，倒角只用轻微法线。建议沿用 [128² LabPBR 管线](../../art/shipyard/station_surfaces.py) 的底色、`_n`、`_s`，玻璃中央无噪点，窗外框才有密封条。关闭光影保留真实方块光照与基础色。草模为 Blender 程序化材质，未导出游戏纹理。
 
 ## 6　容量、主机和 RCS
 
@@ -141,17 +141,17 @@ flowchart LR
 
 这些是工程预算，不能当成已经承诺的服务器性能。结构只向前增长，尾部 −7 层专供接口。初始小船的通道宽仅需 13 格，等待点 +13。满尺寸等待点以旋转包围球半径加 3.5 格上取整，只是初筛。实际仍检查完整姿态路径与外部装饰。回港时要用当时的外形预检，不能一直用 9 格初始直径。
 
-**小型主机与大型主机**　建议出厂附配可完成标准空载主带航线的同级小型机。首船允许少量扩建。后续由玩家在两侧动力梁上搭建独立 3×3×3 GT 发动机，尾向输出，保持中轴通人，结构检查只计算已成型、能源充足且喷流畅通的主机。诞生时就有可开的船，大规模加仓需要玩家造动力系统。沿用现有五级动力盒、氢/氦工质和失效盒回收链。具体批量见[轨道动力舱](orbital-propulsion.md)。船上动力仓独立记账，逐步替代当前借用服役穿梭艇的 `bind`。
+**小型主机与大型主机**　建议出厂附配可完成标准空载主带航线的同级小型机。首船允许少量扩建。后续由玩家在两侧动力梁上搭建独立 3×3×3 GT 发动机，尾向输出，保持中轴通人，结构检查只计算已成型、能源充足且喷流畅通的主机。诞生时就有可开的船，大规模加仓需要玩家造动力系统。沿用现有五级动力盒、氢/氦工质和失效盒回收链。具体批量见[轨道动力舱](../orbital-propulsion.md)。船上动力仓独立记账，逐步替代当前借用服役穿梭艇的 `bind`。
 
 **扩建判据**　按顺序检查几何范围、框架强度、供电、满载制动与回港净空。主承力路径按最低有效框架档计算，单独贴一块 UHV 框不能提升全船。质量为干质量、货物、流体、机器内部库存和乘员之和。以材料类和堆叠数量建立游戏质量表，液体按密度折算，不能靠拆分堆叠降低总质量。先用船上清单增量更新，发射前复核。电量耗尽时拒绝继续点火或扩建，保留船体，绝不删除超出临时能力的方块。
 
-**六向推进**　[旧站用喷口](../common/src/main/java/cn/minerealms/ImmersiveAstra/propulsion/OrbitalRcsBlock.java) 只有水平朝向。船用喷口需支持六面朝向。每个喷嘴的推力与排气法线相反，朝下喷就是向上推。每个喷口独立记录位置、等级、朝向和喷流净空。传统喷口建议以氢换大脉冲，电推以 EU 换持续微调，高阶电磁喷口增加推力密度。站用 ZPM 集成姿控规则不能替代这里的六向实装检查。
+**六向推进**　[旧站用喷口](../../common/src/main/java/cn/minerealms/ImmersiveAstra/propulsion/OrbitalRcsBlock.java) 只有水平朝向。船用喷口需支持六面朝向。每个喷嘴的推力与排气法线相反，朝下喷就是向上推。每个喷口独立记录位置、等级、朝向和喷流净空。传统喷口建议以氢换大脉冲，电推以 EU 换持续微调，高阶电磁喷口增加推力密度。站用 ZPM 集成姿控规则不能替代这里的六向实装检查。
 
 给定喷口 i 的最大推力 Fᵢ、排气方向 nᵢ 和距重心的位置 rᵢ，其分配矩阵列为 `[−Fᵢnᵢ, rᵢ × (−Fᵢnᵢ)]`。对每一项平移、转动及其反向求非负有界分配，限制阀门开度、可供电力和工质总量。预检用最差方向，驾驶时按指令求解，靠港优先保留制动余量。相同方向加装喷口可增强推力，但不会自动抵消力矩。做不到的组合必须告诉玩家原因。参考 [NASA 任意喷口配置与六自由度控制分配研究](https://ntrs.nasa.gov/citations/20230013489)。
 
 初始 12 喷口分三组，星号代表两个对称值。左右面为 (±4, ±1, −1)，上下为 (0, ±4, −4 或 +2)，首尾为 (±3, 0, −6 或 +4)。在标称重心下每个正反方向都能独立输出单位推力或力矩。**拆掉两只向上排气的喷口后，矩阵仍满秩，但无法向下制动。** 因此“六个方向有方块”和“矩阵满秩”都不够。
 
-[试算脚本](../art/vessel_dock/checks.py) 将所有方块暂按等质量处理，在 (2,0,6) 增加相当于 180 格的集中载荷。基于相同分配策略，纯竖直可用推力由 1.880 降至 1.249，且质量从 468 增至 648，竖直加速度约剩原来的 48%。这是偏载示例，不代表最优推力上限。面板应直接显示“前舱偏重，建议前移升力喷口或把货物后移”，同时给出刹停距离 `v²/(2a) + 2v + 安全余量`。
+[试算脚本](../../art/vessel_dock/checks.py) 将所有方块暂按等质量处理，在 (2,0,6) 增加相当于 180 格的集中载荷。基于相同分配策略，纯竖直可用推力由 1.880 降至 1.249，且质量从 468 增至 648，竖直加速度约剩原来的 48%。这是偏载示例，不代表最优推力上限。面板应直接显示“前舱偏重，建议前移升力喷口或把货物后移”，同时给出刹停距离 `v²/(2a) + 2v + 安全余量`。
 
 ## 7　岸电、自动总线与货运
 
@@ -174,11 +174,11 @@ flowchart LR
 
 ## 8　让船内外连起来
 
-![全景窗和驾驶台，玻璃只保留外框](images/vessel-dock/bow.png)
+![全景窗和驾驶台，玻璃只保留外框](../images/vessel-dock/bow.png)
 
 ### 当前边界
 
-[当前船内系统](live-vessels.md) 在真实的 `vessel_interiors` 区块里运行方块实体。外部的 [VesselView](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/VesselView.java) 可抛弃重建。[VesselWindows](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/VesselWindows.java) 只镜像已加载区块的近景，最多 20 组、6,144 个环境方块与 6 艘邻船，关闭交互和碰撞。登离船目前会切换内部空间，舱外不能透过窗口操作机器。内部生产继续保留原生 tick，外部不要再跑一套 GT。
+[当前船内系统](../live-vessels.md) 在真实的 `vessel_interiors` 区块里运行方块实体。外部的 [VesselView](../../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/VesselView.java) 可抛弃重建。[VesselWindows](../../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/VesselWindows.java) 只镜像已加载区块的近景，最多 20 组、6,144 个环境方块与 6 艘邻船，关闭交互和碰撞。登离船目前会切换内部空间，舱外不能透过窗口操作机器。内部生产继续保留原生 tick，外部不要再跑一套 GT。
 
 [Create Aeronautics](https://modrinth.com/mod/create-aeronautics) 采用 [Sable 子空间](https://github.com/ryanhcode/sable/)，其中有 [方块实体物理回调](https://github.com/ryanhcode/sable/blob/main/common/src/main/java/dev/ryanhcode/sable/api/block/BlockEntitySubLevelActor.java)。IA 只参考坐标、生命周期和渲染职责划分，不引入这些运行依赖。
 
@@ -192,7 +192,7 @@ flowchart LR
 
 静态壳体按空间分段缓存。活塞、转子、灯、泵、液位和机械臂拆成可插值部件。外部同步公开状态，如朝向、运转、转速、档位、进度区间和流体外观。未授权客户端不接收私有物品清单、完整 NBT 或内部存储地址。优先适配 IA 与 GT 常用设备；兼容的原生方块实体渲染器使用只读代理和局部光照，禁止在渲染线程对真实机器做第二次 tick。不兼容时保留静态外形与状态灯。
 
-[现有投影网格](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/VesselGeometry.java) 每轴只编码 4 位、每船最多 1,536 格。升级需引入版本化的分段坐标，例如每段 8³ 的调色板、脏面和修订号，旧存档读入后转换。网络先发近处结构，再补细节。只同步变化的段。大型船碰撞按段包围盒和局部凸盒分层筛选，扫过薄板、其他船和玩家时不能只看终点。实体索引可能落后一个 tick，继续补查玩家表和在场船体。
+[现有投影网格](../../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/VesselGeometry.java) 每轴只编码 4 位、每船最多 1,536 格。升级需引入版本化的分段坐标，例如每段 8³ 的调色板、脏面和修订号，旧存档读入后转换。网络先发近处结构，再补细节。只同步变化的段。大型船碰撞按段包围盒和局部凸盒分层筛选，扫过薄板、其他船和玩家时不能只看终点。实体索引可能落后一个 tick，继续补查玩家表和在场船体。
 
 完整场景只在一个主视图绘制。借鉴 [Immersive Portals 的远端区块加载与渲染限制](https://qouteall.fun/immptl/wiki/Config-Options.html)，同屏只允许一层额外上下文。另一侧使用独立的区块缓存、投影矩阵、深度和光照。渲染完恢复剔除、天空、雾、时间、阴影、曝光与透明队列。RocketFlow 不支持双重渲染时用同一相机下的远景代理和原生光照平滑接管。禁止画圆环、黑洞、闪白和黑屏补帧。首轮验收要分别跑 Forge 与 NeoForge、光影开关、第一/第三人称、驾驶员/旁观者，尤其检查玻璃排序、切换帧残影和亮度突变。
 
@@ -200,7 +200,7 @@ flowchart LR
 
 先接一条双向白名单航线。用路线配置保存源、目标、能力需求、时长、进场点和返程规则，不让客户端上传任意维度和坐标。其他目的地暂不向玩家开放。
 
-[StationRegions](../common/src/main/java/cn/minerealms/ImmersiveAstra/core/station/StationRegions.java) 的实际活动区是中心向两侧各 1,024 格，站间分配步长为 36,864 格。整船扫掠体必须留在所属区域。现有 [FerryFlight](../common/src/main/java/cn/minerealms/ImmersiveAstra/freight/FerryFlight.java) 已有 Y=6000 的坐标曲线，[BeltFlights](../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltFlights.java) 主带侧使用 Y=242。主带[维度类型](../forge/src/main/resources/data/immersiveastra/dimension_type/asteroid_belt.json) 为 0–255。现有 [VesselDynamics](../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/VesselDynamics.java) 对越出建造高度的自由驾驶直接拦截。把 242 改成 6000 并不能完成大船转场。
+[StationRegions](../../common/src/main/java/cn/minerealms/ImmersiveAstra/core/station/StationRegions.java) 的实际活动区是中心向两侧各 1,024 格，站间分配步长为 36,864 格。整船扫掠体必须留在所属区域。现有 [FerryFlight](../../common/src/main/java/cn/minerealms/ImmersiveAstra/freight/FerryFlight.java) 已有 Y=6000 的坐标曲线，[BeltFlights](../../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltFlights.java) 主带侧使用 Y=242。主带[维度类型](../../forge/src/main/resources/data/immersiveastra/dimension_type/asteroid_belt.json) 为 0–255。现有 [VesselDynamics](../../common/src/main/java/cn/minerealms/ImmersiveAstra/belt/vessel/VesselDynamics.java) 对越出建造高度的自由驾驶直接拦截。把 242 改成 6000 并不能完成大船转场。
 
 ### 一次高空交接
 
@@ -213,7 +213,7 @@ flowchart LR
 
 ### 离线轨迹结果
 
-沿用 [BeltKinematics](../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltKinematics.java) 的五档基准时长，港口对姿、等待和装卸另算。用 Y=128 与 176 作为起终点，前后各 64 tick 到达或离开 Y=384 的过渡层，剩余时间按五次平滑曲线上升、下降，高点 Y=6000。两端切换时纵向速度自然过零，星历、背景与引擎动画不断帧。
+沿用 [BeltKinematics](../../common/src/main/java/cn/minerealms/ImmersiveAstra/expedition/BeltKinematics.java) 的五档基准时长，港口对姿、等待和装卸另算。用 Y=128 与 176 作为起终点，前后各 64 tick 到达或离开 Y=384 的过渡层，剩余时间按五次平滑曲线上升、下降，高点 Y=6000。两端切换时纵向速度自然过零，星历、背景与引擎动画不断帧。
 
 | 单程 | IV | LuV | ZPM | UV | UHV |
 |---|---:|---:|---:|---:|---:|
@@ -235,7 +235,7 @@ flowchart LR
 
 ### 可复算文件
 
-- [layout.py](../art/vessel_dock/layout.py) 生成方块坐标，检查六面连通、中心通道、喷口出口与直线离港。当前离线几何检查只覆盖静态方块，不含机械臂的三角网格、玩家和世界事件。
-- [checks.py](../art/vessel_dock/checks.py) 计算偏载、转向余量、等待半径和高空曲线。运行两份脚本需要 Python 和 NumPy。
-- [concept.py](../art/vessel_dock/concept.py) 在 Blender 后台重建草模和五张图。[motion.py](../art/vessel_dock/motion.py) 用于出动画帧。请在独立的 Blender 后台进程运行生成器，它会初始化空白场景。直接打开已有的 .blend 即可播放时间轴，无需运行脚本。
-- [结构查看器](vessel-dock-viewer.html) 可离线旋转、剖切、按 Z 逐层选格。它展示的是设计占位表，不能直接当作游戏内 GT 成型预览。
+- [layout.py](../../art/vessel_dock/layout.py) 生成方块坐标，检查六面连通、中心通道、喷口出口与直线离港。当前离线几何检查只覆盖静态方块，不含机械臂的三角网格、玩家和世界事件。
+- [checks.py](../../art/vessel_dock/checks.py) 计算偏载、转向余量、等待半径和高空曲线。运行两份脚本需要 Python 和 NumPy。
+- [concept.py](../../art/vessel_dock/concept.py) 在 Blender 后台重建草模和五张图。[motion.py](../../art/vessel_dock/motion.py) 用于出动画帧。请在独立的 Blender 后台进程运行生成器，它会初始化空白场景。直接打开已有的 .blend 即可播放时间轴，无需运行脚本。
+- [结构查看器](../vessel-dock-viewer.html) 可离线旋转、剖切、按 Z 逐层选格。它展示的是设计占位表，不能直接当作游戏内 GT 成型预览。

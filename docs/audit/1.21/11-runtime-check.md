@@ -14,7 +14,9 @@
 
 [TC4R 20795 v2](https://github.com/thaumcraft-port/thaumcraft-4r/releases/tag/build-20795-20261208T094117Z-320a8a) 附带的禁忌魔法、污秽魔法、神秘工匠均为 20793。禁忌魔法和神秘工匠在安装植物魔法时要求 `[456-SNAPSHOT,)`，官方 457 满足要求。已从当前组合去掉 Revived，旧缓存留在独立目录。不要共装两个同 ID 的实现，也不要直接用旧整合包存档测试。
 
-## 缺口及判据
+## 当时基础组合的缺口及判据
+
+扩展组合后来加入 Pollution、AssimpLoader、GTNN 和 GTCA，见[后续联测](13-local-ports.md)。此处以 14 个补充包的基础组合为准。
 
 - **缺失**　[Pollution](https://github.com/MineRealms/Pollution-Unofficial-1.20.1) 仅核到 1.20.1。仍缺 `pollution:alfheim`、impuremana、相关要素与推进剂。保留双模组门禁。
 - **有源码，未联测**　AssimpLoader、GTNN、GTCA 均有 1.21.1 节点。GTNN 需 KotlinForForge，另核对 Architectury。GTCA 的 GTNN 运行依赖可选。两项 GT 附属需先对齐 GCYR 的 GT 7.5.2-20260226.183513-2，避免浮动快照改变包名。Rocket 旧 GT 范围 `[7.5.3,8)` 也不能原样复制。

@@ -202,4 +202,4 @@ G0 研究样品为磁导向滑车，G1、G2 使用轨道承力环和轨道热控
 
 **优先排雷**　原版大模型越界裁剪、光束跨站泄漏、普通装配舱被 UHV 原料反锁、可选模组旧场核绕过新配方、四控制器重复结算，以及实际 GT 能量仓朝向。未跑过的测试保持待验证状态。
 
-关联资料：[电梯与轨道工业](33-space-elevator-minecraft-design.md) · [制造进度](39-lv-uhv-manufacturing.md) · [电梯调度](54-x60-elevator.md) · [空间站建造](60-procedural-station-construction.md) · [格雷武库现行版本](../armory/README.md)
+关联资料：[电梯与轨道工业](archive/33-space-elevator-minecraft-design.md) · [制造进度](39-lv-uhv-manufacturing.md) · [电梯调度](54-x60-elevator.md) · [空间站建造](60-procedural-station-construction.md) · [格雷武库现行版本](../armory/README.md)

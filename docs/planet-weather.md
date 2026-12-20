@@ -23,23 +23,23 @@
 
 | 天体 | 事件窗口 | 现场判断与行动 | 代表性矿物和流体 |
 |---|---|---|---|
-| [地球](research/weather-stellar.md) | 地磁极光 90 秒 | 夜间露天观察，不扣血、不影响工厂 | 沿用整合包矿表 |
-| [月球](research/weather-airless.md) | 月尘 34 秒 | 远离采掘点 16 格，或进入有顶空间 | 锡石、钛铁矿、水、氦-3 |
-| [水星](research/weather-airless.md) | 太阳风粒子增强 65 秒 | 顶盖只能部分缓解，深入岩层 8 格更安全 | 辰砂、白钨矿、汞、氦 |
-| [金星](research/weather-inner.md) | 硫雾、热泉逸气 95 秒 | 避开地表气溶胶带。硫洞和玄武裂谷留意热泉 | 黄铁矿、硫、二氧化硫、硫酸 |
-| [火星](research/weather-inner.md) | 区域沙尘暴 145 秒 | 沙带持续移动，峡谷和顶盖能降低暴露。为光伏阵列留出储能 | 赤铁矿、镍、水、甲烷 |
-| [谷神星](research/weather-ices.md) | 卤冰蒸气 55 秒 | 断层喷口附近有短时峰值，离开汽孔后再整理样本 | 重晶石、岩盐、水 |
+| [地球](research/planet-weather-sources.md#地球与比邻星-b) | 地磁极光 90 秒 | 夜间露天观察，不扣血、不影响工厂 | 沿用整合包矿表 |
+| [月球](research/planet-weather-sources.md#月球与水星) | 月尘 34 秒 | 远离采掘点 16 格，或进入有顶空间 | 锡石、钛铁矿、水、氦-3 |
+| [水星](research/planet-weather-sources.md#月球与水星) | 太阳风粒子增强 65 秒 | 顶盖只能部分缓解，深入岩层 8 格更安全 | 辰砂、白钨矿、汞、氦 |
+| [金星](research/planet-weather-sources.md#金星与火星) | 硫雾、热泉逸气 95 秒 | 避开地表气溶胶带。硫洞和玄武裂谷留意热泉 | 黄铁矿、硫、二氧化硫、硫酸 |
+| [火星](research/planet-weather-sources.md#金星与火星) | 区域沙尘暴 145 秒 | 沙带持续移动，峡谷和顶盖能降低暴露。为光伏阵列留出储能 | 赤铁矿、镍、水、甲烷 |
+| [谷神星](research/planet-weather-sources.md#谷神星与冥王星) | 卤冰蒸气 55 秒 | 断层喷口附近有短时峰值，离开汽孔后再整理样本 | 重晶石、岩盐、水 |
 | [主小行星带](64-belt-hazards.md) | 碎屑流预警和冲击各 45 秒 | 用 `/ia vessel hull` 看受击面，脱离半径 96 格的危险球或寻找岩体遮挡 | 镍、橄榄石、水 |
-| [木星高轨](research/weather-orbits.md) | 辐射带 78 秒 | Y 113–139，距平台中心 56–112、148–216 格的两圈局地活跃。返回中央平台 | 氢、氦、氪 |
-| [木卫一](research/weather-jovian.md) | 火山抛射 80 秒 | 躲开喷口和扇形落灰区。硫黄平原峰值较低 | 辉铜矿、硫、二氧化硫、硫酸 |
-| [木卫二](research/weather-jovian.md) | 冰壳震波 50 秒 | 潜行避免弹起。避开裂带，深度达到 8 格时安全 | 菱镁矿、盐、水 |
-| [木卫三](research/weather-outer.md) | 磁暴极光 90 秒 | 关注采样仪读数，普通顶盖不能隔绝磁场扰动 | 铬铁矿、磁铁矿、水、氩 |
-| [土星环](research/weather-orbits.md) | 冰屑流 60 秒 | 离开 Y 118–126 的环面。三条弧形危险带沿冰屑分布 | 磁铁矿、水 |
-| [土卫二](research/weather-saturnian.md) | 冰晶羽流 70 秒 | 雪原多为轻微飘落。虎纹喷裂谷内注意集中喷流 | 盐、方钠石、水、氨 |
-| [土卫六](research/weather-saturnian.md) | 甲烷阵雨和间歇泉 110 秒 | 低洼湿地和喷口附近风险较高，砂丘与顶盖便于撤退 | 煤、菱镁矿、甲烷、乙烷 |
-| [冥王星](research/weather-ices.md) | 氮霜沉积 110 秒 | 前往冻脊，或进入掩体 | 铬铁矿、石英岩、甲烷、氮 |
-| [比邻星 b](research/weather-stellar.md) | 恒星耀斑 75 秒 | 前往地下群系，或深入岩层 12 格 | 硅岩、铂、氩、氦 |
-| [巴纳德 C](research/weather-outer.md) | 墨潮 85 秒 | 离开渗流湿区，干燥高地只有轻微征兆 | 重晶石、方铅矿、氩、未知液体 |
+| [木星高轨](research/planet-weather-sources.md#木星高轨与土星环) | 辐射带 78 秒 | Y 113–139，距平台中心 56–112、148–216 格的两圈局地活跃。返回中央平台 | 氢、氦、氪 |
+| [木卫一](research/planet-weather-sources.md#木卫一与木卫二) | 火山抛射 80 秒 | 躲开喷口和扇形落灰区。硫黄平原峰值较低 | 辉铜矿、硫、二氧化硫、硫酸 |
+| [木卫二](research/planet-weather-sources.md#木卫一与木卫二) | 冰壳震波 50 秒 | 潜行避免弹起。避开裂带，深度达到 8 格时安全 | 菱镁矿、盐、水 |
+| [木卫三](research/planet-weather-sources.md#木卫三与巴纳德-c) | 磁暴极光 90 秒 | 关注采样仪读数，普通顶盖不能隔绝磁场扰动 | 铬铁矿、磁铁矿、水、氩 |
+| [土星环](research/planet-weather-sources.md#木星高轨与土星环) | 冰屑流 60 秒 | 离开 Y 118–126 的环面。三条弧形危险带沿冰屑分布 | 磁铁矿、水 |
+| [土卫二](research/planet-weather-sources.md#土卫六与土卫二) | 冰晶羽流 70 秒 | 雪原多为轻微飘落。虎纹喷裂谷内注意集中喷流 | 盐、方钠石、水、氨 |
+| [土卫六](research/planet-weather-sources.md#土卫六与土卫二) | 甲烷阵雨和间歇泉 110 秒 | 低洼湿地和喷口附近风险较高，砂丘与顶盖便于撤退 | 煤、菱镁矿、甲烷、乙烷 |
+| [冥王星](research/planet-weather-sources.md#谷神星与冥王星) | 氮霜沉积 110 秒 | 前往冻脊，或进入掩体 | 铬铁矿、石英岩、甲烷、氮 |
+| [比邻星 b](research/planet-weather-sources.md#地球与比邻星-b) | 恒星耀斑 75 秒 | 前往地下群系，或深入岩层 12 格 | 硅岩、铂、氩、氦 |
+| [巴纳德 C](research/planet-weather-sources.md#木卫三与巴纳德-c) | 墨潮 85 秒 | 离开渗流湿区，干燥高地只有轻微征兆 | 重晶石、方铅矿、氩、未知液体 |
 
 木卫一的喷发和土卫二的水冰羽流有现实观测依据。土卫六的甲烷间歇泉和巴纳德 C 的墨潮是游戏设定。喷流不向地图灌入 GT 流体，也不会持续生成实体或留下永久积液。[木卫一火山](https://science.nasa.gov/jupiter/jupiter-moons/io/facts/) · [土卫二羽流](https://science.nasa.gov/missions/cassini/enceladus-top-10-science-highlights/) · [土卫六的烃类循环](https://science.nasa.gov/saturn/moons/titan/facts/)
 
