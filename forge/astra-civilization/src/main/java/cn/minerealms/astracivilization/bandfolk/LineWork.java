@@ -56,7 +56,8 @@ final class LineWork {
             w.job.put("Restock",kind.copyWithCount(Math.min(kind.getMaxStackSize(),amount))
                     .save(new net.minecraft.nbt.CompoundTag()));
             w.actor.putString("Message","去后备箱补 "+kind.getHoverName().getString()+" ×"+amount);
-        } else w.pause("等待补料 "+kind.getHoverName().getString()+" ×"+amount+"，补齐自动开工");
+        } else if (!Workshop.build(w,kind,amount))
+            w.pause("等待补料 "+kind.getHoverName().getString()+" ×"+amount+"，补齐自动开工");
     }
 
     // Slot 6 is separate from placement stock and the cutter. Only credit the
@@ -69,6 +70,7 @@ final class LineWork {
             String from = w.fetch(SupplyPlan.Need.BUILD,wanted.getItem().toString(),FieldSupply.BACKUPS,
                     LineOrders.BOX, stack -> CrewOrder.same(wanted,stack),wanted.getCount(),6,true);
             if (from!=null && from.isEmpty()) {
+                if (Workshop.build(w,wanted,wanted.getCount())) return;
                 w.job.remove("Restock");
                 w.pause("等待补料 "+wanted.getHoverName().getString()+" ×"+wanted.getCount()+"，补齐自动开工");
             }

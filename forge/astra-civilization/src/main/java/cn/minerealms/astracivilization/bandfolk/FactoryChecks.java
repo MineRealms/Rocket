@@ -25,6 +25,10 @@ final class FactoryChecks {
     }
 
     static void factory(GameTestHelper t,boolean moon,boolean flight,boolean fallback) {
+        factory(t,moon,flight,fallback,false);
+    }
+
+    static void factory(GameTestHelper t,boolean moon,boolean flight,boolean fallback,boolean cooperate) {
         var level = t.getLevel();
         level.setDayTime(2000);
         var base = t.absolutePos(new BlockPos(2,1,3)).atY(230);
@@ -42,7 +46,23 @@ final class FactoryChecks {
         var dest = box(level,band,"交付箱",base.west(),wire.copyWithCount(4));
         var store = box(level,band,"仓库",base.east(4),wire.copyWithCount(6));
         var raw = fallback ? box(level,band,"仓库2",base.east(3).north(2),ItemStack.EMPTY) : store;
-        raw.setItem(1,new ItemStack(Items.COPPER_INGOT,5));
+        raw.setItem(1,new ItemStack(Items.COPPER_INGOT,cooperate?2:5));
+        var bench=cooperate ? box(level,band,Workshop.BOX,base.east().south(2),ItemStack.EMPTY) : null;
+        var helper=cooperate ? hand(level,band,base.east(2),Profession.WARDEN) : null;
+        if (cooperate) {
+            level.setBlockAndUpdate(base.east().south(3),Blocks.CRAFTING_TABLE.defaultBlockState());
+            var furnace=base.south(2);
+            level.setBlockAndUpdate(furnace,Blocks.FURNACE.defaultBlockState());
+            CrewOrders.bind(book,WorkshopFurnace.KEY,level,furnace,Direction.UP);
+            store.setItem(2,new ItemStack(Items.RAW_COPPER,3));
+            store.setItem(3,new ItemStack(Items.COAL));
+            var row=new ItemStack(Items.COPPER_INGOT).save(new net.minecraft.nbt.CompoundTag());
+            row.putString("Box","仓库");
+            row.putInt("Min",2);
+            var keep=new net.minecraft.nbt.CompoundTag();
+            keep.put("S1",row);
+            book.put("Keep",keep);
+        }
         var primary = box(level,band,"工具箱",base.east(6).north(2),ItemStack.EMPTY);
         var tools = fallback ? box(level,band,"备件箱",base.east(7).south(3),ItemStack.EMPTY) : primary;
         if (fallback) {
@@ -145,6 +165,14 @@ final class FactoryChecks {
                     && tools.countItem(FactoryGT.tape().getItem())==1 && job.getInt("TapeUsed")==1
                     && job.getInt("Cycles")==3 && job.getInt("Batches")==3 && !repair.hasMaintenanceProblems(),
                     "Ledger mismatch "+CrewOrders.summary(book)+" events="+Arrays.toString(events));
+            if (cooperate) {
+                t.assertTrue(job.getInt("Crafted")==3 && job.getInt("Hauled")==4 && job.getInt("Assists")>=2
+                        && job.getInt("Fuel")==1 && store.countItem(Items.RAW_COPPER)==0 && store.countItem(Items.COAL)==0
+                        && bench.isEmpty() && ((Container)level.getBlockEntity(base.south(2))).isEmpty()
+                        && helper.jobs.freight.isEmpty(),"Incorrect workshop transfer "+CrewOrders.summary(book));
+                data.removeHand(band,helper.getUUID());
+                helper.discard();
+            }
             if (moon) t.assertTrue(h.jobs.freight.countItem(wire.getItem())==16
                     && h.jobs.freight.getItem(1).getCount()+b.jobs.freight.getItem(1).getCount()==1
                     && ((Container)level.getBlockEntity(base.north(3))).getItem(0).getCount()==1,

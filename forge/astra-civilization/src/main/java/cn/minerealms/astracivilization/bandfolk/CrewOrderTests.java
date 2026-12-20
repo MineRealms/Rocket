@@ -35,6 +35,11 @@ public final class CrewOrderTests {
     }
 
 
+    @GameTest(template="hand_meadow",batch="gt_team",timeoutTicks=2600)
+    public static void teamFeedsWiremill(GameTestHelper t) {
+        if (ModList.get().isLoaded("gtceu")) FactoryChecks.factory(t,false,false,false,true); else t.succeed();
+    }
+
     @GameTest(template="hand_meadow",batch="gt_order",timeoutTicks=1900)
     public static void factory(GameTestHelper t) {
         if (ModList.get().isLoaded("gtceu")) FactoryChecks.factory(t,false,false); else t.succeed();

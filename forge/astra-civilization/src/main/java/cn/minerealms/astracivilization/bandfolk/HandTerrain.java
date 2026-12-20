@@ -264,6 +264,11 @@ final class HandTerrain {
                 && Math.abs((long)end.getY() - first.getY()) <= (kind == Kind.MINE ? 8 : 3);
     }
 
+    static boolean committed(BandData.Band band, HandEntity hand) {
+        return band.project!=null && hand.getUUID().equals(band.project.worker)
+                && band.project.reservedUntil>hand.level().getGameTime();
+    }
+
     static boolean work(ServerLevel level, HandEntity hand, BandData.Band band) {
         var project = band.project;
         if (hand.jobs.gatherId != null && (project == null

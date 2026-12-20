@@ -32,7 +32,8 @@ final class CrewOrder {
         this.band = band;
         book = band.workOrder;
         job = book.getCompound("Job");
-        role = matches(job, "A", hand.getUUID()) ? "A" : "B";
+        var selected = Workshop.role(job,hand.getUUID());
+        role = selected!=null ? selected : matches(job,"A",hand.getUUID()) ? "A" : "B";
         actor = job.getCompound(role);
         bag = hand.jobs.freight;
         product = ItemStack.of(job.getCompound("Product"));
@@ -48,7 +49,7 @@ final class CrewOrder {
         Band band = BandData.get(level).forHand(hand.getUUID());
         if (band == null || !band.workOrder.contains("Job")) return false;
         var job = band.workOrder.getCompound("Job");
-        return job.getBoolean("Active") && (matches(job, "A", hand.getUUID()) || matches(job, "B", hand.getUUID()));
+        return Workshop.role(job,hand.getUUID())!=null;
     }
 
     static boolean latePower(ServerLevel level, HandEntity hand, Band band) {
@@ -229,6 +230,10 @@ final class CrewOrder {
     }
 
     void advance() {
+        if (job.contains("Workshop") && !role.equals("B")) {
+            Workshop.tick(this);
+            return;
+        }
         if (stage().equals("施工") || stage().equals("接电") || stage().equals("还钳")) {
             if (ModList.get().isLoaded("gtceu")) LineWork.tick(this);
             else pause("未安装 GTCEu，保留施工进度");
@@ -248,7 +253,9 @@ final class CrewOrder {
                 job.putInt("Need", missing);
 
                 if (missing == 0) ready();
-                else stage("现货");
+                else if (job.getBoolean("Cooperate")) {
+                    if (!Workshop.begin(this,product,missing,"交货")) pause("请检查协作箱和目标样品");
+                } else stage("现货");
             }
             case "现货" -> {
                 String from = fetch(SupplyPlan.Need.STOCK,"现货",new String[]{"仓库","仓库2","仓库3"},

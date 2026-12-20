@@ -58,6 +58,12 @@ final class FactoryWork {
                                     && ingredient.test(item.copyWithCount(required))), required,7,false);
                 if (from == null) return;
                 if (!from.isEmpty()) { w.stage("投料"); return; }
+                if (w.book.contains(Workshop.BOX)) {
+                    for (var entry : gt.getInputContents(ItemRecipeCapability.CAP))
+                        if (entry.chance>0 && entry.content instanceof Ingredient input)
+                            for (var sample : input.getItems())
+                                if (input.test(sample.copyWithCount(required)) && Workshop.begin(w,sample,required,"投料")) return;
+                }
                 w.stage("清点");
                 w.pause("原料箱与已登记仓库缺可用原料×" + required + "，保留原单，补货后复查");
             }
