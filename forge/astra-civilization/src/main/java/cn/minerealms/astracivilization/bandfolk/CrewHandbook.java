@@ -19,7 +19,7 @@ import net.minecraftforge.fml.DistExecutor;
 
 final class CrewHandbook extends Item {
     private static final List<String> TOPICS = List.of("hire", "follow", "combat", "pay", "orders",
-            "farm", "sort", "road", "team", "help", "extra");
+            "farm", "sort", "road", "team", "help", "extra", "gather");
 
     CrewHandbook() {
         super(new Properties().stacksTo(1));

@@ -214,8 +214,11 @@ public final class BandData extends SavedData {
                 site.put("Start", pos(b.project.start));
                 site.putLong("End", b.project.end.asLong());
                 site.putInt("Cursor", b.project.cursor);
+                site.putUUID("ProjectId", b.project.id);
+                site.putBoolean("Fetching", b.project.fetching);
                 if (b.project.requester != null) site.putUUID("Requester", b.project.requester);
                 site.putLongArray("Finished", b.project.finishedCells());
+                if (b.project.gather != null) site.put("Gather", b.project.gather.save());
                 t.put("WorkSite", site);
             }
             if (b.pending!=null) {
@@ -267,10 +270,14 @@ public final class BandData extends SavedData {
                 if (start != null && kind != null && site.contains("End", Tag.TAG_LONG)) {
                     var end = BlockPos.of(site.getLong("End"));
                     int cursor = site.getInt("Cursor");
-                    if (HandTerrain.validSize(start.pos(), end) && cursor >= 0) {
-                        var project = new HandTerrain.Project(kind, start, end, cursor);
+                    var gathering = kind.gathering() ? GatherPlan.load(site.getCompound("Gather"), start.pos(), end,
+                            kind == HandTerrain.Kind.MINE) : null;
+                    if (HandTerrain.validSize(kind, start.pos(), end) && cursor >= 0 && (!kind.gathering() || gathering != null)) {
+                        var project = new HandTerrain.Project(kind, start, end, cursor, gathering);
                         if (cursor < project.size()) {
                             if (site.hasUUID("Requester")) project.requester = site.getUUID("Requester");
+                            if (gathering == null && site.hasUUID("ProjectId")) project.id = site.getUUID("ProjectId");
+                            project.fetching = site.getBoolean("Fetching");
                             if (site.contains("Finished", Tag.TAG_LONG_ARRAY)) project.restoreFinishedCells(site.getLongArray("Finished"));
                             if (project.completed() < project.size()) b.project = project;
                         }

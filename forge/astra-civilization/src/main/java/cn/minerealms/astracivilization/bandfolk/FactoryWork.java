@@ -20,19 +20,14 @@ final class FactoryWork {
                 w.stage(FactoryGT.broken(w.level, w.site("维护仓")) ? "领胶带" : "看机");
             }
             case "领胶带" -> {
-                for (String key : new String[]{"工具箱","备件箱"}) {
-                    if (!w.book.contains(key) || w.job.getBoolean("TryParts") && key.equals("工具箱")) continue;
-                    var box = w.box(key);
-                    if (box == null) return;
-                    if (w.take(key, box, FactoryGT.tape(), 1, 8) == 1) {
-                        w.job.putString("TapeFrom",key);
-                        w.job.remove("TryParts");
-                        w.stage("维护");
-                        return;
-                    }
-                    if (key.equals("工具箱") && w.book.contains("备件箱")) { w.job.putBoolean("TryParts",true); return; }
+                String from = w.fetch(SupplyPlan.Need.TAPE,"维护耗材",new String[]{"工具箱","备件箱"},
+                        "维护仓", item -> same(item,FactoryGT.tape()),1,8,false);
+                if (from == null) return;
+                if (!from.isEmpty()) {
+                    w.job.putString("TapeFrom",from);
+                    w.stage("维护");
+                    return;
                 }
-                w.job.remove("TryParts");
                 w.stage("巡检");
                 w.pause("确认维护仓故障，缺格雷胶带，补齐后继续");
             }
@@ -53,23 +48,18 @@ final class FactoryWork {
                 else w.pause("维修耗材退回箱已满");
             }
             case "备料" -> {
-                String from = w.book.contains("原料箱") ? "原料箱" : "仓库";
-                var store = w.box(from);
-                if (store == null) return;
-                var recipe = w.level.getRecipeManager().byKey(ResourceLocation.parse(w.job.getString("Recipe"))).orElse(null);
+                String id = w.job.getString("Recipe");
+                var recipe = w.level.getRecipeManager().byKey(ResourceLocation.parse(id)).orElse(null);
                 if (!(recipe instanceof GTRecipe gt)) { w.stage("巡检"); return; }
                 int required = w.job.getInt("Batch");
-                for (var entry : gt.getInputContents(ItemRecipeCapability.CAP)) {
-                    if (entry.chance <= 0 || !(entry.content instanceof Ingredient ingredient)) continue;
-                    for (int i = 0; i < store.getContainerSize(); i++) {
-                        var sample = store.getItem(i);
-                        if (sample.isEmpty() || !ingredient.test(sample.copyWithCount(required))
-                                || count(store, sample) - w.reserve(from,sample) < required) continue;
-                        if (w.take(from,store,sample,required,7)==required) { w.stage("投料"); return; }
-                    }
-                }
+                String from = w.fetch(SupplyPlan.Need.BATCH,id,new String[]{"原料箱","仓库","仓库2","仓库3"},
+                        "机器", item -> gt.getInputContents(ItemRecipeCapability.CAP).stream().anyMatch(entry ->
+                            entry.chance > 0 && entry.content instanceof Ingredient ingredient
+                                    && ingredient.test(item.copyWithCount(required))), required,7,false);
+                if (from == null) return;
+                if (!from.isEmpty()) { w.stage("投料"); return; }
                 w.stage("清点");
-                w.pause(from + " 缺可用原料×" + required + "，请补货 " + w.site(from).toShortString());
+                w.pause("原料箱与已登记仓库缺可用原料×" + required + "，保留原单，补货后复查");
             }
             case "交输入箱" -> {
                 var input = w.box("输入箱");
@@ -194,7 +184,10 @@ final class FactoryWork {
 
     private static void collected(CrewOrder w, int amount) {
         int pending = w.job.getInt("Pending");
-        if (pending > 0 && amount >= pending) w.job.putInt("Cycles",w.job.getInt("Cycles")+1);
+        if (pending > 0 && amount >= pending) {
+            w.job.putInt("Cycles",w.job.getInt("Cycles")+1);
+            w.hand.mind.success(HandMind.Skill.FACTORY, w.hand.blockPosition());
+        }
         w.job.putInt("Pending",Math.max(0,pending-amount));
         w.job.remove("OutputChecked");
         w.stage("交货");

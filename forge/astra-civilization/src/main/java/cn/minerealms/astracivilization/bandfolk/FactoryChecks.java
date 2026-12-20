@@ -21,6 +21,10 @@ import static cn.minerealms.astracivilization.bandfolk.CrewOrderTests.*;
 /** A real GT line, not a mocked recipe or a timer that creates output. */
 final class FactoryChecks {
     static void factory(GameTestHelper t,boolean moon,boolean flight) {
+        factory(t,moon,flight,false);
+    }
+
+    static void factory(GameTestHelper t,boolean moon,boolean flight,boolean fallback) {
         var level = t.getLevel();
         level.setDayTime(2000);
         var base = t.absolutePos(new BlockPos(2,1,3)).atY(230);
@@ -37,8 +41,20 @@ final class FactoryChecks {
         var wire = new ItemStack(ForgeRegistries.ITEMS.getValue(ResourceLocation.parse("gtceu:copper_single_wire")));
         var dest = box(level,band,"交付箱",base.west(),wire.copyWithCount(4));
         var store = box(level,band,"仓库",base.east(4),wire.copyWithCount(6));
-        store.setItem(1,new ItemStack(Items.COPPER_INGOT,5));
-        var tools = box(level,band,"工具箱",base.east(6).north(2),ItemStack.EMPTY);
+        var raw = fallback ? box(level,band,"仓库2",base.east(3).north(2),ItemStack.EMPTY) : store;
+        raw.setItem(1,new ItemStack(Items.COPPER_INGOT,5));
+        var primary = box(level,band,"工具箱",base.east(6).north(2),ItemStack.EMPTY);
+        var tools = fallback ? box(level,band,"备件箱",base.east(7).south(3),ItemStack.EMPTY) : primary;
+        if (fallback) {
+            var stock=new ItemStack(Items.COPPER_INGOT);
+            box(level,band,"原料箱",base.east(7).north(2),stock.copy());
+            var limit=stock.save(new net.minecraft.nbt.CompoundTag());
+            limit.putString("Box","原料箱");
+            limit.putInt("Min",1);
+            var keep=new net.minecraft.nbt.CompoundTag();
+            keep.put("S1",limit);
+            book.put("Keep",keep);
+        }
         var station = base.east(8);
         var hatch = base.east(6).south(2);
         level.setBlockAndUpdate(station,GTMachines.WIREMILL[1].defaultBlockState());
@@ -123,7 +139,9 @@ final class FactoryChecks {
                     "Pending " + CrewOrders.summary(book)+" ticks "+Arrays.toString(events)+" mill="+mill.recipeLogic.getStatus()
                             +" fault="+repair.getMaintenanceProblems()+" in="+mill.importItems.getStackInSlot(0)+" out="+mill.exportItems.getStackInSlot(0));
             t.assertTrue(Arrays.stream(events).allMatch(x->x>0) && dest.countItem(wire.getItem())==(moon?0:16)
-                    && store.countItem(Items.COPPER_INGOT)==2 && store.countItem(wire.getItem())==0
+                    && raw.countItem(Items.COPPER_INGOT)==2 && store.countItem(wire.getItem())==0
+                    && (!fallback || primary.isEmpty() && ((Container)level.getBlockEntity(base.east(7).north(2)))
+                            .countItem(Items.COPPER_INGOT)==1)
                     && tools.countItem(FactoryGT.tape().getItem())==1 && job.getInt("TapeUsed")==1
                     && job.getInt("Cycles")==3 && job.getInt("Batches")==3 && !repair.hasMaintenanceProblems(),
                     "Ledger mismatch "+CrewOrders.summary(book)+" events="+Arrays.toString(events));

@@ -14,7 +14,7 @@ import static cn.minerealms.astracivilization.bandfolk.BandData.*;
 
 final class CrewOrders {
     static final Set<String> SITES = Set.of(LineOrders.BOX,"仓库","仓库2","仓库3","食物箱","原料箱","成品仓","交付箱","机器","维护仓","工具箱",
-            "备件箱","输入箱","输出箱","集合点","基地仓","供氧机","安全点","月面维护仓","月面机器","月球维修箱");
+            "备件箱","输入箱","输出箱","集合点","基地仓","供氧机","安全点","月面维护仓","月面机器","月球维修箱","后备箱","后备箱2");
     private static final Pattern TARGET = Pattern.compile("(?:补到|月球需要|生产|补货|月球)\\s*(\\d{1,2})(?!\\d)");
     private static int reply(ServerPlayer player,String msg) {
         player.sendSystemMessage(Component.literal(msg));
@@ -68,7 +68,8 @@ final class CrewOrders {
             if (!(p.pick(6,1,false) instanceof BlockHitResult hit) || hit.getType()!=HitResult.Type.BLOCK)
                 return reply(p,"请对准要登记的方块");
             var pos = hit.getBlockPos();
-            if (text.equals(LineOrders.BOX) && (!level.mayInteract(p,pos) || HandStorage.locked(level,pos)
+            boolean backup = text.equals("后备箱") || text.equals("后备箱2");
+            if ((text.equals(LineOrders.BOX) || backup) && (!level.mayInteract(p,pos) || HandStorage.locked(level,pos)
                     || HandStorage.streetBin(level,pos) || !(level.getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.ChestBlock
                     || level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.BARREL))))
                 return reply(p,"请用获准使用、未上锁的普通箱子或木桶");
@@ -87,14 +88,17 @@ final class CrewOrders {
             if (text.contains("箱") || text.startsWith("仓库") || text.endsWith("品仓") || text.equals("基地仓")) {
                 if (HandStorage.forOrder(level,band,pos) == null) return reply(p,"请选择有权使用的普通箱子或木桶");
                 pos = BandService.canonical(level,pos).pos();
+                if (backup && (net.minecraft.core.GlobalPos.of(level.dimension(),pos).equals(band.strongbox) || band.marks.containsKey(net.minecraft.core.GlobalPos.of(level.dimension(),pos))))
+                    return reply(p,"后备箱请与账箱、分类箱分开");
                 for (String other : SITES) if (!other.equals(text) && samePlace(book.getCompound(other),level,pos))
                     return reply(p,"该位置已指定为" + other + "，请分开存放");
             }
             bind(book,text,level,pos,hit.getDirection());
             data.setDirty();
+            if (backup) return reply(p,text+" "+pos.toShortString()+" 已授权施工取料和借工具。旁边放工作台可消耗圆石、铁锭和木棍制作镐或斧。");
             return reply(p,text+"  "+level.dimension().location()+" "+pos.toShortString()+" "+hit.getDirection());
         }
-        if (job.getBoolean("Active")) return reply(p,summary(book));
+        if (job.getBoolean("Active") && !text.equals("心声")) return reply(p,summary(book));
         if (words.length==2 && words[0].equals("解绑") && SITES.contains(words[1])) {
             book.remove(words[1]); data.setDirty();
             return reply(p,"已解除 "+words[1]);
@@ -104,13 +108,14 @@ final class CrewOrders {
             data.setDirty();
             return reply(p,"已清空补给、保留量和人员选择");
         }
-        if (text.equals("主办") || text.equals("协办")) {
+        if (text.equals("主办") || text.equals("协办") || text.equals("心声")) {
             var look = p.getViewVector(1);
             var eye = p.getEyePosition();
             var hit = ProjectileUtil.getEntityHitResult(p,eye,eye.add(look.scale(10)),
                     p.getBoundingBox().expandTowards(look.scale(10)).inflate(1),
                     e -> e instanceof HandEntity h && band.commander.equals(h.commander()) && p.hasLineOfSight(h),100);
             if (hit == null) return reply(p,"请对准本队已雇佣伙计");
+            if (text.equals("心声")) return reply(p, ((HandEntity)hit.getEntity()).mind.report());
             book.putUUID(text.equals("主办") ? "First":"Second",hit.getEntity().getUUID());
             data.setDirty();
             return reply(p,text+"  "+hit.getEntity().getName().getString());
@@ -119,7 +124,7 @@ final class CrewOrders {
         if (words.length == 3 && (words[0].equals("补给") || words[0].equals("保留"))) {
             boolean keep = words[0].equals("保留");
             boolean source = Set.of("仓库","仓库2","仓库3","原料箱","交付箱","工具箱","备件箱").contains(words[1])
-                    || keep && words[1].equals("食物箱")
+                    || keep && Set.of("食物箱","后备箱","后备箱2").contains(words[1])
                     || keep && words[1].equals(LineOrders.BOX) && ModList.get().isLoaded("gtceu");
             if (!source
                     || sample.isEmpty() || !words[2].matches("[1-9][0-9]?")) return reply(p,"手持样品并指定地面来源和数量");
@@ -176,7 +181,8 @@ final class CrewOrders {
     private static double score(HandEntity h,CompoundTag book,boolean moon) {
         var target = book.getCompound(book.contains("交付箱")?"交付箱":"集合点");
         return Math.sqrt(h.blockPosition().distSqr(BlockPos.of(target.getLong("At"))))
-                + h.hunger()/10.0 - h.loyalty()/10.0 - (moon && CrewSpace.air(h)>90 ? 40 : 0);
+                + h.hunger()/10.0 - h.loyalty()/10.0 - (moon && CrewSpace.air(h)>90 ? 40 : 0)
+                + h.mind.assignmentCost(moon ? HandMind.Skill.MOON : HandMind.Skill.FACTORY);
     }
 
     private static HandEntity select(List<HandEntity> workers,CompoundTag book,String key) {

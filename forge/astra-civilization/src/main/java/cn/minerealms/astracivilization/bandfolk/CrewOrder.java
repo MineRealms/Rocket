@@ -97,9 +97,13 @@ final class CrewOrder {
     }
 
     void pause(String why) {
-        if (!why.equals(actor.getString("Message"))) {
+        // Route updates overwrite Message while rechecking stock. Keep the last
+        // alert separate so an unchanged shortage doesn't spam the issuer.
+        if (!why.equals(actor.getString("LastAlert")) || now - actor.getLong("AlertAt") >= 1200) {
             var player = level.getServer().getPlayerList().getPlayer(job.getUUID("Issuer"));
             if (player != null) player.sendSystemMessage(Component.literal(hand.getName().getString() + "  " + why));
+            actor.putString("LastAlert",why);
+            actor.putLong("AlertAt",now);
         }
         actor.putString("Message", why);
         hand.jobs.dispatchAfter = now + 30;
@@ -242,19 +246,14 @@ final class CrewOrder {
                 if (dest == null) return;
                 int missing = Math.max(0, job.getInt("Count") - count(dest, product));
                 job.putInt("Need", missing);
-                job.putInt("Stock", 0);
+
                 if (missing == 0) ready();
                 else stage("现货");
             }
             case "现货" -> {
-                int index = job.getInt("Stock");
-                String source = index == 0 ? "仓库" : "仓库" + (index + 1);
-                if (index >= 3) { stage("巡检"); return; }
-                if (!book.contains(source)) { job.putInt("Stock", index + 1); return; }
-                var store = box(source);
-                if (store == null) return;
-                if (take(source, store, product, job.getInt("Need"), 0) > 0) stage("交货");
-                else job.putInt("Stock", index + 1);
+                String from = fetch(SupplyPlan.Need.STOCK,"现货",new String[]{"仓库","仓库2","仓库3"},
+                        "交付箱", item -> same(item,product),job.getInt("Need"),0,true);
+                if (from != null) stage(from.isEmpty() ? "巡检" : "交货");
             }
             case "交货" -> {
                 var dest = box("交付箱");
@@ -292,6 +291,72 @@ final class CrewOrder {
                 else { stage("清点"); pause("库存不足，未安装 GTCEu，等待仓库补货"); }
             }
         }
+    }
+
+    // Returns the supplying key, "" when all accessible stores lack stock, or null
+    // while travelling / waiting. No change of stage authorizes a second withdrawal.
+    String fetch(SupplyPlan.Need need, String purpose, String[] sources, String destination,
+                 java.util.function.Predicate<ItemStack> accepts, int quantity, int slot, boolean partial) {
+        var planner = new SupplyPlan(level, hand, need, job.getUUID("Id")+"/"+purpose, site(destination));
+        for (var key : sources) planner.add(key,site(key));
+        var held = bag.getItem(slot);
+        if (!held.isEmpty()) {
+            if (!accepts.test(held) || held.getCount() > quantity && !partial) {
+                pause("原货仍在身上，请核对 " + held.getHoverName().getString());
+                return null;
+            }
+            if (partial || held.getCount() == quantity) return actor.getString("LastSupply");
+        }
+        var choice = planner.choose();
+        if (choice != null) {
+            var pos = choice.pos();
+            String key = choice.key();
+            if (!HandStorage.inReach(level,hand,pos)) {
+                if (planner.stalled(choice)) {
+                    planner.fail(choice,SupplyPlan.Failure.BLOCKED);
+                    hand.getNavigation().stop();
+                } else {
+                    actor.putString("Message","前往"+key+" "+pos.toShortString());
+                    hand.brain.walkToStorage(pos,1.0);
+                    return null;
+                }
+            } else {
+                hand.getNavigation().stop();
+                var box = HandStorage.forOrder(level,band,pos);
+                if (box == null || !HandStorage.unlocks(level,pos,hand) || !CrewSpace.mayUse(level,pos,band.commander)
+                        || job.contains("Line") && (!(level.getPlayerByUUID(job.getUUID("Issuer")) instanceof net.minecraft.server.level.ServerPlayer builder)
+                        || !level.mayInteract(builder,pos) || HandStorage.locked(level,pos))
+                        || HandStorage.streetBin(level,pos)) planner.fail(choice,SupplyPlan.Failure.DENIED);
+                else if (!HandJobs.availableTo(level,pos,hand)) planner.fail(choice,SupplyPlan.Failure.BUSY);
+                else {
+                    NpcStorageLids.open(level,pos,hand);
+                    ZombieChestOwnership.recordUse(level,pos);
+                    int missing = quantity - held.getCount();
+                    for (int i=0; i<box.getContainerSize(); i++) {
+                        var item = box.getItem(i);
+                        if (item.isEmpty() || !accepts.test(item) || !held.isEmpty() && !same(held,item)) continue;
+                        int available = count(box,item) - reserve(key,item);
+                        if (available < (partial ? 1 : missing)) continue;
+                        int moved = take(key,box,item,missing,slot);
+                        if (moved <= 0) continue;
+                        actor.putString("LastSupply",key);
+                        planner.success(choice);
+                        if (partial || moved == missing) return key;
+                        pause("实领数量发生变化，保留已领物资并复查");
+                        return null;
+                    }
+                    planner.fail(choice,SupplyPlan.Failure.EMPTY);
+                }
+            }
+            if (planner.hasAlternative()) return null;
+        }
+        planner.endSweep();
+        // Don't order another batch when stock in an inaccessible store is unverified.
+        if (planner.unknown()!=null) {
+            pause(planner.report()+"，保留原单等候复查");
+            return null;
+        }
+        return "";
     }
 
     void ready() {

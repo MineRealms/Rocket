@@ -114,7 +114,9 @@ public final class HandTerrainTests {
                     level.setBlockAndUpdate(middle.above(), Blocks.DIRT.defaultBlockState());
                     stock.setItem(0, new ItemStack(Items.DIRT));
                     assign(test, owner, HandTerrain.Kind.GRADE, left, right);
-                }).thenWaitUntil(() -> test.assertTrue(band.project == null, "The working hand did not finish grading"))
+                }).thenWaitUntil(() -> test.assertTrue(band.project == null, "The working hand did not finish grading "
+                        + worker.position() + " chest=" + chest + " supply=" + worker.getPersistentData().getCompound("BandfolkSupplyMATERIAL")
+                        + " task=" + worker.getPersistentData().getCompound("AstraWork")))
                 .thenExecute(() -> {
                     test.assertTrue(level.getBlockState(middle.above()).isAir(), "Grading did not trim the raised dirt");
                     test.assertTrue(level.getBlockState(gap).is(Blocks.DIRT) && stock.countItem(Items.DIRT) == 0,
@@ -186,7 +188,7 @@ public final class HandTerrainTests {
         test.succeed();
     }
 
-    private static void assign(GameTestHelper test, FakePlayer owner, HandTerrain.Kind kind, BlockPos first, BlockPos last) {
+    static void assign(GameTestHelper test, FakePlayer owner, HandTerrain.Kind kind, BlockPos first, BlockPos last) {
         owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Bandfolk.LEDGER.get()));
         test.assertTrue(BandService.action(owner, "terrain_kind", null, kind.name()), "Could not choose a terrain job");
         var seal = new ItemStack(Bandfolk.SEAL.get());
@@ -201,7 +203,7 @@ public final class HandTerrainTests {
                 "Could not mark the two worksite corners with the seal");
     }
 
-    private static void order(GameTestHelper test, FakePlayer owner, HandEntity worker, BandData.Order order) {
+    static void order(GameTestHelper test, FakePlayer owner, HandEntity worker, BandData.Order order) {
         owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Bandfolk.LEDGER.get()));
         test.assertTrue(BandService.action(owner, "personal", worker.getUUID(), order.name()),
                 "Could not change the hand's work order");

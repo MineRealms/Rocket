@@ -19,7 +19,7 @@ final class ModCommands {
         event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("crew")
                 .executes(ctx -> CrewOrders.command(ctx.getSource().getPlayerOrException(), "帮助"))
                 .then(Commands.argument("message", StringArgumentType.greedyString())
-                        .suggests((ctx,builder) -> SharedSuggestionProvider.suggest(java.util.List.of("帮助","蓝图","预览","框选","记录","建材箱","材料","补货","月球","进度","仓库","取消"),builder))
+                        .suggests((ctx,builder) -> SharedSuggestionProvider.suggest(java.util.List.of("帮助","心声","蓝图","预览","框选","记录","建材箱","材料","补货","月球","进度","仓库","取消"),builder))
                         .executes(ctx ->
                         CrewOrders.command(ctx.getSource().getPlayerOrException(), StringArgumentType.getString(ctx, "message"))))));
         event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("errand")

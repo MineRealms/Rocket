@@ -20,6 +20,8 @@ public final class BandConfig {
     public int pickupDelayTicks=20, haulBatch=8, patrolRadius=12, farmRadius=4, brainInterval=20;
     // Optional local OpenAI-compatible endpoint. No player text leaves the server host.
     public int errandModelPort = 0;
+    // Opt-in compatibility for older worlds with autonomous settlement work and patrols.
+    public boolean legacyVillageAutonomy = false;
     public String errandModel = "";
     public int wardDurationTicks=600, wardBreakDurationTicks=1200;
     public boolean wardCreative=true, wardenAngersOnHopper=false, acceptUnknownContainers=false, debugHaul=false;

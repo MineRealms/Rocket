@@ -79,6 +79,96 @@ public final class ErrandGameTests {
         }
     }
 
+    @GameTest(template="hand_meadow", batch="mind_report")
+    public static void authorizedReportDoesNotChangeOrder(GameTestHelper t) {
+        try (var k = new Kitchen(t, 26)) {
+            var h = k.worker(k.post);
+            k.level.addFreshEntity(h);
+            h.mind.hurt(null);
+            var manager = new net.minecraftforge.common.util.FakePlayer(k.level,
+                    new com.mojang.authlib.GameProfile(k.band.commander, "Viewer")) {
+                @Override public void sendSystemMessage(Component message) { received = message.getString(); }
+                String received = "";
+            };
+            manager.moveTo(k.post.north(3), 0, 0);
+            var job = new CompoundTag();
+            job.putBoolean("Active", true);
+            job.putString("Stage", "交货");
+            k.band.workOrder.put("Job",job);
+            var before = k.band.workOrder.copy();
+            CrewOrders.command(manager,"心声");
+            t.assertTrue(manager.received.contains("压力") && manager.received.contains("受伤")
+                    && before.equals(k.band.workOrder), "Mind query affected work or failed: " + manager.received);
+        }
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow", batch="mind_observe")
+    public static void learnsOnlyFromVisibleAuthorizedRestocking(GameTestHelper t) {
+        try (var k = new Kitchen(t, 21)) {
+            var hand = k.worker(k.post);
+            k.level.addFreshEntity(hand);
+            var pos = k.post.east(2);
+            var source = k.box(pos, ChestMode.INTAKE, 9);
+            var manager = new net.minecraftforge.common.util.FakePlayer(k.level,
+                    new com.mojang.authlib.GameProfile(k.band.commander, "Stocker"));
+            manager.moveTo(k.post.east().south(),0,0);
+            var menu = net.minecraft.world.inventory.ChestMenu.threeRows(1, manager.getInventory(), source);
+            var close = new net.minecraftforge.event.entity.player.PlayerContainerEvent.Close(manager,menu);
+            var notes = hand.jobs.delivery.memory;
+            hand.setYHeadRot(90);
+            HandGuard.watchedStock(close);
+            t.assertTrue(notes.at(pos,"WHEAT").isEmpty(),"Learnt stock behind back");
+            hand.setYHeadRot(-90);
+            var visitor = new net.minecraftforge.common.util.FakePlayer(k.level,
+                    new com.mojang.authlib.GameProfile(UUID.randomUUID(), "Visitor"));
+            visitor.moveTo(manager.position());
+            HandGuard.watchedStock(new net.minecraftforge.event.entity.player.PlayerContainerEvent.Close(visitor,menu));
+            t.assertTrue(notes.at(pos,"WHEAT").isEmpty(),"Visitor disclosed stock");
+            HandGuard.watchedStock(close);
+            t.assertTrue(notes.at(pos,"WHEAT").getInt("Quantity")==9 && source.countItem(Items.WHEAT)==9
+                    && !hand.jobs.delivery.active(), "No observation or unauthorized transfer");
+            source.clearContent();
+            k.level.setBlockAndUpdate(k.post.east(),Blocks.STONE.defaultBlockState());
+            k.level.setBlockAndUpdate(k.post.east().above(),Blocks.STONE.defaultBlockState());
+            HandGuard.watchedStock(close);
+            t.assertTrue(notes.at(pos,"WHEAT").getInt("Quantity")==9, "Saw through wall");
+            k.level.setBlockAndUpdate(k.post.east(),Blocks.AIR.defaultBlockState());
+            k.level.setBlockAndUpdate(k.post.east().above(),Blocks.AIR.defaultBlockState());
+            HandGuard.watchedStock(close);
+            t.assertTrue(notes.at(pos,"WHEAT").getInt("Quantity")==0 && hand.mind.report().contains("亲眼核对"),
+                    "New observation failed to correct old belief");
+        }
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow", batch="mind_delivery", timeoutTicks=450)
+    public static void guardDeliversWithoutRetraining(GameTestHelper t) {
+        Kitchen k = new Kitchen(t, 18);
+        var worker = k.worker(k.post);
+        var member = k.band.hands.get(worker.getUUID());
+        member.profession = Profession.WARDEN;
+        worker.syncBand(k.band, member);
+        var source = k.box(k.post.east(2), ChestMode.INTAKE, 9);
+        var sink = k.box(k.post.west(2), ChestMode.SORT_FOOD, 0);
+        k.level.addFreshEntity(worker);
+        var job = worker.jobs.delivery;
+        t.assertTrue(job.accept(k.level,worker,k.band,UUID.randomUUID(),Goods.WHEAT,8)==Reason.DENIED,
+                "Third party assigned work");
+        t.assertTrue(k.start(worker,8)==Reason.NONE, "Guard refused authorized delivery");
+        t.startSequence().thenWaitUntil(() -> t.assertTrue(worker.jobs.isCarrying(), "No stock picked up"))
+          .thenExecute(() -> {
+              member.profession = Profession.TRADER;
+              worker.syncBand(k.band, member);
+              t.assertTrue(job.active() && worker.jobs.isCarrying(), "Profession change cancelled the order");
+          }).thenWaitUntil(() -> t.assertTrue(!job.active() && sink.countItem(Items.WHEAT)==8, job.status()))
+          .thenExecute(() -> {
+              t.assertTrue(source.countItem(Items.WHEAT)==1 && worker.mind.practice(HandMind.Skill.DELIVER)==1,
+                      "No physical balance or no experience");
+              k.close();
+          }).thenSucceed();
+    }
+
     @GameTest(template="hand_meadow", batch="errand_delivery", timeoutTicks=400)
     public static void walksToRememberedGrainAndFindsAlternative(GameTestHelper t) {
         var k = new Kitchen(t, 42);

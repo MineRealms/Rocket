@@ -62,12 +62,19 @@ public final class HandJobs {
 
     final HandDelivery delivery = new HandDelivery();
     final net.minecraft.world.SimpleContainer freight = new net.minecraft.world.SimpleContainer(9);
+    // Gathering shares the saved freight bag. Slot 0 is the tool, 1–8 are the actual drops.
+    UUID gatherId;
+    GlobalPos loanHome;
+    long gatherRetry;
+    String gatherWarning = "";
     UUID buildId;
     LinePlan layout;
     long dispatchAfter, nextPowerScan;
     int routeTicks;
     BlockPos routeTarget;
     void releaseFreight(HandEntity hand) {
+        gatherId = null;
+        loanHome = null;
         if (!hand.level().isClientSide) freight.removeAllItems().forEach(hand::spawnAtLocation);
     }
     ItemStack shipment() { return cargo; }
@@ -556,6 +563,8 @@ public final class HandJobs {
             var manifest = new CompoundTag();
             for (int slot = 0; slot < freight.getContainerSize(); slot++)
                 if (!freight.getItem(slot).isEmpty()) manifest.put("S" + slot, freight.getItem(slot).save(new CompoundTag()));
+            if (gatherId != null) manifest.putUUID("GatherId", gatherId);
+            putPos(manifest,"ToolHome",loanHome);
             tag.put("CrewCargo", manifest);
         }
         tag.putString("JobState",step.name());
@@ -571,6 +580,8 @@ public final class HandJobs {
         delivery.load(tag);
         freight.clearContent();
         var manifest = tag.getCompound("CrewCargo");
+        gatherId = manifest.hasUUID("GatherId") ? manifest.getUUID("GatherId") : null;
+        loanHome = getPos(manifest,"ToolHome");
         for (int slot = 0; slot < freight.getContainerSize(); slot++)
             freight.setItem(slot, ItemStack.of(manifest.getCompound("S" + slot)));
         cargo=ItemStack.of(tag.getCompound("HeldStack"));

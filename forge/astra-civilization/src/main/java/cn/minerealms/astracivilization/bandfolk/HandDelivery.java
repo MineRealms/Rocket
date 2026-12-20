@@ -127,7 +127,7 @@ final class HandDelivery {
 
     private static boolean willing(HandEntity hand, Band band) {
         return hand.isAlive() && band.commander.equals(hand.commander()) && band.hands.containsKey(hand.getUUID())
-                && hand.profession() == Profession.HAULER && band.effectiveOrder(hand.getUUID()) == Order.WORK
+                && band.effectiveOrder(hand.getUUID()) == Order.WORK
                 && hand.loyalty() >= 20 && !hand.recovery.critical() && hand.getTarget() == null
                 && !hand.isOnFire() && !hand.isTrading() && !hand.isSleeping();
     }
@@ -137,7 +137,8 @@ final class HandDelivery {
         if (!band.canManage(issuer) || type == null || count < 1 || count > 64
                 || !ForgeEventFactory.getMobGriefingEvent(level, hand)) return Reason.DENIED;
         if (!willing(hand, band)) return Reason.WRONG_ORDER;
-        if (active() || hand.jobs.isCarrying() || CrewOrder.assigned(level, hand)) return Reason.BAG_FULL;
+        if (active() || hand.jobs.isCarrying() || !hand.jobs.freight.isEmpty()
+                || CrewOrder.assigned(level, hand)) return Reason.BAG_FULL;
         if (day >= 12000) return Reason.TIMEOUT;
         var sources = marks(hand, band, ChestMode.INTAKE);
         if (sources.isEmpty() || marks(hand, band, type.target()).isEmpty()) return Reason.GONE;
@@ -194,7 +195,10 @@ final class HandDelivery {
         if (task.hasUUID("Sender") && level.getEntity(task.getUUID("Sender")) instanceof HandEntity sender) {
             var parent = sender.jobs.delivery;
             if (parent.task.hasUUID("Id") && parent.task.getUUID("Id").equals(task.getUUID("Id"))) {
-                parent.memory.rate(hand.getUUID(), "Promises", remaining() == 0, level.getGameTime());
+                if (why != Reason.CANCELLED && why != Reason.WRONG_ORDER) {
+                    parent.memory.rate(hand.getUUID(), "Promises", remaining() == 0, level.getGameTime());
+                    sender.mind.receipt(hand, remaining() == 0);
+                }
                 parent.task.remove("Assigned");
                 parent.task.putInt("Remaining", remaining());
                 parent.task.putString("Reason", why.name());
@@ -232,7 +236,8 @@ final class HandDelivery {
     private boolean delegate(ServerLevel level, HandEntity hand, Band band, BlockPos locked) {
         if (task.hasUUID("Sender") || hand.jobs.isCarrying()) return false;
         var helpers = colleagues(level, hand, band);
-        helpers.sort(Comparator.comparingInt(h -> -memory.rating(h.getUUID(), "Promises")));
+        helpers.sort(Comparator.comparingDouble(h -> h.mind.assignmentCost(HandMind.Skill.DELIVER)
+                - 2 * memory.rating(h.getUUID(), "Promises") - hand.mind.bond(h.getUUID())));
         for (var other : helpers) {
             if (locked != null && !HandStorage.unlocks(level, locked, other)) continue;
             var child = other.jobs.delivery;
@@ -344,6 +349,7 @@ final class HandDelivery {
             int moved = box.countItem(goods.item) - before;
             if (moved <= 0 || moved != amount - stack.getCount()) return Result.fail(action, Reason.MISMATCH);
             task.putInt("Remaining", remaining() - moved);
+            if (remaining() == 0) hand.mind.success(HandMind.Skill.DELIVER, pos);
             memory.witness(pos, goods.name(), before + moved, hand.getUUID(), now);
             if (!hand.jobs.isCarrying()) hand.jobs.returnCargo(hand);
             HandJobs.release(level, hand);
@@ -419,8 +425,8 @@ final class HandDelivery {
         if (!active()) return false;
         if (band == null || !belongsTo(band) || !band.canManage(task.getUUID("Issuer"))
                 || !task.getString("World").equals(level.dimension().location().toString())
-                || !band.hands.containsKey(hand.getUUID()) || band.effectiveOrder(hand.getUUID()) != Order.WORK
-                || hand.profession() != Profession.HAULER) finish(level, hand, Reason.WRONG_ORDER);
+                || !band.hands.containsKey(hand.getUUID()) || band.effectiveOrder(hand.getUUID()) != Order.WORK)
+            finish(level, hand, Reason.WRONG_ORDER);
         else if (level.getGameTime() >= task.getLong("Deadline") || level.getDayTime() >= task.getLong("Night"))
             finish(level, hand, Reason.TIMEOUT);
         else if (level.getGameTime() - task.getLong("Progress") > 600)

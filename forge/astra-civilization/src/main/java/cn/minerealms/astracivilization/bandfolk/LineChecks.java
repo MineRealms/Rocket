@@ -18,6 +18,10 @@ import static cn.minerealms.astracivilization.bandfolk.CrewOrderTests.*;
 
 final class LineChecks {
     static void technology(GameTestHelper t) {
+        technology(t,false);
+    }
+
+    static void technology(GameTestHelper t,boolean blocked) {
         var level=t.getLevel();
         var base=t.absolutePos(new BlockPos(3,0,3)).atY(207);
         var forced=new HashSet<ChunkPos>();
@@ -86,6 +90,14 @@ final class LineChecks {
             }
             if (seen[1] && !seen[2] && note.getString("Message").contains("剪线钳")) {
                 t.assertTrue(!((IPipeNode<?,?>)level.getBlockEntity(cable)).isConnected(Direction.NORTH),"Connected without tool");
+                if (blocked) {
+                    // Seal a stocked tool depot above the worker. The material store
+                    // remains reachable and must be the actual lender.
+                    var origin = worker.blockPosition().above(5);
+                    var toolStore = box(level,band,"工具箱",origin,cutter.copy());
+                    for (var side:Direction.values()) level.setBlockAndUpdate(origin.relative(side),Blocks.IRON_BLOCK.defaultBlockState());
+                    t.assertTrue(toolStore.countItem(cutter.getItem())==1,"No sealed tool");
+                }
                 box.setItem(0,cutter.copy());
                 seen[2]=true;
             }
@@ -107,6 +119,13 @@ final class LineChecks {
                     CrewOrders.summary(band.workOrder)+" "+worker.blockPosition()+" "+Arrays.toString(seen)+" "+job.getString("LinkIssue"));
             t.assertTrue(seen[2] && seen[3] && box.countItem(cutter.getItem())==1 && box.getItem(0).getDamageValue()>0,
                     "Missing tool or durability charge "+box.getItem(0).getTag());
+            if (blocked) {
+                var where=BlockPos.of(band.workOrder.getCompound("工具箱").getLong("At"));
+                t.assertTrue(((Container)level.getBlockEntity(where)).getItem(0).getDamageValue()==0
+                        && level.getBlockState(where.below()).is(Blocks.IRON_BLOCK)
+                        && worker.getPersistentData().getCompound("BandfolkSupplyCUTTER").getCompound("工具箱")
+                        .getString("Reason").equals("BLOCKED"), "Did not recognize the sealed tool route");
+            }
             for (var cell:plan.cells()) if (MetaMachine.getMachine(level,cell.pos()) instanceof SimpleTieredMachine m)
                 t.assertTrue(m.energyContainer.getEnergyStored()>0,"External supply did not reach "+cell.pos());
             t.assertTrue(grouped[0] && !grouped[1],"Cable pickup or false blockage "+Arrays.toString(grouped));
@@ -124,6 +143,10 @@ final class LineChecks {
     }
 
     static void build(GameTestHelper t,boolean copy) {
+        build(t,copy,false);
+    }
+
+    static void build(GameTestHelper t,boolean copy,boolean backup) {
         var level=t.getLevel();
         var base=t.absolutePos(new BlockPos(3,0,3)).atY(copy?222:214);
         var forced=new HashSet<ChunkPos>();
@@ -141,6 +164,7 @@ final class LineChecks {
         var book=band.workOrder;
         var hand=hand(level,band,base.west(2),BandData.Profession.FARMHAND);
         var depot=box(level,band,LineOrders.BOX,base.west(3),ItemStack.EMPTY);
+        var spare=backup ? box(level,band,"后备箱",base.west(3).north(5),ItemStack.EMPTY) : null;
         for (String tier:List.of("lv","mv","hv")) for (String name:LinePlan.PRESETS)
             t.assertTrue(!LinePlan.preset(name,tier).cells().isEmpty(),"Missing "+name+" "+tier);
         var blueprint=LinePlan.preset("拉丝线","lv");
@@ -181,17 +205,27 @@ final class LineChecks {
         LineOrders.start(band,issuer.getUUID(),hand,plan);
         var job=book.getCompound("Job");
         boolean[] seen=new boolean[4];
+        long[] firstWarning={-1};
         t.onEachTick(()->{
-            String message=job.getCompound("A").getString("Message");
+            var actor=job.getCompound("A");
+            String message=actor.getString("Message");
             if (!seen[0] && message.contains("等待补料")) {
                 t.assertTrue(hand.jobs.freight.isEmpty() && job.getInt("Placed")==0,"Started while short");
-                depot.setItem(6,new ItemStack(Blocks.HOPPER));
+                if (backup) {
+                    if (firstWarning[0]<0) firstWarning[0]=actor.getLong("AlertAt");
+                    t.assertTrue(actor.getLong("AlertAt")==firstWarning[0] && actor.getString("LastAlert").equals(message),
+                            "Repeated shortage notification while retrying");
+                    if (level.getGameTime()-firstWarning[0]<85) return;
+                }
+                (backup ? spare : depot).setItem(6,new ItemStack(Blocks.HOPPER));
                 seen[0]=true;
             }
             if (seen[0] && !seen[1] && !hand.jobs.freight.isEmpty()) {
                 var saved=new CompoundTag();
                 hand.jobs.save(saved);
                 hand.jobs.load(saved);
+                if (backup) t.assertTrue(spare.isEmpty() && hand.jobs.freight.getItem(6).is(Blocks.HOPPER.asItem())
+                        && job.contains("Restock"),"Missing real restock transfer");
                 var reloaded=BandData.load(data.save(new CompoundTag())).owned(band.commander);
                 t.assertTrue(job.equals(reloaded.workOrder.getCompound("Job")),"Lost blueprint on reload");
                 level.setBlockAndUpdate(wall,Blocks.IRON_BLOCK.defaultBlockState());
@@ -215,7 +249,9 @@ final class LineChecks {
             }
         });
         t.succeedWhen(()->{
-            t.assertTrue(seen[3],"Build stalled "+CrewOrders.summary(book)+" flags "+Arrays.toString(seen)+" at "+hand.blockPosition());
+            t.assertTrue(seen[3],"Build stalled "+CrewOrders.summary(book)+" flags "+Arrays.toString(seen)
+                    +" at "+hand.position()+" reach="+HandStorage.inReach(level,hand,hopper)
+                    +" overlap="+new net.minecraft.world.phys.AABB(hopper).intersects(hand.getBoundingBox()));
             var output=((Container)level.getBlockEntity(storage)).getItem(0);
             t.assertTrue(output.getCount()==2 && net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(output.getItem())
                     .toString().equals("gtceu:copper_single_wire"),"No real copper wire in output: "+output);

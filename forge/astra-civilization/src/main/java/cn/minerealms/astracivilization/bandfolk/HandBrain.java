@@ -249,7 +249,7 @@ final class HandBrain {
         if (hand.tickCount < nextDecision) return;
         nextDecision=hand.tickCount + (long)BandConfig.get().brainInterval * (hand.loyalty()<20 ? 2 : 1);
         boolean carryingOrder = CrewOrder.assigned(level, hand);
-        if (hand.jobs.delivery.active() || carryingOrder)
+        if (hand.jobs.delivery.active() || carryingOrder || hand.jobs.gatherId != null)
             nextDecision = Math.min(nextDecision, hand.tickCount + 5);
         if (carryingOrder && LunarService.evacuate(level, hand, band)) return;
         updateOrder(band.effectiveOrder(hand.getUUID()));
@@ -641,10 +641,10 @@ final class HandBrain {
         hand.setCombatReady(true);
         if (!hand.rangedStance() && !hand.isUsingItem()) hand.readyMeleeWeapon();
         var level = (ServerLevel)hand.level();
-        boolean hired = hand.commander() != null;
-        if (!hired && canAdvance && combat.finishAscentStep(level, target)) return;
-        if (!hired && combat.continueDescent()) return;
-        if (!hired && canAdvance && (combat.digUnderTarget(level, target) || combat.digRaisedSupport(level, target))) {
+        boolean mayExcavate = hand.commander() == null && !hand.protectedResident();
+        if (mayExcavate && canAdvance && combat.finishAscentStep(level, target)) return;
+        if (mayExcavate && combat.continueDescent()) return;
+        if (mayExcavate && canAdvance && (combat.digUnderTarget(level, target) || combat.digRaisedSupport(level, target))) {
             stopRangedAttack();
             hand.readyMeleeWeapon();
             return;
@@ -681,7 +681,7 @@ final class HandBrain {
                 combat.stopDig();
                 return;
             }
-            if (hired) {
+            if (!mayExcavate) {
                 if (target.getY() - hand.getY() >= 1.4) {
                     if (!combat.inBowRange(target) && combat.hasUsableBow() && combat.approachPillar(target, 1.15)) return;
                     hand.getNavigation().stop();

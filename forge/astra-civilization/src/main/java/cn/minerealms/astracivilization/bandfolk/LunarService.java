@@ -107,6 +107,7 @@ final class LunarService {
             w.actor.putInt("UnloadedItems",w.actor.getInt("UnloadedItems")+delivered);
             return;
         }
+        if (w.actor.getInt("UnloadedItems") > 0) w.hand.mind.success(HandMind.Skill.MOON, w.hand.blockPosition());
         w.actor.putBoolean("Unloaded",true);
         w.actor.putString("Message","已交货");
         w.hand.getPersistentData().remove("AstraCrewCaptain");

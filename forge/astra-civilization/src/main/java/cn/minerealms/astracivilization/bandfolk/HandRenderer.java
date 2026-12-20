@@ -71,6 +71,18 @@ public final class HandRenderer extends HumanoidMobRenderer<Villager, HumanoidMo
             super(renderer, context.getItemInHandRenderer());
         }
 
+        @Override public void render(PoseStack pose, MultiBufferSource buffers, int light, Villager entity,
+                                     float stride, float amount, float partial, float age, float yaw, float pitch) {
+            if (entity instanceof HandEntity hand && !hand.workTool().isEmpty() && !hand.combatReady() && !hand.isUsingItem()) {
+                var arm = hand.getMainArm();
+                var display = arm == HumanoidArm.LEFT ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND
+                        : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
+                super.renderArmWithItem(hand, hand.workTool(), display, arm, pose, buffers, light);
+                return;
+            }
+            super.render(pose, buffers, light, entity, stride, amount, partial, age, yaw, pitch);
+        }
+
         @Override protected void renderArmWithItem(LivingEntity entity, ItemStack stack,
                 ItemDisplayContext perspective, HumanoidArm arm, PoseStack pose, MultiBufferSource buffers, int light) {
             if (entity instanceof HandEntity hand) {

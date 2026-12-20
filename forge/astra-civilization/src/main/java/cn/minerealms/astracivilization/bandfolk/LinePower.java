@@ -143,19 +143,16 @@ final class LinePower {
         }
         var tool=w.bag.getItem(TOOL);
         if (tool.isEmpty()) {
-            String key=findTool(w,player);
-            if (key==null) { w.pause("等待接电 "+pos.toShortString()+"，请在已登记工具箱或建材箱放入可用的格雷剪线钳"); return; }
-            var box=w.box(key);
-            if (box==null) return;
-            for (int i=0; i<box.getContainerSize(); i++) {
-                ItemStack stack=box.getItem(i);
-                if (cutter(stack) && w.take(key,box,stack,1,TOOL)==1) {
-                    w.job.putString("ToolBox",key);
-                    w.job.putLong("ToolHome",w.site(key).asLong());
-                    w.actor.remove("Message");
-                    return;
-                }
+            String key=w.fetch(SupplyPlan.Need.CUTTER,"接电",new String[]{"工具箱",LineOrders.BOX},
+                    LineOrders.BOX,LinePower::cutter,1,TOOL,false);
+            if (key==null) return;
+            if (key.isEmpty()) {
+                w.pause("等待接电 "+pos.toShortString()+"，请在已登记工具箱或建材箱放入可用的格雷剪线钳");
+                return;
             }
+            w.job.putString("ToolBox",key);
+            w.job.putLong("ToolHome",w.site(key).asLong());
+            w.actor.remove("Message");
             return;
         }
         if (!cutter(tool)) { w.pause("请核对携带的剪线钳"); return; }
@@ -178,19 +175,5 @@ final class LinePower {
                 && (!stack.isDamageableItem() || stack.getDamageValue()<stack.getMaxDamage());
     }
 
-    private static String findTool(CrewOrder w,ServerPlayer player) {
-        for (String key:List.of("工具箱",LineOrders.BOX)) {
-            var pos=w.site(key);
-            if (pos==null || !w.level.hasChunkAt(pos) || !w.level.mayInteract(player,pos)
-                    || !CrewSpace.mayUse(w.level,pos,w.band.commander) || HandStorage.locked(w.level,pos)
-                    || HandStorage.streetBin(w.level,pos) || !HandStorage.unlocks(w.level,pos,w.hand)) continue;
-            var box=HandStorage.forOrder(w.level,w.band,pos);
-            if (box==null) continue;
-            for (int i=0; i<box.getContainerSize(); i++) {
-                var stack=box.getItem(i);
-                if (cutter(stack) && CrewOrder.count(box,stack)>w.reserve(key,stack)) return key;
-            }
-        }
-        return null;
-    }
+
 }

@@ -51,6 +51,43 @@ final class LineWork {
         return tools.layout;
     }
 
+    private static void request(CrewOrder w, ItemStack kind, int amount) {
+        if (w.book.contains("后备箱") || w.book.contains("后备箱2")) {
+            w.job.put("Restock",kind.copyWithCount(Math.min(kind.getMaxStackSize(),amount))
+                    .save(new net.minecraft.nbt.CompoundTag()));
+            w.actor.putString("Message","去后备箱补 "+kind.getHoverName().getString()+" ×"+amount);
+        } else w.pause("等待补料 "+kind.getHoverName().getString()+" ×"+amount+"，补齐自动开工");
+    }
+
+    // Slot 6 is separate from placement stock and the cutter. Only credit the
+    // depot once it accepts the transfer, then re-evaluate the original bill.
+    private static void restock(CrewOrder w, ServerPlayer player) {
+        var wanted = ItemStack.of(w.job.getCompound("Restock"));
+        var carried = w.bag.getItem(6);
+        if (wanted.isEmpty()) { w.pause("补料清单无效，请核对订单"); return; }
+        if (carried.isEmpty()) {
+            String from = w.fetch(SupplyPlan.Need.BUILD,wanted.getItem().toString(),FieldSupply.BACKUPS,
+                    LineOrders.BOX, stack -> CrewOrder.same(wanted,stack),wanted.getCount(),6,true);
+            if (from!=null && from.isEmpty()) {
+                w.job.remove("Restock");
+                w.pause("等待补料 "+wanted.getHoverName().getString()+" ×"+wanted.getCount()+"，补齐自动开工");
+            }
+            return;
+        }
+        if (!CrewOrder.same(carried,wanted)) { w.pause("补料与清单不符，暂停核对"); return; }
+        var pos = w.site(LineOrders.BOX);
+        if (pos==null || !w.level.hasChunkAt(pos) || !w.level.mayInteract(player,pos)
+                || HandStorage.streetBin(w.level,pos) || HandStorage.locked(w.level,pos)) {
+            w.pause("建材箱未加载、被锁或未授权，保留已领材料"); return;
+        }
+        var dest = w.box(LineOrders.BOX);
+        if (dest==null) return;
+        w.put(dest,6,carried.getCount());
+        if (!w.bag.getItem(6).isEmpty()) { w.pause("建材箱已满，保留剩余材料"); return; }
+        w.job.remove("Restock");
+        w.actor.remove("Message");
+    }
+
     static void tick(CrewOrder w) {
         if (!w.job.getString("World").equals(w.level.dimension().location().toString())) {
             w.pause("请返回施工维度"); return;
@@ -71,6 +108,10 @@ final class LineWork {
         var pos = cell.pos();
         var issue = check(w.level,w.band,player,cell,false);
         if (issue!=null) { w.pause(issue+" "+pos.toShortString()); return; }
+        if (w.job.contains("Restock")) {
+            restock(w,player);
+            return;
+        }
         var item = new ItemStack(cell.block());
         if (w.bag.getItem(0).isEmpty()) {
             var chest = LineOrders.boxPos(w.level,w.book);
@@ -84,7 +125,7 @@ final class LineWork {
                 var missing = LineOrders.missing(w.book,LineOrders.bill(plan),inventory);
                 if (!missing.isEmpty()) {
                     var row=missing.entrySet().iterator().next();
-                    w.pause("等待补料 "+row.getKey().getName().getString()+" ×"+row.getValue()+"，补齐自动开工");
+                    request(w,new ItemStack(row.getKey()),row.getValue());
                     return;
                 }
             }
@@ -92,7 +133,8 @@ final class LineWork {
             while (run<item.getMaxStackSize() && index+run<plan.cells().size()
                     && plan.cells().get(index+run).block()==cell.block()) run++;
             if (w.take(LineOrders.BOX,inventory,item,run,0)==0) {
-                w.pause("建材箱缺 "+item.getHoverName().getString()+" 或触及保留量，补齐后继续"); return;
+                request(w,item,run);
+                return;
             }
             w.actor.remove("Message");
             return;
@@ -103,6 +145,20 @@ final class LineWork {
             if (++tools.routeTicks>45 || w.hand.brain.routeDeferred(pos)) {
                 tools.routeTicks=0;
                 w.pause("施工点无安全通路，请清障或搭脚手架 "+pos.toShortString()); return;
+            }
+            // A path can finish as soon as the worker enters the adjacent tile.
+            // If the shoulder still clips the build cell, finish the last half step.
+            var feet=w.hand.blockPosition();
+            if (feet.distManhattan(pos)==1 && feet.getY()==pos.getY() && w.hand.onGround()
+                    && new AABB(pos).intersects(w.hand.getBoundingBox())
+                    && w.level.getBlockState(feet.below()).isFaceSturdy(w.level,feet.below(),Direction.UP)
+                    && w.level.getFluidState(feet).isEmpty()) {
+                var center=net.minecraft.world.phys.Vec3.atBottomCenterOf(feet);
+                if (w.level.noCollision(w.hand,w.hand.getBoundingBox().move(center.subtract(w.hand.position())))) {
+                    w.hand.getNavigation().stop();
+                    w.hand.getMoveControl().setWantedPosition(center.x,center.y,center.z,0.8);
+                    return;
+                }
             }
             w.hand.brain.walkToStorage(pos,1.0);
             return;

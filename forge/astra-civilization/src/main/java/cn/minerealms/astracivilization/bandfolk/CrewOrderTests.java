@@ -2,6 +2,7 @@ package cn.minerealms.astracivilization.bandfolk;
 
 import java.util.*;
 import net.minecraft.core.*;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.EntityType;
@@ -39,6 +40,11 @@ public final class CrewOrderTests {
         if (ModList.get().isLoaded("gtceu")) FactoryChecks.factory(t,false,false); else t.succeed();
     }
 
+    @GameTest(template="hand_meadow",batch="gt_backups",timeoutTicks=2300)
+    public static void backupFactory(GameTestHelper t) {
+        if (ModList.get().isLoaded("gtceu")) FactoryChecks.factory(t,false,false,true); else t.succeed();
+    }
+
     @GameTest(template="hand_meadow",batch="gt_load",timeoutTicks=1900)
     public static void manifest(GameTestHelper t) {
         if (ModList.get().isLoaded("gtceu") && ModList.get().isLoaded("immersiveastra")) FactoryChecks.factory(t,true,false);
@@ -50,6 +56,44 @@ public final class CrewOrderTests {
         if (ModList.get().isLoaded("gtceu") && ModList.get().isLoaded("immersiveastra")) FactoryChecks.factory(t,true,true);
         else t.succeed();
     }
+    @GameTest(template="hand_meadow",batch="supply_detour",timeoutTicks=680)
+    public static void skipSealedStoreAndRespectOtherReserves(GameTestHelper t) {
+        var level=t.getLevel();
+        var pad=t.absolutePos(BlockPos.ZERO).atY(224);
+        var band=new Band(UUID.randomUUID());
+        BandData.get(level).add(band);
+        level.setDayTime(2000);
+        for (var tile:BlockPos.betweenClosed(pad.offset(-11,-1,-2),pad.offset(7,-1,3))) {
+            level.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+            for(int y=1;y<5;y++) level.setBlockAndUpdate(tile.above(y),Blocks.AIR.defaultBlockState());
+        }
+        var kind=net.minecraft.world.item.Items.REDSTONE;
+        var sample=new ItemStack(kind);
+        var sink=box(level,band,"交付箱",pad.south(2),sample.copyWithCount(4));
+        var first=box(level,band,"仓库",pad.east(4),sample.copyWithCount(12));
+        var second=box(level,band,"仓库2",pad.west(7),sample.copyWithCount(13));
+        for (var p:BlockPos.betweenClosed(pad.offset(2,0,-2),pad.offset(2,3,3)))
+            level.setBlockAndUpdate(p,Blocks.IRON_BLOCK.defaultBlockState());
+        var row=sample.save(new CompoundTag());
+        row.putInt("Min",1);
+        row.putString("Box","仓库2");
+        var keep=new CompoundTag();
+        keep.put("S1",row);
+        band.workOrder.put("Keep",keep);
+        var worker=hand(level,band,pad,Profession.WARDEN);
+        CrewOrders.start(band,band.commander,worker,null,sample,16);
+        var job=band.workOrder.getCompound("Job");
+        var id=job.getUUID("Id");
+        t.succeedWhen(()->{
+            t.assertTrue(!job.getBoolean("Active") && sink.countItem(kind)==16 && second.countItem(kind)==1
+                    && first.countItem(kind)==12 && id.equals(job.getUUID("Id")) && worker.jobs.freight.isEmpty()
+                    && level.getBlockState(pad.east(2)).is(Blocks.IRON_BLOCK)
+                    && worker.getPersistentData().getCompound("BandfolkSupplySTOCK").getCompound("仓库")
+                            .getString("Reason").equals("BLOCKED"),
+                    "No detour or wrong inventory "+CrewOrders.summary(band.workOrder)+" "+worker.position());
+        });
+    }
+
     @GameTest(template="hand_meadow",batch="crew_sealed",timeoutTicks=560)
     public static void wallAndReload(GameTestHelper t) {
         var level=t.getLevel();

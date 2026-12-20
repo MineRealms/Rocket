@@ -106,7 +106,7 @@ final class HandRecovery {
                 && (team != null || !hand.getBrain().isActive(Activity.MEET));
         if (!canHelp && patient != null) stopSeeking();
         if (patient != null) {
-            patient = aid.select(level, canLeave, other -> canTreat(other, team));
+            patient = aid.select(level, canLeave, other -> canTreat(other, team), hand.mind::aidCost);
             if (patient == null) stopSupply();
         }
         if (supplyPath != null) {
@@ -122,13 +122,13 @@ final class HandRecovery {
 
         boolean needsMeal = hand.tickCount >= nextUse && (needsFood() || needsPotion());
         if (needsMeal && critical && recover(level, team, canLeave)) return true;
-        if (!hand.isBaby() && hand.brain.armFromGround(canLeave)) return true;
+        if (!hand.protectedResident() && !hand.isBaby() && hand.brain.armFromGround(canLeave)) return true;
         if (canHelp) {
-            patient = aid.select(level, canLeave, other -> canTreat(other, team));
+            patient = aid.select(level, canLeave, other -> canTreat(other, team), hand.mind::aidCost);
             if (patient != null && help(level, team, canLeave)) return true;
         }
         if (needsMeal && !critical && recover(level, team, canLeave)) return true;
-        if (hand.isBaby() || !NpcMedicine.needsGear(hand, HandEntity::isCombatGear)) return false;
+        if (hand.protectedResident() || hand.isBaby() || !NpcMedicine.needsGear(hand, HandEntity::isCombatGear)) return false;
         return takeGear(hand.valuables) || takeGear(hand.getInventory()) || seekBox(level, team, canLeave, Errand.GEAR);
     }
 
@@ -242,7 +242,12 @@ final class HandRecovery {
                 source.setChanged();
                 hand.getLookControl().setLookAt(patient, 30, 30);
                 hand.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+                float before = patient.getHealth();
+                int hunger = patient.hunger();
+                boolean regen = patient.hasEffect(MobEffects.REGENERATION);
                 needed.consume(dose);
+                if (patient.getHealth() > before || patient.hunger() < hunger || !regen && patient.hasEffect(MobEffects.REGENERATION))
+                    hand.mind.helped(patient);
                 stopSeeking();
                 return true;
             }
@@ -300,7 +305,7 @@ final class HandRecovery {
         for (BlockPos pos : boxes.stream().sorted(Comparator.comparingDouble(p -> p.distToCenterSqr(hand.position()))).limit(16).toList()) {
             String key = foodStore(level,team,pos,task);
             Container inventory = supplies(level,team,pos,key);
-            if (inventory == null || supplySlot(inventory,task,team,key) < 0) continue;
+            if (inventory == null || supplySlot(inventory,task,team,key,pos) < 0) continue;
             if (takeFromBox(level, team, pos, task)) return true;
             if (!canLeave) continue;
             if (routes++ >= 4) break;
@@ -360,8 +365,8 @@ final class HandRecovery {
         var container = supplies(level,team,pos,key);
         if (container == null || !ForgeEventFactory.getMobGriefingEvent(level, hand)) return false;
         boolean took = switch (task) {
-            case MEAL -> takeMeal(container, supplySlot(container,task,team,key));
-            case GEAR -> takeGear(container);
+            case MEAL -> takeMeal(container, supplySlot(container,task,team,key,pos));
+            case GEAR -> takeGear(container, supplySlot(container,task,team,key,pos));
             case AID -> packMedicine(container);
         };
         if (!took) return false;
@@ -388,7 +393,12 @@ final class HandRecovery {
         return HandStorage.forOrder(level,team,pos);
     }
 
-    private int supplySlot(Container inventory,Errand task,BandData.Band team,String key) {
+    private int supplySlot(Container inventory,Errand task,BandData.Band team,String key,BlockPos pos) {
+        // When logging, the last axe is work equipment, not a free upgrade for a bystander.
+        if (task == Errand.GEAR && team != null && team.project != null && team.project.kind == HandTerrain.Kind.FELL
+                && team.strongbox != null && team.strongbox.equals(BandService.canonical((ServerLevel)hand.level(), pos)))
+            return NpcMedicine.gearSlot(inventory, hand, stack -> HandEntity.isCombatGear(stack)
+                    && !stack.canPerformAction(net.minecraftforge.common.ToolActions.AXE_DIG), hand::canStowReplacedGear);
         if (key==null) return slot(inventory,task);
         if (hand.tickCount < nextUse) return -1;
         for (int i=0; i<inventory.getContainerSize(); i++) {
@@ -420,7 +430,10 @@ final class HandRecovery {
     }
 
     private boolean takeGear(Container inventory) {
-        int slot = gearSlot(inventory);
+        return takeGear(inventory, gearSlot(inventory));
+    }
+
+    private boolean takeGear(Container inventory, int slot) {
         if (slot < 0) return false;
         var gear = inventory.removeItem(slot, 1);
         if (gear.isEmpty()) return false;
