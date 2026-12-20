@@ -23,7 +23,6 @@ import com.gregtechceu.gtceu.common.data.GTItems;
 import com.gregtechceu.gtceu.common.data.GTMaterials;
 import com.gregtechceu.gtceu.common.data.GTMachines;
 import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
-import com.gregtechceu.gtceu.config.ConfigHolder;
 import com.gregtechceu.gtceu.data.recipe.CustomTags;
 import com.gregtechceu.gtceu.data.recipe.builder.GTRecipeBuilder;
 import com.lowdragmc.lowdraglib.gui.texture.ProgressTexture;
@@ -47,6 +46,7 @@ import java.util.function.Consumer;
 
 import static com.gregtechceu.gtceu.api.data.tag.TagPrefix.dust;
 import static com.gregtechceu.gtceu.api.data.tag.TagPrefix.plate;
+import static com.gregtechceu.gtceu.api.data.tag.TagPrefix.foil;
 import static com.gregtechceu.gtceu.api.pattern.Predicates.*;
 
 /** Ground traction wells and the two elevator families' independent production bays. */
@@ -96,9 +96,49 @@ public final class HeavyElevatorModules {
     private static final MultiblockMachineDefinition[] DRIVES = new MultiblockMachineDefinition[STAGES.length];
     private static ItemEntry<Item> railLaminate;
 
+    private static MultiblockMachineDefinition warp;
+    static Item cartridge(){return WarpParts.items.get("phase_cartridge").get();}
+    private static com.gregtechceu.gtceu.api.pattern.BlockPattern warpPattern(MultiblockMachineDefinition definition){
+        var pattern = FactoryBlockPattern.start(RelativeDirection.RIGHT, RelativeDirection.UP, RelativeDirection.BACK);
+        for(int z=0;z<32;z++) pattern.aisle(WarpLayout.slice(z));
+        return pattern.where('S', controller(blocks(definition.getBlock())))
+                .where('H',blocks(GTBlocks.HIGH_POWER_CASING.get()))
+                .where('T',blocks(GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.get()))
+                .where('D',blocks(GTMachines.ENERGY_OUTPUT_HATCH[UV].getBlock()))
+                .where('E',blocks(GTMachines.ENERGY_INPUT_HATCH[UV].getBlock()))
+                .where('M',abilities(PartAbility.MAINTENANCE))
+                .where('I',abilities(PartAbility.IMPORT_ITEMS))
+                .where('W',blocks(WarpParts.blocks.get("warp_coil").get()))
+                .where('C',blocks(WarpParts.blocks.get("warp_cooler").get()))
+                .where('P',blocks(WarpParts.blocks.get("warp_pillar").get()))
+                .where('N',blocks(WarpParts.blocks.get("warp_node").get()))
+                .where(' ',any()).build();
+    }
+
+    static BlockPos warpCorner(WarpMachine m){
+        var right=RelativeDirection.RIGHT.getRelativeFacing(m.getFrontFacing(),m.getUpwardsFacing(),false);
+        var back=RelativeDirection.BACK.getRelativeFacing(m.getFrontFacing(),m.getUpwardsFacing(),false);
+        var a=m.getPos().relative(right,-15);
+        var b=a.relative(right,31).relative(back,31);
+        return new BlockPos(Math.min(a.getX(),b.getX()),a.getY(),Math.min(a.getZ(),b.getZ()));
+    }
+
+    static boolean warpOrbit(net.minecraft.server.level.ServerLevel level,BlockPos base,java.util.UUID owner){
+        if(!level.dimension().equals(cn.minerealms.ImmersiveAstra.station.StationService.host(level.getServer())))return false;
+        var station=cn.minerealms.ImmersiveAstra.station.StationData.get(level.getServer()).at(base.getX(),base.getZ());
+        return station!=null && station.status==cn.minerealms.ImmersiveAstra.station.StationData.Status.READY
+                && station.orbiting(station.body) && (owner==null || station.canBuild(owner))
+                && station.contains(base.getX(),base.getZ()) && station.contains(base.getX()+31,base.getZ()+31);
+    }
+
     private HeavyElevatorModules() {}
 
     public static void init(IEventBus bus) {
+        var warpBlocks = net.minecraftforge.registries.DeferredRegister.create(net.minecraft.core.registries.Registries.BLOCK,"immersiveastra");
+        var warpItems = net.minecraftforge.registries.DeferredRegister.create(net.minecraft.core.registries.Registries.ITEM,"immersiveastra");
+        WarpParts.register(warpBlocks::register,warpItems::register);
+        warpBlocks.register(bus);
+        warpItems.register(bus);
         railLaminate = LaunchComplexRegistration.REGISTRATE.item("heavy_elevator_rail_laminate", Item::new)
                 .lang("Laminated Traction Rail").register();
         bus.addGenericListener(GTRecipeType.class, HeavyElevatorModules::registerRecipeTypes);
@@ -109,7 +149,7 @@ public final class HeavyElevatorModules {
         for (Bay bay : Bay.values()) {
             ResourceLocation id = id(bay.id);
             var type = new GTRecipeType(id, GTRecipeTypes.MULTIBLOCK)
-                    .setMaxIOSize(5, bay.fluidOutput() ? 0 : 2, 2, bay.fluidOutput() ? 2 : 0)
+                    .setMaxIOSize(bay == Bay.STANDARD_ASSEMBLY ? 11 : 5, bay.fluidOutput() ? 0 : 2, 2, bay.fluidOutput() ? 2 : 0)
                     .setProgressBar(GuiTextures.PROGRESS_BAR_ARROW, ProgressTexture.FillDirection.LEFT_TO_RIGHT)
                     .setEUIO(IO.IN);
             GTRegistries.register(BuiltInRegistries.RECIPE_TYPE, id, type);
@@ -120,6 +160,11 @@ public final class HeavyElevatorModules {
     }
 
     private static void registerMachines(GTCEuAPI.RegisterEvent<ResourceLocation, MachineDefinition> event) {
+        warp = LaunchComplexRegistration.REGISTRATE.multiblock("warp_field_generator", WarpMachine::new)
+                .langValue("Warp Field Generator").rotationState(RotationState.NON_Y_AXIS)
+                .allowFlip(false).allowExtendedFacing(false).tier(UV)
+                .pattern(HeavyElevatorModules::warpPattern)
+                .workableCasingModel(CASING_MODEL, OVERLAY_MODEL).register();
         for (int index = 0; index < DRIVES.length; index++) {
             int stage = index + 1;
             DRIVES[index] = LaunchComplexRegistration.REGISTRATE.multiblock("heavy_elevator_drive_mk_" + stage,
@@ -279,8 +324,7 @@ public final class HeavyElevatorModules {
         if (drive == null) return 0;
         if (!drive.isFormed() || drive.getParts().isEmpty()) {
             // GT can restore the formed flag before rebuilding its transient Hatch list.
-            if (!drive.checkPatternWithLock()) return 0;
-            if (!drive.isFormed() || drive.getParts().isEmpty()) drive.onStructureFormed();
+            if (!ElevatorFormation.tryForm(drive)) return 0;
         }
         return drive.getParts().isEmpty() ? 0 : drive.stage();
     }
@@ -295,17 +339,70 @@ public final class HeavyElevatorModules {
         return drive != null && drive.powered();
     }
 
+    record DriveSnapshot(int tier, long energy) {}
+
+    static DriveSnapshot driveSnapshot(ServerLevel level, BlockPos wellBaseCenter) {
+        var drive = formedDrive(level, wellBaseCenter);
+        if (drive == null) return new DriveSnapshot(0, 0);
+        var lock = drive.getPatternLock();
+        if (!lock.tryLock()) return new DriveSnapshot(0, 0);
+        try {
+            return new DriveSnapshot(drive.stage(), drive.energyStored());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    static int fundJourney(ServerLevel level, BlockPos wellBaseCenter, long energy) {
+        var drive = formedDrive(level, wellBaseCenter);
+        if (drive == null || !level.getServer().isSameThread()) return 0;
+        var lock = drive.getPatternLock();
+        if (!lock.tryLock()) return 0;
+        try {
+            return drive.isFormed() && drive.draw(energy) ? drive.stage() : 0;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    static long recoverJourneyEnergy(ServerLevel level, BlockPos wellBaseCenter, long energy) {
+        var drive = formedDrive(level, wellBaseCenter);
+        if (drive == null || !level.getServer().isSameThread()) return -1;
+        var lock = drive.getPatternLock();
+        if (!lock.tryLock()) return -1;
+        try {
+            return drive.isFormed() ? drive.recover(energy) : -1;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    static boolean canDrawDriveEnergy(ServerLevel level, BlockPos wellBaseCenter, long energy) {
+        return driveEnergy(level, wellBaseCenter, energy, false);
+    }
+
     public static boolean drawDriveEnergy(ServerLevel level, BlockPos wellBaseCenter, long energy) {
+        return driveEnergy(level, wellBaseCenter, energy, true);
+    }
+
+    private static boolean driveEnergy(ServerLevel level, BlockPos wellBaseCenter, long energy, boolean debit) {
         if (!level.getServer().isSameThread()) return false;
         var drive = formedDrive(level, wellBaseCenter);
-        return drive != null && drive.draw(energy);
+        if (drive == null) return false;
+        var lock = drive.getPatternLock();
+        if (!lock.tryLock()) return false;
+        try {
+            return drive.isFormed() && (debit ? drive.draw(energy) : drive.canDraw(energy));
+        } finally {
+            lock.unlock();
+        }
     }
 
     public static void addRecipes(Consumer<FinishedRecipe> provider) {
         addStandardRecipes(provider);
+        addWarpRecipes(provider);
         // The same mod supports GTCEu profiles that stop at UV.
-        if (!ConfigHolder.INSTANCE.machines.highTierContent
-                || registeredItem("gtceu", "uhv_machine_hull") == null || DRIVES[0] == null) return;
+        if (!ElevatorTerminals.heavyRecipesEnabled() || DRIVES[0] == null) return;
 
         Item frame = registeredItem("gtnn", "component_assline_casing_uhv");
         if (frame != null) {
@@ -362,6 +459,99 @@ public final class HeavyElevatorModules {
         }
         productionRecipes(provider);
     }
+
+    private static void addWarpRecipes(Consumer<FinishedRecipe> provider) {
+        if (warp == null || Bay.STANDARD_ASSEMBLY.recipes == null) return;
+        var ground = GTRecipeTypes.ASSEMBLY_LINE_RECIPES;
+        var space = Bay.STANDARD_ASSEMBLY.recipes;
+        var pbi = GTMaterials.Polybenzimidazole;
+        var solder = GTMaterials.SolderingAlloy;
+        var panel = AstraIndustryRecipes.ORBITAL_THERMAL_PANEL.get();
+        var carriage = AstraIndustryRecipes.GUIDANCE_CARRIAGE.get();
+        ground.recipeBuilder(id("warp/substrate"))
+                .inputItems(plate,GTMaterials.NaquadahAlloy,16).inputItems(plate,GTMaterials.TungstenSteel,16)
+                .inputItems(foil,pbi,32).inputItems(CustomTags.ZPM_CIRCUITS,2).inputFluids(solder.getFluid(576))
+                .scannerResearch(r -> r.researchStack(new ItemStack(AstraIndustryRecipes.ORBITAL_LOAD_RING.get()))
+                        .researchId("immersiveastra/warp/substrate").EUt(GTValues.VA[GTValues.LuV]).duration(1200))
+                .outputItems(substrate(8)).EUt(GTValues.VA[GTValues.ZPM]).duration(1200).save(provider);
+        ground.recipeBuilder(id("warp/shield"))
+                .inputItems(plate,GTMaterials.Iridium,8).inputItems(plate,GTMaterials.TungstenSteel,8)
+                .inputItems(foil,GTMaterials.Platinum,16).inputItems(GTItems.SENSOR_ZPM.get()).inputFluids(pbi.getFluid(576))
+                .scannerResearch(r -> r.researchStack(new ItemStack(panel))
+                        .researchId("immersiveastra/warp/shield").EUt(GTValues.VA[GTValues.LuV]).duration(1200))
+                .outputItems(shield(4)).EUt(GTValues.VA[GTValues.ZPM]).duration(1600).save(provider);
+        ground.recipeBuilder(id("warp/controller"))
+                .inputItems(GTMachines.HULL[UV].asStack()).inputItems(CustomTags.UV_CIRCUITS,4)
+                .inputItems(GTItems.SENSOR_UV.get(),2).inputItems(GTItems.EMITTER_UV.get(),2)
+                .inputItems(GTBlocks.HIGH_POWER_CASING.asStack(4)).inputFluids(solder.getFluid(1152))
+                .stationResearch(r -> r.researchStack(new ItemStack(carriage))
+                        .researchId("immersiveastra/warp/controller").EUt(GTValues.VA[GTValues.ZPM]).CWUt(32))
+                .outputItems(warp.asStack()).EUt(UV_EUT).duration(3600).save(provider);
+        space.recipeBuilder(id("warp/coil"))
+                .inputItems(substrate(4)).inputItems(shield(2)).inputItems(plate,GTMaterials.NaquadahAlloy,16)
+                .inputItems(CustomTags.UV_CIRCUITS,1).inputItems(GTItems.ELECTRIC_MOTOR_UV.get(),2)
+                .inputFluids(pbi.getFluid(576)).inputFluids(solder.getFluid(576))
+                .outputItems(WarpParts.stack("warp_coil",4)).EUt(UV_EUT).duration(1200).save(provider);
+        space.recipeBuilder(id("warp/pillar"))
+                .inputItems(substrate(4)).inputItems(shield(2)).inputItems(plate,GTMaterials.Darmstadtium,8)
+                .inputItems(GTItems.SENSOR_UV.get(),2).inputItems(GTItems.EMITTER_UV.get(),2)
+                .inputFluids(pbi.getFluid(1152)).inputFluids(GTMaterials.Lubricant.getFluid(1000))
+                .outputItems(WarpParts.stack("warp_pillar",4)).EUt(UV_EUT).duration(2400).save(provider);
+        space.recipeBuilder(id("warp/cooler"))
+                .inputItems(substrate(2)).inputItems(shield(2)).inputItems(plate,GTMaterials.Iridium,8)
+                .inputItems(GTItems.ELECTRIC_PUMP_UV.get(),2).inputItems(panel,4)
+                .inputFluids(pbi.getFluid(576)).inputFluids(GTMaterials.Lubricant.getFluid(2000))
+                .outputItems(WarpParts.stack("warp_cooler",2)).EUt(UV_EUT).duration(1600).save(provider);
+        space.recipeBuilder(id("warp/core"))
+                .inputItems(substrate(3)).inputItems(shield(1)).inputItems(GTItems.FIELD_GENERATOR_UV.get(),2)
+                .inputItems(CustomTags.UV_CIRCUITS,4).inputItems(carriage)
+                .inputFluids(solder.getFluid(1152)).inputFluids(pbi.getFluid(1152))
+                .outputItems(WarpParts.stack("raw_field_core",1)).EUt(UV_EUT).duration(3600).save(provider);
+        var old = registeredItem("mrarmory","uv_heliostat");
+        if (old!=null) space.recipeBuilder(id("warp/legacy_core"))
+                .inputItems(old).inputItems(substrate(2)).inputItems(shield(1)).inputItems(carriage)
+                .inputFluids(solder.getFluid(1152)).inputFluids(pbi.getFluid(1152))
+                .outputItems(WarpParts.stack("raw_field_core",1)).EUt(UV_EUT).duration(3600).save(provider);
+        var nodes = space.recipeBuilder(id("warp/node"))
+                .inputItems(WarpParts.stack("raw_field_core",4)).inputItems(substrate(4)).inputItems(shield(6))
+                .inputItems(GTItems.ROBOT_ARM_UV.get(),4).inputItems(GTMachines.HULL[UV].asStack(4))
+                .inputFluids(solder.getFluid(2304)).inputFluids(pbi.getFluid(2304));
+        for(var seal : WarpSeals.resolve(net.minecraftforge.fml.ModList.get()::isLoaded)){
+            String name="field_seal_"+seal.mod();
+            var recipe=space.recipeBuilder(id("warp/" + name)).inputItems(substrate(1)).inputItems(shield(1))
+                    .inputFluids(solder.getFluid(576));
+            seal.ingredients().forEach(stack -> recipe.inputItems(stack));
+            if(seal.mod().equals("gtca") || seal.mod().equals("gtnn"))
+                recipe.inputItems(plate,GTMaterials.Iridium,16);
+            if(seal.fallback())recipe.inputItems(GTItems.FIELD_GENERATOR_UV.get(),2);
+            if(seal.mod().equals("astralsorcery")){
+                var fluid=BuiltInRegistries.FLUID.get(ResourceLocation.parse("astralsorcery:liquid_starlight"));
+                if(fluid==null || fluid==net.minecraft.world.level.material.Fluids.EMPTY)
+                    recipe.inputItems(GTItems.EMITTER_UV.get(),4);
+                else recipe.inputFluids(new net.minecraftforge.fluids.FluidStack(fluid,4000));
+            }
+            recipe.outputItems(WarpParts.stack(name,1)).EUt(UV_EUT).duration(1800).save(provider);
+            nodes.inputItems(WarpParts.stack(name,4));
+        }
+        nodes.outputItems(WarpParts.stack("warp_node",4)).EUt(UV_EUT).duration(6000).save(provider);
+        space.recipeBuilder(id("warp/cartridge"))
+                .inputItems(substrate(1)).inputItems(dust,GTMaterials.Platinum,4).inputItems(dust,GTMaterials.Iridium,1)
+                .inputItems(foil,pbi,8).inputFluids(GTMaterials.Helium3.getFluid(125))
+                .outputItems(WarpParts.stack("phase_cartridge",4)).EUt(UV_EUT).duration(1200).save(provider);
+        if(!ElevatorTerminals.heavyRecipesEnabled() || Bay.ASSEMBLY.recipes==null)return;
+        Bay.ASSEMBLY.recipes.recipeBuilder(id("warp/heavy_coil"))
+                .inputItems(substrate(12)).inputItems(shield(6)).inputItems(plate,GTMaterials.NaquadahAlloy,48)
+                .inputItems(CustomTags.UV_CIRCUITS,3).inputItems(GTItems.ELECTRIC_MOTOR_UV.get(),6)
+                .inputFluids(pbi.getFluid(1728)).inputFluids(solder.getFluid(1728))
+                .outputItems(WarpParts.stack("warp_coil",12)).EUt(UHV_EUT).duration(1200).save(provider);
+        Bay.ASSEMBLY.recipes.recipeBuilder(id("warp/heavy_cartridge"))
+                .inputItems(substrate(4)).inputItems(dust,GTMaterials.Platinum,16).inputItems(dust,GTMaterials.Iridium,4)
+                .inputItems(foil,pbi,32).inputFluids(GTMaterials.Helium3.getFluid(500))
+                .outputItems(WarpParts.stack("phase_cartridge",16)).EUt(UHV_EUT).duration(1600).save(provider);
+    }
+
+    private static ItemStack substrate(int count){return WarpParts.stack("phase_substrate",count);}
+    private static ItemStack shield(int count){return WarpParts.stack("magnetic_shield_pack",count);}
 
     private static void addStandardRecipes(Consumer<FinishedRecipe> provider) {
         if (Bay.STANDARD_ASSEMBLY.definition == null) return;

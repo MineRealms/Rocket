@@ -14,8 +14,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -31,7 +33,7 @@ public final class BandService {
         return false;
     }
     private static long day(ServerLevel level) { return Math.floorDiv(level.getServer().overworld().getDayTime(),24000L); }
-    private static HandEntity loaded(ServerLevel context, UUID id) {
+    static HandEntity loaded(ServerLevel context, UUID id) {
         for (ServerLevel level:context.getServer().getAllLevels())
             if (level.getEntity(id) instanceof HandEntity hand) return hand;
         return null;
@@ -381,7 +383,7 @@ public final class BandService {
                     : "bandfolk.status.confirm_party_invite", inviter.getDisplayName())
                     .withStyle(style -> style.withUnderlined(true).withClickEvent(new net.minecraft.network.chat.ClickEvent(
                             net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND,
-                            "/bandfolk_accept " + crew.commander + " " + crew.offerToken)));
+                            "/ia crew accept " + crew.commander + " " + crew.offerToken)));
             recipient.sendSystemMessage(confirm);
         }
         tell(inviter, "pending");
@@ -403,7 +405,8 @@ public final class BandService {
     }
     @SubscribeEvent public static void registerConsent(net.minecraftforge.event.RegisterCommandsEvent event) {
         var uuid=net.minecraft.commands.arguments.UuidArgument.uuid();
-        event.getDispatcher().register(net.minecraft.commands.Commands.literal("bandfolk_accept")
+        event.getDispatcher().register(net.minecraft.commands.Commands.literal("ia")
+                .then(net.minecraft.commands.Commands.literal("crew").then(net.minecraft.commands.Commands.literal("accept")
                 .then(net.minecraft.commands.Commands.argument("commander",uuid)
                 .then(net.minecraft.commands.Commands.argument("offer",uuid).executes(ctx->{
                     var p=ctx.getSource().getPlayerOrException();
@@ -413,7 +416,7 @@ public final class BandService {
                     if (band == null) return 0;
                     var inviter = p.getServer().getPlayerList().getPlayer(band.offerIssuer());
                     return inviter != null && acceptLink(p, inviter, band, token) ? 1 : 0;
-                }))));
+                }))))));
     }
     static boolean acceptLink(ServerPlayer player, ServerPlayer inviter, Band band, UUID token) {
         return (band.transfer || band.inviteParty != null) && token.equals(band.offerToken)
@@ -450,6 +453,17 @@ public final class BandService {
                 && e.getTarget() instanceof ServerPlayer inviter && accept(p,inviter)) {
             e.setCancellationResult(InteractionResult.SUCCESS); e.setCanceled(true);
         }
+    }
+
+    @SubscribeEvent
+    public static void preventCrewTrample(BlockEvent.FarmlandTrampleEvent event) {
+        if (event.getEntity() instanceof HandEntity hand && hand.commander() != null) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void equipReturningHands(EntityJoinLevelEvent event) {
+        if (event.loadedFromDisk() && !event.getLevel().isClientSide() && event.getEntity() instanceof HandEntity hand)
+            hand.equipStartingGear();
     }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;

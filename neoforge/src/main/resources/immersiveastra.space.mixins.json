@@ -1,23 +1,36 @@
 {
   "required": true,
   "package": "cn.minerealms.ImmersiveAstra.space.mixin",
+  "plugin": "cn.minerealms.ImmersiveAstra.space.mixin.SpaceMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "PlanetDetectorMixin",
+    "PlanetLevelTimeMixin",
+    "ArmoredDriverInputMixin",
+    "PlanetServerTimeMixin",
+    "GtcaElevatorTakeoverMixin",
+    "AstralSetupMixin",
     "OrbitalGravityMixin",
     "OrbitalMovementListenerMixin",
+    "MicrogravityPlayerMixin",
     "VacuumOxygenMixin",
     "VacuumWeatherMixin",
+    "VacuumPrecipitationMixin",
+    "PlanetSnowfallMixin",
     "HabitatIrrigationMixin",
     "SpaceBlockChangeMixin",
     "SpaceBucketMixin",
     "SpaceFirePlacementMixin",
     "SpaceFurnaceMixin",
-    "SpaceIgnitionItemMixin"
+    "SpaceIgnitionItemMixin",
+    "TaczRetrofitRecipeMixin"
   ],
   "injectors": {
     "defaultRequire": 1
   },
   "client": [
+    "PlanetLightmapMixin",
+    "PlanetSnowRenderMixin",
     "IrisUniformsMixin",
     "IrisSamplersMixin"
   ]

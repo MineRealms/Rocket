@@ -1,0 +1,7 @@
+{
+  "type": "bandfolk:mountain_base",
+  "biomes": "#bandfolk:has_structure/mountain_base",
+  "step": "surface_structures",
+  "spawn_overrides": {},
+  "terrain_adaptation": "beard_thin"
+}

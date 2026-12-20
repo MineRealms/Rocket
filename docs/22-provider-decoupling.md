@@ -1,6 +1,6 @@
 # 可选行星后端、Mixin 接管与底层解耦
 
-日期：2026-12-08。状态：架构决策与执行规范。D0 已提交 `db761cd`，含 GCYR 的完整地球任务、reload、非法 ACK 拒绝、关闭接管和恢复默认后的保存重进验证通过，见 [23 号记录](23-d0-provider-implementation.md)。配套玩法、源码审计、工业产线和 D0-D9 路线见 [21 号计划](21-orbital-industry-roadmap.md)。
+日期：2026-12-08。状态：架构决策与执行规范。D0 已提交 `db761cd`，含 GCYR 的完整地球任务、reload、非法 ACK 拒绝、关闭接管和恢复默认后的保存重进验证通过，见 [23 号记录](archive/23-d0-provider-implementation.md)。配套玩法、源码审计、工业产线和 D0-D9 路线见 [21 号计划](archive/21-orbital-industry-roadmap.md)。
 
 内容和近期顺序补充见 [24 号计划](24-space-program-and-industry.md)，天体/所有轨道客户端接管见 [25 号方案](25-celestial-simulation-and-rendering.md)。近期先完成太阳/日照权威数据与小型原型进度；GCYR 仍是当前运行目标，GTOCore 仍只作吸收来源。
 
@@ -25,7 +25,7 @@ GTOCore 的空间站、太阳能、研究和工业内容作为源码与资源吸
 
 ## 2. 当前需要解开的依赖
 
-以下是 D0 前的源码审计快照与迁移目标。已落地的目录、解析器、服务端快照/客户端 ACK、世界固定、功能委托与 GT 装填端口见 [23 号实现](23-d0-provider-implementation.md)；本文件中的完整任务、站点、研究与多后端契约仍含未来设计。
+以下是 D0 前的源码审计快照与迁移目标。已落地的目录、解析器、服务端快照/客户端 ACK、世界固定、功能委托与 GT 装填端口见 [23 号实现](archive/23-d0-provider-implementation.md)；本文件中的完整任务、站点、研究与多后端契约仍含未来设计。
 
 路径相对 `forge/src/main/`。
 
@@ -251,12 +251,12 @@ D0 不改默认航线物理参数，不引入新的生存站点 gate，不把多
 
 GCYR/Ad Astra/profile 未启用的场景也要回归：不因安装我方 Mod 就破坏未选择接管的内容。未适配版本不能默认标绿。关键 Mixin 未命中、资源不能守恒、同一实体有双控制器或旧世界绑定不明确时，停止开放该特性，先完成诊断和恢复。
 
-目前支持范围以 18-20 号历史记录及 [23 号 D0 验收](23-d0-provider-implementation.md) 为准；本文件不宣称 Ad Astra、双装世界、GTNN/GTCA 工业闭环或新空间站已经可用。GTOCore 吸收内容按我方对应玩法验收。本轮仅执行含 GCYR 的运行验证，无 GCYR 和其余矩阵是后续验证范围。
+目前支持范围以 18-20 号历史记录及 [23 号 D0 验收](archive/23-d0-provider-implementation.md) 为准；本文件不宣称 Ad Astra、双装世界、GTNN/GTCA 工业闭环或新空间站已经可用。GTOCore 吸收内容按我方对应玩法验收。本轮仅执行含 GCYR 的运行验证，无 GCYR 和其余矩阵是后续验证范围。
 
 ## 11. 核对入口
 
-- 当前实现：[GCYR 历史接入与状态](18-gcyr-integration.md)、[发射场](19-launch-complex.md)、[最近实测](20-launch-refinement.md)。
-- 玩法、源代码基线与工业细目：[轨道工业计划](21-orbital-industry-roadmap.md)。
+- 当前实现：[GCYR 历史接入与状态](archive/18-gcyr-integration.md)、[发射场](archive/19-launch-complex.md)、[最近实测](archive/20-launch-refinement.md)。
+- 玩法、源代码基线与工业细目：[轨道工业计划](archive/21-orbital-industry-roadmap.md)。
 - Ad Astra 1.20.1 分支：[固定源码版本](https://github.com/terrarium-earth/Ad-Astra/tree/5a986665e1d91e31c50321ff225a3fb23558ff35)，[Planet 记录](https://github.com/terrarium-earth/Ad-Astra/blob/5a986665e1d91e31c50321ff225a3fb23558ff35/common/src/main/java/earth/terrarium/adastra/api/planets/Planet.java)，[版本声明](https://github.com/terrarium-earth/Ad-Astra/blob/5a986665e1d91e31c50321ff225a3fb23558ff35/gradle.properties)。
 
 对 Ad Astra 的完整方法签名与 Mixin manifest 在 D8 实施前补齐；本轮不依据 1.21.1 文档猜写 1.20.1 的注入点。

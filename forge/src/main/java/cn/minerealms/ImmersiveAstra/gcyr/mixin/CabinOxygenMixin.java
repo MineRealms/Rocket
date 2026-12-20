@@ -2,10 +2,12 @@ package cn.minerealms.ImmersiveAstra.gcyr.mixin;
 
 import cn.minerealms.ImmersiveAstra.fauna.VenusFireBatVent;
 import cn.minerealms.ImmersiveAstra.environment.Habitats;
+import cn.minerealms.ImmersiveAstra.environment.PlanetClimate;
 import cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment;
 import cn.minerealms.ImmersiveAstra.rocket.RocketEntity;
 import cn.minerealms.ImmersiveAstra.platform.forge.IntegrationService;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.LivingEntity;
@@ -22,6 +24,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class CabinOxygenMixin {
     @Inject(method="oxygenTick",at=@At("HEAD"),cancellable=true,remap=false)
     private static void astra$cabin(LivingEntity entity,ServerLevel level,CallbackInfo callback) {
+        if (entity instanceof ServerPlayer && PlanetClimate.managesExpeditionHazards(level) && !entity.isEyeInFluid(FluidTags.WATER)) {
+            callback.cancel();
+            return;
+        }
         if (VenusFireBatVent.toleratesVenus(entity, level)) {
             callback.cancel();
             return;

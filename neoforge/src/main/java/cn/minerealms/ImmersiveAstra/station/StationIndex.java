@@ -8,110 +8,274 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
+import cn.minerealms.ImmersiveAstra.core.station.StationRegions;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
 
-/** Dimension-local claims. Both indexes are updated together on the server thread. */
+/** Station ID is permanent. A pilot's home and temporary visit are independent of site ownership. */
 final class StationIndex extends SavedData {
-    private final Map<UUID, StationService> services = new HashMap<>();
-    private final Map<UUID, UUID> routes = new HashMap<>();
-    private final Map<UUID, BlockPos> centers = new HashMap<>();
-    private final Map<BlockPos, UUID> owners = new HashMap<>();
+    static final int LIMIT = 16;
+    private final Map<UUID,StationService> services = new LinkedHashMap<>();
+    private final Map<BlockPos,StationService> centers = new HashMap<>();
+    private final Map<UUID,LinkedHashSet<UUID>> owners = new HashMap<>();
+    private final Map<UUID,UUID> homes = new HashMap<>(), routes = new HashMap<>();
+    // 256-block columns also index legacy 32-block cells without moving their structures.
+    private final Map<Long,List<StationService>> nearby = new HashMap<>();
+    private final BitSet slots = new BitSet();
+    private final Map<Integer,StationService> regions = new HashMap<>();
+    private static final net.minecraft.server.level.TicketType<UUID> ORBIT_TICKET =
+            net.minecraft.server.level.TicketType.create("astra_station_orbit", Comparator.<UUID>naturalOrder(), 60);
+    private int cursor;
 
     static StationIndex get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(new Factory<>(StationIndex::new, StationIndex::load),
                 "immersiveastra_s0_stations");
     }
 
-    BlockPos owned(UUID player) { return centers.get(player); }
-    UUID at(BlockPos center) { return owners.get(center); }
+    int count(UUID owner) { return owners.containsKey(owner) ? owners.get(owner).size() : 0; }
+    StationService byId(UUID id) { return services.get(id); }
+    StationService local(BlockPos center) { return centers.get(center); }
+    List<StationService> all() { return List.copyOf(services.values()); }
+    BlockPos owned(UUID player) {
+        var s = service(player);
+        return s == null ? null : s.center;
+    }
 
-    StationService service(UUID owner) { return services.get(owner); }
-
-    java.util.List<StationService> all() { return java.util.List.copyOf(services.values()); }
-
-    StationService byId(UUID id) {
-        for (var station : services.values()) if (station.id.equals(id)) return station;
+    StationService service(UUID owner) {
+        var selected = byId(homes.get(owner));
+        if (selected != null && !selected.sealed && selected.owns(owner)) return selected;
+        var ids = owners.get(owner);
+        if (ids != null) for (UUID id : ids) {
+            var s = services.get(id);
+            if (!s.sealed && s.owns(owner)) return s;
+        }
         return null;
     }
 
-    StationService local(BlockPos center) { return services.get(at(center)); }
+    private static long column(int x, int z) {
+        return net.minecraft.world.level.ChunkPos.asLong(x,z);
+    }
+
+    private void locate(StationService s, boolean add) {
+        if (add) centers.put(s.center,s);
+        else centers.remove(s.center);
+        int cx = s.center.getX() >> 8, cz = s.center.getZ() >> 8;
+        for (int x=cx-1;x<=cx+1;x++) for (int z=cz-1;z<=cz+1;z++) {
+            long key = column(x,z);
+            if (add) nearby.computeIfAbsent(key,k -> new ArrayList<>()).add(s);
+            else {
+                var values = nearby.get(key);
+                values.remove(s);
+                if (values.isEmpty()) nearby.remove(key);
+            }
+        }
+        int slot = StationRegions.legacySlotAt(s.center.getX(),s.center.getZ());
+        if (slot >= 0) {
+            if (add) slots.set(slot);
+            else if (centers.keySet().stream().noneMatch(p -> StationRegions.legacySlotAt(p.getX(),p.getZ()) == slot))
+                slots.clear(slot);
+            if (s.region && s.center.equals(anchor(slot))) {
+                if (add) regions.put(slot,s);
+                else regions.remove(slot,s);
+            }
+        }
+    }
+
+    private List<StationService> nearby(BlockPos pos) {
+        return nearby.getOrDefault(column(pos.getX() >> 8,pos.getZ() >> 8),List.of());
+    }
 
     StationService wing(BlockPos pos) {
-        for (var service : services.values()) {
-            if (service.deck >= 0 && StationWing.contains(service, pos)) return service;
+        for (var s : nearby(pos)) if (s.deck >= 0 && StationWing.contains(s,pos)) return s;
+        return null;
+    }
+
+    StationService protectedSite(double x, double z) {
+        var station = regions.get(StationRegions.allocationSlotAt(x,z));
+        return station != null && area(station.center).contains(x,z) ? station : null;
+    }
+
+    static StationRegions.Area area(BlockPos center) {
+        return new StationRegions.Area(center.getX(),center.getZ());
+    }
+
+    boolean hasClearance(BlockPos center) {
+        var candidate = area(center);
+        return centers.keySet().stream().allMatch(p -> candidate.hasClearance(area(p)));
+    }
+
+    static boolean fits(ServerLevel level, BlockPos center) {
+        int radius = StationRegions.HALF_WIDTH;
+        return level.getWorldBorder().isWithinBounds(center.offset(-radius,0,-radius))
+                && level.getWorldBorder().isWithinBounds(center.offset(radius-1,0,radius-1));
+    }
+
+    static BlockPos anchor(int slot) {
+        var r = StationRegions.at(slot);
+        return new BlockPos(r.x()+16,144,r.z()+16);
+    }
+
+    BlockPos allocate(ServerLevel level) {
+        for (int i=0; i<StationRegions.MAX_STATIONS; i++) {
+            int slot = (cursor+i) % StationRegions.MAX_STATIONS;
+            if (slots.get(slot)) continue;
+            var p = anchor(slot);
+            if (!fits(level,p) || !hasClearance(p)
+                    || !cn.minerealms.ImmersiveAstra.elevator.ElevatorRoutes.hasClearance(level,p)) continue;
+            cursor = (slot+1) % StationRegions.MAX_STATIONS;
+            return p;
         }
         return null;
     }
 
-    void visit(UUID pilot, UUID owner) {
-        if (owner.equals(pilot)) routes.remove(pilot);
-        else routes.put(pilot, owner);
-        setDirty();
+    void clearRoute(UUID pilot, UUID station) {
+        if (routes.remove(pilot,station)) setDirty();
     }
 
-    BlockPos destination(UUID pilot) {
-        var target = services.get(routes.getOrDefault(pilot, pilot));
-        return target != null && target.dock(pilot) ? target.center : null;
-    }
+    void home(UUID pilot) { routes.remove(pilot); setDirty(); }
 
-    void tick(ServerLevel level) {
-        for (var service : services.values()) {
-            if (service.orbit.moving()) {
-                for (int x : new int[]{-1,1}) for (int z : new int[]{-1,1,17,33})
-                    level.getChunkAt(service.center.offset(x,0,z));
-            }
-            if (level.hasChunkAt(service.center)) service.tick(level);
-        }
-    }
-
-    boolean claim(UUID owner, BlockPos center) {
-        if (centers.containsKey(owner) || owners.containsKey(center)) return false;
-        centers.put(owner, center);
-        owners.put(center, owner);
-        services.put(owner, new StationService(this, owner, center));
+    boolean select(UUID pilot, StationService s) {
+        if (s == null || !s.dock(pilot)) return false;
+        if (s.owns(pilot)) {
+            homes.put(pilot,s.id);
+            routes.remove(pilot);
+        } else routes.put(pilot,s.id);
         setDirty();
         return true;
     }
 
-    private static StationIndex load(CompoundTag tag, HolderLookup.Provider registries) {
+    BlockPos destination(UUID pilot) {
+        if (routes.containsKey(pilot)) {
+            var target = byId(routes.get(pilot));
+            if (target != null && target.dock(pilot)) return target.center;
+            home(pilot);
+        }
+        return owned(pilot);
+    }
+
+    void tick(ServerLevel level) {
+        for (var s : services.values()) {
+            if (s.sealed) continue;
+            if (s.orbit.moving()) {
+                for (int x : new int[]{-1,1}) for (int z : new int[]{-1,1,17,33}) {
+                    var chunk = new net.minecraft.world.level.ChunkPos(s.center.offset(x,0,z));
+                    level.getChunkSource().addRegionTicket(ORBIT_TICKET,chunk,2,s.id);
+                }
+            }
+            if (level.hasChunkAt(s.center)) s.tick(level);
+        }
+    }
+
+    private void add(StationService s) {
+        if (services.containsKey(s.id) || centers.containsKey(s.center))
+            throw new IllegalStateException("Duplicate station " + s.id + " at " + s.center);
+        services.put(s.id,s);
+        owners.computeIfAbsent(s.owner,k -> new LinkedHashSet<>()).add(s.id);
+        locate(s,true);
+    }
+
+    boolean claim(UUID owner, BlockPos center) {
+        return claim(owner, center, "earth");
+    }
+
+    boolean claim(UUID owner, BlockPos center, String body) {
+        if (!cn.minerealms.ImmersiveAstra.core.station.StationBodies.valid(body)) return false;
+        int slot = StationRegions.slotAt(center.getX(),center.getZ());
+        if (slot < 0 || !center.equals(anchor(slot)) || count(owner) >= LIMIT || slots.get(slot) || !hasClearance(center)) return false;
+        var s = new StationService(this,owner,UUID.randomUUID(),center);
+        s.region = true;
+        s.orbit.body = s.orbit.destination = body;
+        add(s);
+        return select(owner,s);
+    }
+
+    void move(StationService s, BlockPos center) {
+        locate(s,false);
+        s.center = center;
+        s.region = true;
+        locate(s,true);
+        setDirty();
+    }
+
+    void invalidate(StationService s) {
+        routes.values().removeIf(s.id::equals);
+        homes.values().removeIf(s.id::equals);
+        s.offeredTo = null;
+        setDirty();
+    }
+
+    void transfer(StationService s, UUID next) {
+        invalidate(s);
+        owners.get(s.owner).remove(s.id);
+        s.owner = next;
+        s.team = null;
+        s.teamOwned = false;
+        s.roles.clear();
+        owners.computeIfAbsent(next,k -> new LinkedHashSet<>()).add(s.id);
+    }
+
+    void retire(StationService s) {
+        invalidate(s);
+        locate(s,false);
+        services.remove(s.id);
+        owners.get(s.owner).remove(s.id);
+    }
+
+    static StationIndex load(CompoundTag tag, HolderLookup.Provider registries) {
         var index = new StationIndex();
-        for (Tag row : tag.getList("Stations", Tag.TAG_COMPOUND)) {
+        index.cursor = Math.floorMod(tag.getInt("NextSlot"),StationRegions.MAX_STATIONS);
+        for (Tag row : tag.getList("Stations",Tag.TAG_COMPOUND)) {
             CompoundTag record = (CompoundTag) row;
-            if (record.hasUUID("Owner") && record.contains("Center", Tag.TAG_LONG)) {
-                BlockPos center = BlockPos.of(record.getLong("Center"));
-                if (center.equals(StationSystems.cell(center)) && index.claim(record.getUUID("Owner"), center))
-                    index.local(center).load(record);
+            if (!record.hasUUID("Owner") || !record.contains("Center",Tag.TAG_LONG))
+                throw new IllegalStateException("Missing station identity");
+            UUID owner = record.getUUID("Owner");
+            BlockPos center = BlockPos.of(record.getLong("Center"));
+            UUID id = record.hasUUID("Id") ? record.getUUID("Id")
+                    : UUID.nameUUIDFromBytes((owner + "/" + center.asLong()).getBytes(StandardCharsets.UTF_8));
+            var s = new StationService(index,owner,id,center);
+            s.load(record);
+            s.region = record.getBoolean("Region");
+            index.add(s);
+        }
+        for (Tag row : tag.getList("Routes",Tag.TAG_COMPOUND)) {
+            var route = (CompoundTag) row;
+            if (!route.hasUUID("Pilot")) continue;
+            var pilot = route.getUUID("Pilot");
+            if (route.hasUUID("Home")) index.homes.put(pilot,route.getUUID("Home"));
+            if (route.hasUUID("Station")) index.routes.put(pilot,route.getUUID("Station"));
+            else if (route.hasUUID("Target")) {
+                // Old targets were owner UUIDs. Keep their original station ID.
+                var previous = index.owners.get(route.getUUID("Target"));
+                if (previous != null) index.routes.put(pilot,previous.getFirst());
             }
         }
-        for (Tag row : tag.getList("Routes", Tag.TAG_COMPOUND)) {
-            var route = (CompoundTag) row;
-            if (route.hasUUID("Pilot") && route.hasUUID("Target"))
-                index.routes.put(route.getUUID("Pilot"), route.getUUID("Target"));
-        }
-        index.setDirty(false);
         return index;
     }
 
     @Override public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        tag.putInt("NextSlot",cursor);
         var rows = new ListTag();
-        centers.forEach((owner, center) -> {
+        for (var s : services.values()) {
             var row = new CompoundTag();
-            row.putUUID("Owner", owner);
-            row.putLong("Center", center.asLong());
-            services.get(owner).save(row);
+            row.putUUID("Id",s.id);
+            row.putUUID("Owner",s.owner);
+            row.putLong("Center",s.center.asLong());
+            row.putBoolean("Region",s.region);
+            s.save(row);
             rows.add(row);
-        });
-        tag.put("Stations", rows);
+        }
+        tag.put("Stations",rows);
         var targets = new ListTag();
-        routes.forEach((pilot, target) -> {
+        var pilots = new HashSet<>(homes.keySet());
+        pilots.addAll(routes.keySet());
+        for (UUID pilot : pilots) {
             var row = new CompoundTag();
-            row.putUUID("Pilot", pilot);
-            row.putUUID("Target", target);
+            row.putUUID("Pilot",pilot);
+            if (homes.containsKey(pilot)) row.putUUID("Home",homes.get(pilot));
+            if (routes.containsKey(pilot)) row.putUUID("Station",routes.get(pilot));
             targets.add(row);
-        });
-        tag.put("Routes", targets);
+        }
+        tag.put("Routes",targets);
         return tag;
     }
 }

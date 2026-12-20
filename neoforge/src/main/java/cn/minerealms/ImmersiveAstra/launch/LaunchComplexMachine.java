@@ -3,6 +3,8 @@ package cn.minerealms.ImmersiveAstra.launch;
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.hv.*;
 import cn.minerealms.ImmersiveAstra.propulsion.Propulsion;
+import cn.minerealms.ImmersiveAstra.rocket.RocketEntity;
+import cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import com.gregtechceu.gtceu.api.machine.IMachineBlockEntity;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
@@ -71,6 +73,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
     private String freightState = "idle";
 
     public HvVehicle vehicle() { return vehicle; }
+    public boolean superHeavy() { return heavy; }
     public boolean freightCarrier() { return !heavy && vehicle.orbitalDelivery(); }
     public String status() { return loading ? "loading" : freightState; }
     public int freightFuel() {
@@ -111,7 +114,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         long elapsed = level.getGameTime() - missingSince;
         // Flight tickets expire on a server restart. The order still knows its carrier.
         // Revisit the orbital transfer column while the ledger waits for its entity.
-        var space = level.getServer().getLevel(SpaceRuntime.SPACE);
+        var space = level.getServer().getLevel(SpaceRuntime.host());
         if (elapsed <= 1200 && space != null && freightShip.equals(ship.toString())) {
             space.getChunkSource().addRegionTicket(RECOVERY, new net.minecraft.world.level.ChunkPos(pad()), 2, ship);
             space.resetEmptyTime();
@@ -128,7 +131,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         return isFormed() && freightCarrier() && getLevel() instanceof ServerLevel level
                 && level.dimension() == net.minecraft.world.level.Level.OVERWORLD && level.hasChunkAt(pad())
                 && actor != null && (getOwnerUUID() == null || actor.equals(getOwnerUUID()))
-                && SpaceRuntime.rocketTravelEnabled() && level.getServer().getLevel(SpaceRuntime.SPACE) != null;
+                && SpaceRuntime.rocketTravelEnabled() && level.getServer().getLevel(SpaceRuntime.host()) != null;
     }
 
     public FlightRocket assembleFreight(UUID actor, UUID station) {
@@ -178,12 +181,13 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
     public boolean action(String operation, UUID actor) {
         if (!isFormed() || !(getLevel() instanceof ServerLevel level) || actor == null
                 || getOwnerUUID() != null && !actor.equals(getOwnerUUID())) return false;
+        if (heavy) return workflowHeavy(operation, actor, level);
         var ship = craft();
         if (ship == null && "assemble".equals(operation)) {
             var pilot = level.getServer().getPlayerList().getPlayer(actor);
             if (pilot == null || pilot.serverLevel() != level || !pilot.isAlive() || pilot.isSpectator()
                     || !pilot.mayBuild() || !level.mayInteract(pilot, getPos()) || !level.mayInteract(pilot, pad())
-                    || !SpaceRuntime.rocketTravelEnabled() || level.getServer().getLevel(SpaceRuntime.SPACE) == null
+                    || !SpaceRuntime.rocketTravelEnabled() || level.getServer().getLevel(SpaceRuntime.host()) == null
                     || !level.hasChunkAt(pad()) || !clear(level, null)) return false;
             return stage(pilot, true);
         }
@@ -198,10 +202,9 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
             if ("hold".equals(operation)) return ship.holdCountdown();
             if ("load".equals(operation)) return ship.staged();
             if (!"launch".equals(operation) || !ship.staged() || !clear(level, ship)
-                    || !SpaceRuntime.rocketTravelEnabled() || level.getServer().getLevel(SpaceRuntime.SPACE) == null
+                    || !SpaceRuntime.rocketTravelEnabled() || level.getServer().getLevel(SpaceRuntime.host()) == null
                     || (vehicle == HvVehicle.C20 || ship.propulsion().arcane()) && !qualified(pilot,ship.propulsion())
                     || !ship.start(pilot, false)) return false;
-            if (heavy) LaunchCargo.load(ship, input());
             return true;
         }
         if (!canAutomate(actor)) return false;
@@ -216,6 +219,108 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         boolean started = ship.startFreight(ship.stationId());
         freightState = started ? "flying" : "carrier_busy";
         return started;
+    }
+
+    public boolean requestStationSupply(UUID actor, UUID station) {
+        if (!heavy || !isFormed() || loading || !(getLevel() instanceof ServerLevel level)
+                || level.dimension() != net.minecraft.world.level.Level.OVERWORLD
+                || !SpaceRuntime.rocketTravelEnabled() || level.getServer().getLevel(SpaceRuntime.host()) == null
+                || !TelemetryAssets.controls(level, getPos(), actor)
+                || getOwnerUUID() != null && !actor.equals(getOwnerUUID())
+                || !(craft() instanceof RocketEntity ship) || !clear(level, ship)) return false;
+        return ship.startSupply(level, actor, station, getPos());
+    }
+
+    public static boolean permitsSupplyDeparture(RocketEntity ship) {
+        if (!(ship.level() instanceof ServerLevel level) || !ship.loaded() || ship.isVehicle()
+                || !SpaceRuntime.rocketTravelEnabled()) return false;
+        var pad = site(ship);
+        return pad != null && pad.heavy && (pad.getOwnerUUID() == null || ship.owner().equals(pad.getOwnerUUID()))
+                && TelemetryAssets.controls(level, pad.getPos(), ship.owner()) && pad.clear(level, ship);
+    }
+
+    private boolean workflowHeavy(String operation, UUID actor, ServerLevel level) {
+        if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD || !TelemetryAssets.controls(level, getPos(), actor))
+            return false;
+        var craft = craft();
+        if ("assemble".equals(operation)) {
+            if (craft != null) return craft.staged() && actor.equals(craft.owner());
+            if (!level.hasChunkAt(pad()) || !clear(level, null)) return false;
+            return assembleHeavy(level, actor) != null;
+        }
+        if (!(craft instanceof RocketEntity ship) || !actor.equals(ship.owner())) return false;
+        return switch (operation) {
+            case "load" -> loadHeavy(ship);
+            case "hold" -> {
+                boolean wasLoading = loading;
+                loading = false;
+                markDirty();
+                yield wasLoading || ship.holdCountdown() || ship.staged();
+            }
+            case "recover" -> {
+                if (!ship.landed() || site(ship) != this || !LaunchCargo.unload(ship, this)
+                        || !ship.readyForRecovery() || !export(new ItemStack(Propulsion.ORBITAL_DATA.get()), false)) yield false;
+                ship.finishRecovery(level);
+                freightShip = "";
+                markDirty();
+                yield true;
+            }
+            default -> false;
+        };
+    }
+
+    private RocketEntity assembleHeavy(ServerLevel level, UUID actor) {
+        var bus = input();
+        int kit = find(dryKit());
+        if (bus == null || kit < 0) return null;
+        var ship = new RocketEntity(cn.minerealms.ImmersiveAstra.rocket.HeavySystems.ROCKET.get(), level);
+        ship.prepare(actor, pad().above());
+        ship.addGroundResources(fuelMb, oxygenMb, eu);
+        ship.getPersistentData().putLong("AstraSite", getPos().asLong());
+        ship.getPersistentData().putString("AstraIdentity", identity);
+        ship.getPersistentData().putString("AstraFuel", fuel);
+        if (!level.addFreshEntity(ship)) return null;
+        if (!bus.getInventory().extractItemInternal(kit, 1, false).is(dryKit())) {
+            ship.discard();
+            return null;
+        }
+        freightShip = ship.getUUID().toString();
+        missingSince = -1;
+        TelemetryAssets.heavyAssembled(level, getPos(), ship.getUUID());
+        engine = fuel = "";
+        fuelMb = oxygenMb = 0;
+        eu = 0;
+        loading = false;
+        markDirty();
+        return ship;
+    }
+
+    private boolean loadHeavy(RocketEntity ship) {
+        if (!ship.staged()) return false;
+        LaunchCargo.load(ship, input());
+        if (ship.loaded()) return true;
+        if (ship.getPersistentData().getString("AstraFuel").isEmpty()) {
+            var inlet = tank(0);
+            if (inlet == null) return false;
+            String available = BuiltInRegistries.FLUID.getKey(inlet.tank.getFluidInTank(0).getFluid()).toString();
+            if (!List.of("gtceu:rocket_fuel", "gtceu:rp_1_rocket_fuel").contains(available)) return false;
+            ship.getPersistentData().putString("AstraFuel", available);
+        }
+        loading = true;
+        markDirty();
+        return true;
+    }
+
+    private void fillHeavy(RocketEntity ship) {
+        if (!ship.staged() || !(port(2) instanceof EnergyHatchPartMachine hatch)
+                || !hatch.isWorkingEnabled()) return;
+        int added = drain(tank(0), ship.getPersistentData().getString("AstraFuel"),
+                Math.min(200, RocketEntity.GROUND_FUEL - ship.loadedFuel()));
+        int oxygen = drain(tank(1), "gtceu:liquid_oxygen",
+                Math.min(200, RocketEntity.GROUND_OXIDIZER - ship.loadedOxidizer()));
+        long energy = hatch.energyContainer.removeEnergy(Math.min(16_000, RocketEntity.GROUND_ENERGY - ship.loadedEnergy()));
+        ship.addGroundResources(added, oxygen, energy);
+        if (ship.loaded()) { loading = false; markDirty(); }
     }
 
     public BlockPos pad() {
@@ -274,9 +379,9 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         };
     }
 
-    private int requiredFuel(HvPropulsion profile) { return heavy ? 10000 : profile.fuelMb(vehicle); }
-    private int requiredOxygen(HvPropulsion profile) { return heavy ? 16000 : profile.oxygenMb(vehicle); }
-    private long requiredEnergy() { return heavy ? 2000000 : vehicle.batteryEu; }
+    private int requiredFuel(HvPropulsion profile) { return heavy ? RocketEntity.GROUND_FUEL : profile.fuelMb(vehicle); }
+    private int requiredOxygen(HvPropulsion profile) { return heavy ? RocketEntity.GROUND_OXIDIZER : profile.oxygenMb(vehicle); }
+    private long requiredEnergy() { return heavy ? RocketEntity.GROUND_ENERGY : vehicle.batteryEu; }
 
     private static int drain(FluidHatchPartMachine hatch, String id, int amount) {
         if (amount <= 0 || hatch == null || !hatch.isWorkingEnabled()) return 0;
@@ -290,7 +395,12 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
     }
 
     private void fill() {
-        if (!isFormed() || !loading || engine.isEmpty()) return;
+        if (!isFormed() || !loading) return;
+        if (heavy && craft() instanceof RocketEntity ship) {
+            fillHeavy(ship);
+            return;
+        }
+        if (engine.isEmpty()) return;
         var profile = HvPropulsion.valueOf(engine);
         if (find(dryKit()) < 0 || profile.arcane() && (find(upgrade(profile)) < 0
                 || find(Propulsion.ORBITAL_DATA.get()) < 0 || !Propulsion.enabled(engine.startsWith("THAUMIC")))) return;
@@ -339,7 +449,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         var level = pilot.serverLevel();
         if (getOwnerUUID() != null && !pilot.getUUID().equals(getOwnerUUID())) return tell(pilot, "owner");
         if (!level.isLoaded(pad()) || !level.mayInteract(pilot, pad())) return tell(pilot, "blocked");
-        if (!SpaceRuntime.rocketTravelEnabled() || level.getServer().getLevel(SpaceRuntime.SPACE) == null)
+        if (!SpaceRuntime.rocketTravelEnabled() || level.getServer().getLevel(SpaceRuntime.host()) == null)
             return tell(pilot, "space");
         for (var ship : level.getEntitiesOfClass(FlightRocket.class, new AABB(pad().above()).inflate(2).expandTowards(0, heavy ? 123 : 0, 0))) {
             if (site(ship) != this || !pilot.getUUID().equals(ship.owner())) return tell(pilot, "owner");
@@ -349,17 +459,27 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
                 return ship.interact(pilot, InteractionHand.MAIN_HAND).consumesAction();
             }
             if (!ship.atPad(pad())) return false;
-            if (mode == MissionControl.OPEN) return panel(pilot, ship);
+            if (mode == MissionControl.OPEN) {
+                if (ship instanceof RocketEntity rocket && !rocket.loaded()) {
+                    loadHeavy(rocket);
+                    return tell(pilot, "loading", rocket.loadedFuel(), RocketEntity.GROUND_FUEL,
+                            rocket.loadedOxidizer(), RocketEntity.GROUND_OXIDIZER, rocket.loadedEnergy(), RocketEntity.GROUND_ENERGY);
+                }
+                return panel(pilot, ship);
+            }
             if (ship.getId() != entityId) return false;
             if (mode == MissionControl.UNLOAD) {
+                if (L10Relays.loaded(ship)) return tell(pilot, "output");
+                if (ship instanceof RocketEntity rocket && !LaunchCargo.unload(rocket, this)) return tell(pilot, "output");
                 var kit = heavy ? dryKit() : Propulsion.flightKit(vehicle, ship.propulsion());
                 if (!export(new ItemStack(kit), false)) return tell(pilot, "output");
-                if (heavy) {
-                    engine = HvPropulsion.CHEMICAL.name();
+                if (ship instanceof RocketEntity rocket) {
                     fuel = ship.getPersistentData().getString("AstraFuel");
-                    eu = requiredEnergy();
-                    fuelMb = 10000;
-                    oxygenMb = 16000;
+                    engine = fuel.isEmpty() ? "" : HvPropulsion.CHEMICAL.name();
+                    eu = rocket.loadedEnergy();
+                    fuelMb = rocket.loadedFuel();
+                    oxygenMb = rocket.loadedOxidizer();
+                    loading = false;
                     markDirty();
                 }
                 ship.discard();
@@ -423,14 +543,17 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
     }
 
     private boolean assemble(ServerPlayer pilot, HvPropulsion profile, boolean prefilled, boolean remote) {
+        if (heavy) {
+            var ship = assembleHeavy(pilot.serverLevel(), pilot.getUUID());
+            return ship != null && (remote || panel(pilot, ship));
+        }
         if (profile.arcane() && !qualified(pilot, profile)) return tell(pilot, "orbit");
         var bus = input();
         int kit = find(prefilled ? Propulsion.flightKit(vehicle, profile) : dryKit());
         int extra = !prefilled && profile.arcane() ? find(upgrade(profile)) : -1;
         if (bus == null || kit < 0 || !prefilled && profile.arcane() && extra < 0) return false;
         var level = pilot.serverLevel();
-        FlightRocket ship = heavy ? new cn.minerealms.ImmersiveAstra.rocket.RocketEntity(
-                cn.minerealms.ImmersiveAstra.rocket.HeavySystems.ROCKET.get(), level) : new FlightRocket(Astra.ROCKET.get(), level);
+        var ship = new FlightRocket(Astra.ROCKET.get(), level);
         ship.prepare(pilot, pad().above(), vehicle, profile);
         ship.getPersistentData().putLong("AstraSite", getPos().asLong());
         ship.getPersistentData().putString("AstraIdentity", identity);
@@ -438,7 +561,6 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         if (!level.addFreshEntity(ship)) return false;
         freightShip = ship.getUUID().toString();
         missingSince = -1;
-        if (heavy) cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.heavyAssembled(level, getPos(), ship.getUUID());
         bus.getInventory().extractItemInternal(kit, 1, false);
         if (extra >= 0) bus.getInventory().extractItemInternal(extra, 1, false);
         engine = fuel = "";

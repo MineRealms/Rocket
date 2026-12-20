@@ -1,0 +1,169 @@
+package cn.minerealms.ImmersiveAstra.belt.salvage;
+
+import audit.CatalogAudit;
+import com.mojang.authlib.GameProfile;
+import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.*;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.core.*;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.item.*;
+import net.minecraft.world.phys.*;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import java.util.*;
+import cn.minerealms.ImmersiveAstra.expedition.*;
+import cn.minerealms.ImmersiveAstra.belt.ruins.RuinLayout;
+import static cn.minerealms.ImmersiveAstra.belt.salvage.SalvageBook.*;
+
+@EventBusSubscriber(modid = "immersiveastra")
+public final class SalvageAudit {
+    static void check(boolean ok, String text) {
+        if (!ok) throw new AssertionError(text);
+        System.out.println("BELT_HULL PASS " + text);
+    }
+
+    public static ServerPlayer make(ServerLevel level, String name) {
+        var server = level.getServer();
+        var profile = new GameProfile(UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8)), name);
+        var player = new ServerPlayer(server, level, profile, ClientInformation.createDefault());
+        player.connection = new ServerGamePacketListenerImpl(server, new Connection(PacketFlow.SERVERBOUND) {
+            private final EmbeddedChannel local = new EmbeddedChannel();
+            @Override public io.netty.channel.Channel channel() { return local; }
+        }, player, CommonListenerCookie.createInitial(profile, false)) {
+            @Override public void send(Packet<?> packet) {}
+        };
+        player.setPos(.5, 124, .5);
+        level.addNewPlayer(player);
+        return player;
+    }
+
+    // @SHARED_SALVAGE_TESTS@
+
+    static void run(MinecraftServer server, String mode) throws Exception {
+        System.out.println("BELT_OPTIONAL loaded="+List.of("create","aeronautics","simulated","sable","valkyrienskies")
+                .stream().filter(SalvagePlatform::loaded).toList());
+        var l = Objects.requireNonNull(server.getLevel(Expeditions.BELT));
+        if (mode.equals("beltNatural") || mode.equals("beltNaturalResume")) {
+            var owner = make(l, "FragmentPilot");
+            if (mode.equals("beltNaturalResume")) NaturalFragmentAudit.resume(l, owner);
+            else NaturalFragmentAudit.start(l, owner, make(l, "FragmentGuest"));
+            return;
+        }
+        var rock = BeltField.rock(l.getSeed(), 0, 0);
+        var anchor = new BlockPos(RuinLayout.palletX(rock, -1), rock.y() + RuinLayout.PALLET_Y, RuinLayout.palletZ(rock));
+        for (int x = -3; x <= 2; x++) for (int z = -2; z <= 6; z++) l.getChunk(x, z);
+        var p = make(l, "BeltPilot");
+        var q = make(l, "BeltGuest");
+        if (mode.equals("beltResume")) resume(l, p, q, anchor);
+        else {
+            SalvageStress.run(l, p);
+            start(l, p, q, anchor);
+            physics(l,p);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void physics(ServerLevel l,ServerPlayer p) throws Exception {
+        var at=new BlockPos(8,212,8);
+        var area=new AABB(at).deflate(.02);
+        check(!ExternalHulls.blocked(l,area),"external guard allows clear space");
+        if(SalvagePlatform.loaded("create")){
+            var type=net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(
+                net.minecraft.resources.ResourceLocation.parse("create:contraption")).orElseThrow();
+            var entity=Objects.requireNonNull(type.create(l));
+            entity.setPos(Vec3.atCenterOf(at.east(36)));
+            entity.setBoundingBox(new AABB(at).expandTowards(36,0,0));
+            var registry=Class.forName("com.simibubi.create.content.contraptions.ContraptionHandler")
+                    .getField("loadedContraptions").get(null);
+            var entries=(Map<Integer,Object>)registry.getClass().getMethod("get",net.minecraft.world.level.LevelAccessor.class)
+                    .invoke(registry,l);
+            try{
+                entries.put(entity.getId(),new java.lang.ref.WeakReference<>(entity));
+                check(ExternalHulls.blocked(l,area)&&!ExternalHulls.blocked(l,area.move(-3,0,0)),
+                      "Create real registry and remote contraption bounds");
+            }finally{entries.remove(entity.getId());}
+        }
+        if(SalvagePlatform.loaded("sable")){
+            var helper=Class.forName("dev.ryanhcode.sable.api.SubLevelAssemblyHelper");
+            var math="dev.ryanhcode.sable.companion.math.BoundingBox3i";
+            var bounds=Class.forName(math).getConstructor(BlockPos.class,BlockPos.class).newInstance(at,at.east());
+            l.setBlockAndUpdate(at,Blocks.IRON_BLOCK.defaultBlockState());
+            l.setBlockAndUpdate(at.east(),Blocks.IRON_BLOCK.defaultBlockState());
+            var ship=helper.getMethod("assembleBlocks",ServerLevel.class,BlockPos.class,Iterable.class,Class.forName(math+"c"))
+                    .invoke(null,l,at,List.of(at,at.east()),bounds);
+            check(ship!=null&&l.getBlockState(at).isAir(),"Sable physical two-block assembly");
+            var shape=ship.getClass().getMethod("boundingBox");
+            System.out.println("BELT_SABLE assembled bounds="+shape.invoke(ship)+" near="+ExternalHulls.blocked(l,area)
+                    +" far="+ExternalHulls.blocked(l,area.move(-8,0,0))+" pose="+ship.getClass().getMethod("logicalPose").invoke(ship));
+            check(ExternalHulls.blocked(l,area)&&!ExternalHulls.blocked(l,area.move(-8,0,0)),"Sable newly assembled body before physics tick");
+            // The fixture assembles and checks inside a single world tick, before the physics update.
+            ship.getClass().getMethod("updateBoundingBox").invoke(ship);
+            System.out.println("BELT_SABLE updated bounds="+shape.invoke(ship)+" near="+ExternalHulls.blocked(l,area)
+                    +" far="+ExternalHulls.blocked(l,area.move(-8,0,0)));
+            check(ExternalHulls.blocked(l,area)&&!ExternalHulls.blocked(l,area.move(-8,0,0)),"Sable transformed body blocks approach");
+            var source=of(l).tow(p.getUUID());
+            var probe=new Row(UUID.randomUUID(),l,Vec3.atBottomCenterOf(at.west(3)),p.getUUID(),source.hull);
+            try{
+                check(Salvage.spawn(l,probe),"Sable touching hulls can coexist");
+                check(!SalvageMotion.move(l,probe,new Vec3(.45,0,0)),"moving hull brakes against Sable");
+                check(SalvageMotion.move(l,probe,new Vec3(-.45,0,0)),"can reverse away from Sable");
+            }finally{probe.hide();}
+        }
+    }
+
+    @SubscribeEvent
+    public static void ready(ServerTickEvent.Post event) {
+        var mode = System.getProperty("astra.audit.mode", "");
+        var server = event.getServer();
+        if (mode.equals("ae2") || mode.equals("ae2Resume")) {
+            cn.minerealms.ImmersiveAstra.freight.FreightGridAudit.run(server, mode);
+            return;
+        }
+        if (mode.equals("recoveryCrash") || mode.equals("recoveryResume")) {
+            cn.minerealms.ImmersiveAstra.belt.vessel.RecoveryAudit.run(server, mode);
+            return;
+        }
+        if (mode.equals("terrain")) {
+            cn.minerealms.ImmersiveAstra.terrain.TerrainAudit.run(server);
+            return;
+        }
+        if (mode.equals("catalog")) {
+            CatalogAudit.run(server, true, net.neoforged.fml.ModList.get()::isLoaded);
+            return;
+        }
+        if(mode.startsWith("vessel")||mode.equals("dockTrip")){
+            if(server.getTickCount()<24||server.isStopped())return;
+            try{
+                if(mode.equals("vesselMotion")){
+                    if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselCrewAudit.tick(server))return;
+                }else if(mode.equals("vesselDock")){
+                    if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselDockAudit.tick(server,server.getTickCount(),mode))return;
+                }else if(mode.equals("dockTrip")||mode.equals("vesselProcessing")){
+                    if(!cn.minerealms.ImmersiveAstra.belt.vessel.DockTripAudit.tick(server,server.getTickCount(),mode))return;
+                }else if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselAudit.tick(server,server.getTickCount(),mode))return;
+                System.out.println("VESSEL_AUDIT COMPLETE "+mode);
+            }catch(Throwable t){t.printStackTrace();System.out.println("VESSEL_AUDIT FAIL "+t);}
+            server.halt(false);return;
+        }
+        if (!java.util.Set.of("beltStart", "beltResume", "beltNatural", "beltNaturalResume").contains(mode)
+                || server.getTickCount() != 24) return;
+        try {
+            run(server, mode);
+            System.out.println("BELT_AUDIT COMPLETE " + mode);
+        } catch (Throwable ex) {
+            ex.printStackTrace();
+            System.out.println("BELT_AUDIT FAIL " + ex);
+        } finally {
+            server.halt(false);
+        }
+    }
+}

@@ -1,7 +1,7 @@
 package cn.minerealms.ImmersiveAstra.rocket;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.IA;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
@@ -15,14 +15,17 @@ import net.minecraftforge.fml.common.Mod;
 public final class RocketCommands {
     private RocketCommands() {}
     @SubscribeEvent public static void register(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("rocket")
-            .then(Commands.literal("site").requires(s->s.hasPermission(2)).executes(c->site(c.getSource())))
-            .then(Commands.literal("board").requires(s->s.hasPermission(2)).executes(c->board(c.getSource())))
-            .then(Commands.literal("launch").executes(c->command(c.getSource(),"launch")))
-            .then(Commands.literal("return").executes(c->command(c.getSource(),"return")))
-            .then(Commands.literal("cabin").executes(c->command(c.getSource(),"cabin")))
-            .then(Commands.literal("seat").executes(c->command(c.getSource(),"seat")))
-            .then(Commands.literal("test").requires(s->s.hasPermission(2)).then(Commands.argument("state",StringArgumentType.word()).suggests((c,b)-> { for(String s:new String[]{"coast","orbit","reentry","chutes","landed"})b.suggest(s);return b.buildFuture(); }).executes(c->command(c.getSource(),StringArgumentType.getString(c,"state"))))));
+        var flight = Commands.literal("flight");
+        for (String action : java.util.List.of("launch","return","cabin","seat"))
+            flight.then(Commands.literal(action).executes(c -> command(c.getSource(),action)));
+        IaCommands.mount(event.getDispatcher(),flight);
+        var debug = Commands.literal("flight")
+                .then(Commands.literal("site").executes(c -> site(c.getSource())))
+                .then(Commands.literal("board").executes(c -> board(c.getSource())));
+        var test = Commands.literal("test");
+        for (String phase : java.util.List.of("coast","orbit","reentry","chutes","landed"))
+            test.then(Commands.literal(phase).executes(c -> command(c.getSource(),phase)));
+        IaCommands.mount(event.getDispatcher(),IaCommands.admin().then(debug.then(test)));
     }
     private static int site(CommandSourceStack source) {
         Vec3 p=source.getPosition();
@@ -35,7 +38,7 @@ public final class RocketCommands {
         if(pad==null||rocket==null)return 0;
         pad.setPos(p.x+24,p.y,p.z); rocket.setPos(p.x+24,p.y+121.1,p.z); rocket.initializePad(p.y+121.1); pad.attach(rocket);
         source.getLevel().addFreshEntity(pad);source.getLevel().addFreshEntity(rocket);
-        source.sendSuccess(()->Component.literal("Launch site ready. /rocket board"),false);return 1;
+        source.sendSuccess(()->Component.literal("Launch site ready. /ia op flight board"),false);return 1;
     }
     private static RocketEntity nearest(CommandSourceStack source) {
         if(source.getEntity() instanceof ServerPlayer player && player.getVehicle() instanceof RocketEntity rocket)return rocket;

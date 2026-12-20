@@ -1,31 +1,14 @@
 plugins {
-    id 'java'
     id 'dev.kikugie.stonecutter'
-    id 'net.neoforged.moddev' version '2.0.148' apply false
+    id 'net.neoforged.moddev' version '2.0.148'
 }
 
 group = 'cn.minerealms'
 version = '1.0.0-1.21.1-alpha.1'
-def legacy = rootProject.file('../forge')
-if (minecraft_version == '1.20.1') {
-    def forge = tasks.register('forgeBuild', Exec) {
-        workingDir legacy
-        def windows = System.getProperty('os.name').startsWith('Windows')
-        def args = windows ? ['cmd', '/c', 'gradlew.bat'] : ['sh', 'gradlew']
-        if (gradle.startParameter.offline) args += '--offline'
-        def paths = ['JAVA8_HOME', 'JAVA17_HOME', 'JAVA25_HOME'].collect { System.getenv(it) }.findAll()
-        if (paths) args += "-Dorg.gradle.java.installations.paths=${paths.join(',')}"
-        def ftb = providers.gradleProperty('ftbMaven').orNull
-        if (ftb) args += "-PftbMaven=${ftb}"
-        commandLine(args + ['--max-workers=1', 'build'])
-    }
-    tasks.named('assemble') { dependsOn forge }
-    tasks.withType(JavaCompile).configureEach { enabled = false }
-    tasks.withType(Jar).configureEach { enabled = false }
-    return
-}
+def repository = rootProject.layout.projectDirectory.dir('..')
+def legacy = repository.dir('forge').asFile
+def common = repository.dir('common')
 
-apply plugin: 'net.neoforged.moddev'
 base.archivesName = 'immersiveastra-neoforge'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge {
@@ -79,16 +62,24 @@ dependencies {
     }
 }
 
-def sharedSources = tasks.register('sharedSources', Sync) {
-    from(new File(legacy, 'src/main/java')) {
-        include '**/hv/HvVehicle.java', '**/hv/HvPropulsion.java', '**/hv/HvFlightComputer.java',
-                '**/hv/HvMissionPurpose.java', '**/hv/HvCargo.java',
-                '**/core/celestial/*.java', '**/core/progression/*.java', '**/core/body/*.java',
-                '**/core/feature/*.java', '**/ImmersiveAstra/flight/*.java', '**/dimension/Flight*.java'
+// The pinned GTCEu 7.5.2 build predates the api.pattern package rename.
+def vesselMachines = 'cn/minerealms/ImmersiveAstra/belt/vessel/VesselMachines.java'
+def commonJava = objects.sourceDirectorySet('commonJava', 'Shared Java')
+commonJava.srcDir common.dir('src/main/java')
+commonJava.exclude vesselMachines
+def gtceuCompatibility = tasks.register('generateGtceuCompatibility', Sync) {
+    from(common.dir('src/main/java')) {
+        include vesselMachines
+        filteringCharset = 'UTF-8'
+        filter { line -> line.replace('com.gregtechceu.gtceu.api.pattern.', 'com.gregtechceu.gtceu.api.multiblock.') }
     }
-    into layout.buildDirectory.dir('generated/shared')
+    into layout.buildDirectory.dir('generated/gtceu/java')
 }
-tasks.named('compileJava') { source sharedSources }
+
+sourceSets.main.java.source commonJava
+sourceSets.main.resources.srcDir common.dir('src/main/resources')
+sourceSets.test.java.srcDir common.dir('src/test/java')
+tasks.named('compileJava') { source gtceuCompatibility }
 
 def assets = new File(legacy, 'src/main/resources/assets/immersiveastra')
 def extra = rootProject.file('src/main/resources/assets/immersiveastra/flight')
@@ -117,24 +108,43 @@ def translations = tasks.register('translations') {
 tasks.named('processResources') {
     from(rootProject.file('../art/branding/immersiveastra-dark.png'))
     from translations
-    from(new File(legacy, 'src/main/resources')) { include 'data/immersiveastra/celestial/**', 'data/immersiveastra/heavy_ground_structure.json' }
+    from(new File(legacy, 'src/main/resources')) { include 'data/immersiveastra/**/asteroid_belt.json', 'data/immersiveastra/damage_type/expedition_*.json', 'data/immersiveastra/celestial/**', 'data/immersiveastra/heavy_ground_structure.json' }
+    from(new File(legacy, 'src/main/resources')) {
+        ['ceres', 'jupiter_orbit', 'io', 'europa', 'ganymede', 'saturn_rings',
+         'enceladus', 'titan', 'pluto', 'barnarda_c'].each { target ->
+            ['dimension','worldgen/biome','worldgen/noise','worldgen/noise_settings','worldgen/configured_feature',
+             'worldgen/placed_feature','planet_climate/immersiveastra'].each { kind ->
+                if (target == 'europa' && kind in ['dimension', 'worldgen/biome']) return
+                include "data/immersiveastra/${kind}/${target}.json"
+            }
+        }
+        include 'data/immersiveastra/dimension_type/outer_*.json', 'data/immersiveastra/worldgen/noise_settings/outer_world_orbit.json'
+    }
     exclude 'assets/immersiveastra/flight/**'
     from(assets) {
         into 'assets/immersiveastra'
         include rootProject.file('civilization-assets.txt').readLines('UTF-8')
-        include 'mining/*.glb','spacecraft/elevator/compiled/**','spacecraft/elevator/*_station/palette/*.png'
+        ['carbon_crust', 'silicate_crust', 'meteoric_iron', 'frost_breccia', 'void_breccia', 'carbon_seam', 'olivine_seam', 'nickel_seam', 'ice_seam', 'resonant_seam', 'salvage_bulkhead', 'salvage_deck', 'salvage_rib', 'relay_strip', 'relay_console', 'survey_cache', 'corsair_skiff', 'transfer_pod', 'orbital_atlas', 'belt_pack', 'argon_drive', 'xenon_drive', 'helium_drive', 'argon_cell', 'xenon_cell', 'helium_cell', 'survey_record', 'phase_sample'].each { name ->
+            include "models/item/${name}.json", "blockstates/${name}.json"
+        }
+        include 'blockstates/geo_*.json', 'models/block/geo_*.json', 'models/item/geo_*.json',
+                'models/item/krypton_*.json', 'textures/block/geo_*.png', 'textures/item/geo_*.png', 'textures/item/krypton_*.png'
+        include 'blockstates/*whiteboard.json', 'models/block/*whiteboard.json', 'models/item/*whiteboard.json', 'textures/block/*whiteboard*.png'
+        include 'textures/item/frontier/spring*.png', 'textures/item/frontier/hull*.png', 'textures/item/frontier/track*.png'
+        include 'models/block/belt_*.json', 'textures/block/belt_*.png', 'textures/item/belt_*.png'
+        include 'shipyard/*.glb','shipyard/*.png','mining/*.glb','spacecraft/elevator/compiled/**','spacecraft/elevator/*_station/palette/*.png'
         include 'spacecraft/elevator/*_modules/*_pod_*.obj', 'shaders/**', 'textures/environment/**',
                 'textures/effect/**','textures/item/orbital_magic/**','sounds/**','sounds.json'
         include 'spacecraft/native/rocket_*.obj','spacecraft/native/square_atlas.png','spacecraft/native/square_panels.png'
         include 'textures/block/cover/pipe_signal_*', 'textures/block/station_custody_*', 'models/block/station_custody_*',
                 'spacecraft/return_dock/**', 'spacecraft/telemetry_center/**', 'spacecraft/equipment/docking_collar.*'
-        ['freight_*','signal_*','pipe_signal_*','workflow_*','return_dock','c20_recovered_capsule','s0_lunar_collar'].each { family ->
+        ['freight_*','signal_*','pipe_signal_*','workflow_*','return_dock','c20_recovered_capsule','s0_lunar_collar','sleeping_bag*','station_respawn_anchor','spring_tank_kit'].each { family ->
             include "models/item/${family}.json", "models/block/${family}.json", "blockstates/${family}.json",
                     "textures/item/${family}.png", "textures/block/${family}.png"
         }
         include 'spacecraft/heavy/*.obj', 'spacecraft/heavy/*.png', 'textures/item/h40_*', 'spacecraft/proto/*.obj','spacecraft/light/*.obj','spacecraft/medium/*.obj','spacecraft/*/manifest.json',
                 'spacecraft/proto/*.png','spacecraft/light/*.png','spacecraft/medium/*.png', 'models/item/thaumic_injector.json','models/item/starlight_focus.json',
-                'models/item/alfheim_navigator.json', 'models/block/*propellant.json',
+                'models/item/alfheim_*.json', 'models/block/*propellant.json',
                 'blockstates/*propellant.json', 'textures/**/*propellant*', 'textures/item/hv_*', 'textures/item/c20_*', 'spacecraft/lunar/*.png','spacecraft/lunar/lunar_*.obj',
                 'textures/item/lunar_*.png','textures/item/eva_life_support_cartridge.png', 'textures/item/docking_collar.png'
         include 'blockstates/telemetry_*.json','models/block/telemetry_*.json','models/item/telemetry_*.json',
@@ -168,7 +178,17 @@ tasks.named('test') { dependsOn verifyFlight; failOnNoDiscoveredTests = false }
 
 tasks.named('compileTestJava') {
     classpath += sourceSets.main.compileClasspath
-    source fileTree(new File(legacy,'src/test/java')) { include '**/CelestialAssertions.java' }
+}
+def verifyVesselPhysics = tasks.register('verifyVesselPhysics', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output, sourceSets.main.compileClasspath.filter { it.name.startsWith('joml-') })
+    mainClass = 'cn.minerealms.ImmersiveAstra.belt.vessel.VesselMathAssertions'
+}
+apply from: rootProject.file('../common/verify-catalog.gradle')
+def verifyBelt = tasks.register('verifyBelt', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output)
+    mainClass = 'cn.minerealms.ImmersiveAstra.expedition.BeltAssertions'
 }
 def verifyCelestial = tasks.register('verifyCelestial', JavaExec) {
     dependsOn testClasses
@@ -179,6 +199,16 @@ def verifyHeavy = tasks.register('verifyHeavy', JavaExec) {
     dependsOn testClasses
     classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
     mainClass = 'cn.minerealms.ImmersiveAstra.rocket.HeavyFlightAssertions'
+}
+def verifyStations = tasks.register('verifyStations', JavaExec) {
+    dependsOn testClasses
+    classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.station.StationRetrofitAssertions'
+}
+def verifyStationIndex = tasks.register('verifyStationIndex', JavaExec) {
+    dependsOn testClasses
+    classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.station.StationAssertions'
 }
 def verifyModelTextures = tasks.register('verifyModelTextures') {
     def resources = tasks.named('processResources')
@@ -199,4 +229,26 @@ def verifyModelTextures = tasks.register('verifyModelTextures') {
         }
     }
 }
-tasks.named('check') { dependsOn verifyCelestial, verifyHeavy, verifyModelTextures }
+def verifyWhiteboard = tasks.register('verifyWhiteboard', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.board.shared.WhiteboardAssertions'
+    systemProperty 'java.awt.headless', 'true'
+}
+def verifyPlanetIndustry = tasks.register('verifyPlanetIndustry', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.planetary.shared.PlanetIndustryAssertions'
+    systemProperty 'java.awt.headless', 'true'
+}
+def verifyShipyards = tasks.register('verifyShipyards', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardAssertions'
+}
+def verifyForwardTaps = tasks.register('verifyForwardTaps', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output)
+    mainClass = 'cn.minerealms.ImmersiveAstra.space.ForwardTapsAssertions'
+}
+tasks.named('check') { dependsOn verifyShipyards, verifyForwardTaps, verifyPlanetIndustry, verifyWhiteboard, verifyVesselPhysics, verifyBelt, verifyCelestial, verifyHeavy, verifyModelTextures, verifyStations, verifyStationIndex }

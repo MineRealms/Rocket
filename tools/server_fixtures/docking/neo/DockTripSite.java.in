@@ -1,0 +1,49 @@
+package cn.minerealms.ImmersiveAstra.belt.vessel;
+
+import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
+import cn.minerealms.ImmersiveAstra.station.StationService;
+import cn.minerealms.ImmersiveAstra.station.StationSystems;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import java.util.Objects;
+
+final class DockTripSite {
+    static ServerLevel level(MinecraftServer server){return Objects.requireNonNull(server.getLevel(SpaceRuntime.host()));}
+
+    static BlockPos setup(ServerLevel level,ServerPlayer pilot) throws Exception {
+        var indexType=Class.forName("cn.minerealms.ImmersiveAstra.station.StationIndex");
+        var get=indexType.getDeclaredMethod("get",ServerLevel.class);
+        get.setAccessible(true);
+        var index=get.invoke(null,level);
+        var allocate=indexType.getDeclaredMethod("allocate",ServerLevel.class);
+        allocate.setAccessible(true);
+        var anchor=(BlockPos)allocate.invoke(index,level);
+        var deploy=StationSystems.class.getDeclaredMethod("deploy",ServerLevel.class,ServerPlayer.class,
+                indexType,BlockPos.class,String.class);
+        deploy.setAccessible(true);
+        if(!Boolean.TRUE.equals(deploy.invoke(null,level,pilot,index,anchor,"earth")))
+            throw new AssertionError("Could not deploy navigation fixture station");
+        var site=Objects.requireNonNull(StationSystems.claimAt(level,anchor));
+        for(int x=-2;x<=2;x++)for(int z=-1;z<=4;z++){
+            var at=anchor.offset(x*16,0,z*16);
+            level.getChunkAt(at);
+            level.setChunkForced(at.getX()>>4,at.getZ()>>4,true);
+        }
+        StationSystems.allowSiteTransition(pilot);
+        pilot.setPos(Vec3.atBottomCenterOf(anchor));
+        pilot.setOldPosAndRot();
+        var wing=Class.forName("cn.minerealms.ImmersiveAstra.station.StationWing");
+        var build=wing.getDeclaredMethod("build",ServerLevel.class,ServerPlayer.class,StationService.class,ItemStack.class);
+        build.setAccessible(true);
+        var kit=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("immersiveastra:s0_station_kit")));
+        build.invoke(null,level,pilot,site,kit);
+        if(!site.stacked())throw new AssertionError("Could not build the station service deck");
+        return anchor;
+    }
+}

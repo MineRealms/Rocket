@@ -52,19 +52,20 @@ public final class TelemetrySystems {
             .map(name -> block("telemetry_processor_" + name, () -> new Block(metal()))).toList();
     static MultiblockMachineDefinition controller, compact;
 
-
-
-
     static MultiblockMachineDefinition solar;
 
     private TelemetrySystems() {}
 
     public record Freight(String name, String status, int pending, long delivered) {}
-    static BiFunction<MinecraftServer, Predicate<UUID>, List<Freight>> freight = (server, owner) -> List.of();
+    @FunctionalInterface
+    public interface FreightProvider {
+        List<Freight> read(MinecraftServer server, Predicate<UUID> owners, UUID viewer);
+    }
+    static FreightProvider freight = (server, owner, viewer) -> List.of();
     static BiConsumer<ServerPlayer, TelemetryCenterMachine> openWorkflow;
     static BiFunction<ServerPlayer, TelemetryAssets.Registered, List<Component>> signals;
 
-    public static void bindFreight(BiFunction<MinecraftServer, Predicate<UUID>, List<Freight>> provider) {
+    public static void bindFreight(FreightProvider provider) {
         freight = provider;
     }
 
@@ -91,21 +92,6 @@ public final class TelemetrySystems {
         TelemetryWall.register(bus);
         TelemetryNetwork.register(bus);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.register(TelemetryAssets.class);
-        bus.addListener((net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == net.minecraft.world.item.CreativeModeTabs.REDSTONE_BLOCKS) {
-                for (var part : java.util.List.of(SHELL, GLASS, LIGHT, DESK, WALL_DISPLAY, RACK, PANEL))
-                    event.accept(part.get());
-                event.accept(controller.asStack());
-                event.accept(compact.asStack());
-                event.accept(LOCAL_COMPUTER.get());
-                for (int tier = GTValues.IV; tier <= GTValues.UHV; tier++) {
-                    if (GTMachines.ENERGY_INPUT_HATCH[tier] != null) event.accept(PROCESSORS.get(tier - GTValues.IV).get());
-                }
-                event.accept(solar.asStack());
-                event.accept(PAD.get());
-                TelemetryWall.displayItems().forEach(event::accept);
-            }
-        });
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(TelemetryPad::useConsole);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(TelemetryPad::poll);
     }
@@ -315,9 +301,19 @@ public final class TelemetrySystems {
                 .outputItems(WALL_DISPLAY.get().asItem(), 12).EUt(GTValues.VA[GTValues.HV]).duration(180).save(recipes);
         assembler.recipeBuilder(id("telemetry/racks")).circuitMeta(2).inputItems(SHELL.get().asItem(), 6).inputItems(CustomTags.HV_CIRCUITS, 1)
                 .outputItems(RACK.get().asItem(), 12).EUt(GTValues.VA[GTValues.HV]).duration(200).save(recipes);
+        assembler.recipeBuilder(id("telemetry/pv_string"))
+                .inputItems(Propulsion.PV_CELL.get(), 4)
+                .inputItems(com.gregtechceu.gtceu.data.item.GTItems.DIODE.get())
+                .inputItems(com.gregtechceu.gtceu.api.tag.TagPrefix.foil, GTMaterials.Copper, 4)
+                .inputItems(plate, GTMaterials.Polyethylene)
+                .outputItems(cn.minerealms.ImmersiveAstra.station.StationSystems.STRING.get(), 2)
+                .EUt(GTValues.VA[GTValues.HV]).duration(160).save(recipes);
+
         assembler.recipeBuilder(id("telemetry/photovoltaic_panel"))
-                .inputItems(Propulsion.PV_CELL.get(), 4).inputItems(plate, GTMaterials.Steel, 2)
-                .inputItems(plate, GTMaterials.Copper, 2).inputItems(net.minecraft.world.item.Items.GLASS)
+                .inputItems(cn.minerealms.ImmersiveAstra.station.StationSystems.STRING.get(), 2)
+                .inputItems(plate, GTMaterials.Aluminium, 2)
+                .inputItems(cn.minerealms.ImmersiveAstra.station.StationSystems.BLANKET.get())
+                .inputItems(Propulsion.SEAL.get())
                 .outputItems(PANEL.get().asItem()).EUt(GTValues.VA[GTValues.HV]).duration(300).save(recipes);
         assembler.recipeBuilder(id("telemetry/photovoltaic_station"))
                 .inputItems(plate, GTMaterials.Copper, 4).inputItems(Propulsion.PV_CELL.get(), 4)

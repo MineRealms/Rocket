@@ -308,7 +308,10 @@ def cable_lods(destination):
             model.polygons.foreach_set("material_index", face_slots)
             obj = bpy.data.objects.new(name, model)
             scene.collection.objects.link(obj)
-            export(obj, destination / (family + "_modules") / (name + ".glb"))
+            output = destination / (family + "_modules") / (name + ".glb")
+            export(obj, output)
+            import runpy
+            runpy.run_path(str(Path(__file__).with_name("cable_materials.py")))["bake"](output)
             model.calc_loop_triangles()
             print(f"{name}: {len(model.loop_triangles)} triangles")
 

@@ -66,11 +66,14 @@ public final class Habitats {
                 if (selected == null || PREFERENCE.compare(candidate, selected) > 0) selected = candidate;
             }
         }
+        if ((selected == null || !selected.breathable())
+                && cn.minerealms.ImmersiveAstra.belt.ruins.BeltRuins.oxygen(level, pos))
+            return new Snapshot(null, true, 20, false, 90, true);
         return selected;
     }
 
     public static boolean needsProtection(ServerLevel level, BlockPos pos) {
-        if (IntegrationService.serverCatalog().binding(level.dimension()) == null) return false;
+        if (IntegrationService.serverCatalog().binding(level.dimension()) == null && PlanetClimate.expeditionAmbient(level) == null) return false;
         var outside = ambient(level, pos, false);
         return !outside.breathable() || !outside.temperate();
     }
@@ -109,7 +112,11 @@ public final class Habitats {
             }
         }
         var binding = IntegrationService.serverCatalog().binding(level.dimension());
-        if (binding == null) return new Snapshot(null, true, level.dimensionType().ultraWarm() ? 45 : 20, true, 101, false);
+        if (binding == null) {
+            var climate = PlanetClimate.expeditionAmbient(level);
+            if (climate != null) return climate;
+            return new Snapshot(null, true, level.dimensionType().ultraWarm() ? 45 : 20, true, 101, false);
+        }
         var body = binding.body();
         boolean safeAir = binding.surface() && body.oxygen();
         return new Snapshot(null, safeAir, (int) Math.round(body.temperature() - 273.15),

@@ -25,7 +25,7 @@ import java.util.Map;
 import java.util.Set;
 
 /** Native Assimp path; immutable scene imports and failures are cached until resource reload. */
-final class NativeLaunchRenderer extends BaseAssimpRenderer {
+public final class NativeLaunchRenderer extends BaseAssimpRenderer {
     private static final NativeLaunchRenderer RENDERER=new NativeLaunchRenderer();
     private static final Map<ResourceLocation,AssimpScene> SCENES=new HashMap<>();
     private static final Set<ResourceLocation> FAILED=new HashSet<>();
@@ -43,7 +43,7 @@ final class NativeLaunchRenderer extends BaseAssimpRenderer {
     static boolean drawModel(String part,PoseStack pose,MultiBufferSource buffers,int light,float partial) {
         return drawAsset(spacecraftAsset(part), pose, buffers, light, partial);
     }
-    static boolean drawAsset(ResourceLocation part,PoseStack pose,MultiBufferSource buffers,int light,float partial) {
+    public static boolean drawAsset(ResourceLocation part,PoseStack pose,MultiBufferSource buffers,int light,float partial) {
         if(!assetReady(part))return false;
         try {
             RENDERER.renderScene(SCENES.get(part),null,pose,buffers,light,OverlayTexture.NO_OVERLAY,partial);
@@ -121,5 +121,6 @@ final class NativeLaunchRenderer extends BaseAssimpRenderer {
             FAILED.add(part);LogUtils.getLogger().error("Launch mesh unavailable: {}",part,error);return false;
         }
     }
+    static AssimpScene yard(ResourceLocation part) { return assetReady(part) ? SCENES.get(part) : null; }
     static void clear() { SCENES.clear();FAILED.clear();SOURCE_BOUNDS.clear();PAD_MODELS.clear(); }
 }

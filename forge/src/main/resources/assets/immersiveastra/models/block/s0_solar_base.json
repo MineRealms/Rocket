@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "immersiveastra:block/s0_rib",
+    "up": "immersiveastra:block/s0_rib",
+    "down": "immersiveastra:block/s0_rib",
+    "north": "immersiveastra:block/s0_thermal",
+    "south": "immersiveastra:block/s0_thermal",
+    "west": "immersiveastra:block/s0_casing",
+    "east": "immersiveastra:block/s0_casing"
+  }
+}

@@ -1,0 +1,13 @@
+// Isolated viewer for a copy of the completed elevatorcrew regression world.
+gradle.afterProject { project ->
+    if (project == project.rootProject && project.plugins.hasPlugin('net.minecraftforge.gradle')) {
+        def scratch = new File(System.getProperty('astra.showcase.dir'))
+        project.sourceSets.main.java.srcDir new File(project.rootDir.parentFile,'tools/server_fixtures/x60_showcase/src')
+        project.minecraft.runs.named('client') {
+            workingDir.set(project.layout.dir(project.provider { scratch }))
+            systemProperty 'astra.showcase.dir', scratch.absolutePath
+            systemProperty 'java.net.useSystemProxies', 'false'
+            args '--width','1360','--height','820'
+        }
+    }
+}

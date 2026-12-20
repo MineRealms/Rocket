@@ -1,0 +1,14 @@
+{
+  "dimension_filter": [
+    "immersiveastra:ganymede"
+  ],
+  "weight": 35,
+  "fluid": "gtceu:argon",
+  "yield": {
+    "min": 100,
+    "max": 160
+  },
+  "depletion_amount": 1100,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

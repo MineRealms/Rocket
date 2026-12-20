@@ -6,8 +6,8 @@ the separate automated `astra.lunar.fixture` fixture. Join with a real online
 player, keep four main inventory slots empty, and run as an operator:
 
 ```text
-/astra lunar client setup PlayerName
-/astra lunar client status
+/ia op lunar client setup PlayerName
+/ia op lunar client status
 ```
 
 Setup clears the test sites and creates real LP2 structures with controllers at
@@ -42,8 +42,8 @@ they accept; normal pad loading transfers those resources into the vehicle.
 After the player's station is READY, get its UUID from status and opt in once:
 
 ```text
-/astra lunar client station_supply <station-uuid>
-/astra lunar client status
+/ia op lunar client station_supply <station-uuid>
+/ia op lunar client status
 ```
 
 This assigns a single finite station source of 200,000 mB fuel, 360,000 mB LOX and
@@ -55,8 +55,8 @@ sampling, ascent, and return remain player actions with production gates.
 Optional safe ground convenience for the fixture owner, while dismounted:
 
 ```text
-/astra lunar client ground 0
-/astra lunar client ground 1
+/ia op lunar client ground 0
+/ia op lunar client ground 1
 ```
 
 No command teleports to orbit or the Moon, creates READY stations, advances a

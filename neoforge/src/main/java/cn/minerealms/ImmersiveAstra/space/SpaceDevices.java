@@ -60,14 +60,6 @@ public final class SpaceDevices {
         bus.addListener((net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent event) ->
                 event.registerBlockEntity(com.gregtechceu.gtceu.api.capability.GTCapability.CAPABILITY_ENERGY_CONTAINER,
                         TYPE.get(), (device, side) -> device.input));
-        bus.addListener((net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) displayItems(event);
-        });
-    }
-
-    public static void displayItems(CreativeModeTab.Output output) {
-        for (var block : BLOCKS) output.accept(block.get());
-        for (var item : List.of(GRAVITY_CHIP, CONTROL_MATRIX, PHASE_ARRAY, THERMAL_BUS)) output.accept(item.get());
     }
 
     private static DeferredHolder<Item,? extends Item> part(String id) {

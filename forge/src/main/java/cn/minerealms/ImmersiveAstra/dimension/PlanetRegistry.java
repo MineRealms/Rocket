@@ -47,19 +47,26 @@ public final class PlanetRegistry {
     }
 
     public static boolean weightless(Entity entity) {
-        return weightless(entity.level()) && !entity.getType().is(GRAVITY_ANCHORED)
+        return zeroGravity(entity.level()) && !entity.getType().is(GRAVITY_ANCHORED)
                 && !SpaceFields.gravity(entity.level(), entity.blockPosition());
     }
 
     public static double gravityScale(Entity entity) {
         Level level = entity.level();
-        if (!weightless(level) || entity.getType().is(GRAVITY_ANCHORED)) return gravityScale(level);
+        double ambient = gravityScale(level);
+        if (entity.getType().is(GRAVITY_ANCHORED)) return ambient == 0 ? 1.0 : ambient;
+        if (ambient != 0 && !weightless(level)) return ambient;
         int percent = SpaceFields.gravityPercent(level, entity.blockPosition());
         return percent == 0 ? 1.0 : percent / 100.0;
     }
 
     public static double gravityScale(Level level) {
-        return LUNAR_SURFACE.equals(level.dimension()) ? LUNAR_GRAVITY_SCALE : 1.0;
+        return LUNAR_SURFACE.equals(level.dimension()) ? LUNAR_GRAVITY_SCALE
+                : FlightGravity.expeditionScale(level.dimension().location());
+    }
+
+    public static boolean zeroGravity(Level level) {
+        return gravityScale(level) == 0 || weightless(level);
     }
 
     public static boolean weightless(Level level) {

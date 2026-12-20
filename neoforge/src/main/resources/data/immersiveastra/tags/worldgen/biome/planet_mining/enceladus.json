@@ -1,0 +1,16 @@
+{
+  "values": [
+    {
+      "id": "immersiveastra:enceladus",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:enceladus_fissures",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:enceladus_snowfield",
+      "required": false
+    }
+  ]
+}

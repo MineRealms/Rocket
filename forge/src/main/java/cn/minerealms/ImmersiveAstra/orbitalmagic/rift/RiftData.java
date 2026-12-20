@@ -14,7 +14,13 @@ import java.util.Map;
 import java.util.UUID;
 
 /** Overworld ledger survives client login, dimension changes and replacement of a ritual block. */
-final class RiftData extends SavedData {
+public final class RiftData extends SavedData {
+    public static boolean active(MinecraftServer server, UUID id) {
+        long now = server.overworld().getGameTime();
+        return get(server).passports.values().stream().anyMatch(p ->
+                id.equals(p.station) && (p.inside || p.closesAt > now));
+    }
+
     private static final int MAX_SITES = 4096;
     private final Map<UUID, Passport> passports = new HashMap<>();
     private int nextSlot;

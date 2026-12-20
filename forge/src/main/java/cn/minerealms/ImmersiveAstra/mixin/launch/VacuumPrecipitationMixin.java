@@ -1,6 +1,6 @@
 package cn.minerealms.ImmersiveAstra.mixin.launch;
 
-import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
+import cn.minerealms.ImmersiveAstra.space.SpaceEnvironment;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
@@ -14,12 +14,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class VacuumPrecipitationMixin {
     @Inject(method = {"shouldSnow", "m_47519_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void astra$noSnow(LevelReader world, BlockPos pos, CallbackInfoReturnable<Boolean> info) {
-        if (world instanceof Level level && PlanetRegistry.vacuum(level)) info.setReturnValue(false);
+        if (world instanceof Level level && SpaceEnvironment.offworld(level)) info.setReturnValue(false);
     }
 
     @Inject(method = {"shouldFreeze(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Z)Z", "m_47480_"},
             at = @At("HEAD"), cancellable = true, remap = false)
     private void astra$noWeatherIce(LevelReader world, BlockPos pos, boolean mustBeAtEdge, CallbackInfoReturnable<Boolean> info) {
-        if (world instanceof Level level && PlanetRegistry.vacuum(level)) info.setReturnValue(false);
+        if (world instanceof Level level && SpaceEnvironment.offworld(level)) info.setReturnValue(false);
     }
 }

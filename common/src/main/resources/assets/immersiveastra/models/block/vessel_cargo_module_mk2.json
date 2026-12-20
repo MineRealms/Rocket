@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "immersiveastra:block/vessel_cargo_module_mk2",
+    "north": "immersiveastra:block/vessel_cargo_module_mk2_front",
+    "south": "immersiveastra:block/vessel_cargo_module_mk2",
+    "east": "immersiveastra:block/vessel_cargo_module_mk2",
+    "west": "immersiveastra:block/vessel_cargo_module_mk2",
+    "up": "immersiveastra:block/vessel_cargo_module_mk2",
+    "down": "immersiveastra:block/vessel_cargo_module_mk2"
+  }
+}

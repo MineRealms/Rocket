@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.lunar;
 
 import cn.minerealms.ImmersiveAstra.propulsion.Propulsion;
+import cn.minerealms.ImmersiveAstra.propulsion.PropellantPackaging;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.common.recipe.builder.GTRecipeBuilder;
 import com.gregtechceu.gtceu.data.item.GTItems;
@@ -9,8 +10,11 @@ import com.gregtechceu.gtceu.data.recipe.GTRecipeTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.fluids.FluidStack;
 
 import static com.gregtechceu.gtceu.api.tag.TagPrefix.dust;
@@ -22,8 +26,52 @@ final class LunarRecipes {
                 GTRecipeTypes.ASSEMBLER_RECIPES);
     }
 
+    private static void surfaceIndustry(RecipeOutput provider, int hv) {
+        assembler("lunar_support_kit")
+                .inputItems(plate, GTMaterials.Aluminium, 2)
+                .inputItems(Propulsion.SEAL.get())
+                .inputItems(dust, GTMaterials.Carbon, 2)
+                .outputItems(LunarSystems.SUPPORT_KIT.get(), 4)
+                .dimension(Level.OVERWORLD)
+                .EUt(hv).duration(160).save(provider);
+
+        var moon = ResourceLocation.fromNamespaceAndPath("gcyr", "luna");
+        var sand = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("gcyr", "lunar_sand"));
+        var regolith = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("gcyr", "lunar_mare_regolith"));
+        int ev = GTValues.VA[GTValues.EV];
+        if (sand != null && sand != Items.AIR) {
+            assembler("lunar_ice_separation")
+                    .inputItems(new ItemStack(sand, 8))
+                    .inputItems(LunarSystems.SUPPORT_KIT.get())
+                    .outputItems(LunarSystems.ICE_SAMPLE.get(), 2)
+                    .dimension(moon)
+                    .biome(ResourceKey.create(Registries.BIOME, ResourceLocation.fromNamespaceAndPath("gcyr", "lunar_plains")))
+                    .EUt(ev).duration(200).save(provider);
+        }
+        if (regolith != null && regolith != Items.AIR) {
+            assembler("lunar_ilmenite_concentrate")
+                    .inputItems(new ItemStack(regolith, 8))
+                    .inputItems(LunarSystems.SUPPORT_KIT.get())
+                    .outputItems(LunarSystems.ILMENITE_CONCENTRATE.get(), 2)
+                    .dimension(moon)
+                    .biome(ResourceKey.create(Registries.BIOME, ResourceLocation.fromNamespaceAndPath("gcyr", "lunar_mare")))
+                    .EUt(ev).duration(240).save(provider);
+        }
+        GTRecipeBuilder.of(ResourceLocation.fromNamespaceAndPath(LunarSystems.MODID, "lunar_ice_melting"), GTRecipeTypes.EXTRACTOR_RECIPES)
+                .inputItems(LunarSystems.ICE_SAMPLE.get())
+                .outputFluids(GTMaterials.Water.getFluid(500))
+                .EUt(hv).duration(80).save(provider);
+        GTRecipeBuilder.of(ResourceLocation.fromNamespaceAndPath(LunarSystems.MODID, "lunar_concentrate_refining"), GTRecipeTypes.CENTRIFUGE_RECIPES)
+                .inputItems(LunarSystems.ILMENITE_CONCENTRATE.get(), 2)
+                .outputItems(dust, GTMaterials.Ilmenite, 3)
+                .outputItems(dust, GTMaterials.Iron, 1)
+                .dimension(Level.OVERWORLD)
+                .EUt(ev).duration(160).save(provider);
+    }
+
     static void register(RecipeOutput provider) {
         int hv = GTValues.VA[GTValues.HV];
+        surfaceIndustry(provider, hv);
         assembler("lunar_transfer_stage")
                 .inputItems(plate, GTMaterials.Aluminium, 6)
                 .inputItems(Propulsion.TANK_PANEL.get(), 4)
@@ -96,20 +144,25 @@ final class LunarRecipes {
                 .inputItems(new ItemStack(Items.PAPER))
                 .notConsumable(Propulsion.ORBITAL_DATA.get())
                 .circuitMeta(25)
-                .outputItems(LunarSystems.ANALYSIS_CELL.get()).EUt(hv).duration(200).save(provider);
+                .outputItems(LunarSystems.ANALYSIS_CELL.get()).EUt(PropellantPackaging.LUNAR_ANALYSIS_EUT)
+                .duration(PropellantPackaging.LUNAR_ANALYSIS_TICKS).save(provider);
 
-        var lox = BuiltInRegistries.FLUID.getOptional(ResourceLocation.parse("gtceu:liquid_oxygen")).orElseThrow();
-        for (String fuel : new String[]{"light_fuel", "kerosene", "rp_1_rocket_fuel"}) {
-            BuiltInRegistries.FLUID.getOptional(ResourceLocation.parse("gtceu:" + fuel)).ifPresent(fluid ->
-                    GTRecipeBuilder.of(ResourceLocation.fromNamespaceAndPath(LunarSystems.MODID, "lunar_fuel/" + fuel),
+        var lox = BuiltInRegistries.FLUID.getOptional(ResourceLocation.parse(PropellantPackaging.OXIDIZER)).orElseThrow();
+        for (String fuelId : PropellantPackaging.CHEMICAL_FUELS) {
+            var id = ResourceLocation.parse(fuelId);
+            BuiltInRegistries.FLUID.getOptional(id).ifPresent(fluid ->
+                    GTRecipeBuilder.of(ResourceLocation.fromNamespaceAndPath(LunarSystems.MODID, "lunar_fuel/" + id.getPath()),
                                     GTRecipeTypes.LARGE_CHEMICAL_RECIPES)
                             .inputItems(LunarSystems.LANDER.get())
                             .inputItems(LunarSystems.TRANSFER_STAGE.get())
-                            .inputFluids(new FluidStack(fluid, 1600), new FluidStack(lox, 2880),
-                                    GTMaterials.Oxygen.getFluid(900))
+                            .inputFluids(new FluidStack(fluid, PropellantPackaging.LUNAR_FUEL),
+                                    new FluidStack(lox, PropellantPackaging.LUNAR_OXIDIZER),
+                                    GTMaterials.Oxygen.getFluid(PropellantPackaging.LUNAR_OXYGEN))
                             .outputItems(LunarSystems.FUELED.get())
                             // Transfer commissioning 100 kEU plus the original 200 kEU cabin reserve.
-                            .duration(750).EUt(400).save(provider));
+                            .duration(PropellantPackaging.chargeDuration(
+                                    PropellantPackaging.LUNAR_COMMISSIONING_EU + PropellantPackaging.LUNAR_CABIN_EU))
+                            .EUt(PropellantPackaging.CHARGE_EUT).save(provider));
         }
     }
 }

@@ -1,0 +1,21 @@
+{
+  "dimension_filter": [
+    "immersiveastra:ganymede"
+  ],
+  "weight": 65,
+  "size": 1,
+  "yield": 3,
+  "depletion_amount": 850,
+  "depletion_chance": 100,
+  "depleted_yield": 0,
+  "materials": [
+    {
+      "material": "gtceu:magnetite",
+      "weight": 75
+    },
+    {
+      "material": "gtceu:nickel",
+      "weight": 25
+    }
+  ]
+}

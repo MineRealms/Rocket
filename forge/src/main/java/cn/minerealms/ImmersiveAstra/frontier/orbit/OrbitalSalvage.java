@@ -6,7 +6,6 @@ import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.civilization.Civilization;
 import cn.minerealms.ImmersiveAstra.station.StationData;
 import cn.minerealms.ImmersiveAstra.station.StationService;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import javax.annotation.Nullable;
@@ -27,7 +26,6 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -87,12 +85,6 @@ public final class OrbitalSalvage {
 
     private static void attributes(EntityAttributeCreationEvent event) {
         event.put(JELLY.get(), CoronaJelly.attributes().build());
-    }
-
-    public static void displayItems(CreativeModeTab.Output output) {
-        output.accept(TRACKER.get());
-        for (var block : List.of(HULL, TREAD, ARRAY, BEACON, RELAY)) output.accept(block.get());
-        output.accept(EGG.get());
     }
 
     static boolean authorized(StationData.Station station, UUID visitor) {

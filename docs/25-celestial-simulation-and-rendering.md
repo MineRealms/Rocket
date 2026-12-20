@@ -1,10 +1,14 @@
 # 天体模拟与全行星轨道画面
 
-日期：2026-12-08。状态：C0 离线计算/时钟基础已实现并通过含 GCYR 的专服验证，C1 客户端接入尚未开始。已实现内容和限制见 [26 号记录](26-hv-foundations-implementation.md)，内容进度、火箭/空间站见 [24 号计划](24-space-program-and-industry.md)。本文保留完整实施方案，未完成项仍是计划。
+本文记录 2026-12-08 的天体计算与画面设计。首轮离线计算已通过含 GCYR 的开发服验证。客户端接入进度见下节，设备进度见[航天阶段设计](24-space-program-and-industry.md)。
+
+## 后续接入状态
+
+Forge 的基础光图已接入[行星光照](../forge/src/main/java/cn/minerealms/ImmersiveAstra/mixin/client/PlanetLightmapMixin.java)，Oculus 的[光影参数桥](../forge/src/main/java/cn/minerealms/ImmersiveAstra/mixin/client/OculusUniformsMixin.java)另行接入。NeoForge 也有[基础光图接入](../neoforge/src/main/java/cn/minerealms/ImmersiveAstra/space/mixin/PlanetLightmapMixin.java)。跨维亮度和不同光影组合的连续性仍需实机对照。
 
 ## 1. 当前实现实际做了什么
 
-下表为图形改造前的基线审计 `e6715de`，不是新的运行缺陷复现。新天体服务独立于这些旧入口运行，目前没有替换其光照和飞行物理：
+下表为图形改造前的基线审计 `e6715de`。该基线的天体服务独立于旧入口运行，光照和飞行物理沿用当时的实现。
 
 | 入口 | 当前事实 | 必须替换/扩展的部分 |
 | --- | --- | --- |
@@ -42,7 +46,7 @@ Y8000 是默认飞行场景边界，GCYR 轨道入口当前为 Y600。渲染跨�
 
 物理验收先采用 1×，再测明确的时间压缩。正常游玩的日长压缩是可配置游戏规则：若要地球约20分钟一天，倍率约72，必须同步影响轨道、自转、日食与资源时间，不只调太阳贴图速度。不能让推进器燃烧使用1×、同一轨迹却偷偷走72×后还声称物理同步；关键机动使用实际结算时间，安全时间加速需进入明确的 on-rails 模式，并处理多人共享时钟。默认游戏倍率在首次可玩验收后冻结，不在本设计中承诺所有飞行阶段都可快进。
 
-轨道 `dayTime=18000` 不再是太阳权威输入。`/time set night` 不能直接让轨道母星贴图或太阳翼变暗；提供 `/astra celestial ...` 诊断/测试命令显式调整天体时间。若需要与原版地表时间对齐，单独 `SurfaceTimeBridge` 把同一时钟投影成该地表的昼夜照明值，不每 tick 回写全服 `time set`，不让固定时间元数据否定自转。
+轨道 `dayTime=18000` 不再是太阳权威输入。`/time set night` 不能直接让轨道母星贴图或太阳翼变暗；提供 `/ia op celestial ...` 诊断/测试命令显式调整天体时间。若需要与原版地表时间对齐，单独 `SurfaceTimeBridge` 把同一时钟投影成该地表的昼夜照明值，不每 tick 回写全服 `time set`，不让固定时间元数据否定自转。
 
 ### 3.2 星历和参数
 
@@ -50,7 +54,7 @@ Y8000 是默认飞行场景边界，GCYR 轨道入口当前为 Y600。渲染跨�
 
 JPL 的低精度轨道根数可作初期太阳系视觉数据来源，明确它的日期范围和误差；它的 Earth 项是地月质心，月球需要独立模型，不能把地月间距省掉。生产级数据缺失或超有效期时报告模型状态并使用经过验证的可配置近似，不能静默重新套一份地球常数。
 
-现已打包并实际读取 DE430 的 `lnxp1990.430`，启动核对 SHA-256；有效范围为 1990-01-01 TT（含）至 2070-01-01 TT（不含）。地球与月球分别求位置，GM 与 IAU 天体旋转由 Orekit 12.2.1 提供；TT 时标不依赖在线 UTC/EOP 下载。它使用独立数据上下文，不修改旧导航引擎。文件来源、hash、地球姿态精度与比邻星模型假设见 [数据来源](third-party-celestial-data.md)；数值与专服结果见 [26 号记录](26-hv-foundations-implementation.md)。运行内存和客户端帧预算仍待单独采样。
+现已打包并实际读取 DE430 的 `lnxp1990.430`，启动核对 SHA-256；有效范围为 1990-01-01 TT（含）至 2070-01-01 TT（不含）。地球与月球分别求位置，GM 与 IAU 天体旋转由 Orekit 12.2.1 提供；TT 时标不依赖在线 UTC/EOP 下载。它使用独立数据上下文，不修改旧导航引擎。文件来源、hash、地球姿态精度与比邻星模型假设见 [数据来源](third-party-celestial-data.md)；天体与时钟的核对方法见[验证入口](#验证入口)。运行内存和客户端帧预算仍待单独采样。
 
 依据：[JPL 行星近似位置](https://ssd.jpl.nasa.gov/planets/approx_pos.html)、[行星物理参数](https://ssd.jpl.nasa.gov/planets/phys_par.html)、[卫星物理参数](https://ssd.jpl.nasa.gov/sats/phys_par/)、[天体动力学常数](https://ssd.jpl.nasa.gov/astro_par.html)。这些分别提供轨道元素、半径/自转、卫星与引力参数；不是完整天气预报模型。
 
@@ -188,3 +192,9 @@ ISS 风格的亮暗循环不能一刀切“每半圈一定有夜晚”，某些�
 6. C1c：与新原型箭、S 站、站间航程接入；再做每个天体的地表采样/云层和天气细节。
 
 这条次序把“先有真实计算，再画符合计算的天空”作为门禁；模型和贴图可以并行准备，但不能继续扩大只对地球固定正午有效的渲染分支。
+
+## 验证入口
+
+2026-12-08 的首轮 `verifyCelestial` 包含 243 项断言，覆盖六天体、距离、方向、角尺度、日食、日期边界、星历哈希与时钟存取。该数字只对应当时的样本。运行新版时应保留测试输出，并分别记录客户端的光照表现。服务端第一次启动及重启时间不能当作帧时间。
+
+诊断命令见[指令手册](commands.md)。`/ia op celestial status` 查看世界时钟，`/ia op celestial observe immersiveastra:earth` 核对观测值。调整时钟使用相对 J2000 TT 的 SI 秒，改动前先记录原值。

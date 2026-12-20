@@ -16,7 +16,6 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnPlacements;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
@@ -98,10 +97,6 @@ public final class MercuryFrontier {
         ENTITIES.register(bus);
         bus.addListener(MercuryFrontier::attributes);
         bus.addListener(MercuryFrontier::placements);
-    }
-
-    public static void displayItems(CreativeModeTab.Output output) {
-        CONTENT.forEach(it -> output.accept(it.get()));
     }
 
     private static void attributes(EntityAttributeCreationEvent event) {

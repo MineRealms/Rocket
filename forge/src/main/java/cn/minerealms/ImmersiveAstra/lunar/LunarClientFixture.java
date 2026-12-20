@@ -1,6 +1,6 @@
 package cn.minerealms.ImmersiveAstra.lunar;
 
-import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.hv.HvProgramData;
 import cn.minerealms.ImmersiveAstra.hv.HvVehicle;
 import cn.minerealms.ImmersiveAstra.hv.gt.*;
@@ -24,7 +24,6 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.items.ItemStackHandler;
@@ -32,7 +31,6 @@ import net.minecraftforge.registries.ForgeRegistries;
 import java.util.*;
 
 /** Opt-in, finite test supplies for missions operated by an online client. */
-@Mod.EventBusSubscriber(modid=IA.MODID)
 public final class LunarClientFixture extends SavedData {
     private static final BlockPos[] PADS={new BlockPos(0,81,80),new BlockPos(64,81,80)};
     private static final String KEY="immersiveastra_lunar_client_fixture";
@@ -141,7 +139,7 @@ public final class LunarClientFixture extends SavedData {
         return out.toString();
     }
     @SubscribeEvent public static void commands(RegisterCommandsEvent event){
-        event.getDispatcher().register(Commands.literal("astra").then(Commands.literal("lunar").then(Commands.literal("client").requires(c->c.hasPermission(2)&&enabled())
+        IaCommands.mount(event.getDispatcher(), IaCommands.admin().then(Commands.literal("lunar").then(Commands.literal("client").requires(c->c.hasPermission(2)&&enabled())
             .then(Commands.literal("setup").then(Commands.argument("player",EntityArgument.player()).executes(c->{var self=get(c.getSource().getServer());self.setup(c.getSource().getServer(),EntityArgument.getPlayer(c,"player"));c.getSource().sendSuccess(()->Component.literal("Client fixture ready; TEST-SEEDED HV prerequisites, manufactured hardware, finite supplies. Operate mission buttons and board manually. "+self.status(c.getSource().getServer())),false);return 1;})))
             .then(Commands.literal("status").executes(c->{c.getSource().sendSuccess(()->Component.literal(get(c.getSource().getServer()).status(c.getSource().getServer())),false);return 1;}))
             .then(Commands.literal("station_supply").then(Commands.argument("station",UuidArgument.uuid()).executes(c->{var self=get(c.getSource().getServer());self.stationSupply(c.getSource().getServer(),UuidArgument.getUuid(c,"station"));c.getSource().sendSuccess(()->Component.literal("Finite station source enabled (idempotent); resources enter the actual hatch. "+self.status(c.getSource().getServer())),false);return 1;})))

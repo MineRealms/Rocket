@@ -1,0 +1,27 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/vessel_rcs"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/vessel_rcs",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/vessel_rcs",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/vessel_rcs",
+      "y": 270
+    },
+    "facing=up": {
+      "model": "immersiveastra:block/vessel_rcs",
+      "x": 270
+    },
+    "facing=down": {
+      "model": "immersiveastra:block/vessel_rcs",
+      "x": 90
+    }
+  }
+}

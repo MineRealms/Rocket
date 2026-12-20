@@ -1,0 +1,11 @@
+{
+  "type": "immersiveastra:asteroid_belt",
+  "generator": {
+    "type": "minecraft:noise",
+    "biome_source": {
+      "type": "minecraft:fixed",
+      "biome": "immersiveastra:asteroid_belt"
+    },
+    "settings": "immersiveastra:asteroid_belt"
+  }
+}

@@ -19,6 +19,35 @@ import java.util.UUID;
 
 final class WorkflowStore extends SavedData {
     static final int MAX_SLOTS = 12, MAX_RUNS = 6, MAX_QUEUE = 64;
+    enum Right {
+        VIEW(1), EDIT(2), PUBLISH(4), OPERATE(8);
+        final int flag;
+        Right(int flag) { this.flag = flag; }
+    }
+
+    private final Map<UUID, Map<UUID, Integer>> collaborators = new LinkedHashMap<>();
+
+    boolean allows(UUID center, UUID actor, Right right) {
+        int rights = collaborators.getOrDefault(center, Map.of()).getOrDefault(actor, 0);
+        return right == Right.VIEW ? rights != 0 : (rights & right.flag) != 0;
+    }
+
+    boolean share(UUID center, UUID actor, Right right, boolean enabled) {
+        var users = collaborators.computeIfAbsent(center, ignored -> new LinkedHashMap<>());
+        int previous = users.getOrDefault(actor, 0);
+        int updated = enabled ? previous | right.flag : previous & ~right.flag;
+        if (updated == previous) {
+            if (users.isEmpty()) collaborators.remove(center);
+            return true;
+        }
+        if (previous == 0 && users.size() >= 64) return false;
+        if (updated == 0) users.remove(actor);
+        else users.put(actor, updated);
+        if (users.isEmpty()) collaborators.remove(center);
+        setDirty();
+        return true;
+    }
+
     final Map<UUID, Slot> slots = new LinkedHashMap<>();
     private final Map<UUID, Map<UUID, CompoundTag>> endpoints = new LinkedHashMap<>();
 
@@ -120,6 +149,22 @@ final class WorkflowStore extends SavedData {
         return slot;
     }
 
+    record Revision(long number, UUID actor, long publishedAt, WorkflowGraph graph) {
+        CompoundTag save() {
+            var tag = new CompoundTag();
+            tag.putLong("Revision", number);
+            tag.putUUID("Actor", actor);
+            tag.putLong("PublishedAt", publishedAt);
+            tag.putString("Graph", graph.write());
+            return tag;
+        }
+
+        static Revision load(CompoundTag tag) {
+            return new Revision(tag.getLong("Revision"), tag.getUUID("Actor"), tag.getLong("PublishedAt"),
+                    WorkflowGraph.read(tag.getString("Graph")));
+        }
+    }
+
     static final class Slot {
         final UUID id, center, owner;
         long revision;
@@ -130,6 +175,7 @@ final class WorkflowStore extends SavedData {
         final CompoundTag variables = new CompoundTag();
         final List<Run> runs = new ArrayList<>();
         final ArrayDeque<String> log = new ArrayDeque<>();
+        final ArrayDeque<Revision> revisions = new ArrayDeque<>();
 
         Slot(UUID id, UUID center, UUID owner) {
             this.id = id;
@@ -142,8 +188,10 @@ final class WorkflowStore extends SavedData {
             log.addLast(note.length() <= 128 ? note : note.substring(0, 128));
         }
 
-        void publish() {
+        void publish(UUID actor, long time) {
             published = draft;
+            if (revisions.size() == 8) revisions.removeFirst();
+            revisions.addLast(new Revision(revision, actor, time, published));
             enabled = true;
             for (String key : List.copyOf(observations.getAllKeys())) observations.remove(key);
         }
@@ -165,6 +213,9 @@ final class WorkflowStore extends SavedData {
             var history = new ListTag();
             for (String line : log) history.add(StringTag.valueOf(line));
             data.put("Log", history);
+            var versions = new ListTag();
+            for (var version : revisions) versions.add(version.save());
+            data.put("Revisions", versions);
             return data;
         }
 
@@ -180,6 +231,11 @@ final class WorkflowStore extends SavedData {
                 if (slot.runs.size() < MAX_RUNS) slot.runs.add(Run.load((CompoundTag) value, slot.published));
             }
             for (var line : data.getList("Log", Tag.TAG_STRING)) slot.log(line.getAsString());
+            for (var version : data.getList("Revisions", Tag.TAG_COMPOUND)) {
+                if (slot.revisions.size() == 8) break;
+                try { slot.revisions.addLast(Revision.load((CompoundTag) version)); }
+                catch (IllegalArgumentException ignored) {}
+            }
             return slot;
         }
     }
@@ -260,6 +316,14 @@ final class WorkflowStore extends SavedData {
 
     private static WorkflowStore load(CompoundTag root) {
         var store = new WorkflowStore();
+        for (var entry : root.getList("Collaborators", Tag.TAG_COMPOUND)) {
+            var row = (CompoundTag) entry;
+            if (!row.hasUUID("Center") || !row.hasUUID("Player")) continue;
+            int rights = row.getInt("Rights") & 15;
+            if (rights == 0) continue;
+            var users = store.collaborators.computeIfAbsent(row.getUUID("Center"), ignored -> new LinkedHashMap<>());
+            if (users.size() < 64) users.put(row.getUUID("Player"), rights);
+        }
         for (var value : root.getList("Workflows", Tag.TAG_COMPOUND)) {
             try {
                 var parsed = Slot.load((CompoundTag) value);
@@ -290,6 +354,15 @@ final class WorkflowStore extends SavedData {
             addresses.add(entry);
         }));
         root.put("Endpoints", addresses);
+        var shares = new ListTag();
+        collaborators.forEach((center, users) -> users.forEach((actor, rights) -> {
+            var row = new CompoundTag();
+            row.putUUID("Center", center);
+            row.putUUID("Player", actor);
+            row.putInt("Rights", rights);
+            shares.add(row);
+        }));
+        root.put("Collaborators", shares);
         return root;
     }
 }

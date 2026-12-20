@@ -1,5 +1,12 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcCombat;
+import cn.minerealms.astracivilization.storage.NpcEmergency;
+import cn.minerealms.astracivilization.storage.NpcGroundNavigation;
+import cn.minerealms.astracivilization.storage.NpcRescue;
+import cn.minerealms.astracivilization.storage.NpcSight;
+import cn.minerealms.astracivilization.storage.NpcLoadout;
+import cn.minerealms.astracivilization.storage.NpcLoot;
 import java.util.Locale;
 import java.util.UUID;
 import javax.annotation.Nullable;
@@ -16,46 +23,80 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.*;
+import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.entity.ai.control.SmoothSwimmingMoveControl;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
+import net.minecraft.world.entity.ai.navigation.WaterBoundPathNavigation;
 import net.minecraft.world.entity.ai.village.ReputationEventType;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
-import net.minecraftforge.common.Tags;
 import cn.minerealms.astracivilization.bandfolk.BandData.*;
 
 public final class HandEntity extends Villager implements HandTrades.Host {
+    private final NpcEmergency emergency = new NpcEmergency(this).woodworking(
+            worker -> worker instanceof HandEntity hand && hand.commander() == null && !hand.wasHired()
+                    && (worker == this || VillageRules.home(hand) == VillageRules.home(this)) ? hand.getInventory() : null,
+            (level, pos) -> HandStorage.streetBin(level, pos) || HandStorage.locked(level, pos)
+                    ? null : HandStorage.available(level, null, pos),
+            () -> profession() == Profession.HAULER && !isVillageLord());
+    private UUID recentPlayerAttacker;
+    private int recentPlayerAttackTick;
     private static final EntityDataAccessor<Integer> JOB = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> NAME = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> HIRED = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> VILLAGE_LORD = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> RANGED_STANCE = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> COMBAT_READY = SynchedEntityData.defineId(HandEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final String TRADE_WEAPON_REPAIRED = "BandfolkTradeWeaponRepaired";
+    private static final String GUARD_BOW_ISSUED = "BandfolkGuardBowIssued";
+    private static final String CITY_ROLE = "BandfolkCityRole";
+    private static final String CITY_POST = "BandfolkCityPost";
     private static final UUID CREW_ATTRIBUTE = UUID.fromString("9c676652-e106-4376-a255-cac7aea0892f");
     private TradeTheme theme = TradeTheme.FIELD;
     private UUID commander;
     private int loyalty, hunger;
     private boolean restoreMembership = true;
+    private boolean checkedVillageGear;
     private boolean savingVillagerOffers;
     private boolean wasHired, surveyedHome;
     private Long homeVillage;
     private LivingEntity villageTarget;
     private boolean villageRetreat;
+    private PathNavigation landNavigation;
+    private MoveControl landMoveControl;
+    private WaterBoundPathNavigation waterNavigation;
+    private SmoothSwimmingMoveControl waterMoveControl;
     final HandJobs jobs = new HandJobs();
     final HandTrades trades = new HandTrades(this);
     final SimpleContainer provisions = new SimpleContainer(4);
     final SimpleContainer valuables = new SimpleContainer(4);
     final HandBrain brain = new HandBrain(this);
     final HandRecovery recovery = new HandRecovery(this);
+    private final VillageFarming farming = new VillageFarming(this);
+    private boolean escapingPit;
+    private final NpcRescue rescue = new NpcRescue(this, () -> java.util.List.of(valuables, getInventory()),
+            () -> commander == null && !wasHired, this::canRescueAt);
+
+    private boolean canRescueAt(BlockPos pos) {
+        var town = VillageTerritories.at((ServerLevel) level(), pos);
+        return town == null || town == VillageRules.home(this);
+    }
 
     public HandEntity(EntityType<? extends Villager> type, Level level) { super(type, level); }
     public HandTrades handTrades() { return trades; }
@@ -71,17 +112,25 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     Long homeVillage() { return homeVillage; }
     void setHomeVillage(long key) { homeVillage = key; }
     void identifyVillage() {
-        if (surveyedHome) return;
+        if (homeVillage != null || wasHired) return;
         VillageRules.assignHome(this);
         surveyedHome = true;
     }
     boolean isVillageLord() { return entityData.get(VILLAGE_LORD); }
+
+    boolean availableForRetraining() {
+        return isAlive() && !isBaby() && !wasHired && commander == null && !isVillageLord()
+                && cityGuardPost() == null && !isTrading() && !isSleeping() && villageTarget == null
+                && !emergency.isWorking() && !emergency.hasCommitment() && !farming.isWorking();
+    }
     void setVillageLord(boolean lord) { entityData.set(VILLAGE_LORD, lord); setCustomNameVisible(lord); }
 
     @Override protected void defineSynchedData() {
         super.defineSynchedData(); entityData.define(JOB, 0); entityData.define(NAME, 0);
         entityData.define(HIRED, false);
         entityData.define(VILLAGE_LORD, false);
+        entityData.define(RANGED_STANCE, false);
+        entityData.define(COMBAT_READY, false);
     }
 
     Component crewName() {
@@ -103,14 +152,6 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (entityData.get(HIRED)) applyCrewStats(value);
     }
 
-    void matchVillageWorkstation() {
-        if (isVillageLord()) return;
-        var trade = getVillagerData().getProfession();
-        if (trade == VillagerProfession.FARMER) setProfession(Profession.FARMHAND);
-        else if (profession() == Profession.FARMHAND && trade != VillagerProfession.NONE
-                && trade != VillagerProfession.NITWIT) setProfession(Profession.TRADER);
-    }
-
     private void applyCrewStats(@Nullable Profession role) {
         boolean warden = role == Profession.WARDEN;
         updateCrewAttribute(Attributes.MAX_HEALTH, role == null ? 0 : warden ? 16 : 4, AttributeModifier.Operation.ADDITION);
@@ -129,16 +170,76 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     @Override public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty,
             MobSpawnType reason, @Nullable SpawnGroupData group, @Nullable CompoundTag tag) {
         group = super.finalizeSpawn(level, difficulty, reason, group, tag);
-        setProfession(Profession.values()[random.nextInt(Profession.values().length)]);
+        var cityRole = reason == MobSpawnType.STRUCTURE ? getPersistentData().getString(CITY_ROLE) : "";
+        setProfession(cityRole.isEmpty() ? Profession.values()[random.nextInt(Profession.values().length)]
+                : BandData.value(Profession.class, cityRole, Profession.HAULER));
+        if (!cityRole.isEmpty()) {
+            if (profession() == Profession.FARMHAND) setVillagerData(getVillagerData().setProfession(VillagerProfession.FARMER));
+            if (profession() == Profession.WARDEN) getPersistentData().putLong(CITY_POST, blockPosition().asLong());
+        }
         setTheme(TradeTheme.values()[random.nextInt(TradeTheme.values().length)]);
         entityData.set(NAME, random.nextInt(24));
+        equipStartingGear();
         return group;
+    }
+
+    void equipStartingGear() {
+        NpcLoadout.equip(this, profession() == Profession.WARDEN, true);
+    }
+
+    @Nullable BlockPos cityGuardPost() {
+        var data = getPersistentData();
+        return profession() == Profession.WARDEN && data.contains(CITY_POST, Tag.TAG_LONG)
+                ? BlockPos.of(data.getLong(CITY_POST)) : null;
+    }
+
+    private void issueVillageGuardBow() {
+        var data = getPersistentData();
+        if (profession() != Profession.WARDEN || data.getBoolean(GUARD_BOW_ISSUED)) return;
+        if (!carriesBow() && !stashGuardBow()) return;
+        data.putBoolean(GUARD_BOW_ISSUED, true);
+    }
+
+    private boolean carriesBow() {
+        return getMainHandItem().getItem() instanceof BowItem || getOffhandItem().getItem() instanceof BowItem
+                || valuables.hasAnyMatching(stack -> stack.getItem() instanceof BowItem)
+                || getInventory().hasAnyMatching(stack -> stack.getItem() instanceof BowItem);
+    }
+
+    private boolean stashGuardBow() {
+        if (getOffhandItem().isEmpty()) {
+            setItemSlot(EquipmentSlot.OFFHAND, NpcLoadout.guardBow());
+            setDropChance(EquipmentSlot.OFFHAND, 0);
+            return true;
+        }
+        var bow = NpcLoadout.guardBow();
+        if (valuables.canAddItem(bow)) return valuables.addItem(bow).isEmpty();
+        return getInventory().addItem(bow).isEmpty();
+    }
+
+    private void repairWeaponLostToVanillaTasks() {
+        var savedData = getPersistentData();
+        if (savedData.getBoolean(TRADE_WEAPON_REPAIRED)) return;
+        savedData.putBoolean(TRADE_WEAPON_REPAIRED, true);
+        if (!NpcLoadout.hasIssuedEquipment(this) || !needsWeapon()
+                || valuables.hasAnyMatching(HandEntity::isMeleeWeapon) || getInventory().hasAnyMatching(HandEntity::isMeleeWeapon)) return;
+
+        var replacement = new ItemStack(Items.IRON_SWORD);
+        if (getMainHandItem().isEmpty() || getOffhandItem().isEmpty()) {
+            var slot = getMainHandItem().isEmpty() ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
+            setItemSlot(slot, replacement);
+            setDropChance(slot, 0);
+        } else if (valuables.canAddItem(replacement)) {
+            valuables.addItem(replacement);
+        } else if (getInventory().canAddItem(replacement)) {
+            getInventory().addItem(replacement);
+        }
     }
 
     @Override protected void registerGoals() {
         super.registerGoals();
         goalSelector.addGoal(0, new FloatGoal(this) {
-            @Override public boolean canUse() { return commander != null && super.canUse(); }
+            @Override public boolean canUse() { return commander != null && !swimFollowing() && super.canUse(); }
         });
         goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8) {
             @Override public boolean canUse() { return commander != null && super.canUse(); }
@@ -149,6 +250,52 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     @Override public void aiStep() {
         updateSwingTime();
         super.aiStep();
+        if (commander!=null && level() instanceof ServerLevel server && net.minecraftforge.fml.ModList.get().isLoaded("immersiveastra"))
+            LunarService.life(server,this);
+    }
+
+    @Override protected PathNavigation createNavigation(Level level) {
+        return new NpcGroundNavigation(this, level);
+    }
+
+    boolean swimFollowing() { return waterNavigation != null && navigation == waterNavigation; }
+
+    void swimFollowing(boolean enabled) {
+        if (enabled == swimFollowing()) return;
+        navigation.stop();
+        if (enabled && waterNavigation == null) {
+            landNavigation = navigation;
+            landMoveControl = moveControl;
+            waterNavigation = new WaterBoundPathNavigation(this, level());
+            waterMoveControl = new SmoothSwimmingMoveControl(this, 65, 12, .3f, .1f, false);
+        }
+        navigation = enabled ? waterNavigation : landNavigation;
+        moveControl = enabled ? waterMoveControl : landMoveControl;
+        setSwimming(enabled);
+    }
+
+    @Override public void travel(Vec3 input) {
+        if (isEffectiveAi() && swimFollowing() && isInWater()) {
+            moveRelative(getSpeed(), input);
+            move(MoverType.SELF, getDeltaMovement());
+            setDeltaMovement(getDeltaMovement().scale(.85));
+        } else super.travel(input);
+    }
+
+    private boolean escapePit(ServerLevel level) {
+        if (!isTrading() && !emergency.isWorking() && rescue.tick(level)) {
+            escapingPit = true;
+            return true;
+        }
+        endEscape();
+        return false;
+    }
+
+    private void endEscape() {
+        if (!escapingPit) return;
+        escapingPit = false;
+        rescue.stop();
+        brain.resumeAfterEscape();
     }
 
     @Override protected void customServerAiStep() {
@@ -158,20 +305,93 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             syncBand(band, band == null ? null : band.hands.get(getUUID()));
             restoreMembership = false;
         }
+        if (commander == null || !isInWater()) swimFollowing(false);
         recovery.tickRest();
+        if (emergency.hasLiveFuse()) {
+            endEscape();
+            if (!emergency.isEvading()) {
+                if (commander != null) HandTerrain.pause(this, false);
+                if (commander != null) jobs.pauseWork(this);
+                stopForEmergency(level);
+            }
+            farming.pause();
+            emergency.fleeBlast(level);
+            brain.usePathDoors();
+            return;
+        }
+        if (emergency.isEvading()) emergency.stopEvading();
         if (commander == null) {
-            if (!surveyedHome) {
-                identifyVillage();
+            if (!surveyedHome || homeVillage == null && (tickCount + getId()) % 60 == 0) identifyVillage();
+            // Existing villagers and villagers loaded from a structure may never have run finalizeSpawn.
+            if (!checkedVillageGear && !isBaby() && !wasHired) {
+                checkedVillageGear = true;
+                repairWeaponLostToVanillaTasks();
+                equipStartingGear();
+                issueVillageGuardBow();
             }
             boolean night = level().isNight();
             boolean canRunErrands = !night && brain.villageCanRunErrands();
-            if (tickVillageDefense(night) || recovery.seek(level, null, !night && (canRunErrands || recovery.urgent()))) {
+            if (!wasHired && !isTrading() && respondToEmergency(level, true)) {
+                farming.pause();
+                brain.usePathDoors();
+                return;
+            }
+            if (tickVillageDefense(night)) {
+                endEscape();
+                farming.pause();
+                emergency.stop();
+                brain.usePathDoors();
+                return;
+            }
+            if (escapePit(level)) {
+                farming.pause();
+                brain.usePathDoors();
+                return;
+            }
+            boolean canWork = !night && !wasHired && !isSleeping() && !isTrading() && !recovery.critical();
+            boolean committed = canWork && emergency.hasCommitment();
+            if (committed && respondToEmergency(level, false)) {
+                farming.pause();
+                brain.usePathDoors();
+                return;
+            }
+            if (canWork && farming.isWorking() && farming.tick(level)) {
+                brain.usePathDoors();
+                return;
+            }
+            if (canWork && homeVillage != null && net.minecraftforge.fml.ModList.get().isLoaded("gtceu")
+                    && WorkshopCare.tick(level, this)) {
+                brain.usePathDoors();
+                return;
+            }
+            if (!night && !isSleeping() && !isTrading() && !recovery.critical()
+                    && (jobs.storingSupplies() && jobs.storeSupplies(level, this, null, true)
+                        || brain.gatheringSupplies() && brain.scavenge())) {
+                brain.usePathDoors();
+                return;
+            }
+            if (canWork && !committed && respondToEmergency(level, false)) {
+                farming.pause();
+                brain.usePathDoors();
+                return;
+            }
+            emergency.stop();
+            if (recovery.seek(level, null, !night && (canRunErrands || recovery.critical()))) {
+                farming.pause();
+                recovery.tickApproach();
+                brain.usePathDoors();
+                return;
+            }
+            if (farming.tick(level)) {
                 brain.usePathDoors();
                 return;
             }
             if (!night && getTradingPlayer() == null && !isSleeping()) {
                 if (!canRunErrands) brain.stopScavenging();
-                if ((canRunErrands && brain.scavenge()) || jobs.storeSupplies(level, this, null, canRunErrands)) {
+                boolean carryLitter = valuables.hasAnyMatching(HandEntity::isStreetLitter);
+                if ((carryLitter && jobs.storeSupplies(level, this, null, true))
+                        || (canRunErrands ? brain.scavenge() : brain.tidyWithinReach())
+                        || jobs.storeSupplies(level, this, null, canRunErrands)) {
                     brain.usePathDoors();
                     return;
                 }
@@ -186,15 +406,66 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             var data = BandData.get((ServerLevel)level());
             var band = data.owned(commander);
             var record = band == null ? null : band.hands.get(getUUID());
-            if (record != null && !getName().getString().equals(record.name)) {
-                record.name = getName().getString();
-                data.setDirty();
+            if (record != null) {
+                data.remember(this, record);
+                if (!getName().getString().equals(record.name)) {
+                    record.name = getName().getString();
+                    data.setDirty();
+                }
             }
         }
-        brain.tick();
+        if (jobs.delivery.active() && jobs.delivery.check(level, this, BandData.get(level).forHand(getUUID()))
+                && jobs.delivery.escape(level, this)) {
+            endEscape();
+            brain.usePathDoors();
+            return;
+        }
+        if (commander != null && CrewOrder.assigned(level, this)) {
+            endEscape();
+            if (!isPassenger()) brain.tick();
+        } else if (escapePit(level)) {
+            brain.usePathDoors();
+            return;
+        } else brain.tick();
         recovery.tickApproach();
         brain.usePathDoors();
         if (tickCount % 20 == 0 && profession() == Profession.TRADER) trades.tick();
+    }
+
+    @Override public void remove(RemovalReason reason) {
+        if (jobs.delivery.active() && level() instanceof ServerLevel server) HandJobs.release(server, this);
+        emergency.stop();
+        if (commander != null && level() instanceof ServerLevel level && reason == RemovalReason.UNLOADED_TO_CHUNK) {
+            var data = BandData.get(level);
+            var band = data.forHand(getUUID());
+            var member = band == null ? null : band.hands.get(getUUID());
+            if (member != null) data.remember(this, member);
+        }
+        super.remove(reason);
+    }
+
+    void heardFuse(PrimedTnt tnt) { emergency.heardFuse(tnt); }
+
+    private boolean respondToEmergency(ServerLevel level, boolean urgentOnly) {
+        var village = VillageRules.home(this);
+        if (village == null) return false;
+        if (urgentOnly) {
+            if (emergency.beginUrgent(level, village::protects, village.id)) stopForEmergency(level);
+            if (!emergency.isUrgent()) return false;
+        } else if (!emergency.isWorking()) {
+            if (!emergency.begin(level, village::protects, village.id)) return false;
+            stopForEmergency(level);
+        }
+        return emergency.advance(level, village::protects);
+    }
+
+    private void stopForEmergency(ServerLevel level) {
+        endEscape();
+        brain.stopScavenging();
+        jobs.stopStoring(this);
+        recovery.stopSeeking();
+        getBrain().stopAll(level, this);
+        getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
     }
 
     private boolean tickVillageDefense(boolean night) {
@@ -203,32 +474,41 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             villageRetreat = false;
             brain.stopVillageDefense();
         }
-        if (night && isSleeping()) return false;
-        if (tickCount % 10 == 0) {
-            LivingEntity suspect = brain.retainTarget();
+        boolean checkForThreats = (tickCount + getId()) % 10 == 0;
+        ServerPlayer avenged = checkForThreats ? VillageRules.vengeanceEnemy(this) : null;
+        if (night && isSleeping() && avenged == null) return false;
+        var playerAttacker = recentPlayerAttacker != null && tickCount - recentPlayerAttackTick <= 120
+                && ((ServerLevel) level()).getPlayerByUUID(recentPlayerAttacker) instanceof ServerPlayer player
+                && canDefendAgainst(player, night) ? player : null;
+        if (checkForThreats) {
+            LivingEntity suspect = avenged == null ? brain.retainTarget() : avenged;
             if (suspect != null && !canDefendAgainst(suspect, night)) suspect = null;
             if (suspect == null) suspect = VillageRules.enemy(this);
+            if (suspect == null && playerAttacker != null) suspect = playerAttacker;
             LivingEntity attacker = getLastHurtByMob();
             if (suspect == null && (attacker instanceof Enemy || isHiredAggressor(attacker))
-                    && attacker.isAlive() && attacker.level() == level()
-                    && tickCount - getLastHurtByMobTimestamp() <= 160 && distanceToSqr(attacker) <= (night ? 64 : 256)
-                    && brain.canAcquire(attacker))
-                suspect = attacker;
-            if (suspect == null) suspect = night ? brain.immediateThreat() : brain.nearbyMonster(false, null);
-            boolean retreat = suspect != null && (night && !(suspect instanceof ServerPlayer)
-                    || brain.shouldRetreat(suspect, suspect == villageTarget && villageRetreat));
-            if (villageTarget != null && (suspect != villageTarget || retreat != villageRetreat)) brain.stopVillageDefense();
-            if (suspect != null && villageTarget == null) {
-                brain.stopScavenging();
-                getBrain().stopAll((ServerLevel)level(), this);
-                getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
-                if (isSleeping()) stopSleeping();
+                    && attacker.isAlive() && attacker.level() == level() && brain.canEngage(attacker)
+                    && tickCount - getLastHurtByMobTimestamp() <= 160
+                    && NpcCombat.inReachOfPursuit(this, attacker, NpcSight.VIEW_RANGE)) {
+                if (brain.canAcquire(attacker)) suspect = attacker;
+                else getLookControl().setLookAt(attacker, 30, 30);
             }
+            if (suspect == null) suspect = brain.villageSupport();
+            if (suspect == null) suspect = night ? brain.immediateThreat() : brain.nearbyMonster();
+            if (suspect == null && night) suspect = brain.visibleIntruder(position());
+            boolean retreat = suspect != null && avenged == null
+                    && brain.shouldRetreat(suspect, suspect == villageTarget && villageRetreat);
+            if (villageTarget != null && (suspect != villageTarget || retreat != villageRetreat)) brain.stopVillageDefense();
+            if (suspect != null && villageTarget == null) beginVillageDefense();
             villageTarget = suspect;
             villageRetreat = retreat;
             brain.lockOn(suspect);
         }
-        if (villageTarget == null) return false;
+        if (villageTarget == null) {
+            if (playerAttacker == null) return false;
+            getLookControl().setLookAt(playerAttacker, 40, 30);
+            return true;
+        }
         brain.stopScavenging();
         jobs.stopStoring(this);
         recovery.stopSeeking();
@@ -238,13 +518,38 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         return true;
     }
 
+    void witnessedDangerousPlayer(ServerPlayer suspect) {
+        if (villageTarget != null || isBaby() || !VillageRules.withinPursuit(this, suspect)) return;
+        beginVillageDefense();
+        villageTarget = suspect;
+        villageRetreat = brain.shouldRetreat(suspect, false);
+        brain.lockOn(suspect);
+    }
+
+    private void beginVillageDefense() {
+        brain.stopScavenging();
+        getBrain().stopAll((ServerLevel) level(), this);
+        getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        if (isSleeping()) stopSleeping();
+    }
+
     private boolean canDefendAgainst(LivingEntity target, boolean night) {
         if (!target.isAlive() || target.level() != level()) return false;
-        if (target instanceof ServerPlayer player) return !isSleeping() && VillageRules.withinPursuit(this, player);
+        if (target instanceof ServerPlayer player)
+            return !isSleeping() && (VillageRules.withinPursuit(this, player) || canRepelRecentPlayerAttack(player));
         if (target instanceof HandEntity && !isHiredAggressor(target)) return false;
-        if (night) return villageRetreat && !isSleeping() && (target instanceof Enemy || isHiredAggressor(target))
-                && distanceToSqr(target) <= 64;
-        return distanceToSqr(target) <= 16 * 16;
+        if (target instanceof Enemy && !brain.canEngage(target)) return false;
+        if (night) return !isSleeping() && (HandBrain.isIntruder(target)
+                || target == villageTarget && (target instanceof Enemy || isHiredAggressor(target)))
+                && NpcCombat.inReachOfPursuit(this, target, HandBrain.isIntruder(target) ? 8 : NpcSight.VIEW_RANGE);
+        return !isSleeping() && NpcCombat.inReachOfPursuit(this, target, NpcSight.VIEW_RANGE);
+    }
+
+    private boolean canRepelRecentPlayerAttack(ServerPlayer player) {
+        return !isBaby() && !player.isCreative() && !player.isSpectator() && !isAlliedTo(player)
+                && player.getUUID().equals(recentPlayerAttacker) && tickCount - recentPlayerAttackTick <= 120
+                && (distanceToSqr(player) <= 16 || NpcCombat.isRaised(this, player)
+                    && NpcCombat.inReachOfPursuit(this, player, NpcSight.VIEW_RANGE));
     }
 
     private boolean isHiredAggressor(@Nullable LivingEntity attacker) {
@@ -256,14 +561,18 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         boolean leaving = commander != null && (band == null || member == null);
         boolean joining = commander == null && band != null && member != null;
         if (leaving || joining) {
+            emergency.abandonCivilianWork();
+            if (level() instanceof ServerLevel level) farming.stop(level);
             recovery.stopSeeking();
             jobs.stopStoring(this);
         }
         if (leaving || (member != null && member.profession != profession())) {
             trades.close();
+            if (jobs.delivery.active() && level() instanceof ServerLevel server)
+                jobs.delivery.finish(server, this, ErrandPlan.Reason.WRONG_ORDER);
             jobs.returnCargo(this);
             brain.reset();
-            if (leaving) dropGear();
+            if (leaving) { jobs.releaseFreight(this); dropGear(); }
         }
         if (band == null || member == null) {
             commander = null;
@@ -307,6 +616,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         var stack = player.getItemInHand(hand);
         if (stack.is(Bandfolk.LEDGER.get()) || stack.is(Items.NAME_TAG) || stack.getItem() instanceof SpawnEggItem) return InteractionResult.PASS;
         boolean hiring = !isBaby() && player.isShiftKeyDown() && stack.is(Items.EMERALD);
+        if (commander == null && player instanceof ServerPlayer suspect && VillageRules.interstellarWanted(suspect))
+            return InteractionResult.FAIL;
         if (hiring && commander == null && player instanceof ServerPlayer) identifyVillage();
         if (isVillageLord()) {
             if (player instanceof ServerPlayer server) {
@@ -331,56 +642,119 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         }
         if (hand == InteractionHand.MAIN_HAND && band.canManage(player.getUUID()))
             BandService.toggleFollow(serverPlayer, this, band);
-        else if (profession() == Profession.TRADER) trades.open(serverPlayer);
+        else if (profession() == Profession.TRADER && !VillageRules.interstellarWanted(serverPlayer)) trades.open(serverPlayer);
         return InteractionResult.CONSUME;
     }
 
     @Override public boolean wantsToPickUp(ItemStack stack) {
-        if (isCombatGear(stack)) {
-            if (isBaby()) return false;
-            var equipped = getItemBySlot(getEquipmentSlotForItem(stack));
-            if (canReplaceCurrentItem(stack, equipped) && (equipped.isEmpty() || valuables.canAddItem(equipped))) return true;
-            return !brain.isWorkingHauler() && valuables.canAddItem(stack);
-        }
-        if (isCollectible(stack))
-            return !brain.isWorkingHauler() && valuables.canAddItem(stack);
-        return commander == null && super.wantsToPickUp(stack);
+        if (isSleeping() || isTrading() || isCombatGear(stack) && isBaby()) return false;
+        if (canEquipDrop(stack)) return true;
+        if (isCollectible(stack)) return getTarget() == null && !brain.isWorkingHauler() && valuables.canAddItem(stack);
+        return !isStreetLitter(stack) && commander == null && super.wantsToPickUp(stack);
+    }
+
+    boolean canEquipDrop(ItemStack stack) {
+        if (isBaby()) return false;
+        if (stack.getItem() instanceof BowItem)
+            return getOffhandItem().isEmpty() && !(getMainHandItem().getItem() instanceof BowItem);
+        if (!isCombatGear(stack)) return false;
+        var worn = getItemBySlot(getEquipmentSlotForItem(stack));
+        return canStowReplacedGear(worn) && (isMeleeWeapon(stack) && needsWeapon() || canReplaceCurrentItem(stack, worn));
     }
 
     @Override protected void pickUpItem(ItemEntity item) {
         var stack = item.getItem();
-        boolean gear = isCombatGear(stack);
-        if (!isCollectible(stack)) {
+        if (!canGather(item)) return;
+        if (!isCollectible(stack) && !isStreetLitter(stack)) {
             if (commander == null) super.pickUpItem(item);
             return;
         }
-        if (!canGather(item)) return;
-        var slot = getEquipmentSlotForItem(stack);
-        var old = getItemBySlot(slot);
-        if (!gear || !canReplaceCurrentItem(stack, old) || !old.isEmpty() && !valuables.canAddItem(old)) {
-            int originalCount = stack.getCount();
-            ItemStack remaining = valuables.addItem(stack);
-            finishPickup(item, remaining, originalCount - remaining.getCount());
+        if (canEquipDrop(stack)) {
+            equipFoundGear(stack.split(1));
+            finishPickup(item, stack, 1);
             return;
         }
-        if (!old.isEmpty()) {
-            ItemStack remaining = valuables.addItem(old);
-            if (!remaining.isEmpty()) {
-                setItemSlot(slot, remaining);
-                return;
-            }
-        }
-        var equipped = stack.split(1);
-        equipFoundGear(equipped);
-        finishPickup(item, stack, 1);
+        int originalCount = stack.getCount();
+        ItemStack remaining = valuables.addItem(stack);
+        finishPickup(item, remaining, originalCount - remaining.getCount());
     }
 
     boolean canGather(ItemEntity item) {
-        return item.isAlive() && !item.hasPickUpDelay() && wantsToPickUp(item.getItem()) && HandJobs.unreserved(item);
+        return (wantsToPickUp(item.getItem()) || canSweep(item)) && NpcLoot.available(item, this);
+    }
+
+    boolean canSweep(ItemEntity item) {
+        if (wasHired || commander != null || isBaby() || isSleeping() || isTrading() || getTarget() != null
+                || item.getAge() < 200 || !isStreetLitter(item.getItem())
+                || !valuables.canAddItem(item.getItem()) || valuables.hasAnyMatching(HandEntity::isStreetLitter)) return false;
+        var village = VillageRules.home(this);
+        return village != null && village.protects(item.blockPosition())
+                && NpcEmergency.isWalkway(level().getBlockState(item.blockPosition().below()));
+    }
+
+    static boolean isStreetLitter(ItemStack stack) {
+        return NpcLoot.litter(stack);
+    }
+
+    boolean rangedStance() { return entityData.get(RANGED_STANCE); }
+    void setRangedStance(boolean ranged) { entityData.set(RANGED_STANCE, ranged); }
+    void setCombatReady(boolean ready) { entityData.set(COMBAT_READY, ready); }
+    boolean combatReady() { return entityData.get(COMBAT_READY); }
+
+    boolean displaysGear(InteractionHand hand) {
+        var stack = getItemInHand(hand);
+        var other = getItemInHand(hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
+        boolean bow = stack.getItem() instanceof BowItem;
+        if (!combatReady() && !swinging && !isUsingItem() && (bow || isMeleeWeapon(stack)))
+            return false;
+        if (!(bow && isMeleeWeapon(other) || isMeleeWeapon(stack) && other.getItem() instanceof BowItem)) return true;
+        if (swinging && swingingArm != null) return hand == swingingArm;
+        if (isUsingItem() && getUseItem().getItem() instanceof BowItem) return hand == getUsedItemHand();
+        return bow == rangedStance();
+    }
+
+    boolean keepsArrows(ItemStack stack) {
+        return stack.getItem() instanceof ArrowItem
+                && (NpcCombat.usesCarriedArrows(getMainHandItem()) || NpcCombat.usesCarriedArrows(getOffhandItem()));
+    }
+
+    boolean needsWeapon() {
+        return !isMeleeWeapon(getMainHandItem()) && !isMeleeWeapon(getOffhandItem());
+    }
+
+    void readyMeleeWeapon() {
+        var main = getMainHandItem();
+        var off = getOffhandItem();
+        if (isMeleeWeapon(main) || !isMeleeWeapon(off)) return;
+        float mainDrop = getEquipmentDropChance(EquipmentSlot.MAINHAND);
+        float offDrop = getEquipmentDropChance(EquipmentSlot.OFFHAND);
+        setItemSlot(EquipmentSlot.MAINHAND, off);
+        setItemSlot(EquipmentSlot.OFFHAND, main);
+        setDropChance(EquipmentSlot.MAINHAND, offDrop);
+        setDropChance(EquipmentSlot.OFFHAND, mainDrop);
+    }
+
+    boolean canStowReplacedGear(ItemStack worn) {
+        return worn.isEmpty() || canReserveBow(worn) || valuables.canAddItem(worn);
+    }
+
+    private boolean canReserveBow(ItemStack worn) {
+        var offhand = getOffhandItem();
+        return worn == getMainHandItem() && worn.getItem() instanceof BowItem
+                && (offhand.isEmpty() || offhand.getItem() instanceof ArrowItem && getInventory().canAddItem(offhand));
     }
 
     void equipFoundGear(ItemStack stack) {
-        setItemSlotAndDropWhenKilled(getEquipmentSlotForItem(stack), stack);
+        var slot = stack.getItem() instanceof BowItem ? EquipmentSlot.OFFHAND : getEquipmentSlotForItem(stack);
+        var worn = getItemBySlot(slot);
+        if (canReserveBow(worn)) {
+            if (!getOffhandItem().isEmpty()) getInventory().addItem(getOffhandItem());
+            setItemSlot(EquipmentSlot.OFFHAND, worn);
+            setDropChance(EquipmentSlot.OFFHAND, getEquipmentDropChance(EquipmentSlot.MAINHAND));
+        } else if (!worn.isEmpty()) {
+            valuables.addItem(worn);
+        }
+        setItemSlotAndDropWhenKilled(slot, stack);
     }
 
     void finishPickup(ItemEntity item, ItemStack remaining, int pickedUp) {
@@ -392,24 +766,23 @@ public final class HandEntity extends Villager implements HandTrades.Host {
     }
 
     static boolean isValuable(ItemStack stack) {
-        return stack.is(Tags.Items.GEMS) || stack.is(Items.EMERALD) || stack.is(Items.AMETHYST_SHARD)
-                || stack.is(Items.GOLD_INGOT) || stack.is(Items.NETHERITE_INGOT)
-                || stack.is(Items.NETHERITE_SCRAP) || stack.is(Items.ANCIENT_DEBRIS);
+        return NpcLoot.valuable(stack);
     }
 
     static boolean isCollectible(ItemStack stack) {
-        return !stack.isEmpty() && (isValuable(stack) || isStorableGear(stack));
+        return NpcLoot.priority(stack) > 0;
     }
 
     static boolean isStorableGear(ItemStack stack) {
-        var item = stack.getItem();
-        return isCombatGear(stack) || stack.is(Items.ENCHANTED_BOOK) || item instanceof TieredItem
-                || item instanceof ShieldItem || item instanceof BowItem || item instanceof CrossbowItem || item instanceof ShearsItem;
+        return stack.is(Items.ENCHANTED_BOOK) || NpcLoot.equipment(stack);
     }
 
     public static boolean isCombatGear(ItemStack stack) {
-        return getEquipmentSlotForItem(stack).isArmor() || stack.getItem() instanceof SwordItem
-                || stack.getItem() instanceof AxeItem || stack.getItem() instanceof TridentItem;
+        return getEquipmentSlotForItem(stack).isArmor() || isMeleeWeapon(stack);
+    }
+
+    static boolean isMeleeWeapon(ItemStack stack) {
+        return stack.getItem() instanceof SwordItem || stack.getItem() instanceof AxeItem || stack.getItem() instanceof TridentItem;
     }
 
     private boolean crewTrading() { return commander != null && profession() == Profession.TRADER; }
@@ -456,7 +829,29 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (commander == null) VillageRules.attacked(this, source);
         if (isAlive()) {
             recovery.damaged();
-            if (commander != null && source.getEntity() instanceof LivingEntity attacker) brain.attacked(attacker);
+            if (source.getEntity() instanceof LivingEntity attacker) {
+                if (isSleeping()) stopSleeping();
+                getLookControl().setLookAt(attacker, 30, 30);
+                if (commander != null) brain.attacked(attacker);
+                else if (attacker instanceof RebelEntity && villageTarget == null && !isBaby()
+                        && !source.is(DamageTypes.THORNS) && canDefendAgainst(attacker, false)
+                        && hasLineOfSight(attacker)) {
+                    // A real hit gives a direction. A one-tick look request alone is
+                    // overwritten by the villager's walk target before it can turn.
+                    lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, attacker.getEyePosition());
+                    if (brain.canAcquire(attacker)) {
+                        beginVillageDefense();
+                        getNavigation().stop();
+                        villageTarget = attacker;
+                        villageRetreat = brain.shouldRetreat(attacker, false);
+                        brain.lockOn(attacker);
+                    }
+                } else if (attacker instanceof ServerPlayer player && !player.isCreative() && !player.isSpectator()
+                        && !isAlliedTo(player) && !source.is(DamageTypes.THORNS)) {
+                    recentPlayerAttacker = player.getUUID();
+                    recentPlayerAttackTick = tickCount;
+                }
+            }
         }
         return true;
     }
@@ -475,12 +870,18 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (!level().isClientSide && !dead && level().getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBLOOT))
             valuables.removeAllItems().forEach(this::spawnAtLocation);
         if (!level().isClientSide && !dead && commander != null) {
-            jobs.dropCargo(this); dropGear();
+            jobs.releaseFreight(this);
+            jobs.dropCargo(this);
+            if (jobs.delivery.active()) jobs.delivery.finish((ServerLevel)level(), this, ErrandPlan.Reason.GONE);
+            dropGear();
             provisions.removeAllItems().forEach(this::spawnAtLocation);
             BandService.died(this);
         }
         super.die(source);
-        if (notifyVillage && dead) VillageRules.lordDied(this, source.getEntity());
+        if (notifyVillage && dead) {
+            var issuer = NpcCombat.orderIssuer(source, this);
+            VillageRules.lordDied(this, issuer != null && !issuer.isCreative() ? issuer : source.getEntity());
+        }
     }
 
     @Override public void addAdditionalSaveData(CompoundTag tag) {
@@ -507,6 +908,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                 : Math.floorMod(getUUID().hashCode(), 24));
         if (crew.contains("profession", Tag.TAG_STRING))
             setProfession(BandData.value(Profession.class, crew.getString("profession"), Profession.HAULER));
+        else if (getVillagerData().getProfession() == VillagerProfession.FARMER) setProfession(Profession.FARMHAND);
+        else setProfession(Math.floorMod(getUUID().hashCode(), 5) == 0 ? Profession.WARDEN : Profession.HAULER);
         if (crew.contains("theme", Tag.TAG_STRING))
             setTheme(BandData.value(TradeTheme.class, crew.getString("theme"), TradeTheme.FIELD));
         commander = crew.hasUUID("commander") ? crew.getUUID("commander") : null;
@@ -526,6 +929,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         loyalty = Mth.clamp(crew.getInt("loyalty"),0,100); setHunger(crew.getInt("hunger"));
         valuables.clearContent();
         valuables.fromTag(crew.getList("Valuables", Tag.TAG_COMPOUND));
+        rescue.loadLegacy(crew);
         provisions.fromTag(crew.getList("Provisions",Tag.TAG_COMPOUND)); brain.load(crew); jobs.load(crew); trades.load(crew);
         restoreMembership = true;
     }

@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "immersiveastra:block/belt_transponder",
+    "north": "immersiveastra:block/belt_transponder",
+    "south": "immersiveastra:block/belt_transponder",
+    "east": "immersiveastra:block/belt_transponder",
+    "west": "immersiveastra:block/belt_transponder",
+    "up": "immersiveastra:block/belt_case_top",
+    "down": "immersiveastra:block/belt_case_side"
+  }
+}

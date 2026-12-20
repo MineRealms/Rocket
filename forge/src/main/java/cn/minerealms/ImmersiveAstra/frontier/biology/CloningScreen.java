@@ -16,7 +16,7 @@ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 public final class CloningScreen extends AbstractContainerScreen<CloningMenu> {
     private static final int INK = 0xFFF1E8E2;
     private static final int MUTED = 0xFFBEB1AD;
-    private static final String[] LABELS = {"cells", "fuel", "ender", "spider", "donor", "output"};
+    private static final String[] LABELS = {"cells", "donor", "output"};
     private Button clone;
 
     CloningScreen(CloningMenu menu, Inventory inventory, Component title) {

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="816" viewBox="0 0 1160 816">
+<title>扭曲场发电机 32 × 32 平面设计图</title>
+<defs>
+ <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M0 20V0H20" fill="none" stroke="#0c1823" stroke-width="1.3"/></pattern>
+ <g id="sector">
+  <path fill="#718996" d="M-20 -280H20V-40H-20Z"/>
+  <rect x="120" y="120" width="80" height="80" transform="translate(0,0)" fill="#728a98"/>
+  <path fill="#1f9d9c" fill-rule="evenodd" d="M120 120H200V200H120Z M140 140H180V180H140Z"/>
+  <path fill="#f9b55b" d="M140 140H180V180H140Z"/>
+  <path d="M40 40L120 120" stroke="#a5edf7" stroke-width="2" stroke-dasharray="5 6"/>
+ </g>
+ <style>text{font-family:'Microsoft YaHei','Noto Sans CJK SC',sans-serif;fill:#e5f1f7} .s{font-size:16px;fill:#9fb8c9}.l{font-size:18px;font-weight:bold}.mono{font-family:Consolas,monospace;fill:#70dddc}</style>
+</defs>
+<rect width="1160" height="816" rx="8" fill="#0c1722"/>
+<text x="55" y="46" font-size="26" font-weight="bold">扭曲场发电机　/　轨道基座</text>
+<text x="1100" y="43" text-anchor="end" class="mono" font-size="18">IA   ·   UV   /   02   PORTS</text>
+<g transform="translate(380 424)">
+ <rect x="-320" y="-320" width="640" height="640" fill="#172c3a"/>
+ <path fill="#cad8df" fill-rule="evenodd" d="M-320 -320H320V320H-320Z M-280 -280V280H280V-280Z"/>
+ <g transform="scale(1 1)">
+ <use href="#sector" transform="rotate(0)"/>
+ <use href="#sector" transform="rotate(90)"/>
+ <use href="#sector" transform="rotate(180)"/>
+ <use href="#sector" transform="rotate(270)"/>
+ </g>
+ <path fill="#1f9d9c" d="M-40 -40H40V40H-40Z"/>
+ <rect width="40" height="40" x="-20" y="-20" fill="#fcfaf1"/>
+ <rect width="640" height="640" x="-320" y="-320" fill="url(#grid)"/>
+ <circle r="226" fill="none" stroke="#9ddffe" stroke-dasharray="10 7" stroke-width="2"/>
+ <path d="M-329 0H329M0 -329V329" stroke="#fc865d" stroke-width="2" stroke-dasharray="6 4"/>
+ <circle r="5" fill="#fff"/>
+ <g stroke="#112538" stroke-width="1.1">
+   <rect x="-40" y="-320" width="20" height="20" fill="#f3bd52"/>
+   <rect x="-20" y="-320" width="20" height="20" fill="#51dfdf"/>
+   <rect x="0" y="-320" width="20" height="20" fill="#e88499"/>
+ </g>
+ <g font-family="monospace" text-anchor="middle" font-size="14" font-weight="bold">
+  <text x="-30" y="-305" style="fill:#142435">E</text>
+  <text x="-10" y="-305" style="fill:#142435">S</text>
+  <text x="10" y="-305" style="fill:#142435">M</text>
+ </g>
+ <path stroke="#9fb8c9" d="M-320 -346H320M-320 -353V-337M320 -353V-337"/>
+ <rect x="-64" y="-361" width="128" height="28" fill="#0c1722"/>
+ <text x="0" y="-340" text-anchor="middle" font-size="17">32 格</text>
+</g>
+<g transform="translate(756 126)">
+ <text class="l">四个区块，共用一个中心</text>
+ <text y="33" class="s">每个小格表示 1 个 MC 方块。</text>
+ <text y="58" class="s">图例按层叠加，重叠位置仅示顶色。</text>
+ <rect y="103" width="18" height="18" rx="2" fill="#cad8df"/><text x="33" y="118" font-size="16">外框 · 两格宽的 GT 高能机壳</text>
+ <rect y="146" width="18" height="18" rx="2" fill="#718996"/><text x="33" y="161" font-size="16">十字梁及承台 · GT 钨钢机壳</text>
+ <rect y="189" width="18" height="18" rx="2" fill="#1f9d9c"/><text x="33" y="204" font-size="16">五组场线圈座 · 每组 12 格</text>
+ <rect y="232" width="18" height="18" rx="2" fill="#f9b55b"/><text x="33" y="247" font-size="16">四角塔芯 · 接口及上层稳相柱</text>
+ <rect y="275" width="18" height="18" rx="2" fill="#fcfaf1"/><text x="33" y="290" font-size="16">中央四节点 · 光束居中</text>
+ <rect y="318" width="18" height="18" rx="2" fill="#fc865d"/><text x="33" y="333" font-size="16">区块边界 · 穿过中心交点</text>
+ <rect y="361" width="18" height="18" rx="2" fill="#9ddffe"/><text x="33" y="376" font-size="16">虚线 · 上部模型及连接示意</text>
+ <text y="408" class="s">E 能源仓　 S 主控　 M 维护仓</text>
+ <path d="M0 423H350" stroke="#466176"/>
+ <text y="463" class="l">高度预留</text>
+ <text y="500" class="s">Y 0–3　实体基座、线圈、支柱</text>
+ <text y="535" class="s">Y 4–19　装饰桁架和同心转环</text>
+ <text y="570" class="s">Y 20+　中央 4 × 4 净空光柱</text>
+</g>
+<text x="59" y="784" class="s">俯视图　·　北向上　·　以四区块交点为中心　·　方案图，非游戏截图</text>
+</svg>

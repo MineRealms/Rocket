@@ -19,6 +19,8 @@ public final class AstraGTAddon implements IGTAddon {
 
     @Override
     public void addRecipes(RecipeOutput output) {
+        if (cn.minerealms.ImmersiveAstra.compat.tacz.TaczIntegration.enabled())
+            cn.minerealms.ImmersiveAstra.compat.tacz.TaczAmmoRecipes.register(output);
         cn.minerealms.ImmersiveAstra.civilization.gt.ExpeditionRecipes.register(output);
         cn.minerealms.ImmersiveAstra.frontier.agriculture.FarmRecipes.register(output);
         cn.minerealms.ImmersiveAstra.space.FieldRecipes.register(output);
@@ -40,5 +42,6 @@ public final class AstraGTAddon implements IGTAddon {
         cn.minerealms.ImmersiveAstra.station.StationSystems.addRecipes(output);
         cn.minerealms.ImmersiveAstra.crew.CrewSystems.addRecipes(output);
         cn.minerealms.ImmersiveAstra.ground.GroundSystems.addRecipes(output);
+        cn.minerealms.ImmersiveAstra.docking.gt.DockMachines.addRecipes(output);
     }
 }

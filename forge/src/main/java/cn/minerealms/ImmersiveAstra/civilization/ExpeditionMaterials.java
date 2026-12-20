@@ -2,7 +2,6 @@ package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.IA;
 import com.mojang.serialization.Codec;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraftforge.common.loot.IGlobalLootModifier;
@@ -36,10 +35,6 @@ public final class ExpeditionMaterials {
         ITEMS.register(bus);
         RECIPES.register(bus);
         LOOT.register(bus);
-    }
-
-    public static void displayItems(CreativeModeTab.Output output) {
-        ITEMS.getEntries().forEach(entry -> output.accept(entry.get()));
     }
 
     private ExpeditionMaterials() {}

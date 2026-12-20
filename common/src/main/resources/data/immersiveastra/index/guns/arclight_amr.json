@@ -1,0 +1,8 @@
+{
+  "name": "immersiveastra.gun.arclight_amr.name",
+  "tooltip": "immersiveastra.gun.arclight_amr.desc",
+  "display": "immersiveastra:arclight_amr_display",
+  "data": "immersiveastra:arclight_amr_data",
+  "type": "sniper",
+  "sort": 86
+}

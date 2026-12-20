@@ -1,0 +1,14 @@
+{
+  "dimension_filter": [
+    "immersiveastra:jupiter_orbit"
+  ],
+  "weight": 25,
+  "fluid": "gtceu:helium",
+  "yield": {
+    "min": 180,
+    "max": 260
+  },
+  "depletion_amount": 850,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

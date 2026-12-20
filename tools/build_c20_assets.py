@@ -36,7 +36,8 @@ FAMILIES = {'medium': ('c20_', 'lp2_'), 'lunar': ('lunar_', 's0_')}
 HARDPOINTS = {
     'c20': {'stage1_engine_exit': [0,0,0], 'stage2_engine_exit': [0,25.22,0],
         'service_engine_exit': [0,38.02,0], 'seat': [0,44.10,-.40],
-        'eye': [0,45.60,-.40], 'cabin_floor': [0,43.35,0],
+        'eye': [0,45.60,-.40], 'passenger_seat': [-1.30,44.10,-.40],
+        'passenger_eye': [-1.30,45.60,-.40], 'cabin_floor': [0,43.35,0],
         'hatch_inside': [1.7,43.50,0], 'hatch_outside': [3.1,43.50,0],
         'hatch_center': [2.30,44.65,0], 'dock': [0,48.05,0],
         'dock_direction': [0,1,0], 'parachute_attach': [0,47.4,0],
@@ -223,6 +224,16 @@ def cabin(part, hatch, z, radius, height):
         box(part,'cabin_light_'+str(s),(s*(radius-.15),0,z+height-.45),(.07,1.6,.09),'cloth')
         box(part,'life_support_cabinet_'+str(s),(s*(radius-.45),radius-.43,z+1.2),(.55,.60,1.40),'alloy')
         beam(part,'interior_handhold_'+str(s),(s*(radius-.27),-.9,z+1.5),(s*(radius-.27),-.9,z+2.5),.075,'yellow')
+    if part == 'c20_capsule':
+        passenger_x = HARDPOINTS['c20']['passenger_seat'][0]
+        box(part, 'passenger_seat_pedestal', (passenger_x, .40, z+.59), (.76,.78,.55), 'carbon')
+        box(part, 'passenger_seat_cushion', (passenger_x, .40, z+.98), (.88,.93,.20), 'carbon')
+        box(part, 'passenger_seat_back', (passenger_x, .88, z+1.55), (.88,.20,1.25), 'carbon')
+        box(part, 'passenger_headrest', (passenger_x, .88, z+2.20), (.50,.20,.25), 'alloy')
+        for side in (-1,1):
+            box(part, 'passenger_seat_arm_'+str(side), (passenger_x+side*.54,.26,z+1.29), (.15,.90,.14), 'alloy')
+            beam(part, 'passenger_restraint_'+str(side), (passenger_x+side*.24,.755,z+2.0),
+                 (passenger_x+side*.24,.40,z+1.05), .055, 'orange')
     box(part,'seat_pedestal',(0,.40,z+.59),(.76,.78,.55),'carbon')
     box(part,'crew_seat_cushion',(0,.40,z+.98),(.88,.93,.20),'carbon')
     box(part,'crew_seat_back',(0,.88,z+1.55),(.88,.20,1.25),'carbon')
@@ -450,6 +461,7 @@ def export():
     rocket();pad();lunar();manifests={}
     lp2_only='--lp2-only' in sys.argv
     docking_only='--docking-only' in sys.argv
+    seats_only='--c20-seats-only' in sys.argv
     docking_parts={'lunar_docking', 'lunar_dock_cover', 'c20_docking', 's0_lunar_berth', 'c20_return_cover', 'c20_capsule', 'lunar_ascent'}
     bake_spec=importlib.util.spec_from_file_location('c20_render_bake',ROOT/'tools/build_hv_render_json.py')
     bake=importlib.util.module_from_spec(bake_spec);bake_spec.loader.exec_module(bake)
@@ -457,18 +469,18 @@ def export():
     profiles=RES/'data/immersiveastra/assimp_mesh_collisions'
     models.mkdir(parents=True,exist_ok=True);profiles.mkdir(parents=True,exist_ok=True)
     for family,prefixes in FAMILIES.items():
-        if lp2_only and family!='medium':continue
+        if (lp2_only or seats_only) and family!='medium':continue
         out=RES/'assets/immersiveastra/spacecraft'/family
         art=ROOT/'art/spacecraft'/('medium' if family=='medium' else 'orbit')
         out.mkdir(parents=True,exist_ok=True);art.mkdir(parents=True,exist_ok=True)
-        if not lp2_only and not docking_only:
+        if not lp2_only and not docking_only and not seats_only:
             for name,color in g.COLORS.items():g.tex_png(out/(name+'.png'),color)
             (out/'proto.mtl').write_text('\n'.join(line for name in g.COLORS for line in ['newmtl '+name,'Kd 1 1 1','Ks .15 .15 .15','Ns 32','illum 2',*(['d 0.24'] if name=='glass' else []),'map_Kd '+name+'.png','']),encoding='ascii')
-        preserved={p['id']:p for p in json.loads((out/'manifest.json').read_text())['parts']} if lp2_only or docking_only else {}
+        preserved={p['id']:p for p in json.loads((out/'manifest.json').read_text())['parts']} if lp2_only or docking_only or seats_only else {}
         parts=[];collision_records=[]
         for part,pieces in g.PARTS.items():
             if not part.startswith(prefixes):continue
-            if lp2_only and not part.startswith('lp2_') or docking_only and part not in docking_parts:
+            if lp2_only and not part.startswith('lp2_') or docking_only and part not in docking_parts or seats_only and part != 'c20_capsule':
                 info=preserved[part];parts.append(info)
                 if info['collision']!='none':collision_records.append(dict(part=part,center=info['origin_minecraft'],collision=True))
                 continue
@@ -497,7 +509,7 @@ def export():
                 (profiles/('hv_'+part+'.json')).write_text(json.dumps(profile,indent=2)+'\n',encoding='ascii')
                 collision_records.append(dict(part=part,center=info['origin_minecraft'],collision=True))
         for prefix in prefixes:
-            if lp2_only and prefix!='lp2_' or docking_only and prefix not in ('c20_', 'lunar_', 's0_'):continue
+            if lp2_only and prefix!='lp2_' or docking_only and prefix not in ('c20_', 'lunar_', 's0_') or seats_only and prefix != 'c20_':continue
             g.export_obj(out/(prefix.rstrip('_')+'_assembled.obj'),[p for name,items in g.PARTS.items() if name.startswith(prefix) for p in items if not p['hidden']],ground=prefix=='lp2_')
         manifest=dict(schema=1,technology_tier='HV',units='metres / Minecraft blocks',parts=parts,
             coordinates='Blender (x,y,z) -> OBJ (x,z,y), reverse winding; Assimp Z reflection -> MC (x,z,-y)',
@@ -665,4 +677,4 @@ if __name__=='__main__':
         try:import bpy
         except ImportError:pass
         else:
-            if '--lp2-only' not in sys.argv:blender_source()
+            if '--lp2-only' not in sys.argv and '--c20-seats-only' not in sys.argv:blender_source()

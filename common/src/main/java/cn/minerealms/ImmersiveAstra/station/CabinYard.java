@@ -1,0 +1,447 @@
+package cn.minerealms.ImmersiveAstra.station;
+
+import cn.minerealms.ImmersiveAstra.station.StationTopology.Port;
+import cn.minerealms.ImmersiveAstra.telemetry.TelemetryCenterMachine;
+import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import net.minecraft.core.*;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.*;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.*;
+import net.minecraft.world.item.*;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
+import java.util.*;
+
+/** One serialized construction order per station. No client-supplied recipes or placement lists. */
+public final class CabinYard {
+    // Two single-window adapters on the starter hull. No late-game upper deck prerequisite.
+    static final List<Port> STARTER=List.of(new Port(new BlockPos(-1,2,15),Direction.WEST,true),
+            new Port(new BlockPos(5,2,15),Direction.EAST,true));
+    Job job;
+    int solar;
+    private static final char MOTOR='M';
+    private static final Map<ServerPlayer,Integer> last=new WeakHashMap<>();
+    static final class Job {
+        UUID builder;
+        final StationAnnex wing;
+        final CabinDesign.Shape geometry;
+        final List<Map.Entry<BlockPos,Character>> work;
+        final Map<Item,Integer> missing=new LinkedHashMap<>();
+        final Map<Item,Integer> paid=new LinkedHashMap<>();
+        int revision;
+        BlockPos supply;
+        Item material(char part){
+            Item item=part==MOTOR?CabinPlatform.arm(wing.design.tier()):CabinPlatform.block(part).asItem();
+            return part=='W' && item==Items.AIR ? Items.GLASS : item;
+        }
+        Map<Item,Integer> returns(){
+            // Never reimburse placed cells, including blocks removed by another player.
+            var remaining=new LinkedHashMap<>(paid);
+            for(int i=0;i<cursor;i++)remaining.computeIfPresent(material(work.get(i).getValue()),(key,n)->n<=1?null:n-1);
+            return remaining;
+        }
+        int cursor, arms;
+        boolean paused;
+        String status="备料";
+        Job(UUID owner,StationAnnex a,int count){
+            builder=owner; wing=a; arms=Math.min(3,Math.max(1,count));
+            geometry=a.design.generate(a.parent(),a.roll);
+            var parts=new LinkedHashMap<BlockPos,Character>();
+            var attachments=a.design.fittings(a.parent(),a.roll,arms);
+            attachments.forEach((p,part)->{if(part==MOTOR)parts.put(p,part);});
+            parts.putAll(geometry.walls());
+            parts.putAll(attachments);
+            work=List.copyOf(parts.entrySet());
+            for(var cell:work){
+                var part=cell.getValue();
+                Item item=material(part);
+                if(item==Items.AIR)throw new IllegalArgumentException("Unavailable cabin part "+part);
+                missing.merge(item,1,Integer::sum);
+            }
+            if(STARTER.contains(a.parent()))missing.merge(CabinPlatform.block('P').asItem(),CabinPlatform.wideStarter(a) ? 9 : 1,Integer::sum);
+            if(a.battery>0) missing.put(CabinPlatform.battery(),4);
+        }
+        boolean supplied(){return missing.values().stream().allMatch(n->n==0);}
+        int eu(){return 128 << (wing.design.tier()*2);}
+    }
+    void save(CompoundTag root){
+        if(job==null)return;
+        var t=new CompoundTag();
+        t.putUUID("Builder",job.builder); t.put("Wing",job.wing.save());
+        t.putInt("Cursor",job.cursor); t.putInt("Arms",job.arms); t.putBoolean("Paused",job.paused);
+        var missing=new CompoundTag();
+        job.missing.forEach((item,n)->missing.putInt(BuiltInRegistries.ITEM.getKey(item).toString(),n));
+        t.put("Missing",missing);
+        var paid=new CompoundTag();
+        job.paid.forEach((item,n)->paid.putInt(BuiltInRegistries.ITEM.getKey(item).toString(),n));
+        t.put("Paid",paid);t.putInt("Revision",job.revision);
+        if(job.supply!=null)t.putLong("SupplyBus",job.supply.asLong());
+        root.put("CabinJob",t);
+    }
+    void load(CompoundTag root){
+        if(!root.contains("CabinJob"))return;
+        var t=root.getCompound("CabinJob");
+        var next=new Job(t.getUUID("Builder"),StationAnnex.load(t.getCompound("Wing")),t.getInt("Arms"));
+        next.cursor=Math.min(next.work.size(),Math.max(0,t.getInt("Cursor")));
+        next.paused=t.getBoolean("Paused");
+        var missing=t.getCompound("Missing");
+        next.revision=t.getInt("Revision");
+        if(t.contains("SupplyBus",4))next.supply=BlockPos.of(t.getLong("SupplyBus"));
+        var paid=t.getCompound("Paid");
+        next.missing.replaceAll((item,n)->{
+            var id=BuiltInRegistries.ITEM.getKey(item).toString();
+            int left=missing.contains(id,3)? Math.max(0,Math.min(n,missing.getInt(id))):n;
+            int count=Math.min(n-left,paid.getInt(id));
+            if(count>0)next.paid.put(item,count);
+            return left;
+        });
+        job=next;
+    }
+    int capacity(int base,List<StationAnnex> wings){
+        long sum=base;
+        for(var a:wings) if(a.operational && a.battery>0)sum+=4_000_000L << (2*(a.battery-1));
+        return (int)Math.min(2_000_000_000L,sum);
+    }
+    static int take(ServerPlayer player,Item item,int count){
+        if(player.isCreative())return count;
+        int left=count;
+        for(var stack:player.getInventory().items){
+            if(left==0)break;
+            if(!stack.is(item))continue;
+            int n=Math.min(left,stack.getCount());
+            left-=n;
+            stack.shrink(n);
+        }
+        player.getInventory().setChanged();
+        return count-left;
+    }
+    static boolean canPay(ServerPlayer p,Item item,int n){
+        return p.isCreative() || p.getInventory().items.stream().filter(s->s.is(item)).mapToInt(ItemStack::getCount).sum()>=n;
+    }
+    public static void ground(ServerPlayer player,TelemetryCenterMachine machine){
+        if(machine==null || !machine.canDesign(player) || !player.mayBuild() || player.isSpectator()){
+            player.displayClientMessage(Component.literal("需要在已供电并获授权的遥测控制器附近操作"),true);
+            return;
+        }
+        var t=new CompoundTag();
+        t.putLong("Center",machine.getPos().asLong());
+        t.putInt("Limit",Math.max(0,Math.min(2,machine.workflowTier()-4)));
+        player.closeContainer();
+        CabinPlatform.send(player,t);
+    }
+    static ItemStack issue(ServerLevel level,CabinDesign d){
+        var ledger=CabinPlatform.Ledger.get(level);
+        var id=UUID.randomUUID();
+        var t=d.save();
+        t.putUUID("coreId",id);
+        ledger.outstanding.put(id,d);
+        ledger.setDirty();
+        return CabinPlatform.write(t);
+    }
+    private static void fabricate(ServerPlayer p,CompoundTag t){
+        var at=BlockPos.of(t.getLong("Center"));
+        var d=CabinDesign.read(t.getCompound("Spec"));
+        if(!at.closerToCenterThan(p.position(),8) || !p.level().hasChunkAt(at)
+                || !(MetaMachine.getMachine(p.level(),at) instanceof TelemetryCenterMachine m)
+                || !m.canDesign(p) || m.workflowTier()<4+d.tier())return;
+        if(!canPay(p,CabinPlatform.blank(),1)||!canPay(p,CabinPlatform.sensor(d.tier()),1)||p.getInventory().getFreeSlot()<0){
+            p.displayClientMessage(Component.literal("需要节点套件、同级传感器和一个空物品栏位"),false);
+            return;
+        }
+        take(p,CabinPlatform.blank(),1);take(p,CabinPlatform.sensor(d.tier()),1);
+        var stack=issue(p.serverLevel(),d);
+        p.getInventory().add(stack);
+        p.displayClientMessage(Component.literal("已封存  "+d.title()+"   ·   蹲下右键核心获取精确货运过滤器"),false);
+    }
+    static void handle(ServerPlayer p,CompoundTag t){
+        if(p.isSpectator() || !p.mayBuild() || last.getOrDefault(p,-10)+2>p.tickCount)return;
+        last.put(p,p.tickCount);
+        if(t.contains("Terminal",4)){TerminalService.handle(p,t);return;}
+        try{
+            if(t.contains("Center",4)){fabricate(p,t);return;}
+            var site=CabinPlatform.current(p);
+            if(site==null || !t.hasUUID("Site") || !site.id.equals(t.getUUID("Site")))return;
+            String msg=site.yard.apply(p,site,t);
+            if(t.getBoolean("Poll"))msg="@"+msg;
+            show(p,site,msg);
+        }catch(IllegalArgumentException ex){p.displayClientMessage(Component.literal("舱段参数无效"),true);}
+    }
+    static boolean matches(ServerLevel level,ItemStack stack){
+        if(!stack.is(CabinPlatform.core()))return false;
+        var tag=CabinPlatform.data(stack);
+        if(!tag.hasUUID("coreId"))return false;
+        var d=CabinPlatform.Ledger.get(level).outstanding.get(tag.getUUID("coreId"));
+        if(d==null)return false;
+        var expected=d.save();
+        expected.putUUID("coreId",tag.getUUID("coreId"));
+        return tag.equals(expected);
+    }
+    private static boolean eligible(CabinPlatform site,ServerPlayer player){
+        if(player==null || player.serverLevel()!=site.level || !player.isAlive())return false;
+        var current=CabinPlatform.current(player);
+        return current!=null && site.id.equals(current.id);
+    }
+    String apply(ServerPlayer p,CabinPlatform site,CompoundTag t){
+        var action=t.getString("Do");
+        if(action.isEmpty())return "";
+        if((action.equals("Start")||action.equals("Upgrade"))&&!site.ready())return "空间站未就绪，检查供电、主结构及航行状态";
+        if(action.equals("Start")){
+            if(job!=null || site.wings.size()>=32)return "已有工单或已达 32 节附舱上限";
+            var port=site.ports().stream().filter(v->v.lower().asLong()==t.getLong("Port")).findFirst().orElse(null);
+            if(port==null || !t.hasUUID("coreId"))return "端口已占用或核心缺失";
+            var id=t.getUUID("coreId");
+            for(var stack:p.getInventory().items){
+                if(!matches(site.level,stack))continue;
+                var data=CabinPlatform.data(stack);
+                if(!id.equals(data.getUUID("coreId")))continue;
+                var wing=StationAnnex.custom(port,CabinDesign.read(data),t.getInt("Roll"),id);
+                var next=new Job(p.getUUID(),wing,t.getInt("Arms"));
+                var reason=validate(site,next);
+                if(!reason.isEmpty())return reason;
+                var ledger=CabinPlatform.Ledger.get(site.level);
+                ledger.outstanding.remove(id);
+                ledger.setDirty();
+                stack.shrink(1);
+                job=next;
+                fund(p);
+                site.dirty();
+                return "工单已锁定  ·  "+wing.design.title();
+            }
+            return "找不到已签发的实体核心";
+        }
+        if(action.equals("Upgrade") && t.hasUUID("Target")){
+            for(var a:site.wings)if(a.battery>0 && t.getUUID("Target").equals(a.serial)){
+                if(!a.operational || a.battery>=a.design.tier()+2)return "检查壳体或电池已达此舱上限";
+                var sensor=CabinPlatform.sensor(a.battery-1);
+                if(!canPay(p,sensor,1)||!canPay(p,CabinPlatform.battery(),4))return "升级需要 4 枚 HV 锂电池与目标等级传感器";
+                take(p,sensor,1);take(p,CabinPlatform.battery(),4);
+                a.battery++; site.dirty();
+                return "已升级电池组";
+            }
+        }
+        if(job==null || !t.hasUUID("Job") || !job.wing.serial.equals(t.getUUID("Job")))return "工单已变更";
+        if(!t.contains("Revision",3)||job.revision!=t.getInt("Revision"))return "工单已变更，请刷新";
+        boolean owner=site.s.owns(p.getUUID());
+        if(action.equals("Assign")){
+            if(!owner || !job.paused || !t.hasUUID("Worker"))return "请由站主在暂停后指派施工员";
+            var worker=site.level.getServer().getPlayerList().getPlayer(t.getUUID("Worker"));
+            if(!eligible(site,worker) || job.builder.equals(worker.getUUID()))return "施工员已离站、已在施工或无建造权";
+            job.builder=worker.getUUID();
+            job.supply=null;
+            job.revision++;
+            site.dirty();
+            return "已指派 "+worker.getGameProfile().getName()+"，请重新确认供料后继续";
+        }
+        if(action.equals("Take")){
+            if(!owner)return "仅站主可接管";
+            job.builder=p.getUUID();job.supply=null;job.revision++;site.dirty();
+            return "已接管，施工进度和材料已保留";
+        }
+        if(action.equals("Cancel")){
+            if(!owner || !job.paused)return "请由站主先暂停施工";
+            var cancelled=job;
+            job=null;site.dirty();
+            if(cancelled.cursor==0)p.getInventory().placeItemBackInInventory(issue(site.level,cancelled.wing.design));
+            cancelled.returns().forEach((item,n)->{
+                while(n>0){
+                    int count=Math.min(n,new ItemStack(item).getMaxStackSize());
+                    p.getInventory().placeItemBackInInventory(new ItemStack(item,count));
+                    n-=count;
+                }
+            });
+            return "已结清有记录的余料，已施工方块保留";
+        }
+        if(action.equals("Supply"))fund(p);
+        if(action.equals("Bus")){
+            if(!p.getUUID().equals(job.builder))return "仅当前施工员可绑定收货总线";
+            if(job.supply!=null)job.supply=null;
+            else{
+                var bus=cn.minerealms.ImmersiveAstra.freight.FreightData.get(site.level.getServer()).constructionBus(p);
+                if(bus==null)return "请站在自己未封存的收货总线上";
+                job.supply=bus;
+            }
+        }
+        job.revision++;
+        if(action.equals("Pause"))job.paused=!job.paused;
+        site.dirty();
+        return "";
+    }
+    void fund(ServerPlayer p){
+        job.missing.replaceAll((item,n)->{
+            int count=take(p,item,n);
+            if(count>0&&!p.isCreative())job.paid.merge(item,count,Integer::sum);
+            return n-count;
+        });
+    }
+    static String validate(CabinPlatform site,Job next){
+        var level=site.level;
+        var root=site.root;
+        for(var at:next.wing.parent().panels()){
+            var p=root.offset(at);
+            if(!level.hasChunkAt(p)||!level.getBlockState(p).is(CabinPlatform.block('P'))
+                    && !(STARTER.contains(next.wing.parent()) && level.getBlockState(p).is(CabinPlatform.block('W'))))return "母站接口缺失";
+        }
+        var cells=new HashSet<>(next.geometry.rooms());
+        for(var part:next.work)cells.add(part.getKey());
+        for(var local:cells){
+            var p=root.offset(local);
+            if(!StationAnnex.withinSite(local)||level.isOutsideBuildHeight(p)||!level.getWorldBorder().isWithinBounds(p))
+                return "超出当前附舱范围  "+local.toShortString();
+            if(site.protectedCell(local))return "占用预留结构  "+local.toShortString();
+            if(!level.hasChunkAt(p))return "等待区块加载  "+p.toShortString();
+            if(!level.isEmptyBlock(p))return "现场有障碍  "+p.toShortString();
+        }
+        return "";
+    }
+    static boolean intact(CabinPlatform site,Map<BlockPos,Character> walls){
+        for(var cell:walls.entrySet()){
+            var at=site.root.offset(cell.getKey());
+            if(!site.level.hasChunkAt(at))return false;
+            var actual=site.level.getBlockState(at);
+            if (CabinDesign.frameIndex(cell.getValue()) != 0 && !CabinPlatform.matchesFrame(actual,cell.getValue())) return false;
+            if(!(cell.getValue()=='C' && StationSkin.panel(actual)) && !actual.is(CabinPlatform.block(cell.getValue()))
+                    && !actual.is(CabinPlatform.state(cell.getValue(),Direction.UP).getBlock()))return false;
+        }
+        return true;
+    }
+    void tick(CabinPlatform site,boolean inspect){
+        if(inspect){
+            solar=0;
+            for(var a:site.wings){
+                if(a.design==null || a.battery==0)continue;
+                a.operational=intact(site,a.cabinShape().walls());
+                if(!a.operational)continue;
+                for(var e:a.design.fittings(a.parent(),a.roll,0).entrySet()){
+                    if(e.getValue()!='V')continue;
+                    var pos=site.root.offset(e.getKey());
+                    if(site.level.hasChunkAt(pos) && site.level.getBlockState(pos).is(CabinPlatform.block('V'))
+                            && !StationRisk.arrayFault(site.level, site.s.risk, site.s.anchor(), pos)
+                            && site.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,pos.getX(),pos.getZ())<=pos.getY()+1)solar++;
+                }
+            }
+        }
+        if(job==null || job.paused)return;
+        if(!site.ready()){job.status="等待站务恢复";return;}
+        var player=site.level.getServer().getPlayerList().getPlayer(job.builder);
+        if(!eligible(site,player)){job.status="等待施工员回站";return;}
+        if(!job.supplied() && job.supply!=null && site.level.getGameTime()%20==0){
+            var data=cn.minerealms.ImmersiveAstra.freight.FreightData.get(site.level.getServer());
+            job.missing.replaceAll((item,n)->{
+                if(n<=0)return 0;
+                int got=data.supplyConstruction(player,job.supply,item,n);
+                if(got>0){job.paid.merge(item,got,Integer::sum);site.dirty();}
+                return n-got;
+            });
+        }
+        if(job.supplied())advance(site,player,job.arms*2);
+    }
+    void advance(CabinPlatform site,ServerPlayer builder,int budget){
+        var level=site.level;
+        var root=site.root;
+        for(var part:job.wing.parent().panels()){
+            var socket=root.offset(part);
+            if(!level.hasChunkAt(socket)||!level.getBlockState(socket).is(CabinPlatform.block('P'))
+                    && !(STARTER.contains(job.wing.parent()) && level.getBlockState(socket).is(CabinPlatform.block('W')))){
+                job.status="母站接口失联";return;
+            }
+        }
+        for(int i=0;i<Math.min(job.cursor,job.arms);i++){
+            var at=root.offset(job.work.get(i).getKey());
+            if(!level.hasChunkAt(at) || !level.getBlockState(at).is(CabinPlatform.block(MOTOR))){
+                job.status="机械臂缺失";return;
+            }
+        }
+        while(budget-->0 && job.cursor<job.work.size()){
+            var part=job.work.get(job.cursor);
+            var at=root.offset(part.getKey());
+            if(!level.hasChunkAt(at)){job.status="等待区块";return;}
+            if(site.energy()<job.eu()+5000){job.status="供电不足";return;}
+            if(!level.isEmptyBlock(at) || !level.getEntitiesOfClass(LivingEntity.class,new AABB(at)).isEmpty()){
+                job.status="受阻  "+at.toShortString();return;
+            }
+            if(!site.place(builder,at,CabinPlatform.state(part.getValue(),job.wing.parent().outward()))){
+                job.status="建造受保护  "+at.toShortString();return;
+            }
+            if(part.getValue()>='a' && part.getValue()<='c'){
+                var machine=MetaMachine.getMachine(level,at);
+                var face=job.wing.parent().outward().getOpposite();
+                if(machine!=null && face.getAxis().isHorizontal())machine.setFrontFacing(face);
+            }
+            site.pay(job.eu());job.cursor++;job.status="外壳装配";site.dirty();
+        }
+        if(job.cursor<job.work.size())return;
+        if(!intact(site,job.geometry.walls())){job.status="检查缺块";return;}
+        var wing=job.wing;
+        if (CabinPlatform.wideStarter(wing)) {
+            if (!site.installStarter(builder, wing.parent())) {
+                job.status="母站转接受阻或受保护"; return;
+            }
+        } else if(STARTER.contains(wing.parent())){
+            var at=root.offset(wing.parent().lower());
+            if(level.getBlockState(at).is(CabinPlatform.block('W'))
+                    && !site.place(builder,at,CabinPlatform.state('P',wing.parent().outward()))){
+                job.status="母站转接被拒绝";return;
+            }
+        }
+        for(int i=0;i<job.arms;i++){
+            var at=root.offset(job.work.get(i).getKey());
+            level.setBlock(at,CabinPlatform.block(MOTOR).defaultBlockState(),2);
+        }
+        wing.operational=true;
+        job=null;
+        site.finish(wing);
+    }
+    static void show(ServerPlayer p,CabinPlatform site,String message){
+        var t=new CompoundTag();
+        t.putUUID("Site",site.id); t.putString("Station",site.name);
+        t.putInt("EU",site.energy()); t.putInt("Capacity",site.capacity()); t.putBoolean("Ready",site.ready());
+        t.putString("Message",message);
+        if(!message.startsWith("@"))t.putLongArray("Hull",site.hull());
+        ListTag ports=new ListTag(),wings=new ListTag(),cores=new ListTag();
+        for(var port:site.ports()){
+            var tag=new CompoundTag();
+            tag.putLong("Point",port.lower().asLong());tag.putInt("Axis",port.outward().ordinal());ports.add(tag);
+        }
+        for(var a:site.wings){
+            var tag=a.save();
+            tag.putBoolean("Live",a.operational);
+            wings.add(tag);
+        }
+        for(var stack:p.getInventory().items)if(matches(site.level,stack))cores.add(CabinPlatform.data(stack).copy());
+        t.put("Ports",ports); t.put("Wings",wings); t.put("Cores",cores);
+        var job=site.yard.job;
+        if(job!=null){
+            t.putUUID("Job",job.wing.serial);
+            t.putInt("Revision",job.revision);
+            t.putBoolean("Owner",site.s.owns(p.getUUID()));
+            t.putBoolean("Builder",job.builder.equals(p.getUUID()));
+            t.putBoolean("Paused",job.paused);
+            if(job.paused && site.s.owns(p.getUUID())){
+                var workers=new ListTag();
+                for(var candidate:site.level.players()){
+                    if(candidate==p || job.builder.equals(candidate.getUUID()) || !eligible(site,candidate))continue;
+                    var row=new CompoundTag();
+                    row.putUUID("Id",candidate.getUUID());
+                    row.putString("Name",candidate.getGameProfile().getName());
+                    workers.add(row);
+                }
+                t.put("Workers",workers);
+            }
+            t.putBoolean("Bus",job.supply!=null);
+            t.put("Work",job.wing.save());
+            t.putInt("Done",job.cursor);t.putInt("Total",job.work.size());
+            t.putString("Status",job.paused?"暂停":!job.supplied()?"等待投料":job.status);
+            var bill=new ListTag();
+            job.missing.forEach((item,count)->{
+                if(count>0){
+                    var row=new CompoundTag();
+                    row.putString("Id",BuiltInRegistries.ITEM.getKey(item).toString());
+                    row.putInt("Count",count);bill.add(row);
+                }
+            });
+            t.put("Bill",bill);
+        }
+        CabinPlatform.send(p,t);
+    }
+}

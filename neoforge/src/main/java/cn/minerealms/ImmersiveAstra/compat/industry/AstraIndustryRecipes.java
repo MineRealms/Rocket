@@ -26,7 +26,6 @@ import net.minecraft.core.registries.Registries;
 import java.util.function.Supplier;
 
 import java.util.List;
-import java.util.function.Consumer;
 
 import static com.gregtechceu.gtceu.api.GTValues.*;
 import static com.gregtechceu.gtceu.api.tag.TagPrefix.plate;
@@ -57,7 +56,82 @@ public final class AstraIndustryRecipes {
                 ORBITAL_LOAD_RING, ORBITAL_THERMAL_PANEL);
     }
 
+    private static Item expedition(String id) {
+        return cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform.item(id);
+    }
+
     public static void register(RecipeOutput provider) {
+        PlanetaryRecipes.register(provider);
+        PlanetGasRecipes.register(provider);
+        // Transfer stages are reusable. A launch consumes sealed cells covering the return leg.
+        recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "ev/orbital_atlas", EV, 320)
+                .inputItems(GTItems.SENSOR_EV.get()).inputItems(CustomTags.EV_CIRCUITS, 2)
+                .inputItems(PRESSURE_LAMINATE.get(), 2).inputItems(plate, GTMaterials.Titanium, 4)
+                .outputItems(expedition("orbital_atlas")).save(provider);
+        recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "iv/belt_pack", IV, 480)
+                .inputItems(GTItems.ELECTRIC_PUMP_IV.get(), 2).inputItems(CustomTags.IV_CIRCUITS)
+                .inputItems(plate, GTMaterials.TungstenSteel, 4).inputItems(VACUUM_BAFFLE.get())
+                .outputItems(expedition("belt_pack")).save(provider);
+        recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "iv/argon_drive", IV, 840)
+                .inputItems(GTItems.ELECTRIC_MOTOR_IV.get(), 2).inputItems(GTItems.SENSOR_IV.get())
+                .inputItems(CustomTags.IV_CIRCUITS, 4).inputItems(VACUUM_BAFFLE.get(), 4)
+                .inputItems(plate, GTMaterials.TungstenSteel, 12).inputItems(ORBITAL_LOAD_RING.get(), 2)
+                .outputItems(expedition("argon_drive")).save(provider);
+        recipe(GTRecipeTypes.ASSEMBLY_LINE_RECIPES, "luv/xenon_drive", LuV, 1400)
+                .scannerResearch(expedition("argon_drive").getDefaultInstance())
+                .inputItems(expedition("argon_drive")).inputItems(CRYOGENIC_MANIFOLD.get(), 4)
+                .inputItems(GTItems.ELECTRIC_PUMP_LuV.get(), 4).inputItems(CustomTags.LuV_CIRCUITS, 6)
+                .inputItems(plate, GTMaterials.NiobiumTitanium, 16)
+                .inputFluids(GTMaterials.SolderingAlloy.getFluid(1152))
+                .inputFluids(GTMaterials.Polybenzimidazole.getFluid(576))
+                .outputItems(expedition("xenon_drive")).save(provider);
+        recipe(GTRecipeTypes.ASSEMBLY_LINE_RECIPES, "zpm/helium_drive", ZPM, 2100)
+                .scannerResearch(expedition("xenon_drive").getDefaultInstance())
+                .inputItems(expedition("xenon_drive")).inputItems(LINEAR_DRIVE.get(), 4)
+                .inputItems(GTItems.SENSOR_ZPM.get(), 4).inputItems(CustomTags.ZPM_CIRCUITS, 8)
+                .inputItems(plate, GTMaterials.NaquadahAlloy, 16)
+                .inputFluids(GTMaterials.SolderingAlloy.getFluid(2304))
+                .inputFluids(GTMaterials.Lubricant.getFluid(4000))
+                .outputItems(expedition("helium_drive")).save(provider);
+        recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "iv/argon_cell", IV, 120)
+                .inputItems(plate, GTMaterials.Titanium, 2).inputFluids(GTMaterials.Argon.getFluid(4000))
+                .outputItems(expedition("argon_cell"), 2).save(provider);
+        recipe(GTRecipeTypes.ASSEMBLY_LINE_RECIPES, "luv/xenon_cell", LuV, 180)
+                .scannerResearch(expedition("argon_cell").getDefaultInstance())
+                .inputItems(PRESSURE_LAMINATE.get(), 2).inputItems(plate, GTMaterials.Titanium, 2)
+                .inputItems(plate, GTMaterials.Polytetrafluoroethylene, 2)
+                .inputItems(plate, GTMaterials.TungstenSteel, 2).inputFluids(GTMaterials.Xenon.getFluid(1000))
+                .outputItems(expedition("xenon_cell"), 2).save(provider);
+        recipe(GTRecipeTypes.ASSEMBLY_LINE_RECIPES, "zpm/helium_cell", ZPM, 240)
+                .scannerResearch(expedition("xenon_cell").getDefaultInstance())
+                .inputItems(PRESSURE_LAMINATE.get(), 2).inputItems(plate, GTMaterials.TungstenSteel, 2)
+                .inputItems(plate, GTMaterials.Polybenzimidazole, 2)
+                .inputItems(plate, GTMaterials.NiobiumTitanium, 2).inputFluids(GTMaterials.Helium3.getFluid(2000))
+                .outputItems(expedition("helium_cell"), 2).save(provider);
+        recipe(GTRecipeTypes.CENTRIFUGE_RECIPES, "iv/nickel_seam", IV, 240)
+                .inputItems(expedition("nickel_seam"), 4)
+                .outputItems(com.gregtechceu.gtceu.api.tag.TagPrefix.dust, GTMaterials.Nickel, 2)
+                .outputItems(com.gregtechceu.gtceu.api.tag.TagPrefix.dust, GTMaterials.Iron, 4).save(provider);
+        recipe(GTRecipeTypes.CENTRIFUGE_RECIPES, "iv/olivine_seam", IV, 180)
+                .inputItems(expedition("olivine_seam"), 4)
+                .outputItems(com.gregtechceu.gtceu.api.tag.TagPrefix.dust, GTMaterials.Olivine, 4).save(provider);
+        recipe(GTRecipeTypes.CENTRIFUGE_RECIPES, "iv/carbon_seam", IV, 160)
+                .inputItems(expedition("carbon_seam"), 4)
+                .outputItems(com.gregtechceu.gtceu.api.tag.TagPrefix.dust, GTMaterials.Carbon, 4)
+                .outputFluids(GTMaterials.Water.getFluid(1000)).save(provider);
+        recipe(GTRecipeTypes.CENTRIFUGE_RECIPES, "iv/ice_seam", IV, 140)
+                .inputItems(expedition("ice_seam"), 4)
+                .outputFluids(GTMaterials.Water.getFluid(4000)).outputFluids(GTMaterials.Argon.getFluid(500)).save(provider);
+        recipe(GTRecipeTypes.ASSEMBLY_LINE_RECIPES, "luv/phase_core", LuV, 500)
+                .scannerResearch(expedition("survey_record").getDefaultInstance())
+                .inputItems(plate, GTMaterials.Titanium, 2).inputItems(PRESSURE_LAMINATE.get())
+                .inputFluids(GTMaterials.SolderingAlloy.getFluid(144))
+                .inputItems(expedition("resonant_seam"), 2).inputItems(expedition("survey_record"))
+                .outputItems(expedition("phase_sample"), 2).save(provider);
+        recipe(GTRecipeTypes.CENTRIFUGE_RECIPES, "iv/phase_xenon", IV, 400)
+                .inputItems(expedition("phase_sample"))
+                .outputFluids(GTMaterials.Xenon.getFluid(250)).save(provider);
+
         if (ModList.get().isLoaded("astralsorcery"))
             recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "ev/observatory", EV, 460)
                     .inputItems(Propulsion.STARLIGHT_FOCUS.get(), 2).inputItems(PRESSURE_LAMINATE.get(), 2)
@@ -68,10 +142,13 @@ public final class AstraIndustryRecipes {
                     .inputItems(GTItems.ELECTRIC_PUMP_EV.get()).outputItems(item("orbital_essentia_lab")).save(provider);
 
         recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "hv/s0_floor", HV, 200).circuitMeta(24)
-                .inputItems(plate, GTMaterials.Steel, 3).inputItems(plate, GTMaterials.Aluminium, 1)
-                .outputItems(item("s0_floor"), 4).save(provider);
+                .inputItems(item("s0_floor"), 4)
+                .inputItems(item("s0_mli_blanket"))
+                .outputItems(item("s0_casing"), 4)
+                .save(provider);
         recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "hv/s0_window", HV, 200)
-                .inputItems(net.minecraft.world.item.Items.GLASS, 4).inputItems(plate, GTMaterials.Steel, 2)
+                .inputItems(net.minecraft.world.item.Items.GLASS, 4).inputItems(plate, GTMaterials.Aluminium, 2)
+                .inputItems(plate, GTMaterials.Polytetrafluoroethylene)
                 .inputItems(Propulsion.SEAL.get(), 2).outputItems(item("s0_window"), 4).save(provider);
         recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "hv/s0_electronics", HV, 1000)
                 .inputItems(plate, GTMaterials.Aluminium, 6).inputItems(item("hv_pv_cell"), 4)
@@ -115,11 +192,11 @@ public final class AstraIndustryRecipes {
                     .outputItems(item("airlock_frame"), 16).save(provider);
         }
 
-        recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "ev/launch_complex", EV, 1000)
-                .inputItems(GTMachines.HULL[EV])
-                .inputItems(CustomTags.EV_CIRCUITS, 2)
-                .inputItems(PRESSURE_LAMINATE.get(), 8)
-                .inputItems(GTItems.ELECTRIC_PISTON_EV.get(), 2)
+        recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "luv/launch_complex", LuV, 1000)
+                .inputItems(GTMachines.HULL[LuV])
+                .inputItems(CustomTags.LuV_CIRCUITS, 2)
+                .inputItems(PRESSURE_LAMINATE.get(), 16)
+                .inputItems(GTItems.ELECTRIC_PISTON_LuV.get(), 2)
                 .inputFluids(GTMaterials.SolderingAlloy.getFluid(288))
                 .outputItems(cn.minerealms.ImmersiveAstra.launch.LaunchSystems.controller().asStack()).save(provider);
 
@@ -132,7 +209,9 @@ public final class AstraIndustryRecipes {
 
         recipe(GTRecipeTypes.ASSEMBLER_RECIPES, "iv/bulk_station_casing", IV, 360)
                 .inputItems(VACUUM_BAFFLE.get())
-                .inputItems(plate, GTMaterials.Steel, 16)
+                .inputItems(plate, GTMaterials.Aluminium, 12)
+                .inputItems(plate, GTMaterials.Steel, 4)
+                .inputItems(item("s0_mli_blanket"), 4)
                 .inputItems(Propulsion.SEAL.get(), 8)
                 .outputItems(item("s0_casing"), 32).save(provider);
 

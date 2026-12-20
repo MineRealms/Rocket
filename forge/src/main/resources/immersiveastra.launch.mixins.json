@@ -4,16 +4,26 @@
   "package": "cn.minerealms.ImmersiveAstra.mixin.launch",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
+    "SalvageCollisionMixin",
+    "AsteroidRayMixin",
+    "PlanetDetectorMixin",
+    "AlienSleepMixin",
+    "ArmoredDriverInputMixin",
+    "PlanetLevelTimeMixin",
+    "PlanetServerTimeMixin",
     "MeshMovementMixin",
     "MeshSupportMixin",
     "ElevatorSneakMixin",
     "FormedCasingMixin",
     "StationPacketMixin",
     "StationTrackingMixin",
+    "StationFluidMixin",
     "VacuumWeatherMixin",
     "VacuumPrecipitationMixin",
+    "PlanetSnowfallMixin",
     "OrbitalGravityMixin",
     "OrbitalMovementListenerMixin",
+    "MicrogravityPlayerMixin",
     "AstralFocalChunkMixin",
     "RegistryLookupCacheMixin",
     "LunarLivingGravityMixin",
@@ -28,7 +38,9 @@
     "FluidPipeSignalMixin",
     "ItemPipeSignalMixin",
     "SignalPipeJacketMixin",
-    "HabitatIrrigationMixin"
+    "HabitatIrrigationMixin",
+    "ExpeditionBedrockTierMixin",
+    "TaczRetrofitRecipeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

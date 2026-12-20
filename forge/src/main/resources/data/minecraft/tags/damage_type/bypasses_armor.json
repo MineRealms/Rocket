@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "immersiveastra:expedition_suffocation",
+    "immersiveastra:expedition_cold",
+    "immersiveastra:expedition_heat"
+  ]
+}

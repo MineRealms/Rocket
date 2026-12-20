@@ -1,6 +1,6 @@
 # Pollution 联动与 EV–IV 平价魔法推进
 
-初稿：2026-12-09。以下第 1–12 节保留原设计和当时的验收状态。首批实现与操作见第 13 节。
+初稿：2026-12-09。以下第 1–12 节保留原设计和当时的验收状态。首批实现与服务端资格验收见第 13 节，现行玩家路线见[折跃艇与亚尔夫海姆](alfheim-gate.md)。真人持航标往返和可选推进剂全程实飞仍需补验。
 
 承接 [24 号航天规划](24-space-program-and-industry.md)、[22 号后端解耦](22-provider-decoupling.md)和 [36 号研究与后勤](36-research-logistics-and-eva-power.md)。本轮不安装运行依赖、不改火箭模型、不启动客户端或服务器。36 号新增功能在 `a7ecaa3` 仅编译通过，其运行验证状态不因这份文档改变。
 
@@ -184,7 +184,7 @@ Pollution 默认有高污染地形转化、Warp 事件和延时爆炸等机制�
 
 ## 9. Blender 变体与客户端
 
-本轮只列资产合同，没有修改 `.blend` 或输出新渲染图。沿用 [32 号模型合同](32-hv-modeling-handoff.md)。
+安装轴、对接点和碰撞拟合约定见[航天器资产说明](../art/spacecraft/README.md#对接与载荷安装)。
 
 | 资产 | 复用 | 新做内容 |
 | --- | --- | --- |
@@ -234,7 +234,7 @@ P-01 保持 HV 化学原型，不为每个家族重做所有火箭。先做 L-10
 | 工业光井真实代理逻辑 | `src/main/java/meowmel/pollution/loaders/recipes/AstralNativeRecipes.java`，39、48 行 |
 | 原生星能注册、光井和天空判断 | `src/main/java/hellfirepvp/astralsorcery/common/lib/FluidsAS.java`，23 行；`src/main/java/hellfirepvp/astralsorcery/common/tile/TileWell.java`，102、126、200 行；`src/main/java/hellfirepvp/astralsorcery/common/util/MiscUtils.java`，606 行 |
 | 工业污染与 TC4R 区分 | `src/main/java/meowmel/pollution/api/pollution/PollutionEngine.java`、`src/main/java/meowmel/pollution/compat/tc4r/TC4RBridge.java`、`src/main/java/meowmel/pollution/mixin/gregtech/WorkableMultiblockPollutionMixin.java`、`src/main/java/meowmel/pollution/PollutionConfig.java` |
-| 需要抽取的 Astra 化学推进与后勤 | [HvVehicle.java](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvVehicle.java)、[HvFlightComputer.java](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvFlightComputer.java)、[HvGroundMachine.java](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvGroundMachine.java)、[StationLogistics.java](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationLogistics.java) |
+| 需要抽取的 Astra 化学推进与后勤 | [HvVehicle.java](../common/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvVehicle.java)、[HvFlightComputer.java](../common/src/main/java/cn/minerealms/ImmersiveAstra/hv/HvFlightComputer.java)、[HvGroundMachine.java](../forge/src/main/java/cn/minerealms/ImmersiveAstra/hv/gt/HvGroundMachine.java)、[StationLogistics.java](../forge/src/main/java/cn/minerealms/ImmersiveAstra/station/StationLogistics.java) |
 
 ## 12. 首轮设计记录
 
@@ -255,7 +255,7 @@ P-01 保持 HV 化学原型，不为每个家族重做所有火箭。先做 L-10
 
 原生神秘推进剂在 EV 搅拌机消耗乙醇、魔尘及火和秩序碎片。星辉推进剂在 EV 搅拌机消耗等量的液态星能与蒸馏水。四个载荷上限由既有 L-10 无人舱包络决定。发射需要轨道研究资格，在 LP-1 输入总线放入 L-10 套件和对应发动机，选择相应的组装按钮。向推进剂输入仓注入对应混合液，并充入电力。更换推进方案时先清空输入仓中的旧燃料。魔法混合液包含工质，独立液氧预算为零。飞控保存版本化推进方案及剩余燃料，旧飞船档案按化学方案读取。
 
-分别完成两种 IV 发动机的无人入轨、返航与地面回收后，玩家在主世界持亚尔夫海姆航标右键即可进入 `pollution:alfheim`。航标由神秘喷注器、星辉聚焦器、IV 传感器、钨钢与月光树脂在 IV 装配机制造。航权来自玩家的真实任务账本。航标预载区块后检查落脚点，返程回到主世界的出发区域，航标遗失时可在亚尔夫海姆执行 `/astra alfheim return`。Pollution 的原生门仍通向地下世界。
+分别完成两种 IV 发动机的无人入轨、返航与地面回收后，玩家在主世界持亚尔夫海姆航标右键即可进入 `pollution:alfheim`。航标由神秘喷注器、星辉聚焦器、IV 传感器、钨钢与月光树脂在 IV 装配机制造。航权来自玩家的真实任务账本。航标预载区块后检查落脚点，返程回到主世界的出发区域，航标遗失时可在亚尔夫海姆执行 `/ia alfheim return`。Pollution 的原生门仍通向地下世界。
 
 精灵尘和妖精石英分布更广，龙石居中，源质金属的矿脉权重更低。这些资源保留为到达后的探索奖励。上游维度、矿脉和原生门以捆绑版对应提交为准。[维度定义](https://github.com/MineRealms/Pollution-Unofficial-1.20.1/blob/e2a6b8b4f04f48adac73a6187eaeee193482146d/src/main/java/meowmel/pollution/dimension/PollutionDimensions.java) · [矿脉权重](https://github.com/MineRealms/Pollution-Unofficial-1.20.1/blob/e2a6b8b4f04f48adac73a6187eaeee193482146d/src/main/java/meowmel/pollution/dimension/worldgen/PollutionOreVeins.java#L125-L137) · [原生传送门](https://github.com/MineRealms/Pollution-Unofficial-1.20.1/blob/e2a6b8b4f04f48adac73a6187eaeee193482146d/src/main/java/meowmel/pollution/common/block/tile/PortalBlock.java#L101-L155)
 
@@ -296,7 +296,7 @@ EV 格雷装配机使用进阶炼金构件、EV 传感器与流体泵、钛板�
 
 在甲板放置 LuV 轨道裂缝门。站主须完成 TC4R 的外域与元始珍珠研究、在同一空间站完成过付费炉芯处理，并备好充电的舱外服。手持试剂右键开启，扣除一份试剂和 1,250,000 EU，窗口内再右键入场。同站完成过星辉观测可将入场时间由 30 秒延至 60 秒。
 
-进入后依次激活西侧琥珀、东侧紫色、北侧青色封印，再使用样本台。使用返航信标并安全返回后，领取一次裂缝回响。入场窗口关闭后仍可使用信标或在裂缝内执行 `/astra rift return`。若出发站无法安全落脚，返程会转送至主世界。
+进入后依次激活西侧琥珀、东侧紫色、北侧青色封印，再使用样本台。使用返航信标并安全返回后，领取一次裂缝回响。入场窗口关闭后仍可使用信标或在裂缝内执行 `/ia rift return`。若出发站无法安全落脚，返程会转送至主世界。
 
 ### 实机验收
 

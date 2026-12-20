@@ -122,6 +122,17 @@ public final class ClientFlightState {
                 threshold = message.threshold();
                 if (!enabled) clearPreparation();
             }
+            case CARRIER -> {
+                Player pilot = Minecraft.getInstance().player;
+                if (pilot==null || !pilot.isAlive() || message.sequence() <= latestPreparationSequence
+                        || !pilot.level().dimension().equals(message.source()) || message.target().equals(message.source())
+                        || !ClientFlightHandoff.validEnvelope(message)) return;
+                clearPreparation();
+                preparation=message;
+                latestPreparationSequence=message.sequence();
+                preparedAt=ticks;
+                FlightPacketBarrier.setPreparing(true);
+            }
             case PREPARE -> {
                 if (message.sequence() < latestPreparationSequence) return;
                 if (!ClientFlightHandoff.validEnvelope(message)) return;
@@ -155,7 +166,7 @@ public final class ClientFlightState {
             }
             case SNAPSHOT -> {
                 serverStatus = message.detail();
-                if (message.id().equals(FlightNetwork.NONE) && preparation != null
+                if (!carrierView() && message.id().equals(FlightNetwork.NONE) && preparation != null
                         && message.sequence() >= latestPreparationSequence) clearPreparation();
             }
         }
@@ -184,7 +195,8 @@ public final class ClientFlightState {
         }
         ticks++;
         ClientFlightHandoff.tick();
-        if (preparation != null && ticks - preparedAt > 1200) clearPreparation();
+        if (preparation != null && ticks - preparedAt > (carrierView()?320:1200)) clearPreparation();
+        if (carrierView()) return;
         Player player = Minecraft.getInstance().player;
         if (!enabled() || player == null || preparation == null) return;
         if (player.level().dimension().equals(preparation.target())) return;
@@ -220,7 +232,7 @@ public final class ClientFlightState {
             FlightPacketBarrier.beforeRender();
             return;
         }
-        if (event.phase != TickEvent.Phase.END || preparation == null || !enabled()) return;
+        if (event.phase != TickEvent.Phase.END || preparation == null || !enabled() || carrierView()) return;
         Player player = Minecraft.getInstance().player;
         if (player == null || !player.level().dimension().equals(preparation.source())) return;
         String result = checkReadiness(player);
@@ -248,7 +260,11 @@ public final class ClientFlightState {
     private static String checkReadiness(Player player) {
         if (ticks - preparedAt < debugReadyDelayTicks) return "debug readiness delay";
         if (!inArrivalRegion(player)) return "outside arrival region";
-        return ClientFlightHandoff.hasAllChunks() ? "ready: prepared destination chunks=25" : PreparedFlightScene.status();
+        if (!ClientFlightHandoff.hasAllChunks()) return PreparedFlightScene.status();
+        if (player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity car
+                && !cn.minerealms.ImmersiveAstra.client.rocket.ElevatorClientMeshes.destinationReady(car))
+            return "preparing elevator models";
+        return "ready: prepared destination chunks=25";
     }
 
     @SubscribeEvent
@@ -262,6 +278,12 @@ public final class ClientFlightState {
         debugReadyDelayTicks = 0;
     }
 
+    static boolean carrierView() { return preparation!=null && preparation.kind()==FlightNetwork.Kind.CARRIER; }
+    static void finishCarrier() {
+        if (!carrierView()) return;
+        preparation=null;
+        FlightPacketBarrier.setPreparing(false);
+    }
     private static void clearPreparation() {
         ClientFlightHandoff.clear();
         FlightPacketBarrier.setPreparing(false);

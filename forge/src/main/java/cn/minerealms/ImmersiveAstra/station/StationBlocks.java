@@ -5,7 +5,6 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.GlassBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
@@ -22,6 +21,25 @@ public final class StationBlocks {
     public static final RegistryObject<Item> CASING_ITEM = IA.ITEMS.register("s0_casing",
             () -> new BlockItem(CASING.get(), new Item.Properties()));
 
+    public static final RegistryObject<Block> RIB = IA.BLOCKS.register("s0_rib",
+            () -> new Block(BlockBehaviour.Properties.copy(CASING.get())));
+    public static final RegistryObject<Item> RIB_ITEM = IA.ITEMS.register("s0_rib",
+            () -> new BlockItem(RIB.get(), new Item.Properties()));
+    public static final RegistryObject<Block> SOLAR_BASE = IA.BLOCKS.register("s0_solar_base",
+            () -> new Block(BlockBehaviour.Properties.copy(CASING.get())));
+    public static final RegistryObject<Item> SOLAR_BASE_ITEM = IA.ITEMS.register("s0_solar_base",
+            () -> new BlockItem(SOLAR_BASE.get(), new Item.Properties()));
+    public static final RegistryObject<Block> THERMAL = IA.BLOCKS.register("s0_thermal",
+            () -> new Block(BlockBehaviour.Properties.copy(CASING.get())));
+    public static final RegistryObject<Item> THERMAL_ITEM = IA.ITEMS.register("s0_thermal",
+            () -> new BlockItem(THERMAL.get(), new Item.Properties()));
+    public static final RegistryObject<Block> SHIELD = IA.BLOCKS.register("s0_shield",
+            () -> new Block(BlockBehaviour.Properties.copy(CASING.get())));
+    public static final RegistryObject<Item> SHIELD_ITEM = IA.ITEMS.register("s0_shield",
+            () -> new BlockItem(SHIELD.get(), new Item.Properties()));
+    public static final RegistryObject<Item> BLANKET = IA.ITEMS.register("s0_mli_blanket", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> STRING = IA.ITEMS.register("hv_pv_string", () -> new Item(new Item.Properties()));
+
     public static final RegistryObject<Block> FLOOR = IA.BLOCKS.register("s0_floor",
             () -> new Block(BlockBehaviour.Properties.of()
                     .mapColor(MapColor.METAL)
@@ -33,7 +51,7 @@ public final class StationBlocks {
             () -> new BlockItem(FLOOR.get(), new Item.Properties()));
 
     public static final RegistryObject<Block> WINDOW = IA.BLOCKS.register("s0_window",
-            () -> new GlassBlock(BlockBehaviour.Properties.copy(Blocks.GLASS)
+            () -> new StationWindow(BlockBehaviour.Properties.copy(Blocks.GLASS)
                     .strength(3, 8)
                     .noOcclusion()
                     .requiresCorrectToolForDrops()));

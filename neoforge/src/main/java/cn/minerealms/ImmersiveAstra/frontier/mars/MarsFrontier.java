@@ -12,7 +12,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -22,7 +21,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -92,10 +90,6 @@ public final class MarsFrontier {
     private static void attributes(EntityAttributeCreationEvent event) {
         for (var guild : GUILDS) event.put(guild.get(), GuildTrader.attributes().build());
         event.put(WARDEN.get(), VaultWarden.attributes().build());
-    }
-
-    public static void displayItems(CreativeModeTab.Output output) {
-        if (ModList.get().isLoaded("gcyr")) ITEMS.getEntries().forEach(item -> output.accept(item.get()));
     }
 
     static Component message(String name, Object... args) {

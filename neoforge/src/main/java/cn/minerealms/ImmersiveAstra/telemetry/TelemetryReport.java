@@ -79,29 +79,39 @@ record TelemetryReport(List<Row> rows) {
             }
         }
         ledger.appendHistory(center,rows);
-        var space = server.getLevel(SpaceRuntime.SPACE);
+        var space = server.getLevel(SpaceRuntime.host());
         if (space != null) for (var station : StationSystems.all(server)) {
-            if (!center.allows(station.owner)) continue;
-            rows.add(new Row("station", station.id, message("station", station.anchor().toShortString()),
+            if (station.sealed || !center.allows(station.owner)) continue;
+            rows.add(new Row("station", station.id, message("station", station.label()),
                     message(station.operational() ? "online" : "offline"),
                     message("reserve", station.energy(), station.getFluidInTank(0).getAmount())));
             if (cn.minerealms.ImmersiveAstra.elevator.ElevatorRoutes.paired(server,station)) {
-                rows.add(new Row("lane",station.id,message("lane",station.anchor().toShortString()),
+                rows.add(new Row("lane",station.id,message("lane",station.label()),
                         message(cn.minerealms.ImmersiveAstra.elevator.ElevatorRoutes.finished(server,station)
                                 ? "online" : "incomplete")));
             }
         }
+        for (var lift : cn.minerealms.ImmersiveAstra.elevator.ElevatorRoutes.freightSites(server, center::allows)) {
+            if (!lift.independent()) continue;
+            rows.add(new Row("lane", lift.id(), Component.literal(lift.label()),
+                    message(cn.minerealms.ImmersiveAstra.elevator.ElevatorRoutes.freightSnapshot(server, lift)
+                            ? "online" : "incomplete")));
+        }
         for (var sat : TelemetrySatellites.readings(server, center::allows)) {
             rows.add(new Row("satellite", sat.id(), Component.literal(sat.label()),
-                    message(sat.status().equals("active") ? "online" : sat.status()),message("range",sat.range())));
+                    message(sat.status().equals("active") ? "online" : sat.status()),
+                    sat.signals() == null ? message("range", sat.range()) : Component.translatable("immersiveastra.l10.signal_count", sat.signals())));
         }
+        for (var probe : WhiteboardProbe.activeProbes(server, center::allows))
+            rows.add(new Row("satellite", probe.id(), probe.label(), Component.translatable(
+                    "immersiveastra.telemetry.probe_irradiance", Math.round(probe.irradiance()))));
         for (var habitat : Habitats.installations(server, center::allows)) {
             var climate = habitat.climate();
             rows.add(new Row("habitat", null, habitat.name(), message("climate", climate.temperature(), climate.pressure()),
                     message(climate.breathable() ? "breathable" : "unbreathable"),
                     message("position", habitat.dimension().toString(), habitat.pos().toShortString())));
         }
-        for (var freight : TelemetrySystems.freight.apply(server, center::allows)) {
+        for (var freight : TelemetrySystems.freight.read(server, center::allows, access.owner)) {
             rows.add(new Row("freight", null, Component.literal(freight.name()),
                     Component.translatable("immersiveastra.freight.telemetry",
                             Component.translatable("immersiveastra.freight.state." + freight.status()),

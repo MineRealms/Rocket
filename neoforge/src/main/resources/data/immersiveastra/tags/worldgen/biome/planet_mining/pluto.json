@@ -1,0 +1,16 @@
+{
+  "values": [
+    {
+      "id": "immersiveastra:pluto",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:pluto_nitrogen_flats",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:pluto_ridges",
+      "required": false
+    }
+  ]
+}

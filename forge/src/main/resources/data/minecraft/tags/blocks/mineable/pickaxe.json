@@ -1,10 +1,28 @@
 {
   "replace": false,
   "values": [
-    "immersiveastra:signal_wire_relay",
-    "immersiveastra:signal_radio_relay",
+    "immersiveastra:belt_grid_coupler",
+    "immersiveastra:belt_recovery_winch",
+    "immersiveastra:belt_phase_probe",
+    "immersiveastra:belt_broken_array",
+    "immersiveastra:belt_radiator",
+    "immersiveastra:belt_transponder",
+    "immersiveastra:belt_lattice",
+    "immersiveastra:belt_air_curtain",
+    {
+      "id": "immersiveastra:signal_wire_relay",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:signal_radio_relay",
+      "required": false
+    },
     "immersiveastra:hv_photovoltaic_panel",
+    "immersiveastra:mission_control",
     "immersiveastra:s0_casing",
+    "immersiveastra:s0_solar_base", "immersiveastra:s0_rib",
+    "immersiveastra:s0_thermal",
+    "immersiveastra:s0_shield",
     "immersiveastra:s0_floor",
     "immersiveastra:s0_window",
     "immersiveastra:station_radiator",
@@ -20,21 +38,54 @@
     "immersiveastra:station_light_strip_2",
     "immersiveastra:station_light_strip_3",
     "immersiveastra:station_light_strip_4",
-    "immersiveastra:freight_dispatch_bus",
-    "immersiveastra:freight_receiving_bus",
-    "immersiveastra:freight_console",
+    {
+      "id": "immersiveastra:freight_dispatch_bus",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:freight_receiving_bus",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:freight_console",
+      "required": false
+    },
     {
       "id": "immersiveastra:freight_me_bridge",
       "required": false
     },
-    "immersiveastra:freight_signal_processor",
-    "immersiveastra:freight_signal_relay",
-    "immersiveastra:workflow_signal_port",
-    "immersiveastra:workflow_flight",
-    "immersiveastra:workflow_logistics",
-    "immersiveastra:workflow_signals",
-    "immersiveastra:telemetry_frame",
-    "immersiveastra:telemetry_panel",
+    {
+      "id": "immersiveastra:freight_signal_processor",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:freight_signal_relay",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:workflow_signal_port",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:workflow_flight",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:workflow_logistics",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:workflow_signals",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:telemetry_frame",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:telemetry_panel",
+      "required": false
+    },
     "immersiveastra:prism_glass",
     "immersiveastra:chant_brick",
     "immersiveastra:well_conduit",
@@ -133,6 +184,71 @@
     "immersiveastra:terrain_road",
     "immersiveastra:habitat_civic_berth",
     "immersiveastra:habitat_civic_service",
-    "immersiveastra:habitat_civic_counter"
+    "immersiveastra:habitat_civic_counter",
+    "immersiveastra:carbon_crust",
+    "immersiveastra:silicate_crust",
+    "immersiveastra:meteoric_iron",
+    "immersiveastra:frost_breccia",
+    "immersiveastra:void_breccia",
+    "immersiveastra:carbon_seam",
+    "immersiveastra:olivine_seam",
+    "immersiveastra:nickel_seam",
+    "immersiveastra:ice_seam",
+    "immersiveastra:resonant_seam",
+    "immersiveastra:salvage_bulkhead",
+    "immersiveastra:salvage_deck",
+    "immersiveastra:salvage_rib",
+    "immersiveastra:relay_strip",
+    "immersiveastra:relay_console",
+    "immersiveastra:survey_cache",
+    "immersiveastra:corsair_skiff",
+    "immersiveastra:transfer_pod",
+    {
+      "id": "immersiveastra:rcs_chemical",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:rcs_electric",
+      "required": false
+    },
+    "#immersiveastra:planetary_pickaxe",
+    "immersiveastra:vessel_arm_base",
+    "immersiveastra:vessel_base",
+    "immersiveastra:vessel_cargo_module_mk1",
+    "immersiveastra:vessel_cargo_module_mk2",
+    "immersiveastra:vessel_cargo_module_mk3",
+    "immersiveastra:vessel_cargo_module_mk4",
+    "immersiveastra:vessel_cargo_module_mk5",
+    "immersiveastra:vessel_drive",
+    "immersiveastra:vessel_electric_rcs",
+    "immersiveastra:vessel_engine_mk1",
+    "immersiveastra:vessel_engine_mk2",
+    "immersiveastra:vessel_engine_mk3",
+    "immersiveastra:vessel_engine_mk4",
+    "immersiveastra:vessel_engine_mk5",
+    "immersiveastra:vessel_frame_mk1",
+    "immersiveastra:vessel_frame_mk2",
+    "immersiveastra:vessel_frame_mk3",
+    "immersiveastra:vessel_frame_mk4",
+    "immersiveastra:vessel_frame_mk5",
+    "immersiveastra:vessel_helm",
+    "immersiveastra:vessel_mate",
+    "immersiveastra:vessel_plasma_rcs",
+    "immersiveastra:vessel_rcs",
+    "immersiveastra:vessel_shell_mk1",
+    "immersiveastra:vessel_shell_mk2",
+    "immersiveastra:vessel_shell_mk3",
+    "immersiveastra:vessel_shell_mk4",
+    "immersiveastra:vessel_shell_mk5",
+    "immersiveastra:station_respawn_anchor",
+    "immersiveastra:warp_pillar",
+    "immersiveastra:warp_node",
+    "immersiveastra:warp_cooler",
+    "immersiveastra:warp_coil",
+    "#immersiveastra:weather_minerals",
+    "immersiveastra:sulfur_fumarole",
+    "immersiveastra:methane_geyser",
+    "immersiveastra:ice_geyser",
+    "immersiveastra:brine_fumarole"
   ]
 }

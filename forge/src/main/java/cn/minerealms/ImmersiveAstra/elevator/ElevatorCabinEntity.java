@@ -23,6 +23,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkHooks;
 
+import java.util.Map;
 import java.util.UUID;
 
 /** A physical cabin and its passenger follow the same distance coordinate in both worlds. */
@@ -31,7 +32,12 @@ public final class ElevatorCabinEntity extends Entity implements FlightVehicle {
     private static final double CROSSING = 8128;
     private static final EntityDataAccessor<CompoundTag> ROUTE =
             SynchedEntityData.defineId(ElevatorCabinEntity.class, EntityDataSerializers.COMPOUND_TAG);
+    private static final EntityDataAccessor<Integer> COUNTDOWN =
+            SynchedEntityData.defineId(ElevatorCabinEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DURATION =
+            SynchedEntityData.defineId(ElevatorCabinEntity.class, EntityDataSerializers.INT);
     private boolean held;
+    private boolean serverCrossing;
     private Vec3 nextPosition;
     private int lerpTicks;
 
@@ -41,7 +47,33 @@ public final class ElevatorCabinEntity extends Entity implements FlightVehicle {
         setNoGravity(true);
     }
 
-    @Override protected void defineSynchedData() { entityData.define(ROUTE, new CompoundTag()); }
+    @Override protected void defineSynchedData() {
+        entityData.define(ROUTE, new CompoundTag());
+        entityData.define(COUNTDOWN, 0);
+        entityData.define(DURATION, 0);
+    }
+
+    public static int seats(boolean heavy) { return heavy ? 4 : 2; }
+    public int countdown() { return entityData.get(COUNTDOWN); }
+    public int duration() { return entityData.get(DURATION); }
+
+    void timing(int countdown, int duration) {
+        entityData.set(COUNTDOWN, countdown);
+        entityData.set(DURATION, duration);
+    }
+
+    void setSeats(Map<UUID, Integer> seats) {
+        var data = entityData.get(ROUTE).copy();
+        var occupants = new CompoundTag();
+        seats.forEach((uuid, seat) -> occupants.putInt(uuid.toString(), seat));
+        data.put("Seats", occupants);
+        entityData.set(ROUTE, data);
+    }
+
+    public int seatIndex(UUID player) {
+        var occupants = entityData.get(ROUTE).getCompound("Seats");
+        return occupants.contains(player.toString()) ? occupants.getInt(player.toString()) : -1;
+    }
 
     void configure(UUID route, int lane, boolean heavy, int facing, BlockPos ground, BlockPos orbit) {
         var data = new CompoundTag();
@@ -82,8 +114,30 @@ public final class ElevatorCabinEntity extends Entity implements FlightVehicle {
         return physicalY - anchor(ground()).y + (ground() ? 0 : LENGTH);
     }
 
-    Vec3 positionAt(double distance) {
-        return anchor(ground()).add(0, distance - (ground() ? 0 : LENGTH), 0);
+    Vec3 positionAt(double distance) { return positionAt(distance, ground()); }
+
+    Vec3 positionAt(double distance, boolean onGround) {
+        return anchor(onGround).add(0, distance - (onGround ? 0 : LENGTH), 0);
+    }
+
+    // The orbital platform is just 64 blocks from the seam. Prepare on door closure there.
+    public static final int PREPARE_BLOCKS = 2048;
+    public boolean preparingDescent() {
+        return !ground() && countdown() > 0 && !moving() && !serverCrossing && !getPassengers().isEmpty();
+    }
+    @Override public boolean canPrepareBoundary() { return canCrossBoundary() || preparingDescent(); }
+
+    boolean nearHandoff(double distance) { return Math.abs(distance - CROSSING) <= PREPARE_BLOCKS; }
+
+    boolean requiresTransfer(double distance, boolean destinationGround) {
+        return ground() != destinationGround && (ground() ? distance >= CROSSING : distance <= CROSSING);
+    }
+
+    boolean serverCrossing() { return serverCrossing; }
+
+    void useServerCrossing() {
+        serverCrossing = true;
+        held = false;
     }
 
     public Vec3 handoffTranslation() {
@@ -95,7 +149,7 @@ public final class ElevatorCabinEntity extends Entity implements FlightVehicle {
     }
 
     public FlightRoute handoffRoute() {
-        if (!(level() instanceof ServerLevel server) || !moving()) return null;
+        if (!(level() instanceof ServerLevel server) || !canPrepareBoundary()) return null;
         var target = ground() ? StationService.host(server.getServer()) : Level.OVERWORLD;
         var from = PlanetRegistry.environment(level().dimension());
         var to = PlanetRegistry.environment(target);
@@ -111,6 +165,7 @@ public final class ElevatorCabinEntity extends Entity implements FlightVehicle {
             data.putBoolean("Moving", moving);
             entityData.set(ROUTE, data);
         }
+        if (!moving) { held = false; serverCrossing = false; }
         if (held) return;
         var next = positionAt(distance);
         setDeltaMovement(next.subtract(position()));
@@ -121,24 +176,35 @@ public final class ElevatorCabinEntity extends Entity implements FlightVehicle {
 
     boolean transferHeld() { return held; }
     @Override public boolean isPrimaryCraft() { return true; }
-    @Override public boolean canCrossBoundary() { return moving(); }
+    @Override public boolean canCrossBoundary() { return moving() && !serverCrossing; }
     @Override public UUID flightId() { return getUUID(); }
     @Override public void setTransferHeld(boolean held) { this.held = held; }
     @Override public boolean isPickable() { return true; }
     @Override public boolean canRiderInteract() { return true; }
-    @Override protected boolean canAddPassenger(Entity passenger) { return passenger instanceof Player && !isVehicle(); }
+    @Override public net.minecraft.world.entity.LivingEntity getControllingPassenger() { return null; }
+    @Override protected boolean canAddPassenger(Entity passenger) {
+        return passenger instanceof Player && getPassengers().size() < seats(heavy());
+    }
     @Override public boolean shouldRiderSit() { return false; }
     @Override public AABB getBoundingBoxForCulling() { return getBoundingBox().inflate(10, 6, 10); }
     @Override public boolean isInvulnerableTo(net.minecraft.world.damagesource.DamageSource source) { return true; }
 
     public Vec3 riderOffset(float yaw) {
-        return new Vec3(0, heavy() ? 2.05 : .95, heavy() ? 3.4 : 1.4)
-                .yRot((float) Math.toRadians(yaw));
+        return riderOffset(yaw, 0);
+    }
+
+    public Vec3 riderOffset(float yaw, UUID rider) { return riderOffset(yaw, seatIndex(rider)); }
+
+    private Vec3 riderOffset(float yaw, int index) {
+        int seat = Math.max(0, Math.min(seats(heavy()) - 1, index));
+        double x = seat % 2 == 0 ? (heavy() ? -1.4 : -.68) : (heavy() ? 1.4 : .68);
+        double z = heavy() ? 3.4 - 2.2 * (seat / 2) : 1.4;
+        return new Vec3(x, heavy() ? 2.05 : .95, z).yRot((float) Math.toRadians(yaw));
     }
 
     @Override protected void positionRider(Entity passenger, MoveFunction move) {
         if (!hasPassenger(passenger)) return;
-        Vec3 seat = riderOffset(getYRot());
+        Vec3 seat = riderOffset(getYRot(), passenger.getUUID());
         move.accept(passenger, getX() + seat.x, getY() + seat.y, getZ() + seat.z);
         passenger.fallDistance = 0;
     }
@@ -168,7 +234,17 @@ public final class ElevatorCabinEntity extends Entity implements FlightVehicle {
         if (player.getVehicle() == this) ElevatorTrips.get(player.server).operateVehicle(player, this);
     }
 
-    @Override protected void readAdditionalSaveData(CompoundTag tag) { entityData.set(ROUTE, tag.getCompound("Elevator")); }
-    @Override protected void addAdditionalSaveData(CompoundTag tag) { tag.put("Elevator", entityData.get(ROUTE).copy()); }
+    @Override protected void readAdditionalSaveData(CompoundTag tag) {
+        entityData.set(ROUTE, tag.getCompound("Elevator"));
+        serverCrossing = tag.getBoolean("ServerCrossing");
+        timing(tag.getInt("Countdown"), tag.getInt("Duration"));
+    }
+
+    @Override protected void addAdditionalSaveData(CompoundTag tag) {
+        tag.put("Elevator", entityData.get(ROUTE).copy());
+        tag.putBoolean("ServerCrossing", serverCrossing);
+        tag.putInt("Countdown", countdown());
+        tag.putInt("Duration", duration());
+    }
     @Override public Packet<ClientGamePacketListener> getAddEntityPacket() { return NetworkHooks.getEntitySpawningPacket(this); }
 }

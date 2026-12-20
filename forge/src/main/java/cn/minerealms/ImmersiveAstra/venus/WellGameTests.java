@@ -10,9 +10,13 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -98,6 +102,35 @@ public final class WellGameTests {
         resident.setTarget(caster);
         test.assertTrue(Resonance.castHeld(resident) && Resonance.busy(resident), "Resident could not cast");
         test.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "venus_footing_before_magic", timeoutTicks = 130)
+    public static void venusResidentDigsReachableFootingBeforeCasting(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = new BlockPos(4, 3, 5);
+        var post = test.absolutePos(start);
+        for (var pos : BlockPos.betweenClosed(post.offset(-2, -1, -2), post.offset(6, -1, 2)))
+            level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        var base = post.east(2);
+        level.setBlockAndUpdate(base, Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(base.above(), Blocks.DIRT.defaultBlockState());
+        var resident = test.spawn(VenusContent.RESIDENT.get(), start);
+        resident.restrictTo(post, 6);
+        resident.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Resonance.LENS.item.get()));
+        resident.setYRot(-90);
+        resident.setYHeadRot(-90);
+        resident.setXRot(-25);
+        var monster = test.spawn(EntityType.ZOMBIE, start.offset(2, 2, 0));
+        monster.setNoAi(true);
+        monster.setOnGround(true);
+        monster.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        test.onEachTick(() -> {
+            if (resident.getTarget() == null) resident.getLookControl().setLookAt(monster, 30, 30);
+            if (!level.isEmptyBlock(base.above()))
+                test.assertTrue(!Resonance.busy(resident), "The resident started a spell before digging the reachable footing");
+        });
+        test.succeedWhen(() ->
+                test.assertTrue(level.isEmptyBlock(base.above()), "The resident did not dig the reachable footing"));
     }
 
     @GameTest(template = "venus_underground_base", batch = "venus_resonance_echo")

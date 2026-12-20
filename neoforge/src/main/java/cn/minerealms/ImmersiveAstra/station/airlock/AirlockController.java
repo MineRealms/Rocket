@@ -260,8 +260,8 @@ public final class AirlockController extends BlockEntity {
         setChanged();
     }
 
-    public static boolean sealed(ServerLevel level, UUID owner) {
-        for (var lock : ACTIVE) if (lock.level == level && owner.equals(lock.owner)
+    public static boolean sealed(ServerLevel level, cn.minerealms.ImmersiveAstra.station.StationService station) {
+        for (var lock : ACTIVE) if (lock.level == level && StationSystems.claimAt(level, lock.worldPosition) == station
                 && (lock.open != Side.NONE || lock.requested != Side.NONE)) return false;
         return true;
     }
@@ -358,7 +358,7 @@ public final class AirlockController extends BlockEntity {
         super.loadAdditional(tag,registries);
         master = tag.contains("Master", Tag.TAG_LONG) ? BlockPos.of(tag.getLong("Master")) : null;
         int w = tag.getInt("Width"), h = tag.getInt("Height");
-        if (!AirlockFrame.validSize(w) || !AirlockFrame.validSize(h) || !tag.hasUUID("Owner")) return;
+        if (!AirlockFrame.validSize(w, h) || !tag.hasUUID("Owner")) return;
         int gap = tag.getInt("Depth");
         width = w;
         height = h;

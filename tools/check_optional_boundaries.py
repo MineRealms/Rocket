@@ -14,8 +14,9 @@ import re
 import sys
 
 
-DEFAULT_ROOT = (Path(__file__).resolve().parents[1]
-                / "forge/src/main/java/cn/minerealms/ImmersiveAstra")
+REPOSITORY = Path(__file__).resolve().parents[1]
+DEFAULT_ROOTS = tuple(REPOSITORY / loader / "src/main/java/cn/minerealms/ImmersiveAstra"
+                      for loader in ("forge", "common"))
 OPTIONAL_PACKAGES = (
     "argent_matter.gcyr", "earth.terrarium.adastra",
     "com.gregtechceu", "com.gtolib",
@@ -107,11 +108,20 @@ def check(root):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--root", type=Path, help="Java package root to check instead of Forge and common sources")
     parser.add_argument("--json", action="store_true", help="Emit a machine-readable summary")
     args = parser.parse_args(argv)
     try:
-        report = check(args.root)
+        if args.root is not None:
+            report = check(args.root)
+        else:
+            reports = [(root, check(root)) for root in DEFAULT_ROOTS]
+            violations = [
+                {**violation, "file": (root / violation["file"]).relative_to(REPOSITORY).as_posix()}
+                for root, result in reports for violation in result["violations"]
+            ]
+            report = {"scanned": sum(result["scanned"] for _, result in reports),
+                      "violations": violations, "result": "FAIL" if violations else "PASS"}
     except (OSError, UnicodeError, ValueError) as error:
         report = {"result": "ERROR", "error": str(error)}
         code = 2

@@ -100,6 +100,10 @@ public final class StationIndustrialBay extends WorkableElectricMultiblockMachin
     }
 
     @Override public boolean beforeWorking(GTRecipe recipe) {
+        if (module == StationModule.PRECISION && getLevel() instanceof ServerLevel level) {
+            var station = StationModules.station(level, getPos());
+            if (station != null && !StationRisk.precisionReady(station.risk)) return false;
+        }
         if (issue(recipe, true) != null || !super.beforeWorking(recipe)) return false;
         UUID current = custodyNetwork();
         if (!Objects.equals(batchCustody, current)) {
@@ -130,6 +134,8 @@ public final class StationIndustrialBay extends WorkableElectricMultiblockMachin
         if (getLevel() instanceof ServerLevel level) {
             text.add(statusText(issue(recipeLogic.getLastRecipe(), false)));
             var station = StationModules.station(level, getPos());
+            if (module == StationModule.PRECISION && station != null && !StationRisk.precisionReady(station.risk))
+                text.add(Component.translatable("immersiveastra.station.risk.precision_hold"));
             if (module == StationModule.ASSEMBLY && station != null
                     && !service(level, station, StationModule.GRAVITY, false)) {
                 text.add(Component.translatable("immersiveastra.station.module.calibration_hint"));

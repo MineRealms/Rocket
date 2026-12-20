@@ -19,7 +19,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -27,7 +26,6 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -80,13 +78,6 @@ public final class CrewSystems {
 
     public static void init(IEventBus bus) {
         ITEMS.register(bus);
-        bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
-                event.accept(LIFE_SUPPORT.get());
-                event.accept(VACUUM_CERTIFICATE.get());
-                event.accept(CREW_CERTIFICATE.get());
-            }
-        });
     }
 
     public static void addRecipes(RecipeOutput output) {
@@ -162,6 +153,10 @@ public final class CrewSystems {
         return true;
     }
 
+    public static boolean passengerReady(ServerPlayer player) {
+        return vacuumReady(player) && (!supply(player).isEmpty() || deny(player, "need_supply"));
+    }
+
     private static ItemStack supply(ServerPlayer player) {
         for (var stack : player.getInventory().items) {
             if (!stack.isEmpty() && stack.is(LIFE_SUPPORT.get())) return stack;
@@ -176,7 +171,7 @@ public final class CrewSystems {
         var data = player.getPersistentData();
         var cabin = data.getCompound(CABIN);
         if (matches(cabin, rocket) && cabin.getLong("Expires") > player.server.overworld().getGameTime()) return;
-        if (!ready(player)) return;
+        if (!(player.getUUID().equals(rocket.owner()) ? ready(player) : passengerReady(player))) return;
         supply(player).shrink(1);
         player.getInventory().setChanged();
         cabin.putUUID("Vehicle", rocket.getUUID());

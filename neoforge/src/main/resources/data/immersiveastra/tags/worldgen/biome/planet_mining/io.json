@@ -1,0 +1,16 @@
+{
+  "values": [
+    {
+      "id": "immersiveastra:io",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:io_caldera",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:io_sulfur_flats",
+      "required": false
+    }
+  ]
+}

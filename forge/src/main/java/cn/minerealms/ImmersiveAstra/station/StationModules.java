@@ -20,7 +20,6 @@ import com.gregtechceu.gtceu.api.recipe.GTRecipeSerializer;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.gregtechceu.gtceu.api.registry.GTRegistries;
 import com.gregtechceu.gtceu.common.data.GTMachines;
-import com.gregtechceu.gtceu.common.data.GTBlocks;
 import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
 import com.lowdragmc.lowdraglib.gui.texture.ProgressTexture;
 import net.minecraft.core.BlockPos;
@@ -29,7 +28,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraftforge.eventbus.api.IEventBus;
 
 import java.util.EnumMap;
@@ -78,7 +76,7 @@ public final class StationModules {
     private static void registerMachines(GTCEuAPI.RegisterEvent<ResourceLocation, MachineDefinition> event) {
         StationCustodyParts.register();
         for (var module : StationModule.values()) {
-            var builder = LaunchComplexRegistration.REGISTRATE.multiblock(module.id,
+            var builder = LaunchComplexRegistration.REGISTRATE.multiblock(module.controllerId(false),
                             holder -> module.isProcessor() ? new StationIndustrialBay(holder, module)
                                     : new StationServiceModule(holder, module))
                     .langValue(module.name).tier(module.tier)
@@ -127,9 +125,9 @@ public final class StationModules {
         }
         if (module == StationModule.MATERIALS) roles.add(FLUID_IN);
         return pattern.where('S', controller(blocks(definition.getBlock())))
-                .where('C', blocks(StationBlocks.CASING.get())).where('F', blocks(StationBlocks.FLOOR.get()))
+                .where('C', blocks(StationSkin.panels())).where('F', blocks(StationSkin.decks()))
                 .where('W', blocks(StationBlocks.WINDOW.get())).where('D', blocks(StationBlocks.BULKHEAD.get()))
-                .where('R', blocks(GTBlocks.CASING_STEEL_SOLID.get()))
+                .where('R', blocks(StationSkin.ribs()))
                 .where('P', blocks(StationBlocks.BULKHEAD.get()))
                 .where('G', blocks(StationEquipment.FIELD_PANEL.get()))
                 .where('T', ServiceHatches.ports(StationBlocks.CASING.get(), module.tier, StationCustodyParts.alternatives(module),
@@ -162,7 +160,7 @@ public final class StationModules {
     }
 
     static boolean coreReady(ServerLevel level, StationData.Station station) {
-        return station != null && station.status == StationData.Status.READY && level.hasChunkAt(station.core())
+        return station != null && !station.archived && station.status == StationData.Status.READY && level.hasChunkAt(station.core())
                 && MetaMachine.getMachine(level, station.core()) instanceof StationMachine core && core.isFormed();
     }
 
@@ -212,7 +210,7 @@ public final class StationModules {
         }
         for (var offset : module.links(station.cylindrical())) {
             var pos = station.anchor().offset(offset);
-            if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(StationBlocks.FLOOR.get())) return false;
+            if (!level.hasChunkAt(pos) || !StationSkin.deck(level.getBlockState(pos))) return false;
         }
         return true;
     }
@@ -225,6 +223,28 @@ public final class StationModules {
     static boolean processorConnected(ServerLevel level, StationData.Station station, StationModule module, boolean fresh) {
         var bay = at(level, station, module, StationIndustrialBay.class);
         return bay != null && bay.connectionIssue(fresh) == null;
+    }
+
+    public static boolean permitsRespawnBinding(ServerLevel level, BlockPos pos, java.util.UUID player) {
+        var station = station(level, pos);
+        return station != null && station.status == StationData.Status.READY && station.accessible(player)
+                && upgraded(level, station, StationModule.EV_WORKSHOP, true);
+    }
+
+    public static boolean prepareRespawnStation(ServerLevel level, BlockPos pos) {
+        var station = station(level, pos);
+        if (station == null || station.status != StationData.Status.READY
+                || !StationModule.EV_WORKSHOP.supported(station.layout())
+                || !station.hasDeck(StationModule.EV_WORKSHOP.requiredDeck())) return false;
+        BlockPos workshop = StationModule.EV_WORKSHOP.position(station.anchor(), station.layout());
+        if (!level.getBlockState(workshop).is(machine(StationModule.EV_WORKSHOP).getBlock())) return false;
+        // A stationary station unloads when nobody is aboard. Pressure checks need its actual hull.
+        var unloaded = StationService.stationChunks(station).filter(chunk -> !level.hasChunk(chunk.x, chunk.z)).toList();
+        if (!unloaded.isEmpty()) {
+            unloaded.forEach(chunk -> level.getChunk(chunk.x, chunk.z));
+            cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.invalidate(level, station);
+        }
+        return true;
     }
 
     public static boolean canRunNativeMultiblock(ServerLevel level, BlockPos pos) {

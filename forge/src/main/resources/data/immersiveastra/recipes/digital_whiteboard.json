@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " G ",
+    "RWR",
+    " C "
+  ],
+  "key": {
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "C": {
+      "item": "minecraft:comparator"
+    },
+    "W": {
+      "item": "immersiveastra:whiteboard"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:digital_whiteboard",
+    "count": 1
+  }
+}

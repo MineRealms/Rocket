@@ -31,7 +31,12 @@ minecraft {
             workingDir = layout.projectDirectory.dir('run-server')
             args '--nogui'
         }
-        register('gameTestServer') { workingDir = layout.projectDirectory.dir('run-gametest') }
+        register('gameTestServer') {
+            def instance = providers.gradleProperty('gameTestInstance').orNull
+            if (instance != null && !(instance ==~ /[a-zA-Z0-9_-]+/))
+                throw new GradleException('Invalid gameTestInstance')
+            workingDir = layout.projectDirectory.dir(instance == null ? 'run-gametest' : "build/gametests/${instance}")
+        }
     }
 }
 
@@ -61,6 +66,7 @@ repositories {
 dependencies {
     implementation minecraft.dependency("net.minecraftforge:forge:$minecraft_version-$forge_version")
     compileOnly(ftbTeams) { transitive = false }
+    compileOnly project(path: ':', configuration: 'devGregTechApi')
     if (devFtbTeams) {
         runtimeOnly renamer.dependency("${ftbTeams}@jar")
         runtimeOnly renamer.dependency('dev.ftb.mods:ftb-library-forge:2001.2.13@jar')

@@ -1,0 +1,14 @@
+{
+  "dimension_filter": [
+    "immersiveastra:io"
+  ],
+  "weight": 15,
+  "fluid": "gtceu:sulfuric_acid",
+  "yield": {
+    "min": 130,
+    "max": 180
+  },
+  "depletion_amount": 1200,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

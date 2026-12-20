@@ -31,6 +31,8 @@ import java.util.function.Predicate;
 public final class SpaceRuntime {
     public static final ResourceKey<Level> SPACE = ResourceKey.create(Registries.DIMENSION,
             ResourceLocation.fromNamespaceAndPath("immersiveastra", "space"));
+    private static volatile ResourceKey<Level> serverHost = SPACE;
+    private static volatile ResourceKey<Level> clientHost = SPACE;
     public static final double SPACE_ENTRY_HEIGHT = 64.0;
     private static final String GRACE = "immersiveastra:transferGraceUntil";
     private static final String LANDING = "immersiveastra:returnLandingUntil";
@@ -41,7 +43,10 @@ public final class SpaceRuntime {
     private static final ModConfigSpec.BooleanValue GLIDERS = BUILDER
             .comment("Development route inherited from Forge. Disable for spacecraft-only progression.")
             .define("debugElytraSpaceFlight", true);
-    public static final ModConfigSpec.BooleanValue TERRAIN = BUILDER.define("generateOrbitalTerrain", false);
+    public static final ModConfigSpec.BooleanValue TERRAIN = BUILDER
+            .comment("Enable the orbital terrain atlas. Reads loaded chunks and estimates distant terrain without generating chunks.",
+                    "Older versions could add about 16 GiB of Overworld region files per atlas. Existing regions are not deleted.")
+            .define("generateOrbitalTerrain", false);
     private static final ModConfigSpec CONFIG = BUILDER.build();
     private static volatile Predicate<LivingEntity> gravityField = entity -> false;
 
@@ -65,8 +70,18 @@ public final class SpaceRuntime {
         NeoForge.EVENT_BUS.addListener(SpaceRuntime::logout);
     }
 
+    public static ResourceKey<Level> host() { return serverHost; }
+
+    public static void setServerHost(ResourceLocation dimension) {
+        serverHost = dimension == null ? SPACE : ResourceKey.create(Registries.DIMENSION, dimension);
+    }
+
+    public static void setClientHost(ResourceLocation dimension) {
+        clientHost = dimension == null ? SPACE : ResourceKey.create(Registries.DIMENSION, dimension);
+    }
+
     public static boolean inSpace(Level level) {
-        return level != null && SPACE.equals(level.dimension());
+        return level != null && (level.isClientSide ? clientHost : serverHost).equals(level.dimension());
     }
 
     public static boolean rocketTravelEnabled() { return ROCKETS.get(); }
@@ -87,7 +102,7 @@ public final class SpaceRuntime {
 
     private static void tick(ServerTickEvent.Post event) {
         var server = event.getServer();
-        var space = server.getLevel(SPACE);
+        var space = server.getLevel(host());
         if (space == null) return;
         for (ServerPlayer player : java.util.List.copyOf(server.getPlayerList().getPlayers())) {
             if (!player.isAlive() || player.isRemoved() || player.isSpectator() || player.isSleeping()) continue;
@@ -101,6 +116,7 @@ public final class SpaceRuntime {
             double eye = player.getEyeY();
             double threshold = transitionAltitude();
             if (up ? eye < threshold : eye >= SPACE_ENTRY_HEIGHT) continue;
+            if (!up && cn.minerealms.ImmersiveAstra.station.StationSystems.protectedFromFreeFall(space,player)) continue;
             if (now < data.getLong(GRACE) && eye > 0) continue;
 
             Entity subject = player;
@@ -164,11 +180,11 @@ public final class SpaceRuntime {
         var data = player.getPersistentData();
         data.remove(LANDING);
         data.remove(GRACE);
-        if (event.getFrom() != SPACE && event.getTo() != SPACE) return;
+        if (!host().equals(event.getFrom()) && !host().equals(event.getTo())) return;
         player.fallDistance = 0;
         long now = player.server.overworld().getGameTime();
         data.putLong(GRACE, now + 20);
-        if (event.getFrom() == SPACE && event.getTo() == Level.OVERWORLD
+        if (host().equals(event.getFrom()) && event.getTo() == Level.OVERWORLD
                 && !player.isPassenger() && !player.isFallFlying()) data.putLong(LANDING, now + 1200);
     }
 

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/belt_phase_probe"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/belt_phase_probe_lit"
+    }
+  }
+}

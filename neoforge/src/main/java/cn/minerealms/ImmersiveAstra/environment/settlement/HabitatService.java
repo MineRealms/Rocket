@@ -8,7 +8,6 @@ import cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment;
 import cn.minerealms.ImmersiveAstra.lunar.LunarSystems;
 import cn.minerealms.ImmersiveAstra.lunar.LunarEVA;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -38,7 +37,6 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.items.ItemStackHandler;
-import org.jetbrains.annotations.Nullable;
 
 public final class HabitatService extends BaseEntityBlock {
     @Override protected com.mojang.serialization.MapCodec<HabitatService> codec() {

@@ -13,7 +13,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
@@ -55,13 +54,6 @@ public final class OrbitalAstral {
 
     public static boolean available() {
         return ModList.get().isLoaded("astralsorcery") && ModList.get().isLoaded("gtceu");
-    }
-
-    public static void displayItems(CreativeModeTab.Output output) {
-        if (available()) {
-            output.accept(OBSERVATORY_ITEM.get());
-            output.accept(SPECTRUM.get());
-        }
     }
 
     public static void recipes(RecipeOutput provider) {

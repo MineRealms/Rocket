@@ -11,7 +11,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.FlowingFluid;
@@ -25,9 +24,7 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
-import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -49,6 +46,13 @@ public final class ArcaneContent {
                     return InteractionResultHolder.success(stack);
                 }
             });
+    public static final RegistryObject<net.minecraft.world.entity.EntityType<AlfheimSkiff>> ALFHEIM_SKIFF =
+            cn.minerealms.ImmersiveAstra.rocket.RocketRegistry.ENTITIES.register("alfheim_skiff",
+                    () -> net.minecraft.world.entity.EntityType.Builder.of(AlfheimSkiff::new, net.minecraft.world.entity.MobCategory.MISC)
+                            .sized(AlfheimSkiff.WIDTH, AlfheimSkiff.HEIGHT).clientTrackingRange(8).updateInterval(3).build("alfheim_skiff"));
+    public static final RegistryObject<Item> ALFHEIM_SKIFF_ITEM = ITEMS.register("alfheim_skiff", AlfheimSkiff.Kit::new);
+    public static final RegistryObject<Item> ALFHEIM_CHARGE = part("alfheim_charge", Rarity.RARE);
+
     private static final Mixture THAUMIC = new Mixture(HvPropulsion.THAUMIC_EV_V1,0xff8f62bc);
     private static final Mixture STARLIGHT = new Mixture(HvPropulsion.STARLIGHT_EV_V1,0xffa8d5ee);
 
@@ -83,23 +87,6 @@ public final class ArcaneContent {
     }
     public static Fluid thaumicFuel() { return THAUMIC.source.get(); }
     public static Fluid starlightFuel() { return STARLIGHT.source.get(); }
-
-    public static List<ItemStack> displayItems() {
-        List<ItemStack> items = new ArrayList<>();
-        ENGINES.forEach((profile, item) -> {
-            if (enabled(profile)) items.add(item.get().getDefaultInstance());
-        });
-        if (enabled(HvPropulsion.THAUMIC_EV_V1)) {
-            items.add(THAUMIC_INJECTOR.get().getDefaultInstance());
-            items.add(THAUMIC.bucket.get().getDefaultInstance());
-        }
-        if (enabled(HvPropulsion.STARLIGHT_EV_V1)) {
-            items.add(STARLIGHT_FOCUS.get().getDefaultInstance());
-            items.add(STARLIGHT.bucket.get().getDefaultInstance());
-        }
-        if(alfheimEnabled())items.add(ALFHEIM_NAVIGATOR.get().getDefaultInstance());
-        return items;
-    }
 
     private static RegistryObject<Item> part(String id,Rarity rarity) {
         return ITEMS.register(id,() -> new Item(new Item.Properties().rarity(rarity)));

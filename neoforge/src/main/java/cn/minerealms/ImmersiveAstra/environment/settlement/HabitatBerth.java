@@ -8,7 +8,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
@@ -16,7 +15,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
 
@@ -43,6 +41,8 @@ public final class HabitatBerth extends Block {
                 } else {
                     actor.displayClientMessage(Component.translatable("immersiveastra.habitat_civic.already_rested"), true);
                 }
+            } else if (HabitatCivic.offworld(server)) {
+                actor.displayClientMessage(Component.translatable("immersiveastra.station_respawn_anchor.use_anchor"), true);
             } else {
                 actor.setRespawnPosition(server.dimension(), pos, actor.getYRot(), false, true);
                 if (pos.equals(actor.getRespawnPosition()) && server.dimension().equals(actor.getRespawnDimension())) {

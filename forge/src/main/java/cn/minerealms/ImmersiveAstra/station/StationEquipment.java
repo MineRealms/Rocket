@@ -12,6 +12,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
@@ -38,6 +39,11 @@ public final class StationEquipment {
     public static final RegistryObject<Item> ESSENTIA_LAB_ITEM = item(ESSENTIA_LAB);
     public static final RegistryObject<Item> UPPER_DECK = part("upper_deck_kit");
     public static final RegistryObject<Item> LOWER_DECK = part("lower_deck_kit");
+    public static final RegistryObject<Item> DEPLOYMENT_CORE = IA.ITEMS.register(StationMaterials.CORE,
+            () -> new Item(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
+    public static final RegistryObject<Item> STRUCTURAL_PACK = part(StationMaterials.STRUCTURAL_PACK);
+    public static final RegistryObject<Item> PRECISION_FEED = part(StationMaterials.PRECISION_FEED);
+    public static final RegistryObject<Item> LAMINATED_MATRIX = part(StationMaterials.LAMINATED_MATRIX);
     public static final RegistryObject<Item> NODE_KIT = IA.ITEMS.register("station_node_kit",
             () -> new StationAnnex.Kit(StationAnnex.Kind.NODE));
     public static final RegistryObject<Item> CARGO_KIT = IA.ITEMS.register("station_cargo_kit",
@@ -55,6 +61,10 @@ public final class StationEquipment {
 
     private StationEquipment() {}
 
+    static final RegistryObject<Block> RIB_T = IA.BLOCKS.register("cabin_frame_t", () -> new CabinFrame('t'));
+    static final RegistryObject<Block> RIB_U = IA.BLOCKS.register("cabin_frame_u", () -> new CabinFrame('u'));
+    static final RegistryObject<Block> RIB_V = IA.BLOCKS.register("cabin_frame_v", () -> new CabinFrame('v'));
+    static final RegistryObject<Block> MANIPULATOR = IA.BLOCKS.register("cabin_manipulator", CabinArm::new);
     public static void init() {}
 
     public static List<RegistryObject<Item>> hardware() {
@@ -89,11 +99,17 @@ public final class StationEquipment {
         }
     }
 
+    public static final RegistryObject<Item> CABIN_CORE = IA.ITEMS.register("cabin_core", CabinCore::new);
+
     private static final class Diagnostic extends Item {
         Diagnostic() { super(new Properties().stacksTo(1)); }
 
         @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
             if (player instanceof ServerPlayer serverPlayer) {
+                if (player.isShiftKeyDown()) {
+                    CabinPlatform.open(serverPlayer);
+                    return InteractionResultHolder.consume(player.getItemInHand(hand));
+                }
                 var station = StationService.current(serverPlayer);
                 if (station == null || !station.accessible(player.getUUID())) {
                     return InteractionResultHolder.fail(player.getItemInHand(hand));
@@ -113,7 +129,7 @@ public final class StationEquipment {
 
         @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
             var stack = player.getItemInHand(hand);
-            if (!PlanetRegistry.weightless(level) || player.isPassenger() || player.isSpectator()
+            if (!PlanetRegistry.zeroGravity(level) || player.isPassenger() || player.isSpectator()
                     || player.getAbilities().flying || player.getCooldowns().isOnCooldown(this)) {
                 return InteractionResultHolder.pass(stack);
             }

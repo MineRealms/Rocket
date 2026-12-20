@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(__file__).resolve().parent
 ASSETS = ROOT / 'forge/src/main/resources/assets/immersiveastra/mining'
 RIGS = [('ev', 5, 5, (0.92, 0.41, 0.08)), ('iv', 15, 7, (0.16, 0.62, 0.77)),
-        ('luv', 25, 9, (0.64, 0.24, 0.82)), ('zpm', 35, 13, (0.50, 0.72, 0.23))]
+        ('luv', 25, 9, (0.64, 0.24, 0.82)), ('zpm', 35, 13, (0.50, 0.72, 0.23)),
+        ('uv', 35, 15, (0.12, 0.78, 0.70))]
 
 
 def material(name, color, metal=0.45, roughness=0.37):
@@ -87,6 +88,17 @@ def build_rig(tier, width, height, accent_color, index):
         if index == 0:
             continue
         x = side * mid * 0.61
+        if tier == 'uv':
+            # Pair the low-pressure separators with a separate cryogenic intake on each side.
+            for depth in (mid - 5.5, mid - 2.5):
+                box('Cryostat skid', x, depth, 1.7, 2.6, 2.45, 0.48, dark)
+                bore('Vapour reservoir', (x, depth, 1.9), (x, depth, 6.1), 1.05, chrome, 16)
+                for z in (2.35, 5.4):
+                    bore('Insulation cuff', (x, depth, z), (x, depth, z + 0.34), 1.12, accent, 16)
+                bore('Signal cap', (x, depth, 6.1), (x, depth, 6.35), 0.68, hazard, 12)
+                bore('Tap', (x, depth, 4), (side * 6, depth, 4), 0.17, steel)
+            bore('Return header', (side * 6, mid - 5.5, 4), (side * 6, mid + 1, 4), 0.19, accent)
+            bore('Bypass joint', (side * 6, mid + 1, 4), (side * mid * 0.43, mid + 1, 2.92), 0.18, chrome)
         d = mid + 0.9
         for bank in range(index + 1):
             station = d + bank * (1.05 + index * 0.23)

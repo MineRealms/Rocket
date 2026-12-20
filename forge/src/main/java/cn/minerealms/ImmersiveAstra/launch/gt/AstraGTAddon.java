@@ -14,10 +14,13 @@ public final class AstraGTAddon implements IGTAddon {
     }
     @Override public String addonModId() { return IA.MODID; }
     @Override public void addRecipes(java.util.function.Consumer<net.minecraft.data.recipes.FinishedRecipe> provider) {
+        if (cn.minerealms.ImmersiveAstra.compat.tacz.TaczIntegration.enabled())
+            cn.minerealms.ImmersiveAstra.compat.tacz.TaczAmmoRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.hv.gt.HvRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.hv.gt.HvRecipes.heavyRecipes(provider);
         cn.minerealms.ImmersiveAstra.hv.gt.ArcaneRecipes.register(provider);
+        cn.minerealms.ImmersiveAstra.propulsion.OrbitalDriveRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.orbitalmagic.OrbitalMagic.recipes(provider);
         cn.minerealms.ImmersiveAstra.hv.gt.HvRecipes.registerControllers(provider,
             cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.LP0,cn.minerealms.ImmersiveAstra.hv.gt.HvMachines.LP1,
@@ -46,5 +49,7 @@ public final class AstraGTAddon implements IGTAddon {
         cn.minerealms.ImmersiveAstra.elevator.ElevatorTerminals.addRecipes(provider);
         cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorModules.addRecipes(provider);
         cn.minerealms.ImmersiveAstra.mining.SpaceMining.addRecipes(provider);
+        cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyards.addRecipes(provider);
+        cn.minerealms.ImmersiveAstra.docking.gt.DockMachines.addRecipes(provider);
     }
 }

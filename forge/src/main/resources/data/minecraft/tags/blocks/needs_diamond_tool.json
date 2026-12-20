@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "immersiveastra:vessel_cargo_module_mk3",
+    "immersiveastra:vessel_cargo_module_mk4",
+    "immersiveastra:vessel_cargo_module_mk5",
+    "immersiveastra:vessel_engine_mk3",
+    "immersiveastra:vessel_engine_mk4",
+    "immersiveastra:vessel_engine_mk5",
+    "immersiveastra:vessel_frame_mk3",
+    "immersiveastra:vessel_frame_mk4",
+    "immersiveastra:vessel_frame_mk5",
+    "immersiveastra:vessel_plasma_rcs",
+    "immersiveastra:vessel_shell_mk3",
+    "immersiveastra:vessel_shell_mk4",
+    "immersiveastra:vessel_shell_mk5"
+  ]
+}

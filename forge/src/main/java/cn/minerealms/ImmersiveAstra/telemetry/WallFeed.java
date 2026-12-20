@@ -1,6 +1,5 @@
 package cn.minerealms.ImmersiveAstra.telemetry;
 
-import cn.minerealms.ImmersiveAstra.IA;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;

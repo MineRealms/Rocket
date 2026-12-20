@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "immersiveastra:block/geo_barnarda_c_05_side",
+    "north": "immersiveastra:block/geo_barnarda_c_05_front",
+    "south": "immersiveastra:block/geo_barnarda_c_05_side",
+    "west": "immersiveastra:block/geo_barnarda_c_05_side",
+    "east": "immersiveastra:block/geo_barnarda_c_05_side",
+    "up": "immersiveastra:block/geo_barnarda_c_05_top",
+    "down": "immersiveastra:block/geo_barnarda_c_05_bottom"
+  }
+}

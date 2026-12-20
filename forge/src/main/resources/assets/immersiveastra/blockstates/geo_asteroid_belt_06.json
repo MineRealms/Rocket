@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "immersiveastra:block/geo_asteroid_belt_06"
+    },
+    "facing=east": {
+      "model": "immersiveastra:block/geo_asteroid_belt_06",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "immersiveastra:block/geo_asteroid_belt_06",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "immersiveastra:block/geo_asteroid_belt_06",
+      "y": 270
+    }
+  }
+}

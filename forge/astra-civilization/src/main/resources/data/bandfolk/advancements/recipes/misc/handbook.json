@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "book": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": { "items": [{ "items": ["minecraft:book"] }] }
+    },
+    "recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": { "recipe": "bandfolk:handbook" }
+    }
+  },
+  "requirements": [["book", "recipe"]],
+  "rewards": { "recipes": ["bandfolk:handbook"] }
+}

@@ -1,0 +1,161 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import java.util.*;
+import net.minecraft.core.*;
+import net.minecraft.server.level.*;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraftforge.common.util.BlockSnapshot;
+import net.minecraftforge.event.ForgeEventFactory;
+
+/** A construction order uses slot zero of the existing durable freight bag. */
+final class LineWork {
+    private LineWork() {}
+
+    static Map<BlockPos,String> obstacles(ServerLevel level,BandData.Band band,ServerPlayer issuer,LinePlan plan) {
+        var result = new LinkedHashMap<BlockPos,String>();
+        var footprint = new HashSet<BlockPos>();
+        for (var cell:plan.cells()) {
+            var pos = cell.pos();
+            var issue = check(level,band,issuer,cell,footprint.contains(pos.below()));
+            if (issue!=null) result.put(pos,issue+" "+pos.toShortString());
+            footprint.add(pos);
+        }
+        return result;
+    }
+
+    private static String check(ServerLevel level,BandData.Band band,ServerPlayer player,LinePlan.Cell cell,boolean plannedBase) {
+        var pos=cell.pos();
+        if (level.isOutsideBuildHeight(pos) || !level.getWorldBorder().isWithinBounds(pos)) return "超出建造边界";
+        if (!level.hasChunkAt(pos)) return "工地区块未加载";
+        if (!level.mayInteract(player,pos) || VillageTerritories.at(level,pos)!=null
+                || !CrewSpace.mayUse(level,pos,band.commander)) return "领地或基地未授权";
+        if (!level.isEmptyBlock(pos) || level.getBlockEntity(pos)!=null || !level.getFluidState(pos).isEmpty())
+            return "现场有方块或液体，需玩家清理";
+        if (!plannedBase && !level.getBlockState(pos.below()).isFaceSturdy(level,pos.below(),Direction.UP))
+            return "需要平整地基或支撑";
+        return null;
+    }
+
+    static LinePlan layout(CrewOrder w) {
+        var tools = w.hand.jobs;
+        var id = w.job.getUUID("Id");
+        if (!id.equals(tools.buildId)) {
+            try { tools.layout = LinePlan.read(w.job.getCompound("Line")); }
+            catch (IllegalArgumentException e) { w.pause(e.getMessage()); return null; }
+            tools.buildId = id;
+        }
+        return tools.layout;
+    }
+
+    static void tick(CrewOrder w) {
+        if (!w.job.getString("World").equals(w.level.dimension().location().toString())) {
+            w.pause("请返回施工维度"); return;
+        }
+        if (!(w.level.getPlayerByUUID(w.job.getUUID("Issuer")) instanceof ServerPlayer player) || player.isSpectator()) {
+            w.pause("等派工人返回施工维度核验权限"); return;
+        }
+        var tools = w.hand.jobs;
+        var plan = layout(w);
+        if (plan==null) return;
+        if (!w.stage().equals("施工")) { LinePower.tick(w,player,plan); return; }
+        int index = w.job.getInt("Placed");
+        if (index==plan.cells().size()) {
+            finish(w,player,plan);
+            return;
+        }
+        var cell = plan.cells().get(index);
+        var pos = cell.pos();
+        var issue = check(w.level,w.band,player,cell,false);
+        if (issue!=null) { w.pause(issue+" "+pos.toShortString()); return; }
+        var item = new ItemStack(cell.block());
+        if (w.bag.getItem(0).isEmpty()) {
+            var chest = LineOrders.boxPos(w.level,w.book);
+            if (chest==null || !w.level.hasChunkAt(chest) || !w.level.mayInteract(player,chest)
+                    || HandStorage.locked(w.level,chest) || HandStorage.streetBin(w.level,chest)) {
+                w.pause("建材箱未加载、被锁或未授权"); return;
+            }
+            var inventory = w.box(LineOrders.BOX);
+            if (inventory==null) return;
+            if (index==0) {
+                var missing = LineOrders.missing(w.book,LineOrders.bill(plan),inventory);
+                if (!missing.isEmpty()) {
+                    var row=missing.entrySet().iterator().next();
+                    w.pause("等待补料 "+row.getKey().getName().getString()+" ×"+row.getValue()+"，补齐自动开工");
+                    return;
+                }
+            }
+            int run=1;
+            while (run<item.getMaxStackSize() && index+run<plan.cells().size()
+                    && plan.cells().get(index+run).block()==cell.block()) run++;
+            if (w.take(LineOrders.BOX,inventory,item,run,0)==0) {
+                w.pause("建材箱缺 "+item.getHoverName().getString()+" 或触及保留量，补齐后继续"); return;
+            }
+            w.actor.remove("Message");
+            return;
+        }
+        if (!CrewOrder.same(w.bag.getItem(0),item)) { w.pause("携带的物资与蓝图不符，暂停核对"); return; }
+        if (!pos.equals(tools.routeTarget)) { tools.routeTarget=pos; tools.routeTicks=0; }
+        if (!HandStorage.inReach(w.level,w.hand,pos) || new AABB(pos).intersects(w.hand.getBoundingBox())) {
+            if (++tools.routeTicks>45 || w.hand.brain.routeDeferred(pos)) {
+                tools.routeTicks=0;
+                w.pause("施工点无安全通路，请清障或搭脚手架 "+pos.toShortString()); return;
+            }
+            w.hand.brain.walkToStorage(pos,1.0);
+            return;
+        }
+        w.hand.getNavigation().stop();
+        if (!cell.state().canSurvive(w.level,pos) || !w.level.isUnobstructed(cell.state(),pos,CollisionContext.empty())) {
+            w.pause("请让开施工点或检查支撑 "+pos.toShortString()); return;
+        }
+        if (!place(w,cell)) { w.pause("放置被拒绝，建材仍在伙计身上 "+pos.toShortString()); return; }
+        w.bag.removeItem(0,1);
+        w.job.putInt("Placed",index+1);
+        w.actor.remove("Message");
+        tools.routeTicks=0;
+        w.hand.getLookControl().setLookAt(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5);
+        w.hand.swing(InteractionHand.MAIN_HAND);
+        LineGT.configure(w.level,w.band.commander,cell);
+    }
+
+    private static boolean place(CrewOrder w,LinePlan.Cell cell) {
+        var level=w.level;
+        var pos=cell.pos();
+        var before=BlockSnapshot.create(level.dimension(),level,pos);
+        if (!level.isEmptyBlock(pos) || !level.setBlock(pos,cell.state(),Block.UPDATE_CLIENTS)) return false;
+        // Forge's placement hook can veto the change. Only undo our own provisional placement in the empty cell.
+        if (ForgeEventFactory.onBlockPlace(w.hand,before,Direction.UP) || !LineGT.matches(level,cell)) {
+            if (level.getBlockState(pos).is(cell.block())) {
+                boolean previous=level.restoringBlockSnapshots;
+                level.restoringBlockSnapshots=true;
+                try { before.restore(true,false); }
+                finally { level.restoringBlockSnapshots=previous; }
+            }
+            return false;
+        }
+        level.updateNeighborsAt(pos,cell.block());
+        return true;
+    }
+
+    private static void finish(CrewOrder w,ServerPlayer player,LinePlan plan) {
+        var positions=new HashSet<BlockPos>();
+        for (var cell:plan.cells()) {
+            var pos=cell.pos();
+            if (!w.level.hasChunkAt(pos) || !w.level.mayInteract(player,pos) || !CrewSpace.mayUse(w.level,pos,w.band.commander)
+                    || VillageTerritories.at(w.level,pos)!=null || !LineGT.matches(w.level,cell)) {
+                w.pause("复检未通过，请核对工位和授权 "+pos.toShortString()); return;
+            }
+            positions.add(pos);
+        }
+        for (var cell:plan.cells()) for (var dir:Direction.values()) {
+            if (!cell.links(dir)) continue;
+            if (!positions.contains(cell.pos().relative(dir)) || !LineGT.connect(w.level,cell,dir)) {
+                w.pause("请检查管线连接 "+cell.pos().toShortString()+" "+dir); return;
+            }
+        }
+        if (!LinePower.begin(w,player,plan)) w.complete();
+    }
+}

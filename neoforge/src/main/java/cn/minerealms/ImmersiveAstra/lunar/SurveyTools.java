@@ -1,5 +1,7 @@
 package cn.minerealms.ImmersiveAstra.lunar;
 
+import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
+
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
@@ -26,7 +28,6 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.CommonHooks;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.DeferredItem;
 
 public final class SurveyTools {
@@ -39,11 +40,6 @@ public final class SurveyTools {
     private static ResourceLocation id(String name) { return ResourceLocation.fromNamespaceAndPath(Astra.MOD_ID, name); }
 
     static void init(IEventBus bus) {
-        bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() != CreativeModeTabs.TOOLS_AND_UTILITIES) return;
-            event.accept(MANEUVER.get());
-            if (ModList.get().isLoaded("gcyr")) event.accept(CANISTER.get());
-        });
     }
 
     static void addRecipes(RecipeOutput out) {
@@ -66,7 +62,7 @@ public final class SurveyTools {
 
         @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
             var stack = player.getItemInHand(hand);
-            if (!SpaceRuntime.inSpace(level) || player.isPassenger() || player.isSpectator()
+            if (!PlanetRegistry.zeroGravity(level) || player.isPassenger() || player.isSpectator()
                     || player.getAbilities().flying || player.getCooldowns().isOnCooldown(this))
                 return InteractionResultHolder.pass(stack);
             if (!level.isClientSide) {

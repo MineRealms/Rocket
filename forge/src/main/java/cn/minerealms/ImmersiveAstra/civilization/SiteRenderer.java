@@ -8,7 +8,6 @@ import net.minecraft.client.model.geom.*;
 import net.minecraft.client.model.geom.builders.*;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
-import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
@@ -24,7 +23,7 @@ public final class SiteRenderer extends MobRenderer<SiteInhabitant, SiteRenderer
 
     private SiteRenderer(EntityRendererProvider.Context context, Shape shape) {
         super(context, new Model(shape), 0.4f);
-        if (model.rightArm != null) addLayer(new ItemInHandLayer<>(this, context.getItemInHandRenderer()));
+        if (model.rightArm != null) addLayer(new ResidentWeaponLayer<>(this, context.getItemInHandRenderer()));
     }
 
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event) {

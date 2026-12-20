@@ -74,20 +74,27 @@ public final class AgricultureGameTests {
                     "Missing independent recipe " + item);
         }
         if (!ModList.get().isLoaded("gtceu")) { test.succeed(); return; }
-        for (String path : List.of("assembler/frontier/hydroponic_beds", "greenhouse/frontier/lantern_harvest",
-                "greenhouse/frontier/tuber_harvest", "slicer/frontier/tuber_slices",
-                "multicooker/frontier/cavern_stew", "multicooker/frontier/dusk_preserve", "cuisine_assembler/frontier/lantern_pita")) {
-            var entry = recipes.byKey(ResourceLocation.parse("immersiveastra:" + path));
-            test.assertTrue(entry.isPresent() == (installed || path.startsWith("assembler/")), "Unexpected registration " + path);
-            if (entry.isEmpty()) continue;
-            var recipe = (GTRecipe) entry.get();
-            var cap = ItemRecipeCapability.CAP;
-            test.assertTrue(!recipe.getInputContents(cap).isEmpty() && !recipe.getOutputContents(cap).isEmpty()
-                    && java.util.stream.Stream.concat(recipe.getInputContents(cap).stream(), recipe.getOutputContents(cap).stream())
-                        .allMatch(c -> c.content instanceof Ingredient ingredient && ingredient.getItems().length > 0),
-                    "Unresolved kitchen ingredient " + path);
+        KitchenRecipes.check(test, installed);
+    }
+
+    private static final class KitchenRecipes {
+        static void check(GameTestHelper test, boolean installed) {
+            var recipes = test.getLevel().getRecipeManager();
+            for (String path : List.of("assembler/frontier/hydroponic_beds", "greenhouse/frontier/lantern_harvest",
+                    "greenhouse/frontier/tuber_harvest", "slicer/frontier/tuber_slices",
+                    "multicooker/frontier/cavern_stew", "multicooker/frontier/dusk_preserve", "cuisine_assembler/frontier/lantern_pita")) {
+                var entry = recipes.byKey(ResourceLocation.parse("immersiveastra:" + path));
+                test.assertTrue(entry.isPresent() == (installed || path.startsWith("assembler/")), "Unexpected registration " + path);
+                if (entry.isEmpty()) continue;
+                var recipe = (GTRecipe) entry.get();
+                var cap = ItemRecipeCapability.CAP;
+                test.assertTrue(!recipe.getInputContents(cap).isEmpty() && !recipe.getOutputContents(cap).isEmpty()
+                        && java.util.stream.Stream.concat(recipe.getInputContents(cap).stream(), recipe.getOutputContents(cap).stream())
+                            .allMatch(c -> c.content instanceof Ingredient ingredient && ingredient.getItems().length > 0),
+                        "Unresolved kitchen ingredient " + path);
+            }
+            test.succeed();
         }
-        test.succeed();
     }
 
     private AgricultureGameTests() {}

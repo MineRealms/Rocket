@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/belt_grid_coupler"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/belt_grid_coupler_lit"
+    }
+  }
+}

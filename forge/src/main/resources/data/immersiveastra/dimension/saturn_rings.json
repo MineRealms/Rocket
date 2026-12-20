@@ -1,0 +1,11 @@
+{
+  "type": "immersiveastra:outer_world_orbit",
+  "generator": {
+    "type": "minecraft:noise",
+    "biome_source": {
+      "type": "minecraft:fixed",
+      "biome": "immersiveastra:saturn_rings"
+    },
+    "settings": "immersiveastra:outer_world_orbit"
+  }
+}

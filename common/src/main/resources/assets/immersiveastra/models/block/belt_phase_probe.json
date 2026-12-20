@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "immersiveastra:block/belt_phase_probe",
+    "north": "immersiveastra:block/belt_phase_probe",
+    "south": "immersiveastra:block/belt_phase_probe",
+    "east": "immersiveastra:block/belt_phase_probe",
+    "west": "immersiveastra:block/belt_phase_probe",
+    "up": "immersiveastra:block/belt_case_top",
+    "down": "immersiveastra:block/belt_case_side"
+  }
+}

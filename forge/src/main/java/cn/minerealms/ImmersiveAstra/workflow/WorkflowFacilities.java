@@ -18,12 +18,9 @@ import com.gregtechceu.gtceu.data.recipe.CustomTags;
 import net.minecraft.data.recipes.FinishedRecipe;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.level.ItemLike;
 import net.minecraftforge.eventbus.api.IEventBus;
 
-import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.function.Consumer;
 
 import static com.gregtechceu.gtceu.api.pattern.Predicates.*;
@@ -66,20 +63,6 @@ public final class WorkflowFacilities {
         eventBus.addGenericListener(MachineDefinition.class, WorkflowFacilities::registerMachines);
     }
 
-    public static List<ItemLike> displayItems() {
-        var items = new ArrayList<ItemLike>();
-        MACHINES.values().forEach(machine -> items.add(machine.getBlock()));
-        items.add(WorkflowSignalPort.PORT.get());
-        items.add(LINK.get());
-        items.add(INSPECTOR.get());
-        items.add(COIL.get());
-        items.add(WorkflowSignalPort.RELAY.get());
-        items.add(WorkflowSignalPort.RADIO.get());
-        items.add(METER.get());
-        items.add(GATE.get());
-        return items;
-    }
-
     private static void registerMachines(GTCEuAPI.RegisterEvent<ResourceLocation, MachineDefinition> event) {
         for (Kind kind : Kind.values()) {
             var definition = LaunchComplexRegistration.REGISTRATE.multiblock("workflow_" + kind.id,
@@ -108,10 +91,10 @@ public final class WorkflowFacilities {
             var recipe = assembler.recipeBuilder(id("workflow/" + kind.id))
                     .inputItems(GTMachines.HULL[kind.tier].asStack()).inputItems(TelemetryCenter.RACK.get().asItem(), 4);
             switch (kind) {
-                case FLIGHT -> recipe.inputItems(CustomTags.EV_CIRCUITS, 4).inputItems(GTItems.EMITTER_EV.asStack(2));
-                case LOGISTICS -> recipe.inputItems(CustomTags.EV_CIRCUITS, 4)
+                case FLIGHT -> recipe.circuitMeta(10).inputItems(CustomTags.EV_CIRCUITS, 4).inputItems(GTItems.EMITTER_EV.asStack(2));
+                case LOGISTICS -> recipe.circuitMeta(11).inputItems(CustomTags.EV_CIRCUITS, 4)
                         .inputItems(cn.minerealms.ImmersiveAstra.freight.FreightBlocks.CONSOLE.get().asItem(), 2);
-                case SIGNALS -> recipe.inputItems(CustomTags.EV_CIRCUITS, 4).inputItems(GTItems.SENSOR_EV.asStack(2));
+                case SIGNALS -> recipe.circuitMeta(12).inputItems(CustomTags.EV_CIRCUITS, 4).inputItems(GTItems.SENSOR_EV.asStack(2));
             }
             recipe.outputItems(MACHINES.get(kind).asStack()).duration(560).EUt(GTValues.VA[kind.tier]).save(provider);
         }

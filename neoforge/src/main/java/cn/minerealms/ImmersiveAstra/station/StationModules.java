@@ -13,10 +13,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -29,7 +27,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -52,36 +49,29 @@ final class StationModules {
             BlockBehaviour.Properties.of().strength(-1, 3600000).sound(SoundType.METAL).lightLevel(s -> 5)
                     .pushReaction(PushReaction.BLOCK).noLootTable());
     enum Bay {
-        WORKSHOP("hv_workshop", HV, 9, 0, 0, null),
-        UPGRADE("ev_workshop", EV, 9, 0, 0, WORKSHOP),
-        ASSEMBLY("iv_orbital_assembly", IV, 0, 0, -9, UPGRADE),
-        GRAVITY("iv_gravity_chamber", IV, 0, 0, 9, ASSEMBLY),
-        SMELTER("iv_orbital_smeltery", IV, 9, 0, -9, ASSEMBLY),
-        VACUUM("luv_vacuum_chamber", LuV, 9, 12, 0, GRAVITY),
-        MATERIALS("luv_orbital_materials", LuV, 0, 12, 9, VACUUM),
-        CONTROL("luv_gravity_control", LuV, 0, 12, -9, GRAVITY),
-        CLEAN("zpm_cleanroom", ZPM, 0, -12, -9, MATERIALS),
-        PRECISION("zpm_precision_assembly", ZPM, 0, -12, 9, CLEAN);
+        WORKSHOP(StationModule.HV_WORKSHOP, 9, 0, 0, null),
+        UPGRADE(StationModule.EV_WORKSHOP, 9, 0, 0, WORKSHOP),
+        ASSEMBLY(StationModule.ASSEMBLY, 0, 0, -9, UPGRADE),
+        GRAVITY(StationModule.GRAVITY, 0, 0, 9, ASSEMBLY),
+        SMELTER(StationModule.SMELTERY, 9, 0, -9, ASSEMBLY),
+        VACUUM(StationModule.VACUUM, 9, 12, 0, GRAVITY),
+        MATERIALS(StationModule.MATERIALS, 0, 12, 9, VACUUM),
+        CONTROL(StationModule.GRAVITY_CONTROL, 0, 12, -9, GRAVITY),
+        CLEAN(StationModule.CLEANROOM, 0, -12, -9, MATERIALS),
+        PRECISION(StationModule.PRECISION, 0, -12, 9, CLEAN);
 
         final int tier;
         final BlockPos offset;
         final Bay prerequisite;
         final DeferredItem<Item> kit;
-        StationModule module() {
-            return switch (this) {
-                case WORKSHOP -> StationModule.HV_WORKSHOP;
-                case UPGRADE -> StationModule.EV_WORKSHOP;
-                case CONTROL -> StationModule.GRAVITY_CONTROL;
-                case SMELTER -> StationModule.SMELTERY;
-                case CLEAN -> StationModule.CLEANROOM;
-                default -> StationModule.valueOf(name());
-            };
-        }
-        Bay(String id, int tier, int x, int y, int z, Bay prerequisite) {
-            this.tier = tier;
+        final StationModule module;
+        StationModule module() { return module; }
+        Bay(StationModule module, int x, int y, int z, Bay prerequisite) {
+            this.module = module;
+            this.tier = module.tier;
             offset = new BlockPos(x, y, z);
             this.prerequisite = prerequisite;
-            kit = ITEMS.registerSimpleItem("station_" + id, new Item.Properties().stacksTo(1));
+            kit = ITEMS.registerSimpleItem(module.id, new Item.Properties().stacksTo(1));
         }
         boolean built(StationService data) { return (data.modules & (1 << ordinal())) != 0; }
         BlockPos center(StationService data) { return data.center.offset(offset); }
@@ -92,8 +82,8 @@ final class StationModules {
     static final DeferredItem<Item> MOUNT = ITEMS.registerSimpleItem("orbital_mount");
     static final DeferredItem<Item> RAIL = ITEMS.registerSimpleItem("orbital_calibrated_rail");
     static final DeferredItem<Item> SUBSTRATE = ITEMS.registerSimpleItem("orbital_microgravity_substrate");
-    static final DeferredItem<Item> FEED = ITEMS.registerSimpleItem("station_precision_feed");
-    static final DeferredItem<Item> MATRIX = ITEMS.registerSimpleItem("station_laminated_matrix");
+    static final DeferredItem<Item> FEED = ITEMS.registerSimpleItem(StationMaterials.PRECISION_FEED);
+    static final DeferredItem<Item> MATRIX = ITEMS.registerSimpleItem(StationMaterials.LAMINATED_MATRIX);
     static final DeferredItem<Item> ALLOY = ITEMS.registerSimpleItem("orbital_refined_alloy");
     private static final List<java.util.function.Supplier<Item>> PRODUCTS = List.of(MOUNT, RAIL, SUBSTRATE, () -> AstraIndustryRecipes.LINEAR_DRIVE.get(), ALLOY);
     private static final String ROUTE = "immersiveastra:stationBay";
@@ -101,12 +91,6 @@ final class StationModules {
     static void init(IEventBus bus) {
         ITEMS.register(bus);
         BLOCKS.register(bus);
-        bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
-                for (Bay bay : BAYS) event.accept(bay.kit.get());
-                for (var item : List.of(MOUNT, RAIL, SUBSTRATE, ALLOY, FEED, MATRIX)) event.accept(item.get());
-            }
-        });
     }
 
     static void addRecipes(RecipeOutput output) {
@@ -173,7 +157,7 @@ final class StationModules {
         return false;
     }
 
-    private static Bay at(StationService s, BlockPos pos) {
+    static Bay at(StationService s, BlockPos pos) {
         for (Bay bay : BAYS) if (bay.active(s)) {
             var center = bay.center(s);
             if (Math.abs(pos.getX() - center.getX()) <= 3 && Math.abs(pos.getZ() - center.getZ()) <= 3
@@ -196,8 +180,8 @@ final class StationModules {
 
     static boolean isDoor(BlockState state) { return state.is(PORT.get()); }
 
-    private static Block part(int x, int y, int z) {
-        if (y == -1) return StationSystems.DECK.get();
+    static Block part(int x, int y, int z) {
+        if (y == -1) return StationSystems.HULL.get();
         if (y == 3) return Math.abs(x) == 1 && Math.abs(z) <= 2 ? StationSystems.LAMP.get() : StationSystems.HULL.get();
         if (z == -3 && x == 0 && y == 1) return MACHINE.get();
         if (z == 3 && x == 0 && y == 1) return PORT.get();
@@ -217,13 +201,14 @@ final class StationModules {
             Block expected = part(x, y, z);
             if (expected == null) continue;
             var pos = center.offset(x, y, z);
-            if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(expected)) return false;
+            if (!level.hasChunkAt(pos) || !StationSkin.matches(level.getBlockState(pos), expected)) return false;
         }
         return true;
     }
 
     private static boolean install(ServerLevel level, ServerPlayer player, StationService s, Bay bay) {
-        if (!s.online || bay.built(s) || bay.prerequisite != null && !operational(level, s, bay.prerequisite)) return false;
+        // Only finish existing compact installations. New stations start with the industrial backbone.
+        if (s.modules == 0 || s.deck >= 0 || s.orbit.moving() || !s.online || bay.built(s) || bay.prerequisite != null && !operational(level, s, bay.prerequisite)) return false;
         BlockPos center = bay.center(s);
         if (bay == Bay.UPGRADE) return complete(level, center);
         var box = new AABB(Vec3.atLowerCornerOf(center.offset(-3,-1,-3)), Vec3.atLowerCornerOf(center.offset(4,4,4)));
@@ -253,6 +238,7 @@ final class StationModules {
                        BlockPos pos, BlockState block, boolean engineer) {
         if (pos.equals(s.center.below())) {
             for (Bay bay : BAYS) if (player.getMainHandItem().is(bay.kit.get())) {
+                if (s.modules == 0 || s.deck >= 0) return StationWing.message(player,"order");
                 if (engineer && install(level, player, s, bay)) {
                     s.modules |= 1 << bay.ordinal();
                     s.index.setDirty();
@@ -314,7 +300,7 @@ final class StationModules {
         };
     }
 
-    private static boolean operational(ServerLevel level, StationService station, Bay bay) {
+    static boolean operational(ServerLevel level, StationService station, Bay bay) {
         return bay.active(station) && complete(level, bay.center(station));
     }
 

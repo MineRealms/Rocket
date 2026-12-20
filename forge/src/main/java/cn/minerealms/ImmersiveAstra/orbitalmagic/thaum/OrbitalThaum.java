@@ -9,7 +9,6 @@ import net.minecraft.data.recipes.FinishedRecipe;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -55,10 +54,6 @@ public final class OrbitalThaum {
 
     public static boolean hasResearch(ServerPlayer player, String key) {
         return available() && ThaumcraftIntegration.hasResearch(player, key);
-    }
-
-    public static void displayItems(CreativeModeTab.Output output) {
-        if (available() && ModList.get().isLoaded("gtceu")) output.accept(THERMOREGULATOR_ITEM.get());
     }
 
     public static void recipes(Consumer<FinishedRecipe> provider) {

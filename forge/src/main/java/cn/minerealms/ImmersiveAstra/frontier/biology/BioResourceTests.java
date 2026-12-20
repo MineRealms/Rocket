@@ -71,7 +71,7 @@ public final class BioResourceTests {
     }
 
     @GameTest(template = "drift_empty")
-    public static void clonerUsesOnlyMatchingDonorAndCatalysts(GameTestHelper test) {
+    public static void clonerUsesOneCellAndOneMatchingDonor(GameTestHelper test) {
         var player = test.makeMockSurvivalPlayer();
         var inventory = player.getInventory();
         var level = test.getLevel();
@@ -84,9 +84,14 @@ public final class BioResourceTests {
                 && CloningMachine.eggFor(moth) == BioResources.MOTH_EGG.get(),
                 "Real sulfur drops did not preserve their species for cloning");
         test.assertTrue(CloningMachine.eggFor(new ItemStack(BioResources.SULFUR.get())) == null
-                && CloningMachine.eggFor(new ItemStack(Items.BLAZE_POWDER)) == null
-                && CloningMachine.eggFor(new ItemStack(Items.COOKED_BEEF)) == null,
-                "An ambiguous or cooked ingredient was accepted");
+                && CloningMachine.eggFor(new ItemStack(Items.BLAZE_POWDER)) == null,
+                "An ambiguous ingredient was accepted");
+        test.assertTrue(CloningMachine.eggFor(new ItemStack(Items.COOKED_BEEF)) == Items.COW_SPAWN_EGG
+                && CloningMachine.eggFor(new ItemStack(Items.ENDER_EYE)) == Items.ENDERMAN_SPAWN_EGG
+                && CloningMachine.eggFor(new ItemStack(Items.SPIDER_EYE)) == Items.SPIDER_SPAWN_EGG
+                && CloningMachine.eggFor(new ItemStack(Items.COOKED_SALMON)) == Items.SALMON_SPAWN_EGG
+                && CloningMachine.eggFor(new ItemStack(BioResources.FAT.get())) == BioResources.ICE_EGG.get(),
+                "A species-specific drop produced the wrong egg");
         var pos = test.absolutePos(new BlockPos(2, 2, 2));
         level.setBlockAndUpdate(pos, BioResources.CLONER.get().defaultBlockState());
         player.setPos(Vec3.atBottomCenterOf(pos.north()));
@@ -109,14 +114,12 @@ public final class BioResourceTests {
         grid.setItem(4, new ItemStack(Items.SPIDER_EYE));
         test.assertTrue(level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid, level).isEmpty(),
                 "The ordinary crafting grid accepted cloner materials");
-        for (int slot = 0; slot < 5; slot++) {
-            int inInventory = CloningMachine.SIZE + 27 + slot;
-            test.assertTrue(!menu.quickMoveStack(player, inInventory).isEmpty(), "Failed to move an ingredient to its machine slot");
-            if (slot == 3)
-                test.assertTrue(!menu.clickMenuButton(player, CloningMenu.CLONE_BUTTON)
+        int hotbar = CloningMachine.SIZE + 27;
+        test.assertTrue(!menu.quickMoveStack(player, hotbar + 1).isEmpty()
+                        && !menu.clickMenuButton(player, CloningMenu.CLONE_BUTTON)
                         && machine.contents.getStackInSlot(CloningMachine.CELL).is(BioResources.CELL.get()),
-                        "An incomplete recipe consumed the machine inputs");
-        }
+                "An incomplete recipe consumed its cell");
+        test.assertTrue(!menu.quickMoveStack(player, hotbar).isEmpty(), "The donor did not move into the machine");
         test.assertTrue(!menu.getSlot(CloningMachine.OUTPUT).mayPlace(new ItemStack(Items.IRON_INGOT))
                 && menu.clickMenuButton(player, CloningMenu.CLONE_BUTTON)
                 && !menu.clickMenuButton(player, CloningMenu.CLONE_BUTTON)
@@ -131,9 +134,28 @@ public final class BioResourceTests {
                 && inventory.countItem(BioResources.GLIDER_EGG.get()) == 1
                 && inventory.countItem(BioResources.MOTH_EGG.get()) == 0
                 && inventory.countItem(BioResources.CELL.get()) == 0
-                && inventory.countItem(BioResources.FAT.get()) == 0
-                && inventory.countItem(Items.ENDER_EYE) == 0 && inventory.countItem(Items.SPIDER_EYE) == 0,
+                && inventory.countItem(BioResources.FAT.get()) == 1
+                && inventory.countItem(Items.ENDER_EYE) == 1 && inventory.countItem(Items.SPIDER_EYE) == 1,
                 "Cloner consumed the wrong materials or dispensed the wrong egg");
+        var legacy = new net.minecraftforge.items.ItemStackHandler(6);
+        legacy.setStackInSlot(0, new ItemStack(BioResources.CELL.get()));
+        legacy.setStackInSlot(1, new ItemStack(BioResources.FAT.get(), 2));
+        legacy.setStackInSlot(2, new ItemStack(Items.ENDER_EYE, 3));
+        legacy.setStackInSlot(3, new ItemStack(Items.SPIDER_EYE, 4));
+        legacy.setStackInSlot(4, new ItemStack(Items.CHICKEN));
+        legacy.setStackInSlot(5, new ItemStack(Items.CHICKEN_SPAWN_EGG));
+        var oldData = new net.minecraft.nbt.CompoundTag();
+        oldData.put("Items", legacy.serializeNBT());
+        restored.load(oldData);
+        restored.load(restored.saveWithoutMetadata());
+        test.assertTrue(restored.contents.getStackInSlot(CloningMachine.DONOR).is(Items.CHICKEN)
+                        && restored.contents.getStackInSlot(CloningMachine.OUTPUT).is(Items.CHICKEN_SPAWN_EGG),
+                "A pre-update machine lost its donor or its output");
+        restored.createMenu(2, inventory, player);
+        restored.createMenu(3, inventory, player);
+        test.assertTrue(inventory.countItem(BioResources.FAT.get()) == 3
+                        && inventory.countItem(Items.ENDER_EYE) == 4 && inventory.countItem(Items.SPIDER_EYE) == 5,
+                "The legacy catalysts were lost or refunded more than once");
         level.removeBlock(pos, false);
         test.assertTrue(!menu.stillValid(player) && !menu.clickMenuButton(player, CloningMenu.CLONE_BUTTON),
                 "A menu remained usable after removal of its machine");

@@ -1,0 +1,44 @@
+// Optional Forge 1.20.1 TaCZ 1.2.0-hotfix2 developer runtime. Never package these jars.
+// Map both TaCZ and its embedded SimpleBedrockModel into the development namespace.
+gradle.afterProject { p ->
+ if (p == p.rootProject && p.plugins.hasPlugin('net.minecraftforge.gradle')) {
+    def inputDir = new File(System.getProperty('tacz.dir'))
+    def dir = p.layout.buildDirectory.dir('tacz-dev').get().asFile
+    def file = new File(inputDir,'tacz-forge-1.20.1-1.2.0-hotfix2.jar')
+    def path = 'META-INF/jarjar/simplebedrockmodel-2.6.3-forge-mc1.20.1.jar'
+    p.repositories.flatDir { dirs inputDir }
+    def dep='local:tacz-forge-1.20.1:1.2.0-hotfix2'
+    def extracted = p.tasks.register('extractTaczModelLib', Copy) {
+        from(p.zipTree(file)) { include path }
+        into new File(dir,'raw')
+    }
+    def nested = p.renamer.dependency(dep) {
+        dependsOn extracted
+        input = new File(dir,'raw/'+path)
+        output = new File(dir,'named/'+path)
+    }
+    def main = p.renamer.dependency(dep) {
+        dependsOn nested
+        inputs.file(new File(dir,'named/'+path))
+        output = new File(dir,'dev/tacz-named.jar')
+        doLast {
+            def archive = output.get().asFile
+            def tmp = new File(dir,'dev/repacked.jar')
+            ant.zip(destfile:tmp) {
+                zipfileset(src:archive,excludes:path)
+                fileset(dir:new File(dir,'named'),includes:path)
+            }
+            java.nio.file.Files.move(tmp.toPath(),archive.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+    p.dependencies.add('runtimeOnly',main)
+    if (System.getProperty('tacz.tests') != null) {
+        def folder = p.layout.buildDirectory.dir('cabin-game-test/tacz-' + System.currentTimeMillis())
+        def cfg = new File(folder.get().asFile, 'config/immersiveastra-tacz.toml')
+        cfg.parentFile.mkdirs()
+        boolean enabled = System.getProperty('tacz.tests') != 'disabled'
+        cfg.text = "enabled=${enabled}\nspaceRecoil=true\ngregtechRetrofit=true\n"
+        p.minecraft.runs.named('gameTestServer') { workingDir.set(folder) }
+    }
+ }
+}

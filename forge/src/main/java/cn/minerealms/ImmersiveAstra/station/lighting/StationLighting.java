@@ -3,7 +3,6 @@ package cn.minerealms.ImmersiveAstra.station.lighting;
 import cn.minerealms.ImmersiveAstra.IA;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraftforge.common.extensions.IForgeMenuType;
@@ -44,16 +43,6 @@ public final class StationLighting {
         ENTITIES.register(bus);
         MENUS.register(bus);
         DimmerNetwork.register();
-    }
-
-    public static void display(CreativeModeTab.Output output) {
-        output.accept(PANEL_ITEM.get());
-        output.accept(INDUSTRIAL_ITEM.get());
-        output.accept(STRIP_2_ITEM.get());
-        output.accept(STRIP_3_ITEM.get());
-        output.accept(STRIP_4_ITEM.get());
-        output.accept(DECK_ITEM.get());
-        output.accept(DIMMER.get());
     }
 
     public static boolean isMountedLight(net.minecraft.world.level.block.state.BlockState state) {

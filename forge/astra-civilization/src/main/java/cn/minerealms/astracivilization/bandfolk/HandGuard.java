@@ -11,10 +11,10 @@ import net.minecraft.world.Container;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.event.entity.player.PlayerContainerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -67,34 +67,47 @@ public final class HandGuard {
         }
     }
 
-    @SubscribeEvent(priority=EventPriority.LOWEST)
-    public static void broken(BlockEvent.BreakEvent event) {
-        if (event.getPlayer() instanceof ServerPlayer player && event.getLevel() instanceof ServerLevel level
-                && !exempt(player) && level.getBlockEntity(event.getPos()) instanceof Container)
-            notifyAt(level, event.getPos(), player, BandConfig.get().wardBreakDurationTicks);
+    static Runnable watchMining(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player) {
+        if (exempt(player) || !(level.getBlockEntity(pos) instanceof Container)) return null;
+        return prepareAlert(level, pos, state, player, BandConfig.get().wardBreakDurationTicks);
     }
 
     static void notifyAt(ServerLevel level, BlockPos pos, ServerPlayer player, int duration) {
         if (exempt(player)) return;
+        var alert = prepareAlert(level, pos, level.getBlockState(pos), player, duration);
+        if (alert != null) alert.run();
+    }
+
+    private static Runnable prepareAlert(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player,
+                                         int duration) {
         var data = BandData.get(level);
         var owners = new LinkedHashSet<>(data.wardAt(GlobalPos.of(level.dimension(), pos)));
-        var state = level.getBlockState(pos);
         if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
             BlockPos half = pos.relative(ChestBlock.getConnectedDirection(state));
             owners.addAll(data.wardAt(GlobalPos.of(level.dimension(), half)));
         }
-        var village = owners.isEmpty() ? null : VillageTerritories.at(level, pos);
-        boolean witnessed = village == null || VillageRules.witnessed(level, village, pos, player);
+        if (owners.isEmpty()) return null;
+        var village = VillageTerritories.at(level, pos);
+        boolean witnessed = village != null && VillageRules.witnessed(level, village, pos, player);
+        var origin = GlobalPos.of(level.dimension(), pos.immutable());
+        var notifiedHands = new LinkedHashMap<Band, List<HandEntity>>();
         for (Band owner : owners) {
-            if (!BandfolkApi.isAlly(level, owner, player.getUUID())) alert(level, owner, player, pos, duration, witnessed);
+            if (BandfolkApi.isAlly(level, owner, player.getUUID())) continue;
+            for (UUID id : owner.hands.keySet()) {
+                if (level.getEntity(id) instanceof HandEntity hand && owner.commander.equals(hand.commander())
+                        && hand.isAlive() && (witnessed || VillageRules.canWitness(hand, player, pos)))
+                    notifiedHands.computeIfAbsent(owner, ignored -> new ArrayList<>()).add(hand);
+            }
         }
+        return () -> notifiedHands.forEach((owner, hands) -> alert(level, owner, hands, player, origin, duration));
     }
     private static boolean exempt(ServerPlayer p) { return p.isSpectator() || p.isCreative() && BandConfig.get().wardCreative; }
-    private static void alert(ServerLevel level,Band band,ServerPlayer actor,BlockPos pos,int duration,boolean witnessed) {
+    private static void alert(ServerLevel level, Band band, List<HandEntity> hands, ServerPlayer actor,
+                              GlobalPos origin, int duration) {
         boolean notified=false;
-        for (UUID id:band.hands.keySet()) {
-            if(level.getEntity(id) instanceof HandEntity h && band.commander.equals(h.commander()) && h.isAlive())
-                if (witnessed || VillageRules.canWitness(h, actor, pos)) notified |= h.brain.markAngry(actor,duration);
+        for (var hand : hands) {
+            if (hand.isAlive() && !hand.isRemoved() && hand.level() == level && band.commander.equals(hand.commander()))
+                notified |= hand.brain.markAngry(actor, duration, origin);
         }
         if(notified) {
             actor.displayClientMessage(Component.translatable("hand.bandfolk.guard_alert"),true);

@@ -1,6 +1,6 @@
 # NeoForge 本地扩展联测 · 2026-12-12
 
-使用 [GCYR 基础组合](11-runtime-check.md)，另加[专服扩展](server-extras.lock.json)。所有版本号与散列对应本地开发产物。开发分支尚未形成上游发布，重新编译的时间戳等元数据可能使散列改变。
+使用 [GCYR 基础组合](11-runtime-check.md)，另加[专服扩展](server-extras.lock.json)。四个本地项目的版本和散列对应当时的开发产物。开发分支尚未形成上游发布，重新编译的时间戳等元数据可能使散列改变。
 
 | 项目 | 本地提交 | 实测 |
 |---|---|---|
@@ -10,9 +10,36 @@
 | GTNN | fe48707 | 修复材料注册、矿脉数据、装配线和 UV 反应堆原料 |
 | KotlinForForge | 5.7.0-all | 与上述模组共存 |
 
+## 制品来源与空目录核验
+
+基础清单的 14 个补充包来自[基础锁](neoforge-1.21.1.lock.json)，与本地 GCYR 源码提交 `59856bcc0e3aef09b16eb823bef78c6706c5f901` 一起使用。TC4R 的官方运行压缩包、Botania 的官方时间戳快照和各公开 JAR 见基础锁的来源字段。扩展由 [服务端锁](server-extras.lock.json) 和 [客户端锁](client-extras.lock.json) 各自固定，两套锁里的 AssimpLoader 文件名相同但 SHA-256 不同。
+
+| 制品 | 源码及构建入口 |
+| --- | --- |
+| Pollution | [MineRealms/Pollution-Unofficial-1.20.1](https://github.com/MineRealms/Pollution-Unofficial-1.20.1) 本地提交 `cdbdd69adf8909359d33715bec9ca17edb94ceac`。在 `multiversion/` 用 JDK 21 执行 `gradlew.bat :1.21.1-neoforge:assemble`，按该提交的 README 传入已校验的 TC4R 20795 与 Botania 457 JAR 参数。 |
+| AssimpLoader | [MineRealms/AssimpLoader](https://github.com/MineRealms/AssimpLoader) 本地提交 `6f76d326d76933d88b6b922232f42cf34c3ef7a1`。用 JDK 21 构建 NeoForge 节点，专服保持默认内嵌 LWJGL Core，客户端附加 `-PbundleLwjglCore=false`，分别放入对应目录。 |
+| GTCA | [MineRealms/GregTech-Community-Additions](https://github.com/MineRealms/GregTech-Community-Additions) 本地提交 `89c48057802d90876758f6fc0a5bacb45403a3eb`，用该提交的 Wrapper 和 `:1.21.1-neoforge:assemble`，按源码声明的 GTCEu 和 LDLib 版本构建。 |
+| GTNN | [MineRealms/GTNN](https://github.com/MineRealms/GTNN) 本地提交 `fe48707dcf205878ab029cf0f047aa764adada06`，用该提交的 Wrapper 和 `:1.21.1-neoforge:assemble`，按源码声明的 GTCEu 和 LDLib 版本构建。旧报告的四条坐标按各自上游提交核对。 |
+| KotlinForForge | 5.7.0-all 为[公开 Modrinth 制品](https://modrinth.com/mod/kotlin-for-forge/version/uZAwdzAR)，两份锁含固定下载地址。 |
+
+四份本地开发制品的锁定字节来自本地验证归档，当前未确认公开下载地址。重建需要相应源码快照、依赖和构建工具链。重建结果若因元数据变化导致 SHA-256 不同，应作为新候选依赖重新联测并更新锁。全公开下载复现仍取决于这些源码或准确制品的可获取性。
+
+从仓库根目录执行。将已取得的专服、客户端开发包按锁中的名称分别放入输入目录。输出路径使用新目录。
+
+```powershell
+py -3 tools/prepare_neo_mods.py --profile base --output ./verify/base --tc-zip ./1.21.1-neoforge-20795-v2.zip
+py -3 tools/prepare_neo_mods.py --profile server --source ./inputs/server --output ./verify/server
+py -3 tools/prepare_neo_mods.py --profile client --source ./inputs/client --output ./verify/client
+py -3 tools/prepare_neo_mods.py --profile base --output ./verify/base --check
+py -3 tools/prepare_neo_mods.py --profile server --output ./verify/server --check
+py -3 tools/prepare_neo_mods.py --profile client --output ./verify/client --check
+```
+
+完全离线准备时给前三条加 `--offline`，并以 `--source` 分别指定各自已准备齐全的制品目录。工具拒绝混入额外 JAR，逐包核对 SHA-256，并在全部匹配后将当前锁文件复制到对应目录。核验可在游戏与 Gradle 启动前独立完成。
+
 ## 运行与验证
 
-基础清单仍为 14 个包。将专服扩展 JAR 与其锁文件放在独立目录。运行 GCYR 时在第 11 组的参数基础上加 `-PastraNeoServerExtras=<绝对路径>`。Gradle 初始化脚本按锁文件校验，专服扩展请勿混进客户端。
+使用 GCYR 的独立新实例，按[基础启动参数](11-runtime-check.md#复现)将 `-PastraNeoMods` 指向已核验的基础目录。运行 `:1.21.1-neoforge:runServer` 时给 `-PastraNeoServerExtras` 传入已核验的服务端目录。运行 `:1.21.1-neoforge:runClient` 时改用 `-PastraNeoClientExtras` 与客户端目录。分别检查成功进世界、供电设备与联动配方，记录源码提交、加载器、锁文件和发行包 SHA-256。
 
 将 Pollution 仓库的 `multiversion/checks/pollution.js` 放在测试实例的 `kubejs/server_scripts` 下。运行 `multiversion/checks/verify.py` 检查开发 JAR 中的 22 个群系、16 条矿脉、38 条注魔配方、引用的放置特征、物品贴图和燃料条件。保留单独世界和本地回环端口。
 
@@ -49,6 +76,6 @@ GCYR 59856bc、Pollution cdbdd69、GTCA 89c4805 和 GTNN fe48707 均为本地提
 
 ## 仍需验证的边界
 
-- 测试在隔离存档中直接注入原料和电力。未从采矿开始逐配方通关，未完成载人飞行。Rocket 本体仍为 Forge 1.20.1。亚尔夫海姆的生存入口依赖两条 IV 飞行记录，未削弱门槛。血肉世界和半位面未新增生存入口。
+- 测试在隔离存档中直接注入原料和电力。未从采矿开始逐配方通关，未完成载人飞行。此轮记录早于 Rocket 本体的 NeoForge 移植联测。亚尔夫海姆的生存入口依赖两条 IV 飞行记录，未削弱门槛。血肉世界和半位面未新增生存入口。
 - 未在客户端实地遍历所有生物与结构，也未验证外部光影。ModularUI 测试物品仍提示缺少模型，专服仍有 LowDragLib 与 RuntimeDistCleaner 的客户端类扫描报错。
 - 原组合外的神秘能源 VisChannel 冲突、GTNN 可选的暮色森林和 Ad Astra 矿脉不在实测范围。Forge 旧节点没有重新打包。星流校准核心当前用于合成，尚未迁移完整星图数据系统。

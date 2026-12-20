@@ -60,11 +60,6 @@ public final class SpaceDevices {
         MENUS.register(bus);
     }
 
-    public static void displayItems(CreativeModeTab.Output output) {
-        for (var block : BLOCKS) output.accept(block.get());
-        for (var item : List.of(GRAVITY_CHIP, CONTROL_MATRIX, PHASE_ARRAY, THERMAL_BUS)) output.accept(item.get());
-    }
-
     private static RegistryObject<Item> part(String id) {
         return IA.ITEMS.register(id, () -> new Item(new Item.Properties()));
     }

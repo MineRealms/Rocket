@@ -1,0 +1,14 @@
+{
+  "dimension_filter": [
+    "immersiveastra:enceladus"
+  ],
+  "weight": 30,
+  "fluid": "gtceu:ammonia",
+  "yield": {
+    "min": 105,
+    "max": 170
+  },
+  "depletion_amount": 1100,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

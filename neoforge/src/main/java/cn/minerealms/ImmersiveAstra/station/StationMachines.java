@@ -11,9 +11,7 @@ import com.gregtechceu.gtceu.api.multiblock.FactoryBlockPattern;
 import com.gregtechceu.gtceu.api.multiblock.util.RelativeDirection;
 import com.gregtechceu.gtceu.api.recipe.GTRecipeType;
 import com.gregtechceu.gtceu.data.machine.GTMachines;
-import com.gregtechceu.gtceu.data.block.GTBlocks;
 import com.gregtechceu.gtceu.data.recipe.GTRecipeTypes;
-import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
@@ -40,7 +38,7 @@ final class StationMachines {
                 .allowFlip(false).allowExtendedFacing(false).tier(GTValues.HV)
                 .pattern(def -> pattern(def, PHASED)).simpleModel(model).register();
         for (var m : StationModule.values()) {
-            var builder = AstraGTAddon.REGISTRATE.multiblock(m.id + "_controller",
+            var builder = AstraGTAddon.REGISTRATE.multiblock(m.controllerId(true),
                     holder -> m.isProcessor() ? new StationIndustrialBay(holder, m) : new StationServiceModule(holder, m))
                     .langValue(m.name).tier(m.tier).rotationState(RotationState.NON_Y_AXIS)
                     .allowFlip(false).allowExtendedFacing(false).pattern(def -> pattern(m, def, PHASED))
@@ -70,16 +68,23 @@ final class StationMachines {
             String[] rows = new String[max - min + 1];
             for (int y = min; y <= max; y++) {
                 var row = new StringBuilder(rows.length);
-                for (int x = min; x <= max; x++) row.append(StationTemplate.symbol(x, y, depth, layout));
+                for (int x = min; x <= max; x++) {
+                    char symbol = StationTemplate.symbol(x, y, depth, layout);
+                    if (layout==StationLayout.PHASED && (x==-1 || x==5) && y>=1 && y<=3 && Math.abs(depth-15)<=1)
+                        symbol = symbol=='W'?'Q':'q';
+                    row.append(symbol);
+                }
                 rows[y - min] = row.toString();
             }
             pattern.aisle(rows);
         }
         return pattern.where('S', controller(blocks(def.getBlock())))
-                .where('D', blocks(StationSystems.DECK.get())).where('W', blocks(StationSystems.WINDOW.get()))
-                .where('C', blocks(StationSystems.HULL.get())).where('H', blocks(Blocks.IRON_DOOR))
-                .where('R', blocks(GTBlocks.CASING_STEEL_SOLID.get()))
-                .where('P', blocks(StationSystems.LOCK.get()))
+                .where('Q', blocks(StationSystems.WINDOW.get(),StationSystems.LOCK.get()))
+                .where('q', blocks(StationSkin.panels()).or(blocks(StationSkin.ribs())).or(blocks(StationSystems.LOCK.get())))
+                .where('D', blocks(StationSkin.decks())).where('W', blocks(StationSystems.WINDOW.get()))
+                .where('C', blocks(StationSkin.panels())).where('H', blocks(Blocks.IRON_DOOR))
+                .where('R', blocks(StationSkin.ribs()))
+                .where('P', any())
                 .where('I', blocks(GTMachines.ITEM_IMPORT_BUS[GTValues.HV].getBlock()))
                 .where('O', blocks(GTMachines.ITEM_EXPORT_BUS[GTValues.HV].getBlock()))
                 .where('F', blocks(GTMachines.FLUID_IMPORT_HATCH[GTValues.HV].getBlock()))
@@ -100,9 +105,9 @@ final class StationMachines {
             pattern.aisle(rows);
         }
         return pattern.where('S', controller(blocks(definition.getBlock())))
-                .where('C', blocks(StationSystems.HULL.get())).where('F', blocks(StationSystems.DECK.get()))
+                .where('C', blocks(StationSkin.panels())).where('F', blocks(StationSkin.decks()))
                 .where('W', blocks(StationSystems.WINDOW.get())).where('D', blocks(Blocks.IRON_DOOR))
-                .where('R', blocks(GTBlocks.CASING_STEEL_SOLID.get()))
+                .where('R', blocks(StationSkin.ribs()))
                 .where('P', blocks(StationSystems.LOCK.get()))
                 .where('G', blocks(StationSystems.FIELD.get()))
                 .where('E', blocks(StationCustodyParts.alternatives(module, 'E'))).where('I', blocks(StationCustodyParts.alternatives(module, 'I')))

@@ -1,0 +1,17 @@
+// Opt into a throwaway server only. Never include the probe in distributed jars.
+gradle.afterProject { p ->
+    if (p == p.rootProject && p.plugins.hasPlugin('net.minecraftforge.gradle')) {
+        def target = new File(System.getProperty('ia.weather.fixture'))
+        if (!new File(target,'weather-test-only').exists()) throw new GradleException('Expected scratch weather game directory')
+        p.sourceSets.main.java.srcDir new File(p.rootDir.parentFile,'tools/server_fixtures/weather/java')
+        p.minecraft.runs.named('server') {
+            workingDir.set(p.layout.dir(p.provider { target }))
+            systemProperty 'ia.weather.check','true'
+            systemProperty 'java.net.useSystemProxies','false'
+        }
+        p.tasks.matching { it.name == 'runServer' }.configureEach {
+            maxHeapSize = '2500m'
+            jvmArgs '-XX:ActiveProcessorCount=3'
+        }
+    }
+}

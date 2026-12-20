@@ -33,7 +33,7 @@ final class FreightPanel {
         var panel = new FreightPanel(block, player);
         boolean console = block.role() == FreightBlocks.Role.CONSOLE;
         boolean send = block.role() == FreightBlocks.Role.SEND;
-        var ui = new ModularUI(308, console ? 198 : 342, block, player).background(new ColorRectTexture(0xff17232d));
+        var ui = new ModularUI(308, console ? 250 : send ? 342 : 371, block, player).background(new ColorRectTexture(0xff17232d));
         String role = console ? "console" : send ? "dispatch_bus" : "receiving_bus";
         label(ui, 10, 7, role);
         var status = new ComponentPanelWidget(10, 22, List.<Component>of()).setMaxWidthLimit(285);
@@ -50,6 +50,7 @@ final class FreightPanel {
                         }
                     });
             button(ui, 152, 126, 115, "share_supply", panel::shareSupply);
+            button(ui, 152, 158, 145, "revoke_shuttles", panel::revokeShuttles);
         } else {
             field(ui, 10, 80, 133, "route_name", () -> panel.route() == null ? "" : panel.route().name,
                     v -> panel.change(route -> route.name = v.length() > 32 ? v.substring(0, 32) : v));
@@ -66,22 +67,28 @@ final class FreightPanel {
             if (console) {
                 button(ui, 10, 151, 71, "previous", () -> panel.step(-1));
                 button(ui, 88, 151, 71, "next", () -> panel.step(1));
+                button(ui, 10, 223, 145, "freighter_release", panel::releaseFreighter);
             } else {
                 field(ui, 10, 153, 58, "wait", () -> panel.value("wait"),
                         value -> panel.numeric(value, "wait", 0, 3600));
                 button(ui, 81, 165, 75, "signal", panel::toggleSignal);
             }
             button(ui, 173, console ? 151 : 165, 124, "toggle", panel::toggle);
+            field(ui, 10, 191, 118, "lift_window_start", () -> panel.window(false),
+                    value -> panel.window(false, value));
+            field(ui, 153, 191, 118, "lift_window_end", () -> panel.window(true),
+                    value -> panel.window(true, value));
         }
         if (!console) {
+            int inventoryOffset = send ? 0 : 29;
             var port = panel.port();
             var stock = port == null ? new ItemStackHandler(FreightPort.SLOTS) : port.menuInventory();
             for (int i = 0; i < stock.getSlots(); i++) {
-                ui.widget(new SlotWidget(stock, i, 73 + (i % 9) * 18, 196 + (i / 9) * 18, true, send));
+                ui.widget(new SlotWidget(stock, i, 73 + (i % 9) * 18, 196 + inventoryOffset + (i / 9) * 18, true, send));
             }
             for (int i = 0; i < 36; i++) {
                 var slot = new SlotWidget(player.getInventory(), i, 73 + (i % 9) * 18,
-                        i < 9 ? 315 : 255 + (i / 9 - 1) * 18);
+                        inventoryOffset + (i < 9 ? 315 : 255 + (i / 9 - 1) * 18));
                 slot.isPlayerContainer = true;
                 slot.isPlayerHotBar = i < 9;
                 ui.widget(slot);
@@ -159,7 +166,19 @@ final class FreightPanel {
         if (route != null) ledger().toggle(route.destination, player.getUUID());
     }
 
+    private void releaseFreighter() {
+        var route = route();
+        if (route == null || route.freighter == null) return;
+        boolean released = ledger().unbindFreighter(route.destination, player.getUUID());
+        player.displayClientMessage(t(released ? "freighter_released" : "freighter_release_busy"), true);
+    }
+
     private void toggleSignal() { change(route -> route.requireSignal = !route.requireSignal); }
+
+    private void revokeShuttles() {
+        var data = ledger();
+        if (data != null) data.revokeAllShuttles(port(), player.getUUID());
+    }
 
     private void shareSupply() {
         var port = port();
@@ -182,8 +201,18 @@ final class FreightPanel {
         if (ledger == null) return List.of();
         if (block.role() == FreightBlocks.Role.SEND) {
             var supply = port();
-            return List.of(t("hint_send"), t(custodyLabel(supply)),
-                    Component.translatable(key("tank"), supply == null ? 0 : supply.tank.getFluidAmount(), FreightPort.TANK));
+            var result = new ArrayList<Component>();
+            result.add(t(custodyLabel(supply)));
+            result.add(Component.translatable(key("tank"), supply == null ? 0 : supply.tank.getFluidAmount(), FreightPort.TANK));
+            var flight = ledger.shuttleProgress(supply, null, player.level().getGameTime());
+            if (flight != null) {
+                result.add(t("state." + flight.state()));
+                result.add(progress(flight));
+            } else {
+                int permits = ledger.shuttlePermitsFrom(supply);
+                result.add(permits > 0 ? Component.translatable(key("shuttle_permits"), permits) : t("hint_send"));
+            }
+            return result;
         }
         var route = route();
         var result = new ArrayList<Component>();
@@ -191,16 +220,30 @@ final class FreightPanel {
         if (receivingPort != null && receivingPort.center != null) result.add(t(custodyLabel(receivingPort)));
         if (route == null) {
             result.add(t("hint_link"));
+            result.add(t("shuttle_start"));
             if (receivingPort != null && receivingPort.tank.getFluidAmount() > 0)
                 result.add(Component.translatable(key("tank"), receivingPort.tank.getFluidAmount(), FreightPort.TANK));
             return result;
         }
         for (var view : ownRoutes(ledger)) {
             if (!view.id().equals(route.destination)) continue;
+            if (player instanceof ServerPlayer operator) {
+                String label = ledger.stationLabel(operator.server, route.destination, operator.getUUID());
+                if (!label.isBlank()) {
+                    int end = label.offsetByCodePoints(0, Math.min(32, label.codePointCount(0, label.length())));
+                    if (route.freighter == null) result.add(Component.literal(label.substring(0, end) + (end < label.length() ? "…" : ""))
+                            .withStyle(net.minecraft.ChatFormatting.AQUA));
+                }
+            }
             result.add(Component.translatable(key("summary"), view.name(),
                     Component.translatable(key("state." + view.status())), view.pending(), view.delivered(), view.trips()));
-            result.add(Component.translatable(key("detail"), route.transport.name(), route.sources.size(),
-                    t(route.requireSignal ? "signal_required" : "signal_ignored")));
+            var flight = ledger.shuttleProgress(null, route.destination, player.level().getGameTime());
+            if (route.freighter != null)
+                result.add(Component.translatable(key("freighter_ship"), route.freighter.ship().toString().substring(0, 8)));
+            if (flight == null) {
+                result.add(Component.translatable(key("detail"), route.transport.name(), route.sources.size(),
+                        t(route.requireSignal ? "signal_required" : "signal_ignored")));
+            } else result.add(progress(flight));
             if (route.filter != null && route.filter.fluid()) {
                 var receiving = ledger.port(route.destination);
                 result.add(Component.translatable(key("tank"), receiving == null ? 0 : receiving.tank.getFluidAmount(), FreightPort.TANK));
@@ -210,10 +253,36 @@ final class FreightPanel {
         return result;
     }
 
+    private static Component progress(FreightData.ShuttleProgress flight) {
+        return flight.seconds() == 0
+                ? Component.translatable(key("shuttle_progress"), flight.id(), flight.signed(), flight.total())
+                : Component.translatable(key("shuttle_eta"), flight.id(), flight.signed(), flight.total(), flight.seconds());
+    }
+
     private static String custodyLabel(FreightPort port) {
         if (port != null && port.sealed) return "sealed";
         if (port != null && port.center != null) return "handoff";
         return port != null && port.team ? "team_supply" : "private_supply";
+    }
+
+    private String window(boolean end) {
+        var route = route();
+        if (route == null || !(player instanceof ServerPlayer operator) || !FreightData.scheduledLift(operator.server, route))
+            return "";
+        return Integer.toString(end ? route.windowEnd : route.windowStart);
+    }
+
+    private void window(boolean end, String input) {
+        var route = route();
+        if (route == null || !(player instanceof ServerPlayer operator) || !FreightData.scheduledLift(operator.server, route)) return;
+        int hour;
+        try { hour = Integer.parseInt(input.strip()); }
+        catch (NumberFormatException invalid) { return; }
+        if (hour < -1 || hour > 23) return;
+        change(selected -> {
+            if (end) selected.windowEnd = hour;
+            else selected.windowStart = hour;
+        });
     }
 
     private String value(String field) {

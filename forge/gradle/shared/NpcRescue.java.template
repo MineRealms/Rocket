@@ -1,0 +1,359 @@
+package @PACKAGE@;
+
+import java.util.ArrayDeque;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.Container;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraftforge.event.ForgeEventFactory;
+
+/** Recovery from a pocket that the ordinary walking planner cannot leave. */
+public final class NpcRescue {
+    static final int STARTER_BLOCKS = 4;
+    private static final int MAX_RISE = 8;
+    private static final int PIT_RADIUS = 5;
+    private static final String RESERVE = "AstraRescueStone";
+    private final PathfinderMob mob;
+    private final Supplier<List<Container>> supplies;
+    private final BooleanSupplier diggingAllowed;
+    private final Predicate<BlockPos> canEdit;
+    private long nextSearch;
+    private BlockPos jumpFrom;
+    private long landingDeadline;
+    private Path exitRoute;
+    private Escape escape;
+    private int steps;
+    private long escapeDeadline;
+
+    public NpcRescue(PathfinderMob mob, Supplier<List<Container>> supplies, BooleanSupplier diggingAllowed,
+                     Predicate<BlockPos> canEdit) {
+        this.mob = mob;
+        this.supplies = supplies;
+        this.diggingAllowed = diggingAllowed;
+        this.canEdit = canEdit;
+    }
+
+    // Only automatic escape uses this plan. Combat and repair own their own stepUp calls.
+    private record Escape(BlockPos start, BlockPos base, BlockPos rim, Direction outward) {}
+
+    public boolean tick(ServerLevel level) {
+        long now = level.getGameTime();
+        var navigation = mob.getNavigation();
+        if (mob.isSleeping() || mob.isPassenger() || mob.isInWater() || mob.isNoGravity()
+                || mob.isBaby() || mob.getTarget() != null
+                || (escape != null || exitRoute != null) && now >= escapeDeadline) {
+            stop();
+            return false;
+        }
+        if (!navigation.isDone()) {
+            if (exitRoute != null && navigation.getPath() == exitRoute) return true;
+            // Another goal replaced the route. Never use its destination as the pillar base.
+            stop();
+            return false;
+        }
+        if (exitRoute != null) {
+            exitRoute = null;
+            if (escape == null) return false; // Finished walking onto the rim.
+        }
+        if (jumpFrom != null) {
+            if (completeJump(level)) return true;
+            stop();
+            return false;
+        }
+        if (!mob.onGround() || now < nextSearch) return escape != null;
+        var feet = mob.blockPosition();
+        if (escape == null) {
+            nextSearch = now + 32 + (mob.getId() & 15);
+            if (!hasNearbyOpening(level, feet) && diggingAllowed.getAsBoolean()
+                    && ForgeEventFactory.getMobGriefingEvent(level, mob) && openExit(level, feet)) return true;
+            var plan = trappedEdge(level, feet);
+            if (plan == null) return false;
+            escapeDeadline = now + 180;
+            if (walkTo(plan.rim)) return true;
+            if (!ForgeEventFactory.getMobGriefingEvent(level, mob)) return false;
+            if (!plan.base.equals(feet) && !walkTo(plan.base)) return false;
+            escape = plan;
+            steps = 0;
+            nextSearch = now + 2;
+            if (exitRoute != null) return true;
+        }
+        if (!feet.equals(escape.base.above(steps)) || !landingClear(level, escape)) {
+            stop();
+            return false;
+        }
+        if (feet.getY() + 1 == escape.rim.getY()) {
+            var rim = escape.rim;
+            escape = null;
+            nextSearch = now + 32;
+            return walkTo(rim);
+        }
+        if (stepUp(level)) return true;
+        stop();
+        return false;
+    }
+
+    private boolean walkTo(BlockPos pos) {
+        var navigation = mob.getNavigation();
+        var path = navigation.createPath(pos, 0);
+        if (path == null || !path.canReach() || !navigation.moveTo(path, 1.05)) return false;
+        exitRoute = navigation.getPath();
+        return exitRoute != null;
+    }
+
+    private boolean landingClear(ServerLevel level, Escape plan) {
+        return canStand(level, plan.rim) && canStand(level, plan.rim.relative(plan.outward));
+    }
+
+    private boolean stillNeedsStep(ServerLevel level, BlockPos origin) {
+        if (!origin.equals(escape.base.above(steps)) || !landingClear(level, escape)) return false;
+        int remaining = escape.rim.getY() - origin.getY() - 1;
+        if (remaining < 1 || remaining > blocksAvailable()) return false;
+        // The world can change during approach or even while jumping. Recheck the whole
+        // pocket before the first placement, then just the remaining column and its exits.
+        if (steps == 0) {
+            // Adjacent floor tiles are not exits in a wide pit.
+            if (!escape.equals(trappedEdge(level, escape.start))) return false;
+        } else {
+            for (var side : Direction.Plane.HORIZONTAL) {
+                var next = origin.relative(side);
+                if (canStand(level, next) || canStand(level, next.above()) || ordinaryExit(level, next)) return false;
+            }
+        }
+        for (int i = 1; i <= remaining; i++) {
+            if (!level.isEmptyBlock(origin.above(i)) || !bodyFits(level, origin.above(i))) return false;
+        }
+        return true;
+    }
+
+    public int blocksAvailable() {
+        return reserve() + supplies.get().stream().mapToInt(inventory -> inventory.countItem(Items.COBBLESTONE)).sum();
+    }
+
+    public boolean inJump() { return jumpFrom != null; }
+
+    /** A real jump, followed by a checked placement only after the feet clear the block. */
+    public boolean stepUp(ServerLevel level) {
+        if (jumpFrom != null) return completeJump(level);
+        var feet = mob.blockPosition();
+        if (!mob.onGround() || mob.isPassenger() || mob.isSleeping() || mob.isBaby() || mob.isNoGravity()
+                || !canEdit.test(feet) || !level.isEmptyBlock(feet) || !supports(level, feet.below())
+                || !bodyFits(level, feet.above()) || blocksAvailable() <= 0
+                || !ForgeEventFactory.getMobGriefingEvent(level, mob)) return false;
+        mob.getNavigation().stop();
+        jumpFrom = feet.immutable();
+        steadyFeet(jumpFrom);
+        landingDeadline = level.getGameTime() + 18;
+        mob.getJumpControl().jump();
+        return true;
+    }
+
+    @Nullable private Escape trappedEdge(ServerLevel level, BlockPos feet) {
+        // Most residents are on a road or an open floor. Reject those without a flood search.
+        for (var side : Direction.Plane.HORIZONTAL) {
+            int distance = 1;
+            while (distance <= PIT_RADIUS && canStand(level, feet.relative(side, distance))) distance++;
+            if (distance > PIT_RADIUS) return null;
+        }
+        var queue = new ArrayDeque<BlockPos>();
+        var seen = new LinkedHashSet<BlockPos>();
+        queue.add(feet);
+        seen.add(feet);
+        Escape plan = null;
+        int best = Math.min(MAX_RISE, blocksAvailable() + 1);
+        while (!queue.isEmpty()) {
+            var tile = queue.remove();
+            for (var side : Direction.Plane.HORIZONTAL) {
+                var edge = tile.relative(side);
+                if (seen.contains(edge)) continue;
+                if (!level.hasChunkAt(edge) || !level.getWorldBorder().isWithinBounds(edge)) return null;
+                if (canStand(level, edge)) {
+                    if (Math.abs(edge.getX() - feet.getX()) >= PIT_RADIUS
+                            || Math.abs(edge.getZ() - feet.getZ()) >= PIT_RADIUS) return null;
+                    seen.add(edge);
+                    queue.add(edge);
+                    continue;
+                }
+                if (canStand(level, edge.above()) || canStand(level, edge.below())
+                        || ordinaryExit(level, edge) || bodyFits(level, edge)) return null;
+                for (int y = 2; y <= best; y++) {
+                    if (!bodyFits(level, tile.above(y - 1))) break;
+                    var rim = edge.above(y);
+                    if (!canStand(level, rim) || !canStand(level, rim.relative(side))
+                            || !level.isEmptyBlock(tile) || !canEdit.test(tile)) continue;
+                    plan = new Escape(feet.immutable(), tile.immutable(), rim.immutable(), side);
+                    best = y - 1;
+                    break;
+                }
+            }
+        }
+        return plan;
+    }
+
+    private boolean hasNearbyOpening(ServerLevel level, BlockPos feet) {
+        for (var side : Direction.Plane.HORIZONTAL) {
+            var near = feet.relative(side);
+            if (canStand(level, near) || canStand(level, near.above()) || canStand(level, near.below())
+                    || ordinaryExit(level, near)) return true;
+        }
+        return false;
+    }
+
+    // Village paths, farmland and slabs do not have a sturdy upper face. They are
+    // still usable exits, as are doors and ladders. A wait here beats a false rescue.
+    private boolean ordinaryExit(ServerLevel level, BlockPos edge) {
+        if (!level.hasChunkAt(edge)) return true;
+        var state = level.getBlockState(edge);
+        if (state.is(BlockTags.DOORS) || state.is(BlockTags.FENCE_GATES) || state.is(BlockTags.CLIMBABLE))
+            return true;
+        var shape = state.getCollisionShape(level, edge);
+        if (!shape.isEmpty() && shape.max(Direction.Axis.Y) <= 1 && bodyFits(level, edge.above())) return true;
+        var floor = edge.below();
+        return !level.getBlockState(floor).getCollisionShape(level, floor).isEmpty() && bodyFits(level, edge);
+    }
+
+    private boolean openExit(ServerLevel level, BlockPos feet) {
+        for (var side : Direction.Plane.HORIZONTAL) {
+            var passage = feet.relative(side);
+            if (!canStand(level, passage.relative(side)) || !supports(level, passage.below())) continue;
+            var head = passage.above();
+            if (!canClear(level, passage) || !canClear(level, head)) continue;
+            var block = level.isEmptyBlock(head) ? passage : head;
+            if (level.isEmptyBlock(block)) continue;
+            var hit = level.clip(new ClipContext(mob.getEyePosition(), block.getCenter(),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mob));
+            if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(block)) continue;
+            mob.getLookControl().setLookAt(block.getX() + .5, block.getY() + .5, block.getZ() + .5, 30, 30);
+            if (level.destroyBlock(block, true, mob)) {
+                mob.swing(InteractionHand.MAIN_HAND);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean canClear(ServerLevel level, BlockPos pos) {
+        if (!level.getWorldBorder().isWithinBounds(pos) || !level.hasChunkAt(pos)) return false;
+        var state = level.getBlockState(pos);
+        if (state.isAir()) return true;
+        if (!canEdit.test(pos) || NpcEmergency.anotherWorkerIsClearing(level, mob, pos)) return false;
+        return NpcEmergency.playerObstruction(level, pos) || !state.hasBlockEntity() && state.getFluidState().isEmpty()
+                && (state.is(Blocks.DIRT) || state.is(Blocks.COARSE_DIRT) || state.is(Blocks.GRAVEL)
+                    || state.is(Blocks.SAND) || state.is(Blocks.RED_SAND));
+    }
+
+    private void steadyFeet(BlockPos base) {
+        // Cancel the last walking impulse before jumping on a one-block column.
+        // Leave vertical motion to the current planet's gravity.
+        var toCenter = Vec3.atBottomCenterOf(base).subtract(mob.position());
+        mob.setXxa(0);
+        mob.setZza(0);
+        mob.setDeltaMovement(Mth.clamp(toCenter.x * .35, -.09, .09), mob.getDeltaMovement().y,
+                Mth.clamp(toCenter.z * .35, -.09, .09));
+    }
+
+    private boolean completeJump(ServerLevel level) {
+        var origin = jumpFrom;
+        if (level.getGameTime() >= landingDeadline || Math.abs(mob.getX() - origin.getX() - .5) > .66
+                || Math.abs(mob.getZ() - origin.getZ() - .5) > .66) {
+            jumpFrom = null;
+            return false;
+        }
+        steadyFeet(origin);
+        if (mob.getY() < origin.getY() + 1.01) {
+            if (mob.onGround()) mob.getJumpControl().jump();
+            return true;
+        }
+        jumpFrom = null;
+        if (escape != null && (mob.getBlockX() != origin.getX() || mob.getBlockZ() != origin.getZ()
+                || !stillNeedsStep(level, origin))) return false;
+        var scaffold = Blocks.COBBLESTONE.defaultBlockState();
+        if (!canEdit.test(origin) || !level.isEmptyBlock(origin) || !supports(level, origin.below())
+                || !level.isUnobstructed(scaffold, origin, CollisionContext.empty())
+                || !ForgeEventFactory.getMobGriefingEvent(level, mob)) return false;
+        var material = cobblestone();
+        if ((material == null && reserve() == 0) || !level.setBlockAndUpdate(origin, scaffold)) return false;
+        if (material == null) mob.getPersistentData().putInt(RESERVE, reserve() - 1);
+        else {
+            material.shrink(1);
+            supplies.get().forEach(Container::setChanged);
+        }
+        if (escape != null) steps++;
+        nextSearch = level.getGameTime() + 3;
+        mob.swing(InteractionHand.MAIN_HAND);
+        return true;
+    }
+
+    private @Nullable ItemStack cobblestone() {
+        for (var inventory : supplies.get()) {
+            for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+                var stack = inventory.getItem(slot);
+                if (stack.is(Items.COBBLESTONE)) return stack;
+            }
+        }
+        return null;
+    }
+
+    private boolean canStand(ServerLevel level, BlockPos feet) {
+        return supports(level, feet.below()) && bodyFits(level, feet);
+    }
+
+    private boolean bodyFits(ServerLevel level, BlockPos feet) {
+        if (!level.hasChunkAt(feet) || !level.getWorldBorder().isWithinBounds(feet)
+                || !level.getFluidState(feet).isEmpty() || !level.getFluidState(feet.above()).isEmpty()
+                || level.getBlockState(feet).is(BlockTags.FIRE) || level.getBlockState(feet).is(Blocks.POWDER_SNOW)) return false;
+        var moved = mob.getBoundingBox().move(Vec3.atBottomCenterOf(feet).subtract(mob.position()));
+        return !level.getBlockCollisions(mob, moved).iterator().hasNext();
+    }
+
+    private static boolean supports(ServerLevel level, BlockPos floor) {
+        return level.hasChunkAt(floor) && level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP);
+    }
+
+    public boolean isRecovering() {
+        return jumpFrom != null || escape != null || exitRoute != null && mob.getNavigation().getPath() == exitRoute
+                && !mob.getNavigation().isDone();
+    }
+
+    public void stop() {
+        if (exitRoute != null && mob.getNavigation().getPath() == exitRoute) mob.getNavigation().stop();
+        jumpFrom = null;
+        exitRoute = null;
+        escape = null;
+        steps = 0;
+    }
+
+    void returnStep() {
+        mob.getPersistentData().putInt(RESERVE, Math.min(STARTER_BLOCKS, reserve() + 1));
+    }
+
+    private int reserve() {
+        var data = mob.getPersistentData();
+        return data.contains(RESERVE) ? Mth.clamp(data.getInt(RESERVE), 0, STARTER_BLOCKS) : STARTER_BLOCKS;
+    }
+
+    public void loadLegacy(CompoundTag tag) {
+        if (tag.contains("RescueStone") && !mob.getPersistentData().contains(RESERVE))
+            mob.getPersistentData().putInt(RESERVE, Mth.clamp(tag.getInt("RescueStone"), 0, STARTER_BLOCKS));
+        stop();
+        nextSearch = 0;
+    }
+}

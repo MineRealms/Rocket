@@ -60,7 +60,7 @@ class Template:
                               "blockPos": (9, (3, [x, y, z])),
                               "nbt": (10, {"id": (8, NS+mob), "PersistenceRequired": (1, 1)})})
 
-    def save(self, name):
+    def save(self, name, directory=DATA):
         palette = []
         for block, properties in self.palette:
             state = {"Name": (8, block)}
@@ -73,8 +73,9 @@ class Template:
                 record["nbt"] = (10, self.block_entities[pos])
         root = {"DataVersion": (3, 3465), "size": (9, (3, self.size)), "palette": (9, (10, palette)),
                 "blocks": (9, (10, records)), "entities": (9, (10, self.entities))}
-        DATA.mkdir(parents=True, exist_ok=True)
-        (DATA / (name+".nbt")).write_bytes(gzip.compress(bytes([10, 0, 0])+encode(10, root), mtime=0))
+        path = directory / (name + ".nbt")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(gzip.compress(bytes([10, 0, 0])+encode(10, root), mtime=0))
 
 
 def cloister():

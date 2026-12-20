@@ -68,6 +68,12 @@ public final class TelemetryAssets extends SavedData {
         return asset == null ? null : reference(address, asset);
     }
 
+    public java.util.List<Registered> boardCenters(UUID viewer) {
+        return assets.entrySet().stream().filter(e -> mayView(e.getValue(), viewer))
+                .map(e -> reference(e.getKey(), e.getValue()))
+                .sorted(java.util.Comparator.comparing(Registered::id)).toList();
+    }
+
     public Registered registered(UUID id) {
         return assets.entrySet().stream().filter(entry -> entry.getValue().id.equals(id))
                 .map(entry -> reference(entry.getKey(), entry.getValue())).findFirst().orElse(null);

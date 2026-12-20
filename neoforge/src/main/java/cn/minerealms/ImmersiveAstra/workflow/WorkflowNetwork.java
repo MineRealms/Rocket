@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.workflow;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import net.neoforged.neoforge.common.NeoForge;
 import net.minecraft.core.registries.BuiltInRegistries;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets;
@@ -20,6 +21,13 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import com.mojang.brigadier.arguments.LongArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.GameProfileArgument;
+import net.minecraft.world.phys.BlockHitResult;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
@@ -28,6 +36,7 @@ import java.util.WeakHashMap;
 public final class WorkflowNetwork {
     private static final String VERSION = "4";
     private static final Map<ServerPlayer, UUID> SESSIONS = new WeakHashMap<>();
+    private static final Map<ServerPlayer, UUID> SELECTED_SLOTS = new WeakHashMap<>();
     private static final Map<ServerPlayer, Integer> PROGRESS_POLLS = new WeakHashMap<>();
     private static final Map<MinecraftServer, Integer> TICK_CURSOR = new WeakHashMap<>();
     private static java.util.function.Consumer<CompoundTag> display = ignored -> {};
@@ -42,6 +51,7 @@ public final class WorkflowNetwork {
         bus.addListener(WorkflowNetwork::payloads);
         NeoForge.EVENT_BUS.addListener(WorkflowNetwork::tick);
         NeoForge.EVENT_BUS.addListener(WorkflowNetwork::wireTick);
+        NeoForge.EVENT_BUS.addListener(WorkflowNetwork::commands);
         NeoForge.EVENT_BUS.addListener(SignalNetworkInspector::tick);
     }
 
@@ -81,21 +91,125 @@ public final class WorkflowNetwork {
         PacketDistributor.sendToPlayer(player, new Inspection(snapshot));
     }
 
+    private static void commands(RegisterCommandsEvent event) {
+        var command = Commands.literal("workflow")
+                .then(Commands.literal("open").executes(context -> {
+                    var player = context.getSource().getPlayerOrException();
+                    if (player.pick(8, 1, false) instanceof BlockHitResult hit) {
+                        var center = TelemetryAssets.get(player.server).registered(player.serverLevel(), hit.getBlockPos());
+                        if (center != null && accessible(player, center.id())) {
+                            open(player, center.id());
+                            return 1;
+                        }
+                    }
+                    context.getSource().sendFailure(Component.translatable("immersiveastra.workflow.status.look_at_center"));
+                    return 0;
+                }));
+        for (boolean enable : new boolean[]{true, false}) {
+            command.then(Commands.literal(enable ? "grant" : "revoke")
+                    .then(Commands.argument("player", GameProfileArgument.gameProfile())
+                            .then(Commands.argument("right", StringArgumentType.word())
+                                    .suggests((ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
+                                            java.util.List.of("view", "edit", "publish", "operate"), builder))
+                                    .executes(context -> {
+                                        var actor = context.getSource().getPlayerOrException();
+                                        UUID center = SESSIONS.get(actor);
+                                        if (center == null || !accessible(actor, center)
+                                                || !TelemetryAssets.get(actor.server).registered(center).owner().equals(actor.getUUID())) {
+                                            context.getSource().sendFailure(Component.translatable("immersiveastra.workflow.status.open_owned_center"));
+                                            return 0;
+                                        }
+                                        WorkflowStore.Right right;
+                                        try {
+                                            right = WorkflowStore.Right.valueOf(StringArgumentType.getString(context, "right")
+                                                    .toUpperCase(java.util.Locale.ROOT));
+                                        } catch (IllegalArgumentException badRight) {
+                                            context.getSource().sendFailure(Component.translatable("immersiveastra.workflow.status.unknown_right"));
+                                            return 0;
+                                        }
+                                        int changed = 0;
+                                        for (var profile : GameProfileArgument.getGameProfiles(context, "player")) {
+                                            if (WorkflowStore.get(actor.server).share(center, profile.getId(), right, enable)) changed++;
+                                        }
+                                        int count = changed;
+                                        context.getSource().sendSuccess(() -> Component.translatable(
+                                                "immersiveastra.workflow.status." + (enable ? "right_granted" : "right_revoked"), count), false);
+                                        return changed;
+                                    }))));
+        }
+        command.then(Commands.literal("history").executes(context -> {
+            var player = context.getSource().getPlayerOrException();
+            var slot = selectedSlot(player);
+            if (slot == null) return 0;
+            for (var version : slot.revisions) {
+                context.getSource().sendSuccess(() -> Component.translatable("immersiveastra.workflow.status.history_row",
+                        version.number(), version.actor().toString(), version.publishedAt()), false);
+            }
+            if (slot.revisions.isEmpty()) context.getSource().sendFailure(
+                    Component.translatable("immersiveastra.workflow.status.no_history"));
+            return slot.revisions.size();
+        }));
+        command.then(Commands.literal("restore")
+                .then(Commands.argument("revision", LongArgumentType.longArg(1))
+                        .suggests((ctx,builder) -> {
+                            var player = ctx.getSource().getPlayer();
+                            var slot = player == null ? null : selectedSlot(player);
+                            if (slot == null) return builder.buildFuture();
+                            return net.minecraft.commands.SharedSuggestionProvider.suggest(
+                                    slot.revisions.stream().map(v -> Long.toString(v.number())),builder);
+                        }).executes(context -> {
+                    var player = context.getSource().getPlayerOrException();
+                    var slot = selectedSlot(player);
+                    if (slot == null) return 0;
+                    var store = WorkflowStore.get(player.server);
+                    var owner = TelemetryAssets.get(player.server).registered(slot.center).owner();
+                    if (!owner.equals(player.getUUID()) && !store.allows(slot.center, player.getUUID(), WorkflowStore.Right.EDIT)) {
+                        context.getSource().sendFailure(Component.translatable("immersiveastra.workflow.status.read_only"));
+                        return 0;
+                    }
+                    long number = LongArgumentType.getLong(context, "revision");
+                    var version = slot.revisions.stream().filter(candidate -> candidate.number() == number).findFirst();
+                    if (slot.published == null || !slot.draft.write().equals(slot.published.write()) || version.isEmpty()) {
+                        context.getSource().sendFailure(Component.translatable("immersiveastra.workflow.status.restore_blocked"));
+                        return 0;
+                    }
+                    slot.draft = version.get().graph();
+                    slot.revision++;
+                    slot.log("r" + number + " restored as draft by " + player.getGameProfile().getName());
+                    store.setDirty();
+                    context.getSource().sendSuccess(() -> Component.translatable(
+                            "immersiveastra.workflow.status.restored_draft", number), false);
+                    return 1;
+                })));
+        IaCommands.mount(event.getDispatcher(), command);
+    }
+
+    private static WorkflowStore.Slot selectedSlot(ServerPlayer player) {
+        UUID center = SESSIONS.get(player);
+        if (center == null || !accessible(player, center)) return null;
+        return WorkflowStore.get(player.server).slot(center, SELECTED_SLOTS.get(player));
+    }
+
     public static void open(ServerPlayer player, TelemetryCenterMachine machine) {
         if (!(machine.getLevel() instanceof ServerLevel level)) return;
         var center = TelemetryAssets.get(player.server).registered(level, machine.getPos());
-        if (center == null || !accessible(player, center.id())) return;
-        SESSIONS.put(player, center.id());
+        if (center != null && accessible(player, center.id())) open(player, center.id());
+    }
+
+    private static void open(ServerPlayer player, UUID center) {
+        SESSIONS.put(player, center);
         var store = WorkflowStore.get(player.server);
-        var slot = store.slot(center.id(), null);
-        if (slot == null && center.owner().equals(player.getUUID())) slot = store.create(center.id(), center.owner());
+        var slot = store.slot(center, null);
+        var owner = TelemetryAssets.get(player.server).registered(center).owner();
+        if (slot == null && owner.equals(player.getUUID())) slot = store.create(center, owner);
         player.closeContainer();
-        send(player, center.id(), slot, "", true);
+        send(player, center, slot, "", true);
     }
 
     private static boolean accessible(ServerPlayer player, UUID id) {
         var ledger = TelemetryAssets.get(player.server);
-        if (!ledger.canView(id, player.getUUID())) return false;
+        if (!ledger.canView(id, player.getUUID()) && !WorkflowStore.get(player.server)
+                .allows(id, player.getUUID(), WorkflowStore.Right.VIEW)) return false;
         var location = ledger.registered(id);
         return location != null && location.dimension().equals(player.level().dimension())
                 && location.pos().closerToCenterThan(player.position(), 64)
@@ -144,7 +258,14 @@ public final class WorkflowNetwork {
             }
             return;
         }
-        if (!owner.equals(player.getUUID())) {
+        boolean isOwner = owner.equals(player.getUUID());
+        var permission = switch (action) {
+            case "new", "save" -> WorkflowStore.Right.EDIT;
+            case "publish" -> WorkflowStore.Right.PUBLISH;
+            case "pause", "run", "cancel" -> WorkflowStore.Right.OPERATE;
+            default -> null;
+        };
+        if (!isOwner && (permission == null || !store.allows(center, player.getUUID(), permission))) {
             reply(player, slot, message("read_only"), "");
             return;
         }
@@ -163,7 +284,8 @@ public final class WorkflowNetwork {
         try {
             switch (action) {
                 case "save", "publish" -> {
-                    var graph = WorkflowGraph.read(request.getString("Graph"));
+                    var graph = isOwner || store.allows(center, player.getUUID(), WorkflowStore.Right.EDIT)
+                            ? WorkflowGraph.read(request.getString("Graph")) : slot.draft;
                     slot.draft = graph;
                     slot.revision++;
                     var issues = graph.publishIssues();
@@ -173,7 +295,9 @@ public final class WorkflowNetwork {
                     if (action.equals("publish") && (!issues.isEmpty() || locked > 0)) {
                         status = message("invalid_program_nodes", issues.size(), locked);
                     } else if (action.equals("publish")) {
-                        slot.publish();
+                        slot.publish(player.getUUID(), player.server.overworld().getGameTime());
+                        slot.log("r" + slot.revision + " · " + player.getGameProfile().getName()
+                                + " · " + player.server.overworld().getGameTime());
                         status = message("published");
                     } else status = message("saved");
                 }
@@ -237,6 +361,8 @@ public final class WorkflowNetwork {
 
     private static void send(ServerPlayer player, UUID center, WorkflowStore.Slot slot, String status, boolean open, WorkflowGraph graph, String update) {
         var data = new CompoundTag();
+        if (slot == null) SELECTED_SLOTS.remove(player);
+        else SELECTED_SLOTS.put(player, slot.id);
         var ledger = TelemetryAssets.get(player.server);
         var env = new WorkflowEnvironment(player.server, center, player.getUUID());
         var definition = ledger.registered(center);
@@ -244,7 +370,12 @@ public final class WorkflowNetwork {
         data.putBoolean("Open", open);
         data.putString("Update", update);
         if (!update.isEmpty()) data.putBoolean("Progress", true);
-        data.putBoolean("CanEdit", definition != null && definition.owner().equals(player.getUUID()));
+        boolean owner = definition != null && definition.owner().equals(player.getUUID());
+        var store = WorkflowStore.get(player.server);
+        data.putBoolean("CanEdit", owner || store.allows(center, player.getUUID(), WorkflowStore.Right.EDIT));
+        data.putBoolean("CanPublish", owner || store.allows(center, player.getUUID(), WorkflowStore.Right.PUBLISH));
+        data.putBoolean("CanOperate", owner || store.allows(center, player.getUUID(), WorkflowStore.Right.OPERATE));
+        data.putBoolean("CanDelete", owner);
         data.putString("Graph", graph.write());
         if (slot != null) {
             data.putLong("Revision", slot.revision);

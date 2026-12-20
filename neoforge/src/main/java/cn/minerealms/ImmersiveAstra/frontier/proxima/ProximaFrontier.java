@@ -130,9 +130,5 @@ public final class ProximaFrontier {
         }
     }
 
-    public static void displayItems(CreativeModeTab.Output out) {
-        for (var item : DISPLAY) out.accept(item.get());
-    }
-
     private ProximaFrontier() {}
 }

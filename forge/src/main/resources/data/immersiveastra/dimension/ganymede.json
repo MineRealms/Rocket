@@ -1,0 +1,48 @@
+{
+  "type": "immersiveastra:outer_world_surface",
+  "generator": {
+    "type": "minecraft:noise",
+    "biome_source": {
+      "type": "minecraft:multi_noise",
+      "biomes": [
+        {
+          "biome": "immersiveastra:ganymede_aurora_belt",
+          "parameters": {
+            "temperature": -0.48,
+            "humidity": 0,
+            "continentalness": 0,
+            "erosion": 0,
+            "depth": 0,
+            "weirdness": 0,
+            "offset": 0
+          }
+        },
+        {
+          "biome": "immersiveastra:ganymede",
+          "parameters": {
+            "temperature": 0,
+            "humidity": 0,
+            "continentalness": 0,
+            "erosion": 0,
+            "depth": 0,
+            "weirdness": 0,
+            "offset": 0
+          }
+        },
+        {
+          "biome": "immersiveastra:ganymede_old_crust",
+          "parameters": {
+            "temperature": 0.48,
+            "humidity": 0,
+            "continentalness": 0,
+            "erosion": 0,
+            "depth": 0,
+            "weirdness": 0,
+            "offset": 0
+          }
+        }
+      ]
+    },
+    "settings": "immersiveastra:ganymede"
+  }
+}

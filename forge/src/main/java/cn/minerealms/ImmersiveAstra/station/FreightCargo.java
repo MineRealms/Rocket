@@ -12,6 +12,8 @@ import net.minecraftforge.fluids.capability.IFluidHandler.FluidAction;
 final class FreightCargo {
     private static final int TANK_CAPACITY = 16_000;
     final int lane;
+    long unloadDeadline;
+    boolean returning;
     private ItemStack item = ItemStack.EMPTY;
     private FluidStack fluid = FluidStack.EMPTY;
 
@@ -64,6 +66,8 @@ final class FreightCargo {
     CompoundTag save() {
         var tag = new CompoundTag();
         tag.putInt("Lane", lane);
+        tag.putLong("UnloadDeadline", unloadDeadline);
+        tag.putBoolean("Returning", returning);
         if (!item.isEmpty()) tag.put("Item", item.save(new CompoundTag()));
         if (!fluid.isEmpty()) tag.put("Fluid", fluid.writeToNBT(new CompoundTag()));
         return tag;
@@ -71,6 +75,8 @@ final class FreightCargo {
 
     static FreightCargo read(CompoundTag tag) {
         var cargo = new FreightCargo(tag.getInt("Lane"));
+        cargo.unloadDeadline = tag.getLong("UnloadDeadline");
+        cargo.returning = tag.getBoolean("Returning");
         cargo.item = ItemStack.of(tag.getCompound("Item"));
         cargo.fluid = FluidStack.loadFluidStackFromNBT(tag.getCompound("Fluid"));
         return cargo;

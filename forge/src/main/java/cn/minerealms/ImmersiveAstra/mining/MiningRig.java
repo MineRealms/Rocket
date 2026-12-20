@@ -13,7 +13,8 @@ public enum MiningRig {
     EV(GTValues.EV, 5, 5, 240, 500, 1, "stable_titanium"),
     IV(GTValues.IV, 15, 7, 200, 750, 2, "robust_tungstensteel"),
     LUV(GTValues.LuV, 25, 9, 160, 1000, 4, "sturdy_hsse"),
-    ZPM(GTValues.ZPM, 35, 13, 120, 1500, 8, "palladium_substation");
+    ZPM(GTValues.ZPM, 35, 13, 120, 1500, 8, "palladium_substation"),
+    UV(GTValues.UV, 35, 15, 100, 2000, 10, "palladium_substation");
 
     public final int tier, width, height, duration, mud, yieldMultiplier;
     public final String id;
@@ -58,7 +59,7 @@ public enum MiningRig {
                 case EV -> GTBlocks.CASING_TITANIUM_STABLE.get();
                 case IV -> GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.get();
                 case LUV -> GTBlocks.CASING_HSSE_STURDY.get();
-                case ZPM -> GTBlocks.CASING_PALLADIUM_SUBSTATION.get();
+                case ZPM, UV -> GTBlocks.CASING_PALLADIUM_SUBSTATION.get();
             };
             default -> throw new IllegalArgumentException("No mining rig block for " + symbol);
         };

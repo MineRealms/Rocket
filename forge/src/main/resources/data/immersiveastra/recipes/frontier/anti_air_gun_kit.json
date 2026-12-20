@@ -1,0 +1,31 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "DAD",
+    "SPS",
+    "IRI"
+  ],
+  "key": {
+    "D": {
+      "item": "minecraft:dispenser"
+    },
+    "A": {
+      "item": "immersiveastra:hv_p01_avionics"
+    },
+    "S": {
+      "tag": "immersiveastra:vehicle_steel_blocks"
+    },
+    "P": {
+      "item": "minecraft:piston"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "R": {
+      "item": "minecraft:redstone_block"
+    }
+  },
+  "result": {
+    "item": "immersiveastra:anti_air_gun_kit"
+  }
+}

@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.mining;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
 import com.gregtechceu.gtceu.api.data.worldgen.bedrockfluid.BedrockFluidVeinSavedData;
 import com.gregtechceu.gtceu.api.data.worldgen.bedrockore.BedrockOreVeinSavedData;
@@ -39,11 +40,11 @@ final class MiningVerification {
     private MiningVerification() {}
 
     static void commands(RegisterCommandsEvent event) {
-        var root = Commands.literal("mining_fixture").requires(source -> source.hasPermission(2));
+        var root = Commands.literal("mining").requires(source -> source.hasPermission(2));
         for (String stage : java.util.List.of("build", "dry", "ore", "fluid", "inspect", "showcase", "photo")) {
             root.then(Commands.literal(stage).executes(context -> run(context.getSource(), stage)));
         }
-        event.getDispatcher().register(Commands.literal("astra").then(root));
+        IaCommands.mount(event.getDispatcher(), IaCommands.admin().then(root));
     }
 
     private static int run(CommandSourceStack source, String stage) {

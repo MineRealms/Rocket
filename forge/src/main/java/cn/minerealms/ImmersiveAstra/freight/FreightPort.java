@@ -134,6 +134,22 @@ final class FreightPort {
         return selected;
     }
 
+    boolean containsShipment(List<ItemStack> shipment) {
+        int[] free = new int[SLOTS];
+        for (int slot = 0; slot < SLOTS; slot++) free[slot] = stock.getStackInSlot(slot).getCount();
+        for (var wanted : shipment) {
+            int remaining = wanted.getCount();
+            for (int slot = 0; slot < SLOTS && remaining > 0; slot++) {
+                if (free[slot] == 0 || !ItemStack.isSameItemSameTags(stock.getStackInSlot(slot), wanted)) continue;
+                int count = Math.min(free[slot], remaining);
+                free[slot] -= count;
+                remaining -= count;
+            }
+            if (remaining != 0) return false;
+        }
+        return true;
+    }
+
     void take(List<ItemStack> shipment) {
         for (var stack : shipment) {
             int left = stack.getCount();
@@ -191,6 +207,7 @@ final class FreightPort {
         tag.putBoolean("Team", team);
         if (center != null) tag.putUUID("Center", center);
         tag.putBoolean("Sealed", sealed);
+        tag.putLong("AccessEpoch", accessEpoch);
         if (!industrial.isEmpty()) tag.putString("Industrial", industrial);
         tag.putInt("Keep", keep);
         if (filter != null) tag.putString("Filter", filter.toString());
@@ -207,6 +224,7 @@ final class FreightPort {
         result.team = tag.getBoolean("Team");
         result.center = tag.hasUUID("Center") ? tag.getUUID("Center") : null;
         result.sealed = tag.getBoolean("Sealed");
+        result.accessEpoch = tag.getLong("AccessEpoch");
         result.industrial = tag.getString("Industrial");
         result.keep = Math.max(0, tag.getInt("Keep"));
         result.filter = FreightFilter.parse(tag.getString("Filter"));

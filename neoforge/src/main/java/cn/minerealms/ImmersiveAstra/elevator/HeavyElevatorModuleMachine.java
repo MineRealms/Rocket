@@ -37,6 +37,7 @@ public final class HeavyElevatorModuleMachine extends WorkableElectricMultiblock
 
     static final class Drive extends MultiblockControllerMachine implements IDisplayUIMachine {
         @Override public void onLoad() { super.onLoad(); ElevatorSystems.track(this); }
+        @Override public void asyncCheckPattern(long period) { ElevatorFormation.schedule(this,period); }
 
         private record Debit(IEnergyContainer buffer, long energy) {}
 
@@ -64,6 +65,28 @@ public final class HeavyElevatorModuleMachine extends WorkableElectricMultiblock
 
         boolean powered() {
             return inputBuffers().stream().anyMatch(buffer -> buffer.getEnergyStored() > 0);
+        }
+
+        boolean canDraw(long energy) {
+            for (var buffer : inputBuffers()) {
+                energy -= Math.min(energy, buffer.getEnergyStored());
+                if (energy == 0) return true;
+            }
+            return false;
+        }
+
+        long storedEnergy() {
+            return inputBuffers().stream().mapToLong(IEnergyContainer::getEnergyStored).sum();
+        }
+
+        long recoverEnergy(long offered) {
+            long remaining = offered;
+            for (var buffer : inputBuffers()) {
+                long space = Math.max(0,buffer.getEnergyCapacity()-buffer.getEnergyStored());
+                remaining -= buffer.addEnergy(Math.min(remaining,space));
+                if (remaining == 0) break;
+            }
+            return offered-remaining;
         }
 
         boolean draw(long requested) {

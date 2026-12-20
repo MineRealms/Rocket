@@ -11,7 +11,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.*;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler.FluidAction;
@@ -38,6 +37,10 @@ public final class StationLogistics extends SavedData {
     public static StationLogistics get(MinecraftServer server){
         return server.overworld().getDataStorage().computeIfAbsent(StationLogistics::load,StationLogistics::new,"immersiveastra_station_logistics");
     }
+    boolean busy(UUID station) {
+        return incoming(station) || shipments.values().stream().anyMatch(s -> station.equals(s.station)
+                && (s.phase == Phase.PREPARED || s.phase == Phase.FLYING));
+    }
     public boolean incoming(UUID station){
         return incomingByStation.containsKey(station);
     }
@@ -59,7 +62,12 @@ public final class StationLogistics extends SavedData {
                 &&s.station.equals(rocket.stationId())&&s.purpose==rocket.missionPurpose();
     }
     public static boolean targetAllowed(StationData.Station station,HvMissionPurpose purpose,UUID owner){
-        if (!authorized(station, purpose, owner) || !station.orbiting("earth")) return false;
+        return targetAllowed(station, purpose, owner, "earth");
+    }
+
+    public static boolean targetAllowed(StationData.Station station, HvMissionPurpose purpose, UUID owner, String departureBody) {
+        if (!authorized(station, purpose, owner) || departureBody == null || !station.orbiting(departureBody)
+                || !departureBody.equals("earth") && purpose != HvMissionPurpose.CONSTRUCTION && purpose != HvMissionPurpose.CREW) return false;
         return switch(purpose){
             case CONSTRUCTION->!station.isElevator()&&station.status==StationData.Status.RESERVED&&station.delivery==null;
             case CREW->station.canVisit();
@@ -69,7 +77,7 @@ public final class StationLogistics extends SavedData {
     }
 
     public static boolean authorized(StationData.Station station, HvMissionPurpose purpose, UUID pilot) {
-        if (station == null || pilot == null || purpose == null) return false;
+        if (station == null || station.archived || pilot == null || purpose == null) return false;
         return switch (purpose) {
             case CREW -> station.canDock(pilot);
             case SUPPLY, FREIGHT -> station.canAccessCargo(pilot);
@@ -133,7 +141,12 @@ public final class StationLogistics extends SavedData {
     }
     public boolean launched(HvRocketEntity rocket){
         var s=shipments.get(rocket.getUUID());if(!matches(s,rocket)||s.phase!=Phase.PREPARED||rocket.missionId()==null)return false;
-        s.mission=rocket.missionId();s.phase=Phase.FLYING;setDirty();return true;
+        s.mission=rocket.missionId();s.phase=Phase.FLYING;
+        if (rocket.level() instanceof ServerLevel level) {
+            var destination = StationData.get(level.getServer()).station(s.station);
+            if (destination != null) destination.wake();
+        }
+        setDirty();return true;
     }
     public void held(HvRocketEntity rocket){
         Shipment s=shipments.get(rocket.getUUID());
@@ -167,7 +180,7 @@ public final class StationLogistics extends SavedData {
             int oxidizer=(int)Math.min(cargo.oxidizer,Math.max(0,360000-station.oxidizer));
             station.fuel+=fuel;station.oxidizer+=oxidizer;cargo.fuel-=fuel;cargo.oxidizer-=oxidizer;
         }
-        long energy=(long)Math.min(cargo.energy,Math.max(0,8_000_000-station.energy));
+        long energy=(long)Math.min(cargo.energy,Math.max(0,station.capacity()-station.energy));
         station.energy+=energy;cargo.energy-=energy;
         station.failure=cargo.failure;station.revision++;cargo.phase=Phase.DELIVERED;
         incomingByStation.remove(cargo.station,cargo);

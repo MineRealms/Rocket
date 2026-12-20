@@ -31,7 +31,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -95,14 +94,6 @@ public final class OrbitalRift {
         ITEMS.register(bus);
         BLOCK_ENTITIES.register(bus);
         MinecraftForge.EVENT_BUS.register(OrbitalRift.class);
-    }
-
-    public static void displayItems(CreativeModeTab.Output output) {
-        if(enabled()){
-            output.accept(GATE_ITEM.get());
-            output.accept(REAGENT.get());
-            output.accept(ECHO.get());
-        }
     }
 
     public static void recipes(Consumer<FinishedRecipe> provider) {
@@ -265,7 +256,7 @@ public final class OrbitalRift {
     private static BlockPos stationArrival(ServerLevel target,ServerPlayer actor,RiftData.Passport passport) {
         if(!target.dimension().equals(StationService.host(actor.server)))return null;
         var station=StationData.get(actor.server).station(passport.station);
-        if(station==null||!station.owns(actor.getUUID())||!station.commissioned||station.isElevator()
+        if(station==null||station.archived||!station.owns(actor.getUUID())||!station.commissioned||station.isElevator()
                 ||station.status!=StationData.Status.READY||station.travel!=StationData.Travel.IDLE
                 ||!OrbitalMagic.withinLabRange(station,passport.origin))return null;
 
@@ -376,7 +367,7 @@ public final class OrbitalRift {
     }
 
     @SubscribeEvent public static void commands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("astra").then(Commands.literal("rift")
+        event.getDispatcher().register(Commands.literal("ia").then(Commands.literal("rift")
                 .requires(source->source.getEntity() instanceof ServerPlayer actor
                         && (enabled()||actor.level().dimension().equals(LEVEL)))
                 .then(Commands.literal("return").requires(source->source.getEntity() instanceof ServerPlayer)

@@ -14,7 +14,12 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 final class VehicleKitItem extends Item {
-    VehicleKitItem() { super(new Properties().stacksTo(1)); }
+    private final boolean spring;
+
+    VehicleKitItem(boolean spring) {
+        super(new Properties().stacksTo(1));
+        this.spring = spring;
+    }
 
     @Override public InteractionResult useOn(UseOnContext context) {
         var player = context.getPlayer();
@@ -25,12 +30,12 @@ final class VehicleKitItem extends Item {
         if (!player.mayUseItemAt(pos, Direction.UP, stack) || !level.mayInteract(player, pos)) return InteractionResult.FAIL;
         if (!(level instanceof ServerLevel server)) return InteractionResult.SUCCESS;
 
-        var vehicle = ArmoredVehicles.VEHICLE.get().create(server);
+        var vehicle = (spring ? ArmoredVehicles.SPRING_TANK.get() : ArmoredVehicles.VEHICLE.get()).create(server);
         if (vehicle == null) return InteractionResult.FAIL;
         vehicle.setYRot(Direction.fromYRot(player.getYRot()).toYRot());
         vehicle.setPos(Vec3.atBottomCenterOf(pos));
-        vehicle.setIntegrity(stack.hasTag() && stack.getTag().contains("HullIntegrity")
-                ? stack.getTag().getFloat("HullIntegrity") : ArmoredVehicle.MAX_INTEGRITY);
+        VehicleRecovery.claim(vehicle, player);
+        if (stack.hasTag()) vehicle.readAdditionalSaveData(stack.getTag());
         var box = vehicle.getBoundingBox();
         if (!server.getWorldBorder().isWithinBounds(box) || !server.noCollision(vehicle, box)
                 || !server.isUnobstructed(vehicle) || !server.addFreshEntity(vehicle)) {
@@ -43,6 +48,10 @@ final class VehicleKitItem extends Item {
     }
 
     @Override public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> lines, TooltipFlag flag) {
-        lines.add(Component.translatable("vehicle.immersiveastra.controls"));
+        lines.add(Component.translatable("vehicle.immersiveastra.controls", Component.keybind("key.immersiveastra.armored_climb")));
+        lines.add(Component.translatable("vehicle.immersiveastra.turret", Component.keybind("key.attack"),
+                ArmoredVehicle.MAX_DEPRESSION, ArmoredVehicle.MAX_ELEVATION, AirWeapons.FIELD_RANGE));
+        lines.add(Component.translatable("gun.immersiveastra.ammo", ArmoredVehicles.FIELD_ROUND.get().getDescription()));
+        if (spring) lines.add(Component.translatable("vehicle.immersiveastra.spring_jump", Component.keybind("key.jump")));
     }
 }

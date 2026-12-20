@@ -84,6 +84,12 @@ public final class TelemetryAssets extends SavedData {
         return asset == null ? null : reference(address, asset);
     }
 
+    public java.util.List<Registered> boardCenters(UUID viewer) {
+        return assets.entrySet().stream().filter(e -> mayView(e.getValue(), viewer))
+                .map(e -> reference(e.getKey(), e.getValue()))
+                .sorted(java.util.Comparator.comparing(Registered::id)).toList();
+    }
+
     public Registered registered(UUID id) {
         return assets.entrySet().stream().filter(entry -> entry.getValue().id.equals(id))
                 .map(entry -> reference(entry.getKey(), entry.getValue())).findFirst().orElse(null);
@@ -339,24 +345,32 @@ public final class TelemetryAssets extends SavedData {
             }
         }
         for (var station : StationData.get(server).all()) {
+            if (station.archived) continue;
             if (!allowed.test(station.owner) || station.isElevator() && station.elevatorGround() == null) continue;
             var stationState = Component.translatable("immersiveastra.station.status." + station.status.name().toLowerCase(java.util.Locale.ROOT));
-            var label = station.isElevator() ? Component.literal(station.name) : Component.translatable(
-                    "immersiveastra.telemetry.station_resources", station.name, (long)station.energy, (int)station.oxygen);
+            var label = station.isElevator() ? Component.literal(station.label()) : Component.translatable(
+                    "immersiveastra.telemetry.station_resources", station.label(), (long)station.energy, (int)station.oxygen);
             rows.add(new Row("station", label, stationState));
             if (station.isElevator() && station.status == StationData.Status.READY) {
                 for (var lane : cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips.get(server).snapshot(station)) {
                     boolean ground = lane.departure() == cn.minerealms.ImmersiveAstra.elevator.ElevatorTrips.Dock.GROUND;
                     var state = lane.remaining() > 0 ? ground ? "ascending" : "descending"
                             : ground ? "ground_dock" : "orbital_dock";
-                    rows.add(new Row("lane", Component.translatable("immersiveastra.telemetry.lane_number", station.name, lane.lane() + 1),
+                    rows.add(new Row("lane", Component.translatable("immersiveastra.telemetry.lane_number", station.label(), lane.lane() + 1),
                             lane.remaining() > 0 ? Component.translatable("immersiveastra.telemetry.lane_eta",
                                     status(state), (lane.remaining() + 19) / 20) : status(state)));
                 }
             }
         }
+        for (var satellite : cn.minerealms.ImmersiveAstra.hv.L10Relays.readings(server, allowed))
+            rows.add(new Row("satellite", Component.literal(satellite.label()), Component.translatable(
+                    "immersiveastra.l10.reading", status(satellite.status()), satellite.signals())));
         if (ModList.get().isLoaded("gcyr")) TelemetrySatellites.append(server, allowed, rows);
-        for (var freight : cn.minerealms.ImmersiveAstra.freight.FreightData.get(server).views(allowed)) {
+        for (var probe : WhiteboardProbe.activeProbes(server, allowed))
+            rows.add(new Row("satellite", probe.label(), Component.translatable(
+                    "immersiveastra.telemetry.probe_irradiance", Math.round(probe.irradiance()))));
+
+        for (var freight : cn.minerealms.ImmersiveAstra.freight.FreightData.get(server).displayViews(server, allowed, viewer)) {
             rows.add(new Row("freight", Component.literal(freight.name()), Component.translatable(
                     "immersiveastra.freight.telemetry", Component.translatable("immersiveastra.freight.state." + freight.status()),
                     freight.pending(), freight.delivered())));

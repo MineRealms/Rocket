@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.lunar;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.crew.CrewSystems;
 import cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem;
@@ -19,7 +20,6 @@ import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -28,7 +28,6 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.EntityMountEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -55,6 +54,9 @@ public final class LunarSystems {
     public static final DeferredItem<Item> COLD_EVA_SUIT = ITEMS.register("cold_eva_suit", EvaSuitItem::new);
     public static final DeferredItem<Item> HEAT_EVA_SUIT = ITEMS.register("heat_eva_suit", EvaSuitItem::new);
     public static final DeferredItem<Item> SUPPLY_CARTRIDGE = ITEMS.registerSimpleItem("eva_life_support_cartridge");
+    public static final DeferredItem<Item> ICE_SAMPLE = ITEMS.registerSimpleItem("lunar_ice_sample");
+    public static final DeferredItem<Item> ILMENITE_CONCENTRATE = ITEMS.registerSimpleItem("lunar_ilmenite_concentrate");
+    public static final DeferredItem<Item> SUPPORT_KIT = ITEMS.registerSimpleItem("lunar_support_kit");
     public static final DeferredItem<Item> LUNAR_DATA = ITEMS.registerSimpleItem("lunar_data", new Item.Properties().stacksTo(1));
     public static final DeferredItem<Item> ANALYSIS_CELL = ITEMS.registerSimpleItem("lunar_analysis_cell");
     public static final DeferredItem<Item> LUNAR_SAMPLE = ITEMS.register("lunar_sample", () -> new MissionItem(false));
@@ -69,12 +71,6 @@ public final class LunarSystems {
         EvaRefillRecipe.register(bus);
         EvaThermalRefitRecipe.register(bus);
         if (ModList.get().isLoaded("gtceu")) bus.addListener(GtEvaSuitPower::register);
-        bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES && ModList.get().isLoaded("gcyr")) {
-                for (var item : List.of(TRANSFER_STAGE, LANDER, FUELED, EVA_KIT, COLD_EVA_SUIT, HEAT_EVA_SUIT, SUPPLY_CARTRIDGE, ANALYSIS_CELL))
-                    event.accept(item.get());
-            }
-        });
         NeoForge.EVENT_BUS.addListener(LunarEVA::tick);
         NeoForge.EVENT_BUS.addListener(LunarEVA::surface);
         NeoForge.EVENT_BUS.addListener(LunarSystems::commands);
@@ -100,7 +96,20 @@ public final class LunarSystems {
     private static void commands(RegisterCommandsEvent event) {
         if (!ModList.get().isLoaded("gcyr")) return;
         var branch = Commands.literal("lunar");
-        for (String key : List.of("exit", "board", "return", "sample", "status")) {
+        branch.then(Commands.literal("deploy").executes(ctx -> {
+            var pilot = ctx.getSource().getPlayerOrException();
+            if (!pilot.isAlive() || pilot.isPassenger() || pilot.isSpectator() || !CrewSystems.qualified(pilot)) return 0;
+            var level = pilot.serverLevel();
+            var station = StationSystems.claimAt(level, pilot.blockPosition());
+            var selected = StationSystems.station(pilot, level);
+            if (station == null || !station.dock(pilot.getUUID()) || !station.anchor().equals(selected)) return 0;
+            var lander = cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.available(level, station.id,
+                    cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardTier.Hull.LANDER);
+            if (lander == null || !deploy(pilot)) return 0;
+            cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.deployLander(level, lander.id());
+            return 1;
+        }));
+        for (String key : List.of("exit", "board", "return", "sample", "status", "cargo")) {
             branch.then(Commands.literal(key).executes(ctx -> {
                 var pilot = ctx.getSource().getPlayerOrException();
                 if (pilot.isSpectator() || !pilot.isAlive()) return 0;
@@ -113,7 +122,7 @@ public final class LunarSystems {
                 return 0;
             }));
         }
-        event.getDispatcher().register(Commands.literal("astra").then(branch));
+        IaCommands.mount(event.getDispatcher(), branch);
     }
 
     private static final class MissionItem extends Item {

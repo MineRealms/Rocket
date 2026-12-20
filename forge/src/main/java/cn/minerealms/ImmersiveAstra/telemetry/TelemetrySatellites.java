@@ -12,7 +12,10 @@ import java.util.function.Predicate;
 public final class TelemetrySatellites {
     private TelemetrySatellites() {}
 
-    public record Reading(UUID id, String label, String status, int range) {}
+    public record Reading(UUID id, String label, String status, int range, Long signals) {
+        public Reading(UUID id, String label, String status, int range) { this(id, label, status, range, null); }
+        public Reading(UUID id, String label, String status, int range, long signals) { this(id, label, status, range, Long.valueOf(signals)); }
+    }
 
     public static List<Reading> readings(MinecraftServer server, Predicate<UUID> allowed) {
         var readings = new java.util.ArrayList<Reading>();

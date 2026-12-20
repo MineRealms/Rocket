@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.platform.neo;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.compat.builtin.BuiltinPlanetProvider;
@@ -59,7 +60,10 @@ public final class IntegrationService {
         return true;
     }
 
-    public static void clearClient() { clientState = null; }
+    public static void clearClient() {
+        clientState = null;
+        SpaceRuntime.setClientHost(null);
+    }
 
     public static boolean ready(ServerPlayer player) {
         return serverState != null && ACKNOWLEDGED.contains(player.getUUID());
@@ -104,6 +108,7 @@ public final class IntegrationService {
                     throw new IllegalStateException("Missing provider dimension: " + entry.dimension().location());
             }
             saved.bind(requested, catalog);
+            SpaceRuntime.setServerHost(saved.stationHost(server,catalog));
             boolean gcyr = requested.equals("gcyr");
             profile = new IntegrationProfile(requested, gcyr && IntegrationConfig.replaceRockets,
                     gcyr && IntegrationConfig.cabin, IntegrationConfig.visuals);
@@ -175,6 +180,7 @@ public final class IntegrationService {
 
     @SubscribeEvent public static void stopped(ServerStoppedEvent event) {
         serverState = null;
+        SpaceRuntime.setServerHost(null);
         providers = List.of();
         ACKNOWLEDGED.clear();
         DestinationResolver.install(BUILTIN, List.of());
@@ -182,7 +188,7 @@ public final class IntegrationService {
     }
 
     @SubscribeEvent public static void commands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("astra")
+        IaCommands.mount(event.getDispatcher(), IaCommands.admin()
                 .then(Commands.literal("integration").requires(source -> source.hasPermission(2)).executes(context -> {
                     IntegrationSnapshot snapshot = serverState;
                     context.getSource().sendSuccess(() -> Component.literal(snapshot == null ? "not ready"

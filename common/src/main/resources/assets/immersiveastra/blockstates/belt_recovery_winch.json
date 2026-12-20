@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "lit=false": {
+      "model": "immersiveastra:block/belt_recovery_winch"
+    },
+    "lit=true": {
+      "model": "immersiveastra:block/belt_recovery_winch_lit"
+    }
+  }
+}

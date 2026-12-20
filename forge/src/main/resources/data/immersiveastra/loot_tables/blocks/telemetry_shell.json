@@ -5,8 +5,9 @@
       "rolls": 1,
       "entries": [
         {
-          "type": "minecraft:item",
-          "name": "immersiveastra:telemetry_shell"
+          "type": "minecraft:tag",
+          "expand": false,
+          "name": "immersiveastra:optional_drop/telemetry_shell"
         }
       ],
       "conditions": [

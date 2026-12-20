@@ -41,21 +41,82 @@ public class FlightProbe {
             error.printStackTrace();
         }
     }
+    private static ServerPlayer neighbor;
+    private static BlockPos neighborHome;
+    private static int guardTicks;
+    private static boolean testedNeighbors;
+
+    /** Use native server players with a network sink. IDs and regions must survive duplicate display names. */
+    private static boolean checkNeighbors(ServerLevel space) throws Exception {
+        if (neighbor != null) {
+            if (++guardTicks < 3) return false;
+            if (!neighbor.blockPosition().equals(neighborHome))
+                throw new AssertionError("Private station did not return visitor home: "+neighbor.position());
+            System.out.println("ASTRA_MULTISTATION_OK two owners, three claims, Unicode, target, isolation");
+            return true;
+        }
+        var server = space.getServer();
+        neighbor = new ServerPlayer(server,space,new GameProfile(java.util.UUID.randomUUID(),"AstraNeighbor"),
+                ClientInformation.createDefault());
+        neighbor.connection = new ServerGamePacketListenerImpl(server, new Connection(PacketFlow.SERVERBOUND) {
+            private final io.netty.channel.Channel local = new io.netty.channel.embedded.EmbeddedChannel();
+            @Override public io.netty.channel.Channel channel() { return local; }
+        },neighbor,CommonListenerCookie.createInitial(neighbor.getGameProfile(),false)) {
+            @Override public void send(Packet<?> packet) {}
+        };
+        neighbor.setPos(8.5,140,8.5);
+        space.addNewPlayer(neighbor);
+        neighbor.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+        var flags = new net.minecraft.nbt.CompoundTag();
+        flags.putBoolean("immersiveastra:orbital",true);
+        neighbor.getPersistentData().put(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG,flags);
+        var source = neighbor.createCommandSourceStack().withPermission(0);
+        var dispatcher = server.getCommands().getDispatcher();
+        var existing = StationSystems.ownedStation(pilot,space);
+        var other = StationSystems.stationAt(space,existing);
+        var ids = new java.util.HashSet<java.util.UUID>();
+        var hand = InteractionHand.MAIN_HAND;
+        for (int i=0; i<2; i++) {
+            var kit = StationSystems.CORE.get();
+            neighbor.setItemInHand(hand,new ItemStack(kit));
+            if (!kit.use(space,neighbor,hand).getResult().consumesAction()) throw new AssertionError("Additional S-0");
+            var pos = StationSystems.ownedStation(neighbor,space);
+            var station = StationSystems.stationAt(space,pos);
+            if (!ids.add(station.id) || pos.closerThan(existing,32768)
+                    || neighborHome!=null && neighborHome.closerThan(pos,32768)) throw new AssertionError("Overlapping S-0");
+            if (dispatcher.execute("ia station "+station.id+" rename 广寒 货运港",source)!=1
+                    || !station.name().equals("广寒 货运港")) throw new AssertionError("Unicode duplicate name");
+            neighborHome = pos;
+        }
+        if (dispatcher.execute("ia station directory",source)!=1 || dispatcher.execute("ia station "+other.id+" select",source)!=0
+                || dispatcher.execute("ia station "+other.id+" rename 拒绝",source)!=0
+                || !StationSystems.station(neighbor,space).equals(neighborHome))
+            throw new AssertionError("Foreign station command or wrong target");
+        neighbor.teleportTo(existing.getX()+.5,existing.getY(),existing.getZ()+.5);
+        return false;
+    }
+
     private static int deployed;
     private static int timeout;
     private static net.minecraft.server.level.ServerPlayer pilot;
     @SubscribeEvent
     public static void run(ServerTickEvent.Post event) {
-        if (done) return;
+        if (done || Boolean.getBoolean("astra.liftFreightProbe") || Boolean.getBoolean("astra.elevatorProbe") || Boolean.getBoolean("astra.crewProbe") || Boolean.getBoolean("astra.shuttleProbe")) return;
         try {
             var server = event.getServer();
             var level = server.overworld();
             var space = server.getLevel(SpaceRuntime.SPACE);
-            if (++timeout > 4000) throw new AssertionError("Probe timed out on flight " + i);
+            if (++timeout > 20000) throw new AssertionError("Probe timed out on flight " + i);
             // NeoForge FakePlayer refuses startRiding. Use the native player logic with no network peer.
             if (pilot == null) {
+                server.tickRateManager().setTickRate(65F);
                 pilot = new ServerPlayer(server, level, new GameProfile(java.util.UUID.randomUUID(),"AstraProbe"),
-                        ClientInformation.createDefault());
+                        ClientInformation.createDefault()) {
+                    @Override public void displayClientMessage(net.minecraft.network.chat.Component message, boolean action) {
+                        if (!action && message.toString().contains("ia.expedition")) System.out.println("ASTRA_NAV "+message);
+                        super.displayClientMessage(message, action);
+                    }
+                };
                 pilot.connection = new ServerGamePacketListenerImpl(server, new Connection(PacketFlow.SERVERBOUND) {
                     private final io.netty.channel.Channel local = new io.netty.channel.embedded.EmbeddedChannel();
                     @Override public io.netty.channel.Channel channel() { return local; }
@@ -67,10 +128,10 @@ public class FlightProbe {
                 checkModule(() -> FreightProbe.test(level,pilot));
                 checkModule(() -> WorkflowProbe.test(level,pilot));
                 checkModule(() -> TelemetryProbe.test(level,pilot));
-                var root = server.getCommands().getDispatcher().getRoot().getChild("astra");
+                var root = server.getCommands().getDispatcher().getRoot().getChild("ia");
                 var source = pilot.createCommandSourceStack().withPermission(0);
-                if (!root.canUse(source) || !root.getChild("return").canUse(source)
-                        || root.getChild("celestial").canUse(source) || root.getChild("integration").canUse(source))
+                if (!root.canUse(source) || !root.getChild("flight").getChild("return").canUse(source)
+                        || root.getChild("op").canUse(source) || root.getChild("op").getChild("integration") == null)
                     throw new AssertionError("Incorrect command permissions");
             }
             var pad = new BlockPos(8, 228, 8);
@@ -129,7 +190,14 @@ public class FlightProbe {
                             if (!core.use(space,pilot,hand).getResult().consumesAction()) throw new AssertionError("Deploy");
                             deployed++;
                         } else if (!pilot.isPassenger()) {
-                            if (!StationSystems.breathable(space,pilot.blockPosition())) throw new AssertionError("Airlock");
+                            if (!StationSystems.breathable(space,pilot.blockPosition())) {
+                                var base = StationSystems.ownedStation(pilot,space);
+                                var local = StationSystems.stationAt(space,pilot.blockPosition());
+                                throw new AssertionError("Airlock pos=" + pilot.position() + " base=" + base
+                                        + " loaded=" + space.hasChunkAt(base) + " found=" + (local!=null)
+                                        + " intact=" + StationSystems.station(pilot,space)
+                                        + " oxygen=" + (local == null ? -1 : local.oxygen()) + " stage=" + wingStage);
+                            }
                             if (!industrialStation(space)) return;
                             if (!MissionControl.returnToEarth(pilot)) throw new AssertionError("Departure");
                             deployed++;
@@ -157,7 +225,19 @@ public class FlightProbe {
                 id = null;
                 return;
             }
-            if (!FreightProbe.testFlights(level,pilot)) return;
+            if (i==8) {
+                if (!ExpeditionProbe.test(pilot,space)) return;
+                pilot.teleportTo(level,8.5,228,8.5,0,0);
+                pilot.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                i++;
+            }
+            if (neighbor == null && !FreightProbe.testFlights(level,pilot)) return;
+            if (!testedNeighbors) {
+                if (!checkNeighbors(space)) return;
+                testedNeighbors=true;
+                checkModule(() -> { try { ShuttleProbe.test(space,pilot,neighbor); } catch(Exception e) { throw new IllegalStateException(e); } });
+                checkModule(() -> { try { PartyProbe.run(pilot,neighbor); } catch(Exception e) { throw new IllegalStateException(e); } });
+            }
             done = true;
             for (var registry : java.util.List.of(net.minecraft.core.registries.BuiltInRegistries.ITEM,
                     net.minecraft.core.registries.BuiltInRegistries.BLOCK, net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE)) {
@@ -319,7 +399,7 @@ public class FlightProbe {
                 String item = action.equals("commission") ? "lunar_transfer_stage" : "eva_life_support_cartridge";
                 pilot.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM
                         .getOptional(ResourceLocation.parse("immersiveastra:" + item)).orElseThrow()));
-                if (dispatcher.execute("station " + action,source) != 1 || !pilot.getMainHandItem().isEmpty())
+                if (dispatcher.execute("ia station " + action,source) != 1 || !pilot.getMainHandItem().isEmpty())
                     throw new AssertionError("Station " + action);
             }
             // Only accelerate the station clock. Use the same per-second burn and cost logic as the server.
@@ -329,7 +409,7 @@ public class FlightProbe {
             var tick = orbit.getClass().getDeclaredMethod("tick",tank.getClass());
             tick.setAccessible(true);
             for (String body : java.util.List.of("moon","earth")) {
-                if (dispatcher.execute("station " + body,source) != 1) throw new AssertionError("Course " + body);
+                if (dispatcher.execute("ia station " + body,source) != 1) throw new AssertionError("Course " + body);
                 if (MissionControl.returnToEarth(pilot)) throw new AssertionError("Undocked while moving");
                 for (int step = 0; step < 265; step++) {
                     tick.invoke(orbit,tank);

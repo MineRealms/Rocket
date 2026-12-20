@@ -6,7 +6,6 @@ import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.data.machine.GTMachines;
 import com.gregtechceu.gtceu.data.recipe.GTRecipeTypes;
 import com.gregtechceu.gtceu.data.tag.CustomTags;
-import java.util.List;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.BlockItem;
@@ -40,7 +39,7 @@ public final class FreightBlocks {
 
     public static void register(IEventBus bus) {
         TILES.register(bus);
-        TelemetrySystems.bindFreight((server, allowed) -> FreightData.get(server).views(allowed).stream()
+        TelemetrySystems.bindFreight((server, allowed, viewer) -> FreightData.get(server).displayViews(server, allowed, viewer).stream()
                 .map(v -> new TelemetrySystems.Freight(v.name(), v.status(), v.pending(), v.delivered())).toList());
         bus.addListener(FreightPortBlockEntity::registerCapabilities);
         if (net.neoforged.fml.ModList.get().isLoaded("ae2")) FreightAe2.register(bus);
@@ -58,17 +57,6 @@ public final class FreightBlocks {
         DeferredHolder<Block, Block> block = Astra.BLOCKS.register(id, FreightSignalWire::new);
         Astra.ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
         return block;
-    }
-
-    public static List<Item> displayItems() {
-        var items = new java.util.ArrayList<Item>();
-        for (var block : List.of(SEND, RECEIVE, CONSOLE, PROCESSOR, RED_WIRE, GREEN_WIRE)) items.add(block.get().asItem());
-        items.add(LINKER.get());
-        items.add(ReturnDock.definition().getBlock().asItem());
-        items.add(ReturnDock.heavyDefinition().getBlock().asItem());
-        items.add(ReturnDock.RECOVERED_CAPSULE.get());
-        if (net.neoforged.fml.ModList.get().isLoaded("ae2")) items.add(FreightAe2.BRIDGE.get().asItem());
-        return List.copyOf(items);
     }
 
     public static void recipes(RecipeOutput provider) {

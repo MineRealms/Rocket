@@ -5,7 +5,6 @@ import cn.minerealms.ImmersiveAstra.hv.HvProgramData;
 import cn.minerealms.ImmersiveAstra.hv.HvVehicle;
 import cn.minerealms.ImmersiveAstra.station.airlock.StationPressure;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
-import com.gregtechceu.gtceu.common.data.GTBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -69,8 +68,8 @@ final class HeavyBayAssembly {
                     var expected = switch (symbol) {
                         case 'A' -> Blocks.AIR.defaultBlockState();
                         case 'S' -> StationModules.machine(MODULE).getBlock().defaultBlockState();
-                        case 'R' -> GTBlocks.CASING_STEEL_SOLID.get().defaultBlockState();
-                        case 'F' -> StationBlocks.FLOOR.get().defaultBlockState();
+                        case 'R' -> StationBlocks.RIB.get().defaultBlockState();
+                        case 'F' -> StationBlocks.CASING.get().defaultBlockState();
                         case 'C' -> StationBlocks.CASING.get().defaultBlockState();
                         case 'P', 'D' -> StationBulkhead.panel(front.getAxis());
                         case 'W' -> StationBlocks.WINDOW.get().defaultBlockState();

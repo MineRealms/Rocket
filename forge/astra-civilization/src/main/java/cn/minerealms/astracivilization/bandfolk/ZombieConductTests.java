@@ -45,7 +45,8 @@ public final class ZombieConductTests {
         }
         var zombie = test.spawn(EntityType.HUSK, new BlockPos(4, 9, 2));
         zombie.setBaby(false);
-        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(4, 9, 23));
+        var villager = test.spawn(EntityType.VILLAGER, new BlockPos(4, 9, 23));
+        villager.setNoAi(true);
         var sword = new ItemEntity(level, zombie.getX(), zombie.getY(), zombie.getZ(), new ItemStack(Items.IRON_SWORD));
         level.addFreshEntity(sword);
         zombie.setHealth(1);

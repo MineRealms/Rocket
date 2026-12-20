@@ -4,16 +4,21 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -24,27 +29,66 @@ import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.fml.ModList;
+import net.minecraftforge.common.ForgeMod;
+import net.minecraftforge.fluids.FluidType;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import javax.annotation.Nullable;
 
 public final class ThiefEntity extends Monster {
     private static final EntityDataAccessor<Boolean> CLIMBING =
             SynchedEntityData.defineId(ThiefEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final int THEFT_SLOTS = 5;
+    static final int THEFT_SLOTS = 5;
     private static final int LEGACY_SLOTS = 9;
+    private static final int LEGACY_SCAFFOLD_BLOCKS = 8;
     private final SimpleContainer stolen = new SimpleContainer(LEGACY_SLOTS);
+    private int scaffoldBlocks = ThiefScaffold.CAPACITY;
     private long nextThreatScan;
     private long threatUntil;
     @Nullable private Vec3 threat;
     @Nullable private Mob seenPursuer;
     @Nullable private BlockPos lootEscapeOrigin;
     private boolean lootEscapeComplete;
+    private boolean slidingDownWall;
+    @Nullable private Vec3 swimTarget;
+    private int swimmingUntil;
+
+    void swimTo(@Nullable Vec3 pos) {
+        swimTarget = pos;
+        swimmingUntil = pos == null ? 0 : tickCount + 2;
+    }
+
+    @Override public boolean isVisuallySwimming() {
+        // Surface strokes do not always submerge the eyes. Keep the standing collision box
+        // used by the two-block clearance checks, and blend back to upright at the bank.
+        return super.isVisuallySwimming() || isSprinting() && isInWater() && !climbing() && !isPassenger();
+    }
+
+    @Override public boolean canDrownInFluidType(FluidType type) {
+        return type != ForgeMod.WATER_TYPE.get() && super.canDrownInFluidType(type);
+    }
+
+    @Override public void travel(Vec3 input) {
+        var target = swimTarget;
+        swimTarget = null;
+        if (target != null && isEffectiveAi() && (isInWater()
+                || level().getFluidState(blockPosition().below()).is(FluidTags.WATER))) {
+            // One steering command per tick. Use vanilla travel for collision and fluid physics.
+            var delta = target.subtract(position());
+            double speed = isSprinting() ? .31 : .22;
+            setDeltaMovement(delta.lengthSqr() <= speed * speed ? delta : delta.normalize().scale(speed));
+            super.travel(Vec3.ZERO);
+        } else super.travel(input);
+    }
 
     ThiefEntity(EntityType<? extends ThiefEntity> type, Level level) {
         super(type, level);
@@ -62,6 +106,10 @@ public final class ThiefEntity extends Monster {
         return new StorageNavigation(this, level);
     }
 
+    @Override public int getMaxFallDistance() {
+        return ThiefClimb.MAX_JUMP_DOWN;
+    }
+
     @Nullable Path pathToStorage(Set<BlockPos> destinations, BlockPos storage) {
         return ((StorageNavigation) getNavigation()).findApproach(destinations, storage);
     }
@@ -73,8 +121,8 @@ public final class ThiefEntity extends Monster {
 
         @Nullable Path findApproach(Set<BlockPos> destinations, BlockPos storage) {
             if (destinations.isEmpty()) return null;
-            float detour = (float) Math.min(96, Math.max(48, Math.sqrt(storage.distToCenterSqr(mob.position())) * 2 + 16));
-            setMaxVisitedNodesMultiplier(4);
+            float detour = (float) Math.min(128, Math.max(96, Math.sqrt(storage.distToCenterSqr(mob.position())) * 2 + 32));
+            setMaxVisitedNodesMultiplier(6);
             try {
                 return createPath(destinations, 0, false, 0, detour);
             } finally {
@@ -89,7 +137,11 @@ public final class ThiefEntity extends Monster {
     }
 
     @Override protected void registerGoals() {
-        goalSelector.addGoal(0, new FloatGoal(this));
+        goalSelector.addGoal(0, new FloatGoal(this) {
+            @Override public boolean canUse() {
+                return tickCount >= swimmingUntil && super.canUse();
+            }
+        });
         goalSelector.addGoal(1, new ThiefEscapeGoal(this));
         goalSelector.addGoal(2, new OpenDoorGoal(this, true));
         goalSelector.addGoal(3, new ThiefTheftGoal(this));
@@ -110,6 +162,23 @@ public final class ThiefEntity extends Monster {
         goalSelector.addGoal(7, new RandomLookAroundGoal(this));
     }
 
+    @Override public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty,
+            MobSpawnType reason, @Nullable SpawnGroupData group, @Nullable CompoundTag tag) {
+        var result = super.finalizeSpawn(level, difficulty, reason, group, tag);
+        if (getItemBySlot(EquipmentSlot.CHEST).isEmpty()) {
+            String suit = getType() == AstraThief.MARTIAN_THIEF.get() ? "hv_eva_kit"
+                    : getType() == AstraThief.VENUSIAN_THIEF.get() ? "heat_eva_suit" : null;
+            if (suit != null) {
+                var item = ForgeRegistries.ITEMS.getValue(ResourceLocation.fromNamespaceAndPath("immersiveastra", suit));
+                if (item != null) {
+                    setItemSlot(EquipmentSlot.CHEST, item.getDefaultInstance());
+                    setDropChance(EquipmentSlot.CHEST, 0);
+                }
+            }
+        }
+        return result;
+    }
+
     @Override public boolean doHurtTarget(Entity target) {
         return false;
     }
@@ -117,7 +186,7 @@ public final class ThiefEntity extends Monster {
     @Override public boolean hurt(DamageSource source, float amount) {
         boolean accepted = super.hurt(source, amount);
         if (accepted && !level().isClientSide() && source.getEntity() instanceof LivingEntity attacker) {
-            rememberThreat(attacker.position(), null);
+            rememberThreat(attacker.position(), attacker instanceof Mob mob ? mob : null);
         }
         return accepted;
     }
@@ -136,7 +205,7 @@ public final class ThiefEntity extends Monster {
             double best = 25;
             for (var player : level().players()) {
                 double distance = distanceToSqr(player);
-                if (!player.isCreative() && !player.isSpectator() && player.isAlive() && distance < best) {
+                if (!player.isCreative() && !player.isSpectator() && player.isAlive() && distance < best && notices(player)) {
                     nearest = player;
                     best = distance;
                 }
@@ -145,11 +214,11 @@ public final class ThiefEntity extends Monster {
                 double radius = 8;
                 best = radius * radius;
                 for (Mob mob : level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(radius),
-                        target -> target.isAlive() && !target.isSleeping() && isPursuer(target))) {
+                        target -> target.isAlive() && !target.isSleeping() && (target.getTarget() == this || isGuard(target)))) {
                     double distance = distanceToSqr(mob);
-                    // A villager passing by is a risk only up close. Keep a bigger lead on anyone giving chase.
-                    double risk = mob instanceof IronGolem ? 64 : mob.getTarget() == this ? 36 : 9;
-                    if (distance <= risk && distance < best && hasLineOfSight(mob)) {
+                    double pursuit = mob instanceof IronGolem || mob.getTarget() == this ? 64 : 6.25;
+                    boolean noticed = distance < best && distance <= pursuit && notices(mob);
+                    if (noticed) {
                         nearest = mob;
                         best = distance;
                     }
@@ -160,9 +229,33 @@ public final class ThiefEntity extends Monster {
         return time < threatUntil ? threat : null;
     }
 
-    private static boolean isPursuer(Mob mob) {
-        return mob.getType() == EntityType.IRON_GOLEM
-                || (mob.getType() == EntityType.VILLAGER && ModList.get().isLoaded("bandfolk"));
+    private static boolean isGuard(Mob mob) {
+        return mob instanceof IronGolem || mob instanceof AbstractVillager || ThiefStorage.alienResident(mob);
+    }
+
+    static boolean civilian(LivingEntity entity) {
+        return entity instanceof Player player ? !player.isSpectator()
+                : entity instanceof Mob mob && isGuard(mob);
+    }
+
+    boolean notices(LivingEntity other) {
+        return observes(other.getEyePosition()) || observes(other.position().add(0, other.getBbHeight() * .55, 0));
+    }
+
+    private boolean observes(Vec3 end) {
+        var start = getEyePosition();
+        var level = level();
+        int[] walls = {0};
+        var context = new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this);
+        return BlockGetter.traverseBlocks(start, end, context, (ray, pos) -> {
+            if (!level.hasChunkAt(pos)) return false;
+            var shape = ray.getBlockShape(level.getBlockState(pos), level, pos);
+            return shape.clip(start, end, pos) != null && ++walls[0] > 1 ? Boolean.FALSE : null;
+        }, ray -> true);
+    }
+
+    boolean injured() {
+        return getHealth() < getMaxHealth() * .4f;
     }
 
     private void rememberThreat(Vec3 position, @Nullable Mob pursuer) {
@@ -172,7 +265,8 @@ public final class ThiefEntity extends Monster {
     }
 
     @Override public boolean onClimbable() {
-        return climbing() || super.onClimbable();
+        // A controlled descent supplies its own vertical speed instead of vanilla's ladder limit.
+        return !slidingDownWall && (climbing() || super.onClimbable());
     }
 
     boolean climbing() {
@@ -181,6 +275,12 @@ public final class ThiefEntity extends Monster {
 
     void climbing(boolean climbing) {
         entityData.set(CLIMBING, climbing);
+        if (!climbing) slidingDownWall = false;
+    }
+
+    void slideDownWall(boolean sliding) {
+        climbing(true);
+        slidingDownWall = sliding;
     }
 
     boolean hasFreeSlot() {
@@ -190,10 +290,26 @@ public final class ThiefEntity extends Monster {
         return false;
     }
 
+    int scaffoldBlocks() {
+        return scaffoldBlocks;
+    }
+
+    void useScaffoldBlock() {
+        scaffoldBlocks--;
+    }
+
     private int availableInSlot(ItemStack carried, ItemStack incoming) {
         int limit = Math.min(incoming.getMaxStackSize(), stolen.getMaxStackSize());
         if (carried.isEmpty()) return limit;
         return ItemStack.isSameItemSameTags(carried, incoming) ? limit - carried.getCount() : 0;
+    }
+
+    int capacityFor(ItemStack stack) {
+        if (!ThiefValues.valuable(stack)) return 0;
+        int count = 0;
+        for (int i = 0; i < THEFT_SLOTS; i++)
+            count += Math.max(0, availableInSlot(stolen.getItem(i), stack));
+        return count;
     }
 
     int keep(ItemStack stack) {
@@ -211,6 +327,7 @@ public final class ThiefEntity extends Monster {
         if (remaining != stack.getCount()) {
             stolen.setChanged();
             if (first) showFirstStolenItem();
+            lootEscapeComplete = false;
             beginLootEscape();
         }
         return stack.getCount() - remaining;
@@ -226,6 +343,8 @@ public final class ThiefEntity extends Monster {
         lootEscapeOrigin = blockPosition();
         lootEscapeComplete = false;
     }
+
+    boolean carryingUnsettledLoot() { return !stolen.isEmpty() && !lootEscapeComplete; }
 
     @Nullable BlockPos lootEscapeOrigin() {
         return lootEscapeOrigin;
@@ -268,6 +387,7 @@ public final class ThiefEntity extends Monster {
     @Override public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.put("StolenItems", stolen.createTag());
+        tag.putInt("ScaffoldBlocksUsed", ThiefScaffold.CAPACITY - scaffoldBlocks);
         if (lootEscapeOrigin != null) tag.putLong("LootEscapeOrigin", lootEscapeOrigin.asLong());
         if (lootEscapeComplete) tag.putBoolean("LootEscapeComplete", true);
     }
@@ -276,6 +396,9 @@ public final class ThiefEntity extends Monster {
         super.readAdditionalSaveData(tag);
         // Older thieves can already have more than five stacks; retain them for their death drops.
         stolen.fromTag(tag.getList("StolenItems", Tag.TAG_COMPOUND));
+        int spentBlocks = tag.contains("ScaffoldBlocksUsed", Tag.TAG_INT) ? tag.getInt("ScaffoldBlocksUsed")
+                : tag.contains("ScaffoldBlocks", Tag.TAG_INT) ? LEGACY_SCAFFOLD_BLOCKS - tag.getInt("ScaffoldBlocks") : 0;
+        scaffoldBlocks = ThiefScaffold.CAPACITY - Math.max(0, Math.min(ThiefScaffold.CAPACITY, spentBlocks));
         lootEscapeComplete = tag.getBoolean("LootEscapeComplete");
         lootEscapeOrigin = !lootEscapeComplete && tag.contains("LootEscapeOrigin", Tag.TAG_LONG)
                 ? BlockPos.of(tag.getLong("LootEscapeOrigin")) : null;

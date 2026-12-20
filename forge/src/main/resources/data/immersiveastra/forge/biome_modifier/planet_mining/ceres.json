@@ -1,0 +1,15 @@
+{
+  "forge:conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "gtceu"
+    }
+  ],
+  "type": "forge:add_features",
+  "biomes": "#immersiveastra:planet_mining/ceres",
+  "features": [
+    "immersiveastra:planet_mining/ceres_rock_salt_ore",
+    "immersiveastra:planet_mining/ceres_barite_ore"
+  ],
+  "step": "underground_ores"
+}

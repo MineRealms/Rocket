@@ -1,0 +1,6 @@
+def verifyCatalog = tasks.register('verifyCatalog', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'cn.minerealms.ImmersiveAstra.catalog.CatalogAssertions'
+}
+tasks.named('check') { dependsOn verifyCatalog }

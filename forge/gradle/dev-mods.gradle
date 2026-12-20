@@ -71,6 +71,10 @@ repositories {
 configurations {
     devBundleCompile
     devBundleEmbedded
+    devGregTechApi {
+        canBeResolved = false
+        canBeConsumed = true
+    }
     devBundleRuntime
     devBundleClient
     devBundleShaders
@@ -109,8 +113,9 @@ bundle.artifacts.eachWithIndex { artifact, index ->
         }
         jeiConfig = objects.fileCollection().from(remapped.map { it.files })
     }
+    def remappedJar = layout.buildDirectory.file("dev-mods/remapped/${artifact.file}")
     def dependency = renamer.dependency(artifact.coordinate) {
-        output = layout.buildDirectory.file("dev-mods/remapped/${artifact.file}")
+        output = remappedJar
         if (prepareWildcard) {
             dependsOn prepared
             input = layout.buildDirectory.file("dev-mods/input/${artifact.file}")
@@ -142,6 +147,9 @@ bundle.artifacts.eachWithIndex { artifact, index ->
     }
     if (artifact.scope == 'compile') dependencies.add('devBundleEmbedded', dependency)
     else if (artifact.mods.keySet().any { compileHosts.contains(it) }) dependencies.add('devBundleCompile', dependency)
+    if (artifact.mods.containsKey('gtceu') || artifact.scope == 'compile') {
+        artifacts.add('devGregTechApi', remappedJar) { builtBy dependency.map { it.files } }
+    }
     if (bundledMods && artifact.scope != 'compile') {
         def configuration = [runtime: 'devBundleRuntime', client: 'devBundleClient', shader: 'devBundleShaders'][artifact.scope]
         if (configuration == null) throw new GradleException("Unknown bundle scope: ${artifact.scope}")
@@ -212,10 +220,15 @@ def prepareClient = tasks.register('prepareDevClientBundle') {
     }
 }
 
+// ForgeGradle 7 puts extraLibraries on the launcher classpath. Mixin mods must
+// be discovered by FML in the game layer, and must never leak into dedicated runs.
+def clientInvocation = gradle.startParameter.taskNames.any { it.tokenize(':').last() == 'runClient' }
+if (clientInvocation) {
+    configurations.runtimeOnly.extendsFrom(configurations.devBundleClient)
+    if (shaders) configurations.runtimeOnly.extendsFrom(configurations.devBundleShaders)
+}
 minecraft.runs.named('client') {
     workingDir = clientDirectory
-    extraLibraries configurations.devBundleClient
-    if (shaders) extraLibraries configurations.devBundleShaders
 }
 minecraft.runs.named('server') { workingDir = serverDirectory }
 // Keep integration reruns isolated from villagers, inventories and saved data left by earlier batches.

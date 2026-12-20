@@ -39,7 +39,9 @@ public final class Bandfolk {
     private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ID);
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
     public static final RegistryObject<Item> LEDGER = ITEMS.register("ledger", BandLedger::new);
+    public static final RegistryObject<Item> HANDBOOK = ITEMS.register("handbook", CrewHandbook::new);
     public static final RegistryObject<Item> SEAL = ITEMS.register("seal", BandSeal::new);
+    public static final RegistryObject<Item> RECALL_STAFF = ITEMS.register("recall_staff", CrewRecall::new);
     public static final RegistryObject<MobEffect> HIRING_RIGHT = EFFECTS.register("hiring_right",
             () -> new MobEffect(MobEffectCategory.BENEFICIAL, 0x43BD84) {});
     public static final RegistryObject<EntityType<RebelEntity>> REBEL = ENTITIES.register("rebel",
@@ -50,7 +52,13 @@ public final class Bandfolk {
             () -> IForgeMenuType.create((id, inventory, buffer) -> new HandEquipmentMenu(id, inventory, null)));
     private static final RegistryObject<CreativeModeTab> TAB = TABS.register("bandfolk", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.bandfolk")).icon(() -> LEDGER.get().getDefaultInstance())
-            .displayItems((params, out) -> { out.accept(LEDGER.get()); out.accept(SEAL.get()); })
+            .displayItems((params, out) -> {
+                out.accept(HANDBOOK.get());
+                out.accept(LEDGER.get());
+                out.accept(SEAL.get());
+                out.accept(RECALL_STAFF.get());
+                out.accept(RebelSites.BRICK_ITEM.get());
+            })
             .build());
 
     public Bandfolk(FMLJavaModLoadingContext context) {
@@ -60,6 +68,8 @@ public final class Bandfolk {
         EFFECTS.register(bus);
         ENTITIES.register(bus);
         TABS.register(bus);
+        RebelSites.register(bus);
+        RebelSpawns.register(bus);
         BandConfig.load();
         BandNetwork.register();
         bus.addListener((EntityAttributeModificationEvent event) -> {
@@ -70,7 +80,7 @@ public final class Bandfolk {
             InterModComms.sendTo("astrathief", "storage_access",
                     () -> (ToIntBiFunction<ServerLevel, BlockPos>) BandfolkApi::thiefStorageAccess);
             InterModComms.sendTo("astrathief", "protected_land",
-                    () -> (BiPredicate<ServerLevel, BlockPos>) (level, pos) -> VillageTerritories.at(level, pos) != null);
+                    () -> (BiPredicate<ServerLevel, BlockPos>) VillageTerritories::protectsTerrain);
         });
         bus.addListener((EntityAttributeCreationEvent event) -> event.put(REBEL.get(), RebelEntity.attributes().build()));
         NpcStorageLids.register(MinecraftForge.EVENT_BUS);
@@ -78,6 +88,8 @@ public final class Bandfolk {
         MinecraftForge.EVENT_BUS.addListener(ZombieRaidGoal::keepCurrentTarget);
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, HandFollow::onDamage);
         MinecraftForge.EVENT_BUS.addListener(ModCommands::register);
+        MinecraftForge.EVENT_BUS.addListener(CrewRecall::tick);
+        MinecraftForge.EVENT_BUS.addListener(CrewRecall::stopped);
     }
 
     private static void remapOldHand(MissingMappingsEvent event) {

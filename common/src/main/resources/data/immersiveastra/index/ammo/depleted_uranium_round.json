@@ -1,0 +1,7 @@
+{
+  "name": "immersiveastra.ammo.depleted_uranium_round.name",
+  "tooltip": "immersiveastra.ammo.depleted_uranium_round.tooltip",
+  "display": "immersiveastra:depleted_uranium_round_display",
+  "stack_size": 30,
+  "sort": 6
+}

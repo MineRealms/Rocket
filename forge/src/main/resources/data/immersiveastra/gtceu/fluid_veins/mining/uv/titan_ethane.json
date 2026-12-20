@@ -1,0 +1,14 @@
+{
+  "dimension_filter": [
+    "immersiveastra:titan"
+  ],
+  "weight": 40,
+  "fluid": "gtceu:ethane",
+  "yield": {
+    "min": 215,
+    "max": 330
+  },
+  "depletion_amount": 1000,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

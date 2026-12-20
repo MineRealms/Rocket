@@ -1,0 +1,15 @@
+{
+  "forge:conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "gtceu"
+    }
+  ],
+  "type": "forge:add_features",
+  "biomes": "#immersiveastra:planet_mining/pluto",
+  "features": [
+    "immersiveastra:planet_mining/pluto_quartzite_ore",
+    "immersiveastra:planet_mining/pluto_chromite_ore"
+  ],
+  "step": "underground_ores"
+}

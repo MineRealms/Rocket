@@ -172,7 +172,7 @@ public final class SignalFixture {
                         "signal-workflow.json"), graph);
                 slot = WorkflowStore.get(server).create(ev.id(), OWNER);
                 slot.draft = WorkflowGraph.read(graph);
-                slot.publish();
+                slot.publish(slot.owner, 0L);
                 check(WorkflowProgram.manual(slot), "started real graph");
                 WorkflowStore.get(server).setDirty();
                 phase++;

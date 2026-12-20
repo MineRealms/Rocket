@@ -13,6 +13,7 @@
     "PollutionLegacyGcyrFuelMixin",
     "GcyrOrePropertyMixin",
     "GtcaFoundationRecipeMixin",
+    "GtcaElevatorTakeoverMixin",
     "GtcaPropyneRecipeMixin",
     "GtnnNaquadahReactorRecipeMixin",
     "StationRecipeLogicMixin",

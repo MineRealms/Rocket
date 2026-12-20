@@ -1,0 +1,24 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import net.minecraft.gametest.framework.*;
+import net.minecraftforge.gametest.*;
+import net.minecraftforge.fml.ModList;
+
+@GameTestHolder("bandfolk")
+@PrefixGameTestTemplate(false)
+public final class LineConstructionTests {
+    @GameTest(template="hand_meadow",batch="line_factory",timeoutTicks=1300)
+    public static void production(GameTestHelper t) {
+        if (ModList.get().isLoaded("gtceu")) LineChecks.build(t,false); else t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="line_tech",timeoutTicks=1800)
+    public static void technology(GameTestHelper t) {
+        if (ModList.get().isLoaded("gtceu")) LineChecks.technology(t); else t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="line_copy",timeoutTicks=1300)
+    public static void copy(GameTestHelper t) {
+        if (ModList.get().isLoaded("gtceu")) LineChecks.build(t,true); else t.succeed();
+    }
+}

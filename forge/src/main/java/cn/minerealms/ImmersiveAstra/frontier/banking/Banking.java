@@ -1,10 +1,13 @@
 package cn.minerealms.ImmersiveAstra.frontier.banking;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -16,13 +19,14 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeSpawnEggItem;
 import net.minecraftforge.event.TickEvent;
@@ -58,8 +62,6 @@ public final class Banking {
         bus.addListener((EntityAttributeCreationEvent event) -> event.put(BANKER.get(), InterstellarBanker.attributes().build()));
     }
 
-    public static void displayItems(CreativeModeTab.Output out) { out.accept(EGG.get()); }
-
     @SubscribeEvent public static void visit(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)
                 || player.isSpectator() || !player.isAlive()
@@ -88,11 +90,7 @@ public final class Banking {
         if (!level.getEntities(BANKER.get(), nearby, InterstellarBanker::isAlive).isEmpty()) return false;
         var banker = BANKER.get().create(level);
         if (banker == null) return false;
-        for (var pos : BlockPos.withinManhattan(home, 10, 3, 10)) {
-            double distance = pos.distSqr(home);
-            if (distance >= 25 && distance <= 100 && place(level, banker, pos)) return true;
-        }
-        return false;
+        return placePost(level, banker, home, Vec3.atBottomCenterOf(home).add(0, 1.6, 0), 10, 25, pos -> true, false);
     }
 
     static boolean openPost(ServerLevel level, ServerPlayer visitor, long site, BoundingBox bounds) {
@@ -100,23 +98,59 @@ public final class Banking {
         if (posts.opened.contains(site)) return false;
         var banker = BANKER.get().create(level);
         if (banker == null) return false;
-        for (var pos : BlockPos.withinManhattan(visitor.blockPosition(), 5, 2, 5)) {
-            if (pos.distSqr(visitor.blockPosition()) < 4 || !bounds.isInside(pos) || !place(level, banker, pos)) continue;
-            posts.opened.add(site);
-            posts.setDirty();
-            return true;
+        if (!placePost(level, banker, visitor.blockPosition(), visitor.getEyePosition(), 7, 4, bounds::isInside, true)) return false;
+        posts.opened.add(site);
+        posts.setDirty();
+        return true;
+    }
+
+    private record PostSpot(BlockPos pos, double score) {}
+
+    private static boolean placePost(ServerLevel level, InterstellarBanker banker, BlockPos anchor, Vec3 eyes,
+                                     int range, int minDistance, Predicate<BlockPos> allowed, boolean market) {
+        var spots = new ArrayList<PostSpot>();
+        for (var pos : BlockPos.withinManhattan(anchor, range, market ? 1 : 2, range)) {
+            double distance = pos.distSqr(anchor);
+            if (distance < minDistance || distance > range * range || !allowed.test(pos) || !clearFloor(level, pos)) continue;
+            int walkways = 0;
+            for (var side : Direction.Plane.HORIZONTAL) {
+                var neighbor = pos.relative(side);
+                if (clearFloor(level, neighbor) && clearFloor(level, neighbor.relative(side))) walkways++;
+            }
+            if (walkways < 2) continue;
+            var sight = level.clip(new ClipContext(eyes, Vec3.atBottomCenterOf(pos).add(0, 1.4, 0),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, banker));
+            boolean visible = sight.getType() == HitResult.Type.MISS;
+            if (market && !visible) continue;
+            double openAir = !market && level.canSeeSky(pos) ? 15 : 0;
+            spots.add(new PostSpot(pos.immutable(), walkways * 16 + openAir + (visible ? 12 : 0)
+                    - distance * .3 - Math.abs(pos.getY() - anchor.getY()) * 8));
+        }
+        spots.sort(Comparator.comparingDouble(PostSpot::score).reversed());
+        var arrivals = new HashSet<BlockPos>();
+        if (clearFloor(level, anchor)) arrivals.add(anchor);
+        for (var side : Direction.Plane.HORIZONTAL) {
+            var threshold = anchor.relative(side);
+            if (clearFloor(level, threshold)) arrivals.add(threshold);
+        }
+        if (arrivals.isEmpty()) return false;
+        for (var spot : spots.stream().limit(12).toList()) {
+            var pos = spot.pos();
+            banker.setPos(Vec3.atBottomCenterOf(pos));
+            banker.setOnGround(true);
+            if (!level.noCollision(banker) || !level.isUnobstructed(banker)) continue;
+            var path = banker.getNavigation().createPath(arrivals, 0);
+            if (path == null || !path.canReach()) continue;
+            banker.restrictTo(pos, 5);
+            return level.addFreshEntity(banker);
         }
         return false;
     }
 
-    private static boolean place(ServerLevel level, InterstellarBanker banker, BlockPos pos) {
-        if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos)
-                || !level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above())
-                || !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) return false;
-        banker.setPos(Vec3.atBottomCenterOf(pos));
-        if (!level.noCollision(banker) || !level.isUnobstructed(banker)) return false;
-        banker.restrictTo(pos.immutable(), 5);
-        return level.addFreshEntity(banker);
+    private static boolean clearFloor(ServerLevel level, BlockPos pos) {
+        return level.hasChunkAt(pos) && level.getWorldBorder().isWithinBounds(pos)
+                && level.isEmptyBlock(pos) && level.isEmptyBlock(pos.above())
+                && level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP);
     }
 
     private static final class Posts extends SavedData {

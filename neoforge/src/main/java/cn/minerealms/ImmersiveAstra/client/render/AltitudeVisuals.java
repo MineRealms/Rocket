@@ -73,7 +73,18 @@ public final class AltitudeVisuals {
 
         @SubscribeEvent
         public static void fogColor(ViewportEvent.ComputeFogColor event) {
-            if (!supportedPass() || ShaderpackBridge.isActive() || event.getCamera().getFluidInCamera() != FogType.NONE) return;
+            if (!PlanetVisuals.clearView(event.getCamera())) return;
+            var level = Minecraft.getInstance().level;
+            var profile = PlanetVisuals.profile(level);
+            if (profile != null) {
+                if (ShaderpackBridge.isActive() || !level.canSeeSky(event.getCamera().getBlockPosition())) return;
+                var fog = PlanetVisuals.rgb(profile.fog()).mul(Mth.lerp(PlanetVisuals.daylight(level), 0.35f, 1f));
+                event.setRed(fog.x);
+                event.setGreen(fog.y);
+                event.setBlue(fog.z);
+                return;
+            }
+            if (!supportedPass() || ShaderpackBridge.isActive()) return;
             if (ClientStationScene.active() || ShaderpackBridge.lunarSurface(Minecraft.getInstance().level.dimension())) {
                 event.setRed(0);
                 event.setGreen(0);
@@ -127,9 +138,29 @@ public final class AltitudeVisuals {
 
         @SubscribeEvent
         public static void planet(RenderLevelStageEvent event) {
-            if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY || !supportedPass()
-                    || ShaderpackBridge.isActive()) return;
+            if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY || ShaderpackBridge.isActive()) return;
             Camera camera = event.getCamera();
+            var vista=AtmosphereRenderer.cabin(camera.getPosition());
+            if(vista!=null&&!ShaderpackBridge.isActive()&&OrbitShaders.sky()!=null){
+                float t=event.getPartialTick().getGameTimeDeltaPartialTick(false);
+                var pose=event.getPoseStack();
+                pose.pushPose();
+                try(RenderState ignored=new RenderState()){
+                    pose.mulPose(vista.sceneRotation(t));
+                    AtmosphereRenderer.render(pose,ClientFlightState.transitionAltitude(),t,1);
+                }finally{pose.popPose();}
+                return;
+            }
+            if (PlanetVisuals.profile(Minecraft.getInstance().level) != null && OrbitShaders.sky() != null) {
+                if (PlanetVisuals.clearView(camera)) {
+                    try (RenderState ignored = new RenderState()) {
+                        AtmosphereRenderer.render(event.getPoseStack(), camera.getPosition().y,
+                                event.getPartialTick().getGameTimeDeltaPartialTick(false), 1);
+                    }
+                }
+                return;
+            }
+            if (!supportedPass()) return;
             if (camera.getEntity() == null) return;
             double h = height(camera);
             if (!Double.isFinite(h)) return;

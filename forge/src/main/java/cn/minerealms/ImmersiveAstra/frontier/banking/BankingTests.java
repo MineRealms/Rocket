@@ -73,7 +73,10 @@ public final class BankingTests {
         level.setBlockAndUpdate(bankFloor, Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(bankFloor.above(), Blocks.AIR.defaultBlockState());
         level.setBlockAndUpdate(bankFloor.above(2), Blocks.AIR.defaultBlockState());
-        test.assertTrue(Banking.openHomePost(level, home), "The banker could not find safe ground near home");
+        test.assertTrue(!Banking.openHomePost(level, home), "The banker appeared on an isolated ledge");
+        for (var floor : BlockPos.betweenClosed(home.offset(-1, -1, -3), home.offset(10, -1, 3)))
+            level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        test.assertTrue(Banking.openHomePost(level, home), "The banker could not find an accessible open area near home");
         test.assertTrue(!Banking.openHomePost(level, home.offset(1, 0, 0)),
                 "A second house spawned a banker next to the first");
         var bankers = level.getEntities(Banking.BANKER.get(), new AABB(home).inflate(12), InterstellarBanker::isAlive);

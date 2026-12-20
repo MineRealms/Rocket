@@ -5,7 +5,6 @@ import cn.minerealms.ImmersiveAstra.lunar.DockingPose;
 import cn.minerealms.ImmersiveAstra.lunar.LunarCraftEntity;
 import cn.minerealms.ImmersiveAstra.rocket.CapsuleSafety;
 import cn.minerealms.ImmersiveAstra.station.airlock.StationPressure;
-import com.gregtechceu.gtceu.common.data.GTBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -71,7 +70,7 @@ public final class StationLunarPort {
             var pos = station.anchor().offset(cell.getKey());
             if (!level.hasChunkAt(pos) || level.getBlockEntity(pos) != null) return false;
             var actual = level.getBlockState(pos);
-            if (replaces(cell.getKey()) ? !actual.is(GTBlocks.CASING_STEEL_SOLID.get()) : !actual.isAir()) return false;
+            if (replaces(cell.getKey()) ? !StationSkin.rib(actual) : !actual.isAir()) return false;
         }
         for (var cell : Blueprint.CELLS.entrySet()) level.setBlockAndUpdate(station.anchor().offset(cell.getKey()), cell.getValue());
         station.lunarCollar = true;
@@ -84,7 +83,7 @@ public final class StationLunarPort {
         static final Map<BlockPos, BlockState> CELLS = create();
         private static Map<BlockPos, BlockState> create() {
             var cells = new LinkedHashMap<BlockPos, BlockState>();
-            var frame = GTBlocks.CASING_STEEL_SOLID.get().defaultBlockState();
+            var frame = StationBlocks.RIB.get().defaultBlockState();
             for (int x = -2; x <= 0; x++) for (int y = 0; y <= 3; y++) for (int z = -3; z <= -1; z++) {
                 if (y != 1 && y != 2 || z != -2) cells.put(new BlockPos(x, y, z), frame);
             }
@@ -102,14 +101,15 @@ public final class StationLunarPort {
             var pos = station.anchor().offset(entry.getKey());
             if (!level.hasChunkAt(pos)) return false;
             var actual = level.getBlockState(pos);
-            if (!actual.is(entry.getValue().getBlock()) || actual.is(StationBlocks.BULKHEAD.get())
+            if (!StationSkin.matches(actual, entry.getValue().getBlock()) || actual.is(StationBlocks.BULKHEAD.get())
                     && actual.getValue(BlockStateProperties.AXIS) != AXIS) return false;
         }
         return true;
     }
 
     public static boolean ready(ServerLevel level, StationData.Station station) {
-        return station.lunarCollar && station.status == StationData.Status.READY && intact(level, station);
+        return level.dimension().equals(StationService.host(level.getServer())) && station.lunarCollar
+                && station.status == StationData.Status.READY && intact(level, station);
     }
 
     static boolean replaces(BlockPos local) { return INNER_GATE.panels().contains(local); }
@@ -120,7 +120,7 @@ public final class StationLunarPort {
     }
 
     public static boolean cycle(ServerLevel level, StationData.Station station, boolean open) {
-        if (!station.lunarCollar) return false;
+        if (!level.dimension().equals(StationService.host(level.getServer())) || !station.lunarCollar) return false;
         if (!open && OUTER_GATE.panels().stream().allMatch(cell -> StationBulkhead.seals(level.getBlockState(station.anchor().offset(cell)), AXIS))) return true;
         if (!StationTopology.cycle(level, station, OUTER_GATE, open)) return false;
         StationPressure.invalidate(level, station);
@@ -128,7 +128,7 @@ public final class StationLunarPort {
     }
 
     public static Vec3 transfer(ServerLevel level, StationData.Station station, Player actor) {
-        if (!ready(level, station) || station.travel != StationData.Travel.IDLE || station.oxygen <= 0
+        if (actor.level() != level || !ready(level, station) || station.travel != StationData.Travel.IDLE || station.oxygen <= 0
                 || station.energy <= 0 || station.absorber <= 0 || !station.accessible(actor.getUUID())) return null;
         var feet = Vec3.atBottomCenterOf(station.anchor().offset(OUTER.east()));
         return StationPressure.habitable(level, station, feet.add(0, 1.6, 0))

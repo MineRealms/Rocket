@@ -1,6 +1,6 @@
 package cn.minerealms.ImmersiveAstra.lunar;
 
-import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.hv.*;
 import cn.minerealms.ImmersiveAstra.hv.gt.*;
 import cn.minerealms.ImmersiveAstra.station.*;
@@ -27,7 +27,6 @@ import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.items.ItemStackHandler;
@@ -36,7 +35,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /** Opt-in business verification using manufactured hardware inputs and a fake pilot. */
-@Mod.EventBusSubscriber(modid=IA.MODID)
 public final class LunarVerification extends SavedData {
     private static final UUID OWNER=UUID.nameUUIDFromBytes("astra-lunar-server-fixture".getBytes(StandardCharsets.US_ASCII));
     private static final UUID OTHER=UUID.nameUUIDFromBytes("astra-lunar-other-owner".getBytes(StandardCharsets.US_ASCII));
@@ -48,7 +46,7 @@ public final class LunarVerification extends SavedData {
     private double initialPropellant;
     private final JsonArray checks=new JsonArray();
     private transient FakePlayer pilot;
-    private boolean sawTurnJets, sawApproachJets, sawSoftCapture;
+    private boolean sawTurnJets, sawApproachJets, sawSoftCapture, sawStationApproach;
     private UUID rendezvousCarrier;
     private static boolean enabled(){return Boolean.getBoolean("astra.lunar.fixture");}
     private static boolean constructionOnly(){return Boolean.getBoolean("astra.lunar.fixtureConstructionOnly");}
@@ -142,13 +140,11 @@ public final class LunarVerification extends SavedData {
         var nbt = ship.saveWithoutId(new CompoundTag());
         nbt.putUUID("Station", room.id);
         nbt.putInt("Docking", 3);
-        nbt.putBoolean("CollarBerth", true);
+        nbt.putBoolean("AxialBerth", true);
         nbt.putString("MissionPurpose", "CREW");
         nbt.putString("Flight", new Gson().toJson(flight.snapshot()));
         ship.load(nbt);
-        var face = HvMeshData.hardpoint(HvVehicle.C20,"c20","hatch_center")
-                .add(.25, -HvVehicle.C20.payloadOrigin, 0);
-        ship.setPos(StationTemplate.crewMatingFace(room).subtract(DockingPose.rotate(ship.visualRotation(),face)));
+        ship.setPos(HvRocketEntity.crewNoseBerth(room));
         host.getChunkAt(ship.blockPosition());
         if (!host.addFreshEntity(ship)) throw new IllegalStateException("C20 seed rejected");
         room.dock(ship.getUUID(), flight.totalMass());
@@ -364,7 +360,7 @@ public final class LunarVerification extends SavedData {
                 var carrier=restoredCrew(server);
                 var actor=pilot(host);
                 if (actor.getVehicle()==carrier) {
-                    carrier.crewControl(actor,0,stageTicks<15?1:0,0,stageTicks>=15);
+                    carrier.crewControl(actor,0,0,0,stageTicks>=15);
                     return;
                 }
                 var berth=StationTemplate.crewVestibule(host,s,actor);
@@ -423,6 +419,14 @@ public final class LunarVerification extends SavedData {
                 var lander=LunarCraftEntity.forStation(host,station);if(lander==null)return;
                 if(lander.phase()==LunarCraftEntity.Phase.FAILED)throw new IllegalStateException(lander.state().toString());
                 if (lander.phase()==LunarCraftEntity.Phase.APPROACH) {
+                    if (!sawStationApproach) {
+                        var actor = pilot(host);
+                        check("lander and pilot cross together before acquiring the collar",
+                                lander.level() == host && actor.level() == host && actor.getVehicle() == lander
+                                        && lander.transfers() == 2 && host.getEntity(lander.getUUID()) == lander,
+                                lander.level().dimension().location());
+                        sawStationApproach = true;
+                    }
                     var snapshot = lander.state();
                     sawTurnJets |= snapshot.getString("Capture").equals("TURN") && snapshot.getInt("Jets") != 0;
                     sawApproachJets |= snapshot.getString("Capture").equals("APPROACH") && snapshot.getInt("Jets") != 0;
@@ -432,7 +436,8 @@ public final class LunarVerification extends SavedData {
                 if(lander.phase()!=LunarCraftEntity.Phase.DOCKED)return;
                 var receiver = carrierOnly() ? LunarCarrierPort.pose(restoredCrew(server)) : StationLunarPort.pose(s);
                 var upperAxis = DockingPose.rotate(lander.attitude(),new Vec3(0,1,0));
-                check("turn and closing maneuvers drive RCS before soft capture",sawTurnJets&&sawApproachJets&&sawSoftCapture,lander.state());
+                check("turn and closing maneuvers drive RCS before soft capture",
+                        sawStationApproach && sawTurnJets && sawApproachJets && sawSoftCapture,lander.state());
                 check("hard lock joins opposing mating faces",(carrierOnly() ? lander.hardDockedTo(restoredCrew(server).getUUID()) : lander.sealsStationPort(s))
                         && upperAxis.dot(receiver.outward())<-.998
                         && lander.matingSurface().distanceTo(receiver.center())<.03,lander.matingSurface());
@@ -446,12 +451,16 @@ public final class LunarVerification extends SavedData {
             case "EXIT_LANDER": {
                 var actor=pilot(host);
                 var lander=LunarCraftEntity.forStation(host,station);
+                if (actor.level() != host || lander.level() != host || lander.transfers() != 2)
+                    throw new IllegalStateException("Crossed a dimension while passing through the collar");
                 if(actor.getVehicle()==lander){lander.control(actor,0,0,0,0,true);return;}
                 if (carrierOnly()) {
                     check("pilot transfers directly from the lander into the C20 nose",actor.getVehicle()==restoredCrew(server)&&!lander.tunnelOpen(),lander.state());
                 } else {
+                    var feet = StationLunarPort.transfer(host, s, actor);
                     check("pilot transfers through the equalized collar into the block station",!actor.isPassenger()
-                            && !lander.tunnelOpen() && StationLunarPort.transfer(host,s,actor)!=null,lander.state());
+                            && !lander.tunnelOpen() && feet != null && actor.position().distanceToSqr(feet) < .04,
+                            "pilot=" + actor.position() + ", vestibule=" + feet + ", hatchOpen=" + lander.tunnelOpen());
                 }
                 next("RETURN_TO_EARTH_SETUP");break;
             }
@@ -540,7 +549,7 @@ public final class LunarVerification extends SavedData {
         }
         return out;
     }
-    @SubscribeEvent public static void commands(RegisterCommandsEvent event){event.getDispatcher().register(Commands.literal("astra").then(Commands.literal("lunar").requires(c->c.hasPermission(2))
+    @SubscribeEvent public static void commands(RegisterCommandsEvent event){IaCommands.mount(event.getDispatcher(), IaCommands.admin().then(Commands.literal("lunar").requires(c->c.hasPermission(2))
         .then(Commands.literal("rendezvous_fixture").executes(c->{var f=get(c.getSource().getServer());try{f.rendezvousFixture(c.getSource().getServer());}catch(Exception e){f.fail(e);}c.getSource().sendSuccess(()->Component.literal("ASTRA_LUNAR_STATUS "+f.status(c.getSource().getServer())),false);return f.result.equals("FAIL")?0:1;}))
         .then(Commands.literal("fixture").executes(c->{get(c.getSource().getServer()).fixture(c.getSource().getServer());c.getSource().sendSuccess(()->Component.literal("ASTRA_LUNAR_FIXTURE READY"),false);return 1;}))
         .then(Commands.literal("verify").then(Commands.literal("start").executes(c->{var s=get(c.getSource().getServer());require(c.getSource().getServer());if(!s.built||!s.stage.equals("FIXTURE_READY"))throw new IllegalStateException("Fresh fixture required");s.next("FORMING");c.getSource().sendSuccess(()->Component.literal("ASTRA_LUNAR_VERIFY STARTED"),false);return 1;}))

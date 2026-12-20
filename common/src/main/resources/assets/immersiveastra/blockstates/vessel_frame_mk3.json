@@ -1,0 +1,9 @@
+{
+  "multipart": [
+    {
+      "apply": {
+        "model": "immersiveastra:block/vessel_frame_mk3"
+      }
+    }
+  ]
+}

@@ -15,7 +15,8 @@
     {
       "modId": "kotlinforforge",
       "file": "kotlinforforge-5.7.0-all.jar",
-      "sha256": "bf1d4eecc6f3572c8285967207c0ad9b51ea6158e3006689229bbd64d51ffb27"
+      "sha256": "bf1d4eecc6f3572c8285967207c0ad9b51ea6158e3006689229bbd64d51ffb27",
+      "url": "https://cdn.modrinth.com/data/ordsPcFz/versions/uZAwdzAR/kotlinforforge-5.7.0-all.jar"
     },
     {
       "modId": "gtca",

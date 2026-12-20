@@ -39,7 +39,7 @@ def parse_status(line):
     return status
 
 
-def query(report, console, phase, command="astra lunar status", timeout=20):
+def query(report, console, phase, command="ia op lunar status", timeout=20):
     entry = console.send(command, REPLY_RE, timeout=timeout)
     entry["phase"] = phase
     report["commands"].append(entry)
@@ -134,7 +134,7 @@ def main():
         base.VALIDATION.mkdir(parents=True, exist_ok=True)
         console = base.boot(prefix, "boot1", report, state)
         if focused:
-            query(report, console, "boot1", "astra lunar rendezvous_fixture", timeout=120)
+            query(report, console, "boot1", "ia op lunar rendezvous_fixture", timeout=120)
             terminal = wait_for(report, console, "boot1", lambda status: status["result"] == "PASS")
             report["serverChecks"] = terminal["checks"]
             report["snapshots"]["terminal"] = terminal
@@ -143,8 +143,8 @@ def main():
             base.shutdown(report, state, "boot1")
             report["result"] = "PASS"
             return 0
-        base.command(report, console, "boot1", "astra lunar fixture", re.compile(r"ASTRA_LUNAR_FIXTURE READY"))
-        base.command(report, console, "boot1", "astra lunar verify start", re.compile(r"ASTRA_LUNAR_VERIFY STARTED"))
+        base.command(report, console, "boot1", "ia op lunar fixture", re.compile(r"ASTRA_LUNAR_FIXTURE READY"))
+        base.command(report, console, "boot1", "ia op lunar verify start", re.compile(r"ASTRA_LUNAR_VERIFY STARTED"))
         if args.construction_only:
             terminal = wait_for(report, console, "boot1", lambda status: status["result"] == "PASS")
             report["serverChecks"] = terminal["checks"]
@@ -165,13 +165,13 @@ def main():
         base.command(report, console, "boot1", "save-all flush", base.SAVED_RE)
         base.shutdown(report, state, "boot1")
         console = base.boot(prefix, "boot2", report, state)
-        restored = query(report, console, "boot2", "astra lunar persisted")
+        restored = query(report, console, "boot2", "ia op lunar persisted")
         report["snapshots"]["restored"] = restored
         for field in PERSISTED_FIELDS:
             if field not in checkpoint or field not in restored:
                 raise RuntimeError(f"Missing restart field {field}")
             base.check(report, f"restart preserves {field}", checkpoint[field] == restored[field], {"before": checkpoint[field], "after": restored[field]})
-        query(report, console, "boot2", "astra lunar verify resume")
+        query(report, console, "boot2", "ia op lunar verify resume")
         wait_for(report, console, "boot2", lambda status: status["stage"] != "RESUMING", timeout=60)
         terminal = wait_for(report, console, "boot2", lambda status: status["result"] == "PASS")
         report["snapshots"]["terminal"] = terminal

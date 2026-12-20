@@ -18,7 +18,10 @@ import static cn.minerealms.ImmersiveAstra.launch.gt.ServiceHatches.Role.*;
 public final class HvMachines {
     public static MultiblockMachineDefinition LP0,LP1,LP2,LP3,TEST_STAND,TELEMETRY,PHOTOVOLTAIC;
     private HvMachines(){}
-    public static void init(IEventBus bus){bus.addGenericListener(MachineDefinition.class,HvMachines::register);}
+    public static void init(IEventBus bus) {
+        bus.addGenericListener(MachineDefinition.class, HvMachines::register);
+        MissionControlUI.register();
+    }
     private static void register(GTCEuAPI.RegisterEvent<ResourceLocation,MachineDefinition> event){
         LP0=define("proto_launch_pad","LP-0 Prototype Launch Pad",HvGroundMachine.Kind.LP0,HvLayout.pad(HvVehicle.P01));
         LP1=define("light_launch_pad","LP-1 Light Launch Pad",HvGroundMachine.Kind.LP1,HvLayout.pad(HvVehicle.L10));

@@ -1,12 +1,15 @@
 package cn.minerealms.ImmersiveAstra.station;
 
+import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
+import cn.minerealms.ImmersiveAstra.environment.Habitats;
+import cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic;
+import net.minecraft.world.entity.player.Player;
 import cn.minerealms.ImmersiveAstra.platform.forge.UniverseClockSavedData;
 import cn.minerealms.ImmersiveAstra.station.airlock.StationPressure;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.multiblock.MultiblockControllerMachine;
 import com.gregtechceu.gtceu.api.recipe.GTRecipe;
-import com.gregtechceu.gtceu.common.data.GTBlocks;
 import com.gregtechceu.gtceu.common.data.GTMaterials;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.EnergyHatchPartMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.FluidHatchPartMachine;
@@ -18,6 +21,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
@@ -25,7 +30,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -47,9 +51,10 @@ final class StationModuleVerification {
     private StationModuleVerification() {}
 
     static void commands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("astra").then(Commands.literal("station_fixture")
+        IaCommands.mount(event.getDispatcher(), IaCommands.admin().then(Commands.literal("station")
                 .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("build").executes(context -> execute(context.getSource(), "build")))
+                .then(Commands.literal("respawn").executes(context -> execute(context.getSource(), "respawn")))
                 .then(Commands.literal("hold").executes(context -> execute(context.getSource(), "hold")))
                 .then(Commands.literal("verify").executes(context -> execute(context.getSource(), "verify")))
                 .then(Commands.literal("inspect").executes(context -> execute(context.getSource(), "inspect")))
@@ -64,10 +69,12 @@ final class StationModuleVerification {
             var data = StationData.get(server);
             var owner = source.getPlayer() == null ? ACTOR : source.getPlayer().getUUID();
             var station = data.owned(owner).stream().filter(found -> found.name.equals(NAME)).findFirst().orElse(null);
-            if (action.equals("build")) {
+            if (action.equals("build") || action.equals("respawn")) {
                 check(station == null, "fixture already exists for this player");
                 station = data.reserve(owner, NAME);
-                build(level, station);
+                buildCore(level, station);
+                if (action.equals("respawn")) verifyRespawnAnchors(level, station);
+                else finishFixture(level, station);
                 data.setDirty();
             } else {
                 check(station != null, "fixture missing");
@@ -93,7 +100,7 @@ final class StationModuleVerification {
         }
     }
 
-    private static void build(ServerLevel level, StationData.Station station) {
+    private static void buildCore(ServerLevel level, StationData.Station station) {
         var anchor = station.anchor();
         hold(level, station);
         for (var cell : StationTemplate.cells(station)) level.setBlock(anchor.offset(cell.local()), cell.state(), 2);
@@ -104,7 +111,57 @@ final class StationModuleVerification {
         station.energy = 400_000;
         station.oxygen = station.absorber = 3600;
         station.status = StationData.Status.READY;
-        finishFixture(level, station);
+    }
+
+    private static void verifyRespawnAnchors(ServerLevel level, StationData.Station station) {
+        var crew = fixtureCrew(level, station);
+        var earth = level.getServer().overworld();
+        BlockPos earthSpawn = earth.getSharedSpawnPos();
+        crew.setRespawnPosition(earth.dimension(), earthSpawn, 0, false, false);
+        buildModule(level, station, HV_WORKSHOP);
+        BlockPos a = placementForRespawnTest(level, station);
+        placeAndUseAnchor(level, crew, a);
+        check(earthSpawn.equals(crew.getRespawnPosition()) && earth.dimension().equals(crew.getRespawnDimension()),
+                "HV station must leave the existing spawn alone");
+        level.removeBlock(a, false);
+
+        buildModule(level, station, EV_WORKSHOP);
+        placeAndUseAnchor(level, crew, a);
+        check(a.equals(crew.getRespawnPosition()) && level.dimension().equals(crew.getRespawnDimension()),
+                "EV station must bind its anchor");
+        check(Player.findRespawnPositionAndUseSpawnBlock(level, a, 0, false, false).isPresent(),
+                "Vanilla death respawn must resolve a safe landing beside the EV anchor");
+
+        BlockPos b = placementForRespawnTest(level, station);
+        placeAndUseAnchor(level, crew, b);
+        check(!a.equals(b) && b.equals(crew.getRespawnPosition()), "The latest activated anchor must replace the first one");
+        check(Player.findRespawnPositionAndUseSpawnBlock(level, b, 0, false, false).isPresent(),
+                "Latest anchor must resolve to a landing");
+        level.removeBlock(b, false);
+        check(Player.findRespawnPositionAndUseSpawnBlock(level, b, 0, false, false).isEmpty(),
+                "A broken anchor must fall back to vanilla world spawn");
+        level.removeBlock(a, false);
+    }
+
+    private static BlockPos placementForRespawnTest(ServerLevel level, StationData.Station station) {
+        for (BlockPos pos : BlockPos.betweenClosed(station.anchor().offset(-2, 1, -7), station.anchor().offset(5, 1, 8))) {
+            if (!level.isEmptyBlock(pos) || !Habitats.sample(level, pos).breathable()) continue;
+            for (Direction direction : Direction.Plane.HORIZONTAL) {
+                BlockPos feet = pos.relative(direction);
+                if (level.isEmptyBlock(feet) && level.isEmptyBlock(feet.above())
+                        && level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP)
+                        && Habitats.sample(level, feet).breathable() && Habitats.sample(level, feet.above()).breathable()) {
+                    return pos.immutable();
+                }
+            }
+        }
+        throw new IllegalStateException("No sealed respawn anchor site in verification station");
+    }
+
+    private static void placeAndUseAnchor(ServerLevel level, net.minecraftforge.common.util.FakePlayer actor, BlockPos pos) {
+        var state = HabitatCivic.RESPAWN_ANCHOR.get().defaultBlockState();
+        level.setBlockAndUpdate(pos, state);
+        state.use(level, actor, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
     }
 
     private static void hold(ServerLevel level, StationData.Station station) {
@@ -215,8 +272,8 @@ final class StationModuleVerification {
         var state = switch (cell) {
             case 'S' -> StationModules.machine(module).getBlock().defaultBlockState();
             case 'C' -> StationBlocks.CASING.get().defaultBlockState();
-            case 'F' -> StationBlocks.FLOOR.get().defaultBlockState();
-            case 'R' -> GTBlocks.CASING_STEEL_SOLID.get().defaultBlockState();
+            case 'F' -> StationBlocks.CASING.get().defaultBlockState();
+            case 'R' -> StationBlocks.RIB.get().defaultBlockState();
             case 'P', 'D' -> StationBulkhead.panel(module.facing(layout).getAxis());
             case 'W' -> StationBlocks.WINDOW.get().defaultBlockState();
             case 'G' -> StationEquipment.FIELD_PANEL.get().defaultBlockState();
@@ -238,13 +295,17 @@ final class StationModuleVerification {
 
     private static Item item(String id) { return ForgeRegistries.ITEMS.getValue(ResourceLocation.parse("immersiveastra:" + id)); }
 
-    private static void verifyVerticalTransfer(ServerLevel level, StationData.Station station) {
+    private static void verifyVerticalTransfer(ServerLevel level, StationData.Station station, Player crew) {
         var anchor = station.anchor();
         var layout = station.layout();
         check(StationTemplate.matches(level, station), "starter remains intact after all industrial modules are installed");
         for (var direction : Direction.values()) {
             var local = StationTopology.port(layout, StationTopology.CENTER_Y, direction).lower();
-            check(level.getBlockState(anchor.offset(local)).is(StationBlocks.BULKHEAD.get()), "node has a port on each face");
+            if (station.openPassages && (direction == Direction.NORTH || direction.getAxis().isVertical())) {
+                check(level.isEmptyBlock(anchor.offset(local)), "connected ports open directly into the network");
+            } else {
+                check(level.getBlockState(anchor.offset(local)).is(StationBlocks.BULKHEAD.get()), "unused or modular ports retain their seals");
+            }
         }
         check(StationModule.VACUUM.position(anchor, layout).getY() > station.core().getY()
                 && StationModule.CLEANROOM.position(anchor, layout).getY() < station.core().getY(), "industrial decks occupy three elevations");
@@ -252,9 +313,11 @@ final class StationModuleVerification {
             var opening = anchor.offset(StationTopology.port(layout, StationTopology.CENTER_Y, direction).lower());
             var gate = StationTopology.gate(station, opening);
             check(gate != null && gate.axis() == Direction.Axis.Y && gate.panels().size() == 2, "paired vertical hatches");
-            check(StationTopology.cycle(level, station, gate, true), "shaft opens without breaching pressure");
+            if (!station.openPassages)
+                check(StationTopology.cycle(level, station, gate, true), "legacy shaft opens without breaching pressure");
             check(StationTopology.pressure(level, station).habitable().containsAll(gate.panels()), "shaft stays pressurized");
-            check(StationTopology.cycle(level, station, gate, false), "vertical bulkhead closes");
+            if (!station.openPassages)
+                check(StationTopology.cycle(level, station, gate, false), "legacy vertical bulkhead closes");
         }
         for (var module : StationModule.values()) {
             if (module == EV_WORKSHOP) continue;
@@ -274,7 +337,24 @@ final class StationModuleVerification {
             check(StationTopology.cycle(level, station, gate, false), module + " bulkhead isolates the machine room");
         }
         for (var cell : StationTemplate.cells(station)) {
-            check(!cell.state().is(Blocks.IRON_DOOR) && !cell.state().is(Blocks.IRON_TRAPDOOR), "starter uses pressure hatches");
+            check(!(cell.state().getBlock() instanceof DoorBlock) && !cell.state().is(Blocks.IRON_TRAPDOOR)
+                    && (!station.openPassages || !cell.state().is(Blocks.LADDER)), "starter uses clear passages and external pressure seals");
+        }
+        if (station.openPassages) {
+            var layoutStart = layout.serviceLength - 1;
+            for (int z = layoutStart; z <= layout.nodeZ - 2; z++) {
+                var local = new BlockPos(2, 1, z);
+                check(level.isEmptyBlock(anchor.offset(local)) && !level.isEmptyBlock(anchor.offset(local.above())),
+                        "service tunnel keeps a straight one-block airway");
+                check(StationTopology.pressure(level, station).habitable().contains(local), "service tunnel retains pressure");
+                var feet = Vec3.atBottomCenterOf(anchor.offset(local));
+                var low = crew.getDimensions(Pose.SWIMMING);
+                check(level.noCollision(crew, low.makeBoundingBox(feet).deflate(1e-7))
+                                && level.noCollision(crew, low.makeBoundingBox(feet.add(0, 0, .5)).deflate(1e-7)),
+                        "the swimming player fits both inside the airway and across its cell boundary");
+                check(!level.noCollision(crew, crew.getDimensions(Pose.STANDING).makeBoundingBox(feet).deflate(1e-7)),
+                        "the airway requires a low pose");
+            }
         }
         var blank = StationTopology.gate(station,
                 anchor.offset(StationTopology.port(layout, StationTopology.CENTER_Y + layout.levelSpacing, Direction.WEST).lower()));
@@ -304,7 +384,7 @@ final class StationModuleVerification {
         check(StationPressure.habitable(level, station, inside), "closed breach restores pressure");
         var crew = fixtureCrew(level, station);
         check(StationTemplate.dockTransfer(level, station, crew) != null, "moored crew can arrive inside the service module");
-        verifyVerticalTransfer(level, station);
+        verifyVerticalTransfer(level, station, crew);
         var link = anchor.offset(StationTopology.port(station.layout(), ASSEMBLY).lower());
         var cap = level.getBlockState(link);
         level.setBlock(link, Blocks.AIR.defaultBlockState(), 3);

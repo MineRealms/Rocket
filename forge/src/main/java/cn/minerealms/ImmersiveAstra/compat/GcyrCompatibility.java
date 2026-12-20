@@ -27,6 +27,12 @@ public final class GcyrCompatibility {
         return modMethods("gcyr", target, signatures);
     }
 
+    public static boolean codecFuelBuilder() {
+        return modMethods("gcyr","argent_matter.gcyr.data.recipe.builder.RocketFuelRecipeBuilder",
+                "rocketFuel(Lnet/minecraft/world/level/material/Fluid;FI)Largent_matter/gcyr/data/recipe/builder/RocketFuelRecipeBuilder;",
+                "save(Ljava/util/function/Consumer;Lnet/minecraft/resources/ResourceLocation;)V");
+    }
+
     private static boolean modMethods(String modId, String target, String... signatures) {
         var mods = FMLLoader.getLoadingModList();
         if (mods == null || mods.getModFileById(modId) == null) return false;

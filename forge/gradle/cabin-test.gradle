@@ -1,0 +1,17 @@
+// Dedicated, isolated Forge GameTest run with only the cabin fixtures.
+gradle.afterProject { p ->
+    if (p == p.rootProject && p.plugins.hasPlugin('net.minecraftforge.gradle')) {
+        p.sourceSets.main.java.srcDir p.file('src/cabinTest/java')
+        p.tasks.named('processResources') {
+            from(p.file('src/main/resources/data/immersiveastra/structures/venus_underground_base.nbt')) {
+                into 'data/iacabin/structures'
+                rename { 'shell.nbt' }
+            }
+        }
+        p.minecraft.runs.named('gameTestServer') {
+            workingDir.set(p.layout.buildDirectory.dir('cabin-game-test/'+System.currentTimeMillis()))
+            systemProperty 'forge.enabledGameTestNamespaces','iacabin'
+        }
+        p.tasks.matching { it.name == 'runGameTestServer' }.configureEach { maxHeapSize = '3000m' }
+    }
+}

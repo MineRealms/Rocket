@@ -15,7 +15,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 /** Retrofit the designed pressure interfaces. Existing player-built machinery is never replaced. */
@@ -111,7 +110,7 @@ public final class StationPorts {
     }
 
     private static boolean replaceable(BlockState state) {
-        return state.isAir() || state.is(StationBlocks.CASING.get()) || state.is(StationBlocks.FLOOR.get())
+        return state.isAir() || cn.minerealms.ImmersiveAstra.station.StationSkin.deck(state) || state.is(StationBlocks.RIB.get())
                 || state.is(GTBlocks.CASING_STEEL_SOLID.get()) || state.is(GTBlocks.CASING_STAINLESS_CLEAN.get());
     }
 

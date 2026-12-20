@@ -5,8 +5,9 @@
       "rolls": 1,
       "entries": [
         {
-          "type": "minecraft:item",
-          "name": "immersiveastra:freight_green_signal_wire"
+          "type": "minecraft:tag",
+          "expand": false,
+          "name": "immersiveastra:optional_drop/freight_green_signal_wire"
         }
       ],
       "conditions": [

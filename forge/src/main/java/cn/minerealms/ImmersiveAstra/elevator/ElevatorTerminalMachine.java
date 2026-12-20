@@ -18,11 +18,17 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
+import com.lowdragmc.lowdraglib.gui.widget.WidgetGroup;
+import com.lowdragmc.lowdraglib.gui.widget.ButtonWidget;
+import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
+import com.lowdragmc.lowdraglib.gui.texture.ColorRectTexture;
 import java.util.List;
 import java.util.UUID;
 
 public final class ElevatorTerminalMachine extends MultiblockControllerMachine
         implements IDisplayUIMachine, StationRelayController {
+    @Override public void asyncCheckPattern(long period) { ElevatorFormation.schedule(this, period); }
+
     private static final ManagedFieldHolder FIELDS =
             new ManagedFieldHolder(ElevatorTerminalMachine.class, MultiblockControllerMachine.MANAGED_FIELD_HOLDER);
     private final ElevatorTerminalLayout layout;
@@ -184,31 +190,63 @@ public final class ElevatorTerminalMachine extends MultiblockControllerMachine
 
     @Override
     public ModularUI createUI(Player player) {
-        int width = ControlPanel.WIDTH;
-        var ui = ControlPanel.open(width, 246, this, player, getDefinition().getBlock().getDescriptionId())
-                .widget(ControlPanel.details(7, 31, width - 14, 90, getLevel().isClientSide ? null : this::addDisplayText))
-                .widget(ControlPanel.meters(125, width, 2, getLevel().isClientSide ? null : this::laneMeters));
+        int width=374;
+        var ui=new ModularUI(width,246,this,player).background(new ColorRectTexture(0xff101b24));
+        var equipment=new WidgetGroup(0,0,width,246);
+        equipment.addWidget(ControlPanel.details(7, 31, width - 14, 90, getLevel().isClientSide ? null : this::addDisplayText));
+        equipment.addWidget(ControlPanel.meters(125, width, 2, getLevel().isClientSide ? null : this::laneMeters));
         String key = "immersiveastra.elevator.control.";
-        ui.widget(ControlPanel.button(7, 176, 176, 20, key + (layout.ground ? "register" : "activate"), () -> activate(player)));
-        ui.widget(ControlPanel.button(190, 176, 176, 20, key + "board", () -> {
+        equipment.addWidget(ControlPanel.button(7, 176, 176, 20, key + (layout.ground ? "register" : "activate"), () -> activate(player)));
+        equipment.addWidget(ControlPanel.button(190, 176, 176, 20, key + "board", () -> {
             if (player instanceof ServerPlayer server && !ElevatorTrips.board(server, this, -1))
                 player.displayClientMessage(Component.translatable(key + "no_cabin"), false);
         }));
-        ui.widget(ControlPanel.button(7, 199, 176, 20, key + "freight", () -> {
+        equipment.addWidget(ControlPanel.button(7, 199, 176, 20, key + "freight", () -> {
             if (player instanceof ServerPlayer server) ElevatorTrips.dispatch(server, this, -1);
         }));
-        ui.widget(ControlPanel.button(190, 199, 176, 20, key + (layout.ground ? "access" : "airlock"), () -> {
+        equipment.addWidget(ControlPanel.button(190, 199, 176, 20, key + (layout.ground ? "access" : "airlock"), () -> {
             if (layout.ground) installGroundAccess(player);
             else if (player instanceof ServerPlayer server && player.distanceToSqr(Vec3.atCenterOf(getPos())) <= 64)
                 cn.minerealms.ImmersiveAstra.station.airlock.StationPorts.install(server, route());
         }));
         if (layout == ElevatorTerminalLayout.GROUND) {
-            ui.widget(ControlPanel.button(7, 222, 359, 20, key + "commission_standard", () -> {
+            equipment.addWidget(ControlPanel.button(7, 222, 359, 20, key + "commission_standard", () -> {
                 if (!(player instanceof ServerPlayer actor) || !(getLevel() instanceof ServerLevel level)
                         || !actor.isAlive() || actor.distanceToSqr(Vec3.atCenterOf(getPos())) > 64 || !isFormed()) return;
                 var route = route();
                 if (route != null) HeavyElevatorConstruction.commissionStandard(level, route, actor);
             }));
+        }
+
+        var console=new LiftConsole(player,this,layout.heavy) {
+            @Override List<Row> snapshot(ServerPlayer actor, ElevatorTerminalMachine terminal) {
+                return ElevatorTrips.schedule(actor,terminal).stream().map(r -> new Row(r.lane(),r.up(),r.remaining(),r.duration(),
+                        r.countdown(),r.seats(),r.occupied(),r.reserved(),r.automatic(),r.tier(),r.energy(),r.names())).toList();
+            }
+            @Override void act(ServerPlayer actor, ElevatorTerminalMachine terminal, int lane, int action) {
+                ElevatorTrips.scheduleAction(actor,terminal,lane,action);
+            }
+            @Override public void readUpdateInfo(int id, net.minecraft.network.FriendlyByteBuf buffer) {
+                if(id==67) update(buffer); else super.readUpdateInfo(id,buffer);
+            }
+            @Override public void handleClientAction(int id, net.minecraft.network.FriendlyByteBuf buffer) {
+                if(id==68) command(buffer); else super.handleClientAction(id,buffer);
+            }
+        };
+        equipment.setVisible(false);
+        ui.widget(equipment).widget(console);
+        for(int i=0;i<2;i++) {
+            boolean dispatch=i==0;
+            ui.widget(new ButtonWidget(7+181*i,5,179,21,click->{
+                if(click.isRemote) {
+                    equipment.setVisible(!dispatch);
+                    equipment.setActive(!dispatch);
+                    console.setVisible(dispatch);
+                    console.setActive(dispatch);
+                }
+            }).setButtonTexture(new ColorRectTexture(dispatch?0xff175a62:0xff263f52),
+                    new TextTexture(dispatch?"ia.lift.board.tab":"ia.lift.board.equipment").setWidth(172).setColor(0xffe2f8ff))
+                    .setHoverTexture(new ColorRectTexture(0x447effee)));
         }
         return ui;
     }

@@ -1,0 +1,60 @@
+{
+  "model": "immersiveastra:gun/arclight_amr_geo",
+  "texture": "immersiveastra:gun/uv/arclight_amr",
+  "lod": {
+    "model": "immersiveastra:gun/lod/arclight_amr",
+    "texture": "immersiveastra:gun/uv/arclight_amr"
+  },
+  "slot": "immersiveastra:gun/slot/arclight_amr",
+  "hud": "immersiveastra:gun/hud/arclight_amr",
+  "animation": "immersiveastra:arclight_amr",
+  "state_machine": "tacz:default_state_machine_v2",
+  "ads_preset": "tacz:renew",
+  "use_default_animation": "rifle",
+  "third_person_animation": "default",
+  "transform": {
+    "scale": {
+      "thirdperson": [0.58, 0.58, 0.58],
+      "ground": [0.54, 0.54, 0.54],
+      "fixed": [1.1, 1.1, 1.1]
+    }
+  },
+  "iron_zoom": 1.75,
+  "model_fov": 60,
+  "zoom_model_fov": 38,
+  "muzzle_flash": {
+    "type": "renew",
+    "texture": "tacz:flash/common_muzzle_flash",
+    "scale": 1.75,
+    "smoke_scale": 1.8,
+    "initial_speed_scale": 2.5,
+    "smoke_particle_count": 25
+  },
+  "shell": {
+    "initial_velocity": [6, 1.5, -2],
+    "random_velocity": [1.5, 0.75, 0.5],
+    "acceleration": [0, -12, 0],
+    "angular_velocity": [300, -960, 100],
+    "living_time": 0.9
+  },
+  "sounds": {
+    "shoot": "tacz:m107/m107_shoot",
+    "shoot_3p": "tacz:m107/m107_shoot_3p",
+    "draw": "tacz:m107/m107_draw",
+    "put_away": "tacz:m107/m107_put_away",
+    "dry_fire": "tacz:svd/svd_dry_fire",
+    "melee_stock": "tacz:melee_stock/melee_stock_03"
+  },
+  "offhand_show": {
+    "pos": [5, 20, 5],
+    "rotate": [-90, -5, -90],
+    "scale": [0.48, 0.48, 0.48]
+  },
+  "hotbar_show": {
+    "0": {
+      "pos": [-3.5, 20, 5],
+      "rotate": [-90, -5, -90],
+      "scale": [0.48, 0.48, 0.48]
+    }
+  }
+}

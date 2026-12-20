@@ -1,0 +1,18 @@
+{
+  "values": [
+    "#minecraft:is_overworld",
+    "#immersiveastra:planet_mining/luna",
+    "#immersiveastra:planet_mining/mars",
+    "#immersiveastra:planet_mining/venus",
+    "#immersiveastra:planet_mining/mercury",
+    "#immersiveastra:planet_mining/proxima_centauri_b",
+    "#immersiveastra:planet_mining/ceres",
+    "#immersiveastra:planet_mining/io",
+    "#immersiveastra:planet_mining/europa",
+    "#immersiveastra:planet_mining/ganymede",
+    "#immersiveastra:planet_mining/enceladus",
+    "#immersiveastra:planet_mining/titan",
+    "#immersiveastra:planet_mining/pluto",
+    "#immersiveastra:planet_mining/barnarda_c"
+  ]
+}

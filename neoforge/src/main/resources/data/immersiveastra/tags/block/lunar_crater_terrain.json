@@ -1,0 +1,7 @@
+{
+  "values": [
+    "#immersiveastra:planet_rock/luna",
+    {"id": "gcyr:lunar_sand", "required": false},
+    {"id": "gcyr:lunar_mare_regolith", "required": false}
+  ]
+}

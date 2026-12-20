@@ -3,6 +3,9 @@ package cn.minerealms.ImmersiveAstra.lunar;
 import cn.minerealms.ImmersiveAstra.crew.CrewSystems;
 import cn.minerealms.ImmersiveAstra.equipment.EvaSuitItem;
 import cn.minerealms.ImmersiveAstra.equipment.EvaSuitPower;
+import cn.minerealms.ImmersiveAstra.environment.PlanetClimate;
+import cn.minerealms.ImmersiveAstra.environment.Habitats;
+import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import cn.minerealms.ImmersiveAstra.station.StationSystems;
 import net.minecraft.core.BlockPos;
@@ -62,7 +65,9 @@ public final class LunarEVA {
     private static boolean exposed(ServerPlayer player) {
         var level = player.serverLevel();
         if (StationSystems.breathable(level, player.blockPosition())) return false;
-        var local = cn.minerealms.ImmersiveAstra.environment.Habitats.local(level, BlockPos.containing(player.getEyePosition()));
+        var eye = BlockPos.containing(player.getEyePosition());
+        if (Expeditions.isOuterWorld(level)) return !Habitats.sample(level, eye).breathable();
+        var local = Habitats.local(level, eye);
         if (local != null && local.breathable()) return false;
         if (Oxygen.QUERY != null) {
             try {
@@ -77,11 +82,17 @@ public final class LunarEVA {
 
     static void tick(PlayerTickEvent.Post event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player.tickCount % 20 != 0
-                || !player.isAlive() || player.isSpectator() || CrewSystems.supplied(player)) return;
-        if (player.getVehicle() instanceof LunarCraftEntity craft && craft.habitableCabin()) return;
+                || !player.isAlive() || player.isSpectator() || CrewSystems.supplied(player)
+                || cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.oxygenProtected(player)) return;
+        if (PlanetClimate.managesExpeditionHazards(player.level())
+                || player.getVehicle() instanceof LunarCraftEntity craft && craft.habitableCabin() || !exposed(player)) return;
+        consumeAirSecond(player);
+    }
+
+    public static void consumeAirSecond(ServerPlayer player) {
         var suit = player.getItemBySlot(EquipmentSlot.CHEST);
         int left = remainingSeconds(suit);
-        if (left == 0 || !exposed(player) || !EvaSuitPower.consumeSecond(suit)) return;
+        if (left == 0 || !EvaSuitPower.consumeSecond(suit)) return;
         CustomData.update(DataComponents.CUSTOM_DATA, suit, tag -> tag.putInt("UsedSeconds", CAPACITY_SECONDS - left + 1));
         player.setAirSupply(player.getMaxAirSupply());
         long seconds = Math.min(left - 1, EvaSuitPower.get(suit) / EvaSuitPower.CONSUMPTION_PER_SECOND);

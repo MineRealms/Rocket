@@ -1,13 +1,16 @@
 package cn.minerealms.astracivilization.bandfolk;
 
+import cn.minerealms.astracivilization.storage.NpcLoot;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -19,6 +22,7 @@ import net.minecraftforge.common.util.FakePlayer;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.registries.ForgeRegistries;
 
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
@@ -70,12 +74,18 @@ public final class HandConductTests {
         witness.setHomeVillage(village);
         test.assertTrue(witness.hasLineOfSight(hire) && victim.hurt(level.damageSources().mobAttack(hire), 1),
                 "The resident or witness did not perceive the hired attack");
-        test.runAfterDelay(55, () -> {
+        // Continue checking the bystander for the full observation window even after the first hit.
+        for (int tick = 1; tick <= 55; tick++) {
+            test.runAfterDelay(tick, () -> test.assertTrue(witness.getTarget() == null,
+                    "A nearby resident joined a fight it was not involved in"));
+        }
+        // A successful counterattack can finish before tick 55. Observe the hit while the target is alive.
+        test.startSequence().thenWaitUntil(() -> {
             test.assertTrue(victim.getTarget() == hire && hire.getHealth() < hire.getMaxHealth(),
                     "The struck resident did not defend itself");
-            test.assertTrue(witness.getTarget() == null, "A nearby resident joined a fight it was not involved in");
-            test.succeed();
-        });
+        }).thenWaitUntil(() -> test.assertTrue(test.getTick() >= 55, "Waiting for bystander observation"))
+                .thenExecute(() -> test.assertTrue(witness.getTarget() == null,
+                "A nearby resident joined a fight it was not involved in")).thenSucceed();
     }
 
     @GameTest(template = "hand_meadow", batch = "bandfolk_shared_lock", timeoutTicks = 260)
@@ -332,6 +342,49 @@ public final class HandConductTests {
         test.succeed();
     }
 
+    @GameTest(template = "hand_meadow", batch = "bandfolk_thief_defense", timeoutTicks = 180)
+    public static void awakeResidentAndWaitingGuardInterceptAThiefAtNight(GameTestHelper test) {
+        var thiefType = ForgeRegistries.ENTITY_TYPES.getValue(ResourceLocation.fromNamespaceAndPath("astrathief", "thief"));
+        if (thiefType == null) {
+            test.succeed();
+            return;
+        }
+        var level = test.getLevel();
+        var firstLane = new BlockPos(4, 96, 5);
+        var secondLane = firstLane.east(4);
+        var resident = hallwayHand(test, firstLane);
+        resident.setProfession(BandData.Profession.FARMHAND);
+        var guard = hallwayHand(test, secondLane);
+        recruitWarden(test, guard).order = BandData.Order.STAY;
+        for (var hand : new HandEntity[] {resident, guard}) {
+            hand.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        }
+        var first = (Mob) thiefType.create(level);
+        var second = (Mob) thiefType.create(level);
+        first.moveTo(test.absolutePos(firstLane.south(5)), 0, 0);
+        second.moveTo(test.absolutePos(secondLane.south(5)), 0, 0);
+        for (var thief : new Mob[] {first, second}) {
+            thief.setNoAi(true);
+            thief.setPersistenceRequired();
+            thief.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+            test.assertTrue(level.addFreshEntity(thief) && thief.getTarget() == null,
+                    "The thief fixture could not be spawned without an attack target");
+        }
+        long previousTime = level.getDayTime();
+        level.setDayTime(14000);
+        test.runAfterDelay(172, () -> level.setDayTime(previousTime));
+        test.startSequence().thenIdle(25).thenExecute(() -> {
+            test.assertTrue(first.getHealth() == first.getMaxHealth() && second.getHealth() == second.getMaxHealth(),
+                    "An awake resident or waiting guard detected a quiet thief from five blocks away");
+            first.setPos(resident.position().add(0, 0, 1.25));
+            second.setPos(guard.position().add(0, 0, 1.25));
+        }).thenWaitUntil(() -> {
+            test.assertTrue(level.isNight() && first.getHealth() < first.getMaxHealth()
+                            && second.getHealth() < second.getMaxHealth(),
+                    "An awake resident or waiting guard did not defend itself against a nearby thief");
+        }).thenExecute(() -> level.setDayTime(previousTime)).thenSucceed();
+    }
+
     @GameTest(template="hand_meadow", batch="bandfolk_work_and_standby_combat", timeoutTicks=140)
     public static void workingAndWaitingHandsDefendTheirPositions(GameTestHelper test) {
         var level = test.getLevel();
@@ -527,4 +580,47 @@ public final class HandConductTests {
             test.assertTrue(hand.wantsToPickUp(new ItemStack(Items.EMERALD)), "The worker failed to use the space it cleared");
         });
     }
+
+    @GameTest(template = "hand_meadow", batch = "bandfolk_loan_free_loot", timeoutTicks = 200)
+    public static void aHiredHaulerSortsOreAndLeavesGroundLitter(GameTestHelper test) {
+        var level = test.getLevel();
+        var origin = test.absolutePos(new BlockPos(5, 9, 5));
+        for (var pos : BlockPos.betweenClosed(origin.offset(-2, -1, -2), origin.offset(3, -1, 3)))
+            level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        var boxPos = origin.east();
+        level.setBlockAndUpdate(boxPos, Blocks.BARREL.defaultBlockState());
+        var box = (net.minecraft.world.Container)level.getBlockEntity(boxPos);
+        var crew = new BandData.Band(UUID.randomUUID());
+        var data = BandData.get(level);
+        data.add(crew);
+        var mark = net.minecraft.core.GlobalPos.of(level.dimension(), boxPos);
+        crew.marks.put(mark, BandData.ChestMode.SORT_ORE);
+        crew.strongbox = mark;
+        var hand = (HandEntity)test.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(5, 9, 5));
+        var member = new BandData.Member("Sorter", BandData.Profession.HAULER, BandData.TradeTheme.GEAR);
+        data.addHand(crew, hand.getUUID(), member);
+        hand.syncBand(crew, member);
+        var other = test.spawnWithNoFreeWill(EntityType.VILLAGER, new BlockPos(3, 9, 5));
+        other.setNoAi(true);
+        other.setCanPickUpLoot(false);
+
+        var ore = new ItemEntity(level, hand.getX(), hand.getY(), hand.getZ() + .75, new ItemStack(Items.RAW_IRON, 3));
+        var junk = new ItemEntity(level, hand.getX(), hand.getY(), hand.getZ() + .3, new ItemStack(Items.DIRT, 4));
+        for (var drop : java.util.List.of(ore, junk)) {
+            drop.setDeltaMovement(Vec3.ZERO);
+            level.addFreshEntity(drop);
+        }
+        NpcLoot.reserve(ore, other);
+        test.runAfterDelay(45, () -> {
+            test.assertTrue(ore.isAlive() && box.countItem(Items.RAW_IRON) == 0, "The hauler took another worker's ore");
+            test.assertTrue(junk.isAlive() && box.countItem(Items.DIRT) == 0, "The hauler swept dirt into its strongbox");
+            NpcLoot.release(ore, other);
+        });
+        test.onEachTick(() -> hand.jobs.work(hand));
+        test.succeedWhen(() -> {
+            test.assertTrue(box.countItem(Items.RAW_IRON) == 3 && ore.isRemoved(), "The hauler did not collect or sort the ore after the lease was released");
+            test.assertTrue(box.countItem(Items.DIRT) == 0 && junk.isAlive(), "Ground clutter entered the valuables shipment");
+        });
+    }
+
 }

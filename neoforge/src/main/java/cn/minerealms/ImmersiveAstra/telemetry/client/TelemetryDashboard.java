@@ -39,6 +39,8 @@ final class TelemetryDashboard extends AbstractContainerScreen<TelemetryMenu> {
         g.fill(x+1,y+1,x+w-1,y+24,0xff172a39);
         g.fill(x+1,y+1,x+4,y+24,CYAN);
         fitted(g,Component.literal("ASTRA   /   "+tag.getString("tier")+"    ").append(title),x+10,y+9,w-104,CYAN);
+        g.fill(x+w-78,y+5,x+w-6,y+21,0xff235166);
+        fitted(g,Component.translatable("immersiveastra.cabin.open"),x+w-68,y+9,62,CYAN);
         var rows=tag.getList("rows",Tag.TAG_STRING);
         var flight=tag.getList("flight",Tag.TAG_STRING);
         int step=Math.max(9,Math.min(13,(h-70)/12));
@@ -112,6 +114,10 @@ final class TelemetryDashboard extends AbstractContainerScreen<TelemetryMenu> {
     }
 
     @Override public boolean mouseClicked(double x,double y,int button) {
+        if(button==0 && x>=leftPos+imageWidth-78 && x<leftPos+imageWidth-6 && y>=topPos+5 && y<topPos+21){
+            minecraft.gameMode.handleInventoryButtonClick(menu.containerId,7);
+            return true;
+        }
         if (button==0) for (int id=0;id<KEYS.length;id++) if(enabled(id) && inside(id,x,y)) {
             minecraft.gameMode.handleInventoryButtonClick(menu.containerId,id);
             return true;

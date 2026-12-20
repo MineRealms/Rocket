@@ -1,4 +1,5 @@
 #version 150
+uniform mat4 SkyViewMat;
 uniform float AirHeight;
 uniform vec3 SunDirection;
 uniform float SkyOpacity;
@@ -18,6 +19,7 @@ in vec3 worldDirection;
 out vec4 fragColor;
 #define AstraEarthMap Sampler1
 #moj_import <immersiveastra:station_sky.glsl>
+#moj_import <immersiveastra:planet_sky.glsl>
 
 const float PI = 3.14159265359;
 const float EARTH = 25000.0;
@@ -124,8 +126,15 @@ vec3 groundScene(vec3 view, float hitDistance, float sceneHeight, vec3 sun) {
 
 void main() {
     vec3 view = normalize(worldDirection), sun = normalize(SunDirection);
-    if (AstraSceneActive > .5) {
-        vec3 color = astraStationSky(view);
+    float orbitalView = AstraSceneActive > .5 ? 1.0 : smoothstep(720.0,1400.0,ReferenceAltitude);
+    if (orbitalView > 0.0 && (AstraPlanetActive == 0.0 || AstraSceneActive > .5)) {
+        vec3 forward = normalize(vec3(0,0,-1) * mat3(SkyViewMat));
+        view = normalize(mix(view,astraSkyRay(view,forward),orbitalView));
+    }
+    if (AstraPlanetActive > .5 || AstraSceneActive > .5) {
+        vec3 color = AstraPlanetActive > .5
+                ? astraPlanetSky(view, AstraSceneActive > .5)
+                : astraStationSky(view);
         color = pow(max(vec3(1.0) - exp(-color * 1.4), vec3(0.0)), vec3(1.0/2.2));
         fragColor = vec4(color, SkyOpacity);
         return;
@@ -133,13 +142,18 @@ void main() {
     float progress = clamp((ReferenceAltitude - 64.0) / 1536.0, 0.0, 1.0);
     float sceneHeight = 1536.0 * pow(progress, 2.05);
     vec3 origin = vec3(0.0, EARTH + sceneHeight, 0.0), transmission;
-    vec3 color = scatter(origin, view, sun, transmission) * (1.0 - OrbitFade);
+    vec3 color = scatter(origin, view, sun, transmission) * (1.0 - .18*OrbitFade);
     vec2 groundHit = sphereHit(origin, view, EARTH);
     bool hitsGround = view.y < -0.0001 && groundHit.x > 0.0;
     float weather = RainWeight * exp(-AirHeight / 6.0);
     float day = smoothstep(-0.12, 0.12, sun.y), clearSky = 1.0 - weather;
     if (hitsGround) {
-        color += groundScene(view, groundHit.x, sceneHeight, sun) * transmission * TerrainBlend;
+        vec3 ground = groundScene(view, groundHit.x, sceneHeight, sun);
+        if (orbitalView > 0.0) {
+            vec3 normal = normalize(origin + view * groundHit.x);
+            ground = mix(ground, astraOrbitEarth(normal, sun, view), orbitalView);
+        }
+        color += ground * transmission * TerrainBlend;
     } else {
         color += vec3(5.5, 4.9, 3.9) * smoothstep(cos(0.006), cos(0.0038), dot(view, sun)) * clearSky;
         vec3 moon = -sun;
@@ -156,6 +170,7 @@ void main() {
         float night = mix(1.0, smoothstep(15.0,75.0,AirHeight), day);
         vec3 starColor = mix(vec3(0.78,0.86,1.0), vec3(1.0,0.90,0.76), float(hash % 37u)/36.0);
         color += star * starColor * 0.6 * visible * night * transmission * clearSky;
+        if (orbitalView > 0.0) color += astraNebula(view) * visible * orbitalView * transmission * clearSky;
     }
     color = mix(color, vec3(dot(color,vec3(0.21,0.72,0.07))) * 0.72, weather);
     color = pow(max(vec3(1.0) - exp(-color * 1.4), vec3(0.0)), vec3(1.0/2.2));

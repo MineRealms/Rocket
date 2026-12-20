@@ -29,7 +29,7 @@ public final class RocketAudio {
         HvAudio.tick(mc);
         Set<Integer> visible=new HashSet<>();
         for(RocketEntity rocket:mc.level.getEntitiesOfClass(RocketEntity.class,mc.player.getBoundingBox().inflate(320))){
-            visible.add(rocket.getId());RocketEffects.tick(rocket);
+            visible.add(rocket.getId());
             boolean crew=mc.player.getVehicle()==rocket;
             var environment=PlanetRegistry.clientEnvironment(mc.level.dimension());
             boolean audible=crew||environment==null||environment.atmosphere();

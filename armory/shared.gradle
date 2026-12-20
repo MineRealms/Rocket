@@ -1,0 +1,85 @@
+def shared = rootProject.file(rootProject.name == 'mrarmory-forge' ? '../common/src' : 'common/src')
+sourceSets.main.java.srcDir new File(shared, 'main/java')
+sourceSets.main.resources.srcDir new File(shared, 'main/resources')
+sourceSets {
+    assertions {
+        java.srcDir new File(shared, 'test/java')
+        compileClasspath += sourceSets.main.output
+    }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+tasks.register('verifyGear', JavaExec) {
+    dependsOn tasks.named('assertionsClasses')
+    classpath = sourceSets.assertions.output + sourceSets.main.output
+    mainClass = 'cn.minerealms.armory.GearAssertions'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+}
+tasks.named('check') { dependsOn 'verifyGear' }
+
+// A local test server must never leave its automatic shutdown listener in a distributable.
+tasks.named('jar', Jar) {
+    exclude 'cn/minerealms/armory/ArmoryCheck.class', 'cn/minerealms/armory/CheckServer.class'
+}
+
+tasks.register('verifyArmoryAssets') {
+    dependsOn tasks.named('classes')
+    def folder = tasks.named('processResources').map { it.destinationDir }
+    inputs.dir(folder)
+    doLast {
+        def assets = new File(folder.get(), 'assets/mrarmory')
+        def json = new groovy.json.JsonSlurper()
+        def names = ['zh_cn', 'en_us'].collect { json.parse(new File(assets, "lang/${it}.json")) }
+        assert names[0].keySet() == names[1].keySet()
+        def models = new File(assets, 'models/item').listFiles().findAll { it.name.endsWith('.json') }
+        assert models.size() == 36
+        def missile = json.parse(new File(assets, 'models/item/aurora_missile.json'))
+        def pad = json.parse(new File(assets, 'models/block/aurora_pad.json'))
+        def optics = json.parse(new File(assets, 'models/block/solar_collector.json'))
+        // Full-block density is 128 pixels. The MC model format still uses the 0..16 UV domain.
+        def dimensions = { path, expected ->
+            def image = javax.imageio.ImageIO.read(new File(assets, "textures/${path}.png"))
+            assert image.width == expected && image.height == expected
+        }
+        dimensions('entity/optics/collar', 64)
+        dimensions('block/optics_particle', 32)
+        assert new File(assets, 'models/solar_crown.glb').isFile()
+        ['solar_collector':'optics','laser_cannon':'iv_instrument','luv_laser_cannon':'luv_instrument','uv_heliostat':'solar_base'].each { name, atlas ->
+            def opticalModel = json.parse(new File(assets, "models/block/${name}.json"))
+            assert opticalModel.textures.particle == 'mrarmory:block/optics_particle'
+            ['', '_s', '_n'].each { suffix -> dimensions("block/${atlas}${suffix}",512) }
+            opticalModel.elements.each { box ->
+                def size = (0..2).collect { box.to[it] - box.from[it] }
+                box.faces.each { side, face ->
+                    assert opticalModel.textures[face.texture.substring(1)] == "mrarmory:block/${atlas}"
+                    def uv = face.uv.collect { it * 32 }
+                    assert uv.size() == 4 && uv.every { it >= 8 && it <= 504 && it == it.intValue() }
+                    def width = size[side in ['west','east'] ? 2 : 0]
+                    def height = size[side in ['up','down'] ? 2 : 1]
+                    assert uv[2]-uv[0] == Math.max(1L, Math.round(8*width.doubleValue()))
+                    assert uv[3]-uv[1] == Math.max(1L, Math.round(8*height.doubleValue()))
+                }
+            }
+        }
+        [missile, pad, optics].each { model ->
+            assert model.elements
+            model.elements.each { part ->
+                assert (0..2).every { i -> part.from[i] >= -16 && part.from[i] < part.to[i] && part.to[i] <= 32 }
+                assert part.faces.size() == 6
+                assert part.faces.values().every { face -> model.textures[face.texture.substring(1)] }
+            }
+        }
+        assert names.every { it['entity.mrarmory.aurora_missile'] && it['mrarmory.aurora.title'] }
+        models.each { f ->
+            def id = f.name - '.json'
+            def block = id == 'uv_heliostat' || json.parse(f).parent == "mrarmory:block/$id"
+            def key = (block ? 'block.' : 'item.') + 'mrarmory.' + id
+            assert names.every { it[key] }
+            if (block) {
+                assert json.parse(new File(assets, "models/block/${id}.json")).elements
+                assert json.parse(new File(assets, "blockstates/${id}.json")).variants
+            }
+        }
+    }
+}
+tasks.named('check') { dependsOn 'verifyArmoryAssets' }

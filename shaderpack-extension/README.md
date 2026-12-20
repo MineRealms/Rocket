@@ -32,8 +32,11 @@ Ascent fades overhead clouds between H=180 and H=800. Atmospheric scattering
 blends through the ascent, the local terrain cache appears between H=240 and
 H=640. A server-generated 32 km atlas of actual FULL-chunk surface samples fills
 the distant view, refining progressively and persisting in world SavedData.
-H=1400 through any Space altitude keeps the same near-orbit view. This is sparse
-surface LOD, not full block geometry, and does not draw detached cloud fields.
+H=720 through H=1400 blends the sampled terrain into the same procedural
+Earth surface used at the station. Orbital coastlines, relief and the elevated
+cloud layer are artistic approximations. Sky directions use stereographic
+projection at orbital altitude, so the limb remains circular off axis. The
+native sky, late composite and station windows share the same sky functions.
 Unknown atlas cells stay neutral until actual samples arrive. The Overworld clock
 supplies the ground-stage sky. H=1240 through H=1400 blends into a fixed orbital
 sun direction; changing Space time cannot darken the orbital terrain or atmosphere.
@@ -66,6 +69,21 @@ continuous shadow bias. The rocket's emissive exhaust path writes depth so the
 late atmospheric sky pass cannot replace visible flames. Other entity materials
 keep the pack's normal handling. The installer rejects conflicting entity IDs.
 
+## Launch steam
+
+The launch pad and first stage collect their render poses during entity drawing.
+At Forge's AFTER_TRANSLUCENT_BLOCKS stage, one depth-tested, sorted batch blends
+the steam over the existing water with depth writes disabled. Oculus 1.8 maps
+the translucent emissive shader to `gbuffers_spidereyes`, which only targets
+colortex0. The installer also maintains the entity path for earlier renderers.
+Both recognize the 768-square atlas by the two centre alpha samples pinned in
+`tools/build_launch_steam.py`, since entityId is no longer set after water.
+
+`python -m unittest tools.tests.test_rocketflow_visuals` checks the packaged
+shaders. With Pillow and ModernGL installed it also draws the atlas against
+a test depth plane to check colour and occlusion. A live client is still needed
+to check Forge and Oculus dispatch, water reflections and camera timing.
+
 ## Station fixtures
 
 The installer adds station lighting to RocketFlow's diffuse pass. Oculus reads
@@ -73,3 +91,21 @@ up to six nearby powered fixture segments and their configured colors. The
 extra diffuse light is limited by the existing block lightmap and by a client
 line-of-sight check. In other packs, the fixtures retain normal block light,
 tinted lenses and the LabPBR emissive mask.
+
+At Earth reference heights 720 through 1400 a cool diffuse term gradually
+brings out the unlit sides of the vehicle and station. Downward-facing
+surfaces receive more Earth light. Close views fade in additional instrument
+light within five blocks. The effect keeps ambient occlusion and excludes
+water, the hand, other planetary profiles and underwater views.
+
+## Planet environments
+
+The **Astra Planet Lighting** option under Fog Settings uses the dimension's
+sky and fog palette and the synchronized sunlight reading. Outdoor diffuse
+light gets a configurable floor proportional to skylight. The pack retains
+local block light, shadows, cave fog, and underwater effects. Both renderers
+use the reported solar angular radius and eclipse fraction. Very small
+stars keep a minimum display size. Jupiter's procedural belts and Saturn's
+rings are drawn around the synchronized parent direction. The ring plane
+uses a fixed tilt for presentation. Earth's ascent and Earth-orbit path
+continue to use the existing atmospheric scattering shader.

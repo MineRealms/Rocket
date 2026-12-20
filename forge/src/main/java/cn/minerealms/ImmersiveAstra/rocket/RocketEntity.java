@@ -40,6 +40,8 @@ import java.util.OptionalDouble;
 public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra.transition.FlightVehicle {
     private static final EntityDataAccessor<CompoundTag> TELEMETRY = SynchedEntityData.defineId(RocketEntity.class, EntityDataSerializers.COMPOUND_TAG);
     public static final Vec3 SEAT = new Vec3(0, -1.17, 0.9);
+    private static final Vec3[] GUEST_POSITIONS = {new Vec3(-1.55, SEAT.y, SEAT.z), new Vec3(1.55, SEAT.y, SEAT.z)};
+    private final UUID[] guests = new UUID[GUEST_POSITIONS.length];
     public static final Vec3 EYE = new Vec3(0, 0.45, 0.9);
     public static final Vec3 HATCH = new Vec3(4.7, -1.95, 0.85);
     private MissionPhase phase = MissionPhase.PAD;
@@ -51,6 +53,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     private Vec3 cabinPosition = SEAT, cabinVelocity = Vec3.ZERO, input = Vec3.ZERO;
     private Vec3 angularVelocity=Vec3.ZERO,renderOffset=Vec3.ZERO;
     private float roll, pitch, yaw, pitchInput, yawInput, rollInput;
+    private static final boolean TRACE_ASCENT = Boolean.getBoolean("immersiveastra.traceAscent");
     private int interpolationSteps;
     private Vec3 interpolationTarget=Vec3.ZERO;
     private final Quaternionf clientAttitude=new Quaternionf(), previousAttitude=new Quaternionf();
@@ -72,15 +75,22 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     private UUID freightOwner,freightStation;
     private BlockPos freightBerth;
     private ResourceKey<Level> freightHome;
-    private boolean freightServiced;
-    public boolean launchCrewReady(){return freightOwner==null?!getPassengers().isEmpty():getPassengers().isEmpty();}
+    private boolean freightServiced, stationSupply;
+    public boolean launchCrewReady(){
+        return freightOwner == null ? driver != null && getPassengers().stream().anyMatch(rider -> driver.equals(rider.getUUID()))
+                : getPassengers().isEmpty();
+    }
     public UUID freightTarget() { return freightStation; }
 
     public boolean freightFor(UUID owner, UUID station) {
         return owner != null && owner.equals(freightOwner) && station != null && station.equals(freightStation)
                 && phase == MissionPhase.ORBIT && isPrimaryCraft() && getPassengers().isEmpty();
     }
-    public boolean armFreight(cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexMachine controller,UUID owner,UUID station){
+    public boolean armFreight(cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexMachine controller, UUID owner, UUID station) {
+        return armFreight(controller, owner, station, false);
+    }
+
+    public boolean armFreight(cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexMachine controller,UUID owner,UUID station, boolean supply){
         if(!(level() instanceof ServerLevel server) || phase!=MissionPhase.PAD || owner==null || controller==null
                 || !getPassengers().isEmpty() || controller.getLevel()!=level() || !controller.commissioned()
                 || !controller.siteId().equals(groundSite) || !controller.getPos().equals(groundController)
@@ -88,13 +98,26 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         var registered=cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.get(server.getServer()).registered(server,groundController);
         if(registered==null || !owner.equals(registered.owner()))return false;
         var route=cn.minerealms.ImmersiveAstra.station.StationData.get(server.getServer()).station(station);
-        if(!cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.accepts(server,route,owner))return false;
-        freightOwner=owner;freightStation=station;freightHome=server.dimension();freightBerth=BlockPos.containing(route.berth());freightServiced=false;return true;
+        BlockPos berth;
+        if (supply) {
+            berth = S50Supply.destination(server, station, owner);
+            if (berth == null) return false;
+        } else {
+            if (!cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.accepts(server, route, owner)) return false;
+            berth = BlockPos.containing(route.berth());
+        }
+        freightOwner = owner;
+        freightStation = station;
+        freightHome = server.dimension();
+        freightBerth = berth;
+        freightServiced = false;
+        stationSupply = supply;
+        return true;
     }
     public void cancelFreight(){
         if(phase==MissionPhase.PAD && freightOwner!=null){
             if(level() instanceof ServerLevel server)S50FreightLeases.end(server,getUUID());
-            freightOwner=null;freightStation=null;freightHome=null;freightBerth=null;freightServiced=false;
+            freightOwner=null;freightStation=null;freightHome=null;freightBerth=null;freightServiced=false;stationSupply=false;
         }
     }
     private boolean tickFreight(ServerLevel server){
@@ -113,8 +136,14 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
             if(delta.length()>1){var step=delta.normalize().scale(Math.min(.3,delta.length()));setPos(position().add(step));setDeltaMovement(step);}
             else{
                 setDeltaMovement(Vec3.ZERO);
-                var route=cn.minerealms.ImmersiveAstra.station.StationData.get(server.getServer()).station(freightStation);
-                if(!freightServiced){cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.receive(server,this,route,freightOwner);freightServiced=true;}
+                if (!freightServiced) {
+                    if (stationSupply) S50Supply.receive(server, this, freightStation, freightOwner);
+                    else {
+                        var route = cn.minerealms.ImmersiveAstra.station.StationData.get(server.getServer()).station(freightStation);
+                        cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.receive(server, this, route, freightOwner);
+                    }
+                    freightServiced = true;
+                }
                 seat();deorbitDeltaV=0;phase(MissionPhase.SPS_SETTLE);
             }
             sync();return true;
@@ -127,6 +156,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         }
         if(phase==MissionPhase.LANDED){
             S50FreightLeases.end(server,getUUID());freightOwner=null;freightStation=null;freightHome=null;freightBerth=null;
+            stationSupply=false;
         }
         return false;
     }
@@ -152,7 +182,45 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     @Override public boolean isPushable() { return false; }
     @Override public boolean isNoGravity() { return true; }
     @Override public boolean shouldRenderAtSqrDistance(double distance) { return distance < 8192.0*8192.0; }
-    @Override protected boolean canAddPassenger(Entity passenger) { return isPrimaryCraft() && passenger instanceof Player && getPassengers().isEmpty(); }
+    @Override protected boolean canAddPassenger(Entity passenger) {
+        if (!isPrimaryCraft() || !(passenger instanceof Player) || freightOwner != null || getPassengers().size() >= 3) return false;
+        return getPassengers().isEmpty() || passenger.getUUID().equals(driver) || guestSeat(passenger.getUUID()) >= 0;
+    }
+
+    public boolean invitePassenger(ServerPlayer pilot, UUID guest) {
+        if (pilot.getVehicle() != this || !pilot.getUUID().equals(driver) || guest.equals(driver)
+                || freightOwner != null || !(phase == MissionPhase.PAD || phase == MissionPhase.LANDED)) return false;
+        if (guestSeat(guest) >= 0) return true;
+        for (int i = 0; i < guests.length; i++) {
+            UUID prior = guests[i];
+            if (prior != null && getPassengers().stream().anyMatch(rider -> prior.equals(rider.getUUID()))) continue;
+            guests[i] = guest;
+            sync();
+            return true;
+        }
+        return false;
+    }
+
+    private int guestSeat(UUID id) {
+        for (int i = 0; i < guests.length; i++) {
+            UUID guest = level().isClientSide ? telemetry().hasUUID("Guest" + i) ? telemetry().getUUID("Guest" + i) : null : guests[i];
+            if (id.equals(guest)) return i;
+        }
+        return -1;
+    }
+
+    public boolean leavePassengerSeat(ServerPlayer passenger) {
+        if (passenger.getVehicle() != this || passenger.getUUID().equals(driver)
+                || !(phase == MissionPhase.PAD || phase == MissionPhase.LANDED)
+                || transferFrozen || !(level() instanceof ServerLevel server)
+                || !CapsuleSafety.safeExit(server, passenger, egressPosition())) return false;
+        RocketEvents.withAuthorizedDismount(this, passenger::stopRiding);
+        Vec3 exit = egressPosition();
+        passenger.teleportTo(exit.x, exit.y, exit.z);
+        passenger.setDeltaMovement(Vec3.ZERO);
+        passenger.fallDistance = 0;
+        return true;
+    }
     @Override public boolean shouldRiderSit() { return !isCabinFree(); }
     @Override public double getPassengersRidingOffset() { return SEAT.y; }
     @Override public AABB getBoundingBoxForCulling() { return new AABB(getX()-24, getY()-120, getZ()-24, getX()+24, getY()+42, getZ()+24); }
@@ -210,7 +278,12 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         Vector3f v=renderAttitude(partialTick).transform(new Vector3f((float)local.x,(float)local.y,(float)local.z));
         return renderPosition(partialTick).add(v.x,v.y,v.z);
     }
-    public Vec3 renderEye(float partialTick) {
+    public Vec3 renderEye(float partialTick) { return renderEye(partialTick, null); }
+
+    public Vec3 renderEye(float partialTick, Entity rider) {
+        int guest = rider == null ? -1 : guestSeat(rider.getUUID());
+        if (guest >= 0 && !rider.getUUID().equals(driverId()))
+            return renderLocalToWorld(GUEST_POSITIONS[guest].add(0, 1.62, 0), partialTick);
         Vec3 cabin=level().isClientSide && renderInitialized ? previousCabin.lerp(clientCabin,partialTick) : cabinPosition();
         return renderLocalToWorld(cabin.add(0,1.62,0),partialTick);
     }
@@ -227,10 +300,27 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     }
     @Override public void lerpTo(double x,double y,double z,float yaw,float pitch,int steps,boolean teleport) {
         if(!level().isClientSide){super.lerpTo(x,y,z,yaw,pitch,steps,teleport);return;}
-        interpolationTarget=new Vec3(x,y,z);
-        if(teleport || position().distanceToSqr(interpolationTarget)>256*256){
+        Vec3 nextTarget = new Vec3(x, y, z);
+        // The tracker periodically sends an absolute packet even in continuous flight.
+        // Compare two network samples, not the smoothed position several ticks behind.
+        boolean continuous = teleport && renderInitialized && interpolationSteps > 0
+                && isAscentSample(phase(), interpolationTarget, nextTarget)
+                && position().distanceToSqr(nextTarget) <= 16 * 16;
+        if (TRACE_ASCENT && teleport) {
+            com.mojang.logging.LogUtils.getLogger().info(
+                    "IA ascent sync entity={} phase={} tick={} clientY={} lastY={} targetY={} remaining={} steps={} continuous={}",
+                    getId(), phase(), tickCount, getY(), interpolationTarget.y, y, interpolationSteps, steps, continuous);
+        }
+        interpolationTarget = nextTarget;
+        if((teleport && !continuous) || position().distanceToSqr(interpolationTarget)>256*256){
             setPos(x,y,z);setOldPosAndRot();interpolationSteps=0;
         }else interpolationSteps=Math.max(1,steps);
+    }
+    private static boolean isAscentSample(MissionPhase phase, Vec3 previous, Vec3 next) {
+        if (phase != MissionPhase.ASCENT1 && phase != MissionPhase.ASCENT2 && phase != MissionPhase.ASCENT3) return false;
+        // Ascent is vertical. Allow for the 1/4096 block coordinate quantization.
+        return Math.abs(next.x - previous.x) < 0.001 && Math.abs(next.z - previous.z) < 0.001
+                && next.y > previous.y && next.y - previous.y <= 4;
     }
     private void clientTick() {
         if(interpolationSteps>0){setPos(position().lerp(interpolationTarget,1.0/interpolationSteps));interpolationSteps--;}
@@ -252,14 +342,20 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         CompoundTag t = telemetry(); return new Vec3(t.getDouble("CabinX"), t.getDouble("CabinY"), t.getDouble("CabinZ"));
     }
     public Vec3 eyePosition() { return localToWorld(cabinPosition().add(0, 1.62, 0)); }
-    public boolean canCrossBoundary() { MissionPhase p=phase(); return isPrimaryCraft() && !isCabinFree() && getFirstPassenger() instanceof Player player && player.getUUID().equals(driverId()) && (p == MissionPhase.COAST || p == MissionPhase.ORBIT || p == MissionPhase.REENTRY); }
+    private ServerPlayer pilot() {
+        for (Entity rider : getPassengers())
+            if (rider instanceof ServerPlayer player && player.getUUID().equals(driver)) return player;
+        return null;
+    }
+
+    public boolean canCrossBoundary() { MissionPhase p=phase(); return isPrimaryCraft() && !isCabinFree() && pilot() != null && (p == MissionPhase.COAST || p == MissionPhase.ORBIT || p == MissionPhase.REENTRY); }
     @Override public boolean canPrepareBoundary() {
         boolean approaching = switch (phase()) {
             case ASCENT3, THIRD_STAGE_COAST, SLA_DEPLOY, CSM_SEPARATION -> true;
             default -> false;
         };
         return canCrossBoundary() || approaching && isPrimaryCraft() && !isCabinFree()
-                && getFirstPassenger() instanceof Player player && player.getUUID().equals(driverId());
+                && pilot() != null;
     }
     public void beforeTransfer() { seat(); transferFrozen = true; }
     public void afterTransfer() { transferFrozen = false; hasImpulse = true; sync(); }
@@ -277,20 +373,32 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
 
     public boolean board(Player player) {
         if (freightOwner!=null && phase!=MissionPhase.LANDED)return false;
-        if (!getPassengers().isEmpty() || !(phase == MissionPhase.PAD || phase == MissionPhase.LANDED)) return false;
+        if (!(phase == MissionPhase.PAD || phase == MissionPhase.LANDED)
+                || !player.isAlive() || player.isSpectator()) return false;
+        boolean guest = guestSeat(player.getUUID()) >= 0 && !player.getUUID().equals(driver);
+        if (guest ? driver == null : driver != null && !player.getUUID().equals(driver) && isVehicle()) return false;
+        if (guest && getPassengers().stream().noneMatch(rider -> rider.getUUID().equals(driver))) return false;
         if(groundController!=null&&player.position().distanceToSqr(localToWorld(HATCH))>25&&!player.hasPermissions(2))return false;
         if(player.isPassenger()&&!(player.getVehicle() instanceof LaunchPadEntity))return false;
-        if(!player.startRiding(this,true))return false;
-        driver = player.getUUID(); seat(); player.setYRot(yaw+180); player.setXRot(0);
-        refreshDestination(); sync(); return true;
+        if (!canAddPassenger(player) || !player.startRiding(this,true))return false;
+        if (!guest) {
+            if (!player.getUUID().equals(driver)) java.util.Arrays.fill(guests, null);
+            driver = player.getUUID();
+            seat();
+            refreshDestination();
+        }
+        player.setYRot(yaw + 180);
+        player.setXRot(0);
+        sync();
+        return true;
     }
 
     public ResourceKey<Level> destinationOverride() { return destinationOverride; }
 
     private void refreshDestination() {
         if (level().isClientSide) return;
-        Entity passenger = getFirstPassenger();
-        if (!(passenger instanceof Player player)) { destinationOverride = missionDestination; return; }
+        var player = pilot();
+        if (player == null) { destinationOverride = missionDestination; return; }
         ResourceKey<Level> found = null;
         for (ItemStack stack : player.getInventory().items) {
             found = DestinationResolver.fromItem(stack);
@@ -302,14 +410,15 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
 
     @Override protected void positionRider(Entity passenger, MoveFunction move) {
         if (!hasPassenger(passenger)) return;
-        Vec3 target = localToWorld(cabinPosition());
+        int guest = passenger.getUUID().equals(driverId()) ? -1 : guestSeat(passenger.getUUID());
+        Vec3 target = localToWorld(guest < 0 ? cabinPosition() : GUEST_POSITIONS[guest]);
         move.accept(passenger, target.x, target.y, target.z);
         passenger.fallDistance = 0;
     }
 
     public String launch() {
         if (phase != MissionPhase.PAD) return "Launch is only available on the pad";
-        if (getPassengers().isEmpty()) return "Board the capsule first";
+        if (!launchCrewReady()) return "Board the capsule first";
         if(groundController!=null) {
             var site=cn.minerealms.ImmersiveAstra.launch.GroundOperations.get(level(),groundController);
             return site!=null&&site.siteId().equals(groundSite)&&site.requestLaunch(this)?"Ground launch sequence requested":"Ground launch interlocks are not satisfied";
@@ -478,7 +587,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         phaseTicks++;
         if (tickCount - lastInputTick > 5) { input = Vec3.ZERO; pitchInput = yawInput = rollInput = 0; }
         tickCabin();
-        power = Math.max(0, power - (lights ? 0.000003 : 0.000001)); oxygen = Math.max(0, oxygen - 0.000001);
+        power = Math.max(0, power - (lights ? 0.000003 : 0.000001)); oxygen = Math.max(0, oxygen - 0.000001 * Math.max(1, getPassengers().size()));
         if (phase == MissionPhase.ORBIT && !cabinFree && rcs > 0) {
             angularVelocity=angularVelocity.add(pitchInput*.015,yawInput*.015,rollInput*.015).scale(attitudeHold?.92:.999);
             if(angularVelocity.length()>1)angularVelocity=angularVelocity.normalize();
@@ -630,13 +739,15 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
             if(grounded)cabinVelocity=new Vec3(cabinVelocity.x,0,cabinVelocity.z);
             cabinPosition = new Vec3(x, y, z);
         }
-        if (tickCount-lastExitTick <= 4 && getFirstPassenger() instanceof ServerPlayer player && safeEgress(player)) {
+        var player = pilot();
+        if (tickCount-lastExitTick <= 4 && player != null && safeEgress(player)) {
             if (++exitHeldTicks >= 60) {
                 Vec3 exit = egressPosition();
                 cn.minerealms.ImmersiveAstra.network.RocketNetwork.confirmEgress(player,flightId);
                 RocketEvents.withAuthorizedDismount(this,player::stopRiding); player.teleportTo(exit.x, exit.y, exit.z); player.setDeltaMovement(Vec3.ZERO);
                 if(player.getAbilities().instabuild&&phase!=MissionPhase.PAD&&phase!=MissionPhase.LANDED){player.getAbilities().flying=true;player.onUpdateAbilities();}
-                driver = null; exitHeldTicks = 0; lastExitTick = -100; seat();
+                if (getPassengers().isEmpty()) driver = null;
+                exitHeldTicks = 0; lastExitTick = -100; seat();
             }
         } else exitHeldTicks = 0;
     }
@@ -688,9 +799,11 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         sync(); return "Test state: " + target;
     }
     private void sync() {
-        CompoundTag t = new CompoundTag(); t.putUUID("FlightId",flightId);if(driver!=null)t.putUUID("Driver",driver);t.putInt("Phase",phase.ordinal()); t.putInt("Parts",parts); t.putInt("PhaseTicks",phaseTicks); t.putInt("MissionTicks",missionTicks);
+        CompoundTag t = new CompoundTag();
+        for (int i = 0; i < guests.length; i++) if (guests[i] != null) t.putUUID("Guest" + i, guests[i]);
+        t.putUUID("FlightId",flightId);if(driver!=null)t.putUUID("Driver",driver);t.putInt("Phase",phase.ordinal()); t.putInt("Parts",parts); t.putInt("PhaseTicks",phaseTicks); t.putInt("MissionTicks",missionTicks);
         t.putBoolean("CabinFree",cabinFree); t.putBoolean("Hold",attitudeHold); t.putBoolean("Lights",lights); t.putInt("ExitTicks",exitHeldTicks);
-        t.putString("ExitStatus",getFirstPassenger() instanceof Player player?egressStatus(player):"locked");
+        t.putString("ExitStatus",pilot() != null ? egressStatus(pilot()) : "locked");
         t.putDouble("Fuel",fuel); t.putDouble("Power",power); t.putDouble("Pressure",pressure); t.putDouble("Oxygen",oxygen); t.putDouble("Heat",heat); t.putDouble("Rcs",rcs); t.putDouble("DeltaV",deorbitDeltaV);
         boolean surface=phase==MissionPhase.PAD||phase==MissionPhase.COUNTDOWN||phase==MissionPhase.LANDED;
         boolean returning=phase==MissionPhase.REENTRY||phase==MissionPhase.CHUTES;
@@ -718,7 +831,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     @Override protected void addAdditionalSaveData(CompoundTag t) {
         if(groundController!=null&&groundSite!=null){t.putLong("GroundController",groundController.asLong());t.putUUID("GroundSite",groundSite);}
         if(freightOwner!=null){t.putUUID("FreightOwner",freightOwner);t.putUUID("FreightStation",freightStation);
-            t.putLong("FreightBerth",freightBerth.asLong());t.putString("FreightHome",freightHome.location().toString());t.putBoolean("FreightServiced",freightServiced);}
+            t.putLong("FreightBerth",freightBerth.asLong());t.putString("FreightHome",freightHome.location().toString());t.putBoolean("FreightServiced",freightServiced);t.putBoolean("StationSupply",stationSupply);}
         t.putInt("LoadedFuel",loadedFuel);t.putInt("LoadedOxidizer",loadedOxidizer);t.putLong("LoadedEnergy",loadedEnergy);t.put("MissionCargo",cargo.serializeNBT());
         if(missionDestination!=null)t.putString("MissionDestination",missionDestination.location().toString());
         sync(); t.put("Mission",telemetry().copy()); t.putUUID("FlightId",flightId); if(driver!=null)t.putUUID("Driver",driver); t.putDouble("PadY",padY); t.putDouble("PhaseStartY",phaseStartY); t.put("Navigation",navigation.save()); t.putInt("DebrisAge",debrisAge);
@@ -730,10 +843,12 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         if(t.hasUUID("FreightOwner") && t.hasUUID("FreightStation")){
             freightOwner=t.getUUID("FreightOwner");freightStation=t.getUUID("FreightStation");
             freightBerth=BlockPos.of(t.getLong("FreightBerth"));freightHome=ResourceKey.create(Registries.DIMENSION,new ResourceLocation(t.getString("FreightHome")));
-            freightServiced=t.getBoolean("FreightServiced");
+            freightServiced=t.getBoolean("FreightServiced");stationSupply=t.getBoolean("StationSupply");
         }
         loadedFuel=Math.max(0,Math.min(GROUND_FUEL,t.getInt("LoadedFuel")));loadedOxidizer=Math.max(0,Math.min(GROUND_OXIDIZER,t.getInt("LoadedOxidizer")));loadedEnergy=Math.max(0,Math.min(GROUND_ENERGY,t.getLong("LoadedEnergy")));
         if(t.contains("MissionCargo"))cargo.deserializeNBT(t.getCompound("MissionCargo"));
+        if (stationSupply && level() instanceof ServerLevel server && phase != MissionPhase.ORBIT)
+            S50Supply.reconcile(server, this, freightOwner);
         ResourceLocation mission=ResourceLocation.tryParse(t.getString("MissionDestination"));if(mission!=null)missionDestination=ResourceKey.create(Registries.DIMENSION,mission);
         CompoundTag s=t.getCompound("Mission"); phase=MissionPhase.values()[Math.max(0,Math.min(MissionPhase.values().length-1,s.getInt("Phase")))]; parts=s.contains("Parts")?s.getInt("Parts"):RocketParts.STACK;
         phaseTicks=s.getInt("PhaseTicks"); missionTicks=s.getInt("MissionTicks"); cabinFree=s.getBoolean("CabinFree"); attitudeHold=s.getBoolean("Hold"); lights=s.getBoolean("Lights");
@@ -741,6 +856,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         cabinPosition=new Vec3(s.getDouble("CabinX"),s.getDouble("CabinY"),s.getDouble("CabinZ")); cabinVelocity=new Vec3(t.getDouble("CabinVX"),t.getDouble("CabinVY"),t.getDouble("CabinVZ"));
         renderOffset=new Vec3(s.getDouble("RenderX"),s.getDouble("RenderY"),s.getDouble("RenderZ"));angularVelocity=new Vec3(s.getDouble("OmegaX"),s.getDouble("OmegaY"),s.getDouble("OmegaZ"));
         roll=finiteAngle(s.getFloat("Roll"));pitch=finiteAngle(s.getFloat("Pitch"));yaw=finiteAngle(s.getFloat("Yaw"));if(t.hasUUID("FlightId"))flightId=t.getUUID("FlightId");driver=t.hasUUID("Driver")?t.getUUID("Driver"):null;
+        for (int i = 0; i < guests.length; i++) guests[i] = s.hasUUID("Guest" + i) ? s.getUUID("Guest" + i) : null;
         padY=t.getDouble("PadY"); phaseStartY=t.contains("PhaseStartY")?t.getDouble("PhaseStartY"):getY(); debrisAge=t.getInt("DebrisAge"); navigation.load(t.getCompound("Navigation"));
         if (t.contains("Destination")) {
             ResourceLocation location = ResourceLocation.tryParse(t.getString("Destination"));

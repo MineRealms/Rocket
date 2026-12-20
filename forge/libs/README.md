@@ -38,5 +38,5 @@ The corresponding source is [GCYR at the pinned commit](https://github.com/Argen
 also available in the sibling `H:/MinecraftMods/GCYR` checkout. The archive is not
 embedded in Immersive Astra. The development bundle now supplies GCYR at runtime;
 normal installations still supply host mods separately.
-See `docs/18-gcyr-integration.md` and `docs/19-launch-complex.md` in this repository
+See `docs/archive/18-gcyr-integration.md` and `docs/archive/19-launch-complex.md` in this repository
 for tested runtime versions and remaining validation.

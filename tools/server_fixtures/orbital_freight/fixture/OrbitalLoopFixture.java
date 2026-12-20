@@ -11,6 +11,7 @@ import cn.minerealms.ImmersiveAstra.hv.gt.HvGroundMachine;
 import cn.minerealms.ImmersiveAstra.lunar.LunarContent;
 import cn.minerealms.ImmersiveAstra.station.LoopStation;
 import cn.minerealms.ImmersiveAstra.station.StationData;
+import cn.minerealms.ImmersiveAstra.station.StationBerths;
 import cn.minerealms.ImmersiveAstra.station.StationService;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets;
 import cn.minerealms.ImmersiveAstra.workflow.LoopLogistics;
@@ -55,6 +56,7 @@ public final class OrbitalLoopFixture {
     private static boolean supplyDemo() {return "supplydemo".equals(System.getProperty("astra.loop.stage"));}
 
     static boolean heavy() { return System.getProperty("astra.loop.stage", "").startsWith("heavy"); }
+    private static boolean c20Refit() { return "c20refit".equals(System.getProperty("astra.loop.stage")); }
 
     private static final BlockPos SEND = new BlockPos(119,81,120);
     private static final BlockPos RECEIVE = new BlockPos(122,82,120);
@@ -63,8 +65,10 @@ public final class OrbitalLoopFixture {
     private static final BlockPos FLUID_SUPPLY = new BlockPos(104, 81, 120);
     private static final BlockPos FLUID_CUSTODY = FLUID_SUPPLY.east();
     private static int dockWait, readyTicks, faultStep;
-    private static UUID faultRequest, heavyRefitRequest;
-    private static int heavyRefitStep;
+    private static UUID faultRequest, refitRequest;
+    private static int refitStep;
+    private static final UUID H1_OCCUPANT = UUID.randomUUID();
+    private static int contentionTicks;
     private static int custodyRestartStage, swapTick, batchProgress;
     private static boolean sawReserve, sawCancel, sawFailedUnload, sawReturn;
     private static long expiryAt;
@@ -95,7 +99,10 @@ public final class OrbitalLoopFixture {
 
     @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event) {
         String stage = System.getProperty("astra.loop.stage");
-        if (stage == null || stage.startsWith("s50") || stage.equals("showcase") || stage.equals("pipeworkshop") || stage.equals("hatches") || stage.startsWith("signal") || finished || event.phase != TickEvent.Phase.END || event.getServer().getTickCount()<45) return;
+        if (stage == null || stage.startsWith("s50") || stage.startsWith("commissioning")
+                || stage.equals("showcase") || stage.equals("pipeworkshop") || stage.equals("hatches")
+                || stage.equals("elevatorcrew") || stage.equals("auditfixes") || stage.startsWith("signal")
+                || finished || event.phase != TickEvent.Phase.END || event.getServer().getTickCount()<45) return;
         var server = event.getServer();
         var ground = server.overworld();
         try {
@@ -154,14 +161,32 @@ public final class OrbitalLoopFixture {
                 return;
             }
             LoopPad.power(pad);
+            if (stage.equals("heavycontention") && contentionTicks < 40) {
+                var berths = StationBerths.get(server);
+                var port = StationBerths.Port.H1;
+                var claim = berths.claim(station.id, port);
+                check(claim != null && claim.moored() && claim.ship().equals(H1_OCCUPANT), "H1 occupancy preserved");
+                check(up.delivered == 0 && orbitReceive.count(LAMINATE) == 0, "no early handoff");
+                var craft = pad.craft();
+                if (craft != null && craft.loaded() && "carrier_busy".equals(up.status)) {
+                    check(berths.reserve(station.id, craft.getUUID(), port) == null, "no double booking");
+                    berths.release(station.id, craft.getUUID());
+                    check(berths.claim(station.id, port).equals(claim), "loser cannot evict holder");
+                    if (++contentionTicks == 40) {
+                        berths.release(station.id, H1_OCCUPANT);
+                        LogUtils.getLogger().info("H1_CONTENTION PASS loaded H40 waited for reserved berth");
+                    }
+                }
+                check(server.getTickCount()<3600,"H40 never waited at H1: "+up.status+" / "+pad.status());
+            }
             if (dedicatedDock()) {
                 testLanding(ground,pad);
                 if (dockWait>=20 && groundReceive.count(PANEL)>0 && !ground.isEmptyBlock(DOCK_POWER.north())) {
                     ground.removeBlock(DOCK_POWER.north(),false);
                 }
             }
-            if (heavyRefitStep != 0) {
-                advanceHeavyRefit(server, ground, pad);
+            if (refitStep != 0) {
+                advanceRefit(server, ground, pad);
                 return;
             }
             var ledger = FreightData.get(server);
@@ -229,8 +254,8 @@ public final class OrbitalLoopFixture {
                     }
                     check(capsules==1,"reusable capsule recovered exactly once");
                 }
-                if (heavy()) {
-                    beginHeavyRefit(ground, pad);
+                if (heavy() || c20Refit()) {
+                    beginRefit(ground, pad);
                     return;
                 }
                 finish(server,"completed=2 cargo=2 pressure_laminate up, 4 orbital_thermal_panel down"
@@ -295,7 +320,7 @@ public final class OrbitalLoopFixture {
         for (int slot = 0; slot < input.getSlots(); slot++) {
             if (input.getStackInSlot(slot).is(HvContent.H40_KIT.get())) input.extractItemInternal(slot, 1, false);
         }
-        beginHeavyRefit(ground, pad);
+        beginRefit(ground, pad);
     }
 
     private static void restore(MinecraftServer server, ServerLevel ground) {
@@ -410,6 +435,11 @@ public final class OrbitalLoopFixture {
             }
             check(cn.minerealms.ImmersiveAstra.station.HeavyCargoBerth.ready(orbit, station), "H40 collar pattern");
         }
+        if ("heavycontention".equals(System.getProperty("astra.loop.stage"))) {
+            var berths = StationBerths.get(server);
+            check(berths.reserve(station.id,H1_OCCUPANT,StationBerths.Port.H1)!=null,"pre-book H1");
+            berths.moor(station.id,H1_OCCUPANT);
+        }
         orbitReceive = port(orbit,installation.receive(),false);
         orbitSend = port(orbit,installation.send(),true);
         if (custody()) LoopStation.secure(orbit,installation,OWNER);
@@ -445,7 +475,7 @@ public final class OrbitalLoopFixture {
             check(factoryInput.stock.insertItem(1, ChemicalHelper.get(plate, GTMaterials.Aluminium, 4), false).isEmpty(), "aluminium stocked");
             ((cn.minerealms.ImmersiveAstra.station.StationCustodyHatch) MetaMachine.getMachine(orbit, installation.input())).materialChanged();
         } else LoopStation.inputs(orbit,installation,1);
-        for (int slot=0;slot<(heavy() ? 2 : 4);slot++) {
+        for (int slot=0;slot<(heavy() || c20Refit() ? 2 : 4);slot++) {
             check(pad.input().getInventory().insertItemInternal(slot,new ItemStack(heavy() ? HvContent.H40_KIT.get() : LunarContent.C20_KIT.get()),false).isEmpty(),"pad physical rocket kit");
         }
         check(groundSend.count(LAMINATE)==0 && orbitSend.count(PANEL)==0 && receiverStock(ground)==0,"only recipe inputs were seeded");
@@ -816,75 +846,85 @@ public final class OrbitalLoopFixture {
         return count;
     }
 
-    private static void beginHeavyRefit(ServerLevel ground, HvGroundMachine pad) throws Exception {
-        ground.setBlockAndUpdate(REFIT, GTMachines.ASSEMBLER[GTValues.IV].getBlock().defaultBlockState());
+    private static void beginRefit(ServerLevel ground, HvGroundMachine pad) throws Exception {
+        int tier = heavy() ? GTValues.IV : GTValues.HV;
+        ground.setBlockAndUpdate(REFIT, GTMachines.ASSEMBLER[tier].getBlock().defaultBlockState());
         var refit = (SimpleTieredMachine) MetaMachine.getMachine(ground, REFIT);
         LoopFacility.facing(refit, Direction.NORTH);
-        LoopFacility.energy(ground, REFIT.south(), Direction.NORTH, GTValues.IV, 1);
+        LoopFacility.energy(ground, REFIT.south(), Direction.NORTH, tier, 1);
         ItemStack recovered = ItemStack.EMPTY;
         var output = pad.output().getInventory();
         for (int slot = 0; slot < output.getSlots(); slot++) {
-            if (output.getStackInSlot(slot).is(HvContent.H40_RECOVERED.get()))
+            if (output.getStackInSlot(slot).is(heavy() ? HvContent.H40_RECOVERED.get() : ReturnDock.RECOVERED_CAPSULE.get()))
                 recovered = output.extractItemInternal(slot, 1, false);
         }
-        check(!recovered.isEmpty(), "recovered H40 capsule from the powered dock");
+        check(!recovered.isEmpty(), "recovered capsule from the powered dock");
         check(refit.importItems.insertItemInternal(0, recovered, false).isEmpty(), "inserted returned capsule");
-        check(refit.importItems.insertItemInternal(1, new ItemStack(LunarContent.THERMAL_SHIELD.get(), 2), false).isEmpty(),
+        check(refit.importItems.insertItemInternal(1, new ItemStack(LunarContent.THERMAL_SHIELD.get(), heavy() ? 2 : 1), false).isEmpty(),
                 "inserted thermal shields");
-        check(refit.importItems.insertItemInternal(2, new ItemStack(HvContent.SEAL.get(), 8), false).isEmpty(),
+        check(refit.importItems.insertItemInternal(2, new ItemStack(HvContent.SEAL.get(), heavy() ? 8 : 2), false).isEmpty(),
                 "inserted replacement seals");
-        heavyRefitStep = 1;
-        LogUtils.getLogger().info("ORBITAL_LOOP HEAVY FIRST CYCLE upper=2 return=4 recoveredCapsule=1");
+        refitStep = 1;
+        LogUtils.getLogger().info("ORBITAL_LOOP {} FIRST CYCLE upper=2 return=4 recoveredCapsule=1", pad.vehicle().display);
     }
 
-    private static void advanceHeavyRefit(MinecraftServer server, ServerLevel ground, HvGroundMachine pad) {
+    private static void advanceRefit(MinecraftServer server, ServerLevel ground, HvGroundMachine pad) {
         var machine = (SimpleTieredMachine) MetaMachine.getMachine(ground, REFIT);
         var ledger = FreightData.get(server);
-        if (heavyRefitStep == 1 || heavyRefitStep == 2) {
-            var item = heavyRefitStep == 1 ? HvContent.H40_CAPSULE.get() : HvContent.H40_KIT.get();
+        int amount = heavy() ? 300 : 2;
+        if (refitStep == 1 || refitStep == 2) {
+            var item = refitStep == 1 ? (heavy() ? HvContent.H40_CAPSULE.get() : LunarContent.C20_CAPSULE.get())
+                    : (heavy() ? HvContent.H40_KIT.get() : LunarContent.C20_KIT.get());
             for (int slot = 0; slot < machine.exportItems.getSlots(); slot++) {
                 if (!machine.exportItems.getStackInSlot(slot).is(item)) continue;
                 var part = machine.exportItems.extractItemInternal(slot, 1, false);
-                if (heavyRefitStep == 1) {
-                    check(machine.importItems.insertItemInternal(0, new ItemStack(HvContent.H40_STAGE1.get()), false).isEmpty(), "new booster");
-                    check(machine.importItems.insertItemInternal(1, new ItemStack(HvContent.H40_STAGE2.get()), false).isEmpty(), "new upper stage");
+                if (refitStep == 1) {
+                    check(machine.importItems.insertItemInternal(0, new ItemStack(heavy() ? HvContent.H40_STAGE1.get() : LunarContent.C20_STAGE1.get()), false).isEmpty(), "new booster");
+                    check(machine.importItems.insertItemInternal(1, new ItemStack(heavy() ? HvContent.H40_STAGE2.get() : LunarContent.C20_STAGE2.get()), false).isEmpty(), "new upper stage");
                     check(machine.importItems.insertItemInternal(2, part, false).isEmpty(), "actual refurbished capsule reused");
-                    var avionics = net.minecraft.world.item.crafting.Ingredient
-                            .of(com.gregtechceu.gtceu.data.recipe.CustomTags.IV_CIRCUITS).getItems()[0].copy();
-                    avionics.setCount(4);
-                    check(machine.importItems.insertItemInternal(3, avionics, false).isEmpty(), "IV avionics");
-                    LogUtils.getLogger().info("ORBITAL_LOOP HEAVY REFIT returned capsule used in native IV kit recipe");
+                    if (heavy()) {
+                        var avionics = net.minecraft.world.item.crafting.Ingredient
+                                .of(com.gregtechceu.gtceu.data.recipe.CustomTags.IV_CIRCUITS).getItems()[0].copy();
+                        avionics.setCount(4);
+                        check(machine.importItems.insertItemInternal(3, avionics, false).isEmpty(), "IV avionics");
+                    } else {
+                        check(machine.importItems.insertItemInternal(3, new ItemStack(LunarContent.C20_SERVICE.get()), false).isEmpty(), "service stage");
+                        check(machine.importItems.insertItemInternal(4, new ItemStack(LunarContent.C20_ESCAPE.get()), false).isEmpty(), "escape stage");
+                        check(machine.importItems.insertItemInternal(5, new ItemStack(HvContent.ORBITAL_DATA.get()), false).isEmpty(), "orbital data");
+                    }
+                    LogUtils.getLogger().info("ORBITAL_LOOP {} REFIT returned capsule used in native kit recipe", pad.vehicle().display);
                 } else {
                     check(pad.input().getInventory().extractItemInternal(0, 1, true).isEmpty(), "pad kit stock consumed");
-                    check(pad.input().getInventory().insertItemInternal(0, part, false).isEmpty(), "refit kit fed to LP-3");
+                    check(pad.input().getInventory().insertItemInternal(0, part, false).isEmpty(), "refit kit fed to launch pad");
                     orbit.removeBlock(installation.receive().below(), false);
-                    for (int remaining = 300 - groundSend.count(LAMINATE), index = 1; remaining > 0; index++) {
-                        int amount = Math.min(remaining, 64);
-                        check(groundSend.stock.insertItem(index, new ItemStack(AstraIndustryRecipes.PRESSURE_LAMINATE.get(), amount),
+                    for (int remaining = amount - groundSend.count(LAMINATE), index = 1; remaining > 0; index++) {
+                        int stocked = Math.min(remaining, 64);
+                        check(groundSend.stock.insertItem(index, new ItemStack(AstraIndustryRecipes.PRESSURE_LAMINATE.get(), stocked),
                                 false).isEmpty(), "heavy batch provisioned");
-                        remaining -= amount;
+                        remaining -= stocked;
                     }
-                    up.maxBatch = 300;
-                    heavyRefitRequest = UUID.randomUUID();
-                    check(ledger.requestShipment(server, up.destination, OWNER, heavyRefitRequest, 300, 14000),
-                            "heavy route accepts 300 items, above the LP-2 limit");
+                    up.maxBatch = amount;
+                    refitRequest = UUID.randomUUID();
+                    check(ledger.requestShipment(server, up.destination, OWNER, refitRequest, amount, 14000),
+                            "refitted carrier accepted the physical shipment");
                 }
-                heavyRefitStep++;
+                refitStep++;
                 break;
             }
         } else {
-            var signed = ledger.shipment(heavyRefitRequest, OWNER);
+            var signed = ledger.shipment(refitRequest, OWNER);
             if (signed.closed()) {
-                check(signed.received() && signed.amount() == 300 && orbitReceive.count(LAMINATE) == 300,
-                        "refurbished capsule flew and delivered exactly 300 items");
+                check(signed.received() && signed.amount() == amount && orbitReceive.count(LAMINATE) == amount,
+                        "refurbished capsule flew and delivered its full manifest");
                 var mission = HvProgramData.get(server).missions().stream()
                         .filter(m -> signed.vehicle().equals(m.entity)).findFirst().orElseThrow();
-                check(mission.vehicle == HvVehicle.H40 && mission.collected && mission.cargoReceived,
-                        "refitted H40 flight and shipment both persisted as completed");
-                finish(server, "heavy cycle pressure_laminate up=302 orbital_thermal_panel down=4 refurbished_reflight=1");
+                check(mission.vehicle == pad.vehicle() && mission.collected && mission.cargoReceived,
+                        "refitted flight and shipment both persisted as completed");
+                finish(server, pad.vehicle().display + " cycle pressure_laminate up=" + (2 + amount)
+                        + " orbital_thermal_panel down=4 refurbished_reflight=1");
             }
         }
-        check(server.getTickCount() < 18000, "heavy refit timed out at step " + heavyRefitStep);
+        check(server.getTickCount() < 18000, "refit timed out at step " + refitStep);
     }
 
     private static void checkFlightLedger() {

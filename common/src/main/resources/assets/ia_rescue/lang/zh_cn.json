@@ -1,0 +1,9 @@
+{
+  "ia.hull.distress": "求救信标已启用，位置 %s。修补片 ×%s 可抢修，/ia vessel hull rescue 撤离。",
+  "ia.hull.help": "结构失能，应急时限剩余 %s 秒。当前维修需 %s 片。舱内使用 /ia vessel hull rescue 撤离。超时后船主可在母港使用 /ia vessel hull salvage 查看回收方案。",
+  "ia.hull.no_landing": "没有找到安全落脚点，保留当前位置。请检查母港出口和主世界出生点。",
+  "ia.hull.saved_port": "已撤离至母港。船体和货物仍在原处。",
+  "ia.hull.saved_spawn": "母港无法安全通行，已撤离至主世界出生点。船体和货物仍在原处。",
+  "ia.hull.salvage_unavailable": "请船主持有建造和货运权限，在失能超时船只的原配对母港旁使用 /ia vessel hull salvage 重新核对。",
+  "ia.hull.salvage_confirm": "船只 %s 正在 %s 求救。确认后将永久退役，原船体和库存回填到母港，原核心与港口不能再绑定。确认舱内无人、泊位已清空，30 秒内执行 /ia vessel hull salvage confirm。仍可放弃回收并前往抢修。"
+}

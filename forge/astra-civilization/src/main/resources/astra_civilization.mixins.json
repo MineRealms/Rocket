@@ -6,8 +6,12 @@
   "mixins": [
     "BandfolkVillagerTypeMixin",
     "BandfolkVillagerBreedingMixin",
+    "BandfolkTradeDisplayMixin",
+    "BandfolkBonemealDisplayMixin",
+    "BandfolkFarmingMixin",
     "BandfolkZombieMixin",
-    "BandfolkChestLootMixin"
+    "BandfolkChestLootMixin",
+    "BandfolkMiningMixin", "VillageEmergencyMixin"
   ],
   "injectors": { "defaultRequire": 1 }
 }

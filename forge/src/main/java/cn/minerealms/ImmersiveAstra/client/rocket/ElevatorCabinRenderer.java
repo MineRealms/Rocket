@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.client.rocket;
 
+import cn.minerealms.ImmersiveAstra.client.elevator.LiftAnimation;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -26,8 +27,16 @@ final class ElevatorCabinRenderer extends EntityRenderer<ElevatorCabinEntity> {
         var client = Minecraft.getInstance();
         String interior = client.options.getCameraType().isFirstPerson() && client.player != null
                 && client.player.getVehicle() == cabin ? "_inside" : "";
-        NativeLaunchRenderer.drawModel("elevator/compiled/" + family + "_modules/" + family + "_pod_" + kind + interior + ".glb",
-                pose, buffers, LightTexture.FULL_BRIGHT, partial);
+        String base="elevator/compiled/" + family + "_modules/" + family + "_pod_" + kind + interior;
+        NativeLaunchRenderer.drawModel(base+".glb",pose,buffers,LightTexture.FULL_BRIGHT,partial);
+        double shift=LiftAnimation.door(cabin,partial);
+        for(int side=-1;side<=1;side+=2) {
+            pose.pushPose();
+            pose.translate(side*shift,0,0);
+            NativeLaunchRenderer.drawModel(base+(side<0?"_left.glb":"_right.glb"),pose,buffers,LightTexture.FULL_BRIGHT,partial);
+            pose.popPose();
+        }
+        LiftAnimation.lights(pose,buffers,cabin.heavy(),cabin.lane()%2==1,shift,cabin.tickCount+partial);
         double distance = cabin.distanceUp(cabin.getY());
         double endpoint = Math.min(distance, ElevatorCabinEntity.LENGTH - distance);
         if (cabin.moving() && endpoint > 2 && endpoint < 180) {

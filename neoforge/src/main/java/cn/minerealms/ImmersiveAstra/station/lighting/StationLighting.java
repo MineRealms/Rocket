@@ -6,7 +6,6 @@ import com.gregtechceu.gtceu.data.material.GTMaterials;
 import com.gregtechceu.gtceu.data.item.GTItems;
 import com.gregtechceu.gtceu.data.recipe.GTRecipeTypes;
 import com.gregtechceu.gtceu.api.tag.TagPrefix;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.core.registries.Registries;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -14,7 +13,6 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import com.gregtechceu.gtceu.api.capability.GTCapability;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
@@ -67,16 +65,6 @@ public final class StationLighting {
                 return root == null ? null : root.gregPower;
             });
         });
-    }
-
-    public static void display(CreativeModeTab.Output output) {
-        output.accept(PANEL_ITEM.get());
-        output.accept(INDUSTRIAL_ITEM.get());
-        output.accept(STRIP_2_ITEM.get());
-        output.accept(STRIP_3_ITEM.get());
-        output.accept(STRIP_4_ITEM.get());
-        output.accept(DECK_ITEM.get());
-        output.accept(DIMMER.get());
     }
 
     public static boolean isMountedLight(net.minecraft.world.level.block.state.BlockState state) {

@@ -1,12 +1,1 @@
-{
-  "parent": "minecraft:block/cube",
-  "textures": {
-    "particle": "immersiveastra:block/hv_photovoltaic_panel",
-    "up": "immersiveastra:block/hv_photovoltaic_panel",
-    "down": "minecraft:block/iron_block",
-    "north": "minecraft:block/iron_block",
-    "south": "minecraft:block/iron_block",
-    "west": "minecraft:block/iron_block",
-    "east": "minecraft:block/iron_block"
-  }
-}
+{"parent":"minecraft:block/cube","textures":{"north":"immersiveastra:block/s0_casing","south":"immersiveastra:block/s0_casing","east":"immersiveastra:block/s0_casing","west":"immersiveastra:block/s0_casing","up":"immersiveastra:block/hv_photovoltaic_panel","down":"immersiveastra:block/s0_casing","particle":"immersiveastra:block/hv_photovoltaic_panel"}}

@@ -1,0 +1,9 @@
+{
+  "ia.hull.distress": "Distress beacon at %s. Use %s patches to repair or /ia vessel hull rescue to evacuate.",
+  "ia.hull.help": "Hull disabled. %s emergency seconds left. Repair costs %s patches. Use /ia vessel hull rescue aboard to evacuate. After timeout the owner can preview /ia vessel hull salvage at the home port.",
+  "ia.hull.no_landing": "No safe landing found. Check the port exit and the Overworld spawn.",
+  "ia.hull.saved_port": "Evacuated to the home port. Your ship and cargo remain in place.",
+  "ia.hull.saved_spawn": "Home port unavailable. Evacuated to the Overworld spawn. Your ship and cargo remain in place.",
+  "ia.hull.salvage_unavailable": "The owner must have build and cargo access. Stand by the original port after the emergency timer expires and run /ia vessel hull salvage again.",
+  "ia.hull.salvage_confirm": "Ship %s is in distress at %s. Salvage permanently retires it and returns the original hull and inventory to port. Its core and port cannot be paired again. Empty the cabin, clear the berth and run /ia vessel hull salvage confirm within 30 seconds, or leave the ship for field repair."
+}

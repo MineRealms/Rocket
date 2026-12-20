@@ -42,6 +42,8 @@ public final class HabitatBerth extends Block {
                 } else {
                     actor.displayClientMessage(Component.translatable("immersiveastra.habitat_civic.already_rested"), true);
                 }
+            } else if (HabitatCivic.offworld(server)) {
+                actor.displayClientMessage(Component.translatable("immersiveastra.station_respawn_anchor.use_anchor"), true);
             } else {
                 actor.setRespawnPosition(server.dimension(), pos, actor.getYRot(), false, true);
                 if (pos.equals(actor.getRespawnPosition()) && server.dimension().equals(actor.getRespawnDimension())) {

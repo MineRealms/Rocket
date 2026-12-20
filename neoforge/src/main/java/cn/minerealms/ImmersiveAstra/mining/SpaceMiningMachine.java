@@ -84,7 +84,7 @@ public final class SpaceMiningMachine extends WorkableElectricMultiblockMachine 
             var entry = data.getFluidVeinWorldEntry(chunk.x, chunk.z);
             var definition = entry == null ? null : entry.getDefinition();
             if (definition == null || entry.getOperationsRemaining() <= 0
-                    || rig.tier < depositTier(definition.unwrapKey().map(net.minecraft.resources.ResourceKey::location).orElse(null))) return null;
+                    || rig.tier < MiningDeposits.tier(definition.unwrapKey().map(net.minecraft.resources.ResourceKey::location).orElse(null))) return null;
             int cost = Math.min(entry.getOperationsRemaining(), Math.max(1, definition.value().getDepletionAmount()));
             int amount = (int)Math.min(16_000, Math.max(0, (long)entry.getFluidYield() * rig.yieldMultiplier));
             var output = new FluidStack(definition.value().getStoredFluid(), amount);
@@ -94,11 +94,12 @@ public final class SpaceMiningMachine extends WorkableElectricMultiblockMachine 
                 data.setDirty();
             });
         }
+        if (MiningDeposits.isGasCollectionSite(level.dimension().location())) return null;
         var data = BedrockOreVeinSavedData.getOrCreate(level);
         var entry = data.getOreVeinWorldEntry(chunk.x, chunk.z);
         var definition = entry == null ? null : entry.getDefinition();
         if (definition == null || entry.getOperationsRemaining() <= 0
-                || rig.tier < depositTier(definition.unwrapKey().map(net.minecraft.resources.ResourceKey::location).orElse(null))) return null;
+                || rig.tier < MiningDeposits.tier(definition.unwrapKey().map(net.minecraft.resources.ResourceKey::location).orElse(null))) return null;
         int count = (int)Math.min(64, Math.max(0, (long)entry.getOreYield() * rig.yieldMultiplier));
         ItemStack ore = rollOre(level, chunk, entry.getOperationsRemaining(), definition.value().materials(), count);
         if (ore.isEmpty()) return null;
@@ -123,24 +124,16 @@ public final class SpaceMiningMachine extends WorkableElectricMultiblockMachine 
         return ItemStack.EMPTY;
     }
 
-    private static int depositTier(ResourceLocation id) {
-        if (id == null || !id.getNamespace().equals("immersiveastra")) return GTValues.EV;
-        var path = id.getPath();
-        if (path.startsWith("mining/iv/")) return GTValues.IV;
-        if (path.startsWith("mining/luv/")) return GTValues.LuV;
-        if (path.startsWith("mining/zpm/")) return GTValues.ZPM;
-        return GTValues.EV;
-    }
-
     private void showReserve(List<Component> text, ResourceLocation id, int remaining) {
         text.add(message("reserve", String.valueOf(id), remaining));
-        if (rig.tier < depositTier(id)) text.add(message("required_tier", GTValues.VN[depositTier(id)]));
+        if (rig.tier < MiningDeposits.tier(id)) text.add(message("required_tier", GTValues.VN[MiningDeposits.tier(id)]));
         else if (remaining <= 0) text.add(message("depleted"));
     }
 
     private boolean canMine(ServerLevel level) {
         var world = level.dimension().location();
         if (!isFormed()) return false;
+        if (MiningDeposits.isExpeditionSite(world)) return true;
         if (world.toString().equals("immersiveastra:space")) return rig.tier >= GTValues.IV;
         return world.getNamespace().equals("gcyr") && switch (world.getPath()) {
             case "luna", "luna_orbit" -> true;
@@ -167,7 +160,7 @@ public final class SpaceMiningMachine extends WorkableElectricMultiblockMachine 
                 showReserve(text, entry.getDefinition().unwrapKey().map(net.minecraft.resources.ResourceKey::location).orElse(null), entry.getOperationsRemaining());
                 return;
             }
-        } else {
+        } else if (!MiningDeposits.isGasCollectionSite(level.dimension().location())) {
             var entry = BedrockOreVeinSavedData.getOrCreate(level).getOreVeinWorldEntry(chunk.x, chunk.z);
             if (entry != null && entry.getDefinition() != null) {
                 showReserve(text, entry.getDefinition().unwrapKey().map(net.minecraft.resources.ResourceKey::location).orElse(null), entry.getOperationsRemaining());

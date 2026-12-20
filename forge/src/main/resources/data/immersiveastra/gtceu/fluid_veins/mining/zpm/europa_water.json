@@ -1,0 +1,14 @@
+{
+  "dimension_filter": [
+    "immersiveastra:europa"
+  ],
+  "weight": 100,
+  "fluid": "minecraft:water",
+  "yield": {
+    "min": 320,
+    "max": 460
+  },
+  "depletion_amount": 750,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

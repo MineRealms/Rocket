@@ -1,0 +1,21 @@
+{
+  "dimension_filter": [
+    "immersiveastra:saturn_rings"
+  ],
+  "weight": 100,
+  "size": 1,
+  "yield": 1,
+  "depletion_amount": 1200,
+  "depletion_chance": 100,
+  "depleted_yield": 0,
+  "materials": [
+    {
+      "material": "gtceu:magnetite",
+      "weight": 75
+    },
+    {
+      "material": "gtceu:olivine",
+      "weight": 25
+    }
+  ]
+}

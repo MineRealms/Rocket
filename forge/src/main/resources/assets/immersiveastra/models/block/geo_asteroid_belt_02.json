@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/cube_all",
+  "textures": {
+    "all": "immersiveastra:block/geo_asteroid_belt_02"
+  }
+}

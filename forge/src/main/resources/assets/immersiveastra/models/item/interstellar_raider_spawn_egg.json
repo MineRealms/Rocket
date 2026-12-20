@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "immersiveastra:item/frontier/egg",
+    "layer1": "immersiveastra:item/frontier/egg_spots"
+  }
+}

@@ -13,6 +13,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 
+import java.util.UUID;
+
 final class FreightLinkItem extends Item {
     FreightLinkItem(Properties properties) {
         super(properties);
@@ -27,6 +29,10 @@ final class FreightLinkItem extends Item {
         var address = new FreightAddress(level, context.getClickedPos());
         var ledger = FreightData.get(level.getServer());
         var port = ledger.port(address);
+        if (port != null && player.isShiftKeyDown() && OrbitalFreight.at(level.getServer(), address) != null
+                && (!port.sending || tag.hasUUID("ShuttleTarget"))) {
+            return shuttle(stack, player, ledger, port, tag);
+        }
         if (port != null) {
             if (port.sending ? !port.authorizes(player.getUUID()) : !port.owner.equals(player.getUUID()))
                 return reply(player, "denied", false);
@@ -35,6 +41,14 @@ final class FreightLinkItem extends Item {
                 return reply(player, "source_saved", true);
             }
             var source = tag.hasUUID("Source") ? ledger.port(tag.getUUID("Source")) : null;
+            if (tag.hasUUID("Freighter")) {
+                boolean linked = ledger.linkFreighter(level.getServer(), source, port, player.getUUID(), tag.getUUID("Freighter"));
+                if (linked) {
+                    tag.remove("Freighter");
+                    stack.setTag(tag);
+                }
+                return reply(player, linked ? "freighter_linked" : "freighter_link_rejected", linked);
+            }
             var carrier = tag.contains("Carrier") ? FreightAddress.read(tag.getCompound("Carrier")) : null;
             if (source == null || carrier == null) return reply(player, "select_both", false);
             var type = tag.getBoolean("Elevator") ? FreightData.Transport.ELEVATOR : FreightData.Transport.ROCKET;
@@ -50,10 +64,25 @@ final class FreightLinkItem extends Item {
             if (!ledger.link(source, port, player.getUUID(), carrier, type, tag.getBoolean("Backup"))) return reply(player, "link_rejected", false);
             return reply(player, "linked", true);
         }
+        if (MetaMachine.getMachine(level, address.pos()) instanceof cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardMachine yard
+                && yard.yard() == cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardTier.DRY_DOCK && yard.isFormed()) {
+            var ship = ledger.availableFreighter(level, address, player.getUUID());
+            if (ship == null) return reply(player, "freighter_unavailable", false);
+            tag.putUUID("Freighter", ship);
+            tag.remove("Carrier");
+            tag.remove("ShuttleTarget");
+            tag.remove("ShuttleToken");
+            tag.remove("ShuttleSigned");
+            stack.setTag(tag);
+            player.displayClientMessage(Component.translatable("immersiveastra.freight.freighter_selected",
+                    ship.toString().substring(0, 8)), true);
+            return InteractionResult.CONSUME;
+        }
         if (!level.dimension().equals(Level.OVERWORLD)) return InteractionResult.PASS;
         var machine = MetaMachine.getMachine(level, address.pos());
         if (machine instanceof HvGroundMachine pad && pad.freightCarrier() && pad.isFormed()) {
             if (!TelemetryAssets.controls(level, address.pos(), player.getUUID())) return reply(player, "denied", false);
+            tag.remove("Freighter");
             tag.put("Carrier", address.save());
             tag.putBoolean("Elevator", false);
             tag.putBoolean("Backup", player.isShiftKeyDown());
@@ -61,12 +90,48 @@ final class FreightLinkItem extends Item {
         }
         if (machine instanceof ElevatorTerminalMachine && StationData.get(level.getServer()).all().stream().anyMatch(
                 station -> station.isElevator() && address.pos().equals(station.elevatorGround()) && station.owns(player.getUUID()))) {
+            tag.remove("Freighter");
             tag.put("Carrier", address.save());
             tag.putBoolean("Elevator", true);
             tag.putBoolean("Backup", false);
             return reply(player, "carrier_saved", true);
         }
         return InteractionResult.PASS;
+    }
+
+    private static InteractionResult shuttle(net.minecraft.world.item.ItemStack stack, ServerPlayer player,
+                                             FreightData ledger, FreightPort port, net.minecraft.nbt.CompoundTag tag) {
+        var actor = player.getUUID();
+        if (!port.owner.equals(actor)) return reply(player, "denied", false);
+        UUID receiver = tag.hasUUID("ShuttleTarget") ? tag.getUUID("ShuttleTarget") : null;
+        UUID token = tag.hasUUID("ShuttleToken") ? tag.getUUID("ShuttleToken") : null;
+        if (port.sending) {
+            if (receiver == null || token == null) return reply(player, "shuttle_start", false);
+            if (tag.getBoolean("ShuttleSigned")) {
+                if (!ledger.revokeShuttle(port, receiver, actor, token)) return reply(player, "denied", false);
+                tag.remove("ShuttleSigned");
+                tag.remove("ShuttleTarget");
+                tag.remove("ShuttleToken");
+                stack.setTag(tag);
+                return reply(player, "shuttle_revoked", true);
+            }
+            if (!ledger.approveShuttle(player.server, port, receiver, actor, token, tag.getBoolean("HeavyShuttle")))
+                return reply(player, "shuttle_link_rejected", false);
+            tag.putBoolean("ShuttleSigned", true);
+            stack.setTag(tag);
+            return reply(player, "shuttle_source_signed", true);
+        }
+        if (port.id.equals(receiver) && tag.getBoolean("ShuttleSigned") && token != null) {
+            boolean accepted = ledger.activateShuttle(player.server, port, actor, token);
+            return reply(player, accepted ? "shuttle_linked" : "shuttle_link_rejected", accepted);
+        }
+        boolean heavy = port.id.equals(receiver) && !tag.getBoolean("HeavyShuttle");
+        tag.putUUID("ShuttleTarget", port.id);
+        tag.putUUID("ShuttleToken", UUID.randomUUID());
+        tag.putBoolean("HeavyShuttle", heavy);
+        tag.remove("ShuttleSigned");
+        stack.setTag(tag);
+        return reply(player, heavy ? "shuttle_destination_heavy" : "shuttle_destination", true);
     }
 
     private static InteractionResult reply(ServerPlayer player, String key, boolean ok) {

@@ -1,0 +1,16 @@
+{
+  "values": [
+    {
+      "id": "immersiveastra:titan",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:titan_methane_basin",
+      "required": false
+    },
+    {
+      "id": "immersiveastra:titan_dunes",
+      "required": false
+    }
+  ]
+}

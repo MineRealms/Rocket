@@ -1,6 +1,8 @@
 # GTNN / GTCA 月球工业可选配方
 
-日期：2026-12-09。按 [30 号交接单](30-parallel-industrial-recipes.md) 实施，分支 `feature/lunar-industrial-recipes`，基于 `master` 的 `5874198`。本文记录实际材料 ID、来源、配方和验证边界。**本批只加可选制造路线，不改飞行、站点、客户端或任务；未完成专服冒烟前不能视为已在游戏内验证。**
+GTNN、GTCA 为月球工业提供可选的制造路线。下表保留 2026-12-09 对材料 ID、来源和配方的核对结果。
+
+实物采样、月面装卸与存档恢复的覆盖范围见[双端回归记录](audit/2026-12-20-belt-and-freight.md#历史审计边界与仍有效结论)。
 
 ## 1. 源码依据
 
@@ -87,12 +89,6 @@
 | 含 GCYR 专服配方注册冒烟 | **未完成，需维护者补测**：本机没有 GCYR 客户端/专服环境。建议在四种组合下检查日志与 `/gtceu` 配方查询中 `immersiveastra:lunar_industrial/*` 的条数分别为 0 / 1 / 5 / 7 |
 | 实际生存制造、登月流程 | 不在本批范围，未验证 |
 
-## 6. 待补与合并说明
+## 6. 注册顺序
 
-2026-12-09 主线已合入本分支，并在 `AstraGTAddon.addRecipes` 中 `LunarRecipes.register(provider);` 之后接入下行；含此入口的完整离线构建已通过。以下保留具体接线位置，已不是待办：
-
-```java
-cn.minerealms.ImmersiveAstra.compat.industry.LunarIndustrialRecipes.register(provider);
-```
-
-原工业分支没有改 `AstraGTAddon`、`LunarRecipes`、`IA`、语言文件、Gradle 或 Mixin 配置，也未新增 `IndustrialRecipeLookup`（注册表查询只在单个类中使用，没有重复）。主线接线不代表可选扩展运行验收：仍需在含 GCYR 的专服按第 5 节补 GTNN / GTCA 组合冒烟，并把结果记入本文。
+在 `AstraGTAddon.addRecipes` 中先调用 `LunarRecipes.register(provider)`，再调用 `LunarIndustrialRecipes.register(provider)`。验证可选路线时，按第 5 节分别核对 GTNN、GTCA 组合，并检查缺席时基础配方能否使用。

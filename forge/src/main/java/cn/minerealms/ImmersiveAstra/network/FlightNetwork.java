@@ -27,7 +27,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 
 public final class FlightNetwork {
-    private static final String VERSION = "5";
+    private static final String VERSION = "6";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(IA.MODID, "flight"), () -> VERSION, VERSION::equals, VERSION::equals);
     public static final UUID NONE = new UUID(0, 0);
@@ -126,7 +126,7 @@ public final class FlightNetwork {
         ReplyBudget(long now) { lastNanos = now; }
     }
 
-    public enum Kind { CONFIG, PREPARE, ARMED, CONFIRM, ABORT, SNAPSHOT }
+    public enum Kind { CONFIG, PREPARE, ARMED, CONFIRM, ABORT, SNAPSHOT, CARRIER }
 
     public record SceneDescription(UUID id, long revision, ClientboundRespawnPacket packet) {
         void encode(FriendlyByteBuf buffer) {

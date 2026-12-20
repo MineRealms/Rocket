@@ -2,8 +2,10 @@ package cn.minerealms.ImmersiveAstra.station.gt;
 
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes;
+import cn.minerealms.ImmersiveAstra.hv.HvContent;
 import cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexRegistration;
 import cn.minerealms.ImmersiveAstra.station.StationBlocks;
+import cn.minerealms.ImmersiveAstra.station.StationEquipment;
 import cn.minerealms.ImmersiveAstra.station.StationModule;
 import cn.minerealms.ImmersiveAstra.station.StationModules;
 import com.gregtechceu.gtceu.api.GTValues;
@@ -40,6 +42,15 @@ public final class StationModuleRecipes {
     }
 
     public static void register(Consumer<FinishedRecipe> provider) {
+        GTRecipeTypes.ASSEMBLY_LINE_RECIPES.recipeBuilder(StationEquipment.PRECISION_FEED.getId())
+                .inputItems(AstraIndustryRecipes.CRYOGENIC_MANIFOLD.get(), 2)
+                .inputItems(GTItems.ELECTRIC_MOTOR_ZPM.get(), 2).inputItems(GTItems.SENSOR_ZPM.get(), 2)
+                .inputItems(CustomTags.ZPM_CIRCUITS, 2).inputFluids(GTMaterials.SolderingAlloy.getFluid(576))
+                .outputItems(StationEquipment.PRECISION_FEED.get()).duration(1400).EUt(GTValues.VA[GTValues.ZPM]).save(provider);
+        GTRecipeTypes.ASSEMBLY_LINE_RECIPES.recipeBuilder(StationEquipment.LAMINATED_MATRIX.getId())
+                .scannerResearch(rail.asStack()).inputItems(plate, GTMaterials.NiobiumTitanium, 4)
+                .inputItems(rail.get(), 2).inputFluids(GTMaterials.Polybenzimidazole.getFluid(576))
+                .outputItems(StationEquipment.LAMINATED_MATRIX.get()).duration(700).EUt(GTValues.VA[GTValues.LuV]).save(provider);
         controller(HV_WORKSHOP, 11).inputItems(StationBlocks.CASING_ITEM.get(), 4)
                 .inputItems(CustomTags.HV_CIRCUITS, 2).save(provider);
         controller(EV_WORKSHOP, 12).inputItems(StationModules.machine(HV_WORKSHOP))
@@ -99,6 +110,9 @@ public final class StationModuleRecipes {
                 .inputItems(rail.get(), 2).inputItems(plate, GTMaterials.NiobiumTitanium, 4)
                 .inputFluids(GTMaterials.Polybenzimidazole.getFluid(576))
                 .outputItems(substrate.get(), 4).save(provider);
+        craft(StationModules.recipes(MATERIALS), "microgravity_substrate_from_matrix", MATERIALS, 700)
+                .inputItems(StationEquipment.LAMINATED_MATRIX.get()).inputItems(HvContent.SEAL.get(), 2)
+                .outputItems(substrate.get(), 4).save(provider);
         craft(StationModules.recipes(MATERIALS), "cryogenic_manifolds", MATERIALS, 780)
                 .inputItems(AstraIndustryRecipes.ORBITAL_LOAD_RING.get())
                 .inputItems(AstraIndustryRecipes.ORBITAL_THERMAL_PANEL.get(), 2)
@@ -110,6 +124,9 @@ public final class StationModuleRecipes {
                 .inputItems(substrate.get(), 2).inputItems(AstraIndustryRecipes.CRYOGENIC_MANIFOLD.get(), 2)
                 .inputItems(GTItems.ELECTRIC_MOTOR_ZPM.get(), 2).inputItems(GTItems.SENSOR_ZPM.get(), 2)
                 .inputItems(CustomTags.ZPM_CIRCUITS, 2)
+                .outputItems(AstraIndustryRecipes.LINEAR_DRIVE.get(), 3).save(provider);
+        craft(StationModules.recipes(PRECISION), "precision_linear_drive_from_feed", PRECISION, 1400)
+                .inputItems(substrate.get(), 2).inputItems(StationEquipment.PRECISION_FEED.get())
                 .outputItems(AstraIndustryRecipes.LINEAR_DRIVE.get(), 3).save(provider);
     }
 

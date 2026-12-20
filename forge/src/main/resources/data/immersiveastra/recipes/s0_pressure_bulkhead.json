@@ -1,4 +1,5 @@
 {
+  "conditions": [ { "type": "forge:mod_loaded", "modid": "gtceu" } ],
   "type": "minecraft:crafting_shaped",
   "category": "building",
   "pattern": [

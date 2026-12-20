@@ -3,6 +3,7 @@ package cn.minerealms.ImmersiveAstra.lunar.gt;
 import cn.minerealms.ImmersiveAstra.civilization.Civilization;
 import cn.minerealms.ImmersiveAstra.hv.HvContent;
 import cn.minerealms.ImmersiveAstra.lunar.LunarContent;
+import cn.minerealms.ImmersiveAstra.propulsion.PropellantPackaging;
 import com.gregtechceu.gtceu.api.GTValues;
 import com.gregtechceu.gtceu.api.machine.MachineDefinition;
 import com.gregtechceu.gtceu.common.data.GTItems;
@@ -11,10 +12,13 @@ import com.gregtechceu.gtceu.common.data.GTMaterials;
 import com.gregtechceu.gtceu.common.data.GTRecipeTypes;
 import com.gregtechceu.gtceu.data.recipe.builder.GTRecipeBuilder;
 import net.minecraft.data.recipes.FinishedRecipe;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.function.Consumer;
@@ -29,8 +33,61 @@ public final class LunarRecipes {
 
     private LunarRecipes() {}
 
+    private static void surfaceIndustry(Consumer<FinishedRecipe> provider, int hv) {
+        assembler("lunar_support_kit")
+                .inputItems(plate, GTMaterials.Aluminium, 2)
+                .inputItems(HvContent.SEAL.get())
+                .inputItems(dust, GTMaterials.Carbon, 2)
+                .outputItems(LunarContent.SUPPORT_KIT.get(), 4)
+                .dimension(Level.OVERWORLD)
+                .EUt(hv).duration(160).save(provider);
+
+        var moon = ResourceLocation.fromNamespaceAndPath("gcyr", "luna");
+        var sand = ForgeRegistries.ITEMS.getValue(ResourceLocation.fromNamespaceAndPath("gcyr", "lunar_sand"));
+        var regolith = ForgeRegistries.ITEMS.getValue(ResourceLocation.fromNamespaceAndPath("gcyr", "lunar_mare_regolith"));
+        int ev = GTValues.VA[GTValues.EV];
+        if (sand != null && sand != Items.AIR) {
+            assembler("lunar_ice_separation")
+                    .inputItems(new ItemStack(sand, 8))
+                    .inputItems(LunarContent.SUPPORT_KIT.get())
+                    .outputItems(LunarContent.ICE_SAMPLE.get(), 2)
+                    .dimension(moon)
+                    .biome(ResourceLocation.fromNamespaceAndPath("gcyr", "lunar_plains"))
+                    .EUt(ev).duration(200).save(provider);
+        }
+        if (regolith != null && regolith != Items.AIR) {
+            assembler("lunar_ilmenite_concentrate")
+                    .inputItems(new ItemStack(regolith, 8))
+                    .inputItems(LunarContent.SUPPORT_KIT.get())
+                    .outputItems(LunarContent.ILMENITE_CONCENTRATE.get(), 2)
+                    .dimension(moon)
+                    .biome(ResourceLocation.fromNamespaceAndPath("gcyr", "lunar_mare"))
+                    .EUt(ev).duration(240).save(provider);
+        }
+        GTRecipeTypes.EXTRACTOR_RECIPES.recipeBuilder(ResourceLocation.fromNamespaceAndPath(LunarContent.MODID, "lunar_ice_melting"))
+                .inputItems(LunarContent.ICE_SAMPLE.get())
+                .outputFluids(GTMaterials.Water.getFluid(500))
+                .EUt(hv).duration(80).save(provider);
+        GTRecipeTypes.CENTRIFUGE_RECIPES.recipeBuilder(ResourceLocation.fromNamespaceAndPath(LunarContent.MODID, "lunar_concentrate_refining"))
+                .inputItems(LunarContent.ILMENITE_CONCENTRATE.get(), 2)
+                .outputItems(dust, GTMaterials.Ilmenite, 3)
+                .outputItems(dust, GTMaterials.Iron, 1)
+                .dimension(Level.OVERWORLD)
+                .EUt(ev).duration(160).save(provider);
+    }
+
     public static void register(Consumer<FinishedRecipe> provider) {
+        assembler("lunar_analysis_cell")
+                .inputItems(new ItemStack(Items.PAPER))
+                .notConsumable(HvContent.ORBITAL_DATA.get())
+                .circuitMeta(25)
+                .outputItems(LunarContent.ANALYSIS_CELL.get())
+                .EUt(PropellantPackaging.LUNAR_ANALYSIS_EUT)
+                .duration(PropellantPackaging.LUNAR_ANALYSIS_TICKS).save(provider);
+        packageLander(provider);
+
         int hv = GTValues.VA[GTValues.HV];
+        surfaceIndustry(provider, hv);
 
         if (net.minecraftforge.fml.ModList.get().isLoaded("gcyr")) {
             assembler("survey_reader")
@@ -283,6 +340,27 @@ public final class LunarRecipes {
                 .outputItems(LunarContent.TRANSFER_STAGE.get())
                 .EUt(hv).duration(850)
                 .save(provider);
+    }
+
+    private static void packageLander(Consumer<FinishedRecipe> provider) {
+        var oxidizer = BuiltInRegistries.FLUID.getOptional(ResourceLocation.parse(PropellantPackaging.OXIDIZER));
+        if (oxidizer.isEmpty()) return;
+        for (String fuelId : PropellantPackaging.CHEMICAL_FUELS) {
+            var id = ResourceLocation.parse(fuelId);
+            BuiltInRegistries.FLUID.getOptional(id).ifPresent(fuel -> GTRecipeBuilder.of(
+                            ResourceLocation.fromNamespaceAndPath("immersiveastra", "lunar_fuel/" + id.getPath()),
+                            GTRecipeTypes.LARGE_CHEMICAL_RECIPES)
+                    .inputItems(LunarContent.LANDER.get())
+                    .inputItems(LunarContent.TRANSFER_STAGE.get())
+                    .inputFluids(new FluidStack(fuel, PropellantPackaging.LUNAR_FUEL),
+                            new FluidStack(oxidizer.get(), PropellantPackaging.LUNAR_OXIDIZER),
+                            GTMaterials.Oxygen.getFluid(PropellantPackaging.LUNAR_OXYGEN))
+                    .outputItems(LunarContent.FUELED_LANDER.get())
+                    .EUt(PropellantPackaging.CHARGE_EUT)
+                    .duration(PropellantPackaging.chargeDuration(
+                            PropellantPackaging.LUNAR_COMMISSIONING_EU + PropellantPackaging.LUNAR_CABIN_EU))
+                    .save(provider));
+        }
     }
 
     private static GTRecipeBuilder assembler(String name) {

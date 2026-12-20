@@ -15,7 +15,6 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -120,11 +119,6 @@ public final class BioResources {
         RECIPES.register(bus);
         MENUS.register(bus);
         bus.addListener((EntityAttributeCreationEvent event) -> event.put(CRYSTAL_BUG.get(), CrystalBug.attributes().build()));
-    }
-
-    public static void displayItems(CreativeModeTab.Output out) {
-        for (var item : List.of(SALT_SAMPLE, FAT, SULFUR, SULFUR_DRINK, CRYSTAL, CELL, COMPOUND, CLONER_ITEM, GENERATOR_ITEM,
-                SALT_EGG, ICE_EGG, CRYSTAL_EGG, GLIDER_EGG, MOTH_EGG)) out.accept(item.get());
     }
 
     @SubscribeEvent public static void sulfurOre(LivingDropsEvent event) {

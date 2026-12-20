@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.freight;
 
+import cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels;
 import cn.minerealms.ImmersiveAstra.Astra;
 import cn.minerealms.ImmersiveAstra.elevator.ElevatorRoutes;
 import cn.minerealms.ImmersiveAstra.hv.FlightRocket;
@@ -8,6 +9,7 @@ import cn.minerealms.ImmersiveAstra.hv.HvFlightComputer;
 import cn.minerealms.ImmersiveAstra.hv.HvVehicle;
 import cn.minerealms.ImmersiveAstra.launch.LaunchComplexMachine;
 import cn.minerealms.ImmersiveAstra.station.HeavyCargoBerth;
+import cn.minerealms.ImmersiveAstra.station.StationBerths;
 import cn.minerealms.ImmersiveAstra.station.StationCustodyHatch;
 import cn.minerealms.ImmersiveAstra.station.StationService;
 import cn.minerealms.ImmersiveAstra.station.StationSystems;
@@ -43,7 +45,12 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 @EventBusSubscriber(modid = Astra.MOD_ID)
 public final class FreightData extends SavedData {
     private static final int MAX_CARRIERS = 8;
-    private static final int BATCH_LIMIT = HvCargo.MAX_CONSTRUCTION_ITEMS;
+    private static final int LIFT_UNLOAD_WAIT = 2400;
+
+    private static int liftCapacity(boolean heavy, boolean fluid) {
+        if (fluid) return heavy ? FreightPort.TANK : 8000;
+        return heavy ? HvCargo.freightUnits(HvVehicle.H40, false) : HvCargo.MAX_CONSTRUCTION_ITEMS;
+    }
     private static final TicketType<UUID> FREIGHT = TicketType.create("astra_freight", Comparator.<UUID>naturalOrder(), 80);
     private MinecraftServer server;
     private record CargoReceipt(UUID owner, boolean signed) {}
@@ -56,6 +63,10 @@ public final class FreightData extends SavedData {
     private final Map<UUID, Shipment> shipments = new LinkedHashMap<>();
     private final Map<UUID, UUID> requestedRoute = new LinkedHashMap<>();
     private final Map<UUID, HandoffReceipt> handoffs = new LinkedHashMap<>();
+
+    private final Map<UUID, OrbitalFreight.Permit> shuttlePermits = new LinkedHashMap<>();
+    private final Map<UUID, OrbitalFreight.Permit> pendingShuttlePermits = new LinkedHashMap<>();
+    private final java.util.Set<UUID> settledCabinRequests = new java.util.HashSet<>();
 
     public record BusView(UUID id, FreightAddress address, boolean sending, boolean sealed, boolean present, String industrial) {
         public UUID workflowId() {
@@ -78,29 +89,38 @@ public final class FreightData extends SavedData {
         }
     }
 
-    public enum Transport { ROCKET, ELEVATOR }
+    public enum Transport {
+        ROCKET, ELEVATOR, SHUTTLE, FREIGHTER;
+
+        static Transport read(String name) {
+            try { return valueOf(name); }
+            catch (IllegalArgumentException ignored) { return ROCKET; }
+        }
+    }
     private enum Phase { RESERVED, FLYING, RETURNING, RETURN_TO_SOURCE, DELIVERED, REFUND }
 
-    public record ShipmentView(String status, int amount, boolean received, boolean closed, UUID vehicle) {
+    public record ShipmentView(String status, int amount, boolean received, boolean closed, UUID vehicle, int signedAmount) {
         public boolean succeeded() { return received && closed && "delivered".equals(status); }
     }
 
     private static final class Shipment {
         final UUID id, route, owner;
         final int amount;
-        final long expires;
+        final long expires, requestedAt;
         final FreightFilter filter;
         final Transport transport;
         UUID vehicle;
         boolean received, closed;
+        int signedAmount;
         String status = "requested";
 
-        Shipment(UUID id, Route route, int amount, long expires) {
+        Shipment(UUID id, Route route, int amount, long expires, long requestedAt) {
             this.id = id;
             this.route = route.destination;
             this.owner = route.owner;
             this.amount = amount;
             this.expires = expires;
+            this.requestedAt = requestedAt;
             this.filter = route.filter;
             this.transport = route.transport;
         }
@@ -111,11 +131,13 @@ public final class FreightData extends SavedData {
             this.owner = data.getUUID("Owner");
             this.amount = data.getInt("Amount");
             this.expires = data.getLong("Expires");
+            this.requestedAt = data.contains("RequestedAt") ? data.getLong("RequestedAt") : Math.max(0, expires - 1200);
             this.filter = filter;
-            this.transport = "ELEVATOR".equals(data.getString("Transport")) ? Transport.ELEVATOR : Transport.ROCKET;
+            this.transport = Transport.read(data.getString("Transport"));
             this.vehicle = data.hasUUID("Vehicle") ? data.getUUID("Vehicle") : null;
             this.received = data.getBoolean("Received");
             this.closed = data.getBoolean("Closed");
+            this.signedAmount = data.contains("SignedAmount") ? data.getInt("SignedAmount") : received ? amount : 0;
             this.status = data.getString("Status");
         }
 
@@ -126,11 +148,13 @@ public final class FreightData extends SavedData {
             data.putUUID("Owner", owner);
             data.putInt("Amount", amount);
             data.putLong("Expires", expires);
+            data.putLong("RequestedAt", requestedAt);
             data.putString("Filter", filter.toString());
             data.putString("Transport", transport.name());
             if (vehicle != null) data.putUUID("Vehicle", vehicle);
             data.putBoolean("Received", received);
             data.putBoolean("Closed", closed);
+            data.putInt("SignedAmount", signedAmount);
             data.putString("Status", status);
             return data;
         }
@@ -159,11 +183,14 @@ public final class FreightData extends SavedData {
             if (pool.size() > 2) additional.addAll(pool.subList(2, pool.size()));
         }
         Transport transport = Transport.ROCKET;
+        UUID shuttleToken;
+        InterplanetaryFreight.RoutePlan freighter;
         FreightFilter filter;
         String name = "";
         int low = 32, target = 128, minimum = 1, maxBatch = 128, priority;
         int waitSeconds = 30;
         long shortageSince = -1, delivered, trips;
+        int windowStart = -1, windowEnd = -1;
         boolean enabled, replenishing, requireSignal;
         String status = "paused";
         UUID lastOrder;
@@ -190,6 +217,8 @@ public final class FreightData extends SavedData {
             for (var pad : additional) extras.add(pad.save());
             n.put("AdditionalPads", extras);
             n.putString("Transport", transport.name());
+            if (shuttleToken != null) n.putUUID("ShuttleToken", shuttleToken);
+            if (freighter != null) n.put("Freighter", freighter.save());
             if (filter != null) n.putString("Filter", filter.toString());
             n.putString("Name", name);
             n.putInt("Low", low);
@@ -197,6 +226,8 @@ public final class FreightData extends SavedData {
             n.putInt("Minimum", minimum);
             n.putInt("MaxBatch", maxBatch);
             n.putInt("Priority", priority);
+            n.putInt("WindowStart", windowStart);
+            n.putInt("WindowEnd", windowEnd);
             n.putInt("Wait", waitSeconds);
             n.putLong("ShortageSince", shortageSince);
             n.putLong("Delivered", delivered);
@@ -212,14 +243,19 @@ public final class FreightData extends SavedData {
 
     private static final class Order {
         final UUID id, route, source, station;
+        UUID refundPort;
+        UUID returnAddress(){return refundPort==null?source:refundPort;}
         final boolean fromOrbit;
-        final List<ItemStack> cargo;
-        final FluidStack fluid;
+        List<ItemStack> cargo;
+        FluidStack fluid;
+        OrbitalFreight.Flight shuttle;
+        InterplanetaryFreight.Flight freighter;
         Phase phase = Phase.RESERVED;
         UUID ship;
         FreightAddress assigned;
         int lane = -1;
         long unloadDeadline;
+        int elevatorSigned;
 
         Order(UUID id, UUID route, UUID source, UUID station, boolean fromOrbit, List<ItemStack> cargo, FluidStack fluid) {
             this.id = id;
@@ -243,9 +279,16 @@ public final class FreightData extends SavedData {
             return fluid.isEmpty() ? port.fits(cargo) : port.tank.fill(fluid, FluidAction.SIMULATE) == fluid.getAmount();
         }
 
+        void clearCargo() {
+            cargo = List.of();
+            fluid = FluidStack.EMPTY;
+        }
+
         void deposit(FreightPort port) {
             if (fluid.isEmpty()) port.receive(cargo);
-            else port.tank.fill(fluid, FluidAction.EXECUTE);
+            else if (port.tank.fill(fluid, FluidAction.EXECUTE) != fluid.getAmount())
+                throw new IllegalStateException("Freight destination changed during server transaction");
+            clearCargo();
         }
 
         CompoundTag save(net.minecraft.core.HolderLookup.Provider registries) {
@@ -253,10 +296,14 @@ public final class FreightData extends SavedData {
             n.putUUID("Id", id);
             n.putUUID("Route", route);
             n.putUUID("Source", source);
+            if(refundPort!=null)n.putUUID("RefundPort",refundPort);
             n.putUUID("Station", station);
             n.putBoolean("FromOrbit", fromOrbit);
             n.putString("Phase", phase.name());
             n.putInt("Lane", lane);
+            if (elevatorSigned > 0) n.putInt("ElevatorSigned", elevatorSigned);
+            if (shuttle != null) n.put("Shuttle", shuttle.save());
+            if (freighter != null) n.put("FreighterFlight", freighter.save());
             if (unloadDeadline > 0) n.putLong("UnloadDeadline", unloadDeadline);
             if (assigned != null) n.put("AssignedPad", assigned.save());
             if (ship != null) n.putUUID("Ship", ship);
@@ -287,6 +334,17 @@ public final class FreightData extends SavedData {
     }
 
     FreightPort place(FreightAddress address, UUID owner, boolean sending) {
+        // A chunk rollback can leave a newer, still-present ledger entry here.
+        // Preserve the former escrow and invalidate handles before replacing its tile.
+        var previous = port(address);
+        if (previous != null) {
+            previous.accessEpoch++;
+            setDirty();
+            if (previous.industrial.isEmpty() && previous.owner.equals(owner) && previous.sending == sending)
+                return previous;
+            previous.present = false;
+            byAddress.remove(address);
+        }
         for (var port : ports.values()) {
             if (!port.present && port.industrial.isEmpty() && port.owner.equals(owner)
                     && port.address.equals(address) && port.sending == sending) {
@@ -304,12 +362,22 @@ public final class FreightData extends SavedData {
     }
 
     void remove(ServerLevel level, FreightAddress address) {
-        var port = ports.get(byAddress.remove(address));
-        if (port == null) return;
+        var port = port(address);
+        if (port == null || !port.industrial.isEmpty()) return;
+        boolean verified = level.getBlockEntity(address.pos()) instanceof FreightPortBlockEntity bus
+                && bus.matches(port);
+        detach(level, port, verified);
+    }
+
+    private void detach(ServerLevel level, FreightPort port, boolean verified) {
+        var address = port.address;
+        byAddress.remove(address, port.id);
         port.present = false;
         port.accessEpoch++;
         setDirty();
-        if (port.sealed) return;
+        // A stale block must not spill another owner's stock. The matching
+        // owner can reattach the original port by rebuilding it in place.
+        if (!verified || port.sealed) return;
         for (int slot = 0; slot < port.stock.getSlots(); slot++) {
             var stack = port.stock.extractItem(slot, Integer.MAX_VALUE, false);
             if (!stack.isEmpty()) Containers.dropItemStack(level, address.pos().getX() + .5,
@@ -357,7 +425,7 @@ public final class FreightData extends SavedData {
 
     public void removeIndustrial(StationCustodyHatch hatch, ServerLevel level) {
         var address = new FreightAddress(level, hatch.getPos());
-        if (factoryStock(hatch, level) != null) remove(level, address);
+        if (factoryStock(hatch, level) != null) detach(level, port(address), true);
     }
 
     private boolean atBindingLimit(UUID center) {
@@ -375,7 +443,7 @@ public final class FreightData extends SavedData {
         var port = port(new FreightAddress(level.dimension(), pos));
         if (center == null || !TelemetryAssets.centerType(center.type()) || !center.owner().equals(actor)
                 || port == null || !port.present || !port.owner.equals(actor)
-                || !(level.getBlockEntity(pos) instanceof FreightPortBlockEntity tile)
+                || !(level.getBlockEntity(pos) instanceof FreightPortBlockEntity tile) || !tile.matches(port)
                 || port.center != null && !center.id().equals(port.center)) return BusBinding.REJECTED;
         if (!alternate && port.sealed) return BusBinding.PROTECTED;
         if (busy(port)) return BusBinding.BUSY;
@@ -396,7 +464,8 @@ public final class FreightData extends SavedData {
     }
 
     private boolean busy(FreightPort port) {
-        if (orders.values().stream().anyMatch(order -> order.source.equals(port.id) || order.route.equals(port.id))) return true;
+        if (orders.values().stream().anyMatch(order -> order.source.equals(port.id)
+                || order.route.equals(port.id) || port.id.equals(order.refundPort))) return true;
         return routes.values().stream().anyMatch(route -> requestedRoute.containsKey(route.destination)
                 && (route.destination.equals(port.id) || route.sources.contains(port.id)));
     }
@@ -467,7 +536,8 @@ public final class FreightData extends SavedData {
                        FreightAddress carrier, Transport transport) {
         var candidate = new Route(destination.id, owner);
         candidate.transport = transport;
-        return station(server, candidate, source, destination, carrier) != null;
+        return transport == Transport.ELEVATOR ? elevatorSite(server, owner, source, destination, carrier) != null
+                : station(server, candidate, source, destination, carrier) != null;
     }
 
     boolean link(FreightPort source, FreightPort destination, UUID owner, FreightAddress carrier, Transport transport) {
@@ -475,12 +545,22 @@ public final class FreightData extends SavedData {
     }
 
     boolean link(FreightPort source, FreightPort destination, UUID owner, FreightAddress carrier, Transport transport, boolean backup) {
-        if (source == null || destination == null || !source.present || !destination.present || !source.sending
+        if (transport == Transport.SHUTTLE || transport == Transport.FREIGHTER || source == null || destination == null || !source.present || !destination.present || !source.sending
                 || destination.sending || !source.authorizes(owner) || !destination.owner.equals(owner)
                 || !routePortsMatch(source, destination)
-                || source.address.dimension().equals(destination.address.dimension()) || orders.containsKey(destination.id)) return false;
+                || source.address.dimension().equals(destination.address.dimension()) || orders.containsKey(destination.id)
+                || (transport == Transport.ELEVATOR || routes.get(destination.id) != null
+                    && routes.get(destination.id).transport == Transport.ELEVATOR) && requestedRoute.containsKey(destination.id)) return false;
         var route = routes.computeIfAbsent(destination.id, id -> new Route(id, owner));
-        if (!route.owner.equals(owner)) return false;
+        if (!route.owner.equals(owner) || (route.transport == Transport.SHUTTLE || route.transport == Transport.FREIGHTER) && backup
+                || route.transport == Transport.FREIGHTER && requestedRoute.containsKey(destination.id)) return false;
+        if (route.transport == Transport.SHUTTLE || route.transport == Transport.FREIGHTER) {
+            route.freighter = null;
+            route.sources.clear();
+            route.filter = null;
+            route.shuttleToken = null;
+            route.enabled = false;
+        }
         if (backup) {
             if (route.carrier == null || route.transport != Transport.ROCKET || transport != Transport.ROCKET
                     || route.carrier.equals(carrier)) return false;
@@ -497,6 +577,206 @@ public final class FreightData extends SavedData {
         if (route.filter == null) route.filter = source.filter;
         setDirty();
         return true;
+    }
+
+    UUID availableFreighter(ServerLevel level, FreightAddress yard, UUID actor) {
+        return cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.inService(level).stream()
+                .filter(ship -> InterplanetaryFreight.eligible(ship, actor) && yard.pos().equals(ship.anchor())
+                        && yard.dimension().location().equals(ship.dimension()))
+                .map(ship -> ship.id()).filter(id -> !freighterAssigned(id, null))
+                .min(Comparator.naturalOrder()).orElse(null);
+    }
+
+    private boolean freighterAssigned(UUID ship, UUID except) {
+        return routes.values().stream().anyMatch(route -> route.transport == Transport.FREIGHTER
+                && route.freighter != null && route.freighter.ship().equals(ship) && !route.destination.equals(except));
+    }
+
+    boolean linkFreighter(MinecraftServer server, FreightPort source, FreightPort destination, UUID owner, UUID ship) {
+        if (source == null || destination == null || !source.present || !destination.present || !source.sending
+                || destination.sending || !source.authorizes(owner) || !destination.owner.equals(owner)
+                || !routePortsMatch(source, destination) || orders.containsKey(destination.id)
+                || requestedRoute.containsKey(destination.id) || freighterAssigned(ship, destination.id)) return false;
+        var vessel = cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.find(server.overworld(), ship);
+        if (!InterplanetaryFreight.eligible(vessel, owner)) return false;
+        var from = InterplanetaryFreight.endpoint(server, source.address, owner);
+        var to = InterplanetaryFreight.endpoint(server, destination.address, owner);
+        if (from == null || to == null || from.body().equals(to.body())
+                || !vessel.station().equals(from.station()) && !vessel.station().equals(to.station())) return false;
+        var plan = new InterplanetaryFreight.RoutePlan(ship, vessel.station(), from, to);
+        var home = plan.startsAtHome() ? from : to;
+        if (!home.body().equals("immersiveastra:" + vessel.body()) || plan.travelTicks(server) == 0) return false;
+        var route = routes.computeIfAbsent(destination.id, id -> new Route(id, owner));
+        if (!route.owner.equals(owner)) return false;
+        var shipDimension = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
+                vessel.dimension());
+        route.replaceCarriers(List.of(new FreightAddress(shipDimension, vessel.anchor())));
+        route.sources.clear();
+        route.sources.add(source.id);
+        route.transport = Transport.FREIGHTER;
+        route.freighter = plan;
+        route.shuttleToken = null;
+        shuttlePermits.remove(route.destination);
+        pendingShuttlePermits.remove(route.destination);
+        route.filter = source.filter;
+        route.enabled = false;
+        route.replenishing = false;
+        route.shortageSince = -1;
+        route.lastOrder = null;
+        state(route, "paused");
+        setDirty();
+        return true;
+    }
+
+    boolean unbindFreighter(UUID receiver, UUID owner) {
+        var route = routes.get(receiver);
+        if (route == null || route.transport != Transport.FREIGHTER || !route.owner.equals(owner)
+                || orders.containsKey(receiver) || requestedRoute.containsKey(receiver)) return false;
+        route.freighter = null;
+        route.replaceCarriers(List.of());
+        route.sources.clear();
+        route.enabled = false;
+        route.replenishing = false;
+        state(route, "paused");
+        setDirty();
+        return true;
+    }
+
+    private boolean freighterAuthorized(MinecraftServer server, Route route, FreightPort source, FreightPort target) {
+        var plan = route.freighter;
+        if (plan == null || source == null || target == null || !source.present || !target.present
+                || !source.sending || target.sending || !source.authorizes(route.owner)
+                || !target.owner.equals(route.owner) || !routePortsMatch(source, target)) return false;
+        var vessel = cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.find(server.overworld(), plan.ship());
+        return InterplanetaryFreight.eligible(vessel, route.owner) && plan.home().equals(vessel.station())
+                && plan.source().equals(InterplanetaryFreight.endpoint(server, source.address, route.owner))
+                && plan.target().equals(InterplanetaryFreight.endpoint(server, target.address, route.owner));
+    }
+
+    boolean approveShuttle(MinecraftServer server, FreightPort source, UUID receiver, UUID actor, UUID token,
+                           boolean heavy) {
+        var destination = ports.get(receiver);
+        if (source == null || destination == null || source.filter == null || orders.containsKey(receiver)
+                || !source.owner.equals(actor) || !source.sending || destination.sending) return false;
+        var from = OrbitalFreight.at(server, source.address);
+        var to = OrbitalFreight.at(server, destination.address);
+        if (from == null || to == null) return false;
+        var proposed = new OrbitalFreight.Permit(token, source.id, destination.id, from.id(), to.id(), source.filter, heavy,
+                source.accessEpoch, destination.accessEpoch);
+        if (!OrbitalFreight.authorized(server, proposed, source, destination)) return false;
+        pendingShuttlePermits.put(receiver, proposed);
+        setDirty();
+        return true;
+    }
+
+    boolean revokeShuttle(FreightPort source, UUID receiver, UUID actor, UUID token) {
+        var pending = pendingShuttlePermits.get(receiver);
+        if (pending != null && pending.token().equals(token) && pending.source().equals(source.id) && source.owner.equals(actor)) {
+            pendingShuttlePermits.remove(receiver);
+            setDirty();
+            return true;
+        }
+        var permit = shuttlePermits.get(receiver);
+        if (permit == null || !permit.token().equals(token) || !permit.source().equals(source.id)
+                || !source.owner.equals(actor)) return false;
+        shuttlePermits.remove(receiver);
+        var route = routes.get(receiver);
+        if (route != null && route.transport == Transport.SHUTTLE) {
+            route.enabled = false;
+            state(route, "shuttle_permission");
+        }
+        setDirty();
+        return true;
+    }
+
+    boolean activateShuttle(MinecraftServer server, FreightPort destination, UUID actor, UUID token) {
+        var permit = pendingShuttlePermits.get(destination.id);
+        if (permit == null) permit = shuttlePermits.get(destination.id);
+        if (permit == null || !permit.token().equals(token) || !destination.owner.equals(actor)
+                || orders.containsKey(destination.id) || requestedRoute.containsKey(destination.id)) return false;
+        var source = ports.get(permit.source());
+        if (!OrbitalFreight.authorized(server, permit, source, destination)) return false;
+        var route = routes.computeIfAbsent(destination.id, id -> new Route(id, actor));
+        if (!route.owner.equals(actor)) return false;
+        route.replaceCarriers(List.of(source.address));
+        route.sources.clear();
+        route.sources.add(source.id);
+        route.transport = Transport.SHUTTLE;
+        route.freighter = null;
+        pendingShuttlePermits.remove(destination.id, permit);
+        shuttlePermits.put(destination.id, permit);
+        route.shuttleToken = token;
+        route.filter = permit.filter();
+        route.enabled = false;
+        route.replenishing = false;
+        route.lastOrder = null;
+        state(route, "paused");
+        setDirty();
+        return true;
+    }
+
+    void revokeAllShuttles(FreightPort source, UUID actor) {
+        if (source == null || !source.sending || !source.owner.equals(actor)) return;
+        for (var permit : List.copyOf(shuttlePermits.values())) {
+            if (source.id.equals(permit.source())) revokeShuttle(source, permit.target(), actor, permit.token());
+        }
+        for (var permit : List.copyOf(pendingShuttlePermits.values())) {
+            if (source.id.equals(permit.source())) revokeShuttle(source, permit.target(), actor, permit.token());
+        }
+    }
+
+    int shuttlePermitsFrom(FreightPort port) {
+        return port == null ? 0 : (int) shuttlePermits.values().stream()
+                .filter(permit -> permit.source().equals(port.id)).count();
+    }
+
+    record ShuttleProgress(String id, String state, int signed, int total, long seconds) {}
+
+    ShuttleProgress shuttleProgress(FreightPort source, UUID receiver, long now) {
+        Order order = receiver == null ? orders.values().stream().filter(active -> source != null
+                && source.sending && (active.shuttle != null || active.freighter != null)
+                && active.source.equals(source.id)).findFirst().orElse(null) : orders.get(receiver);
+        if (order == null) return null;
+        if (order.freighter != null) {
+            var flight = order.freighter;
+            return new ShuttleProgress(order.id.toString().substring(0, 8), routes.get(order.route).status,
+                    flight.signed, flight.loaded, flight.seconds(now));
+        }
+        if (order.shuttle == null) return null;
+        var flight = order.shuttle;
+        long window = switch (flight.stage) {
+            case LOADING -> OrbitalFreight.LOADING + OrbitalFreight.DEPARTURE + OrbitalFreight.CRUISE + OrbitalFreight.APPROACH;
+            case OUTBOUND -> OrbitalFreight.DEPARTURE + OrbitalFreight.CRUISE + OrbitalFreight.APPROACH;
+            case CRUISE -> OrbitalFreight.CRUISE + OrbitalFreight.APPROACH;
+            case APPROACH, RETURN_APPROACH -> OrbitalFreight.APPROACH;
+            case LEAVING -> OrbitalFreight.DEPARTURE + OrbitalFreight.CRUISE + OrbitalFreight.APPROACH;
+            case RETURN_CRUISE -> OrbitalFreight.CRUISE + OrbitalFreight.APPROACH;
+            default -> 0;
+        };
+        long seconds = Math.max(0, window - Math.max(0, now - flight.since) + 19) / 20;
+        return new ShuttleProgress(order.id.toString().substring(0, 8), routes.get(order.route).status, flight.signed, flight.initialLoad, seconds);
+    }
+
+    public record FreighterProgress(UUID route, String name, UUID ship, long seconds, int signed) {}
+
+    public List<FreighterProgress> freighterProgress(MinecraftServer server, Predicate<UUID> visible) {
+        long now = server.overworld().getGameTime();
+        return routes.values().stream().filter(route -> route.freighter != null && visible.test(route.owner))
+                .map(route -> {
+                    var order = orders.get(route.destination);
+                    var flight = order == null ? null : order.freighter;
+                    String name = route.name.isBlank() ? route.destination.toString().substring(0, 8) : route.name;
+                    return new FreighterProgress(route.destination, name, route.freighter.ship(),
+                            flight == null ? 0 : flight.seconds(now),
+                            flight == null ? 0 : flight.signed);
+                }).toList();
+    }
+
+    private OrbitalFreight.Permit activePermit(MinecraftServer server, Route route, FreightPort source, FreightPort target) {
+        var permit = shuttlePermits.get(route.destination);
+        return permit != null && permit.token().equals(route.shuttleToken) && source != null && permit.source().equals(source.id)
+                && permit.filter().equals(route.filter) && OrbitalFreight.authorized(server, permit, source, target)
+                ? permit : null;
     }
 
     boolean toggle(UUID receiver, UUID actor) {
@@ -516,6 +796,93 @@ public final class FreightData extends SavedData {
                     route.filter == null ? "" : route.filter.toString(), route.status, route.enabled, route.priority,
                     order == null || order.phase == Phase.DELIVERED ? 0 : order.amount(), route.delivered, route.trips);
         }).toList();
+    }
+
+    // Look up both ends. A downlink can have several orbital sources on different stations.
+    private UUID routeStation(MinecraftServer server, UUID portId) {
+        var port = ports.get(portId);
+        if (port == null) return null;
+        var address = port.address;
+        var endpoint = OrbitalFreight.at(server, address);
+        return endpoint == null ? null : endpoint.id();
+    }
+
+    /** Resolve names from live UUIDs. A renamed station never changes a route key or a saved graph. */
+    public String stationLabel(MinecraftServer server, UUID receiver) {
+        var route = routes.get(receiver);
+        return route == null ? "" : stationLabel(server, receiver, route.owner);
+    }
+
+    public String stationLabel(MinecraftServer server, UUID receiver, UUID viewer) {
+        var route = routes.get(receiver);
+        if (route == null || viewer == null) return "";
+        var labels = new java.util.LinkedHashSet<String>();
+        for (UUID port : java.util.stream.Stream.concat(java.util.stream.Stream.of(receiver), route.sources.stream()).toList()) {
+            var id = routeStation(server, port);
+            if (id == null) continue;
+            var endpoint = OrbitalFreight.byId(server, id);
+            if (endpoint != null && (endpoint.canAccessCargo(viewer)
+                    || route.owner.equals(viewer) && sharedShuttleEndpoint(server, route, port))) labels.add(endpoint.label());
+        }
+        if (route.transport == Transport.ELEVATOR && route.carrier != null && route.owner.equals(viewer)) {
+            var lift = ElevatorRoutes.freightSite(server, route.carrier.pos());
+            if (lift != null && lift.independent()) labels.add(lift.label());
+        }
+        if (route.freighter != null && route.owner.equals(viewer)) {
+            if (route.freighter.source().station() == null) labels.add(route.freighter.source().body());
+            if (route.freighter.target().station() == null) labels.add(route.freighter.target().body());
+        }
+        return String.join(" / ", labels);
+    }
+
+    private boolean sharedShuttleEndpoint(MinecraftServer server, Route route, UUID id) {
+        if (route.transport != Transport.SHUTTLE || route.sources.isEmpty() || !route.sources.get(0).equals(id)) return false;
+        return activePermit(server, route, ports.get(id), ports.get(route.destination)) != null;
+    }
+
+    public List<View> displayViews(MinecraftServer server, Predicate<UUID> permitted) {
+        return displayViews(server, permitted, null);
+    }
+
+    public List<View> displayViews(MinecraftServer server, Predicate<UUID> permitted, UUID viewer) {
+        return views(permitted).stream().map(v -> {
+            String label = stationLabel(server, v.id(), viewer == null ? v.owner() : viewer);
+            return label.isEmpty() ? v : new View(v.id(), v.owner(), label + " · " + v.name(),
+                    v.filter(), v.status(), v.enabled(), v.priority(), v.pending(), v.delivered(), v.trips());
+        }).toList();
+    }
+
+    private boolean touches(MinecraftServer server, Route route, UUID station) {
+        return station.equals(routeStation(server, route.destination))
+                || route.sources.stream().anyMatch(id -> station.equals(routeStation(server, id)));
+    }
+
+    /** Include reserved loads even when a physical port has since been broken. */
+    public boolean stationBusy(MinecraftServer server, UUID station) {
+        return holdsStationOrbit(server, station) || routes.values().stream().anyMatch(route ->
+                (route.enabled || requestedRoute.containsKey(route.destination)) && touches(server, route, station));
+    }
+
+    public boolean holdsStationOrbit(MinecraftServer server, UUID station) {
+        return orders.values().stream().anyMatch(order -> station.equals(order.station)
+                || order.shuttle != null && station.equals(order.shuttle.origin)
+                || order.freighter != null && routes.containsKey(order.route) && touches(server, routes.get(order.route), station));
+    }
+
+    /** Only the route owner can see or switch automation from the station directory. */
+    public List<View> stationRoutes(MinecraftServer server, UUID station, UUID actor) {
+        return views(actor::equals).stream().filter(view -> touches(server, routes.get(view.id()), station)).toList();
+    }
+
+    /** Read indexed claims without acquiring endpoint chunk tickets. */
+    public Boolean shuttleClear(MinecraftServer server, UUID receiver, UUID actor) {
+        var route = routes.get(receiver);
+        if (route == null || route.transport != Transport.SHUTTLE || !route.owner.equals(actor) || route.sources.isEmpty()) return null;
+        var permit = activePermit(server, route, ports.get(route.sources.get(0)), ports.get(receiver));
+        if (permit == null) return null;
+        var berths = StationBerths.get(server);
+        var port = OrbitalFreight.port(permit.heavy());
+        return berths.claim(permit.origin(), port) == null && berths.claim(permit.destination(), port) == null;
     }
 
     public boolean workflowRoute(UUID receiver, UUID actor, Boolean enabled, Integer target) {
@@ -540,8 +907,16 @@ public final class FreightData extends SavedData {
         if (previous != null) {
             return previous.route.equals(receiver) && previous.owner.equals(actor) && previous.amount == amount;
         }
+        if (settledCabinRequests.contains(operation)) return false;
         var route = routes.get(receiver);
         var destination = ports.get(receiver);
+        if (route != null && route.transport == Transport.FREIGHTER && route.sources.stream().map(ports::get)
+                .noneMatch(source -> freighterAuthorized(server, route, source, destination))) return false;
+        if (route != null && route.transport == Transport.SHUTTLE && route.sources.stream()
+                .noneMatch(id -> activePermit(server, route, ports.get(id), destination) != null)) return false;
+        if (route != null && route.transport == Transport.ELEVATOR && route.sources.stream().map(ports::get)
+                .noneMatch(source -> source != null && source.authorizes(actor)
+                        && elevatorSite(server, actor, source, destination, route.carrier) != null)) return false;
         if (route == null || !route.owner.equals(actor) || route.filter == null || route.sources.isEmpty()
                 || destination != null && destination.sealed && route.sources.stream().map(ports::get)
                         .noneMatch(source -> source != null && source.authorizes(actor) && routePortsMatch(source, destination))
@@ -552,8 +927,8 @@ public final class FreightData extends SavedData {
             if (oldest.isEmpty()) return false;
             shipments.remove(oldest.get().id);
         }
-        var shipment = new Shipment(operation, route, amount,
-                server.overworld().getGameTime() + Math.max(20, Math.min(ttl, 72_000)));
+        long now = server.overworld().getGameTime();
+        var shipment = new Shipment(operation, route, amount, now + Math.max(20, Math.min(ttl, 72_000)), now);
         shipments.put(operation, shipment);
         requestedRoute.put(receiver, operation);
         state(route, "requested");
@@ -570,8 +945,16 @@ public final class FreightData extends SavedData {
     private boolean stopDispatch(MinecraftServer server, Route route, Shipment request, String reason) {
         if (route == null) return false;
         var order = orders.get(route.destination);
-        if (order != null && order.phase != Phase.RESERVED) return false;
+        boolean loadingShuttle = order != null && order.shuttle != null && order.shuttle.stage == OrbitalFreight.Stage.LOADING;
+        if (order != null && order.phase != Phase.RESERVED && !loadingShuttle) return false;
         closeShipment(request, reason);
+        if (loadingShuttle) {
+            var berths = StationBerths.get(server);
+            berths.release(order.station, order.id);
+            berths.release(order.shuttle.origin, order.id);
+            moveShuttle(route, order.shuttle, OrbitalFreight.Stage.REFUND, server.overworld().getGameTime(), reason);
+            return true;
+        }
         if (order != null) {
             order.phase = Phase.REFUND;
             if (order.ship != null && order.assigned != null) {
@@ -590,7 +973,7 @@ public final class FreightData extends SavedData {
     public ShipmentView shipment(UUID operation, UUID actor) {
         var shipment = shipments.get(operation);
         if (shipment == null || !shipment.owner.equals(actor)) return null;
-        return new ShipmentView(shipment.status, shipment.amount, shipment.received, shipment.closed, shipment.vehicle);
+        return new ShipmentView(shipment.status, shipment.amount, shipment.received, shipment.closed, shipment.vehicle, shipment.signedAmount);
     }
 
     private void receipt(UUID id, UUID actor, boolean signed) {
@@ -610,11 +993,44 @@ public final class FreightData extends SavedData {
         var saved = cargoReceipts.get(vehicle);
         if (saved != null) return saved.signed && saved.owner.equals(owner);
         return shipments.values().stream().anyMatch(receipt ->
-                receipt.received && owner.equals(receipt.owner) && vehicle.equals(receipt.vehicle));
+                receipt.transport != Transport.FREIGHTER && receipt.received
+                        && owner.equals(receipt.owner) && vehicle.equals(receipt.vehicle));
     }
 
-    private static int capacity(MinecraftServer server, Route route, List<FreightAddress> carriers) {
-        if (route.transport == Transport.ELEVATOR) return route.filter.fluid() ? FreightPort.TANK : BATCH_LIMIT;
+    static boolean inWindow(int start, int end, long dayTime) {
+        if (start < 0 || end < 0 || start == end) return true;
+        int hour = (Math.floorMod(dayTime, 24000) + 6000) % 24000 / 1000;
+        return start < end ? start <= hour && hour < end : start <= hour || hour < end;
+    }
+
+    static boolean scheduledLift(MinecraftServer server, Route route) {
+        if (route.transport != Transport.ELEVATOR || route.carrier == null) return false;
+        var carrier = ElevatorRoutes.freightSite(server, route.carrier.pos());
+        return carrier != null && carrier.heavy() && carrier.owner().equals(route.owner);
+    }
+
+    static long agedPriority(int priority, long waited) {
+        return priority + Math.max(0, waited) / 1200;
+    }
+
+    private long dispatchPriority(MinecraftServer server, Route route, long now) {
+        if (!scheduledLift(server, route)) return route.priority;
+        var request = shipments.get(requestedRoute.get(route.destination));
+        long since = request == null ? route.shortageSince : request.requestedAt;
+        return agedPriority(route.priority, since < 0 ? 0 : now - since);
+    }
+
+    private int capacity(MinecraftServer server, Route route, List<FreightAddress> carriers) {
+        if (route.transport == Transport.FREIGHTER)
+            return route.freighter == null ? 0 : InterplanetaryFreight.capacity(route.filter.fluid());
+        if (route.transport == Transport.SHUTTLE) {
+            var permit = shuttlePermits.get(route.destination);
+            return permit == null ? 0 : OrbitalFreight.capacity(permit.heavy(), route.filter.fluid());
+        }
+        if (route.transport == Transport.ELEVATOR) {
+            var lift = ElevatorRoutes.freightSite(server, route.carrier.pos());
+            return lift == null ? 0 : liftCapacity(lift.heavy(), route.filter.fluid());
+        }
         return carriers.stream().mapToInt(address -> {
             var world = address.level(server);
             var registered = world == null ? null : TelemetryAssets.get(server).registered(world, address.pos());
@@ -631,6 +1047,7 @@ public final class FreightData extends SavedData {
     private void closeShipment(Shipment shipment, String status) {
         shipment.status = status;
         shipment.closed = true;
+        if (shipment.transport != Transport.ROCKET) settledCabinRequests.add(shipment.id);
         requestedRoute.remove(shipment.route, shipment.id);
         setDirty();
     }
@@ -661,6 +1078,12 @@ public final class FreightData extends SavedData {
         return true;
     }
 
+    public boolean workflowElevator(UUID receiver, UUID actor, ElevatorRoutes.FreightSite lift) {
+        var route = routes.get(receiver);
+        return route != null && route.transport == Transport.ELEVATOR && route.carrier != null && lift.owner().equals(actor)
+                && route.carrier.pos().equals(lift.ground()) && workflowRoute(receiver, actor, true, null);
+    }
+
     public boolean workflowElevator(UUID receiver, UUID actor, StationService destination) {
         var route = routes.get(receiver);
         return route != null && route.transport == Transport.ELEVATOR && route.carrier != null
@@ -674,7 +1097,7 @@ public final class FreightData extends SavedData {
         long result = 0;
         boolean known = false;
         for (var port : ports.values()) {
-            if (!port.present || !port.authorizes(actor) || !port.address.dimension().equals(cn.minerealms.ImmersiveAstra.space.SpaceRuntime.SPACE)
+            if (!port.present || !port.authorizes(actor) || !port.address.dimension().equals(cn.minerealms.ImmersiveAstra.space.SpaceRuntime.host())
                     || !port.address.pos().closerThan(station.anchor(), 128)
                     || stationAt(server, port.address) != station) continue;
             if (!online(server, port) || !FreightIntegration.available(server, port)) return null;
@@ -702,13 +1125,28 @@ public final class FreightData extends SavedData {
 
     @SubscribeEvent
     public static void tick(ServerTickEvent.Post event) {
-        if (event.getServer().getTickCount() % 20 == 0) {
-            get(event.getServer()).update(event.getServer());
-        }
+        if (event.getServer().getTickCount() % 20 == 0) get(event.getServer()).update(event.getServer());
+        ShuttleVisual.advance(event.getServer());
+    }
+
+    @SubscribeEvent
+    public static void stopping(net.neoforged.neoforge.event.server.ServerStoppingEvent event) {
+        ShuttleVisual.clearFreighters(event.getServer());
     }
 
     private void update(MinecraftServer server) {
-        routes.values().stream().sorted(Comparator.comparingInt((Route route) -> route.priority).reversed())
+        var activeShuttles = new java.util.HashMap<UUID, Order>();
+        for (var order : orders.values()) if (order.shuttle != null) activeShuttles.put(order.id, order);
+        StationBerths.get(server).reconcileShuttles((station, id) -> {
+            if (LiftPassengerShuttle.holdsBerth(server, station, id)) return true;
+            var order = activeShuttles.get(id);
+            if (order == null || order.shuttle.stage == OrbitalFreight.Stage.REFUND) return false;
+            return station.equals(order.shuttle.origin) || station.equals(order.station)
+                    && order.shuttle.stage.ordinal() <= OrbitalFreight.Stage.LEAVING.ordinal();
+        });
+        long now = server.overworld().getGameTime();
+        routes.values().stream().sorted(Comparator.comparingLong((Route route) -> dispatchPriority(server, route, now))
+                        .reversed().thenComparing(route -> route.destination))
                 .forEach(route -> update(server, route));
     }
 
@@ -717,6 +1155,18 @@ public final class FreightData extends SavedData {
         var order = orders.get(route.destination);
         var request = shipments.get(requestedRoute.get(route.destination));
         long now = server.overworld().getGameTime();
+        if (order != null && order.freighter != null) {
+            if (request != null && order.phase == Phase.RESERVED
+                    && (now >= request.expires || !Objects.equals(route.filter, request.filter))) {
+                stopDispatch(server, route, request, now >= request.expires ? "request_expired" : "configuration_changed");
+            }
+            runFreighter(server, route, order, destination, now);
+            return;
+        }
+        if (order != null && order.shuttle != null) {
+            runShuttle(server, route, order, destination, now);
+            return;
+        }
         if (request != null && (order == null || order.phase == Phase.RESERVED)
                 && (now >= request.expires || route.transport != request.transport
                 || !Objects.equals(route.filter, request.filter) || route.carrier == null
@@ -724,7 +1174,7 @@ public final class FreightData extends SavedData {
             stopDispatch(server, route, request, now >= request.expires ? "request_expired" : "configuration_changed");
             return;
         }
-        if (destination == null || !destination.present && order == null) {
+        if ((destination == null || !destination.present) && order == null) {
             state(route, "destination_offline");
             return;
         }
@@ -742,15 +1192,29 @@ public final class FreightData extends SavedData {
             return;
         }
         if (!route.enabled && order == null && request == null) {
-            if (online(server, destination)) FreightIntegration.unload(server, destination);
+            if (route.transport != Transport.SHUTTLE && online(server, destination))
+                FreightIntegration.unload(server, destination);
             return;
         }
-        var carrier = order != null ? order.assigned : route.carrier;
+        if (route.transport == Transport.SHUTTLE && route.sources.stream()
+                .noneMatch(id -> activePermit(server, route, ports.get(id), destination) != null)) {
+            if (request != null) stopDispatch(server, route, request, "shuttle_permission");
+            else state(route, "shuttle_permission");
+            return;
+        }
+        if (order == null && scheduledLift(server, route)
+                && !inWindow(route.windowStart, route.windowEnd, server.overworld().getDayTime())) {
+            state(route, "elevator_waiting_window");
+            return;
+        }
+        var carrier = route.transport == Transport.SHUTTLE || route.transport == Transport.FREIGHTER
+                ? null : order != null ? order.assigned : route.carrier;
         if (carrier != null) lease(server, route.destination, carrier, 3);
         int unloaded = 0;
-        if (destination.present) {
+        if (destination != null && destination.present) {
             lease(server, route.destination, destination.address, 2);
-            if (online(server, destination)) unloaded = FreightIntegration.unload(server, destination);
+            if (route.transport != Transport.SHUTTLE && online(server, destination))
+                unloaded = FreightIntegration.unload(server, destination);
         }
         if (order != null) {
             var source = ports.get(order.source);
@@ -764,17 +1228,26 @@ public final class FreightData extends SavedData {
             return;
         }
         if (unloaded > 0) return;
-        if (!FreightIntegration.available(server, destination)) {
+        if (route.transport != Transport.SHUTTLE && !FreightIntegration.available(server, destination)) {
             state(route, "me_offline");
             return;
         }
         var destLevel = destination.address.level(server);
-        if (route.requireSignal && !destLevel.hasNeighborSignal(destination.address.pos())
-                && !FreightSignal.permits(destLevel, destination.address.pos(), route.owner)) {
+        if (route.requireSignal && !FreightSignal.gate(destLevel, destination.address.pos(), route.owner)) {
+            // The transmitter may use a dispatch bus at the remote endpoint. Warm
+            // only the sources covered by this active route, never a relay found by name.
+            for (var sourceId : route.sources) {
+                var source = ports.get(sourceId);
+                if (source == null || !source.present) continue;
+                boolean permitted = route.transport == Transport.SHUTTLE ? activePermit(server, route, source, destination) != null
+                        : source.authorizes(route.owner) && routePortsMatch(source, destination);
+                if (permitted) lease(server, route.destination, source.address, 2);
+            }
             state(route, "waiting_signal");
             return;
         }
-        long count = (long) destination.count(route.filter) + FreightIntegration.stock(server, destination, route.filter);
+        long count = (long) destination.count(route.filter)
+                + (route.transport == Transport.SHUTTLE ? 0 : FreightIntegration.stock(server, destination, route.filter));
         if (request == null && (count >= route.target || !route.replenishing && count >= route.low)) {
             if (route.replenishing || route.shortageSince != -1) {
                 route.replenishing = false;
@@ -794,17 +1267,42 @@ public final class FreightData extends SavedData {
         boolean networkOffline = false;
         for (UUID id : route.sources) {
             var source = ports.get(id);
-            if (source == null || !source.present || !source.authorizes(route.owner) || !routePortsMatch(source, destination)) continue;
+            var permit = route.transport == Transport.SHUTTLE ? activePermit(server, route, source, destination) : null;
+            if (source == null || !source.present || (route.transport == Transport.SHUTTLE ? permit == null
+                    : !source.authorizes(route.owner) || !routePortsMatch(source, destination))) continue;
             lease(server, route.destination, source.address, 2);
             if (!online(server, source)) continue;
-            if (!FreightIntegration.available(server, source)) {
+            if (permit == null && !FreightIntegration.available(server, source)) {
                 networkOffline = true;
                 continue;
             }
-            if (FreightIntegration.sameNetwork(server, source, destination)) continue;
+            if (permit == null && FreightIntegration.sameNetwork(server, source, destination)) continue;
             var candidates = new ArrayList<FreightAddress>();
             StationService station = null;
-            for (var pad : route.carriers()) {
+            OrbitalFreight.Endpoint shuttleTarget = null;
+            ElevatorRoutes.FreightSite lift = null;
+            boolean freighter = route.transport == Transport.FREIGHTER;
+            long travel = 0;
+            if (freighter) {
+                if (!freighterAuthorized(server, route, source, destination)) { carrierOffline = true; continue; }
+                travel = route.freighter.travelTicks(server);
+                if (travel == 0) { carrierOffline = true; continue; }
+                if (byShip.containsKey(route.freighter.ship())) { carrierBusy = true; continue; }
+                candidates.add(route.carrier);
+            }
+            for (var pad : freighter ? List.<FreightAddress>of() : route.carriers()) {
+                if (route.transport == Transport.ELEVATOR) {
+                    lift = elevatorSite(server, route.owner, source, destination, pad);
+                    if (lift == null) carrierOffline = true;
+                    else candidates.add(pad);
+                    continue;
+                }
+                if (permit != null) {
+                    shuttleTarget = OrbitalFreight.at(server, destination.address);
+                    if (shuttleTarget == null) carrierOffline = true;
+                    else candidates.add(pad);
+                    continue;
+                }
                 var target = station(server, route, source, destination, pad);
                 if (target == null) { carrierOffline = true; continue; }
                 if (route.transport == Transport.ROCKET) {
@@ -818,12 +1316,12 @@ public final class FreightData extends SavedData {
                 station = target;
                 candidates.add(pad);
             }
-            if (station == null) continue;
+            if (!freighter && station == null && lift == null && shuttleTarget == null) continue;
             int wanted = request == null
                     ? (int) Math.min(capacity(server, route, candidates), Math.min(route.maxBatch, route.target - count)) : request.amount;
-            FreightIntegration.supply(server, source, route.filter, wanted);
+            if (permit == null) FreightIntegration.supply(server, source, route.filter, wanted);
             long countAvailable = Math.max(0, (long) source.count(route.filter)
-                    + FreightIntegration.stock(server, source, route.filter) - source.keep);
+                    + (permit == null ? FreightIntegration.stock(server, source, route.filter) : 0) - source.keep);
             int limit = (int) Math.min(wanted, countAvailable);
             List<ItemStack> cargo = List.of();
             FluidStack liquid = FluidStack.EMPTY;
@@ -864,11 +1362,33 @@ public final class FreightData extends SavedData {
                 }
                 if (assignedShip == null) { carrierBusy = true; continue; }
             }
-            if (liquid.isEmpty()) source.take(cargo);
-            else source.tank.drain(liquid, FluidAction.EXECUTE);
-            var shipment = new Order(request == null ? UUID.randomUUID() : request.id, route.destination, source.id, station.id,
+            UUID orderId = request == null ? UUID.randomUUID() : request.id;
+            if (permit != null) {
+                var origin = OrbitalFreight.at(server, source.address);
+                var sky = source.address.level(server);
+                if (!prepareShuttle(server, sky, route, origin, shuttleTarget, permit, orderId)) {
+                    return;
+                }
+            }
+            if (!freighter) {
+                if (liquid.isEmpty()) source.take(cargo);
+                else source.tank.drain(liquid, FluidAction.EXECUTE);
+            }
+            var shipment = new Order(orderId, route.destination, source.id,
+                    freighter ? route.freighter.home() : shuttleTarget != null ? shuttleTarget.id() : lift != null ? lift.id() : station.id,
                     !source.address.dimension().equals(Level.OVERWORLD), cargo, liquid);
             shipment.assigned = selectedPad;
+            if (freighter) {
+                shipment.freighter = new InterplanetaryFreight.Flight(travel, amount, now + InterplanetaryFreight.LOADING_TICKS);
+                shipment.ship = route.freighter.ship();
+                byShip.put(shipment.ship, route.destination);
+                if (request != null) request.vehicle = shipment.ship;
+            }
+            if (permit != null) {
+                shipment.shuttle = new OrbitalFreight.Flight(permit.origin(), permit.token(), permit.heavy(), amount, now);
+                shipment.phase = Phase.FLYING;
+                if (request != null) request.vehicle = orderId;
+            }
             if (assignedShip != null) {
                 shipment.ship = assignedShip.getUUID();
                 byShip.put(shipment.ship, route.destination);
@@ -877,11 +1397,424 @@ public final class FreightData extends SavedData {
             orders.put(route.destination, shipment);
             route.lastOrder = shipment.id;
             route.shortageSince = -1;
-            state(route, "reserved");
+            state(route, freighter ? "freighter_loading" : permit == null ? "reserved" : "shuttle_loading");
             setDirty();
             return;
         }
         state(route, destinationFull ? "destination_full" : networkOffline ? "me_offline" : carrierBusy ? "carrier_busy" : carrierOffline ? "carrier_offline" : "waiting_supply");
+    }
+
+    private boolean dockFreighter(MinecraftServer server, Route route, Order order, FreightPort source,
+                                    FreightPort target, long now) {
+        var flight = order.freighter;
+        boolean sourceIsHome = route.freighter.startsAtHome();
+        boolean terminalIsSource;
+        int movement = 0;
+        long legStart = now;
+        switch (flight.stage) {
+            case LOADING -> terminalIsSource = sourceIsHome;
+            case LOADING_REMOTE -> terminalIsSource = true;
+            case UNLOADING -> terminalIsSource = false;
+            case REFUND -> terminalIsSource = sourceIsHome || flight.carried;
+            default -> {
+                boolean fromSource = switch (flight.stage) {
+                    case OUTBOUND, RECOVERING -> true;
+                    case POSITIONING -> false;
+                    default -> !sourceIsHome && !flight.carried;
+                };
+                long departure = flight.due - flight.travel;
+                if (now < departure + ShuttleVisual.PORT_TICKS) {
+                    terminalIsSource = fromSource;
+                    movement = 1;
+                    legStart = departure;
+                } else if (now >= flight.due - ShuttleVisual.PORT_TICKS) {
+                    terminalIsSource = !fromSource;
+                    movement = -1;
+                    legStart = flight.due - ShuttleVisual.PORT_TICKS;
+                } else return false;
+            }
+        }
+        var terminal = terminalIsSource ? source : target;
+        boolean home = terminalIsSource == sourceIsHome;
+        if (terminal == null || !terminal.present) return false;
+        lease(server, route.destination, terminal.address, 2);
+        return ShuttleVisual.placeFreighter(server, order.ship, home ? route.carrier : null, terminal.address, now, legStart, movement);
+    }
+
+    private static boolean freighterStock(FreightPort source, FreightFilter filter, Order order) {
+        if (order.freighter.withdrawn) return true;
+        if (source == null || filter == null || (long) source.count(filter) - source.keep < order.amount()) return false;
+        return order.fluid.isEmpty()
+                ? order.cargo.stream().allMatch(filter::matches) && source.containsShipment(order.cargo)
+                : filter.matches(order.fluid)
+                && source.tank.drain(order.fluid, FluidAction.SIMULATE).getAmount() == order.fluid.getAmount();
+    }
+
+    private void withdrawFreighter(FreightPort source, Order order) {
+        if (order.freighter.withdrawn) return;
+        if (order.fluid.isEmpty()) source.take(order.cargo);
+        else source.tank.drain(order.fluid, FluidAction.EXECUTE);
+        order.freighter.withdrawn = true;
+        setDirty();
+    }
+
+    private void runFreighter(MinecraftServer server, Route route, Order order, FreightPort target, long now) {
+        var flight = order.freighter;
+        var plan = route.freighter;
+        var source = refundTarget(order);
+        if (plan == null) {
+            refund(route, order);
+            return;
+        }
+        if (order.phase == Phase.REFUND) {
+            moveFreighter(route, order, InterplanetaryFreight.Stage.REFUND, now, "waiting_refund");
+            order.phase = Phase.FLYING;
+        }
+        boolean authorized = freighterAuthorized(server, route, source, target);
+        boolean atBerth = (authorized || flight.stage == InterplanetaryFreight.Stage.REFUND
+                || flight.stage == InterplanetaryFreight.Stage.RETURNING || flight.stage == InterplanetaryFreight.Stage.RECOVERING)
+                && dockFreighter(server, route, order, source, target, now);
+        if (authorized && target.present) {
+            lease(server, route.destination, target.address, 2);
+            if (online(server, target)) FreightIntegration.unload(server, target);
+        }
+        switch (flight.stage) {
+            case LOADING -> {
+                if (!authorized || !dispatchEnabled(route, order) || now >= flight.due + InterplanetaryFreight.UNLOAD_WAIT) {
+                    moveFreighter(route, order, InterplanetaryFreight.Stage.REFUND, now, "freighter_returning");
+                    return;
+                }
+                if (now < flight.due) return;
+                if (!atBerth) {
+                    state(route, "freighter_berth_blocked");
+                    return;
+                }
+                if (plan.startsAtHome()) {
+                    lease(server, route.destination, source.address, 2);
+                    if (!online(server, source)) return;
+                    if (!freighterStock(source, route.filter, order)) {
+                        state(route, "waiting_supply");
+                        return;
+                    }
+                }
+                if (!InterplanetaryFreight.payDeparture(server, plan, flight.travel)) {
+                    state(route, "freighter_power");
+                    return;
+                }
+                if (plan.startsAtHome()) withdrawFreighter(source, order);
+                order.phase = Phase.FLYING;
+                moveFreighter(route, order, plan.startsAtHome() ? InterplanetaryFreight.Stage.OUTBOUND
+                        : InterplanetaryFreight.Stage.POSITIONING, now + flight.travel, "freighter_cruise");
+            }
+            case POSITIONING -> {
+                if (now >= flight.due) moveFreighter(route, order, InterplanetaryFreight.Stage.LOADING_REMOTE,
+                        now + InterplanetaryFreight.LOADING_TICKS, "freighter_loading");
+            }
+            case LOADING_REMOTE -> {
+                if (now < flight.due) return;
+                if (source != null && source.present) lease(server, route.destination, source.address, 2);
+                if (authorized && atBerth && online(server, source) && freighterStock(source, route.filter, order)) {
+                    withdrawFreighter(source, order);
+                    flight.carried = true;
+                    moveFreighter(route, order, InterplanetaryFreight.Stage.OUTBOUND, now + flight.travel, "freighter_cruise");
+                } else if (!authorized || now >= flight.due + InterplanetaryFreight.UNLOAD_WAIT) {
+                    moveFreighter(route, order, InterplanetaryFreight.Stage.RETURNING, now + flight.travel, "freighter_returning");
+                }
+            }
+            case OUTBOUND -> {
+                if (now < flight.due) return;
+                if (authorized) moveFreighter(route, order, InterplanetaryFreight.Stage.UNLOADING,
+                        now + InterplanetaryFreight.UNLOAD_WAIT, "freighter_unloading");
+                else moveFreighter(route, order, InterplanetaryFreight.Stage.RETURNING, now + flight.travel, "freighter_returning");
+            }
+            case UNLOADING -> {
+                if (!authorized || now >= flight.due) {
+                    moveFreighter(route, order, InterplanetaryFreight.Stage.RETURNING, now + flight.travel, "freighter_returning");
+                    return;
+                }
+                if (!atBerth) {
+                    state(route, "freighter_berth_blocked");
+                    return;
+                }
+                if (!online(server, target) || !FreightIntegration.available(server, target)) return;
+                int signed = unloadPartial(order, target);
+                if (signed > 0) {
+                    flight.signed += signed;
+                    route.delivered += signed;
+                    var receipt = shipments.get(order.id);
+                    if (receipt != null) {
+                        receipt.signedAmount = flight.signed;
+                        receipt.received = flight.signed == flight.loaded;
+                    }
+                    setDirty();
+                }
+                if (order.amount() != 0) return;
+                route.trips++;
+                if (plan.startsAtHome()) {
+                    order.phase = Phase.DELIVERED;
+                    moveFreighter(route, order, InterplanetaryFreight.Stage.RETURNING, now + flight.travel, "freighter_returning");
+                } else close(route, order, "delivered");
+            }
+            case RETURNING -> {
+                if (now < flight.due) return;
+                if (order.amount() != 0) {
+                    moveFreighter(route, order, InterplanetaryFreight.Stage.REFUND, now, "waiting_refund");
+                } else if (atBerth) close(route, order, "delivered");
+                else state(route, "freighter_berth_blocked");
+            }
+            case REFUND -> {
+                if (!flight.withdrawn) {
+                    close(route, order, "returned_to_source");
+                    return;
+                }
+                if (source != null && source.present) lease(server, route.destination, source.address, 2);
+                if (!online(server, source)) { state(route, "waiting_refund"); return; }
+                if (!atBerth) { state(route, "freighter_berth_blocked"); return; }
+                if (unloadPartial(order, source) > 0) setDirty();
+                if (order.amount() > 0) { state(route, "waiting_refund"); return; }
+                if (!plan.startsAtHome() && flight.carried) {
+                    moveFreighter(route, order, InterplanetaryFreight.Stage.RECOVERING,
+                            now + flight.travel, "freighter_returning");
+                } else close(route, order, flight.signed == 0 ? "returned_to_source" : "freighter_partial_return");
+            }
+            case RECOVERING -> {
+                if (now < flight.due) return;
+                if (atBerth) close(route, order, flight.signed == 0 ? "returned_to_source" : "freighter_partial_return");
+                else state(route, "freighter_berth_blocked");
+            }
+        }
+    }
+
+    private void moveFreighter(Route route, Order order, InterplanetaryFreight.Stage stage, long due, String status) {
+        order.freighter.stage = stage;
+        order.freighter.due = due;
+        if (stage != InterplanetaryFreight.Stage.LOADING && order.phase == Phase.RESERVED) order.phase = Phase.FLYING;
+        state(route, status);
+        setDirty();
+    }
+
+    private boolean prepareShuttle(MinecraftServer server, ServerLevel sky, Route route, OrbitalFreight.Endpoint origin,
+                                   OrbitalFreight.Endpoint target, OrbitalFreight.Permit permit, UUID order) {
+        if (sky == null || origin == null || target == null) {
+            state(route, "shuttle_permission");
+            return false;
+        }
+        leaseShuttle(server, sky, route.destination, origin, permit.heavy());
+        leaseShuttle(server, sky, route.destination, target, permit.heavy());
+        if (!OrbitalFreight.powered(sky, origin) || !OrbitalFreight.powered(sky, target)) {
+            state(route, "shuttle_power");
+            return false;
+        }
+        if (!OrbitalFreight.berthReady(sky, origin, permit.heavy()) || !OrbitalFreight.berthReady(sky, target, permit.heavy())) {
+            state(route, "shuttle_berth");
+            return false;
+        }
+        var berths = StationBerths.get(server);
+        var port = OrbitalFreight.port(permit.heavy());
+        UUID first = origin.id().compareTo(target.id()) < 0 ? origin.id() : target.id();
+        UUID second = first.equals(origin.id()) ? target.id() : origin.id();
+        if (!berths.reserveShuttle(first, order, port)) {
+            state(route, "carrier_busy");
+            return false;
+        }
+        if (!berths.reserveShuttle(second, order, port)) {
+            berths.release(first, order);
+            state(route, "carrier_busy");
+            return false;
+        }
+        if (!OrbitalFreight.payDeparture(server, sky, origin, permit.heavy())) {
+            berths.release(origin.id(), order);
+            berths.release(target.id(), order);
+            state(route, "shuttle_power");
+            return false;
+        }
+        berths.moor(origin.id(), order);
+        return true;
+    }
+
+    private static void leaseShuttle(MinecraftServer server, ServerLevel sky, UUID route, OrbitalFreight.Endpoint station, boolean heavy) {
+        if (sky == null || station == null) return;
+        lease(server, route, new FreightAddress(sky, station.service()), 2);
+        lease(server, route, new FreightAddress(sky, BlockPos.containing(OrbitalFreight.dock(station, heavy))), 2);
+    }
+
+    private void runShuttle(MinecraftServer server, Route route, Order order, FreightPort destination, long now) {
+        var shuttle = order.shuttle;
+        var berths = StationBerths.get(server);
+        var port = OrbitalFreight.port(shuttle.heavy);
+        var source = refundTarget(order);
+        var sky = source == null ? null : source.address.level(server);
+        var origin = OrbitalFreight.byId(server, shuttle.origin);
+        var target = OrbitalFreight.byId(server, order.station);
+        var permit = activePermit(server, route, source, destination);
+        boolean authorized = permit != null && permit.token().equals(shuttle.permit);
+        long elapsed = Math.max(0, now - shuttle.since);
+        if (shuttle.stage != OrbitalFreight.Stage.REFUND) {
+            berths.reserveShuttle(shuttle.origin, order.id, port);
+        }
+        if (shuttle.stage.ordinal() <= OrbitalFreight.Stage.LEAVING.ordinal()) {
+            berths.reserveShuttle(order.station, order.id, port);
+        }
+        switch (shuttle.stage) {
+            case LOADING -> {
+                var request = shipments.get(requestedRoute.get(route.destination));
+                if (request != null && now >= request.expires) {
+                    stopDispatch(server, route, request, "request_expired");
+                    break;
+                }
+                if (!authorized || elapsed >= OrbitalFreight.UNLOAD_WAIT) {
+                    berths.release(order.station, order.id);
+                    berths.release(shuttle.origin, order.id);
+                    moveShuttle(route, shuttle, OrbitalFreight.Stage.REFUND, now,
+                            authorized ? "shuttle_returned" : "shuttle_permission");
+                    break;
+                }
+                leaseShuttle(server, sky, route.destination, target, shuttle.heavy);
+                if (berths.port(shuttle.origin, order.id) == port) {
+                    berths.moor(shuttle.origin, order.id);
+                    visualShuttle(server, sky, route, order, origin, 0, false);
+                }
+                if (elapsed < OrbitalFreight.LOADING) break;
+                if (berths.port(shuttle.origin, order.id) != port || berths.port(order.station, order.id) != port) {
+                    state(route, "carrier_busy");
+                    break;
+                }
+                if (!OrbitalFreight.powered(sky, origin) || !OrbitalFreight.powered(sky, target)) {
+                    state(route, "shuttle_power");
+                    break;
+                }
+                if (!OrbitalFreight.berthReady(sky, origin, shuttle.heavy) || !OrbitalFreight.berthReady(sky, target, shuttle.heavy)) {
+                    state(route, "shuttle_berth");
+                    break;
+                }
+                berths.undock(shuttle.origin, order.id);
+                moveShuttle(route, shuttle, OrbitalFreight.Stage.OUTBOUND, now, "shuttle_departing");
+            }
+            case OUTBOUND -> {
+                visualShuttle(server, sky, route, order, origin, (double) elapsed / OrbitalFreight.DEPARTURE, true);
+                if (elapsed >= OrbitalFreight.DEPARTURE) {
+                    moveShuttle(route, shuttle, OrbitalFreight.Stage.CRUISE, now, "shuttle_cruise");
+                }
+            }
+            case CRUISE -> {
+                if (!authorized) {
+                    berths.release(order.station, order.id);
+                    moveShuttle(route, shuttle, OrbitalFreight.Stage.RETURN_CRUISE, now, "shuttle_permission");
+                } else if (elapsed >= OrbitalFreight.CRUISE) {
+                    moveShuttle(route, shuttle, OrbitalFreight.Stage.APPROACH, now, "shuttle_approach");
+                }
+            }
+            case APPROACH -> {
+                if (!authorized) {
+                    berths.release(order.station, order.id);
+                    moveShuttle(route, shuttle, OrbitalFreight.Stage.RETURN_CRUISE, now, "shuttle_permission");
+                    break;
+                }
+                visualShuttle(server, sky, route, order, target, 1 - (double) elapsed / OrbitalFreight.APPROACH, true);
+                if (elapsed >= OrbitalFreight.APPROACH) {
+                    moveShuttle(route, shuttle, OrbitalFreight.Stage.UNLOADING, now, "shuttle_unloading");
+                }
+            }
+            case UNLOADING -> {
+                leaseShuttle(server, sky, route.destination, target, shuttle.heavy);
+                if (destination != null && destination.present) lease(server, route.destination, destination.address, 2);
+                if (!authorized || elapsed >= OrbitalFreight.UNLOAD_WAIT) {
+                    berths.undock(order.station, order.id);
+                    moveShuttle(route, shuttle, OrbitalFreight.Stage.LEAVING, now,
+                            authorized ? "shuttle_returning" : "shuttle_permission");
+                    break;
+                }
+                if (berths.port(order.station, order.id) != port || !OrbitalFreight.powered(sky, target)
+                        || !OrbitalFreight.berthReady(sky, target, shuttle.heavy) || !online(server, destination)) {
+                    state(route, "shuttle_approach_hold");
+                    break;
+                }
+                berths.moor(order.station, order.id);
+                visualShuttle(server, sky, route, order, target, 0, false);
+                int signed = unloadPartial(order, destination);
+                if (signed > 0) {
+                    shuttle.signed += signed;
+                    route.delivered += signed;
+                    var receipt = shipments.get(order.id);
+                    if (receipt != null) {
+                        receipt.signedAmount = shuttle.signed;
+                        receipt.received = shuttle.signed == shuttle.initialLoad;
+                    }
+                    setDirty();
+                }
+                if (order.amount() == 0) {
+                    route.trips++;
+                    berths.undock(order.station, order.id);
+                    moveShuttle(route, shuttle, OrbitalFreight.Stage.LEAVING, now, "received");
+                } else state(route, shuttle.signed == 0 ? "destination_full" : "shuttle_partial");
+            }
+            case LEAVING -> {
+                visualShuttle(server, sky, route, order, target, (double) elapsed / OrbitalFreight.DEPARTURE, true);
+                if (elapsed >= OrbitalFreight.DEPARTURE) {
+                    berths.release(order.station, order.id);
+                    moveShuttle(route, shuttle, OrbitalFreight.Stage.RETURN_CRUISE, now, "shuttle_returning");
+                }
+            }
+            case RETURN_CRUISE -> {
+                if (elapsed >= OrbitalFreight.CRUISE) {
+                    moveShuttle(route, shuttle, OrbitalFreight.Stage.RETURN_APPROACH, now, "shuttle_recovering");
+                }
+            }
+            case RETURN_APPROACH -> {
+                visualShuttle(server, sky, route, order, origin, 1 - (double) elapsed / OrbitalFreight.APPROACH, true);
+                if (elapsed < OrbitalFreight.APPROACH) break;
+                boolean clear = berths.port(shuttle.origin, order.id) == port && OrbitalFreight.powered(sky, origin)
+                        && OrbitalFreight.berthReady(sky, origin, shuttle.heavy);
+                if (!clear && elapsed < OrbitalFreight.APPROACH + OrbitalFreight.UNLOAD_WAIT) {
+                    state(route, "shuttle_return_hold");
+                    break;
+                }
+                berths.release(shuttle.origin, order.id);
+                if (order.amount() == 0) close(route, order, clear ? "delivered" : "shuttle_recovered_escrow");
+                else moveShuttle(route, shuttle, OrbitalFreight.Stage.REFUND, now, "shuttle_returned");
+            }
+            case REFUND -> {
+                if (source == null || !source.present || !order.fits(source)) {
+                    state(route, "waiting_refund");
+                    break;
+                }
+                order.deposit(source);
+                close(route, order, shuttle.signed == 0 ? "returned_to_source" : "shuttle_partial_return");
+            }
+        }
+    }
+
+    private void moveShuttle(Route route, OrbitalFreight.Flight shuttle, OrbitalFreight.Stage stage, long now, String status) {
+        shuttle.stage = stage;
+        shuttle.since = now;
+        state(route, status);
+        setDirty();
+    }
+
+    private static int unloadPartial(Order order, FreightPort target) {
+        if (!order.fluid.isEmpty()) {
+            int moved = target.tank.fill(order.fluid, FluidAction.EXECUTE);
+            order.fluid.shrink(moved);
+            return moved;
+        }
+        int moved = 0;
+        var leftovers = new ArrayList<ItemStack>();
+        for (var stack : order.cargo) {
+            var remaining = FreightPort.insert(target.stock, stack.copy(), false);
+            moved += stack.getCount() - remaining.getCount();
+            if (!remaining.isEmpty()) leftovers.add(remaining);
+        }
+        order.cargo = leftovers;
+        return moved;
+    }
+
+    private static void visualShuttle(MinecraftServer server, ServerLevel sky, Route route, Order order,
+                                      OrbitalFreight.Endpoint station, double progress, boolean thrust) {
+        if (sky == null || station == null) return;
+        var shuttle = order.shuttle;
+        leaseShuttle(server, sky, route.destination, station, shuttle.heavy);
+        ShuttleVisual.show(sky, order.id, OrbitalFreight.dock(station, shuttle.heavy), shuttle.heavy,
+                OrbitalFreight.vertical(station, shuttle.heavy), shuttle.stage, progress, thrust);
     }
 
     private static boolean readyPad(MinecraftServer server, FreightAddress address, UUID owner) {
@@ -890,6 +1823,22 @@ public final class FreightData extends SavedData {
                 && MetaMachine.getMachine(level, address.pos()) instanceof LaunchComplexMachine pad
                 && pad.freightCarrier() && pad.isFormed()
                 && TelemetryAssets.controls(level, address.pos(), owner);
+    }
+
+    Integer signalIfOnline(MinecraftServer server, FreightPort port, FreightSignal.Metric metric) {
+        if (!online(server, port)) return null;
+        var route = routes.get(port.id);
+        if (metric == FreightSignal.Metric.STOCK || metric == FreightSignal.Metric.NEED) {
+            var filter = route == null ? port.filter : route.filter;
+            if (filter == null || metric == FreightSignal.Metric.NEED && route == null
+                    || !FreightIntegration.available(server, port)) return null;
+        }
+        if (metric == FreightSignal.Metric.FUEL) {
+            if (route == null || route.transport != Transport.ROCKET || route.carrier == null) return null;
+            var carrierLevel = route.carrier.level(server);
+            if (carrierLevel == null || !carrierLevel.hasChunkAt(route.carrier.pos())) return null;
+        }
+        return signal(server, port, metric);
     }
 
     int signal(MinecraftServer server, FreightPort port, FreightSignal.Metric metric) {
@@ -903,6 +1852,8 @@ public final class FreightData extends SavedData {
             case NEED -> route == null ? 0 : (int) Math.max(0, route.target - count - moving);
             case IN_TRANSIT -> moving;
             case READY -> online(server, port) && FreightIntegration.available(server, port) ? 1 : 0;
+            case DRIVE -> route==null || route.freighter==null ? 0 : OrbitalVessels.drive(server.overworld(),route.freighter.ship());
+            case DRIVE_CHARGE -> route==null || route.freighter==null ? 0 : OrbitalVessels.bank(server.overworld(),route.freighter.ship());
             case FUEL -> {
                 var carrier = order != null ? order.assigned : route == null ? null : route.carrier;
                 var level = carrier == null ? null : carrier.level(server);
@@ -913,16 +1864,99 @@ public final class FreightData extends SavedData {
         };
     }
 
-    private static boolean online(MinecraftServer server, FreightPort port) {
+    // A redirect can outlive a removed bus or come from an older save. Check
+    // custody again on every attempt, including the two partial-return paths.
+    private FreightPort refundTarget(Order order) {
+        var original = ports.get(order.source);
+        if (order.refundPort == null) return original;
+        var target = ports.get(order.refundPort);
+        return original != null && target != null && target.sending && !target.sealed
+                && target.industrial.isEmpty() && original.owner.equals(target.owner)
+                && original.address.dimension().equals(target.address.dimension())
+                && original.address.pos().distSqr(target.address.pos()) <= 256
+                && refundable(order, original.owner) ? target : null;
+    }
+
+    private boolean refundable(Order order, UUID actor) {
+        var source=ports.get(order.source);
+        if(source==null || !source.owner.equals(actor) || !source.sending || source.sealed
+                || !source.industrial.isEmpty() || order.amount()<=0) return false;
+        if(order.freighter!=null)return order.freighter.withdrawn
+                && order.freighter.stage==InterplanetaryFreight.Stage.REFUND;
+        if(order.shuttle!=null)return order.shuttle.stage==OrbitalFreight.Stage.REFUND;
+        return order.phase==Phase.REFUND && order.lane<0;
+    }
+
+    java.util.Map<UUID,String> refunds(UUID actor){
+        var pending=new java.util.LinkedHashMap<UUID,String>();
+        for(var order:orders.values())if(refundable(order,actor)){
+            var original=ports.get(order.source);
+            var current=ports.get(order.returnAddress());
+            var route=routes.get(order.route);
+            pending.put(order.id,original.address.dimension().location()+" "+original.address.pos().toShortString()
+                    +" → "+(current==null?"?":current.address.pos().toShortString())+"  "+order.amount()
+                    +(order.fluid.isEmpty()?" × "+order.cargo.get(0).getHoverName().getString():" mB")
+                    +"  "+(route==null?"":route.status));
+        }
+        return pending;
+    }
+
+    // Only change the next refund attempt. Cargo stays in escrow until normal berth and capacity checks pass.
+    boolean redirectRefund(net.minecraft.server.level.ServerPlayer player, UUID id){
+        var level=player.serverLevel();
+        var bus=port(new FreightAddress(level,player.blockPosition().below()));
+        if(bus==null || !bus.sending || bus.sealed || !bus.industrial.isEmpty()
+                || !bus.owner.equals(player.getUUID()) || !online(level.getServer(),bus))return false;
+        for(var order:orders.values())if(order.id.equals(id) && refundable(order,player.getUUID())){
+            var original=ports.get(order.source);
+            if(!original.address.dimension().equals(bus.address.dimension())
+                    || original.address.pos().distSqr(bus.address.pos())>256 || bus.id.equals(order.returnAddress())
+                    || !order.fits(bus))return false;
+            order.refundPort=bus.id;
+            setDirty();
+            return true;
+        }
+        return false;
+    }
+
+    public net.minecraft.core.BlockPos constructionBus(net.minecraft.server.level.ServerPlayer player){
+        var at=player.blockPosition().below();
+        return constructionPort(player,at)==null?null:at;
+    }
+
+    private FreightPort constructionPort(net.minecraft.server.level.ServerPlayer player, net.minecraft.core.BlockPos at){
+        var bus=port(new FreightAddress(player.serverLevel(),at));
+        return bus!=null && !bus.sending && !bus.sealed && bus.industrial.isEmpty()
+                && bus.owner.equals(player.getUUID()) && online(player.serverLevel().getServer(),bus)?bus:null;
+    }
+
+    public int supplyConstruction(net.minecraft.server.level.ServerPlayer player, net.minecraft.core.BlockPos at,
+                                  net.minecraft.world.item.Item item,int count){
+        var bus=constructionPort(player,at);
+        if(bus==null||count<=0)return 0;
+        int left=count;
+        var sample=new ItemStack(item);
+        for(int i=0;i<bus.stock.getSlots() && left>0;i++){
+            if(ItemStack.isSameItemSameComponents(sample,bus.stock.getStackInSlot(i)))
+                left-=bus.stock.extractItem(i,left,false).getCount();
+        }
+        if(left!=count)setDirty();
+        return count-left;
+    }
+
+    static boolean sameCargo(ItemStack a,ItemStack b){return ItemStack.isSameItemSameComponents(a,b);}
+
+    static boolean online(MinecraftServer server, FreightPort port) {
         if (port == null || !port.present) return false;
         var level = port.address.level(server);
         if (level == null || !level.hasChunkAt(port.address.pos())) return false;
-        if (port.industrial.isEmpty()) return level.getBlockEntity(port.address.pos()) instanceof FreightPortBlockEntity;
+        if (port.industrial.isEmpty()) return level.getBlockEntity(port.address.pos()) instanceof FreightPortBlockEntity tile
+                && tile.matches(port);
         return MetaMachine.getMachine(level, port.address.pos()) instanceof StationCustodyHatch hatch
                 && port.industrial.equals(hatch.materialPort()) && hatch.eligible(port.owner);
     }
 
-    private static void lease(MinecraftServer server, UUID route, FreightAddress address, int radius) {
+    static void lease(MinecraftServer server, UUID route, FreightAddress address, int radius) {
         var level = address.level(server);
         if (level == null) return;
         level.getChunkSource().addRegionTicket(FREIGHT, new ChunkPos(address.pos()), radius, route);
@@ -936,20 +1970,30 @@ public final class FreightData extends SavedData {
         return world == null ? null : StationSystems.stationAt(world, address.pos());
     }
 
+    private static ElevatorRoutes.FreightSite elevatorSite(MinecraftServer server, UUID actor, FreightPort source,
+                                                          FreightPort destination, FreightAddress carrier) {
+        if (source == null || destination == null || carrier == null || !carrier.dimension().equals(Level.OVERWORLD)) return null;
+        boolean up = source.address.dimension().equals(Level.OVERWORLD);
+        var ground = up ? source.address : destination.address;
+        var orbit = up ? destination.address : source.address;
+        if (!ground.dimension().equals(Level.OVERWORLD)
+                || !orbit.dimension().equals(cn.minerealms.ImmersiveAstra.space.SpaceRuntime.host())) return null;
+        var site = ElevatorRoutes.freightSite(server, carrier.pos());
+        return site != null && site.owner().equals(actor) && ground.pos().closerThan(site.ground(), site.heavy() ? 192 : 96)
+                && ElevatorRoutes.freightEndpoint(server, site, orbit.pos()) ? site : null;
+    }
+
     private static StationService station(MinecraftServer server, Route route, FreightPort source, FreightPort destination, FreightAddress carrier) {
         if (source == null || destination == null || carrier == null
                 || !carrier.dimension().equals(Level.OVERWORLD)) return null;
         boolean fromOrbit = !source.address.dimension().equals(Level.OVERWORLD);
         FreightAddress orbit = fromOrbit ? source.address : destination.address;
         FreightAddress ground = fromOrbit ? destination.address : source.address;
-        if (!ground.dimension().equals(Level.OVERWORLD) || !orbit.dimension().equals(cn.minerealms.ImmersiveAstra.space.SpaceRuntime.SPACE)) return null;
+        if (!ground.dimension().equals(Level.OVERWORLD) || !orbit.dimension().equals(cn.minerealms.ImmersiveAstra.space.SpaceRuntime.host())) return null;
         if (!ground.pos().closerThan(carrier.pos(), 96)) return null;
         var station = stationAt(server, orbit);
         if (station == null || !station.canAccessCargo(route.owner) || !station.orbiting("earth")
                 || !station.ready() || !orbit.pos().closerThan(station.anchor(), 128)) return null;
-        if (route.transport == Transport.ELEVATOR) {
-            return station.owns(route.owner) && ElevatorRoutes.paired(server, station, carrier.pos()) ? station : null;
-        }
         var world = carrier.level(server);
         if (world != null && world.hasChunkAt(carrier.pos())
                 && MetaMachine.getMachine(world, carrier.pos()) instanceof LaunchComplexMachine pad
@@ -969,7 +2013,24 @@ public final class FreightData extends SavedData {
         return route.enabled || order.id.equals(requestedRoute.get(route.destination));
     }
 
+    private boolean rocketAuthorized(MinecraftServer server, Route route, Order order) {
+        var source = ports.get(order.source);
+        var target = ports.get(order.route);
+        if (source == null || target == null || !source.sending || target.sending
+                || !source.authorizes(route.owner) || !target.owner.equals(route.owner)
+                || !routePortsMatch(source, target)) return false;
+        var endpoint = OrbitalFreight.at(server, (order.fromOrbit ? source : target).address);
+        return endpoint != null && endpoint.id().equals(order.station) && endpoint.canAccessCargo(route.owner);
+    }
+
     private void runRocket(MinecraftServer server, Route route, Order order) {
+        if (order.phase == Phase.RESERVED && (!rocketAuthorized(server, route, order)
+                || !ports.get(order.source).present || !ports.get(order.route).present)) {
+            order.phase = Phase.REFUND;
+            state(route, "waiting_refund");
+            setDirty();
+            return;
+        }
         var level = order.assigned == null ? null : order.assigned.level(server);
         if (level == null || !level.hasChunkAt(order.assigned.pos())
                 || !(MetaMachine.getMachine(level, order.assigned.pos()) instanceof LaunchComplexMachine pad) || !pad.isFormed()
@@ -979,10 +2040,13 @@ public final class FreightData extends SavedData {
         }
         if (order.phase != Phase.RESERVED) {
             if (pad.craft() == null && pad.freightMissing(order.ship)) {
-                if (order.phase == Phase.FLYING && order.fromOrbit) {
+                // A missing entity after reload cannot destroy escrow or refund
+                // a delivery which was already signed in this ledger.
+                if (order.phase == Phase.DELIVERED) close(route, order, "delivered");
+                else {
                     order.phase = Phase.REFUND;
                     setDirty();
-                } else close(route, order, "flight_failed");
+                }
             }
             return;
         }
@@ -1037,24 +2101,65 @@ public final class FreightData extends SavedData {
         state(route, pad.status());
     }
 
+    private boolean liftAuthorized(Route route, Order order) {
+        var source = ports.get(order.source);
+        var target = ports.get(order.route);
+        return source != null && source.present && target != null && target.present
+                && source.authorizes(route.owner) && target.owner.equals(route.owner) && routePortsMatch(source, target);
+    }
+
+    /** Buffer mutations and the amount still in custody are committed by the same ledger. */
+    private boolean liftUnload(MinecraftServer server, Route route, Order order) {
+        var destination = ports.get(order.route);
+        if (!online(server, destination)) {
+            state(route, "destination_offline");
+            return false;
+        }
+        int moved = unloadPartial(order, destination);
+        if (moved > 0) {
+            order.elevatorSigned += moved;
+            route.delivered += moved;
+            var request = shipments.get(order.id);
+            if (request != null) {
+                request.signedAmount = order.elevatorSigned;
+                request.received = order.amount() == 0;
+            }
+            setDirty();
+        }
+        if (order.amount() > 0) {
+            state(route, order.elevatorSigned == 0 ? "destination_full" : "elevator_partial");
+            return false;
+        }
+        route.trips++;
+        return true;
+    }
+
+    private void completeLiftReturn(Route route, Order order) {
+        order.lane = -1;
+        order.phase = Phase.REFUND;
+        setDirty();
+        refund(route, order);
+    }
+
     private void runElevator(MinecraftServer server, Route route, Order order) {
-        if (!dispatchEnabled(route, order) && order.phase == Phase.RESERVED) {
-            state(route, "paused");
+        var lift = order.assigned == null ? null : ElevatorRoutes.freightSite(server, order.assigned.pos());
+        if (lift == null) { state(route, "carrier_offline"); return; }
+        var service = lift.id().equals(order.station) ? null : StationSystems.byId(server, order.station);
+        boolean legacy = service != null && ElevatorRoutes.paired(server, service, lift.ground());
+        if (!lift.id().equals(order.station) && !legacy) {
+            state(route, "elevator_claim_lost");
             return;
         }
-        var station = StationSystems.byId(server, order.station);
-        if (station == null || !station.owns(route.owner) || !station.ready() || !station.orbiting("earth")
-                || order.assigned == null || !ElevatorRoutes.paired(server, station, order.assigned.pos())) {
-            state(route, "carrier_offline");
-            return;
-        }
+        boolean up = !order.fromOrbit;
         if (order.phase == Phase.RESERVED) {
-            order.lane = ElevatorRoutes.dispatchOrder(server, station, order.assigned.pos(), order.id, !order.fromOrbit);
-            if (order.lane < 0) {
-                state(route, "carrier_busy");
+            if (!liftAuthorized(route, order) || !lift.owner().equals(route.owner)) {
+                order.phase = Phase.REFUND;
+                state(route, "elevator_permission");
+                setDirty();
                 return;
             }
-            if (!ElevatorRoutes.loadedLeg(server, order.id, !order.fromOrbit)) {
+            order.lane = ElevatorRoutes.dispatchOrder(server, lift.id(), lift.ground(), order.id, up);
+            if (order.lane < 0 || !ElevatorRoutes.loadedLeg(server, order.id, up)) {
                 state(route, "carrier_busy");
                 setDirty();
                 return;
@@ -1062,16 +2167,38 @@ public final class FreightData extends SavedData {
             order.phase = Phase.FLYING;
             state(route, "in_transit");
             setDirty();
-        } else if (ElevatorRoutes.arrived(server, station, order.id, order.lane, !order.fromOrbit)
-                && (order.phase == Phase.DELIVERED || deliver(server, route, order))) {
-            ElevatorRoutes.releaseOrder(server, order.id);
-            close(route, order, "delivered");
+            return;
         }
+        if (!ElevatorRoutes.hasOrder(server, lift.id(), order.id, order.lane)) {
+            state(route, "elevator_claim_lost");
+            return;
+        }
+        if (order.phase == Phase.RETURN_TO_SOURCE) {
+            ElevatorRoutes.dispatchOrder(server, lift.id(), lift.ground(), order.id, !up);
+            if (ElevatorRoutes.atOrderDock(server, lift.id(), order.id, order.lane, !up)
+                    && ElevatorRoutes.freightOnline(server, lift) && ElevatorRoutes.releaseOrder(server, order.id)) {
+                completeLiftReturn(route, order);
+            } else state(route, ElevatorRoutes.loadedLeg(server, order.id, !up) ? "elevator_returning" : "elevator_return_hold");
+            return;
+        }
+        if (!ElevatorRoutes.atOrderDock(server, lift.id(), order.id, order.lane, up)) return;
+        if (order.phase == Phase.DELIVERED) {
+            if (ElevatorRoutes.releaseOrder(server, order.id)) close(route, order, "delivered");
+            return;
+        }
+        long now = server.overworld().getGameTime();
+        if (order.unloadDeadline <= 0) { order.unloadDeadline = now + LIFT_UNLOAD_WAIT; setDirty(); }
+        if (!liftAuthorized(route, order) || !lift.owner().equals(route.owner) || now >= order.unloadDeadline) {
+            order.phase = Phase.RETURN_TO_SOURCE;
+            state(route, "elevator_returning");
+            setDirty();
+        } else if (ElevatorRoutes.freightOnline(server, lift) && liftUnload(server, route, order)
+                && ElevatorRoutes.releaseOrder(server, order.id)) close(route, order, "delivered");
     }
 
     private Order order(FlightRocket rocket) {
         var order = orders.get(byShip.get(rocket.getUUID()));
-        return order != null && order.station.equals(rocket.stationId())
+        return order != null && rocket.getUUID().equals(order.ship) && order.station.equals(rocket.stationId())
                 && routes.get(order.route).owner.equals(rocket.owner()) ? order : null;
     }
 
@@ -1083,7 +2210,7 @@ public final class FreightData extends SavedData {
         var shipment = shipments.get(order.id);
         return (shipment == null || !shipment.closed && server.overworld().getGameTime() < shipment.expires)
                 && dispatchEnabled(route, order) && station != null && station.id.equals(order.station)
-                && ports.get(order.source).authorizes(route.owner)
+                && rocketAuthorized(server, route, order)
                 && online(server, ports.get(order.source)) && online(server, ports.get(order.route));
     }
 
@@ -1127,6 +2254,12 @@ public final class FreightData extends SavedData {
         if (order == null) return true;
         var route = routes.get(order.route);
         if (order.phase == Phase.FLYING) {
+            if (!rocketAuthorized(server, route, order)) {
+                order.phase = Phase.RETURN_TO_SOURCE;
+                state(route, order.fromOrbit ? "returning_without_cargo" : "returning_to_source");
+                setDirty();
+                return true;
+            }
             if (order.fromOrbit) {
                 var source = ports.get(order.source);
                 if (!online(server, source) || !source.authorizes(route.owner)
@@ -1163,6 +2296,7 @@ public final class FreightData extends SavedData {
                     if (now < order.unloadDeadline) return false;
                     order.phase = Phase.RETURN_TO_SOURCE;
                     state(route, "returning_to_source");
+                    setDirty();
                     return true;
                 }
             }
@@ -1193,8 +2327,16 @@ public final class FreightData extends SavedData {
     public boolean unloadAtDock(MinecraftServer server, FlightRocket rocket) {
         var order = order(rocket);
         if (order == null || order.phase == Phase.DELIVERED) return true;
-        if (order.phase != Phase.RETURNING || !rocket.landedAtFreightDock()) return false;
+        if (!rocket.landedAtFreightDock()) return false;
+        if (order.phase == Phase.REFUND) return true;
+        if (order.phase != Phase.RETURNING) return false;
         var route = routes.get(order.route);
+        if (!rocketAuthorized(server, route, order)) {
+            order.phase = Phase.REFUND;
+            state(route, "waiting_refund");
+            setDirty();
+            return true;
+        }
         var port = ports.get(order.route);
         ReturnDockMachine dock = null;
         if (port != null && port.authorizes(route.owner)) {
@@ -1211,7 +2353,8 @@ public final class FreightData extends SavedData {
         var order = order(rocket);
         if (order == null) return;
         var route = routes.get(order.route);
-        if (order.phase == Phase.RESERVED || order.phase == Phase.FLYING && order.fromOrbit) {
+        if (order.phase == Phase.RESERVED || order.phase == Phase.REFUND || order.phase == Phase.RETURN_TO_SOURCE
+                || order.phase == Phase.FLYING && order.fromOrbit) {
             order.phase = Phase.REFUND;
             refund(route, order);
             setDirty();
@@ -1223,6 +2366,13 @@ public final class FreightData extends SavedData {
     }
 
     private boolean deliver(MinecraftServer server, Route route, Order order, ReturnDockMachine dock, UUID mission) {
+        if (order.phase == Phase.DELIVERED) return true;
+        if (!rocketAuthorized(server, route, order)) {
+            order.phase = Phase.REFUND;
+            state(route, "waiting_refund");
+            setDirty();
+            return true;
+        }
         var destination = ports.get(order.route);
         if (!online(server, destination) || !order.fits(destination)) {
             state(route, !online(server, destination) ? "destination_offline" : "destination_full");
@@ -1232,11 +2382,12 @@ public final class FreightData extends SavedData {
             state(route, "return_dock_waiting");
             return false;
         }
+        int signed = order.amount();
         order.deposit(destination);
         if (mission != null) receipt(mission, route.owner, true);
         var request = shipments.get(order.id);
-        if (request != null) request.received = true;
-        route.delivered += order.amount();
+        if (request != null) { request.received = true; request.signedAmount = request.amount; }
+        route.delivered += signed;
         route.trips++;
         order.phase = Phase.DELIVERED;
         state(route, "received");
@@ -1245,13 +2396,17 @@ public final class FreightData extends SavedData {
     }
 
     private void refund(Route route, Order order) {
-        var source = ports.get(order.source);
+        if (order.freighter != null && !order.freighter.withdrawn) {
+            close(route, order, "returned_to_source");
+            return;
+        }
+        var source = refundTarget(order);
         if (source == null || !source.present || !order.fits(source)) {
             state(route, "waiting_refund");
             return;
         }
         order.deposit(source);
-        close(route, order, "returned_to_source");
+        close(route, order, order.elevatorSigned == 0 ? "returned_to_source" : "elevator_partial_return");
     }
 
     private void close(Route route, Order order, String status) {
@@ -1289,11 +2444,32 @@ public final class FreightData extends SavedData {
         var handoffList = new ListTag();
         handoffs.forEach((operation, receipt) -> handoffList.add(receipt.save(operation)));
         tag.put("Handoffs", handoffList);
+        var permits = new ListTag();
+        shuttlePermits.values().forEach(permit -> permits.add(permit.save()));
+        tag.put("ShuttlePermits", permits);
+        var pending = new ListTag();
+        pendingShuttlePermits.values().forEach(permit -> pending.add(permit.save()));
+        tag.put("PendingShuttlePermits", pending);
+        var settled = new ListTag();
+        settledCabinRequests.forEach(id -> settled.add(net.minecraft.nbt.NbtUtils.createUUID(id)));
+        tag.put("SettledShuttleRequests", settled);
         return tag;
     }
 
     private static FreightData load(CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
         var data = new FreightData();
+        for (Tag entry : tag.getList("ShuttlePermits", Tag.TAG_COMPOUND)) {
+            var permit = OrbitalFreight.Permit.read((CompoundTag) entry);
+            if (permit != null) data.shuttlePermits.put(permit.target(), permit);
+        }
+        for (Tag entry : tag.getList("PendingShuttlePermits", Tag.TAG_COMPOUND)) {
+            var permit = OrbitalFreight.Permit.read((CompoundTag) entry);
+            if (permit != null) data.pendingShuttlePermits.put(permit.target(), permit);
+        }
+        for (Tag entry : tag.getList("SettledShuttleRequests", Tag.TAG_INT_ARRAY)) {
+            try { data.settledCabinRequests.add(net.minecraft.nbt.NbtUtils.loadUUID(entry)); }
+            catch (IllegalArgumentException ignored) {}
+        }
         for (var entry : tag.getList("CargoReceipts", Tag.TAG_COMPOUND)) {
             var row = (CompoundTag) entry;
             if (row.hasUUID("Id") && row.hasUUID("Owner")) data.cargoReceipts.put(row.getUUID("Id"),
@@ -1312,7 +2488,10 @@ public final class FreightData extends SavedData {
             var port = FreightPort.read((CompoundTag) entry, data::setDirty, registries);
             if (port == null) continue;
             data.ports.put(port.id, port);
-            if (port.present) data.byAddress.put(port.address, port.id);
+            if (port.present) {
+                var previous = data.byAddress.put(port.address, port.id);
+                if (previous != null && !previous.equals(port.id)) data.ports.get(previous).present = false;
+            }
         }
         for (Tag entry : tag.getList("Routes", Tag.TAG_COMPOUND)) {
             var node = (CompoundTag) entry;
@@ -1324,7 +2503,9 @@ public final class FreightData extends SavedData {
             }
             if (node.contains("Carrier")) route.carrier = FreightAddress.read(node.getCompound("Carrier"));
             if (node.contains("Backup")) route.backup = FreightAddress.read(node.getCompound("Backup"));
-            route.transport = "ELEVATOR".equals(node.getString("Transport")) ? Transport.ELEVATOR : Transport.ROCKET;
+            route.transport = Transport.read(node.getString("Transport"));
+            if (node.hasUUID("ShuttleToken")) route.shuttleToken = node.getUUID("ShuttleToken");
+            if (node.contains("Freighter")) route.freighter = InterplanetaryFreight.RoutePlan.read(node.getCompound("Freighter"));
             if (route.transport == Transport.ROCKET) {
                 var pool = new ArrayList<>(route.carriers());
                 for (Tag t : node.getList("AdditionalPads", Tag.TAG_COMPOUND)) {
@@ -1341,6 +2522,8 @@ public final class FreightData extends SavedData {
             route.minimum = Math.max(1, node.getInt("Minimum"));
             route.maxBatch = Math.max(route.minimum, node.getInt("MaxBatch"));
             route.priority = node.getInt("Priority");
+            route.windowStart = node.contains("WindowStart") ? Math.max(-1, Math.min(23, node.getInt("WindowStart"))) : -1;
+            route.windowEnd = node.contains("WindowEnd") ? Math.max(-1, Math.min(23, node.getInt("WindowEnd"))) : -1;
             route.waitSeconds = Math.max(0, node.getInt("Wait"));
             route.shortageSince = node.getLong("ShortageSince");
             route.delivered = node.getLong("Delivered");
@@ -1362,10 +2545,17 @@ public final class FreightData extends SavedData {
             var order = new Order(node.getUUID("Id"), route, node.getUUID("Source"), node.getUUID("Station"),
                     node.getBoolean("FromOrbit"), cargo, FluidStack.parseOptional(registries, node.getCompound("Fluid")));
             order.assigned = node.contains("AssignedPad") ? FreightAddress.read(node.getCompound("AssignedPad")) : data.routes.get(route).carrier;
+            if(node.hasUUID("RefundPort"))order.refundPort=node.getUUID("RefundPort");
             try { order.phase = Phase.valueOf(node.getString("Phase")); }
             catch (IllegalArgumentException invalid) { order.phase = Phase.REFUND; }
-            order.lane = node.getInt("Lane");
+            // Legacy delivered rocket orders retained a second, inert cargo
+            // snapshot until vehicle recovery. Only the receiving port owns it.
+            if (order.phase == Phase.DELIVERED) order.clearCargo();
+            order.lane = node.contains("Lane") ? node.getInt("Lane") : -1;
+            order.elevatorSigned = node.getInt("ElevatorSigned");
+            if (node.contains("Shuttle")) order.shuttle = OrbitalFreight.Flight.read(node.getCompound("Shuttle"));
             order.unloadDeadline = node.getLong("UnloadDeadline");
+            if (node.contains("FreighterFlight")) order.freighter = InterplanetaryFreight.Flight.read(node.getCompound("FreighterFlight"));
             if (node.hasUUID("Ship")) {
                 order.ship = node.getUUID("Ship");
                 data.byShip.put(order.ship, route);

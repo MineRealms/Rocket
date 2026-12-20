@@ -6,21 +6,17 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -44,18 +40,13 @@ public final class StationScience {
     private StationScience() {}
 
     public static void init(IEventBus bus) {
-        register(bus, "astralsorcery", "orbital_observatory", true);
-        register(bus, "thaumcraft", "orbital_essentia_lab", false);
+        register("orbital_observatory", true);
+        register("orbital_essentia_lab", false);
     }
 
-    private static void register(IEventBus bus, String mod, String id, boolean stellar) {
+    private static void register(String id, boolean stellar) {
         var block = Astra.BLOCKS.register(id, () -> new Instrument(stellar));
-        var item = Astra.ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
-        bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
-            if (!ModList.get().isLoaded(mod) || event.getTabKey() != CreativeModeTabs.FUNCTIONAL_BLOCKS) return;
-            event.accept(item.get());
-            event.accept(stellar ? STAR_CELL.get() : ESSENTIA_FLASK.get());
-        });
+        Astra.ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
     }
 
     private static StationService station(ServerLevel level, BlockPos pos) {
@@ -121,6 +112,7 @@ public final class StationScience {
             var output = new ItemStack(stellar ? STAR_CELL.get() : ESSENTIA_FLASK.get(),
                     stellar && vacuumAssist ? 2 : 1);
             if (!stellar) CustomData.update(DataComponents.CUSTOM_DATA, output, tag -> {
+                tag.putUUID("StationId", station.id);
                 tag.putUUID("Station", station.owner);
                 tag.putLong("Dock", station.center.asLong());
             });
@@ -207,7 +199,7 @@ public final class StationScience {
                     || player.isPassenger() || player.isSpectator()) return InteractionResultHolder.pass(stack);
             if (player instanceof ServerPlayer operator) {
                 var station = station(operator.serverLevel(), operator.blockPosition());
-                if (station == null || !station.owner.equals(tag.getUUID("Station")) || !station.visit(player.getUUID())
+                if (station == null || !(tag.hasUUID("StationId") ? station.id.equals(tag.getUUID("StationId")) : station.owner.equals(tag.getUUID("Station"))) || !station.visit(player.getUUID())
                         || station.center.asLong() != tag.getLong("Dock")
                         || player.distanceToSqr(Vec3.atCenterOf(station.center)) > 32 * 32) return InteractionResultHolder.fail(stack);
                 var server = operator.serverLevel();

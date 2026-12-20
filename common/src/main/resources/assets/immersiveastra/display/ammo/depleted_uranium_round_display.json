@@ -1,0 +1,10 @@
+{
+  "model": "immersiveastra:ammo/depleted_uranium_round",
+  "texture": "immersiveastra:ammo/uv/depleted_uranium_round",
+  "slot": "immersiveastra:ammo/slot/depleted_uranium_round",
+  "tracer_color": "#C9F37C",
+  "shell": {
+    "model": "immersiveastra:shell/depleted_uranium_round",
+    "texture": "immersiveastra:ammo/uv/depleted_uranium_round"
+  }
+}

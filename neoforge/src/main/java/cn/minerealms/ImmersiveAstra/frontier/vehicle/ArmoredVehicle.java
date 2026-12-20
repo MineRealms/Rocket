@@ -6,6 +6,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -17,8 +18,10 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.DismountHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.GameRules;
@@ -33,34 +36,91 @@ public final class ArmoredVehicle extends Entity {
     static final double HALF_LENGTH = 1.5;
     static final double HEIGHT = 2;
     private static final double RAM_SPEED = .11;
+    private static final double SPRING_LAUNCH_SPEED = .60;
+    private static final double SEAT_HEIGHT = .65;
+    private static final double SEAT_FORWARD = .35;
+    private static final float NORMAL_STEP = .55f;
+    private static final float CLIMB_STEP = 1.05f;
     private static final EntityDataAccessor<Float> INTEGRITY =
             SynchedEntityData.defineId(ArmoredVehicle.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Boolean> CLIMBING =
+            SynchedEntityData.defineId(ArmoredVehicle.class, EntityDataSerializers.BOOLEAN);
 
     final Map<UUID, Long> recentImpacts = new HashMap<>();
     final Map<BlockPos, Long> deniedBlocks = new HashMap<>();
     private float speed;
+    private float turnSpeed;
+    private ServerPlayer jumpDriver;
+    private boolean jumpPressed;
+    private boolean jumpRequested;
+    private int lastClimbToggle = -1;
     private Vec3 nextPosition = Vec3.ZERO;
     private float nextYaw;
     private int interpolation;
-    private float treadAngle, previousTreadAngle;
+    private final float[] treadAngles = new float[2];
+    private final float[] previousTreadAngles = new float[2];
 
     public ArmoredVehicle(EntityType<? extends ArmoredVehicle> type, Level level) {
         super(type, level);
         blocksBuilding = true;
-
     }
 
     @Override protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(INTEGRITY, MAX_INTEGRITY);
+        builder.define(CLIMBING, false);
+    }
 
-        builder.define(INTEGRITY, MAX_INTEGRITY); }
-
-    @Override public float maxUpStep() { return .55f; }
+    @Override public float maxUpStep() { return climbing() ? CLIMB_STEP : NORMAL_STEP; }
 
     @Override protected AABB makeBoundingBox() {
-        double heading = getYRot() * Mth.DEG_TO_RAD;
+        return hullAt(position(), getYRot(), clearanceFor(getFirstPassenger()));
+    }
+
+    private static double clearanceFor(Entity passenger) {
+        return passenger == null ? HEIGHT : Math.max(HEIGHT, SEAT_HEIGHT + passenger.getBbHeight());
+    }
+
+    private static AABB hullAt(Vec3 center, float yaw, double height) {
+        double heading = yaw * Mth.DEG_TO_RAD;
         double width = HALF_WIDTH * Math.abs(Math.cos(heading)) + HALF_LENGTH * Math.abs(Math.sin(heading));
         double length = HALF_WIDTH * Math.abs(Math.sin(heading)) + HALF_LENGTH * Math.abs(Math.cos(heading));
-        return new AABB(getX() - width, getY(), getZ() - length, getX() + width, getY() + HEIGHT, getZ() + length);
+        return new AABB(center.x - width, center.y, center.z - length,
+                center.x + width, center.y + height, center.z + length);
+    }
+
+    private boolean clearsBlocks(AABB box) {
+        return level().getWorldBorder().isWithinBounds(box)
+                && !level().getBlockCollisions(this, box.deflate(1.0e-5)).iterator().hasNext();
+    }
+
+    public boolean springTank() { return getType() == ArmoredVehicles.SPRING_TANK.get(); }
+
+    void toggleClimbing(ServerPlayer driver) {
+        if (!isDriver(driver) || lastClimbToggle == tickCount) return;
+        lastClimbToggle = tickCount;
+        setClimbing(!climbing());
+        driver.displayClientMessage(Component.translatable(climbing()
+                ? "vehicle.immersiveastra.climb_on" : "vehicle.immersiveastra.climb_off"), true);
+    }
+
+    public void setJumpInput(ServerPlayer driver, boolean pressed) {
+        if (!springTank() || !isDriver(driver)) return;
+        if (jumpDriver != driver) {
+            jumpDriver = driver;
+            jumpPressed = jumpRequested = false;
+        }
+        if (pressed && !jumpPressed) jumpRequested = true;
+        jumpPressed = pressed;
+    }
+
+    private boolean isDriver(ServerPlayer player) {
+        return getFirstPassenger() == player && player.isAlive() && !player.isSpectator();
+    }
+
+    public boolean climbing() { return entityData.get(CLIMBING); }
+
+    void setClimbing(boolean enabled) {
+        entityData.set(CLIMBING, enabled);
     }
 
     @Override public void tick() {
@@ -70,36 +130,54 @@ public final class ArmoredVehicle extends Entity {
             return;
         }
         if (!(level() instanceof ServerLevel server)) return;
-        // Vanilla sends steering input while mounted. The vehicle itself stays under server authority.
         var driver = getFirstPassenger() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator() ? player : null;
-        if (driver != null) steer(driver.xxa);
-        var throttle = driver == null ? 0 : driver.zza;
-        float desiredSpeed = throttle >= 0 ? throttle * .30f : throttle * .16f;
-        if (isInWater()) desiredSpeed *= .35f;
-        speed = Mth.approach(speed, desiredSpeed, throttle == 0 ? .064f : .045f);
+        if (driver == null) {
+            jumpDriver = null;
+            jumpPressed = jumpRequested = false;
+        }
+        setBoundingBox(makeBoundingBox());
+        steer(driver == null ? 0 : driver.xxa);
+        float throttle = driver == null ? 0 : driver.zza;
+        float desiredSpeed = throttle >= 0 ? throttle * (climbing() ? .18f : .34f)
+                : throttle * (climbing() ? .12f : .20f);
+        if (isInWater() || isInLava()) desiredSpeed *= .35f;
+        boolean braking = throttle == 0 || speed * throttle < 0;
+        speed = Mth.approach(speed, desiredSpeed, braking ? .062f : .034f);
+
         Vec3 travel = Vec3.directionFromRotation(0, getYRot()).scale(speed);
         var origin = position();
         var startBox = getBoundingBox();
         boolean ramming = driver != null && !isInWater() && !isInLava()
                 && Math.abs(throttle) > .1 && Math.abs(speed) >= RAM_SPEED && Math.signum(throttle) == Math.signum(speed);
-        if (ramming) VehicleImpact.breakAhead(this, server, driver, travel);
-        double fall = isNoGravity() ? getDeltaMovement().y : Math.max(-.75, getDeltaMovement().y - .08);
+        if (ramming && !climbing()) VehicleImpact.breakAhead(this, server, driver, travel);
+        boolean jump = jumpRequested && driver != null && jumpDriver == driver && onGround()
+                && !isNoGravity() && getGravity() > 0 && !isInWaterOrBubble() && !isInLava();
+        jumpRequested = false;
+        double fall = jump ? SPRING_LAUNCH_SPEED
+                : isNoGravity() ? getDeltaMovement().y : Math.max(-.75, getDeltaMovement().y - .08);
         move(MoverType.SELF, new Vec3(travel.x, fall, travel.z));
         var moved = position().subtract(origin);
         if (ramming && moved.horizontalDistance() >= RAM_SPEED)
             VehicleImpact.crush(this, server, driver, startBox, origin, moved);
-        // Keep building drive force against an obstacle while the driver holds the throttle.
-        if (horizontalCollision && throttle == 0) speed = 0;
+        if (horizontalCollision) {
+            // Retain enough traction to ram a breakable block, without storing full speed against a wall.
+            speed = climbing() || throttle == 0 ? 0 : Math.copySign(Math.min(Math.abs(speed), .13f), speed);
+        }
         setDeltaMovement(new Vec3(moved.x, verticalCollision ? 0 : fall, moved.z));
     }
 
     private void steer(float input) {
-        if (Math.abs(input) < .05f) return;
-        float oldYaw = getYRot();
-        setYRot(Mth.wrapDegrees(oldYaw - Mth.clamp(input, -1, 1) * 5f));
-        var turningBox = makeBoundingBox();
-        if (level().getBlockCollisions(this, turningBox.deflate(1.0e-5)).iterator().hasNext()) setYRot(oldYaw);
-        else setBoundingBox(turningBox);
+        float desired = Mth.clamp(input, -1, 1) * (climbing() ? 4.5f : 5.5f);
+        turnSpeed = Mth.approach(turnSpeed, desired, 2.7f);
+        if (Math.abs(turnSpeed) < .03f) return;
+        float yaw = Mth.wrapDegrees(getYRot() - turnSpeed);
+        var turningBox = hullAt(position(), yaw, getBoundingBox().getYsize());
+        if (!clearsBlocks(turningBox)) {
+            turnSpeed = 0;
+            return;
+        }
+        setYRot(yaw);
+        setBoundingBox(turningBox);
     }
 
     @Override public void lerpTo(double x, double y, double z, float yaw, float pitch, int steps) {
@@ -109,25 +187,49 @@ public final class ArmoredVehicle extends Entity {
             interpolation = 0;
             setYRot(yaw);
             setPos(nextPosition);
-        } else interpolation = 3;
+            setOldPosAndRot();
+        } else interpolation = 2;
     }
 
     private void animateMotion() {
-        previousTreadAngle = treadAngle;
+        System.arraycopy(treadAngles, 0, previousTreadAngles, 0, treadAngles.length);
         if (interpolation <= 0) return;
-        var from = position();
-        setYRot(Mth.rotLerp(1f / interpolation, getYRot(), nextYaw));
-        setPos(from.lerp(nextPosition, 1d / interpolation--));
+        Vec3 from = position();
+        float fromYaw = getYRot();
+        double height = clearanceFor(getFirstPassenger());
+        float yaw = Mth.rotLerp(1f / interpolation, fromYaw, nextYaw);
+        Vec3 next = from.lerp(nextPosition, 1d / interpolation--);
+        boolean upStep = (!springTank() || onGround()) && nextPosition.y - from.y > .45
+                && nextPosition.subtract(from).horizontalDistance() < 1;
+        if (upStep) next = new Vec3(next.x, nextPosition.y, next.z);
+
+        if (!clearsBlocks(hullAt(next, yaw, height))) {
+            // An interpolated pose can clip an obstacle although the authoritative end pose cleared it.
+            setYRot(nextYaw);
+            setPos(nextPosition);
+            setOldPosAndRot();
+            interpolation = 0;
+        } else {
+            setYRot(yaw);
+            setPos(next);
+            if (upStep) yo = yOld = getY();
+        }
+
         float distance = (float) position().subtract(from).dot(Vec3.directionFromRotation(0, getYRot()));
-        treadAngle += distance * 6;
-        if (Math.abs(treadAngle) > Mth.TWO_PI) {
-            float wrap = Math.copySign(Mth.TWO_PI, treadAngle);
-            previousTreadAngle -= wrap;
-            treadAngle -= wrap;
+        float pivot = Mth.wrapDegrees(getYRot() - fromYaw) * Mth.DEG_TO_RAD * (float) HALF_WIDTH;
+        for (int side = 0; side < treadAngles.length; side++) {
+            treadAngles[side] += (distance + (side == 0 ? pivot : -pivot)) * 6;
+            if (Math.abs(treadAngles[side]) > Mth.TWO_PI) {
+                float wrap = Math.copySign(Mth.TWO_PI, treadAngles[side]);
+                previousTreadAngles[side] -= wrap;
+                treadAngles[side] -= wrap;
+            }
         }
     }
 
-    public float treadAngle(float partialTick) { return Mth.lerp(partialTick, previousTreadAngle, treadAngle); }
+    public float treadAngle(int side, float partialTick) {
+        return Mth.lerp(partialTick, previousTreadAngles[side], treadAngles[side]);
+    }
 
     @Override public boolean isPickable() { return !isRemoved(); }
     @Override public boolean canBeCollidedWith() { return !isRemoved(); }
@@ -135,11 +237,33 @@ public final class ArmoredVehicle extends Entity {
         return other.canBeCollidedWith() && !isPassengerOfSameVehicle(other);
     }
     @Override public boolean canRiderInteract() { return true; }
-    @Override protected boolean canAddPassenger(Entity passenger) { return passenger instanceof Player && !isVehicle(); }
+    @Override protected boolean canAddPassenger(Entity passenger) {
+        return passenger instanceof Player && !isVehicle() && (level().isClientSide
+                || clearsBlocks(hullAt(position(), getYRot(), clearanceFor(passenger))));
+    }
+
+    @Override public Vec3 getDismountLocationForPassenger(LivingEntity passenger) {
+        AABB hull = hullAt(position(), getYRot(), HEIGHT);
+        double clearance = passenger.getBbWidth() / 2 + .15;
+        double x = hull.getXsize() / 2 + clearance;
+        double z = hull.getZsize() / 2 + clearance;
+        for (Vec3 side : new Vec3[]{new Vec3(x, 0, 0), new Vec3(-x, 0, 0), new Vec3(0, 0, z), new Vec3(0, 0, -z)}) {
+            BlockPos spot = BlockPos.containing(position().add(side));
+            for (int dy : new int[]{0, 1, -1}) {
+                BlockPos cell = spot.above(dy);
+                if (!level().hasChunkAt(cell) || !level().getWorldBorder().isWithinBounds(cell)) continue;
+                var feet = DismountHelper.findSafeDismountLocation(passenger.getType(), level(), cell, true);
+                if (feet != null && !passenger.getBoundingBox().move(feet.subtract(passenger.position())).intersects(hull)) {
+                    return feet;
+                }
+            }
+        }
+        return super.getDismountLocationForPassenger(passenger);
+    }
 
     @Override protected void positionRider(Entity passenger, MoveFunction move) {
         if (!hasPassenger(passenger)) return;
-        var position = position().add(new Vec3(0, .56, .35).yRot(-getYRot() * Mth.DEG_TO_RAD));
+        var position = position().add(new Vec3(0, SEAT_HEIGHT, SEAT_FORWARD).yRot(-getYRot() * Mth.DEG_TO_RAD));
         move.accept(passenger, position.x, position.y, position.z);
         passenger.resetFallDistance();
     }
@@ -147,19 +271,27 @@ public final class ArmoredVehicle extends Entity {
     @Override public InteractionResult interact(Player player, InteractionHand hand) {
         if (hand != InteractionHand.MAIN_HAND || player.isSpectator() || isVehicle()) return InteractionResult.PASS;
         if (level().isClientSide) return InteractionResult.SUCCESS;
+        float repaired=VehicleMaintenance.repair(this,player,integrity(),MAX_INTEGRITY,onGround() && Math.abs(speed)<.05);
+        if(repaired>=0){
+            if(repaired>0)setIntegrity(repaired);
+            return InteractionResult.CONSUME;
+        }
         if (player.isShiftKeyDown() && player.getItemInHand(hand).isEmpty() && Math.abs(speed) < .05
                 && player.mayBuild() && level().mayInteract(player, blockPosition())) {
+            if(!VehicleMaintenance.allowed(this,player))return InteractionResult.FAIL;
             var kit = getPickResult();
             if (!player.addItem(kit)) player.drop(kit, false);
             discard();
             return InteractionResult.CONSUME;
         }
-        return player.startRiding(this) ? InteractionResult.CONSUME : InteractionResult.PASS;
+        if(!player.startRiding(this))return InteractionResult.PASS;
+        VehicleMaintenance.claim(this,player);
+        return InteractionResult.CONSUME;
     }
 
     @Override public ItemStack getPickResult() {
-        var stack = new ItemStack(ArmoredVehicles.KIT.get());
-        if (integrity() < MAX_INTEGRITY) CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putFloat("HullIntegrity", integrity()));
+        var stack = new ItemStack(springTank() ? ArmoredVehicles.SPRING_KIT.get() : ArmoredVehicles.KIT.get());
+        if (integrity() < MAX_INTEGRITY || climbing()) CustomData.update(DataComponents.CUSTOM_DATA, stack, this::addAdditionalSaveData);
         return stack;
     }
 
@@ -181,10 +313,14 @@ public final class ArmoredVehicle extends Entity {
         return true;
     }
 
-    @Override protected void addAdditionalSaveData(CompoundTag data) { data.putFloat("HullIntegrity", integrity()); }
+    @Override protected void addAdditionalSaveData(CompoundTag data) {
+        data.putFloat("HullIntegrity", integrity());
+        data.putBoolean("ClimbMode", climbing());
+    }
 
     @Override protected void readAdditionalSaveData(CompoundTag data) {
         if (data.contains("HullIntegrity")) setIntegrity(data.getFloat("HullIntegrity"));
+        setClimbing(data.getBoolean("ClimbMode"));
         reapplyPosition();
     }
 }

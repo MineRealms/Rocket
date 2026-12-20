@@ -50,7 +50,7 @@ Runnable task = () -> {
             }
             if(r==null&&occupied){answer.complete("{\"siteOccupied\":true}");return;}
             if(r==null){
-                s.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(4),"rocket site");
+                s.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(4),"ia op flight site");
                 for(net.minecraft.world.entity.Entity entity:s.overworld().getAllEntities())if(entity instanceof cn.minerealms.ImmersiveAstra.rocket.RocketEntity candidate && candidate.phase()==cn.minerealms.ImmersiveAstra.rocket.MissionPhase.PAD && !candidate.getPassengers().iterator().hasNext() && Math.abs(candidate.getX()-(siteX+24))<1 && Math.abs(candidate.getY()-241.1)<1)r=candidate;
             }
             if(r==null || !r.board(p))throw new IllegalStateException("Test pad boarding failed");

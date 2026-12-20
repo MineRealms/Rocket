@@ -30,6 +30,8 @@ public final class HeavyFlightAssertions {
     }
 
     public static void main(String[] args) {
+        cn.minerealms.ImmersiveAstra.hv.L10RelayAssertions.verify();
+        cn.minerealms.ImmersiveAstra.rocket.S50SupplyAssertions.verify();
         var reference = run(false);
         var restored = run(true);
         if (reference.elapsed != restored.elapsed || reference.power != restored.power || reference.fuel != restored.fuel)

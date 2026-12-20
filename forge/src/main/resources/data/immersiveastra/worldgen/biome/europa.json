@@ -1,0 +1,44 @@
+{
+  "has_precipitation": false,
+  "temperature": 0.1,
+  "downfall": 0,
+  "effects": {
+    "fog_color": 5006458,
+    "sky_color": 1383995,
+    "water_color": 1847928,
+    "water_fog_color": 598823
+  },
+  "spawners": {
+    "monster": [
+      {
+        "type": "immersiveastra:europa_giant_krill",
+        "weight": 16,
+        "minCount": 1,
+        "maxCount": 2
+      },
+      {
+        "type": "immersiveastra:europa_super_jellyfish",
+        "weight": 9,
+        "minCount": 1,
+        "maxCount": 1
+      }
+    ]
+  },
+  "spawn_costs": {},
+  "carvers": {},
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "immersiveastra:europa_seafloor"
+    ],
+    []
+  ]
+}

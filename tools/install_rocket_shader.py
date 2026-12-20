@@ -102,6 +102,118 @@ def station_lighting_source(lighting):
                         "station lamp diffuse")
 
 
+def planet_patches(pack, changes):
+    shaders = pack / "shaders"
+    common_path = shaders / "lib/common.glsl"
+    light_path = shaders / "lib/lighting/mainLighting.glsl"
+    fog_path = shaders / "lib/atmospherics/fog/mainFog.glsl"
+    properties_path = shaders / "shaders.properties"
+    language_path = shaders / "lang/en_US.lang"
+    common, lighting, fog, properties, labels = (
+        changes[path] if path in changes else path.read_text(encoding="utf-8")
+        for path in (common_path, light_path, fog_path, properties_path, language_path)
+    )
+    option = "ASTRA_PLANET_ENVIRONMENT"
+    if f"#define {option}" not in common:
+        anchor = "    uniform int rocketSpacePass;"
+        common = replace_once(common, anchor, anchor + """
+    #define ASTRA_PLANET_ENVIRONMENT
+    #define ASTRA_PLANET_UNIFORMS
+    uniform float AstraPlanetActive;
+    uniform vec3 AstraPlanetSky;
+    uniform vec3 AstraPlanetFog;
+    uniform vec3 AstraPlanetSun;
+    uniform vec3 AstraPlanetSunDirection;
+    uniform float AstraPlanetDaylight;
+    uniform float AstraPlanetAmbient;
+    uniform float AstraPlanetExposure;
+    uniform float AstraPlanetOrbitalExposure;""", "planet uniforms")
+    if "uniform vec3 AstraPlanetSunDisc;" not in common:
+        anchor = "    uniform float AstraPlanetDaylight;"
+        common = replace_once(common, anchor, anchor + """
+    uniform vec3 AstraPlanetSunDisc;
+    uniform vec3 AstraPlanetParentDirection;
+    uniform vec3 AstraPlanetSkyBody;
+    uniform float AstraPlanetHaze;""", "planet sky discs")
+    if "// ASTRA_PLANET_DIFFUSE" not in lighting:
+        anchor = "    vec3 finalDiffuse ="
+        lighting = replace_once(lighting, anchor, """    // ASTRA_PLANET_DIFFUSE
+    #ifdef ASTRA_PLANET_ENVIRONMENT
+        if (AstraPlanetActive > 0.5) {
+            float exposed = max(smoothstep(0.05, 0.92, lightmap.y), AstraPlanetOrbitalExposure);
+            float exposure = 0.7 + 0.3 * sqrt(clamp(AstraPlanetExposure, 0.1, 4.0));
+            float gain = exposure * mix(0.72, 1.0, AstraPlanetDaylight);
+            vec3 tint = mix(vec3(1.0), AstraPlanetSun, 0.22 * AstraPlanetDaylight);
+            vec3 outside = max(sceneLighting * gain * tint, vec3(clamp(AstraPlanetAmbient, 0.08, 0.35)));
+            sceneLighting = mix(sceneLighting, outside, exposed);
+        }
+    #endif
+""" + anchor, "planet diffuse floor")
+    if "// ROCKET_CONTINUOUS_SUN" not in lighting:
+        anchor = "    vec3 finalDiffuse = pow2(directionShade * vanillaAO)"
+        lighting = replace_once(lighting, anchor, """    // ROCKET_CONTINUOUS_SUN
+    #if defined OVERWORLD && !defined GBUFFERS_WATER && !defined DH_WATER && !defined GBUFFERS_HAND
+        if (rocketSpacePass == 1 && AstraPlanetActive == 0.0 && isEyeInWater == 0) {
+            // Use physical ascent, never frame count. The two sides of the level swap
+            // have unrelated lightmaps, shadow histories and sun angles.
+            // Signed 12-bit block Y wraps at 2048. Decouple from the ground
+            // lightmap before this boundary, then change the spectrum over the FULL ascent.
+            float weight = smoothstep(150.0, 415.0, rocketReferenceAltitude);
+            float clearSky = smoothstep(225.0, 1480.0, rocketReferenceAltitude);
+            float direct = max(0.0, dot(worldGeoNormal, normalize(vec3(-0.48,0.79,0.38))));
+            vec3 ambient = mix(vec3(0.55,0.61,0.70),vec3(0.19,0.22,0.27),clearSky);
+            vec3 sun = mix(vec3(0.55,0.56,0.58),vec3(0.94,0.92,0.87),clearSky);
+            vec3 solar = sqrt(ambient + sun * direct);
+            sceneLighting = mix(sceneLighting, solar, weight);
+            lightHighlight *= 1.0 - 0.90 * weight;
+        }
+    #endif
+""" + anchor, "stable ascent light")
+    if "// ROCKET_ORBITAL_FILL" not in lighting:
+        anchor = "    finalDiffuse = sqrt(max(finalDiffuse, vec3(0.0)));"
+        lighting = replace_once(lighting, anchor, """    // ROCKET_ORBITAL_FILL
+    #if defined OVERWORLD && !defined GBUFFERS_WATER && !defined DH_WATER && !defined GBUFFERS_HAND
+        if (rocketSpacePass == 1 && AstraPlanetActive == 0.0 && isEyeInWater == 0 && rocketReferenceAltitude > 720.0) {
+            float orbit = smoothstep(720.0, 1400.0, rocketReferenceAltitude);
+            finalDiffuse += orbit * rocketOrbitalFill(worldGeoNormal, vanillaAO, lViewPos);
+        }
+    #endif
+""" + anchor, "Earth orbital fill")
+    if "// ASTRA_PLANET_FOG" not in fog:
+        anchor = "            color = mix(color, fogColorM, fog);\n\n            #ifndef GBUFFERS_WATER"
+        fog = replace_once(fog, anchor, """            // ASTRA_PLANET_FOG
+            #ifdef ASTRA_PLANET_ENVIRONMENT
+                if (AstraPlanetActive > 0.5 && isEyeInWater == 0)
+                    fogColorM = pow(AstraPlanetFog, vec3(2.2)) * mix(0.19, 1.0, AstraPlanetDaylight);
+            #endif
+""" + anchor, "planet fog palette")
+    if option not in properties:
+        anchor = next(line for line in properties.splitlines() if line.strip().startswith("screen.FOG_SETTINGS="))
+        properties = replace_once(properties, anchor, anchor + " " + option, "planet settings")
+    if f"option.{option}=" not in labels:
+        labels += (f"\noption.{option}=Astra Planet Lighting\n"
+                   f"option.{option}.comment=Uses each planet's own sky, fog and outdoor light.\n")
+    changes.update({common_path: common, light_path: lighting, fog_path: fog,
+                    properties_path: properties, language_path: labels})
+    return changes
+
+
+def station_window_sky(source):
+    # The late sky pass only sees depthtex0. Draw the same sky before transparent
+    # panes write depth, keeping their tint, reflections and the opaque frame.
+    if "ROCKET_WINDOW_SKY" in source:
+        return source
+    source = replace_once(source, "//Program//\nvoid main() {\n    vec3 color =",
+        '// ROCKET_WINDOW_SKY\n#include "/lib/rocket/station_sky.glsl"\n'
+        '//Program//\nvoid main() {\n    vec3 color =', "station sky uniforms")
+    anchor = "        #ifdef DISTANT_HORIZONS\n        } // End of Actual Sky"
+    return replace_once(source, anchor,
+        "        if (AstraSceneActive > .5 && rocketVacuumMode() && isEyeInWater == 0 && AstraPlanetActive == 0.0) {\n"
+        "            vec3 windowRay = normalize(mat3(gbufferModelViewInverse) * nViewPos);\n"
+        "            color = astraStationSky(windowRay) * (1.0 - maxBlindnessDarkness);\n"
+        "        }\n" + anchor, "station sky behind glass")
+
+
 def patches(pack):
     common_path = pack / "shaders/lib/common.glsl"
     deferred_path = pack / "shaders/program/deferred1.glsl"
@@ -144,15 +256,68 @@ def patches(pack):
             "            return;\n"
             "        }\n"
             "    #endif", "unlit depth-tested exhaust")
+    # Upgrade packs with the earlier in-entity vapor branch too. After water
+    # Oculus has reset entityId, so recognize the dedicated atlas by its two centre opacities.
+    vapor_start = "    // ROCKET_VAPOR_SCATTERING"
+    exhaust_start = "    // ROCKET_EMISSIVE_EXHAUST"
+    if vapor_start in entities:
+        start = entities.index(vapor_start)
+        entities = entities[:start] + entities[entities.index(exhaust_start, start):]
+    vapor = """    // ROCKET_VAPOR_SCATTERING
+    if (all(equal(textureSize(tex, 0), ivec2(768, 768)))
+            && abs(texelFetch(tex, ivec2(96, 96), 0).a - 246.0/255.0) < .003
+            && abs(texelFetch(tex, ivec2(288, 96), 0).a - 192.0/255.0) < .003) {
+        if (color.a < 0.012) discard;
+        float daylight = mix(0.46, 1.58, smoothstep(-.1, .12, sin(timeAngle * 6.28318531)));
+        vec3 mist = pow(max(color.rgb, vec3(0.0)), vec3(1.65)) * daylight;
+        gl_FragData[0] = vec4(mist, color.a);
+"""
+    entities = replace_once(entities, exhaust_start, vapor +
+        """        gl_FragData[1] = vec4(0.0, 1.0, 0.0, 0.0);
+        gl_FragData[2] = vec4(0.0);
+        gl_FragData[3] = vec4(0.0);
+        gl_FragData[4] = vec4(0.0);
+        return;
+    }
+    // ROCKET_EMISSIVE_EXHAUST""", "launch vapor scattering")
+    # Oculus 1.8 maps entityTranslucentEmissive to ENTITIES_EYES_TRANS.
+    # This pass writes only colortex0, leaving the existing water material intact.
+    eyes_path = pack / "shaders/program/gbuffers_spidereyes.glsl"
+    eyes = eyes_path.read_text(encoding="utf-8")
+    sample = "    vec4 color = texture2D(tex, texCoord) * glColor;\n"
+    end = "    // ROCKET_VAPOR_END\n"
+    if vapor_start in eyes:
+        start = eyes.index(vapor_start)
+        eyes = eyes[:start] + eyes[eyes.index(end, start) + len(end):]
+    # The late orbital sky only covers far depth. Writing the bounding shell
+    # of a faint vacuum jet masks the planet even for almost zero alpha.
+    # Convert its coverage into stable samples. Rejected samples keep sky depth.
+    plasma = """    // ROCKET_PLASMA_COVERAGE
+    if (all(equal(textureSize(tex, 0), ivec2(128, 2048)))
+            && abs(texelFetch(tex, ivec2(22, 0), 0).a - 140.0/255.0) < .003
+            && abs(texelFetch(tex, ivec2(22, 120), 0).a - 2.0/255.0) < .003) {
+        if (color.a < .009) discard;
+        if (glColor.b > .985 && glColor.a < .38) {
+            float coverage = smoothstep(.009, .126, color.a);
+            float sampleNoise = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))));
+            if (coverage <= sampleNoise) discard;
+            vec3 plasma = mix(vec3(.20,.64,1.42),vec3(1.22,2.04,3.55),coverage);
+            gl_FragData[0] = vec4(plasma, 1.0);
+            return;
+        }
+    }
+"""
+    eyes = replace_once(eyes, sample, sample + vapor + "        return;\n    }\n" + plasma + end,
+                        "translucent emissive launch vapor")
     for entity_id, names in (
-        (52010, ("crewed_rocket", "hv_unmanned_rocket", "lunar_lander", "lunar_descent_stage")),
+        (52010, ("crewed_rocket", "hv_unmanned_rocket", "lunar_lander", "lunar_descent_stage", "orbital_ferry")),
         (52011, ("launch_pad", "hv_launch_pad")),
     ):
         line = f"entity.{entity_id}=" + " ".join(f"immersiveastra:{name}" for name in names)
         present = [row.strip() for row in entity_ids.splitlines() if row.strip().startswith(f"entity.{entity_id}=")]
         legacy = f"entity.{entity_id}=immersiveastra:{names[0]}"
-        if present == [legacy]:
-            entity_ids = "\n".join(line if row.strip() == legacy else row for row in entity_ids.splitlines()) + "\n"
+        if present == [legacy] or (entity_id == 52010 and present == [line.rsplit(" ", 1)[0]]):
+            entity_ids = "\n".join(line if row.strip() == present[0] else row for row in entity_ids.splitlines()) + "\n"
         elif present and present != [line]:
             raise ValueError(f"RocketFlow entity ID collision: {entity_id}")
         elif not present:
@@ -243,10 +408,55 @@ def patches(pack):
         "    if (texture2D(depthtex0, texCoord).r >= 0.999999 && isEyeInWater == 0) {\n"
         "        color = rocketAtmosphere(color, rocketViewRay(texCoord), rocketSunVector());\n"
         "    }\n\n    DoBSLTonemap(color);")
+    if "// ROCKET_ORBIT_TARGET_GUARD" not in composite:
+        source = "    vec3 color = texture2D(colortex0, texCoord).rgb;"
+        guard = """    // ROCKET_ORBIT_TARGET_GUARD
+    // A mod atlas temporarily bound in place of the full screen scene cannot
+    // be sampled with normalized screen UVs. Keep the previous resolved frame.
+    #ifdef OVERWORLD
+        if (AstraSceneActive > .5 && any(notEqual(textureSize(colortex0, 0), textureSize(depthtex0, 0)))
+                && all(equal(textureSize(colortex2, 0), textureSize(depthtex0, 0)))) {
+            gl_FragData[0] = vec4(texelFetch(colortex2, texelCoord, 0).rgb, 1.0);
+            return;
+        }
+    #endif
+"""
+        composite = replace_once(composite, source, guard + source, "orbital frame binding")
     lighting_path = pack / "shaders/lib/lighting/mainLighting.glsl"
-    return vacuum_patches(pack, {common_path: common, deferred_path: deferred, composite_path: composite,
-            fog_path: fog, cave_path: cave, entities_path: entities, entity_ids_path: entity_ids,
+    # Match ElevatorClientMeshes.CABLE_LIGHT, outside the vanilla 16-step light grid.
+    # colortex6 alpha remains in the entity range, preserving the temporal filter.
+    if "// IA_CABLE_STEEL" not in entities:
+        entities = replace_once(entities, "in vec2 lmCoord;", "in vec2 lmCoord;\nflat in float iaCable; // IA_CABLE_STEEL", "cable fragment")
+        entities = replace_once(entities, "out vec2 lmCoord;", "out vec2 lmCoord;\nflat out float iaCable;", "cable vertex")
+        entities = replace_once(entities, "    lmCoord  = GetLightMapCoordinates();",
+            "    lmCoord  = GetLightMapCoordinates();\n"
+            "    iaCable = float(all(lessThan(abs(gl_MultiTexCoord1.xy - vec2(27.0,239.0)), vec2(0.25))));", "cable light tag")
+        entities = replace_once(entities, "vec4(smoothnessD, materialMask, skyLightFactor, 0.0)",
+            "vec4(smoothnessD, materialMask, skyLightFactor, 0.25 * iaCable)", "cable material")
+    if "// IA_CABLE_FOG" not in deferred:
+        anchor = "        DoFog(color, skyFade, lViewPos, playerPos, VdotU, VdotS, dither);"
+        deferred = replace_once(deferred, anchor, """        // IA_CABLE_FOG: the elevator extends beyond the terrain draw radius.
+        // Retain haze without substituting the sky at the chunk border.
+        bool cableSteel = abs(materialData.a - 0.25) < 0.01;
+        if (cableSteel && isEyeInWater == 0 && maxBlindnessDarkness < 0.001) {
+            float fogSpan = min(160.0, renderDistance * 0.56);
+            float opticalLength = fogSpan * (1.0 - exp(-lViewPos / max(fogSpan, 1.0)));
+            // Fade the last visible cable sections into the sky at the geometry limit.
+            float cableLimit = min(1024.0, 3.2 * far);
+            float tip = smoothstep(0.76, 0.99, lViewPos / cableLimit);
+            opticalLength = mix(opticalLength, 1.08 * renderDistance, tip);
+            DoFog(color, skyFade, opticalLength, playerPos * (opticalLength / max(lViewPos, 0.001)), VdotU, VdotS, dither);
+        } else {
+""" + anchor + "\n        }", "long cable fog")
+    deferred = station_window_sky(deferred)
+    if "astraSkyRay(windowRay" not in deferred:
+        deferred = replace_once(deferred, "            color = astraStationSky(windowRay)",
+            "            windowRay = astraSkyRay(windowRay, normalize(-gbufferModelViewInverse[2].xyz));\n"
+            "            color = astraStationSky(windowRay)", "window sky projection")
+    changes = vacuum_patches(pack, {common_path: common, deferred_path: deferred, composite_path: composite,
+            fog_path: fog, cave_path: cave, entities_path: entities, eyes_path: eyes, entity_ids_path: entity_ids,
             lighting_path: station_lighting_source(lighting_path.read_text(encoding="utf-8"))})
+    return planet_patches(pack, changes)
 
 
 def main():
@@ -263,8 +473,9 @@ def main():
         path.write_text(contents, encoding="utf-8", newline="\n")
     overrides = ROOT / "shaderpack-extension/overrides"
     shutil.copytree(overrides, pack, dirs_exist_ok=True)
-    shared_sky = ROOT / "forge/src/main/resources/assets/immersiveastra/shaders/include/station_sky.glsl"
-    shutil.copy2(shared_sky, pack / "shaders/lib/rocket/station_sky.glsl")
+    shared_sky = ROOT / "forge/src/main/resources/assets/immersiveastra/shaders/include"
+    for name in ("station_sky.glsl", "planet_sky.glsl"):
+        shutil.copy2(shared_sky / name, pack / "shaders/lib/rocket" / name)
     if pack != destination:
         shutil.copytree(pack, destination, dirs_exist_ok=True)
     print(f"Installed ROCKET atmosphere: {destination}")

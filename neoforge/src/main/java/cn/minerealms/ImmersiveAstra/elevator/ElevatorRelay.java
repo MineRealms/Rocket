@@ -63,7 +63,7 @@ final class ElevatorRelay {
             if (!route.owner().equals(player.getUUID()) || route.ground() == null) continue;
             var controller = ground ? route.ground() : route.orbit();
             if (!pos.closerThan(controller, route.heavy() ? 300 : 48)) continue;
-            var hatch = port(player.serverLevel(), controller, pos, route.heavy(), ground);
+            var hatch = port(player.serverLevel(), controller, pos, route.owner(), route.heavy(), ground);
             if (hatch == null) continue;
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.SUCCESS);
@@ -89,7 +89,7 @@ final class ElevatorRelay {
             }
             var selected = tag.getCompound(SELECTION);
             var input = BlockPos.of(selected.getLong("Input"));
-            var other = ground ? player.server.getLevel(SpaceRuntime.SPACE) : player.server.overworld();
+            var other = ground ? player.server.getLevel(SpaceRuntime.host()) : player.server.overworld();
             var sourceController = ground ? route.orbit() : route.ground();
             if (other == null || selected.getBoolean("Up") == ground || selected.getLong("Ground") != route.ground().asLong()
                     || selected.getLong("Orbit") != route.orbit().asLong()
@@ -99,7 +99,7 @@ final class ElevatorRelay {
             }
             ElevatorRoutes.terminal(other, sourceController, !ground, route.heavy(), true);
             other.getChunkAt(input);
-            var source = port(other, sourceController, input, route.heavy(), !ground);
+            var source = port(other, sourceController, input, route.owner(), route.heavy(), !ground);
             if (source == null || source.getInputVoltage() <= 0 || source.getInputVoltage() != hatch.getOutputVoltage()) {
                 message(player, "voltage");
                 return;
@@ -121,15 +121,16 @@ final class ElevatorRelay {
         player.displayClientMessage(Component.translatable("astra.lift.relay." + key), true);
     }
 
-    private static IEnergyContainer port(ServerLevel level, BlockPos controller, BlockPos pos, boolean heavy, boolean ground) {
+    private static IEnergyContainer port(ServerLevel level, BlockPos controller, BlockPos pos, java.util.UUID owner, boolean heavy, boolean ground) {
         if (!level.hasChunkAt(controller) || !level.hasChunkAt(pos)) return null;
         var terminal = ElevatorRoutes.terminal(level, controller, ground, heavy, false);
-        if (terminal == null || !(MetaMachine.getMachine(level, pos) instanceof EnergyHatchPartMachine hatch)
+        if (!ElevatorRoutes.terminalOwnedBy(terminal, owner)
+                || !(MetaMachine.getMachine(level, pos) instanceof EnergyHatchPartMachine hatch)
                 || hatch.getClass() != EnergyHatchPartMachine.class || !hatch.isWorkingEnabled()) return null;
         var controllers = hatch.getControllers();
         if (!controllers.isEmpty())
             return controllers.size() == 1 && controllers.contains(terminal) ? hatch.energyContainer : null;
-        if (!wall(terminal, pos)) return null;
+        if (!wall(terminal, pos) || hatch.getOwnerUUID() != null && !owner.equals(hatch.getOwnerUUID())) return null;
         // A stand-alone hatch must be set into the casing, not simply placed near a tower.
         var facing = hatch.getFrontFacing();
         for (var direction : Direction.values()) {
@@ -163,9 +164,9 @@ final class ElevatorRelay {
         }
         if (!ground.hasChunkAt(route.ground()) || !space.hasChunkAt(route.orbit())) return;
         for (var link : links) {
-            var in = port(link.up ? ground : space, link.up ? route.ground() : route.orbit(), link.input, route.heavy(), link.up);
+            var in = port(link.up ? ground : space, link.up ? route.ground() : route.orbit(), link.input, route.owner(), route.heavy(), link.up);
             if (in == null) continue;
-            var out = port(link.up ? space : ground, link.up ? route.orbit() : route.ground(), link.output, route.heavy(), !link.up);
+            var out = port(link.up ? space : ground, link.up ? route.orbit() : route.ground(), link.output, route.owner(), route.heavy(), !link.up);
             if (out != null) energy(in, out);
         }
     }

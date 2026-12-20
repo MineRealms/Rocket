@@ -17,11 +17,17 @@ abstract class SpaceBlockChangeMixin {
     private void astra$coldBlockState(BlockPos pos, BlockState state, int flags, int recursionLimit,
                                       CallbackInfoReturnable<Boolean> info) {
         Level level = (Level) (Object) this;
-        if (!SpaceEnvironment.sensitive(state) || !SpaceEnvironment.unheated(level, pos)) return;
+        if (cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeLaw.protectedBlock(level, pos)) {
+            info.setReturnValue(false);
+            return;
+        }
+        if (level.isClientSide && !SpaceEnvironment.inSpace(level)) return;
+        BlockState replacement = SpaceEnvironment.climateState(level, pos, state);
+        if (replacement == state) return;
         if (state.getBlock() instanceof BaseFireBlock) {
             info.setReturnValue(false);
         } else {
-            info.setReturnValue(level.setBlock(pos, SpaceEnvironment.coldState(state), flags, recursionLimit));
+            info.setReturnValue(level.setBlock(pos, replacement, flags, recursionLimit));
         }
     }
 }

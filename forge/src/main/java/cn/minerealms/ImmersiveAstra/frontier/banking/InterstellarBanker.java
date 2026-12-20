@@ -50,6 +50,7 @@ public final class InterstellarBanker extends AbstractVillager implements Reside
     }
 
     @Override public ResidentBehavior residentBehavior() { return resident; }
+    @Override public ResidentBehavior.Species leadershipSpecies() { return null; }
 
     static AttributeSupplier.Builder attributes() {
         return createMobAttributes().add(Attributes.MAX_HEALTH, 24).add(Attributes.MOVEMENT_SPEED, .23)
@@ -58,6 +59,7 @@ public final class InterstellarBanker extends AbstractVillager implements Reside
 
     @Override protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
+        cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity.install(this, goalSelector);
         goalSelector.addGoal(2, new TradeWithPlayerGoal(this));
         goalSelector.addGoal(3, new MoveTowardsRestrictionGoal(this, .9));
         goalSelector.addGoal(4, new WaterAvoidingRandomStrollGoal(this, .55));
@@ -65,6 +67,7 @@ public final class InterstellarBanker extends AbstractVillager implements Reside
     }
 
     @Override public void aiStep() {
+        updateSwingTime();
         if (!level().isClientSide && !hasRestriction()) restrictTo(blockPosition(), 5);
         super.aiStep();
     }

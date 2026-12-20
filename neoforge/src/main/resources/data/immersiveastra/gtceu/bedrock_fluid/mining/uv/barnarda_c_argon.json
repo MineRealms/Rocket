@@ -1,0 +1,14 @@
+{
+  "dimension_filter": [
+    "immersiveastra:barnarda_c"
+  ],
+  "weight": 30,
+  "fluid": "gtceu:argon",
+  "yield": {
+    "min": 110,
+    "max": 150
+  },
+  "depletion_amount": 1100,
+  "depletion_chance": 100,
+  "depleted_yield": 0
+}

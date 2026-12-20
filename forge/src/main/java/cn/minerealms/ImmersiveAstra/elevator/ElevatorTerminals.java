@@ -50,10 +50,9 @@ public final class ElevatorTerminals {
     private static void register(GTCEuAPI.RegisterEvent<ResourceLocation, MachineDefinition> event) {
         ground = terminal("space_elevator_ground_terminal", "Space Elevator Ground Terminal", ElevatorTerminalLayout.GROUND);
         orbit = terminal("space_elevator_orbit_terminal", "Space Elevator Orbital Terminal", ElevatorTerminalLayout.ORBIT);
-        if (ConfigHolder.INSTANCE.machines.highTierContent) {
-            heavyGround = terminal("heavy_space_elevator_ground_terminal", "Heavy Space Elevator Ground Terminal", ElevatorTerminalLayout.HEAVY_GROUND);
-            heavyOrbit = terminal("heavy_space_elevator_orbit_terminal", "Heavy Space Elevator Orbital Terminal", ElevatorTerminalLayout.HEAVY_ORBIT);
-        }
+        // Keep placed terminals resolvable when the GT tier configuration changes.
+        heavyGround = terminal("heavy_space_elevator_ground_terminal", "Heavy Space Elevator Ground Terminal", ElevatorTerminalLayout.HEAVY_GROUND);
+        heavyOrbit = terminal("heavy_space_elevator_orbit_terminal", "Heavy Space Elevator Orbital Terminal", ElevatorTerminalLayout.HEAVY_ORBIT);
     }
 
     private static void checkGroundAnchors(TickEvent.ServerTickEvent event) {
@@ -115,10 +114,16 @@ public final class ElevatorTerminals {
     public static void addRecipes(Consumer<FinishedRecipe> provider) {
         recipe(provider, "space_elevator_ground_terminal", ground, GTItems.ELECTRIC_MOTOR_UV.asStack());
         recipe(provider, "space_elevator_orbit_terminal", orbit, GTItems.FIELD_GENERATOR_UV.asStack());
-        if (heavyGround != null && GTMachines.HULL[GTValues.UHV] != null) {
+        if (heavyGround != null && heavyRecipesEnabled()) {
             heavyRecipe(provider, "heavy_space_elevator_ground_terminal", heavyGround, GTItems.ELECTRIC_MOTOR_UV.asStack());
             heavyRecipe(provider, "heavy_space_elevator_orbit_terminal", heavyOrbit, GTItems.FIELD_GENERATOR_UV.asStack());
         }
+    }
+
+    static boolean heavyRecipesEnabled() {
+        return ConfigHolder.INSTANCE.machines.highTierContent
+                && ForgeRegistries.ITEMS.containsKey(ResourceLocation.parse("gtceu:uhv_machine_hull"))
+                && GTMachines.HULL[GTValues.UHV] != null;
     }
 
     static boolean acceptsExistingPort(ElevatorTerminalLayout layout, Block block) {

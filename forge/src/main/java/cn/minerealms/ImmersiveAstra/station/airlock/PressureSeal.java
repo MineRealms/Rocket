@@ -26,10 +26,14 @@ public final class PressureSeal {
                     || followAirlock && AirlockController.containedByOuterGate(level, pos, inwards));
         }
         if (state.getBlock() instanceof DoorBlock) {
-            return !state.getValue(DoorBlock.OPEN) && state.getValue(DoorBlock.FACING).getAxis() == inwards.getAxis()
-                    && level.getBlockState(state.getValue(DoorBlock.HALF) ==
-                            net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER ? pos.above() : pos.below())
-                            .is(state.getBlock());
+            if (state.getValue(DoorBlock.OPEN) || state.getValue(DoorBlock.FACING).getAxis() != inwards.getAxis()) return false;
+            var half = state.getValue(DoorBlock.HALF);
+            var otherPos = half == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER ? pos.above() : pos.below();
+            if (!level.isInWorldBounds(otherPos) || !level.hasChunkAt(otherPos)) return false;
+            var other = level.getBlockState(otherPos);
+            return other.is(state.getBlock()) && !other.getValue(DoorBlock.OPEN)
+                    && other.getValue(DoorBlock.HALF) != half
+                    && other.getValue(DoorBlock.FACING) == state.getValue(DoorBlock.FACING);
         }
         return Block.isFaceFull(state.getCollisionShape(level, pos), inwards);
     }

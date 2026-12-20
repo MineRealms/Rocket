@@ -114,11 +114,32 @@ public final class AtmosphereRenderer {
         return FlightMath.smoothRange(airHeight(height), 8, 90);
     }
 
+    static cn.minerealms.ImmersiveAstra.belt.vessel.VesselView cabin(net.minecraft.world.phys.Vec3 camera){
+        var level=Minecraft.getInstance().level;
+        if(level==null||!level.dimension().equals(cn.minerealms.ImmersiveAstra.belt.vessel.Vessels.WORLD))return null;
+        var views=level.getEntitiesOfClass(cn.minerealms.ImmersiveAstra.belt.vessel.VesselView.class,
+                new net.minecraft.world.phys.AABB(camera,camera).inflate(48),v->v.isVista()&&!v.isRemoved());
+        return views.isEmpty()?null:views.get(0);
+    }
+
     public static void render(PoseStack pose, double height, float partialTick, float opacity) {
         if (!Double.isFinite(height)) return;
         ShaderInstance shader = OrbitShaders.sky();
         Minecraft client = Minecraft.getInstance();
         if (shader == null || client.level == null) return;
+        var profile = PlanetVisuals.profile(client.level);
+        shader.getUniform("AstraPlanetActive").set(profile == null ? 0f : 1f);
+        if (profile != null) {
+            shader.getUniform("AstraPlanetSky").set(PlanetVisuals.rgb(profile.sky()));
+            shader.getUniform("AstraPlanetFog").set(PlanetVisuals.rgb(profile.fog()));
+            shader.getUniform("AstraPlanetSun").set(PlanetVisuals.rgb(profile.sun()));
+            shader.getUniform("AstraPlanetSunDirection").set(PlanetVisuals.sunDirection(client.level));
+            shader.getUniform("AstraPlanetDaylight").set(PlanetVisuals.daylight(client.level));
+            shader.getUniform("AstraPlanetSunDisc").set(PlanetVisuals.sunDisc(client));
+            shader.getUniform("AstraPlanetParentDirection").set(PlanetVisuals.parentDirection(client.level));
+            shader.getUniform("AstraPlanetSkyBody").set(PlanetVisuals.skyBody(client.level));
+            shader.getUniform("AstraPlanetHaze").set(PlanetVisuals.skyHaze(client.level));
+        }
         Vector3f sun = sunDirection(partialTick, height);
         ClientLevel clock = visualLevel();
         shader.getUniform("SkyViewMat").set(pose.last().pose());
@@ -140,6 +161,18 @@ public final class AtmosphereRenderer {
         shader.getUniform("AstraLocalRadius").set((float)ClientStationScene.localRadius());
         shader.getUniform("AstraLocalColor").set(ClientStationScene.localColor());
         shader.getUniform("AstraSurfaceAir").set(ClientStationScene.surfaceAir());
+        var cabin=cabin(client.gameRenderer.getMainCamera().getPosition());
+        if(cabin!=null){
+            var sky = CabinSky.sample(cabin, partialTick);
+            shader.getUniform("AstraPlanetActive").set(0f);
+            shader.getUniform("AstraSceneActive").set(1f);
+            shader.getUniform("AstraEarth").set(sky.earth());
+            shader.getUniform("AstraSun").set(sky.sun());
+            shader.getUniform("AstraSunRadius").set(sky.radius());
+            shader.getUniform("AstraMoon").set(sky.moon());
+            shader.getUniform("AstraSurfaceAir").set(0f,0f,0f);
+            shader.getUniform("AstraLocalRadius").set(0f);
+        }
         RenderSystem.setShader(OrbitShaders::sky);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();

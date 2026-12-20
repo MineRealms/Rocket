@@ -31,6 +31,7 @@ public final class FreightPortBlockEntity extends BlockEntity implements IUIHold
 
     static void updateOutput(net.minecraft.world.level.Level level, BlockPos pos, BlockState state, FreightPortBlockEntity tile) {
         if (Math.floorMod(level.getGameTime() + pos.asLong(), 20) != 0) return;
+        if (level instanceof ServerLevel server) FreightSignal.heartbeat(tile, server);
         int output = Math.max(0, Math.min(15, FreightSignal.output(tile)));
         if (output != tile.redstone) {
             tile.redstone = output;
@@ -39,7 +40,14 @@ public final class FreightPortBlockEntity extends BlockEntity implements IUIHold
     }
     FreightAddress address() { return new FreightAddress(level.dimension(), worldPosition); }
     FreightPort port() {
-        return level instanceof ServerLevel server ? FreightData.get(server.getServer()).port(address()) : null;
+        if (!(level instanceof ServerLevel server) || isRemoved()) return null;
+        var port = FreightData.get(server.getServer()).port(address());
+        return port != null && matches(port) ? port : null;
+    }
+
+    boolean matches(FreightPort port) {
+        return port.present && port.owner.equals(owner) && port.industrial.isEmpty()
+                && role() == (port.sending ? FreightBlocks.Role.SEND : FreightBlocks.Role.RECEIVE);
     }
 
     void claim(UUID actor) {

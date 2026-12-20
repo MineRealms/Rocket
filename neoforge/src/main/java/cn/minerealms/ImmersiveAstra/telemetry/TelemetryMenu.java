@@ -55,6 +55,10 @@ public final class TelemetryMenu extends AbstractContainerMenu {
         nextClick = player.tickCount + 3;
         var ledger = TelemetryAssets.get(viewer.server);
         var access = ledger.at(machine.address());
+        if(button==7){
+            cn.minerealms.ImmersiveAstra.station.CabinYard.ground(viewer,machine);
+            return true;
+        }
         switch (button) {
             case 0, 1 -> page = Math.max(0,page + (button == 0 ? -1 : 1));
             case 2, 3 -> {

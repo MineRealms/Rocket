@@ -14,5 +14,15 @@
   "astra.crew.sign_crew": "完成并回收无人 C-20 入轨任务后，在主世界右键签署。",
   "astra.crew.sign_vacuum": "完成并回收 L-10 入轨任务后，在主世界右键签署。",
   "astra.crew.remaining": "舱内供氧剩余 %s 秒。",
-  "astra.crew.warning": "舱内供氧仅剩 %s 秒。手持备用生命保障装置右键补充。"
+  "astra.crew.warning": "舱内供氧仅剩 %s 秒。手持备用生命保障装置右键补充。",
+  "astra.flight.berth_unavailable": "没有可用的兼容泊位",
+  "astra.flight.berth_reserved": "已预订泊位 %s",
+  "astra.flight.berth_status": "%s · %s %s",
+  "astra.flight.berth_free": "空闲",
+  "astra.flight.berth_moored": "已硬锁",
+  "astra.flight.berth_reserved_status": "已预订",
+  "astra.flight.berth_fixture": "需要供电的引导器和三块相邻的 S-0 舱壁，中央坐标",
+  "astra.flight.passenger_invite": "%s 邀请你登船。请在飞船或站控附近输入 /ia flight board <驾驶员>。",
+  "astra.flight.luggage_mass": "随舱行李 %s / %s 千克",
+  "astra.flight.luggage_unload": "请先取出行李并离舱，再回收飞船"
 }

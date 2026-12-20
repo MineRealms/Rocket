@@ -12,12 +12,17 @@ plugins {
 
 version = '1.0.0'
 apply from: rootProject.file('gradle/npc-storage-lids.gradle')
+apply from: rootProject.file('gradle/proxima-resource-pack.gradle')
 
 group = 'cn.minerealms.immersiveastra'
 base.archivesName = 'immersiveastra'
 
 // Mojang ships Java 17 to end users in 1.18+, so your mod should target Java 17.
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+def common = rootProject.layout.projectDirectory.dir('../common')
+sourceSets.main.java.srcDir common.dir('src/main/java')
+sourceSets.main.resources.srcDir common.dir('src/main/resources')
+sourceSets.test.java.srcDir common.dir('src/test/java')
 def devCivilization = providers.gradleProperty('devCivilization').map { it.toBoolean() }.getOrElse(true)
 def devThief = providers.gradleProperty('devThief').map { it.toBoolean() }.getOrElse(true)
 def devTestNamespaces = ([mod_id] + (devCivilization ? ['bandfolk'] : []) + (devThief ? ['astrathief'] : [])).join(',')
@@ -40,7 +45,11 @@ minecraft {
     runs {
         configureEach {
             workingDir.convention layout.projectDirectory.dir('run')
+            // Exploded dev classes have no jar manifest. Use the same collision hooks as the release.
+            args '--mixin', 'immersiveastra.launch.mixins.json'
+            args '--mixin', 'immersiveastra.tacz.mixins.json'
             if (devThief) args '--mixin', 'astra_thief.mixins.json'
+            args '--mixin', 'immersiveastra.civilization.mixins.json'
 
             //systemProperty 'forge.logging.markers', 'REGISTRIES'
 
@@ -93,6 +102,23 @@ configurations {
     implementation.extendsFrom(spaceDynamics)
 }
 
+def verifyStationLifecycle = tasks.register('verifyStationLifecycle', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    enableAssertions = true
+    mainClass = 'cn.minerealms.ImmersiveAstra.station.StationLifecycleAssertions'
+}
+def verifyVesselPhysics = tasks.register('verifyVesselPhysics', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output, sourceSets.main.compileClasspath.filter { it.name.startsWith('joml-') })
+    mainClass = 'cn.minerealms.ImmersiveAstra.belt.vessel.VesselMathAssertions'
+}
+apply from: rootProject.file('../common/verify-catalog.gradle')
+def verifyBelt = tasks.register('verifyBelt', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output)
+    mainClass = 'cn.minerealms.ImmersiveAstra.expedition.BeltAssertions'
+}
 def verifyCelestial = tasks.register('verifyCelestial', JavaExec) {
     dependsOn tasks.named('testClasses')
     classpath = sourceSets.test.runtimeClasspath
@@ -123,7 +149,29 @@ tasks.register('verifySpaceFoundations') {
 }
 // These contracts are standalone Java entry points, not JUnit-discovered methods.
 tasks.named('test', Test) { failOnNoDiscoveredTests = false }
-tasks.named('check') { dependsOn verifyCelestial, verifyProgression, verifyHvFlights, verifyElevatorMesh, verifyPadHatches }
+def verifyWhiteboard = tasks.register('verifyWhiteboard', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.board.shared.WhiteboardAssertions'
+    systemProperty 'java.awt.headless', 'true'
+}
+def verifyPlanetIndustry = tasks.register('verifyPlanetIndustry', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.runtimeClasspath, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.planetary.shared.PlanetIndustryAssertions'
+    systemProperty 'java.awt.headless', 'true'
+}
+def verifyShipyards = tasks.register('verifyShipyards', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output, sourceSets.main.compileClasspath)
+    mainClass = 'cn.minerealms.ImmersiveAstra.shipyard.OrbitalShipyardAssertions'
+}
+def verifyForwardTaps = tasks.register('verifyForwardTaps', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = files(sourceSets.test.output, sourceSets.main.output)
+    mainClass = 'cn.minerealms.ImmersiveAstra.space.ForwardTapsAssertions'
+}
+tasks.named('check') { dependsOn verifyShipyards, verifyForwardTaps, verifyPlanetIndustry, verifyWhiteboard, verifyVesselPhysics, verifyBelt, verifyStationLifecycle, verifyCelestial, verifyProgression, verifyHvFlights, verifyElevatorMesh, verifyPadHatches }
 
 dependencies {
     if (devThief) runtimeOnly project(path: ':astra-thief', configuration: 'devMod')
@@ -207,7 +255,7 @@ tasks.named('jar', Jar) {
                 'Implementation-Version'  : project.jar.archiveVersion,
                 'Implementation-Vendor'   : mod_authors
         ])
-        attributes['MixinConfigs'] = 'immersiveastra.client.mixins.json,immersiveastra.vehicle.mixins.json,immersiveastra.gcyr.mixins.json,immersiveastra.launch.mixins.json,immersiveastra.venus.mixins.json'
+        attributes['MixinConfigs'] = 'immersiveastra.client.mixins.json,immersiveastra.vehicle.mixins.json,immersiveastra.gcyr.mixins.json,immersiveastra.launch.mixins.json,immersiveastra.tacz.mixins.json,immersiveastra.venus.mixins.json,immersiveastra.civilization.mixins.json'
     }
     // This artifact will not be renamed. While this will not launch in production
     // the artifact may be helpful for other developers if your mod is used as a library.

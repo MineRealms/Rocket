@@ -1,0 +1,21 @@
+{
+  "dimension_filter": [
+    "immersiveastra:enceladus"
+  ],
+  "weight": 25,
+  "size": 1,
+  "yield": 1,
+  "depletion_amount": 1400,
+  "depletion_chance": 100,
+  "depleted_yield": 0,
+  "materials": [
+    {
+      "material": "gtceu:sodalite",
+      "weight": 75
+    },
+    {
+      "material": "gtceu:barite",
+      "weight": 25
+    }
+  ]
+}

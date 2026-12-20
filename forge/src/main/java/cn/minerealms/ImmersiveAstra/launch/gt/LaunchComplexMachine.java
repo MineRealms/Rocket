@@ -238,7 +238,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         }
     }
     public boolean requestElevatorCargo(UUID actor,UUID elevatorStation) {
-        if(!(getLevel() instanceof ServerLevel level) || actor==null || elevatorStation==null || !commissioned())return false;
+        if(!(getLevel() instanceof ServerLevel level) || actor==null || elevatorStation==null || !commissioned() || pendingLaunch)return false;
         var registration=cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.get(level.getServer()).registered(level,getPos());
         var station=cn.minerealms.ImmersiveAstra.station.StationData.get(level.getServer()).station(elevatorStation);
         RocketEntity craft=rocket();
@@ -253,6 +253,56 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         if(!requestLaunch(craft)){craft.cancelFreight();return false;}
         onChanged();return true;
     }
+
+    public boolean requestStationSupply(UUID actor, UUID station) {
+        if (!(getLevel() instanceof ServerLevel level) || !level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
+                || !commissioned() || pendingLaunch || station == null) return false;
+        var craft = rocket();
+        if (craft == null || cargoEmpty(craft) || !craft.armFreight(this, actor, station, true)) return false;
+        if (requestLaunch(craft)) { onChanged(); return true; }
+        craft.cancelFreight();
+        return false;
+    }
+
+    public boolean workflowReady() {
+        var craft = rocket();
+        return commissioned() && !pendingLaunch && craft != null && craft.groundLoaded() && craft.phase() == MissionPhase.PAD;
+    }
+
+    public WorkflowResult workflowGroundCommand(String command, UUID actor) {
+        if (!(getLevel() instanceof ServerLevel level) || actor == null || !commissioned()) {
+            return new WorkflowResult(false, "asset_unavailable", null);
+        }
+        var registration = cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.get(level.getServer()).registered(level, getPos());
+        if (registration == null || !actor.equals(registration.owner()) || pad() == null) {
+            return new WorkflowResult(false, "asset_unavailable", null);
+        }
+        int control = switch (command) {
+            case "assemble" -> 1;
+            case "fuel", "load" -> 2;
+            case "hold" -> 3;
+            case "recover" -> 8;
+            default -> 0;
+        };
+        if (control == 0) return new WorkflowResult(false, "unsupported_flight", rocketId);
+        UUID before = rocketId;
+        var craft = rocket();
+        if (control == 3 && !pendingLaunch && (craft == null || craft.phase() != MissionPhase.PAD
+                && craft.phase() != MissionPhase.COUNTDOWN)) {
+            return new WorkflowResult(false, "locked", before);
+        }
+        action(control);
+        boolean accepted = switch (control) {
+            case 1 -> before == null && rocketId != null;
+            case 2 -> loading && status.equals("loading");
+            case 3 -> status.equals("holding");
+            case 8 -> before != null && rocketId == null;
+            default -> false;
+        };
+        return new WorkflowResult(accepted, status, rocketId == null ? before : rocketId);
+    }
+
+    public record WorkflowResult(boolean accepted, String status, UUID ship) {}
 
     private java.util.List<cn.minerealms.ImmersiveAstra.station.StationData.Station> constructionTargets(Player player) {
         if (!(getLevel() instanceof ServerLevel level) || !level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
@@ -408,14 +458,14 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         if (craft == null) {
             return new ControlPanel.LaunchReadout(title, structure,
                     Component.translatable("immersiveastra.procedure.no_vehicle"), Component.empty(),
-                    construction == null ? Component.empty() : Component.translatable("immersiveastra.ground.construction_target", construction.name), formed);
+                    construction == null ? Component.empty() : Component.translatable("immersiveastra.ground.construction_target", construction.label()), formed);
         }
         var readout = craft.telemetry();
         Component motion = readout.getBoolean("NavigationValid")
                 ? Component.translatable("immersiveastra.procedure.motion",
                         Math.round(readout.getDouble("Altitude")), Math.round(readout.getDouble("Speed")))
                 : Component.translatable("immersiveastra.ground.cargo", cargoStacks);
-        var target = construction != null ? Component.translatable("immersiveastra.ground.construction_target", construction.name)
+        var target = construction != null ? Component.translatable("immersiveastra.ground.construction_target", construction.label())
                 : craft.destinationOverride() == null ? Component.translatable("immersiveastra.procedure.automatic_orbit")
                 : Component.translatable("immersiveastra.procedure.destination", rocketDestination(craft));
         return new ControlPanel.LaunchReadout(title, structure, Component.translatable("immersiveastra.hv.resources",

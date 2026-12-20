@@ -1,0 +1,18 @@
+{
+  "structures": [
+    {
+      "structure": "immersiveastra:proxima_ant_nest",
+      "weight": 1
+    },
+    {
+      "structure": "immersiveastra:proxima_fungal_colony",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "spacing": 19,
+    "separation": 8,
+    "salt": 20261213
+  }
+}

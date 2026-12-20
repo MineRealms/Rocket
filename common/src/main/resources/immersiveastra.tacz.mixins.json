@@ -1,0 +1,8 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "cn.minerealms.ImmersiveAstra.compat.tacz.mixin",
+  "plugin": "cn.minerealms.ImmersiveAstra.compat.tacz.mixin.TaczMixinPlugin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": []
+}

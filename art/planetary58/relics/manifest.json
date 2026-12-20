@@ -1,0 +1,18 @@
+{
+  "lunar_astrolabe": {
+    "solids": 105,
+    "triangles": 4380
+  },
+  "solar_aegis": {
+    "solids": 104,
+    "triangles": 4520
+  },
+  "rift_chimes": {
+    "solids": 57,
+    "triangles": 2292
+  },
+  "ink_codex": {
+    "solids": 48,
+    "triangles": 1976
+  }
+}

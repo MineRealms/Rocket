@@ -2,13 +2,10 @@ package cn.minerealms.ImmersiveAstra.environment.equipment;
 
 import com.gregtechceu.gtceu.api.capability.IElectricItem;
 import com.gregtechceu.gtceu.api.capability.compat.FeCompat;
-import com.gregtechceu.gtceu.api.capability.GTCapability;
-import net.minecraft.core.Direction;
 import net.minecraft.world.item.ItemStack;
 
 
 
-import org.jetbrains.annotations.Nullable;
 
 /** Isolated so the Forge gear remains usable without GTCEu. */
 final class GearGtPower implements IElectricItem {

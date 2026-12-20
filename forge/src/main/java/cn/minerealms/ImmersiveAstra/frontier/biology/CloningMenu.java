@@ -37,7 +37,11 @@ final class CloningMenu extends AbstractContainerMenu {
         for (int column = 0; column < 9; column++) addSlot(new Slot(inventory, column, 8 + column * 18, 149));
     }
 
-    static int machineX(int slot) { return slot == CloningMachine.OUTPUT ? 151 : 10 + slot * 26; }
+    static int machineX(int slot) { return switch (slot) {
+        case CloningMachine.CELL -> 31;
+        case CloningMachine.DONOR -> 79;
+        default -> 127;
+    }; }
 
     boolean canClone() { return !CloningMachine.availableResult(contents).isEmpty(); }
 

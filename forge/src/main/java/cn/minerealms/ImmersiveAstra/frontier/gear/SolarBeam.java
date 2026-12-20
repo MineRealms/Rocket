@@ -13,8 +13,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-final class SolarBeam {
-    static final int CAPACITY = 24;
+public final class SolarBeam {
     static final int CHARGE_INTERVAL = 12;
 
     record Hit(Vec3 end, @Nullable LivingEntity target) {}
@@ -50,6 +49,22 @@ final class SolarBeam {
             previous = pos;
         }
         return previous;
+    }
+
+    public static boolean clearShot(ServerLevel level, LivingEntity shooter, Vec3 from, LivingEntity intended) {
+        var aim = intended.getBoundingBox().getCenter();
+        return from.distanceToSqr(aim) <= 32 * 32 && trace(level, shooter, from, aim).target() == intended;
+    }
+
+    /** A duel shot must not hit anyone between the hunter and its opponent. */
+    public static boolean fireAt(ServerLevel level, LivingEntity shooter, LivingEntity intended) {
+        var from = shooter.getEyePosition();
+        var aim = intended.getBoundingBox().getCenter();
+        if (from.distanceToSqr(aim) > 32 * 32) return false;
+        var hit = trace(level, shooter, from, aim);
+        if (hit.target() != intended) return false;
+        fire(level, from, hit, level.damageSources().mobProjectile(shooter, shooter), shooter);
+        return true;
     }
 
     static void fire(ServerLevel level, Vec3 from, Hit hit, DamageSource damage, @Nullable LivingEntity ally) {

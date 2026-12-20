@@ -1,0 +1,814 @@
+package @PACKAGE@;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.Container;
+import net.minecraft.world.damagesource.CombatRules;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.entity.ai.util.DefaultRandomPos;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.item.ArrowItem;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.ForgeEventFactory;
+
+public final class NpcCombat {
+    public static final int RAISED_TARGET_MEMORY_TICKS = 100;
+    public static final int THIEF_SIGHT_MEMORY_TICKS = 10;
+    public static final int MAX_RAISED_HEIGHT = 32;
+    private static final int BOW_RANGE = 24;
+    private static final Map<ServerLevel, Map<BlockPos, DigClaim>> DIG_CLAIMS = new WeakHashMap<>();
+    private static final TagKey<EntityType<?>> STEALTHY_THIEVES = TagKey.create(Registries.ENTITY_TYPE,
+            ResourceLocation.fromNamespaceAndPath("astrathief", "stealthy_thieves"));
+    private final PathfinderMob mob;
+    private final Supplier<List<Container>> supplies;
+    private final BiPredicate<LivingEntity, BlockPos> mayBreak;
+    private LivingEntity drawingAt;
+    private int nextShot;
+    private int rangedTargetId, rangedUntil;
+    private int nextFiringPosition;
+    private LivingEntity firingTarget;
+    private BlockPos firingPosition;
+    private int nextPillarPath;
+    private NpcRescue ascent;
+    private LivingEntity climbingTo;
+    private LivingEntity diggingFor;
+    private BlockPos digging;
+    private BlockState diggingState;
+    private int digStart, digTicks;
+    private BlockPos dropLanding, openedDoor;
+    private int dropUntil;
+    private record Support(BlockPos pos, BlockState state) {}
+    private record DigClaim(int worker, long until) {}
+    private record ReadyBow(InteractionHand hand, ItemStack stack, @Nullable Container inventory, int slot) {
+        void equip(PathfinderMob mob) {
+            if (inventory == null) return;
+            inventory.setItem(slot, mob.getItemInHand(hand));
+            mob.setItemInHand(hand, stack);
+        }
+    }
+
+    public NpcCombat(PathfinderMob mob, Supplier<List<Container>> supplies, BiPredicate<LivingEntity, BlockPos> mayBreak) {
+        this.mob = mob;
+        this.supplies = supplies;
+        this.mayBreak = mayBreak;
+    }
+
+    public boolean hasUsableBow() {
+        return !mob.isBaby() && (usableBow(mob.getMainHandItem(), false) || usableBow(mob.getOffhandItem(), false)
+                || findBow(!arrows().isEmpty()) != null);
+    }
+
+    public boolean inBowRange(LivingEntity target) {
+        return inReachOfPursuit(mob, target, BOW_RANGE);
+    }
+
+    /** Commit to a short walk only if the whole approach is open and supported.
+     * Keep a draw in progress through small changes in distance, but release it
+     * when an approaching enemy can reach us before it finishes. */
+    public boolean shouldCloseForMelee(LivingEntity target) {
+        double distance = mob.distanceToSqr(target);
+        if (distance > 25 || Math.abs(mob.getY() - target.getY()) > .5
+                || target.getType() == EntityType.CREEPER || !hasMeleeOpening(mob, target)) return false;
+        boolean ranged = drawingAt == target || rangedTargetId == target.getId() && mob.tickCount < rangedUntil;
+        var offset = target.position().subtract(mob.position());
+        double approach = target.getDeltaMovement().dot(offset.normalize());
+        double limit = ranged ? 2.8 : 4.2;
+        if (approach < -.08) limit += .7;
+        if (approach > .08 || mob.getHealth() < mob.getMaxHealth() * .5f) limit -= .75;
+        if (distance > limit * limit) return false;
+        var level = mob.level();
+        int steps = (int) Math.ceil(Math.sqrt(distance) * 2);
+        for (int step = 1; step <= steps; step++) {
+            var move = offset.scale((double) step / steps);
+            var floor = BlockPos.containing(mob.position().add(move)).below();
+            if (!level.hasChunkAt(floor) || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)
+                    || level.getBlockCollisions(mob, mob.getBoundingBox().move(move)).iterator().hasNext()) return false;
+        }
+        return true;
+    }
+
+    // Bandfolk and the optional planetary law handlers read the same server-side
+    // stamp. Keep the real attacker for retaliation, loot, and vanilla damage rules.
+    private static final String ORDER = "bandfolk:directed_strike";
+
+    private void stamp(Entity carrier, LivingEntity target, ServerPlayer issuer) {
+        var order = new CompoundTag();
+        order.putUUID("Issuer", issuer.getUUID());
+        order.putUUID("Attacker", mob.getUUID());
+        order.putUUID("Target", target.getUUID());
+        carrier.getPersistentData().put(ORDER, order);
+    }
+
+    public static @Nullable ServerPlayer orderIssuer(DamageSource source, LivingEntity victim) {
+        var carrier = source.getDirectEntity();
+        if (carrier == null || !(source.getEntity() instanceof net.minecraft.world.entity.npc.Villager attacker)
+                || !(victim.level() instanceof ServerLevel level) || source.is(DamageTypes.THORNS)
+                || !carrier.getPersistentData().contains(ORDER)) return null;
+        var order = carrier.getPersistentData().getCompound(ORDER);
+        if (!order.hasUUID("Target") || !order.getUUID("Target").equals(victim.getUUID())
+                || !order.hasUUID("Attacker") || !order.getUUID("Attacker").equals(attacker.getUUID())
+                || !order.hasUUID("Issuer")) return null;
+        return level.getPlayerByUUID(order.getUUID("Issuer")) instanceof ServerPlayer player
+                && player.isAlive() && !player.isSpectator() ? player : null;
+    }
+
+    public void strike(LivingEntity target, @Nullable ServerPlayer issuer) {
+        if (issuer == null) {
+            mob.doHurtTarget(target);
+            return;
+        }
+        stamp(mob, target, issuer);
+        try {
+            mob.doHurtTarget(target);
+        } finally {
+            mob.getPersistentData().remove(ORDER);
+        }
+    }
+
+    public boolean shoot(ServerLevel level, LivingEntity target) {
+        return shoot(level, target, null);
+    }
+
+    public boolean shoot(ServerLevel level, LivingEntity target, @Nullable ServerPlayer issuer) {
+        if (mob.isBaby() || mob.distanceToSqr(target) <= 4 && hasMeleeOpening(mob, target) || !inBowRange(target)
+                || isStealthyThief(target) && !canSee(mob, target)) {
+            stopBow();
+            return false;
+        }
+        var carriedArrows = arrows();
+        var choice = findBow(!carriedArrows.isEmpty());
+        var aim = choice == null ? null : clearShot(level, target);
+        if (aim == null) {
+            stopBow();
+            return false;
+        }
+        choice.equip(mob);
+        rangedTargetId = target.getId();
+        rangedUntil = mob.tickCount + 10;
+        var bow = choice.hand();
+        var weapon = choice.stack();
+        boolean infinite = infinite(weapon);
+        var arrows = infinite ? Items.ARROW.getDefaultInstance() : carriedArrows;
+        mob.getNavigation().stop();
+        if (mob.tickCount < nextShot) return true;
+        if (drawingAt != target || !mob.isUsingItem() || mob.getUsedItemHand() != bow) {
+            stopBow();
+            drawingAt = target;
+            mob.startUsingItem(bow);
+            return true;
+        }
+        if (mob.getTicksUsingItem() < 16) return true;
+        var shot = ProjectileUtil.getMobArrow(mob, arrows.copyWithCount(1), .9f);
+        if (infinite) shot.pickup = AbstractArrow.Pickup.DISALLOWED;
+        var delta = aim.subtract(shot.position());
+        if (delta.y > 8 || delta.horizontalDistanceSqr() > 18 * 18) {
+            var velocity = raisedShotVelocity(delta);
+            if (velocity == null) {
+                stopBow();
+                return false;
+            }
+            shot.shoot(velocity.x, velocity.y, velocity.z, (float)velocity.length(), .5f);
+        } else {
+            shot.shoot(delta.x, delta.y + delta.horizontalDistance() * .14, delta.z, 1.55f, 1.5f);
+        }
+        // Orders can be canceled or replaced while an arrow is already in flight.
+        if (issuer != null) stamp(shot, target, issuer);
+        if (level.addFreshEntity(shot)) {
+            if (!infinite) {
+                arrows.shrink(1);
+                supplies.get().forEach(Container::setChanged);
+            }
+            weapon.hurtAndBreak(1, mob, npc -> npc.broadcastBreakEvent(bow));
+            mob.playSound(SoundEvents.ARROW_SHOOT, 1, 1);
+            mob.swing(bow);
+        }
+        stopBow();
+        nextShot = mob.tickCount + 18;
+        return true;
+    }
+
+    public static boolean hasMeleeOpening(LivingEntity attacker, LivingEntity target) {
+        var reachFrom = attacker.position().add(0, attacker.getBbHeight() * .55, 0);
+        var reachTo = target.position().add(0, target.getBbHeight() * .55, 0);
+        return attacker.level().clip(new ClipContext(reachFrom, reachTo, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, attacker)).getType() == HitResult.Type.MISS;
+    }
+
+    @Nullable private static Vec3 raisedShotVelocity(Vec3 delta) {
+        // Account for the arrow's drag and gravity over each candidate flight time.
+        double drag = .99, gravity = .05, travel = 0;
+        Vec3 best = null;
+        double bestSpeedSqr = 2.25 * 2.25;
+        for (int ticks = 1; ticks <= 40; ticks++) {
+            travel = travel * drag + 1;
+            double drop = gravity * (ticks - travel) / (1 - drag);
+            var velocity = delta.add(0, drop, 0).scale(1 / travel);
+            double speedSqr = velocity.lengthSqr();
+            if (speedSqr <= 1.55 * 1.55) return velocity;
+            if (speedSqr < bestSpeedSqr) {
+                best = velocity;
+                bestSpeedSqr = speedSqr;
+            }
+        }
+        return best;
+    }
+
+    @Nullable private Vec3 clearShot(ServerLevel level, LivingEntity target) {
+        return clearShot(level, target, mob.getEyePosition().add(0, -.1, 0));
+    }
+
+    @Nullable private Vec3 clearShot(ServerLevel level, LivingEntity target, Vec3 origin) {
+        var torso = target.position().add(0, target.getBbHeight() * .55, 0);
+        var eyes = target.getEyePosition();
+        var points = isRaised(mob, target) ? List.of(torso, eyes, nearSideOfHead(mob, target)) : List.of(torso, eyes);
+        for (var aim : points) {
+            if (rayClear(level, mob, origin, aim) && level.getEntitiesOfClass(LivingEntity.class, new AABB(origin, aim).inflate(.5),
+                    entity -> entity != mob && entity != target && entity.isAlive()
+                            && entity.getBoundingBox().inflate(.2).clip(origin, aim).isPresent()).isEmpty()) return aim;
+        }
+        return null;
+    }
+
+    public boolean takeFiringPosition(ServerLevel level, LivingEntity target, Predicate<BlockPos> allowed) {
+        if (mob.distanceToSqr(target) <= 9 || !inReachOfPursuit(mob, target, NpcSight.VIEW_RANGE)) return false;
+        var navigation = mob.getNavigation();
+        if (firingTarget == target && !navigation.isDone() && java.util.Objects.equals(firingPosition, navigation.getTargetPos()))
+            return true;
+        if (mob.tickCount < nextFiringPosition) return false;
+        nextFiringPosition = mob.tickCount + 16 + (mob.getId() & 7);
+        if (!hasUsableBow()) return false;
+
+        var delta = target.position().subtract(mob.position()).multiply(1, 0, 1);
+        var toward = delta.normalize();
+        var side = new Vec3(-toward.z, 0, toward.x);
+        if ((mob.getId() & 1) != 0) side = side.reverse();
+        // The visible enemy can be beyond the navigator's path search budget.
+        // Look for a reachable firing spot, not a path to the top of the pillar.
+        boolean advance = !inBowRange(target);
+        var origin = advance ? mob.position().add(toward.scale(Math.max(2, delta.length() - BOW_RANGE + 2)))
+                             : mob.position();
+        for (double offset : advance ? new double[]{0, 2, -2, 4, -4} : new double[]{2, -2, 4, -4}) {
+            var pos = BlockPos.containing(origin.add(side.scale(offset)));
+            if (!level.hasChunkAt(pos) || !allowed.test(pos)
+                    || !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) continue;
+            var feet = Vec3.atBottomCenterOf(pos);
+            if (!level.noCollision(mob, mob.getBoundingBox().move(feet.subtract(mob.position())))
+                    || clearShot(level, target, feet.add(0, mob.getEyeHeight() - .1, 0)) == null) continue;
+            var path = navigation.createPath(pos, 0);
+            if (path == null || !path.canReach() || !navigation.moveTo(path, 1.1)) continue;
+            firingTarget = target;
+            firingPosition = pos;
+            return true;
+        }
+        return false;
+    }
+
+    public static boolean isRaised(LivingEntity mob, LivingEntity target) {
+        double height = target.getY() - mob.getY();
+        return height >= 1.4 && height <= MAX_RAISED_HEIGHT;
+    }
+
+    public static boolean inReachOfPursuit(LivingEntity mob, LivingEntity target, double radius) {
+        double reach = radius * radius;
+        return mob.distanceToSqr(target) <= reach || isRaised(mob, target)
+                && mob.distanceToSqr(target.getX(), mob.getY(), target.getZ()) <= reach;
+    }
+
+    public static boolean canNotice(LivingEntity mob, LivingEntity target) {
+        var eyes = target.getEyePosition();
+        if (isStealthyThief(target)) return NpcSight.spotsThief(mob, target);
+        return inReachOfPursuit(mob, target, NpcSight.VIEW_RANGE)
+                && (NpcSight.isFacing(mob, eyes) || isRaised(mob, target) && NpcSight.canLookUpAt(mob, eyes))
+                && canSee(mob, target);
+    }
+
+    public static boolean canSee(LivingEntity mob, LivingEntity target) {
+        if (isStealthyThief(target)) return NpcSight.spotsThief(mob, target);
+        return mob.hasLineOfSight(target) || isRaised(mob, target) && mob.level() instanceof ServerLevel level
+                && (rayClear(level, mob, mob.getEyePosition(), nearSideOfHead(mob, target))
+                    || rayClear(level, mob, mob.getEyePosition(), new Vec3(target.getX(), target.getY(.68), target.getZ())));
+    }
+
+    private static Vec3 nearSideOfHead(LivingEntity observer, LivingEntity target) {
+        var towardObserver = observer.position().subtract(target.position()).multiply(1, 0, 1).normalize();
+        return target.getEyePosition().add(towardObserver.scale(target.getBbWidth() * .45));
+    }
+
+    public static boolean isStealthyThief(LivingEntity target) {
+        return target != null && target.getType().is(STEALTHY_THIEVES);
+    }
+
+    private static boolean rayClear(ServerLevel level, LivingEntity mob, Vec3 from, Vec3 to) {
+        return level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mob))
+                .getType() == HitResult.Type.MISS;
+    }
+
+    private ItemStack arrows() {
+        if (mob.getOffhandItem().getItem() instanceof ArrowItem) return mob.getOffhandItem();
+        for (var inventory : supplies.get()) {
+            for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+                var stack = inventory.getItem(slot);
+                if (stack.getItem() instanceof ArrowItem) return stack;
+            }
+        }
+        return ItemStack.EMPTY;
+    }
+
+    @Nullable private ReadyBow findBow(boolean hasAmmo) {
+        var main = mob.getMainHandItem();
+        var off = mob.getOffhandItem();
+        if (usableBow(main, hasAmmo)) return new ReadyBow(InteractionHand.MAIN_HAND, main, null, -1);
+        if (usableBow(off, hasAmmo)) return new ReadyBow(InteractionHand.OFF_HAND, off, null, -1);
+        for (var inventory : supplies.get()) {
+            for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+                var bow = inventory.getItem(slot);
+                if (usableBow(bow, hasAmmo)) return new ReadyBow(InteractionHand.OFF_HAND, bow, inventory, slot);
+            }
+        }
+        return null;
+    }
+
+    private static boolean usableBow(ItemStack stack, boolean hasAmmo) {
+        return stack.getItem() instanceof BowItem && (hasAmmo || infinite(stack));
+    }
+
+    public static boolean usesCarriedArrows(ItemStack stack) {
+        return stack.getItem() instanceof BowItem && !infinite(stack);
+    }
+
+    private static boolean infinite(ItemStack stack) {
+        return EnchantmentHelper.getItemEnchantmentLevel(Enchantments.INFINITY_ARROWS, stack) > 0;
+    }
+
+    public void stopBow() {
+        if (drawingAt != null) mob.stopUsingItem();
+        drawingAt = null;
+    }
+
+    public boolean shouldRetreat(LivingEntity danger, boolean retreating,
+                                 Predicate<PathfinderMob> ally, Predicate<Mob> threatensGroup) {
+        if (mob.getHealth() <= mob.getMaxHealth() * (retreating ? .60f : .35f)) return true;
+        float damage = meleeDamage(danger, mob);
+        // A distant, isolated melee threat is not an immediate loss if we can
+        // respond from here. Never override the low-health retreat above.
+        boolean distant = mob.distanceToSqr(danger) > 36;
+        if (damage >= mob.getHealth() && !distant) return true;
+        boolean outmatched = damage >= mob.getHealth()
+                || damage * 2 >= mob.getHealth() && meleeDamage(mob, danger) * 2 < danger.getHealth();
+        int attackers = 1 + mob.level().getEntitiesOfClass(Mob.class, mob.getBoundingBox().inflate(6, 3, 6),
+                other -> other != danger && other != mob && other.isAlive() && other.distanceToSqr(mob) <= 36
+                        && threatensGroup.test(other) && canNotice(mob, other)).size();
+        if (!outmatched && attackers < 3) return false;
+        if (outmatched && attackers == 1 && distant && inBowRange(danger)
+                && !(danger instanceof net.minecraft.world.entity.monster.RangedAttackMob)
+                && mob.level() instanceof ServerLevel level && hasUsableBow() && clearShot(level, danger) != null)
+            return false;
+        if (damage >= mob.getHealth()) return true;
+
+        int needed = outmatched ? attackers : attackers - 1;
+        var nearby = mob.level().getEntitiesOfClass(PathfinderMob.class, mob.getBoundingBox().inflate(12, 5, 12),
+                other -> other != mob && other.isAlive() && !other.isBaby() && !other.isSleeping()
+                        && other.getHealth() > other.getMaxHealth() * .35f && other.distanceToSqr(danger) <= 144
+                        && (other.getTarget() == null || other.getTarget() == danger) && ally.test(other));
+        return nearby.stream().filter(other -> meleeDamage(danger, other) < other.getHealth()
+                        && meleeDamage(other, danger) >= 2 && canNotice(mob, other) && other.hasLineOfSight(danger))
+                .limit(needed).count() < needed;
+    }
+
+    private static float meleeDamage(LivingEntity attacker, LivingEntity victim) {
+        var attack = attacker.getAttribute(Attributes.ATTACK_DAMAGE);
+        return attack == null ? 0 : CombatRules.getDamageAfterAbsorb((float) attack.getValue(),
+                victim.getArmorValue(), (float) victim.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
+    }
+
+    public boolean retreatToSafety(ServerLevel level, LivingEntity danger, Predicate<BlockPos> allowed) {
+        Vec3 coveredGround = null;
+        Vec3 openGround = null;
+        double coverDistance = 0;
+        double openDistance = mob.distanceToSqr(danger) + 9;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            var candidate = DefaultRandomPos.getPosAway(mob, 8, 4, danger.position());
+            if (candidate == null) continue;
+            var feet = BlockPos.containing(candidate);
+            if (!level.hasChunkAt(feet) || !allowed.test(feet) || level.getBlockState(feet).is(BlockTags.FIRE)
+                    || level.getBlockState(feet).is(Blocks.POWDER_SNOW)) continue;
+            var liquid = level.getFluidState(feet);
+            if (!liquid.isEmpty() && !(mob.isInWater() && liquid.is(FluidTags.WATER))) continue;
+
+            double distance = candidate.distanceToSqr(danger.position());
+            if (distance > openDistance) {
+                openGround = candidate;
+                openDistance = distance;
+            }
+            if (distance > mob.distanceToSqr(danger) + 9 && distance > coverDistance
+                    && !rayClear(level, danger, danger.getEyePosition(), candidate.add(0, mob.getEyeHeight(), 0))) {
+                coveredGround = candidate;
+                coverDistance = distance;
+            }
+        }
+        return escapeAlongPath(danger, coveredGround) || escapeAlongPath(danger, openGround);
+    }
+
+    private boolean escapeAlongPath(LivingEntity danger, @Nullable Vec3 destination) {
+        if (destination == null) return false;
+        var navigation = mob.getNavigation();
+        var path = navigation.createPath(BlockPos.containing(destination), 0);
+        if (path == null || !path.canReach()) return false;
+        double minimumDistance = Math.max(0, mob.distanceTo(danger) - 1.25);
+        for (int i = 0; i < Math.min(4, path.getNodeCount()); i++) {
+            var node = path.getNode(i);
+            if (danger.distanceToSqr(node.x + .5, node.y, node.z + .5) < minimumDistance * minimumDistance) return false;
+        }
+        return navigation.moveTo(path, 1.2);
+    }
+
+    @Nullable public LivingEntity supportTarget(Predicate<PathfinderMob> ally, Predicate<LivingEntity> eligible) {
+        LivingEntity best = null;
+        double bestDistance = Double.POSITIVE_INFINITY;
+        int bestPriority = Integer.MAX_VALUE;
+        var area = mob.getBoundingBox().inflate(NpcSight.VIEW_RANGE);
+        for (var other : mob.level().getEntitiesOfClass(PathfinderMob.class, area,
+                candidate -> candidate != mob && candidate.isAlive() && !candidate.isSleeping()
+                        && candidate.getTarget() != null && ally.test(candidate))) {
+            var target = other.getTarget();
+            boolean beingAttacked = target instanceof Mob attacker && attacker.getTarget() == other;
+            int priority = beingAttacked ? (other.getHealth() <= other.getMaxHealth() * .4f ? 0 : 1) : 2;
+            double distance = mob.distanceToSqr(target);
+            if (priority > bestPriority || priority == bestPriority && distance >= bestDistance || !eligible.test(target)
+                    || !canNotice(mob, other) || !canNotice(mob, target)) continue;
+            bestPriority = priority;
+            bestDistance = distance;
+            best = target;
+        }
+        return best;
+    }
+
+    public boolean openBlockingDoor(ServerLevel level, LivingEntity target) {
+        var hit = level.clip(new ClipContext(mob.getEyePosition(), target.getEyePosition(),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mob));
+        if (hit.getType() != HitResult.Type.BLOCK) return false;
+        var pos = hit.getBlockPos();
+        if (!pos.closerToCenterThan(mob.position(), 2.5)) return false;
+        var state = level.getBlockState(pos);
+        if (!state.is(BlockTags.WOODEN_DOORS) || !(state.getBlock() instanceof DoorBlock door)
+                || state.getValue(DoorBlock.OPEN)) return false;
+        closeDoor();
+        door.setOpen(mob, level, state, pos, true);
+        openedDoor = pos.immutable();
+        return true;
+    }
+
+    private void closeDoor() {
+        if (openedDoor == null || !(mob.level() instanceof ServerLevel level)) return;
+        var pos = openedDoor;
+        openedDoor = null;
+        if (!level.hasChunkAt(pos)) return;
+        var state = level.getBlockState(pos);
+        if (state.is(BlockTags.WOODEN_DOORS) && state.getBlock() instanceof DoorBlock door
+                && state.getValue(DoorBlock.OPEN)
+                && level.getEntitiesOfClass(LivingEntity.class, new AABB(pos).inflate(.5), LivingEntity::isAlive).isEmpty())
+            door.setOpen(mob, level, state, pos, false);
+    }
+
+    public boolean descendToward(ServerLevel level, LivingEntity target) {
+        if (!mob.onGround() || mob.isBaby() || mob.isInWater() || mob.isNoGravity()
+                || mob.getY() - target.getY() < 2) return false;
+        int maxDrop = mob.getHealth() >= 8 ? 5 : 3;
+        var feet = mob.blockPosition();
+        double best = mob.position().subtract(target.position()).horizontalDistanceSqr();
+        for (var direction : Direction.Plane.HORIZONTAL) {
+            var ledge = feet.relative(direction);
+            if (!clearDropCell(level, ledge)) continue;
+            for (int depth = 1; depth <= maxDrop; depth++) {
+                var landing = ledge.below(depth);
+                if (!clearDropCell(level, landing)) break;
+                var floor = landing.below();
+                if (!level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)) continue;
+                double distance = Vec3.atBottomCenterOf(landing).subtract(target.position()).horizontalDistanceSqr();
+                if (depth > 1 && distance < best && mob.isWithinRestriction(landing)) {
+                    best = distance;
+                    dropLanding = landing;
+                }
+                break;
+            }
+        }
+        if (dropLanding == null) return false;
+        dropUntil = mob.tickCount + 24;
+        return continueDescent();
+    }
+
+    private boolean clearDropCell(ServerLevel level, BlockPos feet) {
+        if (!level.hasChunkAt(feet) || !level.getFluidState(feet).isEmpty()
+                || level.getBlockState(feet).is(BlockTags.FIRE) || level.getBlockState(feet).is(Blocks.POWDER_SNOW)) return false;
+        var body = mob.getBoundingBox().move(Vec3.atBottomCenterOf(feet).subtract(mob.position()));
+        return !level.getBlockCollisions(mob, body).iterator().hasNext();
+    }
+
+    public boolean continueDescent() {
+        if (dropLanding == null) return false;
+        if (mob.tickCount >= dropUntil || mob.isInWater() || mob.onGround() && mob.getY() <= dropLanding.getY() + .25) {
+            dropLanding = null;
+            return false;
+        }
+        mob.getNavigation().stop();
+        var delta = Vec3.atBottomCenterOf(dropLanding).subtract(mob.position());
+        var horizontal = new Vec3(delta.x, 0, delta.z);
+        var motion = horizontal.normalize().scale(Math.min(.23, horizontal.length() * .34));
+        mob.setDeltaMovement(motion.x, mob.getDeltaMovement().y, motion.z);
+        mob.hasImpulse = true;
+        return true;
+    }
+
+    public void clearMovement() {
+        ascent = null;
+        climbingTo = null;
+        dropLanding = null;
+        closeDoor();
+    }
+
+    public boolean diggingFor(LivingEntity target) { return diggingFor == target; }
+
+    public boolean diggingUnderTarget(LivingEntity target) {
+        return digging != null && diggingFor == target && digging.equals(target.getOnPos());
+    }
+
+    public boolean finishAscentStep(ServerLevel level, LivingEntity target) {
+        if (ascent == null || !ascent.inJump()) return false;
+        if (climbingTo == target && target.isAlive() && mob.distanceToSqr(target.getX(), mob.getY(), target.getZ()) <= 6.25
+                && target.getY() > mob.getY()) return ascent.stepUp(level);
+        ascent.stop();
+        return false;
+    }
+
+    /** Last resort for a nearby ledge after ordinary navigation failed. */
+    public boolean climbTo(ServerLevel level, LivingEntity target, Predicate<BlockPos> allowed) {
+        if (!isRaised(mob, target) || !mob.onGround() || !canDig(level)) return false;
+        // Stationary entities do not always update onGround. Verify physical support
+        // directly while still ignoring flying, jumping or falling targets.
+        if (!target.onGround() && (Math.abs(target.getDeltaMovement().y) > .01
+                || !level.getBlockCollisions(target, target.getBoundingBox().move(0, -.04, 0)).iterator().hasNext())) return false;
+        // Choose a column immediately touching the ledge. A distance-only
+        // check can start one tile early and strand the worker across a gap.
+        int adjacent = Math.abs(mob.getBlockX() - target.getBlockX()) + Math.abs(mob.getBlockZ() - target.getBlockZ());
+        if (adjacent != 1 || reservedForOther(level, mob.blockPosition())) return false;
+        if (ascent == null || climbingTo != target) {
+            climbingTo = target;
+            ascent = new NpcRescue(mob, supplies, () -> false, allowed);
+        }
+        int rise = target.getBlockY() - mob.getBlockY();
+        if (rise < 2 || rise > Math.min(8, ascent.blocksAvailable() + 1)) return false;
+        for (int i = 0; i <= rise + 1; i++) {
+            var pos = mob.blockPosition().above(i);
+            if (!level.isEmptyBlock(pos) || i < rise - 1 && !allowed.test(pos)) return false;
+        }
+        if (!ascent.stepUp(level)) return false;
+        stopDig();
+        return true;
+    }
+
+    public boolean approachPillar(LivingEntity target, double speed) {
+        if (!isRaised(mob, target)) return false;
+        var base = target.blockPosition().atY(mob.getBlockY());
+        if (mob.level() instanceof ServerLevel level && reservedForOther(level, base)) return false;
+        var navigation = mob.getNavigation();
+        var current = navigation.getPath();
+        if (current != null && !current.isDone() && current.getTarget().distSqr(base) <= 10) return true;
+        if (mob.tickCount < nextPillarPath) return false;
+        nextPillarPath = mob.tickCount + 12;
+        var level = mob.level();
+        var approaches = new HashSet<BlockPos>();
+        for (var direction : Direction.Plane.HORIZONTAL) {
+            var side = base.relative(direction);
+            for (int dy = 2; dy >= -3; dy--) {
+                var feet = side.offset(0, dy, 0);
+                if (level.hasChunkAt(feet) && level.getFluidState(feet).isEmpty()
+                        && level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()
+                        && level.getBlockState(feet.above()).getCollisionShape(level, feet.above()).isEmpty()
+                        && level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP))
+                    approaches.add(feet);
+            }
+        }
+        if (approaches.isEmpty()) return false;
+        var route = navigation.createPath(approaches, 0);
+        return route != null && route.canReach() && !route.isDone() && navigation.moveTo(route, speed);
+    }
+
+    public boolean canDigUnderTarget(ServerLevel level, LivingEntity target) {
+        return reachableFooting(level, target) != null && canDig(level);
+    }
+
+    public boolean digUnderTarget(ServerLevel level, LivingEntity target) {
+        var footing = reachableFooting(level, target);
+        if (footing == null || !canDig(level)) return false;
+        stopBow();
+        return digBlock(level, target, footing);
+    }
+
+    public boolean digRaisedSupport(ServerLevel level, LivingEntity target) {
+        if (!isRaised(mob, target) || !target.onGround() || !canDig(level)) return false;
+        var feet = target.blockPosition();
+        int highest = Math.min(feet.getY() - 2, mob.getBlockY() + 3);
+        for (int y = highest; y >= mob.getBlockY() - 1; y--) {
+            var support = feet.atY(y);
+            if (!reservedForOther(level, support) && canReachBlock(level, target, support)
+                    && !isolatedPillarAbove(level, target, support).isEmpty()) {
+                stopBow();
+                return digBlock(level, target, support);
+            }
+        }
+        return false;
+    }
+
+    @Nullable private BlockPos reachableFooting(ServerLevel level, LivingEntity target) {
+        if (!isRaised(mob, target) || !target.onGround()) return null;
+        var footing = target.getOnPos();
+        return canReachBlock(level, target, footing) && !reservedForOther(level, footing) ? footing : null;
+    }
+
+    private boolean canDig(ServerLevel level) {
+        return !mob.isBaby() && ForgeEventFactory.getMobGriefingEvent(level, mob);
+    }
+
+    public boolean dig(ServerLevel level, LivingEntity target) {
+        var pos = canDig(level) ? obstruction(level, target) : null;
+        if (pos == null) {
+            stopDig();
+            return false;
+        }
+        return digBlock(level, target, pos);
+    }
+
+    private boolean digBlock(ServerLevel level, LivingEntity target, BlockPos pos) {
+        var state = level.getBlockState(pos);
+        boolean newBlock = diggingFor != target || !pos.equals(digging) || state != diggingState;
+        if (newBlock) stopDig();
+        if (!reserveDig(level, pos)) return false;
+        mob.getNavigation().stop();
+        if (newBlock) {
+            diggingFor = target;
+            digging = pos;
+            diggingState = state;
+            digStart = mob.tickCount;
+            digTicks = Math.max(12, (int)Math.ceil(state.getDestroySpeed(level, pos) * 20
+                    / Math.max(1, mob.getMainHandItem().getDestroySpeed(state))));
+            mob.swing(InteractionHand.MAIN_HAND);
+        }
+        var center = pos.getCenter();
+        mob.getLookControl().setLookAt(center.x, center.y, center.z, 30, 30);
+        int elapsed = mob.tickCount - digStart;
+        if (elapsed < digTicks) {
+            if (elapsed % 4 == 0) level.destroyBlockProgress(mob.getId(), pos, elapsed * 10 / digTicks);
+            return true;
+        }
+        var tool = mob.getMainHandItem();
+        var upperSupports = isolatedPillarAbove(level, target, pos);
+        if (breakSupport(level, pos, state, tool)) {
+            // Dismantle a narrow perch as a unit so its occupant cannot keep standing on a floating upper block.
+            for (int i = upperSupports.size() - 1; i >= 0; i--) {
+                var support = upperSupports.get(i);
+                if (level.getBlockState(support.pos()) == support.state())
+                    breakSupport(level, support.pos(), support.state(), tool);
+            }
+        }
+        stopDig();
+        return true;
+    }
+
+    private boolean reservedForOther(ServerLevel level, BlockPos pos) {
+        var claims = DIG_CLAIMS.get(level);
+        if (claims == null) return false;
+        long now = level.getGameTime();
+        for (int height = -2; height <= 2; height++) {
+            var claim = claims.get(pos.above(height));
+            if (claim != null && claim.worker() != mob.getId() && claim.until() > now) return true;
+        }
+        return false;
+    }
+
+    private boolean reserveDig(ServerLevel level, BlockPos pos) {
+        if (reservedForOther(level, pos)) return false;
+        var claims = DIG_CLAIMS.computeIfAbsent(level, ignored -> new HashMap<>());
+        if (!claims.containsKey(pos)) claims.values().removeIf(claim -> claim.until() <= level.getGameTime());
+        claims.put(pos.immutable(), new DigClaim(mob.getId(), level.getGameTime() + 12));
+        return true;
+    }
+
+    private boolean breakSupport(ServerLevel level, BlockPos pos, BlockState state, ItemStack tool) {
+        if (!level.destroyBlock(pos, false, mob)) return false;
+        if (!state.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(state))
+            Block.dropResources(state, level, pos, null, mob, tool);
+        return true;
+    }
+
+    private List<Support> isolatedPillarAbove(ServerLevel level, LivingEntity target, BlockPos base) {
+        var feet = target.blockPosition();
+        int height = feet.getY() - base.getY();
+        if (!isRaised(mob, target) || height < 2 || height > MAX_RAISED_HEIGHT
+                || base.getX() != feet.getX() || base.getZ() != feet.getZ()) return List.of();
+        var supports = new ArrayList<Support>(height - 1);
+        for (int i = 0; i < height; i++) {
+            var pos = base.above(i);
+            if (!canBreakBlock(level, target, pos)) return List.of();
+            var state = level.getBlockState(pos);
+            if (!state.isFaceSturdy(level, pos, Direction.UP)) return List.of();
+            for (Direction direction : Direction.Plane.HORIZONTAL) {
+                var neighbor = pos.relative(direction);
+                if (!level.hasChunkAt(neighbor) || !level.getBlockState(neighbor).getCollisionShape(level, neighbor).isEmpty())
+                    return List.of();
+            }
+            if (i > 0) supports.add(new Support(pos, state));
+        }
+        return supports;
+    }
+
+    @Nullable private BlockPos obstruction(ServerLevel level, LivingEntity target) {
+        if (isRaised(mob, target)) {
+            for (int y = mob.getBlockY(); y < Math.min(target.getBlockY(), mob.getBlockY() + 3); y++) {
+                var pillar = target.blockPosition().atY(y);
+                if (canReachBlock(level, target, pillar) && !reservedForOther(level, pillar)) return pillar;
+            }
+        }
+        var eyes = mob.getEyePosition();
+        for (var point : new Vec3[]{target.getEyePosition(), target.position().add(0, .1, 0)}) {
+            var hit = level.clip(new ClipContext(eyes, point, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mob));
+            if (hit.getType() == HitResult.Type.BLOCK && breakable(level, target, hit.getBlockPos()))
+                return hit.getBlockPos();
+        }
+        return null;
+    }
+
+    private boolean breakable(ServerLevel level, LivingEntity target, BlockPos pos) {
+        return pos.closerToCenterThan(mob.getEyePosition(), 3.4) && canBreakBlock(level, target, pos);
+    }
+
+    private boolean canReachBlock(ServerLevel level, LivingEntity target, BlockPos pos) {
+        if (!breakable(level, target, pos)) return false;
+        var hit = level.clip(new ClipContext(mob.getEyePosition(), pos.getCenter(),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mob));
+        return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(pos);
+    }
+
+    private boolean canBreakBlock(ServerLevel level, LivingEntity target, BlockPos pos) {
+        if (!level.hasChunkAt(pos) || pos.equals(mob.blockPosition().below())) return false;
+        var state = level.getBlockState(pos);
+        var hardness = state.getDestroySpeed(level, pos);
+        if (hardness < 0 || hardness > 5 || state.hasBlockEntity() || !state.getFluidState().isEmpty()
+                || state.is(BlockTags.WOODEN_DOORS)
+                || !(state.is(BlockTags.MINEABLE_WITH_PICKAXE) || state.is(BlockTags.MINEABLE_WITH_AXE)
+                        || state.is(BlockTags.MINEABLE_WITH_SHOVEL) || state.is(BlockTags.LEAVES))) return false;
+        return mayBreak.test(target, pos);
+    }
+
+    public void stopDig() {
+        if (digging != null && mob.level() instanceof ServerLevel level) {
+            var claims = DIG_CLAIMS.get(level);
+            var claim = claims == null ? null : claims.get(digging);
+            if (claim != null && claim.worker() == mob.getId()) claims.remove(digging);
+            level.destroyBlockProgress(mob.getId(), digging, -1);
+        }
+        digging = null;
+        diggingState = null;
+        diggingFor = null;
+    }
+}

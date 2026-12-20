@@ -16,7 +16,13 @@ public final class HvFlightAssertions {
                     check(!f.returnFromOrbit(),"duplicate deorbit rejected");commandedReturn=true;
                 }
                 if(f.phase()!=previous){System.out.printf("HV %s t=%.1f %s h=%.0f v=%.0f pe=%.0f ap=%.0f fuel=%.0f%n",vehicle,f.snapshot().elapsed(),f.phase(),f.altitude(),f.speed(),f.periapsis(),f.apoapsis(),vehicle.propellantMass()-f.usedPropellant());previous=f.phase();}
-                if(step%997==0){var saved=f.snapshot();f=HvFlightComputer.restore(saved);check(f.snapshot().equals(saved),"snapshot roundtrip");}
+                if(step%997==0){
+                    var saved=f.snapshot();
+                    double pitch=f.pitchDegrees(), thrust=f.thrust();
+                    f=HvFlightComputer.restore(saved);
+                    check(f.snapshot().equals(saved),"snapshot roundtrip");
+                    check(f.pitchDegrees()==pitch && f.thrust()==thrust,"first rendered pose after transfer");
+                }
                 check(f.usedPropellant()<=vehicle.propellantMass()+1e-6,"finite propellant budget");
                 check(f.energyUsed()<=vehicle.batteryEu,"finite battery budget");
             }
@@ -46,6 +52,17 @@ public final class HvFlightAssertions {
             for(int i=0;i<48_100&&!ship.terminal();i++)ship.step(.05);
             check(ship.phase()==HvFlightComputer.Phase.LANDED,"loaded or unloaded cargo return: "+ship.snapshot());
         }
+        double crewMass = HvVehicle.C20.payloadMass + 2 * HvCargo.CREW_MASS + HvCargo.C20_LUGGAGE;
+        var passengerFlight = new HvFlightComputer(HvVehicle.C20);
+        passengerFlight.loadPayload(crewMass);
+        check(passengerFlight.begin(), "C20 departs with both seats and maximum luggage occupied");
+        for (int step = 0; step < 18_000 && !passengerFlight.terminal()
+                && passengerFlight.phase() != HvFlightComputer.Phase.ORBIT; step++) passengerFlight.step(.05);
+        check(passengerFlight.verifiedOrbit() && passengerFlight.hasReturnReserve(crewMass),
+                "full passenger payload reaches orbit with enough return propellant");
+        check(passengerFlight.returnFromOrbit(), "full passenger capsule initiates return");
+        for (int step = 0; step < 48_100 && !passengerFlight.terminal(); step++) passengerFlight.step(.05);
+        check(passengerFlight.phase() == HvFlightComputer.Phase.LANDED, "full passenger capsule lands");
         check(HvCargo.freightUnits(HvVehicle.C20, false) == 290, "C20 legacy freight capacity");
         check(HvCargo.freightUnits(HvVehicle.H40, false) == 1340, "H40 heavy item capacity");
         var fullHeavy = new HvFlightComputer(HvVehicle.H40);
@@ -74,6 +91,9 @@ public final class HvFlightAssertions {
             check(ship.snapshot().jettisonedPropellant()>=200,"return leaves the conservative reserve "+profile);
             check(Math.abs(ship.usedPropellant()+ship.snapshot().jettisonedPropellant()-profile.propellantMass(HvVehicle.L10))<.001,"arcane fuel conserved");
         }
+        cn.minerealms.ImmersiveAstra.hv.L10RelayAssertions.verify();
+        cn.minerealms.ImmersiveAstra.rocket.S50SupplyAssertions.verify();
+        L10FlightAssertions.verify();
         System.out.println("HV flight assertions passed: "+assertions);
         cn.minerealms.ImmersiveAstra.lunar.RendezvousAssertions.verify();
     }

@@ -19,8 +19,10 @@ public final class StationTopology {
 
     private StationTopology() {}
 
-    record Port(BlockPos lower, Direction outward) {
+    record Port(BlockPos lower, Direction outward, boolean single) {
+        Port(BlockPos lower, Direction outward) { this(lower, outward, false); }
         List<BlockPos> panels() {
+            if (single) return List.of(lower);
             return outward.getAxis().isVertical() ? List.of(lower) : List.of(lower, lower.above());
         }
     }
@@ -33,6 +35,27 @@ public final class StationTopology {
         static final Form PHASED = build(StationLayout.PHASED);
     }
     static Form phased() { return Blueprint.PHASED; }
+
+    static boolean ladderSupport(BlockPos cell) {
+        var layout = StationLayout.PHASED;
+        if (cell.getX() != NODE_X || cell.getZ() != layout.nodeZ + 1) return false;
+        return Math.abs(cell.getY() - CENTER_Y) <= 1
+                || Math.abs(cell.getY() - CENTER_Y - layout.levelSpacing) <= 1
+                || Math.abs(cell.getY() - CENTER_Y + layout.levelSpacing) <= 1;
+    }
+
+    static boolean inShaft(BlockPos cell) {
+        var layout = StationLayout.PHASED;
+        if (cell.getX() != NODE_X || cell.getZ() != layout.nodeZ) return false;
+        int rise = Math.abs(cell.getY() - CENTER_Y);
+        return rise >= RADIUS && rise <= layout.levelSpacing - RADIUS;
+    }
+
+    static Gate deckConnection(int deck) {
+        var layout = StationLayout.PHASED;
+        int bottom = deck == 1 ? CENTER_Y : CENTER_Y - layout.levelSpacing;
+        return pair(port(layout, bottom, Direction.UP), port(layout, bottom + layout.levelSpacing, Direction.DOWN), null);
+    }
 
     static int deck(StationLayout layout, BlockPos cell) {
         if (cell.getZ() < layout.nodeZ - RADIUS) return 0;

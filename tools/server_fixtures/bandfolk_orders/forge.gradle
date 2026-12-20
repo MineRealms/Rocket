@@ -1,0 +1,25 @@
+// Opt-in fixture. The same case must be run twice on a disposable, isolated server.
+gradle.afterProject { p ->
+    def runId = p.providers.gradleProperty('crewRestart').orNull
+    if (!runId || !(runId ==~ /[A-Za-z0-9_-]+/))
+        throw new GradleException('Supply a new -PcrewRestart=case01 for each pair of runs')
+    if (p.path == ':astra-civilization') {
+        p.sourceSets.main.java.srcDir new File(p.rootDir.parentFile, 'tools/server_fixtures/bandfolk_orders/java')
+        p.tasks.named('processResources') {
+            from(new File(p.projectDir, 'src/main/resources/data/bandfolk/structures/hand_meadow.nbt')) {
+                into 'data/bandfolk_restart/structures'
+            }
+        }
+    }
+    if (p.path == ':') {
+        def home = new File(p.buildDir, 'crew-restart/' + runId)
+        home.mkdirs()
+        def config = new File(home, 'server.properties')
+        if (!config.exists()) config.text = 'level-name=orders\nlevel-type=minecraft:flat\ngenerator-settings={"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:dirt","height":2},{"block":"minecraft:grass_block","height":1}],"biome":"minecraft:plains"}\ngenerate-structures=false\n'
+        p.minecraft.runs.named('gameTestServer') {
+            workingDir.set(p.layout.dir(p.provider { home }))
+            systemProperty 'forge.enabledGameTestNamespaces', 'bandfolk_restart'
+            jvmArgs '-Xms256m', '-Xmx2200m', '-XX:ActiveProcessorCount=2'
+        }
+    }
+}

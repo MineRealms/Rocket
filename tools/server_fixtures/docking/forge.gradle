@@ -1,0 +1,14 @@
+gradle.afterProject { p ->
+    if (p == p.rootProject && p.plugins.hasPlugin('net.minecraftforge.gradle')) {
+        def mode = System.getProperty('astra.audit.mode', 'flight')
+        def target = new File(System.getProperty('astra.audit.dir'))
+        p.sourceSets.main.java.srcDir new File(p.rootDir.parentFile,'tools/server_fixtures/docking/java')
+        p.minecraft.runs.named('server') {
+            workingDir.set(p.layout.dir(p.provider { target }))
+            systemProperty 'astra.audit.mode',mode
+            systemProperty 'astra.hv.fixture', mode.startsWith('hv') ? 'true' : 'false'
+            systemProperty 'java.net.useSystemProxies','false'
+        }
+        p.tasks.matching { it.name == 'runServer' }.configureEach { maxHeapSize = '3400m' }
+    }
+}

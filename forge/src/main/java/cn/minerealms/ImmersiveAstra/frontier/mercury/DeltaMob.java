@@ -46,6 +46,11 @@ final class DeltaMob extends PathfinderMob implements ResidentBehavior.Resident 
 
     @Override public ResidentBehavior residentBehavior() { return resident; }
 
+    @Override public void aiStep() {
+        if (resident != null) updateSwingTime();
+        super.aiStep();
+    }
+
     static AttributeSupplier.Builder attributes(int hp, double speed, double damage) {
         return createMobAttributes().add(Attributes.MAX_HEALTH, hp).add(Attributes.MOVEMENT_SPEED, speed)
                 .add(Attributes.ATTACK_DAMAGE, damage).add(Attributes.FOLLOW_RANGE, 14);
@@ -67,8 +72,13 @@ final class DeltaMob extends PathfinderMob implements ResidentBehavior.Resident 
             goalSelector.addGoal(1, new AvoidEntityGoal<>(this, Player.class, 5, 1.25, 1.45));
             goalSelector.addGoal(2, new PanicGoal(this, 1.5));
         } else if (getType() != CLERK.get()) {
-            targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false,
-                    target -> !serviced() && (!hasRestriction() || isWithinRestriction(target.blockPosition()))));
+            if (getType() == DRILL.get()) {
+                targetSelector.addGoal(1, new ResidentBehavior.TallEnemyTargetGoal<>(this, Player.class, 10,
+                        target -> !serviced() && ResidentBehavior.withinCombatRestriction(this, target)));
+            } else {
+                targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false,
+                        target -> !serviced() && (!hasRestriction() || isWithinRestriction(target.blockPosition()))));
+            }
             if (getType() == SPIDER.get()) {
                 goalSelector.addGoal(1, new LeapAtTargetGoal(this, .37f));
                 goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.12, false));

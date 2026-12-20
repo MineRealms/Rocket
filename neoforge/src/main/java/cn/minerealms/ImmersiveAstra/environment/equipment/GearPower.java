@@ -1,6 +1,5 @@
 package cn.minerealms.ImmersiveAstra.environment.equipment;
 
-import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 
@@ -8,8 +7,6 @@ import net.minecraft.world.item.ItemStack;
 
 
 import net.neoforged.neoforge.energy.IEnergyStorage;
-import net.neoforged.fml.ModList;
-import org.jetbrains.annotations.Nullable;
 
 final class GearPower {
     interface Device {

@@ -11,7 +11,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraftforge.eventbus.api.IEventBus;
 
@@ -36,12 +35,6 @@ public final class OrbitalMagic extends SavedData {
         OrbitalRift.register(bus);
     }
 
-    public static void displayItems(CreativeModeTab.Output output) {
-        OrbitalAstral.displayItems(output);
-        OrbitalThaum.displayItems(output);
-        OrbitalRift.displayItems(output);
-    }
-
     public static void recipes(Consumer<FinishedRecipe> provider) {
         OrbitalAstral.recipes(provider);
         OrbitalThaum.recipes(provider);
@@ -61,7 +54,7 @@ public final class OrbitalMagic extends SavedData {
     }
 
     private static boolean operational(StationData.Station station) {
-        return !station.isElevator() && station.commissioned && station.status == StationData.Status.READY
+        return !station.archived && !station.isElevator() && station.commissioned && station.status == StationData.Status.READY
                 && station.travel == StationData.Travel.IDLE && station.energy >= SERVICE_RESERVE_EU
                 && station.oxygen > 0 && station.absorber > 0;
     }

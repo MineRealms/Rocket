@@ -54,7 +54,6 @@
     "minecraft:wild_armor_trim_smithing_template",
     "minecraft:wither_skeleton_skull",
     {"id": "#forge:ores", "required": false},
-    {"id": "#forge:gems", "required": false},
     {"id": "#forge:raw_materials", "required": false},
     {"id": "#forge:ingots", "required": false},
     {"id": "#forge:valuables", "required": false},
