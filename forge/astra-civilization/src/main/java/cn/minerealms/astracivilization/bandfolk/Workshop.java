@@ -78,6 +78,7 @@ final class Workshop {
         }
         if(job.contains("LastHelp")) report+="\n已搬 "+job.getInt("Hauled")+" 件，制作 "+job.getInt("Crafted")+" 次，投入燃料 "
                 +job.getInt("Fuel")+" 件  "+job.getString("LastHelp");
+        if (job.contains("Choice")) report+="\n本单分工  "+job.getString("Choice");
         return report;
     }
 
@@ -135,6 +136,49 @@ final class Workshop {
         w.hand.getNavigation().stop();
     }
 
+    private HandEntity lead() {
+        if (w.role.equals("A")) return w.hand;
+        var actor=w.job.getCompound("A");
+        if (actor.hasUUID("Worker") && w.level.getEntity(actor.getUUID("Worker")) instanceof HandEntity leader
+                && w.band.commander.equals(leader.commander())) return leader;
+        return null;
+    }
+
+    // Each completed leg produces one observation. The order owner's copy refers to the
+    // approach from the bench, so evidence can be reused by a different runner next time.
+    private void journey(CompoundTag claim,BlockPos to,boolean arrived) {
+        if (!claim.contains("From")) return;
+        int ticks=claim.getInt("Leg");
+        var from=BlockPos.of(claim.getLong("From"));
+        var bench=w.site(BOX);
+        var leader=lead();
+        w.hand.mind.lessons.route(from,to,arrived,ticks);
+        if (leader!=null && !to.equals(bench)
+                && (leader!=w.hand || !leader.mind.lessons.sameLeg(bench,from,to))) {
+            // A helper already beside a remote store did not measure the whole trip.
+            if (!arrived || from.closerThan(bench,5))
+                leader.mind.lessons.route(bench,to,arrived,ticks);
+        }
+        claim.remove("From");
+        claim.remove("Leg");
+    }
+
+    private void outcome(CompoundTag claim,WorkLessons.Job job,boolean ok) {
+        int spent=claim.getInt("Effort");
+        var leader=lead();
+        double expected=claim.getDouble("Expected");
+        if (ok) {
+            w.hand.mind.lessons.feedback(w.hand,job,true,spent,expected);
+            if (leader!=null && leader!=w.hand) leader.mind.lessons.feedback(w.hand,job,true,spent,expected);
+        }
+        if (job==WorkLessons.Job.MAKE) {
+            String id=claim.getCompound("Step").getString("Recipe");
+            int duration=claim.getInt("Making");
+            w.hand.mind.lessons.production(id,ok,duration);
+            if (leader!=null && leader!=w.hand) leader.mind.lessons.production(id,ok,duration);
+        }
+    }
+
     private void perform(CompoundTag claim) {
         claim.putLong("Heartbeat",w.now);
         // Make the reservation visible to every worker before an inventory can change.
@@ -145,16 +189,26 @@ final class Workshop {
         String key=returning || making ? BOX : claim.getString("Site");
         var pos=w.site(key);
         if (!returning && !w.bag.isEmpty()) { w.pause("背包已有货物，等待核对"); return; }
-        if (!safe(key) || !HandStorage.inReach(w.level,w.hand,pos)
-                && (w.hand.brain.routeDeferred(pos) || w.hand.jobs.routeTicks>=48 && pos.equals(w.hand.jobs.routeTarget))) {
+        int elapsed=WorkLessons.pulse(claim,w.now);
+        boolean allowed=safe(key);
+        boolean arrived=allowed && HandStorage.inReach(w.level,w.hand,pos);
+        boolean stalled=allowed && !arrived && (w.hand.brain.routeDeferred(pos)
+                || w.hand.jobs.routeTicks>=48 && pos.equals(w.hand.jobs.routeTarget));
+        if (allowed && !making && claim.contains("From")) {
+            claim.putInt("Leg",claim.getInt("Leg")+elapsed);
+            if (arrived || stalled) journey(claim,pos,arrived);
+        }
+        if (!allowed || stalled) {
             if (returning) { w.pause("协作箱不可达，保留货物 "+w.site(BOX).toShortString()); return; }
             if (!making) blocked(key);
             else request.putLong("RetryCraft",w.now+80);
             finish(key+" 被锁、未加载或无安全通道");
             return;
         }
+        WorkLessons.advance(claim,elapsed);
         if (making) {
             if (!atBench(pos,claim.getCompound("Step").contains("Raw"))) { claim.remove("Ready"); return; }
+            if (claim.contains("Ready")) claim.putInt("Making",claim.getInt("Making")+elapsed);
             if (!claim.contains("Ready")) {
                 w.hand.getNavigation().stop();
                 w.hand.swing(InteractionHand.MAIN_HAND);
@@ -183,6 +237,9 @@ final class Workshop {
                 claim.put("Item",w.bag.getItem(SLOT).save(new CompoundTag()));
                 w.pause("协作箱已满，保留未交材料"); return;
             }
+            var manager=lead();
+            if (manager!=null) manager.mind.lessons.reconsider(pos,w.site(claim.getString("Site")));
+            outcome(claim,WorkLessons.Job.HAUL,true);
             w.hand.mind.success(HandMind.Skill.DELIVER,pos);
             claim.putBoolean("Done",true);
             finish("已送回 "+label(ItemStack.of(claim.getCompound("Reserved"))));
@@ -195,6 +252,7 @@ final class Workshop {
                 return;
             }
             if (reason!=null) {
+                if (!step.contains("Raw")) outcome(claim,WorkLessons.Job.MAKE,false);
                 if (reason.contains("缺燃料")) request.putBoolean("FuelNeeded",true);
                 request.putString("Issue",reason);
                 request.putLong("RetryCraft",w.now+40);
@@ -203,6 +261,7 @@ final class Workshop {
             request.remove("Issue");
             request.remove("FuelNeeded");
             w.job.putInt("Crafted",w.job.getInt("Crafted")+1);
+            outcome(claim,step.contains("Raw") ? WorkLessons.Job.SMELT : WorkLessons.Job.MAKE,true);
             w.hand.mind.success(HandMind.Skill.FACTORY,pos);
             w.hand.swing(InteractionHand.MAIN_HAND);
             claim.putBoolean("Done",true);
@@ -220,6 +279,7 @@ final class Workshop {
             observe(key,box);
             if (moved==0) { finish(key+" 未取到，重新核对"); return; }
             claim.putString("Task","送回");
+            claim.putLong("From",w.hand.blockPosition().asLong());
             claim.put("Item",w.bag.getItem(SLOT).save(new CompoundTag()));
             claim.put("Reserved",claim.getCompound("Item").copy());
             w.actor.putString("Message","正在运送 "+label(w.bag.getItem(SLOT)));
@@ -312,9 +372,12 @@ final class Workshop {
             boolean finishing=craft && !task.step.contains("Raw") && task.item.is(target.getItem());
             var candidates=helpers.stream().filter(h -> dest.closerToCenterThan(h.position(),48) && !h.brain.routeDeferred(dest));
             var skill=craft ? HandMind.Skill.FACTORY : HandMind.Skill.DELIVER;
+            var job=!craft ? WorkLessons.Job.HAUL : task.step.contains("Raw") ? WorkLessons.Job.SMELT : WorkLessons.Job.MAKE;
             var pick=finishing ? w.hand : candidates.min(Comparator.comparingDouble(h ->
                     Math.sqrt(dest.distToCenterSqr(h.position()))+h.mind.assignmentCost(skill)
-                            + h.hunger()*.08 - w.hand.mind.bond(h.getUUID())*.35)).orElse(null);
+                            + h.hunger()*.08 - w.hand.mind.bond(h.getUUID())*.35
+                            + h.mind.lessons.routeCost(h.blockPosition(),dest)
+                            + w.hand.mind.lessons.colleague(h.getUUID(),job))).orElse(null);
             if (pick==null && claimed!=0) break;
             if (pick==null) pick=w.hand;
             var actor=w.actor;
@@ -333,6 +396,19 @@ final class Workshop {
             claim.putString("Site",task.source);
             claim.putLong("Since",w.now);
             claim.putLong("Heartbeat",w.now);
+            claim.putLong("Pulse",w.now);
+            double distance=Math.sqrt(dest.distToCenterSqr(pick.position()));
+            if (!craft) {
+                claim.putLong("From",pick.blockPosition().asLong());
+                distance+=Math.sqrt(dest.distSqr(center));
+            }
+            claim.putDouble("Expected",distance*5+(job==WorkLessons.Job.SMELT ? 230 : craft ? 25 : 10));
+            if (!task.action.equals("查仓")) {
+                double past=w.hand.mind.lessons.colleague(pick.getUUID(),job);
+                w.job.putString("Choice",pick.getName().getString()+" "+job.label
+                        +(past<-.4 ? "，有可靠实绩" : past>.4 ? "，复试" : "，按距离和状态选择")
+                        +(craft ? "  "+task.step.getString("Recipe") : "  "+task.source));
+            }
             if (!task.item.isEmpty()) claim.put("Item",task.item.save(new CompoundTag()));
             if (craft) claim.put("Step",task.step);
             actor.put("Claim",claim);
@@ -362,6 +438,7 @@ final class Workshop {
 
         var sites=new ArrayList<String>();
         var checks=new ArrayList<Task>();
+        var detours=new ArrayList<Task>();
         String blocked=null;
         var total=new HashMap<>(local);
         for (var key:STORES) {
@@ -372,7 +449,8 @@ final class Workshop {
                 continue;
             }
             if (!memories.contains(key) || stock.contains("BlockedUntil")) {
-                checks.add(new Task("查仓",key,ItemStack.EMPTY,null));
+                boolean costly=w.hand.mind.lessons.routeCost(w.site(BOX),w.site(key))>5;
+                (costly ? detours : checks).add(new Task("查仓",key,ItemStack.EMPTY,null));
                 continue;
             }
             sites.add(key);
@@ -380,6 +458,10 @@ final class Workshop {
         }
         if (!checks.isEmpty()) { offer(checks); return; }
         var plan=plan(local,total);
+        if (!detours.isEmpty() && (plan.missing!=null || request.getBoolean("FuelNeeded"))) {
+            offer(detours);
+            return;
+        }
         if (plan.missing!=null) {
             if (ready>0 && request.getString("Resume").equals("交货")) { resume(box,ready); return; }
             // Deliver available finished stock even when a recipe is not yet feasible.
@@ -399,7 +481,8 @@ final class Workshop {
         request.remove("Review");
         if (!plan.pull.isEmpty()) {
             var tasks=new ArrayList<Task>();
-            sites.sort(Comparator.comparingDouble(k->w.site(k).distSqr(w.site(BOX))));
+            sites.sort(Comparator.comparingDouble(k->Math.sqrt(w.site(k).distSqr(w.site(BOX)))
+                    +w.hand.mind.lessons.routeCost(w.site(BOX),w.site(k))));
             for (var key:sites) {
                 var stock=memories.getCompound(key);
                 for (var demand:plan.pull.entrySet()) {
@@ -426,7 +509,7 @@ final class Workshop {
     private Plan plan(Map<Item,Integer> local,Map<Item,Integer> total) {
         var next=request.contains("Firing") ? request.getCompound("Firing") : null;
         if (next==null) {
-            var current=new WorkshopRecipes(w.level).plan(target.getItem(),target.getCount(),local,total);
+            var current=new WorkshopRecipes(w.level,w.hand.mind.lessons).plan(target.getItem(),target.getCount(),local,total);
             if (current.missing==null || w.site(WorkshopFurnace.KEY)==null
                     || total.getOrDefault(target.getItem(),0)>local.getOrDefault(target.getItem(),0)) return current;
             next=WorkshopFurnace.find(w.level,target.getItem(),total);

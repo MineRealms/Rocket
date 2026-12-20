@@ -42,6 +42,9 @@ public final class ErrandGameTests {
                 var chunk = new ChunkPos(p);
                 if (level.setChunkForced(chunk.x, chunk.z, true)) forced.add(chunk);
                 level.setBlockAndUpdate(p, Blocks.STONE.defaultBlockState());
+                // The lowest delivery lanes can intersect generated terrain. Clear the test
+                // aisle before the trial builds its own walls, locks and shelves.
+                for (int dy=1;dy<=4;dy++) level.setBlockAndUpdate(p.above(dy),Blocks.AIR.defaultBlockState());
             }
         }
 

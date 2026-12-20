@@ -19,7 +19,7 @@ import static cn.minerealms.astracivilization.bandfolk.CrewOrderTests.*;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class WorkshopTests {
-    private static final class Site {
+    static final class Site {
         final ServerLevel level;
         final GameTestHelper test;
         final Band band=new Band(UUID.randomUUID());

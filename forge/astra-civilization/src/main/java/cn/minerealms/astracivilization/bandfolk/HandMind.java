@@ -23,7 +23,12 @@ final class HandMind {
     static final String KEY = "BandfolkMind";
     private final HandEntity self;
 
-    HandMind(HandEntity self) { this.self = self; }
+    final WorkLessons lessons;
+
+    HandMind(HandEntity self) {
+        this.self = self;
+        lessons = new WorkLessons(self);
+    }
 
     private CompoundTag data() {
         var root = self.getPersistentData();
@@ -160,7 +165,12 @@ final class HandMind {
     }
 
     double assignmentCost(Skill skill) {
-        return stress() * .04 - Math.min(6, practice(skill) * .4);
+        double own=switch(skill) {
+            case DELIVER -> lessons.colleague(self.getUUID(),WorkLessons.Job.HAUL);
+            case FACTORY -> lessons.colleague(self.getUUID(),WorkLessons.Job.MAKE);
+            default -> 0;
+        };
+        return stress() * .04 - Math.min(6, practice(skill) * .4)+own*.3;
     }
 
     int duration(Skill skill, int base) {
@@ -216,6 +226,6 @@ final class HandMind {
             var e = events.getCompound(i);
             text.append("\n").append(Math.max(0, now()-e.getLong("When"))/20).append(" 秒前  ").append(e.getString("What"));
         }
-        return text.toString();
+        return text.append(lessons.report()).toString();
     }
 }

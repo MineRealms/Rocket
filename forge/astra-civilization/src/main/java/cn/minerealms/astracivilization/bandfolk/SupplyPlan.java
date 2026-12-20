@@ -62,17 +62,25 @@ final class SupplyPlan {
                 fail(s, Failure.BLOCKED);
                 continue;
             }
-            if (state.getString("Choice").equals(s.key)) return s;
+            if (state.getString("Choice").equals(s.key)) {
+                WorkLessons.advance(state,WorkLessons.pulse(state,now));
+                return s;
+            }
             // Estimate travel to the store and on to the job, not just the nearest chest.
             double cost = Math.sqrt(s.pos.distToCenterSqr(hand.position()))
                     + (destination == null ? 0 : Math.sqrt(s.pos.distSqr(destination)) * .7)
                     + n.getInt("Misses") * Math.max(0, 1 - (now - n.getLong("Last")) / 600.0) * 3;
+            double history=hand.mind.lessons.routeCost(hand.blockPosition(),s.pos);
+            if (history!=0 && !HandStorage.inReach(level,hand,s.pos)) cost+=history;
             if (n.contains("Success") && now - n.getLong("Success") < 1200) cost -= 3;
             if (cost < low) { best = s; low = cost; }
         }
         if (best != null) {
             state.putString("Choice",best.key);
             state.putLong("Start", now);
+            state.putLong("Origin",hand.blockPosition().asLong());
+            state.putLong("Pulse",now);
+            state.putInt("Effort",0);
             state.putLong("At",hand.blockPosition().asLong());
         }
         return best;
@@ -87,7 +95,16 @@ final class SupplyPlan {
         return now - state.getLong("Start") >= 80;
     }
 
+    // Unloaded destinations and rejected candidates have not actually been attempted.
+    private void trip(Site site,boolean reached) {
+        if (!site.key.equals(state.getString("Choice")) || !state.contains("Origin")
+                || !level.hasChunkAt(site.pos) || !site.pos.closerToCenterThan(hand.position(),48)) return;
+        int ticks=state.getInt("Effort")+WorkLessons.pulse(state,now);
+        hand.mind.lessons.route(BlockPos.of(state.getLong("Origin")),site.pos,reached,ticks);
+    }
+
     void fail(Site s, Failure why) {
+        trip(s,why!=Failure.BLOCKED);
         var n = note(s);
         int times = now - n.getLong("Last") > 600 ? 1 : Math.min(4, n.getInt("Misses")+1);
         n.putInt("Misses",times);
@@ -110,6 +127,7 @@ final class SupplyPlan {
     }
 
     void success(Site s) {
+        trip(s,true);
         var n = note(s);
         endSweep();
         n.remove("Retry");

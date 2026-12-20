@@ -192,12 +192,17 @@ final class HandDelivery {
         task.putLong("Finished", level.getGameTime());
         if (why == Reason.CANCELLED) task.putInt("Interventions", task.getInt("Interventions") + 1);
         if (why != Reason.NONE) task.putString("Reason", why.name());
+        if (why==Reason.NONE && remaining()==0)
+            hand.mind.lessons.feedback(hand,WorkLessons.Job.HAUL,true,task.getInt("Effort"),task.getDouble("Estimate")+20);
         if (task.hasUUID("Sender") && level.getEntity(task.getUUID("Sender")) instanceof HandEntity sender) {
             var parent = sender.jobs.delivery;
             if (parent.task.hasUUID("Id") && parent.task.getUUID("Id").equals(task.getUUID("Id"))) {
                 if (why != Reason.CANCELLED && why != Reason.WRONG_ORDER) {
                     parent.memory.rate(hand.getUUID(), "Promises", remaining() == 0, level.getGameTime());
                     sender.mind.receipt(hand, remaining() == 0);
+                    if (remaining()==0)
+                        sender.mind.lessons.feedback(hand,WorkLessons.Job.HAUL,true,
+                                task.getInt("Effort"),task.getDouble("Estimate")+20);
                 }
                 parent.task.remove("Assigned");
                 parent.task.putInt("Remaining", remaining());
@@ -237,6 +242,7 @@ final class HandDelivery {
         if (task.hasUUID("Sender") || hand.jobs.isCarrying()) return false;
         var helpers = colleagues(level, hand, band);
         helpers.sort(Comparator.comparingDouble(h -> h.mind.assignmentCost(HandMind.Skill.DELIVER)
+                + hand.mind.lessons.colleague(h.getUUID(),WorkLessons.Job.HAUL)
                 - 2 * memory.rating(h.getUUID(), "Promises") - hand.mind.bond(h.getUUID())));
         for (var other : helpers) {
             if (locked != null && !HandStorage.unlocks(level, locked, other)) continue;
@@ -270,7 +276,8 @@ final class HandDelivery {
             if (!carrying && (!HandJobs.availableTo(level, source, hand) || memory.deferred(source, goods.name(), now)
                     || hand.brain.routeDeferred(source))) continue;
             boolean close = !carrying && HandStorage.inReach(level, hand, source);
-            double walk = carrying || close ? 0 : memory.cost(here, source, now);
+            double walk = carrying || close ? 0 : memory.cost(here, source, now)
+                    + hand.mind.lessons.routeCost(here,source);
             double doubt = carrying ? 0 : memory.risk(source, goods.name(), now)
                     + (close ? 0 : memory.uncertainty(source, goods.name(), now));
             for (var target : targets) {
@@ -294,6 +301,7 @@ final class HandDelivery {
             walking = goal;
             origin = hand.blockPosition();
             startedWalk = now;
+            task.putDouble("Estimate",task.getDouble("Estimate")+5*Math.sqrt(origin.distSqr(goal)));
         }
         if (now - startedWalk < 200 && level.hasChunkAt(goal)) {
             if (hand.brain.walkToStorage(goal, 1.05) || !hand.brain.routeDeferred(goal))
@@ -304,6 +312,7 @@ final class HandDelivery {
         boolean door = hit.getBlockPos().closerToCenterThan(hand.position(), 8)
                 && level.getBlockState(hit.getBlockPos()).is(Blocks.IRON_DOOR);
         memory.travelled(origin, goal, false, now - startedWalk, now);
+        if (level.hasChunkAt(goal)) hand.mind.lessons.route(origin,goal,false,(int)(now-startedWalk));
         return Result.fail(action, door ? Reason.DOOR : Reason.BLOCKED);
     }
 
@@ -330,6 +339,7 @@ final class HandDelivery {
         if (!HandStorage.inReach(level, hand, pos)) return Result.fail(action, Reason.BLOCKED);
         if (walking != null && walking.equals(pos)) {
             memory.travelled(origin, pos, true, now - startedWalk, now);
+            hand.mind.lessons.route(origin,pos,true,(int)(now-startedWalk));
             walking = null;
         }
         hand.getNavigation().stop();
@@ -460,6 +470,8 @@ final class HandDelivery {
                 HandJobs.release(level, hand);
                 walking = null;
             }
+            int elapsed=WorkLessons.pulse(task,now);
+            if (plan.first()!=Action.WAIT) WorkLessons.advance(task,elapsed);
             var result = execute(level, hand, band, plan, pos);
             if (!active()) return;
             if (result.action() == Action.WAIT) {

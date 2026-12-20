@@ -244,8 +244,10 @@ final class CrewOrders {
             var source = band.workOrder.getCompound(row.getString("Box"));
             if (b!=null && source.contains("At")) {
                 var site = BlockPos.of(source.getLong("At"));
-                first += Math.sqrt(a.blockPosition().distSqr(site));
-                second += Math.sqrt(b.blockPosition().distSqr(site));
+                first += Math.sqrt(a.blockPosition().distSqr(site))+a.mind.lessons.routeCost(a.blockPosition(),site)
+                        +a.mind.lessons.colleague(a.getUUID(),WorkLessons.Job.HAUL);
+                second += Math.sqrt(b.blockPosition().distSqr(site))+b.mind.lessons.routeCost(b.blockPosition(),site)
+                        +b.mind.lessons.colleague(b.getUUID(),WorkLessons.Job.HAUL);
             }
             if (first<second || b==null) { row.putString("Carrier","A"); loadA++; }
             else { row.putString("Carrier","B"); loadB++; }

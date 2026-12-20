@@ -20,6 +20,7 @@ final class WorkshopRecipes {
     private static final Map<RecipeManager,Map<Item,List<CraftingRecipe>>> INDEX = new WeakHashMap<>();
     private final ServerLevel level;
     private final Map<Item,List<CraftingRecipe>> recipes;
+    private final WorkLessons lessons;
     private int budget = 384;
     private static final int DEPTH = 5;
 
@@ -27,7 +28,8 @@ final class WorkshopRecipes {
         if (event.getPlayer()==null) INDEX.clear();
     }
 
-    WorkshopRecipes(ServerLevel level) {
+    WorkshopRecipes(ServerLevel level,WorkLessons lessons) {
+        this.lessons=lessons;
         this.level = level;
         recipes = INDEX.computeIfAbsent(level.getRecipeManager(), manager -> {
             Map<Item,List<CraftingRecipe>> index = new HashMap<>();
@@ -62,6 +64,7 @@ final class WorkshopRecipes {
         CompoundTag next;
         Item missing;
         int shortage, cycles;
+        double learned;
         Plan(Map<Item,Integer> bench,Map<Item,Integer> total) {
             left = new HashMap<>(total);
             local = new HashMap<>(bench);
@@ -73,8 +76,9 @@ final class WorkshopRecipes {
             missing = other.missing;
             shortage = other.shortage;
             cycles = other.cycles;
+            learned = other.learned;
         }
-        int cost() { return cycles * 3 + pull.size() * 5; }
+        double cost() { return cycles * 3 + pull.size() * 5 + learned; }
         void consume(Item item,int n) {
             left.merge(item,-n,Integer::sum);
             int here = Math.min(n,local.getOrDefault(item,0));
@@ -196,6 +200,7 @@ final class WorkshopRecipes {
                 trial.local.merge(item,extra,Integer::sum);
                 if (trial.next==null) trial.next=step;
                 trial.cycles+=runs;
+                trial.learned+=runs*lessons.method(recipe.getId().toString());
                 if (best==null || trial.cost()<best.cost()) best=trial;
             }
             parents.remove(item);

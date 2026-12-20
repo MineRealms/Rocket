@@ -42,6 +42,8 @@ public class WorkshopRestart {
             t.succeedWhen(()->{
                 t.assertTrue(mover.jobs.freight.countItem(Items.EMERALD)==16 && from.countItem(Items.EMERALD)==1
                         && CrewOrder.matches(job,"H1",mover.getUUID()),"Expected one courier "+CrewOrders.summary(band.workOrder));
+                t.assertTrue(mover.mind.lessons.report().contains("路线"),"No actual journey recorded");
+                job.putString("SavedTrip",mover.mind.lessons.report());
                 lead.setNoAi(true);
                 mover.setNoAi(true);
                 data.setDirty();
@@ -60,6 +62,8 @@ public class WorkshopRestart {
             if (!loaded[0]) {
                 t.assertTrue(mover.jobs.freight.countItem(Items.EMERALD)==16
                         && job.getCompound("H1").getCompound("Claim").getString("Task").equals("送回"),"Missing receipt");
+                t.assertTrue(!job.getString("SavedTrip").isEmpty() && job.getString("SavedTrip").equals(mover.mind.lessons.report()),
+                        "Lost learning during restart");
                 lead.setNoAi(false);
                 mover.setNoAi(false);
                 loaded[0]=true;
@@ -69,7 +73,9 @@ public class WorkshopRestart {
                     && ((Container)level.getBlockEntity(p.west(5))).countItem(Items.EMERALD)==1
                     && ((Container)level.getBlockEntity(p.east(3))).countItem(Items.EMERALD)==16,
                     "Cargo after restart "+CrewOrders.summary(team.workOrder));
-            com.mojang.logging.LogUtils.getLogger().info("GROUP_RESTART_OK ticket={} carrier={} delivered=16 source=1",job.getUUID("Id"),runner);
+            t.assertTrue(lead.mind.lessons.colleague(runner,WorkLessons.Job.HAUL)<0,
+                    "Lead never received the delivery result "+lead.mind.lessons.report());
+            com.mojang.logging.LogUtils.getLogger().info("GROUP_RESTART_OK ticket={} carrier={} delivered=16 source=1 learned=true",job.getUUID("Id"),runner);
             level.setChunkForced(chunk.x,chunk.z,false);
         });
     }
