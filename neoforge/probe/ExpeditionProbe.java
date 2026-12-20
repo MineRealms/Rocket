@@ -1,20 +1,17 @@
 package test;
 
 import cn.minerealms.ImmersiveAstra.equipment.EvaSuitPower;
-import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
+import cn.minerealms.ImmersiveAstra.expedition.ExpeditionMenu;
 import cn.minerealms.ImmersiveAstra.expedition.Expeditions.Route;
 import cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform;
 import cn.minerealms.ImmersiveAstra.lunar.LunarSystems;
 import cn.minerealms.ImmersiveAstra.station.StationSystems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.inventory.ClickType;
-import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
@@ -45,35 +42,34 @@ final class ExpeditionProbe {
         }
     }
 
-    private record Trip(Route route, String motor, String tier, int cells, int ticks, Suit suit, int slot) {
+    private record Trip(Route route, String motor, String tier, int cells, int ticks, Suit suit) {
         String command() { return "ia expedition " + route.name().toLowerCase(Locale.ROOT); }
         Item drive() { return item(motor + "_drive"); }
         Item cell() { return item(motor + "_cell"); }
     }
 
     private static final List<Trip> TRIPS = List.of(
-            new Trip(Route.MARS, "argon", "IV", 2, 160, Suit.STANDARD, 10),
-            new Trip(Route.BELT_SURVEY, "argon", "IV", 3, 200, Suit.STANDARD, 11),
-            new Trip(Route.VENUS, "xenon", "LuV", 3, 240, Suit.STANDARD, 12),
-            new Trip(Route.MERCURY, "xenon", "LuV", 4, 300, Suit.STANDARD, 13),
-            new Trip(Route.PROXIMA, "helium", "ZPM", 8, 500, Suit.STANDARD, 14),
-            new Trip(Route.CERES, "xenon", "LuV", 4, 320, Suit.COLD, 19),
-            new Trip(Route.JUPITER_ORBIT, "helium", "ZPM", 4, 360, Suit.COLD, 20),
-            new Trip(Route.IO, "helium", "ZPM", 5, 380, Suit.HOT, 21),
-            new Trip(Route.EUROPA, "helium", "ZPM", 5, 400, Suit.COLD, 22),
-            new Trip(Route.GANYMEDE, "helium", "ZPM", 6, 420, Suit.COLD, 23),
-            new Trip(Route.SATURN_RINGS, "krypton", "UV", 4, 460, Suit.COLD, 24),
-            new Trip(Route.ENCELADUS, "krypton", "UV", 5, 480, Suit.COLD, 25),
-            new Trip(Route.TITAN, "krypton", "UV", 6, 500, Suit.COLD, 28),
-            new Trip(Route.PLUTO, "krypton", "UV", 8, 600, Suit.COLD, 29),
-            new Trip(Route.BARNARDA_C, "krypton", "UV", 12, 720, Suit.COLD, 30)
+            new Trip(Route.MARS, "argon", "IV", 2, 160, Suit.STANDARD),
+            new Trip(Route.BELT_SURVEY, "argon", "IV", 3, 200, Suit.STANDARD),
+            new Trip(Route.VENUS, "xenon", "LuV", 3, 240, Suit.STANDARD),
+            new Trip(Route.MERCURY, "xenon", "LuV", 4, 300, Suit.STANDARD),
+            new Trip(Route.PROXIMA, "helium", "ZPM", 8, 500, Suit.STANDARD),
+            new Trip(Route.CERES, "xenon", "LuV", 4, 320, Suit.COLD),
+            new Trip(Route.JUPITER_ORBIT, "helium", "ZPM", 4, 360, Suit.COLD),
+            new Trip(Route.IO, "helium", "ZPM", 5, 380, Suit.HOT),
+            new Trip(Route.EUROPA, "helium", "ZPM", 5, 400, Suit.COLD),
+            new Trip(Route.GANYMEDE, "helium", "ZPM", 6, 420, Suit.COLD),
+            new Trip(Route.SATURN_RINGS, "krypton", "UV", 4, 460, Suit.COLD),
+            new Trip(Route.ENCELADUS, "krypton", "UV", 5, 480, Suit.COLD),
+            new Trip(Route.TITAN, "krypton", "UV", 6, 500, Suit.COLD),
+            new Trip(Route.PLUTO, "krypton", "UV", 8, 600, Suit.COLD),
+            new Trip(Route.BARNARDA_C, "krypton", "UV", 12, 720, Suit.COLD)
     );
 
     private static final int ATLAS_SLOT = 0;
     private static final int DRIVE_SLOT = 1;
     private static final int FARE_SLOT = 2;
     private static final int PACK_SLOT = 3;
-    private static final int RETURN_TILE = 34;
 
     private static int index = -1;
     private static long since;
@@ -109,11 +105,15 @@ final class ExpeditionProbe {
             } else {
                 if (!stationReady(player, space, trip, now)) return false;
                 checkSurvivalGates(player, trip);
-                if (index == 0) checkChart(player);
                 if (trip.route() == Route.SATURN_RINGS) {
-                    run(player, "expedition");
-                    player.containerMenu.clicked(trip.slot(), 0, ClickType.PICKUP, player);
+                    var menu = openChart(player);
+                    int action = trip.route().ordinal();
+                    if (!menu.canAction(action) || !menu.clickMenuButton(player, action)
+                            || player.containerMenu != player.inventoryMenu) {
+                        throw new AssertionError("Chart failed to launch " + trip.route());
+                    }
                 } else {
+                    if (index == 0) checkChart(player);
                     run(player, trip.command());
                 }
             }
@@ -166,25 +166,43 @@ final class ExpeditionProbe {
         return true;
     }
 
+    private static ExpeditionMenu openChart(ServerPlayer player) throws Exception {
+        run(player, "ia expedition");
+        if (!(player.containerMenu instanceof ExpeditionMenu menu)
+                || menu.getType() != ExpeditionPlatform.MENU.get() || !menu.slots.isEmpty())
+            throw new AssertionError("Expected a dedicated orbital chart without item slots");
+        return menu;
+    }
+
     private static void checkChart(ServerPlayer player) throws Exception {
-        run(player, "expedition");
-        var menu = player.containerMenu;
-        if (menu.getType() != MenuType.GENERIC_9x4 || !menu.getSlot(RETURN_TILE).getItem().is(item("transfer_pod")))
-            throw new AssertionError("Wrong orbital atlas menu or return tile");
+        var menu = openChart(player);
+        if (ExpeditionMenu.ROUTES.size() != TRIPS.size() || !menu.canAction(Route.MARS.ordinal())
+                || menu.canAction(ExpeditionMenu.RETURN) || menu.clickMenuButton(player, ExpeditionMenu.RETURN))
+            throw new AssertionError("Incorrect chart actions at the home station");
         for (var trip : TRIPS) {
-            var stack = menu.getSlot(trip.slot()).getItem();
-            if (!stack.is(trip.drive()) || !(stack.getHoverName().getContents() instanceof TranslatableContents label)
-                    || label.getArgs().length != 4 || !trip.tier().equals(label.getArgs()[1])
-                    || !Integer.valueOf(trip.cells()).equals(label.getArgs()[3])) {
+            var view = ExpeditionMenu.ROUTES.get(trip.route().ordinal());
+            String thermal = trip.suit() == Suit.STANDARD ? "none" : trip.suit().name().toLowerCase(Locale.ROOT);
+            if (!view.code().equals(trip.route().name().toLowerCase(Locale.ROOT))
+                    || !view.dimension().equals(trip.route().world.location())
+                    || !view.motor().equals(trip.motor()) || !view.tier().equals(trip.tier())
+                    || view.cells() != trip.cells() || view.durationSeconds() * 20 != trip.ticks()
+                    || !view.thermal().equals(thermal)) {
                 throw new AssertionError("Incorrect chart destination or fare for " + trip.route());
             }
         }
+        if (menu.clickMenuButton(player, Route.SATURN_RINGS.ordinal()) || player.containerMenu != menu)
+            throw new AssertionError("Chart accepted the Saturn route with only Mars supplies");
         player.closeContainer();
     }
 
     private static void checkLanding(ServerPlayer player, Trip trip) throws Exception {
         var level = player.serverLevel();
         var floor = player.blockPosition().below();
+        if (trip.route() == Route.SATURN_RINGS) {
+            if (!openChart(player).canAction(ExpeditionMenu.RETURN))
+                throw new AssertionError("Missing return action after arrival");
+            player.closeContainer();
+        }
         if (!level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP))
             throw new AssertionError("Unsupported arrival on " + trip.route());
         if (trip.route() == Route.BELT_SURVEY) {

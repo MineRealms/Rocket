@@ -50,14 +50,11 @@ assert all(row[0].lower() == path_from_key(row[1]) for row in routes[5:])
 assert [int(row[4]) for row in routes[5:]] == [4,4,5,5,6,4,5,6,8,12]
 assert [row[2] for row in routes[5:]] == ['xenon'] + ['helium'] * 4 + ['krypton'] * 5
 assert all(row[6] == ('HOT_GEAR' if row[0] == 'IO' else 'COLD_GEAR') for row in routes[5:])
-slots = list(map(int, re.search(r'ROUTE_SLOTS = \{([^}]+)', java)[1].split(',')))
-assert len(routes) == len(slots) == len(set(slots))
-assert all(0 <= slot < 34 for slot in slots)
-assert 'MenuType.GENERIC_9x4' in java and 'RETURN_SLOT = 34' in java
+assert len(routes) == len({row[0] for row in routes}) == len({row[1] for row in routes})
 probe = (root / 'neoforge/probe/ExpeditionProbe.java').read_text(encoding='utf-8')
-probe_rows = re.findall(r'new Trip\(Route\.([A-Z_]+), "([^"]+)", "([^"]+)", (\d+), (\d+), Suit\.([A-Z]+), (\d+)\)', probe)
-expected_rows = [(route, motor, tier, fare, ticks, gear.removesuffix('_GEAR') or 'STANDARD', str(slot))
-                 for (route, _, motor, tier, fare, ticks, gear), slot in zip(routes, slots, strict=True)]
+probe_rows = re.findall(r'new Trip\(Route\.([A-Z_]+), "([^"]+)", "([^"]+)", (\d+), (\d+), Suit\.([A-Z]+)\)', probe)
+expected_rows = [(route, motor, tier, fare, ticks, gear.removesuffix('_GEAR') or 'STANDARD')
+                 for route, _, motor, tier, fare, ticks, gear in routes]
 assert probe_rows == expected_rows, 'Live probe expectations differ from the available routes'
 series = (common_java / 'planetary/PlanetSeries.java').read_text(encoding='utf-8')
 planets = re.search(r'PLANETS = \{([^}]+)}', series)[1]
