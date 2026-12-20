@@ -27,6 +27,9 @@ public final class CreativeInventory {
                     return new ItemStack(icon == Items.AIR ? Items.COMPASS : icon);
                 })
                 .displayItems((parameters, output) -> {
+                    if (page == CatalogPage.EXPLORATION && loaded.test("tacz")) {
+                        cn.minerealms.ImmersiveAstra.compat.tacz.TaczIntegration.addExplorationItems(output);
+                    }
                     for (var entry : entries) {
                         if (!entry.requires().met(loaded)) continue;
                         var item = resolve(entry.id());

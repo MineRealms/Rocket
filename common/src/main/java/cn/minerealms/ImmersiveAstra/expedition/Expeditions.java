@@ -437,7 +437,8 @@ public final class Expeditions {
                         || floor.is(Blocks.POWDER_SNOW) || floor.is(Blocks.SWEET_BERRY_BUSH)
                         || !level.getBlockState(feet).isAir() || !level.getBlockState(feet.above()).isAir()) continue;
                 var box=p.getBoundingBox().move(Vec3.atBottomCenterOf(feet).subtract(p.position()));
-                if(!level.containsAnyLiquid(box) && level.noCollision(p,box)
+                if(!cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids.intersects(level,box)
+                        && !level.containsAnyLiquid(box) && level.noCollision(p,box)
                         && level.getEntities(p,box,e->e instanceof Player).isEmpty()) {
                     if (!preferLevel || flatApproach(level, feet)) return feet;
                     if (alternate == null) alternate = feet;

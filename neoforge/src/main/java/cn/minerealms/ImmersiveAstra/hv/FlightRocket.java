@@ -457,6 +457,8 @@ public class FlightRocket extends Entity {
             entityData.set(CREW, true);
             computer.loadPayload(vehicle().payloadMass + HvCargo.CREW_MASS * getPassengers().size() + luggageItems() * HvCargo.ITEM_MASS);
         }
+        if (vehicle() == HvVehicle.L10 && L10Relays.loaded(this))
+            computer.loadPayload(vehicle().payloadMass + HvCargo.L10_RELAY_MASS);
         computer.begin();
         notifyOwner((ServerLevel)level(), "launched");
         return true;
@@ -556,6 +558,10 @@ public class FlightRocket extends Entity {
             computer.step(.05);
             if (isFreight() && countdown && computer.phase() == HvFlightComputer.Phase.IGNITION)
                 FreightData.get(level.getServer()).launched(this);
+            if (vehicle() == HvVehicle.L10 && computer.phase() == HvFlightComputer.Phase.ORBIT
+                    && computer.verifiedOrbit() && crossings == 1 && getPersistentData().contains("AstraSite")
+                    && L10Relays.deploy(this, owner, BlockPos.of(getPersistentData().getLong("AstraSite"))))
+                computer.unloadPayload(vehicle().payloadMass);
             if (vehicle().orbitalDelivery() && computer.phase() == HvFlightComputer.Phase.ORBIT) {
                 if (isCrewed()) {
                     sync();
@@ -665,6 +671,9 @@ public class FlightRocket extends Entity {
         if (isFreight()) return InteractionResult.PASS;
         if (staged() || level().isClientSide && phase() == HvFlightComputer.Phase.PAD && vehicle() == HvVehicle.C20) {
             if (level().isClientSide) return InteractionResult.SUCCESS;
+            if (hand == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && player instanceof ServerPlayer pilot
+                    && vehicle() == HvVehicle.L10 && ownedBy(pilot) && getPersistentData().contains("AstraSite")
+                    && (L10Relays.load(this, pilot, hand) || L10Relays.unload(this, pilot, hand))) return InteractionResult.CONSUME;
             return player instanceof ServerPlayer guest && boardCrew(guest) ? InteractionResult.CONSUME : InteractionResult.FAIL;
         }
         if (entityData.get(PARKED)) {

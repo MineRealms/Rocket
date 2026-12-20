@@ -267,8 +267,10 @@ public final class AuditFixesFixture {
         moon.setBlockAndUpdate(terminal,FreightBlocks.RECEIVE.get().defaultBlockState());
         moon.setBlockAndUpdate(terminal.north(),FreightBlocks.SEND.get().defaultBlockState());
         var freight=FreightData.get(moon.getServer());
-        var supplies=freight.place(new FreightAddress(moon,terminal),owner,false);
-        var ore=freight.place(new FreightAddress(moon,terminal.north()),owner,true);
+        ((FreightPortBlockEntity)moon.getBlockEntity(terminal)).claim(owner);
+        ((FreightPortBlockEntity)moon.getBlockEntity(terminal.north())).claim(owner);
+        var supplies=freight.port(new FreightAddress(moon,terminal));
+        var ore=freight.port(new FreightAddress(moon,terminal.north()));
         ore.receive(List.of(new ItemStack(LunarContent.ICE_SAMPLE.get(),5)));
         var docked=tag.copy();docked.putString("Phase","LANDED");
         docked.putUUID("LunarSupplyBus",supplies.id);docked.putUUID("LunarSampleBus",ore.id);

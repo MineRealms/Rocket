@@ -48,7 +48,14 @@ public final class FreightPortBlockEntity extends BlockEntity implements IUIHold
     }
     FreightAddress address() { return new FreightAddress(level.dimension(), worldPosition); }
     FreightPort port() {
-        return level instanceof ServerLevel server ? FreightData.get(server.getServer()).port(address()) : null;
+        if (!(level instanceof ServerLevel server) || isRemoved()) return null;
+        var port = FreightData.get(server.getServer()).port(address());
+        return port != null && matches(port) ? port : null;
+    }
+
+    boolean matches(FreightPort port) {
+        return port.present && port.owner.equals(owner) && port.industrial.isEmpty()
+                && role() == (port.sending ? FreightBlocks.Role.SEND : FreightBlocks.Role.RECEIVE);
     }
 
     @Override

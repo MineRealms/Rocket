@@ -18,7 +18,15 @@ final class Hull {
     final AABB bounds;
     final BlockPos crate;
     final BlockPos pivot;
-    Hull(List<Cell> input) {
+    final boolean natural;
+    Hull(List<Cell> input) { this(input, false); }
+
+    static Hull natural(List<Cell> input) { return new Hull(input, true); }
+
+    private Hull(List<Cell> input, boolean natural) {
+        this.natural = natural;
+        if (natural && input.size() > 31)
+            throw new IllegalArgumentException("Invalid natural fragment size");
         if(input.isEmpty() || input.size()>LIMIT)throw new IllegalArgumentException("Invalid hull size");
         var map=new LinkedHashMap<BlockPos,BlockState>();
         BlockPos cargo=null,clamp=null;
@@ -26,6 +34,8 @@ final class Hull {
             var p=c.pos;
             if(Math.abs((long)p.getX())>6||Math.abs((long)p.getZ())>6||p.getY()<0||p.getY()>=6
                     ||map.put(p,c.state)!=null||!Salvage.allowed(c.state))throw new IllegalArgumentException("Invalid salvage cell "+p);
+            if (natural && (!Salvage.naturalMaterial(c.state) || !c.state.equals(input.get(0).state)))
+                throw new IllegalArgumentException("Invalid natural chip material");
             if(c.state.is(Blocks.BARREL)){
                 if(cargo!=null)throw new IllegalArgumentException("Duplicate cargo");
                 cargo=p;
@@ -35,7 +45,7 @@ final class Hull {
                 clamp=p;
             }
         }
-        if(clamp==null||cargo==null)throw new IllegalArgumentException("Incomplete salvage module");
+        if(!natural&&(clamp==null||cargo==null))throw new IllegalArgumentException("Incomplete salvage module");
         pivot=clamp;
         crate=cargo;
         cells=List.copyOf(input);
@@ -64,9 +74,18 @@ final class Hull {
         bounds=union;
     }
     Hull turn(){
+        if (natural) throw new IllegalStateException("Natural fragments use their own axis");
         return new Hull(cells.stream().map(c->new Cell(c.pos.rotate(Rotation.CLOCKWISE_90),
                 c.state.rotate(Rotation.CLOCKWISE_90))).toList());
     }
+
+    Hull tumble(int radius) {
+        return natural(cells.stream().map(cell -> {
+            var pos = cell.pos();
+            return new Cell(new BlockPos(pos.getX(), radius - pos.getZ(), pos.getY() - radius), cell.state());
+        }).toList());
+    }
+
     boolean intersects(Vec3 origin,AABB test) {
         if(!bounds.move(origin).intersects(test))return false;
         for(var box:boxes)if(box.move(origin).intersects(test))return true;
@@ -74,6 +93,7 @@ final class Hull {
     }
     CompoundTag encode(){
         var t=new CompoundTag();
+        if (natural) t.putBoolean("Natural", true);
         var palette=new ListTag();
         var index=new LinkedHashMap<BlockState,Integer>();
         int[] packed=new int[cells.size()];
@@ -100,6 +120,6 @@ final class Hull {
         }
         var cells=new ArrayList<Cell>();
         for(int key:packed) cells.add(new Cell(new BlockPos(((key>>8)&15)-8,(key>>4)&15,(key&15)-8),states.get(key>>>16)));
-        return new Hull(cells);
+        return new Hull(cells, t.getBoolean("Natural"));
     }
 }

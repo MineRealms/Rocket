@@ -1,5 +1,6 @@
 package cn.minerealms.ImmersiveAstra.belt.salvage;
 
+import cn.minerealms.ImmersiveAstra.belt.asteroid.DebrisWork;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.*;
@@ -23,22 +24,41 @@ final class SalvageBook {
         final UUID id;
         UUID owner;
         String dimension,sourceWorld="",releaseWorld="";
-        BlockPos source,release;
-        transient boolean verifySource;
+        BlockPos source,release,naturalBody,ruinOrigin;
+        int naturalRadius;
+        Row subfragment;
+        final Row parent;
+        transient boolean verifySource,naturalReady;
         State state;
         Vec3 pos,target;
         Hull hull;
         CompoundTag cargo=new CompoundTag();
-        boolean towing,delivered;
+        boolean towing,delivered,spinning;
         long revision;
         transient boolean dirty;
         transient MovingHull view;
         transient UUID editor;
         Row(UUID id,ServerLevel level,Vec3 pos,UUID owner,Hull hull){
-            this.id=id;this.pos=pos;this.owner=owner;this.hull=hull;
+            this.id=id;this.pos=pos;this.owner=owner;this.hull=hull;parent=null;
             dimension=dim(level);state=State.DRIFT;
+            if (hull.natural) naturalRadius = hull.cells.size() == 5 ? 1 : 2;
         }
-        Row(CompoundTag t){
+
+        Row(Row parent, UUID id, Vec3 position, Hull part) {
+            this.parent = parent;
+            this.id = id;
+            owner = parent.owner;
+            dimension = parent.dimension;
+            pos = position;
+            hull = part;
+            naturalRadius = parent.naturalRadius;
+            state = State.DRIFT;
+        }
+
+        Row(CompoundTag t) { this(t, null); }
+
+        private Row(CompoundTag t, Row parent){
+            this.parent = parent;
             if(t.getInt("Schema")!=1)throw new IllegalArgumentException("Unknown salvage schema");
             id=t.getUUID("Id");owner=t.hasUUID("Owner")?t.getUUID("Owner"):null;
             state=State.valueOf(t.getString("State"));
@@ -53,7 +73,52 @@ final class SalvageBook {
                 release=BlockPos.of(t.getLong("Release"));releaseWorld=t.getString("ReleaseWorld");
             }
             hull=Hull.decode(t.getCompound("Hull"));
+            if (t.contains("RuinOrigin")) ruinOrigin = BlockPos.of(t.getLong("RuinOrigin"));
+            if (t.contains("NaturalBody")) naturalBody = BlockPos.of(t.getLong("NaturalBody"));
+            if (hull.natural != (naturalBody != null || parent != null))
+                throw new IllegalArgumentException("Invalid natural salvage ownership");
+            if (hull.natural) {
+                naturalRadius = parent != null ? parent.naturalRadius : t.contains("NaturalRadius")
+                        ? t.getInt("NaturalRadius") : hull.cells.size() == 5 ? 1 : 2;
+                spinning = t.getBoolean("Spinning");
+                if (owner == null || !cargo.isEmpty() || delivered || ruinOrigin != null
+                        || naturalRadius < 1 || naturalRadius > 2 || !validNaturalBounds())
+                    throw new IllegalArgumentException("Invalid natural salvage manifest");
+                if (parent == null) {
+                    if (source == null || !sourceWorld.equals(dimension) || state != State.DRIFT && state != State.CUT)
+                        throw new IllegalArgumentException("Invalid natural salvage source");
+                    if (t.contains("Subfragment")) {
+                        if (state != State.DRIFT) throw new IllegalArgumentException("Split cut intent");
+                        subfragment = new Row(t.getCompound("Subfragment"), this);
+                    }
+                    int cells = hull.cells.size() + (subfragment == null ? 0 : subfragment.hull.cells.size());
+                    if (cells != (naturalRadius == 1 ? 5 : 31))
+                        throw new IllegalArgumentException("Natural salvage volume mismatch");
+                } else if (naturalBody != null || source != null || state != State.DRIFT || !owner.equals(parent.owner)
+                        || !dimension.equals(parent.dimension) || id.equals(parent.id) || t.contains("Subfragment")
+                        || !hull.cells.get(0).state().equals(parent.hull.cells.get(0).state()))
+                    throw new IllegalArgumentException("Invalid natural subfragment");
+            } else if (t.contains("Subfragment")) {
+                throw new IllegalArgumentException("Cargo cannot have a natural subfragment");
+            }
         }
+
+        private boolean validNaturalBounds() {
+            return hull.cells.stream().allMatch(cell -> {
+                var p = cell.pos();
+                return Math.abs(p.getX()) <= naturalRadius && Math.abs(p.getZ()) <= naturalRadius
+                        && p.getY() >= 0 && p.getY() <= naturalRadius * 2;
+            });
+        }
+
+        DebrisWork.Detachment detachment() {
+            return new DebrisWork.Detachment(naturalBody, source, DebrisWork.originalOffsets(naturalRadius),
+                    hull.cells.get(0).state());
+        }
+
+        Row journal() { return parent == null ? this : parent; }
+
+        boolean readyNatural() { return journal().naturalReady; }
         private static Vec3 read(CompoundTag t,String name){
             var data=t.getList(name,Tag.TAG_DOUBLE);
             if(data.size()!=3)throw new IllegalArgumentException("Invalid salvage position");
@@ -74,6 +139,13 @@ final class SalvageBook {
             t.putLong("Revision",revision);t.putBoolean("Tow",towing);t.putBoolean("Delivered",delivered);
             if(source!=null){t.putLong("Source",source.asLong());t.putString("SourceWorld",sourceWorld);}
             if(release!=null){t.putLong("Release",release.asLong());t.putString("ReleaseWorld",releaseWorld);}
+            if(ruinOrigin!=null)t.putLong("RuinOrigin",ruinOrigin.asLong());
+            if(naturalBody!=null) {
+                t.putLong("NaturalBody", naturalBody.asLong());
+                t.putInt("NaturalRadius", naturalRadius);
+            }
+            if(spinning)t.putBoolean("Spinning",true);
+            if(subfragment!=null)t.put("Subfragment",subfragment.snapshot());
             write(t,"Pos",pos);if(target!=null)write(t,"Goal",target);
             t.put("Hull",hull.encode());t.put("Barrel",cargo);
             return t;
@@ -117,7 +189,9 @@ final class SalvageBook {
                 for(Path file:files)try(var in=new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))){
                     var r=new Row(Objects.requireNonNull(NbtIo.read(in)));
                     if(!file.equals(path(r.id)))throw new IOException("Manifest ID mismatch");
-                    rows.put(r.id,r);index(r);
+                    if (rows.containsKey(r.id) || r.subfragment != null && rows.containsKey(r.subfragment.id))
+                        throw new IOException("Duplicate salvage identity");
+                    install(r);
                 }catch(Exception e){
                     unreadable.add(file.getFileName().toString());
                     LogUtils.getLogger().error("Quarantined unreadable salvage ledger {}",file,e);
@@ -128,17 +202,29 @@ final class SalvageBook {
             LogUtils.getLogger().error("Salvage storage unavailable",ex);
         }
     }
+    private void install(Row journal) {
+        rows.put(journal.id, journal);
+        index(journal);
+        if (journal.subfragment != null) {
+            var piece = journal.subfragment;
+            rows.put(piece.id, piece);
+            index(piece);
+        }
+    }
+
     Path path(UUID id){return directory.resolve(id+".dat");}
     boolean writable(){return !offline;}
     // Keep temp and destination on the same volume. Fail closed if atomic publication is unavailable.
     boolean commit(Row row){
-        if(offline||unreadable.contains(row.id+".dat"))return false;
+        var journal = row.journal();
+        if(offline||unreadable.contains(journal.id+".dat"))return false;
         try{
-            row.revision++;
-            var file=path(row.id);
-            var temp=directory.resolve(row.id+".tmp");
+            journal.revision++;
+            if (row != journal) row.revision++;
+            var file=path(journal.id);
+            var temp=directory.resolve(journal.id+".tmp");
             try(var raw=new FileOutputStream(temp.toFile());var stream=new DataOutputStream(new BufferedOutputStream(raw))){
-                NbtIo.write(row.snapshot(),stream);
+                NbtIo.write(journal.snapshot(),stream);
                 stream.flush();
                 raw.getChannel().force(true);
             }
@@ -153,8 +239,9 @@ final class SalvageBook {
                     java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L<<attempt);
                 }
             }
-            row.dirty=false;
-            rows.put(row.id,row);index(row);
+            journal.dirty=false;
+            if (journal.subfragment != null) journal.subfragment.dirty=false;
+            install(journal);
             return true;
         }catch(Exception error){
             offline=true;

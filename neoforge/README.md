@@ -11,7 +11,7 @@
 ```
 
 * Forge 节点由 [forge.gradle](forge.gradle) 调用 `../forge/` 的 ForgeGradle 工程执行完整构建，产物在 `../forge/build/libs`。需要旧版 libs。可设置 `JAVA8_HOME`、`JAVA17_HOME`、`JAVA25_HOME`，分别供重映射、编译和 Forge 构建工具使用。
-* NeoForge 节点输出到 `versions/1.21.1-neoforge/build/libs`。使用 NeoForge 21.1.262 和 GTCEu 7.5.2。开发联测使用 [锁定依赖](../docs/audit/1.21/README.md)。运行时不需要单独放置 Hipparchus。
+* NeoForge 节点输出到 `versions/1.21.1-neoforge/build/libs`。使用 NeoForge 21.1.262 和 GTCEu 7.5.2。开发联测使用[锁定依赖](../docs/audit/1.21/README.md)。基础和可选的服务端／客户端扩展可在空目录独立准备并离线核验。[制品来源与校验](../docs/audit/1.21/13-local-ports.md)运行时不需要单独放置 Hipparchus。
 * 两端直接读取 [common/src](../common/src/) 中的共用 Java、资源和测试。天体、远征、飞行、站点、电梯、白板与行星工业的共享实现可在这里修改。NeoForge 编译时转换 `VesselMachines.java` 中的 GTCEu 包名。平台注册、实体、存档、配方和 Mixin 由各加载器适配。
 
 输入 `/ia` 查看当前可用指令。参阅[玩家指令和 OP 指令](../docs/commands.md)。

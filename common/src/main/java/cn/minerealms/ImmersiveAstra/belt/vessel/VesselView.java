@@ -47,8 +47,12 @@ public abstract class VesselView extends Entity {
         var data=new CompoundTag();data.putLongArray("cells",next);entityData.set(WORKING,data);
     }
     long[] activeCells(){return entityData.get(WORKING).getLongArray("cells");}
+    // Meteor projections use the same network palette as ships but have their own
+    // continuous collision test. They cannot be boarded or pin the ship in place.
+    void meteor(){entityData.set(EQUIPMENT,8192);noPhysics=true;}
+    boolean isMeteor(){return (mechanism()&8192)!=0;}
     boolean isGear(){return (mechanism()&2048)!=0;}
-    @Override public boolean isSpectator(){return isGear()||super.isSpectator();}
+    @Override public boolean isSpectator(){return isGear()||isMeteor()||super.isSpectator();}
     int mechanism(){return entityData.get(EQUIPMENT);}
     // Vanilla tracking sends a complete set on first sight, then only changed palettes.
     static final List<EntityDataAccessor<CompoundTag>> GRIDS=grids();
@@ -131,12 +135,12 @@ public abstract class VesselView extends Entity {
         if(list==null)return;
         for(var ref:list){
             var v=ref.get();
-            if(v!=null&&v!=self&&!v.isRemoved()&&v.getBoundingBox().intersects(area)&&!out.contains(v))out.add(v);
+            if(v!=null&&v!=self&&!v.isMeteor()&&!v.isRemoved()&&v.getBoundingBox().intersects(area)&&!out.contains(v))out.add(v);
         }
     }
 
     private void index() {
-        if (indexed||isGear()||isRemoved()||level().dimension().equals(Vessels.WORLD)) return;
+        if (indexed||isGear()||isMeteor()||isRemoved()||level().dimension().equals(Vessels.WORLD)) return;
         var list=ACTIVE.computeIfAbsent(level(),k->new ArrayList<>());
         list.removeIf(ref->ref.get()==null);
         list.add(new WeakReference<>(this));
@@ -222,7 +226,7 @@ public abstract class VesselView extends Entity {
         return InteractionResult.SUCCESS;
     }
 
-    @Override public boolean isPickable() {return !isGear()&&!level().dimension().equals(Vessels.WORLD)&&geometry!=null&&!isRemoved();}
+    @Override public boolean isPickable() {return !isGear()&&!isMeteor()&&!level().dimension().equals(Vessels.WORLD)&&geometry!=null&&!isRemoved();}
     @Override public boolean shouldBeSaved() {return false;}
     @Override protected void readAdditionalSaveData(CompoundTag data) {}
     @Override protected void addAdditionalSaveData(CompoundTag data) {}
@@ -246,7 +250,7 @@ public abstract class VesselView extends Entity {
             var hit=new VesselFrame.Hit();
             for (int i=0;i<n;i++) {
                 var v=nearby==null?list.get(i).get():nearby.get(i);
-                if (v==null||v.isRemoved()||v.geometry==null||!v.getBoundingBox().intersects(swept)) continue;
+                if (v==null||v.isRemoved()||v.isMeteor()||v.geometry==null||!v.getBoundingBox().intersects(swept)) continue;
                 if (nearby==null&&level.getEntity(v.getId())!=v) continue;
                 v.frame.sweep(v.geometry,v.position(),box,move,hit);
             }

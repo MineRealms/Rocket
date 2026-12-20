@@ -14,7 +14,11 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import cn.minerealms.ImmersiveAstra.belt.vessel.WindowDepth;
+import cn.minerealms.ImmersiveAstra.client.render.PlanetVisuals;
+import cn.minerealms.ImmersiveAstra.client.render.ShaderpackBridge;
 import cn.minerealms.ImmersiveAstra.expedition.BeltField;
+import org.joml.Vector3f;
 import cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -51,7 +55,15 @@ public final class AsteroidRenderer extends EntityRenderer<AsteroidEntity> {
             {4, 0, 1, 5}, {2, 6, 7, 3}, {1, 0, 2, 3},
             {4, 5, 7, 6}, {0, 4, 6, 2}, {5, 1, 3, 7}
     };
-    private static final int[] SHADE = {150, 255, 191, 218, 177, 228};
+    // Each corner touches three axis directions, two tangent to the drawn face.
+    private static final int[] OCCLUDERS = new int[8];
+    static {
+        for (int i = 0; i < 8; i++)
+            OCCLUDERS[i] = 1 << (4 + (i & 1)) | 1 << (i >> 1 & 1) | 1 << (2 + (i >> 2 & 1));
+    }
+    private final int[] lightmap = new int[6 * 64], brightness = new int[6 * 64];
+    private final Vector3f lastSun = new Vector3f();
+    private boolean lastShaderpack;
     private static AsteroidRenderer live;
 
     static { BAKERS.allowCoreThreadTimeOut(true); }
@@ -98,20 +110,21 @@ public final class AsteroidRenderer extends EntityRenderer<AsteroidEntity> {
     @Override
     public void render(AsteroidEntity entity, float yaw, float partial, PoseStack pose,
                        MultiBufferSource buffers, int light) {
-        draw(entity, pose, buffers, Minecraft.getInstance().gameRenderer.getMainCamera().getPosition(), false);
+        var mc = Minecraft.getInstance();
+        draw(entity, pose, buffers, mc.gameRenderer.getMainCamera().getPosition(), false, PlanetVisuals.sunDirection(mc.level));
     }
 
     /** The cockpit lives in another level. Use its inverse ship transform and never
      * register an exterior body as a collidable entity in the interior level. */
-    public static boolean cabin(long key, Vec3 origin, PoseStack pose, MultiBufferSource buffers) {
+    public static boolean cabin(long key, Vec3 origin, PoseStack pose, MultiBufferSource buffers, Vector3f sun) {
         var entity = Asteroids.client.get(key);
         if (live == null || entity == null || entity.level() != Minecraft.getInstance().level) return false;
         var r = entity.rock();
         if (origin.distanceToSqr(r.x()+.5, r.y()+.5, r.z()+.5) > Math.pow(entity.extent()+100, 2)) return false;
-        return live.draw(entity, pose, buffers, origin, true);
+        return live.draw(entity, pose, buffers, origin, true, sun);
     }
 
-    private boolean draw(AsteroidEntity entity, PoseStack pose, MultiBufferSource buffers, Vec3 eye, boolean cabin) {
+    private boolean draw(AsteroidEntity entity, PoseStack pose, MultiBufferSource buffers, Vec3 eye, boolean cabin, Vector3f sun) {
         AsteroidShape shape = entity.shape();
         if (shape == null) return false;
         var mc = Minecraft.getInstance();
@@ -137,6 +150,7 @@ public final class AsteroidRenderer extends EntityRenderer<AsteroidEntity> {
         }
 
         refreshSprites(mc);
+        sunlight(sun);
         List<AsteroidMesh.Section> visible = prepare(cache, eye, cabin);
         var rock = shape.rock();
         pose.pushPose();
@@ -144,7 +158,7 @@ public final class AsteroidRenderer extends EntityRenderer<AsteroidEntity> {
         Vec3 delta = new Vec3(rock.x()+.5, rock.y()+.5, rock.z()+.5).subtract(cabin ? eye : entity.position());
         if (cabin) {
             // Keep nearby walls at 1:1 scale. Compress only bodies beyond the ship window.
-            float k = (float)Math.min(1, 54 / Math.max(1, delta.length() - rock.range()));
+            float k = WindowDepth.scale(delta.length(), rock.range());
             pose.scale(k, k, k);
         }
         pose.translate(delta.x, delta.y, delta.z);
@@ -155,10 +169,10 @@ public final class AsteroidRenderer extends EntityRenderer<AsteroidEntity> {
             float x = section.x * AsteroidMesh.SIDE - .5f;
             float y = section.y * AsteroidMesh.SIDE - .5f;
             float z = section.z * AsteroidMesh.SIDE - .5f;
-            emit(out, transform, x, y, z, section.active.step(), section.active.faces());
+            emit(out, transform, section, x, y, z, section.active.step(), section.active.faces());
             for (var side : AsteroidMesh.SIDES) {
                 var border = section.border(side);
-                emit(out, transform, x, y, z, border.step(), border.faces());
+                emit(out, transform, section, x, y, z, border.step(), border.faces());
             }
         }
         pose.popPose();
@@ -228,19 +242,58 @@ public final class AsteroidRenderer extends EntityRenderer<AsteroidEntity> {
         return visible;
     }
 
-    private void emit(VertexConsumer out, PoseStack.Pose pose, float ox, float oy, float oz, int step, int[] faces) {
-        for (int packed : faces) {
+    // The incoming light is in exterior coordinates. The ship pose rotates
+    // both the geometry and sky later, so no inverse camera rotation belongs here.
+    private void sunlight(Vector3f sun) {
+        boolean shaderpack = ShaderpackBridge.isActive();
+        if (lastShaderpack == shaderpack && lastSun.equals(sun)) return;
+        lastShaderpack = shaderpack;
+        lastSun.set(sun);
+        for (int mask = 0; mask < 64; mask++) {
+            float open = Integer.bitCount(mask) * .2f;
+            float visibility = 0;
+            for (var side : AsteroidMesh.SIDES) {
+                if ((mask & (1 << side.ordinal())) == 0) continue;
+                float d = Math.max(0, sun.dot(side.getStepX(), side.getStepY(), side.getStepZ()));
+                visibility += d * d;
+            }
+            for (var side : AsteroidMesh.SIDES) {
+                float cosine = Math.max(0, sun.dot(side.getStepX(), side.getStepY(), side.getStepZ()));
+                float direct = (float)Math.sqrt(cosine * Math.min(1, visibility));
+                int key = side.ordinal() * 64 + mask;
+                // The belt has no vanilla skylight. Preserve a dim diffuse floor
+                // while reducing both the lightmap and vertex colour in cavities.
+                float diffuse = Math.min(1, open);
+                brightness[key] = Math.round(118 + 53 * diffuse + 84 * direct);
+                // Vanilla entity shading applies an extra directional multiplier.
+                // Raise only open, sunlit faces. Leave the shader pack's exposure intact.
+                float sunlight = direct * (shaderpack ? 4 : 4 + 3 * diffuse);
+                lightmap[key] = LightTexture.pack(Math.round(3 + 4 * diffuse + sunlight),
+                        Math.round(1 + 9 * diffuse + 5 * direct));
+            }
+        }
+    }
+
+    private void emit(VertexConsumer out, PoseStack.Pose pose, AsteroidMesh.Section section,
+                      float ox, float oy, float oz, int step, int[] faces) {
+        if (faces.length == 0) return;
+        var masks = section.lighting(step, faces);
+        for (int f = 0; f < faces.length; f++) {
+            int packed = faces[f];
             float x = ox + (packed & 15), y = oy + (packed >> 4 & 15), z = oz + (packed >> 8 & 15);
             int orientation = packed >> 12 & 7;
             var side = AsteroidMesh.SIDES[orientation];
             var sprite = sprites[packed >> 15];
+            int key = orientation * 64 + (masks[f] & 63);
+            int near = masks[f] >> 6;
             int[] corners = CORNERS[orientation];
             for (int i = 0; i < corners.length; i++) {
                 int corner = corners[i];
                 vertices.write(out, pose, x + (corner & 1) * step, y + (corner >> 1 & 1) * step,
                         z + (corner >> 2 & 1) * step, i < 2 ? sprite.getU0() : sprite.getU1(),
-                        i == 0 || i == 3 ? sprite.getV1() : sprite.getV0(), LightTexture.FULL_BRIGHT,
-                        side.getStepX(), side.getStepY(), side.getStepZ(), SHADE[orientation]);
+                        i == 0 || i == 3 ? sprite.getV1() : sprite.getV0(), lightmap[key],
+                        side.getStepX(), side.getStepY(), side.getStepZ(),
+                        brightness[key] * (8 - Integer.bitCount(near & OCCLUDERS[corner])) >> 3);
             }
         }
     }
@@ -297,6 +350,7 @@ public final class AsteroidRenderer extends EntityRenderer<AsteroidEntity> {
     private static void activate(AsteroidMesh.Section section, AsteroidMesh.Grid grid) {
         if (section.active == grid) return;
         section.active = grid;
+        section.invalidateLighting();
         Arrays.fill(section.borders, null);
         for (var face : AsteroidMesh.SIDES) {
             var neighbor = section.neighbors[face.ordinal()];

@@ -47,6 +47,7 @@ minecraft {
             workingDir.convention layout.projectDirectory.dir('run')
             // Exploded dev classes have no jar manifest. Use the same collision hooks as the release.
             args '--mixin', 'immersiveastra.launch.mixins.json'
+            args '--mixin', 'immersiveastra.tacz.mixins.json'
             if (devThief) args '--mixin', 'astra_thief.mixins.json'
             args '--mixin', 'immersiveastra.civilization.mixins.json'
 
@@ -254,7 +255,7 @@ tasks.named('jar', Jar) {
                 'Implementation-Version'  : project.jar.archiveVersion,
                 'Implementation-Vendor'   : mod_authors
         ])
-        attributes['MixinConfigs'] = 'immersiveastra.client.mixins.json,immersiveastra.vehicle.mixins.json,immersiveastra.gcyr.mixins.json,immersiveastra.launch.mixins.json,immersiveastra.venus.mixins.json,immersiveastra.civilization.mixins.json'
+        attributes['MixinConfigs'] = 'immersiveastra.client.mixins.json,immersiveastra.vehicle.mixins.json,immersiveastra.gcyr.mixins.json,immersiveastra.launch.mixins.json,immersiveastra.tacz.mixins.json,immersiveastra.venus.mixins.json,immersiveastra.civilization.mixins.json'
     }
     // This artifact will not be renamed. While this will not launch in production
     // the artifact may be helpful for other developers if your mod is used as a library.

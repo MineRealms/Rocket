@@ -11,13 +11,30 @@ final class HullWeather {
     int x,y,z;
     long lastSeen=Long.MIN_VALUE, noticeUntil=Long.MIN_VALUE;
     int resume;
+    private int waves;
+    boolean distress(){return disabled()&&emergency==0;}
+    boolean claimWave(){
+        if(!wave()||disabled())return false;
+        int bit=1<<(left/5-1);
+        if((waves&bit)!=0)return false;
+        waves|=bit;
+        return true;
+    }
+    // Count only crewed seconds. A rescued hull never resumes a spent volley.
+    boolean countDown(){
+        if(!disabled()||emergency==0||--emergency>0)return false;
+        left=aid=0;
+        wait=Math.max(1200,wait);
+        drone=false;
+        return true;
+    }
 
     boolean disabled(){return hull==0;}
     boolean wave(){return left>0&&left<=45&&left%5==0;}
     boolean inside(double dx,double dy,double dz){return dx*dx+dy*dy+dz*dz<=RADIUS*RADIUS;}
 
     void begin(int a,int b,int c,int dir){
-        x=a;y=b;z=c;direction=dir;left=DURATION;aid=0;
+        x=a;y=b;z=c;direction=dir;left=DURATION;aid=0;waves=0;
     }
 
     int impact(int face,int amount){
@@ -50,16 +67,19 @@ final class HullWeather {
     }
 
     int[] save(){
-        int[] a=Arrays.copyOf(plates,20);
+        int[] a=Arrays.copyOf(plates,21);
         a[6]=hull;a[7]=grace;a[8]=wait;a[9]=left;a[10]=direction;a[11]=emergency;
         a[12]=aid;a[13]=trained?1:0;a[14]=shield?1:0;a[15]=drone?1:0;
-        a[16]=x;a[17]=y;a[18]=z;a[19]=1;
+        a[16]=x;a[17]=y;a[18]=z;a[19]=2;a[20]=waves;
         return a;
     }
 
     void load(int[] a){
         if(a.length==0)return; // old ship
-        if(a.length!=20||a[19]!=1)throw new IllegalArgumentException("Invalid hull weather record");
+        boolean old=a.length==20&&a[19]==1;
+        if(!old&&(a.length!=21||a[19]!=2||a[20]<0||a[20]>511))
+            throw new IllegalArgumentException("Invalid hull weather record");
+        waves=old?0:a[20];
         int[] limits={30,30,30,30,30,30,100,600,2100,DURATION,5,60,4,1,1,1};
         for(int i=0;i<limits.length;i++)if(a[i]<0||a[i]>limits[i])
             throw new IllegalArgumentException("Invalid hull weather field "+i);
@@ -67,5 +87,6 @@ final class HullWeather {
         hull=a[6];grace=a[7];wait=a[8];left=a[9];direction=a[10];emergency=a[11];
         aid=a[12];trained=a[13]!=0;shield=a[14]!=0;drone=a[15]!=0;
         x=a[16];y=a[17];z=a[18];
+        if(distress()){left=aid=0;drone=false;wait=Math.max(1200,wait);}
     }
 }

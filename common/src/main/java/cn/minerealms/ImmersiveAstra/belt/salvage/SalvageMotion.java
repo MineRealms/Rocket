@@ -68,6 +68,15 @@ final class SalvageMotion {
             var look=pilot.getLookAngle();
             r.target=pilot.getEyePosition().add(look.scale(7)).add(0,-1.5,0);
         }
+        if (r.spinning && !r.towing && r.target == null && view.tickCount % 60 == 0) {
+            var next = owner instanceof ServerPlayer pilot && Salvage.sameOwner(pilot,r) ? safeTumble(level,r) : null;
+            if (next == null) r.spinning = false;
+            else {
+                r.hull = next;
+                view.attach(r);
+            }
+            r.dirty = true;
+        }
         if(r.target==null)return;
         var d=r.target.subtract(r.pos);
         if(d.lengthSqr()<.0004){
@@ -82,6 +91,21 @@ final class SalvageMotion {
             if(!r.towing){r.target=null;book.commit(r);}
         }
     }
+    static Hull safeTumble(ServerLevel level, Row row) {
+        if (!row.active() || !row.readyNatural() || row.view == null) return null;
+        var bounds = row.hull.bounds;
+        double y = row.naturalRadius + .5;
+        double sweep = Math.hypot(Math.max(Math.abs(bounds.minY - y), Math.abs(bounds.maxY - y)),
+                Math.max(Math.abs(bounds.minZ), Math.abs(bounds.maxZ)));
+        // A full circular envelope is conservative for the quarter-turn. A rider,
+        // an adjacent ship or an obstruction at any in-between angle stalls it.
+        var area = new AABB(bounds.minX, y-sweep, -sweep, bounds.maxX, y+sweep, sweep)
+                .move(row.pos).inflate(1e-5);
+        if (blocks(level,area) || ExternalHulls.blocked(level,area) || Asteroids.intersects(level,area)
+                || !level.getEntities(row.view,area,SalvageMotion::solid).isEmpty()) return null;
+        return row.hull.tumble(row.naturalRadius);
+    }
+
     // No entity is shoved aside. Carry feet on supported faces only when their entire path is clear.
     static boolean move(ServerLevel level,Row r,Vec3 delta){
         if(!Double.isFinite(delta.lengthSqr())||delta.lengthSqr()>1)return false;

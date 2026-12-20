@@ -1,12 +1,14 @@
 package cn.minerealms.ImmersiveAstra.belt.vessel;
 
 import cn.minerealms.ImmersiveAstra.belt.salvage.SalvageAudit;
+import cn.minerealms.ImmersiveAstra.docking.DockContent;
 import cn.minerealms.ImmersiveAstra.docking.DockLayout;
 import cn.minerealms.ImmersiveAstra.docking.gt.DockMachines;
 import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
 import com.gregtechceu.gtceu.api.machine.WorkableTieredMachine;
 import com.gregtechceu.gtceu.common.machine.multiblock.part.EnergyHatchPartMachine;
+import com.gregtechceu.gtceu.common.machine.multiblock.part.ItemBusPartMachine;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -14,6 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -36,6 +39,7 @@ public final class DockTripAudit {
     private static Vec3 stopped;
     private static int step,since,waited,processed;
     private static long initialEU;
+    private static Processing processing;
 
     private static void require(boolean ok,String detail){
         if(!ok)throw new AssertionError("DOCK_TRIP "+detail);
@@ -52,6 +56,8 @@ public final class DockTripAudit {
         require(home.getEntity(id)!=null ^ belt.getEntity(id)!=null,"expected exactly one exterior");
         require(view.level()==(belt.getEntity(id)!=null?belt:home),"ledger and exterior disagree");
         require(plot.equals(Vessels.plot(server,id))&&pilot.serverLevel()==inside,"plot or passenger migrated");
+        if(processing!=null&&!VesselNavigation.locked(ship))
+            require(processing.delivered()==0,"shore received cargo before hard lock");
     }
 
     private static WorkableTieredMachine furnace(){
@@ -61,7 +67,7 @@ public final class DockTripAudit {
     }
 
     public static boolean tick(MinecraftServer server,int tick,String mode) throws Exception {
-        if(!mode.equals("dockTrip")||tick<24)return false;
+        if(tick<24||!mode.equals("dockTrip")&&!mode.equals("vesselProcessing"))return false;
         require(server.isSameThread(),"off server thread");
         if(shoreInput!=null&&MetaMachine.getMachine(home,shoreInput) instanceof EnergyHatchPartMachine hatch)
             hatch.energyContainer.addEnergy(hatch.energyContainer.getEnergyCanBeInserted());
@@ -108,18 +114,22 @@ public final class DockTripAudit {
                 pilot.setGameMode(GameType.SURVIVAL);
                 pilot.setPos(Vec3.atBottomCenterOf(plot.offset(0,0,2)));
                 pilot.setOldPosAndRot();
-                var block=BuiltInRegistries.BLOCK.get(ResourceLocation.parse("gtceu:lv_electric_furnace"));
+                boolean factory=mode.equals("vesselProcessing");
+                var block=BuiltInRegistries.BLOCK.get(ResourceLocation.parse(factory
+                        ? "gtceu:iv_electric_furnace" : "gtceu:lv_electric_furnace"));
                 require(block!=Blocks.AIR&&inside.getBlockState(plot.offset(FURNACE)).isAir(),"missing cargo fixture space");
                 inside.setBlockAndUpdate(plot.offset(FURNACE),block.defaultBlockState());
                 var furnace=furnace();
                 furnace.setOwnerUUID(pilot.getUUID());
                 furnace.energyContainer.setEnergyStored(furnace.energyContainer.getEnergyCapacity());
-                furnace.importItems.setStackInSlot(0,new ItemStack(Items.POTATO,6));
+                if(factory)processing=new Processing();
+                else furnace.importItems.setStackInSlot(0,new ItemStack(Items.POTATO,6));
                 step=3;
             }
             case 3 -> {
                 var furnace=furnace();
-                if(!ship.cells.containsKey(FURNACE)||furnace.getRecipeLogic().getProgress()<2)return false;
+                if(!ship.cells.containsKey(FURNACE))return false;
+                if(processing==null ? furnace.getRecipeLogic().getProgress()<2 : !processing.loaded())return false;
                 require(VesselNavigation.locked(ship),"initial lock missing");
                 initialEU=ship.energy;
                 require(initialEU>=2*LEG_EU,"insufficient initial EU for round trip");
@@ -153,6 +163,7 @@ public final class DockTripAudit {
             }
             case 6 -> {
                 pulse(server);
+                if(processing!=null)processing.inFlight();
                 if(VesselNavigation.engaged(ship)||ship.view.level()!=belt)return false;
                 require(ship.origin.y==176&&VesselNavigation.reserve(ship)==LEG_EU,"bad belt arrival position or return reserve");
                 require(ship.energy<=initialEU&&ship.energy>=LEG_EU,"bad energy after handoff");
@@ -160,8 +171,11 @@ public final class DockTripAudit {
                 require(restored.id.equals(id)&&restored.plot.equals(plot)&&restored.world.equals(ship.world)
                         &&restored.energy==ship.energy&&VesselNavigation.reserve(restored)==LEG_EU,"belt checkpoint changed owner, pose or energy");
                 require(furnace().getOwnerUUID().equals(pilot.getUUID()),"lost GT owner");
-                processed=furnace().exportItems.getStackInSlot(0).getCount();
-                require(processed>0&&furnace().exportItems.getStackInSlot(0).is(Items.BAKED_POTATO),"GT did not work in flight");
+                if(processing!=null)processing.queueDelivery();
+                else {
+                    processed=furnace().exportItems.getStackInSlot(0).getCount();
+                    require(processed>0&&furnace().exportItems.getStackInSlot(0).is(Items.BAKED_POTATO),"GT did not work in flight");
+                }
                 checkpoint("outbound handoff kept the UUID, GT machine, pilot, and return EU");
                 require(VesselNavigation.request(pilot,ship,VesselNavigation.Action.RETURN),"return refused");
                 step=7;
@@ -193,18 +207,120 @@ public final class DockTripAudit {
                 pulse(server);
                 if(!VesselNavigation.locked(ship))return false;
                 require(VesselNavigation.coupling(ship)==1&&ship.origin.equals(Vec3.atCenterOf(ship.source)),"hard lock pose changed");
-                require(furnace().exportItems.getStackInSlot(0).getCount()>=processed,"round-trip GT output decreased");
+                if(processing==null)
+                    require(furnace().exportItems.getStackInSlot(0).getCount()>=processed,"round-trip GT output decreased");
                 require(home.getEntity(id)==ship.view&&belt.getEntity(id)==null,"duplicate or missing returned exterior");
                 require(!Vessels.control(pilot,id,new Vec3(1,0,0),Vec3.ZERO,false),"locked thrust permitted");
                 var same=VesselLedger.Ship.from(ship.data());
                 require(VesselNavigation.locked(same)&&same.id.equals(id)&&same.plot.equals(plot),"lost saved hard lock");
-                checkpoint("same ship hard locked at its home port with live GT output");
-                System.out.println("DOCK_TRIP COMPLETE");
+                if(processing==null){
+                    checkpoint("same ship hard locked at its home port with live GT output");
+                    System.out.println("DOCK_TRIP COMPLETE");
+                    return true;
+                }
+                step=10;
+            }
+            case 10 -> {
+                pulse(server);
+                require(VesselNavigation.locked(ship),"processing ship lost hard lock");
+                if(!processing.settled())return false;
+                step=11;
+            }
+            case 11 -> {
+                pulse(server);
+                require(VesselNavigation.locked(ship)&&processing.settled(),"repeated dock service changed the settled load");
+                if(tick-since<40)return false;
+                System.out.println("VESSEL_PROCESSING PASS one shore delivery after eight more cargo cycles");
                 return true;
             }
             default -> throw new AssertionError("bad dock fixture state "+step);
         }
         since=tick;
         return false;
+    }
+
+    private static final class Processing {
+        private static final BlockPos CARGO_MODULE=new BlockPos(0,-3,1);
+        private static final BlockPos HOLD=new BlockPos(-1,-2,2);
+        private final ItemBusPartMachine shoreSupply, shoreDelivery, shipSupply, shipDelivery;
+        private Vec3 lastPose;
+        private long recipeEU;
+        private boolean started, madeInFlight;
+
+        Processing(){
+            var station=DockLayout.origin(controller,Direction.SOUTH);
+            shoreSupply=DockRig.bus(home,station,new BlockPos(2,0,-12),Direction.SOUTH);
+            shoreDelivery=DockRig.bus(home,station,new BlockPos(-2,0,-12),Direction.SOUTH);
+            shipSupply=DockRig.bus(inside,plot,new BlockPos(2,0,-4),Direction.SOUTH);
+            shipDelivery=DockRig.bus(inside,plot,new BlockPos(-2,0,-4),Direction.SOUTH);
+            require(inside.setBlockAndUpdate(plot.offset(CARGO_MODULE),
+                    DockContent.block("vessel_cargo_module_mk"+TIER).defaultBlockState()),"install processing cargo module");
+            require(inside.getBlockState(plot.offset(HOLD)).isAir()
+                    &&inside.setBlockAndUpdate(plot.offset(HOLD),Blocks.BARREL.defaultBlockState()),"install cargo hold");
+            DockRig.putItem(shoreSupply,Items.POTATO,1);
+        }
+
+        private boolean loaded(){
+            if(ship.systems.cargo<=0||!ship.cells.containsKey(HOLD)||DockRig.count(shipSupply,Items.POTATO)==0)return false;
+            require(DockRig.count(shoreSupply,Items.POTATO)==0&&DockRig.count(shipSupply,Items.POTATO)==1,
+                    "raw potato was not transferred exactly once");
+            require(furnace().exportItems.getStackInSlot(0).isEmpty()&&delivered()==0,"unexpected product before departure");
+            System.out.println("VESSEL_PROCESSING PASS dock loaded one raw potato into its ship input");
+            return true;
+        }
+
+        private Container hold(){
+            var blockEntity=inside.getBlockEntity(plot.offset(HOLD));
+            require(blockEntity instanceof Container,"missing loaded cargo hold");
+            return (Container)blockEntity;
+        }
+
+        private void inFlight(){
+            boolean moving=lastPose!=null&&VesselNavigation.engaged(ship)&&!ship.origin.equals(lastPose);
+            lastPose=ship.origin;
+            if(!moving||madeInFlight)return;
+
+            var machine=furnace();
+            if(!started){
+                recipeEU=machine.energyContainer.getEnergyStored();
+                require(recipeEU>0,"processing machine lost its charged GT buffer");
+                // Simulate the crew moving input out of the ship's intake bus.
+                var raw=shipSupply.getInventory().extractItemInternal(0,1,false);
+                require(raw.is(Items.POTATO)&&raw.getCount()==1&&machine.importItems.insertItemInternal(0,raw,false).isEmpty(),
+                        "could not move loaded raw cargo to the GT machine");
+                started=true;
+                return;
+            }
+            if(machine.exportItems.getStackInSlot(0).isEmpty())return;
+            require(machine.energyContainer.getEnergyStored()<recipeEU,"GT processing consumed no onboard EU");
+            var product=machine.exportItems.extractItemInternal(0,1,false);
+            require(product.is(Items.BAKED_POTATO)&&product.getCount()==1&&hold().isEmpty(),"incorrect in-flight output");
+            hold().setItem(0,product);
+            madeInFlight=true;
+            System.out.println("VESSEL_PROCESSING PASS GT consumed EU and produced one baked potato while moving");
+        }
+
+        private void queueDelivery(){
+            var held=hold().getItem(0);
+            require(madeInFlight&&held.is(Items.BAKED_POTATO)&&held.getCount()==1&&delivered()==0,
+                    "belt handoff lost, duplicated, or prematurely unloaded the processed cargo");
+            // Simulate the crew moving finished goods out of the hold into the ship's outbound bus.
+            var cargo=hold().removeItem(0,1);
+            require(shipDelivery.getInventory().insertItemInternal(0,cargo,false).isEmpty(),"could not stage the return cargo");
+            require(DockRig.count(shipDelivery,Items.BAKED_POTATO)==1,"ship export buffer lost processed cargo");
+        }
+
+        private int delivered(){
+            return DockRig.count(shoreDelivery,Items.BAKED_POTATO);
+        }
+
+        private boolean settled(){
+            int shore=delivered();
+            int aboard=DockRig.count(shipDelivery,Items.BAKED_POTATO);
+            require(shore+aboard==1&&hold().isEmpty()&&furnace().importItems.getStackInSlot(0).isEmpty()
+                    &&furnace().exportItems.getStackInSlot(0).isEmpty()&&DockRig.count(shipSupply,Items.POTATO)==0
+                    &&DockRig.count(shoreSupply,Items.POTATO)==0,"cargo changed across hard-lock settlement");
+            return shore==1;
+        }
     }
 }

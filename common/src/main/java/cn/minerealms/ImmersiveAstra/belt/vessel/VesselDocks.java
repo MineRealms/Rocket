@@ -45,6 +45,13 @@ public final class VesselDocks {
         var part=DockLayout.hull().get(pos.subtract(s.plot));
         return part!=null&&!part.equals("glass")&&!part.equals("helm")&&!part.equals("base")&&!part.equals("rcs");
     }
+    public static boolean gridEnabled(ServerLevel inner,BlockPos controller,UUID serial){
+        if(serial==null||!inner.dimension().equals(Vessels.WORLD))return false;
+        var book=Vessels.log(inner.getServer());
+        var ship=book.at(controller);
+        return !book.offline&&ship!=null&&!ship.checkSource&&!ship.weather.distress()
+                &&serial.equals(ship.coreId)&&controller.equals(ship.plot.offset(DockLayout.CORE));
+    }
     static boolean hasCore(ServerLevel level,Ship s){
         if(!s.paired())return level.getBlockState(s.plot).is(Blocks.LODESTONE);
         return s.coreId.equals(DockMachines.coreSerial(level,s.plot))&&net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(s.plot.offset(DockLayout.CORE)).getBlock()).getPath().endsWith("vessel_core_mk"+s.tier);
@@ -97,7 +104,8 @@ public final class VesselDocks {
                 ||l.players().stream().anyMatch(q->area.intersects(q.getBoundingBox())))return fail(p,"ia.docking.error.clear_hull_area");
         for(int x=-4;x<=4;x++)for(int y=-4;y<=4;y++)for(int z=-7;z<=4;z++){
             var at=center.offset(DockLayout.rotate(new BlockPos(x,y,z),forward));
-            if(!Vessels.build(p,at)||!l.getBlockState(at).isAir())
+            if(!Vessels.build(p,at)||!l.getBlockState(at).isAir()
+                    ||cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids.material(l,at)!=0)
                 return fail(p,Component.translatable("ia.docking.error.hull_cell_blocked",at.toShortString()));
         }
         if(!DockMachines.consumeKit(l,ctrl,tier,p,true))return fail(p,"ia.docking.error.kit_or_power");
@@ -136,10 +144,17 @@ public final class VesselDocks {
             if(!hasCore(inner,s)||!DockMachines.shipReady(inner,s.plot,tier)||!Vessels.show(l,s,Vessels.read(inner,s)))throw new IllegalStateException("Missing hull");
             // Nobody can enter a LIFTING ship. Validate its cells, core and exterior before
             // debiting the live inventories in this same server tick.
-            if(!DockMachines.consumeKit(l,ctrl,tier,p,false))throw new IllegalStateException("Input changed during commissioning");
+            var payment=VesselPayment.take(p,ctrl,tier,s.id,entries->{
+                var journal=s.data();
+                journal.put("Kit",entries);
+                return book.intent(s,journal);
+            });
             if(!DockMachines.bindPort(l,ctrl,s.portId))throw new IllegalStateException("Already paired dock");
+            Vessels.flushHandoff(l,inner);
+            payment.persist(p);
             s.phase=Phase.LIVE;s.wake=250;
             if(!book.write(s))throw new IllegalStateException("Cannot commit ship record");
+            book.clearIntent(s);
             p.sendSystemMessage(Component.translatable("ia.docking.message.bound",s.display,s.coreId.toString().substring(0,8)));return true;
         }catch(Exception e){
             Vessels.conflict(book,inner,s,e);
@@ -192,19 +207,33 @@ public final class VesselDocks {
         var feet=Vessels.safe(l,pos);return feet!=null&&DockPassage.transfer(p,l,feet,s.forward,false);
     }
     static boolean retire(ServerPlayer p,Ship s){
-        var l=p.serverLevel();var inner=Vessels.interior(p.server);var log=Vessels.log(p.server);
-        if(s==null||s.phase!=Phase.LIVE||!s.paired()||!s.owner.equals(p.getUUID())||
-                !close(p,s.portPos)||verify(l,s,p.getUUID(),false)!=null||!VesselNavigation.locked(s)||
-                VesselNavigation.engaged(s)||s.systems.transferring||s.view==null||
-                !s.sandbox&&VesselHooks.station(l,s.portPos,p.getUUID(),true,true)==null)return false;
+        return retire(p,s,false);
+    }
+    static boolean vacant(ServerLevel inner,Ship s){
         var cabin=new AABB(Vec3.atLowerCornerOf(s.min()),Vec3.atLowerCornerOf(s.max().offset(1,1,1))).inflate(1);
-        if(inner.players().stream().anyMatch(q->cabin.intersects(q.getBoundingBox()))
-                ||!inner.getEntities((Entity)null,cabin,e->!(e instanceof VesselView)&&e.isAlive()).isEmpty())
-            return fail(p,"ia.docking.error.vessel_not_empty");
+        return inner.players().stream().noneMatch(q->cabin.intersects(q.getBoundingBox()))
+                &&inner.getEntities((Entity)null,cabin,e->!(e instanceof VesselView)&&e.isAlive()).isEmpty();
+    }
+    static boolean retire(ServerPlayer p,Ship s,boolean salvage){
+        var l=p.serverLevel();var inner=Vessels.interior(p.server);var log=Vessels.log(p.server);
+        if(inner==null||s==null||s.phase!=Phase.LIVE||!s.paired()||!s.owner.equals(p.getUUID())||
+                !close(p,s.portPos)||verify(l,s,p.getUUID(),false)!=null||!log.clearForRecovery(s)||
+                VesselNavigation.engaged(s)||s.systems.transferring||
+                !s.sandbox&&!s.stationId.equals(VesselHooks.station(l,s.portPos,p.getUUID(),true,true)))return false;
+        if(salvage){
+            if(!VesselRescue.recoverable(p,s))return false;
+            // A dormant wreck has no tickets. Load this plot only, without waking its flight.
+            Vessels.read(inner,s);
+        }else if(s.weather.disabled()||!VesselNavigation.locked(s)||s.view==null)return false;
+        if(!hasCore(inner,s)||!vacant(inner,s))return fail(p,"ia.docking.error.vessel_not_empty");
         var job=VesselTransfer.scan(inner,p,s.plot,s.min(),s.max(),false);
         if(job==null)return fail(p,"ia.docking.error.unsupported_vessel_blocks");
+        var previous=s.landing;
         s.landing=s.source;job.orient(s.forward);
-        if(!Vessels.transfer(log,s,job,l,p,false))return fail(p,"ia.docking.error.retirement_area_blocked");
+        if(!Vessels.transfer(log,s,job,l,p,false)){
+            if(s.phase==Phase.LIVE)s.landing=previous;
+            return fail(p,"ia.docking.error.retirement_area_blocked");
+        }
         removeGantry(s);Vessels.retireView(inner,s);
         p.sendSystemMessage(Component.translatable("ia.docking.message.retired"));
         return true;
@@ -323,7 +352,7 @@ public final class VesselDocks {
                     &&VesselEquipment.id(p.level().getBlockState(at)).equals("vessel_helm");
         }
         boolean canFly(ServerPlayer p){
-            return !port&&s.phase==Phase.LIVE&&s.owner.equals(p.getUUID())&&s.connected
+            return !port&&s.phase==Phase.LIVE&&s.owner.equals(p.getUUID())&&s.connected&&!s.weather.disabled()
                     &&!VesselNavigation.engaged(s)&&!VesselNavigation.locked(s)
                     &&s.systems.helmNear(s,p)&&s.view!=null&&!s.checkSource&&Vessels.exterior(p.server,s)!=null
                     &&s.energy>VesselNavigation.reserve(s)&&s.systems.grade(s)>0;

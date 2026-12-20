@@ -7,6 +7,7 @@ public final class HvCargo {
     public static final double ITEM_MASS = 10;
     public static final double C20_LUGGAGE = 300;
     public static final double CREW_MASS = 120;
+    public static final double L10_RELAY_MASS = 120;
     public static final int MAX_CONSTRUCTION_ITEMS = (int)((MAX_PAYLOAD - BUS_MASS) / ITEM_MASS);
     public static final int SUPPLY_FUEL = 1000;
     public static final int SUPPLY_LOX = 1800;

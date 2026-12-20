@@ -50,6 +50,7 @@ public final class IA {
     public IA(FMLJavaModLoadingContext context)
     {
         IEventBus modEventBus = context.getModEventBus();
+        cn.minerealms.ImmersiveAstra.compat.tacz.TaczPlatform.register(modEventBus, context);
         modEventBus.addListener(cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior::exposeResidentsToThieves);
         cn.minerealms.ImmersiveAstra.civilization.Civilization.register(modEventBus);
         cn.minerealms.ImmersiveAstra.fauna.PlanetFauna.register(modEventBus);
@@ -61,7 +62,6 @@ public final class IA {
         cn.minerealms.ImmersiveAstra.hv.HvEntities.init();
         cn.minerealms.ImmersiveAstra.hv.HvFlightLeases.init();
         cn.minerealms.ImmersiveAstra.lunar.LunarContent.register(modEventBus);
-        cn.minerealms.ImmersiveAstra.gcyr.worldgen.LunarCraterFeature.register(modEventBus);
         cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage.register(modEventBus);
         SpaceDevices.register(modEventBus);
         MartianAgriculture.register(modEventBus);

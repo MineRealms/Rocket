@@ -192,7 +192,7 @@ public final class VesselRenderer extends EntityRenderer<VesselView> {
             if(rock.density(x,y,z)<0)cells.put(new BlockPos(x,y,z),state);
         return bake(new VesselGeometry(cells),cells);
     }
-    private void backdrop(VesselView view,float t,PoseStack stack,MultiBufferSource buffers,float[] shade){
+    private void backdrop(VesselView view,float t,PoseStack stack,MultiBufferSource buffers){
         var field=view.getEntityData().get(VesselView.WORKING);
         var verts=field.getIntArray("rocks");
         var centers=field.getLongArray("centers");
@@ -208,28 +208,44 @@ public final class VesselRenderer extends EntityRenderer<VesselView> {
         double dx=forward*(.94*view.vista("fx",t)-.341174*view.vista("fz",t));
         double dz=forward*(.94*view.vista("fz",t)+.341174*view.vista("fx",t));
         double dy=Math.min(176,by)+optical*Math.cos(arc);
-        var origin=new net.minecraft.world.phys.Vec3(view.beltCoordinate("wx",t),by,view.beltCoordinate("wz",t));
+        // Move the projection origin to the actual eye in exterior coordinates.
+        // Scaling around the ship centre magnifies parallax for a crew member
+        // away from the helm, especially at a third-person camera offset.
+        var camera=Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().subtract(view.getPosition(t));
+        var eye=new Vector3f((float)camera.x,(float)camera.y,(float)camera.z);
+        view.sceneRotation(t).transformInverse(eye);
+        stack.translate(eye.x,eye.y,eye.z);
+        var origin=new net.minecraft.world.phys.Vec3(view.beltCoordinate("wx",t)+eye.x,
+                by+eye.y,view.beltCoordinate("wz",t)+eye.z);
         boolean inBelt=Double.isFinite(origin.x)&&Double.isFinite(origin.z);
+        var sun=cn.minerealms.ImmersiveAstra.client.render.CabinSky.exteriorSun(view,t);
+        var farShade=new float[SIDES.length];
+        var normal=new Vector3f();
         for(int i=0;i+7<verts.length;i+=8){
             if(inBelt&&i/8<centers.length&&cn.minerealms.ImmersiveAstra.belt.asteroid.AsteroidRenderer
-                    .cabin(centers[i/8],origin,stack,buffers))continue;
-            double x=verts[i]+bx+dx,y=verts[i+1]-dy,z=verts[i+2]+bz+dz;
+                    .cabin(centers[i/8],origin,stack,buffers,sun))continue;
+            double x=verts[i]+bx+dx-eye.x,y=verts[i+1]-dy-eye.y,z=verts[i+2]+bz+dz-eye.z;
             double distance=Math.sqrt(x*x+y*y+z*z);
             int r=verts[i+3],type=verts[i+4];
             if(type<0||type>=20||r<1||distance<r+16||r/distance<.003||blend<.02)continue;
             boolean detailed=r/distance>.07;
             var mesh=distantRocks.computeIfAbsent(type+(detailed?20:0),VesselRenderer::rock);
-            double projection=Math.min(1,54/distance);
+            double projection=WindowDepth.scale(distance,r+r/6+4);
             float size=(float)(projection*r/(detailed?7:3)*Math.min(1,(blend-.02)*10));
             stack.pushPose();
             stack.translate(x*projection,y*projection,z*projection);
-            stack.mulPose(new org.joml.Quaternionf().rotationY(-verts[i+7]*.001f));
+            var rotation=new org.joml.Quaternionf().rotationY(-verts[i+7]*.001f);
+            stack.mulPose(rotation);
+            for(var side:SIDES){
+                normal.set(side.getStepX(),side.getStepY(),side.getStepZ()).rotate(rotation);
+                farShade[side.ordinal()]=.67f+.33f*(float)Math.sqrt(Math.max(0,normal.dot(sun)));
+            }
             stack.scale(size,size*verts[i+5]*.001f,size*verts[i+6]*.001f);
-            draw(mesh.solid,RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS),stack,buffers,0xe000b0,shade);
+            draw(mesh.solid,RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS),stack,buffers,LightTexture.pack(9,14),farShade);
             stack.popPose();
         }
-        double x=view.vista("px",t),y=view.vista("py",t)-Math.max(0,blend-.5)*13000,z=view.vista("pz",t);
-        float k=(float)Math.min(1,44/Math.max(1,Math.sqrt(x*x+y*y+z*z)));
+        double x=view.vista("px",t)-eye.x,y=view.vista("py",t)-Math.max(0,blend-.5)*13000-eye.y,z=view.vista("pz",t)-eye.z;
+        float k=WindowDepth.scale(Math.sqrt(x*x+y*y+z*z),10);
         stack.translate(x*k,y*k,z*k);stack.scale(k,k,k);
     }
 
@@ -248,7 +264,7 @@ public final class VesselRenderer extends EntityRenderer<VesselView> {
         }
         stack.pushPose();
         stack.mulPose(q);
-        if(view.isVista())backdrop(view,partial,stack,buffers,shade);
+        if(view.isVista())backdrop(view,partial,stack,buffers);
         for(var mesh:meshes.parts)if(mesh!=null)draw(mesh.solid,RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS),stack,buffers,light,shade);
         VesselMechanism.draw(view,partial,stack,buffers,light);
         for(var mesh:meshes.parts)if(mesh!=null)draw(mesh.glass,RenderType.entityTranslucent(TextureAtlas.LOCATION_BLOCKS),stack,buffers,light,shade);

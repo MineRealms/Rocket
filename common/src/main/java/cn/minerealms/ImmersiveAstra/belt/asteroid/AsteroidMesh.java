@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.belt.asteroid;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.concurrent.Future;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
@@ -31,7 +32,7 @@ final class AsteroidMesh {
             // Keep small debris at its true size at every distance.
             boolean debris = shape.mayContainDebris(ax, ay, az, ax + SIDE - 1, ay + SIDE - 1, az + SIDE - 1);
             int step = debris ? 1 : rock.r() < 24 ? 4 : 8;
-            Section section = new Section(x, y, z, step, rock.x(), rock.y(), rock.z());
+            Section section = new Section(x, y, z, step, rock.x(), rock.y(), rock.z(), index, min, width);
             section.base = Grid.bake(shape, section, step);
             section.active = section.base;
             index[index(x, y, z, min, width)] = section;
@@ -59,7 +60,15 @@ final class AsteroidMesh {
         Future<Grid> job;
         Object jobRevision;
 
-        private Section(int x, int y, int z, int step, int rockX, int rockY, int rockZ) {
+        private final Section[] index;
+        private final int min, width;
+        private IdentityHashMap<int[], short[]> exposure;
+
+        private Section(int x, int y, int z, int step, int rockX, int rockY, int rockZ,
+                        Section[] index, int min, int width) {
+            this.index = index;
+            this.min = min;
+            this.width = width;
             this.x = x;
             this.y = y;
             this.z = z;
@@ -74,6 +83,63 @@ final class AsteroidMesh {
             double dy = Math.max(0, Math.max(bounds.minY - eyeY, eyeY - bounds.maxY));
             double dz = Math.max(0, Math.max(bounds.minZ - eyeZ, eyeZ - bounds.maxZ));
             return dx * dx + dy * dy + dz * dz;
+        }
+
+        private Section offset(int dx, int dy, int dz) {
+            int i = x + dx - min, j = y + dy - min, k = z + dz - min;
+            return i < 0 || i >= width || j < 0 || j >= width || k < 0 || k >= width
+                    ? null : index[(i * width + j) * width + k];
+        }
+
+        // Every probe starts in the empty voxel next to the face and reaches
+        // at most 15 blocks further. A cut or a LOD swap can therefore affect
+        // the 26 surrounding sections, including diagonals across a seam.
+        void invalidateLighting() {
+            for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++) {
+                var section = offset(i, j, k);
+                if (section != null) section.exposure = null;
+            }
+        }
+
+        // Called on the render thread only after the grid has become active.
+        // Bits 0..5 are open sky directions, bits 6..11 are immediate occluders.
+        // Read the displayed voxels so that mixed LOD boundaries agree, without
+        // resampling density, reading a world or tracing rays on subsequent frames.
+        short[] lighting(int step, int[] faces) {
+            if (exposure == null) exposure = new IdentityHashMap<>(7);
+            var cached = exposure.get(faces);
+            if (cached != null) return cached;
+            var masks = new short[faces.length];
+            for (int i = 0; i < faces.length; i++) {
+                int p = faces[i];
+                var normal = SIDES[p >> 12 & 7];
+                int mid = step / 2;
+                int distance = normal.getAxisDirection() == Direction.AxisDirection.POSITIVE ? step - mid : mid + 1;
+                int a = (p & 15) + mid + distance * normal.getStepX();
+                int b = (p >> 4 & 15) + mid + distance * normal.getStepY();
+                int c = (p >> 8 & 15) + mid + distance * normal.getStepZ();
+                int mask = 0;
+                for (var axis : SIDES) {
+                    if (axis == normal.getOpposite()) continue;
+                    int bit = 1 << axis.ordinal();
+                    mask |= bit;
+                    for (int d = 1; d < SIDE; d += step) {
+                        int u = a + axis.getStepX() * d;
+                        int v = b + axis.getStepY() * d;
+                        int w = c + axis.getStepZ() * d;
+                        Section at = offset(u >> 4, v >> 4, w >> 4);
+                        if (at == null || at.active.empty) continue;
+                        if (at.active.full || at.active.material(u & 15, v & 15, w & 15) != 0) {
+                            mask &= ~bit;
+                            if (d == 1 && axis != normal) mask |= bit << 6;
+                            break;
+                        }
+                    }
+                }
+                masks[i] = (short)mask;
+            }
+            exposure.put(faces, masks);
+            return masks;
         }
 
         Boundary border(Direction face) {

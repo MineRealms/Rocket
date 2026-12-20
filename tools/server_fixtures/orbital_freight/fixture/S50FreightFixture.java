@@ -99,7 +99,7 @@ public class S50FreightFixture {
     }
 
     @SubscribeEvent public static void tick(TickEvent.ServerTickEvent e){
-        if(done||e.phase!=TickEvent.Phase.END|| !STAGE.startsWith("s50"))return;
+        if(done||e.phase!=TickEvent.Phase.END|| !STAGE.equals("s50first") && !STAGE.equals("s50resume"))return;
         var server=e.getServer();var ground=server.overworld();var host=server.getLevel(StationService.host(server));
         try{
             if(++ticks<12)return;

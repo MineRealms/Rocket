@@ -1,4 +1,13 @@
 {
+  "immersiveastra.l10.payload": "Navigation relay loaded. Deployment requires a stable L-10 orbit.",
+  "immersiveastra.l10.deployed": "L-10 relay deployed. Flight %s",
+  "immersiveastra.l10.service_supply": "Hold redstone dust to service the relay.",
+  "immersiveastra.l10.serviced": "L-10 relay service complete.",
+  "immersiveastra.l10.reading": "%s · %s signals",
+  "immersiveastra.l10.signal_count": "%s signals",
+  "immersiveastra.s50.collect_access": "You need cargo access at this station to collect S-50 supplies.",
+  "immersiveastra.s50.collect_empty": "No S-50 supplies are ready here, or your inventory is full.",
+  "immersiveastra.s50.collected": "Collected %s items from S-50 shipments.",
   "ia.command.guide": "Click to fill chat, Tab to complete, [+] to expand",
   "ia.command.unknown": "No available command at that path. Type /ia help for permitted commands.",
   "ia.command.help": "Explore commands and arguments",

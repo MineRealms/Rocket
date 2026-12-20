@@ -133,6 +133,7 @@ public final class Vessels {
         l.resetEmptyTime();
     }
     static void retireView(ServerLevel cabin,Ship s){
+        BeltMeteor.clear(s);
         if(s.paired())VesselNavigation.release(cabin.getServer(),s);
         s.windows.close();
         if(s.view!=null&&!s.view.isRemoved())s.view.discard();
@@ -163,6 +164,13 @@ public final class Vessels {
         s.phase=Phase.CONFLICT;s.halt();book.write(s);
         LogUtils.getLogger().error("Vessel {} frozen. Inspect {} and {} before recovery",s.id,s.source,s.plot,why);
     }
+    // Persist the receiving inventory before persisting removal of its source.
+    // If interrupted between flushes the interior stays quarantined. Never replace
+    // a conflict with an empty source and an unsaved destination.
+    static void flushHandoff(ServerLevel source,ServerLevel destination){
+        destination.getChunkSource().save(true);
+        if(source!=destination)source.getChunkSource().save(true);
+    }
     static boolean transfer(VesselLedger book,Ship s,VesselTransfer job,ServerLevel dest,ServerPlayer p,boolean lift){
         var target=lift?s.plot:s.landing;
         var inner=interior(p.server);
@@ -176,7 +184,12 @@ public final class Vessels {
                 if(book.write(s))book.clearIntent(s);
                 return false;
             }
+            if(!lift&&s.paired()&&s.weather.disabled()&&(!VesselRescue.recoverable(p,s)
+                    ||!VesselDocks.hasCore(inner,s)||!VesselDocks.vacant(inner,s)))
+                throw new IllegalStateException("Wreck recovery conditions changed during placement");
             job.move(dest,target);
+            flushHandoff(job.source,dest);
+            if(!lift&&s.paired()&&s.weather.distress())VesselNavigation.settleRecovery(s);
             s.phase=lift?Phase.LIVE:Phase.RETIRED;
             if(!book.write(s))throw new IllegalStateException("Could not commit relocation");
             book.clearIntent(s);
@@ -195,7 +208,8 @@ public final class Vessels {
             tell(p,"busy");return null;
         }
         var area=new AABB(Vec3.atLowerCornerOf(min),Vec3.atLowerCornerOf(max.offset(1,1,1))).deflate(.0001);
-        if(ExternalHulls.blocked(l,area)||!l.getEntities((Entity)null,area,e->e.isAlive()&&!e.isSpectator()).isEmpty()
+        if(ExternalHulls.blocked(l,area)||cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids.intersects(l,area)
+                ||!l.getEntities((Entity)null,area,e->e.isAlive()&&!e.isSpectator()).isEmpty()
                 ||l.players().stream().anyMatch(other->!other.isSpectator()&&other.getBoundingBox().intersects(area)))return null;
         var job=VesselTransfer.scan(l,p,anchor,min,max,true);
         if(job==null||job.cells.size()<2)return null;
@@ -229,6 +243,7 @@ public final class Vessels {
         var pos=BlockPos.containing(feet);
         var box=new AABB(feet.x-.31,feet.y,feet.z-.31,feet.x+.31,feet.y+1.85,feet.z+.31);
         if(!l.isInWorldBounds(pos.above())||!l.getWorldBorder().isWithinBounds(pos)||!l.hasChunkAt(pos)
+            ||cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids.intersects(l,box)
             ||!l.noCollision(box)||l.containsAnyLiquid(box)||ExternalHulls.blocked(l,box))return null;
         for(var player:l.players())if(!player.isSpectator()&&player.getBoundingBox().intersects(box))return null;
         for(var e:l.getEntities((Entity)null,box,e->!e.isSpectator())){
@@ -382,7 +397,10 @@ public final class Vessels {
         }
         if(s.paired()){
             VesselDocks.service(inner,outside,s,tick);
+            if(s.meteor!=null)BeltWeather.fly(inner,outside,s,book);
             if(tick%20==0)BeltWeather.tick(inner,outside,s,book);
+            if(crew && !s.systems.drills.isEmpty() && Math.floorMod(s.id.hashCode(),20)==tick%20)
+                VesselWork.drill(inner,outside,s);
             if(VesselNavigation.tick(inner,outside,s,book,tick)){
                 if(s.dirty&&tick%40==0)book.write(s);
                 if(crew&&s.view!=null&&s.view.level() instanceof ServerLevel current)updateWindows(current,inner,s,book,tick);
@@ -441,8 +459,7 @@ public final class Vessels {
             if(s!=null&&s.member(p.getUUID())){
                 if(boardAtDeck(p,inner,s))continue;
             }
-            var home=server.overworld();
-            move(p,home,Vec3.atBottomCenterOf(home.getSharedSpawnPos().above()));
+            VesselRescue.spawn(p);
         }
     }
     public static void stop(MinecraftServer server){

@@ -3,6 +3,7 @@ import cn.minerealms.ImmersiveAstra.hv.*;
 /** No Minecraft bootstrap required. Exercise snapshot restore at both dimension boundaries. */
 public final class FlightRegression {
     public static void main(String[] args) {
+        L10FlightAssertions.verify();
         for (var vehicle : HvVehicle.values()) {
             for (var profile : HvPropulsion.values()) {
                 if (!profile.supports(vehicle)) continue;

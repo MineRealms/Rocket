@@ -85,18 +85,21 @@ final class WorkflowFlights extends SavedData {
         return null;
     }
 
-    Boolean reached(TelemetryAssets.Registered ref, UUID ship, String phase, FreightData freight) {
+    Boolean reached(TelemetryAssets.Registered ref, UUID ship, String phase, FreightData freight, MinecraftServer server) {
         var data = flights.get(ship);
         if (!matches(data, ref)) return null;
+        boolean heavySupply = ref.type().getPath().equals("launch_complex")
+                && cn.minerealms.ImmersiveAstra.rocket.S50Supply.signed(server, ship, ref.owner());
         return switch (phase) {
             case "lift_off" -> data.getBoolean("Lifted");
             case "arrived" -> data.getInt("Transfers") > 0;
-            case "docked" -> data.getBoolean("DockedEver");
-            case "departure" -> data.getBoolean("LeftDock");
+            case "docked" -> heavySupply || data.getBoolean("DockedEver");
+            case "departure" -> data.getBoolean("LeftDock") || heavySupply && !data.getString("Phase").equals("ORBIT");
             case "picked_up" -> freight.pickedUpShipment(ship, ref.owner());
-            case "signed" -> freight.signedShipment(ship, ref.owner());
+            case "signed" -> heavySupply || freight.signedShipment(ship, ref.owner());
             case "recovered" -> data.getBoolean("Recovered");
             case "orbit" -> data.getBoolean("Orbit");
+            case "deployed" -> cn.minerealms.ImmersiveAstra.hv.L10Relays.deployed(server, ship);
             case "landed" -> data.getBoolean("Landed");
             default -> data.getString("Phase").equalsIgnoreCase(phase);
         };

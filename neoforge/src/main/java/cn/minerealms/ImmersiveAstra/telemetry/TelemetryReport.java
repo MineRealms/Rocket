@@ -99,7 +99,8 @@ record TelemetryReport(List<Row> rows) {
         }
         for (var sat : TelemetrySatellites.readings(server, center::allows)) {
             rows.add(new Row("satellite", sat.id(), Component.literal(sat.label()),
-                    message(sat.status().equals("active") ? "online" : sat.status()),message("range",sat.range())));
+                    message(sat.status().equals("active") ? "online" : sat.status()),
+                    sat.signals() == null ? message("range", sat.range()) : Component.translatable("immersiveastra.l10.signal_count", sat.signals())));
         }
         for (var probe : WhiteboardProbe.activeProbes(server, center::allows))
             rows.add(new Row("satellite", probe.id(), probe.label(), Component.translatable(

@@ -14,6 +14,8 @@ public final class AstraGTAddon implements IGTAddon {
     }
     @Override public String addonModId() { return IA.MODID; }
     @Override public void addRecipes(java.util.function.Consumer<net.minecraft.data.recipes.FinishedRecipe> provider) {
+        if (cn.minerealms.ImmersiveAstra.compat.tacz.TaczIntegration.enabled())
+            cn.minerealms.ImmersiveAstra.compat.tacz.TaczAmmoRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.compat.industry.AstraIndustryRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.hv.gt.HvRecipes.register(provider);
         cn.minerealms.ImmersiveAstra.hv.gt.HvRecipes.heavyRecipes(provider);

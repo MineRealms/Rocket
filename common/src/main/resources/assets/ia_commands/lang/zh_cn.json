@@ -1,4 +1,13 @@
 {
+  "immersiveastra.l10.payload": "导航中继已装载，L-10 稳定入轨后部署。",
+  "immersiveastra.l10.deployed": "L-10 导航中继已部署，航班 %s",
+  "immersiveastra.l10.service_supply": "主手持红石粉维护中继。",
+  "immersiveastra.l10.serviced": "L-10 导航中继维护完成。",
+  "immersiveastra.l10.reading": "%s · 已回传 %s 次",
+  "immersiveastra.l10.signal_count": "已回传 %s 次",
+  "immersiveastra.s50.collect_access": "请在有货运权限的空间站内领取 S-50 补给。",
+  "immersiveastra.s50.collect_empty": "本站暂无可领取的 S-50 补给，或背包已满。",
+  "immersiveastra.s50.collected": "已领取 %s 件 S-50 补给物资。",
   "ia.command.guide": "点指令填入聊天框，按 Tab 补全，点 [+] 展开",
   "ia.command.unknown": "找不到可用的指令。输入 /ia help 查看当前权限下的选项。",
   "ia.command.help": "查看指令树和参数",

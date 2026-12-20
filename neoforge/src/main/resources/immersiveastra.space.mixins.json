@@ -22,7 +22,8 @@
     "SpaceBucketMixin",
     "SpaceFirePlacementMixin",
     "SpaceFurnaceMixin",
-    "SpaceIgnitionItemMixin"
+    "SpaceIgnitionItemMixin",
+    "TaczRetrofitRecipeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

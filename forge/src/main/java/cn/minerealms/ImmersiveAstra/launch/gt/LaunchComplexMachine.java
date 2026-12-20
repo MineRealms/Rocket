@@ -238,7 +238,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         }
     }
     public boolean requestElevatorCargo(UUID actor,UUID elevatorStation) {
-        if(!(getLevel() instanceof ServerLevel level) || actor==null || elevatorStation==null || !commissioned())return false;
+        if(!(getLevel() instanceof ServerLevel level) || actor==null || elevatorStation==null || !commissioned() || pendingLaunch)return false;
         var registration=cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.get(level.getServer()).registered(level,getPos());
         var station=cn.minerealms.ImmersiveAstra.station.StationData.get(level.getServer()).station(elevatorStation);
         RocketEntity craft=rocket();
@@ -254,6 +254,21 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         onChanged();return true;
     }
 
+    public boolean requestStationSupply(UUID actor, UUID station) {
+        if (!(getLevel() instanceof ServerLevel level) || !level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
+                || !commissioned() || pendingLaunch || station == null) return false;
+        var craft = rocket();
+        if (craft == null || cargoEmpty(craft) || !craft.armFreight(this, actor, station, true)) return false;
+        if (requestLaunch(craft)) { onChanged(); return true; }
+        craft.cancelFreight();
+        return false;
+    }
+
+    public boolean workflowReady() {
+        var craft = rocket();
+        return commissioned() && !pendingLaunch && craft != null && craft.groundLoaded() && craft.phase() == MissionPhase.PAD;
+    }
+
     public WorkflowResult workflowGroundCommand(String command, UUID actor) {
         if (!(getLevel() instanceof ServerLevel level) || actor == null || !commissioned()) {
             return new WorkflowResult(false, "asset_unavailable", null);
@@ -264,7 +279,7 @@ public final class LaunchComplexMachine extends MultiblockControllerMachine impl
         }
         int control = switch (command) {
             case "assemble" -> 1;
-            case "fuel" -> 2;
+            case "fuel", "load" -> 2;
             case "hold" -> 3;
             case "recover" -> 8;
             default -> 0;

@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "SalvageCollisionMixin",
+    "AsteroidRayMixin",
     "PlanetDetectorMixin",
     "AlienSleepMixin",
     "ArmoredDriverInputMixin",
@@ -38,7 +39,8 @@
     "ItemPipeSignalMixin",
     "SignalPipeJacketMixin",
     "HabitatIrrigationMixin",
-    "ExpeditionBedrockTierMixin"
+    "ExpeditionBedrockTierMixin",
+    "TaczRetrofitRecipeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

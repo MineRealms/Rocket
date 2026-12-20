@@ -543,7 +543,9 @@ public final class HvRocketEntity extends Entity {
             if(payload>HvCargo.limit(vehicle()))return false;
             computer.loadPayload(payload);
         }
-        if (mission == null && !data.capacity()) return false;
+        if (vehicle() == HvVehicle.L10 && L10Relays.loaded(this))
+            computer.loadPayload(vehicle().payloadMass + HvCargo.L10_RELAY_MASS);
+        if (!data.capacity()) return false;
         if (vehicle().orbitalDelivery() && !stationDelivery) {
             var station = StationData.get(server.getServer()).station(stationId);
             var port = missionPurpose == HvMissionPurpose.CREW ? StationPassengerPorts.reserve(server, station, this)
@@ -734,6 +736,9 @@ public final class HvRocketEntity extends Entity {
         }
         var route=flightRoute();
         if(route==null){computer.fail("route_missing");finishUpdate();return false;}
+        if (vehicle() == HvVehicle.L10 && computer.phase() == HvFlightComputer.Phase.ORBIT
+                && computer.verifiedOrbit() && transfers > 0 && L10Relays.deploy(this, owner, controller))
+            computer.unloadPayload(vehicle().payloadMass);
         if(vehicle().orbitalDelivery()&&computer.phase()==HvFlightComputer.Phase.ORBIT){
             var s=StationData.get(server.getServer()).station(stationId);if(s==null){computer.fail("station_missing");finishUpdate();return false;}
             // A saved approach may have started in a different orbit. Acquire the actual berth only after the handoff.
@@ -1101,6 +1106,11 @@ public final class HvRocketEntity extends Entity {
     @Override public net.minecraft.world.InteractionResult interact(net.minecraft.world.entity.player.Player p,net.minecraft.world.InteractionHand hand){
         if(hand!=net.minecraft.world.InteractionHand.MAIN_HAND)return net.minecraft.world.InteractionResult.PASS;
         if(!level().isClientSide){
+            if (p instanceof net.minecraft.server.level.ServerPlayer player && p.isShiftKeyDown() && !isDebris()
+                    && vehicle() == HvVehicle.L10 && computer.phase() == HvFlightComputer.Phase.PAD
+                    && player.getUUID().equals(owner) && (L10Relays.load(this, player, hand)
+                    || L10Relays.unload(this, player, hand)))
+                return net.minecraft.world.InteractionResult.CONSUME;
             if(p.isShiftKeyDown()&&p instanceof net.minecraft.server.level.ServerPlayer serverPlayer)openFreightHold(serverPlayer,false);
             else board(p);
         }

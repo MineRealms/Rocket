@@ -43,7 +43,17 @@ public final class AsteroidPlatform {
     public static void register(IEventBus bus){
         TYPES.register(bus);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent e)->{
-            if(e.getLevel() instanceof Level l&&Asteroids.material(l,e.getPos())!=0)e.setCanceled(true);
+            if(!(e.getLevel() instanceof Level l)||!l.dimension().equals(cn.minerealms.ImmersiveAstra.expedition.Expeditions.BELT))return;
+            if(Asteroids.material(l,e.getPos())!=0||e instanceof net.neoforged.neoforge.event.level.BlockEvent.EntityMultiPlaceEvent multi
+                    &&multi.getReplacedBlockSnapshots().stream().anyMatch(t->Asteroids.material(l,t.getPos())!=0))e.setCanceled(true);
+        });
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.PistonEvent.Pre e)->{
+            if(!(e.getLevel() instanceof net.minecraft.server.level.ServerLevel l)
+                    ||!l.dimension().equals(cn.minerealms.ImmersiveAstra.expedition.Expeditions.BELT))return;
+            if(Asteroids.material(l,e.getFaceOffsetPos())!=0){e.setCanceled(true);return;}
+            var plan=e.getStructureHelper();
+            if(plan.resolve()&&plan.getToPush().stream().anyMatch(at->
+                    Asteroids.material(l,at.relative(plan.getPushDirection()))!=0))e.setCanceled(true);
         });
         bus.addListener(AsteroidPlatform::registerPackets);}
     private static void registerPackets(RegisterPayloadHandlersEvent event){

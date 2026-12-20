@@ -2,11 +2,18 @@ gradle.afterProject { project ->
     if (project == project.rootProject && project.plugins.hasPlugin('net.minecraftforge.gradle')) {
         def scratch = new File(System.getProperty('astra.loop.root'))
         def stage = System.getProperty('astra.loop.stage')
-        def worldStage = [resume: 'checkpoint', s50resume: 's50first', custodyresume: 'custody', signalresume: 'signal'].getOrDefault(stage, stage)
+        def worldStage = [resume: 'checkpoint', s50resume: 's50first', custodyresume: 'custody', signalresume: 'signal',
+                          accessdock: 'accesscoast', accessresume: 'accesscoast', relayservice: 'relayflight', relayresume: 'relayflight'].getOrDefault(stage, stage)
+        def extraRuntime = System.getProperty('astra.access.extraRuntime', '')
+        if (!extraRuntime.isBlank()) {
+            project.dependencies.add('runtimeOnly', project.files(extraRuntime.split(java.util.regex.Pattern.quote(File.pathSeparator))))
+        }
         project.sourceSets.main.java.srcDir new File(project.rootDir.parentFile, 'tools/server_fixtures/orbital_freight/fixture')
         project.minecraft.runs.named('server') {
             workingDir.set(project.layout.dir(project.provider { new File(scratch, worldStage) }))
-            systemProperty 'astra.loop.stage', stage
+            if (stage?.startsWith('access')) systemProperty 'astra.access.stage', stage
+            else if (stage?.startsWith('relay')) systemProperty 'astra.relay.stage', stage
+            else systemProperty 'astra.loop.stage', stage
             systemProperty 'astra.loop.root', scratch.absolutePath
             systemProperty 'java.net.useSystemProxies', 'false'
         }

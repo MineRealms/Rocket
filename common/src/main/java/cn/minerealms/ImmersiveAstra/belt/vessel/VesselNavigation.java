@@ -139,6 +139,12 @@ final class VesselNavigation {
     }
     static boolean blocksTransfer(Ship ship){return ship.portId!=null&&(engaged(ship)||locked(ship)||reserve(ship)>0);}
     static long reserve(Ship ship){return ship.nav.reserve;}
+    static void settleRecovery(Ship ship){
+        // The prepaid return budget belongs to this ship only. Consume it once,
+        // after both inventories are durable and before retiring the ledger entry.
+        ship.energy-=ship.nav.reserve;
+        ship.nav.reserve=0;
+    }
 
     static Status status(Ship ship){
         var nav=ship.nav;

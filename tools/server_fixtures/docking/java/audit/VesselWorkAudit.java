@@ -39,6 +39,68 @@ public final class VesselWorkAudit {
         throw new AssertionError("no isolated fragment");
     }
 
+    public static void checkRock(ServerLevel belt,BlockPos pos){
+        check(Vessels.safe(belt,pos)==null,"virtual asteroid was accepted as an EVA exit");
+        System.out.println("ASTEROID_AUDIT PASS unsafe EVA exit blocked");
+    }
+
+    public static void drill(ServerLevel belt,BlockPos small,CompoundTag checkpoint) {
+        var surface=Asteroids.raycast(belt,Vec3.atCenterOf(small.above(60)),Vec3.atCenterOf(small));
+        check(surface!=null,"drill sample");
+        var inner=Vessels.interior(belt.getServer());
+        var book=Vessels.log(belt.getServer());
+        var owner=SalvageAudit.make(inner,"DrillTester");
+        var plot=book.allocate();
+        inner.getChunkAt(plot);
+        owner.setPos(Vec3.atCenterOf(plot).add(0,0,2));
+        var state=Blocks.BARREL.defaultBlockState().setValue(net.minecraft.world.level.block.BarrelBlock.FACING,
+                net.minecraft.core.Direction.DOWN);
+        var cargo=BuiltInRegistries.BLOCK.get(ResourceLocation.parse("immersiveastra:vessel_cargo_module_mk1")).defaultBlockState();
+        inner.setBlockAndUpdate(plot,state);
+        inner.setBlockAndUpdate(plot.above(),cargo);
+        var ship=new VesselLedger.Ship(UUID.randomUUID(),owner.getUUID(),belt.dimension().location().toString(),surface,plot);
+        ship.phase=VesselLedger.Phase.LIVE;
+        ship.portId=UUID.randomUUID();
+        ship.tier=1;
+        ship.connected=true;
+        ship.energy=500000;
+        ship.origin=Vec3.atCenterOf(surface.above(6));
+        ship.cells=Map.of(BlockPos.ZERO,state,BlockPos.ZERO.above(),cargo);
+        ship.view=VesselViews.create(belt);
+        ship.view.project(ship.origin,ship.body.attitude,ship.cells,1);
+        book.plots.put(plot.asLong(),ship);
+        try {
+            ship.systems.refresh(inner,ship,1);
+            var box=(net.minecraft.world.Container)inner.getBlockEntity(plot);
+            box.setItem(0,new ItemStack(net.minecraft.world.item.Items.DIAMOND_PICKAXE));
+            check(ship.systems.drills.size()==1 && !VesselWork.drill(inner,belt,ship),"mount and off switch");
+            inner.setBlockAndUpdate(plot.east(),Blocks.REDSTONE_BLOCK.defaultBlockState());
+            check(!VesselWork.drill(inner,belt,ship),"return reserve");
+            ship.energy=1000000;
+            for(int i=1;i<box.getContainerSize();i++)box.setItem(i,new ItemStack(Blocks.DIRT,64));
+            check(!VesselWork.drill(inner,belt,ship) && Asteroids.material(belt,surface)!=0,"full hold");
+            box.setItem(1,ItemStack.EMPTY);
+            ship.brake=false;
+            check(!VesselWork.drill(inner,belt,ship),"flight lock");
+            ship.brake=true;
+            belt.setBlockAndUpdate(surface.above(2),Blocks.GLASS.defaultBlockState());
+            try {
+                check(!VesselWork.drill(inner,belt,ship) && ship.energy==1000000 && box.getItem(0).getDamageValue()==0,"occlusion");
+            } finally {belt.removeBlock(surface.above(2),false);}
+            check(VesselWork.drill(inner,belt,ship),"cut");
+            check(Asteroids.material(belt,surface)==0 && box.getItem(1).getCount()==1
+                    && box.getItem(0).getDamageValue()==1 && ship.energy==991808,"debit and inventory");
+            check(!VesselWork.drill(inner,belt,ship) && ship.energy==991808,"same tick replay");
+            checkpoint.putLong("DrillCut",surface.asLong());
+            System.out.println("ASTEROID_AUDIT PASS ship drill power, brake, occlusion, full, debit, wear, dedup");
+        } finally {
+            book.plots.remove(plot.asLong());ship.view.discard();
+            inner.removeBlock(plot.east(),false);inner.removeBlock(plot.above(),false);
+            ((net.minecraft.world.Container)inner.getBlockEntity(plot)).clearContent();
+            inner.removeBlock(plot,false);owner.discard();
+        }
+    }
+
     public static void run(ServerLevel belt,CompoundTag checkpoint,boolean resume) {
         var key=ResourceLocation.parse("mrarmory:laser_cannon");
         if(!BuiltInRegistries.BLOCK.containsKey(key))return;

@@ -3,10 +3,11 @@ param(
     [Parameter(Mandatory)][string]$RunRoot,
     [string]$Gradle,
     [Parameter(Mandatory)][switch]$AcceptEula,
-    [ValidateSet('all','dock','supplydemo','c20refit','heavy','heavyresume','hatches','checkpoint','resume','faults','s50first','s50resume','commissioningflight','commissioningresume','custody','custodyresume','showcase','signal','signalresume','pipeworkshop','elevatorcrew','auditfixes')][string]$Stage = 'all',
+    [ValidateSet('all','dock','supplydemo','c20refit','heavy','heavyresume','hatches','checkpoint','resume','faults','s50first','s50resume','s50supply','commissioningflight','commissioningresume','custody','custodyresume','showcase','signal','signalresume','pipeworkshop','elevatorcrew','auditfixes','accesscoast','accessdock','accessresume','accessparty','relayflight','relayservice','relayresume')][string]$Stage = 'all',
     [string]$SeedWorld,
     [int]$Port = 25648,
-    [string]$JavaInstallations
+    [string]$JavaInstallations,
+    [string[]]$ExtraRuntimeJar
 )
 $ErrorActionPreference = 'Stop'
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
@@ -19,9 +20,17 @@ $stages = if ($Stage -eq 'all') { @('checkpoint','resume','faults','s50first','s
 New-Item -ItemType Directory -Force $runDirectory | Out-Null
 
 foreach ($phase in $stages) {
-    $worldStage = switch ($phase) { 'resume' { 'checkpoint' } 's50resume' { 's50first' } 'custodyresume' { 'custody' } 'signalresume' { 'signal' } default { $phase } }
+    $worldStage = switch ($phase) {
+        'resume' { 'checkpoint' }
+        's50resume' { 's50first' }
+        'custodyresume' { 'custody' }
+        'signalresume' { 'signal' }
+        { $_ -in @('accessdock','accessresume') } { 'accesscoast' }
+        { $_ -in @('relayservice','relayresume') } { 'relayflight' }
+        default { $phase }
+    }
     $stageRoot = Join-Path $runDirectory $worldStage
-    $resuming = $phase -in @('resume','s50resume','custodyresume','signalresume')
+    $resuming = $phase -in @('resume','s50resume','custodyresume','signalresume','accessdock','accessresume','relayservice','relayresume')
     if ($resuming -and !(Test-Path -LiteralPath (Join-Path $stageRoot 'world/level.dat'))) {
         throw "Missing checkpoint world at $stageRoot"
     }
@@ -48,7 +57,7 @@ foreach ($phase in $stages) {
         'spawn-protection=0', 'view-distance=5', 'simulation-distance=5', 'max-tick-time=-1'
     ) | Set-Content -Encoding ascii (Join-Path $stageRoot 'server.properties')
 
-    if ($phase -in @('faults','s50first','s50resume','commissioningflight','commissioningresume','elevatorcrew','auditfixes')) {
+    if ($phase -in @('faults','s50first','s50resume','s50supply','commissioningflight','commissioningresume','elevatorcrew','auditfixes')) {
         $configDir = Join-Path $stageRoot 'config'
         New-Item -ItemType Directory -Force $configDir | Out-Null
         $gtConfig = Join-Path $configDir 'gtceu.yaml'
@@ -65,12 +74,23 @@ foreach ($phase in $stages) {
     $gradleArguments = @('--offline','--max-workers=2','--no-configuration-cache','--console=plain','-PdevShaders=false',
         '-I',$init,"-Dastra.loop.root=$runDirectory","-Dastra.loop.stage=$phase",':runServer')
     if ($JavaInstallations) { $gradleArguments = @("-Porg.gradle.java.installations.paths=$JavaInstallations") + $gradleArguments }
+    if ($ExtraRuntimeJar) {
+        $runtimePaths = $ExtraRuntimeJar | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }
+        $gradleArguments = @("-Dastra.access.extraRuntime=$($runtimePaths -join [IO.Path]::PathSeparator)") + $gradleArguments
+    }
     Push-Location $project
     try { & $Gradle @gradleArguments *> $log }
     finally { Pop-Location }
     if ($LASTEXITCODE) { throw "Server failed in $phase. See $log" }
 
-    $marker = if ($phase.StartsWith('s50')) { 'S50 PASS' } elseif ($phase -eq 'showcase') {
+    $marker = if ($phase -eq 'accesscoast') { 'ASTRA UPLINK COAST PASS' }
+    elseif ($phase -eq 'accessdock') { 'ASTRA UPLINK DOCK PASS' }
+    elseif ($phase -eq 'accessresume') { 'ASTRA UPLINK ACCESS PASS' }
+    elseif ($phase -eq 'accessparty') { 'ASTRA PARTY ACCESS PASS' }
+    elseif ($phase -eq 'relayflight') { 'ASTRA L10 DEPLOYMENT PASS' }
+    elseif ($phase -eq 'relayservice') { 'ASTRA L10 SERVICE PASS' }
+    elseif ($phase -eq 'relayresume') { 'ASTRA L10 RELAY RESTART PASS' }
+    elseif ($phase.StartsWith('s50')) { 'S50 PASS' } elseif ($phase -eq 'showcase') {
         'FACTORY SHOWCASE PASS'
     } elseif ($phase.StartsWith('signal')) { 'ASTRA SIGNAL PASS' }
     elseif ($phase.StartsWith('commissioning')) { 'ASTRA_COMMISSIONING PASS' }

@@ -20,6 +20,9 @@ import net.minecraft.commands.*;
 import net.minecraft.world.InteractionHand;
 import com.mojang.brigadier.CommandDispatcher;
 import cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids;
+import cn.minerealms.ImmersiveAstra.belt.asteroid.DebrisWork;
+import cn.minerealms.ImmersiveAstra.belt.ruins.RuinLayout;
+import cn.minerealms.ImmersiveAstra.expedition.BeltRegions;
 import cn.minerealms.ImmersiveAstra.expedition.ExpeditionPlatform;
 import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import static cn.minerealms.ImmersiveAstra.belt.salvage.SalvageBook.*;
@@ -28,6 +31,9 @@ import static cn.minerealms.ImmersiveAstra.belt.salvage.SalvageMotion.*;
 /** Shared loader-neutral entry points. All edits and permission decisions run on the world thread. */
 public final class Salvage {
     private Salvage(){}
+    private static final int NATURAL_LIMIT = 128;
+    private static final int NATURAL_PER_OWNER = 8;
+    private static final String RUIN_MODIFIED = "immersiveastra:ruin_modified";
     static final String[] MATERIALS={"salvage_deck","salvage_rib","salvage_bulkhead","relay_strip","meteoric_iron","silicate_crust","carbon_crust"};
     static BlockState panel(int index){return ExpeditionPlatform.block(MATERIALS[index]).defaultBlockState();}
     static boolean allowed(BlockState state){
@@ -35,6 +41,23 @@ public final class Salvage {
         for(String key:MATERIALS)if(state.is(ExpeditionPlatform.block(key)))return true;
         return false;
     }
+    static boolean naturalMaterial(BlockState state) {
+        return state.equals(panel(5)) || state.equals(panel(6));
+    }
+
+    // RockStore invokes this once when the asteroid-edit store opens. Historical and
+    // blocked rows still own their source cuts, so a parked fragment never regrows.
+    public static void replayNatural(ServerLevel level, java.util.function.Predicate<DebrisWork.Detachment> replay) {
+        var seen = new HashSet<BlockPos>();
+        for (var row : of(level).rows.values()) {
+            if (row.naturalBody == null || !row.sourceWorld.equals(dim(level))) continue;
+            row.naturalReady = seen.size() < NATURAL_LIMIT && seen.add(row.source) && replay.test(row.detachment());
+            if (!row.naturalReady)
+                com.mojang.logging.LogUtils.getLogger().warn("Natural salvage {} has an unresolved source at {}",
+                        row.id, row.source);
+        }
+    }
+
     public static BlockState pallet(int x,int y,int z){
         if(y<0||y>3||Math.abs(x)>2||Math.abs(z)>2)return null;
         if(x==0&&z==0){
@@ -110,7 +133,7 @@ public final class Salvage {
     }
     public static boolean deliverRecord(ServerLevel l,UUID encounter){
         var book=of(l);var r=book.rows.get(encounter);
-        if(!book.writable()||r==null||!r.active()||r.owner!=null||r.editor!=null||!r.dimension.equals(dim(l)))return false;
+        if(!book.writable()||r==null||r.hull.natural||!r.active()||r.owner!=null||r.editor!=null||!r.dimension.equals(dim(l)))return false;
         if(r.delivered)return true;
         if(!r.cargo.isEmpty())return false;
         var barrel=new BarrelBlockEntity(r.anchor().offset(r.hull.crate),Blocks.BARREL.defaultBlockState());
@@ -127,6 +150,7 @@ public final class Salvage {
     // After an unclean stop the world save can predate the durable manifest.
     // Only verify a source when its copy is about to be used. Never pin any chunk.
     private static boolean sourceClear(ServerLevel l,Row r){
+        if(r.hull.natural)return r.readyNatural();
         if(!r.verifySource)return true;
         for(var origin:l.getServer().getAllLevels())if(dim(origin).equals(r.sourceWorld)){
             if(!origin.isInWorldBounds(r.source))return false;
@@ -140,7 +164,8 @@ public final class Salvage {
     static boolean spawn(ServerLevel l,Row r){
         var bounds=r.hull.bounds.move(r.pos);
         if(!r.active()||!dim(l).equals(r.dimension)||r.view!=null||!loaded(l,bounds)||!sourceClear(l,r))return false;
-        if(ExternalHulls.blocked(l,bounds)||asteroidOverlap(l,r.hull,r.pos))return false;
+        if(ExternalHulls.blocked(l,bounds)||asteroidOverlap(l,r.hull,r.pos)
+                ||r.hull.natural&&!fits(l,r.hull,r.pos,null))return false;
         var view=new MovingHull(SalvagePlatform.TYPE.get(),l);
         view.setUUID(r.id);
         view.attach(r);
@@ -152,6 +177,7 @@ public final class Salvage {
         var l=p.serverLevel();var book=of(l);
         Row r=book.tow(p.getUUID());
         if(r==null||r.state==State.STOWED)return true;
+        if(r.hull.natural)return false;
         if(!r.active()||!r.dimension.equals(dim(l))||r.view==null||r.pos.distanceToSqr(p.position())>32*32
                 ||!canWork(p,r.anchor())||occupied(l,r))return false;
         r.release=p.blockPosition();r.releaseWorld=dim(l);
@@ -220,6 +246,7 @@ public final class Salvage {
         if(book==null)return true;
         var row=book.claim(l,pos);
         if(row==null)return true;
+        if(row.hull.natural)return true;
         if(row.state!=State.LANDED)return false;
         if(row.owner==null||row.owner.equals(p.getUUID())||p.hasPermissions(2))return true;
         return l.hasChunkAt(row.anchor())&&!l.getBlockState(row.anchor()).is(SalvagePlatform.CLAMP.get());
@@ -236,9 +263,83 @@ public final class Salvage {
         var b=BOOKS.get(l.getServer());
         if(b==null||b.rows.isEmpty())return false;
         var r=b.claim(l,pos);
-        return r!=null&&(r.state!=State.LANDED||!l.hasChunkAt(r.anchor())
+        return r!=null&&!r.hull.natural&&(r.state!=State.LANDED||!l.hasChunkAt(r.anchor())
                 ||l.getBlockState(r.anchor()).is(SalvagePlatform.CLAMP.get()))||obstructs(l,pos);
     }
+    private static BlockPos naturalHit(ServerPlayer player) {
+        var level = player.serverLevel();
+        var eye = player.getEyePosition();
+        var end = eye.add(player.getLookAngle().scale(6));
+        var area = new AABB(eye, end).inflate(.01);
+        if (!level.dimension().equals(Expeditions.BELT) || !loaded(level, area)
+                || ExternalHulls.blocked(level, area)) return null;
+        var wall = level.clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, player));
+        var rock = Asteroids.raycast(level, eye, wall.getLocation());
+        return rock != null && select(player, 6) == null ? rock : null;
+    }
+
+    static boolean fracture(ServerPlayer player) {
+        var level = player.serverLevel();
+        if (!level.getServer().isSameThread() || player.isPassenger()
+                || cn.minerealms.ImmersiveAstra.expedition.BeltFlights.inTransit(player)) return false;
+        var hit = naturalHit(player);
+        if (hit == null || !canWork(player, hit) || towing(player)) return false;
+        var book = of(level);
+        UUID id = UUID.randomUUID();
+        boolean cut = DebrisWork.detach(player, hit, () -> player.serverLevel() == level
+                && canWork(player, hit) && hit.equals(naturalHit(player)) && !towing(player), fragment -> {
+            int total = 0, owned = 0;
+            for (var row : book.rows.values()) {
+                if (row.naturalBody == null) continue;
+                if (row.source.equals(fragment.anchor())) return false;
+                total++;
+                if (player.getUUID().equals(row.owner)) owned++;
+            }
+            if (total >= NATURAL_LIMIT || owned >= NATURAL_PER_OWNER) return false;
+            var hull = Hull.natural(fragment.offsets().stream()
+                    .map(pos -> new Hull.Cell(pos, fragment.state())).toList());
+            var row = new Row(id, level, Vec3.atBottomCenterOf(fragment.anchor()),
+                    player.getUUID(), hull);
+            row.naturalBody = fragment.body();
+            row.source = fragment.anchor();
+            row.sourceWorld = dim(level);
+            row.state = State.CUT;
+            return book.commit(row);
+        });
+        if (!cut) return false;
+        var row = book.rows.get(id);
+        row.naturalReady = true;
+        row.state = State.DRIFT;
+        row.towing = true;
+        if (!book.commit(row)) return false;
+        spawn(level, row);
+        return true;
+    }
+
+    static BlockPos ruinPalletAt(ServerLevel level, BlockPos pos) {
+        if (!level.dimension().equals(Expeditions.BELT)) return null;
+        for (var rock : BeltRegions.chunk(level, pos.getX(), pos.getZ())) {
+            if (!RuinLayout.dock(rock.site())) continue;
+            int lastSide = RuinLayout.doubleDock(rock) ? 1 : -1;
+            for (int side = -1; side <= lastSide; side += 2) {
+                var anchor = new BlockPos(rock.x() + RuinLayout.palletX(rock, side),
+                        rock.y() + RuinLayout.PALLET_Y, rock.z() + RuinLayout.palletZ(rock));
+                var local = pos.subtract(anchor);
+                if (Math.abs(local.getX()) <= 2 && Math.abs(local.getZ()) <= 2 && local.getY() >= 0 && local.getY() < 4)
+                    return anchor;
+            }
+        }
+        return null;
+    }
+
+    static void markRuinPlacement(ServerLevel level, BlockPos pos) {
+        var anchor = ruinPalletAt(level,pos);
+        if (anchor == null || claimed(level,pos) || !level.hasChunkAt(anchor)
+                || !(level.getBlockEntity(anchor.above()) instanceof BarrelBlockEntity barrel)) return;
+        barrel.getPersistentData().putBoolean(RUIN_MODIFIED,true);
+        barrel.setChanged();
+    }
+
     static boolean cut(ServerPlayer p,BlockPos anchor){
         var l=p.serverLevel();var book=of(l);
         if(!SalvagePlatform.destination(p)||!book.writable()||towing(p)||!canWork(p,anchor)
@@ -248,12 +349,16 @@ public final class Salvage {
         var prior=anchored(book,l,anchor);
         if(prior!=null&&(prior.state!=State.LANDED||!p.getUUID().equals(prior.owner)))return false;
         if(prior==null&&!l.dimension().equals(Expeditions.BELT))return false;
+        boolean generatedRuin = prior == null && anchor.equals(ruinPalletAt(l,anchor));
+        if (generatedRuin && book.rows.values().stream().anyMatch(row -> anchor.equals(row.ruinOrigin)
+                || anchor.equals(row.source) && dim(l).equals(row.sourceWorld))) return false;
         var expected=prior==null?template(false):prior.hull;
         var actual=new ArrayList<Hull.Cell>();
         for(var cell:expected.cells){
             var pos=anchor.offset(cell.pos());
             if(!canWork(p,pos))return false;
             var s=l.getBlockState(pos);
+            if (generatedRuin && !s.equals(cell.state())) return false;
             if(s.isAir()&&!cell.pos().equals(expected.crate)&&!cell.pos().equals(expected.pivot))continue;
             if(!s.is(cell.state().getBlock())||!allowed(s)||!SalvagePlatform.breakAllowed(p,pos,s))return false;
             if(!s.is(Blocks.BARREL)&&l.getBlockEntity(pos)!=null)return false;
@@ -261,12 +366,16 @@ public final class Salvage {
         }
         var crate=anchor.offset(expected.crate);
         if(!(l.getBlockEntity(crate) instanceof BarrelBlockEntity barrel)||l.getBlockState(crate).getValue(BarrelBlock.OPEN)
-                ||!barrel.canOpen(p)||SalvagePlatform.save(barrel,l).contains("LootTable"))return false;
+                ||!barrel.canOpen(p)||SalvagePlatform.save(barrel,l).contains("LootTable")
+                ||generatedRuin&&barrel.getPersistentData().getBoolean(RUIN_MODIFIED))return false;
         for(var cell:actual)if(!l.getBlockState(anchor.offset(cell.pos())).equals(cell.state()))return false;
         var r=new Row(prior==null?UUID.randomUUID():prior.id,l,Vec3.atBottomCenterOf(anchor),p.getUUID(),new Hull(actual));
         r.delivered=prior!=null&&prior.delivered;
         r.source=anchor.immutable();r.sourceWorld=dim(l);
-        if(prior!=null)r.revision=prior.revision;
+        if(prior!=null) {
+            r.revision=prior.revision;
+            r.ruinOrigin=prior.ruinOrigin;
+        } else if (generatedRuin) r.ruinOrigin=anchor.immutable();
         r.cargo=SalvagePlatform.save(barrel,l);
         // Unclaimed modules do not accept freight planted by other players.
         if(prior==null&&!barrel.isEmpty()){tell(p,"not_empty");return false;}
@@ -275,6 +384,7 @@ public final class Salvage {
         var occupiedCells=new HashSet<BlockPos>();
         for(var c:actual)occupiedCells.add(c.pos());
         var span=r.hull.bounds.move(r.pos).deflate(1e-6);
+        if (generatedRuin) span = span.inflate(1, 0, 1).expandTowards(0, 1, 0);
         if(!loaded(l,span)||ExternalHulls.blocked(l,span)||Asteroids.intersects(l,span))return false;
         for(var pos:BlockPos.betweenClosed(BlockPos.containing(span.minX,span.minY,span.minZ),
                 BlockPos.containing(span.maxX,span.maxY,span.maxZ)))
@@ -326,6 +436,18 @@ public final class Salvage {
                 l.sendParticles(p,ParticleTypes.END_ROD,true,pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,1,0,0,0,0);
             }
             tell(p,"preview",r.hull.cells.size(),at.toShortString());return true;
+        }
+        if (r.hull.natural) {
+            // The journal remains the sole owner. Parking changes pose without
+            // introducing a second copy in a Minecraft chunk save.
+            var shift = Vec3.atBottomCenterOf(at).subtract(r.pos);
+            if (shift.lengthSqr() > 0 && !move(l, r, shift)) return false;
+            r.towing = false;
+            r.spinning = false;
+            r.target = null;
+            if (!b.commit(r)) return false;
+            tell(p, "landed", at.toShortString());
+            return true;
         }
         r.pos=Vec3.atBottomCenterOf(at);r.state=State.PLACE;r.towing=false;r.target=null;
         if(!b.commit(r))return false;
@@ -383,9 +505,12 @@ public final class Salvage {
         out.add("salvage_landed","EVA",landed);
         out.add("salvage_conflict","EVA",damaged);
     }
+    private static final List<String> ACTIONS = List.of("cut", "ruin", "fracture", "split", "spin", "tow", "hold", "turn",
+            "preview", "place", "cargo", "strip", "unload", "dispatch", "status");
+
     public static void commands(CommandDispatcher<CommandSourceStack> dispatcher){
         var root=Commands.literal("salvage").executes(ctx->help(ctx.getSource().getPlayerOrException()));
-        for(String action:List.of("cut","tow","hold","turn","preview","place","cargo","strip","unload","dispatch","status")){
+        for(String action:ACTIONS){
             root.then(Commands.literal(action).executes(ctx->{
                 var p=ctx.getSource().getPlayerOrException();
                 if(!act(p,action)){tell(p,"refused",action);return 0;}
@@ -397,14 +522,20 @@ public final class Salvage {
     static int help(ServerPlayer p){
         p.sendSystemMessage(Component.translatable("immersiveastra.salvage.help"));
         var line=Component.empty();
-        for(String s:List.of("cut","tow","hold","turn","preview","place","cargo","strip","unload","dispatch","status")){
-            line.append(Component.translatable("immersiveastra.salvage.cmd."+s).withStyle(style->style
+        for(String s:ACTIONS){
+            var label = switch (s) {
+                case "ruin", "fracture", "split", "spin" -> Component.literal(s);
+                default -> Component.translatable("immersiveastra.salvage.cmd."+s);
+            };
+            line.append(label.withStyle(style->style
                     .withColor(0x78d9ea).withUnderlined(true).withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,"/ia salvage "+s)))).append("  ");
         }
         p.sendSystemMessage(line);return 1;
     }
-    private static Row select(ServerPlayer p){
-        Vec3 eye=p.getEyePosition(),end=eye.add(p.getLookAngle().scale(14));
+    private static Row select(ServerPlayer p) { return select(p, 14); }
+
+    private static Row select(ServerPlayer p, double range){
+        Vec3 eye=p.getEyePosition(),end=eye.add(p.getLookAngle().scale(range));
         var l=p.serverLevel();
         var obstruction=l.clip(new ClipContext(eye,end,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p));
         double dist=eye.distanceToSqr(obstruction.getLocation())+1e-5;
@@ -439,7 +570,8 @@ public final class Salvage {
         if(!b.writable()||!SalvagePlatform.destination(p)||p.isSpectator()||!p.mayBuild()
                 ||p.isPassenger()||cn.minerealms.ImmersiveAstra.expedition.BeltFlights.inTransit(p))return false;
         if(action.equals("unload"))return retryUnload(p);
-        if(action.equals("cut")||action.equals("dispatch")){
+        if(action.equals("fracture"))return fracture(p);
+        if(action.equals("cut")||action.equals("ruin")||action.equals("dispatch")){
             var eye=p.getEyePosition();
             var h=l.clip(new ClipContext(eye,eye.add(p.getLookAngle().scale(6)),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p));
             if(h.getType()!=HitResult.Type.BLOCK||Asteroids.raycast(l,eye,h.getLocation())!=null)return false;
@@ -455,6 +587,7 @@ public final class Salvage {
                 tell(p,"sent",count);return true;
             }
             if(l.getBlockState(pos).is(Blocks.BARREL))pos=pos.below();
+            if (action.equals("ruin") && !pos.equals(ruinPalletAt(l,pos))) return false;
             return l.getBlockState(pos).is(SalvagePlatform.CLAMP.get())&&cut(p,pos);
         }
         var carried=b.tow(p.getUUID());
@@ -471,10 +604,19 @@ public final class Salvage {
         if(action.equals("tow")){
             if(carried!=null&&carried!=r||r.target!=null&&!r.towing||occupied(l,r)
                     ||r.owner!=null&&!p.getUUID().equals(r.owner))return false;
-            r.owner=p.getUUID();r.towing=true;tell(p,"attached");
+            r.owner=p.getUUID();r.towing=true;r.spinning=false;tell(p,"attached");
             return b.commit(r);
         }
         if(!sameOwner(p,r))return false;
+        if (r.hull.natural) {
+            switch (action) {
+                case "turn": return turnNatural(p, r);
+                case "spin": return setSpin(p, r, !r.spinning);
+                case "hold": return setSpin(p, r, false);
+                case "split": return splitNatural(p, r);
+                case "cargo", "strip": return false;
+            }
+        }
         if(action.equals("turn")){
             if(occupied(l,r))return false;
             var next=r.hull.turn();
@@ -507,6 +649,64 @@ public final class Salvage {
         }
         return false;
     }
+    static boolean turnNatural(ServerPlayer player, Row row) {
+        var level = player.serverLevel();
+        var book = of(level);
+        if (!book.writable() || !row.hull.natural || !sameOwner(player, row) || row.towing
+                || row.target != null || row.spinning) return false;
+        var next = safeTumble(level, row);
+        if (next == null) return false;
+        var old = row.hull;
+        row.hull = next;
+        if (!book.commit(row)) {
+            row.hull = old;
+            return false;
+        }
+        row.view.attach(row);
+        tell(player, "turned");
+        return true;
+    }
+
+    static boolean setSpin(ServerPlayer player, Row row, boolean spinning) {
+        var book = of(player.serverLevel());
+        if (!book.writable() || !row.hull.natural || !row.active() || row.view == null || !sameOwner(player, row)
+                || row.towing || row.target != null) return false;
+        if (spinning && safeTumble(player.serverLevel(), row) == null) return false;
+        var previous = row.spinning;
+        row.spinning = spinning;
+        if (book.commit(row)) return true;
+        row.spinning = previous;
+        return false;
+    }
+
+    static boolean splitNatural(ServerPlayer player, Row row) {
+        var level = player.serverLevel();
+        var book = of(level);
+        if (!book.writable() || !row.hull.natural || !row.readyNatural() || !row.active() || row.view == null
+                || !sameOwner(player, row) || row.parent != null || row.subfragment != null
+                || row.towing || row.target != null || row.spinning || occupied(level, row)
+                || !fits(level, row.hull, row.pos, row.view)) return false;
+        var old = row.hull;
+        var first = old.cells.stream().filter(cell -> cell.pos().getX() < 0).toList();
+        var second = old.cells.stream().filter(cell -> cell.pos().getX() >= 0).toList();
+        if (first.isEmpty() || second.isEmpty()) return false;
+        var id = UUID.randomUUID();
+        if (book.rows.containsKey(id)) return false;
+        var part = new Row(row, id, row.pos, Hull.natural(first));
+        row.hull = Hull.natural(second);
+        row.subfragment = part;
+        if (!book.commit(row)) {
+            row.hull = old;
+            row.subfragment = null;
+            return false;
+        }
+        // Both pieces retain the old anchor. Their synchronized palettes and
+        // collision boxes partition the old volume without moving it.
+        row.view.attach(row);
+        spawn(level, part);
+        return true;
+    }
+
     private static boolean cargo(ServerPlayer p,Row r){
         var l=p.serverLevel();
         if(p.position().distanceToSqr(r.pos)>64)return false;
@@ -564,6 +764,14 @@ public final class Salvage {
     }
     // Recovery never invokes an inventory-bearing drop. Ambiguous edits require operator review.
     static void recover(SalvageBook book,ServerLevel l,Row r){
+        if (r.hull.natural) {
+            if (!r.naturalReady) return;
+            r.state = State.DRIFT;
+            r.towing = false;
+            r.target = null;
+            book.commit(r);
+            return;
+        }
         boolean empty=true,complete=true;
         for(var c:r.hull.cells){
             var state=l.getBlockState(r.anchor().offset(c.pos()));

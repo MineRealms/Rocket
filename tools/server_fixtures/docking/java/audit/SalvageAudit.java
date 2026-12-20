@@ -186,6 +186,12 @@ public final class SalvageAudit {
             if(mode.equals("beltFlight"))return;
         }
         var l=Objects.requireNonNull(server.getLevel(Expeditions.BELT));
+        if (mode.equals("beltNatural") || mode.equals("beltNaturalResume")) {
+            var owner = make(l, "FragmentPilot");
+            if (mode.equals("beltNaturalResume")) NaturalFragmentAudit.resume(l, owner);
+            else NaturalFragmentAudit.start(l, owner, make(l, "FragmentGuest"));
+            return;
+        }
         var rock=BeltField.rock(l.getSeed(),0,0);
         var anchor=new BlockPos(RuinLayout.palletX(rock,-1),rock.y()+RuinLayout.PALLET_Y,RuinLayout.palletZ(rock));
         for(int x=-3;x<=2;x++)for(int z=-2;z<=6;z++)l.getChunk(x,z);
@@ -202,8 +208,24 @@ public final class SalvageAudit {
     }
     @SubscribeEvent public static void ready(TickEvent.ServerTickEvent e){
         var mode=System.getProperty("astra.audit.mode","");
+        if (mode.equals("ae2") || mode.equals("ae2Resume")) {
+            if (e.phase == TickEvent.Phase.END) cn.minerealms.ImmersiveAstra.freight.FreightGridAudit.run(e.getServer(), mode);
+            return;
+        }
+        if (mode.equals("recoveryCrash") || mode.equals("recoveryResume")) {
+            if (e.phase == TickEvent.Phase.END) cn.minerealms.ImmersiveAstra.belt.vessel.RecoveryAudit.run(e.getServer(), mode);
+            return;
+        }
+        if (mode.equals("beltLoad")) {
+            if (e.phase == TickEvent.Phase.END) BeltLoadAudit.tick(e.getServer());
+            return;
+        }
         if (mode.equals("terrain")) {
             if (e.phase == TickEvent.Phase.END) cn.minerealms.ImmersiveAstra.terrain.TerrainAudit.run(e.getServer());
+            return;
+        }
+        if (mode.equals("lunarLegacy") || mode.equals("lunarLocal")) {
+            if (e.phase == TickEvent.Phase.END) LunarAudit.tick(e.getServer(), mode.equals("lunarLocal"));
             return;
         }
         if (mode.equals("catalog")) {
@@ -219,7 +241,7 @@ public final class SalvageAudit {
                     if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselCrewAudit.tick(server))return;
                 }else if(mode.equals("vesselDock")){
                     if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselDockAudit.tick(server,server.getTickCount(),mode))return;
-                }else if(mode.equals("dockTrip")){
+                }else if(mode.equals("dockTrip")||mode.equals("vesselProcessing")){
                     if(!cn.minerealms.ImmersiveAstra.belt.vessel.DockTripAudit.tick(server,server.getTickCount(),mode))return;
                 }else if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselAudit.tick(server,server.getTickCount(),mode))return;
                 System.out.println("VESSEL_AUDIT COMPLETE "+mode);

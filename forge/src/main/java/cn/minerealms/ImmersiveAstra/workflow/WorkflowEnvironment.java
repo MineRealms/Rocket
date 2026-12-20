@@ -78,6 +78,8 @@ final class WorkflowEnvironment {
             }
         }
 
+        for (var satellite : cn.minerealms.ImmersiveAstra.hv.L10Relays.readings(server, owner -> ledger.shares(center, owner)))
+            add("satellite", satellite.label(), satellite.id(), satellite);
         if (net.minecraftforge.fml.ModList.get().isLoaded("gcyr")) {
             for (var satellite : cn.minerealms.ImmersiveAstra.telemetry.TelemetrySatellites.readings(server,
                     owner -> ledger.shares(center, owner))) {
@@ -192,9 +194,7 @@ final class WorkflowEnvironment {
                     && (pad.kind() != HvGroundMachine.Kind.LP2 || pad.pad() != null && pad.pad().mayPrepareLaunch());
         }
         if (machine(id) instanceof LaunchComplexMachine pad) {
-            var ship = pad.rocket();
-            return pad.commissioned() && ship != null && ship.groundLoaded()
-                    && ship.phase() == cn.minerealms.ImmersiveAstra.rocket.MissionPhase.PAD;
+            return pad.workflowReady();
         }
         return null;
     }
@@ -255,7 +255,11 @@ final class WorkflowEnvironment {
             };
         }
         if (asset.value instanceof cn.minerealms.ImmersiveAstra.telemetry.TelemetrySatellites.Reading satellite) {
-            return metric.equals("range") ? (long) satellite.range() : null;
+            return switch (metric) {
+                case "range" -> (long) satellite.range();
+                case "signals" -> satellite.signals();
+                default -> null;
+            };
         }
         if (asset.value instanceof FreightData.View route) {
             return switch (metric) {
@@ -273,6 +277,19 @@ final class WorkflowEnvironment {
                 case "energy" -> ship.batteryLoaded();
                 case "altitude" -> (long) ship.computer().altitude();
                 case "ready" -> Boolean.TRUE.equals(ready(id)) ? 1L : 0L;
+                default -> null;
+            };
+        }
+        if (machine(id) instanceof LaunchComplexMachine pad && pad.rocket() != null) {
+            var ship = pad.rocket();
+            var state = ship.telemetry();
+            boolean staged = ship.phase() == cn.minerealms.ImmersiveAstra.rocket.MissionPhase.PAD;
+            return switch (metric) {
+                case "oxygen" -> staged ? (long) ship.loadedOxidizer() : Math.round(ship.loadedOxidizer() * state.getDouble("Fuel"));
+                case "fuel" -> staged ? (long) ship.loadedFuel() : Math.round(ship.loadedFuel() * state.getDouble("Fuel"));
+                case "energy" -> staged ? ship.loadedEnergy() : Math.round(ship.loadedEnergy() * state.getDouble("Power"));
+                case "altitude" -> Math.round(state.getDouble("Altitude"));
+                case "ready" -> pad.workflowReady() ? 1L : 0L;
                 default -> null;
             };
         }
@@ -296,6 +313,7 @@ final class WorkflowEnvironment {
                         && freight.signedShipment(ship, mission.owner);
                 case "recovered" -> mission.collected;
                 case "orbit" -> mission.orbit;
+                case "deployed" -> cn.minerealms.ImmersiveAstra.hv.L10Relays.deployed(server, ship);
                 case "landed" -> mission.landed;
                 case "failed" -> mission.phase.equals("FAILED");
                 default -> mission.phase.equalsIgnoreCase(phase);
@@ -308,9 +326,11 @@ final class WorkflowEnvironment {
             if (phase.equals("recovered")) return recovered;
             if (recovered && (phase.equals("landed") || phase.equals("lift_off"))) return true;
             var orbital = server.getLevel(StationService.host(server));
-            boolean signed = orbital != null && assets.values().stream().anyMatch(candidate -> candidate.kind.equals("elevator")
+            boolean signed = cn.minerealms.ImmersiveAstra.rocket.S50Supply.signed(server, ship, ref.owner())
+                    || orbital != null && assets.values().stream().anyMatch(candidate -> candidate.kind.equals("elevator")
                     && HeavyElevatorConstruction.signed(orbital, candidate.id, ref.owner(), ship));
             if (phase.equals("signed") || phase.equals("docked")) return signed;
+            if (signed && (phase.equals("arrived") || phase.equals("orbit") || recovered && phase.equals("departure"))) return true;
             if (machine(pad) instanceof LaunchComplexMachine controller && controller.rocket() != null
                     && controller.rocket().getUUID().equals(ship)) {
                 var rocket = controller.rocket();
@@ -343,11 +363,15 @@ final class WorkflowEnvironment {
                 return new Result(result.accepted(), result.status(), result.ship());
             }
             var rocket = heavy.rocket();
-            if (destination == null || asset(target) == null
-                    || !asset(target).kind.equals("elevator") || rocket == null) {
+            var landing = asset(target);
+            if (destination == null || landing == null || rocket == null) {
                 return new Result(false, "unsupported_flight", null);
             }
-            boolean accepted = heavy.requestElevatorCargo(actor, destination);
+            boolean accepted = switch (landing.kind) {
+                case "elevator" -> heavy.requestElevatorCargo(actor, destination);
+                case "station" -> heavy.requestStationSupply(actor, destination);
+                default -> false;
+            };
             return new Result(accepted, accepted ? "accepted" : "target_or_crew", rocket.getUUID());
         }
         if (!(machine instanceof HvGroundMachine pad)) return new Result(false, "unsupported_flight", null);

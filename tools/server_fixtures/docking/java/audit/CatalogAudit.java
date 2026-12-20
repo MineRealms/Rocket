@@ -9,9 +9,12 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.function.Predicate;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.level.levelgen.GenerationStep;
 
 /** Runs only in the full IA fixture packs. Optional integrations affect visibility. */
 public final class CatalogAudit {
@@ -40,6 +43,7 @@ public final class CatalogAudit {
         var search = new TreeMap<String, List<String>>();
         var icons = new HashMap<String, String>();
         var problems = new ArrayList<String>();
+        if (loaded.test("gcyr")) checkLunarFeatures(server, problems);
         try (var out = Files.newBufferedWriter(Path.of("catalog.tsv"))) {
             for (var item : items) {
                 var key = items.getKey(item);
@@ -151,5 +155,31 @@ public final class CatalogAudit {
         }
         System.out.println("CATALOG_AUDIT registered=" + registered.size() + " visible=" + displayed.size() + " tabs=" + icons.size());
         if (!problems.isEmpty()) throw new IllegalStateException(problems.toString());
+    }
+
+    private static void checkLunarFeatures(MinecraftServer server, List<String> problems) {
+        var registry = server.registryAccess().registryOrThrow(Registries.BIOME);
+        for (String biomeId : List.of("lunar_mare", "lunar_plains")) {
+            var biome = registry.get(ResourceLocation.parse("gcyr:" + biomeId));
+            if (biome == null) {
+                problems.add("Missing GCYR biome " + biomeId);
+                continue;
+            }
+            var features = biome.getGenerationSettings().features();
+            int raw = GenerationStep.Decoration.RAW_GENERATION.ordinal();
+            if (features.size() <= raw || features.get(raw).stream().noneMatch(feature ->
+                    feature.is(ResourceLocation.parse("immersiveastra:lunar_craters")))) {
+                problems.add("Missing chunk-local " + biomeId + " crater generation");
+            }
+            if (features.stream().flatMap(set -> set.stream()).anyMatch(feature ->
+                    feature.is(ResourceLocation.parse("gcyr:lunar_plains_crater"))
+                            || feature.is(ResourceLocation.parse("gcyr:lunar_mare_crater")))) {
+                problems.add("GCYR crater geode still installed in " + biomeId);
+            }
+            if (biomeId.equals("lunar_plains") && features.stream().flatMap(set -> set.stream()).noneMatch(feature ->
+                    feature.is(ResourceLocation.parse("gcyr:moon_rock")))) {
+                problems.add("Missing lunar plains rock decoration");
+            }
+        }
     }
 }

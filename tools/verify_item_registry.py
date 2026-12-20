@@ -1,5 +1,6 @@
 """Compare two full-pack CatalogAudit dumps against their release jars (Python 3.10+)."""
 import argparse
+from collections import Counter
 import csv
 import json
 from pathlib import Path
@@ -55,8 +56,8 @@ def verify_models(archive, names, items, pages):
             visit(f'{root}models/item/{key}.json')
 
 
-def read_dump(dump, jar):
-    items, pages, labels = {}, {}, {}
+def read_catalog(dump):
+    items, pages = {}, {}
     for row in csv.reader(dump.read_text(encoding='utf-8').splitlines(), delimiter='\t'):
         kind, key, *fields = row
         path = key.removeprefix(PREFIX)
@@ -69,8 +70,41 @@ def read_dump(dump, jar):
             check(path not in pages, f'Multiple tabs for {path}')
             pages[path] = fields[0].removeprefix(PREFIX)
     check(items and pages.keys() == items.keys() - LEGACY, f'Unclassified items in {dump}')
+    return items, pages
+
+
+def print_summary(forge_dump, neo_dump, output):
+    forge_items, forge_pages = read_catalog(forge_dump)
+    neo_items, neo_pages = read_catalog(neo_dump)
+    forge_counts, neo_counts = Counter(forge_pages.values()), Counter(neo_pages.values())
+    print("| CatalogAudit | Forge | NeoForge |")
+    print("| --- | ---: | ---: |")
+    for label, forge, neo in (
+        ("Registered", forge_items, neo_items),
+        ("Visible", forge_pages, neo_pages),
+        ("Hidden", forge_items.keys() - forge_pages.keys(), neo_items.keys() - neo_pages.keys()),
+        ("Unique visible", forge_pages.keys() - neo_pages.keys(), neo_pages.keys() - forge_pages.keys()),
+    ):
+        print(f"| {label} | {len(forge)} | {len(neo)} |")
+    for page in dict.fromkeys([*forge_counts, *neo_counts]):
+        print(f"| {page} | {forge_counts[page]} | {neo_counts[page]} |")
+    print(f"Shared visible IDs: {len(forge_pages.keys() & neo_pages.keys())}")
+    if output:
+        with output.open('w', newline='', encoding='utf-8-sig') as stream:
+            out = csv.writer(stream)
+            out.writerow(['仅在该端可见', '物品 ID', '分页'])
+            for side, pages, other in (('Forge', forge_pages, neo_pages), ('NeoForge', neo_pages, forge_pages)):
+                for item in sorted(pages.keys() - other.keys()):
+                    out.writerow([side, PREFIX + item, PREFIX + pages[item]])
+
+
+def read_dump(dump, jar, loader):
+    items, pages = read_catalog(dump)
+    labels = {}
     with ZipFile(jar) as archive:
         names = set(archive.namelist())
+        metadata = 'mods.toml' if loader == 'Forge' else 'neoforge.mods.toml'
+        check(f'META-INF/{metadata}' in names, f'{jar}: expected {loader} mod metadata')
         fixture_classes = ('/SalvageAudit.class', '/VesselAudit.class', '/CabinRecoveryProbe.class',
                            '/FreightRecoveryProbe.class', '/AuditFixesFixture.class', '/OrbitalLoopFixture.class')
         check(not any(p.startswith('audit/') or p.endswith(fixture_classes) for p in names),
@@ -115,11 +149,21 @@ def verify_recipes(forge, neo):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('forge_dump', 'forge_jar', 'neo_dump', 'neo_jar'):
-        parser.add_argument(name, type=Path)
-    parser.add_argument('--csv', type=Path)
+        parser.add_argument(name, type=Path, nargs='?')
+    parser.add_argument('--summary', type=Path, nargs=2, metavar=('FORGE_TSV', 'NEOFORGE_TSV'),
+                        help='Report counts and differences from two dumps without checking jars')
+    parser.add_argument('--csv', type=Path, help='Write item details, or unique visible IDs with --summary')
     args = parser.parse_args()
-    f, fp, fl = read_dump(args.forge_dump, args.forge_jar)
-    n, np, nl = read_dump(args.neo_dump, args.neo_jar)
+    packages = (args.forge_dump, args.forge_jar, args.neo_dump, args.neo_jar)
+    if args.summary:
+        if any(packages):
+            parser.error('--summary does not take release jars')
+        print_summary(*args.summary, args.csv)
+        return
+    if not all(packages):
+        parser.error('provide both dumps and jars, or use --summary')
+    f, fp, fl = read_dump(args.forge_dump, args.forge_jar, 'Forge')
+    n, np, nl = read_dump(args.neo_dump, args.neo_jar, 'NeoForge')
     verify_recipes(args.forge_dump, args.neo_dump)
     check(f.keys() - n.keys() == TEMPLATES | FORGE_EXPANSION, 'Unexpected Forge-only IDs')
     split = {s + '_launch_pad': 'gt_' + s + '_launch_pad' for s in ('proto', 'light', 'medium', 'heavy')}

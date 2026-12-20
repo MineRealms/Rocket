@@ -29,6 +29,7 @@ final class VesselLedger {
         net.minecraft.core.Direction forward=net.minecraft.core.Direction.SOUTH;
         final DockPassage passage=new DockPassage();
         final HullWeather weather=new HullWeather();
+        BeltMeteor meteor; // Short-lived exterior projection, never an inventory or a saved ship.
         final VesselNavigation.Nav nav=new VesselNavigation.Nav();
         final VesselEquipment systems=new VesselEquipment();
         int ticketRadius(){return tier==0?2:4;}
@@ -143,6 +144,10 @@ final class VesselLedger {
     }
     private Path path(Ship ship){return dir.resolve(ship.id+".dat");}
     boolean write(Ship ship){return save(ship,path(ship),ship.data());}
+    boolean clearForRecovery(Ship ship){
+        return !offline&&ships.get(ship.id)==ship&&plots.get(ship.plot.asLong())==ship
+                &&Files.notExists(dir.resolve(ship.id+".transfer"),LinkOption.NOFOLLOW_LINKS);
+    }
     boolean intent(Ship ship,CompoundTag blocks){
         return save(ship,dir.resolve(ship.id+".transfer"),blocks);
     }

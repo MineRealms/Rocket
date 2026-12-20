@@ -13,7 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 /** Cargo lives on the spacecraft, including while its owner or ground controller is unloaded. */
-final class LaunchCargo {
+public final class LaunchCargo {
     private static final String KEY = "AstraHeavyCargo";
 
     private static SimpleContainer read(FlightRocket ship) {
@@ -26,16 +26,26 @@ final class LaunchCargo {
         ship.getPersistentData().put(KEY, cargo.createTag(ship.registryAccess()));
     }
 
+    public static java.util.List<ItemStack> contents(FlightRocket ship) {
+        return read(ship).getItems();
+    }
+
+    public static void clear(FlightRocket ship) {
+        ship.getPersistentData().remove(KEY);
+    }
+
     static void load(FlightRocket ship, ItemBusPartMachine bus) {
-        var cargo = new SimpleContainer(27);
+        var cargo = read(ship);
         if (bus != null && bus.isWorkingEnabled()) {
             var source = bus.getInventory();
-            int slot = 0;
-            for (int i = 0; i < source.getSlots() && slot < 27; i++) {
+            for (int i = 0; i < source.getSlots(); i++) {
                 var item = source.getStackInSlot(i);
-                if (item.isEmpty() || item.is(LaunchSystems.HEAVY.get())) continue;
-                var extracted = source.extractItemInternal(i, Math.min(item.getCount(), item.getMaxStackSize()), false);
-                if (!extracted.isEmpty()) cargo.setItem(slot++, extracted);
+                if (item.isEmpty() || item.is(LaunchSystems.HEAVY.get()) || !cargo.canAddItem(item)) continue;
+                var plan = new SimpleContainer(cargo.getContainerSize());
+                for (int slot = 0; slot < cargo.getContainerSize(); slot++)
+                    plan.setItem(slot, cargo.getItem(slot).copy());
+                int accepted = item.getCount() - plan.addItem(item.copy()).getCount();
+                if (accepted > 0) cargo.addItem(source.extractItemInternal(i, accepted, false));
             }
         }
         write(ship, cargo);

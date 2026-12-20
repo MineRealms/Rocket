@@ -113,6 +113,29 @@ public final class VesselMathAssertions {
     }
 
     private static void weather(){
+        var event=new HullWeather();
+        event.begin(12,27,390,4);
+        event.left=45;
+        check(event.claimWave()&&!event.claimWave(),"duplicate wave in same second");
+        var restored=new HullWeather();
+        restored.load(event.save());
+        check(!restored.claimWave(),"duplicate wave after restart");
+        restored.left=40;
+        check(restored.claimWave(),"next wave blocked");
+        restored.begin(12,27,390,4);
+        restored.left=45;
+        check(restored.claimWave(),"new event wrongly suppressed");
+        restored.impact(4,130);
+        for(int i=0;i<59;i++)check(!restored.countDown(),"early distress");
+        var legacy=java.util.Arrays.copyOf(restored.save(),20);
+        legacy[19]=1;
+        restored.load(legacy);
+        check(restored.emergency==1&&restored.countDown()&&!restored.countDown(),"old ship countdown transition");
+        check(restored.distress()&&restored.left==0&&restored.cost(false)==4,"distress did not preserve recovery");
+        event.load(restored.save());
+        check(event.distress()&&!event.claimWave(),"expired emergency resumed a wave");
+        event.repair(false);
+        check(!event.disabled()&&event.hull==20&&event.wait>=1200,"field rescue");
         for(int scenario=0;scenario<3;scenario++){
             var w=new HullWeather();
             w.load(new int[0]);

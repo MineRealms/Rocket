@@ -101,11 +101,14 @@ final class VesselCommands {
             var p=c.getSource().getPlayerOrException();
             return BeltWeather.command(p,current(p),"status");
         });
-        for(String op:List.of("repair","shield","drone"))
+        for(String op:List.of("repair","shield","drone","rescue"))
             hull.then(literal(op).executes(c->{
                 var p=c.getSource().getPlayerOrException();
                 return BeltWeather.command(p,current(p),op);
             }));
+        hull.then(literal("salvage")
+                .executes(c->VesselRescue.salvage(c.getSource().getPlayerOrException(),false))
+                .then(literal("confirm").executes(c->VesselRescue.salvage(c.getSource().getPlayerOrException(),true))));
         root.then(hull);
         IaCommands.mount(d,root);
         IaCommands.mount(d,IaCommands.admin().then(literal("vessel").then(literal("conflicts")

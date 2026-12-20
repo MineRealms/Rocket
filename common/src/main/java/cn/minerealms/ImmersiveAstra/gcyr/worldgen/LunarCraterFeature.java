@@ -1,6 +1,5 @@
 package cn.minerealms.ImmersiveAstra.gcyr.worldgen;
 
-import cn.minerealms.ImmersiveAstra.IA;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.registries.Registries;
@@ -19,24 +18,19 @@ import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
 import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public final class LunarCraterFeature extends Feature<NoneFeatureConfiguration> {
-    private static final DeferredRegister<Feature<?>> FEATURES =
-            DeferredRegister.create(ForgeRegistries.FEATURES, IA.MODID);
     private static final ResourceKey<Level> MOON =
-            ResourceKey.create(Registries.DIMENSION, new ResourceLocation("gcyr", "luna"));
+            ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse("gcyr:luna"));
     private static final ResourceKey<Biome> MARE =
-            ResourceKey.create(Registries.BIOME, new ResourceLocation("gcyr", "lunar_mare"));
+            ResourceKey.create(Registries.BIOME, ResourceLocation.parse("gcyr:lunar_mare"));
     private static final ResourceKey<Biome> PLAINS =
-            ResourceKey.create(Registries.BIOME, new ResourceLocation("gcyr", "lunar_plains"));
+            ResourceKey.create(Registries.BIOME, ResourceLocation.parse("gcyr:lunar_plains"));
     private static final TagKey<Block> TERRAIN = TagKey.create(Registries.BLOCK,
-            new ResourceLocation(IA.MODID, "lunar_crater_terrain"));
+            ResourceLocation.parse("immersiveastra:lunar_crater_terrain"));
 
     private static final int MIN_RADIUS = 5;
     private static final int MAX_RADIUS = 19;
@@ -45,12 +39,7 @@ public final class LunarCraterFeature extends Feature<NoneFeatureConfiguration> 
     private static final int CHUNK_RADIUS = Mth.positiveCeilDiv(MAX_REACH, 16);
     private static final int CRATER_SALT = 0x416C756E;
 
-    public static void register(IEventBus bus) {
-        FEATURES.register("lunar_craters", LunarCraterFeature::new);
-        FEATURES.register(bus);
-    }
-
-    private LunarCraterFeature() {
+    public LunarCraterFeature() {
         super(NoneFeatureConfiguration.CODEC);
     }
 

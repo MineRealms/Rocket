@@ -117,7 +117,8 @@ final class VesselTransfer {
         for(var key:cells.keySet()){
             var at=to.offset(key);
             if(!l.isInWorldBounds(at)||!l.hasChunkAt(at)||!l.getWorldBorder().isWithinBounds(at)
-                ||!l.getBlockState(at).isAir()||l.getBlockEntity(at)!=null)return false;
+                ||!l.getBlockState(at).isAir()||l.getBlockEntity(at)!=null
+                ||cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids.material(l,at)!=0)return false;
             if(l==p.level()&&!Vessels.build(p,at))return false;
         }
         var area=new AABB(to).inflate(s.paired()?s.front()+2:7);
@@ -153,6 +154,14 @@ final class VesselTransfer {
         return true;
     }
     void move(ServerLevel dest,BlockPos to){
+        // A protection or placement callback may change an earlier cell. Check both
+        // halves in full before invalidating any machine or removing any inventory.
+        for(var entry:cells.entrySet()){
+            var key=entry.getKey();
+            if(!source.getBlockState(atSource(key)).equals(entry.getValue().rotate(back))
+                    ||!dest.getBlockState(to.offset(key)).is(entry.getValue().getBlock()))
+                throw new IllegalStateException("Hull changed while staging "+key);
+        }
         for(var key:payload.keySet()){
             var be=source.getBlockEntity(atSource(key));
             if(be==null||!SalvagePlatform.capture(be,source).equals(payload.get(key)))

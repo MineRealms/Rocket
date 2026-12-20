@@ -1,17 +1,41 @@
 package cn.minerealms.ImmersiveAstra.belt.asteroid;
 
+import cn.minerealms.ImmersiveAstra.belt.salvage.ExternalHulls;
 import cn.minerealms.ImmersiveAstra.belt.salvage.Salvage;
 import cn.minerealms.ImmersiveAstra.belt.salvage.SalvagePlatform;
 import cn.minerealms.ImmersiveAstra.expedition.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.*;
 import net.minecraft.world.phys.*;
+import net.minecraft.world.level.block.state.BlockState;
 import java.util.*;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
-/** Harvest-free edits of intact natural chips. No entity discard, world block changes or chunk tickets. */
+/** Harvest-free edits of intact natural chips and replay of their durable towing reservations. */
 public final class DebrisWork {
     private DebrisWork() {}
+
+    public record Detachment(BlockPos body, BlockPos anchor, List<BlockPos> offsets, BlockState state) {
+        public Detachment {
+            body = body.immutable();
+            anchor = anchor.immutable();
+            offsets = offsets.stream().map(BlockPos::immutable).toList();
+        }
+    }
+
+    public static List<BlockPos> originalOffsets(int radius) {
+        if (radius != 1 && radius != 2) throw new IllegalArgumentException("Invalid natural fragment radius");
+        var cells = new ArrayList<BlockPos>();
+        for (int x = -radius; x <= radius; x++) for (int y = -radius; y <= radius; y++)
+            for (int z = -radius; z <= radius; z++)
+                if (inside(x, y, z, radius)) cells.add(new BlockPos(x, y + radius, z));
+        return List.copyOf(cells);
+    }
+
+    private static boolean inside(int x, int y, int z, int radius) {
+        return x*x + 2*y*y + z*z <= radius*radius;
+    }
 
     public record Chip(AsteroidShape body, AsteroidShape.Piece piece, BlockPos center) {
         public int radius() { return piece.radius(); }
@@ -19,7 +43,7 @@ public final class DebrisWork {
         public AABB bounds() { return new AABB(center).inflate(radius()); }
         public int volume() { return switch (radius()) { case 1 -> 5; case 2 -> 31; default -> 81; }; }
 
-        boolean inside(int x,int y,int z) { return x*x + 2*y*y + z*z <= radius()*radius(); }
+        boolean inside(int x,int y,int z) { return DebrisWork.inside(x, y, z, radius()); }
 
         private List<BlockPos> intact() {
             int r=radius();
@@ -82,7 +106,29 @@ public final class DebrisWork {
         return out;
     }
 
+    public static boolean detach(ServerPlayer actor, BlockPos hit, BooleanSupplier authorized,
+                                 Predicate<Detachment> reserve) {
+        var level = actor.serverLevel();
+        for (var chip : nearby(level, Vec3.atCenterOf(hit), 2)) {
+            var delta = hit.subtract(chip.center());
+            if (detachable(chip.body().rock(), chip.piece())
+                    && chip.inside(delta.getX(), delta.getY(), delta.getZ()))
+                return cut(level, actor, chip, authorized, reserve);
+        }
+        return false;
+    }
+
+    private static boolean detachable(BeltField.Rock rock, AsteroidShape.Piece piece) {
+        return rock.r() < BeltField.LARGE && rock.site() == BeltField.NONE
+                && piece.radius() >= 1 && piece.radius() <= 2 && piece.material() >= 1 && piece.material() <= 2;
+    }
+
     public static boolean clear(ServerLevel level,ServerPlayer actor,Chip chip,BooleanSupplier authorized) {
+        return cut(level, actor, chip, authorized, null);
+    }
+
+    private static boolean cut(ServerLevel level, ServerPlayer actor, Chip chip, BooleanSupplier authorized,
+                               Predicate<Detachment> reserve) {
         if (!level.getServer().isSameThread() || !level.dimension().equals(Expeditions.BELT)
                 || !actor.isAlive() || actor.isSpectator() || !actor.mayBuild() || !authorized.getAsBoolean()) return false;
         var world=RockStore.get(level);
@@ -97,15 +143,59 @@ public final class DebrisWork {
         var cells=chip.intact();
         if (cells==null) return false;
         int version=body.edits.version;
+        if (reserve != null) {
+            if (ExternalHulls.blocked(level, chip.bounds().inflate(1))) return false;
+            var original = new AsteroidShape(body.rock(), new AsteroidShape.Edits());
+            var exact = original.fragments().stream().filter(piece::equals).findFirst().orElse(null);
+            // Replay must be provable using the generator even if adjacent edits did not reach disk.
+            if (exact == null || !cells.equals(new Chip(original, exact, chip.center()).intact())) return false;
+        }
         var state=ExpeditionPlatform.block(Asteroids.TYPES[chip.piece().material()-1]).defaultBlockState();
         for (var pos:cells) if (!level.mayInteract(actor,pos) || !SalvagePlatform.breakAllowed(level,actor,pos,state))
             return false;
         // Protection callbacks can change the world or revoke a ship authorization.
         if (!authorized.getAsBoolean() || world.shape(rock)!=body || version!=body.edits.version
                 || !chip.untouched(level,world)) return false;
+        if (reserve != null) {
+            var anchor = chip.center().below(chip.radius());
+            if (ExternalHulls.blocked(level, chip.bounds().inflate(1))
+                    || !reserve.test(new Detachment(new BlockPos(rock.x(), rock.y(), rock.z()), anchor,
+                    cells.stream().map(pos -> pos.subtract(anchor)).toList(), state))) return false;
+        }
         var packet=body.edits.cutBatch(cells,rock);
         if (packet==null) return false;
         world.changedSections(body,packet);
         return true;
+    }
+
+    // Each accepted intent is authoritative. Reapply only its exact original voxels when
+    // the persisted asteroid edits predate the salvage journal (for example after a crash).
+    static void replay(ServerLevel level, Asteroids.World world) {
+        Salvage.replayNatural(level, cut -> {
+            var origin = cut.body();
+            for (var rock : BeltRegions.chunk(level, origin.getX(), origin.getZ())) {
+                if (rock.x() != origin.getX() || rock.y() != origin.getY() || rock.z() != origin.getZ()
+                        || !BeltRegions.virtual(level, rock)) continue;
+                var live = world.shape(rock);
+                var original = new AsteroidShape(live.rock(), new AsteroidShape.Edits());
+                for (var piece : original.fragments()) {
+                    if (!detachable(rock, piece)) continue;
+                    var center = origin.offset(piece.x(), piece.y(), piece.z());
+                    if (!center.below(piece.radius()).equals(cut.anchor())
+                            || !cut.state().equals(ExpeditionPlatform.block(Asteroids.TYPES[piece.material()-1]).defaultBlockState()))
+                        continue;
+                    var cells = new Chip(original, piece, center).intact();
+                    if (cells == null || !cells.equals(cut.offsets().stream().map(cut.anchor()::offset).toList())) continue;
+                    var missing = cells.stream().filter(p -> live.material(p.getX()-origin.getX(),
+                            p.getY()-origin.getY(), p.getZ()-origin.getZ()) != 0).toList();
+                    if (missing.isEmpty()) return true;
+                    var packet = live.edits.cutBatch(missing, live.rock());
+                    if (packet == null) return false;
+                    world.changedSections(live, packet);
+                    return true;
+                }
+            }
+            return false;
+        });
     }
 }

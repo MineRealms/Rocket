@@ -18,7 +18,7 @@ final class VesselEquipment {
     boolean ready,sealed,transferring,light,working;
     int engines,cargo,nozzles,frame;
     long revision=-1;
-    final List<BlockPos> modules=new ArrayList<>();
+    final List<BlockPos> modules=new ArrayList<>(), drills=new ArrayList<>();
     private final List<BlockPos> helms=new ArrayList<>(),fixtures=new ArrayList<>(),containers=new ArrayList<>();
     private final double[] axes=new double[12];
     private final Map<BlockPos,Double> loads=new HashMap<>();
@@ -90,10 +90,14 @@ final class VesselEquipment {
         if(changed){
             revision=s.revision;
             DockMachines.invalidateGrid(l,s.plot);
-            frame=s.tier;cargo=0;engines=0;helms.clear();modules.clear();fixtures.clear();containers.clear();
+            frame=s.tier;cargo=0;engines=0;helms.clear();modules.clear();drills.clear();fixtures.clear();containers.clear();
             for(var entry:s.cells.entrySet()){
                 var p=entry.getKey();var st=entry.getValue();var key=id(st);
                 if(VesselWork.isModule(st))modules.add(p);
+                if(st.is(net.minecraft.world.level.block.Blocks.BARREL)){
+                    var back=st.getValue(net.minecraft.world.level.block.BarrelBlock.FACING).getOpposite();
+                    if(id(s.cells.get(p.relative(back))).startsWith("vessel_cargo_module_mk"))drills.add(p);
+                }
                 if(key.equals("vessel_helm"))helms.add(p);
                 if(key.startsWith("vessel_engine_mk")&&formed(s.cells,p,tier(key)))engines+=tier(key);
                 if(key.startsWith("vessel_cargo_module_mk"))cargo+=1<<(tier(key)-1);
@@ -104,7 +108,7 @@ final class VesselEquipment {
                 if(st.hasBlockEntity())containers.add(p);
             }
             cargo=Math.min(cargo,1<<(s.tier-1));
-            modules.sort(null);
+            modules.sort(null);drills.sort(null);
             sealed=enclosed(s);
         }
         if(changed||tick%20==0){
@@ -136,7 +140,7 @@ final class VesselEquipment {
                 }
             }
         }
-        if(ready&&s.connected&&tick%5==0)DockMachines.feedGrid(l,s.plot,s.tier,containers);
+        if(ready&&s.connected&&!s.weather.distress()&&tick%5==0)DockMachines.feedGrid(l,s.plot,s.tier,containers);
     }
     private void allocate(Ship s){
         List<double[]> jets=new ArrayList<>();

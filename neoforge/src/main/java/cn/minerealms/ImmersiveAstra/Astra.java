@@ -45,6 +45,7 @@ public final class Astra {
             });
 
     public Astra(IEventBus bus) {
+        cn.minerealms.ImmersiveAstra.compat.tacz.TaczPlatform.register(bus);
         cn.minerealms.ImmersiveAstra.environment.HabitatBlocks.register(bus);
         cn.minerealms.ImmersiveAstra.environment.settlement.HabitatCivic.register(bus);
         cn.minerealms.ImmersiveAstra.environment.equipment.HabitatEquipment.register(bus);

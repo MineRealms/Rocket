@@ -5,6 +5,9 @@ import cn.minerealms.ImmersiveAstra.belt.life.BeltActor;
 import cn.minerealms.ImmersiveAstra.belt.salvage.MovingBase;
 import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.*;
@@ -115,6 +118,48 @@ public final class VesselWork {
         return result(ship,status);
     }
 
+    // Opt-in, one outward-facing head per service interval. Redstone never starts an unattended ship.
+    static boolean drill(ServerLevel inner, ServerLevel outside, Ship ship) {
+        var heads=ship.systems.drills;
+        long tick=outside.getGameTime();
+        if (heads.isEmpty() || !outside.dimension().equals(Expeditions.BELT)
+                || !(inner.getPlayerByUUID(ship.owner) instanceof ServerPlayer owner)) return false;
+        var local=heads.get(Math.floorMod(tick/20,heads.size()));
+        var mount=ship.plot.offset(local);
+        if (!inner.hasChunkAt(mount) || !(inner.getBlockEntity(mount) instanceof BarrelBlockEntity barrel)
+                || !barrel.getBlockState().is(Blocks.BARREL)) return false;
+        var facing=barrel.getBlockState().getValue(BarrelBlock.FACING);
+        var back=mount.relative(facing.getOpposite());
+        var frame=new VesselFrame(ship.body.attitude);
+        var start=ship.origin.add(frame.world(Vec3.atLowerCornerOf(local)));
+        var end=start.add(frame.world(Vec3.atLowerCornerOf(facing.getNormal())).scale(12));
+        final long cost=8192;
+        BooleanSupplier ready=()->!Vessels.log(inner.getServer()).offline && ship.phase==Phase.LIVE
+                && ship.paired() && ship.connected && ship.brake && ship.body.velocity.lengthSqr()<1e-6
+                && !ship.weather.disabled() && !ship.checkSource && ship.view!=null && !ship.view.isRemoved()
+                && ship.view.level()==outside && ship.view.geometry!=null && ship.nextModuleWork<=tick
+                && VesselNavigation.status(ship).stage()==VesselNavigation.Stage.FREE
+                && ship.energy-VesselNavigation.reserve(ship)>=RESERVE+cost
+                && owner.isAlive() && !owner.isSpectator() && owner.mayBuild() && owner.level()==inner
+                && ship.owner.equals(owner.getUUID()) && ship.contains(owner.blockPosition())
+                && ship.contains(mount) && ship.contains(back) && inner.hasChunkAt(back)
+                && inner.getBlockEntity(mount)==barrel && !barrel.isRemoved()
+                && barrel.getBlockState().getValue(BarrelBlock.FACING)==facing
+                && VesselEquipment.id(inner.getBlockState(back)).startsWith("vessel_cargo_module_mk")
+                && inner.hasNeighborSignal(mount) && inner.mayInteract(owner,mount);
+        if (!ready.getAsBoolean() || !outside.hasChunksAt(BlockPos.containing(start),BlockPos.containing(end))) return false;
+        var hit=Asteroids.raycast(outside,start,end);
+        if (hit==null) return false;
+        var to=Vec3.atCenterOf(hit);
+        if (!clearLine(outside,ship,frame,start,to,null,null,hit)
+                || !Asteroids.drill(outside,owner,hit,barrel,()->ready.getAsBoolean()
+                        && clearLine(outside,ship,frame,start,to,null,null,hit))) return false;
+        ship.energy-=cost;
+        ship.nextModuleWork=tick+20;
+        ship.dirty=true;
+        return true;
+    }
+
     private static int[] result(Ship ship,int status) { return new int[]{status,(int)ship.energy}; }
 
     private static int[] finish(ServerLevel inner,ServerLevel outside,Ship ship,VesselFrame frame,Vec3 from,Vec3 to,
@@ -141,6 +186,11 @@ public final class VesselWork {
 
     private static boolean visible(ServerLevel outside,Ship ship,VesselFrame frame,Vec3 from,Vec3 to,
             DebrisWork.Chip chip,Mob subject) {
+        return clearLine(outside,ship,frame,from,to,chip,subject,null);
+    }
+
+    private static boolean clearLine(ServerLevel outside,Ship ship,VesselFrame frame,Vec3 from,Vec3 to,
+            DebrisWork.Chip chip,Mob subject,BlockPos target) {
         if (!outside.hasChunksAt(BlockPos.containing(from),BlockPos.containing(to))) return false;
         var a=frame.local(from.subtract(ship.origin));
         var b=frame.local(to.subtract(ship.origin));
@@ -149,7 +199,7 @@ public final class VesselWork {
         if (outside.clip(new ClipContext(from,to,ClipContext.Block.COLLIDER,ClipContext.Fluid.ANY,ship.view))
                 .getType()!=HitResult.Type.MISS) return false;
         var hit=Asteroids.raycast(outside,from,to);
-        if (chip==null ? hit!=null : hit==null || !chip.bounds().contains(Vec3.atCenterOf(hit))) return false;
+        if (chip==null ? !Objects.equals(target,hit) : hit==null || !chip.bounds().contains(Vec3.atCenterOf(hit))) return false;
         var area=new AABB(from,to).inflate(.1);
         var others=new ArrayList<>(outside.getEntities(ship.view,area,e->e!=subject &&
                 (e instanceof MovingBase || e instanceof VesselView || e instanceof LivingEntity)));

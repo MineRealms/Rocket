@@ -21,6 +21,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler.FluidAction;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -34,6 +35,7 @@ public final class S50CommissioningPad {
     private final LaunchComplexMachine site;
     private RocketEntity craft;
     private int recovered;
+    private java.util.UUID recoveredShip;
     private boolean requested;
 
     public S50CommissioningPad(ServerLevel level, ServerPlayer owner) {
@@ -62,14 +64,17 @@ public final class S50CommissioningPad {
         check(site.foundationReady(), "S50 native GT launch foundation formed");
     }
 
+    public java.util.UUID recoveredShip() { return recoveredShip; }
+
     public boolean tick(StationData.Station route, ServerLevel orbit) {
         if (!site.commissioned()) return false;
         if (craft == null) {
             var bus = (ItemBusPartMachine) MetaMachine.getMachine(level, service(48));
             check(bus.getInventory().insertItemInternal(0, new ItemStack(IA.LAUNCH_VEHICLE_KIT.get()), false).isEmpty(),
                     "stocked one S50 kit");
-            check(bus.getInventory().insertItemInternal(1, new ItemStack(HeavyElevatorConstruction.casingItem(), BATCH), false).isEmpty(),
-                    "stocked physical construction casings");
+            var payload = new ItemStack(route.isElevator() ? HeavyElevatorConstruction.casingItem() : Items.PAPER, BATCH);
+            if (!route.isElevator()) payload.getOrCreateTag().putString("Manifest", "S-50 station supplies");
+            check(bus.getInventory().insertItemInternal(1, payload, false).isEmpty(), "stocked physical cargo");
             check(!site.workflowGroundCommand("assemble", java.util.UUID.randomUUID()).accepted(),
                     "another operator cannot assemble at the registered site");
             check(site.workflowGroundCommand("assemble", route.owner).accepted(), "workflow assembled the S50");
@@ -84,7 +89,13 @@ public final class S50CommissioningPad {
                 energy.energyContainer.addEnergy(65_536);
                 return false;
             }
-            check(site.requestElevatorCargo(route.owner, route.id), "controller accepted and launched S50 construction freight");
+            if (route.isElevator()) {
+                check(site.requestElevatorCargo(route.owner, route.id), "controller accepted and launched S50 construction freight");
+            } else {
+                check(!site.requestStationSupply(java.util.UUID.randomUUID(), route.id), "foreign operator failed to dispatch supplies");
+                check(site.requestStationSupply(route.owner, route.id), "controller accepted S50 regular supplies");
+                check(!site.requestStationSupply(route.owner, route.id), "duplicate launch was refused");
+            }
             requested = true;
             LogUtils.getLogger().info("ASTRA_COMMISSIONING requested S50 flight {} after actual GT loading", recovered + 1);
         } else if (requested && craft.phase() != MissionPhase.PAD && craft.phase() != MissionPhase.COUNTDOWN) {
@@ -93,19 +104,25 @@ public final class S50CommissioningPad {
             if (craft.isRemoved()) craft = site.rocket();
             check(craft != null && !craft.isRemoved(), "S50 remained available through recovery");
             if (craft.phase() == MissionPhase.LANDED) {
-                check(HeavyElevatorConstruction.signed(orbit, route.id, route.owner, craft.getUUID()),
-                        "orbital terminal issued a receipt for the actual S50");
+                recoveredShip = craft.getUUID();
+                check(route.isElevator() ? HeavyElevatorConstruction.signed(orbit, route.id, route.owner, recoveredShip)
+                                : S50Supply.signed(orbit.getServer(), recoveredShip, route.owner),
+                        "orbital destination issued a receipt for the actual S50");
+                if (!route.isElevator()) check(craft.cargo().getStackInSlot(0).isEmpty(),
+                        "signed station cargo did not return in the spacecraft");
                 check(site.workflowGroundCommand("recover", route.owner).accepted(), "workflow recovered the physical vehicle");
                 check(site.rocket() == null, "ground controller recovered the returned S50");
                 craft = null;
                 requested = false;
                 recovered++;
-                check(HeavyElevatorConstruction.delivered(level, route) == recovered * BATCH, "exact cumulative casing count");
-                LogUtils.getLogger().info("ASTRA_COMMISSIONING recovered S50 flight {} after {} delivered casings",
-                        recovered, recovered * BATCH);
+                if (route.isElevator()) {
+                    check(HeavyElevatorConstruction.delivered(level, route) == recovered * BATCH, "exact cumulative casing count");
+                    LogUtils.getLogger().info("ASTRA_COMMISSIONING recovered S50 flight {} after {} delivered casings",
+                            recovered, recovered * BATCH);
+                }
             }
         }
-        return recovered * BATCH == HeavyElevatorConstruction.PRICE;
+        return route.isElevator() ? recovered * BATCH == HeavyElevatorConstruction.PRICE : recovered == 1;
     }
 
     private void fill(int x, String id, int amount) {

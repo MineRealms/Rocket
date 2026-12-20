@@ -12,7 +12,10 @@ import java.util.function.Predicate;
 public final class TelemetrySatellites {
     private TelemetrySatellites() {}
 
-    public record Reading(UUID id, String label, String status, int range) {}
+    public record Reading(UUID id, String label, String status, int range, Long signals) {
+        public Reading(UUID id, String label, String status, int range) { this(id, label, status, range, null); }
+        public Reading(UUID id, String label, String status, int range, long signals) { this(id, label, status, range, Long.valueOf(signals)); }
+    }
 
     private static boolean unavailable;
 
@@ -21,8 +24,8 @@ public final class TelemetrySatellites {
     }
 
     public static List<Reading> readings(MinecraftServer server, Predicate<UUID> allowed) {
-        if (unavailable || !ModList.get().isLoaded("gcyr")) return List.of();
-        var readings = new java.util.ArrayList<Reading>();
+        var readings = new java.util.ArrayList<>(cn.minerealms.ImmersiveAstra.hv.L10Relays.readings(server, allowed));
+        if (unavailable || !ModList.get().isLoaded("gcyr")) return readings;
         try {
             var api = Class.forName("argent_matter.gcyr.api.space.satellite.capability.SatelliteWorldSavedData");
             var get = api.getMethod("getOrCreate", net.minecraft.server.level.ServerLevel.class);

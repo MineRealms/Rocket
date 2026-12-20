@@ -13,6 +13,9 @@ public final class BeltRegions {
     private BeltRegions(){}
     private static final Map<ServerLevel,BeltField.Layout> layouts=new WeakHashMap<>();
     private static final Map<ServerLevel,BeltField.Layout> blockRegions=new WeakHashMap<>();
+    // Before hybrid generation, even the largest virgin asteroids used projections.
+    // Preserve that choice for the whole body if any of its chunks might be old.
+    private static final Map<ServerLevel,BeltField.Layout> preHybrid=new WeakHashMap<>();
     private static final Pattern REGION=Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca");
     public static synchronized BeltField.Layout of(ServerLevel level){
         return layouts.computeIfAbsent(level,l->read(l,"ia-belt-v2.regions"));
@@ -25,12 +28,14 @@ public final class BeltRegions {
     public static synchronized void prepare(ServerLevel level){
         of(level);
         blockRegions.computeIfAbsent(level,l->read(l,"ia-entity-v1.regions"));
+        preHybrid.computeIfAbsent(level,l->read(l,"ia-hybrid-v1.regions"));
     }
     public static synchronized boolean virtual(ServerLevel level,BeltField.Rock r){
         var old=blockRegions.get(level);
         if(old==null){prepare(level);old=blockRegions.get(level);}
         int i=Math.floorDiv(r.x()+128,256),j=Math.floorDiv(r.z()+128,256);
-        return !old.frozen(i,j)&&!of(level).frozen(i,j);
+        if(old.frozen(i,j)||of(level).frozen(i,j))return false;
+        return r.r()<BeltField.LARGE&&r.site()==BeltField.NONE||preHybrid.get(level).frozen(i,j);
     }
     public static List<BeltField.Rock> chunk(ServerLevel level,int x,int z){
         return BeltTiles.chunk(of(level),level.getSeed(),x&~15,z&~15);

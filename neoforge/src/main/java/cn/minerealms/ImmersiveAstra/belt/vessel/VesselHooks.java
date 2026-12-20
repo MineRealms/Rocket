@@ -17,6 +17,9 @@ public final class VesselHooks {
     private VesselHooks() {}
     public static void register(IEventBus bus){
         IEventBus events=net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+        events.addListener((net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event)->{
+            if(event.getEntity() instanceof ServerPlayer p)VesselRescue.rejoin(p);
+        });
         events.addListener((net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event)->{
             if(event.getEntity() instanceof ServerPlayer p)VesselDocks.logout(p);
         });
@@ -30,6 +33,10 @@ public final class VesselHooks {
         events.addListener((BlockEvent.BreakEvent e)->{
             if(e.getLevel() instanceof ServerLevel l&&VesselDocks.occupied(l,e.getPos()))e.setCanceled(true);
         });
+    }
+    static cn.minerealms.ImmersiveAstra.core.celestial.PlanetEnvironment.Sample beltLight(){
+        return cn.minerealms.ImmersiveAstra.platform.neo.CelestialService.environment(
+                cn.minerealms.ImmersiveAstra.expedition.Expeditions.BELT.location());
     }
     static UUID station(ServerLevel l,BlockPos at,UUID actor,boolean build,boolean cargo){
         if(!cn.minerealms.ImmersiveAstra.space.SpaceRuntime.inSpace(l)||l.dimension().equals(Expeditions.BELT))return null;

@@ -1,6 +1,5 @@
 package cn.minerealms.ImmersiveAstra.belt.vessel;
 
-import cn.minerealms.ImmersiveAstra.belt.asteroid.Asteroids;
 import cn.minerealms.ImmersiveAstra.expedition.Expeditions;
 import cn.minerealms.ImmersiveAstra.belt.salvage.SalvagePlatform;
 import net.minecraft.core.BlockPos;
@@ -12,8 +11,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import java.util.*;
@@ -42,14 +39,6 @@ public final class BeltWeather {
         for(var p:crew)p.displayClientMessage(text,true);
     }
 
-    private static boolean clear(ServerLevel level,Ship s,Direction d){
-        Vec3 start=s.origin,step=Vec3.atLowerCornerOf(d.getNormal());
-        for(int i=0;i<=64;i+=8)if(!level.hasChunkAt(BlockPos.containing(start.add(step.scale(i)))))return false;
-        Vec3 end=start.add(step.scale(64));
-        return Asteroids.raycast(level,start,end)==null&&level.clip(new ClipContext(start,end,
-                ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,s.view)).getType()==HitResult.Type.MISS;
-    }
-
     private static int face(Ship s,Direction d){
         var v=new Vector3f(d.getStepX(),d.getStepY(),d.getStepZ());
         s.body.attitude.transformInverse(v);
@@ -72,9 +61,9 @@ public final class BeltWeather {
     private static boolean repair(ServerPlayer p,Ship s,boolean auto){
         boolean docked=VesselNavigation.locked(s);
         int cost=s.weather.cost(docked);
-        if(cost==0||VesselNavigation.engaged(s))return false;
+        if(cost==0||VesselNavigation.engaged(s)||auto&&s.weather.distress())return false;
         if(auto){
-            if(s.energy<RESERVE+REPAIR||supplies(p,"repair_drone",0)==0)return false;
+            if(s.energy-VesselNavigation.reserve(s)<RESERVE+REPAIR||supplies(p,"repair_drone",0)==0)return false;
         }else if(!docked&&!s.weather.disabled()&&Vessels.aboard(p)==s)return false;
         if(supplies(p,"hull_patch",cost)<cost)return false;
         if(auto)s.energy-=REPAIR;
@@ -101,10 +90,50 @@ public final class BeltWeather {
 
     static void tick(ServerLevel inner,ServerLevel outside,Ship s,VesselLedger book){
         if(book.offline||!belt(outside,s))return;
+        var crew=attending(inner,outside,s);
+        if(!crew.isEmpty()){
+            boolean launch=s.weather.wave();
+            advance(outside,s,book,crew);
+            // Persist the wave reservation even while the ship is moving.
+            if(launch&&s.dirty)book.write(s);
+        }
+    }
+
+    private static List<ServerPlayer> attending(ServerLevel inner,ServerLevel outside,Ship s){
         var crew=new ArrayList<ServerPlayer>();
         for(var p:inner.players())if(s.contains(p.blockPosition())&&valid(p,s))crew.add(p);
         for(var p:outside.players())if(p.distanceToSqr(s.origin)<=24*24&&valid(p,s))crew.add(p);
-        if(!crew.isEmpty())advance(outside,s,book,crew);
+        return crew;
+    }
+
+    static void fly(ServerLevel inner,ServerLevel outside,Ship s,VesselLedger book){
+        if(book.offline||!belt(outside,s)||s.weather.disabled()){BeltMeteor.clear(s);return;}
+        var crew=attending(inner,outside,s);
+        if(crew.isEmpty()){BeltMeteor.clear(s);return;}
+        flight(outside,s,crew);
+        if(s.meteor==null&&s.dirty)book.write(s);
+    }
+
+    static void flight(ServerLevel outside,Ship s,List<ServerPlayer> crew){
+        var m=s.meteor;
+        if(m==null)return;
+        var at=m.advance(outside,s);
+        if(at==null)return;
+        var w=s.weather;
+        if(!m.scrape&&w.aid==1){w.aid=4;s.dirty=true;return;}
+        int damage=m.scrape?8:18;
+        if(!m.scrape&&w.aid==3&&w.left<=15)damage=5;
+        else if(w.shield){
+            if(s.energy-VesselNavigation.reserve(s)>=RESERVE+SHIELD){damage/=2;s.energy-=SHIELD;}
+            else for(var p:crew)p.sendSystemMessage(Component.translatable("ia.hull.low"));
+        }
+        int k=face(s,m.source);
+        w.impact(k,damage);
+        if(w.disabled()){s.halt();s.body.velocity=Vec3.ZERO;s.body.spin.zero();}
+        outside.sendParticles(ParticleTypes.CRIT,at.x,at.y,at.z,16,.8,.8,.8,.12);
+        if(m.scrape)notify(w,crew,"scrape");
+        else notify(w,crew,"impact",SIDES[k].getName(),damage,w.plates[k],w.hull,w.left);
+        s.dirty=true;
     }
 
     static void advance(ServerLevel outside,Ship s,VesselLedger book,List<ServerPlayer> crew){
@@ -117,8 +146,12 @@ public final class BeltWeather {
             notify(w,crew,"patched",w.hull);break;
         }
         if(w.disabled()){
-            if(w.emergency>0){w.emergency--;s.dirty=true;}
-            notify(w,crew,"sos",w.emergency,w.cost(false));
+            if(w.emergency>0){
+                if(w.countDown())BeltMeteor.clear(s);
+                s.dirty=true;
+            }
+            if(w.distress())notify(w,crew,"distress",BlockPos.containing(s.origin).toShortString(),w.cost(false));
+            else notify(w,crew,"sos",w.emergency,w.cost(false));
             return;
         }
         if(now%600<20)s.dirty=true;
@@ -128,30 +161,15 @@ public final class BeltWeather {
             if(w.wait>0){w.wait--;return;}
             if(!w.trained){
                 w.trained=true;w.wait=1200+outside.random.nextInt(901);
-                w.impact(outside.random.nextInt(6),8);
-                notify(w,crew,"scrape");s.dirty=true;return;
+                BeltMeteor.launch(outside,s,SIDES[outside.random.nextInt(6)],true);
+                s.dirty=true;return;
             }
             begin(outside,s,book);
         }
         Direction d=SIDES[w.direction];
         boolean inside=w.inside(s.origin.x-w.x,s.origin.y-w.y,s.origin.z-w.z);
         if(w.wave()){
-            boolean hit=inside&&clear(outside,s,d);
-            if(hit&&w.aid==1){w.aid=4;hit=false;}
-            int damage=hit?18:0;
-            if(hit&&w.aid==3&&w.left<=15)damage=5;
-            else if(hit&&w.shield){
-                if(s.energy>=RESERVE+SHIELD){damage=9;s.energy-=SHIELD;}
-                else for(var p:crew)p.sendSystemMessage(Component.translatable("ia.hull.low"));
-            }
-            int k=face(s,d);
-            w.impact(k,damage);
-            if(w.disabled()){s.halt();s.body.velocity=Vec3.ZERO;s.body.spin.zero();}
-            if(hit){
-                Vec3 at=s.origin.add(Vec3.atLowerCornerOf(d.getNormal()).scale(s.width()+1));
-                outside.sendParticles(ParticleTypes.CRIT,at.x,at.y,at.z,16,.8,.8,.8,.12);
-            }
-            notify(w,crew,"impact",SIDES[k].getName(),damage,w.plates[k],w.hull,w.left);
+            if(w.claimWave()&&inside)BeltMeteor.launch(outside,s,d,false);
             s.dirty=true;
         }else if(w.left%5==0||w.left>45&&w.left<=50)
             notify(w,crew,inside?"alert":"safe",Math.max(0,w.left-45),d.getName(),w.left);
@@ -181,9 +199,10 @@ public final class BeltWeather {
         var w=s.weather;
         switch(op){
             case "shield","drone" -> {
-                if(!s.owner.equals(p.getUUID()))return 0;
+                if(!s.owner.equals(p.getUUID())||w.distress())return 0;
                 if(op.equals("shield"))w.shield=!w.shield;else w.drone=!w.drone;
             }
+            case "rescue" -> {return VesselRescue.evacuate(p,s)?1:0;}
             case "repair" -> {
                 if(!repair(p,s,false)){
                     p.sendSystemMessage(Component.translatable("ia.hull.need",w.cost(VesselNavigation.locked(s))));
@@ -200,6 +219,7 @@ public final class BeltWeather {
             default -> {return 0;}
         }
         if(!op.equals("status")&&!Vessels.log(p.server).write(s))return 0;
+        if(w.disabled())p.sendSystemMessage(Component.translatable("ia.hull.help",w.emergency,w.cost(false)));
         p.sendSystemMessage(Component.translatable("ia.hull.status",w.hull,Arrays.toString(w.plates),
                 w.shield,w.drone,w.left,s.energy));
         return 1;

@@ -13,6 +13,9 @@ import net.minecraft.server.level.*;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.*;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.*;
 import net.minecraft.world.phys.shapes.*;
@@ -25,10 +28,24 @@ public final class Asteroids {
     public static List<Vec3> crewPositions(ServerLevel level){return Vessels.occupiedOrigins(level);}
     private static long id(Rock r){return BlockPos.asLong(r.x(),r.y(),r.z());}
     static final Map<Long,AsteroidEntity> client=new LinkedHashMap<>();
-    record Dig(long tick,BlockPos pos,float progress){}
+    record Dig(long tick,BlockPos pos,float progress,ItemStack tool){}
     static final class World {
         final Map<Long,AsteroidShape.Edits> mined=new HashMap<>();
         final LinkedHashMap<Long,AsteroidShape> cache=new LinkedHashMap<>(32,.75f,true);
+        // Reuse the sparse layout within each 64 m square, including for crew sharing a ship.
+        // Actual 3D subscription distance is still checked on every update.
+        final LinkedHashMap<Long,List<Rock>> observers=new LinkedHashMap<>(32,.75f,true);
+        List<Rock> candidates(ServerLevel level,Vec3 at){
+            int x=(int)Math.floor(at.x)&~63,z=(int)Math.floor(at.z)&~63;
+            long key=BlockPos.asLong(x,0,z);
+            var cached=observers.get(key);
+            if(cached!=null)return cached;
+            var rocks=BeltRegions.nearby(level,x+32,z+32,240+32);
+            rocks.removeIf(r->!BeltRegions.virtual(level,r));
+            if(observers.size()>=128)observers.remove(observers.keySet().iterator().next());
+            observers.put(key,rocks);
+            return rocks;
+        }
         final Map<Long,AsteroidEntity> active=new HashMap<>();
         final Map<ServerPlayer,Set<Long>> subscriptions=new WeakHashMap<>();
         final Set<ServerPlayer> aboard=new HashSet<>();
@@ -75,13 +92,7 @@ public final class Asteroids {
             var tag=s.describe();
             AsteroidPlatform.send(p,tag);
             // Bound the uncompressed size of each initial edit packet.
-            var edits=s.edits.save();
-            var batch=new CompoundTag();
-            for(String k:edits.getAllKeys()){
-                batch.put(k,edits.get(k));
-                if(batch.size()>=96){sendEdits(p,id(s.rock()),batch);batch=new CompoundTag();}
-            }
-            if(!batch.isEmpty())sendEdits(p,id(s.rock()),batch);
+            s.edits.batches(batch->sendEdits(p,id(s.rock()),batch));
         }
         private void sendEdits(ServerPlayer p,long key,CompoundTag batch){
             var packet=new CompoundTag();packet.putLong("at",key);packet.put("edits",batch);
@@ -89,9 +100,9 @@ public final class Asteroids {
         }
         void observe(ServerLevel level,Vec3 at,ServerPlayer player,Map<Long,Vec3> wanted){
             Set<Long> next=new HashSet<>();
-            for(var rock:BeltRegions.nearby(level,(int)Math.floor(at.x),(int)Math.floor(at.z),240)){
-                if(at.distanceToSqr(rock.x()+.5,rock.y()+.5,rock.z()+.5)>Math.pow(rock.range()+44+192,2)
-                    ||!BeltRegions.virtual(level,rock))continue;
+            for(var rock:candidates(level,at)){
+                int reach=rock.range()+44+192;
+                if(at.distanceToSqr(rock.x()+.5,rock.y()+.5,rock.z()+.5)>reach*reach)continue;
                 long key=id(rock);
                 var body=shape(rock);
                 wanted.putIfAbsent(key,at);
@@ -237,18 +248,13 @@ public final class Asteroids {
             return false;
         });
     }
-    public static Vec3 clip(Entity e,Vec3 motion,AABB box,Level level){
-        if(!level.dimension().equals(Expeditions.BELT)||e!=null&&(e.noPhysics||e.isSpectator())||motion.lengthSqr()<1e-16)return motion;
-        var shapes=new ArrayList<VoxelShape>();
-        visit(level,box.expandTowards(motion).inflate(1e-7),b->{shapes.add(Shapes.create(b));return false;});
-        if(shapes.isEmpty())return motion;
-        double dy=Shapes.collide(Direction.Axis.Y,box,shapes,motion.y);
-        box=box.move(0,dy,0);
-        boolean zFirst=Math.abs(motion.z)>Math.abs(motion.x);
-        double dz=zFirst?Shapes.collide(Direction.Axis.Z,box,shapes,motion.z):0;
-        double dx=Shapes.collide(Direction.Axis.X,box.move(0,0,dz),shapes,motion.x);
-        if(!zFirst)dz=Shapes.collide(Direction.Axis.Z,box.move(dx,0,0),shapes,motion.z);
-        return new Vec3(dx,dy,dz);
+    public static List<VoxelShape> collisions(List<VoxelShape> current,Entity e,Vec3 motion,AABB box,Level level){
+        if(!level.dimension().equals(Expeditions.BELT)||e!=null&&(e.noPhysics||e.isSpectator())||motion.lengthSqr()<1e-16)return current;
+        var extra=new ArrayList<VoxelShape>();
+        visit(level,box.expandTowards(motion).inflate(1e-7),b->{extra.add(Shapes.create(b));return false;});
+        if(extra.isEmpty())return current;
+        extra.addAll(current);
+        return extra;
     }
     public static BlockPos target(Player p){
         if(!p.level().dimension().equals(Expeditions.BELT))return null;
@@ -264,20 +270,73 @@ public final class Asteroids {
     }
     static void strike(ServerPlayer p){
         var level=p.serverLevel();
-        if(!level.dimension().equals(Expeditions.BELT)||!p.isAlive()||p.isSpectator())return;
+        if(!level.dimension().equals(Expeditions.BELT)||!p.isAlive()||p.isSpectator()||!p.mayBuild()||p.isPassenger())return;
         var world=RockStore.get(level);var old=world.progress.get(p);long now=level.getGameTime();
         if(old!=null&&now-old.tick<3)return;
         var pos=target(p);
-        if(pos==null)return;
+        var held=p.getMainHandItem();
+        if(pos==null||!level.hasChunkAt(pos)||!level.getWorldBorder().isWithinBounds(pos)
+                ||!level.mayInteract(p,pos)||!level.getBlockState(pos).isAir()){
+            world.progress.remove(p);
+            return;
+        }
         int material=material(level,pos);
         if(material==0)return;
         var state=ExpeditionPlatform.block(TYPES[material-1]).defaultBlockState();
-        float n=old!=null&&now-old.tick<=6&&pos.equals(old.pos)?old.progress:0;
-        n+=3*state.getDestroyProgress(p,level,pos);
+        if(!p.isCreative()&&(!held.is(net.minecraft.tags.ItemTags.PICKAXES)||!p.hasCorrectToolForDrops(state))){
+            world.progress.remove(p);
+            return;
+        }
+        boolean continuing=old!=null && now-old.tick<=4 && pos.equals(old.pos) && ItemStack.matches(held,old.tool);
+        float n=(continuing?old.progress:0)+3*state.getDestroyProgress(p,level,pos);
         if(p.isCreative()||n>=1){mine(p,pos);n=0;}
         else p.displayClientMessage(net.minecraft.network.chat.Component.literal((int)(100*n)+" %"),true);
-        world.progress.put(p,new Dig(now,pos,n));
+        world.progress.put(p,new Dig(now,pos,n,continuing?old.tool:held.copy()));
     }
+    /** Same authoritative edit as a hand pick. No machine output or damage before a successful cut. */
+    public static boolean drill(ServerLevel level, ServerPlayer owner, BlockPos at, BarrelBlockEntity barrel,
+                                java.util.function.BooleanSupplier authorized) {
+        if (!level.getServer().isSameThread() || !level.dimension().equals(Expeditions.BELT)
+                || !level.hasChunkAt(at) || !level.getWorldBorder().isWithinBounds(at)
+                || !level.getBlockState(at).isAir() || !level.mayInteract(owner,at)
+                || !level.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)) return false;
+        var body=containing(level,at);
+        if (body==null || body.rock().site()!=BeltField.NONE || body.rock().r()>=BeltField.LARGE) return false;
+        var tool=barrel.getItem(0).copy();
+        if (!(tool.is(Items.DIAMOND_PICKAXE) || tool.is(Items.NETHERITE_PICKAXE))
+                || !tool.isDamageableItem() || tool.isEnchanted() || tool.getCount()!=1) return false;
+        var state=ExpeditionPlatform.block(TYPES[value(body,at)-1]).defaultBlockState();
+        if (!SalvagePlatform.breakAllowed(level,owner,at,state)) return false;
+        var drops=Block.getDrops(state,level,at,null,owner,tool.copy());
+        // A custom loot table with multiple results needs a transactional inventory adapter.
+        if (drops.size()!=1 || drops.get(0).isEmpty() || !authorized.getAsBoolean()
+                || !level.hasChunkAt(at) || !level.getBlockState(at).isAir() || !level.mayInteract(owner,at)
+                || containing(level,at)!=body || !ItemStack.matches(tool,barrel.getItem(0))) return false;
+        var drop=drops.get(0);
+        int empty=-1;
+        for (int i=1;i<barrel.getContainerSize();i++) {
+            var existing=barrel.getItem(i);
+            if (existing.isEmpty()) {
+                if (empty<0) empty=i;
+            } else if (existing.getCount()+drop.getCount()<=Math.min(barrel.getMaxStackSize(),drop.getMaxStackSize())
+                    && ItemStack.matches(existing.copyWithCount(1),drop.copyWithCount(1))) {
+                drop=drop.copyWithCount(existing.getCount()+drop.getCount());
+                empty=i;
+                break;
+            }
+        }
+        if (empty<0 || drop.getCount()>Math.min(barrel.getMaxStackSize(),drop.getMaxStackSize())) return false;
+        var r=body.rock();
+        if (!body.edits.cut(at.getX()-r.x(),at.getY()-r.y(),at.getZ()-r.z())) return false;
+        RockStore.get(level).change(body,at);
+        barrel.setItem(empty,drop);
+        tool.setDamageValue(tool.getDamageValue()+1);
+        barrel.setItem(0,tool.getDamageValue()>=tool.getMaxDamage()?ItemStack.EMPTY:tool);
+        barrel.setChanged();
+        level.levelEvent(2001,at,Block.getId(state));
+        return true;
+    }
+
     public static boolean mine(ServerPlayer p,BlockPos at){
         var level=p.serverLevel();
         if(!level.dimension().equals(Expeditions.BELT)||!p.isAlive()||p.isSpectator()||!p.mayBuild()
@@ -288,7 +347,14 @@ public final class Asteroids {
         if(body==null)return false;
         int index=value(body,at);
         var state=ExpeditionPlatform.block(TYPES[index-1]).defaultBlockState();
-        if(!p.isCreative()&&(!p.getMainHandItem().is(net.minecraft.tags.ItemTags.PICKAXES)||!p.hasCorrectToolForDrops(state))||!SalvagePlatform.breakAllowed(p,at,state))return false;
+        var before=p.getMainHandItem().copy();
+        boolean creative=p.isCreative();
+        if(!creative&&(!before.is(net.minecraft.tags.ItemTags.PICKAXES)||!p.hasCorrectToolForDrops(state)))return false;
+        // A protection handler can move the player, exchange the pick or perform the cut itself.
+        if(!SalvagePlatform.breakAllowed(p,at,state) || p.level()!=level || !p.isAlive() || p.isSpectator()
+                || !p.mayBuild() || p.isPassenger() || p.isCreative()!=creative || !ItemStack.matches(before,p.getMainHandItem())
+                || !level.hasChunkAt(at) || !level.mayInteract(p,at) || !level.getBlockState(at).isAir()
+                || !at.equals(target(p)) || containing(level,at)!=body)return false;
         var r=body.rock();
         if(!body.edits.cut(at.getX()-r.x(),at.getY()-r.y(),at.getZ()-r.z()))return false;
         RockStore.get(level).change(body,at);

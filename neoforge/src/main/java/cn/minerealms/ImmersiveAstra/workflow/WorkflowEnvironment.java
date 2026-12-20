@@ -81,11 +81,9 @@ final class WorkflowEnvironment {
             for (var lift : ElevatorRoutes.freightSites(server, actor::equals)) add("elevator", lift.label(), lift.id(), lift);
         }
 
-        if (net.neoforged.fml.ModList.get().isLoaded("gcyr")) {
-            for (var satellite : cn.minerealms.ImmersiveAstra.telemetry.TelemetrySatellites.readings(server,
-                    owner -> ledger.shares(center, owner))) {
-                add("satellite", satellite.label(), satellite.id(), satellite);
-            }
+        for (var satellite : cn.minerealms.ImmersiveAstra.telemetry.TelemetrySatellites.readings(server,
+                owner -> ledger.shares(center, owner))) {
+            add("satellite", satellite.label(), satellite.id(), satellite);
         }
         for (var route : freight.displayViews(server, owner -> ledger.shares(center, owner), actor)) {
             if (freight.workflowRouteAccess(center, route.id())) add("route", route.name(), route.id(), route);
@@ -205,7 +203,7 @@ final class WorkflowEnvironment {
     Boolean ready(String id) {
         if (machine(id) instanceof LaunchComplexMachine pad) {
             var ship = pad.craft();
-            return pad.isFormed() && !pad.busy() && ship != null && ship.telemetry() != null && ship.staged();
+            return pad.isFormed() && !pad.busy() && ship != null && ship.loaded() && ship.staged();
         }
         var asset = asset(id);
         var ship = current(id);
@@ -261,7 +259,11 @@ final class WorkflowEnvironment {
             };
         }
         if (asset.value instanceof cn.minerealms.ImmersiveAstra.telemetry.TelemetrySatellites.Reading satellite) {
-            return metric.equals("range") ? (long) satellite.range() : null;
+            return switch (metric) {
+                case "range" -> (long) satellite.range();
+                case "signals" -> satellite.signals();
+                default -> null;
+            };
         }
         if (asset.value instanceof FreightData.View route) {
             return switch (metric) {
@@ -274,6 +276,16 @@ final class WorkflowEnvironment {
         var ship = current(id);
         var computer = ship == null ? null : ship.telemetry();
         if (computer != null) {
+            if (ship instanceof cn.minerealms.ImmersiveAstra.rocket.RocketEntity rocket && rocket.staged()) {
+                return switch (metric) {
+                    case "oxygen" -> (long) rocket.loadedOxidizer();
+                    case "fuel" -> (long) rocket.loadedFuel();
+                    case "energy" -> rocket.loadedEnergy();
+                    case "ready" -> Boolean.TRUE.equals(ready(id)) ? 1L : 0L;
+                    case "altitude" -> 0L;
+                    default -> null;
+                };
+            }
             var engine = ship.propulsion();
             var type = ship.vehicle();
             // The launch complex carries a different propellant load from the C-20 flight model.
@@ -299,7 +311,9 @@ final class WorkflowEnvironment {
         if (ship == null) return null;
         var asset = asset(pad);
         if (asset == null || !(asset.value instanceof TelemetryAssets.Registered ref)) return null;
-        var result = WorkflowFlights.get(server).reached(ref, ship, phase, freight);
+        if (ref.type().getPath().equals("launch_complex") && phase.equals("recovered")
+                && TelemetryAssets.get(server).heavyWasRecovered(ref, ship)) return true;
+        var result = WorkflowFlights.get(server).reached(ref, ship, phase, freight, server);
         if (result != null) return result;
         var current = current(pad);
         return current != null && ship.equals(current.missionId()) ? Boolean.FALSE : null;
@@ -316,6 +330,13 @@ final class WorkflowEnvironment {
         if (target != null && !target.isBlank() && (station == null || !station.canAccessCargo(actor)))
             return new Result(false, "asset_unavailable", null);
         var ship = pad.craft();
+        if (pad.superHeavy()) {
+            boolean accepted = type.equals("launch") ? station != null && destination.kind.equals("station")
+                    && pad.requestStationSupply(actor, station.id)
+                    : pad.action(type.equals("fuel") ? "load" : type, actor);
+            if (ship == null && accepted) ship = pad.craft();
+            return new Result(accepted, accepted ? "accepted" : pad.status(), ship == null ? null : ship.missionId());
+        }
         if (type.equals("assemble") && ship == null && station != null)
             ship = pad.assembleFreight(actor, station.id);
         if (station != null && (ship == null || !station.id.equals(ship.stationId())))

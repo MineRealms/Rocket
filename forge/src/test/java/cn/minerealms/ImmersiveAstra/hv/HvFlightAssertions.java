@@ -91,6 +91,9 @@ public final class HvFlightAssertions {
             check(ship.snapshot().jettisonedPropellant()>=200,"return leaves the conservative reserve "+profile);
             check(Math.abs(ship.usedPropellant()+ship.snapshot().jettisonedPropellant()-profile.propellantMass(HvVehicle.L10))<.001,"arcane fuel conserved");
         }
+        cn.minerealms.ImmersiveAstra.hv.L10RelayAssertions.verify();
+        cn.minerealms.ImmersiveAstra.rocket.S50SupplyAssertions.verify();
+        L10FlightAssertions.verify();
         System.out.println("HV flight assertions passed: "+assertions);
         cn.minerealms.ImmersiveAstra.lunar.RendezvousAssertions.verify();
     }

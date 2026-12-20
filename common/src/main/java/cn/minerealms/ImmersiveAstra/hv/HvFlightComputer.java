@@ -64,12 +64,13 @@ public final class HvFlightComputer {
     public boolean verifiedFlight() { return flightVerified; }
     public boolean terminal() { return phase==Phase.LANDED||phase==Phase.FAILED; }
     public void loadPayload(double kilograms) {
-        if(!vehicle.orbitalDelivery()||phase!=Phase.PAD||!Double.isFinite(kilograms)||kilograms<=0||kilograms>HvCargo.limit(vehicle))
+        double maximum = vehicle == HvVehicle.L10 ? 1_000 : HvCargo.limit(vehicle);
+        if((!vehicle.orbitalDelivery() && vehicle != HvVehicle.L10)||phase!=Phase.PAD||!Double.isFinite(kilograms)||kilograms<=0||kilograms>maximum)
             throw new IllegalArgumentException("Invalid launch payload");
         payloadMass=kilograms;
     }
     public void unloadPayload(double kilograms) {
-        if(!vehicle.orbitalDelivery()||phase!=Phase.ORBIT||!Double.isFinite(kilograms)||kilograms<=0)
+        if((!vehicle.orbitalDelivery() && vehicle != HvVehicle.L10)||phase!=Phase.ORBIT||!Double.isFinite(kilograms)||kilograms<=0)
             throw new IllegalArgumentException("Invalid orbital payload");
         payloadMass=Math.min(payloadMass,kilograms);
     }

@@ -5,6 +5,7 @@
   "client": ["FerryCameraMixin"],
   "mixins": [
     "SalvageCollisionMixin",
+    "AsteroidRayMixin",
     "StationOxygenMixin",
     "StationPacketMixin",
     "StationTrackingMixin",

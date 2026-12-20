@@ -46,6 +46,16 @@ import java.util.stream.Collectors;
 @Mod.EventBusSubscriber(modid = "immersiveastra")
 public final class AsteroidAudit {
     private static AsteroidAudit run;
+    private static ServerPlayer protectedMiner;
+    private static BlockPos protectedVoxel;
+    private static int callbacks;
+
+    @SubscribeEvent
+    public static void miningProtection(net.minecraftforge.event.level.BlockEvent.BreakEvent event) {
+        if (protectedMiner == null || event.getPlayer() != protectedMiner || !event.getPos().equals(protectedVoxel)) return;
+        if (++callbacks == 1) event.setCanceled(true);
+        else protectedMiner.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+    }
 
     private final MinecraftServer server;
     private final ServerLevel belt;
@@ -55,6 +65,8 @@ public final class AsteroidAudit {
     private final BeltField.Rock raid;
     private final BlockPos relayCenter;
     private final BlockPos raidCenter;
+    private final BlockPos small;
+    private final boolean projectedRelay;
     private final ServerPlayer first;
     private ServerPlayer second;
     private CompoundTag checkpoint;
@@ -70,6 +82,15 @@ public final class AsteroidAudit {
         raid = BeltField.rock(belt.getSeed(), 1, 0);
         relayCenter = center(relay);
         raidCenter = center(raid);
+        projectedRelay=cn.minerealms.ImmersiveAstra.expedition.BeltRegions.virtual(belt,relay);
+        // An upgraded test world can still own its original projected relay and edits.
+        var sample=projectedRelay?relay:cn.minerealms.ImmersiveAstra.expedition.BeltRegions.nearby(belt,0,0,4800).stream()
+                .filter(r->r.r()>=24&&r.r()<BeltField.LARGE&&r.site()==BeltField.NONE
+                        &&cn.minerealms.ImmersiveAstra.expedition.BeltRegions.virtual(belt,r))
+                .min(java.util.Comparator.comparingDouble(r->center(r).distSqr(relayCenter))).orElseThrow();
+        small=center(sample);
+        belt.setChunkForced(small.getX()>>4,small.getZ()>>4,true);
+        belt.getChunkAt(small);
         checkpointFile = server.getWorldPath(LevelResource.ROOT).resolve("asteroid-audit.dat").toFile();
         if (resume) {
             require(checkpointFile.isFile(), "checkpoint missing. Run asteroids first");
@@ -95,7 +116,7 @@ public final class AsteroidAudit {
         player.setGameMode(GameType.CREATIVE);
         player.getAbilities().flying = true;
         player.setNoGravity(true);
-        player.setPos(Vec3.atBottomCenterOf(relayCenter.south(relay.range() + 14)).add(0, 10, 0));
+        player.setPos(Vec3.atBottomCenterOf(small.south(65)).add(0, 10, 0));
         return player;
     }
 
@@ -130,6 +151,11 @@ public final class AsteroidAudit {
 
     private void generatedRelay() {
         var panel = relayCenter.south(5);
+        var wall=relayCenter.offset(10,14,-10);
+        belt.getChunkAt(wall);
+        check(projectedRelay ? Asteroids.material(belt,wall)!=0&&belt.getBlockState(wall).isAir()
+                : Asteroids.material(belt,wall)==0&&!belt.getBlockState(wall).isAir()&&bodies(relayCenter).isEmpty(),
+                "relay wall belongs to exactly one representation, legacy projection="+projectedRelay);
         check(belt.getBlockState(panel).is(ExpeditionPlatform.block(RuinLayout.PANEL))
                         && Asteroids.material(belt, relayCenter.south(3)) == 0,
                 "relay instrument is a block and its hallway remains clear of asteroid voxels");
@@ -138,10 +164,11 @@ public final class AsteroidAudit {
     }
 
     private BlockPos findSurface() {
-        for (int x = 10; x <= 14; x++) {
-            for (int z = -14; z <= -10; z++) {
-                for (int y = relay.range() + 2; y > 12; y--) {
-                    var pos = relayCenter.offset(x, y, z);
+        for (int x = 4; x <= 12; x++) {
+            for (int z = -9; z <= -4; z++) {
+                for (int y = 50; y > 2; y--) {
+                    var pos = small.offset(x, y, z);
+                    belt.getChunkAt(pos);
                     if (Asteroids.material(belt, pos) == 0) continue;
                     if (Asteroids.material(belt, pos.below()) != 0 && belt.getBlockState(pos).isAir()) {
                         return pos;
@@ -150,7 +177,7 @@ public final class AsteroidAudit {
                 }
             }
         }
-        throw new AssertionError("could not find a mineable exposed wall above the relay");
+        throw new AssertionError("could not find a mineable exposed wall on small asteroid");
     }
 
     private static void aimAt(ServerPlayer player, BlockPos pos, double lift) {
@@ -168,6 +195,37 @@ public final class AsteroidAudit {
         aimAt(second, pos.east(8), 5);
     }
 
+    private void placement(BlockPos surface){
+        var up=net.minecraft.core.Direction.UP;
+        var down=net.minecraft.core.Direction.DOWN;
+        var stone=net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        var base=surface.above(2);
+        var piston=net.minecraft.world.level.block.Blocks.PISTON.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.piston.PistonBaseBlock.FACING,down);
+        try{
+            belt.setBlockAndUpdate(base,piston);
+            belt.setBlockAndUpdate(base.below(),stone);
+            belt.setBlockAndUpdate(base.above(),net.minecraft.world.level.block.Blocks.REDSTONE_BLOCK.defaultBlockState());
+            check(!piston.triggerEvent(belt,base,0,down.get3DDataValue())&&belt.getBlockState(surface).isAir()
+                    &&belt.getBlockState(base.below()).equals(stone),"piston cannot push into projected rock");
+        }finally{
+            belt.removeBlock(base.above(),false);belt.removeBlock(base,false);belt.removeBlock(base.below(),false);
+        }
+        var ceiling=new BlockPos(surface.getX(),small.getY()-50,surface.getZ());
+        while(ceiling.getY()<surface.getY()&&Asteroids.material(belt,ceiling)==0)ceiling=ceiling.above();
+        base=ceiling.below(2);
+        first.setGameMode(GameType.SURVIVAL);
+        first.setPos(Vec3.atCenterOf(base.east(2)));
+        first.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.IRON_DOOR));
+        try{
+            belt.setBlockAndUpdate(base,stone);
+            var hit=new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(base).add(0,.5,0),up,base,false);
+            first.getMainHandItem().useOn(new net.minecraft.world.item.context.UseOnContext(first,InteractionHand.MAIN_HAND,hit));
+            check(belt.getBlockState(ceiling.below()).isAir()&&belt.getBlockState(ceiling).isAir()
+                    &&first.getMainHandItem().is(Items.IRON_DOOR),"upper door rejected without partial placement or debit");
+        }finally{belt.removeBlock(base,false);}
+    }
+
     private void mine(AsteroidEntity asteroid) {
         var representative = asteroid.rock();
         var chips = BeltField.arc(representative);
@@ -179,6 +237,7 @@ public final class AsteroidAudit {
         }), "asteroid fragments collide through entity voxels in otherwise empty chunks");
 
         var pos = findSurface();
+        cn.minerealms.ImmersiveAstra.belt.vessel.VesselWorkAudit.checkRock(belt,pos);
         var probe = new cn.minerealms.ImmersiveAstra.belt.vessel.VesselDynamics();
         probe.rebuild(java.util.Map.of(BlockPos.ZERO,net.minecraft.world.level.block.Blocks.IRON_BLOCK.defaultBlockState()));
         var pose = new org.joml.Quaternionf().rotateY(.2f);
@@ -193,6 +252,26 @@ public final class AsteroidAudit {
                         && Math.abs(clipped.y + 1.1) < .01,
                 "vanilla movement stops on an asteroid voxel at " + pos + " movement=" + clipped);
 
+        // Ensure vanilla and projected surfaces participate in the same axis sweep.
+        boolean corner=false;
+        for(var side:net.minecraft.core.Direction.Plane.HORIZONTAL){
+            var wall=pos.relative(side).above();
+            if(Asteroids.material(belt,wall)!=0||!belt.getBlockState(wall).isAir())continue;
+            belt.setBlockAndUpdate(wall,net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+            try{
+                var result=Entity.collideBoundingBox(first,new Vec3(side.getStepX(),-3,side.getStepZ()),standingOn,belt,List.of());
+                check(!standingOn.move(result).intersects(new AABB(wall)),"landing beside real wall cannot clip through it");
+                corner=true;
+            }finally{belt.removeBlock(wall,false);}
+            break;
+        }
+        require(corner,"missing mixed corner sample");
+        var arrow=net.minecraft.world.entity.EntityType.ARROW.create(belt);
+        var start=Vec3.atCenterOf(pos.above(2));
+        var hit=belt.clip(new net.minecraft.world.level.ClipContext(start,start.add(0,-4,0),
+                net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,arrow));
+        check(hit.getType()==net.minecraft.world.phys.HitResult.Type.BLOCK&&hit.getBlockPos().equals(pos),"projectile blocked by virtual surface");
+        placement(pos);
         setUpMiners(pos);
         aimAt(first, pos, 9);
         check(!Asteroids.mine(first, pos), "out-of-reach mining is rejected");
@@ -203,6 +282,22 @@ public final class AsteroidAudit {
         first.setItemInHand(InteractionHand.MAIN_HAND, tool);
         var dropArea = new AABB(pos).inflate(2);
         check(belt.getEntitiesOfClass(ItemEntity.class, dropArea).isEmpty(), "mining site starts without item drops");
+        int beforeDamage = tool.getDamageValue();
+        protectedMiner = first;
+        protectedVoxel = pos;
+        callbacks = 0;
+        try {
+            check(!Asteroids.mine(first, pos) && callbacks == 1, "revocation by block protection prevents a claim");
+            check(!Asteroids.mine(first, pos) && callbacks == 2 && first.getMainHandItem().isEmpty(),
+                    "switching tools in the break callback invalidates the pending claim");
+            check(tool.getDamageValue() == beforeDamage && Asteroids.material(belt, pos) != 0
+                            && belt.getEntitiesOfClass(ItemEntity.class, dropArea).isEmpty(),
+                    "revocation and tool switch leave rock, drops and durability untouched");
+        } finally {
+            protectedMiner = null;
+            protectedVoxel = null;
+            first.setItemInHand(InteractionHand.MAIN_HAND, tool);
+        }
         check(Asteroids.mine(first, pos), "equipped player mines one exposed voxel");
         var drops = belt.getEntitiesOfClass(ItemEntity.class, dropArea);
         check(drops.size() == 1 && drops.get(0).getItem().getCount() == 1, "one mined voxel drops a single item");
@@ -221,6 +316,10 @@ public final class AsteroidAudit {
         cn.minerealms.ImmersiveAstra.belt.asteroid.AsteroidMeshAudit.verify(asteroid.shape(),pos);
         checkpoint.putLong("Mined", pos.asLong());
         checkpoint.putInt("AdjacentMaterial", Asteroids.material(belt, pos.below()));
+        if (!projectedRelay) {
+            aimAt(second,pos.east(8),5);
+            cn.minerealms.ImmersiveAstra.belt.vessel.VesselWorkAudit.drill(belt,small,checkpoint);
+        }
     }
 
     private AABB raidArea() {
@@ -275,13 +374,24 @@ public final class AsteroidAudit {
     private boolean finishRaid(int tick) throws Exception {
         var hulls = belt.getEntitiesOfClass(MovingBase.class, raidArea());
         if (tick - openedRaid < 50) return false;
-        if ((hulls.isEmpty() || bodies(raidCenter).isEmpty()) && tick - openedRaid < 160) return false;
-        check(bodies(raidCenter).size() == 1 && hulls.size() == 1 && actorIds().containsAll(raiders),
+        if ((hulls.isEmpty() || projectedRelay&&bodies(raidCenter).isEmpty()) && tick - openedRaid < 160) return false;
+        check(bodies(raidCenter).size() == (projectedRelay?1:0) && hulls.size() == 1 && actorIds().containsAll(raiders),
                 "raid bodies=" + bodies(raidCenter).size() + " skiffs=" + hulls.size() + " crew=" + actorIds() + " initial=" + raiders);
         realPallet(raid, -1);
         if (resume) {
+            // After another restart the skiff can finish its approach. Only its unique pilot
+            // is then allowed in addition to the original two boarders and porter.
+            var charset=java.nio.charset.StandardCharsets.UTF_8;
+            var site=UUID.nameUUIDFromBytes(("immersiveastra:belt:"+raid.key()+"/"+raid.x()+"/"+raid.z()).getBytes(charset));
+            var pilot=UUID.nameUUIDFromBytes((site+"/2").getBytes(charset));
+            var expected=new java.util.HashSet<>(raiders);
+            if(actorIds().contains(pilot)){
+                check(belt.getEntity(pilot) instanceof BeltActor actor&&kind(actor,"skiff_pilot"),
+                        "late crew member is the deterministic skiff pilot "+pilot);
+                expected.add(pilot);
+            }
             check(checkpoint.getUUID("Skiff").equals(hulls.get(0).getUUID()) && raiders.size()==3
-                    && actorIds().equals(raiders), "same skiff and same initial crew after restart");
+                    && actorIds().equals(expected), "same skiff and same initial crew after restart");
             return true;
         }
         checkpoint.putUUID("Skiff",hulls.get(0).getUUID());
@@ -294,9 +404,9 @@ public final class AsteroidAudit {
 
     private boolean advance(int tick) throws Exception {
         if (openedRaid != 0) return finishRaid(tick);
-        var bodies = bodies(relayCenter);
+        var bodies = bodies(small);
         if (bodies.isEmpty() && tick < 160) return false;
-        require(bodies.size() == 1, "expected one relay asteroid, found " + bodies.size());
+        require(bodies.size() == 1, "expected one small asteroid, found " + bodies.size());
         var asteroid = bodies.get(0);
         if (second == null) {
             if (!resume) {
@@ -310,9 +420,20 @@ public final class AsteroidAudit {
         }
         if (tick - joined < 20) return false;
         check(checkpoint.getUUID("Asteroid").equals(asteroid.getUUID()) && belt.players().containsAll(List.of(first, second)),
-                "two players sharing the field see the same single relay asteroid " + asteroid.getUUID());
+                "two players sharing the field see the same single small asteroid " + asteroid.getUUID());
         generatedRelay();
-        cn.minerealms.ImmersiveAstra.belt.vessel.VesselWorkAudit.run(belt,checkpoint,resume);
+        if ("asteroidsUpgrade".equals(System.getProperty("astra.audit.mode"))) {
+            check(resume && projectedRelay && checkpoint.contains("Mined") && !checkpoint.contains("ModuleChip"),
+                    "pre-hybrid save uses original relay and predates module checkpoints");
+            var outside = cn.minerealms.ImmersiveAstra.expedition.BeltRegions.nearby(belt, 8192, 8192, 4608);
+            check(outside.stream().anyMatch(r -> r.r() >= BeltField.LARGE &&
+                            !cn.minerealms.ImmersiveAstra.expedition.BeltRegions.virtual(belt,r))
+                    && outside.stream().anyMatch(r -> r.r() < BeltField.LARGE && r.site() == BeltField.NONE
+                            && cn.minerealms.ImmersiveAstra.expedition.BeltRegions.virtual(belt,r)),
+                    "outside the legacy snapshot new bodies use mixed representation");
+        } else {
+            cn.minerealms.ImmersiveAstra.belt.vessel.VesselWorkAudit.run(belt,checkpoint,resume);
+        }
         if (resume) {
             var pos = BlockPos.of(checkpoint.getLong("Mined"));
             belt.getChunkAt(pos);
@@ -323,11 +444,17 @@ public final class AsteroidAudit {
                             && Asteroids.material(belt, pos.below()) == checkpoint.getInt("AdjacentMaterial")
                             && !Asteroids.mine(second, pos),
                     "restart restores the mined hole, preserves its adjoining voxel and rejects another claim");
+            if (checkpoint.contains("DrillCut")) {
+                var cut=BlockPos.of(checkpoint.getLong("DrillCut"));
+                belt.getChunkAt(cut);
+                check(Asteroids.material(belt,cut)==0,"same ship drill hole after restart");
+            }
             System.out.println("ASTEROID_AUDIT RESTORED " + asteroid.getUUID());
             openRaid(tick);
             return false;
         }
         mine(asteroid);
+        cn.minerealms.ImmersiveAstra.belt.asteroid.AsteroidMeshAudit.benchmark(belt,small);
         openRaid(tick);
         return false;
     }
@@ -344,12 +471,12 @@ public final class AsteroidAudit {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void tick(TickEvent.ServerTickEvent event) {
         var mode = System.getProperty("astra.audit.mode", "");
-        if (event.phase != TickEvent.Phase.END || !mode.equals("asteroids") && !mode.equals("asteroidsResume")) return;
+        if (event.phase != TickEvent.Phase.END || !mode.equals("asteroids") && !mode.equals("asteroidsResume") && !mode.equals("asteroidsUpgrade")) return;
         var server = event.getServer();
         int tick = server.getTickCount();
         if (tick < 24 || server.isStopped()) return;
         try {
-            if (run == null) run = new AsteroidAudit(server, mode.equals("asteroidsResume"));
+            if (run == null) run = new AsteroidAudit(server, !mode.equals("asteroids"));
             if (!run.advance(tick)) return;
             System.out.println("ASTEROID_AUDIT COMPLETE " + mode);
         } catch (Throwable error) {

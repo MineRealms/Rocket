@@ -352,7 +352,7 @@ public final class HvGroundMachine extends MultiblockControllerMachine implement
                 if (craft == null || !actor.equals(craft.owner()) || !craft.loaded()
                         || craft.computer().phase() != HvFlightComputer.Phase.PAD || craft.level() != server
                         || craft.missionPurpose() == HvMissionPurpose.FREIGHT
-                        || craft.isVehicle() || craft.hasLuggage()
+                        || craft.isVehicle() || craft.hasLuggage() || L10Relays.loaded(craft)
                         || StationLogistics.get(server.getServer()).prepared(craft)
                         || craft.missionPurpose() == HvMissionPurpose.CONSTRUCTION && StationService.hasPreparedConstruction(
                         StationData.get(server.getServer()).station(craft.stationId()), craft.getUUID())) return false;

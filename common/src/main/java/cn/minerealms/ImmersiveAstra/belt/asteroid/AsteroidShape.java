@@ -53,6 +53,17 @@ public final class AsteroidShape {
             }
             version++;
         }
+        // Stream immutable copy-on-write section arrays directly into bounded packets.
+        // Avoid building another whole-rock compound on every crew member's resubscribe.
+        void batches(java.util.function.Consumer<CompoundTag> send){
+            if(holes.isEmpty())return;
+            var batch=new CompoundTag();
+            for(var entry:holes.entrySet()){
+                batch.putLongArray(Integer.toString(entry.getKey()),entry.getValue());
+                if(batch.size()==96){send.accept(batch);batch=new CompoundTag();}
+            }
+            if(!batch.isEmpty())send.accept(batch);
+        }
         CompoundTag save(){
             var tag=new CompoundTag();
             holes.forEach((k,v)->tag.putLongArray(Integer.toString(k),v));return tag;

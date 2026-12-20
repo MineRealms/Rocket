@@ -338,6 +338,11 @@ public final class DockMachines {
     }
 
     public static boolean consumeKit(ServerLevel level, BlockPos pos, int tier, ServerPlayer player, boolean simulate) {
+        return consumeKit(level, pos, tier, player, simulate, null);
+    }
+
+    public static boolean consumeKit(ServerLevel level, BlockPos pos, int tier, ServerPlayer player, boolean simulate,
+                                     java.util.function.Predicate<net.minecraft.nbt.ListTag> record) {
         if (!ready(level, pos, tier)) return false;
         DockController dock = findController(level, pos, false);
         if (dock.bound()) return false;
@@ -360,7 +365,24 @@ public final class DockMachines {
         for (int slot = 0; slot < inventory.items.size(); slot++) reserve(inventory.getItem(slot), slot, false, need, debits);
         if (!need.isEmpty()) return false;
         if (!simulate) {
+            if (record != null) {
+                var entries = new net.minecraft.nbt.ListTag();
+                for (Debit debit : debits) {
+                    var row = new net.minecraft.nbt.CompoundTag();
+                    row.putBoolean("Bus", debit.bus);
+                    row.putInt("Slot", debit.slot);
+                    row.putString("Item", BuiltInRegistries.ITEM.getKey(debit.original.getItem()).toString());
+                    row.putInt("Before", debit.original.getCount());
+                    row.putInt("Debit", debit.count);
+                    entries.add(row);
+                }
+                if (!record.test(entries)) return false;
+            }
             for (Debit debit : debits) {
+                var current = debit.bus ? bus.getStackInSlot(debit.slot) : inventory.getItem(debit.slot);
+                if (!ItemStack.isSameItemSameTags(current, debit.original)
+                        || current.getCount() != debit.original.getCount())
+                    throw new IllegalStateException("Commissioning material changed during debit");
                 if (debit.bus) {
                     ItemStack stack = bus.getStackInSlot(debit.slot).copy();
                     stack.shrink(debit.count);
@@ -370,6 +392,12 @@ public final class DockMachines {
                 }
             }
             inventory.setChanged();
+            for (Debit debit : debits) {
+                var after = debit.bus ? bus.getStackInSlot(debit.slot) : inventory.getItem(debit.slot);
+                if (after.getCount() != debit.original.getCount() - debit.count
+                        || !after.isEmpty() && !ItemStack.isSameItemSameTags(after, debit.original))
+                    throw new IllegalStateException("Unconfirmed commissioning debit");
+            }
         }
         return true;
     }
@@ -379,12 +407,12 @@ public final class DockMachines {
         Integer count = need.get(stack.getItem());
         if (count == null) return;
         int used = Math.min(count, stack.getCount());
-        debits.add(new Debit(slot, used, bus));
+        debits.add(new Debit(slot, used, bus, stack.copy()));
         if (count == used) need.remove(stack.getItem());
         else need.put(stack.getItem(), count - used);
     }
 
-    private record Debit(int slot, int count, boolean bus) {}
+    private record Debit(int slot, int count, boolean bus, ItemStack original) {}
 
     public static int service(ServerLevel level, BlockPos pos, ServerLevel inner, BlockPos origin, int tier, int maxEU) {
         return service(level, pos, inner, origin, tier, maxEU, Integer.MAX_VALUE);

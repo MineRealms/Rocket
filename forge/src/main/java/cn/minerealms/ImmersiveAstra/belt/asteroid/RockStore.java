@@ -6,9 +6,15 @@ import net.minecraft.world.level.saveddata.SavedData;
 
 final class RockStore extends SavedData {
     private static final String FILE="ia_asteroid_edits";
+    private boolean replayed;
     final Asteroids.World field=new Asteroids.World(this::setDirty);
     static Asteroids.World get(ServerLevel level){
-        return level.getDataStorage().computeIfAbsent(RockStore::load,RockStore::new,FILE).field;
+        var store = level.getDataStorage().computeIfAbsent(RockStore::load,RockStore::new,FILE);
+        if (!store.replayed && level.dimension().equals(cn.minerealms.ImmersiveAstra.expedition.Expeditions.BELT)) {
+            store.replayed = true;
+            DebrisWork.replay(level, store.field);
+        }
+        return store.field;
     }
     private static RockStore load(CompoundTag tag){
         var store=new RockStore();store.field.load(tag);return store;

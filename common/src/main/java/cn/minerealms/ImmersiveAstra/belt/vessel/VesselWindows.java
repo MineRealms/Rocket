@@ -118,6 +118,16 @@ final class VesselWindows {
             if(fresh)spawn(inside,t.image);
         }
         var seen=new HashSet<UUID>();
+        if(s.meteor!=null){
+            var m=s.meteor;
+            var key=m.view.getUUID();
+            seen.add(key);
+            var projection=traffic.get(key);
+            boolean fresh=projection==null||projection.isRemoved();
+            if(fresh){projection=image(inside);projection.meteor();traffic.put(key,projection);}
+            projection.project(imageOf(s,inverse,m.view.position()),new Quaternionf(inverse).mul(m.rotation()),m.cells,1);
+            if(fresh)spawn(inside,projection);
+        }
         for(var other:book.ships.values()){
             if(other==s||other.view==null||other.view.level()!=outside||other.view.isRemoved()
                     ||other.origin.distanceToSqr(s.origin)>32*32||seen.size()>=6)continue;

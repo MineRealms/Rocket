@@ -77,6 +77,13 @@ public final class DockRig {
         require(power instanceof EnergyHatchPartMachine hatch && hatch.energyContainer.getEnergyStored() > 0, "ship GT grid was not supplied");
     }
 
+    public static int recoveryStarter(ServerLevel level, BlockPos ctrl, boolean seed) {
+        var input = bus(level, DockLayout.origin(ctrl, Direction.SOUTH), new BlockPos(2, 0, -12), Direction.SOUTH);
+        var engine = DockContent.item("vessel_small_engine_mk1");
+        if (seed) putItem(input, engine, 1);
+        return count(input, engine);
+    }
+
     public static void verifyPairDrop(ServerLevel world, BlockPos pos, boolean spent) {
         var state = world.getBlockState(pos);
         var original = state.getBlock().asItem();
@@ -86,7 +93,7 @@ public final class DockRig {
         require(drops.stream().noneMatch(stack -> stack.is(spent ? original : salvage)), "unexpected pairing drop at " + pos);
     }
 
-    private static ItemBusPartMachine bus(ServerLevel world, BlockPos origin, BlockPos local, Direction forward) {
+    static ItemBusPartMachine bus(ServerLevel world, BlockPos origin, BlockPos local, Direction forward) {
         return (ItemBusPartMachine) MetaMachine.getMachine(world, origin.offset(DockLayout.rotate(local, forward)));
     }
 
@@ -94,11 +101,11 @@ public final class DockRig {
         return (FluidHatchPartMachine) MetaMachine.getMachine(world, origin.offset(DockLayout.rotate(local, forward)));
     }
 
-    private static void putItem(ItemBusPartMachine bus, Item item, int count) {
+    static void putItem(ItemBusPartMachine bus, Item item, int count) {
         require(bus.getInventory().insertItemInternal(0, new ItemStack(item, count), false).isEmpty(), "fixture could not seed GT input");
     }
 
-    private static int count(ItemBusPartMachine bus, Item item) {
+    static int count(ItemBusPartMachine bus, Item item) {
         var handler = bus.getInventory();
         int count = 0;
         for (int slot = 0; slot < handler.getSlots(); slot++) {

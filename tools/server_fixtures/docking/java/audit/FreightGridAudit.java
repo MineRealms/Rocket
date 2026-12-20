@@ -1,0 +1,179 @@
+package cn.minerealms.ImmersiveAstra.freight;
+
+import appeng.api.config.Actionable;
+import appeng.api.networking.security.IActionHost;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEKey;
+import appeng.api.storage.StorageCells;
+import appeng.blockentity.storage.DriveBlockEntity;
+import cn.minerealms.ImmersiveAstra.belt.salvage.SalvageAudit;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraftforge.fluids.capability.IFluidHandler.FluidAction;
+
+/** Real AE2 grid, production ME bridges and IA buses. No synthetic orders or grid mocks. */
+public final class FreightGridAudit {
+    private static final BlockPos DRIVE = new BlockPos(8, 196, 8);
+    private static final FreightFilter IRON = FreightFilter.parse("minecraft:iron_ingot");
+    private static final FreightFilter WATER = FreightFilter.parse("fluid:minecraft:water");
+    private static final AEItemKey ITEM = AEItemKey.of(FreightCrashAudit.named(1));
+    private static final AEFluidKey FLUID = AEFluidKey.of(Fluids.WATER);
+    private static int step, next;
+    private static boolean forced, done;
+    private static ServerPlayer user;
+
+    private static void check(boolean condition, String reason) {
+        if (!condition) throw new AssertionError("AE2 grid " + reason);
+    }
+
+    private static BlockState block(String id) {
+        return BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse("ae2:" + id)).orElseThrow().defaultBlockState();
+    }
+
+    private static void put(ServerLevel level, BlockPos pos, BlockState state) {
+        check(level.isEmptyBlock(pos) && level.setBlockAndUpdate(pos,state), "occupied fixture position " + pos);
+        state.getBlock().setPlacedBy(level,pos,state,user,new ItemStack(state.getBlock()));
+    }
+
+    private static ItemStack filled(String type, AEKey key, long amount) {
+        var stack = new ItemStack(BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse("ae2:" + type + "_storage_cell_1k")).orElseThrow());
+        var cell = StorageCells.getCellInventory(stack,null);
+        check(cell != null && cell.insert(key,amount,Actionable.MODULATE,IActionSource.empty()) == amount, "fill " + type);
+        cell.persist();
+        return stack;
+    }
+
+    private static FreightPort port(ServerLevel level, Direction side) {
+        var be = (FreightPortBlockEntity)level.getBlockEntity(DRIVE.relative(side,2));
+        var port = be == null ? null : be.port();
+        check(port != null && port.owner.equals(user.getUUID()) && port.sending == (side == Direction.WEST), "port ownership " + side);
+        return port;
+    }
+
+    private static void build(ServerLevel level) {
+        put(level,DRIVE,block("drive"));
+        var drive = (DriveBlockEntity)level.getBlockEntity(DRIVE);
+        var slots = drive.getInternalInventory();
+        check(slots.insertItem(0,filled("item",ITEM,17),false).isEmpty(), "insert item cell");
+        check(slots.insertItem(1,filled("fluid",FLUID,5000),false).isEmpty(), "insert fluid cell");
+        for (var side : new Direction[]{Direction.WEST, Direction.EAST}) {
+            put(level,DRIVE.relative(side),FreightAe2.BRIDGE.get().defaultBlockState()
+                    .setValue(HorizontalDirectionalBlock.FACING,side));
+            var bus = (side == Direction.WEST ? FreightBlocks.SEND : FreightBlocks.RECEIVE).get();
+            put(level,DRIVE.relative(side,2),bus.defaultBlockState());
+        }
+    }
+
+    private static void contents(ServerLevel level, int items, int water) {
+        var drive = (DriveBlockEntity)level.getBlockEntity(DRIVE);
+        var a = drive.getCellInventory(0).extract(ITEM,100,Actionable.SIMULATE,IActionSource.empty());
+        var b = drive.getCellInventory(1).extract(FLUID,10000,Actionable.SIMULATE,IActionSource.empty());
+        check(a == items && b == water, "drive expected " + items + "/" + water + ", found " + a + "/" + b);
+        var source = port(level,Direction.WEST);
+        var target = port(level,Direction.EAST);
+        check(a + source.count(IRON) + target.count(IRON) == 17, "item conservation");
+        check(b + source.count(WATER) + target.count(WATER) == 5000, "fluid conservation");
+    }
+
+    private static boolean online(MinecraftServer server, ServerLevel level, FreightPort source, FreightPort target) {
+        var host = (IActionHost)level.getBlockEntity(DRIVE.west());
+        var node = host.getActionableNode();
+        return node != null && node.isActive() && node.meetsChannelRequirements()
+                && node.getGrid().getEnergyService().isNetworkPowered()
+                && FreightIntegration.sameNetwork(server,source,target);
+    }
+
+    private static boolean test(MinecraftServer server, ServerLevel level, boolean resume) {
+        int tick = server.getTickCount();
+        if (tick < 10 || tick < next) return false;
+        check(tick < 480, "timeout step " + step);
+        if (step == 0) {
+            check(server.isDedicatedServer(), "dedicated test server required");
+            forced = level.setChunkForced(DRIVE.getX() >> 4,DRIVE.getZ() >> 4,true);
+            level.getChunkAt(DRIVE);
+            user = SalvageAudit.make(level,"FreightGrid");
+            user.setPos(8.5,197,10.5);
+            if (!resume) build(level);
+            step = resume ? 2 : 1;
+            next = tick + 25;
+            return false;
+        }
+        var source = port(level,Direction.WEST);
+        var target = port(level,Direction.EAST);
+        if (step == 1) {
+            check(!FreightIntegration.available(server,source), "unpowered bridge marked ready");
+            FreightIntegration.supply(server,source,IRON,11);
+            FreightIntegration.supply(server,source,WATER,3000);
+            check(source.empty() && target.empty(), "unpowered transfer");
+            put(level,DRIVE.above(),block("creative_energy_cell"));
+            step=2;
+            return false;
+        }
+        if (!online(server,level,source,target)) return false;
+        if (step == 2) {
+            int expectedItems=resume ? 6 : 17;
+            int expectedWater=resume ? 2000 : 5000;
+            if (FreightIntegration.stock(server,source,IRON) != expectedItems
+                    || FreightIntegration.stock(server,source,WATER) != expectedWater) return false;
+            contents(level,expectedItems,expectedWater);
+            if (!resume) {
+                FreightIntegration.supply(server,source,IRON,11);
+                FreightIntegration.supply(server,source,WATER,3000);
+                check(source.count(IRON)==11 && source.count(WATER)==2000, "powered supply / flow limit");
+                check(FreightData.sameCargo(ITEM.toStack(1),source.stock.getStackInSlot(0)), "lost item component");
+                contents(level,6,3000);
+            } else {
+                check(target.empty() && source.count(IRON)==11 && source.count(WATER)==3000, "bus restart balance");
+                check(FreightData.sameCargo(ITEM.toStack(1),source.stock.getStackInSlot(0)), "lost component on restart");
+                // Move only the local payload between buses. Both AE2 operations run through the game connector.
+                var shipment=source.select(IRON,11);
+                source.take(shipment);
+                target.receive(shipment);
+                check(target.tank.fill(source.tank.drain(3000,FluidAction.EXECUTE),FluidAction.EXECUTE)==3000, "local fluid transfer");
+                check(source.empty() && FreightIntegration.unload(server,target)==2011, "powered insertion / flow limit");
+                contents(level,17,4000);
+            }
+            step=3;
+            next=tick+25;
+            return false;
+        }
+        if (!resume) {
+            FreightIntegration.supply(server,source,WATER,3000);
+            contents(level,6,2000);
+            check(source.count(WATER)==3000 && target.empty(), "source staging");
+            System.out.println("AE2_GRID CHECKPOINT channel=active unpowered=blocked named=11 water=3000");
+        } else {
+            check(FreightIntegration.unload(server,target)==1000 && FreightIntegration.unload(server,target)==0, "repeat insertion");
+            contents(level,17,5000);
+            check(source.empty() && target.empty(), "leftover local cargo");
+            System.out.println("AE2_GRID PASS powered extraction, restart, powered insertion, named=17 water=5000");
+        }
+        return true;
+    }
+
+    public static void run(MinecraftServer server, String mode) {
+        if (done || server.isStopped()) return;
+        var level = server.overworld();
+        try {
+            if (!test(server,level,mode.equals("ae2Resume"))) return;
+            System.out.println("AE2_GRID COMPLETE " + mode);
+        } catch (Throwable error) {
+            error.printStackTrace();
+            System.out.println("AE2_GRID FAIL " + error);
+        }
+        done=true;
+        if (forced) level.setChunkForced(DRIVE.getX() >> 4,DRIVE.getZ() >> 4,false);
+        server.halt(false);
+    }
+}

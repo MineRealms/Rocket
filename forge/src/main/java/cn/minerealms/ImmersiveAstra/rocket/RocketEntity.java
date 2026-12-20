@@ -75,7 +75,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     private UUID freightOwner,freightStation;
     private BlockPos freightBerth;
     private ResourceKey<Level> freightHome;
-    private boolean freightServiced;
+    private boolean freightServiced, stationSupply;
     public boolean launchCrewReady(){
         return freightOwner == null ? driver != null && getPassengers().stream().anyMatch(rider -> driver.equals(rider.getUUID()))
                 : getPassengers().isEmpty();
@@ -86,7 +86,11 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         return owner != null && owner.equals(freightOwner) && station != null && station.equals(freightStation)
                 && phase == MissionPhase.ORBIT && isPrimaryCraft() && getPassengers().isEmpty();
     }
-    public boolean armFreight(cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexMachine controller,UUID owner,UUID station){
+    public boolean armFreight(cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexMachine controller, UUID owner, UUID station) {
+        return armFreight(controller, owner, station, false);
+    }
+
+    public boolean armFreight(cn.minerealms.ImmersiveAstra.launch.gt.LaunchComplexMachine controller,UUID owner,UUID station, boolean supply){
         if(!(level() instanceof ServerLevel server) || phase!=MissionPhase.PAD || owner==null || controller==null
                 || !getPassengers().isEmpty() || controller.getLevel()!=level() || !controller.commissioned()
                 || !controller.siteId().equals(groundSite) || !controller.getPos().equals(groundController)
@@ -94,13 +98,26 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         var registered=cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.get(server.getServer()).registered(server,groundController);
         if(registered==null || !owner.equals(registered.owner()))return false;
         var route=cn.minerealms.ImmersiveAstra.station.StationData.get(server.getServer()).station(station);
-        if(!cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.accepts(server,route,owner))return false;
-        freightOwner=owner;freightStation=station;freightHome=server.dimension();freightBerth=BlockPos.containing(route.berth());freightServiced=false;return true;
+        BlockPos berth;
+        if (supply) {
+            berth = S50Supply.destination(server, station, owner);
+            if (berth == null) return false;
+        } else {
+            if (!cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.accepts(server, route, owner)) return false;
+            berth = BlockPos.containing(route.berth());
+        }
+        freightOwner = owner;
+        freightStation = station;
+        freightHome = server.dimension();
+        freightBerth = berth;
+        freightServiced = false;
+        stationSupply = supply;
+        return true;
     }
     public void cancelFreight(){
         if(phase==MissionPhase.PAD && freightOwner!=null){
             if(level() instanceof ServerLevel server)S50FreightLeases.end(server,getUUID());
-            freightOwner=null;freightStation=null;freightHome=null;freightBerth=null;freightServiced=false;
+            freightOwner=null;freightStation=null;freightHome=null;freightBerth=null;freightServiced=false;stationSupply=false;
         }
     }
     private boolean tickFreight(ServerLevel server){
@@ -119,8 +136,14 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
             if(delta.length()>1){var step=delta.normalize().scale(Math.min(.3,delta.length()));setPos(position().add(step));setDeltaMovement(step);}
             else{
                 setDeltaMovement(Vec3.ZERO);
-                var route=cn.minerealms.ImmersiveAstra.station.StationData.get(server.getServer()).station(freightStation);
-                if(!freightServiced){cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.receive(server,this,route,freightOwner);freightServiced=true;}
+                if (!freightServiced) {
+                    if (stationSupply) S50Supply.receive(server, this, freightStation, freightOwner);
+                    else {
+                        var route = cn.minerealms.ImmersiveAstra.station.StationData.get(server.getServer()).station(freightStation);
+                        cn.minerealms.ImmersiveAstra.elevator.HeavyElevatorConstruction.receive(server, this, route, freightOwner);
+                    }
+                    freightServiced = true;
+                }
                 seat();deorbitDeltaV=0;phase(MissionPhase.SPS_SETTLE);
             }
             sync();return true;
@@ -133,6 +156,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         }
         if(phase==MissionPhase.LANDED){
             S50FreightLeases.end(server,getUUID());freightOwner=null;freightStation=null;freightHome=null;freightBerth=null;
+            stationSupply=false;
         }
         return false;
     }
@@ -807,7 +831,7 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
     @Override protected void addAdditionalSaveData(CompoundTag t) {
         if(groundController!=null&&groundSite!=null){t.putLong("GroundController",groundController.asLong());t.putUUID("GroundSite",groundSite);}
         if(freightOwner!=null){t.putUUID("FreightOwner",freightOwner);t.putUUID("FreightStation",freightStation);
-            t.putLong("FreightBerth",freightBerth.asLong());t.putString("FreightHome",freightHome.location().toString());t.putBoolean("FreightServiced",freightServiced);}
+            t.putLong("FreightBerth",freightBerth.asLong());t.putString("FreightHome",freightHome.location().toString());t.putBoolean("FreightServiced",freightServiced);t.putBoolean("StationSupply",stationSupply);}
         t.putInt("LoadedFuel",loadedFuel);t.putInt("LoadedOxidizer",loadedOxidizer);t.putLong("LoadedEnergy",loadedEnergy);t.put("MissionCargo",cargo.serializeNBT());
         if(missionDestination!=null)t.putString("MissionDestination",missionDestination.location().toString());
         sync(); t.put("Mission",telemetry().copy()); t.putUUID("FlightId",flightId); if(driver!=null)t.putUUID("Driver",driver); t.putDouble("PadY",padY); t.putDouble("PhaseStartY",phaseStartY); t.put("Navigation",navigation.save()); t.putInt("DebrisAge",debrisAge);
@@ -819,10 +843,12 @@ public class RocketEntity extends Entity implements cn.minerealms.ImmersiveAstra
         if(t.hasUUID("FreightOwner") && t.hasUUID("FreightStation")){
             freightOwner=t.getUUID("FreightOwner");freightStation=t.getUUID("FreightStation");
             freightBerth=BlockPos.of(t.getLong("FreightBerth"));freightHome=ResourceKey.create(Registries.DIMENSION,new ResourceLocation(t.getString("FreightHome")));
-            freightServiced=t.getBoolean("FreightServiced");
+            freightServiced=t.getBoolean("FreightServiced");stationSupply=t.getBoolean("StationSupply");
         }
         loadedFuel=Math.max(0,Math.min(GROUND_FUEL,t.getInt("LoadedFuel")));loadedOxidizer=Math.max(0,Math.min(GROUND_OXIDIZER,t.getInt("LoadedOxidizer")));loadedEnergy=Math.max(0,Math.min(GROUND_ENERGY,t.getLong("LoadedEnergy")));
         if(t.contains("MissionCargo"))cargo.deserializeNBT(t.getCompound("MissionCargo"));
+        if (stationSupply && level() instanceof ServerLevel server && phase != MissionPhase.ORBIT)
+            S50Supply.reconcile(server, this, freightOwner);
         ResourceLocation mission=ResourceLocation.tryParse(t.getString("MissionDestination"));if(mission!=null)missionDestination=ResourceKey.create(Registries.DIMENSION,mission);
         CompoundTag s=t.getCompound("Mission"); phase=MissionPhase.values()[Math.max(0,Math.min(MissionPhase.values().length-1,s.getInt("Phase")))]; parts=s.contains("Parts")?s.getInt("Parts"):RocketParts.STACK;
         phaseTicks=s.getInt("PhaseTicks"); missionTicks=s.getInt("MissionTicks"); cabinFree=s.getBoolean("CabinFree"); attitudeHold=s.getBoolean("Hold"); lights=s.getBoolean("Lights");

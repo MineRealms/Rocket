@@ -11,6 +11,10 @@
 | 阶段 | 验证 | 通过标志 |
 | --- | --- | --- |
 | `pipeworkshop` | 超平坦 EV 耐压层板车间，两轮真实成型机生产、锡管分流和两路成品箱核对，输出可玩存档和工作流 JSON | `PIPE WORKSHOP PASS` |
+| `relayflight` → `relayservice` → `relayresume` | L-10 从 LP-1 入轨，断电回传、维护到期、红石续期、两次重启 | `ASTRA L10 DEPLOYMENT PASS`、`ASTRA L10 SERVICE PASS`、`ASTRA L10 RELAY RESTART PASS` |
+| `s50supply` | S-50 常规补给，H1 签收、越权拒绝、原物品 NBT 与落地回收 | `S50 PASS s50supply` |
+| `accesscoast` → `accessdock` → `accessresume` | C-20 同船在升空和靠泊后各重启一次，拆建、撤权、取消退款与改址 | `ASTRA UPLINK COAST PASS`、`ASTRA UPLINK DOCK PASS`、`ASTRA UPLINK ACCESS PASS` |
+| `accessparty` | 通过 `-ExtraRuntimeJar` 传入开发映射的 FTB Teams 和 FTB Library。退队、跨队授权和三船争泊 | `ASTRA PARTY ACCESS PASS` |
 | `signal` → `signalresume` | EV 实体布线与断线，IV 无线 64 格和中继，单主控所有权，真实 GT 管输送、计量、节点开关和重启 | `ASTRA SIGNAL PASS` |
 | `dock` | EV 成型压机、C-20 货运、IV 装配舱、地面断电着陆与供电卸货整趟运行 | `ORBITAL_LOOP PASS` |
 | `supplydemo` | 轨道装配舱缺料触发节点，地面 GT 成型机通过锡管供货，C-20 远程补货，轨道成品返回地面。全程以实体库存和签收记录为凭据，签收后点亮信号灯。输出超平坦存档和工作流 JSON | `ORBITAL_LOOP PASS` |

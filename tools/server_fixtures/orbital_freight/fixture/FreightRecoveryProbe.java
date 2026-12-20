@@ -26,10 +26,12 @@ final class FreightRecoveryProbe {
             data.remove(level,source.address);
             var pos=start.east(2);
             level.setBlockAndUpdate(pos,FreightBlocks.SEND.get().defaultBlockState());
+            ((FreightPortBlockEntity)level.getBlockEntity(pos)).claim(owner);
             var next=data.place(new FreightAddress(level,pos),owner,true);
             pilot.setPos(pos.getX()+0.5,pos.getY()+1,pos.getZ()+0.5);
             var receive=pos.east(2);
             level.setBlockAndUpdate(receive,FreightBlocks.RECEIVE.get().defaultBlockState());
+            ((FreightPortBlockEntity)level.getBlockEntity(receive)).claim(owner);
             var target=data.place(new FreightAddress(level,receive),owner,false);
             var custom=new ItemStack(Items.IRON_INGOT,5);
             custom.setHoverName(net.minecraft.network.chat.Component.literal("Reserved"));

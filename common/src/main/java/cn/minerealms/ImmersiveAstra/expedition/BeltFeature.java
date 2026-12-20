@@ -41,24 +41,28 @@ public final class BeltFeature extends Feature<NoneFeatureConfiguration> {
         final WorldGenLevel world;
         final int x0,z0;
         final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        final java.util.Map<String,net.minecraft.world.level.block.state.BlockState> palette=new java.util.HashMap<>();
         boolean changed;
         Slice(WorldGenLevel world,int x,int z) { this.world=world; x0=x; z0=z; }
 
         void block(int x,int y,int z,String id) {
             if (x<x0 || x>=x0+16 || z<z0 || z>=z0+16 || y<1 || y>=world.getMaxBuildHeight()-1) return;
             var state = id==null ? Blocks.AIR.defaultBlockState()
-                    : id.startsWith("belt_") ? RuinPlatform.block(id).defaultBlockState()
-                    : ExpeditionPlatform.block(id).defaultBlockState();
+                    : palette.computeIfAbsent(id,k->k.startsWith("belt_") ? RuinPlatform.block(k).defaultBlockState()
+                            : ExpeditionPlatform.block(k).defaultBlockState());
             world.setBlock(pos.set(x,y,z),state,2);
             changed=true;
         }
 
         void sculpt(Rock r) {
             int d=r.range();
+            // The density test rejects q > 1.6 unconditionally. In every shape
+            // q >= (v / (height*r))^2, including the two lobes.
+            int dy=Math.min(d,(int)Math.ceil(1.265*r.height()*r.r()));
             for(int x=x0;x<x0+16;x++) for(int z=z0;z<z0+16;z++) {
                 int u=x-r.x(), w=z-r.z();
                 if(Math.abs(u)>d || Math.abs(w)>d) continue;
-                for(int v=-d;v<=d;v++) {
+                for(int v=-dy;v<=dy;v++) {
                     double q=r.density(u,v,w);
                     if(q>0) continue;
                     if(r.r()>32 && q<-.42 && Math.abs(v+Math.sin(w*.12)*5)<3 && Math.abs(u-w/3)<5) continue;

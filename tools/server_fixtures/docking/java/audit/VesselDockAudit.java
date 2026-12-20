@@ -23,6 +23,14 @@ public final class VesselDockAudit {
     }
     // Use a detached record and an existing ship projection. Do not mutate the live
     // pilot roster or fast-forward the rest of the server to exercise storm timing.
+    static void volley(ServerLevel l,VesselLedger.Ship sample,VesselLedger book,java.util.List<ServerPlayer> crew){
+        long energyBefore=sample.energy;
+        BeltWeather.advance(l,sample,book,crew);
+        check(sample.meteor!=null&&sample.energy==energyBefore,"missing delayed fragment");
+        var fragment=sample.meteor.view;
+        for(int i=0;i<72&&sample.meteor!=null;i++)BeltWeather.flight(l,sample,crew);
+        check(sample.meteor==null&&fragment.isRemoved(),"orphan fragment");
+    }
     static void weather(ServerLevel l,ServerLevel inside){
         var book=Vessels.log(l.getServer());
         var sample=VesselLedger.Ship.from(s.data());
@@ -41,17 +49,28 @@ public final class VesselDockAudit {
         var old=l.getBlockState(roof);
         try{
             l.setBlockAndUpdate(roof,net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
-            BeltWeather.advance(l,sample,book,crew);
+            volley(l,sample,book,crew);
             check(w.plates[1]==30&&w.left==44,"cover ignored");
         }finally{l.setBlockAndUpdate(roof,old);}
+        var before=sample.origin;
+        w.left=40;
+        BeltWeather.advance(l,sample,book,crew);
+        check(sample.meteor!=null,"missing incoming fragment");
+        sample.origin=before.add(12,0,0);
+        for(int i=0;i<72&&sample.meteor!=null;i++)BeltWeather.flight(l,sample,crew);
+        check(sample.meteor==null&&w.plates[1]==30,"fragment tracked an evasive maneuver");
+        sample.origin=before;
         w.left=40;w.shield=true;
         BeltWeather.advance(l,sample,book,crew);
+        check(sample.meteor==null&&sample.energy==1_000_000,"repeated wave launched again");
+        w.begin(8,221,8,Direction.UP.ordinal());w.left=40;
+        volley(l,sample,book,crew);
         check(w.plates[1]==21&&sample.energy==976_000,"shield accounting "+w.plates[1]);
         w.left=35;w.aid=1;
-        BeltWeather.advance(l,sample,book,crew);
+        volley(l,sample,book,crew);
         check(w.plates[1]==21&&sample.energy==976_000&&w.aid==4,"aid reused shield");
         w.left=30;sample.body.attitude.rotateX((float)Math.PI);
-        BeltWeather.advance(l,sample,book,crew);
+        volley(l,sample,book,crew);
         check(w.plates[0]==21&&w.plates[1]==21,"rotated plate");
         var copy=VesselLedger.Ship.from(sample.data());
         check(java.util.Arrays.equals(w.save(),copy.weather.save()),"weather NBT lost");
@@ -59,7 +78,7 @@ public final class VesselDockAudit {
         BeltWeather.advance(l,sample,book,crew);
         check(sample.energy==952_000&&w.plates[0]==21,"escape costs energy");
         check(!BeltWeather.support(q,"sunrise"),"outsider received aid");
-        System.out.println("HULL_WEATHER PASS offline, cover, shield, aid, rotation, save, escape, guest");
+        System.out.println("HULL_WEATHER PASS offline, cover, stationary impact, evade in flight, shield, aid, rotation, save, escape, guest");
     }
     static void passage(ServerLevel outside,ServerLevel inside,VesselLedger.Ship r){
         var center=Vec3.atCenterOf(r.plot);

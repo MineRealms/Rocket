@@ -133,7 +133,9 @@ final class DockController extends WorkableElectricMultiblockMachine implements 
     }
 
     private void powerGrid() {
-        if (gridReserve <= 0 || !usableHere() || !isFormed() || getMultiblockState().hasError()
+        if (gridReserve <= 0 || !(getLevel() instanceof ServerLevel level)
+                || !cn.minerealms.ImmersiveAstra.belt.vessel.VesselDocks.gridEnabled(level,getPos(),boundSerial())
+                || !isFormed() || getMultiblockState().hasError()
                 || !getRecipeLogic().isWorkingEnabled()
                 || !(DockMachines.part(this, "energy") instanceof EnergyHatchPartMachine hatch)
                 || !hatch.isWorkingEnabled() || hatch.getControllers().size() != 1

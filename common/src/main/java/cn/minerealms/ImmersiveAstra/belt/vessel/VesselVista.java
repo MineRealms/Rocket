@@ -79,6 +79,15 @@ final class VesselVista {
         var p=center==null?Vec3.ZERO:Vec3.atCenterOf(center).subtract(s.origin);
         var offset=inBelt&&beltAnchor!=null?beltAnchor.subtract(s.origin):Vec3.ZERO;
         var data=new CompoundTag();
+        // The interior has its own fixed time. The exterior sun belongs to
+        // the belt frame until the client applies the inverse ship attitude.
+        var lighting=VesselHooks.beltLight();
+        if(lighting!=null){
+            var sun=lighting.light().starDirection();
+            data.putFloat("sunX",(float)sun.getX());
+            data.putFloat("sunY",(float)sun.getY());
+            data.putFloat("sunZ",(float)sun.getZ());
+        }
         data.putFloat("progress",(float)Math.max(0,Math.min(1,fraction)));
         data.putFloat("fx",s.forward.getStepX());data.putFloat("fz",s.forward.getStepZ());
         data.putFloat("px",inBelt?0:(float)p.x);

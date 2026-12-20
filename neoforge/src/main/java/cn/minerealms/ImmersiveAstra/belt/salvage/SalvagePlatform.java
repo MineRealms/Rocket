@@ -99,6 +99,12 @@ public final class SalvagePlatform {
             if(Salvage.obstructs(l,e.getPos())||e instanceof BlockEvent.EntityMultiPlaceEvent multi&&
                     multi.getReplacedBlockSnapshots().stream().anyMatch(s->Salvage.obstructs(l,s.getPos())))e.setCanceled(true);
         });
+        EVENTS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, (BlockEvent.EntityPlaceEvent e)->{
+            if(e.isCanceled() || !(e.getLevel() instanceof ServerLevel level) || !(e.getEntity() instanceof ServerPlayer))return;
+            if(e instanceof BlockEvent.EntityMultiPlaceEvent multi)
+                multi.getReplacedBlockSnapshots().forEach(snapshot->Salvage.markRuinPlacement(level,snapshot.getPos()));
+            else Salvage.markRuinPlacement(level,e.getPos());
+        });
     }
     public static boolean loaded(String id){return net.neoforged.fml.ModList.get().isLoaded(id);}
     public static boolean flightArea(ServerLevel l,BlockPos source,net.minecraft.world.phys.AABB bounds,java.util.UUID owner){

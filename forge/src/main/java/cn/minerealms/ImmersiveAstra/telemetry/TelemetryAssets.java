@@ -362,6 +362,9 @@ public final class TelemetryAssets extends SavedData {
                 }
             }
         }
+        for (var satellite : cn.minerealms.ImmersiveAstra.hv.L10Relays.readings(server, allowed))
+            rows.add(new Row("satellite", Component.literal(satellite.label()), Component.translatable(
+                    "immersiveastra.l10.reading", status(satellite.status()), satellite.signals())));
         if (ModList.get().isLoaded("gcyr")) TelemetrySatellites.append(server, allowed, rows);
         for (var probe : WhiteboardProbe.activeProbes(server, allowed))
             rows.add(new Row("satellite", probe.label(), Component.translatable(

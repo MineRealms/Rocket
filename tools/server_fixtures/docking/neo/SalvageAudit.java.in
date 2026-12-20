@@ -52,6 +52,12 @@ public final class SalvageAudit {
         System.out.println("BELT_OPTIONAL loaded="+List.of("create","aeronautics","simulated","sable","valkyrienskies")
                 .stream().filter(SalvagePlatform::loaded).toList());
         var l = Objects.requireNonNull(server.getLevel(Expeditions.BELT));
+        if (mode.equals("beltNatural") || mode.equals("beltNaturalResume")) {
+            var owner = make(l, "FragmentPilot");
+            if (mode.equals("beltNaturalResume")) NaturalFragmentAudit.resume(l, owner);
+            else NaturalFragmentAudit.start(l, owner, make(l, "FragmentGuest"));
+            return;
+        }
         var rock = BeltField.rock(l.getSeed(), 0, 0);
         var anchor = new BlockPos(RuinLayout.palletX(rock, -1), rock.y() + RuinLayout.PALLET_Y, RuinLayout.palletZ(rock));
         for (int x = -3; x <= 2; x++) for (int z = -2; z <= 6; z++) l.getChunk(x, z);
@@ -118,6 +124,14 @@ public final class SalvageAudit {
     public static void ready(ServerTickEvent.Post event) {
         var mode = System.getProperty("astra.audit.mode", "");
         var server = event.getServer();
+        if (mode.equals("ae2") || mode.equals("ae2Resume")) {
+            cn.minerealms.ImmersiveAstra.freight.FreightGridAudit.run(server, mode);
+            return;
+        }
+        if (mode.equals("recoveryCrash") || mode.equals("recoveryResume")) {
+            cn.minerealms.ImmersiveAstra.belt.vessel.RecoveryAudit.run(server, mode);
+            return;
+        }
         if (mode.equals("terrain")) {
             cn.minerealms.ImmersiveAstra.terrain.TerrainAudit.run(server);
             return;
@@ -133,14 +147,15 @@ public final class SalvageAudit {
                     if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselCrewAudit.tick(server))return;
                 }else if(mode.equals("vesselDock")){
                     if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselDockAudit.tick(server,server.getTickCount(),mode))return;
-                }else if(mode.equals("dockTrip")){
+                }else if(mode.equals("dockTrip")||mode.equals("vesselProcessing")){
                     if(!cn.minerealms.ImmersiveAstra.belt.vessel.DockTripAudit.tick(server,server.getTickCount(),mode))return;
                 }else if(!cn.minerealms.ImmersiveAstra.belt.vessel.VesselAudit.tick(server,server.getTickCount(),mode))return;
                 System.out.println("VESSEL_AUDIT COMPLETE "+mode);
             }catch(Throwable t){t.printStackTrace();System.out.println("VESSEL_AUDIT FAIL "+t);}
             server.halt(false);return;
         }
-        if ((!mode.equals("beltStart") && !mode.equals("beltResume")) || server.getTickCount() != 24) return;
+        if (!java.util.Set.of("beltStart", "beltResume", "beltNatural", "beltNaturalResume").contains(mode)
+                || server.getTickCount() != 24) return;
         try {
             run(server, mode);
             System.out.println("BELT_AUDIT COMPLETE " + mode);
