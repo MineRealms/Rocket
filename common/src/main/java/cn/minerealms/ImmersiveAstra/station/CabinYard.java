@@ -59,7 +59,7 @@ public final class CabinYard {
                 if(item==Items.AIR)throw new IllegalArgumentException("Unavailable cabin part "+part);
                 missing.merge(item,1,Integer::sum);
             }
-            if(STARTER.contains(a.parent()))missing.merge(CabinPlatform.block('P').asItem(),1,Integer::sum);
+            if(STARTER.contains(a.parent()))missing.merge(CabinPlatform.block('P').asItem(),CabinPlatform.wideStarter(a) ? 9 : 1,Integer::sum);
             if(a.battery>0) missing.put(CabinPlatform.battery(),4);
         }
         boolean supplied(){return missing.values().stream().allMatch(n->n==0);}
@@ -157,6 +157,7 @@ public final class CabinYard {
     static void handle(ServerPlayer p,CompoundTag t){
         if(p.isSpectator() || !p.mayBuild() || last.getOrDefault(p,-10)+2>p.tickCount)return;
         last.put(p,p.tickCount);
+        if(t.contains("Terminal",4)){TerminalService.handle(p,t);return;}
         try{
             if(t.contains("Center",4)){fabricate(p,t);return;}
             var site=CabinPlatform.current(p);
@@ -298,6 +299,7 @@ public final class CabinYard {
             var at=site.root.offset(cell.getKey());
             if(!site.level.hasChunkAt(at))return false;
             var actual=site.level.getBlockState(at);
+            if (CabinDesign.frameIndex(cell.getValue()) != 0 && !CabinPlatform.matchesFrame(actual,cell.getValue())) return false;
             if(!(cell.getValue()=='C' && StationSkin.panel(actual)) && !actual.is(CabinPlatform.block(cell.getValue()))
                     && !actual.is(CabinPlatform.state(cell.getValue(),Direction.UP).getBlock()))return false;
         }
@@ -371,7 +373,11 @@ public final class CabinYard {
         if(job.cursor<job.work.size())return;
         if(!intact(site,job.geometry.walls())){job.status="检查缺块";return;}
         var wing=job.wing;
-        if(STARTER.contains(wing.parent())){
+        if (CabinPlatform.wideStarter(wing)) {
+            if (!site.installStarter(builder, wing.parent())) {
+                job.status="母站转接受阻或受保护"; return;
+            }
+        } else if(STARTER.contains(wing.parent())){
             var at=root.offset(wing.parent().lower());
             if(level.getBlockState(at).is(CabinPlatform.block('W'))
                     && !site.place(builder,at,CabinPlatform.state('P',wing.parent().outward()))){

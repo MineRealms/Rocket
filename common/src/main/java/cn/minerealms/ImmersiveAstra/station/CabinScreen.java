@@ -20,7 +20,7 @@ final class CabinScreen extends Screen {
     private final boolean ground;
     private CompoundTag state;
     private int r=4,d=13,tier,kind,roll,port,core,bank,arms=1,drag,age;
-    private boolean box,cut=true,dirty=true;
+    private boolean box,throughTail,cut=true,dirty=true;
     private String notice="";
     private int cancelRevision=-1;
     private UUID selectedWorker;
@@ -33,6 +33,7 @@ final class CabinScreen extends Screen {
         accept(data);
     }
     static void receive(CompoundTag data){
+        if(data.contains("Terminal",4)){TerminalScreen.receive(data);return;}
         var mc=Minecraft.getInstance();
         boolean poll=data.getString("Message").startsWith("@");
         if(mc.screen instanceof CabinScreen screen && !screen.ground && data.hasUUID("Site")
@@ -70,7 +71,7 @@ final class CabinScreen extends Screen {
         left=x+10;right=x+w-120;view=x+117;span=right-view-8;high=h-81;dirty=true;
     }
     private CabinDesign spec(){
-        if(ground)return new CabinDesign(r,d,box,tier,kind);
+        if(ground)return new CabinDesign(r,d,box,tier,kind,4,throughTail);
         if(state.contains("Job"))return CabinDesign.read(state.getCompound("Work").getCompound("Spec"));
         if(cores.isEmpty())return null;
         return CabinDesign.read(cores.getCompound(core));
@@ -176,7 +177,7 @@ final class CabinScreen extends Screen {
     private void groundPanel(GuiGraphics g,CabinDesign design){
         int b=y+38;
         text(g,"01   舱体用途",left,b,104,TEAL);
-        button(g,left,b+14,99,CabinDesign.TYPES[kind]+"  ›",false,()->kind=(kind+1)%3);
+        button(g,left,b+14,99,CabinDesign.TYPES[kind]+"  ›",false,()->{kind=(kind+1)%3;throughTail=kind==CabinDesign.THROUGH;});
         button(g,left,b+36,48,"圆形",!box,()->box=false);
         button(g,left+51,b+36,48,"方形",box,()->box=true);
         text(g,"半径    "+r+"  格",left,b+61,100,PAPER);
@@ -188,6 +189,7 @@ final class CabinScreen extends Screen {
             button(g,left+34*i,b+111,31,CabinDesign.TIERS[i],tier==i,()->tier=t);
         }
         button(g,left,b+134,99,cut?"显示端盖":"查看内部",false,()->cut=!cut);
+        button(g,left,b+155,99,throughTail?"尾口  ·  贯通":"尾口  ·  封闭",throughTail,()->throughTail=!throughTail);
         var count=design.count();
         text(g,"02   结构清单",right,b,110,TEAL);
         String[] rows={"侧壁板    "+count.wall(),"加强框    "+count.rib(),"端盖及口  "+(count.cap()+1),"合计      "+count.total(),"净空      "+count.clear()+" m³"};

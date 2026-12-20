@@ -240,7 +240,31 @@ public final class StationTopology {
 
     static Gate gate(StationData.Station station, BlockPos world) {
         var local = world.subtract(station.anchor());
-        return gates(station).stream().filter(g -> g.panels().contains(local)).findFirst().orElse(null);
+        var direct = gates(station).stream().filter(g -> g.panels().contains(local)).findFirst().orElse(null);
+        if (direct != null) return direct;
+        for (var candidate : gates(station)) {
+            for (var center : candidate.panels()) {
+                if (wideGate(station, center) && CabinDesign.aperture(center, candidate.axis(), true).containsKey(local))
+                    return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static boolean wideGate(StationData.Station station, BlockPos center) {
+        for (var annex : station.annexes) {
+            if (annex.design == null || !annex.design.wide()) continue;
+            if (annex.entrance().lower().equals(center)
+                    || annex.exits().stream().anyMatch(exit -> exit.lower().equals(center))
+                    || CabinYard.STARTER.contains(annex.parent()) && annex.parent().lower().equals(center)) return true;
+        }
+        return false;
+    }
+
+    private static boolean matchesPart(BlockState state, Direction.Axis axis, char role) {
+        return state.is(StationBlocks.BULKHEAD.get())
+                && state.getValue(BlockStateProperties.AXIS) == axis
+                && state.getValue(StationBulkhead.FRAME) == CabinDesign.frameIndex(role);
     }
 
     private static List<Gate> gates(StationData.Station station) {
@@ -279,24 +303,44 @@ public final class StationTopology {
         return null;
     }
 
+    static void closeUnpoweredCabinGates(ServerLevel level, StationData.Station station) {
+        if (station.annexes.isEmpty() || station.energy > 0 && station.oxygen > 0) return;
+        for (var gate : gates(station)) {
+            if (!gate.panels().stream().anyMatch(local -> wideGate(station, local))) continue;
+            boolean open = gate.panels().stream().map(station.anchor()::offset)
+                    .filter(level::hasChunkAt).map(level::getBlockState)
+                    .anyMatch(state -> state.is(StationBlocks.BULKHEAD.get()) && state.getValue(BlockStateProperties.OPEN));
+            if (open && cycle(level, station, gate, false))
+                cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.invalidate(level, station);
+        }
+    }
+
     static boolean cycle(ServerLevel level, StationData.Station station, Gate gate, boolean open) {
         boolean sealedBerth = dockingCap(gate) && StationTemplate.sealedCrewCarrier(level, station) != null
                 || gate.equals(StationLunarPort.OUTER_GATE) && StationLunarPort.sealedByLander(level, station);
+        if (open && (station.energy <= 0 || station.oxygen <= 0)
+                && gate.panels().stream().anyMatch(local -> wideGate(station, local))) return false;
         if (open && (!gate.connected() && !sealedBerth || !StationTemplate.structureIntact(level, station)
                 || gate.module() != null && !StationModules.formedAtPort(level, station, gate.module()))) return false;
         var anchor = station.anchor();
+        var parts = new LinkedHashMap<BlockPos,Character>();
         for (var cell : gate.panels()) {
             if (!gateAvailable(station, gate, cell)) return false;
+            if (wideGate(station, cell)) parts.putAll(CabinDesign.aperture(cell, gate.axis(), true));
+            else parts.put(cell, 'P');
+        }
+        for (var part : parts.entrySet()) {
+            var cell = part.getKey();
             var pos = anchor.offset(cell);
             if (!level.hasChunkAt(pos)) return false;
             var state = level.getBlockState(pos);
-            if (!state.is(StationBlocks.BULKHEAD.get()) || state.getValue(BlockStateProperties.AXIS) != gate.axis()) return false;
-            if (!open && !level.getEntities((Entity) null, new AABB(pos), entity -> entity instanceof net.minecraft.world.entity.LivingEntity).isEmpty()) {
+            if (!matchesPart(state, gate.axis(), part.getValue())) return false;
+            if (!open && !level.getEntities((Entity) null, new AABB(pos), entity -> !entity.isSpectator()).isEmpty()) {
                 return false;
             }
         }
         if (open && !pressure(level, station, gate).habitable().containsAll(gate.panels())) return false;
-        for (var cell : gate.panels()) {
+        for (var cell : parts.keySet()) {
             var pos = anchor.offset(cell);
             level.setBlockAndUpdate(pos, level.getBlockState(pos).setValue(BlockStateProperties.OPEN, open));
         }
@@ -355,6 +399,19 @@ public final class StationTopology {
         });
         boolean sealedBerth = volume.contains(new BlockPos(2, 1, -3)) && StationTemplate.sealedCrewCarrier(level, station) != null;
         boolean sealedLunar = volume.contains(StationLunarPort.OUTER) && StationLunarPort.sealedByLander(level, station);
+        var frameLeaks = new LinkedHashMap<BlockPos,BlockPos>();
+        for (var annex : station.annexes) {
+            if (annex.design == null || !annex.design.wide()) continue;
+            var direction = annex.parent().outward();
+            var axis = direction.getAxis();
+            for (int depth = 1; depth <= 3; depth++) {
+                var center = annex.parent().lower().relative(direction, depth);
+                checkFrame(level, anchor, center, axis, false, frameLeaks);
+            }
+        }
+        for (var gate : gates(station)) for (var center : gate.panels()) {
+            if (wideGate(station, center)) checkFrame(level, anchor, center, gate.axis(), true, frameLeaks);
+        }
         var remaining = new HashSet<>(volume);
         var safe = new HashSet<BlockPos>();
         var leaks = new ArrayList<BlockPos>();
@@ -368,6 +425,7 @@ public final class StationTopology {
             while (!queue.isEmpty()) {
                 var current = queue.removeFirst();
                 room.add(current);
+                if (leak == null) leak = frameLeaks.get(current);
                 for (Direction side : Direction.values()) {
                     if (sealedBerth && side == Direction.NORTH && current.getX() == 2 && current.getZ() == -3
                             && current.getY() == 1) continue;
@@ -384,6 +442,26 @@ public final class StationTopology {
             else leaks.add(leak);
         }
         return new Pressure(Set.copyOf(safe), List.copyOf(leaks));
+    }
+
+    private static void checkFrame(ServerLevel level, BlockPos anchor, BlockPos center, Direction.Axis axis,
+                                   boolean door, Map<BlockPos,BlockPos> leaks) {
+        var middle = anchor.offset(center);
+        boolean open = door && level.hasChunkAt(middle) && matchesPart(level.getBlockState(middle), axis, 'P')
+                && level.getBlockState(middle).getValue(BlockStateProperties.OPEN);
+        for (var part : CabinDesign.aperture(center, axis, door).entrySet()) {
+            var world = anchor.offset(part.getKey());
+            if (level.hasChunkAt(world)) {
+                var state = level.getBlockState(world);
+                if (matchesPart(state, axis, part.getValue()) && state.getValue(BlockStateProperties.OPEN) == open) continue;
+            }
+            leaks.put(center, world);
+            if (door) {
+                leaks.put(center.relative(Direction.get(Direction.AxisDirection.POSITIVE, axis)), world);
+                leaks.put(center.relative(Direction.get(Direction.AxisDirection.NEGATIVE, axis)), world);
+            }
+            return;
+        }
     }
 
     private static boolean dockingCap(Gate gate) {

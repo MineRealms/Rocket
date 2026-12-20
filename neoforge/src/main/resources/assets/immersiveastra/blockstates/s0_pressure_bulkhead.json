@@ -1,7 +1,238 @@
 {
   "variants": {
-    "": {
+    "axis=x,frame=0,open=false": {
       "model": "immersiveastra:block/s0_pressure_bulkhead"
+    },
+    "axis=x,frame=0,open=true": {
+      "model": "immersiveastra:block/s0_pressure_bulkhead_open"
+    },
+    "axis=y,frame=0,open=false": {
+      "model": "immersiveastra:block/s0_pressure_bulkhead"
+    },
+    "axis=y,frame=0,open=true": {
+      "model": "immersiveastra:block/s0_pressure_bulkhead_open"
+    },
+    "axis=z,frame=0,open=false": {
+      "model": "immersiveastra:block/s0_pressure_bulkhead"
+    },
+    "axis=z,frame=0,open=true": {
+      "model": "immersiveastra:block/s0_pressure_bulkhead_open"
+    },
+    "axis=x,frame=1": {
+      "model": "immersiveastra:block/s0_pressure_frame/x1"
+    },
+    "axis=x,frame=9,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/x1"
+    },
+    "axis=x,frame=9,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=x,frame=2": {
+      "model": "immersiveastra:block/s0_pressure_frame/x2"
+    },
+    "axis=x,frame=10,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/x2"
+    },
+    "axis=x,frame=10,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=x,frame=3": {
+      "model": "immersiveastra:block/s0_pressure_frame/x3"
+    },
+    "axis=x,frame=11,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/x3"
+    },
+    "axis=x,frame=11,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=x,frame=4": {
+      "model": "immersiveastra:block/s0_pressure_frame/x4"
+    },
+    "axis=x,frame=12,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/x4"
+    },
+    "axis=x,frame=12,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=x,frame=5": {
+      "model": "immersiveastra:block/s0_pressure_frame/x5"
+    },
+    "axis=x,frame=13,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/x5"
+    },
+    "axis=x,frame=13,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=x,frame=6": {
+      "model": "immersiveastra:block/s0_pressure_frame/x6"
+    },
+    "axis=x,frame=14,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/x6"
+    },
+    "axis=x,frame=14,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=x,frame=7": {
+      "model": "immersiveastra:block/s0_pressure_frame/x7"
+    },
+    "axis=x,frame=15,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/x7"
+    },
+    "axis=x,frame=15,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=x,frame=8": {
+      "model": "immersiveastra:block/s0_pressure_frame/x8"
+    },
+    "axis=x,frame=16,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/x8"
+    },
+    "axis=x,frame=16,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=y,frame=1": {
+      "model": "immersiveastra:block/s0_pressure_frame/y1"
+    },
+    "axis=y,frame=9,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/y1"
+    },
+    "axis=y,frame=9,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=y,frame=2": {
+      "model": "immersiveastra:block/s0_pressure_frame/y2"
+    },
+    "axis=y,frame=10,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/y2"
+    },
+    "axis=y,frame=10,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=y,frame=3": {
+      "model": "immersiveastra:block/s0_pressure_frame/y3"
+    },
+    "axis=y,frame=11,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/y3"
+    },
+    "axis=y,frame=11,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=y,frame=4": {
+      "model": "immersiveastra:block/s0_pressure_frame/y4"
+    },
+    "axis=y,frame=12,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/y4"
+    },
+    "axis=y,frame=12,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=y,frame=5": {
+      "model": "immersiveastra:block/s0_pressure_frame/y5"
+    },
+    "axis=y,frame=13,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/y5"
+    },
+    "axis=y,frame=13,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=y,frame=6": {
+      "model": "immersiveastra:block/s0_pressure_frame/y6"
+    },
+    "axis=y,frame=14,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/y6"
+    },
+    "axis=y,frame=14,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=y,frame=7": {
+      "model": "immersiveastra:block/s0_pressure_frame/y7"
+    },
+    "axis=y,frame=15,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/y7"
+    },
+    "axis=y,frame=15,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=y,frame=8": {
+      "model": "immersiveastra:block/s0_pressure_frame/y8"
+    },
+    "axis=y,frame=16,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/y8"
+    },
+    "axis=y,frame=16,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=z,frame=1": {
+      "model": "immersiveastra:block/s0_pressure_frame/z1"
+    },
+    "axis=z,frame=9,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/z1"
+    },
+    "axis=z,frame=9,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=z,frame=2": {
+      "model": "immersiveastra:block/s0_pressure_frame/z2"
+    },
+    "axis=z,frame=10,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/z2"
+    },
+    "axis=z,frame=10,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=z,frame=3": {
+      "model": "immersiveastra:block/s0_pressure_frame/z3"
+    },
+    "axis=z,frame=11,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/z3"
+    },
+    "axis=z,frame=11,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=z,frame=4": {
+      "model": "immersiveastra:block/s0_pressure_frame/z4"
+    },
+    "axis=z,frame=12,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/z4"
+    },
+    "axis=z,frame=12,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=z,frame=5": {
+      "model": "immersiveastra:block/s0_pressure_frame/z5"
+    },
+    "axis=z,frame=13,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/z5"
+    },
+    "axis=z,frame=13,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=z,frame=6": {
+      "model": "immersiveastra:block/s0_pressure_frame/z6"
+    },
+    "axis=z,frame=14,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/z6"
+    },
+    "axis=z,frame=14,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=z,frame=7": {
+      "model": "immersiveastra:block/s0_pressure_frame/z7"
+    },
+    "axis=z,frame=15,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/z7"
+    },
+    "axis=z,frame=15,open=false": {
+      "model": "minecraft:block/gray_concrete"
+    },
+    "axis=z,frame=8": {
+      "model": "immersiveastra:block/s0_pressure_frame/z8"
+    },
+    "axis=z,frame=16,open=true": {
+      "model": "immersiveastra:block/s0_pressure_frame/z8"
+    },
+    "axis=z,frame=16,open=false": {
+      "model": "minecraft:block/gray_concrete"
     }
   }
 }

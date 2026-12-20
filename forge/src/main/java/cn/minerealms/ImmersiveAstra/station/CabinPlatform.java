@@ -86,6 +86,34 @@ public final class CabinPlatform {
         }
         return out.build().toArray();
     }
+    static boolean wideStarter(StationAnnex annex) {
+        return annex.design.wide() && CabinYard.STARTER.contains(annex.parent());
+    }
+
+    boolean installStarter(ServerPlayer builder, Port port) {
+        var replacements = CabinDesign.starterAdapter(port);
+        var original = new LinkedHashMap<BlockPos,BlockState>();
+        for (var local : replacements.keySet()) {
+            var pos = root.offset(local);
+            if (!level.hasChunkAt(pos) || !level.getEntities((net.minecraft.world.entity.Entity)null,
+                    new net.minecraft.world.phys.AABB(pos), e -> !e.isSpectator()).isEmpty()) return false;
+            var actual = level.getBlockState(pos);
+            if (local.equals(port.lower()) ? !actual.is(StationBlocks.WINDOW.get()) : !(StationSkin.panel(actual)
+                    || StationSkin.rib(actual) || actual.is(StationBlocks.WINDOW.get()))) return false;
+            original.put(pos, actual);
+        }
+        var placed = new ArrayList<BlockPos>();
+        for (var part : replacements.entrySet()) {
+            var pos = root.offset(part.getKey());
+            if (!place(builder, pos, state(part.getValue(), port.outward()))) {
+                for (var previous : placed) level.setBlock(previous, original.get(previous), Block.UPDATE_CLIENTS);
+                return false;
+            }
+            placed.add(pos);
+        }
+        return true;
+    }
+
     void finish(StationAnnex annex){
         StationService.keep(level.getServer(),s,false);
         wings.add(annex);
@@ -95,7 +123,12 @@ public final class CabinPlatform {
         cn.minerealms.ImmersiveAstra.station.airlock.StationPressure.invalidate(level,s);
         dirty();
     }
+    static boolean matchesFrame(BlockState state, char role) {
+        return state.is(StationBlocks.BULKHEAD.get()) && state.getValue(StationBulkhead.FRAME) == CabinDesign.frameIndex(role);
+    }
+
     static Block block(char role){
+        if (CabinDesign.frameIndex(role) != 0) return StationBlocks.BULKHEAD.get();
         return switch(role){
             case 'M' -> StationEquipment.MANIPULATOR.get();
             case 'V' -> net.minecraft.core.registries.BuiltInRegistries.BLOCK.getOptional(net.minecraft.resources.ResourceLocation.parse("immersiveastra:hv_photovoltaic_panel")).orElseThrow();
@@ -119,7 +152,8 @@ public final class CabinPlatform {
         if(role=='t')return StationEquipment.RIB_T.get().defaultBlockState();
         if(role=='u')return StationEquipment.RIB_U.get().defaultBlockState();
         if(role=='v')return StationEquipment.RIB_V.get().defaultBlockState();
-        if(role=='P') return StationBulkhead.panel(axis.getAxis());
+        if(role=='P' || CabinDesign.frameIndex(role) != 0)
+            return StationBulkhead.panel(axis.getAxis()).setValue(StationBulkhead.FRAME, CabinDesign.frameIndex(role));
         if(role=='M')return block(role).defaultBlockState().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.EXTENDED,true);
         if(role>='0' && role<='5')return cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.PANEL.get().facing(Direction.values()[role-'0']);
         return block(role).defaultBlockState();

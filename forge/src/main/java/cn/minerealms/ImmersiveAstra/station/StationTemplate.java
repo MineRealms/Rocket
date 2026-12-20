@@ -350,10 +350,19 @@ public final class StationTemplate {
         if (station.lunarCollar && StationLunarPort.replaces(cell.local()))
             return actual.is(StationBlocks.BULKHEAD.get()) && actual.getValue(BlockStateProperties.AXIS) == Direction.Axis.X;
         if (actual.is(StationBlocks.BULKHEAD.get()) && cell.state().is(StationBlocks.BULKHEAD.get()))
-            return actual.getValue(BlockStateProperties.AXIS) == cell.state().getValue(BlockStateProperties.AXIS);
+            return actual.getValue(BlockStateProperties.AXIS) == cell.state().getValue(BlockStateProperties.AXIS)
+                    && actual.getValue(StationBulkhead.FRAME).equals(cell.state().getValue(StationBulkhead.FRAME));
         if (station.phased() && actual.is(StationBlocks.BULKHEAD.get())
                 && actual.getValue(BlockStateProperties.AXIS)==Direction.Axis.X
                 && CabinYard.STARTER.stream().anyMatch(p->p.lower().equals(cell.local()))) return true;
+        if (station.phased() && actual.is(StationBlocks.BULKHEAD.get())
+                && actual.getValue(BlockStateProperties.AXIS) == Direction.Axis.X) {
+            for (var annex : station.annexes) {
+                if (annex.design == null || !annex.design.wide() || !CabinYard.STARTER.contains(annex.parent())) continue;
+                var role = CabinDesign.starterAdapter(annex.parent()).get(cell.local());
+                if (role != null && actual.getValue(StationBulkhead.FRAME) == CabinDesign.frameIndex(role)) return true;
+            }
+        }
         if (StationSkin.matches(actual, cell.state().getBlock())) return true;
         var local = cell.local();
         int x = local.getX(), y = local.getY(), z = local.getZ();
@@ -381,10 +390,18 @@ public final class StationTemplate {
     }
 
     static List<Cell> repairCells(StationData.Station station) {
-        if (!station.lunarCollar) return cells(station);
+        boolean adapter = station.annexes.stream().anyMatch(annex ->
+                annex.design != null && CabinPlatform.wideStarter(annex));
+        if (!station.lunarCollar && !adapter) return cells(station);
         var merged = new LinkedHashMap<BlockPos,BlockState>();
         for (var cell : cells(station)) merged.put(cell.local(),cell.state());
-        merged.putAll(StationLunarPort.maintenanceCells());
+        if (station.lunarCollar) merged.putAll(StationLunarPort.maintenanceCells());
+        if (adapter) for (var annex : station.annexes) {
+            if (annex.design == null || !CabinPlatform.wideStarter(annex)) continue;
+            var parent = annex.parent();
+            CabinDesign.starterAdapter(parent).forEach((local,role) ->
+                    merged.put(local,CabinPlatform.state(role,parent.outward())));
+        }
         return merged.entrySet().stream().map(entry -> new Cell(entry.getKey(),entry.getValue())).toList();
     }
 

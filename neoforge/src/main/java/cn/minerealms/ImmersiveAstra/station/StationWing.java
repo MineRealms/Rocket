@@ -165,6 +165,10 @@ final class StationWing {
             var state = level.getBlockState(pos);
             if (m==null && state.is(StationSystems.LOCK.get()) &&
                     CabinYard.STARTER.stream().anyMatch(c->c.lower().equals(entry.getKey())))continue;
+            if (m == null && state.is(StationSystems.LOCK.get())
+                    && state.getValue(StationBulkhead.FRAME) > 8
+                    && CabinYard.STARTER.stream().anyMatch(c ->
+                    CabinDesign.starterAdapter(c).containsKey(entry.getKey()))) continue;
             if (entry.getValue() == 'P' && state.isAir() && deckOpening(entry.getKey(), connectedDecks)) continue;
             if (!StationSkin.matches(state, block(m,entry.getValue())) && !StationCustodyParts.accepts(m, entry.getValue(), state.getBlock())) return false;
         }
@@ -233,9 +237,19 @@ final class StationWing {
     static boolean breathable(ServerLevel level, StationService s, BlockPos pos) {
         if (!s.online || !s.backbone || s.oxygen == 0) return false;
         var p = plan(s,pos,true);
-        if (p == null) return s.openPassages && deckOpening(pos.subtract(anchor(s)), s.deck) && level.isEmptyBlock(pos);
+        if (p == null) {
+            var local = pos.subtract(anchor(s));
+            if (s.openPassages && deckOpening(local, s.deck) && level.isEmptyBlock(pos)) return true;
+            var state = level.getBlockState(pos);
+            if (!state.is(StationSystems.LOCK.get()) || !state.getValue(BlockStateProperties.OPEN)) return false;
+            return s.annexes.stream().anyMatch(annex -> physicalGate(s, annex).containsKey(local)
+                    && sealedFrames(level,s,annex));
+        }
         for (var m : MODULES) if (StationPlan.MODULES.get(m) == p)
             return StationMachines.at(level,s,m) != null;
+        for (var annex : s.annexes) {
+            if (annex.plan() == p && annex.design != null && annex.design.wide()) return sealedFrames(level,s,annex);
+        }
         return true;
     }
 
@@ -315,6 +329,11 @@ final class StationWing {
         }
         if (!level.getBlockState(pos).is(StationSystems.LOCK.get()) || !fixed(s,pos)) return false;
         for (var annex : s.annexes) {
+            var parts = physicalGate(s, annex);
+            if (parts.containsKey(local)) {
+                boolean open = !level.getBlockState(pos).getValue(BlockStateProperties.OPEN);
+                return cyclePhysical(level, s, annex, parts, open) || message(player,"blocked");
+            }
             if (annex.parent().panels().contains(local)) {
                 if (!s.online || !s.backbone) return message(player,"offline");
                 return transfer(level,player,root.offset(landing(annex.entrance())));
@@ -343,6 +362,90 @@ final class StationWing {
             return transfer(level,player,root.offset(target).offset(Integer.signum(delta.getX()),0,Integer.signum(delta.getZ())));
         }
         return message(player,"blocked");
+    }
+
+    static void closeUnpoweredCabinGates(ServerLevel level, StationService s) {
+        if (s.online && s.oxygen > 0) return;
+        var root = anchor(s);
+        for (var annex : s.annexes) {
+            var parts = physicalGate(s, annex);
+            var at = root.offset(annex.entrance().lower());
+            if (!parts.isEmpty() && level.hasChunkAt(at)) {
+                var state = level.getBlockState(at);
+                if (state.is(StationSystems.LOCK.get()) && state.getValue(BlockStateProperties.OPEN))
+                    cyclePhysical(level,s,annex,parts,false);
+            }
+        }
+    }
+
+    private static boolean sealedFrames(ServerLevel level, StationService s, StationAnnex annex) {
+        var direction = annex.parent().outward();
+        var axis = direction.getAxis();
+        var root = anchor(s);
+        for (int step = 1; step <= 3; step++) {
+            var center = annex.parent().lower().relative(direction,step);
+            if (!sealedFrame(level,root,center,axis,false)) return false;
+        }
+        if (!sealedFrame(level,root,annex.entrance().lower(),axis,true)) return false;
+        for (var exit : annex.exits()) {
+            if (!sealedFrame(level,root,exit.lower(),axis,true)) return false;
+        }
+        return !CabinYard.STARTER.contains(annex.parent())
+                || sealedFrame(level,root,annex.parent().lower(),axis,true);
+    }
+
+    private static boolean sealedFrame(ServerLevel level, BlockPos root, BlockPos center, Direction.Axis axis, boolean door) {
+        var middle = root.offset(center);
+        if (!level.hasChunkAt(middle)) return false;
+        var middleState = level.getBlockState(middle);
+        boolean open = door && middleState.is(StationSystems.LOCK.get())
+                && middleState.getValue(BlockStateProperties.OPEN);
+        for (var part : CabinDesign.aperture(center,axis,door).entrySet()) {
+            var at = root.offset(part.getKey());
+            if (!level.hasChunkAt(at)) return false;
+            var state = level.getBlockState(at);
+            if (!state.is(StationSystems.LOCK.get()) || state.getValue(BlockStateProperties.AXIS) != axis
+                    || state.getValue(StationBulkhead.FRAME) != CabinDesign.frameIndex(part.getValue())
+                    || state.getValue(BlockStateProperties.OPEN) != open) return false;
+        }
+        return true;
+    }
+
+    static Map<BlockPos,Character> physicalGate(StationService s, StationAnnex annex) {
+        if (annex.design == null || !annex.design.wide()) return Map.of();
+        var parent = annex.parent();
+        var axis = parent.outward().getAxis();
+        var parts = new LinkedHashMap<BlockPos,Character>();
+        if (CabinYard.STARTER.contains(parent) || s.annexes.stream().anyMatch(other ->
+                other.design != null && other.design.wide() && other.exits().contains(parent))) {
+            parts.putAll(CabinDesign.aperture(parent.lower(), axis, true));
+        } else {
+            for (var position : parent.panels()) parts.put(position, 'P');
+        }
+        parts.putAll(CabinDesign.aperture(annex.entrance().lower(), axis, true));
+        return parts;
+    }
+
+    static boolean cyclePhysical(ServerLevel level, StationService s, StationAnnex annex,
+                                 Map<BlockPos,Character> parts, boolean open) {
+        if (parts.isEmpty() || open && (!s.online || !s.backbone || s.oxygen == 0 || s.orbit.moving())) return false;
+        var root = anchor(s);
+        var axis = annex.parent().outward().getAxis();
+        for (var part : parts.entrySet()) {
+            var at = root.offset(part.getKey());
+            if (!level.hasChunkAt(at)) return false;
+            var state = level.getBlockState(at);
+            if (!state.is(StationSystems.LOCK.get()) || state.getValue(StationBulkhead.FRAME) != CabinDesign.frameIndex(part.getValue())
+                    || part.getValue() != 'P' && state.getValue(BlockStateProperties.AXIS) != axis) return false;
+            if (!open && !level.getEntities((net.minecraft.world.entity.Entity)null,
+                    new net.minecraft.world.phys.AABB(at), e -> !e.isSpectator()).isEmpty()) return false;
+        }
+        if (open && (!intact(level,root,annex.plan(),null,0) || !sealedFrames(level,s,annex))) return false;
+        for (var local : parts.keySet()) {
+            var at = root.offset(local);
+            level.setBlockAndUpdate(at, level.getBlockState(at).setValue(BlockStateProperties.OPEN,open));
+        }
+        return true;
     }
 
     private static boolean transfer(ServerLevel level, ServerPlayer player, BlockPos target) {

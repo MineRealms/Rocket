@@ -70,13 +70,19 @@ final class StationMachines {
             String[] rows = new String[max - min + 1];
             for (int y = min; y <= max; y++) {
                 var row = new StringBuilder(rows.length);
-                for (int x = min; x <= max; x++) row.append(layout==StationLayout.PHASED && (x==-1 || x==5) && y==2 && depth==15 ? 'Q' : StationTemplate.symbol(x, y, depth, layout));
+                for (int x = min; x <= max; x++) {
+                    char symbol = StationTemplate.symbol(x, y, depth, layout);
+                    if (layout==StationLayout.PHASED && (x==-1 || x==5) && y>=1 && y<=3 && Math.abs(depth-15)<=1)
+                        symbol = symbol=='W'?'Q':'q';
+                    row.append(symbol);
+                }
                 rows[y - min] = row.toString();
             }
             pattern.aisle(rows);
         }
         return pattern.where('S', controller(blocks(def.getBlock())))
                 .where('Q', blocks(StationSystems.WINDOW.get(),StationSystems.LOCK.get()))
+                .where('q', blocks(StationSkin.panels()).or(blocks(StationSkin.ribs())).or(blocks(StationSystems.LOCK.get())))
                 .where('D', blocks(StationSkin.decks())).where('W', blocks(StationSystems.WINDOW.get()))
                 .where('C', blocks(StationSkin.panels())).where('H', blocks(Blocks.IRON_DOOR))
                 .where('R', blocks(StationSkin.ribs()))

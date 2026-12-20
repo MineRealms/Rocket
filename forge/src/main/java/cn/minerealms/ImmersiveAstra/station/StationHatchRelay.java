@@ -370,6 +370,49 @@ public final class StationHatchRelay extends SavedData {
         message(player, "wall_bound");
     }
 
+    /** Registers a same-station route between preinstalled, standalone material hatches. */
+    static boolean linkWallPair(ServerLevel level, ServerPlayer player, StationMachine core, BlockPos from, BlockPos to) {
+        if (!core.relayActive() || !player.getUUID().equals(core.relayOwner()) || core.relayNetwork() == null) return false;
+        var data = get(level.getServer());
+        var source = standaloneMaterialPort(level, core, from);
+        var target = standaloneMaterialPort(level, core, to);
+        if (source == null || target == null || !allows(source, target)) return false;
+
+        var input = source.endpoint().address();
+        var output = target.endpoint().address();
+        var link = new Link(player.getUUID(), core.relayNetwork(), source.endpoint(), target.endpoint(), source.kind(), null);
+        if (link.equals(data.links.get(input))) return true;
+        if (data.occupied.containsKey(input) || data.occupied.containsKey(output)
+                || data.servicePorts.containsKey(input) || data.servicePorts.containsKey(output)
+                || data.wallPorts.containsKey(input) || data.wallPorts.containsKey(output)
+                || data.wallPorts.size() + 2 > MAX_LINKS * 2 || data.links.size() >= MAX_LINKS
+                || !data.withinPortLimit(source.endpoint(), target.endpoint())
+                || data.links.values().stream().filter(existing -> existing.owner().equals(player.getUUID())).count() >= MAX_LINKS_PER_OWNER) {
+            return false;
+        }
+        data.wallPorts.put(input, source.endpoint());
+        data.wallPorts.put(output, target.endpoint());
+        data.add(link);
+        data.setDirty();
+        return true;
+    }
+
+    private static Port standaloneMaterialPort(ServerLevel level, StationMachine core, BlockPos position) {
+        if (!level.hasChunkAt(position) || !core.acceptsWallPort(position)) return null;
+        var machine = MetaMachine.getMachine(level, position);
+        if (!supported(machine) || !((IMultiPart) machine).getControllers().isEmpty()
+                || !inWall(level, position, machine.getFrontFacing())) return null;
+        var endpoint = new Endpoint(new Address(level.dimension(), position.immutable()),
+                core.getPos().immutable(), machine.getDefinition().getId());
+        if (machine instanceof ItemBusPartMachine bus) {
+            return new Port(endpoint, core, Kind.ITEM, bus.getInventory().getHandlerIO(), bus, bus.isWorkingEnabled());
+        }
+        if (machine instanceof FluidHatchPartMachine hatch) {
+            return new Port(endpoint, core, Kind.FLUID, hatch.tank.getHandlerIO(), hatch, hatch.isWorkingEnabled());
+        }
+        return null;
+    }
+
     private static boolean inWall(ServerLevel level, BlockPos pos, net.minecraft.core.Direction front) {
         int adjacent = 0;
         for (var side : net.minecraft.core.Direction.values()) {

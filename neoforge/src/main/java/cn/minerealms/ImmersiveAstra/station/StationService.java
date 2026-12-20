@@ -291,6 +291,7 @@ public final class StationService implements IEnergyContainer, IFluidHandler {
         energy = Math.min(Math.max(capacity(),energy), energy + 20 * (int)Math.clamp(power,0,480+30*cabins.solar));
         online = oxygen >= Math.max(1, users) && StationSystems.intact(level, center) && draw(20 * 32);
         if (online) oxygen -= users;
+        if (deck >= 0) StationWing.closeUnpoweredCabinGates(level,this);
         orbit.tick(this);
         if(cabins.job!=null || !annexes.isEmpty()) {
             var platform=new CabinPlatform(level,this);

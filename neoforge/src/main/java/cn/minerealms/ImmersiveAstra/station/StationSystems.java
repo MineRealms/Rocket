@@ -90,7 +90,7 @@ public final class StationSystems {
             builder.add(BlockStateProperties.POWERED);
         }
     }
-    static final DeferredBlock<Block> LOCK = panel("s0_pressure_bulkhead", 9, false);
+    static final DeferredBlock<Block> LOCK = BLOCKS.register("s0_pressure_bulkhead", StationBulkhead::new);
     public static final DeferredItem<net.minecraft.world.item.BlockItem> CASING_ITEM = ITEMS.registerSimpleBlockItem(HULL);
     public static final DeferredItem<net.minecraft.world.item.BlockItem> BULKHEAD_ITEM = ITEMS.registerSimpleBlockItem(LOCK);
     static final DeferredItem<Item> FRAME = ITEMS.registerSimpleItem("s0_station_frame");
@@ -115,6 +115,7 @@ public final class StationSystems {
         bus.addListener(StationMachines::register);
         ITEMS.register(bus);
         cn.minerealms.ImmersiveAstra.station.lighting.StationLighting.register(bus);
+        cn.minerealms.ImmersiveAstra.station.interior.StationInteriors.register(bus);
         cn.minerealms.ImmersiveAstra.board.Boards.register(bus);
         BLOCKS.register(bus);
         StationModules.init(bus);

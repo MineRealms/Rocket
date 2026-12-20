@@ -7,7 +7,10 @@ import java.util.*;
 import cn.minerealms.ImmersiveAstra.station.StationTopology.Port;
 
 /** Canonical integer geometry. The client never sends coordinates of individual blocks. */
-record CabinDesign(int radius, int depth, boolean box, int tier, int kind, int generation) {
+record CabinDesign(int radius, int depth, boolean box, int tier, int kind, int generation, boolean throughTail) {
+    CabinDesign(int radius,int depth,boolean box,int tier,int kind,int generation){
+        this(radius,depth,box,tier,kind,generation,kind==THROUGH);
+    }
     CabinDesign(int radius,int depth,boolean box,int tier,int kind){
         this(radius,depth,box,tier,kind,3);
     }
@@ -16,7 +19,7 @@ record CabinDesign(int radius, int depth, boolean box, int tier, int kind, int g
     static final String[] TYPES={"服务舱","贯通舱","加工舱"};
     static final String KEY="immersiveastra:module";
     CabinDesign {
-        if(generation<1 || generation>3 || radius<3 || radius>8 || depth<7 || depth>31 || tier<0 || tier>2 || kind<0 || kind>2)
+        if(generation<1 || generation>4 || radius<3 || radius>8 || depth<7 || depth>31 || tier<0 || tier>2 || kind<0 || kind>2 || generation<4 && throughTail!=(kind==THROUGH))
             throw new IllegalArgumentException("Invalid cabin specification");
     }
     CompoundTag save(){
@@ -24,12 +27,14 @@ record CabinDesign(int radius, int depth, boolean box, int tier, int kind, int g
         t.putInt("schema",1); t.putInt("gen",generation);
         t.putInt("radius",radius); t.putInt("depth",depth); t.putBoolean("box",box);
         t.putInt("tier",tier); t.putInt("kind",kind);
+        if (wide()) t.putBoolean("throughTail", throughTail);
         return t;
     }
     static CabinDesign read(CompoundTag t){
         if(t.getInt("schema")!=1 || !t.contains("gen",3) || !t.contains("kind",3)
                 || !t.contains("tier",3) || !t.contains("box",1)) throw new IllegalArgumentException("Unsupported cabin");
-        return new CabinDesign(t.getInt("radius"),t.getInt("depth"),t.getBoolean("box"),t.getInt("tier"),t.getInt("kind"),t.getInt("gen"));
+        return new CabinDesign(t.getInt("radius"),t.getInt("depth"),t.getBoolean("box"),t.getInt("tier"),t.getInt("kind"),t.getInt("gen"),
+                t.getInt("gen") >= 4 && t.contains("throughTail",1) ? t.getBoolean("throughTail") : t.getInt("kind")==THROUGH);
     }
     String title(){ return TIERS[tier]+" "+TYPES[kind]+"  "+(box?"方":"Ø")+(2*radius+1)+" × "+depth; }
     boolean inside(int x,int y){
@@ -68,10 +73,41 @@ record CabinDesign(int radius, int depth, boolean box, int tier, int kind, int g
                 result.put(p,'V');
             }
         }
+        if (wide() && kind == FACTORY && throughTail) result.remove(factoryRack(parent));
         return result;
     }
+
+    private BlockPos factoryRack(Port parent) {
+        var direction = parent.outward();
+        var side = direction.getAxis().isVertical() ? Direction.EAST : direction.getClockWise();
+        return parent.lower().relative(direction, depth + 1).relative(side, radius - 1);
+    }
+
     record Shape(Port entrance,List<Port> exits,Map<BlockPos,Character> walls,Set<BlockPos> rooms){}
-    // The parent may have a legacy two-high hatch. The new end cap always has a one-block opening.
+    static int frameIndex(char role) {
+        return role > 256 && role <= 272 ? role - 256 : 0;
+    }
+
+    static Map<BlockPos,Character> aperture(BlockPos center, Direction.Axis axis, boolean door) {
+        Direction u = axis == Direction.Axis.X ? Direction.SOUTH : Direction.EAST;
+        Direction v = axis == Direction.Axis.Y ? Direction.SOUTH : Direction.UP;
+        var result = new LinkedHashMap<BlockPos,Character>();
+        int piece = door ? 8 : 0;
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+            if (i == 0 && j == 0) {
+                if (door) result.put(center, 'P');
+            } else {
+                result.put(center.relative(u, i).relative(v, j), (char)(256 + ++piece));
+            }
+        }
+        return result;
+    }
+
+    static Map<BlockPos,Character> starterAdapter(Port starter) {
+        return aperture(starter.lower(), starter.outward().getAxis(), true);
+    }
+
+    boolean wide() { return generation >= 4; }
     Shape generate(Port parent,int roll){
         Direction axis=parent.outward();
         Direction u=axis.getAxis().isVertical()?Direction.EAST:axis.getClockWise();
@@ -80,7 +116,12 @@ record CabinDesign(int radius, int depth, boolean box, int tier, int kind, int g
         var start=parent.lower().relative(axis,4);
         var cells=new LinkedHashMap<BlockPos,Character>();
         var rooms=new HashSet<BlockPos>();
-        for(int z=1;z<=3;z++) for(int x=-1;x<=1;x++) for(int y=-1;y<=(axis.getAxis().isVertical()?1:2);y++){
+        if (wide()) for (int z = 1; z <= 3; z++) {
+            var center = parent.lower().relative(axis, z);
+            cells.putAll(aperture(center, axis.getAxis(), false));
+            rooms.add(center);
+        }
+        else for(int z=1;z<=3;z++) for(int x=-1;x<=1;x++) for(int y=-1;y<=(axis.getAxis().isVertical()?1:2);y++){
             var p=parent.lower().relative(axis,z);
             p=axis.getAxis().isVertical()?p.offset(x,0,y):p.relative(axis.getClockWise(),x).above(y);
             if(x==0 && (y==0 || y==1 && axis.getAxis().isHorizontal())) rooms.add(p);
@@ -94,7 +135,7 @@ record CabinDesign(int radius, int depth, boolean box, int tier, int kind, int g
                 if(!inside(x,y)) continue;
                 var p=center.relative(u,x).relative(v,y);
                 if(z==0 || z==depth-1){
-                    if(x==0 && y==0 && (z==0 || kind==THROUGH)) cells.put(p,'P');
+                    if(x==0 && y==0 && (z==0 || throughTail)) cells.put(p,'P');
                     else if(x==0 && y==0 && kind==FACTORY) cells.put(p,(char)('a'+tier));
                     else cells.put(p,'C');
                 } else if(hollow(x,y)) rooms.add(p);
@@ -106,7 +147,16 @@ record CabinDesign(int radius, int depth, boolean box, int tier, int kind, int g
                 else cells.put(p,'C');
             }
         }
-        return new Shape(entry,kind==THROUGH?List.of(tail):List.of(),
+        if (wide()) {
+            cells.putAll(aperture(entry.lower(), axis.getAxis(), true));
+            if (throughTail) cells.putAll(aperture(tail.lower(), axis.getAxis(), true));
+            if (kind == FACTORY && throughTail) {
+                var machine = factoryRack(parent);
+                cells.put(machine, (char)('a' + tier));
+                rooms.remove(machine);
+            }
+        }
+        return new Shape(entry,throughTail?List.of(tail):List.of(),
                 Collections.unmodifiableMap(cells),Set.copyOf(rooms));
     }
 }

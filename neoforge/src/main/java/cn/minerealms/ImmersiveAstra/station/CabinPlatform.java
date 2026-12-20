@@ -81,13 +81,47 @@ public final class CabinPlatform {
             for(var p:StationPlan.MODULES.get(m).walls().keySet())out.add(p.asLong());
         return out.build().toArray();
     }
+    static boolean wideStarter(StationAnnex annex) {
+        return annex.design.wide() && CabinYard.STARTER.contains(annex.parent());
+    }
+
+    boolean installStarter(ServerPlayer builder, Port port) {
+        var replacements = CabinDesign.starterAdapter(port);
+        var original = new LinkedHashMap<BlockPos,BlockState>();
+        for (var local : replacements.keySet()) {
+            var pos = root.offset(local);
+            if (!level.hasChunkAt(pos) || !level.getEntities((net.minecraft.world.entity.Entity)null,
+                    new net.minecraft.world.phys.AABB(pos), e -> !e.isSpectator()).isEmpty()) return false;
+            var actual = level.getBlockState(pos);
+            if (local.equals(port.lower()) ? !actual.is(StationSystems.WINDOW.get()) : !(StationSkin.panel(actual)
+                    || StationSkin.rib(actual) || actual.is(StationSystems.WINDOW.get()))) return false;
+            original.put(pos, actual);
+        }
+        var placed = new ArrayList<BlockPos>();
+        for (var part : replacements.entrySet()) {
+            var pos = root.offset(part.getKey());
+            if (!place(builder, pos, state(part.getValue(), port.outward()))) {
+                for (var previous : placed) level.setBlock(previous, original.get(previous), Block.UPDATE_CLIENTS);
+                return false;
+            }
+            placed.add(pos);
+        }
+        return true;
+    }
+
     void finish(StationAnnex annex){
 
         wings.add(annex);
+        if (s.openPassages) StationWing.cyclePhysical(level, s, annex, StationWing.physicalGate(s, annex), true);
         s.inspectedAt=Long.MIN_VALUE;
         dirty();
     }
+    static boolean matchesFrame(BlockState state, char role) {
+        return state.is(StationSystems.LOCK.get()) && state.getValue(StationBulkhead.FRAME) == CabinDesign.frameIndex(role);
+    }
+
     static Block block(char role){
+        if (CabinDesign.frameIndex(role) != 0) return StationSystems.LOCK.get();
         return switch(role){
             case 'M' -> StationEngineering.MANIPULATOR.get();
             case 'V' -> net.minecraft.core.registries.BuiltInRegistries.BLOCK.getOptional(net.minecraft.resources.ResourceLocation.parse("immersiveastra:hv_photovoltaic_panel")).orElseThrow();
@@ -108,6 +142,8 @@ public final class CabinPlatform {
         };
     }
     static BlockState state(char role,Direction axis){
+        if (role == 'P' || CabinDesign.frameIndex(role) != 0)
+            return StationBulkhead.panel(axis.getAxis()).setValue(StationBulkhead.FRAME, CabinDesign.frameIndex(role));
         if(role=='t')return StationEngineering.RIB_T.get().defaultBlockState();
         if(role=='u')return StationEngineering.RIB_U.get().defaultBlockState();
         if(role=='v')return StationEngineering.RIB_V.get().defaultBlockState();

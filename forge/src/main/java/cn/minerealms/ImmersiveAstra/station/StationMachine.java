@@ -38,6 +38,15 @@ public final class StationMachine extends MultiblockControllerMachine implements
         return station!=null&&!station.archived&&station.elevatorGround()==null
                 &&station.status==StationData.Status.READY&&station.travel==StationData.Travel.IDLE;
     }
+    @Override public boolean acceptsWallPort(net.minecraft.core.BlockPos position) {
+        if (!(getLevel() instanceof ServerLevel level) || !relayActive()) return false;
+        var station = station();
+        if (station == null || !station.contains(position.getX(), position.getZ())) return false;
+        for (var side : net.minecraft.core.Direction.values()) {
+            if (StationTemplate.isLightingMount(level, station, position.relative(side))) return true;
+        }
+        return false;
+    }
     @Override public void addDisplayText(List<Component> text){
         text.add(Component.translatable("immersiveastra.station.title"));
         text.add(Component.translatable(isFormed()?"immersiveastra.station.formed":"gtceu.multiblock.invalid_structure"));

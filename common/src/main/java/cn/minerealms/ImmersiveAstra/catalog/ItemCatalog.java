@@ -79,6 +79,7 @@ public final class ItemCatalog {
                 s0_casing s0_solar_base s0_rib s0_thermal s0_shield s0_mli_blanket s0_window s0_pressure_bulkhead s0_lunar_collar
                 airlock_controller airlock_frame station_light_panel station_light_industrial station_light_deck
                 station_light_strip_2 station_light_strip_3 station_light_strip_4 lighting_dimmer
+                station_terminal station_terminal_1 station_terminal_2 station_terminal_3 station_terminal_4 station_terminal_5 station_terminal_6
                 hv_pv_cell hv_pv_string hv_photovoltaic_panel hv_photovoltaic_station station_power_coupler station_radiator
                 space_heater gravity_generator space_heater_ev gravity_generator_ev space_heater_iv gravity_generator_iv
                 space_heater_luv gravity_generator_luv gravity_chip gravity_adjustment_module

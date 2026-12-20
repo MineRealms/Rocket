@@ -567,7 +567,10 @@ public final class StationService {
             if (tick % resourceInterval == 0 && level.hasChunkAt(s.anchor())) StationBulkhead.migrateLegacy(level, s);
             if(s.status==StationData.Status.BUILDING){build(level,s);continue;}
             if (s.phased()) {
-                if (tick % 20 == 0 && level.hasChunkAt(s.anchor())) StationUtilities.measure(level, s);
+                if (tick % 20 == 0 && level.hasChunkAt(s.anchor())) {
+                    StationUtilities.measure(level, s);
+                    StationTopology.closeUnpoweredCabinGates(level, s);
+                }
                 StationUtilities.cycle(s);
                 StationExpansion.tick(level, s);
                 if (occupied && (s.cabins.job != null || tick%20==0 && !s.annexes.isEmpty()))

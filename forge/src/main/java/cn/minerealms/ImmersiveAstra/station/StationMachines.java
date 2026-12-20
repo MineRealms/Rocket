@@ -23,6 +23,7 @@ public final class StationMachines {
         bus.addGenericListener(MachineDefinition.class,StationMachines::register);
         StationModules.init(bus);
         StationHatchRelay.init();
+        StationWallPower.init();
     }
     private static void register(GTCEuAPI.RegisterEvent<ResourceLocation,MachineDefinition> event){
         CORE=LaunchComplexRegistration.REGISTRATE.multiblock("s0_orbital_command_core",StationMachine::new)
@@ -46,7 +47,7 @@ public final class StationMachines {
                 for (int x = min; x <= max; x++) {
                     char symbol = StationTemplate.symbol(x, y, depth, layout);
                     if (serviceCell(symbol, y, depth)) symbol = 'T';
-                    if (layout==StationLayout.PHASED && (x==-1 || x==5) && y==2 && depth==15) symbol='Q';
+                    if (layout==StationLayout.PHASED && (x==-1 || x==5) && y>=1 && y<=3 && Math.abs(depth-15)<=1) symbol=symbol=='W'?'Q':'q';
                     row.append(symbol);
                 }
                 rows[y - min] = row.toString();
@@ -54,7 +55,8 @@ public final class StationMachines {
             pattern.aisle(rows);
         }
         return pattern.where('S', controller(blocks(def.getBlock())))
-                .where('Q', blocks(StationBlocks.WINDOW.get(),StationBlocks.BULKHEAD.get()))
+                .where('Q', blocks(StationBlocks.WINDOW.get(), StationBlocks.BULKHEAD.get()))
+                .where('q', blocks(StationSkin.panels()).or(blocks(StationSkin.ribs())).or(blocks(StationBlocks.BULKHEAD.get())))
                 .where('D', blocks(StationSkin.decks())).where('W', blocks(StationBlocks.WINDOW.get()))
                 .where('C', blocks(StationSkin.panels())).where('H', blocks(StationBlocks.BULKHEAD.get()))
                 .where('R', blocks(StationSkin.ribs()))

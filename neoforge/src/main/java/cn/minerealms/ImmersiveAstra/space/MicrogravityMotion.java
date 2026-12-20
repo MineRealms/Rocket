@@ -2,6 +2,9 @@ package cn.minerealms.ImmersiveAstra.space;
 
 import cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import cn.minerealms.ImmersiveAstra.station.StationBulkhead;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
@@ -110,17 +113,39 @@ public final class MicrogravityMotion {
         Vec3 horizontal = Vec3.directionFromRotation(0, player.getYRot());
         Vec3 tunnel = lowOpeningAhead(player);
         var velocity = player.getDeltaMovement();
-        if (tunnel != null || !fits(player, Pose.STANDING, Vec3.ZERO)) {
+        Vec3 look = player.getLookAngle();
+        Vec3 probe = player.position().add(0, .3, 0);
+        boolean vertical = Math.abs(look.y) > .7 && (widePassage(player, probe, Direction.Axis.Y)
+                || widePassage(player, probe.add(look.scale(LOOK_AHEAD)), Direction.Axis.Y));
+        if (vertical) {
+            velocity = velocity.add(look.scale(.055));
+        } else if (tunnel != null || !fits(player, Pose.STANDING, Vec3.ZERO)) {
             // Keep motion level inside a low passage, and steer toward its clearance at the entrance.
             double shift = tunnel == null ? 0 : tunnel.y;
             velocity = new Vec3(velocity.x, Math.max(-.12, Math.min(.12, shift * .4)), velocity.z)
                     .add(horizontal.scale(.055));
         } else {
-            velocity = velocity.add(player.getLookAngle().scale(.055));
+            velocity = velocity.add(look.scale(.055));
+        }
+        if (!vertical && Math.abs(movement.x) < .001 && movement.z >= 0 && Math.abs(look.y) < .5) {
+            Direction.Axis axis = Math.abs(horizontal.x) > Math.abs(horizontal.z) ? Direction.Axis.X : Direction.Axis.Z;
+            if (Math.max(Math.abs(horizontal.x), Math.abs(horizontal.z)) > .97) {
+                Vec3 ahead = probe.add(horizontal.scale(LOOK_AHEAD));
+                if (widePassage(player, ahead, axis)) {
+                    Vec3 center = Vec3.atCenterOf(BlockPos.containing(ahead));
+                    velocity = velocity.add(axis == Direction.Axis.X
+                            ? new Vec3(0, 0, (center.z - ahead.z) * .045)
+                            : new Vec3((center.x - ahead.x) * .045, 0, 0));
+                }
+            }
         }
         if (velocity.lengthSqr() > .28 * .28) velocity = velocity.normalize().scale(.28);
         player.setDeltaMovement(velocity);
         return Vec3.ZERO;
+    }
+
+    private static boolean widePassage(Player player, Vec3 probe, Direction.Axis axis) {
+        return StationBulkhead.corridor(player.level(), BlockPos.containing(probe), axis);
     }
 
     private static boolean manual(Input input) { return input.held && input.taps.active(); }
