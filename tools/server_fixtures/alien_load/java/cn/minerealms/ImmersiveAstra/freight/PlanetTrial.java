@@ -12,9 +12,11 @@ import com.mojang.logging.LogUtils;
 public final class PlanetTrial {
     private final UUID owner=UUID.randomUUID(), ship=UUID.randomUUID();
     private final ServerLevel space,moon;
-    private final FreightPort origin,target;
+    private final FreightPort origin,target,backup;
+    private final boolean expand=Boolean.getBoolean("astra.expansionTrial");
+    private boolean blocked,rerouted;
     private final StationData.Station station;
-    private final FreightData.Route route;
+    private FreightData.Route route;
     private String state="";
     private int ticks;
     private boolean flew,returning;
@@ -42,9 +44,16 @@ public final class PlanetTrial {
         var data=FreightData.get(server);
         origin.filter=FreightFilter.parse("minecraft:iron_block");
         origin.keep=1;
+        backup=expand?bus(space,a.south(),true):null;
+        if (expand) {
+            backup.filter=origin.filter;
+            backup.keep=1;
+            target.keep=1;
+        } else {
         if(!data.linkFreighter(server,origin,target,owner,ship))throw new IllegalStateException("link failed "+a+" "+b);
         route=data.route(target.id);
         route.low=1;route.target=10;route.minimum=10;route.waitSeconds=300;route.enabled=true;
+        }
         data.setDirty();
         // One block retained at origin, ten from local stock, one manufactured before departure.
         crew=Class.forName("cn.minerealms.astracivilization.bandfolk.BaseTrial")
@@ -55,7 +64,7 @@ public final class PlanetTrial {
         gravity=space.getBlockEntity(floor).getCapability(com.gregtechceu.gtceu.api.capability.forge.GTCapability.CAPABILITY_ENERGY_CONTAINER)
                 .orElseThrow(IllegalStateException::new);
         previous=station.energy;
-        LogUtils.getLogger().info("PLANET14_SETUP source={} destination={} travel={}",space.dimension(),moon.dimension(),route.freighter.travelTicks(server));
+        LogUtils.getLogger().info("PLANET14_SETUP source={} destination={} travel={}",space.dimension(),moon.dimension(),expand?0:route.freighter.travelTicks(server));
     }
 
     private FreightPort bus(ServerLevel level,BlockPos pos,boolean send) {
@@ -74,7 +83,10 @@ public final class PlanetTrial {
         var data=FreightData.get(server);
         var receiver=data.port(new FreightAddress(lunar,b));
         var route=data.route(receiver.id);
-        var sender=data.port(route.sources.iterator().next());
+        var sender=Boolean.getBoolean("astra.expansionTrial")?data.port(new FreightAddress(
+                server.getLevel(StationService.host(server)),StationData.get(server).all().stream()
+                    .filter(s->s.name.equals("Freight QA")).findFirst().orElseThrow().anchor().offset(45,18,1)))
+                :data.port(route.sources.iterator().next());
         if (receiver.count(route.filter)!=1 || sender.count(route.filter)!=1 || route.trips!=1 || route.delivered!=10)
             throw new IllegalStateException("inventory or trip tally changed across restart");
         try {
@@ -88,7 +100,23 @@ public final class PlanetTrial {
         ticks++;
         gravity.changeEnergy(2048);
         int charge=OrbitalVessels.bank(space,ship);
-        int source=origin.count(route.filter), received=target.count(route.filter);
+        if (expand) {
+            route=FreightData.get(space.getServer()).route(target.id);
+            if (route==null) {
+                if (ticks>250) throw new IllegalStateException("automatic link missing");
+                return false;
+            }
+            if (!blocked) {
+                if (!route.sources.contains(origin.id)) throw new IllegalStateException("wrong primary sender");
+                blocked=true;
+                origin.sealed=true;
+                LogUtils.getLogger().info("COLONY15_INTERRUPTION primary closed before loading");
+            } else if (!rerouted && route.sources.contains(backup.id)) {
+                rerouted=true;
+                LogUtils.getLogger().info("COLONY15_SWITCH_OK backup bound, no duplicate order");
+            }
+        }
+        int source=(expand?backup:origin).count(route.filter), received=target.count(route.filter);
         if (!state.equals(route.status)||ticks%200==0) {
             state=route.status;
             LogUtils.getLogger().info("PLANET14_ROUTE tick={} state={} stock={} receiver={} signed={} trips={} drive={} fuel={} EU={}",
@@ -101,8 +129,9 @@ public final class PlanetTrial {
         }
         previous=station.energy;
         if(state.equals("freighter_returning") && route.delivered==10)returning=true;
-        if(ticks>2250 || route.delivered>10)throw new IllegalStateException("freight timeout/duplicate "+state);
-        if(!built || !returning || !state.equals("stocked") || route.replenishing)return false;
+        if(ticks>(expand?3100:2250) || route.delivered>10)throw new IllegalStateException("freight timeout/duplicate "+state);
+        if(!built || !returning || !state.equals("stocked") && !(expand && state.equals("paused")) || route.replenishing)return false;
+        if (expand && (!rerouted || !origin.empty())) throw new IllegalStateException("failed failover");
         if(!flew || source!=1 || received!=1 || route.trips!=1 || station.fuel>=8000 || station.oxidizer>=16000)
             throw new IllegalStateException("wrong balance "+flew+" "+source+" "+received);
         LogUtils.getLogger().info("PLANET14_FLIGHT_OK duration={} signed={} stock={} drive={} fuel={} oxidizer={}",

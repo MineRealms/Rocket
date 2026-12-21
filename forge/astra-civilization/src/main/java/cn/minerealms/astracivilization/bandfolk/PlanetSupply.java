@@ -18,10 +18,19 @@ import static cn.minerealms.astracivilization.bandfolk.BandData.Band;
 /** A depot is an explicit local inventory, never a virtual pool shared across worlds. */
 final class PlanetSupply {
     private PlanetSupply() {}
-    private static final String HELP="基地 仓库、机器[编号]、解绑、入库 下限 目标 [优先级]、外运 保留 [优先级]、建设 平台/前哨 [优先级]、状态。管理规则用 工厂 开/关/撤销 编号";
+    private static final String HELP="基地 仓库、机器[编号]、厂址、拓建 平台/前哨 到岗人数、扩产 线名 电压 缺货线、联运 开/关、供给 保留 [优先级]、需求 下限 目标 [优先级]、解绑、入库 下限 目标 [优先级]、外运 保留 [优先级]、建设 平台/前哨 [优先级]、状态。管理规则用 工厂 开/关/撤销 编号";
     static String configure(ServerPlayer player, Band band, String[] args) {
         if (args.length<2) return HELP;
         if (args[1].equals("状态")) return FactoryOffice.report(band.workOrder.getCompound("Office"));
+        if (args[1].equals("联运")) {
+            if (!band.commander.equals(player.getUUID())) return "只有队长能授权使用闲置货船";
+            if (args.length!=3 || !Set.of("开","关").contains(args[2])) return HELP;
+            var o=band.workOrder.getCompound("Office");
+            o.putBoolean("Network",args[2].equals("开"));
+            band.workOrder.put("Office",o);
+            BandData.get(player.serverLevel()).setDirty();
+            return o.getBoolean("Network")?"联运已开，允许匹配队长闲置货船并支付航次消耗":"联运停派，已接货航次结清后解绑";
+        }
         if (!(player.pick(6,1,false) instanceof BlockHitResult hit) || hit.getType()!=HitResult.Type.BLOCK)
             return "请对准基地仓库、设备、总线或地基中心";
         return register(player,band,args,hit);
@@ -81,9 +90,10 @@ final class PlanetSupply {
         var depot=base.getCompound("仓库");
         if (depot.isEmpty() || !band.canManage(depot.getUUID("Issuer")) || !pos(depot).closerThan(at,32))
             return "请先在本维度 32 格内登记 基地 仓库";
+        if (op.equals("厂址") && args.length==2) return ColonyWorks.mark(player,band,base,at);
         var sample=player.getMainHandItem().copyWithCount(1);
         if (!WorkshopRecipes.plain(sample)) return "请手持普通、可堆叠的实物样品";
-        int priority=op.equals("入库")?4:3;
+        int priority=op.equals("扩产")?5:Set.of("入库","需求","拓建").contains(op)?4:3;
         if (args.length<priority || args.length>priority+1 || args.length>priority && !args[priority].matches("[1-9]"))
             return HELP;
         var rule=new CompoundTag();
@@ -94,7 +104,37 @@ final class PlanetSupply {
         rule.putInt("Rank",args.length>priority?Integer.parseInt(args[priority]):5);
         rule.put("Sample",sample.save(new CompoundTag()));
         CrewOrders.bind(rule,"Destination",level,at,hit.getDirection());
-        if (op.equals("建设")) {
+        if (op.equals("拓建")) {
+            if (!args[3].matches("[1-9][0-9]?") || !base.contains("Plots")) return "请先登记厂址，指定到岗人数 1 至 99";
+            if (!Set.of("平台","前哨").contains(args[2])) return "请选择平台或前哨";
+            rule.putString("Mode","建设");
+            rule.putString("Design",args[2]);
+            rule.putInt("Population",Integer.parseInt(args[3]));
+            rule.putInt("Target",args[2].equals("平台")?9:55);
+            op="建设";
+        } else if (op.equals("扩产")) {
+            if (!amount(args[4]) || Integer.parseInt(args[4])<1) return HELP;
+            var reason=ColonyWorks.authorize(base,rule,sample,args);
+            if (reason!=null) return reason;
+        } else if (op.equals("供给") || op.equals("需求")) {
+            boolean sending=op.equals("供给");
+            if (!amount(args[2])) return HELP;
+            var info=PlanetNetwork.port(level,band,rule,new CompoundTag());
+            if (!info.hasUUID("Port") || info.getBoolean("Occupied") || info.getBoolean("Sending")!=sending)
+                return "请对准队长持有、未绑定、未封闭的对应货运口，检查样品与筛选";
+            rule.putUUID("Port",info.getUUID("Port"));
+            if (sending) {
+                rule.putInt("Keep",Integer.parseInt(args[2]));
+                rule.putString("Note","等待需求");
+            } else {
+                if (!amount(args[3]) || Integer.parseInt(args[2])>Integer.parseInt(args[3])
+                        || Integer.parseInt(args[2])==0 && Integer.parseInt(args[3])!=0) return HELP;
+                rule.put("Receipt",new CompoundTag());
+                rule.putInt("Min",Integer.parseInt(args[2]));
+                rule.putInt("Target",Integer.parseInt(args[3]));
+                rule.putString("Note","等待调度");
+            }
+        } else if (op.equals("建设")) {
             var reason=BaseWorks.plan(player,band,rule,sample,at.above(),args[2]);
             if (reason!=null) return reason;
         } else if (op.equals("入库")) {
@@ -116,6 +156,11 @@ final class PlanetSupply {
         } else return HELP;
         for (var raw:rules) {
             var other=(CompoundTag)raw;
+            if (rule.hasUUID("Port") && other.hasUUID("Port") && rule.getUUID("Port").equals(other.getUUID("Port")))
+                return "此总线已登记";
+            if (op.equals("扩产") && depot.equals(other.getCompound("Depot")) && other.contains("Blueprint")
+                    && !other.getBoolean("Done") && other.getString("Blueprint").equals(rule.getString("Blueprint")))
+                return "本地已有同类扩产计划";
             if (op.equals("外运") && other.contains("Freight") && other.getCompound("Freight").getUUID("Route")
                     .equals(rule.getCompound("Freight").getUUID("Route"))) return "该发货口已有规则";
             if (!op.equals(other.getString("Mode")) || !depot.equals(other.getCompound("Depot"))) continue;
@@ -134,13 +179,13 @@ final class PlanetSupply {
     static boolean claimed(Band band,ServerLevel level,BlockPos at) {
         if (!band.workOrder.contains("Office")) return false;
         var base=band.workOrder.getCompound("Office").getCompound("Bases").getCompound(level.dimension().location().toString());
-        for (var k:base.getAllKeys()) if (pos(base.getCompound(k)).equals(at)) return true;
+        for (var k:base.getAllKeys()) if (!k.equals("Plots") && pos(base.getCompound(k)).equals(at)) return true;
         return false;
     }
 
     static BlockPos pos(CompoundTag tag) { return BlockPos.of(tag.getLong("At")); }
     private static boolean amount(String s) { return s.matches("[0-9]{1,4}") && Integer.parseInt(s)<=4096; }
-    private static Container store(ServerLevel level,Band band,BlockPos at) {
+    static Container store(ServerLevel level,Band band,BlockPos at) {
         if (!level.hasChunkAt(at) || !level.getBlockState(at).is(Blocks.BARREL) || HandStorage.locked(level,at)
                 || HandStorage.streetBin(level,at) || !CrewSpace.mayUse(level,at,band.commander)) return null;
         return HandStorage.forOrder(level,band,at);
@@ -152,7 +197,8 @@ final class PlanetSupply {
         var local=new CompoundTag();
         String world=job.getCompound("Depot").getString("World");
         var base=root.getCompound("Office").getCompound("Bases").getCompound(world);
-        for (var key:base.getAllKeys()) local.put(key,base.getCompound(key));
+        for (var key:base.getAllKeys()) if (!key.equals("Plots")) local.put(key,base.getCompound(key));
+        if (job.contains("Line")) local.put(LineOrders.BOX,base.getCompound("仓库"));
         for (var k:List.of("Office","Job","Keep","KeepPump","Responders","ResponseLog"))
             if (root.contains(k)) local.put(k,root.get(k));
         return local;
@@ -166,7 +212,7 @@ final class PlanetSupply {
         if (r.contains("Freight") && j.contains("Freight") &&
                 r.getCompound("Freight").getUUID("Route").equals(j.getCompound("Freight").getUUID("Route"))) return true;
         return r.contains("Depot") && r.getCompound("Depot").equals(j.getCompound("Depot"))
-                && CrewOrder.same(ItemStack.of(r.getCompound("Sample")),ItemStack.of(j.getCompound("Product")));
+                && (r.contains("Blueprint") || j.contains("Line") || CrewOrder.same(ItemStack.of(r.getCompound("Sample")),ItemStack.of(j.getCompound("Product"))));
     }
 
     static boolean safe(ServerLevel level,HandEntity hand) {
@@ -177,7 +223,10 @@ final class PlanetSupply {
         int n=0;
         for(var raw:o.getList("Rules",10)) {
             var build=(CompoundTag)raw;
-            if ("建设".equals(build.getString("Mode")) && !build.getBoolean("Done")
+            if (build.contains("Blueprint") && !build.getBoolean("Done") && build.getBoolean("Requested")
+                    && r.getCompound("Depot").equals(build.getCompound("Depot")))
+                n+=ColonyWorks.need(build,sample);
+            if ("建设".equals(build.getString("Mode")) && build.contains("Center") && !build.getBoolean("Done")
                     && r.getCompound("Depot").equals(build.getCompound("Depot"))
                     && CrewOrder.same(sample,ItemStack.of(build.getCompound("Sample"))))
                 n+=build.getInt("Target")-build.getInt("Placed");
@@ -213,6 +262,8 @@ final class PlanetSupply {
         int count=CrewOrder.count(box,item);
         int free=count-Math.max(keep(band.workOrder,rule,item),CrewOrder.reserve(band.workOrder,"仓库",item));
         rule.putInt("Local",count);
+        if (rule.contains("Population") && !rule.contains("Center") && !ColonyWorks.settle(level,band,rule,item)) return false;
+        if (rule.contains("Blueprint")) return ColonyWorks.ready(level,band,rule,box,count);
         if (rule.contains("Receipt")) {
             var reply=receipt(level,band,rule,item);
             int needed=missing(band.workOrder,rule,item,count);
@@ -246,7 +297,7 @@ final class PlanetSupply {
         return true;
     }
 
-    private static int missing(CompoundTag book,CompoundTag r,ItemStack sample,int stored) {
+    static int missing(CompoundTag book,CompoundTag r,ItemStack sample,int stored) {
         int build=demand(book.getCompound("Office"),r,sample);
         int floor=Math.max(keep(book,r,sample),CrewOrder.reserve(book,"仓库",sample));
         if (!r.getBoolean("Restocking") && stored>=floor+build) return 0;
@@ -335,6 +386,7 @@ final class PlanetSupply {
         }
         if (store(w.level,w.band,pos(depot))==null) { w.pause("基地仓库离线、被锁或未授权");return true; }
         if (!safe(w.level,w.hand)) { w.pause("请先补足宇航服氧气或恢复安全环境");return true; }
+        if (w.job.contains("Line")) { LineWork.tick(w);return true; }
         if (w.job.contains("Freight")) {
             if (!w.book.contains("机器") && w.stage().equals("巡检")) {
                 w.pause("可外运库存用尽，等待补货");

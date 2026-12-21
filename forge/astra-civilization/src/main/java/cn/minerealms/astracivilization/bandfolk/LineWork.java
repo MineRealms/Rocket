@@ -9,7 +9,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraftforge.common.util.BlockSnapshot;
-import net.minecraftforge.event.ForgeEventFactory;
 
 /** A construction order uses slot zero of the existing durable freight bag. */
 final class LineWork {
@@ -52,6 +51,10 @@ final class LineWork {
     }
 
     private static void request(CrewOrder w, ItemStack kind, int amount) {
+        if (w.job.contains("Depot") && w.bag.isEmpty()) {
+            PlanetSupply.finish(w,FactoryOffice.rule(w.book,w.job),"中途缺件，重新申请 "+kind.getHoverName().getString());
+            return;
+        }
         if (w.book.contains("后备箱") || w.book.contains("后备箱2")) {
             w.job.put("Restock",kind.copyWithCount(Math.min(kind.getMaxStackSize(),amount))
                     .save(new net.minecraft.nbt.CompoundTag()));
@@ -94,7 +97,8 @@ final class LineWork {
         if (!w.job.getString("World").equals(w.level.dimension().location().toString())) {
             w.pause("请返回施工维度"); return;
         }
-        if (!(w.level.getPlayerByUUID(w.job.getUUID("Issuer")) instanceof ServerPlayer player) || player.isSpectator()) {
+        var player=ColonyWorks.issuer(w.level,w.job.getUUID("Issuer"));
+        if (player==null || player.isSpectator() || !w.job.contains("Depot") && player.level()!=w.level) {
             w.pause("等派工人返回施工维度核验权限"); return;
         }
         var tools = w.hand.jobs;
@@ -109,7 +113,17 @@ final class LineWork {
         var cell = plan.cells().get(index);
         var pos = cell.pos();
         var issue = check(w.level,w.band,player,cell,false);
-        if (issue!=null) { w.pause(issue+" "+pos.toShortString()); return; }
+        if (issue!=null) {
+            if (index==0 && w.job.contains("Depot")) {
+                if (!w.bag.isEmpty()) {
+                    var store=w.box(LineOrders.BOX);
+                    if (store==null) return;
+                    w.put(store,0,64);
+                }
+                PlanetSupply.finish(w,FactoryOffice.rule(w.book,w.job),"厂址变化，退料后重选 "+pos.toShortString());
+            } else w.pause(issue+" "+pos.toShortString());
+            return;
+        }
         if (w.job.contains("Restock")) {
             restock(w,player);
             return;
@@ -172,6 +186,7 @@ final class LineWork {
         if (!place(w,cell)) { w.pause("放置被拒绝，建材仍在伙计身上 "+pos.toShortString()); return; }
         w.bag.removeItem(0,1);
         w.job.putInt("Placed",index+1);
+        if (w.job.contains("Depot")) FactoryOffice.rule(w.book,w.job).putInt("Placed",index+1);
         w.actor.remove("Message");
         tools.routeTicks=0;
         w.hand.getLookControl().setLookAt(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5);
@@ -185,7 +200,7 @@ final class LineWork {
         var before=BlockSnapshot.create(level.dimension(),level,pos);
         if (!level.isEmptyBlock(pos) || !level.setBlock(pos,cell.state(),Block.UPDATE_CLIENTS)) return false;
         // Forge's placement hook can veto the change. Only undo our own provisional placement in the empty cell.
-        if (ForgeEventFactory.onBlockPlace(w.hand,before,Direction.UP) || !LineGT.matches(level,cell)) {
+        if (ColonyWorks.denied(w,before) || !LineGT.matches(level,cell)) {
             if (level.getBlockState(pos).is(cell.block())) {
                 boolean previous=level.restoringBlockSnapshots;
                 level.restoringBlockSnapshots=true;

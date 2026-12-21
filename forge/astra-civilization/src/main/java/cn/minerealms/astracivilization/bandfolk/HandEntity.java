@@ -359,7 +359,11 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (!ItemStack.matches(tool, workTool())) entityData.set(WORK_TOOL, tool.copy());
     }
 
+    // Transient by design. A loaded entity must actually resume AI before accepting a new depot order.
+    long lastDepotTick = Long.MIN_VALUE;
+
     @Override protected void customServerAiStep() {
+        lastDepotTick = level().getGameTime();
         if (tickCount >= toolUntil && !workTool().isEmpty()) entityData.set(WORK_TOOL, ItemStack.EMPTY);
         var level = (ServerLevel)level();
         if (restoreMembership) {

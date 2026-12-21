@@ -256,10 +256,27 @@ public final class StationVisibility {
                     && state.is(com.gregtechceu.gtceu.common.data.GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.get());
     }
 
+    // An empty-cell placement by the station builder's own approved work order.
+    // A cargo permit, a team membership or an arbitrary mob is insufficient.
+    private static boolean authorizedCrew(BlockEvent.EntityPlaceEvent event,Level level) {
+        if (!(level instanceof net.minecraft.server.level.ServerLevel server)
+                || event instanceof BlockEvent.EntityMultiPlaceEvent || event.getEntity()==null
+                || !net.minecraftforge.fml.ModList.get().isLoaded("bandfolk")) return false;
+        var at=event.getPos();
+        var station=StationData.get(server.getServer()).at(at.getX(),at.getZ());
+        if (station==null || !station.contains(event.getEntity().getX(),event.getEntity().getZ())) return false;
+        try {
+            var check=Class.forName("cn.minerealms.astracivilization.bandfolk.ColonyWorks")
+                    .getMethod("stationBuilder",BlockEvent.EntityPlaceEvent.class);
+            return check.invoke(null,event) instanceof UUID actor && station.canBuild(actor);
+        } catch (ReflectiveOperationException | LinkageError ignored) { return false; }
+    }
+
     @SubscribeEvent public static void placeBlock(BlockEvent.EntityPlaceEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             if (event.getLevel() instanceof Level level && isStationHost(level)
-                    && StationRegions.legacySlotAt(event.getPos().getX(),event.getPos().getZ()) >= 0) event.setCanceled(true);
+                    && StationRegions.legacySlotAt(event.getPos().getX(),event.getPos().getZ()) >= 0
+                    && !authorizedCrew(event,level)) event.setCanceled(true);
             return;
         }
         if (!canBuild(player, event.getPos()) || event instanceof BlockEvent.EntityMultiPlaceEvent multi

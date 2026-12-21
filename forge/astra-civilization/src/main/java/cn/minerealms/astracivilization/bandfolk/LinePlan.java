@@ -18,7 +18,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 /** Geometry and configuration only. Block entity data and source inventories are never serialized. */
 record LinePlan(String name, List<Cell> cells) {
     static final int LIMIT = 96;
-    static final List<String> PRESETS = List.of("拉丝线", "压板线", "粉碎冶炼线", "元件技术线");
+    static final List<String> PRESETS = List.of("拉丝线", "压板线", "压缩线", "粉碎冶炼线", "元件技术线");
 
     record Cell(BlockPos pos, Block block, Direction front, Direction out, boolean auto, int circuit, int links) {
         BlockState state() {
@@ -79,6 +79,7 @@ record LinePlan(String name, List<Cell> cells) {
         var machines = switch (name) {
             case "拉丝线" -> List.of("wiremill");
             case "压板线" -> List.of("bender");
+            case "压缩线" -> List.of("compressor");
             case "粉碎冶炼线" -> List.of("macerator", "electric_furnace");
             case "元件技术线" -> List.of("lathe", "bender", "wiremill", "assembler", "circuit_assembler");
             default -> throw new IllegalArgumentException("没有这张蓝图，请先查看 /ia crew 蓝图");

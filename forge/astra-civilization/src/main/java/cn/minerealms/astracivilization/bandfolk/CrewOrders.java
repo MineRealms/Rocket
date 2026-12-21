@@ -112,9 +112,12 @@ final class CrewOrders {
                 if (!CycleReceipt.release(level,lot)) return reply(p,"请加载相关的共享仓口和控制器后再取消");
             }
             if (job.hasUUID("Rule")) {
-                var rows=book.getCompound("Office").getList("Rules",10);
-                var id=job.getUUID("Rule");
-                rows.removeIf(r->((CompoundTag)r).getUUID("Id").equals(id));
+                var rule=FactoryOffice.rule(book,job);
+                if (!PlanetNetwork.bound(rule)) {
+                    var rows=book.getCompound("Office").getList("Rules",10);
+                    var id=job.getUUID("Rule");
+                    rows.removeIf(r->((CompoundTag)r).getUUID("Id").equals(id));
+                }
             }
             if (job.contains("Threshold")) book.remove("StockRules");
             job.putBoolean("Active",false);

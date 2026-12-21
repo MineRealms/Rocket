@@ -1,0 +1,234 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import java.util.*;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import static cn.minerealms.astracivilization.bandfolk.BandData.Band;
+
+/** Round-robin one demand at a time. Only port identities and decisions cross worlds, never items. */
+final class PlanetNetwork {
+    private PlanetNetwork() {}
+    // The flight's 80-tick lease can expire halfway through unloading or a
+    // builder's 300-tick obstacle backoff. Only a NEW receipt can extend the
+    // loaded depot's entity-ticking window. Polling and reload cannot renew it.
+    private static final net.minecraft.server.level.TicketType<net.minecraft.world.level.ChunkPos> UNLOAD =
+            net.minecraft.server.level.TicketType.create("bandfolk_unload",
+                    Comparator.comparingLong(net.minecraft.world.level.ChunkPos::toLong),1200);
+
+    private record Offer(CompoundTag rule,int score) {}
+
+    // Residents may advise and handle public deliveries, never withdraw from
+    // private stores or place blocks. Their normal route and work memories apply.
+    record Adviser(net.minecraft.world.entity.PathfinderMob mob,CrewBrain brain) {
+        int cost(net.minecraft.core.BlockPos at,String task) {
+            return (int)Math.round(Math.max(-40,Math.min(40,brain.cost(mob,at,task,null))));
+        }
+    }
+
+    static Adviser adviser(ServerLevel level,Band band,CompoundTag request,net.minecraft.core.BlockPos at) {
+        var board=band.workOrder.getCompound("Responders");
+        if (board.isEmpty()) return null;
+        var brain=new CrewBrain(request,level.getGameTime());
+        Adviser selected=null;
+        double best=Double.POSITIVE_INFINITY;
+        for (var key:board.getAllKeys()) {
+            if (!board.hasUUID(key) || !(level.getEntity(board.getUUID(key)) instanceof net.minecraft.world.entity.PathfinderMob mob)
+                    || mob instanceof HandEntity || !at.closerToCenterThan(mob.position(),24) || Response.onDuty(mob)
+                    || mob.getHealth()<mob.getMaxHealth()*.5f) continue;
+            var kit=mob.getPersistentData().getCompound(Response.KEY);
+            if (!kit.hasUUID("Team") || !band.commander.equals(kit.getUUID("Team")) || !kit.hasUUID("Issuer")
+                    || !band.canManage(kit.getUUID("Issuer")) || !Response.willing(level,mob,band)
+                    || !Response.safe(level,mob.blockPosition(),mob)) continue;
+            double cost=brain.cost(mob,at,"调度",null);
+            if (cost<best) { best=cost;selected=new Adviser(mob,brain); }
+        }
+        return selected;
+    }
+
+    private static void feedback(ServerLevel level,CompoundTag r,boolean ok) {
+        if (!r.hasUUID("Adviser") || !(level.getEntity(r.getUUID("Adviser")) instanceof net.minecraft.world.entity.PathfinderMob m)) return;
+        new CrewBrain(r,level.getGameTime()).feedback(m,PlanetSupply.pos(r.getCompound("Destination")),"调度/"+r.getString("SourceWorld"),ok);
+    }
+
+    static boolean bound(CompoundTag r) {
+        return r.hasUUID("Port") && (r.contains("Freight") || r.getCompound("Receipt").hasUUID("Route"));
+    }
+
+    static ServerLevel world(ServerLevel context,CompoundTag point) {
+        var key=ResourceLocation.tryParse(point.getString("World"));
+        return key==null?null:context.getServer().getLevel(ResourceKey.create(Registries.DIMENSION,key));
+    }
+
+    static CompoundTag port(ServerLevel level,Band band,CompoundTag r,CompoundTag request) {
+        if (level==null) return new CompoundTag();
+        request.putUUID("Id",r.getUUID("Id"));
+        if (r.hasUUID("Port")) request.putUUID("Port",r.getUUID("Port"));
+        return FactoryOffice.query("factoryNetwork",level,PlanetSupply.pos(r.getCompound("Destination")),
+                band.commander,ItemStack.of(r.getCompound("Sample")),request);
+    }
+
+    private static boolean busy(Band band,CompoundTag rule) {
+        for (var job:FactoryFleet.jobs(band.workOrder.getCompound("Job")))
+            if (job.getBoolean("Active") && job.hasUUID("Rule") && job.getUUID("Rule").equals(rule.getUUID("Id"))) return true;
+        return false;
+    }
+
+    static void tick(ServerLevel context,Band band,CompoundTag office,long now) {
+        if (!office.contains("Network")) return;
+        var rows=office.getList("Rules",10);
+        if (rows.isEmpty()) return;
+        for (int i=0;i<rows.size();i++) {
+            int index=Math.floorMod(office.getInt("Cursor")+i,rows.size());
+            var r=rows.getCompound(index);
+            if (!"需求".equals(r.getString("Mode"))) continue;
+            office.putInt("Cursor",(index+1)%rows.size());
+            balance(context,band,office,r,now);
+            BandData.get(context).setDirty();
+            break;
+        }
+    }
+
+    private static void balance(ServerLevel context,Band band,CompoundTag office,CompoundTag r,long now) {
+        var dest=r.getCompound("Depot");
+        var level=world(context,dest);
+        var receipt=r.getCompound("Receipt");
+        var offers=office.getList("Rules",10);
+        CompoundTag old=null;
+        if (receipt.hasUUID("Sender")) for (var raw:offers) {
+            var offer=(CompoundTag)raw;
+            if (offer.hasUUID("Port") && receipt.getUUID("Sender").equals(offer.getUUID("Port"))) old=offer;
+        }
+        var bag=port(level,band,r,receipt.copy());
+        if (!bag.hasUUID("Port") || bag.getBoolean("Occupied")) {
+            r.putString("Note","等待收货口上线或人工核对航线"); return;
+        }
+        if (bag.getLong("Signed")>r.getLong("Evaluated")) {
+            if (old!=null) {
+                feedback(level,r,true);
+                var depot=PlanetSupply.pos(dest);
+                if (office.getBoolean("Network") && band.canManage(r.getUUID("Issuer"))
+                        && band.canManage(dest.getUUID("Issuer")) && level.hasChunkAt(depot)
+                        && PlanetSupply.store(level,band,depot)!=null) {
+                    var chunk=new net.minecraft.world.level.ChunkPos(depot);
+                    level.getChunkSource().addRegionTicket(UNLOAD,chunk,2,chunk);
+                    r.putLong("UnloadUntil",now+1200);
+                }
+            }
+            r.putLong("Evaluated",bag.getLong("Signed"));
+        }
+        if (office.getBoolean("Network") && now<r.getLong("UnloadUntil")
+                && level.hasChunkAt(PlanetSupply.pos(dest))) level.resetEmptyTime();
+        r.putLong("Signed",bag.getLong("Signed"));
+        if (bag.getBoolean("Busy") || busy(band,r) || old!=null && busy(band,old)) return;
+        if (!office.getBoolean("Network")) {
+            if (old!=null) release(level,band,r,old);
+            r.putString("Note","自动联运已关"); return;
+        }
+        if (!band.canManage(r.getUUID("Issuer")) || !band.canManage(dest.getUUID("Issuer"))) return;
+        var local=PlanetSupply.store(level,band,PlanetSupply.pos(dest));
+        if (local==null) { r.putString("Note","收货仓库未就绪"); return; }
+        var item=ItemStack.of(r.getCompound("Sample"));
+        int need=PlanetSupply.missing(band.workOrder,r,item,CrewOrder.count(local,item));
+        int waiting=bag.getInt("Available");
+        if (old!=null) old.putBoolean("Hold",need<=waiting || HandJobs.capacity(local,item)<1);
+        if (need<=waiting || HandJobs.capacity(local,item)<1) {
+            if (old!=null && need==0 && now>=r.getLong("Review")) release(level,band,r,old);
+            if (old==null) r.putString("Note",need==0?"储备充足":"等待入库或腾出空间");
+            return;
+        }
+        // Settled stock may be in the builder's bag. Never order a replacement for it.
+        for (var job:FactoryFleet.jobs(band.workOrder.getCompound("Job")))
+            if (job.getBoolean("Active") && dest.equals(job.getCompound("Depot"))
+                    && !job.contains("Freight")) return;
+        var candidates=new ArrayList<Offer>();
+        var dock=PlanetSupply.pos(r.getCompound("Destination"));
+        var adviser=adviser(level,band,r,dock);
+        int requested=Math.min(128,need-waiting);
+        boolean failed=Set.of("carrier_offline","carrier_busy","freighter_power","me_offline","source_offline")
+                .contains(bag.getString("Status"));
+        for (var raw:offers) {
+            var s=(CompoundTag)raw;
+            var mark=s.getCompound("Depot");
+            if (!"供给".equals(s.getString("Mode")) || s!=old && s.contains("Freight")
+                    || mark.getString("World").equals(dest.getString("World")) || busy(band,s)
+                    || !band.canManage(s.getUUID("Issuer")) || !band.canManage(mark.getUUID("Issuer"))
+                    || !CrewOrder.same(item,ItemStack.of(s.getCompound("Sample")))) continue;
+            var from=world(context,mark);
+            if (from==null) continue;
+            var stock=PlanetSupply.store(from,band,PlanetSupply.pos(mark));
+            if (stock==null) continue;
+            var probe=new CompoundTag();
+            probe.putUUID("Port",s.getUUID("Port"));
+            probe.putUUID("Id",r.getUUID("Id"));
+            var state=FactoryOffice.query("factoryNetwork",from,PlanetSupply.pos(s.getCompound("Destination")),band.commander,item,probe);
+            if (!state.getBoolean("Sending") || state.getBoolean("Occupied")) continue;
+            int usable=Math.max(0,CrewOrder.count(stock,item)-Math.max(PlanetSupply.keep(band.workOrder,s,item),
+                    CrewOrder.reserve(band.workOrder,"仓库",item)));
+            int staged=state.getInt("Available");
+            boolean factory=PlanetSupply.view(band.workOrder,s).contains("机器");
+            if (usable+staged==0 && !factory) continue;
+            int score=500*Math.min(requested,staged)/requested+400*Math.min(requested,usable+staged)/requested
+                    +s.getInt("Rank")*10+(factory?20:0)-Math.min(4,s.getInt("Retries"))*80;
+            if (adviser!=null) score-=adviser.cost(dock,"调度/"+mark.getString("World"));
+            if (s==old) score+=failed?-500:now<r.getLong("Review")?1000:30;
+            candidates.add(new Offer(s,score));
+        }
+        candidates.sort(Comparator.comparingInt(Offer::score).reversed());
+        for (var candidate:candidates) {
+            var s=candidate.rule;
+            if (s==old && !failed) return;
+            var request=receipt.copy();
+            request.putUUID("Pick",s.getUUID("Port"));
+            request.putInt("Amount",Math.min(128,need));
+            if (s==old) request.putUUID("Avoid",receipt.getUUID("Ship"));
+            var picked=port(level,band,r,request);
+            if (!picked.hasUUID("Route")) continue;
+            if (old!=null) {
+                feedback(level,r,false);
+                detach(old);
+                r.putInt("Changes",r.getInt("Changes")+1);
+            }
+            var point=s.getCompound("Destination");
+            var freight=picked.copy();
+            freight.putString("World",point.getString("World"));
+            freight.putLong("At",point.getLong("At"));
+            s.put("Freight",freight);
+            s.putInt("Target",picked.getInt("Target"));
+            s.putInt("Min",1);
+            s.putLong("After",now+40);
+            s.putString("Note","供给 "+dest.getString("World"));
+            r.put("Receipt",picked);
+            r.putString("SourceWorld",point.getString("World"));
+            if (adviser!=null) {
+                r.putUUID("Adviser",adviser.mob.getUUID());
+                r.putString("Planner",adviser.mob.getName().getString());
+            } else { r.remove("Planner");r.remove("Adviser"); }
+            r.putString("Source",point.getString("World")+" "+PlanetSupply.pos(point).toShortString());
+            r.putLong("Review",now+240);
+            r.putLong("After",now+40);
+            r.putString("Note","已配货船，等待装运");
+            return;
+        }
+        r.putString("Note","等待可用货源、已服役货船和港口，缺 "+requested);
+    }
+
+    private static void detach(CompoundTag offer) {
+        offer.remove("Freight");
+        offer.remove("Retries");
+        offer.remove("Hold");
+        offer.putString("Note","可调度");
+    }
+
+    private static void release(ServerLevel level,Band band,CompoundTag r,CompoundTag old) {
+        var request=r.getCompound("Receipt").copy();
+        request.putBoolean("Release",true);
+        if (!port(level,band,r,request).getBoolean("Released")) return;
+        detach(old);
+        r.put("Receipt",new CompoundTag());
+        r.putString("Note","航次已结清");
+    }
+}

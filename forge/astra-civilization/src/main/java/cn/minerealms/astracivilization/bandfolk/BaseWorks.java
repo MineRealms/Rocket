@@ -11,7 +11,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.util.BlockSnapshot;
-import net.minecraftforge.event.ForgeEventFactory;
 
 /** One-shot builds. Only empty, approved cells are eligible; completed cells are never rebuilt by this order. */
 final class BaseWorks {
@@ -30,13 +29,17 @@ final class BaseWorks {
     }
 
     static String plan(ServerPlayer p,BandData.Band band,CompoundTag rule,ItemStack sample,BlockPos center,String design) {
-        var level=p.serverLevel();
+        return validate(p.serverLevel(),p,band,rule,sample,center,design);
+    }
+
+    static String validate(net.minecraft.server.level.ServerLevel level,ServerPlayer p,BandData.Band band,
+                           CompoundTag rule,ItemStack sample,BlockPos center,String design) {
         if (!design.equals("平台") && !design.equals("前哨")) return "请选择 平台 或 前哨";
         if (!MATERIALS.contains(Block.byItem(sample.getItem()))) return "请用铁块、石砖等普通结构材料";
         var plan=cells(design);
         for(var offset:plan) {
             var at=center.offset(offset);
-            if (level.isOutsideBuildHeight(at) || !HandTerrain.editable(level,at) || !level.mayInteract(p,at)
+            if (level.isOutsideBuildHeight(at) || !HandTerrain.editable(level,at) || p!=null && !level.mayInteract(p,at)
                     || !CrewSpace.mayUse(level,at,band.commander) || !level.isEmptyBlock(at) || level.getBlockEntity(at)!=null
                     || !level.getFluidState(at).isEmpty() || at.getY()==center.getY()
                     && !level.getBlockState(at.below()).isFaceSturdy(level,at.below(),Direction.UP))
@@ -120,7 +123,7 @@ final class BaseWorks {
         if (!level.isEmptyBlock(at) || !level.setBlock(at,block.defaultBlockState(),Block.UPDATE_CLIENTS)) {
             blocked(w,rule,at);return;
         }
-        if (ForgeEventFactory.onBlockPlace(w.hand,before,Direction.UP) || !level.getBlockState(at).is(block)) {
+        if (ColonyWorks.denied(w,before) || !level.getBlockState(at).is(block)) {
             if (level.getBlockState(at).is(block)) {
                 boolean old=level.restoringBlockSnapshots;
                 level.restoringBlockSnapshots=true;

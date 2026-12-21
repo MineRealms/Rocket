@@ -184,7 +184,9 @@ final class CrewOrder {
 
     int reserve(String key, ItemStack sample) {
         int protectedStock=reserve(book,key,sample);
-        if (!job.contains("Depot") || !key.equals("仓库")) return protectedStock;
+        if (!job.contains("Depot")) return protectedStock;
+        if (job.contains("Line") && key.equals(LineOrders.BOX)) protectedStock=Math.max(protectedStock,reserve(book,"仓库",sample));
+        else if (!key.equals("仓库")) return protectedStock;
         return Math.max(protectedStock,PlanetSupply.keep(book,job,sample));
     }
 
