@@ -114,16 +114,8 @@ public final class ColonyWorks {
 
     static boolean settle(ServerLevel level,Band band,CompoundTag r,ItemStack material) {
         var depot=PlanetSupply.pos(r.getCompound("Depot"));
-        var here=level.getEntitiesOfClass(HandEntity.class,new net.minecraft.world.phys.AABB(depot).inflate(24),
-                h->h.isAlive() && band.commander.equals(h.commander()) && band.hands.containsKey(h.getUUID()));
-        int crew=here.size();
+        int crew=ColonyGrowth.population(level,band,depot);
         var adviser=PlanetNetwork.adviser(level,band,r,depot);
-        var board=band.workOrder.getCompound("Responders");
-        for (var key:board.getAllKeys()) if (board.hasUUID(key)
-                && level.getEntity(board.getUUID(key)) instanceof net.minecraft.world.entity.PathfinderMob m
-                && !(m instanceof HandEntity) && m.isAlive() && depot.closerToCenterThan(m.position(),24)
-                && band.commander.equals(m.getPersistentData().getCompound(Response.KEY).hasUUID("Team")
-                        ?m.getPersistentData().getCompound(Response.KEY).getUUID("Team"):null)) crew++;
         if (crew<r.getInt("Population")) {
             r.putString("Note","到岗 "+crew+"/"+r.getInt("Population")+"，暂缓拓建");return false;
         }
@@ -152,7 +144,7 @@ public final class ColonyWorks {
         var base=base(book,r);
         var product=ItemStack.of(r.getCompound("Sample"));
         int limit=Math.max(PlanetSupply.keep(book,r,product),CrewOrder.reserve(book,"仓库",product));
-        int minimum=r.getInt("Threshold");
+        int minimum=ColonyGrowth.expansion(r,level.getGameTime());
         for (var raw:book.getCompound("Office").getList("Rules",10)) {
             var other=(CompoundTag)raw;
             if (other.contains("Freight") && other.getCompound("Depot").equals(r.getCompound("Depot"))

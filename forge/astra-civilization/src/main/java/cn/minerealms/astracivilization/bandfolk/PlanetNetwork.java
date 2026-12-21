@@ -128,11 +128,11 @@ final class PlanetNetwork {
             if (old!=null) release(level,band,r,old);
             r.putString("Note","自动联运已关"); return;
         }
-        if (!band.canManage(r.getUUID("Issuer")) || !band.canManage(dest.getUUID("Issuer"))) return;
+        if (ColonyGrowth.paused(r) || !band.canManage(r.getUUID("Issuer")) || !band.canManage(dest.getUUID("Issuer"))) return;
         var local=PlanetSupply.store(level,band,PlanetSupply.pos(dest));
         if (local==null) { r.putString("Note","收货仓库未就绪"); return; }
         var item=ItemStack.of(r.getCompound("Sample"));
-        int need=PlanetSupply.missing(band.workOrder,r,item,CrewOrder.count(local,item));
+        int need=PlanetSupply.missing(band,r,item,CrewOrder.count(local,item));
         int waiting=bag.getInt("Available");
         if (old!=null) old.putBoolean("Hold",need<=waiting || HandJobs.capacity(local,item)<1);
         if (need<=waiting || HandJobs.capacity(local,item)<1) {
@@ -145,6 +145,8 @@ final class PlanetNetwork {
             if (job.getBoolean("Active") && dest.equals(job.getCompound("Depot"))
                     && !job.contains("Freight")) return;
         var candidates=new ArrayList<Offer>();
+        CompoundTag upstream=null;
+        int bestRank=-1;
         var dock=PlanetSupply.pos(r.getCompound("Destination"));
         var adviser=adviser(level,band,r,dock);
         int requested=Math.min(128,need-waiting);
@@ -153,7 +155,7 @@ final class PlanetNetwork {
         for (var raw:offers) {
             var s=(CompoundTag)raw;
             var mark=s.getCompound("Depot");
-            if (!"供给".equals(s.getString("Mode")) || s!=old && s.contains("Freight")
+            if (!"供给".equals(s.getString("Mode")) || ColonyGrowth.paused(s) || s!=old && s.contains("Freight")
                     || mark.getString("World").equals(dest.getString("World")) || busy(band,s)
                     || !band.canManage(s.getUUID("Issuer")) || !band.canManage(mark.getUUID("Issuer"))
                     || !CrewOrder.same(item,ItemStack.of(s.getCompound("Sample")))) continue;
@@ -170,12 +172,23 @@ final class PlanetNetwork {
                     CrewOrder.reserve(band.workOrder,"仓库",item)));
             int staged=state.getInt("Available");
             boolean factory=PlanetSupply.view(band.workOrder,s).contains("机器");
-            if (usable+staged==0 && !factory) continue;
+            if (usable+staged==0 && !factory) {
+                if (old==null && s.getInt("Rank")>bestRank) {
+                    var candidate=ColonyGrowth.upstream(band,s,item);
+                    if (candidate!=null) { upstream=candidate;bestRank=s.getInt("Rank"); }
+                }
+                continue;
+            }
             int score=500*Math.min(requested,staged)/requested+400*Math.min(requested,usable+staged)/requested
                     +s.getInt("Rank")*10+(factory?20:0)-Math.min(4,s.getInt("Retries"))*80;
             if (adviser!=null) score-=adviser.cost(dock,"调度/"+mark.getString("World"));
             if (s==old) score+=failed?-500:now<r.getLong("Review")?1000:30;
             candidates.add(new Offer(s,score));
+        }
+        if (candidates.isEmpty() && upstream!=null) {
+            ColonyGrowth.request(upstream,requested,now);
+            r.putString("Note","等待授权货源提前备料 "+requested);
+            return;
         }
         candidates.sort(Comparator.comparingInt(Offer::score).reversed());
         for (var candidate:candidates) {

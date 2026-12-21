@@ -18,9 +18,10 @@ import static cn.minerealms.astracivilization.bandfolk.BandData.Band;
 /** A depot is an explicit local inventory, never a virtual pool shared across worlds. */
 final class PlanetSupply {
     private PlanetSupply() {}
-    private static final String HELP="基地 仓库、机器[编号]、应急箱、值守站、避难点、采区、采集/采收/生产 下限 目标 [优先级]、厂址、拓建 平台/前哨 到岗人数、扩产 线名 电压 缺货线、联运 开/关、供给 保留 [优先级]、需求 下限 目标 [优先级]、解绑、入库 下限 目标 [优先级]、外运 保留 [优先级]、建设 平台/前哨 [优先级]、状态。管理规则用 工厂 开/关/撤销 编号";
+    private static final String HELP="基地 发展、规划、仓库、机器[编号]、应急箱、值守站、避难点、采区、采集/采收/生产 下限 目标 [优先级]、厂址、拓建 平台/前哨 到岗人数、扩产 线名 电压 缺货线、联运 开/关、供给 保留 [优先级]、需求 下限 目标 [优先级]、解绑、入库 下限 目标 [优先级]、外运 保留 [优先级]、建设 平台/前哨 [优先级]、状态。管理规则用 工厂 开/关/撤销 编号";
     static String configure(ServerPlayer player, Band band, String[] args) {
         if (args.length<2) return HELP;
+        if (args[1].equals("发展") || args[1].equals("规划")) return ColonyGrowth.configure(player,band,args);
         if (args[1].equals("状态")) return FactoryOffice.report(band.workOrder.getCompound("Office"));
         if (args[1].equals("联运")) {
             if (!band.commander.equals(player.getUUID())) return "只有队长能授权使用闲置货船";
@@ -268,14 +269,16 @@ final class PlanetSupply {
         return Response.safe(level,hand.blockPosition(),hand) || CrewSpace.air(hand)>=60;
     }
 
-    private static int demand(CompoundTag o,CompoundTag r,ItemStack sample) {
+    private static int demand(Band band,CompoundTag o,CompoundTag r,ItemStack sample) {
         int n=0;
         for(var raw:o.getList("Rules",10)) {
             var build=(CompoundTag)raw;
+            if (!build.hasUUID("Issuer") || !band.canManage(build.getUUID("Issuer"))) continue;
             if (build.contains("Blueprint") && !build.getBoolean("Done") && build.getBoolean("Requested")
                     && r.getCompound("Depot").equals(build.getCompound("Depot")))
                 n+=ColonyWorks.need(build,sample);
-            if ("建设".equals(build.getString("Mode")) && build.contains("Center") && !build.getBoolean("Done")
+            if ("建设".equals(build.getString("Mode")) && (build.contains("Center") || ColonyGrowth.staging(build))
+                    && !build.getBoolean("Done")
                     && r.getCompound("Depot").equals(build.getCompound("Depot"))
                     && CrewOrder.same(sample,ItemStack.of(build.getCompound("Sample"))))
                 n+=build.getInt("Target")-build.getInt("Placed");
@@ -290,7 +293,8 @@ final class PlanetSupply {
         for (var raw:book.getCompound("Office").getList("Rules",10)) {
             var r=(CompoundTag)raw;
             if (depot.equals(r.getCompound("Depot")) && CrewOrder.same(sample,ItemStack.of(r.getCompound("Sample"))))
-                n=Math.max(n,Math.max(r.getInt("Keep"),r.contains("Receipt")?r.getInt("Min"):0));
+                n=Math.max(n,"供给".equals(r.getString("Mode"))?ColonyGrowth.trigger(r,r.getInt("Keep"))
+                        :Math.max(r.getInt("Keep"),r.contains("Receipt")?r.getInt("Min"):0));
         }
         return n;
     }
@@ -328,7 +332,7 @@ final class PlanetSupply {
         if (rule.contains("Blueprint")) return ColonyWorks.ready(level,band,rule,box,count);
         if (rule.contains("Receipt")) {
             var reply=receipt(level,band,rule,item);
-            int needed=missing(band.workOrder,rule,item,count);
+            int needed=missing(band,rule,item,count);
             rule.putInt("Forecast",needed);
             rule.putInt("Stock",count);
             if (needed<=0) {
@@ -359,10 +363,11 @@ final class PlanetSupply {
         return true;
     }
 
-    static int missing(CompoundTag book,CompoundTag r,ItemStack sample,int stored) {
-        int build=demand(book.getCompound("Office"),r,sample);
+    static int missing(Band band,CompoundTag r,ItemStack sample,int stored) {
+        var book=band.workOrder;
+        int build=demand(band,book.getCompound("Office"),r,sample);
         int floor=Math.max(keep(book,r,sample),CrewOrder.reserve(book,"仓库",sample));
-        if (!r.getBoolean("Restocking") && stored>=floor+build) return 0;
+        if (!r.getBoolean("Restocking") && stored>=ColonyGrowth.trigger(r,floor)+build) return 0;
         return Math.max(0,Math.max(floor,r.getInt("Target"))+build-stored);
     }
 
@@ -374,7 +379,7 @@ final class PlanetSupply {
     }
 
     private static int collect(ServerLevel level,Band band,CompoundTag rule,ItemStack sample,Container box) {
-        int need=missing(band.workOrder,rule,sample,CrewOrder.count(box,sample));
+        int need=missing(band,rule,sample,CrewOrder.count(box,sample));
         int limit=Math.min(need,Math.min(HandJobs.capacity(box,sample),receipt(level,band,rule,sample).getInt("Available")));
         return Math.min(sample.getMaxStackSize(),limit);
     }

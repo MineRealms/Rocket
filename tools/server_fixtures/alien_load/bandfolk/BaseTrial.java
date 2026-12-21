@@ -24,6 +24,8 @@ public final class BaseTrial {
     private final boolean midFlight=cycle && Boolean.getBoolean("astra.flightOnly");
     private Container mine,emergency;
     private PathfinderMob electrician;
+    private final boolean growth=Boolean.getBoolean("astra.growthTrial");
+    private boolean arrived;
     private boolean energized;
     private ColonyTrial colonies;
     private final boolean expand=Boolean.getBoolean("astra.expansionTrial");
@@ -86,14 +88,18 @@ public final class BaseTrial {
         if (expand) {
             bind(moon,center.east(4).below(),"厂址");
             bind(moon,center.below(),"厂址");
-            bind(moon,b.west(),"拓建 平台 2 7");
+            bind(moon,b.west(),growth?"拓建 平台 3 7":"拓建 平台 2 7");
         } else {
             bind(moon,center.below(),"建设 平台 7");
             moon.setBlockAndUpdate(center,Blocks.OBSIDIAN.defaultBlockState());
         }
         if (expand) {
             bind(space,a.south(),"供给 1 6");
-            bind(space,a.west(4),"扩产 自动 LV 11 9");
+            bind(space,a.west(4),growth?"扩产 自动 LV 1 9":"扩产 自动 LV 11 9");
+            if (growth) {
+                develop(moon,"3 1 60");
+                develop(space,"5 12 60");
+            }
             if (cycle) {
                 mine=barrel(space,a.west(4).north(2));
                 mine.setItem(0,new ItemStack(Items.IRON_INGOT,9));
@@ -113,6 +119,11 @@ public final class BaseTrial {
             }
             PlanetSupply.configure(player,band,new String[]{"基地","联运","开"});
         }
+    }
+
+    private void develop(ServerLevel level,String setting) {
+        var text=PlanetSupply.configure(player(level),band,("基地 发展 "+setting).split(" "));
+        if (!text.startsWith("已开启规则")) throw new IllegalStateException(text);
     }
 
     private FakePlayer player(ServerLevel level) {
@@ -198,11 +209,38 @@ public final class BaseTrial {
                 stock.countItem(Items.IRON_BLOCK),runner.jobs.freight,builder.jobs.freight,CrewSpace.air(runner));
         var office=book.getCompound("Office");
         var rules=office.getList("Rules",10);
+        var build=rules.getCompound(2);
+        var received=rules.getCompound(1);
         if (expand) {
             var expansion=rules.getCompound(4);
+            if (growth && !arrived) {
+                if (build.contains("Center") || build.getInt("Placed")>0) throw new IllegalStateException("premature build");
+                if (received.getInt("Changes")==1) {
+                    if (!ColonyGrowth.staging(build) || build.getCompound("Development").getInt("People")!=2)
+                        throw new IllegalStateException("expected advance material request "+build);
+                    var at=center.south(2).east(3);
+                    var third=(PathfinderMob)resident.getType().create(moon);
+                    third.setPersistenceRequired();
+                    third.moveTo(at,0,0);
+                    third.restrictTo(at,1);
+                    moon.addFreshEntity(third);
+                    var captain=player(moon);
+                    captain.moveTo(third.position());
+                    var joined=Response.enlist(captain,band,third,true);
+                    if (!third.getPersistentData().contains(Response.KEY)) throw new IllegalStateException(joined);
+                    arrived=true;
+                    LogUtils.getLogger().info("GROWTH17_ROUTE_OK signed=0 reservedBeforeArrival=9 crew=2 threshold=3");
+                }
+            }
             if (!shorted && expansion.getString("Note").startsWith("缺 ")) {
                 if (stock.countItem(GTMachines.COMPRESSOR[1].getBlock().asItem())!=1)
                     throw new IllegalStateException("machine taken during cable shortage");
+                if (growth) {
+                    int line=ColonyGrowth.expansion(expansion,moon.getGameTime());
+                    if (line!=12*expansion.getCompound("Development").getInt("People") || line<12 || stock.countItem(Items.IRON_BLOCK)!=11 || expansion.getInt("Threshold")!=1)
+                        throw new IllegalStateException("expected anticipatory expansion "+expansion);
+                    LogUtils.getLogger().info("GROWTH17_EXPANSION_OK normal=1 available=10 forecast={}",line);
+                }
                 shorted=true;
                 LogUtils.getLogger().info("COLONY15_SHORTAGE_OK stopped before taking a machine");
             }
@@ -230,13 +268,12 @@ public final class BaseTrial {
         }
         if (cycle && tick%200==0) LogUtils.getLogger().info("COLONY16_STATUS {} output={} power={}",
                 Response.report(book),mine.countItem(Items.IRON_INGOT),machine==null?-1:machine.energyContainer.getEnergyStored());
-        var build=rules.getCompound(2);
-        var received=rules.getCompound(1);
         if (expand && !midFlight && !obstacle && build.contains("Center")) {
+            if (growth && !arrived) throw new IllegalStateException("built without population");
             if (center.asLong()!=build.getLong("Center")) throw new IllegalStateException("selected the longer haul");
             moon.setBlockAndUpdate(center,Blocks.OBSIDIAN.defaultBlockState());
             obstacle=true;
-            LogUtils.getLogger().info("COLONY15_SETTLE_OK staff=2 plots=2 selected={}",center);
+            LogUtils.getLogger().info("COLONY15_SETTLE_OK staff={} plots=2 selected={}",build.getInt("Population"),center);
         }
         if (tick%150==0) LogUtils.getLogger().info("COLONY15_BUILDER age={} alive={} status={} assigned={} hunger={} brain={} health={} oxygen={} freight={} toolNext={} clock={}",
                 builder.tickCount,builder.isAlive(),band.effectiveOrder(builder.getUUID()),CrewOrder.assigned(moon,builder),

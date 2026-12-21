@@ -45,6 +45,8 @@ public final class AlienLoad {
     private static int responseTicks;
     private static boolean verified;
     private static boolean planetDone;
+    private static Object growth;
+    private static boolean growthDone;
 
     private static void emergency(ServerLevel level) {
         try {
@@ -58,6 +60,11 @@ public final class AlienLoad {
                 export=new cn.minerealms.ImmersiveAstra.freight.FactorySupplyTrial(level,office);
             }
             responseTicks++;
+            if (Boolean.getBoolean("astra.growthTrial") && !growthDone) {
+                if (growth==null) growth=Class.forName("cn.minerealms.astracivilization.bandfolk.GrowthTrial")
+                        .getConstructor(ServerLevel.class).newInstance(level);
+                growthDone=step(growth);
+            }
             if (!responseDone) responseDone=step(drill);
             if (!cascadeDone) cascadeDone=step(cascade);
             if (!industryDone) industryDone=step(industry);
@@ -71,6 +78,7 @@ public final class AlienLoad {
                 planetDone=planet.step();
             }
             if (responseDone && cascadeDone && industryDone && fleetDone && officeDone
+                    && (!Boolean.getBoolean("astra.growthTrial") || growthDone)
                     && (!Boolean.getBoolean("astra.planetTrial") || planetDone)) {
                 verified=true;
                 LogUtils.getLogger().info("ALIEN_RESPONSE_OK elapsed={} players={}",responseTicks,level.players().size());
@@ -121,6 +129,12 @@ public final class AlienLoad {
         if (Boolean.getBoolean("astra.verifyResidents")) {
             if (++tick < 120) return;
             if (Boolean.getBoolean("astra.planetTrial")) cn.minerealms.ImmersiveAstra.freight.PlanetTrial.reloaded(level);
+            if (Boolean.getBoolean("astra.growthTrial")) {
+                try {
+                    Class.forName("cn.minerealms.astracivilization.bandfolk.GrowthTrial")
+                            .getMethod("reloaded",ServerLevel.class).invoke(null,level);
+                } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+            }
             int restored = 0, records = 0, oldTies = 0, hobbies = 0, ledgers = 0;
             boolean remembered = false;
             for (int i = 0; i < TIERS[TIERS.length - 1]; i++) {

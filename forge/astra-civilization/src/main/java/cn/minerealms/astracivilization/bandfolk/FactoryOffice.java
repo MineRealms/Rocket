@@ -123,6 +123,7 @@ final class FactoryOffice {
                 s.append("\n").append(++i).append(" ").append(r.getCompound("Depot").getString("World"))
                         .append(" ").append(r.getString("Mode")).append(" ").append(ItemStack.of(r.getCompound("Sample")).getHoverName().getString());
                 if (r.contains("Planner")) s.append(" 参谋 ").append(r.getString("Planner"));
+                if (r.contains("Development")) s.append(" [发展]");
                 if (r.contains("Source")) s.append(" 来自 ").append(r.getString("Source")).append(" 改线 ").append(r.getInt("Changes"));
                 if (r.contains("Blueprint")) s.append(" ").append(r.getString("Blueprint"));
                 if (r.contains("Chosen")) s.append(" ").append(r.getString("Chosen"));
@@ -180,6 +181,7 @@ final class FactoryOffice {
         if (!o.getBoolean("Run") && (!o.contains("Network") || o.getBoolean("Network"))) return;
         long now=world.getGameTime();
         if (Math.floorMod(now+band.commander.hashCode(),40)!=0) return;
+        ColonyGrowth.tick(world,band,o,now);
         PlanetNetwork.tick(world,band,o,now);
         if (!o.getBoolean("Run")) return;
         var board=book.getCompound("Job");
@@ -191,6 +193,7 @@ final class FactoryOffice {
         var candidates=new ArrayList<CompoundTag>();
         for (var raw:o.getList("Rules",10)) {
             var r=(CompoundTag)raw;
+            if (ColonyGrowth.paused(r)) continue;
             if (r.hasUUID("Port") && (!o.getBoolean("Network") || r.getBoolean("Hold") || !PlanetNetwork.bound(r))) continue;
             if (!r.contains("Depot") && !standard || r.getBoolean("Done") || !band.canManage(r.getUUID("Issuer"))
                     || r.getLong("After")>now) continue;
@@ -198,7 +201,7 @@ final class FactoryOffice {
             int shortage=estimate(r,now);
             r.putInt("Forecast",shortage);
             long wait=Math.min(1800,Math.max(0,now-r.getLong("After"))/2);
-            r.putInt("Score",r.getInt("Rank")*100+(int)(shortage*100L/Math.max(1,r.getInt("Target")))+(int)wait);
+            r.putInt("Score",r.getInt("Rank")*100+ColonyGrowth.priority(r)+(int)(shortage*100L/Math.max(1,r.getInt("Target")))+(int)wait);
             if (r.getLong("AskedUntil")>now) r.putInt("Score",r.getInt("Score")+1000);
             if (r.hasUUID("Porter") && r.getLong("WalkEnd")>=now) r.putInt("Score",r.getInt("Score")+4000);
             candidates.add(r);

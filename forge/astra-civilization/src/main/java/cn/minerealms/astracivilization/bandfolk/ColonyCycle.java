@@ -81,7 +81,7 @@ final class ColonyCycle {
     static boolean ready(CompoundTag rule,int count,Container box,ItemStack sample,long now) {
         int target=rule.getInt("Target");
         if (count>=target) rule.remove("Refilling");
-        if (count<rule.getInt("Min") || count<target && rule.getLong("AskedUntil")>now)
+        if (count<ColonyGrowth.trigger(rule,rule.getInt("Min")) || count<target && rule.getLong("AskedUntil")>now)
             rule.putBoolean("Refilling",true);
         if (!rule.getBoolean("Refilling")) { rule.putString("Note","本地储备充足");return false; }
         if (HandJobs.capacity(box,sample)==0) { rule.putString("Note","仓库已满");return false; }
