@@ -118,13 +118,18 @@ final class CrewOrder {
         hand.jobs.routeTicks = 0;
     }
 
+    String machineKey() {
+        String key=job.getString("Mill");
+        return key.equals("机器2") || key.equals("机器3") ? key : "机器";
+    }
+
     BlockPos site(String key) {
-        var place = book.getCompound(key);
+        var place = book.getCompound(key.equals("机器") ? machineKey() : key);
         if (!level.dimension().location().toString().equals(place.getString("World"))) return null;
         return BlockPos.of(place.getLong("At"));
     }
 
-    Direction face(String key) { return Direction.from3DDataValue(book.getCompound(key).getInt("Face")); }
+    Direction face(String key) { return Direction.from3DDataValue(book.getCompound(key.equals("机器") ? machineKey() : key).getInt("Face")); }
 
     boolean reach(String key) {
         var pos = site(key);

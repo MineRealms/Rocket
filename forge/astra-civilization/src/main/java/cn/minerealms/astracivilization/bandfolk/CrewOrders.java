@@ -14,7 +14,7 @@ import static cn.minerealms.astracivilization.bandfolk.BandData.*;
 
 final class CrewOrders {
     static final Set<String> SITES = Set.of(Workshop.BOX,WorkshopFurnace.KEY,LineOrders.BOX,"仓库","仓库2","仓库3","食物箱","原料箱","成品仓","交付箱","机器","维护仓","工具箱",
-            "备件箱","输入箱","输出箱","集合点","基地仓","供氧机","安全点","月面维护仓","月面机器","月球维修箱","后备箱","后备箱2",Demand.MARKET);
+            "备件箱","输入箱","输出箱","集合点","基地仓","供氧机","安全点","月面维护仓","月面机器","月球维修箱","后备箱","后备箱2",Demand.MARKET,"机器2","机器3","值守站","避难点");
     private static final Pattern TARGET = Pattern.compile("(?:补到|月球需要|生产|补货|月球|协作)\\s*(\\d{1,2})(?!\\d)");
     private static int reply(ServerPlayer player,String msg) {
         player.sendSystemMessage(Component.literal(msg));
@@ -49,7 +49,15 @@ final class CrewOrders {
         String text = message.strip();
         var words = text.split("\\s+");
         if (LineOrders.handles(words[0])) return LineOrders.command(p,band,words);
-        if (text.equals("进度")) return reply(p,summary(book)+Demand.report(book));
+        if (text.equals("进度")) return reply(p,summary(book)+Demand.report(book)+Response.report(book));
+        if (text.equals("互助") || text.equals("收回互助")) return reply(p,Response.register(p,band,text.equals("互助"),0));
+        if (words.length==2 && words[0].equals("互助供料") && words[1].matches("[1-9][0-9]?"))
+            return reply(p,Response.register(p,band,true,Integer.parseInt(words[1])));
+        if (text.equals("值守站") || text.equals("避难点") || text.equals("机器2") || text.equals("机器3")) {
+            if (!(p.pick(6,1,false) instanceof BlockHitResult hit) || hit.getType()!=HitResult.Type.BLOCK)
+                return reply(p,"请指向要登记的设备或避难点地板");
+            return reply(p,Response.bind(p,band,text,hit));
+        }
         if (text.equals("停供")) {
             var result=Demand.configure(band,p.getUUID(),words,ItemStack.EMPTY);
             data.setDirty();
@@ -225,7 +233,7 @@ final class CrewOrders {
     }
 
     static boolean eligible(HandEntity h,Band band) {
-        return h.isAlive() && !h.isPassenger() && !h.isLeashed() && !h.isTrading() && !h.recovery.urgent()
+        return h.isAlive() && !Response.onDuty(h) && !h.isPassenger() && !h.isLeashed() && !h.isTrading() && !h.recovery.urgent()
                 && band.commander.equals(h.commander()) && band.hands.containsKey(h.getUUID())
                 && band.effectiveOrder(h.getUUID()) == Order.WORK && !h.jobs.delivery.active()
                 && !h.jobs.isCarrying() && h.jobs.freight.isEmpty();
@@ -328,6 +336,9 @@ final class CrewOrders {
             var a=j.getCompound(role);
             if (a.hasUUID("Worker")) result+="\n"+a.getString("Name")+" "+a.getString("Location")+" "+a.getString("Load")+" 氧气 "+a.getInt("Air")+" 秒 "+a.getString("Message")+" "+a.getString("Meal");
         }
+        if (j.contains("Plan") && j.getBoolean("Active") && j.getInt("Need")>0)
+            result+="\n"+j.getString("Plan");
+        if (j.contains("Partner")) result+="\n协产成员 "+j.getString("Partner");
         if (j.contains("Spent")) result+="  采购支出 "+j.getInt("Spent")+" 绿宝石";
         if (j.contains("BaseTaken")) result+="  基地领用 "+j.getInt("BaseTaken")+" 件";
         return result+Workshop.summary(j);

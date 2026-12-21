@@ -59,6 +59,10 @@ final class FactoryWork {
                 else w.pause("维修耗材退回箱已满");
             }
             case "备料" -> {
+                if (w.job.getLong("RequestUntil")>w.now) {
+                    w.actor.putString("Message","等待互助成员带料开机");
+                    return;
+                }
                 String id = w.job.getString("Recipe");
                 var recipe = w.level.getRecipeManager().byKey(ResourceLocation.parse(id)).orElse(null);
                 if (!(recipe instanceof GTRecipe gt)) { w.stage("巡检"); return; }
@@ -69,6 +73,12 @@ final class FactoryWork {
                                     && ingredient.test(item.copyWithCount(required))), required,7,false);
                 if (from == null) return;
                 if (!from.isEmpty()) { w.stage("投料"); return; }
+                if (!w.book.getCompound("Responders").isEmpty() && !w.book.contains("输入箱")
+                        && !w.book.contains("输出箱") && w.job.getLong("AskAfter")<=w.now) {
+                    w.job.putLong("RequestUntil",w.now+160);
+                    w.job.putLong("AskAfter",w.now+300);
+                    return;
+                }
                 if (w.book.contains(Workshop.BOX)) {
                     for (var entry : gt.getInputContents(ItemRecipeCapability.CAP))
                         if (entry.chance>0 && entry.content instanceof Ingredient input)
@@ -126,9 +136,12 @@ final class FactoryWork {
     }
 
     private static void machine(CrewOrder w) {
+        GridPlan.select(w);
         if (!authorized(w,"机器")) return;
         var pos = w.site("机器");
         var line = FactoryGT.line(w.level,pos,w.face("机器"),w.product);
+        if (line.batch()!=null || w.job.getInt("Pending")>0) w.job.putString("Inspecting",w.machineKey());
+        else w.job.remove("Inspecting");
         var held = w.bag.getItem(7);
         if (held.isEmpty()) {
             if (collect(w,line.output())) return;
@@ -159,6 +172,7 @@ final class FactoryWork {
                 w.pause("此面禁止输入，请登记输入箱或重新指定机器输入面 "+pos.toShortString());
                 return;
             }
+            GridPlan.estimate(w,batch);
             w.job.putString("Recipe",batch.id());
             w.job.putInt("Batch",batch.amount());
             w.job.putInt("Yield",batch.produced());
@@ -177,7 +191,7 @@ final class FactoryWork {
         }
     }
 
-    private static void submitted(CrewOrder w) {
+    static void submitted(CrewOrder w) {
         w.job.putInt("Pending",w.job.getInt("Yield"));
         w.job.putInt("Batches",w.job.getInt("Batches")+1);
         w.job.putLong("Sent",w.now);

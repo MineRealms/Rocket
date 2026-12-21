@@ -161,6 +161,14 @@ public final class ResidentBehavior {
         goals.addGoal(-2, new AvoidBlast());
         goals.addGoal(-1, new EmergencyResponse(true));
         goals.addGoal(0, new TerritoryDefense());
+        // The server-side coordinator owns navigation only for a short, renewable emergency shift.
+        goals.addGoal(0, new Goal() {
+            { setFlags(EnumSet.of(Flag.MOVE)); }
+            @Override public boolean canUse() {
+                return mob.getPersistentData().contains("BandfolkResponse") && mob.getTarget()==null
+                        && mob.getPersistentData().getCompound("BandfolkResponse").getLong("Until")>mob.level().getGameTime();
+            }
+        });
         if (role == Role.CASTER || role == Role.GUARD || role == Role.TERRITORY_ONLY)
             goals.addGoal(0, new RaisedTargetDefense());
         goals.addGoal(1, new Defend(!hasGeneralDefense()));
@@ -414,6 +422,14 @@ public final class ResidentBehavior {
         combat.stopBow();
         combat.stopDig();
         combat.clearMovement();
+    }
+
+    // Local volunteers can share supplies and operate an authorized interface. This never hires them.
+    public static boolean volunteer(PathfinderMob mob) {
+        var mind=of(mob);
+        return mind!=null && mind.community!=Community.PROXIMA_FUNGI && mind.active()
+                && !mob.isBaby() && mob.isAlive() && !mob.isSleeping() && mob.getTarget()==null
+                && available(mob,mind);
     }
 
     public static boolean sponsor(PathfinderMob mob, ItemStack sample) {

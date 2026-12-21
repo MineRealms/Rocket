@@ -19,6 +19,16 @@ public final class CrewPort {
     public static CompoundTag request(String op, ServerLevel level, BlockPos at, LivingEntity entity, UUID owner) {
         var reply = new CompoundTag();
         switch (op) {
+            case "volunteer" -> {
+                if (entity instanceof net.minecraft.world.entity.PathfinderMob mob)
+                    reply.putBoolean("Ok",cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.volunteer(mob));
+            }
+            case "hazard" -> {
+                var climate=Habitats.sample(level,at);
+                boolean nativeSafe=entity!=null && (StationService.habitable(entity)
+                        || cn.minerealms.ImmersiveAstra.fauna.VenusFireBatVent.toleratesVenus(entity,level));
+                reply.putBoolean("Safe",nativeSafe || climate.breathable() && climate.temperate());
+            }
             case "sponsor" -> {
                 if (level.getPlayerByUUID(owner) instanceof ServerPlayer player && entity instanceof net.minecraft.world.entity.PathfinderMob resident
                         && player.distanceToSqr(entity)<=9 && player.hasLineOfSight(entity) && !player.isSpectator())

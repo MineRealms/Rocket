@@ -122,6 +122,36 @@ public final class WorkshopTests {
         });
     }
 
+    @GameTest(template="hand_meadow",batch="mutual_aid_permissions")
+    public static void supplyKitHasOnlyOneOwner(GameTestHelper t) {
+        var s=new Site(t,255);
+        var other=new FakePlayer(s.level,new GameProfile(UUID.randomUUID(),"Outsider"));
+        other.moveTo(s.lead.position());
+        other.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.WATER_BUCKET));
+        Response.enlist(other,s.band,s.lead,true);
+        t.assertTrue(!s.lead.getPersistentData().contains(Response.KEY) && other.getMainHandItem().is(Items.WATER_BUCKET),
+                "Untrusted player registered an emergency kit");
+        s.owner.moveTo(s.lead.position());
+        s.owner.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.WATER_BUCKET));
+        Response.enlist(s.owner,s.band,s.lead,true);
+        var manifest=s.band.workOrder.getCompound("Responders");
+        t.assertTrue(manifest.size()==1 && s.owner.getMainHandItem().isEmpty(),"Missing deposit");
+        s.owner.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.WATER_BUCKET));
+        Response.enlist(s.owner,s.band,s.lead,true);
+        Response.enlist(other,s.band,s.lead,false);
+        var saved=s.lead.saveWithoutId(new CompoundTag());
+        var team=BandData.load(BandData.get(s.level).save(new CompoundTag())).owned(s.band.commander);
+        t.assertTrue(Response.ready(saved.getCompound("ForgeData").getCompound(Response.KEY),"Supply")
+                && team.workOrder.getCompound("Responders").getUUID(s.lead.getStringUUID()).equals(s.lead.getUUID())
+                && s.owner.getMainHandItem().is(Items.WATER_BUCKET),"Kit duplicated, lost or stolen");
+        Response.enlist(s.owner,s.band,s.lead,false);
+        Response.enlist(s.owner,s.band,s.lead,false);
+        t.assertTrue(manifest.isEmpty() && s.owner.getInventory().countItem(Items.WATER_BUCKET)==2
+                && !s.lead.getPersistentData().contains(Response.KEY),"Wrong return count");
+        s.done();
+        t.succeed();
+    }
+
     @GameTest(template="hand_meadow",batch="economy_denied")
     public static void noMoneyOrPermissionNoPurchase(GameTestHelper t) {
         var s=new Site(t,246);

@@ -10,6 +10,7 @@ gradle.afterProject { p ->
             def samples = p.providers.gradleProperty('residentTicks').getOrElse('400').toInteger()
             if (samples < 100 || samples > 12000) throw new GradleException("Use 100-12000 ticks per tier")
             systemProperty 'astra.residentTrial', 'true'
+            systemProperty 'astra.responseDrill', p.providers.gradleProperty('responseDrill').getOrElse('false')
             systemProperty 'astra.residentTicks', samples.toString()
             systemProperty 'astra.residentPlayers', p.providers.gradleProperty('residentPlayers').getOrElse('false')
             systemProperty 'astra.verifyResidents', p.providers.gradleProperty('verifyResidents').getOrElse('false')

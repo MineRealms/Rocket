@@ -39,6 +39,28 @@ public final class AlienLoad {
     private static long start, wall;
     private static int[] ages;
     private static int walking, routes;
+    private static Object drill;
+    private static int responseTicks;
+    private static boolean verified;
+
+    private static void emergency(ServerLevel level) {
+        try {
+            if (drill==null) {
+                var type=Class.forName("cn.minerealms.astracivilization.bandfolk.ResponseChecks");
+                drill=type.getConstructor(ServerLevel.class).newInstance(level);
+            }
+            var drillType=drill.getClass();
+            if ((boolean)drillType.getMethod("finished").invoke(drill)) {
+                drillType.getMethod("close").invoke(drill);
+                verified=true;
+                LogUtils.getLogger().info("ALIEN_RESPONSE_OK elapsed={} players={}",responseTicks,level.players().size());
+            } else if (++responseTicks%200==0 || responseTicks==10 || responseTicks==55) {
+                LogUtils.getLogger().info("ALIEN_RESPONSE_PENDING {}",drillType.getMethod("status").invoke(drill));
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Emergency fixture failed",e);
+        }
+    }
     private static final Object[] paths = new Object[TIERS[TIERS.length - 1]];
     private static BlockPos center(int group) {
         return new BlockPos((group % 4) * 24, -60, (group / 4) * 24);
@@ -101,6 +123,7 @@ public final class AlienLoad {
             LogUtils.getLogger().info("ALIEN_TRIAL_END");
             return;
         }
+        if (Boolean.getBoolean("astra.responseDrill") && !verified && tier>=1) emergency(level);
         if (tick == -1) {
             level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, event.getServer());
             level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, event.getServer());

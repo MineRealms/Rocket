@@ -254,6 +254,7 @@ final class HandBrain {
         if (hand.jobs.delivery.active() || carryingOrder || hand.jobs.gatherId != null)
             nextDecision = Math.min(nextDecision, hand.tickCount + 5);
         if (carryingOrder && LunarService.evacuate(level, hand, band)) return;
+        if (Response.onDuty(hand) && hand.getTarget()==null) return;
         updateOrder(band.effectiveOrder(hand.getUUID()));
         var leader = follow.leader(level, band);
         hand.swimFollowing(leader != null && leader.isInWater() && hand.isInWater());
