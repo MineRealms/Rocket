@@ -20,6 +20,12 @@ import net.minecraftforge.registries.ForgeRegistries;
 public final class BaseTrial {
     private final BandData.Band band;
     private SimpleTieredMachine machine;
+    private final boolean cycle=Boolean.getBoolean("astra.colonyTrial");
+    private final boolean midFlight=cycle && Boolean.getBoolean("astra.flightOnly");
+    private Container mine,emergency;
+    private PathfinderMob electrician;
+    private boolean energized;
+    private ColonyTrial colonies;
     private final boolean expand=Boolean.getBoolean("astra.expansionTrial");
     private final BlockPos selected;
     private boolean shorted,supplied,commissioned,obstacle;
@@ -38,7 +44,7 @@ public final class BaseTrial {
         pad(moon,b);
         stock=barrel(space,a.west(4));
         stock.setItem(0,new ItemStack(Items.IRON_BLOCK,11));
-        stock.setItem(1,new ItemStack(Items.IRON_INGOT,9));
+        if (!cycle) stock.setItem(1,new ItemStack(Items.IRON_INGOT,9));
         out=barrel(moon,b.west());
         selected=a.west(2).north(2);
         if (expand) {
@@ -58,7 +64,7 @@ public final class BaseTrial {
         var type=ForgeRegistries.ENTITY_TYPES.getValue(ResourceLocation.parse("immersiveastra:lunar_villager"));
         resident=(PathfinderMob)type.create(moon);
         resident.moveTo(b.north(),0,0);
-        resident.restrictTo(b.north(),3);
+        resident.restrictTo(b.north(),cycle?1:3);
         resident.setPersistenceRequired();
         moon.addFreshEntity(resident);
         var player=player(moon);
@@ -88,6 +94,23 @@ public final class BaseTrial {
         if (expand) {
             bind(space,a.south(),"供给 1 6");
             bind(space,a.west(4),"扩产 自动 LV 11 9");
+            if (cycle) {
+                mine=barrel(space,a.west(4).north(2));
+                mine.setItem(0,new ItemStack(Items.IRON_INGOT,9));
+                bind(space,a.west(4).north(2),"采收 9 9 9");
+                emergency=barrel(space,a.west(3).south(2));
+                bind(space,a.west(3).south(2),"应急箱");
+                emergency.setItem(0,ResponseChecks.cell());
+                electrician=(PathfinderMob)type.create(space);
+                electrician.moveTo(a.west(3).south(),0,0);
+                electrician.setItemSlot(EquipmentSlot.CHEST,MoonOrderCheck.suit());
+                electrician.setPersistenceRequired();
+                space.addFreshEntity(electrician);
+                var issuer=player(space);
+                issuer.moveTo(electrician.position());
+                String joined=Response.enlist(issuer,band,electrician,true);
+                if (!electrician.getPersistentData().contains(Response.KEY)) throw new IllegalStateException(joined);
+            }
             PlanetSupply.configure(player,band,new String[]{"基地","联运","开"});
         }
     }
@@ -99,7 +122,7 @@ public final class BaseTrial {
     private void bind(ServerLevel level,BlockPos pos,String cmd) {
         var p=player(level);
         p.moveTo(pos.above(),0,90);
-        p.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.IRON_BLOCK));
+        p.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(cmd.startsWith("采收")?Items.IRON_INGOT:Items.IRON_BLOCK));
         var result=PlanetSupply.register(p,band,("基地 "+cmd).split(" "),new BlockHitResult(pos.getCenter(),Direction.UP,pos,false));
         if (!result.startsWith("基地已登记") && !result.startsWith("工厂运行")) throw new IllegalStateException(result);
     }
@@ -152,6 +175,14 @@ public final class BaseTrial {
         visitor.moveTo(at.above(),0,90);
         if (Response.bind(visitor,other,"机器2",hit)==null || other.workOrder.contains("机器2"))
             throw new IllegalStateException("other crew took orbital machine");
+        if (Boolean.getBoolean("astra.colonyTrial")) {
+            var collector=PlanetSupply.pos(rules.getCompound(5).getCompound("Destination"));
+            orbit.getChunkAt(collector);
+            if (!PlanetSupply.claimed(band,orbit,collector) || PlanetSupply.store(orbit,band,collector)==null
+                    || PlanetSupply.store(orbit,other,collector)!=null)
+                throw new IllegalStateException("restored collector ownership");
+            LogUtils.getLogger().info("COLONY16_COLLECTOR_OK owner=allowed otherCrew=blocked");
+        }
         LogUtils.getLogger().info("PLANET14_CLAIM_OK repeated=blocked otherCrew=blocked");
         var center=b.south(5);
         for (var pos:BlockPos.betweenClosed(center.offset(-1,0,-1),center.offset(1,0,1)))
@@ -160,6 +191,8 @@ public final class BaseTrial {
 
     public boolean step(int tick) {
         var book=band.workOrder;
+        if (cycle && !midFlight && colonies==null && tick>=320) colonies=new ColonyTrial(band,moon,center.north(5));
+        boolean ready=colonies==null || colonies.step(tick);
         if (tick%150==0) LogUtils.getLogger().info("PLANET14_CREW origin={} age={} ground={} path={} health={} supply={} bags={} {} oxygen={}",
                 runner.position(),runner.tickCount,runner.onGround(),runner.getNavigation().isDone(),runner.getHealth(),
                 stock.countItem(Items.IRON_BLOCK),runner.jobs.freight,builder.jobs.freight,CrewSpace.air(runner));
@@ -183,14 +216,23 @@ public final class BaseTrial {
                         || !(MetaMachine.getMachine(orbit,selected) instanceof SimpleTieredMachine result))
                     throw new IllegalStateException("selection or commissioning failed "+expansion);
                 machine=result;
-                machine.energyContainer.setEnergyStored(machine.energyContainer.getEnergyCapacity());
+                if (!cycle) machine.energyContainer.setEnergyStored(machine.energyContainer.getEnergyCapacity());
+                else if (machine.energyContainer.getEnergyStored()!=0) throw new IllegalStateException("test machine should start offline");
                 commissioned=true;
                 LogUtils.getLogger().info("COLONY15_EXPANSION_OK plots=2 ore=2 compressor=true cable=true location={}",selected);
             }
         }
+        if (cycle && commissioned && !energized && book.getCompound("ResponseLog").getLong("EU")>0) {
+            if (!emergency.isEmpty() || book.getCompound("ResponseLog").getInt("Refills")!=1)
+                throw new IllegalStateException("missing battery debit");
+            energized=true;
+            LogUtils.getLogger().info("COLONY16_POWER_OK zeroEU=true refill=1");
+        }
+        if (cycle && tick%200==0) LogUtils.getLogger().info("COLONY16_STATUS {} output={} power={}",
+                Response.report(book),mine.countItem(Items.IRON_INGOT),machine==null?-1:machine.energyContainer.getEnergyStored());
         var build=rules.getCompound(2);
         var received=rules.getCompound(1);
-        if (expand && !obstacle && build.contains("Center")) {
+        if (expand && !midFlight && !obstacle && build.contains("Center")) {
             if (center.asLong()!=build.getLong("Center")) throw new IllegalStateException("selected the longer haul");
             moon.setBlockAndUpdate(center,Blocks.OBSIDIAN.defaultBlockState());
             obstacle=true;
@@ -226,15 +268,17 @@ public final class BaseTrial {
                 LogUtils.getLogger().info("COLONY15_RESUME_OK inactive builder skipped, returning to site");
             }
         }
-        if(!build.getBoolean("Done"))return false;
+        if(!build.getBoolean("Done") || !ready)return false;
         for(var at:BlockPos.betweenClosed(center.offset(-1,0,-1),center.offset(1,0,1)))
             if(!moon.getBlockState(at).is(Blocks.IRON_BLOCK))throw new IllegalStateException("construction hole");
         if (!restored || !blocked || received.getLong("Stored")!=9 || received.getLong("Assisted")!=9
                 || !out.isEmpty() || stock.countItem(Items.IRON_BLOCK)!=1 || stock.countItem(Items.IRON_INGOT)!=0
                 || !builder.jobs.freight.isEmpty() || !runner.jobs.freight.isEmpty())
-            throw new IllegalStateException("bad depot balance "+office);
+            throw new IllegalStateException("bad depot balance: receipt="+received+" refunded="+blocked
+                    +" restored="+restored+" remaining="+stock.countItem(Items.IRON_BLOCK));
         if (expand && (!reactivated || !commissioned || received.getInt("Changes")!=1 || !received.hasUUID("Adviser")
                 || !received.getUUID("Adviser").equals(resident.getUUID()))) throw new IllegalStateException("missing network reroute");
+        if (cycle && (!energized || !mine.isEmpty())) throw new IllegalStateException("skipped supplies or no debit");
         if (reported) return true;
         reported=true;
         LogUtils.getLogger().info("PLANET14_BASE_OK reserve=1 processed=9 alienDelivered=9 built=9 retainedWall=1 restored=1");

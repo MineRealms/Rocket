@@ -138,7 +138,10 @@ final class CrewOrder {
         return reach(key,pos);
     }
 
+    boolean blockedRoute;
+
     boolean reach(String key,BlockPos pos) {
+        blockedRoute=false;
         if (pos == null) { pause("请在当前维度指定 " + key); return false; }
         if (!level.hasChunkAt(pos)) { pause(key + " 区块暂未加载 " + pos.toShortString()); return false; }
         if (HandStorage.inReach(level, hand, pos)) {
@@ -152,6 +155,7 @@ final class CrewOrder {
         }
         if (hand.brain.routeDeferred(pos) || ++hand.jobs.routeTicks > 48 || !pos.closerToCenterThan(hand.position(),48)) {
             hand.jobs.routeTicks = 0;
+            blockedRoute=true;
             pause(key + " 无安全通道，请玩家清障或打开通道 " + pos.toShortString());
             return false;
         }

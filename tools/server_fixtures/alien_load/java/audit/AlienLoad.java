@@ -109,8 +109,9 @@ public final class AlienLoad {
         if (Boolean.getBoolean("astra.flightOnly")) {
             try {
                 if (++tick<35) return;
-                if (planet==null) planet=new cn.minerealms.ImmersiveAstra.freight.PlanetTrial(level);
-                if (planet.step()) {
+                boolean resume=Boolean.getBoolean("astra.colonyTrial") && Boolean.getBoolean("astra.verifyResidents");
+                if (!resume && planet==null) planet=new cn.minerealms.ImmersiveAstra.freight.PlanetTrial(level);
+                if (resume?cn.minerealms.ImmersiveAstra.freight.PlanetTrial.resume(level,tick):planet.step()) {
                     LogUtils.getLogger().info("ALIEN_TRIAL_END");
                     tier=TIERS.length;
                 }

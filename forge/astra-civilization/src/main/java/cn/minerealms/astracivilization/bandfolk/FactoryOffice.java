@@ -114,6 +114,7 @@ final class FactoryOffice {
     static String report(CompoundTag o) {
         StringBuilder s=new StringBuilder("工厂"+(o.getBoolean("Run")?"运行":"停派")+"  采购余额 "+o.getInt("Funds")+"  已用 "+o.getLong("Paid")
                 +"  保电 "+o.getInt("Floor")+"%  "+o.getString("Service"));
+        ColonyCare.report(o,s);
         if (o.contains("Network")) s.append(o.getBoolean("Network")?" 联运开":" 联运关");
         int i=0;
         for (var entry:o.getList("Rules",10)) {
@@ -125,7 +126,10 @@ final class FactoryOffice {
                 if (r.contains("Source")) s.append(" 来自 ").append(r.getString("Source")).append(" 改线 ").append(r.getInt("Changes"));
                 if (r.contains("Blueprint")) s.append(" ").append(r.getString("Blueprint"));
                 if (r.contains("Chosen")) s.append(" ").append(r.getString("Chosen"));
-                if (r.contains("Receipt")) s.append(" 签收 ").append(r.getLong("Signed")).append(" 入库 ").append(r.getLong("Stored"));
+                if (r.getBoolean("Cycle")) {
+                    s.append(" 库存 ").append(r.getInt("Local")).append("/").append(r.getInt("Target"));
+                    if (r.contains("Seam")) s.append(" 矿点 ").append(r.getList("Seam",10).size());
+                } else if (r.contains("Receipt")) s.append(" 签收 ").append(r.getLong("Signed")).append(" 入库 ").append(r.getLong("Stored"));
                 else if (r.contains("Freight") || r.getString("Mode").equals("供给")) s.append(" 本地 ").append(r.getInt("Local")).append(" 保留 ").append(r.getInt("Keep"));
                 else s.append(" ").append(r.getString("Design")).append(" ").append(r.getInt("Placed")).append("/").append(r.getInt("Target"));
                 s.append(" ").append(r.getString("Note"));
@@ -195,6 +199,8 @@ final class FactoryOffice {
             r.putInt("Forecast",shortage);
             long wait=Math.min(1800,Math.max(0,now-r.getLong("After"))/2);
             r.putInt("Score",r.getInt("Rank")*100+(int)(shortage*100L/Math.max(1,r.getInt("Target")))+(int)wait);
+            if (r.getLong("AskedUntil")>now) r.putInt("Score",r.getInt("Score")+1000);
+            if (r.hasUUID("Porter") && r.getLong("WalkEnd")>=now) r.putInt("Score",r.getInt("Score")+4000);
             candidates.add(r);
         }
         if (candidates.isEmpty()) return;
@@ -231,6 +237,10 @@ final class FactoryOffice {
         for (String field:List.of("Cycles","Misses","Spent","MaxDepth","ProcessMade","DeliveredMB","LiquidIn","LiquidOut"))
             if (r.contains(field)) job.put(field,r.get(field).copy());
         for (String key:List.of("Tank","Fluid","Freight","Depot")) if (r.contains(key)) job.put(key,r.get(key).copy());
+        if (r.getBoolean("Cycle")) {
+            job.putBoolean("Cycle",true);
+            job.put("Destination",r.getCompound("Destination").copy());
+        }
         if (r.contains("Blueprint")) ColonyWorks.start(job,r);
         FactoryFleet.append(book,job);
         r.putString("Note",worker.getName().getString()+" 已接单");

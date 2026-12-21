@@ -165,6 +165,10 @@ final class HandGather {
         return true;
     }
 
+    static boolean extract(CrewOrder w,GatherPlan.Target target,ItemStack tool) {
+        return new HandGather(w.level,w.hand,w.band,null).harvest(target,tool);
+    }
+
     private boolean harvest(GatherPlan.Target target, ItemStack tool) {
         // Protection mods get a cancellable break event, with a non-operator identity and no real player gear.
         var actor = FakePlayerFactory.get(level, new GameProfile(hand.getUUID(), "[Bandfolk]"));

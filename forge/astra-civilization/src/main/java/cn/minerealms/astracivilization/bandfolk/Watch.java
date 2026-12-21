@@ -20,7 +20,7 @@ import static cn.minerealms.astracivilization.bandfolk.Response.*;
 final class Watch {
     private final ServerLevel level;
     private final BandData.Band band;
-    private final CompoundTag book,job,log;
+    private final CompoundTag book,job,log,colony;
     private final List<PathfinderMob> available;
     private final StringJoiner status;
     private final long now;
@@ -31,6 +31,7 @@ final class Watch {
         this.band=band;
         this.log=log;
         book=band.workOrder;
+        colony=ColonyCycle.local(book,level);
         job=book.getCompound("Job");
         available=actors;
         this.status=status;
@@ -40,6 +41,7 @@ final class Watch {
 
     private Watch(Watch parent,CompoundTag order) {
         level=parent.level;
+        colony=parent.colony;
         band=parent.band;
         book=PlanetSupply.view(parent.book,order);
         job=order;
@@ -50,8 +52,12 @@ final class Watch {
         brain=parent.brain;
     }
 
+    private CompoundTag mark(String name) {
+        return ColonyCycle.FACILITIES.contains(name) && colony.contains(name)?colony.getCompound(name):book.getCompound(name);
+    }
+
     private BlockPos location(String name) {
-        var mark=book.getCompound(name);
+        var mark=mark(name);
         if (!level.dimension().location().toString().equals(mark.getString("World"))
                 || mark.hasUUID("Issuer") && !band.canManage(mark.getUUID("Issuer"))) return null;
         var pos=BlockPos.of(mark.getLong("At"));
@@ -87,7 +93,7 @@ final class Watch {
                 || mob instanceof HandEntity h && (h.recovery.urgent() || h.jobs.delivery.active()
                     || h.jobs.gatherId!=null || CrewBrain.building(h,job) || h.jobs.pursuingWork()));
         boolean active=job.getBoolean("Active") && job.hasUUID("Issuer") && band.canManage(job.getUUID("Issuer"));
-        String base=book.contains("值守站") ? "值守站" : active && job.getBoolean("Moon") ? "供氧机" : null;
+        String base=colony.contains("值守站") || book.contains("值守站") ? "值守站" : active && job.getBoolean("Moon") ? "供氧机" : null;
         if (base!=null && location(base)!=null) habitat(base,location(base));
         if (!gt()) return;
         if (job.contains("Lanes")) {
@@ -104,7 +110,8 @@ final class Watch {
     }
 
     private void industrial() {
-        if (job.contains("Depot") && !job.contains("Freight")) return;
+        if (job.contains("Depot") && !job.contains("Freight") && !job.getBoolean("Cycle")) return;
+        if (job.contains("Depot") && colony.getBoolean("Suspended")) return;
         if (!job.getBoolean("Active") || !job.hasUUID("Issuer") || !band.canManage(job.getUUID("Issuer"))
                 || job.contains("Line") || job.getBoolean("Cooperate")) return;
         boolean moon=job.getString("Stage").equals("月面");
@@ -142,7 +149,13 @@ final class Watch {
     }
 
     private void habitat(String name,BlockPos pos) {
+        boolean managed=colony.contains(name);
+        var record=managed?colony:book;
+        var history=managed?colony.getCompound("Watch"):log;
+        if (managed && !colony.contains("Watch")) colony.put("Watch",history);
         var state=CrewSpace.call("read",level,pos,null,band.commander);
+        if (managed && (!record.contains("Checked") || now-record.getLong("Checked")>=20))
+            ColonyCare.sample(record,state,now);
         if (!state.getBoolean("Known")) { status.add("值守设备不可读 "+pos.toShortString()); return; }
         int minimum=state.getInt("MinPower");
         int energy=state.getInt("Power");
@@ -157,26 +170,26 @@ final class Watch {
         }
         // Recharging a low reserve is not another outage. Keep the two thresholds separate.
         boolean crisis=energy<minimum || !need.isEmpty() || !active || !state.getBoolean("Breathable");
-        if (crisis && !book.contains("Outage")) {
-            book.putLong("Outage",now);
+        if (crisis && !record.contains("Outage")) {
+            record.putLong("Outage",now);
             log.putInt("Incidents",log.getInt("Incidents")+1);
             changed();
         }
-        if (energy<minimum*3) book.putBoolean("ChargingStation",true);
-        if (energy>=minimum*8) book.remove("ChargingStation");
-        if (book.getBoolean("ChargingStation"))
+        if (energy<minimum*3) record.putBoolean("ChargingStation",true);
+        if (energy>=minimum*8) record.remove("ChargingStation");
+        if (record.getBoolean("ChargingStation"))
             brain.propose(crisis?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,()->power(name,pos,"供氧抢电"));
         if (!need.isEmpty() && !job.contains("BaseRun"))
             brain.propose(CrewBrain.Goal.LIFE_SUPPORT,()->fluid(name,pos,need));
-        if (now-log.getLong("Sample")<20 && log.contains("Sample")) return;
-        int earlier=log.contains("Pressure")?log.getInt("Pressure"):pressure;
+        if (now-history.getLong("Sample")<20 && history.contains("Sample")) return;
+        int earlier=history.contains("Pressure")?history.getInt("Pressure"):pressure;
         if (active && pressure<earlier) status.add("设备运行但气压下降 "+earlier+"→"+pressure);
-        if (!crisis && pressure>=earlier && (pressure>earlier || pressure>=95) && book.contains("Outage")) {
-            book.remove("Outage");
+        if (!crisis && pressure>=earlier && (pressure>earlier || pressure>=95) && record.contains("Outage")) {
+            record.remove("Outage");
             log.putInt("Restored",log.getInt("Restored")+1);
         }
-        log.putInt("Pressure",pressure);
-        log.putLong("Sample",now);
+        history.putInt("Pressure",pressure);
+        history.putLong("Sample",now);
         changed();
     }
 
@@ -320,11 +333,59 @@ final class Watch {
             if (pos.closerToCenterThan(m.position(),2.75) && NpcStoragePath.canReachFrom(level,m,pos,m.getEyePosition())) return m;
             return null;
         }
+        if (supplier.isEmpty() && options.isEmpty() && replenish(item,check,pos)) return null;
         status.add(task+" 缺人、物资或安全通路");
         return null;
     }
 
-    private Direction face(String name) { return Direction.from3DDataValue(book.getCompound(name).getInt("Face")); }
+    // Only the explicitly authorised public reserve is accessible to volunteers.
+    // Exchange a spent container and its replacement in one server-side visit.
+    private boolean replenish(String item,java.util.function.Predicate<ItemStack> check,BlockPos target) {
+        if (!colony.contains("应急箱") || !Set.of("Supply","Cell","Suit","Tape").contains(item)) return false;
+        var at=location("应急箱");
+        if (at==null) return false;
+        var box=PlanetSupply.store(level,band,at);
+        if (box==null) return false;
+        List<PathfinderMob> candidates=null;
+        for (int slot=0;slot<box.getContainerSize();slot++) {
+            var stock=box.getItem(slot);
+            if (stock.isEmpty() || !item.equals(Response.slot(stock)) || check!=null && !check.test(stock.copyWithCount(1))) continue;
+            // Rank the round trip, not responder NBT iteration order. Keep a local
+            // porter at the dock when a technician is already next to the supplies.
+            if (candidates==null) {
+                record Trip(PathfinderMob mob,double cost) {}
+                candidates=available.stream()
+                        .filter(m->!(m instanceof HandEntity h && CrewOrder.assigned(level,h))
+                                && at.closerToCenterThan(m.position(),32) && target.closerToCenterThan(m.position(),32))
+                        .map(m->new Trip(m,brain.cost(m,at,"领取应急物资",null)
+                                + Math.sqrt(target.distToCenterSqr(m.position()))))
+                        .filter(t->Double.isFinite(t.cost()))
+                        .sorted(Comparator.comparingDouble(Trip::cost)).map(Trip::mob).toList();
+            }
+            for (var actor:candidates) {
+                if (Response.onDuty(actor) && "到港交接".equals(kit(actor).getString("Task"))) continue;
+                var supplies=kit(actor);
+                var old=ItemStack.of(supplies.getCompound(item));
+                if (!old.isEmpty() && (stock.getCount()!=1 || ready(supplies,item) && (check==null || check.test(old)))) continue;
+                if (!approach(actor,at,"领取应急物资",false)) continue;
+                available.remove(actor);
+                status.add(actor.getName().getString()+" 领取应急物资");
+                if (!at.closerToCenterThan(actor.position(),2.75) ||
+                        !NpcStoragePath.canReachFrom(level,actor,at,actor.getEyePosition())) return true;
+                var one=box.removeItem(slot,1);
+                if (one.isEmpty()) return true;
+                if (!old.isEmpty()) box.setItem(slot,old);
+                box.setChanged();
+                supplies.put(item,one.save(new CompoundTag()));
+                log.putInt("Refills",log.getInt("Refills")+1);
+                changed();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Direction face(String name) { return Direction.from3DDataValue(mark(name).getInt("Face")); }
 
     private void power(String name,BlockPos pos,String task) {
         var actor=assign("Cell",task,pos,null);
@@ -369,7 +430,9 @@ final class Watch {
                 || !job.getBoolean("Active") || !job.hasUUID("Issuer") || !team.canManage(job.getUUID("Issuer"))
                 || !gt()) return;
         String name=job.getString("Stage").equals("月面")?"月面机器":job.getString("Inspecting");
-        var mark=team.workOrder.getCompound(name);
+        var mark=job.contains("Depot") ? team.workOrder.getCompound("Office").getCompound("Bases")
+                .getCompound(job.getCompound("Depot").getString("World")).getCompound(name)
+                : team.workOrder.getCompound(name);
         if (name.isEmpty() || !mark.contains("At") || mark.hasUUID("Issuer") && !team.canManage(mark.getUUID("Issuer"))) return;
         var id=job.getUUID("Charging");
         if (!team.workOrder.getCompound("Responders").hasUUID(id.toString())) return;

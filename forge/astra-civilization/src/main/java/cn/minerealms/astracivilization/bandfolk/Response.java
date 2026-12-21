@@ -133,7 +133,7 @@ final class Response {
         return id!=null && id.toString().equals("immersiveastra:hv_eva_kit");
     }
 
-    private static String slot(ItemStack item) {
+    static String slot(ItemStack item) {
         if (item.isEmpty()) return null;
         if (suit(item) && item.hasTag() && item.getTag().getLong("EvaEnergyEU")>=512L*120
                 && item.getTag().getInt("UsedSeconds")<=1680) return "Suit";

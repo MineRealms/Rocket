@@ -36,6 +36,7 @@ final class ProcessPlanner {
     private final FluidStack liquid;
     private record Shortfall(Ingredient input,int amount) {}
     private record Reagent(FluidStack kind,int amount) {}
+    private final List<Ingredient> shortages=new ArrayList<>();
     private IndustryPort starved;
     record Stock(String key,ItemStack kind,int amount) {}
     record Option(CompoundTag lot,double cost,String steps) {}
@@ -98,6 +99,7 @@ final class ProcessPlanner {
         }
         var result=find(w.product,liquid,new ArrayList<>());
         if (result==null) {
+            if (starved==null) ColonyCycle.request(w,shortages);
             if (starved!=null) { inspect(w,starved.key,FactoryOffice.minimum(w,starved,128)); w.job.putBoolean("Blackout",true); }
             String detail=faults.stream().limit(4).collect(java.util.stream.Collectors.joining("，"));
             w.pause("联产等待 "+(detail.isEmpty()?"未找到匹配规格的可执行配方，检查机器、电路与原料":detail));
@@ -224,6 +226,7 @@ final class ProcessPlanner {
         if (!missing.isEmpty() || !reagents.isEmpty()) {
             Option next=null;
             for (var part:missing) {
+                if (w.job.contains("Depot") && shortages.size()<32) shortages.add(part.input());
                 var variants=part.input().getItems();
                 if (variants.length==0) return null;
                 if (path.size()==1) faults.add("缺 "+variants[0].getHoverName().getString()+" 或输入面拒收");

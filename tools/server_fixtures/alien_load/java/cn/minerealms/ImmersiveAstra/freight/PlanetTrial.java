@@ -96,6 +96,38 @@ public final class PlanetTrial {
         LogUtils.getLogger().info("PLANET14_RELOAD_OK trips=1 signed=10 retained=1 port=1 built=9");
     }
 
+    // Second JVM, same save. No respawning crew, restoring stock, issuing orders or topping up the ship.
+    public static boolean resume(ServerLevel level,int tick) {
+        var server=level.getServer();
+        var lunar=server.getLevel(StationService.moon(server));
+        var b=new BlockPos(820,208,820);
+        var data=FreightData.get(server);
+        var receiver=data.port(new FreightAddress(lunar,b));
+        var route=data.route(receiver.id);
+        var station=StationData.get(server).all().stream().filter(s->s.name.equals("Freight QA")).findFirst().orElseThrow();
+        if ((tick==35 || tick%200==0) && route.freighter!=null && !route.sources.isEmpty()) {
+            var plan=route.freighter;
+            var vessel=OrbitalVessels.find(server.overworld(),plan.ship());
+            var src=data.port(route.sources.iterator().next());
+            LogUtils.getLogger().info("COLONY16_CHECK station={} visit={} access={} ship={} home={} src={} dst={} sends={} active={}/{} actor={} own={} seal={}/{}",
+                    station.status,station.canVisit(),station.canAccessCargo(route.owner),InterplanetaryFreight.eligible(vessel,route.owner),
+                    vessel!=null && plan.home().equals(vessel.station()),
+                    plan.source().equals(InterplanetaryFreight.endpoint(server,src.address,route.owner)),
+                    plan.target().equals(InterplanetaryFreight.endpoint(server,receiver.address,route.owner)),
+                    src.sending,src.present,receiver.present,src.authorizes(route.owner),receiver.owner.equals(route.owner),src.sealed,receiver.sealed);
+        }
+        if (tick==35 || tick%200==0) LogUtils.getLogger().info("COLONY16_RESUME tick={} state={} signed={} trips={} fuel={} oxidizer={}",
+                tick,route.status,route.delivered,route.trips,station.fuel,station.oxidizer);
+        if (tick>2500 || route.delivered>10 || route.trips>1 || station.fuel!=7180 || station.oxidizer!=14524)
+            throw new IllegalStateException("lost shipment or duplicate departure "+route.status);
+        if (route.delivered!=10 || route.freighter!=null || receiver.count(route.filter)!=1) return false;
+        for (var p:BlockPos.betweenClosed(b.south(4).west(),b.south(6).east()))
+            if (!lunar.getBlockState(p).is(net.minecraft.world.level.block.Blocks.IRON_BLOCK)) return false;
+        reloaded(level);
+        LogUtils.getLogger().info("COLONY16_RESTART_OK trips=1 signed=10 retained=1 built=9");
+        return true;
+    }
+
     public boolean step() throws ReflectiveOperationException {
         ticks++;
         gravity.changeEnergy(2048);
@@ -125,6 +157,11 @@ public final class PlanetTrial {
         boolean built=(boolean)crew.getClass().getMethod("step",int.class).invoke(crew,ticks);
         if(state.equals("freighter_cruise") && source==1 && received==0 && charge<1000 && previous-station.energy>120000) {
             flew=true;
+            if (Boolean.getBoolean("astra.colonyTrial") && Boolean.getBoolean("astra.flightOnly")) {
+                LogUtils.getLogger().info("COLONY16_SAVE_IN_FLIGHT signed={} trips={} fuel={} oxidizer={}",
+                        route.delivered,route.trips,station.fuel,station.oxidizer);
+                return true;
+            }
             LogUtils.getLogger().info("PLANET14_DEBIT before={} after={} bank={}",previous,station.energy,charge);
         }
         previous=station.energy;

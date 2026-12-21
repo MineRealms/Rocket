@@ -96,6 +96,12 @@ public final class StationLunarPort {
 
     static Map<BlockPos,BlockState> maintenanceCells() { return Blueprint.CELLS; }
 
+    static boolean loaded(ServerLevel level, StationData.Station station) {
+        var origin=station.anchor();
+        for (var offset:Blueprint.CELLS.keySet()) if (!level.hasChunkAt(origin.offset(offset))) return false;
+        return true;
+    }
+
     static boolean intact(ServerLevel level, StationData.Station station) {
         for (var entry : Blueprint.CELLS.entrySet()) {
             var pos = station.anchor().offset(entry.getKey());
