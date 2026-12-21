@@ -328,7 +328,7 @@ final class HandBrain {
         }
         chaseOrigin = null;
         if (order == Order.WORK && !carryingOrder && !hand.jobs.delivery.active())
-            carryingOrder = CrewOrder.latePower(level, hand, band);
+            carryingOrder = CrewOrder.latePower(level, hand, band) || Demand.poll(level, hand, band);
         if (order == Order.WORK && carryingOrder) {
             stopScavenging();
             if (hand.recovery.hungry() && !hand.recovery.urgent()) hand.recovery.feedOnDuty(level,band);

@@ -90,6 +90,59 @@ public final class WorkshopTests {
         }
     }
 
+    @GameTest(template="hand_meadow",batch="standing_stock",timeoutTicks=1900)
+    public static void standingStockBuysOnlyMissingComponents(GameTestHelper t) {
+        var s=new Site(t,258);
+        var market=box(s.level,s.band,Demand.MARKET,s.pad.east(),new ItemStack(Items.COAL,5));
+        s.store.setItem(0,new ItemStack(Items.OAK_LOG,2));
+        s.bench.setItem(0,new ItemStack(Items.EMERALD,5));
+        s.keep(Workshop.BOX,Items.EMERALD);
+        s.keep("仓库",Items.OAK_LOG);
+        s.owner.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.COAL));
+        CrewOrders.command(s.owner,"采购 2 2");
+        s.owner.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.TORCH));
+        CrewOrders.command(s.owner,"常备 协作 4 8");
+        s.sink.setItem(0,new ItemStack(Items.TORCH,4));
+        boolean[] checked={false,false};
+        t.onEachTick(()->{
+            if (!checked[0] && s.job().getString("Stage").equals("库存充足")) {
+                t.assertTrue(market.countItem(Items.COAL)==5 && s.store.countItem(Items.OAK_LOG)==2,"Produced too early");
+                checked[0]=true;
+                s.sink.clearContent();
+            }
+            if (s.job().getInt("Spent")>0 && !checked[1]) { s.reload(); checked[1]=true; }
+        });
+        t.succeedWhen(()->{
+            t.assertTrue(checked[0] && checked[1] && !s.job().getBoolean("Active") && s.sink.countItem(Items.TORCH)==8,
+                    "Automatic stock stalled "+CrewOrders.summary(s.band.workOrder)+Demand.report(s.band.workOrder));
+            t.assertTrue(market.countItem(Items.COAL)==3 && market.countItem(Items.EMERALD)==4
+                    && s.store.countItem(Items.OAK_LOG)==1 && s.bench.countItem(Items.EMERALD)==1
+                    && s.band.workOrder.getList("Prices",10).getCompound(0).getInt("Amount")==0,"Payment or reserve mismatch");
+            s.done();
+        });
+    }
+
+    @GameTest(template="hand_meadow",batch="economy_denied")
+    public static void noMoneyOrPermissionNoPurchase(GameTestHelper t) {
+        var s=new Site(t,246);
+        var market=box(s.level,s.band,Demand.MARKET,s.pad.east(),new ItemStack(Items.COAL,4));
+        var sample=new ItemStack(Items.COAL);
+        s.owner.setItemInHand(InteractionHand.MAIN_HAND,sample);
+        CrewOrders.command(s.owner,"采购 2 2");
+        s.order(Items.COAL,1);
+        var w=new CrewOrder(s.level,s.lead,s.band);
+        Demand.buy(w,s.bench,sample,1);
+        t.assertTrue(market.countItem(Items.COAL)==4,"Bought on credit");
+        s.bench.setItem(0,new ItemStack(Items.EMERALD,4));
+        var rule=w.book.getList("Prices",10).getCompound(0);
+        rule.putUUID("Issuer",UUID.randomUUID());
+        t.assertTrue(!Demand.buy(w,s.bench,sample,2) && s.bench.countItem(Items.EMERALD)==4 && rule.getInt("Amount")==2,
+                "Revoked issuer spent funds");
+        CrewOrders.command(s.owner,"取消");
+        s.done();
+        t.succeed();
+    }
+
     @GameTest(template="hand_meadow",batch="team_hopper",timeoutTicks=1500)
     public static void splitStoresCraftHopperAndReload(GameTestHelper t) {
         var s=new Site(t,258);

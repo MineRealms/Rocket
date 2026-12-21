@@ -93,6 +93,18 @@ public final class NpcLife {
                 || item.is(Items.COOKED_CHICKEN) || item.is(Items.COOKED_PORKCHOP) || item.is(Items.COOKED_COD));
     }
 
+    /** Explicitly donated private supplies. A credit alone is never spendable without a real emerald. */
+    public boolean sponsor(ItemStack stack) {
+        if (supplies == null || stack.isEmpty() || stack.hasTag() || self.isBaby()
+                || !(stack.is(Items.EMERALD) || stack.is(machine ? Items.COPPER_BLOCK : Items.WHEAT) || machine && NpcEconomy.nugget(stack))) return false;
+        var bag = supplies.get();
+        if (!bag.canAddItem(stack.copyWithCount(1))) return false;
+        boolean coin = stack.is(Items.EMERALD);
+        if (!bag.addItem(stack.split(1)).isEmpty()) { stack.grow(1); return false; }
+        if (coin) data().putInt("Purse", Math.min(64, data().getInt("Purse") + 1));
+        return true;
+    }
+
     private boolean usable(ItemStack stack) {
         return machine ? stack.is(Items.COPPER_INGOT) && !stack.hasTag() : staple(stack);
     }
@@ -172,6 +184,40 @@ public final class NpcLife {
         return social.friend(peer.self.getUUID()) || journal.get().getInt("Care") >= 65;
     }
 
+    private boolean payable(NpcLife seller) {
+        return data().getInt("Purse") > 0 && NpcEconomy.stock(supplies.get(), Items.EMERALD) > 0
+                && seller.supplies.get().canAddItem(new ItemStack(Items.EMERALD));
+    }
+
+    private boolean orderFrom(NpcLife maker, boolean commit) {
+        if (quantity() > 0 || self.isBaby() || maker.self.isBaby()) return false;
+        var buyer = supplies.get();
+        var store = maker.supplies.get();
+        int lot = maker.offer(store, buyer);
+        boolean shared = !machine && NpcEconomy.stock(store, Items.WHEAT) < 3
+                && NpcEconomy.hasInputs(store, buyer, false);
+        boolean free = maker.generous(this) || lot < 0 && shared;
+        boolean buy = !free && payable(maker);
+        if (!free && !buy) return false;
+        if (lot < 0 && !NpcEconomy.hasInputs(store, buyer, machine)) return false;
+        if (!commit) return true;
+        if (lot >= 0) buyer.addItem(store.removeItem(lot, 1));
+        else if (!NpcEconomy.make(maker.self, store, buyer, machine)) return false;
+        if (buy) {
+            NpcEconomy.spend(buyer, Items.EMERALD, 1);
+            data().putInt("Purse", data().getInt("Purse") - 1);
+            store.addItem(new ItemStack(Items.EMERALD));
+            data().putInt("Bought", data().getInt("Bought") + 1);
+        }
+        String what = machine ? "备用铜锭" : "口粮";
+        did((buy ? "采购" : "求助得到") + what);
+        maker.did((lot < 0 ? "应求制作" : "卖出") + what);
+        maker.data().putInt("Supplied", maker.data().getInt("Supplied") + 1);
+        data().putLong("NextSwap", now() + 2400);
+        maker.data().putLong("NextSwap", now() + 2400);
+        return true;
+    }
+
     // Called synchronously after checking both actors' availability and line of sight.
     // Only vanilla SimpleContainers with empty destination slots and plain items qualify.
     private boolean exchange(NpcLife peer) {
@@ -180,7 +226,8 @@ public final class NpcLife {
         var b = peer.supplies.get();
         int x = offer(a, b);
         int y = peer.offer(b, a);
-        if (x < 0 && y < 0) return false;
+        if (x < 0 && y < 0 || y < 0 && !generous(peer) || x < 0 && !peer.generous(this))
+            return orderFrom(peer, true) || peer.orderFrom(this, true);
         if (y < 0 && (peer.quantity() > 0 || !generous(peer))) return false;
         if (x < 0 && (quantity() > 0 || !peer.generous(this))) return false;
         if (x >= 0) b.addItem(a.removeItem(x, 1));
@@ -239,7 +286,8 @@ public final class NpcLife {
         int x = offer(supplies.get(), peer.supplies.get());
         int y = offer(peer.supplies.get(), supplies.get());
         return x >= 0 && y >= 0 || x >= 0 && peer.quantity() == 0 && generous(peer)
-                || y >= 0 && quantity() == 0 && peer.generous(this);
+                || y >= 0 && quantity() == 0 && peer.generous(this)
+                || orderFrom(peer, false) || peer.orderFrom(this, false);
     }
 
     double priority(NpcLife peer) {
@@ -345,7 +393,12 @@ public final class NpcLife {
                 return;
             }
         }
-        if (phase.equals("理货") || phase.endsWith("饭")) {
+        if (phase.equals("理货") || phase.endsWith("饭") || phase.equals("值夜")) {
+            if (supplies != null && !self.isBaby() && quantity() < 2
+                    && NpcEconomy.make(self, supplies.get(), null, machine)) {
+                did(machine ? "制作铜锭备件" : "制作面包");
+                return;
+            }
             if (tidy()) { did("归整随身物资"); return; }
             if (quantity() < 2 && supplies != null) { did("清点余量，寻找补给"); return; }
         }
@@ -450,6 +503,9 @@ public final class NpcLife {
         var n = news();
         return "\n作息 " + period() + "  爱好 " + d.getString("Hobby") + "  " + need()
                 + (d.contains("Last") ? "  近期 " + d.getString("Last") : "")
+                + (supplies != null && (d.contains("Purse") || d.contains("Supplied"))
+                    ? "\n采购金 " + Math.min(d.getInt("Purse"), NpcEconomy.stock(supplies.get(), Items.EMERALD))
+                        + "  购入 " + d.getInt("Bought") + "  供货 " + d.getInt("Supplied") : "")
                 + (n == null ? "" : "\n听说  " + n.getString("News") + "  可信度 " + n.getInt("Confidence") + "/5");
     }
 }

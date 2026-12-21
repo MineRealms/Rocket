@@ -56,7 +56,7 @@ public final class AlienLoad {
         ServerLevel level = event.getServer().overworld();
         if (Boolean.getBoolean("astra.verifyResidents")) {
             if (++tick < 120) return;
-            int restored = 0, records = 0, oldTies = 0, hobbies = 0;
+            int restored = 0, records = 0, oldTies = 0, hobbies = 0, ledgers = 0;
             boolean remembered = false;
             for (int i = 0; i < TIERS[TIERS.length - 1]; i++) {
                 var entity = level.getEntity(new UUID(54321, i + 300));
@@ -64,6 +64,12 @@ public final class AlienLoad {
                     restored++;
                     var book = mob.getPersistentData().getCompound("AstraResidentLessons");
                     if (!book.isEmpty()) records++;
+                    if (mob.getPersistentData().contains("TrialMoney")) {
+                        var life=book.getCompound("Life");
+                        if (life.getInt("Purse")+life.getInt("Bought")!=mob.getPersistentData().getInt("TrialMoney"))
+                            throw new AssertionError("Incorrect personal allowance after reload "+mob.getUUID());
+                        ledgers++;
+                    }
                     if (mob.getPersistentData().contains("TrialHobby")) {
                         if (!mob.getPersistentData().getString("TrialHobby").equals(book.getCompound("Life").getString("Hobby")))
                             throw new AssertionError("Personality changed for " + mob.getUUID());
@@ -89,6 +95,7 @@ public final class AlienLoad {
             if (!remembered) throw new AssertionError("Lost saved grudge or its source");
             LogUtils.getLogger().info("ALIEN_RELOADED active={} memories={} oldContacts={} grudge={} hobbies={}",
                     restored, records, oldTies, remembered, hobbies);
+            LogUtils.getLogger().info("ALIEN_LEDGER_RELOAD count={}",ledgers);
             if (restored != TIERS[TIERS.length - 1] || records == 0) throw new AssertionError("Missing saved residents");
             tier = TIERS.length;
             LogUtils.getLogger().info("ALIEN_TRIAL_END");
@@ -154,10 +161,18 @@ public final class AlienLoad {
         }
         if (active != crowd.size()) throw new AssertionError("Inactive NPCs: " + (crowd.size() - active));
         int connected = 0, stories = 0, hobbies = 0, activeLives = 0;
+        int purses=0, trades=0, supplied=0;
         var interests = new java.util.HashSet<String>();
         for (var mob : crowd) {
             var book = mob.getPersistentData().getCompound("AstraResidentLessons");
             var life = book.getCompound("Life");
+            if (life.contains("Purse")) {
+                purses++;
+                trades+=life.getInt("Bought");
+                if (life.getInt("Purse")+life.getInt("Bought")!=1) throw new AssertionError("Duplicate budget");
+                mob.getPersistentData().putInt("TrialMoney",1);
+            }
+            supplied+=life.getInt("Supplied");
             if (life.contains("Hobby")) {
                 hobbies++;
                 interests.add(life.getString("Hobby"));
@@ -174,6 +189,7 @@ public final class AlienLoad {
         }
         LogUtils.getLogger().info("ALIEN_SOCIAL connected={} histories={} hobbies={} types={} activities={}",
                 connected, stories, hobbies, interests.size(), activeLives);
+        LogUtils.getLogger().info("ALIEN_MARKET purses={} purchases={} supplied={}",purses,trades,supplied);
         if (++tier == TIERS.length) {
             // Synthetic event after measurement. No guaranteed natural attack in a peaceful arena.
             var subject = new ResidentMind(crowd.get(0)).social;
@@ -199,6 +215,12 @@ public final class AlienLoad {
             mob.moveTo(p.getX() + (i % 5) * 3 - 5.5, p.getY(), p.getZ() + (i / 5 % 4) * 3 - 4.5, 0, 0);
             if (!(mob instanceof ResidentBehavior.Resident r) || r.residentBehavior() == null || !level.addFreshEntity(mob))
                 throw new AssertionError(id);
+            // Real private supplies, with no world inventory access granted by the trial.
+            if (i%20 < 10 && i%10 != 5) {
+                var bunch=new ItemStack(Items.WHEAT,3);
+                level.setBlockAndUpdate(mob.blockPosition().north(),Blocks.CRAFTING_TABLE.defaultBlockState());
+                for (int n=0;n<3;n++) ResidentBehavior.sponsor(mob,bunch);
+            } else ResidentBehavior.sponsor(mob,new ItemStack(Items.EMERALD));
             crowd.add(mob);
         }
         walking = routes = 0;

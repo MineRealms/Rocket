@@ -14,7 +14,7 @@ import static cn.minerealms.astracivilization.bandfolk.BandData.*;
 
 final class CrewOrders {
     static final Set<String> SITES = Set.of(Workshop.BOX,WorkshopFurnace.KEY,LineOrders.BOX,"仓库","仓库2","仓库3","食物箱","原料箱","成品仓","交付箱","机器","维护仓","工具箱",
-            "备件箱","输入箱","输出箱","集合点","基地仓","供氧机","安全点","月面维护仓","月面机器","月球维修箱","后备箱","后备箱2");
+            "备件箱","输入箱","输出箱","集合点","基地仓","供氧机","安全点","月面维护仓","月面机器","月球维修箱","后备箱","后备箱2",Demand.MARKET);
     private static final Pattern TARGET = Pattern.compile("(?:补到|月球需要|生产|补货|月球|协作)\\s*(\\d{1,2})(?!\\d)");
     private static int reply(ServerPlayer player,String msg) {
         player.sendSystemMessage(Component.literal(msg));
@@ -26,6 +26,21 @@ final class CrewOrders {
         var level = p.serverLevel();
         if (message.equals("公共维护仓") || message.equals("捐胶带"))
             return ModList.get().isLoaded("gtceu") ? reply(p,WorkshopCare.register(p,message)) : reply(p,"需要 GTCEu");
+        if (message.strip().equals("资助")) {
+            var eye = p.getEyePosition();
+            var ray = p.getViewVector(1).scale(3);
+            var hit = ProjectileUtil.getEntityHitResult(p,eye,eye.add(ray),p.getBoundingBox().expandTowards(ray).inflate(1),
+                    e -> e instanceof net.minecraft.world.entity.PathfinderMob && p.hasLineOfSight(e),9);
+            if (hit == null || !(hit.getEntity() instanceof net.minecraft.world.entity.PathfinderMob mob)
+                    || !mob.isAlive() || mob.getTarget()!=null || p.distanceToSqr(mob)>9)
+                return reply(p,"请靠近并对准空闲居民");
+            boolean ok = mob instanceof HandEntity h
+                    ? (h.commander()==null || BandData.get(level).managed(p.getUUID(),h.commander())!=null)
+                        && h.mind.social.life.sponsor(p.getMainHandItem())
+                    : CrewSpace.call("sponsor",level,mob.blockPosition(),mob,p.getUUID()).getBoolean("Ok");
+            if (ok) p.getInventory().setChanged();
+            return reply(p,ok ? "已资助一件私人生产或采购物资" : "请检查权限、背包和普通小麦、铜粒、铜块或绿宝石样品");
+        }
         var data = BandData.get(level);
         var band = data.managed(p.getUUID(),null);
         if (band == null) return reply(p,"仅队长或已授权的管理员能派单");
@@ -34,7 +49,12 @@ final class CrewOrders {
         String text = message.strip();
         var words = text.split("\\s+");
         if (LineOrders.handles(words[0])) return LineOrders.command(p,band,words);
-        if (text.equals("进度")) return reply(p,summary(book));
+        if (text.equals("进度")) return reply(p,summary(book)+Demand.report(book));
+        if (text.equals("停供")) {
+            var result=Demand.configure(band,p.getUUID(),words,ItemStack.EMPTY);
+            data.setDirty();
+            return reply(p,result);
+        }
         if (text.equals("换装")) return reply(p,CrewSpace.resupply(p,band));
         if (text.equals("登船") || text.equals("确认发射"))
             return reply(p,CrewSpace.board(p,band));
@@ -53,6 +73,7 @@ final class CrewOrders {
                 if (!present && band.hands.containsKey(actor.getUUID("Worker")))
                     return reply(p,"携货伙计未加载，为保留货物请先到达所在区块");
             }
+            if (job.contains("Threshold")) book.remove("StockRules");
             job.putBoolean("Active",false);
             job.putString("Stage","取消");
             for (String slot : Workshop.ACTORS) {
@@ -71,7 +92,10 @@ final class CrewOrders {
             if (!(p.pick(6,1,false) instanceof BlockHitResult hit) || hit.getType()!=HitResult.Type.BLOCK)
                 return reply(p,"请对准要登记的方块");
             var pos = hit.getBlockPos();
-            boolean backup = text.equals("后备箱") || text.equals("后备箱2") || text.equals(Workshop.BOX);
+            boolean backup = text.equals("后备箱") || text.equals("后备箱2") || text.equals(Workshop.BOX) || text.equals(Demand.MARKET);
+            if (text.equals(Demand.MARKET) && (!level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.BARREL)
+                    || !sameDimensionAdjacent(book.getCompound(Workshop.BOX),level,pos)))
+                return reply(p,"请指向与协作箱水平相邻的独立寄售木桶");
             if ((text.equals(LineOrders.BOX) || backup) && (!level.mayInteract(p,pos) || HandStorage.locked(level,pos)
                     || HandStorage.streetBin(level,pos) || !(level.getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.ChestBlock
                     || level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.BARREL))))
@@ -103,6 +127,7 @@ final class CrewOrders {
             bind(book,text,level,pos,hit.getDirection());
             data.setDirty();
             if (text.equals(Workshop.BOX)) return reply(p,"协作箱 "+pos.toShortString()+"，侧面贴工作台。已授权本队协作使用仓库和原料箱，支持格雷缺料求助。手持样品 /ia crew 协作 16");
+            if (text.equals(Demand.MARKET)) return reply(p,"寄售木桶已登记，手持商品样品 /ia crew 采购 单价 总件数");
             if (backup) return reply(p,text+" "+pos.toShortString()+" 已授权施工取料和借工具。旁边放工作台可消耗圆石、铁锭和木棍制作镐或斧。");
             return reply(p,text+"  "+level.dimension().location()+" "+pos.toShortString()+" "+hit.getDirection());
         }
@@ -112,6 +137,7 @@ final class CrewOrders {
             return reply(p,"已解除 "+words[1]);
         }
         if (text.equals("清单重置")) {
+            Demand.configure(band,p.getUUID(),new String[]{"停供"},ItemStack.EMPTY);
             book.remove("KeepPump");book.remove("Supplies"); book.remove("Keep");book.remove("First");book.remove("Second");
             data.setDirty();
             return reply(p,"已清空补给、保留量和人员选择");
@@ -142,10 +168,12 @@ final class CrewOrders {
             return reply(p,text+"  "+hit.getEntity().getName().getString());
         }
         ItemStack sample = p.getMainHandItem();
+        var policy = Demand.configure(band,p.getUUID(),words,sample);
+        if (policy != null) { data.setDirty(); return reply(p,policy); }
         if (words.length == 3 && (words[0].equals("补给") || words[0].equals("保留"))) {
             boolean keep = words[0].equals("保留");
             boolean source = Set.of("仓库","仓库2","仓库3","原料箱","交付箱","工具箱","备件箱").contains(words[1])
-                    || keep && Set.of("食物箱","后备箱","后备箱2",Workshop.BOX).contains(words[1])
+                    || keep && Set.of("食物箱","后备箱","后备箱2",Workshop.BOX,Demand.MARKET).contains(words[1])
                     || keep && words[1].equals(LineOrders.BOX) && ModList.get().isLoaded("gtceu");
             if (!source
                     || sample.isEmpty() || !words[2].matches("[1-9][0-9]?")) return reply(p,"手持样品并指定地面来源和数量");
@@ -300,6 +328,8 @@ final class CrewOrders {
             var a=j.getCompound(role);
             if (a.hasUUID("Worker")) result+="\n"+a.getString("Name")+" "+a.getString("Location")+" "+a.getString("Load")+" 氧气 "+a.getInt("Air")+" 秒 "+a.getString("Message")+" "+a.getString("Meal");
         }
+        if (j.contains("Spent")) result+="  采购支出 "+j.getInt("Spent")+" 绿宝石";
+        if (j.contains("BaseTaken")) result+="  基地领用 "+j.getInt("BaseTaken")+" 件";
         return result+Workshop.summary(j);
     }
 

@@ -29,6 +29,10 @@ final class FactoryChecks {
     }
 
     static void factory(GameTestHelper t,boolean moon,boolean flight,boolean fallback,boolean cooperate) {
+        factory(t,moon,flight,fallback,cooperate,false);
+    }
+
+    static void factory(GameTestHelper t,boolean moon,boolean flight,boolean fallback,boolean cooperate,boolean economy) {
         var level = t.getLevel();
         level.setDayTime(2000);
         var base = t.absolutePos(new BlockPos(2,1,3)).atY(230);
@@ -62,6 +66,12 @@ final class FactoryChecks {
             var keep=new net.minecraft.nbt.CompoundTag();
             keep.put("S1",row);
             book.put("Keep",keep);
+        }
+        var counter=economy ? box(level,band,Demand.MARKET,base.east(2).south(2),FactoryGT.tape().copyWithCount(2)) : null;
+        if (economy) {
+            box(level,band,Workshop.BOX,base.east().south(2),new ItemStack(Items.EMERALD,2));
+            Demand.configure(band,band.commander,new String[]{"采购","2","1"},FactoryGT.tape());
+            store.setItem(2,new ItemStack(Items.TORCH,3));
         }
         var primary = box(level,band,"工具箱",base.east(6).north(2),ItemStack.EMPTY);
         var tools = fallback ? box(level,band,"备件箱",base.east(7).south(3),ItemStack.EMPTY) : primary;
@@ -100,9 +110,9 @@ final class FactoryChecks {
             var row=pump.save(new net.minecraft.nbt.CompoundTag());
             row.putString("Box","备件箱");row.putInt("Amount",1);list.put("S1",row);
             if (flight) {
-                tools.setItem(1,new ItemStack(Items.WATER_BUCKET));
+                if (!economy) tools.setItem(1,new ItemStack(Items.WATER_BUCKET));
                 tools.setItem(2,new ItemStack(Items.IRON_PICKAXE));
-                var fluid = new ItemStack(Items.WATER_BUCKET).save(new net.minecraft.nbt.CompoundTag());
+                var fluid = new ItemStack(economy ? Items.TORCH : Items.WATER_BUCKET).save(new net.minecraft.nbt.CompoundTag());
                 fluid.putString("Box","工具箱");fluid.putInt("Amount",1);list.put("S2",fluid);
                 var kit = new ItemStack(Items.IRON_PICKAXE).save(new net.minecraft.nbt.CompoundTag());
                 kit.putString("Box","工具箱");kit.putInt("Amount",1);list.put("S3",kit);
@@ -132,7 +142,7 @@ final class FactoryChecks {
             }
             if (events[0]>0 && events[1]==0 && job.getCompound("A").getString("Message").contains("缺格雷胶带")) {
                 events[1]=level.getGameTime();
-                tools.setItem(0,FactoryGT.tape().copyWithCount(2));
+                if (!economy) tools.setItem(0,FactoryGT.tape().copyWithCount(2));
             }
             if (events[1]>0 && !repair.hasMaintenanceProblems() && job.getBoolean("Checked") && events[2]==0) {
                 events[2]=level.getGameTime();
@@ -162,7 +172,9 @@ final class FactoryChecks {
                     && raw.countItem(Items.COPPER_INGOT)==2 && store.countItem(wire.getItem())==0
                     && (!fallback || primary.isEmpty() && ((Container)level.getBlockEntity(base.east(7).north(2)))
                             .countItem(Items.COPPER_INGOT)==1)
-                    && tools.countItem(FactoryGT.tape().getItem())==1 && job.getInt("TapeUsed")==1
+                    && (economy ? counter.countItem(FactoryGT.tape().getItem())==1 && counter.countItem(Items.EMERALD)==2
+                    && job.getInt("Spent")==2 && store.countItem(Items.TORCH)==2
+                    : tools.countItem(FactoryGT.tape().getItem())==1) && job.getInt("TapeUsed")==1
                     && job.getInt("Cycles")==3 && job.getInt("Batches")==3 && !repair.hasMaintenanceProblems(),
                     "Ledger mismatch "+CrewOrders.summary(book)+" events="+Arrays.toString(events));
             if (cooperate) {
@@ -179,7 +191,7 @@ final class FactoryChecks {
                     "Wrong manifest");
             com.mojang.logging.LogUtils.getLogger().info("ORDER_FACTORY_OK moon={} copper=3 wire=16 tape=1 events={}",moon,Arrays.toString(events));
             if (flight) {
-                try { trip[0]=new MoonOrderCheck(t,band,h,b,base,wire); }
+                try { trip[0]=new MoonOrderCheck(t,band,h,b,base,wire,economy); }
                 catch (ReflectiveOperationException ex) { throw new IllegalStateException(ex); }
                 t.assertTrue(false,"Waiting on lunar delivery");
             }

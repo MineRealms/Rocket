@@ -416,6 +416,12 @@ public final class ResidentBehavior {
         combat.clearMovement();
     }
 
+    public static boolean sponsor(PathfinderMob mob, ItemStack sample) {
+        var mind = of(mob);
+        return mind != null && mind.active() && available(mob,mind) && mob.isAlive() && mob.getTarget()==null
+                && mind.learning.social.life.sponsor(sample);
+    }
+
     SimpleContainer inventory() {
         if (mob instanceof AbstractVillager villager) return villager.getInventory();
         if (supplies == null) {

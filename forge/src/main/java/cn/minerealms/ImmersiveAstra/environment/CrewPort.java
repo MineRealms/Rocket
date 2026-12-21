@@ -19,6 +19,11 @@ public final class CrewPort {
     public static CompoundTag request(String op, ServerLevel level, BlockPos at, LivingEntity entity, UUID owner) {
         var reply = new CompoundTag();
         switch (op) {
+            case "sponsor" -> {
+                if (level.getPlayerByUUID(owner) instanceof ServerPlayer player && entity instanceof net.minecraft.world.entity.PathfinderMob resident
+                        && player.distanceToSqr(entity)<=9 && player.hasLineOfSight(entity) && !player.isSpectator())
+                    reply.putBoolean("Ok",cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.sponsor(resident,player.getMainHandItem()));
+            }
             case "moon" -> reply.putBoolean("Moon", level.dimension().equals(StationService.moon(level.getServer())));
             case "access" -> reply.putBoolean("Allow", level.hasChunkAt(at) && Habitats.mayModify(level,at,owner));
             case "check", "board" -> {

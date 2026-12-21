@@ -24,13 +24,15 @@ final class Workshop {
     static final List<String> HELPERS = List.of("H1","H2","H3");
     static final List<String> ACTORS = List.of("A","B","H1","H2","H3");
     private static final List<String> STORES = List.of("仓库","仓库2","仓库3","原料箱");
-    private static final int SLOT = 5;
+    private final int slot;
     private final CrewOrder w;
     private final CompoundTag request, memories;
     private final ItemStack target;
 
     private Workshop(CrewOrder w) {
         this.w=w;
+        // A moon manifest already owns slots 1-6, including the usual workshop pouch.
+        slot=w.role.equals("A") && w.stage().equals("装货") ? 7 : 5;
         request=w.job.getCompound("Workshop");
         memories=request.getCompound("Stores");
         target=ItemStack.of(request.getCompound("Item"));
@@ -188,7 +190,7 @@ final class Workshop {
         boolean making=task.equals("制作");
         String key=returning || making ? BOX : claim.getString("Site");
         var pos=w.site(key);
-        if (!returning && !w.bag.isEmpty()) { w.pause("背包已有货物，等待核对"); return; }
+        if (!returning && (w.role.equals("A") && w.stage().equals("装货") ? !w.bag.getItem(slot).isEmpty() : !w.bag.isEmpty())) { w.pause("背包已有货物，等待核对"); return; }
         int elapsed=WorkLessons.pulse(claim,w.now);
         boolean allowed=safe(key);
         boolean arrived=allowed && HandStorage.inReach(w.level,w.hand,pos);
@@ -227,14 +229,14 @@ final class Workshop {
         }
         if (returning) {
             var item=ItemStack.of(claim.getCompound("Item"));
-            var freight=w.bag.getItem(SLOT);
+            var freight=w.bag.getItem(slot);
             if (!CrewOrder.same(item,freight) || freight.getCount()!=item.getCount()) {
                 w.pause("实物与领料记录不符，请核对背包"); return;
             }
-            var n=w.put(box,SLOT,freight.getCount());
+            var n=w.put(box,slot,freight.getCount());
             w.job.putInt("Hauled",w.job.getInt("Hauled")+n);
-            if (!w.bag.getItem(SLOT).isEmpty()) {
-                claim.put("Item",w.bag.getItem(SLOT).save(new CompoundTag()));
+            if (!w.bag.getItem(slot).isEmpty()) {
+                claim.put("Item",w.bag.getItem(slot).save(new CompoundTag()));
                 w.pause("协作箱已满，保留未交材料"); return;
             }
             var manager=lead();
@@ -275,14 +277,14 @@ final class Workshop {
                 observe(key,box);
                 finish("库存发生变化，撤销预留 "+key); return;
             }
-            int moved=w.take(key,box,item,item.getCount(),SLOT);
+            int moved=w.take(key,box,item,item.getCount(),slot);
             observe(key,box);
             if (moved==0) { finish(key+" 未取到，重新核对"); return; }
             claim.putString("Task","送回");
             claim.putLong("From",w.hand.blockPosition().asLong());
-            claim.put("Item",w.bag.getItem(SLOT).save(new CompoundTag()));
+            claim.put("Item",w.bag.getItem(slot).save(new CompoundTag()));
             claim.put("Reserved",claim.getCompound("Item").copy());
-            w.actor.putString("Message","正在运送 "+label(w.bag.getItem(SLOT)));
+            w.actor.putString("Message","正在运送 "+label(w.bag.getItem(slot)));
         }
     }
 
@@ -420,7 +422,7 @@ final class Workshop {
 
     private void dispatch() {
         if (pending()) return;
-        if (!w.bag.getItem(SLOT).isEmpty()) { w.pause("还有未交材料，请核对货单"); return; }
+        if (!w.bag.getItem(slot).isEmpty()) { w.pause("还有未交材料，请核对货单"); return; }
         // A player can resolve the shortage at the original destination too.
         // Yield back to the parent for an on-site recount, never during a transfer.
         if (request.contains("Review") && w.now>=request.getLong("Review")) {
@@ -472,6 +474,7 @@ final class Workshop {
                     sites.forEach(memories::remove);
                     request.putLong("NextSurvey",w.now+160);
                 }
+                if (blocked == null && procure(box,local,total)) return;
                 if (!request.contains("Review")) request.putLong("Review",w.now+220);
                 String lack=new ItemStack(plan.missing).getHoverName().getString()+" ×"+plan.shortage;
                 w.pause("协作缺 "+lack+"，请补料或提供成品"+(blocked==null?"":"，"+blocked+" 无安全通道或未获准"));
@@ -479,6 +482,12 @@ final class Workshop {
             }
         }
         request.remove("Review");
+        if (request.getBoolean("FuelNeeded") && plan.pull.isEmpty()
+                && WorkshopFurnace.FUEL.stream().noneMatch(f -> local.getOrDefault(f,0)>0)
+                && blocked==null) {
+            for (var fuel:WorkshopFurnace.FUEL)
+                if (Demand.buy(w,box,new ItemStack(fuel),1)) return;
+        }
         if (!plan.pull.isEmpty()) {
             var tasks=new ArrayList<Task>();
             sites.sort(Comparator.comparingDouble(k->Math.sqrt(w.site(k).distSqr(w.site(BOX)))
@@ -504,6 +513,35 @@ final class Workshop {
         }
         var made=new ItemStack(item(plan.next.getString("Output")),plan.next.getInt("Yield"));
         offer(List.of(new Task("制作",BOX,made,plan.next)));
+    }
+
+    // Re-run the bounded planner against only quoted stock. Buy one material for a
+    // feasible route, then replan against actual stock before making another payment.
+    private boolean procure(Container box,Map<Item,Integer> local,Map<Item,Integer> total) {
+        if (!w.book.contains("Prices") || !safe(Demand.MARKET)) return false;
+        var pos = w.site(Demand.MARKET);
+        if (pos.distManhattan(w.site(BOX))!=1 || !w.level.getBlockState(pos).is(Blocks.BARREL)) return false;
+        var market=w.box(Demand.MARKET);
+        if (market==null) return true;
+        var quoted=new HashMap<>(total);
+        var items=new ArrayList<Item>();
+        for (var tag:w.book.getList("Prices",10)) {
+            var row=(CompoundTag)tag;
+            var sample=ItemStack.of(row);
+            if (!plain(sample) || Demand.allowance(w,false,sample)==null) continue;
+            int n=Math.min(row.getInt("Amount"),CrewOrder.count(market,sample)-w.reserve(Demand.MARKET,sample));
+            if (n<=0) continue;
+            items.add(sample.getItem());
+            quoted.merge(sample.getItem(),n,Integer::sum);
+        }
+        if (items.isEmpty()) return false;
+        var priced=plan(local,quoted);
+        if (priced.missing!=null) return false;
+        for (var item:items) {
+            int need=priced.pull.getOrDefault(item,0)-total.getOrDefault(item,0)+local.getOrDefault(item,0);
+            if (need>0 && Demand.buy(w,box,new ItemStack(item),need)) return true;
+        }
+        return false;
     }
 
     private Plan plan(Map<Item,Integer> local,Map<Item,Integer> total) {
@@ -539,7 +577,7 @@ final class Workshop {
 
     private void resume(Container box,int n) {
         String next=request.getString("Resume");
-        int slot=switch(next) { case "投料" -> 7; case "施工" -> 6; default -> 0; };
+        int slot=switch(next) { case "投料","转补" -> 7; case "维护" -> 8; case "施工" -> 6; default -> 0; };
         if (!w.bag.getItem(slot).isEmpty() || w.take(BOX,box,target,n,slot)!=n) {
             w.pause("交接数量变化，请核对协作箱和背包"); return;
         }

@@ -35,6 +35,13 @@ public final class CrewOrderTests {
     }
 
 
+    @GameTest(template="hand_meadow",batch="gt_demand",timeoutTicks=3200)
+    public static void paidRepairAndLocalOxygen(GameTestHelper t) {
+        if (ModList.get().isLoaded("gtceu") && ModList.get().isLoaded("immersiveastra"))
+            FactoryChecks.factory(t,true,true,false,false,true);
+        else t.succeed();
+    }
+
     @GameTest(template="hand_meadow",batch="gt_team",timeoutTicks=2600)
     public static void teamFeedsWiremill(GameTestHelper t) {
         if (ModList.get().isLoaded("gtceu")) FactoryChecks.factory(t,false,false,false,true); else t.succeed();

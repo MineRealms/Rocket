@@ -24,12 +24,23 @@ final class FactoryWork {
                         "维护仓", item -> same(item,FactoryGT.tape()),1,8,false);
                 if (from == null) return;
                 if (!from.isEmpty()) {
+                    w.job.remove("AskedTape");
                     w.job.putString("TapeFrom",from);
                     w.stage("维护");
                     return;
                 }
+                // A resupply at the original toolbox wins over a new paid or crafted batch.
+                if (w.job.getBoolean("AskedTape") && Workshop.begin(w,FactoryGT.tape(),1,"维护")) {
+                    w.job.putString("TapeFrom",Workshop.BOX);
+                    w.pause("确认维护仓故障，缺格雷胶带，请求工坊协作");
+                    return;
+                }
+                w.job.putBoolean("AskedTape",true);
                 w.stage("巡检");
                 w.pause("确认维护仓故障，缺格雷胶带，补齐后继续");
+                // Empty sites become eligible again after 40 ticks. Do not interpret the
+                // planner's cooldown as a second on-site confirmation of a shortage.
+                w.hand.jobs.dispatchAfter=w.now+45;
             }
             case "维护", "复核维护" -> {
                 if (!authorized(w,"维护仓")) return;
@@ -215,7 +226,8 @@ final class FactoryWork {
             if (repair(w,key,i)) w.job.putBoolean("LunarTape",true);
             return;
         }
-        w.pause("月面维护仓确有故障，等待携带维修胶带的同伴，保留月球维修箱");
+        if (!LunarService.request(w,"胶带",item -> same(item,FactoryGT.tape())))
+            w.pause("月面维护仓确有故障，等待携带维修胶带的同伴，保留月球维修箱");
     }
 
     private FactoryWork() {}

@@ -75,6 +75,11 @@ final class LunarService {
             return;
         }
         w.actor.remove("Retreat");
+        if (w.job.contains("BaseRun") && w.now>=w.job.getCompound("BaseRun").getLong("Until")) w.job.remove("BaseRun");
+        if (w.job.contains("BaseRun") && w.job.getCompound("BaseRun").getString("Runner").equals(w.role)) {
+            collect(w);
+            return;
+        }
         if (!w.job.getBoolean("ServiceDone")) {
             if (w.book.contains("月面维护仓") && !w.job.getBoolean("LunarGT")) {
                 if (ModList.get().isLoaded("gtceu")) FactoryWork.lunar(w);
@@ -199,7 +204,90 @@ final class LunarService {
             w.actor.putString("Message","实际补入"+need+" "+delta+" mB，等待复查");
             return;
         }
+        int tankSlot=need.equals("水")?1:0;
+        if (request(w,need,stack -> FluidUtil.getFluidContained(stack).map(fluid ->
+                tank.isFluidValid(tankSlot,fluid)
+                && tank.fill(fluid,net.minecraftforge.fluids.capability.IFluidHandler.FluidAction.SIMULATE)==fluid.getAmount())
+                .orElse(false))) return;
         w.pause("设备缺"+need+"，等待带罐同伴或玩家补给 "+w.site("供氧机").toShortString());
+    }
+
+    // One request per team. Only actual readings at the equipment can create it.
+    static boolean request(CrewOrder w,String reason,java.util.function.Predicate<ItemStack> accepts) {
+        if (!w.book.contains("BaseSupply") || w.site("基地仓")==null) return false;
+        if (w.job.contains("BaseRun")) {
+            w.actor.putString("Message","等待同伴从基地仓取 "+w.job.getCompound("BaseRun").getString("Need"));
+            return true;
+        }
+        for (String role:ROLES) {
+            var actor=w.job.getCompound(role);
+            if (!actor.hasUUID("Worker")) continue;
+            if (!(w.level.getEntity(actor.getUUID("Worker")) instanceof HandEntity worker)) {
+                w.pause("同伴暂未加载，先核对在途补给"); return true;
+            }
+            for (int i=1;i<=6;i++) {
+                var item=worker.jobs.freight.getItem(i);
+                if (!item.isEmpty() && accepts.test(item)) {
+                    w.pause("等待携带"+reason+"的同伴处理"); return true;
+                }
+            }
+        }
+        for (var entry:w.book.getList("BaseSupply",10)) {
+            var row=(CompoundTag)entry;
+            var sample=ItemStack.of(row);
+            if (sample.isEmpty() || !accepts.test(sample) || row.getInt("Amount")<=0
+                    || Demand.allowance(w,true,sample)==null) continue;
+            String best=null;
+            double score=Double.MAX_VALUE;
+            for (String name:ROLES) {
+                var candidate=w.job.getCompound(name);
+                if (!candidate.getBoolean("Outside") || candidate.getBoolean("Retreat")
+                        || !candidate.hasUUID("Worker") || !(w.level.getEntity(candidate.getUUID("Worker")) instanceof HandEntity h)
+                        || !h.isAlive() || h.isPassenger() || h.getTarget()!=null || h.recovery.urgent()
+                        || w.band.effectiveOrder(h.getUUID())!=BandData.Order.WORK || space(h)<0
+                        || CrewSpace.air(h)<budget(new CrewOrder(w.level,h,w.band))) continue;
+                double cost=Math.sqrt(w.site("基地仓").distToCenterSqr(h.position()))
+                        + h.mind.assignmentCost(HandMind.Skill.MOON) + h.mind.lessons.routeCost(h.blockPosition(),w.site("基地仓"));
+                if (cost<score) { score=cost; best=name; }
+            }
+            if (best==null) { w.pause("没有氧气和背包余量充足的同伴"); return true; }
+            var request=sample.copyWithCount(1).save(new CompoundTag());
+            request.putString("Runner",best);
+            request.putString("Need",reason);
+            request.putLong("Until",w.now+300);
+            w.job.put("BaseRun",request);
+            w.actor.putString("Message","向"+w.job.getCompound(best).getString("Name")+"求助补给 "+reason);
+            return true;
+        }
+        return false;
+    }
+
+    private static int space(HandEntity worker) {
+        for (int i=1;i<=6;i++) if (worker.jobs.freight.getItem(i).isEmpty()) return i;
+        return -1;
+    }
+
+    private static void collect(CrewOrder w) {
+        var task=w.job.getCompound("BaseRun");
+        var supply=ItemStack.of(task);
+        var row=Demand.allowance(w,true,supply);
+        int slot=space(w.hand);
+        if (row==null || row.getInt("Amount")<1 || slot<0 || w.now>=task.getLong("Until")
+                || w.job.getBoolean("ServiceDone") || task.getString("Need").equals("胶带") && w.job.getBoolean("LunarGT")) {
+            w.job.remove("BaseRun");
+            return;
+        }
+        var box=w.box("基地仓");
+        if (box==null) return;
+        if (count(box,supply)<=row.getInt("Min") || w.take("基地仓",box,supply,1,slot)!=1) {
+            w.job.remove("BaseRun");
+            w.pause("基地仓缺货或触及保留量 "+supply.getHoverName().getString());
+            return;
+        }
+        row.putInt("Amount",row.getInt("Amount")-1);
+        w.job.putInt("BaseTaken",w.job.getInt("BaseTaken")+1);
+        w.actor.putString("Message","领到 "+task.getString("Need")+"，回设备复检");
+        w.job.remove("BaseRun");
     }
 
     private LunarService() {}

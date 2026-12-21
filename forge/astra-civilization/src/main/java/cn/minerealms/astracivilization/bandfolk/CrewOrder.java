@@ -245,13 +245,32 @@ final class CrewOrder {
             return;
         }
         if (role.equals("B")) { pack(); return; }
+        if (stage().equals("转补")) {
+            var key=job.getString("ReturnSupply");
+            var dest=box(key);
+            if (dest==null) return;
+            put(dest,7,64);
+            if (!bag.getItem(7).isEmpty()) { pause(key+" 放不下代制补给"); return; }
+            job.remove("ReturnSupply");
+            job.remove("PackHelp");
+            stage("装货");
+            return;
+        }
         switch (stage()) {
             case "清点" -> {
                 var dest = box("交付箱");
                 if (dest == null) return;
                 int missing = Math.max(0, job.getInt("Count") - count(dest, product));
                 job.putInt("Need", missing);
-
+                if (job.contains("Threshold") && !job.getBoolean("Triggered")) {
+                    if (job.getInt("Count") - missing >= job.getInt("Threshold")) {
+                        job.putInt("Need",0);
+                        stage("库存充足");
+                        job.putBoolean("Active",false);
+                        return;
+                    }
+                    job.putBoolean("Triggered",true);
+                }
                 if (missing == 0) ready();
                 else if (job.getBoolean("Cooperate")) {
                     if (!Workshop.begin(this,product,missing,"交货")) pause("请检查协作箱和目标样品");
@@ -392,6 +411,21 @@ final class CrewOrder {
             actor.putBoolean("Packed", true);
         }
         var list = job.getCompound("Supplies");
+        if (job.contains("PackHelp")) {
+            String key = job.getString("PackHelp");
+            var row = list.getCompound(key);
+            if (role.equals("A") && stage().equals("装货")) {
+                if (!bag.getItem(7).isEmpty()) { pause("转补槽占用，请核对原料"); return; }
+                var store = box(row.getString("Box"));
+                if (store==null) return;
+                var sample = ItemStack.of(row);
+                int need = row.getInt("Short") - Math.max(0,count(store,sample)-reserve(row.getString("Box"),sample));
+                if (need <= 0) { job.remove("PackHelp"); return; }
+                if (Workshop.begin(this,sample,need,"转补")) job.putString("ReturnSupply",row.getString("Box"));
+                else { job.remove("PackHelp"); pause("缺少可制作补给或协作箱"); }
+            } else actor.putString("Message","等待同伴补齐 "+row.getString("Box"));
+            return;
+        }
         for (int i = 1; i <= 6; i++) {
             var row = list.getCompound("S"+i);
             if (!row.getString("Carrier").equals(role)) continue;
@@ -402,7 +436,12 @@ final class CrewOrder {
             if (store == null) return;
             var sample = ItemStack.of(row);
             int moved = take(from, store, sample, need, i);
-            if (moved < need) pause(from + " 缺 " + sample.getHoverName().getString() + "×" + (need-moved)
+            if (moved < need && book.contains(Workshop.BOX) && WorkshopRecipes.plain(sample)) {
+                row.putInt("Short",need-moved);
+                job.putString("PackHelp","S"+i);
+                job.getCompound("A").remove("Ready");
+                actor.putString("Message","求助补给 "+sample.getHoverName().getString()+" ×"+(need-moved));
+            } else if (moved < need) pause(from + " 缺 " + sample.getHoverName().getString() + "×" + (need-moved)
                     + "，另保留 " + reserve(from,sample));
             return;
         }

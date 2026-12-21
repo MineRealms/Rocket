@@ -41,9 +41,12 @@ final class MoonOrderCheck {
         return armor;
     }
 
-    MoonOrderCheck(GameTestHelper t,BandData.Band band,HandEntity one,HandEntity two,BlockPos pad,ItemStack wire)
+    private final boolean economy;
+
+    MoonOrderCheck(GameTestHelper t,BandData.Band band,HandEntity one,HandEntity two,BlockPos pad,ItemStack wire,boolean economy)
             throws ReflectiveOperationException {
         this.t=t;
+        this.economy=economy;
         this.band=band;
         this.wire=wire;
         first=one.getUUID();
@@ -71,6 +74,14 @@ final class MoonOrderCheck {
         controller.load(tag);
         CrewOrders.bind(band.workOrder,"供氧机",moon,device,Direction.WEST);
         warehouse=CrewOrderTests.box(moon,band,"基地仓",at.east(10).south(4),ItemStack.EMPTY);
+        // GameTests share the real Moon dimension. A previous flight can leave a
+        // barrel here, even though the overworld structure was reset.
+        warehouse.clearContent();
+        if (economy) {
+            warehouse.setItem(0,new ItemStack(Items.WATER_BUCKET));
+            warehouse.setItem(1,new ItemStack(Items.WATER_BUCKET));
+            Demand.configure(band,band.commander,new String[]{"基地领用","1","2"},new ItemStack(Items.WATER_BUCKET));
+        }
         var groundPilot=new FakePlayer(earth,new com.mojang.authlib.GameProfile(band.commander,"CrewCaptain"));
         groundPilot.moveTo(pad,0,0);
         earth.addNewPlayer(groundPilot);
@@ -137,9 +148,15 @@ final class MoonOrderCheck {
         if (j.getBoolean("Active")) return false;
         t.assertTrue(returned && equipped && j.getBoolean("ServiceDone") && j.getInt("Filled")==1000 && j.getInt("Delivered")==16
                 && warehouse.countItem(wire.getItem())==16 && warehouse.countItem(Items.BUCKET)==1
-                && warehouse.countItem(Items.IRON_PICKAXE)==1 && warehouse.countItem(Items.WATER_BUCKET)==0
+                && warehouse.countItem(Items.IRON_PICKAXE)==1 && warehouse.countItem(Items.WATER_BUCKET)==(economy?1:0)
+                && (!economy || j.getInt("BaseTaken")==1 && warehouse.countItem(Items.TORCH)==1
+                && band.workOrder.getList("BaseSupply",10).getCompound(0).getInt("Amount")==1)
                 && a.jobs.freight.isEmpty() && b.jobs.freight.isEmpty() && CrewSpace.air(a)<1800,
-                "Moon balances incorrect "+CrewOrders.summary(band.workOrder));
+                "Moon balances incorrect "+CrewOrders.summary(band.workOrder)+" water="+warehouse.countItem(Items.WATER_BUCKET)
+                +" kits="+warehouse.countItem(Items.IRON_PICKAXE)+" empty="+warehouse.countItem(Items.BUCKET)
+                +" torches="+warehouse.countItem(Items.TORCH)+" rules="+band.workOrder.getList("BaseSupply",10));
+        if (economy) com.mojang.logging.LogUtils.getLogger().info(
+                "ORDER_SUPPLY_OK cost=2 tape=1 torch=1 crew=2 waterWithdrawals=1 waterReserve=1 wire=16");
         com.mojang.logging.LogUtils.getLogger().info("ORDER_MOON_OK seats=2 uid=2 retreat=true suitWait={} filled=1000 wire=16 tank={}",
                 equipped,j.getString("Readings"));
         moon.removePlayerImmediately(pilot,Entity.RemovalReason.DISCARDED);

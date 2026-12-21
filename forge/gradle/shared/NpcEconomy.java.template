@@ -1,0 +1,105 @@
+package @PACKAGE@;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.TransientCraftingContainer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.Blocks;
+
+/** Small local batches in private bags. Only the two participants are ever involved. */
+final class NpcEconomy {
+    private NpcEconomy() {}
+
+    static int stock(SimpleContainer bag, Item item) {
+        int n = 0;
+        for (int i = 0; i < bag.getContainerSize(); i++) {
+            var stack = bag.getItem(i);
+            if (stack.is(item) && !stack.hasTag()) n += stack.getCount();
+        }
+        return n;
+    }
+
+    static void spend(SimpleContainer bag, Item item, int n) {
+        for (int i = 0; i < bag.getContainerSize() && n > 0; i++) {
+            var stack = bag.getItem(i);
+            if (stack.is(item) && !stack.hasTag()) n -= bag.removeItem(i, n).getCount();
+        }
+    }
+
+    static boolean nugget(ItemStack stack) {
+        return !stack.isEmpty() && !stack.hasTag() && (stack.is(net.minecraftforge.common.Tags.Items.NUGGETS)
+                || net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().contains("nugget"))
+                && (stack.getTags().anyMatch(t -> t.location().getPath().equals("nuggets/copper"))
+                || net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().equals("copper_nugget"));
+    }
+
+    private static Item nuggets(SimpleContainer maker, SimpleContainer buyer) {
+        for (int i=0; i<maker.getContainerSize(); i++) {
+            var s=maker.getItem(i);
+            if (nugget(s) && stock(maker,s.getItem())+(buyer==null ? 0 : stock(buyer,s.getItem()))>=9) return s.getItem();
+        }
+        return null;
+    }
+
+    static boolean hasInputs(SimpleContainer maker, SimpleContainer buyer, boolean machine) {
+        if (machine) return stock(maker, Items.COPPER_BLOCK) > 0 || nuggets(maker,buyer)!=null;
+        int grain = stock(maker, Items.WHEAT);
+        return grain > 0 && (grain >= 3 || buyer != null && grain + stock(buyer, Items.WHEAT) >= 3);
+    }
+
+    private static boolean nearTable(ServerLevel level, PathfinderMob maker) {
+        var at = maker.blockPosition();
+        for (var pos : BlockPos.withinManhattan(at, 2, 1, 2)) {
+            if (level.hasChunkAt(pos) && level.getBlockState(pos).is(Blocks.CRAFTING_TABLE)
+                    && pos.closerToCenterThan(maker.position(), 2.7)
+                    && NpcStoragePath.canReachFrom(level, maker, pos, maker.getEyePosition())) return true;
+        }
+        return false;
+    }
+
+    // Validate the active datapack, real output and all remainders before withdrawing anything.
+    static boolean make(PathfinderMob worker, SimpleContainer maker, SimpleContainer buyer, boolean machine) {
+        if (!(worker.level() instanceof ServerLevel level) || !hasInputs(maker, buyer, machine)) return false;
+        var small = machine ? nuggets(maker, buyer) : null;
+        var input = !machine ? Items.WHEAT : small != null ? small : Items.COPPER_BLOCK;
+        var output = machine ? Items.COPPER_INGOT : Items.BREAD;
+        int cost = machine ? small != null ? 9 : 1 : 3;
+        var recipient = buyer == null ? maker : buyer;
+        if (!recipient.canAddItem(new ItemStack(output)) || cost>1 && !nearTable(level, worker)) return false;
+        var grid = new TransientCraftingContainer(new AbstractContainerMenu(null, -1) {
+            @Override public boolean stillValid(Player p) { return false; }
+            @Override public ItemStack quickMoveStack(Player p, int slot) { return ItemStack.EMPTY; }
+        }, 3, 3);
+        for (int i = 0; i < cost; i++) grid.setItem(i, new ItemStack(input));
+        var recipe = level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid, level).orElse(null);
+        if (recipe == null || recipe.isSpecial()
+                || recipe.getRemainingItems(grid).stream().anyMatch(s -> !s.isEmpty())) return false;
+        var result = recipe.assemble(grid, level.registryAccess());
+        if (!result.is(output) || result.hasTag() || result.getCount() != (cost == 1 ? 9 : 1)) return false;
+        int surplus = buyer == null ? result.getCount() : result.getCount() - 1;
+        if (surplus > 0 && !fits(maker, result, surplus)) return false;
+        int own = Math.min(cost, stock(maker, input));
+        spend(maker, input, own);
+        if (own < cost) spend(buyer, input, cost - own);
+        if (buyer != null) buyer.addItem(result.split(1));
+        if (!result.isEmpty()) maker.addItem(result);
+        return true;
+    }
+
+    private static boolean fits(SimpleContainer bag, ItemStack kind, int count) {
+        int cap = Math.min(bag.getMaxStackSize(), kind.getMaxStackSize());
+        for (int i = 0; i < bag.getContainerSize() && count > 0; i++) {
+            var stack = bag.getItem(i);
+            if (stack.isEmpty()) count -= cap;
+            else if (ItemStack.isSameItemSameTags(stack, kind)) count -= cap - stack.getCount();
+        }
+        return count <= 0;
+    }
+}

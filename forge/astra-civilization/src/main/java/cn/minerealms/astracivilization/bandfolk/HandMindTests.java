@@ -198,6 +198,41 @@ public final class HandMindTests {
         a.mind.social.idle(t.getLevel(), HandEntity.class, h -> h == b ? b.mind.social : null);
     }
 
+    @GameTest(template="hand_meadow", batch="economy_grain")
+    public static void neighboursPoolGrainOnRequest(GameTestHelper t) {
+        t.getLevel().setDayTime(3000);
+        var pos=site(t);
+        var a=person(t,pos);
+        var b=person(t,pos.east(2));
+        t.setBlock(pos.north(),Blocks.CRAFTING_TABLE);
+        var wheat=new ItemStack(Items.WHEAT,3);
+        t.assertTrue(a.mind.social.life.sponsor(wheat) && a.mind.social.life.sponsor(wheat)
+                && b.mind.social.life.sponsor(wheat) && wheat.isEmpty(),"Donation duplicated");
+        meet(t,a,b);
+        t.assertTrue(a.getInventory().countItem(Items.WHEAT)+b.getInventory().countItem(Items.WHEAT)==0
+                && a.getInventory().countItem(Items.BREAD)+b.getInventory().countItem(Items.BREAD)==1,
+                "Missing shared batch "+a.getInventory()+" "+b.getInventory());
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow", batch="economy_pay")
+    public static void personalCoinPaysOnce(GameTestHelper t) {
+        t.getLevel().setDayTime(3000);
+        var pos=site(t);
+        var a=person(t,pos);
+        var b=person(t,pos.east(2));
+        b.mind.report();
+        b.getPersistentData().getCompound(HandMind.KEY).putInt("Care",10);
+        var coin=new ItemStack(Items.EMERALD);
+        t.assertTrue(a.mind.social.life.sponsor(coin) && coin.isEmpty(),"No purse");
+        b.getInventory().setItem(0,new ItemStack(Items.CARROT,3));
+        meet(t,a,b);
+        t.assertTrue(a.getInventory().countItem(Items.CARROT)==1 && b.getInventory().countItem(Items.EMERALD)==1
+                && a.getInventory().countItem(Items.EMERALD)==0 && b.getInventory().countItem(Items.CARROT)==2,
+                "Paid order did not balance "+a.getInventory()+" "+b.getInventory());
+        t.succeed();
+    }
+
     @GameTest(template="hand_meadow", batch="life_barter")
     public static void neighboursBarterOnlyRealSurplus(GameTestHelper t) {
         t.getLevel().setDayTime(3000);

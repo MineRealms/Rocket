@@ -100,7 +100,9 @@ public final class ResidentGameTests {
 
     @GameTest(template = "drift_empty", batch = "alien_hidden_store", timeoutTicks = 540)
     public static void antWalksAroundAnObstructionBeforeReportingMissingWood(GameTestHelper test) {
+        if (warmingUp(test,ResidentGameTests::antWalksAroundAnObstructionBeforeReportingMissingWood)) return;
         floor(test);
+        test.getLevel().setDayTime(3000);
         var level = test.getLevel();
         var post = test.absolutePos(new BlockPos(4, 3, 7));
         var store = post.north(2);
@@ -531,7 +533,9 @@ public final class ResidentGameTests {
 
     @GameTest(template = "drift_empty", batch = "alien_raised_enemy", timeoutTicks = 180)
     public static void unarmedResidentApproachesAndDigsBeneathRaisedMonster(GameTestHelper test) {
+        if (warmingUp(test,ResidentGameTests::unarmedResidentApproachesAndDigsBeneathRaisedMonster)) return;
         floor(test);
+        test.getLevel().setDayTime(3000);
         var level = test.getLevel();
         var post = test.absolutePos(new BlockPos(4, 3, 5));
         level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
@@ -544,6 +548,7 @@ public final class ResidentGameTests {
         monster.setNoAi(true);
         monster.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
         // Spawn equipment and yaw are random. This case specifically needs a melee-only observer.
+        defender.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
         defender.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
         face(defender, monster.getEyePosition());
         monster.getAttribute(Attributes.MAX_HEALTH).setBaseValue(50);
@@ -702,7 +707,10 @@ public final class ResidentGameTests {
 
     @GameTest(template = "drift_empty", batch = "alien_social")
     public static void antsComfortFriendsWithoutBefriendingEnemies(GameTestHelper test) {
+        if (warmingUp(test,ResidentGameTests::antsComfortFriendsWithoutBefriendingEnemies)) return;
         floor(test);
+        // Test social preference during visiting hours, not during a private hobby or rest.
+        test.getLevel().setDayTime(10400);
         var pos = new BlockPos(5, 3, 5);
         var home = test.absolutePos(pos);
         test.getLevel().setBlockAndUpdate(home, Civilization.HOOFPRINTS.get().defaultBlockState());
@@ -718,7 +726,11 @@ public final class ResidentGameTests {
         carer.tickCount = 120 - Math.floorMod(carer.getId(), 40);
         ResidentBehavior.tick(new net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent(carer));
         test.assertTrue(a.social.bond(friend.getUUID()) == 1 && b.social.bond(carer.getUUID()) == 1
-                && enemy.social.bond(carer.getUUID()) == 0, "Idle introductions crossed faction boundaries or never ran");
+                && enemy.social.bond(carer.getUUID()) == 0, "Idle introductions crossed faction boundaries or never ran"
+                + " at="+carer.blockPosition()+" friend="+friend.blockPosition()
+                + " visible="+carer.hasLineOfSight(friend)+" found="+(test.getLevel().getEntity(friend.getUUID())==friend)
+                + " ally="+a.social.bond(friend.getUUID())+" enemy="+enemy.social.bond(carer.getUUID())
+                + " state="+carer.getPersistentData());
         for (int i = 0; i < 2; i++) a.social.receipt(b.social, true);
         test.assertTrue(a.social.friend(friend.getUUID()), "No friendship from shared work");
         var attacker = test.spawnWithNoFreeWill(EntityType.HUSK, pos.east(3));
@@ -771,6 +783,7 @@ public final class ResidentGameTests {
 
     @GameTest(template = "drift_empty", batch = "civilization_risk_judgment")
     public static void civiliansJudgeHostileStrengthAndNearbyAllies(GameTestHelper test) {
+        if (warmingUp(test,ResidentGameTests::civiliansJudgeHostileStrengthAndNearbyAllies)) return;
         floor(test);
         var post = test.absolutePos(new BlockPos(5, 3, 5));
         var porter = test.spawn(Civilization.PORTER.get(), new BlockPos(5, 3, 5));
@@ -791,7 +804,10 @@ public final class ResidentGameTests {
         test.assertTrue(mind.shouldRetreat(foe, false), "An unrelated resident counted as combat support");
         var ally = test.spawn(Civilization.ENGINEER.get(), new BlockPos(7, 3, 4));
         ally.restrictTo(post, 10);
-        test.assertTrue(!mind.shouldRetreat(foe, false), "A visible, armed ally did not improve the worker's chances");
+        test.assertTrue(!mind.shouldRetreat(foe, false), "A visible, armed ally did not improve the worker's chances"
+                + " found="+(test.getLevel().getEntity(ally.getUUID())==ally)
+                + " visible="+NpcCombat.canNotice(porter,ally)+" target="+ally.hasLineOfSight(foe)
+                + " armed="+ally.getMainHandItem()+" damage="+ally.getAttributeValue(Attributes.ATTACK_DAMAGE));
         ally.setPos(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(3, 3, 5))));
         test.assertTrue(mind.shouldRetreat(foe, false), "An ally behind the worker counted as visible support");
         ally.setPos(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(7, 3, 4))));
@@ -803,8 +819,58 @@ public final class ResidentGameTests {
         test.succeed();
     }
 
+    @GameTest(template = "drift_empty", batch = "resident_production")
+    public static void localProductionOnDemand(GameTestHelper test) {
+        if (warmingUp(test,ResidentGameTests::localProductionOnDemand)) return;
+        floor(test);
+        var level = test.getLevel();
+        level.setDayTime(3000);
+        var pos = new BlockPos(5, 3, 5);
+        var post = test.absolutePos(pos);
+        level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
+        level.setBlockAndUpdate(post.west().north(), Blocks.CRAFTING_TABLE.defaultBlockState());
+        for (var type : java.util.List.of("venus_resident", "lunar_villager", "pump_engineer", "europa_medusan",
+                "proxima_ant_grower", "mercury_solar_clerk")) {
+            boolean machine = type.equals("mercury_solar_clerk");
+            var a = spawn(test,type,pos.west());
+            var b = spawn(test,type,pos.east());
+            a.restrictTo(post,8);
+            b.restrictTo(post,8);
+            var maker = ResidentBehavior.of(a).inventory();
+            var buyer = ResidentBehavior.of(b).inventory();
+            maker.clearContent();
+            buyer.clearContent();
+            var one = new ResidentMind(a).social;
+            var two = new ResidentMind(b).social;
+            for (int i=0;i<3;i++) one.receipt(two,true);
+            var raw = new ItemStack(Items.WHEAT, 3);
+            if (machine) {
+                // Some packs disable unpacking copper blocks, but allow a full grid of copper nuggets.
+                raw = level.getRecipeManager().getAllRecipesFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING)
+                        .stream().filter(r -> r.getResultItem(level.registryAccess()).is(Items.COPPER_INGOT)
+                                && r.getIngredients().size()==9 && r.getIngredients().get(0).getItems().length>0)
+                        .map(r -> r.getIngredients().get(0).getItems()[0].copyWithCount(9)).findFirst()
+                        .orElse(new ItemStack(Items.COPPER_BLOCK));
+            }
+            var material=raw.getItem();
+            int excess=raw.is(Items.COPPER_BLOCK) ? 8 : 0;
+            while (!raw.isEmpty()) test.assertTrue(ResidentBehavior.sponsor(a,raw),"Could not donate "+type);
+            face(a,b.position());
+            a.tickCount = 120 - Math.floorMod(a.getId(),40);
+            ResidentBehavior.tick(new net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent(a));
+            var result = machine ? Items.COPPER_INGOT : Items.BREAD;
+            test.assertTrue(buyer.countItem(result)==1 && maker.countItem(result)==excess
+                    && maker.countItem(material)==0,
+                    "Unbalanced "+type+" "+maker+" "+buyer);
+            a.discard();
+            b.discard();
+        }
+        test.succeed();
+    }
+
     @GameTest(template = "drift_empty", batch = "resident_market")
     public static void barterUsesLocalPocketsAndMechanicalSpares(GameTestHelper test) {
+        if (warmingUp(test,ResidentGameTests::barterUsesLocalPocketsAndMechanicalSpares)) return;
         floor(test);
         var level = test.getLevel();
         level.setDayTime(3000);
@@ -1022,6 +1088,18 @@ public final class ResidentGameTests {
 
     private static BlockHitResult hit(BlockPos pos) {
         return new BlockHitResult(Vec3.atCenterOf(pos).add(0, .5, 0), Direction.UP, pos, false);
+    }
+
+    // Across a chunk boundary blocks can be readable before the entity lookup is populated.
+    private static boolean warmingUp(GameTestHelper test, java.util.function.Consumer<GameTestHelper> retry) {
+        for (int x : new int[]{1,13}) for (int z : new int[]{1,12}) {
+            var at=test.absolutePos(new BlockPos(x,3,z));
+            if (test.getTick()>=3 && test.getLevel().isPositionEntityTicking(at)) continue;
+            test.assertTrue(test.getTick()<30,"Test settlement not ticking "+at);
+            test.runAfterDelay(1,() -> retry.accept(test));
+            return true;
+        }
+        return false;
     }
 
     private static void floor(GameTestHelper test) {
