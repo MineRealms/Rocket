@@ -13,6 +13,9 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public final class FreightPortBlockEntity extends BlockEntity implements IUIHolder {
     private UUID owner;
+    private UUID socketId = UUID.randomUUID();
+
+    UUID socketId() { return socketId; }
     FreightSignal.Metric metric = FreightSignal.Metric.STOCK;
     FreightSignal.Operation operation = FreightSignal.Operation.AT_LEAST;
     int operand = 1;
@@ -109,6 +112,7 @@ public final class FreightPortBlockEntity extends BlockEntity implements IUIHold
     @Override
     protected void loadAdditional(CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
+        if (tag.hasUUID("SocketId")) socketId = tag.getUUID("SocketId");
         if (tag.hasUUID("Owner")) owner = tag.getUUID("Owner");
         if (tag.contains("SignalMetric")) {
             metric = FreightSignal.Metric.values()[Math.floorMod(tag.getInt("SignalMetric"), FreightSignal.Metric.values().length)];
@@ -123,6 +127,7 @@ public final class FreightPortBlockEntity extends BlockEntity implements IUIHold
     @Override
     protected void saveAdditional(CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
+        tag.putUUID("SocketId", socketId);
         if (owner != null) tag.putUUID("Owner", owner);
         if (role() == FreightBlocks.Role.PROCESSOR || role() == FreightBlocks.Role.RELAY) {
             tag.putInt("SignalMetric", metric.ordinal());

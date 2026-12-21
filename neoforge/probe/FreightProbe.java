@@ -565,8 +565,6 @@ public final class FreightProbe {
         BlockPos tx = source.west(2);
         BlockPos outputWire = destination.west();
         BlockPos rx = destination.west(2);
-        ground.setBlockAndUpdate(inputWire, FreightBlocks.RED_WIRE.get().defaultBlockState());
-        space.setBlockAndUpdate(outputWire, FreightBlocks.GREEN_WIRE.get().defaultBlockState());
         var relay = FreightBlocks.RELAY.get();
         for (var entry : java.util.Map.of(ground, tx, space, rx).entrySet()) {
             entry.getKey().setBlockAndUpdate(entry.getValue(), relay.defaultBlockState());
@@ -585,22 +583,29 @@ public final class FreightProbe {
         var heartbeat = method(signal, "heartbeat", tile, ServerLevel.class);
         var permit = method(signal, "permits", ServerLevel.class, BlockPos.class, UUID.class);
         var operator = player.getUUID();
-        // Adjacent chunks belong to the fixture and are explicitly warmed by the test.
-        for (var direction : Direction.values()) {
-            ground.getChunkAt(inputWire.relative(direction));
-            space.getChunkAt(outputWire.relative(direction));
-        }
+        var coil = new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("immersiveastra", "signal_wire_coil")), 8);
+        player.setShiftKeyDown(false);
+        click(ground, player, coil, source);
+        click(ground, player, coil, tx);
+        click(space, player, coil, rx);
+        click(space, player, coil, destination);
+        check(ground.isEmptyBlock(inputWire) && space.isEmptyBlock(outputWire), "wire span occupied a block");
         heartbeat.invoke(null, transmitter, ground);
         check(Boolean.TRUE.equals(permit.invoke(null, space, destination, operator)), "relay failed across dimensions");
-        check(Boolean.FALSE.equals(permit.invoke(null, space, destination, UUID.randomUUID())), "foreign dispatcher read green signal");
+        check(Boolean.FALSE.equals(permit.invoke(null, space, destination, UUID.randomUUID())), "foreign dispatcher read freight signal");
         field(transmitter, "owner", UUID.randomUUID());
         check(Boolean.FALSE.equals(permit.invoke(null, space, destination, operator)), "stale sender ownership retained signal");
         field(transmitter, "owner", operator);
         var operation = Class.forName("cn.minerealms.ImmersiveAstra.freight.FreightSignal$Operation");
         for (var value : operation.getEnumConstants()) if (value.toString().equals("BELOW")) field(receiver, "operation", value);
-        ground.removeBlock(inputWire, false);
+        click(ground, player, coil, tx);
+        player.setShiftKeyDown(true);
+        click(ground, player, coil, source);
+        player.setShiftKeyDown(false);
         check(Boolean.FALSE.equals(permit.invoke(null, space, destination, operator)), "broken wire treated as stock zero");
-        ground.setBlockAndUpdate(inputWire, FreightBlocks.RED_WIRE.get().defaultBlockState());
+        click(ground, player, coil, source);
+        click(ground, player, coil, tx);
         field(receiver, "threshold", 64);
         check(Boolean.TRUE.equals(permit.invoke(null, space, destination, operator)), "restored relay did not recover");
         var id = savedPort(data, space, destination).getUUID("Id");

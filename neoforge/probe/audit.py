@@ -58,7 +58,7 @@ def main():
         "assembly_line/industry/luv/xenon_cell", "assembly_line/industry/zpm/helium_cell",
         "assembly_line/industry/luv/phase_core", "centrifuge/industry/iv/phase_xenon",
         "assembler/freight/console", "assembler/freight/dispatch_bus", "assembler/freight/receiving_bus",
-        "assembler/freight/return_dock", "assembler/freight/heavy_return_dock", "assembler/freight/red_signal_wire",
+        "assembler/freight/return_dock", "assembler/freight/heavy_return_dock", "assembler/workflow/coil", "assembler/workflow/wire_relay",
         "assembler/telemetry/pad", "assembler/telemetry/modular_core", "assembly_line/telemetry/local_computer",
         "assembler/workflow/flight", "assembler/workflow/logistics", "assembler/workflow/signals",
         "assembler/workflow/pipe_gate", "assembler/workflow/pipe_meter",

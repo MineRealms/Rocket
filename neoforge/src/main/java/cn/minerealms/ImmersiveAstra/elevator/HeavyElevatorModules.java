@@ -170,7 +170,7 @@ public final class HeavyElevatorModules {
         Block casing = block("gtca", "space_elevator_base_casing", GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.get());
         Block brace = block("gtca", "space_elevator_internal_structure", GTBlocks.CASING_STEEL_SOLID.get());
         Block driver = block("gtca", "space_elevator_motor_mk_" + stage, fallbackDrive(stage));
-        Block foundation = block("gtca", "ultra_high_strength_concrete_floor", Blocks.POLISHED_DEEPSLATE);
+        Block foundation = block("gtca", "ultra_high_strength_concrete_floor", GTBlocks.CASING_HSSE_STURDY.get());
         return pattern.where('S', controller(blocks(definition.get())))
                 .where('F', blocks(foundation)).where('C', blocks(casing)).where('B', blocks(brace)).where('M', blocks(driver))
                 .where('P', blocks(casing).or(abilities(PartAbility.INPUT_ENERGY).setMinGlobalLimited(1)))

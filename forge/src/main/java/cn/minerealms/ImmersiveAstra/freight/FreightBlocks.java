@@ -29,8 +29,6 @@ public final class FreightBlocks {
     public static final RegistryObject<Block> CONSOLE = port("freight_console", Role.CONSOLE);
     public static final RegistryObject<Block> PROCESSOR = port("freight_signal_processor", Role.PROCESSOR);
     public static final RegistryObject<Block> RELAY = port("freight_signal_relay", Role.RELAY);
-    public static final RegistryObject<Block> RED_WIRE = wire("freight_red_signal_wire");
-    public static final RegistryObject<Block> GREEN_WIRE = wire("freight_green_signal_wire");
     public static final RegistryObject<Item> LINKER = IA.ITEMS.register("freight_linker",
             () -> new FreightLinkItem(new Item.Properties().stacksTo(1)));
     static final RegistryObject<BlockEntityType<FreightPortBlockEntity>> PORT = TILES.register("freight_port",
@@ -48,12 +46,6 @@ public final class FreightBlocks {
         RegistryObject<Block> block = IA.BLOCKS.register(id, () -> new FreightPortBlock(role,
                 BlockBehaviour.Properties.of().strength(4, 8).requiresCorrectToolForDrops()
                         .pushReaction(net.minecraft.world.level.material.PushReaction.BLOCK)));
-        IA.ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
-        return block;
-    }
-
-    private static RegistryObject<Block> wire(String id) {
-        RegistryObject<Block> block = IA.BLOCKS.register(id, FreightSignalWire::new);
         IA.ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
         return block;
     }
@@ -77,12 +69,6 @@ public final class FreightBlocks {
         assembler.recipeBuilder(id("signal_processor")).inputItems(GTMachines.HULL[GTValues.IV].asStack())
                 .inputItems(CustomTags.IV_CIRCUITS, 2).inputItems(LINKER.get())
                 .outputItems(PROCESSOR.get().asItem()).EUt(GTValues.VA[GTValues.IV]).duration(280).save(provider);
-        assembler.recipeBuilder(id("red_signal_wire")).inputItems(net.minecraft.world.item.Items.REDSTONE, 2)
-                .inputItems(net.minecraft.world.item.Items.COPPER_INGOT, 2).outputItems(RED_WIRE.get().asItem(), 16)
-                .EUt(GTValues.VA[GTValues.HV]).duration(80).save(provider);
-        assembler.recipeBuilder(id("green_signal_wire")).inputItems(net.minecraft.world.item.Items.GREEN_DYE, 2)
-                .inputItems(net.minecraft.world.item.Items.COPPER_INGOT, 2).outputItems(GREEN_WIRE.get().asItem(), 16)
-                .EUt(GTValues.VA[GTValues.HV]).duration(80).save(provider);
         if (net.minecraftforge.fml.ModList.get().isLoaded("ae2")) FreightAe2.recipes(provider);
     }
 

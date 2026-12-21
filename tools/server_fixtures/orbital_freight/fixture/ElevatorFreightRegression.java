@@ -218,31 +218,52 @@ public final class ElevatorFreightRegression {
         require(card.getItem().onItemUseFirst(card, context).consumesAction(), "freight linker at " + pos.toShortString());
     }
 
+    public static void configureGate(ServerLevel level, BlockPos processor) {
+        var tile = (FreightPortBlockEntity) level.getBlockEntity(processor);
+        tile.metric = FreightSignal.Metric.IN_TRANSIT;
+        tile.operation = FreightSignal.Operation.BELOW;
+        tile.threshold = 1;
+        tile.setChanged();
+    }
+
+    public static boolean permits(ServerLevel level, BlockPos target, UUID owner) {
+        return FreightSignal.permits(level, target, owner);
+    }
+
     private static void relay(ServerLevel ground, ServerLevel orbit, UUID owner, BlockPos source, BlockPos target) {
         var red = source.west();
         var green = target.east();
-        place(ground, red, FreightBlocks.RED_WIRE.get(), owner);
-        place(orbit, green, FreightBlocks.GREEN_WIRE.get(), owner);
         var sender = place(ground, red.west(), FreightBlocks.RELAY.get(), owner);
         var receiver = place(orbit, green.east(), FreightBlocks.RELAY.get(), owner);
         require(sender != null && receiver != null, "LuV transmit and receive controllers");
-        for (var direction : Direction.values()) {
-            ground.getChunkAt(red.relative(direction));
-            orbit.getChunkAt(green.relative(direction));
-        }
         sender.channel = receiver.channel = "lift_freight_fixture";
         receiver.relayReceiver = true;
         receiver.operation = FreightSignal.Operation.BELOW;
         receiver.threshold = 128;
+        var coil = net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("immersiveastra", "signal_wire_coil"));
+        var player = net.minecraftforge.common.util.FakePlayerFactory.get(ground,
+                new com.mojang.authlib.GameProfile(owner, "WireTester"));
+        var stack = new ItemStack(coil, 8);
+        player.setShiftKeyDown(false);
+        click(ground, player, source, stack);
+        click(ground, player, sender.getBlockPos(), stack);
+        click(orbit, player, receiver.getBlockPos(), stack);
+        click(orbit, player, target, stack);
+        require(ground.isEmptyBlock(red) && orbit.isEmptyBlock(green), "wire spans leave air intact");
         FreightSignal.heartbeat(sender, ground);
         require(FreightSignal.permits(orbit, target, owner), "live relay across dimensions");
-        require(!FreightSignal.permits(orbit, target, UUID.randomUUID()), "different freight owner cannot read green relay");
+        require(!FreightSignal.permits(orbit, target, UUID.randomUUID()), "different freight owner cannot read relay");
         sender.channel = "other_channel";
         require(!FreightSignal.permits(orbit, target, owner), "changed channel invalidates previous heartbeat");
         sender.channel = receiver.channel;
-        ground.removeBlock(red, false);
-        require(!FreightSignal.permits(orbit, target, owner), "disconnected red line must not read as zero");
-        ground.setBlockAndUpdate(red, FreightBlocks.RED_WIRE.get().defaultBlockState());
+        click(ground, player, sender.getBlockPos(), stack);
+        player.setShiftKeyDown(true);
+        click(ground, player, source, stack);
+        player.setShiftKeyDown(false);
+        require(!FreightSignal.permits(orbit, target, owner), "disconnected coil must not read as zero");
+        click(ground, player, source, stack);
+        click(ground, player, sender.getBlockPos(), stack);
         require(FreightSignal.permits(orbit, target, owner), "relay reopened after wiring repair");
         LogUtils.getLogger().info("ASTRA_ELEVATOR_SIGNAL PASS cross-dimension LuV relay, channel and owner isolation, disconnect and recovery");
     }

@@ -27,15 +27,10 @@ final class SignalLinks extends SavedData {
     private final Map<UUID, Set<Wire>> wires = new HashMap<>();
 
     record Anchor(UUID id, BlockPos pos) {}
-    record Terminal(TelemetryAssets.Registered core, Anchor anchor) {}
+    record Terminal(UUID network, Anchor anchor) {
+        Terminal(TelemetryAssets.Registered core, Anchor anchor) { this(core.id(), anchor); }
+    }
     record Wire(Anchor start, Anchor end) {
-        Wire {
-            if (start.id().compareTo(end.id()) > 0) {
-                var first = start;
-                start = end;
-                end = first;
-            }
-        }
         boolean uses(UUID node) { return start.id().equals(node) || end.id().equals(node); }
     }
 
@@ -53,6 +48,10 @@ final class SignalLinks extends SavedData {
 
     static Terminal terminal(ServerLevel level, BlockPos pos, UUID actor, SignalEndpoint endpoint) {
         if (!level.hasChunkAt(pos)) return null;
+        if (endpoint == null || endpoint.center() == null) {
+            var freight = FreightWiring.terminal(level, pos, actor);
+            if (freight != null) return freight;
+        }
         var ledger = TelemetryAssets.get(level.getServer());
         if (endpoint != null) {
             if (!actor.equals(endpoint.owner()) || endpoint.center() == null) return null;
@@ -66,15 +65,15 @@ final class SignalLinks extends SavedData {
     }
 
     String connect(Terminal left, Terminal right) {
-        if (!left.core().equals(right.core())) return "different_network";
+        if (!left.network().equals(right.network())) return "different_network";
         var a = left.anchor();
         var b = right.anchor();
         if (a.id().equals(b.id()) || a.pos().equals(b.pos())) return "same_terminal";
         if (a.pos().distSqr(b.pos()) > WIRE_RANGE * WIRE_RANGE) return "range";
         var wire = new Wire(a, b);
-        var center = left.core().id();
+        var center = left.network();
         var links = wires.getOrDefault(center, Set.of());
-        if (links.contains(wire)) return "exists";
+        if (links.contains(wire) || links.contains(new Wire(b, a))) return "exists";
         if (links.stream().filter(edge -> edge.uses(a.id())).count() >= MAX_JACKS
                 || links.stream().filter(edge -> edge.uses(b.id())).count() >= MAX_JACKS) return "full";
         wires.computeIfAbsent(center, ignored -> new LinkedHashSet<>()).add(wire);
@@ -84,17 +83,20 @@ final class SignalLinks extends SavedData {
 
     boolean cut(UUID center, Anchor a, Anchor b) {
         var links = wires.get(center);
-        if (links == null || !links.remove(new Wire(a, b))) return false;
+        if (links == null || !links.remove(new Wire(a, b)) && !links.remove(new Wire(b, a))) return false;
         if (links.isEmpty()) wires.remove(center);
         setDirty();
         return true;
     }
 
-    void forget(UUID center, UUID node) {
+    Set<Wire> segments(UUID network) { return wires.getOrDefault(network, Set.of()); }
+
+    boolean forget(UUID center, UUID node) {
         var links = wires.get(center);
-        if (links == null || !links.removeIf(edge -> edge.uses(node))) return;
+        if (links == null || !links.removeIf(edge -> edge.uses(node))) return false;
         if (links.isEmpty()) wires.remove(center);
         setDirty();
+        return true;
     }
 
     Set<UUID> reachable(ServerLevel level, TelemetryAssets.Registered core) {
@@ -150,10 +152,13 @@ final class SignalLinks extends SavedData {
         for (var entry : wires.entrySet()) {
             if (entry.getValue().stream().noneMatch(wire -> nearby(origin, wire))) continue;
             var core = ledger.registered(entry.getKey());
-            if (core == null || !core.dimension().equals(level.dimension())) continue;
+            if (core != null && !core.dimension().equals(level.dimension())) continue;
             for (var wire : entry.getValue()) {
                 if (!nearby(origin, wire)) continue;
-                if (!present(core, level, wire.start()) || !present(core, level, wire.end())) continue;
+                if (core == null) {
+                    if (!FreightWiring.present(level, entry.getKey(), wire.start())
+                            || !FreightWiring.present(level, entry.getKey(), wire.end())) continue;
+                } else if (!present(core, level, wire.start()) || !present(core, level, wire.end())) continue;
                 var tag = new CompoundTag();
                 tag.putLong("A", wire.start().pos().asLong());
                 tag.putLong("B", wire.end().pos().asLong());
@@ -181,7 +186,7 @@ final class SignalLinks extends SavedData {
 
     private static boolean present(TelemetryAssets.Registered core, ServerLevel level, Anchor anchor) {
         var terminal = terminal(level, anchor.pos(), core.owner(), SignalEndpoint.at(level, anchor.pos(), anchor.id()));
-        return terminal != null && terminal.core().id().equals(core.id()) && terminal.anchor().equals(anchor);
+        return terminal != null && terminal.network().equals(core.id()) && terminal.anchor().equals(anchor);
     }
 
     private static SignalLinks load(CompoundTag data) {

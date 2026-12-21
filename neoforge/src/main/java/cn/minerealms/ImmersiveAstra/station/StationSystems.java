@@ -75,7 +75,7 @@ public final class StationSystems {
     public static final DeferredItem<Item> STRING = ITEMS.registerSimpleItem("hv_pv_string");
 
     static final DeferredBlock<Block> DECK = panel("s0_floor", 0, false);
-    static final DeferredBlock<Block> WINDOW = BLOCKS.register("s0_window", () -> new StationWindow(
+    public static final DeferredBlock<Block> WINDOW = BLOCKS.register("s0_window", () -> new StationWindow(
             BlockBehaviour.Properties.of().strength(5,3600000).sound(SoundType.GLASS).noOcclusion()
                     .pushReaction(PushReaction.BLOCK).isViewBlocking((s,l,p)->false).isSuffocating((s,l,p)->false)));
     static final DeferredBlock<Block> LAMP = panel("s0_light_panel", 15, false);
@@ -90,7 +90,7 @@ public final class StationSystems {
             builder.add(BlockStateProperties.POWERED);
         }
     }
-    static final DeferredBlock<Block> LOCK = BLOCKS.register("s0_pressure_bulkhead", StationBulkhead::new);
+    public static final DeferredBlock<Block> LOCK = BLOCKS.register("s0_pressure_bulkhead", StationBulkhead::new);
     public static final DeferredItem<net.minecraft.world.item.BlockItem> CASING_ITEM = ITEMS.registerSimpleBlockItem(HULL);
     public static final DeferredItem<net.minecraft.world.item.BlockItem> BULKHEAD_ITEM = ITEMS.registerSimpleBlockItem(LOCK);
     static final DeferredItem<Item> FRAME = ITEMS.registerSimpleItem("s0_station_frame");

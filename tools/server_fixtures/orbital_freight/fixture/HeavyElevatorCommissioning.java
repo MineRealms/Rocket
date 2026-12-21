@@ -245,7 +245,7 @@ public final class HeavyElevatorCommissioning {
         var casing = addon("space_elevator_base_casing", GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.get());
         var brace = addon("space_elevator_internal_structure", GTBlocks.CASING_STEEL_SOLID.get());
         var motor = addon("space_elevator_motor_mk_1", GTBlocks.CASING_TUNGSTENSTEEL_GEARBOX.get());
-        var foundation = addon("ultra_high_strength_concrete_floor", Blocks.POLISHED_DEEPSLATE);
+        var foundation = addon("ultra_high_strength_concrete_floor", GTBlocks.CASING_HSSE_STURDY.get());
         BlockPos input = null;
         var cells = HeavyElevatorModules.class.getDeclaredMethod("driveCell", int.class, int.class, int.class);
         cells.setAccessible(true);

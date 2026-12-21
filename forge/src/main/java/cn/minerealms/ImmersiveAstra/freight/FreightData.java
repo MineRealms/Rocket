@@ -14,6 +14,7 @@ import cn.minerealms.ImmersiveAstra.station.StationCustodyHatch;
 import cn.minerealms.ImmersiveAstra.station.StationService;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import cn.minerealms.ImmersiveAstra.workflow.FreightWiring;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -532,6 +533,7 @@ public final class FreightData extends SavedData {
 
     private void detach(ServerLevel level, FreightPort port, boolean verified) {
         var address = port.address;
+        FreightWiring.forget(level, port.owner, port.id);
         byAddress.remove(address, port.id);
         port.present = false;
         port.accessEpoch++;
@@ -642,8 +644,9 @@ public final class FreightData extends SavedData {
 
     public void inspectSignalWires(ServerLevel level, UUID center, UUID owner, BlockPos origin,
                                    java.util.function.BiConsumer<BlockPos, String> mark) {
-        var red = new java.util.LinkedHashSet<BlockPos>();
-        var green = new java.util.LinkedHashSet<BlockPos>();
+        java.util.function.Consumer<BlockPos> post = pos -> {
+            if (pos.closerThan(origin, 96)) mark.accept(pos, "wire_relay");
+        };
         java.util.function.Consumer<BlockPos> endpoint = pos -> {
             if (!pos.closerThan(origin, 96)) return;
             if (level.getBlockEntity(pos) instanceof FreightPortBlockEntity tile && owner.equals(tile.owner())) {
@@ -654,11 +657,9 @@ public final class FreightData extends SavedData {
         for (var bus : ports.values()) {
             if (!center.equals(bus.center) || !bus.owner.equals(owner) || !bus.address.dimension().equals(level.dimension())
                     || !bus.address.pos().closerThan(origin, 96) || !online(level.getServer(), bus)) continue;
-            FreightSignal.inspect(level, bus.address.pos(), FreightBlocks.RED_WIRE.get(), red, endpoint);
-            if (!bus.sending) FreightSignal.inspect(level, bus.address.pos(), FreightBlocks.GREEN_WIRE.get(), green, endpoint);
+            FreightWiring.trace(level, bus.address.pos(), owner, false, endpoint, post);
+            if (!bus.sending) FreightWiring.trace(level, bus.address.pos(), owner, true, endpoint, post);
         }
-        red.stream().filter(pos -> pos.closerThan(origin, 96)).forEach(pos -> mark.accept(pos, "red"));
-        green.stream().filter(pos -> pos.closerThan(origin, 96)).forEach(pos -> mark.accept(pos, "green"));
     }
 
     public boolean workflowRouteAccess(UUID center, UUID receiver) {

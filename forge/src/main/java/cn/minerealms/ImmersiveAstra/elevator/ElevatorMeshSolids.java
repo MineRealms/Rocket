@@ -108,7 +108,7 @@ public final class ElevatorMeshSolids {
                     double height = placement.heavy ? 30 : 9;
                     double length = placement.heavy ? 8206 : 8192;
                     addBoxes(segment, cable.boxes, origin.add(new SweptBox.V(0, height, 0)), new SweptBox.V(0, 0, 0), turns);
-                    double radius = placement.heavy ? 32 : 11;
+                    double radius = placement.heavy ? 32 : 15;
                     cables.add(new CableRun(origin.y() + height, length, List.copyOf(segment),
                             new AABB(origin.x() - radius, origin.y() + height, origin.z() - radius,
                                     origin.x() + radius, origin.y() + height + length, origin.z() + radius)));
