@@ -3,6 +3,7 @@ package audit;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.civilization.Civilization;
 import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
+import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
@@ -55,15 +56,34 @@ public final class AlienLoad {
         ServerLevel level = event.getServer().overworld();
         if (Boolean.getBoolean("astra.verifyResidents")) {
             if (++tick < 120) return;
-            int restored = 0, records = 0;
+            int restored = 0, records = 0, oldTies = 0;
+            boolean remembered = false;
             for (int i = 0; i < TIERS[TIERS.length - 1]; i++) {
                 var entity = level.getEntity(new UUID(54321, i + 300));
                 if (entity instanceof PathfinderMob mob && mob.isAlive() && mob.tickCount > 0) {
                     restored++;
-                    if (mob.getPersistentData().contains("AstraResidentLessons")) records++;
+                    var book = mob.getPersistentData().getCompound("AstraResidentLessons");
+                    if (!book.isEmpty()) records++;
+                    var ties = book.getCompound("Bonds");
+                    if (mob.getPersistentData().hasUUID("TrialContact")) {
+                        var known = mob.getPersistentData().getUUID("TrialContact");
+                        if (!ties.contains(known.toString())) throw new AssertionError("Forgot " + known);
+                        oldTies++;
+                    }
+                    if (i == 0) {
+                        var other = new UUID(54321, 301);
+                        var history = book.getList("SocialHistory", net.minecraft.nbt.Tag.TAG_COMPOUND);
+                        for (int n = 0; n < history.size(); n++) {
+                            var eventRecord = history.getCompound(n);
+                            if (eventRecord.getString("Event").equals("HURT") && other.equals(eventRecord.getUUID("Other"))
+                                    && new ResidentMind(mob).social.bond(other) < 0) remembered = true;
+                        }
+                    }
                 }
             }
-            LogUtils.getLogger().info("ALIEN_RELOADED active={} memories={}", restored, records);
+            if (!remembered) throw new AssertionError("Lost saved grudge or its source");
+            LogUtils.getLogger().info("ALIEN_RELOADED active={} memories={} oldContacts={} grudge={}",
+                    restored, records, oldTies, remembered);
             if (restored != TIERS[TIERS.length - 1] || records == 0) throw new AssertionError("Missing saved residents");
             tier = TIERS.length;
             LogUtils.getLogger().info("ALIEN_TRIAL_END");
@@ -128,8 +148,25 @@ public final class AlienLoad {
                     first.getUUID(), first.getPersistentData().getCompound("AstraResidentLessons").getAllKeys());
         }
         if (active != crowd.size()) throw new AssertionError("Inactive NPCs: " + (crowd.size() - active));
-        if (++tier == TIERS.length) LogUtils.getLogger().info("ALIEN_TRIAL_END");
-        else begin(level);
+        int connected = 0, stories = 0;
+        for (var mob : crowd) {
+            var book = mob.getPersistentData().getCompound("AstraResidentLessons");
+            var ties = book.getCompound("Bonds");
+            if (!ties.isEmpty()) {
+                connected++;
+                var tie = ties.getCompound(ties.getAllKeys().iterator().next());
+                mob.getPersistentData().putUUID("TrialContact", tie.getUUID("Who"));
+            }
+            if (!book.getList("SocialHistory", net.minecraft.nbt.Tag.TAG_COMPOUND).isEmpty()) stories++;
+        }
+        LogUtils.getLogger().info("ALIEN_SOCIAL connected={} histories={}", connected, stories);
+        if (++tier == TIERS.length) {
+            // Synthetic event after measurement. No guaranteed natural attack in a peaceful arena.
+            var subject = new ResidentMind(crowd.get(0)).social;
+            if (!subject.offended(crowd.get(1), false) || subject.offended(crowd.get(1), false))
+                throw new AssertionError("Attack did not register exactly once");
+            LogUtils.getLogger().info("ALIEN_TRIAL_END");
+        } else begin(level);
     }
 
     private static void begin(ServerLevel level) {

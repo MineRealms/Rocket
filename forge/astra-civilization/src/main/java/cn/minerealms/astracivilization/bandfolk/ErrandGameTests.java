@@ -101,6 +101,7 @@ public final class ErrandGameTests {
             var before = k.band.workOrder.copy();
             CrewOrders.command(manager,"心声");
             t.assertTrue(manager.received.contains("压力") && manager.received.contains("受伤")
+                    && manager.received.contains("心情") && manager.received.contains("朋友")
                     && before.equals(k.band.workOrder), "Mind query affected work or failed: " + manager.received);
         }
         t.succeed();

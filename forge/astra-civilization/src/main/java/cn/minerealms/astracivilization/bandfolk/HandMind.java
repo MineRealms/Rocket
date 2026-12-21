@@ -1,6 +1,7 @@
 package cn.minerealms.astracivilization.bandfolk;
 
-import java.util.Comparator;
+import cn.minerealms.astracivilization.storage.NpcSocial;
+import net.minecraft.world.entity.LivingEntity;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -24,10 +25,12 @@ final class HandMind {
     private final HandEntity self;
 
     final WorkLessons lessons;
+    final NpcSocial social;
 
     HandMind(HandEntity self) {
         this.self = self;
         lessons = new WorkLessons(self);
+        social = new NpcSocial(self, this::data);
     }
 
     private CompoundTag data() {
@@ -112,34 +115,37 @@ final class HandMind {
     }
 
     int bond(UUID other) {
-        if (!self.getPersistentData().contains(KEY)) return 0;
-        var relation = data().getCompound("Bonds").getCompound(other.toString());
-        int points = relation.getInt("Trust");
-        long decay = Math.max(0, now() - relation.getLong("When")) / 72000;
-        return Integer.signum(points) * (int)Math.max(0, Math.abs(points) - decay);
+        return self.getPersistentData().contains(KEY) ? social.bond(other) : 0;
     }
 
-    private void relate(HandEntity other, int delta) {
-        var ties = data().getCompound("Bonds");
-        String name = other.getUUID().toString();
-        if (!ties.contains(name) && ties.size() >= 12)
-            ties.getAllKeys().stream().min(Comparator.comparingLong(k -> ties.getCompound(k).getLong("When")))
-                    .ifPresent(ties::remove);
-        var link = ties.getCompound(name);
-        link.putInt("Trust", Mth.clamp(bond(other.getUUID()) + delta, -6, 6));
-        link.putLong("When", now());
-        ties.put(name, link);
+    private boolean sameCommunity(HandEntity peer) {
+        if (self.commander() != null) return self.commander().equals(peer.commander());
+        return peer.commander() == null && !self.wasHired() && !peer.wasHired()
+                && self.homeVillage() != null && self.homeVillage().equals(peer.homeVillage());
+    }
+
+    void idle(ServerLevel level) {
+        if (self.tickCount < 80 || (self.tickCount + self.getId()) % 40 != 0 || !self.atLeisure(level)) return;
+        social.idle(level, HandEntity.class,
+                peer -> sameCommunity(peer) && peer.atLeisure(level) ? peer.mind.social : null);
+    }
+
+    void attacked(LivingEntity attacker) {
+        if (attacker == self || self.isAlliedTo(attacker) || !(self.level() instanceof ServerLevel level)) return;
+        if (social.offended(attacker, false)) {
+            social.witnesses(level, HandEntity.class, attacker,
+                    peer -> sameCommunity(peer) ? peer.mind.social : null);
+        }
     }
 
     void helped(HandEntity patient) {
         success(Skill.AID, patient.blockPosition());
-        relate(patient, 1);
-        patient.mind.relate(self, 2);
+        social.helped(patient.mind.social);
         patient.mind.experience("得到同伴救助", -12, self.getUUID(), patient.blockPosition(), true);
     }
 
     void receipt(HandEntity partner, boolean delivered) {
-        relate(partner, delivered ? 1 : -1);
+        social.receipt(partner.mind.social, delivered);
         experience(delivered ? "同伴守约" : "协作未交付", delivered ? -3 : 3, partner.getUUID(), self.blockPosition(), false);
     }
 
@@ -153,6 +159,7 @@ final class HandMind {
         for (var friend : level.getEntitiesOfClass(HandEntity.class, deceased.getBoundingBox().inflate(12),
                 h -> h != deceased && h.isAlive() && !h.isSleeping() && h.mind.bond(deceased.getUUID()) > 0
                         && h.hasLineOfSight(deceased))) {
+            friend.mind.social.mourn(deceased);
             friend.mind.dangerLesson();
             friend.mind.experience("目睹同伴死亡", 22, deceased.getUUID(), deceased.blockPosition(), true);
         }
@@ -160,8 +167,7 @@ final class HandMind {
 
     // Health always sorts first. Relationships can only break equal-health ties over short distances.
     double aidCost(HandEntity patient) {
-        double loyalty = Math.max(0, bond(patient.getUUID())) * (.25 + data().getInt("Care") / 200.0);
-        return self.distanceTo(patient) - loyalty;
+        return self.distanceTo(patient) + social.careCost(patient);
     }
 
     double assignmentCost(Skill skill) {
@@ -170,7 +176,7 @@ final class HandMind {
             case FACTORY -> lessons.colleague(self.getUUID(),WorkLessons.Job.MAKE);
             default -> 0;
         };
-        return stress() * .04 - Math.min(6, practice(skill) * .4)+own*.3;
+        return stress() * .04 - Math.min(6, practice(skill) * .4) + own * .3 - social.mood() * .025;
     }
 
     int duration(Skill skill, int base) {
@@ -199,7 +205,7 @@ final class HandMind {
         if (d.contains("Blocked") && d.getString("FailedWorld").equals(self.level().dimension().location().toString())
                 && d.getLong("Blocked") == t.pos().asLong())
             extra += 18 * Math.max(0, 1 - (now() - d.getLong("FailedAt")) / 1200.0);
-        return distance + extra + value * (1.5 + caution + stress() / 50.0 - 4 * curiosity);
+        return distance + extra + value * (1.5 + caution + stress() / 50.0 - 4 * curiosity + social.risk());
     }
 
     void chose(GatherPlan.Target target, boolean mine, int compared) {
@@ -217,6 +223,7 @@ final class HandMind {
         text.append("  好奇 ").append(d.getInt("Curiosity")).append("  谨慎 ").append(d.getInt("Caution"))
                 .append(" + 阅历 ").append(learnedCaution()).append("  关怀 ").append(d.getInt("Care"))
                 .append("  压力 ").append(stress()).append("/100");
+        text.append("\n").append(social.report());
         text.append("\n实绩");
         for (Skill skill : Skill.values()) text.append("  ").append(skill.label).append(" ").append(practice(skill));
         if (d.hasUUID("ChoiceTeam") && d.getUUID("ChoiceTeam").equals(self.commander()))

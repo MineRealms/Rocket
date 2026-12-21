@@ -117,6 +117,12 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                 && distanceToSqr(actor) <= 16 * 16;
     }
 
+    boolean atLeisure(ServerLevel level) {
+        return !isTrading() && !combatReady() && !escapingPit && !emergency.isWorking() && !emergency.isEvading()
+                && !recovery.critical() && !farming.isWorking() && !jobs.delivery.active() && !jobs.pursuingWork()
+                && (commander == null ? !level.isNight() : brain.atRest() && !CrewOrder.assigned(level, this));
+    }
+
     private void civilianTick(ServerLevel level) {
         // Only damage to this resident gives it a short defensive response.
         var attacker = selfDefenseTarget == null ? null : level.getEntity(selfDefenseTarget);
@@ -139,6 +145,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             recovery.tickApproach();
             return;
         }
+        mind.idle(level);
         if (level.isNight() && (homeVillage != null || wasHired)) brain.seekNightShelter();
         super.customServerAiStep();
     }
@@ -450,6 +457,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                 brain.villageRoutine(level);
             }
             brain.stopScavenging();
+            mind.idle(level);
             if (night && (homeVillage != null || wasHired)) brain.seekNightShelter();
             super.customServerAiStep();
             return;
@@ -479,6 +487,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             brain.usePathDoors();
             return;
         } else brain.tick();
+        mind.idle(level);
         recovery.tickApproach();
         brain.usePathDoors();
         if (tickCount % 20 == 0 && profession() == Profession.TRADER) trades.tick();
@@ -885,6 +894,8 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         if (commander == null) VillageRules.attacked(this, source);
         if (isAlive()) {
             mind.hurt(source.getEntity() == null ? null : source.getEntity().getUUID());
+            if (source.getEntity() instanceof LivingEntity aggressor && !source.is(DamageTypes.THORNS))
+                mind.attacked(aggressor);
             recovery.damaged();
             if (source.getEntity() instanceof LivingEntity attacker) {
                 if (isSleeping()) stopSleeping();

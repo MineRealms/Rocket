@@ -40,6 +40,8 @@ import java.util.List;
 public final class ExchangeMerchant extends PathfinderMob implements Merchant {
     static final int CYCLE = 6000;
     private final ResidentMind learning = new ResidentMind(this);
+
+    public cn.minerealms.ImmersiveAstra.storage.NpcSocial social() { return learning.social; }
     // Explicit catalogue only. Optional integrations never enumerate a whole mod or ore tag.
     private record Lot(String id, int amount, int price) {}
     private static final List<Lot> STOCK = List.of(

@@ -3,6 +3,9 @@ package cn.minerealms.ImmersiveAstra.civilization;
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.storage.NpcAid;
 import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
+import cn.minerealms.ImmersiveAstra.storage.NpcSocial;
+import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeGuard;
+import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeMerchant;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeLaw;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
@@ -506,11 +509,65 @@ public final class ResidentBehavior {
         return true;
     }
 
+    @Nullable private static NpcSocial social(PathfinderMob mob) {
+        if (mob instanceof ExchangeGuard guard) return guard.social();
+        if (mob instanceof ExchangeMerchant trader) return trader.social();
+        var behavior = of(mob);
+        return behavior == null ? null : behavior.learning.social;
+    }
+
+    @Nullable private static NpcSocial companion(PathfinderMob self, PathfinderMob other, boolean leisure) {
+        var peer = social(other);
+        if (peer == null) return null;
+        var b = of(other);
+        if (leisure && !available(other, b)) return null;
+        if (ExchangeSecurity.staff(self) || ExchangeSecurity.staff(other))
+            return ExchangeSecurity.staff(self) && ExchangeSecurity.staff(other) ? peer : null;
+        if (self instanceof ExchangeMerchant || other instanceof ExchangeMerchant)
+            return self instanceof ExchangeMerchant && other instanceof ExchangeMerchant ? peer : null;
+        var a = of(self);
+        return a != null && a.active() && a.sameGroup(b) && b.active() ? peer : null;
+    }
+
+    private static boolean available(PathfinderMob mob, @Nullable ResidentBehavior mind) {
+        if (mob instanceof net.minecraft.world.item.trading.Merchant trader && trader.getTradingPlayer() != null)
+            return false;
+        return mind == null || (mind.active() || ExchangeSecurity.staff(mob)) && !mind.busy
+                && !mind.emergency.isWorking() && !mind.emergency.isEvading() && !mind.rescue.isRecovering();
+    }
+
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void rememberAttack(net.minecraftforge.event.entity.living.LivingDamageEvent event) {
+        if (event.getAmount() <= 0 || !(event.getEntity() instanceof PathfinderMob mob)
+                || !(mob.level() instanceof ServerLevel level) || !(event.getSource().getEntity() instanceof LivingEntity attacker)
+                || event.getSource().is(net.minecraft.world.damagesource.DamageTypes.THORNS)) return;
+        var memory = social(mob);
+        if (memory != null && memory.offended(attacker, false))
+            memory.witnesses(level, PathfinderMob.class, attacker, peer -> companion(mob, peer, false));
+    }
+
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void rememberLoss(net.minecraftforge.event.entity.living.LivingDeathEvent event) {
+        if (!(event.getEntity() instanceof PathfinderMob lost) || !(lost.level() instanceof ServerLevel level)
+                || social(lost) == null) return;
+        for (var peer : level.getEntitiesOfClass(PathfinderMob.class, lost.getBoundingBox().inflate(12),
+                e -> e != lost && e.isAlive() && !e.isNoAi() && !e.isSleeping())) {
+            var memory = companion(lost, peer, false);
+            if (memory != null && memory.bond(lost.getUUID()) > 0 && NpcCombat.canNotice(peer, lost))
+                memory.mourn(lost);
+        }
+    }
+
     @SubscribeEvent
     public static void tick(LivingEvent.LivingTickEvent event) {
-        if (!(event.getEntity() instanceof PathfinderMob mob) || !(mob instanceof Resident)
+        if (!(event.getEntity() instanceof PathfinderMob mob) || !(mob instanceof Resident
+                || mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant)
                 || !(mob.level() instanceof ServerLevel level) || mob.isNoAi() || !mob.isAlive()) return;
         var mind = of(mob);
+        if (mob.tickCount >= 80 && (mob.tickCount + mob.getId()) % 40 == 0 && available(mob, mind)) {
+            var memory = social(mob);
+            if (memory != null) memory.idle(level, PathfinderMob.class, peer -> companion(mob, peer, true));
+        }
         if (mind == null) return;
         var target = mob.getTarget();
         boolean defending = target != null && target.isAlive() && !mob.isSleeping();

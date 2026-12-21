@@ -22,6 +22,8 @@ import net.minecraft.world.level.Level;
 public final class ExchangeGuard extends PathfinderMob {
     private final cn.minerealms.ImmersiveAstra.storage.ResidentMind learning =
             new cn.minerealms.ImmersiveAstra.storage.ResidentMind(this);
+
+    public cn.minerealms.ImmersiveAstra.storage.NpcSocial social() { return learning.social; }
     private int rating, nextRoute, stuckTicks;
     private BlockPos post;
     private double bestDistance = Double.MAX_VALUE;

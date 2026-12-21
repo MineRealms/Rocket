@@ -694,8 +694,55 @@ public final class ResidentGameTests {
         var supplies = ResidentBehavior.of(nurse).inventory();
         supplies.addItem(PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.HEALING));
         test.succeedWhen(() -> test.assertTrue(patient.getHealth() == 9 && supplies.countItem(Items.POTION) == 0
-                        && new ResidentMind(patient).colleague(nurse.getUUID(), "AID") < 0,
+                        && new ResidentMind(patient).colleague(nurse.getUUID(), "AID") < 0
+                        && new ResidentMind(patient).social.bond(nurse.getUUID()) >= 2
+                        && new ResidentMind(nurse).social.bond(patient.getUUID()) >= 1,
                 "An ant did not give or remember its nestmate's healing potion"));
+    }
+
+    @GameTest(template = "drift_empty", batch = "alien_social")
+    public static void antsComfortFriendsWithoutBefriendingEnemies(GameTestHelper test) {
+        floor(test);
+        var pos = new BlockPos(5, 3, 5);
+        var home = test.absolutePos(pos);
+        test.getLevel().setBlockAndUpdate(home, Civilization.HOOFPRINTS.get().defaultBlockState());
+        var carer = spawn(test, "proxima_ant_grower", pos.west(2));
+        var friend = spawn(test, "proxima_ant_scout", pos.east(2));
+        var stranger = spawn(test, "proxima_fungal_guard", pos.south());
+        for (var resident : java.util.List.of(carer, friend, stranger)) resident.restrictTo(home, 8);
+        var a = new ResidentMind(carer);
+        var b = new ResidentMind(friend);
+        var enemy = new ResidentMind(stranger);
+        face(carer, friend.position());
+        // At the first idle opportunity the closer faction enemy must not be chosen.
+        carer.tickCount = 120 - Math.floorMod(carer.getId(), 40);
+        ResidentBehavior.tick(new net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent(carer));
+        test.assertTrue(a.social.bond(friend.getUUID()) == 1 && b.social.bond(carer.getUUID()) == 1
+                && enemy.social.bond(carer.getUUID()) == 0, "Idle introductions crossed faction boundaries or never ran");
+        for (int i = 0; i < 2; i++) a.social.receipt(b.social, true);
+        test.assertTrue(a.social.friend(friend.getUUID()), "No friendship from shared work");
+        var attacker = test.spawnWithNoFreeWill(EntityType.HUSK, pos.east(3));
+        test.assertTrue(friend.hurt(test.getLevel().damageSources().mobAttack(attacker), 4), "Hit failed");
+        test.assertTrue(b.social.bond(attacker.getUUID()) < 0 && a.social.bond(attacker.getUUID()) < 0
+                && enemy.social.bond(attacker.getUUID()) == 0, "A bystander learned an unwitnessed event or missed a hit");
+        attacker.discard();
+        friend.hurtTime = 0;
+        friend.setTarget(null);
+        int sad = b.social.mood();
+        a.social.idle(test.getLevel(), PathfinderMob.class, peer -> peer == friend ? b.social : null);
+        test.assertTrue(b.social.mood() == sad, "Conversation cooldown bypassed");
+        for (var resident : java.util.List.of(carer, friend)) {
+            var book = resident.getPersistentData().getCompound("AstraResidentLessons");
+            book.remove("NextTalk");
+            var other = resident == carer ? friend : carer;
+            book.getCompound("Bonds").getCompound(other.getUUID().toString()).remove("Talked");
+        }
+        face(carer, friend.position());
+        new ResidentMind(carer).social.idle(test.getLevel(), PathfinderMob.class, peer -> peer == friend ? b.social : null);
+        test.assertTrue(sad <= -10 && b.social.mood() == sad + 16, "Distressed friend was not comforted");
+        friend.kill();
+        test.assertTrue(a.social.feeling().equals("悲伤"), "Visible friend's death was forgotten");
+        test.succeed();
     }
 
     @GameTest(template = "drift_empty", batch = "civilization_combat_parity")

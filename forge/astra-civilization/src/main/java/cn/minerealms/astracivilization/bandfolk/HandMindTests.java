@@ -92,6 +92,106 @@ public final class HandMindTests {
           }).thenSucceed();
     }
 
+    @GameTest(template="hand_meadow", batch="mind_witness")
+    public static void witnessesRememberOnlyWhatTheySee(GameTestHelper t) {
+        var pos = site(t);
+        var victim = person(t, pos);
+        var witness = person(t, pos.west(2));
+        var hidden = person(t, pos.east(2));
+        var assailant = t.spawnWithNoFreeWill(EntityType.HUSK, pos.south());
+        for (var h : List.of(witness, hidden)) {
+            h.setYHeadRot(h == witness ? -90 : 90);
+            h.setXRot(0);
+            for (int i = 0; i < 3; i++) h.mind.receipt(victim, true);
+            t.assertTrue(h.mind.social.friend(victim.getUUID()), "Working together never built a friendship");
+        }
+        for (int y = 0; y < 3; y++) t.setBlock(pos.east().above(y), Blocks.STONE);
+        double previous = witness.mind.social.risk();
+        t.assertTrue(victim.hurt(t.getLevel().damageSources().mobAttack(assailant), 2), "Missing attack");
+        t.assertTrue(victim.mind.bond(assailant.getUUID()) < witness.mind.bond(assailant.getUUID())
+                && witness.mind.bond(assailant.getUUID()) < 0 && hidden.mind.bond(assailant.getUUID()) == 0
+                && witness.getTarget() == null && witness.mind.social.risk() > previous, "Invalid witness, retaliation or risk");
+        var saved = new CompoundTag();
+        witness.saveWithoutId(saved);
+        var restored = (HandEntity)EntityType.VILLAGER.create(t.getLevel());
+        restored.load(saved);
+        t.assertTrue(restored.mind.social.report().equals(witness.mind.social.report())
+                && restored.mind.social.friend(victim.getUUID()) && restored.mind.bond(assailant.getUUID()) < 0
+                && !restored.mind.social.offended(assailant, true), "Lost ties or counted one attack twice");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow", batch="mind_friends", timeoutTicks=150)
+    public static void friendBreaksEqualHealthTie(GameTestHelper t) {
+        triage(t, false);
+    }
+
+    @GameTest(template="hand_meadow", batch="mind_urgent", timeoutTicks=150)
+    public static void criticalStrangerBeforeFriend(GameTestHelper t) {
+        triage(t, true);
+    }
+
+    private static void triage(GameTestHelper t, boolean emergency) {
+        var pos = site(t);
+        var carer = person(t, pos);
+        var friend = person(t, pos.east(2));
+        var stranger = person(t, pos.west());
+        for (int i = 0; i < 4; i++) carer.mind.receipt(friend, true);
+        friend.setNoAi(true);
+        stranger.setNoAi(true);
+        friend.setHealth(5);
+        stranger.setHealth(emergency ? 2 : 5);
+        carer.provisions.setItem(0, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.HEALING));
+        t.succeedWhen(() -> t.assertTrue(friend.getHealth() == (emergency ? 5 : 9)
+                && stranger.getHealth() == (emergency ? 6 : 5) && carer.provisions.getItem(0).isEmpty(),
+                "Triage failed, friend " + friend.getHealth() + ", stranger " + stranger.getHealth()));
+    }
+
+    @GameTest(template="hand_meadow", batch="mind_reconcile")
+    public static void experienceCanRebuildTrust(GameTestHelper t) {
+        var pos = site(t);
+        var a = person(t, pos);
+        var b = person(t, pos.east());
+        var mind = a.mind.social;
+        mind.offended(b, false);
+        t.assertTrue(mind.feeling().equals("戒备") && mind.bond(b.getUUID()) < 0, "No grudge");
+        var journal = a.getPersistentData().getCompound(HandMind.KEY);
+        journal.putLong("MoodAt", t.getLevel().getGameTime() - 5000);
+        t.assertTrue(mind.mood() == 0 && mind.bond(b.getUUID()) < 0, "Calming down erased the grudge");
+        double risk = mind.risk();
+        for (int i = 0; i < 5; i++) a.mind.receipt(b, true);
+        t.assertTrue(mind.friend(b.getUUID()) && mind.risk() < risk && mind.mood() > 0, "No reconciliation");
+        for (int i = 0; i < 25; i++) a.mind.receipt(b, true);
+        t.assertTrue(journal.getList("SocialHistory", Tag.TAG_COMPOUND).size() == 12
+                && mind.bond(b.getUUID()) <= 6 && mind.mood() <= 100, "Social memory or mood overflow");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow", batch="mind_legacy")
+    public static void oldBondsSurviveNewAcquaintances(GameTestHelper t) {
+        var pos = site(t);
+        var host = person(t, pos);
+        var friend = person(t, pos.east());
+        var book = new CompoundTag();
+        var ties = new CompoundTag();
+        var tie = new CompoundTag();
+        tie.putLong("When", t.getLevel().getGameTime());
+        tie.putInt("Trust", 6);
+        ties.put(friend.getUUID().toString(), tie);
+        book.put("Bonds", ties);
+        book.putInt("Care", 91);
+        host.getPersistentData().put(HandMind.KEY, book);
+        t.assertTrue(host.mind.social.report().contains("朋友 1") && book.getInt("Care") == 91,
+                "Upgrade reset a previous trait or friendship");
+        for (int i = 0; i < 24; i++) {
+            var visitor = (HandEntity) EntityType.VILLAGER.create(t.getLevel());
+            host.mind.receipt(visitor, true);
+        }
+        t.assertTrue(ties.size() == 16 && host.mind.social.friend(friend.getUUID()),
+                "New acquaintances flooded the registry or erased a close friend");
+        t.succeed();
+    }
+
     @GameTest(template="hand_meadow", batch="mind_choice")
     public static void sameJobDifferentChoices(GameTestHelper t) {
         var pos = site(t);

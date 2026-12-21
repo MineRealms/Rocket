@@ -88,6 +88,8 @@ final class HandBrain {
         return village == null || village == home;
     }
 
+    boolean atRest() { return order == Order.STAY; }
+
     boolean isWorkingHauler() {
         if (hand.commander() == null || hand.profession() != Profession.HAULER || order != Order.WORK
                 || !(hand.level() instanceof ServerLevel level)) return false;

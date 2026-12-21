@@ -1,0 +1,300 @@
+package @PACKAGE@;
+
+import java.util.Comparator;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.npc.AbstractVillager;
+
+/** Personal history. No global reputation, orders, path changes, inventory or target writes. */
+public final class NpcSocial {
+    private static final int FRIEND = 3, LIMIT = 16;
+    private final PathfinderMob self;
+    private final Supplier<CompoundTag> journal;
+    private long nextVisit;
+
+    public NpcSocial(PathfinderMob self, Supplier<CompoundTag> journal) {
+        this.self = self;
+        this.journal = journal;
+    }
+
+    private long now() { return self.level().getGameTime(); }
+
+    private CompoundTag data() {
+        var d = journal.get();
+        if (!d.contains("Sociability")) {
+            // Derive only missing traits. Preserve the existing Bandfolk personality and bonds.
+            long seed = self.getUUID().getMostSignificantBits() ^ Long.rotateLeft(self.getUUID().getLeastSignificantBits(), 23);
+            var r = new java.util.Random(seed);
+            d.putInt("Sociability", r.nextInt(101));
+            d.putInt("Patience", r.nextInt(101));
+            var legacy = d.getCompound("Bonds");
+            for (var key : legacy.getAllKeys()) {
+                var tie = legacy.getCompound(key);
+                if (!tie.hasUUID("Who")) {
+                    try { tie.putUUID("Who", UUID.fromString(key)); }
+                    catch (IllegalArgumentException ignored) { /* Unrecognized older record. */ }
+                }
+            }
+            for (String trait : new String[]{"Care", "Caution", "Curiosity"})
+                if (!d.contains(trait)) d.putInt(trait, r.nextInt(101));
+        }
+        if (!d.contains("Bonds", Tag.TAG_COMPOUND)) d.put("Bonds", new CompoundTag());
+        return d;
+    }
+
+    private static int fade(int n, long elapsed, int interval) {
+        return Integer.signum(n) * (int)Math.max(0, Math.abs(n) - Math.max(0, elapsed) / interval);
+    }
+
+    public int mood() {
+        var d = data();
+        return fade(d.getInt("Mood"), now() - d.getLong("MoodAt"), 40);
+    }
+
+    public String feeling() {
+        int m = mood();
+        if (m >= 12) return "愉快";
+        if (m > -10) return "平静";
+        return switch (data().getString("Feeling")) {
+            case "LOSS" -> "悲伤";
+            case "HURT", "WITNESS" -> "戒备";
+            default -> "低落";
+        };
+    }
+
+    // A bad experience outlasts a passing mood. Several safe, positive encounters can undo it.
+    public double risk() {
+        var d = data();
+        int caution = fade(d.getInt("Wariness"), now() - d.getLong("WaryAt"), 24000);
+        return Mth.clamp((caution + d.getInt("Caution") * .08 - d.getInt("Curiosity") * .05
+                - mood() * .18) / 16.0, -.5, 2);
+    }
+
+    private int resentment(CompoundTag tie) {
+        return fade(tie.getInt("Grudge"), now() - tie.getLong("OffendedAt"), 48000 - 240 * data().getInt("Patience"));
+    }
+
+    private int trust(CompoundTag tie) {
+        return fade(tie.getInt("Trust"), now() - tie.getLong("When"), 72000);
+    }
+
+    public int bond(UUID id) {
+        var ties = data().getCompound("Bonds");
+        if (ties.isEmpty()) return 0;
+        var tie = ties.getCompound(id.toString());
+        return Mth.clamp(trust(tie) - resentment(tie), -6, 6);
+    }
+
+    public boolean friend(UUID id) { return bond(id) >= FRIEND; }
+
+    private CompoundTag link(LivingEntity other) {
+        var ties = data().getCompound("Bonds");
+        String key = other.getUUID().toString();
+        if (!ties.contains(key)) {
+            if (ties.size() >= LIMIT) {
+                // Protect strong relationships from a stream of passing acquaintances.
+                String least = ties.getAllKeys().stream().min(Comparator.comparingLong(k -> {
+                    var t = ties.getCompound(k);
+                    return t.getLong("When") + 24000L * (Math.abs(trust(t)) + resentment(t));
+                })).orElseThrow();
+                ties.remove(least);
+            }
+            ties.put(key, new CompoundTag());
+        }
+        var tie = ties.getCompound(key);
+        tie.putUUID("Who", other.getUUID());
+        return tie;
+    }
+
+    private void remember(String event, LivingEntity other, int change, boolean lasting) {
+        var d = data();
+        int value = Mth.clamp(mood() + change, -100, 100);
+        d.putInt("Mood", value);
+        d.putLong("MoodAt", now());
+        if (change < 0) d.putString("Feeling", event);
+        if (!lasting) return;
+        var story = d.getList("SocialHistory", Tag.TAG_COMPOUND);
+        while (story.size() >= 12) story.remove(0);
+        var entry = new CompoundTag();
+        entry.putString("Event", event);
+        entry.putUUID("Other", other.getUUID());
+        if (other.hasCustomName()) {
+            var name = other.getName().getString().replaceAll("[\\p{Cntrl}§]", "");
+            entry.putString("Name", name.substring(0, name.offsetByCodePoints(0, Math.min(24, name.codePointCount(0, name.length())))));
+        }
+        entry.putLong("When", now());
+        entry.putString("World", self.level().dimension().location().toString());
+        entry.putLong("At", self.blockPosition().asLong());
+        story.add(entry);
+        d.put("SocialHistory", story);
+    }
+
+    private void adjust(LivingEntity other, String event, int delta, int morale, boolean significant) {
+        var tie = link(other);
+        boolean familiar = friend(other.getUUID());
+        int grudge = resentment(tie);
+        tie.putInt("Trust", Mth.clamp(trust(tie) + delta, -6, 6));
+        tie.putLong("When", now());
+        if (grudge > 0 && delta > 0 && significant) {
+            tie.putInt("Grudge", grudge - 1);
+            tie.putLong("OffendedAt", now());
+        }
+        boolean madeFriend = !familiar && friend(other.getUUID());
+        remember(madeFriend ? "FRIEND" : event, other, morale, madeFriend || significant);
+        if (delta > 0 && significant) wary(-1);
+    }
+
+    private void wary(int delta) {
+        var d = data();
+        int value = fade(d.getInt("Wariness"), now() - d.getLong("WaryAt"), 24000);
+        d.putInt("Wariness", Mth.clamp(value + delta, 0, 16));
+        d.putLong("WaryAt", now());
+    }
+
+    public <T extends PathfinderMob> void witnesses(ServerLevel level, Class<T> kind, LivingEntity attacker,
+                                                   Function<T, NpcSocial> peer) {
+        for (var bystander : level.getEntitiesOfClass(kind, self.getBoundingBox().inflate(10),
+                m -> m != self && m != attacker && m.isAlive() && !m.isSleeping() && !m.isNoAi())) {
+            var mind = peer.apply(bystander);
+            if (mind != null && mind.friend(self.getUUID()) && NpcCombat.canNotice(bystander, self)
+                    && NpcCombat.canNotice(bystander, attacker)) mind.offended(attacker, true);
+        }
+    }
+
+    public boolean offended(LivingEntity attacker, boolean witnessed) {
+        if (attacker == self || attacker.level() != self.level() || self.isAlliedTo(attacker)) return false;
+        var tie = link(attacker);
+        if (tie.contains("OffendedAt") && now() - tie.getLong("OffendedAt") < 60) return false;
+        tie.putInt("Grudge", Math.min(6, resentment(tie) + (witnessed ? 2 : 4)));
+        tie.putLong("OffendedAt", now());
+        adjust(attacker, witnessed ? "WITNESS" : "HURT", -1, witnessed ? -16 : -30, true);
+        wary(witnessed ? 2 : 4);
+        data().putUUID("Watch", attacker.getUUID());
+        return true;
+    }
+
+    public void mourn(LivingEntity lost) {
+        if (bond(lost.getUUID()) <= 0) return;
+        var tie = link(lost);
+        if (tie.getBoolean("Lost")) return;
+        tie.putBoolean("Lost", true);
+        remember("LOSS", lost, friend(lost.getUUID()) ? -55 : -30, true);
+        wary(6);
+    }
+
+    public void helped(NpcSocial patient) {
+        if (patient.self == self || patient.self.level() != self.level()) return;
+        adjust(patient.self, "HELP", 1, 8, true);
+        patient.adjust(self, "RESCUE", 2, 18, true);
+    }
+
+    public void receipt(NpcSocial worker, boolean delivered) {
+        if (worker.self == self || worker.self.level() != self.level()) return;
+        adjust(worker.self, delivered ? "DELIVERY" : "DELAY", delivered ? 1 : -1, delivered ? 6 : -4, delivered);
+        if (delivered) worker.adjust(self, "TOGETHER", 1, 6, true);
+    }
+
+    public double careCost(LivingEntity other) {
+        int trust = bond(other.getUUID());
+        return -trust * (.35 + data().getInt("Care") / 160.0);
+    }
+
+    private boolean free() {
+        return self.isAlive() && !self.isNoAi() && !self.isSleeping() && self.getTarget() == null
+                && !self.isPassenger() && self.hurtTime <= 0 && self.getNavigation().isDone()
+                && !(self instanceof AbstractVillager villager && villager.isTrading());
+    }
+
+    private boolean willing(LivingEntity other) {
+        var entry = data().getCompound("Bonds").getCompound(other.getUUID().toString());
+        return resentment(entry) == 0 && (!entry.contains("Talked") || now() - entry.getLong("Talked") >= 1200);
+    }
+
+    private void visit(NpcSocial other, boolean comfort) {
+        link(other.self).putLong("Talked", now());
+        data().putLong("NextTalk", now() + 400);
+        adjust(other.self, comfort ? "COMFORT" : "TALK", 1, comfort ? 16 : 4, comfort);
+        self.getLookControl().setLookAt(other.self, 30, 30);
+    }
+
+    /** Caller supplies only eligible members of the same group. At most one interaction per visit. */
+    public <T extends PathfinderMob> void idle(ServerLevel level, Class<T> kind, Function<T, NpcSocial> neighbor) {
+        if (now() < nextVisit || !free()) return;
+        var d = data();
+        nextVisit = now() + 180 - d.getInt("Sociability") + (self.getId() & 15);
+        // Recognize a former aggressor only on sight, without setting a target or interrupting work.
+        if (d.hasUUID("Watch")) {
+            UUID id = d.getUUID("Watch");
+            if (resentment(d.getCompound("Bonds").getCompound(id.toString())) == 0) d.remove("Watch");
+            else if (level.getEntity(id) instanceof LivingEntity danger && danger.isAlive() && !danger.isSpectator()
+                    && self.distanceToSqr(danger) <= 64 && NpcCombat.canNotice(self, danger)) {
+                self.getLookControl().setLookAt(danger, 30, 30);
+                return;
+            }
+        }
+        if (now() < d.getLong("NextTalk")) return;
+        NpcSocial choice = null;
+        double best = Double.NEGATIVE_INFINITY;
+        for (var peer : level.getEntitiesOfClass(kind, self.getBoundingBox().inflate(5, 2, 5),
+                m -> m != self && m.isAlive() && self.distanceToSqr(m) <= 25)) {
+            var other = neighbor.apply(peer);
+            if (other == null || !other.free() || now() < other.data().getLong("NextTalk")
+                    || !willing(peer) || !other.willing(self)) continue;
+            int trust = bond(peer.getUUID());
+            double score = -self.distanceTo(peer) + trust * .5;
+            if (trust > 0 && other.mood() <= -10) score += 8 + d.getInt("Care") * .05;
+            if (score > best && NpcSight.isFacing(self, peer.getEyePosition())
+                    && self.hasLineOfSight(peer) && peer.hasLineOfSight(self)) {
+                choice = other;
+                best = score;
+            }
+        }
+        if (choice != null) {
+            boolean comfortMe = mood() <= -10 && choice.bond(self.getUUID()) > 0;
+            boolean comfortOther = choice.mood() <= -10 && bond(choice.self.getUUID()) > 0;
+            visit(choice, comfortMe);
+            choice.visit(this, comfortOther);
+        }
+    }
+
+    private String lastMemory(CompoundTag d) {
+        var history = d.getList("SocialHistory", Tag.TAG_COMPOUND);
+        if (history.isEmpty()) return "";
+        var entry = history.getCompound(history.size() - 1);
+        String text = switch (entry.getString("Event")) {
+            case "LOSS" -> "目睹同伴离世";
+            case "HELP" -> "救助了同伴";
+            case "RESCUE" -> "得到同伴救助";
+            case "COMFORT" -> "得到安慰";
+            case "DELIVERY", "TOGETHER" -> "合作交货";
+            case "FRIEND" -> "结为朋友";
+            case "HURT" -> "受到袭击";
+            case "WITNESS" -> "目睹朋友受袭";
+            default -> "";
+        };
+        if (text.isEmpty()) return "";
+        String name = entry.getString("Name");
+        return "\n记得  " + text + (name.isBlank() ? "" : "  " + name)
+                + "  " + Math.max(0, now() - entry.getLong("When")) / 20 + " 秒前";
+    }
+
+    public String report() {
+        var d = data();
+        int friends = 0, grudges = 0;
+        var ties = d.getCompound("Bonds");
+        for (var key : ties.getAllKeys()) {
+            var tie = ties.getCompound(key);
+            if (tie.hasUUID("Who") && friend(tie.getUUID("Who")) && !tie.getBoolean("Lost")) friends++;
+            if (resentment(tie) > 0) grudges++;
+        }
+        return "心情 " + feeling() + "  合群 " + d.getInt("Sociability") + "  耐心 " + d.getInt("Patience")
+                + "  朋友 " + friends + "  心结 " + grudges + lastMemory(d);
+    }
+}

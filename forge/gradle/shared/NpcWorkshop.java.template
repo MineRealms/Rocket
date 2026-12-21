@@ -75,7 +75,9 @@ final class NpcWorkshop {
         if (!(level.getEntity(order.recipient) instanceof PathfinderMob peer) || inventory.apply(peer) == null) return;
         int effort = (int) Math.max(1, level.getGameTime() - accepted);
         String skill = crafted ? "MAKE" : "HAUL";
-        new ResidentMind(peer).peer(mob, skill, ok, effort);
+        var recipient = new ResidentMind(peer);
+        recipient.peer(mob, skill, ok, effort);
+        if (ok) recipient.social.receipt(mind.social, true);
         mind.result(skill, ok, effort);
     }
 
