@@ -39,8 +39,8 @@ public final class AlienLoad {
     private static long start, wall;
     private static int[] ages;
     private static int walking, routes;
-    private static Object drill, cascade, industry;
-    private static boolean responseDone, cascadeDone, industryDone;
+    private static Object drill, cascade, industry, fleet;
+    private static boolean responseDone, cascadeDone, industryDone, fleetDone;
     private static int responseTicks;
     private static boolean verified;
 
@@ -51,12 +51,14 @@ public final class AlienLoad {
                 drill=Class.forName(pkg+"ResponseChecks").getConstructor(ServerLevel.class).newInstance(level);
                 cascade=Class.forName(pkg+"CascadeChecks").getConstructor(ServerLevel.class).newInstance(level);
                 industry=Class.forName(pkg+"IndustrialChecks").getConstructor(ServerLevel.class).newInstance(level);
+                fleet=Class.forName(pkg+"FactoryScaleChecks").getConstructor(ServerLevel.class).newInstance(level);
             }
             responseTicks++;
             if (!responseDone) responseDone=step(drill);
             if (!cascadeDone) cascadeDone=step(cascade);
             if (!industryDone) industryDone=step(industry);
-            if (responseDone && cascadeDone && industryDone) {
+            if (!fleetDone) fleetDone=step(fleet);
+            if (responseDone && cascadeDone && industryDone && fleetDone) {
                 verified=true;
                 LogUtils.getLogger().info("ALIEN_RESPONSE_OK elapsed={} players={}",responseTicks,level.players().size());
             }

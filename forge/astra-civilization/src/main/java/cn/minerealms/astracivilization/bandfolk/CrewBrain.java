@@ -142,7 +142,7 @@ final class CrewBrain {
         if (mob instanceof HandEntity h) {
             h.mind.lessons.production("crew/"+task,ok,ticks);
             if (ok) h.mind.success(task.equals("救援")?HandMind.Skill.AID:
-                    task.equals("协产") || task.equals("产线补电")?HandMind.Skill.FACTORY:HandMind.Skill.MOON,pos);
+                    task.equals("协产") || task.equals("联产备料") || task.equals("产线补电")?HandMind.Skill.FACTORY:HandMind.Skill.MOON,pos);
         } else mind(mob).result("crew/"+task,ok,ticks);
     }
 

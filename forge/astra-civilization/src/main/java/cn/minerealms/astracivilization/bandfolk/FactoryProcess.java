@@ -32,8 +32,14 @@ final class FactoryProcess {
         if (!state.contains("Lot")) { survey(w,state); return; }
         var lot=state.getCompound("Lot");
         if (state.getBoolean("Return")) { unload(w,lot,true); return; }
+        if (lot.getBoolean("Direct")) {
+            if (!lot.getBoolean("Picked") && !load(w,state,lot)) return;
+            lot.putBoolean("Picked",true);
+            unload(w,lot,false);
+            return;
+        }
         var p=IndustryPort.open(w,lot.getString("Key"));
-        if (p==null || !p.error.isEmpty() || !lot.getString("Ports").equals(p.fingerprint())) {
+        if (p==null || !p.error.isEmpty() || !p.matches(lot)) {
             issue(w,state,lot,p==null?"机器未加载或未授权":p.error.isEmpty()?"结构、仓口或电路已变更":p.error);
             return;
         }
@@ -94,7 +100,8 @@ final class FactoryProcess {
         }
         var lot=plan.lot();
         state.put("Lot",lot);
-        ProcessPlanner.inspect(w,lot.getString("Key"),lot.contains("ReserveEU")?lot.getLong("ReserveEU"):lot.getLong("EU")*20);
+        w.job.putInt("MaxDepth",Math.max(w.job.getInt("MaxDepth"),lot.getInt("Depth")));
+        if (!lot.getBoolean("Direct")) ProcessPlanner.inspect(w,lot.getString("Key"),lot.contains("ReserveEU")?lot.getLong("ReserveEU"):lot.getLong("EU")*20);
         w.job.putString("Plan",plan.steps());
         w.stage("联产备料");
     }
@@ -117,7 +124,10 @@ final class FactoryProcess {
             var held=w.bag.getItem(i+1);
             var sample=ItemStack.of(row);
             if (!held.isEmpty()) {
-                if (CrewOrder.same(held,sample) && held.getCount()==row.getInt("Qty")) continue;
+                if (CrewOrder.same(held,sample) && held.getCount()==row.getInt("Qty")) {
+                    row.putBoolean("Loaded",true);
+                    continue;
+                }
                 issue(w,state,lot,"随身货物变化");
                 return false;
             }
@@ -134,6 +144,7 @@ final class FactoryProcess {
             var box=w.box(from);
             if (box==null) return false;
             if (w.take(from,box,sample,row.getInt("Qty"),i+1)!=row.getInt("Qty")) issue(w,state,lot,"仓库余量变化");
+            else row.putBoolean("Loaded",true);
             return false;
         }
         return true;
@@ -143,32 +154,29 @@ final class FactoryProcess {
         var rows=lot.getList("Rows",10);
         for (int i=0;i<rows.size();i++) {
             var row=rows.getCompound(i);
-            if (row.getBoolean("Done")) continue;
+            if (row.getBoolean("Done") || row.getBoolean("Carrier")) continue;
             var held=w.bag.getItem(i+1);
             int amount=row.getInt("mB");
-            if (!w.reach(amount>0?"流体输入仓":"物品输入",amount>0?p.liquid:p.input)) return;
+            var dock=amount>0?p.fluidDock(held,amount):p.itemDock(held);
+            if (dock==null) { issue(w,state,lot,"没有可接收全部余料的仓口"); return; }
+            if (!w.reach(amount>0?"流体输入仓":"物品输入",dock)) return;
             if (p.energy<lot.getLong("EU") || !p.machine.getRecipeLogic().isWorkingEnabled()
                     || p.busy() || !CrewOrder.same(held,ItemStack.of(row)) || held.getCount()!=row.getInt("Qty")) {
                 issue(w,state,lot,"请复核能源、机器和余料"); return;
             }
-            if (amount>0 && !ProcessPlanner.canEmpty(held,p,amount)) {
-                issue(w,state,lot,"流体仓容量不足或拒收容器"); return;
-            }
             if (!lot.hasUUID("Ticket")) {
                 lot.putLong("Before",p.fluidOutput());
+                if (lot.contains("Carrier")) lot.putInt("PriorMB",FluidDelivery.output(p,FluidDelivery.target(w)));
                 if (!CycleReceipt.arm(p,lot)) { issue(w,state,lot,"设备正被占用"); return; }
                 w.stage("联产投料");
             }
             if (amount>0) {
-                var result=FluidUtil.tryEmptyContainer(held,p.fluids,amount,null,true);
+                var result=FluidUtil.tryEmptyContainer(held,p.sources.get(dock),amount,null,true);
                 if (!result.isSuccess()) { issue(w,state,lot,"注液失败"); return; }
                 w.bag.setItem(i+1,result.getResult());
                 w.job.putLong("LiquidIn",w.job.getLong("LiquidIn")+amount);
             } else {
-                if (p.items==null || !ItemHandlerHelper.insertItemStacked(p.items,held.copy(),true).isEmpty()) {
-                    issue(w,state,lot,"物品输入被拒，请检查过滤或余量"); return;
-                }
-                var left=ItemHandlerHelper.insertItemStacked(p.items,held.copy(),false);
+                var left=ItemHandlerHelper.insertItemStacked(p.inputs.get(dock),held.copy(),false);
                 w.bag.setItem(i+1,left);
                 if (!left.isEmpty()) {
                     row.putInt("Qty",left.getCount());
@@ -185,25 +193,27 @@ final class FactoryProcess {
     private static void collect(CrewOrder w,CompoundTag lot,IndustryPort p) {
         if (!lot.getBoolean("Sent")) { w.pause("未投完即启动，请检查自动输入或配方冲突"); return; }
         if (!lot.getBoolean("Checked")) {
-            if (p.products==null || !w.reach("输出总线",p.output)) return;
             if (p.busy()) { w.pause("产线连续加工，请隔离其他输入"); return; }
             var goal=ItemStack.of(lot.getCompound("Goal"));
-            for (int i=0;i<p.products.getSlots();i++) {
-                var stack=p.products.extractItem(i,64,true);
+            for (var out:p.outputs.entrySet()) for (int i=0;i<out.getValue().getSlots();i++) {
+                var stack=out.getValue().extractItem(i,64,true);
                 if (stack.isEmpty()) continue;
+                if (!w.reach("输出总线",out.getKey())) return;
                 int slot=CrewOrder.same(stack,goal) && w.bag.getItem(0).isEmpty()?0:freeSlot(w);
                 if (slot<0) { w.pause("副产物过多，随身货位不足"); return; }
-                var actual=p.products.extractItem(i,64,false);
+                var actual=out.getValue().extractItem(i,64,false);
                 if (actual.isEmpty()) { w.pause("复核输出仓时实物已变化"); return; }
                 w.bag.setItem(slot,actual);
                 if (CrewOrder.same(actual,goal)) lot.putInt("Actual",lot.getInt("Actual")+actual.getCount());
             }
             if (p.outputOccupied()) { w.pause("输出仍有实物，请检查输出面或过滤器"); return; }
+            long produced=Math.max(0,p.fluidOutput()-lot.getLong("Before"));
+            if (!FluidDelivery.harvest(w,lot,p)) return;
             var job=w.job;
             job.putInt("Cycles",job.getInt("Cycles")+1);
             if (lot.getInt("Actual")==0) job.putInt("Misses",job.getInt("Misses")+1);
             if (CrewOrder.same(goal,w.product)) job.putInt("ProcessMade",job.getInt("ProcessMade")+lot.getInt("Actual"));
-            job.putLong("LiquidOut",job.getLong("LiquidOut")+Math.max(0,p.fluidOutput()-lot.getLong("Before")));
+            job.putLong("LiquidOut",job.getLong("LiquidOut")+produced);
             lot.putBoolean("Checked",true);
             w.stage("联产归库");
         }
@@ -216,7 +226,8 @@ final class FactoryProcess {
     }
 
     private static void unload(CrewOrder w,CompoundTag lot,boolean rollback) {
-        boolean deliver=!rollback && CrewOrder.same(w.product,w.bag.getItem(0));
+        if (!rollback && !FluidDelivery.deliver(w,lot)) return;
+        boolean deliver=!rollback && !w.job.contains("Tank") && CrewOrder.same(w.product,w.bag.getItem(0));
         for (int i=deliver?1:0;i<=7;i++) {
             if (w.bag.getItem(i).isEmpty()) continue;
             var store=i==0 || rollback || CrewOrder.same(w.product,w.bag.getItem(i))
@@ -224,7 +235,7 @@ final class FactoryProcess {
             var rows=lot.getList("Rows",10);
             if (i>0 && i<=rows.size()) {
                 var row=rows.getCompound(i-1);
-                if ((rollback || row.contains("mB")) && !row.getString("From").startsWith("@")) store=row.getString("From");
+                if ((rollback || row.contains("mB") || i==lot.getInt("Carrier")) && !row.getString("From").startsWith("@")) store=row.getString("From");
             }
             var box=w.box(store);
             if (box==null) return;
@@ -232,7 +243,7 @@ final class FactoryProcess {
             if (!w.bag.getItem(i).isEmpty()) w.pause(store+" 已满，请腾出空间");
             return;
         }
-        CycleReceipt.release(w.level,lot);
+        if (!CycleReceipt.release(w.level,lot)) { w.pause("等待共享控制器加载完成"); return; }
         for (var key:List.of("Industrial","Mill","Inspecting","Blackout","MinEU")) w.job.remove(key);
         w.stage(deliver?"交货":"清点");
     }

@@ -6,13 +6,11 @@ import com.gregtechceu.gtceu.api.recipe.ingredient.FluidIngredient;
 import com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidUtil;
 import net.minecraftforge.fluids.capability.IFluidHandler;
-import net.minecraftforge.items.ItemHandlerHelper;
 import java.util.*;
 
 import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
@@ -25,46 +23,77 @@ final class ProcessPlanner {
     private final CrewOrder w;
     private final List<IndustryPort> ports=new ArrayList<>();
     private final List<Stock> stock=new ArrayList<>();
-    private final Map<Object,Map<Item,List<GTRecipe>>> recipes=new HashMap<>();
+    // Only immutable recipe indexes are shared. No position, container or available amount is cached.
+    private static final Map<net.minecraft.world.item.crafting.RecipeManager,Map<Object,Map<Object,List<GTRecipe>>>>
+            INDEX=new WeakHashMap<>();
+    private final Map<Object,Map<Object,List<GTRecipe>>> recipes;
+
+    static void invalidate() { INDEX.clear(); }
     private final Map<String,Double> bids=new HashMap<>();
     private final Map<String,String> names=new HashMap<>();
     private final Set<String> faults=new LinkedHashSet<>();
-    private int budget=64;
+    private int budget=192;
+    private final FluidStack liquid;
     private IndustryPort starved;
     record Stock(String key,ItemStack kind,int amount) {}
     record Option(CompoundTag lot,double cost,String steps) {}
 
     ProcessPlanner(CrewOrder w,ListTag observed) {
         this.w=w;
+        recipes=INDEX.computeIfAbsent(w.level.getRecipeManager(),key->new HashMap<>());
+        liquid=FluidDelivery.target(w);
         for (var row:observed) {
             var n=(CompoundTag)row;
             var kind=ItemStack.of(n);
-            if (!kind.isEmpty()) stock.add(new Stock(n.getString("From"),kind,n.getInt("Qty")));
+            if (kind.isEmpty()) continue;
+            // Survey visits can span several ticks. Commit the quote against other lines' current reservations.
+            String source=n.getString("From");
+            int available=n.getInt("Qty")-FactoryFleet.reserved(w,source,kind);
+            if (available>0) stock.add(new Stock(source,kind,available));
         }
         var brain=new CrewBrain(w.job,w.now);
         for (var offer:CrewBrain.offers(w)) {
             var actor=offer.actor();
-            if (actor==w.hand || !w.hand.blockPosition().closerToCenterThan(actor.position(),32)) continue;
+            if (actor==w.hand || actor instanceof HandEntity h && CrewOrder.assigned(w.level,h) || !w.hand.blockPosition().closerToCenterThan(actor.position(),32)) continue;
             double bid=brain.cost(actor,w.hand.blockPosition(),"联产备料",null);
             if (!Double.isFinite(bid)) continue;
             String key="@"+actor.getUUID();
             bids.put(key,Math.max(0,bid)+10);
             names.put(key,actor.getName().getString());
-            stock.add(new Stock(key,offer.stock().copyWithCount(1),offer.stock().getCount()));
+            int n=offer.stock().getCount()-FactoryFleet.reserved(w,key,offer.stock());
+            if (n>0) stock.add(new Stock(key,offer.stock().copyWithCount(1),n));
         }
         stock.sort(Comparator.comparingDouble(s->bids.getOrDefault(s.key(),0.0)));
-        for (var key:ProductionChain.MILLS) {
+        for (var key:FactoryFleet.machines(w.book)) {
             if (!w.book.contains(key)) continue;
             var p=IndustryPort.open(w,key);
             if (p==null) { faults.add(key+" 未加载、未授权或设备不支持"); continue; }
             var reason=p.blocked();
             if (!reason.isEmpty()) faults.add(key+" "+reason);
-            else if (!CycleReceipt.read(p).isEmpty()) faults.add(key+" 已有订单占用");
+            else if (FactoryFleet.claimed(w,p) || !CycleReceipt.read(p).isEmpty()) faults.add(key+" 已有订单占用");
             else ports.add(p);
         }
     }
 
     Option choose() {
+        if (!liquid.isEmpty()) {
+            for (var src:stock) {
+                if (src.key().startsWith("@")) continue;
+                var stored=FluidUtil.getFluidContained(src.kind()).orElse(FluidStack.EMPTY);
+                if (!liquid.isFluidEqual(stored)) continue;
+                int amount=Math.min(w.job.getInt("Need"),stored.getAmount());
+                var cell=FluidUtil.getFluidHandler(src.kind().copy()).orElse(null);
+                if (cell==null || cell.drain(new FluidStack(liquid,amount),IFluidHandler.FluidAction.SIMULATE).getAmount()!=amount) continue;
+                var lot=new CompoundTag();
+                var rows=new ListTag();
+                rows.add(row(src,1));
+                lot.put("Rows",rows);
+                lot.putBoolean("Direct",true);
+                lot.putInt("Carrier",1);
+                lot.putInt("CollectedMB",amount);
+                return new Option(lot,0,src.key()+" 现货转运 "+amount+" mB");
+            }
+        }
         var result=find(w.product,new ArrayList<>());
         if (result==null) {
             if (starved!=null) inspect(w,starved.key,128);
@@ -81,16 +110,17 @@ final class ProcessPlanner {
     }
 
     private Option find(ItemStack target,List<ItemStack> path) {
-        if (path.size()>=3 || path.stream().anyMatch(a->CrewOrder.same(a,target)) || --budget<0) return null;
+        if (path.size()>=FactoryFleet.DEPTH || path.stream().anyMatch(a->CrewOrder.same(a,target)) || --budget<0) return null;
         path.add(target);
+        boolean fluid=path.size()==1 && !liquid.isEmpty();
         Option best=null;
         for (var p:ports) {
             var type=p.machine.getRecipeType();
             var index=recipes.computeIfAbsent(type,k->catalog(w.level.getRecipeManager().getAllRecipesFor(type)));
-            for (var recipe:index.getOrDefault(target.getItem(),List.of())) {
-                double yield=yieldOf(recipe,target);
+            for (var recipe:index.getOrDefault(fluid?liquid.getFluid():target.getItem(),List.of())) {
+                double yield=fluid?fluidYield(recipe):yieldOf(recipe,target);
                 if (yield<=0) continue;
-                var option=quote(p,recipe,target,yield,path);
+                var option=quote(p,recipe,target,yield,path,fluid);
                 if (option!=null && (best==null || option.cost()<best.cost())) best=option;
             }
         }
@@ -98,9 +128,13 @@ final class ProcessPlanner {
         return best;
     }
 
-    // Only index once per machine family per survey. No recipe object survives a datapack reload.
-    private static Map<Item,List<GTRecipe>> catalog(List<GTRecipe> recipes) {
-        var index=new HashMap<Item,List<GTRecipe>>();
+    // The server datapack-sync event invalidates the index before the next survey.
+    private static Map<Object,List<GTRecipe>> catalog(List<GTRecipe> recipes) {
+        var index=new HashMap<Object,List<GTRecipe>>();
+        for (var recipe:recipes) for (var out:recipe.getOutputContents(FLUID)) {
+            if (out.chance<=0 || !(out.content instanceof FluidIngredient f) || f.getStacks().length!=1) continue;
+            index.computeIfAbsent(f.getStacks()[0].getFluid(),k->new ArrayList<>()).add(recipe);
+        }
         for (var recipe:recipes) for (var out:recipe.getOutputContents(ITEM)) {
             if (out.chance<=0 || !(out.content instanceof Ingredient ingredient)) continue;
             var values=ingredient.getItems();
@@ -109,6 +143,16 @@ final class ProcessPlanner {
             if (list.isEmpty() || list.get(list.size()-1)!=recipe) list.add(recipe);
         }
         return index;
+    }
+
+    private double fluidYield(GTRecipe recipe) {
+        double n=0;
+        for (var out:recipe.getOutputContents(FLUID)) {
+            if (out.chance<=0 || out.maxChance<=0 || !(out.content instanceof FluidIngredient f)) continue;
+            if (f.getStacks().length==1 && liquid.isFluidEqual(f.getStacks()[0]))
+                n+=f.getAmount()*(double)out.chance/out.maxChance;
+        }
+        return n;
     }
 
     private static double yieldOf(GTRecipe recipe,ItemStack target) {
@@ -122,7 +166,7 @@ final class ProcessPlanner {
         return expected;
     }
 
-    private Option quote(IndustryPort p,GTRecipe r,ItemStack target,double expected,List<ItemStack> path) {
+    private Option quote(IndustryPort p,GTRecipe r,ItemStack target,double expected,List<ItemStack> path,boolean fluid) {
         long eu=r.getInputEUt().getTotalEU();
         if (eu<=0 || r.getInputEUt().voltage()>p.voltage || !r.conditions.isEmpty() || r.tickInputs.size()!=1 || !r.tickOutputs.isEmpty()
                 || r.inputs.keySet().stream().anyMatch(k->k!=ITEM && k!=FLUID)
@@ -136,7 +180,7 @@ final class ProcessPlanner {
             if (!(entry.content instanceof Ingredient ingredient)) return null;
             if (entry.chance==0) {
                 if (p.circuit.isEmpty() || !ingredient.test(p.circuit)) return null;
-            } else if (entry.chance!=entry.maxChance || p.items==null) return null;
+            } else if (entry.chance!=entry.maxChance || p.inputs.isEmpty()) return null;
             else ingredients.add(ingredient);
         }
         // Constrained inputs first so that a broad tag doesn't take a unique material.
@@ -154,7 +198,7 @@ final class ProcessPlanner {
                 var src=stock.get(i);
                 if (free[i]<=0 || !ingredient.test(src.kind().copyWithCount(need))) continue;
                 int n=Math.min(free[i],remaining);
-                if (!ItemHandlerHelper.insertItemStacked(p.items,src.kind().copyWithCount(n),true).isEmpty()) continue;
+                if (p.itemDock(src.kind().copyWithCount(n))==null) continue;
                 scarcity+=40.0*n/free[i]+bids.getOrDefault(src.key(),0.0);
                 free[i]-=n;
                 remaining-=n;
@@ -187,10 +231,33 @@ final class ProcessPlanner {
                 if (next==null) next=leaf;
                 cost+=leaf.cost()+100;
             }
+            next.lot().putInt("Depth",Math.max(path.size()+1,next.lot().getInt("Depth")));
             return new Option(next.lot(),cost,next.steps()+" → "+name);
         }
         if (rows.isEmpty() || rows.size()>7) return null;
         var lot=new CompoundTag();
+        if (fluid) {
+            if (rows.size()>=7) return null;
+            int max=0;
+            for (var out:r.getOutputContents(FLUID)) if (out.content instanceof FluidIngredient f
+                    && f.getStacks().length==1 && liquid.isFluidEqual(f.getStacks()[0])) {
+                max+=f.getAmount();
+                if (out.chance==out.maxChance) lot.putBoolean("Guaranteed",true);
+            }
+            int carry=Math.min(max,w.job.getInt("Need"));
+            for (int i=0;i<free.length;i++) {
+                var src=stock.get(i);
+                if (free[i]<=0 || src.key().startsWith("@") || !FluidDelivery.canCarry(src.kind(),liquid,carry)) continue;
+                var carrier=row(src,1);
+                carrier.putBoolean("Carrier",true);
+                rows.add(carrier);
+                lot.putInt("Carrier",rows.size());
+                break;
+            }
+            if (!lot.contains("Carrier")) { faults.add("缺能装 "+carry+" mB 的空桶或储液单元"); return null; }
+        }
+        lot.putLongArray("Locks",p.locks.stream().mapToLong(Long::longValue).toArray());
+        lot.putInt("Depth",path.size());
         lot.putString("Key",p.key);
         lot.putLong("At",p.at.asLong());
         lot.putString("World",w.level.dimension().location().toString());
@@ -208,7 +275,7 @@ final class ProcessPlanner {
         lot.put("Goal",target.copyWithCount(1).save(new CompoundTag()));
         lot.put("Rows",rows);
         return new Option(lot,cost,name+" 预计每批 "+String.format(Locale.ROOT,"%.2f",expected)
-                +" 件，基础 "+eu+" EU/t，储能 "+p.energy+" EU");
+                +(fluid?" mB，基础 ":" 件，基础 ")+eu+" EU/t，储能 "+p.energy+" EU");
     }
 
     private static CompoundTag row(Stock src,int amount) {
@@ -220,24 +287,23 @@ final class ProcessPlanner {
 
     private boolean liquids(IndustryPort p,GTRecipe r,ListTag rows,int[] free) {
         if (r.getInputContents(FLUID).isEmpty()) return true;
-        if (p.fluids==null) { faults.add(p.key+" 无流体输入面"); return false; }
-        IFluidHandler tank=p.machine instanceof SimpleTieredMachine m?m.importFluids:p.fluids;
-        var used=new int[tank.getTanks()];
+        if (p.sources.isEmpty()) { faults.add(p.key+" 无流体输入面"); return false; }
+        var contents=new ArrayList<FluidStack>();
+        for (var tank:p.tanks(true)) for (int i=0;i<tank.getTanks();i++) contents.add(tank.getFluidInTank(i).copy());
         for (var entry:r.getInputContents(FLUID)) {
             if (entry.chance<=0 || entry.chance!=entry.maxChance || !(entry.content instanceof FluidIngredient fluid)) return false;
             int need=fluid.getAmount();
-            for (int i=0;i<used.length && need>0;i++) {
-                var stack=tank.getFluidInTank(i);
+            for (var stack:contents) {
                 if (stack.isEmpty() || !fluid.test(stack)) continue;
-                int n=Math.min(need,stack.getAmount()-used[i]);
-                used[i]+=n;
+                int n=Math.min(need,stack.getAmount());
+                stack.shrink(n);
                 need-=n;
             }
             for (int i=0;i<free.length && need>0;i++) {
                 var src=stock.get(i);
                 if (free[i]<=0) continue;
                 var liquid=FluidUtil.getFluidContained(src.kind()).orElse(FluidStack.EMPTY);
-                if (liquid.isEmpty() || !fluid.test(liquid) || !canEmpty(src.kind(),p,liquid.getAmount())) continue;
+                if (liquid.isEmpty() || !fluid.test(liquid) || p.fluidDock(src.kind(),liquid.getAmount())==null) continue;
                 while (free[i]>0 && need>0 && rows.size()<7) {
                     var n=row(src,1);
                     n.putInt("mB",liquid.getAmount());
@@ -255,30 +321,24 @@ final class ProcessPlanner {
         return true;
     }
 
-    static boolean canEmpty(ItemStack held,IndustryPort p,int amount) {
-        if (p.fluids==null || amount<=0 || held.getCount()!=1) return false;
-        var liquid=FluidUtil.getFluidContained(held).orElse(FluidStack.EMPTY);
-        return liquid.getAmount()==amount
-                && p.fluids.fill(liquid,IFluidHandler.FluidAction.SIMULATE)==amount
-                && FluidUtil.tryEmptyContainer(held,p.fluids,amount,null,false).isSuccess();
-    }
-
     private static boolean drainReady(IndustryPort p,GTRecipe r) {
         if (r.getOutputContents(FLUID).isEmpty()) return true;
-        if (p.effluent==null) return false;
-        IFluidHandler out=p.machine instanceof SimpleTieredMachine m?m.exportFluids:p.effluent;
-        // Reserve enough room for all outputs, including the maximum possible random roll.
-        var slots=new boolean[out.getTanks()];
+        if (p.drains.isEmpty()) return false;
+        var assigned=new BitSet();
         for (var entry:r.getOutputContents(FLUID)) {
             if (!(entry.content instanceof FluidIngredient f) || f.getStacks().length==0) return false;
-            int i=0;
-            for (;i<slots.length;i++) {
-                var here=out.getFluidInTank(i);
-                if (!slots[i] && (here.isEmpty() || here.isFluidEqual(f.getStacks()[0]))
-                        && out.getTankCapacity(i)-here.getAmount()>=f.getAmount()) break;
+            int slot=0;
+            boolean found=false;
+            scan: for (var tank:p.tanks(false)) for (int i=0;i<tank.getTanks();i++,slot++) {
+                var here=tank.getFluidInTank(i);
+                if (!assigned.get(slot) && (here.isEmpty() || here.isFluidEqual(f.getStacks()[0]))
+                        && tank.getTankCapacity(i)-here.getAmount()>=f.getAmount()) {
+                    assigned.set(slot);
+                    found=true;
+                    break scan;
+                }
             }
-            if (i==slots.length) return false;
-            slots[i]=true;
+            if (!found) return false;
         }
         return true;
     }

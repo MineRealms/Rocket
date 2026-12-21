@@ -92,7 +92,7 @@ final class GridPlan {
         var held=w.bag.getItem(7);
         String selected=null;
         double best=Double.POSITIVE_INFINITY;
-        for (var key:ProductionChain.MILLS) {
+        for (var key:FactoryFleet.machines(w.book)) {
             if (!ProductionChain.permitted(w,key)) continue;
             var mark=w.book.getCompound(key);
             var pos=BlockPos.of(mark.getLong("At"));
@@ -119,7 +119,7 @@ final class GridPlan {
     static void select(CrewOrder w) {
         if (!w.bag.getItem(7).isEmpty()) { redirect(w); return; }
         // The player's external buffers and maintenance hatch describe one physical line.
-        if ((!w.book.contains("机器2") && !w.book.contains("机器3")) || w.book.contains("输入箱")
+        if (FactoryFleet.machines(w.book).size()<2 || w.book.contains("输入箱")
                 || w.book.contains("输出箱") || w.book.contains("维护仓") || w.job.getInt("Pending")>0
                 || !w.bag.getItem(0).isEmpty()
                 || w.job.getLong("PlanAfter")>w.now) return;
@@ -128,7 +128,7 @@ final class GridPlan {
         double score=Double.POSITIVE_INFINITY;
         var target=ProductionChain.target(w);
         var offers=CrewBrain.offers(w);
-        for (String key:ProductionChain.MILLS) {
+        for (String key:FactoryFleet.machines(w.book)) {
             if (!ProductionChain.permitted(w,key)) continue;
             var mark=w.book.getCompound(key);
             var pos=BlockPos.of(mark.getLong("At"));

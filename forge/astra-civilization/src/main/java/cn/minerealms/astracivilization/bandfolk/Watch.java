@@ -38,6 +38,18 @@ final class Watch {
         brain=new CrewBrain(job,now);
     }
 
+    private Watch(Watch parent,CompoundTag order) {
+        level=parent.level;
+        band=parent.band;
+        book=parent.book;
+        job=order;
+        log=parent.log;
+        available=parent.available;
+        status=parent.status;
+        now=parent.now;
+        brain=parent.brain;
+    }
+
     private BlockPos location(String name) {
         var mark=book.getCompound(name);
         if (!level.dimension().location().toString().equals(mark.getString("World"))
@@ -77,7 +89,20 @@ final class Watch {
         boolean active=job.getBoolean("Active") && job.hasUUID("Issuer") && band.canManage(job.getUUID("Issuer"));
         String base=book.contains("值守站") ? "值守站" : active && job.getBoolean("Moon") ? "供氧机" : null;
         if (base!=null && location(base)!=null) habitat(base,location(base));
-        if (!gt() || !active || job.contains("Line") || job.getBoolean("Cooperate")) return;
+        if (!gt()) return;
+        if (job.contains("Lanes")) {
+            available.removeIf(mob->mob instanceof HandEntity h && CrewOrder.assigned(level,h));
+            var lanes=FactoryFleet.jobs(job);
+            if (!lanes.isEmpty()) {
+                // Rotate equal-priority work. Rescue and life support are still proposed exactly once.
+                for (int i=0;i<lanes.size();i++) new Watch(this,lanes.get((int)((now/80+i)%lanes.size()))).industrial();
+            }
+        } else industrial();
+    }
+
+    private void industrial() {
+        if (!job.getBoolean("Active") || !job.hasUUID("Issuer") || !band.canManage(job.getUUID("Issuer"))
+                || job.contains("Line") || job.getBoolean("Cooperate")) return;
         boolean moon=job.getString("Stage").equals("月面");
         String mill=moon?"月面机器":job.contains("Mill")?job.getString("Mill"):"机器";
         var pos=location(mill);
@@ -182,6 +207,7 @@ final class Watch {
         var bag=kit(helper);
         var stack=ItemStack.of(bag.getCompound("Stock"));
         lead.jobs.freight.setItem(slot,stack.split(amount));
+        state.getCompound("Lot").getList("Rows",10).getCompound(slot-1).putBoolean("Loaded",true);
         if (stack.isEmpty()) bag.remove("Stock");
         else bag.put("Stock",stack.save(new CompoundTag()));
         brain.feedback(helper,target,"联产备料",true);

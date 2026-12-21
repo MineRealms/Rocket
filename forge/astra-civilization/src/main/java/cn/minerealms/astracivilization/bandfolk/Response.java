@@ -29,13 +29,21 @@ final class Response {
 
     static boolean gt() { return ModList.get().isLoaded("gtceu"); }
 
+    @SubscribeEvent public static void recipesReloaded(net.minecraftforge.event.OnDatapackSyncEvent event) {
+        if (event.getPlayer()==null && gt()) ProcessPlanner.invalidate();
+    }
+
     static String bind(ServerPlayer player,Band band,String key,BlockHitResult hit) {
         ServerLevel level=player.serverLevel();
         var book=band.workOrder;
         var pos=hit.getBlockPos();
         if (!level.hasChunkAt(pos) || !level.mayInteract(player,pos) || !CrewSpace.mayUse(level,pos,band.commander))
             return "设备或区域未授权";
-        if (key.startsWith("机器")) {
+        if (key.startsWith("流体交付罐")) {
+            if (book.getCompound("Job").getBoolean("Active")) return "开工后不能更换储罐";
+            if (!gt() || !FluidDelivery.permitted(level,pos,hit.getDirection(),band.commander))
+                return "请对准本队有权使用的格雷储液罐或桶的流体面";
+        } else if (key.startsWith("机器")) {
             if (book.getCompound("Job").getBoolean("Active")) return "开工后不能更换候选机器";
             if (!gt() || !GridPlan.supports(level,pos) || !FactoryGT.allowed(level,pos,band.commander))
                 return "请指向获授权的格雷单方块机器或电力多方块控制器";
@@ -47,7 +55,7 @@ final class Response {
         for (var group:BandData.get(level).bands()) for (var name:CrewOrders.SITES) {
             var other=group.workOrder.getCompound(name);
             if (level.dimension().location().toString().equals(other.getString("World"))
-                    && other.getLong("At")==pos.asLong() && (group!=band || key.startsWith("机器") && !key.equals(name)))
+                    && other.getLong("At")==pos.asLong() && (group!=band || (key.startsWith("机器") || key.startsWith("流体交付罐")) && !key.equals(name)))
                 return "该工位已登记";
         }
         CrewOrders.bind(book,key,level,pos,hit.getDirection());
@@ -187,7 +195,8 @@ final class Response {
         for (var band:data.bands()) {
             if (!band.workOrder.contains("Responders")) continue;
             if (world.getGameTime()%5!=0) {
-                if (band.workOrder.contains("Job")) Watch.sustain(world,band,band.workOrder.getCompound("Job"));
+                if (band.workOrder.contains("Job")) for (var duty:FactoryFleet.jobs(band.workOrder.getCompound("Job")))
+                    Watch.sustain(world,band,duty);
                 continue;
             }
             var board=band.workOrder.getCompound("Responders");

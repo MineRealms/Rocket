@@ -31,7 +31,7 @@ final class CrewOrder {
         this.hand = hand;
         this.band = band;
         book = band.workOrder;
-        job = book.getCompound("Job");
+        job = FactoryFleet.forHand(book.getCompound("Job"),hand.getUUID());
         var selected = Workshop.role(job,hand.getUUID());
         role = selected!=null ? selected : matches(job,"A",hand.getUUID()) ? "A" : "B";
         actor = job.getCompound(role);
@@ -49,7 +49,7 @@ final class CrewOrder {
         Band band = BandData.get(level).forHand(hand.getUUID());
         if (band == null || !band.workOrder.contains("Job")) return false;
         var job = band.workOrder.getCompound("Job");
-        return Workshop.role(job,hand.getUUID())!=null;
+        return Workshop.role(FactoryFleet.forHand(job,hand.getUUID()),hand.getUUID())!=null;
     }
 
     static boolean latePower(ServerLevel level, HandEntity hand, Band band) {
@@ -83,6 +83,7 @@ final class CrewOrder {
             work.advance();
         } finally {
             work.receipt();
+            FactoryFleet.refresh(work.book.getCompound("Job"));
             BandData.get(level).setDirty();
         }
     }
@@ -120,7 +121,7 @@ final class CrewOrder {
 
     String machineKey() {
         String key=job.getString("Mill");
-        return key.equals("机器2") || key.equals("机器3") ? key : "机器";
+        return FactoryFleet.machine(key) ? key : "机器";
     }
 
     BlockPos site(String key) {
@@ -203,7 +204,7 @@ final class CrewOrder {
         // Removing the last unit mutates the source stack. Keep the matching key stable across slots.
         kind = kind.copyWithCount(1);
         int before = count(box, kind);
-        int want = Math.min(Math.min(max, before - reserve(key, kind)), kind.getMaxStackSize() - held.getCount());
+        int want = Math.min(Math.min(max, before - reserve(key, kind) - FactoryFleet.reserved(this,key,kind)), kind.getMaxStackSize() - held.getCount());
         int moved = 0;
         for (int i = 0; i < box.getContainerSize() && moved < want; i++) {
             if (!same(box.getItem(i), kind)) continue;
@@ -235,6 +236,11 @@ final class CrewOrder {
     }
 
     void advance() {
+        if (job.contains("Tank")) {
+            if (ModList.get().isLoaded("gtceu")) FluidDelivery.tick(this);
+            else pause("未安装 GTCEu，保留流体订单");
+            return;
+        }
         if (job.contains("Workshop") && !role.equals("B")) {
             Workshop.tick(this);
             return;
@@ -400,7 +406,7 @@ final class CrewOrder {
         receipt();
         job.putBoolean("Active", false);
         var player = level.getServer().getPlayerList().getPlayer(job.getUUID("Issuer"));
-        if (player != null) player.sendSystemMessage(Component.literal("订单完成  " + CrewOrders.summary(book)));
+        if (player != null) player.sendSystemMessage(Component.literal("订单完成  " + CrewOrders.describe(job)));
     }
 
     void pack() {

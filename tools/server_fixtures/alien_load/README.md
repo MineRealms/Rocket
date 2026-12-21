@@ -13,4 +13,5 @@
 - 看到 `ALIEN_TRIAL_END` 后用控制台执行 `save-all flush` 和 `stop`。使用同一目录和命令追加 `-PverifyResidents=true` 重启，不会再次生成人群。检查 `ALIEN_RELOADED`、确认保存的居民重新活动并保有个人记录，再正常停服。
 - 可加 `-PresponseDrill=true -PresidentPlayers=true -PresidentTicks=900`，在空服基线之后同时布置三段铜箔线、两台拉丝机、独立联产区、一个故障供氧站和一座独立避难基地。需要 Forge、Bandfolk、Immersive Astra 和 GTCEu。仅限全新测试世界，强制加载及布置演练区可能造成一次性停顿。先核对 `CASCADE_OK` 的三批实产、改道两次、人员交接、带料重载和余料回库，再核对 `RESPONSE_OK` 中的电量、16 根铜线、一次外星协产、补液、救援、步行撤离和气压，以及 `ALIEN_RESPONSE_OK` 的模拟玩家数。仅出现 `ALIEN_TRIAL_END` 或构建成功不足以确认事故处理通过。重复加载验证不再生成演练场地。
 - 同一轮还须出现 `INDUSTRY_ALLOY_OK`、`INDUSTRY_WASH_OK`、`INDUSTRY_MULTI_OK` 和 `INDUSTRY_COOLANT_OK`。依次核对两步合金合成和换机、洗矿概率实收和空桶、独占总线交货、哈氏合金冷冻前后的两个流体仓。输入原料、模拟电网和断电由测试场提供。加工、抽取、产率与实际耗电交给格雷。测试场适配本仓库整合包的物品和配方，调整魔改配方后可能需要更新样品与断言。
+- 多线演练须出现 `FACTORY12_LINES_OK` 和 `FACTORY12_SHARED_OK`。前者验证四道工序加工青铜箔、提取水并行运行，订单序列化回读，250 mB 底量和 1000 mB 净增量，余料、空桶与货袋对账。后者要求两座成型冷冻机共用输入总线、每座有两个输出口，未经授权拒绝执行，授权后分批交付，月球居民实际交出唯一的热红钢锭，最后解除互锁。两者都通过才会记录 `ALIEN_RESPONSE_OK`。
 - 压测完毕后去掉 `-I` 和压测参数再构建发行包，检查包里没有 `audit/AlienLoad`。两次对照需使用相同配置、人数、堆大小和模组。

@@ -7,10 +7,15 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Optional observer. Never modifies GT progress, rolls, outputs or recipe selection. */
+/** Observe real completions and serialize recipe starts on opted-in shared controllers. */
 @Pseudo
 @Mixin(targets="com.gregtechceu.gtceu.api.machine.trait.RecipeLogic",remap=false)
 abstract class BandfolkCycleMixin {
+    @Inject(method="findAndHandleRecipe",at=@At("HEAD"),cancellable=true,require=1)
+    private void bandfolk$respectSharedPort(CallbackInfo ci) {
+        if (CycleReceipt.pendingPeer(this)) ci.cancel();
+    }
+
     @Inject(method="onRecipeFinish",at=@At("HEAD"),require=0)
     private void bandfolk$finishing(CallbackInfo ci) { CycleReceipt.observe(this,false); }
 
