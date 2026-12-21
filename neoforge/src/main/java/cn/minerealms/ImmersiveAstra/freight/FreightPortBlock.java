@@ -70,6 +70,11 @@ final class FreightPortBlock extends BaseEntityBlock {
                 && (role == FreightBlocks.Role.SEND || role == FreightBlocks.Role.RECEIVE)) {
             FreightData.get(level.getServer()).remove(level, new FreightAddress(level, pos));
         }
+        if (!state.is(replacement.getBlock()) && world instanceof ServerLevel level
+                && (role == FreightBlocks.Role.PROCESSOR || role == FreightBlocks.Role.RELAY)
+                && level.getBlockEntity(pos) instanceof FreightPortBlockEntity tile) {
+            cn.minerealms.ImmersiveAstra.workflow.FreightWiring.forget(level, tile.owner(), tile.socketId());
+        }
         super.onRemove(state, world, pos, replacement, moving);
     }
 

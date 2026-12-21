@@ -33,7 +33,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -65,6 +65,8 @@ public final class ElevatorTrips extends SavedData {
     private static final String RIDE = "AstraElevatorRide";
     private static final TicketType<UUID> STATION_TICKET =
             TicketType.create("astra_elevator_station", Comparator.<UUID>naturalOrder(), 80);
+    static final RegistryObject<Block> SERVICE_LADDER = IA.BLOCKS.register("elevator_service_ladder",
+            ElevatorServiceLadder::new);
     private static final RegistryObject<Block> PANEL = IA.BLOCKS.register("elevator_cabin_panel",
             CabinPanel::new);
     public static final RegistryObject<Item> PANEL_ITEM = IA.ITEMS.register("elevator_cabin_panel",
@@ -1360,7 +1362,7 @@ public final class ElevatorTrips extends SavedData {
     }
 
     private static final class CabinPanel extends Block {
-        CabinPanel() { super(BlockBehaviour.Properties.copy(Blocks.IRON_BLOCK).lightLevel(state -> 9)); }
+        CabinPanel() { super(BlockBehaviour.Properties.of().strength(5, 6).requiresCorrectToolForDrops().sound(SoundType.METAL).lightLevel(state -> 9)); }
 
         @Override
         public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,

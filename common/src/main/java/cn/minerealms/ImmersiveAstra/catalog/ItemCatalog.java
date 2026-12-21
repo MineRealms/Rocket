@@ -114,7 +114,7 @@ public final class ItemCatalog {
                 workflow_flight workflow_logistics workflow_signals workflow_linker workflow_signal_port
                 signal_network_inspector signal_wire_coil signal_wire_relay signal_radio_relay pipe_signal_meter pipe_signal_gate
                 freight_console freight_dispatch_bus freight_receiving_bus freight_linker freight_signal_processor
-                freight_signal_relay freight_red_signal_wire freight_green_signal_wire
+                freight_signal_relay
                 """);
         logistics.add(AE, "freight_me_bridge");
         logistics.add(INDUSTRIAL, """

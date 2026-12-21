@@ -46,7 +46,7 @@ final class SignalCoil extends Item {
         String result;
         if (start == null || !remembered.equals(start.anchor().id())) result = "unavailable";
         else if (player.isShiftKeyDown()) {
-            result = start.core().equals(end.core()) && links.cut(start.core().id(), start.anchor(), end.anchor())
+            result = start.network().equals(end.network()) && links.cut(start.network(), start.anchor(), end.anchor())
                     ? "cut" : "unavailable";
         } else {
             result = links.connect(start, end);

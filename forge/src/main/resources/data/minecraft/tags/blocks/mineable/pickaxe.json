@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "immersiveastra:elevator_service_ladder",
     "immersiveastra:belt_grid_coupler",
     "immersiveastra:belt_recovery_winch",
     "immersiveastra:belt_phase_probe",

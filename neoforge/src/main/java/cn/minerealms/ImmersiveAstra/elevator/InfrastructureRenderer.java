@@ -35,7 +35,9 @@ import java.util.concurrent.CompletableFuture;
 /** The GLB meshes follow the GT controllers. No per-frame chunk walks, GL state changes or shader overrides. */
 @EventBusSubscriber(modid = "immersiveastra", value = Dist.CLIENT)
 public final class InfrastructureRenderer {
-    private record Section(String asset, boolean ground, Vec3 origin, AABB bounds) {}
+    private record Section(String asset, String farAsset, boolean ground, Vec3 origin, AABB bounds) {}
+    private static final AABB TITAN_BOUNDS = new AABB(-100, 0, -100, 100, 252, 100);
+    private static final AABB KEPLER_BOUNDS = new AABB(-96, -14, -121, 96, 165, 96);
     private record Frame(Vec3 camera, PoseStack poses, MultiBufferSource buffers, Frustum frustum, int light) {}
     private static final Map<String, CompletableFuture<InfrastructureMesh>> CACHE = new HashMap<>();
     private static final Map<String, List<Section>> SECTIONS = new HashMap<>();
@@ -70,8 +72,17 @@ public final class InfrastructureRenderer {
                 var entry = item.getAsJsonObject();
                 String file = entry.get("file").getAsString();
                 if (!file.matches("[a-z0-9_]+\\.glb")) throw new IOException("Invalid section filename");
+                boolean ground = entry.get("terminal").getAsString().endsWith("Ground");
+                String farAsset = null;
+                var lod = entry.get("lod");
+                if ("heavy".equals(family) && lod != null && lod.isJsonPrimitive()
+                        && lod.getAsJsonPrimitive().isString()) {
+                    String farFile = lod.getAsString();
+                    if (farFile.matches("[a-z0-9_]+\\.glb"))
+                        farAsset = directory + farFile.substring(0, farFile.length() - 4);
+                }
                 list.add(new Section(directory + file.substring(0, file.length() - 4),
-                        entry.get("terminal").getAsString().endsWith("Ground"),
+                        farAsset, ground,
                         vector(entry.getAsJsonArray("origin")),
                         new AABB(vector(entry.getAsJsonArray("min")), vector(entry.getAsJsonArray("max")))));
             }
@@ -98,6 +109,13 @@ public final class InfrastructureRenderer {
         if (mesh != null) mesh.draw(poses, buffers, light);
     }
 
+    private static InfrastructureMesh lodMesh(String asset, String fallback) {
+        var mesh = CACHE.computeIfAbsent(asset, InfrastructureRenderer::load).getNow(null);
+        if (mesh != null || fallback == null) return mesh;
+        var other = CACHE.get(fallback);
+        return other == null ? null : other.getNow(null);
+    }
+
     private static String cabinKey(boolean heavy, boolean cargo, boolean inside) {
         String type = heavy ? "heavy" : "standard";
         return type + "_modules/" + type + "_pod_" + (cargo ? "cargo" : "passenger") + (inside ? "_inside" : "");
@@ -106,7 +124,9 @@ public final class InfrastructureRenderer {
     /** Share the station GLB cache. The interior leaves the windows open for the rider. */
     public static void drawCabin(ElevatorCabinEntity cabin, boolean inside, PoseStack poses, MultiBufferSource buffers, int light, float partial) {
         String asset = cabinKey(cabin.heavy(), cabin.cargo(), inside);
-        var mesh = CACHE.computeIfAbsent(asset, InfrastructureRenderer::load).getNow(null);
+        var player = Minecraft.getInstance().player;
+        boolean far = cabin.heavy() && !inside && player != null && player.distanceToSqr(cabin) > 112.0 * 112.0;
+        var mesh = far ? lodMesh(asset + "_far", asset) : lodMesh(asset, null);
         if (mesh != null) mesh.draw(poses, buffers, light);
         double shift=LiftAnimation.door(cabin,partial);
         for(int side=-1;side<=1;side+=2) {
@@ -121,7 +141,11 @@ public final class InfrastructureRenderer {
     }
 
     private static void draw(Frame frame, String asset, Vec3 world, float angle) {
-        var mesh = CACHE.computeIfAbsent(asset, InfrastructureRenderer::load).getNow(null);
+        draw(frame, asset, null, world, angle);
+    }
+
+    private static void draw(Frame frame, String asset, String fallback, Vec3 world, float angle) {
+        var mesh = lodMesh(asset, fallback);
         if (mesh == null) return;
         var rel = world.subtract(frame.camera);
         frame.poses.pushPose();
@@ -149,15 +173,20 @@ public final class InfrastructureRenderer {
         double hub = heavy ? 0 : .5;
         Vec3 pivot = origin.add(hub, 0, hub);
         float rotation = (float) Math.toRadians(turns * 90);
+        // Quarter turns preserve the square tower bounds. Select once per terminal.
+        boolean farTower = heavy
+                && (ground ? TITAN_BOUNDS : KEPLER_BOUNDS).distanceToSqr(frame.camera.subtract(pivot)) > 56.0 * 56.0;
         for (var part : SECTIONS.computeIfAbsent(family, InfrastructureRenderer::manifest)) {
             if (part.ground != ground) continue;
             Vec3 min = part.bounds.getMinPosition().subtract(hub, 0, hub).yRot(rotation).add(pivot);
             Vec3 max = part.bounds.getMaxPosition().subtract(hub, 0, hub).yRot(rotation).add(pivot);
-            if (!visible(frame, new AABB(min, max), 192)) continue;
-            draw(frame, part.asset, part.origin.subtract(hub, 0, hub).yRot(rotation).add(pivot), turns * 90);
+            if (!visible(frame, new AABB(min, max), heavy && !ground ? 432 : 192)) continue;
+            boolean far = farTower && part.farAsset != null;
+            draw(frame, far ? part.farAsset : part.asset, far ? part.asset : part.farAsset,
+                    part.origin.subtract(hub, 0, hub).yRot(rotation).add(pivot), turns * 90);
         }
         var cable = family + "_modules/" + family + "_cable_32m";
-        int width = heavy ? 32 : 11;
+        int width = heavy ? 32 : 15;
         int deck = ground ? heavy ? 30 : 9 : heavy ? -14 : -10;
         int near = (int) Math.floor((frame.camera.y - origin.y - deck) / 32);
         int first = Math.max(ground ? 0 : -256, near - 10);

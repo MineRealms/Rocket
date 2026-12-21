@@ -43,7 +43,8 @@ public final class HeavyElevatorConstruction extends SavedData {
     public static final int PRICE = 128;
     private static final int PLACEMENTS_PER_TICK = 640;
     private static final int DECK_MIN_Y = -13;
-    private static final int DECK_MAX_Y = 67;
+    private static final int DECK_MAX_Y = 67; // Legacy construction order
+    private static final int KEPLER_MAX_Y = 69;
     private static final int[] LAMP_DECKS = {44, 65};
     private static final int UPDATE_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
     private static final ResourceLocation GTCA_CASING =
@@ -54,7 +55,20 @@ public final class HeavyElevatorConstruction extends SavedData {
             ThreadLocal.withInitial(BlockPos.MutableBlockPos::new);
 
     private enum Material {
-        FLOOR, CASING, GLASS, LAMP, LADDER_NORTH, LADDER_SOUTH, LADDER_EAST, LADDER_WEST, WALKWAY;
+        FLOOR, CASING, GLASS, LAMP, LADDER_NORTH, LADDER_SOUTH, LADDER_EAST, LADDER_WEST, WALKWAY,
+        STEEL, DECK, ROBUST, ZPM, UVH, ZB, ASSEMBLY, COIL, COLD, CONTROL, CPU, FRAME, POWER, VENT;
+
+        static Material kepler(String id) {
+            return switch (id) {
+                case "north" -> LADDER_NORTH;
+                case "south" -> LADDER_SOUTH;
+                case "west" -> LADDER_WEST;
+                case "east" -> LADDER_EAST;
+                default -> valueOf(id.toUpperCase(java.util.Locale.ROOT));
+            };
+        }
+
+        private BlockState cached;
 
         BlockState state() {
             return switch (this) {
@@ -67,17 +81,26 @@ public final class HeavyElevatorConstruction extends SavedData {
                 case LADDER_SOUTH -> ladder(Direction.SOUTH);
                 case LADDER_EAST -> ladder(Direction.EAST);
                 case LADDER_WEST -> ladder(Direction.WEST);
+                case STEEL -> GTBlocks.CASING_STEEL_SOLID.get().defaultBlockState();
+                default -> {
+                    if (cached == null) cached = TitanFitout.casing(name().toLowerCase(java.util.Locale.ROOT));
+                    yield cached;
+                }
             };
         }
 
         private static BlockState ladder(Direction direction) {
-            return Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, direction);
+            return ElevatorTrips.SERVICE_LADDER.get().defaultBlockState().setValue(LadderBlock.FACING, direction);
         }
     }
 
     private record BuildChunk(int x, int z, int[] placements) {}
 
     private static final class Ticket {
+        // Keep old construction cursors attached to their original chunk order.
+        boolean kepler = true;
+        List<BuildChunk> sections() { return kepler ? Plans.KEPLER : Plans.ORBITAL; }
+
         int chunk;
         int block;
         int walkwayChunk;
@@ -90,6 +113,7 @@ public final class HeavyElevatorConstruction extends SavedData {
     // Deferred until the first request. No GT or Forge registry references are
     // consulted while the immutable relative plan is being assembled.
     private static final class Plans {
+        static final List<BuildChunk> KEPLER = KeplerPlan.sections(id -> Material.kepler(id).ordinal(), BuildChunk::new);
         static final List<BuildChunk> ORBITAL = createPlan();
         static final Material[] MATERIALS = Material.values();
         static final List<BuildChunk> WALKWAYS = ORBITAL.stream()
@@ -146,7 +170,7 @@ public final class HeavyElevatorConstruction extends SavedData {
         if(route==null || !route.isHeavyElevator() || !route.owns(actor) || !ElevatorTerminals.groundPresent(route,level.getServer()))return false;
         var host=level.getServer().getLevel(StationService.host(level.getServer()));
         return host!=null && route.anchor().getY()+DECK_MIN_Y>=host.getMinBuildHeight()
-                && route.anchor().getY()+DECK_MAX_Y<host.getMaxBuildHeight() && delivered(level,route)<PRICE;
+                && route.anchor().getY() + KEPLER_MAX_Y < host.getMaxBuildHeight() && delivered(level,route)<PRICE;
     }
     public static void receive(ServerLevel level,cn.minerealms.ImmersiveAstra.rocket.RocketEntity craft,
                                StationData.Station route,UUID actor) {
@@ -178,7 +202,7 @@ public final class HeavyElevatorConstruction extends SavedData {
         var data = storage(level);
         var ticket = data.tickets.get(route);
         return data.freight.getOrDefault(route,0) > 0 || ticket != null && (!ticket.operational
-                || ticket.chunk < Plans.ORBITAL.size() || ticket.walkwayChunk < Plans.WALKWAYS.size());
+                || ticket.chunk < ticket.sections().size() || ticket.walkwayChunk < Plans.WALKWAYS.size());
     }
 
     private static HeavyElevatorConstruction storage(ServerLevel level) {
@@ -195,7 +219,7 @@ public final class HeavyElevatorConstruction extends SavedData {
     }
 
     public static boolean request(ServerLevel level, StationData.Station route, ServerPlayer actor) {
-        if (route == null || !route.isHeavyElevator() || route.elevatorGround() == null
+        if (level == null || actor == null || route == null || !route.isHeavyElevator() || route.elevatorGround() == null
                 || !route.owns(actor.getUUID()) || !level.dimension().equals(StationService.host(level.getServer()))) {
             return false;
         }
@@ -208,7 +232,7 @@ public final class HeavyElevatorConstruction extends SavedData {
         }
         BlockPos anchor = route.anchor();
         if (anchor.getY() + DECK_MIN_Y < level.getMinBuildHeight()
-                || anchor.getY() + DECK_MAX_Y >= level.getMaxBuildHeight()) {
+                || anchor.getY() + KEPLER_MAX_Y >= level.getMaxBuildHeight()) {
             actor.displayClientMessage(Component.literal("轨道站的建造高度不足。"), false);
             return false;
         }
@@ -253,24 +277,26 @@ public final class HeavyElevatorConstruction extends SavedData {
         Ticket ticket = storage(level).tickets.get(route.id);
         if (ticket == null) return 0.0;
         if (ticket.operational) return 1.0;
-        if (ticket.chunk >= Plans.ORBITAL.size()) {
+        if (ticket.chunk >= ticket.sections().size()) {
             var layout = route.isHeavyElevator() ? ElevatorTerminalLayout.HEAVY_ORBIT : ElevatorTerminalLayout.ORBIT;
             double terminal = Math.min(1, (double) ticket.terminalCell / (layout.depth * layout.width * layout.height));
             return route.isHeavyElevator() ? 0.95 + 0.045 * terminal : 0.995 * terminal;
         }
-        return 0.95 * (ticket.chunk + (double) ticket.block / Plans.ORBITAL.get(ticket.chunk).placements.length)
-                / Plans.ORBITAL.size();
+        return 0.95 * (ticket.chunk + (double) ticket.block / ticket.sections().get(ticket.chunk).placements.length)
+                / ticket.sections().size();
     }
 
     public static boolean lampPosition(StationData.Station route, BlockPos pos) {
         var local = pos.subtract(route.anchor());
-        return orbitalCell(local.getX(), local.getY(), local.getZ()) == Material.LAMP;
+        return KeplerPlan.type(local.getX(), local.getY(), local.getZ()).equals("lamp")
+                || orbitalCell(local.getX(), local.getY(), local.getZ()) == Material.LAMP;
     }
 
     public static boolean isHull(StationData.Station route, BlockPos pos) {
         var local = pos.subtract(route.anchor());
         Material cell = orbitalCell(local.getX(), local.getY(), local.getZ());
-        return cell == Material.FLOOR || cell == Material.WALKWAY || cell == Material.CASING
+        return !KeplerPlan.type(local.getX(), local.getY(), local.getZ()).isEmpty()
+                || cell == Material.FLOOR || cell == Material.WALKWAY || cell == Material.CASING
                 || cell == Material.GLASS || cell == Material.LAMP;
     }
 
@@ -286,7 +312,7 @@ public final class HeavyElevatorConstruction extends SavedData {
         }
     }
 
-    private static void replaceLegacyLamps(ServerLevel level) {
+    private static void upgradeLegacyHardware(ServerLevel level) {
         for (int budget = 0; budget < 8; budget++) {
             LegacyChunk next = LEGACY.poll();
             if (next == null) return;
@@ -298,6 +324,16 @@ public final class HeavyElevatorConstruction extends SavedData {
             var anchor = route.anchor();
             var pos = new BlockPos.MutableBlockPos();
             for (int x = minX; x < minX + 16; x++) for (int z = minZ; z < minZ + 16; z++) {
+                // Only the four planned ladder columns can be upgraded. Leave water and other fittings alone.
+                var rung = orbitalCell(x - anchor.getX(), -12, z - anchor.getZ());
+                if (rung != null && rung.state().getBlock() instanceof ElevatorServiceLadder) {
+                    var target = rung.state();
+                    for (int y = -12; y <= 49; y++) {
+                        pos.set(x, anchor.getY() + y, z);
+                        if (ElevatorAccessPlan.oldRung(level.getBlockState(pos), target))
+                            level.setBlock(pos, target, UPDATE_FLAGS);
+                    }
+                }
                 for (int deck : LAMP_DECKS) {
                     if (orbitalCell(x - anchor.getX(), deck, z - anchor.getZ()) != Material.LAMP) continue;
                     pos.set(x, anchor.getY() + deck, z);
@@ -312,12 +348,12 @@ public final class HeavyElevatorConstruction extends SavedData {
         var server = event.getServer();
         ServerLevel level = server.getLevel(StationService.host(server));
         if (level == null) return;
-        replaceLegacyLamps(level);
+        upgradeLegacyHardware(level);
         var data = storage(level);
         if (data.tickets.isEmpty()) return;
         var stations = StationData.get(server);
         var active = data.tickets.entrySet().stream()
-                .filter(entry -> entry.getValue().chunk < Plans.ORBITAL.size()
+                .filter(entry -> entry.getValue().chunk < entry.getValue().sections().size()
                         || entry.getValue().walkwayChunk < Plans.WALKWAYS.size()
                         || !entry.getValue().operational).toList();
         if (active.isEmpty()) return;
@@ -331,7 +367,7 @@ public final class HeavyElevatorConstruction extends SavedData {
             data.setDirty();
         }
         level.resetEmptyTime();
-        if (route.isHeavyElevator() && ticket.chunk < Plans.ORBITAL.size()) {
+        if (route.isHeavyElevator() && ticket.chunk < ticket.sections().size()) {
             data.buildOneChunk(level, route, ticket);
         } else if (ticket.walkwayChunk < Plans.WALKWAYS.size()) {
             data.replaceWalkwayChunk(level, route, ticket);
@@ -363,7 +399,7 @@ public final class HeavyElevatorConstruction extends SavedData {
 
     private void buildOneChunk(ServerLevel level, StationData.Station station, Ticket ticket) {
         BlockPos anchor = station.anchor();
-        BuildChunk batch = Plans.ORBITAL.get(ticket.chunk);
+        BuildChunk batch = ticket.sections().get(ticket.chunk);
         ChunkPos wanted = new ChunkPos(Math.floorDiv(anchor.getX(), 16) + batch.x,
                 Math.floorDiv(anchor.getZ(), 16) + batch.z);
         level.getChunkSource().addRegionTicket(BUILD_TICKET, wanted, 1, station.id);
@@ -378,7 +414,9 @@ public final class HeavyElevatorConstruction extends SavedData {
                     anchor.getY() + (byte) (cell >>> 8), anchor.getZ() + (byte) (cell >>> 16));
             var expected = Plans.MATERIALS[cell >>> 24].state();
             var actual = level.getBlockState(position);
-            if (actual != expected && !actual.isAir()) {
+            if (ElevatorAccessPlan.oldRung(actual, expected)) {
+                if (!level.setBlock(position, expected, UPDATE_FLAGS)) break;
+            } else if (actual != expected && !actual.isAir()) {
                 blocked(ticket, position);
                 break;
             }
@@ -455,6 +493,10 @@ public final class HeavyElevatorConstruction extends SavedData {
                 } else {
                     var local = pos.subtract(station.anchor());
                     var shell = heavy ? orbitalCell(local.getX(), local.getY(), local.getZ()) : null;
+                    if (heavy && ticket.kepler) {
+                        String id = KeplerPlan.type(local.getX(), local.getY(), local.getZ());
+                        shell = id.isEmpty() ? null : Material.kepler(id);
+                    }
                     if (!state.isAir() && (shell == null || shell.state() != state)) {
                         blocked(ticket, pos);
                         return;
@@ -505,6 +547,7 @@ public final class HeavyElevatorConstruction extends SavedData {
             materials.forEach((item, count) -> consumeMaterial(actor.getInventory(), item, count));
         }
         var ticket = new Ticket();
+        ticket.kepler = false;
         ticket.chunk = Plans.ORBITAL.size();
         ticket.walkwayChunk = Plans.WALKWAYS.size();
         data.tickets.put(route.id, ticket);
@@ -606,6 +649,7 @@ public final class HeavyElevatorConstruction extends SavedData {
         for (Tag tag : root.getList("Tickets", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) tag;
             Ticket ticket = new Ticket();
+            ticket.kepler = entry.getBoolean("Kepler");
             ticket.chunk = entry.getInt("Chunk");
             ticket.block = entry.getInt("Block");
             ticket.walkwayChunk = entry.getInt("WalkwayChunk");
@@ -613,11 +657,11 @@ public final class HeavyElevatorConstruction extends SavedData {
             ticket.operational = entry.getBoolean("Operational");
             ticket.verifyDeck = entry.getBoolean("RecheckLegacyDeck") || !entry.contains("TerminalCell", Tag.TAG_INT);
             if (entry.contains("Obstruction", Tag.TAG_LONG)) ticket.obstruction = BlockPos.of(entry.getLong("Obstruction"));
-            if (ticket.chunk < 0 || ticket.chunk > Plans.ORBITAL.size() || ticket.block < 0
+            if (ticket.chunk < 0 || ticket.chunk > ticket.sections().size() || ticket.block < 0
                     || ticket.walkwayChunk < 0 || ticket.walkwayChunk > Plans.WALKWAYS.size()
-                    || ticket.chunk == Plans.ORBITAL.size() && ticket.block != 0
-                    || ticket.chunk < Plans.ORBITAL.size()
-                    && ticket.block >= Plans.ORBITAL.get(ticket.chunk).placements.length
+                    || ticket.chunk == ticket.sections().size() && ticket.block != 0
+                    || ticket.chunk < ticket.sections().size()
+                    && ticket.block >= ticket.sections().get(ticket.chunk).placements.length
                     || saved.tickets.putIfAbsent(entry.getUUID("Station"), ticket) != null) {
                 throw new IllegalStateException("Invalid heavy station construction ticket");
             }
@@ -634,6 +678,7 @@ public final class HeavyElevatorConstruction extends SavedData {
         tickets.forEach((station, ticket) -> {
             CompoundTag entry = new CompoundTag();
             entry.putUUID("Station", station);
+            entry.putBoolean("Kepler", ticket.kepler);
             entry.putInt("Chunk", ticket.chunk);
             entry.putInt("Block", ticket.block);
             entry.putInt("WalkwayChunk", ticket.walkwayChunk);

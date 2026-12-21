@@ -36,7 +36,7 @@ S-50 的常规补给工作流由发射台所有者提交，签收再次检查站
 | --- | --- |
 | `workflow_signal_port` | 有独立输入、输出和信号触发卡。可通过普通红石接入外围设备。跨维度信号需 LuV 中心。 |
 | `freight_dispatch_bus`、`freight_receiving_bus` | 通过航线和站点接入。能调航线目标、指定发射台、发固定运单、等待签收。没有独立地面端口库存、缓冲可用量或收发口读卡。当前库存卡只查指定轨道站内、符合距离和权限的货运端口及其 ME 库存。 |
-| `freight_console`、`freight_signal_processor`、`freight_signal_relay`、`freight_red_signal_wire`、`freight_green_signal_wire` | 调度终端和红绿信号各用自己的设置及传输。节点可经过普通红石与它们衔接。目前没有读取私有红绿网络原始信号、频道或具体处理器的卡。 |
+| `freight_console`、`freight_signal_processor`、`freight_signal_relay` | 货运设备使用绝缘信号线卷和陶瓷有线中继。按总线 → 处理器 → 收货总线的方向逐段接线。节点也可通过普通红石衔接。 |
 | `freight_me_bridge` | 安装 AE2 时接入。节点通过航线和站点可利用连上的 ME 物品、流体库存，设备本身没有在线、频道、电力和容量卡。 |
 | `airlock_controller`、`airlock_frame`、`airlock_panel`、`s0_pressure_bulkhead` | 气闸和舱壁隔断各自实现气密状态及现场操作。没有气闸压差、锁定、门状态和循环请求卡。 |
 | `gravity_adjustment_module`、`station_power_coupler`、`station_radiator` | 重力调整为现场操作。配电与散热是站点系统统计的硬件。节点没有重力范围、可用配电、实际散热和热告警卡。 |

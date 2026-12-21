@@ -1,25 +1,20 @@
 package cn.minerealms.ImmersiveAstra.freight;
 
+import cn.minerealms.ImmersiveAstra.workflow.FreightWiring;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.server.MinecraftServer;
-import java.util.ArrayDeque;
 import java.util.HashSet;
-import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.block.Block;
 
-/** Red networks read endpoint measurements. Green networks carry evaluated dispatch permissions. */
+/** Read upstream measurements and gate deliveries through explicit coil connections. */
 final class FreightSignal {
     enum Metric { STOCK, NEED, IN_TRANSIT, READY, FUEL, DRIVE, DRIVE_CHARGE }
     enum Operation { AT_LEAST, BELOW, ADD, SUBTRACT, MULTIPLY }
-
-    private static final int MAX_WIRES = 1024;
 
     private static final int RELAY_TTL = 45;
     private record Channel(UUID owner, String name) {}
@@ -35,20 +30,20 @@ final class FreightSignal {
         for (var direction : Direction.values()) {
             var neighbor = target.relative(direction);
             if (!level.hasChunkAt(neighbor)) continue;
-            if (level.getBlockEntity(neighbor) instanceof FreightPortBlockEntity tile) {
-                if (owner.equals(tile.owner()) && output(tile) > 0) return true;
-            } else if (level.hasSignal(neighbor, direction)) return true;
+            // Independent redstone inputs remain supported. A neighboring processor needs a real wire.
+            if (!(level.getBlockEntity(neighbor) instanceof FreightPortBlockEntity)
+                    && level.hasSignal(neighbor, direction)) return true;
         }
         return false;
     }
 
     static boolean permits(ServerLevel level, BlockPos target, UUID owner) {
         var emitters = new HashSet<FreightPortBlockEntity>();
-        boolean complete = scan(level, target, FreightBlocks.GREEN_WIRE.get(), pos -> {
+        boolean complete = FreightWiring.trace(level, target, owner, true, pos -> {
             if (level.getBlockEntity(pos) instanceof FreightPortBlockEntity tile && owner.equals(tile.owner())
                     && (tile.role() == FreightBlocks.Role.PROCESSOR
                         || tile.role() == FreightBlocks.Role.RELAY && tile.relayReceiver)) emitters.add(tile);
-        });
+        }, post -> {});
         return complete && emitters.stream().anyMatch(tile -> output(tile) > 0);
     }
 
@@ -69,10 +64,10 @@ final class FreightSignal {
     private static Signal readWire(FreightPortBlockEntity tile, ServerLevel level) {
         var ledger = FreightData.get(level.getServer());
         var endpoints = new HashSet<FreightPort>();
-        boolean complete = scan(level, tile.getBlockPos(), FreightBlocks.RED_WIRE.get(), pos -> {
+        boolean complete = FreightWiring.trace(level, tile.getBlockPos(), tile.owner(), true, pos -> {
             var port = ledger.port(new FreightAddress(level, pos));
             if (port != null && port.present && tile.owner().equals(port.owner)) endpoints.add(port);
-        });
+        }, post -> {});
         if (!complete || endpoints.isEmpty()) return Signal.LOST;
         long value = 0;
         for (var port : endpoints) {
@@ -144,43 +139,5 @@ final class FreightSignal {
 
     private static int clamp(long value) {
         return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, value));
-    }
-
-    static void inspect(ServerLevel level, BlockPos origin, Block wire, Set<BlockPos> visited,
-                        Consumer<BlockPos> endpoint) {
-        scan(level, origin, wire, endpoint, visited);
-    }
-
-    private static boolean scan(ServerLevel level, BlockPos origin, Block wire, Consumer<BlockPos> endpoint) {
-        return scan(level, origin, wire, endpoint, new HashSet<>());
-    }
-
-    private static boolean scan(ServerLevel level, BlockPos origin, Block wire, Consumer<BlockPos> endpoint,
-                                Set<BlockPos> seen) {
-        var queue = new ArrayDeque<BlockPos>();
-        for (var side : Direction.values()) {
-            var next = origin.relative(side);
-            if (level.hasChunkAt(next) && level.getBlockState(next).is(wire) && !seen.contains(next)) {
-                if (seen.size() >= MAX_WIRES) return false;
-                seen.add(next);
-                queue.add(next);
-            }
-        }
-        while (!queue.isEmpty()) {
-            var here = queue.remove();
-            for (var side : Direction.values()) {
-                var next = here.relative(side);
-                if (next.equals(origin)) continue;
-                if (!level.hasChunkAt(next)) return false;
-                if (level.getBlockState(next).is(wire)) {
-                    if (!seen.contains(next)) {
-                        if (seen.size() >= MAX_WIRES) return false;
-                        seen.add(next);
-                        queue.add(next);
-                    }
-                } else endpoint.accept(next);
-            }
-        }
-        return true;
     }
 }

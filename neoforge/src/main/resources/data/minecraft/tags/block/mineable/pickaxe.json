@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "immersiveastra:elevator_service_ladder",
     "immersiveastra:s0_solar_base",
     "immersiveastra:belt_grid_coupler",
     "immersiveastra:belt_recovery_winch",
@@ -118,13 +119,11 @@
     "immersiveastra:orbital_observatory",
     "immersiveastra:freight_console",
     "immersiveastra:freight_dispatch_bus",
-    "immersiveastra:freight_green_signal_wire",
     {
       "id": "immersiveastra:freight_me_bridge",
       "required": false
     },
     "immersiveastra:freight_receiving_bus",
-    "immersiveastra:freight_red_signal_wire",
     "immersiveastra:freight_signal_processor",
     "immersiveastra:freight_signal_relay",
     "immersiveastra:return_dock",

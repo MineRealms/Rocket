@@ -77,6 +77,7 @@ public final class SignalFixture {
                 check(links.reachable(level, ev).contains(meter.id()), "wired binding and wire journal restored");
                 check(links.reachable(level, iv).contains(port(level, FAR).id()), "radio membership restored");
                 check(!pipe(level, GATE).isConnected(Direction.EAST), "gate starts closed after restart");
+                freight(level, true);
                 pass(server, "restart retained meter, bindings, cables and radio coverage");
                 return;
             }
@@ -217,6 +218,7 @@ public final class SignalFixture {
             }
             check(!pipe(level, GATE).isConnected(Direction.EAST) && !pipe(level, GATE).isConnected(Direction.SOUTH)
                     && send(level, false) == 1, "disconnect closes native GT gate");
+            freight(level, false);
             pass(server, "EV wires, IV coverage and relay, isolation, native GT item split, fluid fill and committed metering");
         } catch (Throwable error) {
             LogUtils.getLogger().error("ASTRA SIGNAL FAIL phase " + phase, error);
@@ -295,6 +297,59 @@ public final class SignalFixture {
         }
         LoopFacility.energy(level, IV.south(3), Direction.NORTH, GTValues.IV, 1);
         LoopFacility.claim(level, IV, player(level.getServer(), level, OWNER));
+    }
+
+    private static void freight(ServerLevel level, boolean resume) {
+        var manager = level.getServer().getRecipeManager();
+        for (String color : List.of("red", "green")) {
+            var old = WorkflowFacilities.id("freight_" + color + "_signal_wire");
+            check(!net.minecraftforge.registries.ForgeRegistries.BLOCKS.containsKey(old)
+                    && !net.minecraftforge.registries.ForgeRegistries.ITEMS.containsKey(old),
+                    "removed logistics wire registration " + color);
+            check(manager.byKey(WorkflowFacilities.id("assembler/freight/" + color + "_signal_wire")).isEmpty(),
+                    "obsolete wire recipe " + color);
+        }
+        for (String recipe : List.of("coil", "wire_relay"))
+            check(manager.byKey(WorkflowFacilities.id("assembler/workflow/" + recipe)).isPresent(), "recipe " + recipe);
+        var source = new BlockPos(400, 95, 400);
+        var post = source.east(20);
+        var processor = post.east(20);
+        var target = processor.east(12);
+        for (var pos : List.of(source, post, processor, target)) level.getChunkAt(pos);
+        var links = SignalLinks.get(level.getServer());
+        if (!resume) {
+            place(level, source, cn.minerealms.ImmersiveAstra.freight.FreightBlocks.SEND.get(), OWNER);
+            place(level, post, WorkflowSignalPort.RELAY.get(), OWNER);
+            place(level, processor, cn.minerealms.ImmersiveAstra.freight.FreightBlocks.PROCESSOR.get(), OWNER);
+            place(level, target, cn.minerealms.ImmersiveAstra.freight.FreightBlocks.RECEIVE.get(), OWNER);
+            cn.minerealms.ImmersiveAstra.freight.ElevatorFreightRegression.configureGate(level, processor);
+            var a = SignalLinks.terminal(level, source, OWNER, null);
+            var b = SignalLinks.terminal(level, post, OWNER, port(level, post));
+            var c = SignalLinks.terminal(level, processor, OWNER, null);
+            var d = SignalLinks.terminal(level, target, OWNER, null);
+            check(SignalLinks.terminal(level, source, OTHER, null) == null, "foreign socket");
+            check(links.connect(a, c).equals("range"), "reject overlong freight span");
+            check(links.connect(a, b).equals("connected") && links.connect(b, c).equals("connected")
+                    && links.connect(c, d).equals("connected"), "freight spans");
+            check(links.connect(b, a).equals("exists"), "duplicate reversed span");
+        }
+        check(links.snapshot(level, source).getList("Wires", Tag.TAG_COMPOUND).size() == 3,
+                "three live freight spans in server snapshot");
+        check(port(level, post).connected(), "freight terminal online");
+        var read = new java.util.HashSet<BlockPos>();
+        check(FreightWiring.trace(level, processor, OWNER, true, read::add, ignored -> {})
+                && read.equals(java.util.Set.of(source)), "only the measurement bus is upstream");
+        check(cn.minerealms.ImmersiveAstra.freight.ElevatorFreightRegression.permits(level, target, OWNER),
+                "live zero satisfies BELOW");
+        if (resume) {
+            level.removeBlock(post, false);
+            place(level, post, WorkflowSignalPort.RELAY.get(), OWNER);
+            check(links.snapshot(level, source).getList("Wires", Tag.TAG_COMPOUND).size() == 1,
+                    "rebuilt terminal cannot inherit old connections");
+            check(!cn.minerealms.ImmersiveAstra.freight.ElevatorFreightRegression.permits(level, target, OWNER),
+                    "broken signal cannot satisfy BELOW");
+        }
+        LogUtils.getLogger().info("ASTRA FREIGHT WIRING PASS registries, recipes, posts, snapshots, owner, range, resume={}", resume);
     }
 
     private static void loadChunks(ServerLevel level) {

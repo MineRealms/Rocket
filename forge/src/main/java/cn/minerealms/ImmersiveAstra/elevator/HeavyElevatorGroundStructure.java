@@ -77,7 +77,7 @@ final class HeavyElevatorGroundStructure extends SavedData {
             int[] ordered = cells.keySet().toIntArray();
             java.util.Arrays.sort(ordered);
             for (int i = 0; i < ordered.length; i++) ordered[i] = cells.get(ordered[i]);
-            return ordered;
+            return TitanFitout.append(ordered);
         } catch (IOException error) {
             throw new IllegalStateException("Cannot read the heavy elevator ground structure", error);
         }
@@ -116,7 +116,8 @@ final class HeavyElevatorGroundStructure extends SavedData {
             if (!level.isOutsideBuildHeight(position) && level.isEmptyBlock(position)) {
                 AABB block = new AABB(position);
                 if (level.players().stream().anyMatch(player -> player.getBoundingBox().intersects(block))) break;
-                level.setBlock(position, Plan.MATERIALS[cell >>> 24].state(),
+                level.setBlock(position, (cell >>> 24) < Plan.MATERIALS.length
+                        ? Plan.MATERIALS[cell >>> 24].state() : TitanFitout.state(cell >>> 24),
                         Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             }
             cursor++;

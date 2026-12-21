@@ -67,17 +67,24 @@ public final class OrbitalLoopProgram {
     public static void verifyInspector(net.minecraft.server.level.ServerLevel ground, UUID center,
                                        net.minecraft.core.BlockPos bus) {
         var ref = cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets.get(ground.getServer()).registered(center);
-        var red = cn.minerealms.ImmersiveAstra.freight.FreightBlocks.RED_WIRE.get();
-        ground.setBlockAndUpdate(bus.east(), red.defaultBlockState());
+        var post = WorkflowSignalPort.RELAY.get();
+        var pos = bus.east();
+        var actor = net.minecraftforge.common.util.FakePlayerFactory.get(ground, new com.mojang.authlib.GameProfile(ref.owner(), "WireTester"));
+        ground.setBlockAndUpdate(pos, post.defaultBlockState());
+        post.setPlacedBy(ground, pos, ground.getBlockState(pos), actor, net.minecraft.world.item.ItemStack.EMPTY);
+        var start = SignalLinks.terminal(ground, bus, ref.owner(), null);
+        var end = SignalLinks.terminal(ground, pos, ref.owner(), (WorkflowSignalPort.Port) ground.getBlockEntity(pos));
+        if (start == null || end == null || !SignalLinks.get(ground.getServer()).connect(start, end).equals("connected"))
+            throw new IllegalStateException("Could not wire inspector fixture");
         var scan = SignalNetworkInspector.scan(ground, bus, ref, 1);
         var points = scan.getList("Points", net.minecraft.nbt.Tag.TAG_COMPOUND);
         var kinds = new java.util.HashSet<String>();
         for (var point : points) kinds.add(((net.minecraft.nbt.CompoundTag) point).getString("Kind"));
-        if (!kinds.containsAll(java.util.Set.of("core", "logistics", "sealed_send", "public_send", "red"))) {
+        if (!kinds.containsAll(java.util.Set.of("core", "logistics", "sealed_send", "public_send", "wire_relay"))) {
             throw new IllegalStateException("Missing inspector labels: " + kinds);
         }
         if (SignalNetworkInspector.scan(ground, bus, ref, 2).getList("Points", net.minecraft.nbt.Tag.TAG_COMPOUND)
-                .stream().anyMatch(point -> ((net.minecraft.nbt.CompoundTag) point).getString("Kind").equals("red"))) {
+                .stream().anyMatch(point -> ((net.minecraft.nbt.CompoundTag) point).getString("Kind").equals("wire_relay"))) {
             throw new IllegalStateException("Cargo view includes signal wires");
         }
     }
