@@ -82,6 +82,38 @@ public final class ErrandGameTests {
         }
     }
 
+    @GameTest(template="hand_meadow", batch="life_owner")
+    public static void onlyAuthorizedFoodReachesIdleCrew(GameTestHelper t) {
+        try (var k = new Kitchen(t, 28)) {
+            var h = k.worker(k.post);
+            k.level.addFreshEntity(h);
+            var owner = new net.minecraftforge.common.util.FakePlayer(k.level,
+                    new com.mojang.authlib.GameProfile(k.band.commander, "Host"));
+            var outsider = new net.minecraftforge.common.util.FakePlayer(k.level,
+                    new com.mojang.authlib.GameProfile(UUID.randomUUID(), "Outsider"));
+            for (var actor : List.of(owner, outsider)) {
+                actor.moveTo(k.post.north(2), 0, 0);
+                actor.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD, 3));
+            }
+            CrewOrders.command(outsider, "分口粮");
+            t.assertTrue(h.provisions.isEmpty() && outsider.getMainHandItem().getCount() == 3, "Unauthorized supply");
+            CrewOrders.command(owner, "分口粮");
+            t.assertTrue(owner.getMainHandItem().getCount() == 2 && h.provisions.countItem(Items.BREAD) == 1,
+                    "Gift not paid for from the player's hand");
+            h.setHunger(60);
+            k.level.setDayTime(6000);
+            h.mind.social.idle(k.level, HandEntity.class, peer -> null);
+            t.assertTrue(h.provisions.isEmpty() && h.hunger() < 45 && h.mind.report().contains("吃过午饭"),
+                    "Lunch did not consume actual supplies");
+            var job = new CompoundTag();
+            job.putBoolean("Active", true);
+            k.band.workOrder.put("Job", job);
+            CrewOrders.command(owner, "分口粮");
+            t.assertTrue(h.provisions.isEmpty() && owner.getMainHandItem().getCount() == 2, "Changed a live order");
+        }
+        t.succeed();
+    }
+
     @GameTest(template="hand_meadow", batch="mind_report")
     public static void authorizedReportDoesNotChangeOrder(GameTestHelper t) {
         try (var k = new Kitchen(t, 26)) {

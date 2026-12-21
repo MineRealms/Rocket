@@ -82,6 +82,10 @@ final class HandRecovery {
         }
     }
 
+    boolean occupied() {
+        return aid.assigned() || patient != null || approaching != null || errand != null || supplyPath != null;
+    }
+
     void tickRest() {
         if (hand.getHealth() >= hand.getMaxHealth() || hand.getTarget() != null || hand.hasEffect(MobEffects.REGENERATION)) {
             restTicks = 0;

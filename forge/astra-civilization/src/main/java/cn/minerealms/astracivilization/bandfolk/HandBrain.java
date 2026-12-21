@@ -88,7 +88,7 @@ final class HandBrain {
         return village == null || village == home;
     }
 
-    boolean atRest() { return order == Order.STAY; }
+    boolean atRest() { return order == Order.STAY || order == Order.WORK && threat == null && anger == null; }
 
     boolean isWorkingHauler() {
         if (hand.commander() == null || hand.profession() != Profession.HAULER || order != Order.WORK

@@ -56,7 +56,7 @@ public final class AlienLoad {
         ServerLevel level = event.getServer().overworld();
         if (Boolean.getBoolean("astra.verifyResidents")) {
             if (++tick < 120) return;
-            int restored = 0, records = 0, oldTies = 0;
+            int restored = 0, records = 0, oldTies = 0, hobbies = 0;
             boolean remembered = false;
             for (int i = 0; i < TIERS[TIERS.length - 1]; i++) {
                 var entity = level.getEntity(new UUID(54321, i + 300));
@@ -64,6 +64,11 @@ public final class AlienLoad {
                     restored++;
                     var book = mob.getPersistentData().getCompound("AstraResidentLessons");
                     if (!book.isEmpty()) records++;
+                    if (mob.getPersistentData().contains("TrialHobby")) {
+                        if (!mob.getPersistentData().getString("TrialHobby").equals(book.getCompound("Life").getString("Hobby")))
+                            throw new AssertionError("Personality changed for " + mob.getUUID());
+                        hobbies++;
+                    }
                     var ties = book.getCompound("Bonds");
                     if (mob.getPersistentData().hasUUID("TrialContact")) {
                         var known = mob.getPersistentData().getUUID("TrialContact");
@@ -82,8 +87,8 @@ public final class AlienLoad {
                 }
             }
             if (!remembered) throw new AssertionError("Lost saved grudge or its source");
-            LogUtils.getLogger().info("ALIEN_RELOADED active={} memories={} oldContacts={} grudge={}",
-                    restored, records, oldTies, remembered);
+            LogUtils.getLogger().info("ALIEN_RELOADED active={} memories={} oldContacts={} grudge={} hobbies={}",
+                    restored, records, oldTies, remembered, hobbies);
             if (restored != TIERS[TIERS.length - 1] || records == 0) throw new AssertionError("Missing saved residents");
             tier = TIERS.length;
             LogUtils.getLogger().info("ALIEN_TRIAL_END");
@@ -148,9 +153,17 @@ public final class AlienLoad {
                     first.getUUID(), first.getPersistentData().getCompound("AstraResidentLessons").getAllKeys());
         }
         if (active != crowd.size()) throw new AssertionError("Inactive NPCs: " + (crowd.size() - active));
-        int connected = 0, stories = 0;
+        int connected = 0, stories = 0, hobbies = 0, activeLives = 0;
+        var interests = new java.util.HashSet<String>();
         for (var mob : crowd) {
             var book = mob.getPersistentData().getCompound("AstraResidentLessons");
+            var life = book.getCompound("Life");
+            if (life.contains("Hobby")) {
+                hobbies++;
+                interests.add(life.getString("Hobby"));
+                mob.getPersistentData().putString("TrialHobby", life.getString("Hobby"));
+                if (life.contains("Last")) activeLives++;
+            }
             var ties = book.getCompound("Bonds");
             if (!ties.isEmpty()) {
                 connected++;
@@ -159,7 +172,8 @@ public final class AlienLoad {
             }
             if (!book.getList("SocialHistory", net.minecraft.nbt.Tag.TAG_COMPOUND).isEmpty()) stories++;
         }
-        LogUtils.getLogger().info("ALIEN_SOCIAL connected={} histories={}", connected, stories);
+        LogUtils.getLogger().info("ALIEN_SOCIAL connected={} histories={} hobbies={} types={} activities={}",
+                connected, stories, hobbies, interests.size(), activeLives);
         if (++tier == TIERS.length) {
             // Synthetic event after measurement. No guaranteed natural attack in a peaceful arena.
             var subject = new ResidentMind(crowd.get(0)).social;

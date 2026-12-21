@@ -803,6 +803,66 @@ public final class ResidentGameTests {
         test.succeed();
     }
 
+    @GameTest(template = "drift_empty", batch = "resident_market")
+    public static void barterUsesLocalPocketsAndMechanicalSpares(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        level.setDayTime(3000);
+        var pos = new BlockPos(5, 3, 5);
+        var post = test.absolutePos(pos);
+        level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
+        for (var type : java.util.List.of("venus_resident", "lunar_villager", "pump_engineer", "europa_medusan",
+                "proxima_ant_grower", "mercury_solar_clerk")) {
+            boolean machine = type.equals("mercury_solar_clerk");
+            var a = spawn(test, type, pos.west());
+            var b = spawn(test, type, pos.east());
+            a.restrictTo(post, 8);
+            b.restrictTo(post, 8);
+            var giver = ResidentBehavior.of(a).inventory();
+            var receiver = ResidentBehavior.of(b).inventory();
+            giver.clearContent();
+            receiver.clearContent();
+            if (machine) {
+                giver.setItem(0, new ItemStack(Items.COPPER_INGOT, 3));
+                var one = new ResidentMind(a).social;
+                var two = new ResidentMind(b).social;
+                for (int i = 0; i < 3; i++) one.receipt(two, true);
+            } else giver.setItem(0, new ItemStack(Items.BREAD, 3));
+            receiver.setItem(0, new ItemStack(Items.CARROT, 4));
+            face(a, b.position());
+            a.tickCount = 120 - Math.floorMod(a.getId(), 40);
+            ResidentBehavior.tick(new net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent(a));
+            var item = machine ? Items.COPPER_INGOT : Items.BREAD;
+            test.assertTrue(receiver.countItem(item) == 1 && giver.countItem(item) == 2
+                    && giver.countItem(Items.CARROT) == (machine ? 0 : 1)
+                    && receiver.countItem(Items.CARROT) == (machine ? 4 : 3),
+                    "Invalid personal exchange " + type + " " + giver + " " + receiver);
+            a.discard();
+            b.discard();
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "resident_night")
+    public static void exchangeWatchKeepsPostAndStock(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        var guard = spawn(test, "exchange_guard", new BlockPos(4,3,5));
+        var trader = spawn(test, "interstellar_trader", new BlockPos(6,3,5));
+        var seller = (net.minecraft.world.item.trading.Merchant)trader;
+        var stock = seller.getOffers().createTag();
+        var before = guard.position();
+        level.setDayTime(15000);
+        face(guard, trader.position());
+        guard.tickCount = 120 - Math.floorMod(guard.getId(), 40);
+        ResidentBehavior.tick(new net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent(guard));
+        test.assertTrue(new ResidentMind(guard).social.bond(trader.getUUID()) > 0 && !guard.isSleeping()
+                && guard.position().equals(before) && stock.equals(seller.getOffers().createTag()),
+                "Night staff moved, slept or used listings as payment");
+        level.setDayTime(3000);
+        test.succeed();
+    }
+
     @GameTest(template = "drift_empty", batch = "resident_save")
     public static void alienLessonsArePrivateBoundedAndSurviveSaving(GameTestHelper test) {
         var level = test.getLevel();

@@ -192,6 +192,183 @@ public final class HandMindTests {
         t.succeed();
     }
 
+    private static void meet(GameTestHelper t, HandEntity a, HandEntity b) {
+        a.setYHeadRot(-90);
+        a.setXRot(0);
+        a.mind.social.idle(t.getLevel(), HandEntity.class, h -> h == b ? b.mind.social : null);
+    }
+
+    @GameTest(template="hand_meadow", batch="life_barter")
+    public static void neighboursBarterOnlyRealSurplus(GameTestHelper t) {
+        t.getLevel().setDayTime(3000);
+        var pos = site(t);
+        var a = person(t, pos);
+        var b = person(t, pos.east(2));
+        a.getInventory().setItem(0, new ItemStack(Items.BREAD, 3));
+        b.getInventory().setItem(0, new ItemStack(Items.CARROT, 4));
+        a.jobs.freight.setItem(0, new ItemStack(Items.APPLE, 64));
+        meet(t, a, b);
+        t.assertTrue(a.getInventory().countItem(Items.BREAD) == 2 && b.getInventory().countItem(Items.BREAD) == 1
+                && a.getInventory().countItem(Items.CARROT) == 1 && b.getInventory().countItem(Items.CARROT) == 3
+                && a.jobs.freight.countItem(Items.APPLE) == 64 && b.mind.report().contains("互换口粮"),
+                "Exchange did not conserve the two stacks or used freight");
+        var saved = new CompoundTag();
+        b.saveWithoutId(saved);
+        var copy = (HandEntity) EntityType.VILLAGER.create(t.getLevel());
+        copy.load(saved);
+        t.assertTrue(copy.getInventory().countItem(Items.CARROT) == 3 && copy.getInventory().countItem(Items.BREAD) == 1
+                && copy.getPersistentData().getCompound(HandMind.KEY).getCompound("Life").getLong("NextSwap")
+                > t.getLevel().getGameTime(), "Reload forgot payment or cooldown");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow", batch="life_limits")
+    public static void fullPacksAndSpecialItemsPreventTrade(GameTestHelper t) {
+        t.getLevel().setDayTime(3000);
+        var pos = site(t);
+        for (int i = 0; i < 4; i++) {
+            var a = person(t, pos);
+            var b = person(t, pos.east(2));
+            var offer = new ItemStack(i == 2 ? Items.ENCHANTED_GOLDEN_APPLE : Items.BREAD, i == 3 ? 2 : 5);
+            if (i == 1) offer.setHoverName(net.minecraft.network.chat.Component.literal("Protected"));
+            a.getInventory().setItem(0, offer);
+            b.getInventory().setItem(0, new ItemStack(Items.CARROT, 4));
+            if (i == 0) for (int j = 1; j < b.getInventory().getContainerSize(); j++)
+                b.getInventory().setItem(j, new ItemStack(Items.STONE, 64));
+            // An ineligible offer must never be taken. Disable voluntary gifts for this case.
+            b.mind.report();
+            b.getPersistentData().getCompound(HandMind.KEY).putInt("Care", 0);
+            meet(t, a, b);
+            t.assertTrue(a.getInventory().countItem(Items.CARROT) == 0 && b.getInventory().countItem(Items.CARROT) == 4
+                    && a.getInventory().getItem(0).getCount() == (i == 3 ? 2 : 5), "Unsafe barter " + i);
+            a.discard();
+            b.discard();
+        }
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow", batch="life_friend")
+    public static void friendGetsOneSpareMeal(GameTestHelper t) {
+        t.getLevel().setDayTime(3000);
+        var pos = site(t);
+        var donor = person(t, pos);
+        var friend = person(t, pos.east(2));
+        var other = person(t, pos.east());
+        donor.getInventory().setItem(0, new ItemStack(Items.BREAD, 3));
+        for (int i = 0; i < 3; i++) donor.mind.receipt(friend, true);
+        donor.getPersistentData().getCompound(HandMind.KEY).putInt("Care", 0);
+        donor.setYHeadRot(-90);
+        donor.mind.social.idle(t.getLevel(), HandEntity.class,
+                h -> h == friend || h == other ? h.mind.social : null);
+        t.assertTrue(friend.getInventory().countItem(Items.BREAD) == 1 && other.getInventory().isEmpty()
+                && donor.getInventory().countItem(Items.BREAD) == 2, "Did not prefer the hungry friend or kept no reserve");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow", batch="life_news")
+    public static void firstHandWarningsStayLocalAndExpire(GameTestHelper t) {
+        t.getLevel().setDayTime(3000);
+        var pos = site(t);
+        var speaker = person(t, pos);
+        var receiver = person(t, pos.east(2));
+        var attacker = t.spawnWithNoFreeWill(EntityType.HUSK, pos.west());
+        speaker.mind.social.offended(attacker, false);
+        attacker.discard();
+        double baseline = receiver.mind.social.risk();
+        meet(t, speaker, receiver);
+        var heard = receiver.getPersistentData().getCompound(HandMind.KEY).getCompound("Life").getCompound("Heard");
+        t.assertTrue(heard.hasUUID("Source") && heard.getUUID("Source").equals(speaker.getUUID())
+                && receiver.mind.bond(attacker.getUUID()) == 0 && receiver.getTarget() == null
+                && receiver.mind.social.risk() > baseline && receiver.mind.report().contains("附近发生过袭击"),
+                "Warning lost its source, triggered aggression or had no effect");
+        var third = person(t, pos.east(3));
+        receiver.getPersistentData().getCompound(HandMind.KEY).remove("NextTalk");
+        meet(t, receiver, third);
+        t.assertTrue(third.mind.bond(receiver.getUUID()) > 0 && !third.mind.report().contains("听说"),
+                "Hearsay was passed on again");
+        double warned = receiver.mind.social.risk();
+        heard.putLong("When", t.getLevel().getGameTime() - 2401);
+        t.assertTrue(receiver.mind.social.risk() < warned && !receiver.mind.report().contains("听说"),
+                "An old rumor still changes risk");
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow", batch="life_day")
+    public static void daytimeHobbyAndNightRest(GameTestHelper t) {
+        var pos = site(t);
+        var reader = person(t, pos);
+        reader.mind.report();
+        var book = reader.getPersistentData().getCompound(HandMind.KEY).getCompound("Life");
+        book.putString("Hobby", "读书");
+        t.setBlock(pos.east(2), Blocks.BOOKSHELF);
+        t.getLevel().setDayTime(7900);
+        reader.mind.social.idle(t.getLevel(), HandEntity.class, h -> null);
+        t.assertTrue(reader.mind.report().contains("看书") && book.getInt("Practice") == 1
+                && reader.mind.social.mood() > 0, "Reading did not depend on a physical bookshelf");
+        t.assertBlockPresent(Blocks.BOOKSHELF, pos.east(2));
+        var sleeper = person(t, pos.south());
+        var b = person(t, pos.south().east());
+        t.getLevel().setDayTime(14000);
+        meet(t, sleeper, b);
+        t.assertTrue(sleeper.mind.report().contains("休息") && sleeper.mind.bond(b.getUUID()) == 0, "Night socializing");
+        t.getLevel().setDayTime(3000);
+        t.succeed();
+    }
+
+    @GameTest(template="hand_meadow", batch="life_stroll", timeoutTicks=240)
+    public static void walksForBarterAndRechecksStock(GameTestHelper t) {
+        var pos = site(t);
+        var a = person(t, pos.west(2));
+        var b = person(t, pos.east(2));
+        a.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(.35);
+        a.getInventory().setItem(0, new ItemStack(Items.BREAD, 4));
+        b.getInventory().setItem(0, new ItemStack(Items.CARROT, 4));
+        var start = a.position();
+        t.onEachTick(() -> {
+            t.getLevel().setDayTime(3000);
+            a.setYHeadRot(-90);
+            a.setXRot(0);
+            // Zero speed alone still lets the vanilla villager brain start a random walk.
+            // Keep only the counterparty at its stall. The buyer has to navigate on its own.
+            b.getNavigation().stop();
+            b.setYHeadRot(-90);
+        });
+        t.startSequence().thenIdle(6).thenExecute(() -> {
+            a.getNavigation().stop();
+            t.assertTrue(a.distanceToSqr(b) > 9, "Fixture moved too close");
+            meet(t, a, b);
+            t.assertTrue(a.getInventory().countItem(Items.BREAD) == 4 && b.getInventory().countItem(Items.CARROT) == 4,
+                    "Items moved at a distance " + a.getInventory() + " " + b.getInventory());
+            t.assertTrue(a.mind.report().contains("去找同伴换物"),
+                    "No plan " + a.position() + " " + b.position() + " free=" + a.atLeisure(t.getLevel()) + ","
+                            + b.atLeisure(t.getLevel()) + " paths=" + a.getNavigation().isDone() + ","
+                            + b.getNavigation().isDone() + " " + a.mind.report() + " " + b.mind.report());
+            b.getInventory().setItem(0, new ItemStack(Items.APPLE, 3));
+        }).thenWaitUntil(() -> t.assertTrue(a.position().distanceTo(start) > .8 && a.distanceToSqr(b) <= 9
+                && a.getInventory().countItem(Items.CARROT) == 0 && a.getInventory().countItem(Items.APPLE) == 1
+                && b.getInventory().countItem(Items.BREAD) == 1 && b.getInventory().countItem(Items.APPLE) == 2,
+                "No close-range exchange after stock change " + a.position() + " " + b.position()
+                        + " " + a.getInventory() + " " + b.getInventory() + " " + a.mind.report())).thenSucceed();
+    }
+
+    @GameTest(template="hand_meadow", batch="life_busy")
+    public static void passingWorkerKeepsItsRoute(GameTestHelper t) {
+        t.getLevel().setDayTime(3000);
+        var pos = site(t);
+        var a = person(t, pos);
+        var b = person(t, pos.east());
+        a.getInventory().setItem(0, new ItemStack(Items.BREAD, 4));
+        b.getInventory().setItem(0, new ItemStack(Items.CARROT, 4));
+        b.setOnGround(true);
+        var route = b.getNavigation().createPath(t.absolutePos(pos.east().north(3)), 0);
+        t.assertTrue(route != null && b.getNavigation().moveTo(route, .85), "No route for busy merchant");
+        meet(t, a, b);
+        t.assertTrue(b.getNavigation().getPath() == route && !b.getNavigation().isDone()
+                && a.getInventory().countItem(Items.BREAD) == 4 && b.getInventory().countItem(Items.CARROT) == 4
+                && a.mind.bond(b.getUUID()) == 0, "Overrode a work route or exchanged with a busy peer");
+        t.succeed();
+    }
+
     @GameTest(template="hand_meadow", batch="mind_choice")
     public static void sameJobDifferentChoices(GameTestHelper t) {
         var pos = site(t);

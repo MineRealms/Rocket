@@ -89,6 +89,7 @@ public final class ResidentBehavior {
     public interface Resident {
         @Nullable ResidentBehavior residentBehavior();
         default int territoryLeaderPriority() { return 0; }
+        default boolean onPersonalErrand() { return false; }
         @Nullable default Species leadershipSpecies() {
             var behavior = residentBehavior();
             if (behavior == null || behavior.role == Role.MACHINE || behavior.role == Role.GUARD) return null;
@@ -131,6 +132,7 @@ public final class ResidentBehavior {
     private long nextClaim;
     private BlockPos claimCenter;
     private boolean busy;
+    private AlienFarming farming;
 
     public ResidentBehavior(PathfinderMob mob, Community community, Role role) {
         this(mob, community, role, () -> true);
@@ -142,6 +144,8 @@ public final class ResidentBehavior {
         this.role = role;
         this.active = active;
         learning = new ResidentMind(mob);
+        learning.social.life.supplies(this::inventory, !biological());
+        learning.social.life.duty(role == Role.GUARD || role == Role.MACHINE);
         aid = new NpcAid<>(mob, PathfinderMob.class, other -> of(other).aid);
         combat = new NpcCombat(mob, () -> List.of(inventory()), this::mayClearObstruction);
         emergency = new NpcEmergency(mob, () -> List.of(inventory())).woodworking(
@@ -161,7 +165,11 @@ public final class ResidentBehavior {
             goals.addGoal(0, new RaisedTargetDefense());
         goals.addGoal(1, new Defend(!hasGeneralDefense()));
         goals.addGoal(1, new TerrainRecovery());
-        goals.addGoal(3, new AlienFarming(mob, this));
+        farming = new AlienFarming(mob, this);
+        goals.addGoal(3, farming);
+        if (role == Role.CIVILIAN || role == Role.TERRITORY_ONLY)
+            goals.addGoal(9, learning.social.life.stroll(() -> active() && !mob.isBaby() && mob.hasRestriction()
+                    && available(mob, this) && !needsCare() && !ResidentRest.night(mob.level())));
         if (role == Role.TERRITORY_ONLY) {
             goals.addGoal(1, new EmergencyResponse(false));
             return;
@@ -513,7 +521,10 @@ public final class ResidentBehavior {
         if (mob instanceof ExchangeGuard guard) return guard.social();
         if (mob instanceof ExchangeMerchant trader) return trader.social();
         var behavior = of(mob);
-        return behavior == null ? null : behavior.learning.social;
+        if (behavior == null) return null;
+        behavior.learning.social.life.duty(behavior.role == Role.GUARD || behavior.role == Role.MACHINE
+                || ExchangeSecurity.staff(mob));
+        return behavior.learning.social;
     }
 
     @Nullable private static NpcSocial companion(PathfinderMob self, PathfinderMob other, boolean leisure) {
@@ -532,8 +543,11 @@ public final class ResidentBehavior {
     private static boolean available(PathfinderMob mob, @Nullable ResidentBehavior mind) {
         if (mob instanceof net.minecraft.world.item.trading.Merchant trader && trader.getTradingPlayer() != null)
             return false;
+        if (mob instanceof Resident r && r.onPersonalErrand()) return false;
         return mind == null || (mind.active() || ExchangeSecurity.staff(mob)) && !mind.busy
-                && !mind.emergency.isWorking() && !mind.emergency.isEvading() && !mind.rescue.isRecovering();
+                && (mind.farming == null || !mind.farming.working()) && !mind.aid.assigned()
+                && !mind.emergency.hasLiveFuse() && !mind.emergency.isWorking() && !mind.emergency.isEvading()
+                && !mind.rescue.isRecovering();
     }
 
     @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)

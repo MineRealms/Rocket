@@ -60,6 +60,7 @@ public final class VenusResident extends AbstractVillager implements ResidentBeh
     private int spellDelay;
 
     VenusResidentSupplies supplies() { return supplies; }
+    @Override public boolean onPersonalErrand() { return supplies.running; }
     @Override public ResidentBehavior residentBehavior() { return resident; }
 
     @Override public void aiStep() {

@@ -31,6 +31,9 @@ final class HandMind {
         this.self = self;
         lessons = new WorkLessons(self);
         social = new NpcSocial(self, this::data);
+        social.life.supplies(() -> self.commander() == null ? self.getInventory() : self.provisions, false);
+        social.life.hunger(() -> self.commander() == null ? -1 : self.hunger(),
+                amount -> self.setHunger(self.hunger() - amount));
     }
 
     private CompoundTag data() {
@@ -126,6 +129,7 @@ final class HandMind {
 
     void idle(ServerLevel level) {
         if (self.tickCount < 80 || (self.tickCount + self.getId()) % 40 != 0 || !self.atLeisure(level)) return;
+        social.life.duty(self.cityGuardPost() != null || self.profession() == BandData.Profession.WARDEN);
         social.idle(level, HandEntity.class,
                 peer -> sameCommunity(peer) && peer.atLeisure(level) ? peer.mind.social : null);
     }

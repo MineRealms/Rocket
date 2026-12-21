@@ -18,10 +18,12 @@ public final class NpcSocial {
     private final PathfinderMob self;
     private final Supplier<CompoundTag> journal;
     private long nextVisit;
+    public final NpcLife life;
 
     public NpcSocial(PathfinderMob self, Supplier<CompoundTag> journal) {
         this.self = self;
         this.journal = journal;
+        life = new NpcLife(self, this, this::data);
     }
 
     private long now() { return self.level().getGameTime(); }
@@ -74,7 +76,7 @@ public final class NpcSocial {
         var d = data();
         int caution = fade(d.getInt("Wariness"), now() - d.getLong("WaryAt"), 24000);
         return Mth.clamp((caution + d.getInt("Caution") * .08 - d.getInt("Curiosity") * .05
-                - mood() * .18) / 16.0, -.5, 2);
+                - mood() * .18) / 16.0 + life.warning(), -.5, 2);
     }
 
     private int resentment(CompoundTag tie) {
@@ -206,6 +208,12 @@ public final class NpcSocial {
         return -trust * (.35 + data().getInt("Care") / 160.0);
     }
 
+    void relax(int amount) {
+        if (mood() < 20) remember("REST", self, amount, false);
+    }
+
+    void reconsider() { nextVisit = 0; }
+
     private boolean free() {
         return self.isAlive() && !self.isNoAi() && !self.isSleeping() && self.getTarget() == null
                 && !self.isPassenger() && self.hurtTime <= 0 && self.getNavigation().isDone()
@@ -239,19 +247,24 @@ public final class NpcSocial {
                 return;
             }
         }
-        if (now() < d.getLong("NextTalk")) return;
+        if (!life.begin()) return;
+        if (now() < d.getLong("NextTalk")) {
+            life.solo(level);
+            return;
+        }
         NpcSocial choice = null;
-        double best = Double.NEGATIVE_INFINITY;
+        double best = life.soloPriority();
         for (var peer : level.getEntitiesOfClass(kind, self.getBoundingBox().inflate(5, 2, 5),
                 m -> m != self && m.isAlive() && self.distanceToSqr(m) <= 25)) {
             var other = neighbor.apply(peer);
-            if (other == null || !other.free() || now() < other.data().getLong("NextTalk")
+            if (other == null || !other.free() || other.life.resting() || now() < other.data().getLong("NextTalk")
                     || !willing(peer) || !other.willing(self)) continue;
+            if (!NpcSight.isFacing(self, peer.getEyePosition()) || !self.hasLineOfSight(peer)
+                    || !peer.hasLineOfSight(self)) continue;
             int trust = bond(peer.getUUID());
-            double score = -self.distanceTo(peer) + trust * .5;
+            double score = -self.distanceTo(peer) + trust * .5 + life.priority(other.life);
             if (trust > 0 && other.mood() <= -10) score += 8 + d.getInt("Care") * .05;
-            if (score > best && NpcSight.isFacing(self, peer.getEyePosition())
-                    && self.hasLineOfSight(peer) && peer.hasLineOfSight(self)) {
+            if (score > best) {
                 choice = other;
                 best = score;
             }
@@ -259,9 +272,11 @@ public final class NpcSocial {
         if (choice != null) {
             boolean comfortMe = mood() <= -10 && choice.bond(self.getUUID()) > 0;
             boolean comfortOther = choice.mood() <= -10 && bond(choice.self.getUUID()) > 0;
+            if (!comfortMe && !comfortOther && life.approach(choice.life)) return;
+            life.meet(choice.life, comfortMe, comfortOther);
             visit(choice, comfortMe);
             choice.visit(this, comfortOther);
-        }
+        } else life.solo(level);
     }
 
     private String lastMemory(CompoundTag d) {
@@ -295,6 +310,6 @@ public final class NpcSocial {
             if (resentment(tie) > 0) grudges++;
         }
         return "心情 " + feeling() + "  合群 " + d.getInt("Sociability") + "  耐心 " + d.getInt("Patience")
-                + "  朋友 " + friends + "  心结 " + grudges + lastMemory(d);
+                + "  朋友 " + friends + "  心结 " + grudges + life.report() + lastMemory(d);
     }
 }

@@ -103,7 +103,12 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         return town == null || town == VillageRules.home(this);
     }
 
-    public HandEntity(EntityType<? extends Villager> type, Level level) { super(type, level); }
+    public HandEntity(EntityType<? extends Villager> type, Level level) {
+        super(type, level);
+        goalSelector.addGoal(9, mind.social.life.stroll(() -> commander == null && !wasHired && !isBaby()
+                && cityGuardPost() == null && !isVillageLord() && level() instanceof ServerLevel server
+                && atLeisure(server)));
+    }
     public HandTrades handTrades() { return trades; }
     public Profession profession() { return Profession.values()[entityData.get(JOB)]; }
     public TradeTheme theme() { return theme; }
@@ -119,7 +124,9 @@ public final class HandEntity extends Villager implements HandTrades.Host {
 
     boolean atLeisure(ServerLevel level) {
         return !isTrading() && !combatReady() && !escapingPit && !emergency.isWorking() && !emergency.isEvading()
-                && !recovery.critical() && !farming.isWorking() && !jobs.delivery.active() && !jobs.pursuingWork()
+                && !recovery.critical() && !recovery.occupied() && !farming.isWorking() && !emergency.hasLiveFuse()
+                && !jobs.delivery.active() && !jobs.pursuingWork() && !jobs.storingSupplies() && !restoreMembership
+                && jobs.gatherId == null && jobs.buildId == null && jobs.freight.isEmpty()
                 && (commander == null ? !level.isNight() : brain.atRest() && !CrewOrder.assigned(level, this));
     }
 

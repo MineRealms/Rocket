@@ -116,14 +116,27 @@ final class CrewOrders {
             data.setDirty();
             return reply(p,"已清空补给、保留量和人员选择");
         }
-        if (text.equals("主办") || text.equals("协办") || text.equals("心声")) {
+        if (text.equals("主办") || text.equals("协办") || text.equals("心声") || text.equals("分口粮")) {
             var look = p.getViewVector(1);
             var eye = p.getEyePosition();
             var hit = ProjectileUtil.getEntityHitResult(p,eye,eye.add(look.scale(10)),
                     p.getBoundingBox().expandTowards(look.scale(10)).inflate(1),
                     e -> e instanceof HandEntity h && band.commander.equals(h.commander()) && p.hasLineOfSight(h),100);
             if (hit == null) return reply(p,"请对准本队已雇佣伙计");
-            if (text.equals("心声")) return reply(p, ((HandEntity)hit.getEntity()).mind.report());
+            var worker = (HandEntity)hit.getEntity();
+            if (text.equals("心声")) return reply(p, worker.mind.report());
+            if (text.equals("分口粮")) {
+                if (!worker.isAlive() || p.distanceToSqr(worker) > 9 || !band.hands.containsKey(worker.getUUID()))
+                    return reply(p, "请走到本队伙计三格以内");
+                var item = p.getMainHandItem();
+                if (!cn.minerealms.astracivilization.storage.NpcLife.staple(item))
+                    return reply(p, "请手持普通面包、胡萝卜、苹果、烤马铃薯或熟牛肉、鸡肉、猪排、鳕鱼");
+                if (!worker.provisions.canAddItem(item.copyWithCount(1))) return reply(p, "随身口粮已满");
+                var left = worker.provisions.addItem(item.split(1));
+                if (!left.isEmpty()) { item.grow(left.getCount()); return reply(p, "未能交付"); }
+                p.getInventory().setChanged();
+                return reply(p, "已交给" + worker.getName().getString() + "一份可分享的口粮");
+            }
             book.putUUID(text.equals("主办") ? "First":"Second",hit.getEntity().getUUID());
             data.setDirty();
             return reply(p,text+"  "+hit.getEntity().getName().getString());

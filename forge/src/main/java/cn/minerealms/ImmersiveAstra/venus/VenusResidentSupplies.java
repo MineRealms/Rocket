@@ -47,6 +47,7 @@ final class VenusResidentSupplies {
     private int nextMeal;
     private int nextEmergencySupplies;
     private int restingTicks;
+    boolean running;
 
     VenusResidentSupplies(VenusResident resident) {
         this.resident = resident;
@@ -332,6 +333,7 @@ final class VenusResidentSupplies {
         }
 
         @Override public void start() {
+            running = true;
             finished = false;
             deadline = resident.tickCount + 145;
             if (drop != null) NpcLoot.reserve(drop, resident);
@@ -405,6 +407,7 @@ final class VenusResidentSupplies {
         }
 
         @Override public void stop() {
+            running = false;
             if (store != null && resident.tickCount >= deadline && calm() && resident.level().hasChunkAt(store))
                 learning.arrive(false);
             else learning.interrupt();

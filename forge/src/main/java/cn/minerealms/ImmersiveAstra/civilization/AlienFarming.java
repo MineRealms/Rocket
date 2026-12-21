@@ -54,6 +54,8 @@ final class AlienFarming extends Goal {
         return district.claim().min().asLong() ^ ((long) (district.community().ordinal() + 1) << 48);
     }
 
+    boolean working() { return farm.isWorking(); }
+
     private boolean available() {
         return cultivator(mob) && resident.availableForFarming() && !mob.isSleeping() && mob.getTarget() == null;
     }
