@@ -34,7 +34,12 @@ final class FactoryOffice {
             if (op.equals("开") && rules.isEmpty()) return HELP;
             o.putBoolean("Run",op.equals("开"));
         } else if (words.length==3 && op.equals("撤销") && number(words[2],rules.size()) && Integer.parseInt(words[2])>0) {
-            rules.remove(Integer.parseInt(words[2])-1);
+            int index=Integer.parseInt(words[2])-1;
+            var id=rules.getCompound(index).getUUID("Id");
+            for (var j:FactoryFleet.jobs(book.getCompound("Job")))
+                if (j.getBoolean("Active") && j.hasUUID("Rule") && j.getUUID("Rule").equals(id))
+                    return "请先等待对应工线完成或用 取消 工线号 安全收回";
+            rules.remove(index);
             if (rules.isEmpty()) o.putBoolean("Run",false);
         } else if (words.length==3 && op.equals("预算") && number(words[2],999999)) {
             o.putInt("Funds",Integer.parseInt(words[2]));
@@ -83,7 +88,11 @@ final class FactoryOffice {
             }
             int i=0;
             while (i<rules.size() && !sameTarget(r,rules.getCompound(i))) i++;
-            if (i>=8) return "最多八条工厂规则";
+            if (i<rules.size() && rules.getCompound(i).contains("Depot")) return "该航线由基地管理";
+            if (i<rules.size()) for (var j:FactoryFleet.jobs(book.getCompound("Job")))
+                if (j.getBoolean("Active") && j.hasUUID("Rule") && j.getUUID("Rule").equals(rules.getCompound(i).getUUID("Id")))
+                    return "请等待工线完成后再修改规则";
+            if (i>=16) return "工厂和基地合计最多 16 条规则";
             if (i==rules.size()) rules.add(r); else rules.set(i,r);
             o.put("Rules",rules);
             if (!o.contains("Run")) o.putBoolean("Run",true);
@@ -98,7 +107,7 @@ final class FactoryOffice {
         if (a.contains("Freight") || b.contains("Freight"))
             return b.contains("Freight") && a.contains("Freight")
                     && a.getCompound("Freight").getUUID("Route").equals(b.getCompound("Freight").getUUID("Route"));
-        return CrewOrder.same(ItemStack.of(a.getCompound("Sample")),ItemStack.of(b.getCompound("Sample")));
+        return !b.contains("Depot") && CrewOrder.same(ItemStack.of(a.getCompound("Sample")),ItemStack.of(b.getCompound("Sample")));
     }
 
     static String report(CompoundTag o) {
@@ -107,6 +116,15 @@ final class FactoryOffice {
         int i=0;
         for (var entry:o.getList("Rules",10)) {
             var r=(CompoundTag)entry;
+            if (r.contains("Depot")) {
+                s.append("\n").append(++i).append(" ").append(r.getCompound("Depot").getString("World"))
+                        .append(" ").append(r.getString("Mode")).append(" ").append(ItemStack.of(r.getCompound("Sample")).getHoverName().getString());
+                if (r.contains("Receipt")) s.append(" 签收 ").append(r.getLong("Signed")).append(" 入库 ").append(r.getLong("Stored"));
+                else if (r.contains("Freight")) s.append(" 本地 ").append(r.getInt("Local")).append(" 保留 ").append(r.getInt("Keep"));
+                else s.append(" ").append(r.getString("Design")).append(" ").append(r.getInt("Placed")).append("/").append(r.getInt("Target"));
+                s.append(" ").append(r.getString("Note"));
+                continue;
+            }
             s.append("\n").append(++i).append(" ").append(ItemStack.of(r.getCompound("Sample")).getHoverName().getString())
                 .append(r.contains("Tank")?" mB":r.contains("Freight")?" 发货":" 件").append(" 优先").append(r.getInt("Rank"))
                 .append(" ").append(r.getInt("Min")).append("→").append(r.getInt("Target"))
@@ -157,20 +175,17 @@ final class FactoryOffice {
         if (board.getBoolean("Active") && (jobs.stream().anyMatch(j->j.getBoolean("Active") && !FactoryFleet.parallel(j))
                 || jobs.stream().filter(j->j.getBoolean("Active")).count()>=FactoryFleet.LANES)) return;
         if (board.contains("Line") && !board.getBoolean("PowerDone") && "完成".equals(board.getString("Stage"))) return;
-        if (book.contains("输入箱") || book.contains("输出箱") || !book.contains("仓库") || !book.contains("机器")) return;
+        boolean standard=!book.contains("输入箱") && !book.contains("输出箱") && book.contains("仓库") && book.contains("机器");
         var candidates=new ArrayList<CompoundTag>();
         for (var raw:o.getList("Rules",10)) {
             var r=(CompoundTag)raw;
-            if (!band.canManage(r.getUUID("Issuer")) || r.getLong("After")>now) continue;
-            boolean active=false;
-            for (var j:jobs) if (j.getBoolean("Active") && (r.getUUID("Id").equals(j.hasUUID("Rule")?j.getUUID("Rule"):null)
-                    || (r.contains("Tank")?r.getString("Tank").equals(j.getString("Tank"))
-                    :CrewOrder.same(ItemStack.of(r.getCompound("Sample")),ItemStack.of(j.getCompound("Product")))))) active=true;
-            if (active) continue;
+            if (!r.contains("Depot") && !standard || r.getBoolean("Done") || !band.canManage(r.getUUID("Issuer"))
+                    || r.getLong("After")>now) continue;
+            if (jobs.stream().anyMatch(j->j.getBoolean("Active") && PlanetSupply.overlaps(r,j))) continue;
             int shortage=estimate(r,now);
             r.putInt("Forecast",shortage);
-            long wait=Math.min(600,Math.max(0,now-r.getLong("After"))/20);
-            r.putInt("Score",r.getInt("Rank")*100+shortage*100/Math.max(1,r.getInt("Target"))+(int)wait);
+            long wait=Math.min(1800,Math.max(0,now-r.getLong("After"))/2);
+            r.putInt("Score",r.getInt("Rank")*100+(int)(shortage*100L/Math.max(1,r.getInt("Target")))+(int)wait);
             candidates.add(r);
         }
         if (candidates.isEmpty()) return;
@@ -178,13 +193,14 @@ final class FactoryOffice {
         r.putLong("After",now+200);
         BandData.get(world).setDirty();
         var dest=r.contains("Freight")?r.getCompound("Freight"):r.getCompound("Destination");
-        if (!r.contains("Freight") && !book.getCompound(r.contains("Tank")?r.getString("Tank"):"交付箱").equals(dest)) {
+        if (!r.contains("Depot") && !r.contains("Freight") && !book.getCompound(r.contains("Tank")?r.getString("Tank"):"交付箱").equals(dest)) {
             r.putString("Note","交付点已变，请重新授权"); return;
         }
         var level=world.getServer().getLevel(net.minecraft.resources.ResourceKey.create(
                 net.minecraft.core.registries.Registries.DIMENSION,net.minecraft.resources.ResourceLocation.parse(dest.getString("World"))));
         var at=BlockPos.of(dest.getLong("At"));
         if (level==null || !level.hasChunkAt(at)) { r.putString("Note","离线预测，等待加载后清点"); return; }
+        if (r.contains("Depot") && !PlanetSupply.ready(level,band,r,now)) return;
         if (r.contains("Freight")) {
             var status=shipping(level,at,band.commander,ItemStack.of(r.getCompound("Sample")),dest);
             r.putString("Note",status.getString("Status"));
@@ -192,7 +208,7 @@ final class FactoryOffice {
             observe(r,status.getInt("Stock"),now);
         }
         var worker=level.getEntitiesOfClass(HandEntity.class,new AABB(at).inflate(48),h->CrewOrders.eligible(h,band)
-                && !CrewOrder.assigned(level,h) && !h.isSleeping() && !h.isNoAi() && !h.recovery.hungry() && !h.combatReady()
+                && (!r.contains("Depot") || PlanetSupply.safe(level,h)) && !CrewOrder.assigned(level,h) && !h.isSleeping() && !h.isNoAi() && !h.recovery.hungry() && !h.combatReady()
                 && !h.jobs.pursuingWork() && !h.jobs.storingSupplies() && h.getTarget()==null && h.jobs.gatherId==null
                 && !HandTerrain.committed(band,h) && ForgeEventFactory.getMobGriefingEvent(level,h)).stream()
                 .min(Comparator.comparingDouble(h->CrewBrain.leader(h,at,false))).orElse(null);
@@ -204,7 +220,7 @@ final class FactoryOffice {
         job.putInt("Batches",256);
         for (String field:List.of("Cycles","Misses","Spent","MaxDepth","ProcessMade","DeliveredMB","LiquidIn","LiquidOut"))
             if (r.contains(field)) job.put(field,r.get(field).copy());
-        for (String key:List.of("Tank","Fluid","Freight")) if (r.contains(key)) job.put(key,r.get(key).copy());
+        for (String key:List.of("Tank","Fluid","Freight","Depot")) if (r.contains(key)) job.put(key,r.get(key).copy());
         FactoryFleet.append(book,job);
         r.putString("Note",worker.getName().getString()+" 已接单");
     }
@@ -359,10 +375,14 @@ final class FactoryOffice {
         }
     }
 
-    private static CompoundTag shipping(ServerLevel level,BlockPos at,UUID owner,ItemStack sample,CompoundTag binding) {
+    static CompoundTag shipping(ServerLevel level,BlockPos at,UUID owner,ItemStack sample,CompoundTag binding) {
+        return query("factoryRoute",level,at,owner,sample,binding);
+    }
+
+    static CompoundTag query(String operation,ServerLevel level,BlockPos at,UUID owner,ItemStack sample,CompoundTag binding) {
         if (net.minecraftforge.fml.ModList.get().isLoaded("immersiveastra") && level.hasChunkAt(at) && CrewSpace.mayUse(level,at,owner)) {
             try {
-                var method=Class.forName("cn.minerealms.ImmersiveAstra.freight.FreightData").getMethod("factoryRoute",
+                var method=Class.forName("cn.minerealms.ImmersiveAstra.freight.FreightData").getMethod(operation,
                         ServerLevel.class,BlockPos.class,UUID.class,ItemStack.class,CompoundTag.class);
                 return (CompoundTag)method.invoke(null,level,at,owner,sample,binding);
             } catch (ReflectiveOperationException ignored) { /* older host, preserve all freight */ }

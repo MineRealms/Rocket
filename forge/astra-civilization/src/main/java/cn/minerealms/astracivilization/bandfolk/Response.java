@@ -52,11 +52,14 @@ final class Response {
                 return "请指向队长拥有的基地供氧设备";
         } else if (!safe(level,pos.above(),null) || !level.isEmptyBlock(pos.above()) || !level.isEmptyBlock(pos.above(2))
                 || !level.getBlockState(pos).isFaceSturdy(level,pos,Direction.UP)) return "请指定有空气、温度适宜且可以站立的避难点";
-        for (var group:BandData.get(level).bands()) for (var name:CrewOrders.SITES) {
-            var other=group.workOrder.getCompound(name);
-            if (level.dimension().location().toString().equals(other.getString("World"))
-                    && other.getLong("At")==pos.asLong() && (group!=band || (key.startsWith("机器") || key.startsWith("流体交付罐")) && !key.equals(name)))
-                return "该工位已登记";
+        for (var group:BandData.get(level).bands()) {
+            if (group!=band && PlanetSupply.claimed(group,level,pos)) return "其他基地已登记";
+            for (var name:CrewOrders.SITES) {
+                var other=group.workOrder.getCompound(name);
+                if (CrewOrders.samePlace(other,level,pos) && (group!=band
+                        || (key.startsWith("机器") || key.startsWith("流体交付罐")) && !key.equals(name)))
+                    return "该工位已登记";
+            }
         }
         CrewOrders.bind(book,key,level,pos,hit.getDirection());
         book.getCompound(key).putUUID("Issuer",player.getUUID());
@@ -190,6 +193,29 @@ final class Response {
                 +" mB，供氧恢复 "+stats.getInt("Restored")+" 次，救援换装 "+stats.getInt("Rescued")+"，维护 "+stats.getInt("Repairs")+"，协产 "+stats.getInt("Produced")+" 批";
     }
 
+    // Cache only the dimension key. Never keep an entity or a level alive, never load a chunk to find a helper.
+    private record Location(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> key,long retry) {}
+    private static final Map<Band,Map<UUID,Location>> locations=new WeakHashMap<>();
+
+    private static PathfinderMob locate(ServerLevel world,Map<UUID,Location> cache,UUID id) {
+        var previous=cache.get(id);
+        long now=world.getGameTime();
+        var server=world.getServer();
+        if (previous!=null) {
+            var level=server.getLevel(previous.key);
+            if (level!=null && level.getEntity(id) instanceof PathfinderMob mob) return mob;
+            if (now<previous.retry) return null;
+        }
+        for (var level:server.getAllLevels()) {
+            if (level.getEntity(id) instanceof PathfinderMob mob) {
+                cache.put(id,new Location(level.dimension(),0));
+                return mob;
+            }
+        }
+        cache.put(id,new Location(previous==null?world.dimension():previous.key,now+30+Math.floorMod(id.hashCode(),10)));
+        return null;
+    }
+
     static void tick(ServerLevel world) {
         var data=BandData.get(world);
         for (var band:data.bands()) {
@@ -202,17 +228,17 @@ final class Response {
             }
             var board=band.workOrder.getCompound("Responders");
             if (board.isEmpty()) continue;
+            var cache=locations.computeIfAbsent(band,b->new HashMap<>());
+            if (cache.size()>board.size()) cache.keySet().removeIf(id->!board.hasUUID(id.toString()));
             var byLevel=new HashMap<ServerLevel,List<PathfinderMob>>();
             for (String name:board.getAllKeys()) {
                 if (!board.hasUUID(name)) continue;
-                for (var level:world.getServer().getAllLevels()) {
-                    if (!(level.getEntity(board.getUUID(name)) instanceof PathfinderMob mob)) continue;
-                    var kit=mob.getPersistentData().getCompound(KEY);
-                    if (kit.hasUUID("Team") && band.commander.equals(kit.getUUID("Team"))
-                            && kit.hasUUID("Issuer") && band.canManage(kit.getUUID("Issuer")) && willing(level,mob,band))
-                        byLevel.computeIfAbsent(level,k->new ArrayList<>()).add(mob);
-                    break;
-                }
+                var mob=locate(world,cache,board.getUUID(name));
+                if (mob==null || !(mob.level() instanceof ServerLevel level)) continue;
+                var kit=mob.getPersistentData().getCompound(KEY);
+                if (kit.hasUUID("Team") && band.commander.equals(kit.getUUID("Team"))
+                        && kit.hasUUID("Issuer") && band.canManage(kit.getUUID("Issuer")) && willing(level,mob,band))
+                    byLevel.computeIfAbsent(level,k->new ArrayList<>()).add(mob);
             }
             var log=band.workOrder.getCompound("ResponseLog");
             var status=new StringJoiner("  ");

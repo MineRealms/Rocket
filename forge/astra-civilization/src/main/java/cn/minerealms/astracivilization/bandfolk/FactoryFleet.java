@@ -148,6 +148,9 @@ final class FactoryFleet {
         int n=0;
         for (var job:jobs(w.book.getCompound("Job"))) {
             if (job==w.job || !job.getBoolean("Active")) continue;
+            var other=PlanetSupply.view(w.band.workOrder,job).getCompound(source);
+            var here=w.book.getCompound(source);
+            if (other.getLong("At")!=here.getLong("At") || !other.getString("World").equals(here.getString("World"))) continue;
             var s=job.getCompound("Industrial");
             if (s.getBoolean("Return")) continue;
             for (var element:s.getCompound("Lot").getList("Rows",10)) {
@@ -163,6 +166,8 @@ final class FactoryFleet {
         if (!w.book.getCompound("Job").contains("Lanes")) return false;
         for (var job:jobs(w.book.getCompound("Job"))) {
             if (job==w.job || !job.getBoolean("Active")) continue;
+            var machine=PlanetSupply.view(w.band.workOrder,job).getCompound("机器");
+            if (machine.contains("World") && !machine.getString("World").equals(w.level.dimension().location().toString())) continue;
             var state=job.getCompound("Industrial");
             if (!state.contains("Lot") || state.getBoolean("Return")) continue;
             var lot=state.getCompound("Lot");

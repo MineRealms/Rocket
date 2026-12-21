@@ -30,8 +30,8 @@ final class CrewOrder {
         this.level = level;
         this.hand = hand;
         this.band = band;
-        book = band.workOrder;
-        job = FactoryFleet.forHand(book.getCompound("Job"),hand.getUUID());
+        job = FactoryFleet.forHand(band.workOrder.getCompound("Job"),hand.getUUID());
+        book = PlanetSupply.view(band.workOrder,job);
         var selected = Workshop.role(job,hand.getUUID());
         role = selected!=null ? selected : matches(job,"A",hand.getUUID()) ? "A" : "B";
         actor = job.getCompound(role);
@@ -182,7 +182,11 @@ final class CrewOrder {
         return n;
     }
 
-    int reserve(String key, ItemStack sample) { return reserve(book,key,sample); }
+    int reserve(String key, ItemStack sample) {
+        int protectedStock=reserve(book,key,sample);
+        if (!job.contains("Depot") || !key.equals("仓库")) return protectedStock;
+        return Math.max(protectedStock,PlanetSupply.keep(book,job,sample));
+    }
 
     static int reserve(CompoundTag book,String key,ItemStack sample) {
         int keep = 0;
@@ -239,6 +243,7 @@ final class CrewOrder {
     void advance() {
         if (job.hasUUID("Rule")) {
             if (!ModList.get().isLoaded("gtceu")) { pause("格雷未加载，保留工厂订单"); return; }
+            if (job.contains("Depot") && PlanetSupply.advance(this)) return;
             if (!job.getBoolean("Surveyed")) { FactoryOffice.service(this); job.putBoolean("Surveyed",true); }
             if (job.contains("Freight") && FactoryOffice.freight(this)) return;
         }

@@ -1,5 +1,8 @@
 // Development-only load test. Never install these sources on a live server.
 gradle.afterProject { p ->
+    if (p.path == ':astra-civilization') {
+        p.sourceSets.main.java.srcDir new File(p.rootDir.parentFile, 'tools/server_fixtures/alien_load/bandfolk')
+    }
     if (p.path == ':') {
         def id = p.providers.gradleProperty("residentTrial").get()
         if (!(id ==~ /[a-zA-Z0-9_-]+/)) throw new GradleException("Invalid test world")
@@ -10,6 +13,8 @@ gradle.afterProject { p ->
             def samples = p.providers.gradleProperty('residentTicks').getOrElse('400').toInteger()
             if (samples < 100 || samples > 12000) throw new GradleException("Use 100-12000 ticks per tier")
             systemProperty 'astra.residentTrial', 'true'
+            systemProperty 'astra.planetTrial', p.providers.gradleProperty('planetTrial').getOrElse('false')
+            systemProperty 'astra.flightOnly', p.providers.gradleProperty('flightOnly').getOrElse('false')
             systemProperty 'astra.responseDrill', p.providers.gradleProperty('responseDrill').getOrElse('false')
             systemProperty 'astra.residentTicks', samples.toString()
             systemProperty 'astra.residentPlayers', p.providers.gradleProperty('residentPlayers').getOrElse('false')

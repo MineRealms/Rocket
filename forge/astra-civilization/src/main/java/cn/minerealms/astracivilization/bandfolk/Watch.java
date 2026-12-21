@@ -41,7 +41,7 @@ final class Watch {
     private Watch(Watch parent,CompoundTag order) {
         level=parent.level;
         band=parent.band;
-        book=parent.book;
+        book=PlanetSupply.view(parent.book,order);
         job=order;
         log=parent.log;
         available=parent.available;
@@ -104,6 +104,7 @@ final class Watch {
     }
 
     private void industrial() {
+        if (job.contains("Depot") && !job.contains("Freight")) return;
         if (!job.getBoolean("Active") || !job.hasUUID("Issuer") || !band.canManage(job.getUUID("Issuer"))
                 || job.contains("Line") || job.getBoolean("Cooperate")) return;
         boolean moon=job.getString("Stage").equals("月面");

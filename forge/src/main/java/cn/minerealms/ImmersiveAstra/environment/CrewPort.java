@@ -19,6 +19,10 @@ public final class CrewPort {
     public static CompoundTag request(String op, ServerLevel level, BlockPos at, LivingEntity entity, UUID owner) {
         var reply = new CompoundTag();
         switch (op) {
+            case "depot" -> {
+                reply.putBoolean("Gravity",!cn.minerealms.ImmersiveAstra.dimension.PlanetRegistry.zeroGravity(level)
+                        || cn.minerealms.ImmersiveAstra.space.SpaceFields.gravity(level,at));
+            }
             case "volunteer" -> {
                 if (entity instanceof net.minecraft.world.entity.PathfinderMob mob)
                     reply.putBoolean("Ok",cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior.volunteer(mob));
@@ -26,6 +30,8 @@ public final class CrewPort {
             case "hazard" -> {
                 var climate=Habitats.sample(level,at);
                 boolean nativeSafe=entity!=null && (StationService.habitable(entity)
+                        || entity instanceof cn.minerealms.ImmersiveAstra.lunar.village.LunarVillager
+                            && level.dimension().equals(StationService.moon(level.getServer()))
                         || cn.minerealms.ImmersiveAstra.fauna.VenusFireBatVent.toleratesVenus(entity,level));
                 reply.putBoolean("Safe",nativeSafe || climate.breathable() && climate.temperate());
             }

@@ -44,6 +44,7 @@ public final class AlienLoad {
     private static boolean responseDone, cascadeDone, industryDone, fleetDone, officeDone;
     private static int responseTicks;
     private static boolean verified;
+    private static boolean planetDone;
 
     private static void emergency(ServerLevel level) {
         try {
@@ -65,7 +66,12 @@ public final class AlienLoad {
                 export.verify();
                 officeDone=true;
             }
-            if (responseDone && cascadeDone && industryDone && fleetDone && officeDone) {
+            if (Boolean.getBoolean("astra.planetTrial") && !planetDone) {
+                if (planet==null) planet=new cn.minerealms.ImmersiveAstra.freight.PlanetTrial(level);
+                planetDone=planet.step();
+            }
+            if (responseDone && cascadeDone && industryDone && fleetDone && officeDone
+                    && (!Boolean.getBoolean("astra.planetTrial") || planetDone)) {
                 verified=true;
                 LogUtils.getLogger().info("ALIEN_RESPONSE_OK elapsed={} players={}",responseTicks,level.players().size());
             }
@@ -84,6 +90,7 @@ public final class AlienLoad {
         return false;
     }
 
+    private static cn.minerealms.ImmersiveAstra.freight.PlanetTrial planet;
     private static final Object[] paths = new Object[TIERS[TIERS.length - 1]];
     private static BlockPos center(int group) {
         return new BlockPos((group % 4) * 24, -60, (group / 4) * 24);
@@ -99,8 +106,20 @@ public final class AlienLoad {
         }
         long elapsed = System.nanoTime() - start;
         ServerLevel level = event.getServer().overworld();
+        if (Boolean.getBoolean("astra.flightOnly")) {
+            try {
+                if (++tick<35) return;
+                if (planet==null) planet=new cn.minerealms.ImmersiveAstra.freight.PlanetTrial(level);
+                if (planet.step()) {
+                    LogUtils.getLogger().info("ALIEN_TRIAL_END");
+                    tier=TIERS.length;
+                }
+            } catch (ReflectiveOperationException ex) { throw new IllegalStateException(ex); }
+            return;
+        }
         if (Boolean.getBoolean("astra.verifyResidents")) {
             if (++tick < 120) return;
+            if (Boolean.getBoolean("astra.planetTrial")) cn.minerealms.ImmersiveAstra.freight.PlanetTrial.reloaded(level);
             int restored = 0, records = 0, oldTies = 0, hobbies = 0, ledgers = 0;
             boolean remembered = false;
             for (int i = 0; i < TIERS[TIERS.length - 1]; i++) {

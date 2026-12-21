@@ -48,6 +48,8 @@ final class CrewOrders {
         var job = book.getCompound("Job");
         String text = message.strip();
         var words = text.split("\\s+");
+        if (words[0].equals("基地")) return reply(p,ModList.get().isLoaded("gtceu") && ModList.get().isLoaded("immersiveastra")
+                ?PlanetSupply.configure(p,band,words):"基地联运需要 GTCEu 和 Immersive Astra");
         if (words[0].equals("工厂")) return reply(p,ModList.get().isLoaded("gtceu")
                 ?FactoryOffice.configure(p,band,words):"工厂调度需要 GTCEu");
         if (LineOrders.handles(words[0])) return LineOrders.command(p,band,words);
@@ -155,6 +157,7 @@ final class CrewOrders {
             if (!CrewSpace.mayUse(level,pos,band.commander)) return reply(p,"基地未授权");
             for (var other : data.bands()) {
                 if (other==band || other.workOrder.isEmpty()) continue;
+                if (PlanetSupply.claimed(other,level,pos)) return reply(p,"已登记给其他基地");
                 for (String key : SITES)
                     if (samePlace(other.workOrder.getCompound(key),level,pos)) return reply(p,"此处已登记给其他队伍");
             }

@@ -15,4 +15,6 @@
 - 同一轮还须出现 `INDUSTRY_ALLOY_OK`、`INDUSTRY_WASH_OK`、`INDUSTRY_MULTI_OK` 和 `INDUSTRY_COOLANT_OK`。依次核对两步合金合成和换机、洗矿概率实收和空桶、独占总线交货、哈氏合金冷冻前后的两个流体仓。输入原料、模拟电网和断电由测试场提供。加工、抽取、产率与实际耗电交给格雷。测试场适配本仓库整合包的物品和配方，调整魔改配方后可能需要更新样品与断言。
 - 多线演练须出现 `FACTORY12_LINES_OK` 和 `FACTORY12_SHARED_OK`。前者验证四道工序加工青铜箔、提取水并行运行，订单序列化回读，250 mB 底量和 1000 mB 净增量，余料、空桶与货袋对账。后者要求两座成型冷冻机共用输入总线、每座有两个输出口，未经授权拒绝执行，授权后分批交付，月球居民实际交出唯一的热红钢锭，最后解除互锁。两者都通过才会记录 `ALIEN_RESPONSE_OK`。
 - 加入工厂托管演练后建议每档至少 `-PresidentTicks=1180`。检查 `FACTORY13_CONTROL_OK`、`FACTORY13_RESTOCK_OK`、`FACTORY13_CHEM_OK`、`FACTORY13_FREIGHT_OK` 和 `ALIEN_RESPONSE_OK`。维护仓设在检查前 10 个工作刻，预算只够一轮。实物核对包括补货两轮、装罐、退回空桶和月球库存。货运测试故意留空发射位，断言备货后没有假签收或再次发货。需要另测真实飞船的全航程。
+- 验证跨星球联运时，在同一条压测命令及重启命令追加 `-PresponseDrill=true -PplanetTrial=true -PresidentPlayers=true -PresidentTicks=1180`。首次启动会额外布置地球轨道模板站、已登记的货船、满电压缩机、供电中的重力装置、月面收货点和测试队伍。仅测试脚本会准备这些资源、保持试验区块加载并模拟玩家清理障碍。货船建造过程不在测试范围内。
+- 首轮检查 `PLANET14_DEBIT`、`PLANET14_BASE_OK`、`PLANET14_FLIGHT_OK`。先消耗 9 锭，保留源仓 1 块及发货口 1 块。货船实际签收 10 块，月球居民入库 9 块，施工遇到黑曜石退料，障碍清除后平台完成，收货口余 1 块。返航后应进入 stocked，不能重复开工。重启确认 `PLANET14_RELOAD_OK` 与一趟货运记录。单独复测飞行可用 `-PflightOnly=true`，仅限新测试目录。
 - 压测完毕后去掉 `-I` 和压测参数再构建发行包，检查包里没有 `audit/AlienLoad`。两次对照需使用相同配置、人数、堆大小和模组。

@@ -1,0 +1,160 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import com.gregtechceu.gtceu.api.machine.SimpleTieredMachine;
+import com.gregtechceu.gtceu.common.data.GTMachines;
+import com.mojang.authlib.GameProfile;
+import com.mojang.logging.LogUtils;
+import java.util.UUID;
+import net.minecraft.core.*;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.*;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.item.*;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.registries.ForgeRegistries;
+
+public final class BaseTrial {
+    private final BandData.Band band;
+    private final SimpleTieredMachine machine;
+    private final Container stock,out;
+    private final ServerLevel moon;
+    private final BlockPos center;
+    private final HandEntity builder,runner;
+    private final PathfinderMob resident;
+    private boolean restored,blocked,reported;
+
+    public BaseTrial(ServerLevel space,ServerLevel moon,UUID id,BlockPos a,BlockPos b) {
+        this.moon=moon;
+        band=new BandData.Band(id);
+        BandData.get(space).add(band);
+        pad(space,a);
+        pad(moon,b);
+        stock=barrel(space,a.west(4));
+        stock.setItem(0,new ItemStack(Items.IRON_BLOCK,11));
+        stock.setItem(1,new ItemStack(Items.IRON_INGOT,9));
+        out=barrel(moon,b.west());
+        space.setBlockAndUpdate(a.west(2),GTMachines.COMPRESSOR[1].defaultBlockState());
+        machine=(SimpleTieredMachine)MetaMachine.getMachine(space,a.west(2));
+        machine.energyContainer.setEnergyStored(machine.energyContainer.getEnergyCapacity());
+        runner=crew(space,a.south(2));
+        builder=crew(moon,b.south(2));
+        var type=ForgeRegistries.ENTITY_TYPES.getValue(ResourceLocation.parse("immersiveastra:lunar_villager"));
+        resident=(PathfinderMob)type.create(moon);
+        resident.moveTo(b.north(),0,0);
+        resident.restrictTo(b.north(),3);
+        resident.setPersistenceRequired();
+        moon.addFreshEntity(resident);
+        var player=player(moon);
+        player.moveTo(resident.position());
+        String result=Response.enlist(player,band,resident,true);
+        if(!resident.getPersistentData().contains(Response.KEY)) throw new IllegalStateException(result);
+        bind(space,a.west(4),"仓库");
+        bind(space,a.west(2),"机器");
+        bind(space,a,"外运 1 8");
+        bind(moon,b.west(),"仓库");
+        bind(moon,b,"入库 0 0 8");
+        center=b.south(5);
+        bind(moon,center.below(),"建设 平台 7");
+        moon.setBlockAndUpdate(center,Blocks.OBSIDIAN.defaultBlockState());
+    }
+
+    private FakePlayer player(ServerLevel level) {
+        return new FakePlayer(level,new GameProfile(band.commander,"FreightQA"));
+    }
+
+    private void bind(ServerLevel level,BlockPos pos,String cmd) {
+        var p=player(level);
+        p.moveTo(pos.above(),0,90);
+        p.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.IRON_BLOCK));
+        var result=PlanetSupply.register(p,band,("基地 "+cmd).split(" "),new BlockHitResult(pos.getCenter(),Direction.UP,pos,false));
+        if (!result.startsWith("基地已登记") && !result.startsWith("工厂运行")) throw new IllegalStateException(result);
+    }
+
+    private HandEntity crew(ServerLevel level,BlockPos pos) {
+        var mob=CrewOrderTests.hand(level,band,pos,BandData.Profession.FARMHAND);
+        mob.setItemSlot(EquipmentSlot.CHEST,MoonOrderCheck.suit());
+        return mob;
+    }
+
+    private static Container barrel(ServerLevel level,BlockPos pos) {
+        level.setBlockAndUpdate(pos,Blocks.BARREL.defaultBlockState());
+        return (Container)level.getBlockEntity(pos);
+    }
+
+    private static void pad(ServerLevel level,BlockPos at) {
+        for (var floor:BlockPos.betweenClosed(at.offset(-6,-1,-4),at.offset(6,-1,8))) {
+            level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            for(int y=1;y<5;y++) if(!floor.above(y).equals(at))level.setBlockAndUpdate(floor.above(y),Blocks.AIR.defaultBlockState());
+        }
+    }
+
+    public static void reloaded(ServerLevel moon,UUID owner,BlockPos b) {
+        var rules=BandData.get(moon).owned(owner).workOrder.getCompound("Office").getList("Rules",10);
+        if (BandData.get(moon).owned(owner).workOrder.getCompound("Job").getBoolean("Active") || !rules.getCompound(2).getBoolean("Done") || rules.getCompound(1).getLong("Stored")!=9)
+            throw new IllegalStateException("lost work progress");
+        var band=BandData.get(moon).owned(owner);
+        var point=band.workOrder.getCompound("Office").getCompound("Bases")
+                .getCompound("gcyr:overworld_orbit").getCompound("机器");
+        var orbit=moon.getServer().getLevel(net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.DIMENSION,ResourceLocation.parse(point.getString("World"))));
+        var at=PlanetSupply.pos(point);
+        if (orbit==null || !orbit.hasChunkAt(at) || !PlanetSupply.claimed(band,orbit,at))
+            throw new IllegalStateException("missing orbital machine claim");
+        var player=new FakePlayer(orbit,new GameProfile(owner,"FreightQA"));
+        player.moveTo(at.above(),0,90);
+        var hit=new BlockHitResult(at.getCenter(),Direction.UP,at,false);
+        var result=PlanetSupply.register(player,band,new String[]{"基地","机器2"},hit);
+        if (!result.startsWith("该设备已登记")) throw new IllegalStateException("duplicate binding "+result);
+        var other=new BandData.Band(UUID.randomUUID());
+        var visitor=new FakePlayer(orbit,new GameProfile(other.commander,"OtherCrew"));
+        visitor.moveTo(at.above(),0,90);
+        if (Response.bind(visitor,other,"机器2",hit)==null || other.workOrder.contains("机器2"))
+            throw new IllegalStateException("other crew took orbital machine");
+        LogUtils.getLogger().info("PLANET14_CLAIM_OK repeated=blocked otherCrew=blocked");
+        var center=b.south(5);
+        for (var pos:BlockPos.betweenClosed(center.offset(-1,0,-1),center.offset(1,0,1)))
+            if (!moon.getBlockState(pos).is(Blocks.IRON_BLOCK))throw new IllegalStateException("lost platform");
+    }
+
+    public boolean step(int tick) {
+        var book=band.workOrder;
+        if (tick%150==0) LogUtils.getLogger().info("PLANET14_CREW origin={} age={} ground={} path={} health={} supply={} bags={} {} oxygen={}",
+                runner.position(),runner.tickCount,runner.onGround(),runner.getNavigation().isDone(),runner.getHealth(),
+                stock.countItem(Items.IRON_BLOCK),runner.jobs.freight,builder.jobs.freight,CrewSpace.air(runner));
+        var office=book.getCompound("Office");
+        var rules=office.getList("Rules",10);
+        var build=rules.getCompound(2);
+        var received=rules.getCompound(1);
+        if (tick%150==0) LogUtils.getLogger().info("PLANET14_STATUS {} {} factory={} builder={} resident={} material={} delivered={}",
+                FactoryOffice.report(office),FactoryFleet.summary(book.getCompound("Job")),runner.blockPosition(),
+                builder.blockPosition(),resident.blockPosition(),stock,out);
+        if (build.getInt("Placed")>0 && !restored) {
+            var copy=BandData.load(BandData.get(moon).save(new net.minecraft.nbt.CompoundTag())).owned(band.commander).workOrder;
+            if (!copy.equals(book))throw new IllegalStateException("build save lost state");
+            book.put("Job",copy.getCompound("Job").copy());
+            book.put("Office",copy.getCompound("Office").copy());
+            restored=true;
+        }
+        if (build.getString("Note").contains("工地受阻") && build.getInt("Placed")==8 && !blocked) {
+            if (!moon.getBlockState(center).is(Blocks.OBSIDIAN) || out.countItem(Items.IRON_BLOCK)!=1)
+                throw new IllegalStateException("unauthorized change or missing material");
+            moon.setBlockAndUpdate(center,Blocks.AIR.defaultBlockState());
+            blocked=true;
+        }
+        if(!build.getBoolean("Done"))return false;
+        for(var at:BlockPos.betweenClosed(center.offset(-1,0,-1),center.offset(1,0,1)))
+            if(!moon.getBlockState(at).is(Blocks.IRON_BLOCK))throw new IllegalStateException("construction hole");
+        if (!restored || !blocked || received.getLong("Stored")!=9 || received.getLong("Assisted")!=9
+                || !out.isEmpty() || stock.countItem(Items.IRON_BLOCK)!=1 || stock.countItem(Items.IRON_INGOT)!=0
+                || !builder.jobs.freight.isEmpty() || !runner.jobs.freight.isEmpty())
+            throw new IllegalStateException("bad depot balance "+office);
+        if (reported) return true;
+        reported=true;
+        LogUtils.getLogger().info("PLANET14_BASE_OK reserve=1 processed=9 alienDelivered=9 built=9 retainedWall=1 restored=1");
+        return true;
+    }
+}

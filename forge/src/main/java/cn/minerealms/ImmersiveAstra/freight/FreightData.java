@@ -349,6 +349,9 @@ public final class FreightData extends SavedData {
         reply.putLong("At",at.asLong());
         reply.putInt("Low",route.low);
         reply.putInt("Target",route.target);
+        reply.putLong("Signed",route.delivered);
+        reply.putLong("Trips",route.trips);
+        reply.putString("Remote",destination.address.dimension().location().toString());
         reply.putString("Status",destination.address.dimension().location()+" "+route.status+" 累计签收 "+route.delivered);
         if (data.orders.containsKey(route.destination) || data.requestedRoute.containsKey(route.destination)) {
             reply.putBoolean("Valid",true);
@@ -368,6 +371,31 @@ public final class FreightData extends SavedData {
         reply.putInt("Stock",(int)Math.min(Integer.MAX_VALUE,stock));
         reply.putInt("Need",need);
         reply.putBoolean("Ready",need>0 && (stock<route.low || route.replenishing));
+        return reply;
+    }
+
+    /** Only on-site stock is withdrawable. Never turn a flight manifest or a network estimate into items. */
+    public static CompoundTag factoryReceipt(ServerLevel level, BlockPos at, UUID actor, ItemStack sample, CompoundTag bound) {
+        var reply=new CompoundTag();
+        if (!level.hasChunkAt(at) || !(level.getBlockEntity(at) instanceof FreightPortBlockEntity tile)) return reply;
+        var destination=tile.port();
+        if (destination==null || !destination.publicAccess() || destination.sending || !destination.owner.equals(actor)
+                || sample.isEmpty() || sample.hasTag()) return reply;
+        var data=get(level.getServer());
+        var route=data.routes.get(destination.id);
+        if (route==null || !route.enabled || !route.owner.equals(actor) || route.sources.size()!=1 || route.filter==null
+                || route.filter.tag() || route.filter.fluid() || !route.filter.matches(sample)) return reply;
+        var source=data.port(route.sources.iterator().next());
+        if (source==null || !source.present || !source.owner.equals(actor) || source.address.dimension().equals(level.dimension())
+                || !source.publicAccess() || !routePortsMatch(source,destination)) return reply;
+        if (!bound.isEmpty() && (!bound.hasUUID("Route") || !destination.id.equals(bound.getUUID("Route"))
+                || !bound.hasUUID("Sender") || !source.id.equals(bound.getUUID("Sender")))) return reply;
+        reply.putUUID("Route",destination.id);
+        reply.putUUID("Sender",source.id);
+        reply.putLong("Signed",route.delivered);
+        reply.putLong("Trips",route.trips);
+        reply.putInt("Available",Math.max(0,destination.count(route.filter)-Math.max(0,destination.keep)));
+        reply.putString("Status",route.status+" 累计签收 "+route.delivered);
         return reply;
     }
 
@@ -1560,7 +1588,7 @@ public final class FreightData extends SavedData {
                 int signed = unloadPartial(order, target);
                 if (signed > 0) {
                     flight.signed += signed;
-                    route.delivered += signed;
+                    signed(route, target, signed);
                     var receipt = shipments.get(order.id);
                     if (receipt != null) {
                         receipt.signedAmount = flight.signed;
@@ -1754,7 +1782,7 @@ public final class FreightData extends SavedData {
                 int signed = unloadPartial(order, destination);
                 if (signed > 0) {
                     shuttle.signed += signed;
-                    route.delivered += signed;
+                    signed(route, destination, signed);
                     var receipt = shipments.get(order.id);
                     if (receipt != null) {
                         receipt.signedAmount = shuttle.signed;
@@ -2123,6 +2151,16 @@ public final class FreightData extends SavedData {
     }
 
     /** Buffer mutations and the amount still in custody are committed by the same ledger. */
+    // Observe the high watermark at deposit. A receiver can consume the delivery
+    // during the return flight, before dispatch gets its next stock sample.
+    private static void signed(Route route, FreightPort port, int amount) {
+        route.delivered += amount;
+        if (route.replenishing && port.count(route.filter) >= route.target) {
+            route.replenishing = false;
+            route.shortageSince = -1;
+        }
+    }
+
     private boolean liftUnload(MinecraftServer server, Route route, Order order) {
         var destination = ports.get(order.route);
         if (!online(server, destination)) {
@@ -2132,7 +2170,7 @@ public final class FreightData extends SavedData {
         int moved = unloadPartial(order, destination);
         if (moved > 0) {
             order.elevatorSigned += moved;
-            route.delivered += moved;
+            signed(route, destination, moved);
             var request = shipments.get(order.id);
             if (request != null) {
                 request.signedAmount = order.elevatorSigned;
@@ -2410,7 +2448,7 @@ public final class FreightData extends SavedData {
         if (mission != null) cn.minerealms.ImmersiveAstra.hv.HvProgramData.get(server).signCargo(mission);
         var request = shipments.get(order.id);
         if (request != null) { request.received = true; request.signedAmount = request.amount; }
-        route.delivered += signed;
+        signed(route, destination, signed);
         route.trips++;
         order.phase = Phase.DELIVERED;
         state(route, "received");
