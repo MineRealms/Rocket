@@ -38,7 +38,7 @@ final class Response {
         if (key.startsWith("机器")) {
             if (book.getCompound("Job").getBoolean("Active")) return "开工后不能更换候选机器";
             if (!gt() || !GridPlan.supports(level,pos) || !FactoryGT.allowed(level,pos,band.commander))
-                return "请指向获授权的格雷单方块机器";
+                return "请指向获授权的格雷单方块机器或电力多方块控制器";
         } else if (key.equals("值守站")) {
             if (!CrewSpace.call("read",level,pos,player,band.commander).getBoolean("Known"))
                 return "请指向队长拥有的基地供氧设备";

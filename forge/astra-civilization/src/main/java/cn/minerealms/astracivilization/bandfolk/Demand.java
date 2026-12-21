@@ -33,14 +33,15 @@ final class Demand {
         int at = stock ? 2 : 1;
         if (sample.isEmpty() || args.length != at + 2
                 || !args[at].matches("[0-9]{1,2}") || !args[at+1].matches("[1-9][0-9]?"))
-            return "手持样品，使用 常备 协作/格雷 下限 补到、采购 每件绿宝石数 总件数 或 基地领用 保留量 总件数";
+            return "手持样品，使用 常备 协作/格雷/联产 下限 补到、采购 每件绿宝石数 总件数 或 基地领用 保留量 总件数";
         int first = Integer.parseInt(args[at]), last = Integer.parseInt(args[at+1]);
         if (last > 64 || !base && !WorkshopRecipes.plain(sample)) return "需要普通可堆叠样品，额度最多64件";
         if (stock) {
             boolean craft = args[1].equals("协作");
             if (first < 1 || first > last || last > sample.getMaxStackSize()
                     || !book.contains("交付箱") || !book.contains("仓库")
-                    || (craft ? !book.contains(Workshop.BOX) : !args[1].equals("格雷")
+                    || (craft ? !book.contains(Workshop.BOX) : (!args[1].equals("格雷") && !args[1].equals("联产"))
+                    || args[1].equals("联产") && (book.contains("输入箱") || book.contains("输出箱"))
                     || !ModList.get().isLoaded("gtceu") || !book.contains("机器")))
                 return "请先登记交付箱、仓库和协作箱或格雷机器，满足 1 ≤ 下限 ≤ 目标 ≤ 一组";
         } else if (base) {
@@ -59,7 +60,10 @@ final class Demand {
         row.putUUID("Issuer", issuer);
         row.putInt("Min", first);
         row.putInt("Amount", last);
-        if (stock) row.putBoolean("Craft", args[1].equals("协作"));
+        if (stock) {
+            row.putBoolean("Craft", args[1].equals("协作"));
+            row.putBoolean("Process",args[1].equals("联产"));
+        }
         else row.put("Site", book.getCompound(base ? "基地仓" : MARKET).copy());
         if (index == rows.size()) rows.add(row); else rows.set(index,row);
         book.put(key, rows);
@@ -74,7 +78,7 @@ final class Demand {
             for (int i=0; i<rows.size(); i++) {
                 var r=rows.getCompound(i);
                 out.append("\n").append(ItemStack.of(r).getHoverName().getString());
-                if (key.equals("StockRules")) out.append(r.getBoolean("Craft") ? " 协作" : " 格雷")
+                if (key.equals("StockRules")) out.append(r.getBoolean("Craft") ? " 协作" : r.getBoolean("Process") ? " 联产" : " 格雷")
                         .append(" 低于 ").append(r.getInt("Min")).append(" 补至 ").append(r.getInt("Amount"));
                 else out.append(key.equals("Prices") ? " 单价 " : " 基地保留 ").append(r.getInt("Min"))
                         .append(" 余量 ").append(r.getInt("Amount"));
@@ -117,6 +121,7 @@ final class Demand {
         var job = book.getCompound("Job");
         job.putInt("Threshold",r.getInt("Min"));
         job.putBoolean("Cooperate",r.getBoolean("Craft"));
+        if (r.getBoolean("Process")) job.putBoolean("Process",true);
         return pick == worker;
     }
 

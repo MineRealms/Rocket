@@ -99,7 +99,7 @@ final class CrewBrain {
     double cost(PathfinderMob mob,BlockPos pos,String task,PathfinderMob patient) {
         var kit=mob.getPersistentData().getCompound(Response.KEY);
         boolean rescue=patient!=null;
-        boolean factory=task.equals("协产") || task.equals("产线补电");
+        boolean factory=task.equals("协产") || task.equals("联产备料") || task.equals("产线补电");
         double value=Math.sqrt(pos.distToCenterSqr(mob.position()));
         if (Response.onDuty(mob) && task.equals(kit.getString("Task")) && pos.asLong()==kit.getLong("At")) value-=12;
         if (rescue) {

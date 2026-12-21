@@ -39,8 +39,8 @@ public final class AlienLoad {
     private static long start, wall;
     private static int[] ages;
     private static int walking, routes;
-    private static Object drill, cascade;
-    private static boolean responseDone, cascadeDone;
+    private static Object drill, cascade, industry;
+    private static boolean responseDone, cascadeDone, industryDone;
     private static int responseTicks;
     private static boolean verified;
 
@@ -50,11 +50,13 @@ public final class AlienLoad {
                 String pkg="cn.minerealms.astracivilization.bandfolk.";
                 drill=Class.forName(pkg+"ResponseChecks").getConstructor(ServerLevel.class).newInstance(level);
                 cascade=Class.forName(pkg+"CascadeChecks").getConstructor(ServerLevel.class).newInstance(level);
+                industry=Class.forName(pkg+"IndustrialChecks").getConstructor(ServerLevel.class).newInstance(level);
             }
             responseTicks++;
             if (!responseDone) responseDone=step(drill);
             if (!cascadeDone) cascadeDone=step(cascade);
-            if (responseDone && cascadeDone) {
+            if (!industryDone) industryDone=step(industry);
+            if (responseDone && cascadeDone && industryDone) {
                 verified=true;
                 LogUtils.getLogger().info("ALIEN_RESPONSE_OK elapsed={} players={}",responseTicks,level.players().size());
             }

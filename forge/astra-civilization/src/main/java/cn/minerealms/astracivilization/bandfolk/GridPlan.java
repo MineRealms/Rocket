@@ -12,7 +12,9 @@ final class GridPlan {
     private GridPlan() {}
 
     static boolean supports(ServerLevel level,BlockPos at) {
-        return MetaMachine.getMachine(level,at) instanceof SimpleTieredMachine;
+        var machine=MetaMachine.getMachine(level,at);
+        return machine instanceof SimpleTieredMachine
+                || machine instanceof com.gregtechceu.gtceu.api.machine.multiblock.WorkableElectricMultiblockMachine;
     }
 
     static boolean enabled(ServerLevel level,BlockPos at) {

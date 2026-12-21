@@ -15,7 +15,7 @@ import static cn.minerealms.astracivilization.bandfolk.BandData.*;
 final class CrewOrders {
     static final Set<String> SITES = Set.of(Workshop.BOX,WorkshopFurnace.KEY,LineOrders.BOX,"仓库","仓库2","仓库3","食物箱","原料箱","成品仓","交付箱","机器","维护仓","工具箱",
             "备件箱","输入箱","输出箱","集合点","基地仓","供氧机","安全点","月面维护仓","月面机器","月球维修箱","后备箱","后备箱2",Demand.MARKET,"机器2","机器3","值守站","避难点");
-    private static final Pattern TARGET = Pattern.compile("(?:补到|月球需要|生产|补货|月球|协作)\\s*(\\d{1,2})(?!\\d)");
+    private static final Pattern TARGET = Pattern.compile("(?:补到|月球需要|生产|补货|月球|协作|联产)\\s*(\\d{1,2})(?!\\d)");
     private static int reply(ServerPlayer player,String msg) {
         player.sendSystemMessage(Component.literal(msg));
         return 1;
@@ -81,6 +81,12 @@ final class CrewOrders {
                 if (!present && band.hands.containsKey(actor.getUUID("Worker")))
                     return reply(p,"携货伙计未加载，为保留货物请先到达所在区块");
             }
+            var lot=job.getCompound("Industrial").getCompound("Lot");
+            if (lot.hasUUID("Ticket")) {
+                if (!ModList.get().isLoaded("gtceu") || !level.dimension().location().toString().equals(lot.getString("World"))
+                        || !level.hasChunkAt(BlockPos.of(lot.getLong("At")))) return reply(p,"请在机器所在维度加载设备后再取消");
+                CycleReceipt.release(level,lot);
+            }
             if (job.contains("Threshold")) book.remove("StockRules");
             job.putBoolean("Active",false);
             job.putString("Stage","取消");
@@ -115,7 +121,7 @@ final class CrewOrders {
             boolean local = text.startsWith("月面") || Set.of("基地仓","供氧机","安全点","月球维修箱").contains(text);
             if (local && !CrewSpace.moon(level)) return reply(p,"请在月球基地登记");
             if (job.getBoolean("Active") && (text.equals("输入箱") || text.equals("输出箱"))
-                    && ProductionChain.depth(job)>0) return reply(p,"多级转运中，暂不能更改外接箱");
+                    && (ProductionChain.depth(job)>0 || job.getBoolean("Process"))) return reply(p,"多级转运中，暂不能更改外接箱");
             if (job.getBoolean("Active") && !local && !Set.of("输入箱","输出箱","工具箱","备件箱","食物箱").contains(text))
                 return reply(p,"本单进行中，不能改绑生产地点");
             if (!CrewSpace.mayUse(level,pos,band.commander)) return reply(p,"基地未授权");
@@ -140,6 +146,14 @@ final class CrewOrders {
             if (text.equals(Demand.MARKET)) return reply(p,"寄售木桶已登记，手持商品样品 /ia crew 采购 单价 总件数");
             if (backup) return reply(p,text+" "+pos.toShortString()+" 已授权施工取料和借工具。旁边放工作台可消耗圆石、铁锭和木棍制作镐或斧。");
             return reply(p,text+"  "+level.dimension().location()+" "+pos.toShortString()+" "+hit.getDirection());
+        }
+        if (job.getBoolean("Active") && job.getBoolean("Process") && words.length==2
+                && words[0].equals("批次上限") && words[1].matches("[1-9][0-9]{0,2}")) {
+            int cap=Integer.parseInt(words[1]);
+            if (cap<=job.getInt("Cycles") || cap>256) return reply(p,"新上限须大于已完成批次，最多 256");
+            job.putInt("Batches",cap);
+            data.setDirty();
+            return reply(p,summary(book));
         }
         if (job.getBoolean("Active") && !text.equals("心声")) return reply(p,summary(book));
         if (words.length==2 && words[0].equals("解绑") && SITES.contains(words[1])) {
@@ -200,6 +214,13 @@ final class CrewOrders {
             data.setDirty();
             return reply(p,words[0]+" "+words[1]+" "+sample.getHoverName().getString()+"×"+amount);
         }
+        boolean process=text.startsWith("联产");
+        if (process && (!ModList.get().isLoaded("gtceu") || !book.contains("机器")
+                || book.contains("输入箱") || book.contains("输出箱")))
+            return reply(p,"联产需要 GTCEu 和直接登记的机器，请解除外接输入箱、输出箱");
+        if (process && (words.length<2 || words.length>3 || !words[1].matches("[1-9][0-9]?")
+                || words.length==3 && (!words[2].matches("[1-9][0-9]{0,2}") || Integer.parseInt(words[2])>256)))
+            return reply(p,"手持样品 /ia crew 联产 目标数量 [总批次上限1–256]");
         boolean cooperate = text.startsWith("协作");
         if (cooperate && (!book.contains(Workshop.BOX) || !WorkshopRecipes.plain(sample)))
             return reply(p,"请先登记 /ia crew 协作箱，再拿普通可堆叠的样品输入 /ia crew 协作 16");
@@ -207,7 +228,7 @@ final class CrewOrders {
         var target = TARGET.matcher(text);
         boolean freightOnly = text.equals("月球") || text.startsWith("你们两个把维修物资送到月球");
         if (!target.find() && !freightOnly)
-            return reply(p,"/ia crew 蓝图 查看产线建造，登记仓库、协作箱、交付箱、机器等。手持样品 /ia crew 协作 16、补货 16 或月球 16。另有主办、协办、补给 工具箱 1、保留 备件箱 1、进度、登船、取消");
+            return reply(p,"/ia crew 蓝图 查看产线建造，登记仓库、协作箱、交付箱、机器等。手持样品 /ia crew 协作 16、联产 16 32、补货 16 或月球 16。另有主办、协办、补给 工具箱 1、保留 备件箱 1、进度、登船、取消");
         int count = freightOnly ? 0 : Integer.parseInt(target.group(1));
         if (!freightOnly && (count<1 || sample.isEmpty() || count>sample.getMaxStackSize()))
             return reply(p,"主手拿目标样品，数量一组以内");
@@ -229,6 +250,10 @@ final class CrewOrders {
         if (a == null || moon && b == null) return reply(p,"需要附近空闲且处于干活指令的已雇佣伙计，请检查所选人员");
         if (text.contains("备用泵") && text.contains("留")) book.putBoolean("KeepPump",true);
         start(band,p.getUUID(),a,b,freightOnly ? ItemStack.EMPTY : sample,count);
+        if (process) {
+            book.getCompound("Job").putBoolean("Process",true);
+            book.getCompound("Job").putInt("Batches",words.length==3 ? Integer.parseInt(words[2]) : 16);
+        }
         if (cooperate) book.getCompound("Job").putBoolean("Cooperate",true);
         data.setDirty();
         return reply(p,summary(book));
@@ -338,6 +363,8 @@ final class CrewOrders {
         }
         if (j.contains("Plan") && j.getBoolean("Active") && j.getInt("Need")>0)
             result+="\n"+j.getString("Plan");
+        if (j.getBoolean("Process")) result+="\n联产累计实收目标 "+j.getInt("ProcessMade")+" 件，未命中 "+j.getInt("Misses")
+                +" 批，已注入 "+j.getLong("LiquidIn")+" mB，输出仓新增 "+j.getLong("LiquidOut")+" mB";
         if (j.contains("Partner")) result+="\n协产成员 "+j.getString("Partner");
         if (j.contains("Spent")) result+="  采购支出 "+j.getInt("Spent")+" 绿宝石";
         if (j.contains("BaseTaken")) result+="  基地领用 "+j.getInt("BaseTaken")+" 件";

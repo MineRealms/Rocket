@@ -12,6 +12,10 @@ import static cn.minerealms.astracivilization.bandfolk.CrewOrder.*;
 /** The mill, not the courier, chooses and runs a real recipe. One outstanding cycle per ticket. */
 final class FactoryWork {
     static void tick(CrewOrder w) {
+        if (w.job.contains("Industrial") || w.stage().equals("看机") && IndustryPort.advanced(w)) {
+            FactoryProcess.tick(w);
+            return;
+        }
         switch (w.stage()) {
             case "中转" -> ProductionChain.transfer(w);
             case "补半成品" -> ProductionChain.topUp(w);

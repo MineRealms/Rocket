@@ -35,6 +35,16 @@ public final class CrewOrderTests {
     }
 
 
+    @GameTest(template="hand_meadow",batch="production_industry",timeoutTicks=3600)
+    public static void industry(GameTestHelper t) {
+        if (!ModList.get().isLoaded("gtceu") || !ModList.get().isLoaded("immersiveastra")) { t.succeed(); return; }
+        var drill=new IndustrialChecks(t.getLevel());
+        t.succeedWhen(()->{
+            t.assertTrue(drill.finished(),drill.status());
+            drill.close();
+        });
+    }
+
     @GameTest(template="hand_meadow",batch="production_shortcut",timeoutTicks=1600)
     public static void shortcut(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu") || !ModList.get().isLoaded("immersiveastra")) { t.succeed(); return; }

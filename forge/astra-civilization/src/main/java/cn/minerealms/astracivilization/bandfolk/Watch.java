@@ -86,9 +86,16 @@ final class Watch {
                 && (job.getInt("Need")>0 || job.getInt("Pending")>0))) {
             long stored=GridPlan.stored(level,pos);
             if (stored>=0 && stored<Math.max(128,job.getLong("MinEU"))) job.putBoolean("Blackout",true);
-            if (job.getBoolean("Blackout") && stored>=Math.max(1024,job.getLong("MinEU")*2)) job.remove("Blackout");
+            long stop=job.getCompound("Industrial").getCompound("Lot").getLong("StopEU");
+            if (job.getBoolean("Blackout") && stored>=(stop>0?stop:Math.max(1024,job.getLong("MinEU")*2)))
+                job.remove("Blackout");
             if (job.getBoolean("Blackout") && stored>=0 && GridPlan.enabled(level,pos))
                 brain.propose(CrewBrain.Goal.RESTART,()->power(mill,pos,"产线补电"));
+            if (!moon && job.getCompound("Industrial").contains("Help") && job.getCompound("A").hasUUID("Worker")
+                    && level.getEntity(job.getCompound("A").getUUID("Worker")) instanceof HandEntity lead
+                    && band.commander.equals(lead.commander()) && band.effectiveOrder(lead.getUUID())==BandData.Order.WORK
+                    && lead.getTarget()==null && lead.isAlive() && ForgeEventFactory.getMobGriefingEvent(level,lead))
+                brain.propose(CrewBrain.Goal.MAKE,()->handover(lead));
             if (!moon && job.getLong("RequestUntil")>now && job.getString("Stage").equals("备料")
                     && job.getInt("Pending")==0 && job.getInt("Need")>0 && job.hasUUID("Team")
                     && band.commander.equals(job.getUUID("Team")) && job.getCompound("A").hasUUID("Worker")
@@ -159,6 +166,27 @@ final class Watch {
             job.putString("Partner",maker.getName().getString());
             log.putInt("Produced",log.getInt("Produced")+1);
         }
+        changed();
+    }
+
+    private void handover(HandEntity lead) {
+        var state=job.getCompound("Industrial");
+        var row=state.getCompound("Help");
+        int slot=row.getInt("Slot");
+        int amount=row.getInt("Qty");
+        if (slot<1 || slot>7 || amount<=0 || !lead.jobs.freight.getItem(slot).isEmpty()) return;
+        var target=lead.blockPosition();
+        var helper=assign("Stock","联产备料",target,stack -> CrewOrder.same(stack,ItemStack.of(row))
+                && stack.getCount()>=amount,null,row.getString("From"));
+        if (helper==null) return;
+        var bag=kit(helper);
+        var stack=ItemStack.of(bag.getCompound("Stock"));
+        lead.jobs.freight.setItem(slot,stack.split(amount));
+        if (stack.isEmpty()) bag.remove("Stock");
+        else bag.put("Stock",stack.save(new CompoundTag()));
+        brain.feedback(helper,target,"联产备料",true);
+        job.putString("Partner",helper.getName().getString());
+        state.remove("Help");
         changed();
     }
 
@@ -243,8 +271,14 @@ final class Watch {
 
     private PathfinderMob assign(String item,String task,BlockPos pos,java.util.function.Predicate<ItemStack> check,
                                  PathfinderMob patient) {
+        return assign(item,task,pos,check,patient,"");
+    }
+
+    private PathfinderMob assign(String item,String task,BlockPos pos,java.util.function.Predicate<ItemStack> check,
+                                 PathfinderMob patient,String supplier) {
         record Option(PathfinderMob mob,double cost) {}
-        var options=available.stream().filter(m -> pos.closerToCenterThan(m.position(),32) && ready(kit(m),item)
+        var options=available.stream().filter(m -> supplier.isEmpty() || supplier.equals("@"+m.getUUID()))
+                .filter(m -> pos.closerToCenterThan(m.position(),32) && ready(kit(m),item)
                 && (check==null || check.test(ItemStack.of(kit(m).getCompound(item)))))
                 .map(m->new Option(m,brain.cost(m,pos,task,patient))).filter(o->Double.isFinite(o.cost()))
                 .sorted(Comparator.comparingDouble(Option::cost)).toList();

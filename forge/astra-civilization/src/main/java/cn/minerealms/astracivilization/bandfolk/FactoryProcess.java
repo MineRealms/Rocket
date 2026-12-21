@@ -1,0 +1,239 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import java.util.List;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.fluids.FluidUtil;
+import net.minecraftforge.items.ItemHandlerHelper;
+
+/** Saved cursor for the existing crew order. The worker carries all physical goods, never the plan. */
+final class FactoryProcess {
+    private static final List<String> SOURCES=List.of("原料箱","仓库","仓库2","仓库3");
+    private FactoryProcess() {}
+
+    static void tick(CrewOrder w) {
+        var job=w.job;
+        if (w.book.contains("输入箱") || w.book.contains("输出箱")) { w.pause("联产需要直接接入机器"); return; }
+        if (!job.contains("Industrial")) {
+            job.putBoolean("Process",true);
+            if (job.getInt("Batches")<=0) job.putInt("Batches",16);
+            if (job.getInt("Cycles")>=job.getInt("Batches")) {
+                w.stage("清点");
+                w.pause("联产已达批次上限。核对库存后可用 /ia crew 批次上限 新总数");
+                w.hand.jobs.dispatchAfter=w.now+100;
+                return;
+            }
+            for (int i=0;i<=7;i++) if (!w.bag.getItem(i).isEmpty()) { w.pause("有未交接的货物"); return; }
+            job.put("Industrial",new CompoundTag());
+            w.stage("联产清查");
+        }
+        var state=job.getCompound("Industrial");
+        if (!state.contains("Lot")) { survey(w,state); return; }
+        var lot=state.getCompound("Lot");
+        if (state.getBoolean("Return")) { unload(w,lot,true); return; }
+        var p=IndustryPort.open(w,lot.getString("Key"));
+        if (p==null || !p.error.isEmpty() || !lot.getString("Ports").equals(p.fingerprint())) {
+            issue(w,state,lot,p==null?"机器未加载或未授权":p.error.isEmpty()?"结构、仓口或电路已变更":p.error);
+            return;
+        }
+        if (lot.hasUUID("Ticket")) {
+            var receipt=CycleReceipt.read(p);
+            if (!CycleReceipt.owns(lot,receipt) || receipt.getBoolean("Mismatch")) {
+                w.pause("批次或实际配方不符，已锁定余料，请检查 "+p.at.toShortString()); return;
+            }
+            if (receipt.getBoolean("Done")) { collect(w,lot,p); return; }
+            if (lot.getBoolean("Sent")) {
+                var message=FactoryGT.report(w.level,p.at);
+                if (!message.isEmpty() && w.now-lot.getLong("Started")>40) w.pause(message+" "+p.at.toShortString());
+                else w.actor.putString("Message",p.key+" 已投料，等待实际完工");
+                return;
+            }
+        } else {
+            var reason=p.blocked();
+            if (!reason.isEmpty() || p.energy<lot.getLong("EU") || !CycleReceipt.read(p).isEmpty()) {
+                issue(w,state,lot,reason.isEmpty()?"电源或占用情况变动":reason);
+                return;
+            }
+            if (!load(w,state,lot)) return;
+        }
+        submit(w,state,lot,p);
+    }
+
+    private static void survey(CrewOrder w,CompoundTag state) {
+        var seen=state.getList("Seen",10);
+        for (int index=state.getInt("Next");index<SOURCES.size();index++) {
+            var key=SOURCES.get(index);
+            if (!ProductionChain.permitted(w,key)) continue;
+            var box=w.box(key);
+            if (box==null) return;
+            for (int i=0;i<box.getContainerSize();i++) {
+                var item=box.getItem(i);
+                if (item.isEmpty()) continue;
+                boolean duplicate=false;
+                for (int j=0;j<i;j++) if (CrewOrder.same(item,box.getItem(j))) { duplicate=true; break; }
+                if (duplicate) continue;
+                int free=CrewOrder.count(box,item)-w.reserve(key,item);
+                if (free<=0) continue;
+                var row=item.copyWithCount(1).save(new CompoundTag());
+                row.putString("From",key);
+                row.putInt("Qty",free);
+                seen.add(row);
+            }
+            state.put("Seen",seen);
+            state.putInt("Next",index+1);
+            return;
+        }
+        var plan=new ProcessPlanner(w,seen).choose();
+        state.remove("Next");
+        state.remove("Seen");
+        if (plan==null) {
+            w.job.remove("Industrial");
+            w.job.putString("Stage","清点");
+            return;
+        }
+        var lot=plan.lot();
+        state.put("Lot",lot);
+        ProcessPlanner.inspect(w,lot.getString("Key"),lot.contains("ReserveEU")?lot.getLong("ReserveEU"):lot.getLong("EU")*20);
+        w.job.putString("Plan",plan.steps());
+        w.stage("联产备料");
+    }
+
+    private static void issue(CrewOrder w,CompoundTag state,CompoundTag lot,String reason) {
+        if (!lot.hasUUID("Ticket")) {
+            state.remove("Help");
+            state.putBoolean("Return",true);
+            w.stage("联产退料");
+        }
+        w.pause(reason+" "+net.minecraft.core.BlockPos.of(lot.getLong("At")).toShortString()
+                +(lot.hasUUID("Ticket")?" 已投物料，不会重复投料":" 退料重排"));
+    }
+
+    private static boolean load(CrewOrder w,CompoundTag state,CompoundTag lot) {
+        var rows=lot.getList("Rows",10);
+        for (int i=0;i<rows.size();i++) {
+            var row=rows.getCompound(i);
+            var from=row.getString("From");
+            var held=w.bag.getItem(i+1);
+            var sample=ItemStack.of(row);
+            if (!held.isEmpty()) {
+                if (CrewOrder.same(held,sample) && held.getCount()==row.getInt("Qty")) continue;
+                issue(w,state,lot,"随身货物变化");
+                return false;
+            }
+            if (from.startsWith("@")) {
+                if (!state.contains("Help")) {
+                    var help=row.copy();
+                    help.putInt("Slot",i+1);
+                    state.put("Help",help);
+                    state.putLong("Deadline",w.now+240);
+                    w.hand.getNavigation().stop();
+                } else if (w.now>state.getLong("Deadline")) issue(w,state,lot,"协产物资未送达");
+                return false;
+            }
+            var box=w.box(from);
+            if (box==null) return false;
+            if (w.take(from,box,sample,row.getInt("Qty"),i+1)!=row.getInt("Qty")) issue(w,state,lot,"仓库余量变化");
+            return false;
+        }
+        return true;
+    }
+
+    private static void submit(CrewOrder w,CompoundTag state,CompoundTag lot,IndustryPort p) {
+        var rows=lot.getList("Rows",10);
+        for (int i=0;i<rows.size();i++) {
+            var row=rows.getCompound(i);
+            if (row.getBoolean("Done")) continue;
+            var held=w.bag.getItem(i+1);
+            int amount=row.getInt("mB");
+            if (!w.reach(amount>0?"流体输入仓":"物品输入",amount>0?p.liquid:p.input)) return;
+            if (p.energy<lot.getLong("EU") || !p.machine.getRecipeLogic().isWorkingEnabled()
+                    || p.busy() || !CrewOrder.same(held,ItemStack.of(row)) || held.getCount()!=row.getInt("Qty")) {
+                issue(w,state,lot,"请复核能源、机器和余料"); return;
+            }
+            if (amount>0 && !ProcessPlanner.canEmpty(held,p,amount)) {
+                issue(w,state,lot,"流体仓容量不足或拒收容器"); return;
+            }
+            if (!lot.hasUUID("Ticket")) {
+                lot.putLong("Before",p.fluidOutput());
+                if (!CycleReceipt.arm(p,lot)) { issue(w,state,lot,"设备正被占用"); return; }
+                w.stage("联产投料");
+            }
+            if (amount>0) {
+                var result=FluidUtil.tryEmptyContainer(held,p.fluids,amount,null,true);
+                if (!result.isSuccess()) { issue(w,state,lot,"注液失败"); return; }
+                w.bag.setItem(i+1,result.getResult());
+                w.job.putLong("LiquidIn",w.job.getLong("LiquidIn")+amount);
+            } else {
+                if (p.items==null || !ItemHandlerHelper.insertItemStacked(p.items,held.copy(),true).isEmpty()) {
+                    issue(w,state,lot,"物品输入被拒，请检查过滤或余量"); return;
+                }
+                var left=ItemHandlerHelper.insertItemStacked(p.items,held.copy(),false);
+                w.bag.setItem(i+1,left);
+                if (!left.isEmpty()) {
+                    row.putInt("Qty",left.getCount());
+                    issue(w,state,lot,"部分已投入，请检查输入面"); return;
+                }
+            }
+            row.putBoolean("Done",true);
+        }
+        lot.putBoolean("Sent",true);
+        lot.putLong("Started",w.now);
+        w.stage("联产加工");
+    }
+
+    private static void collect(CrewOrder w,CompoundTag lot,IndustryPort p) {
+        if (!lot.getBoolean("Sent")) { w.pause("未投完即启动，请检查自动输入或配方冲突"); return; }
+        if (!lot.getBoolean("Checked")) {
+            if (p.products==null || !w.reach("输出总线",p.output)) return;
+            if (p.busy()) { w.pause("产线连续加工，请隔离其他输入"); return; }
+            var goal=ItemStack.of(lot.getCompound("Goal"));
+            for (int i=0;i<p.products.getSlots();i++) {
+                var stack=p.products.extractItem(i,64,true);
+                if (stack.isEmpty()) continue;
+                int slot=CrewOrder.same(stack,goal) && w.bag.getItem(0).isEmpty()?0:freeSlot(w);
+                if (slot<0) { w.pause("副产物过多，随身货位不足"); return; }
+                var actual=p.products.extractItem(i,64,false);
+                if (actual.isEmpty()) { w.pause("复核输出仓时实物已变化"); return; }
+                w.bag.setItem(slot,actual);
+                if (CrewOrder.same(actual,goal)) lot.putInt("Actual",lot.getInt("Actual")+actual.getCount());
+            }
+            if (p.outputOccupied()) { w.pause("输出仍有实物，请检查输出面或过滤器"); return; }
+            var job=w.job;
+            job.putInt("Cycles",job.getInt("Cycles")+1);
+            if (lot.getInt("Actual")==0) job.putInt("Misses",job.getInt("Misses")+1);
+            if (CrewOrder.same(goal,w.product)) job.putInt("ProcessMade",job.getInt("ProcessMade")+lot.getInt("Actual"));
+            job.putLong("LiquidOut",job.getLong("LiquidOut")+Math.max(0,p.fluidOutput()-lot.getLong("Before")));
+            lot.putBoolean("Checked",true);
+            w.stage("联产归库");
+        }
+        unload(w,lot,false);
+    }
+
+    private static int freeSlot(CrewOrder w) {
+        for (int i=1;i<=7;i++) if (w.bag.getItem(i).isEmpty()) return i;
+        return -1;
+    }
+
+    private static void unload(CrewOrder w,CompoundTag lot,boolean rollback) {
+        boolean deliver=!rollback && CrewOrder.same(w.product,w.bag.getItem(0));
+        for (int i=deliver?1:0;i<=7;i++) {
+            if (w.bag.getItem(i).isEmpty()) continue;
+            var store=i==0 || rollback || CrewOrder.same(w.product,w.bag.getItem(i))
+                    || !w.book.contains("成品仓")?"仓库":"成品仓";
+            var rows=lot.getList("Rows",10);
+            if (i>0 && i<=rows.size()) {
+                var row=rows.getCompound(i-1);
+                if ((rollback || row.contains("mB")) && !row.getString("From").startsWith("@")) store=row.getString("From");
+            }
+            var box=w.box(store);
+            if (box==null) return;
+            w.put(box,i,64);
+            if (!w.bag.getItem(i).isEmpty()) w.pause(store+" 已满，请腾出空间");
+            return;
+        }
+        CycleReceipt.release(w.level,lot);
+        for (var key:List.of("Industrial","Mill","Inspecting","Blackout","MinEU")) w.job.remove(key);
+        w.stage(deliver?"交货":"清点");
+    }
+}
