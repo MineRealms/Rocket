@@ -574,7 +574,8 @@ public final class StationService {
                 if (occupied && (s.cabins.job != null || tick%20==0 && !s.annexes.isEmpty()))
                     s.cabins.tick(new CabinPlatform(level,s),tick%20==0);
             }
-            if(tick%resourceInterval==0&&level.hasChunkAt(s.anchor())&&(s.status==StationData.Status.READY||s.status==StationData.Status.DAMAGED)){
+            if(tick%resourceInterval==0&&level.hasChunkAt(s.anchor())&&(s.status==StationData.Status.READY||s.status==StationData.Status.DAMAGED)
+                    && StationTemplate.readyForInspection(level,s)){
                 if (s.stacked() && !StationTemplate.hatchClosed(level,s) && StationTemplate.sealedCrewCarrier(level,s)==null)
                     StationTemplate.openCrewCollar(level,s,false);
                 if (s.lunarCollar && !StationLunarPort.sealedByLander(level,s)) StationLunarPort.cycle(level,s,false);

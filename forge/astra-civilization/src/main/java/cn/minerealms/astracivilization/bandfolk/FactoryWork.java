@@ -12,7 +12,13 @@ import static cn.minerealms.astracivilization.bandfolk.CrewOrder.*;
 /** The mill, not the courier, chooses and runs a real recipe. One outstanding cycle per ticket. */
 final class FactoryWork {
     static void tick(CrewOrder w) {
+        if (w.job.contains("Industrial") || w.stage().equals("看机") && IndustryPort.advanced(w)) {
+            FactoryProcess.tick(w);
+            return;
+        }
         switch (w.stage()) {
+            case "中转" -> ProductionChain.transfer(w);
+            case "补半成品" -> ProductionChain.topUp(w);
             case "巡检" -> {
                 if (!w.book.contains("维护仓")) { w.stage("看机"); return; }
                 if (!authorized(w, "维护仓")) return;
@@ -20,21 +26,27 @@ final class FactoryWork {
                 w.stage(FactoryGT.broken(w.level, w.site("维护仓")) ? "领胶带" : "看机");
             }
             case "领胶带" -> {
-                for (String key : new String[]{"工具箱","备件箱"}) {
-                    if (!w.book.contains(key) || w.job.getBoolean("TryParts") && key.equals("工具箱")) continue;
-                    var box = w.box(key);
-                    if (box == null) return;
-                    if (w.take(key, box, FactoryGT.tape(), 1, 8) == 1) {
-                        w.job.putString("TapeFrom",key);
-                        w.job.remove("TryParts");
-                        w.stage("维护");
-                        return;
-                    }
-                    if (key.equals("工具箱") && w.book.contains("备件箱")) { w.job.putBoolean("TryParts",true); return; }
+                String from = w.fetch(SupplyPlan.Need.TAPE,"维护耗材",new String[]{"工具箱","备件箱"},
+                        "维护仓", item -> same(item,FactoryGT.tape()),1,8,false);
+                if (from == null) return;
+                if (!from.isEmpty()) {
+                    w.job.remove("AskedTape");
+                    w.job.putString("TapeFrom",from);
+                    w.stage("维护");
+                    return;
                 }
-                w.job.remove("TryParts");
+                // A resupply at the original toolbox wins over a new paid or crafted batch.
+                if (w.job.getBoolean("AskedTape") && Workshop.begin(w,FactoryGT.tape(),1,"维护")) {
+                    w.job.putString("TapeFrom",Workshop.BOX);
+                    w.pause("确认维护仓故障，缺格雷胶带，请求工坊协作");
+                    return;
+                }
+                w.job.putBoolean("AskedTape",true);
                 w.stage("巡检");
                 w.pause("确认维护仓故障，缺格雷胶带，补齐后继续");
+                // Empty sites become eligible again after 40 ticks. Do not interpret the
+                // planner's cooldown as a second on-site confirmation of a shortage.
+                w.hand.jobs.dispatchAfter=w.now+45;
             }
             case "维护", "复核维护" -> {
                 if (!authorized(w,"维护仓")) return;
@@ -53,23 +65,30 @@ final class FactoryWork {
                 else w.pause("维修耗材退回箱已满");
             }
             case "备料" -> {
-                String from = w.book.contains("原料箱") ? "原料箱" : "仓库";
-                var store = w.box(from);
-                if (store == null) return;
-                var recipe = w.level.getRecipeManager().byKey(ResourceLocation.parse(w.job.getString("Recipe"))).orElse(null);
+                if (w.job.getLong("RequestUntil")>w.now) {
+                    w.actor.putString("Message","等待互助成员带料开机");
+                    return;
+                }
+                String id = w.job.getString("Recipe");
+                var recipe = w.level.getRecipeManager().byKey(ResourceLocation.parse(id)).orElse(null);
                 if (!(recipe instanceof GTRecipe gt)) { w.stage("巡检"); return; }
                 int required = w.job.getInt("Batch");
-                for (var entry : gt.getInputContents(ItemRecipeCapability.CAP)) {
-                    if (entry.chance <= 0 || !(entry.content instanceof Ingredient ingredient)) continue;
-                    for (int i = 0; i < store.getContainerSize(); i++) {
-                        var sample = store.getItem(i);
-                        if (sample.isEmpty() || !ingredient.test(sample.copyWithCount(required))
-                                || count(store, sample) - w.reserve(from,sample) < required) continue;
-                        if (w.take(from,store,sample,required,7)==required) { w.stage("投料"); return; }
-                    }
+                String from = w.fetch(SupplyPlan.Need.BATCH,id,new String[]{"原料箱","仓库","仓库2","仓库3"},
+                        "机器", item -> gt.getInputContents(ItemRecipeCapability.CAP).stream().anyMatch(entry ->
+                            entry.chance > 0 && entry.content instanceof Ingredient ingredient
+                                    && ingredient.test(item.copyWithCount(required))), required,7,false);
+                if (from == null) return;
+                if (!from.isEmpty()) { w.stage("投料"); return; }
+                for (var entry:gt.getInputContents(ItemRecipeCapability.CAP))
+                    if (entry.chance>0 && entry.content instanceof Ingredient input
+                            && ProductionChain.request(w,input)) return;
+                if (w.book.contains(Workshop.BOX)) {
+                    for (var entry : gt.getInputContents(ItemRecipeCapability.CAP))
+                        if (entry.chance>0 && entry.content instanceof Ingredient input)
+                            for (var sample : input.getItems())
+                                if (input.test(sample.copyWithCount(required)) && Workshop.begin(w,sample,required,"投料")) return;
                 }
-                w.stage("清点");
-                w.pause(from + " 缺可用原料×" + required + "，请补货 " + w.site(from).toShortString());
+                ProductionChain.missing(w,"工序 "+id+" 缺原料×"+required+"，保留原单，补货后复查");
             }
             case "交输入箱" -> {
                 var input = w.box("输入箱");
@@ -82,7 +101,7 @@ final class FactoryWork {
             case "取输出箱" -> {
                 var output = w.box("输出箱");
                 if (output == null) return;
-                int actual = w.take("输出箱",output,w.product,64,0);
+                int actual = w.take("输出箱",output,ProductionChain.target(w),64,0);
                 if (actual > 0) collected(w,actual);
                 else if (w.job.getInt("Pending") > 0) {
                     w.stage("看机");
@@ -97,6 +116,10 @@ final class FactoryWork {
     }
 
     private static boolean authorized(CrewOrder w, String key) {
+        if (key.equals("机器") && w.book.contains(w.machineKey())
+                && !ProductionChain.permitted(w,w.machineKey())) {
+            w.pause("设备登记权限或所在维度已变，保留原单"); return false;
+        }
         if (!w.reach(key)) return false;
         if (FactoryGT.allowed(w.level, w.site(key), w.band.commander) && CrewSpace.mayUse(w.level, w.site(key),w.band.commander))
             return true;
@@ -119,14 +142,17 @@ final class FactoryWork {
     }
 
     private static void machine(CrewOrder w) {
+        GridPlan.select(w);
         if (!authorized(w,"机器")) return;
         var pos = w.site("机器");
-        var line = FactoryGT.line(w.level,pos,w.face("机器"),w.product);
+        var line = FactoryGT.line(w.level,pos,w.face("机器"),ProductionChain.target(w));
+        if (line.batch()!=null || w.job.getInt("Pending")>0) w.job.putString("Inspecting",w.machineKey());
+        else w.job.remove("Inspecting");
         var held = w.bag.getItem(7);
         if (held.isEmpty()) {
             if (collect(w,line.output())) return;
             if (w.book.contains("成品仓")) {
-                var prior = FactoryGT.otherOutput(w.level,pos,line.output(),w.product);
+                var prior = FactoryGT.otherOutput(w.level,pos,line.output(),ProductionChain.target(w));
                 if (!prior.isEmpty()) { w.bag.setItem(0,prior); w.stage("清输出"); return; }
             }
             if (w.book.contains("输出箱") && !w.job.getBoolean("OutputChecked")) {
@@ -135,6 +161,10 @@ final class FactoryWork {
             }
         }
         if (!line.problem().isEmpty()) {
+            if (held.isEmpty() && w.job.getInt("Pending")==0 && !line.busy()
+                    && ProductionChain.depth(w.job)>0 && !GridPlan.enabled(w.level,pos)) {
+                ProductionChain.missing(w,line.problem()+" "+pos.toShortString()); return;
+            }
             if (w.job.getInt("Pending") > 0 && w.book.contains("维护仓")) w.stage("巡检");
             w.pause(line.problem() + " " + pos.toShortString());
             return;
@@ -152,6 +182,7 @@ final class FactoryWork {
                 w.pause("此面禁止输入，请登记输入箱或重新指定机器输入面 "+pos.toShortString());
                 return;
             }
+            GridPlan.estimate(w,batch);
             w.job.putString("Recipe",batch.id());
             w.job.putInt("Batch",batch.amount());
             w.job.putInt("Yield",batch.produced());
@@ -170,10 +201,11 @@ final class FactoryWork {
         }
     }
 
-    private static void submitted(CrewOrder w) {
+    static void submitted(CrewOrder w) {
         w.job.putInt("Pending",w.job.getInt("Yield"));
         w.job.putInt("Batches",w.job.getInt("Batches")+1);
         w.job.putLong("Sent",w.now);
+        w.job.putLong("RunStart",w.now);
         w.job.remove("OutputChecked");
         w.stage("收线");
     }
@@ -182,7 +214,7 @@ final class FactoryWork {
         if (output == null || !w.bag.getItem(0).isEmpty()) return false;
         for (int i = 0; i < output.getSlots(); i++) {
             var sample = output.extractItem(i,64,true);
-            if (!same(sample,w.product)) continue;
+            if (!same(sample,ProductionChain.target(w))) continue;
             var actual = output.extractItem(i,sample.getCount(),false);
             if (actual.isEmpty()) continue;
             w.bag.setItem(0,actual);
@@ -194,10 +226,20 @@ final class FactoryWork {
 
     private static void collected(CrewOrder w, int amount) {
         int pending = w.job.getInt("Pending");
-        if (pending > 0 && amount >= pending) w.job.putInt("Cycles",w.job.getInt("Cycles")+1);
+        if (pending > 0 && amount >= pending) {
+            w.job.putInt("Cycles",w.job.getInt("Cycles")+1);
+            w.hand.mind.success(HandMind.Skill.FACTORY, w.hand.blockPosition());
+            if (ProductionChain.depth(w.job)>0)
+                w.job.putInt("Upstream",w.job.getInt("Upstream")+1);
+            if (w.job.contains("RunStart")) {
+                w.hand.mind.lessons.production(w.job.getString("Recipe"),true,
+                        (int)Math.min(24000,w.now-w.job.getLong("RunStart")));
+                w.job.remove("RunStart");
+            }
+        }
         w.job.putInt("Pending",Math.max(0,pending-amount));
         w.job.remove("OutputChecked");
-        w.stage("交货");
+        w.stage(ProductionChain.depth(w.job)>0 ? "中转" : "交货");
     }
     static void verifyRunning(CrewOrder w,String key) {
         if (!authorized(w,key)) return;
@@ -216,7 +258,8 @@ final class FactoryWork {
             if (repair(w,key,i)) w.job.putBoolean("LunarTape",true);
             return;
         }
-        w.pause("月面维护仓确有故障，等待携带维修胶带的同伴，保留月球维修箱");
+        if (!LunarService.request(w,"胶带",item -> same(item,FactoryGT.tape())))
+            w.pause("月面维护仓确有故障，等待携带维修胶带的同伴，保留月球维修箱");
     }
 
     private FactoryWork() {}

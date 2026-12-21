@@ -33,7 +33,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -51,7 +50,20 @@ final class ElevatorConstruction extends SavedData {
     private static final TicketType<UUID> BUILD_TICKET = TicketType.create(
             "astra_heavy_elevator_build", Comparator.<UUID>naturalOrder(), 40);
     private enum Material {
-        FLOOR, CASING, GLASS, LAMP, LADDER_NORTH, LADDER_SOUTH, LADDER_EAST, LADDER_WEST, WALKWAY;
+        FLOOR, CASING, GLASS, LAMP, LADDER_NORTH, LADDER_SOUTH, LADDER_EAST, LADDER_WEST, WALKWAY,
+        STEEL, DECK, ROBUST, ZPM, UVH, ZB, ASSEMBLY, COIL, COLD, CONTROL, CPU, FRAME, POWER, VENT;
+
+        static Material kepler(String id) {
+            return switch (id) {
+                case "north" -> LADDER_NORTH;
+                case "south" -> LADDER_SOUTH;
+                case "west" -> LADDER_WEST;
+                case "east" -> LADDER_EAST;
+                default -> valueOf(id.toUpperCase(java.util.Locale.ROOT));
+            };
+        }
+
+        private BlockState cached;
 
         BlockState state() {
             return switch (this) {
@@ -64,11 +76,16 @@ final class ElevatorConstruction extends SavedData {
                 case LADDER_SOUTH -> ladder(Direction.SOUTH);
                 case LADDER_EAST -> ladder(Direction.EAST);
                 case LADDER_WEST -> ladder(Direction.WEST);
+                case STEEL -> GTBlocks.CASING_STEEL_SOLID.get().defaultBlockState();
+                default -> {
+                    if (cached == null) cached = TitanFitout.casing(name().toLowerCase(java.util.Locale.ROOT));
+                    yield cached;
+                }
             };
         }
 
         private static BlockState ladder(Direction direction) {
-            return Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, direction);
+            return ElevatorSystems.SERVICE_LADDER.get().defaultBlockState().setValue(LadderBlock.FACING, direction);
         }
     }
 
@@ -79,6 +96,7 @@ final class ElevatorConstruction extends SavedData {
     }
 
     private static final class Plans {
+        static final List<BuildChunk> KEPLER = KeplerPlan.sections(id -> Material.kepler(id).ordinal(), BuildChunk::new);
         static final List<BuildChunk> ORBITAL = createPlan();
         static final Material[] MATERIALS = Material.values();
     }
@@ -224,7 +242,7 @@ final class ElevatorConstruction extends SavedData {
             int[] ordered = cells.keySet().toIntArray();
             java.util.Arrays.sort(ordered);
             for (int i = 0; i < ordered.length; i++) ordered[i] = cells.get(ordered[i]);
-            return ordered;
+            return TitanFitout.append(ordered);
         } catch (IOException error) {
             throw new IllegalStateException("Cannot read the heavy elevator ground structure", error);
         }
@@ -232,6 +250,10 @@ final class ElevatorConstruction extends SavedData {
 
 
     private static final class Job {
+        // Keep old construction cursors attached to their original chunk order.
+        boolean kepler = true;
+        List<BuildChunk> sections() { return kepler ? Plans.KEPLER : Plans.ORBITAL; }
+
         final UUID owner;
         final BlockPos controller;
         final boolean orbit;
@@ -262,9 +284,10 @@ final class ElevatorConstruction extends SavedData {
             if (!row.hasUUID("Owner")) continue;
             var job = new Job(row.getUUID("Owner"), BlockPos.of(row.getLong("Controller")),
                     row.getBoolean("Orbit"), row.getBoolean("Heavy"));
+            job.kepler = row.getBoolean("Kepler");
             job.index = Math.max(0, row.getInt("Index"));
             job.step = Math.max(0, row.getInt("Step"));
-            job.done = row.getBoolean("Done");
+            job.done = row.getBoolean("Done") && (!job.heavy || job.orbit || job.index >= Ground.CELLS.length);
             data.jobs.put(job.controller, job);
         }
         return data;
@@ -278,6 +301,7 @@ final class ElevatorConstruction extends SavedData {
             row.putLong("Controller", job.controller.asLong());
             row.putBoolean("Orbit", job.orbit);
             row.putBoolean("Heavy", job.heavy);
+            row.putBoolean("Kepler", job.kepler);
             row.putInt("Index", job.index);
             row.putInt("Step", job.step);
             row.putBoolean("Done", job.done);
@@ -296,7 +320,7 @@ final class ElevatorConstruction extends SavedData {
             return;
         }
         int progress = job.done ? 100 : !job.heavy ? 0 : job.orbit
-                ? 100 * job.index / Math.max(1, Plans.ORBITAL.size()) : 100 * job.index / Math.max(1, Ground.CELLS.length);
+                ? 100 * job.index / Math.max(1, job.sections().size()) : 100 * job.index / Math.max(1, Ground.CELLS.length);
         text.add(Component.translatable("astra.lift.progress", progress));
     }
 
@@ -304,7 +328,7 @@ final class ElevatorConstruction extends SavedData {
         var job = get(level).jobs.get(controller);
         if (job == null || !job.heavy) return 0;
         if (job.done) return 1;
-        int total = job.orbit ? Plans.ORBITAL.size() : Ground.CELLS.length;
+        int total = job.orbit ? job.sections().size() : Ground.CELLS.length;
         return Math.clamp((double) job.index / Math.max(1, total), 0.0, 1.0);
     }
 
@@ -335,9 +359,9 @@ final class ElevatorConstruction extends SavedData {
             return;
         }
         var origin = orbit ? pos.offset(0, -26, 83) : machine.layout.groundDatum(pos, machine.getFrontFacing());
-        int radius = machine.layout.heavy ? 114 : 17;
+        int radius = machine.layout.heavy ? (orbit ? 121 : 114) : 17;
         int bottom = origin.getY() + (machine.layout.heavy ? -13 : 0);
-        int top = origin.getY() + (machine.layout.heavy ? orbit ? 67 : 192 : 10);
+        int top = origin.getY() + (machine.layout.heavy ? orbit ? 69 : 192 : 10);
         if (bottom < level.getMinBuildHeight() || top >= level.getMaxBuildHeight()
                 || !level.getWorldBorder().isWithinBounds(AABB.encapsulatingFullBlocks(origin.offset(-radius, 0, -radius), origin.offset(radius, 1, radius)))
                 || machine.layout.heavy && machine.getFrontFacing() != Direction.NORTH) {
@@ -404,7 +428,8 @@ final class ElevatorConstruction extends SavedData {
             if (!ready(level, job, pos)) return;
             if (!level.isEmptyBlock(pos)) continue;
             if (!clear(level, pos)) return;
-            level.setBlock(pos, Ground.MATERIALS[cell >>> 24].state(), UPDATE_FLAGS);
+            level.setBlock(pos, (cell >>> 24) < Ground.MATERIALS.length
+                        ? Ground.MATERIALS[cell >>> 24].state() : TitanFitout.state(cell >>> 24), UPDATE_FLAGS);
         }
         job.done = job.index >= Ground.CELLS.length;
     }
@@ -412,25 +437,26 @@ final class ElevatorConstruction extends SavedData {
     private static void orbit(ServerLevel level, Job job) {
         var origin = job.controller.offset(0, -26, 83);
         var pos = new BlockPos.MutableBlockPos();
-        if (job.index >= Plans.ORBITAL.size()) {
+        if (job.index >= job.sections().size()) {
             job.done = true;
             return;
         }
-        var chunk = Plans.ORBITAL.get(job.index);
+        var chunk = job.sections().get(job.index);
         int end = Math.min(chunk.placements.length, job.step + PLACEMENTS_PER_TICK);
         for (; job.step < end; job.step++) {
             int cell = chunk.placements[job.step];
             pos.set(origin.getX() + (byte) cell, origin.getY() + (byte) (cell >>> 8),
                     origin.getZ() + (byte) (cell >>> 16));
             if (!ready(level, job, pos)) return;
-            if (!level.isEmptyBlock(pos)) continue;
+            var target = Plans.MATERIALS[cell >>> 24].state();
+            if (!level.isEmptyBlock(pos) && !ElevatorAccessPlan.oldRung(level.getBlockState(pos), target)) continue;
             if (!clear(level, pos)) return;
-            level.setBlock(pos, Plans.MATERIALS[cell >>> 24].state(), UPDATE_FLAGS);
+            level.setBlock(pos, target, UPDATE_FLAGS);
         }
         if (job.step >= chunk.placements.length) {
             job.step = 0;
             job.index++;
         }
-        job.done = job.index >= Plans.ORBITAL.size();
+        job.done = job.index >= job.sections().size();
     }
 }

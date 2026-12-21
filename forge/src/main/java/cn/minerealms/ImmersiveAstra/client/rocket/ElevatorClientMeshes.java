@@ -56,7 +56,9 @@ public final class ElevatorClientMeshes {
 
     private ElevatorClientMeshes() {}
 
-    private record Sector(String asset, boolean ground, Vec3 origin, AABB bounds) {}
+    private static final AABB TITAN_BOUNDS = new AABB(-100, 0, -100, 100, 252, 100);
+    private static final AABB KEPLER_BOUNDS = new AABB(-96, -14, -121, 96, 165, 96);
+    private record Sector(String asset, String farAsset, boolean ground, Vec3 origin, AABB bounds) {}
     private record Frame(Vec3 datum, boolean ground, boolean heavy, int facing, int viewer, Vec3 room, boolean riding, int physical,
                          int[] lanes, int[] drives, int[] modules) {}
     private record CableSection(double height, float lengthScale, String suffix) {}
@@ -261,7 +263,7 @@ public final class ElevatorClientMeshes {
         // Start the same rail section at the berth and continue through the crown.
         double cableEnd = frame.heavy ? ROUTE_LENGTH - orbitDeck : ROUTE_LENGTH;
         double cableRange = Math.min(MAX_CABLE_DISTANCE, range * 3.2);
-        drawCables(family, hub, frame.heavy ? 32 : 11, cableOffset, cableOffset + cableEnd, view, cableRange,
+        drawCables(family, hub, frame.heavy ? 32 : 15, cableOffset, cableOffset + cableEnd, view, cableRange,
                 visibility, pose, buffers, partial);
         for (int lane = 0; lane < 8; lane++) {
             if (lane == frame.viewer || (frame.physical & (1 << lane)) != 0) continue;
@@ -274,7 +276,19 @@ public final class ElevatorClientMeshes {
             pose.pushPose();
             pose.translate(x,y,z);
             pose.mulPose(Axis.YP.rotationDegrees(angle));
-            draw(model,0,0,0,0,pose,buffers,partial);
+            String body = model;
+            if (frame.heavy) {
+                Vec3 pod = new Vec3(x, y, z);
+                boolean distant = pod.distanceToSqr(view) > 112.0 * 112.0;
+                if (distant) {
+                    var mc = Minecraft.getInstance();
+                    Vec3 playerLocal = view.add(mc.player.position().subtract(
+                            mc.gameRenderer.getMainCamera().getPosition()));
+                    distant = pod.distanceToSqr(playerLocal) > 32.0 * 32.0;
+                }
+                body = selectLod(model, model + "_far", distant);
+            }
+            draw(body,0,0,0,0,pose,buffers,partial);
             double slide=frame.lanes[lane*3+1]==0 && lane%2==0 ? LiftAnimation.slide(frame.heavy,1):0;
             draw(model+"_left",-slide,0,0,0,pose,buffers,partial);
             draw(model+"_right",slide,0,0,0,pose,buffers,partial);
@@ -328,7 +342,7 @@ public final class ElevatorClientMeshes {
             double top=base+ROUTE_LENGTH+(frame.heavy?14:0);
             String model=ROOT+family+"_modules/"+family+"_cable_32m_lod1.glb";
             int first=Math.max(0,(int)Math.floor((-rel.y-192-base)/SECTION_LENGTH));
-            double r=frame.heavy?32:11;
+            double r=frame.heavy?32:15;
             for(double y=base+first*SECTION_LENGTH;y<top&&y+rel.y<256;y+=SECTION_LENGTH) {
                 double height=Math.min(SECTION_LENGTH,top-y);
                 if(!vis.sees(new AABB(hub-r,y,hub-r,hub+r,y+height,hub+r)))continue;
@@ -396,11 +410,25 @@ public final class ElevatorClientMeshes {
     private static void drawStation(boolean heavy, boolean ground, double y, Vec3 view, double range,
                                     Visibility visibility, PoseStack pose, MultiBufferSource buffers, float partial) {
         Vec3 local = view.subtract(0, y, 0);
+        boolean distant = heavy && (ground ? TITAN_BOUNDS : KEPLER_BOUNDS).distanceToSqr(local) > 56.0 * 56.0;
         for (var section : sectors(heavy)) {
-            if (section.ground != ground || section.bounds.distanceToSqr(local) > range * range
+            if (section.ground != ground || section.bounds.distanceToSqr(local) > (heavy && !ground ? Math.max(range * range, 432.0 * 432.0) : range * range)
                     || !visibility.sees(section.bounds.move(0, y, 0))) continue;
-            draw(section.asset, section.origin.x, section.origin.y + y, section.origin.z, 0, pose, buffers, partial);
+            String asset = selectLod(section.asset, section.farAsset, distant);
+            draw(asset, section.origin.x, section.origin.y + y, section.origin.z, 0, pose, buffers, partial);
         }
+    }
+
+    private static String selectLod(String near, String far, boolean distant) {
+        if (far == null) return near;
+        String preferred = distant ? far : near;
+        String fallback = distant ? near : far;
+        if (importsThisFrame >= 6) {
+            String key = preferred.startsWith(ROOT) ? preferred : ROOT + preferred;
+            String other = fallback.startsWith(ROOT) ? fallback : ROOT + fallback;
+            if (!IMPORTED.contains(key) && IMPORTED.contains(other)) return fallback;
+        }
+        return preferred;
     }
 
     private static List<Sector> sectors(boolean heavy) {
@@ -415,7 +443,13 @@ public final class ElevatorClientMeshes {
                     var entry = item.getAsJsonObject();
                     String filename = entry.get("file").getAsString();
                     boolean ground = entry.get("terminal").getAsString().endsWith("Ground");
-                    list.add(new Sector(folder + filename.substring(0, filename.length() - 4), ground,
+                    String farAsset = null;
+                    if (variant && entry.has("lod") && entry.get("lod").isJsonPrimitive()) {
+                        String lod = entry.get("lod").getAsString();
+                        if (lod.length() > 4 && lod.endsWith(".glb"))
+                            farAsset = folder + lod.substring(0, lod.length() - 4);
+                    }
+                    list.add(new Sector(folder + filename.substring(0, filename.length() - 4), farAsset, ground,
                             vector(entry.getAsJsonArray("origin")),
                             new AABB(vector(entry.getAsJsonArray("min")), vector(entry.getAsJsonArray("max")))));
                 }

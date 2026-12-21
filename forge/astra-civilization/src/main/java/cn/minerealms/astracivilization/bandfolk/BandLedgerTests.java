@@ -52,7 +52,7 @@ public final class BandLedgerTests {
                 "New players must be able to read without using up the guide");
         var pages = CrewHandbook.pages();
         var index = pageLinks(pages.get(0));
-        test.assertTrue(pages.size() == 12 && index.size() == pages.size() - 1, "Missing handbook chapters");
+        test.assertTrue(pages.size() == 13 && index.size() == pages.size() - 1, "Missing handbook chapters");
         for (int page = 1; page < pages.size(); page++) {
             test.assertTrue(index.get(page - 1).equals(Integer.toString(page + 1)), "Bad link to chapter " + page);
             test.assertTrue(pageLinks(pages.get(page)).equals(java.util.List.of("1")), "No return link on " + page);

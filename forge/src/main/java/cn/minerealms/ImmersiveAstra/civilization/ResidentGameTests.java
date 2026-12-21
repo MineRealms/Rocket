@@ -6,8 +6,10 @@ import cn.minerealms.ImmersiveAstra.frontier.vehicle.ArmoredVehicles;
 import cn.minerealms.ImmersiveAstra.frontier.biology.BioResources;
 import cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
+import cn.minerealms.ImmersiveAstra.storage.NpcEmergency;
 import cn.minerealms.ImmersiveAstra.storage.NpcStoragePath;
 import cn.minerealms.ImmersiveAstra.storage.NpcTask;
+import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
 import cn.minerealms.ImmersiveAstra.venus.VenusContent;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
@@ -98,7 +100,9 @@ public final class ResidentGameTests {
 
     @GameTest(template = "drift_empty", batch = "alien_hidden_store", timeoutTicks = 540)
     public static void antWalksAroundAnObstructionBeforeReportingMissingWood(GameTestHelper test) {
+        if (warmingUp(test,ResidentGameTests::antWalksAroundAnObstructionBeforeReportingMissingWood)) return;
         floor(test);
+        test.getLevel().setDayTime(3000);
         var level = test.getLevel();
         var post = test.absolutePos(new BlockPos(4, 3, 7));
         var store = post.north(2);
@@ -129,7 +133,11 @@ public final class ResidentGameTests {
                 test.assertTrue(player.gameMode.destroyBlock(site), "Could not remove the stair");
                 test.assertTrue(!NpcStoragePath.canReachFrom(level, ant, store, ant.getEyePosition()),
                         "The pedestal must hide the barrel at the start");
-            }).thenWaitUntil(() -> test.assertTrue(level.getBlockState(site).equals(original), "Waiting for stair repair"))
+            }).thenWaitUntil(() -> test.assertTrue(level.getBlockState(site).equals(original),
+                    "Waiting for stair repair #" + expected + " ant=" + ant.position() + " bag=" + bag
+                            + " work=" + ant.getPersistentData().getCompound(NpcTask.KEY)
+                            + " target=" + ant.getTarget() + " hp=" + ant.getHealth() + " ticks=" + ant.tickCount
+                            + " district=" + ResidentBehavior.of(ant).district(level) + " state=" + level.getBlockState(site)))
                     .thenExecute(() -> {
                         var work = ant.getPersistentData().getCompound(NpcTask.KEY);
                         test.assertTrue(work.getLong("SUCCESS") == expected && work.getLong("StartedCount") == expected
@@ -525,7 +533,9 @@ public final class ResidentGameTests {
 
     @GameTest(template = "drift_empty", batch = "alien_raised_enemy", timeoutTicks = 180)
     public static void unarmedResidentApproachesAndDigsBeneathRaisedMonster(GameTestHelper test) {
+        if (warmingUp(test,ResidentGameTests::unarmedResidentApproachesAndDigsBeneathRaisedMonster)) return;
         floor(test);
+        test.getLevel().setDayTime(3000);
         var level = test.getLevel();
         var post = test.absolutePos(new BlockPos(4, 3, 5));
         level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
@@ -537,10 +547,17 @@ public final class ResidentGameTests {
         var monster = test.spawn(EntityType.ZOMBIE, new BlockPos(9, 3 + height, 5));
         monster.setNoAi(true);
         monster.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
-        test.assertTrue(NpcCombat.canSee(defender, monster), "The fixture did not expose the zombie's head above the pillar");
+        // Spawn equipment and yaw are random. This case specifically needs a melee-only observer.
+        defender.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        defender.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        face(defender, monster.getEyePosition());
+        monster.getAttribute(Attributes.MAX_HEALTH).setBaseValue(50);
+        monster.setHealth(50); // survive the 23-block drop to test the follow-up melee hit
+        test.assertTrue(NpcCombat.canNotice(defender, monster), "The fixture did not expose the zombie's head above the pillar");
         test.startSequence().thenWaitUntil(() -> {
             for (int y = 0; y < height; y++) test.assertTrue(level.isEmptyBlock(pillar.above(y)),
-                    "The resident left part of the isolated pillar suspended at height " + y);
+                    "The resident left part of the isolated pillar suspended at height " + y
+                            + " pos=" + defender.position() + " target=" + defender.getTarget() + " ground=" + monster.onGround());
             test.assertTrue(defender.getTarget() == monster, "The resident lost track of the monster during the dismantling");
         }).thenExecute(() -> monster.setNoAi(false))
                 .thenWaitUntil(() -> test.assertTrue(monster.getLastHurtByMob() == defender,
@@ -567,6 +584,7 @@ public final class ResidentGameTests {
         monster.setNoAi(true);
         monster.setOnGround(true);
         monster.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        face(resident, monster.getEyePosition());
         test.succeedWhen(() -> {
             test.assertTrue(level.isEmptyBlock(footing), "The resident did not dig the reachable block under the zombie. "
                     + "Target: " + resident.getTarget() + ", positions: " + resident.position() + " and " + monster.position()
@@ -589,7 +607,8 @@ public final class ResidentGameTests {
         var monster = test.spawn(EntityType.SKELETON, new BlockPos(9, 28, 5));
         monster.setNoAi(true);
         monster.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
-        test.assertTrue(NpcCombat.canSee(resident, monster), "The fixture did not expose the skeleton at the ledge");
+        face(resident, monster.getEyePosition());
+        test.assertTrue(NpcCombat.canNotice(resident, monster), "The fixture did not expose the skeleton at the ledge");
         test.startSequence().thenWaitUntil(() ->
                 test.assertTrue(resident.getTarget() == monster, "The Venus resident ignored the visible high-ground monster"))
                 .thenExecuteFor(20, () -> test.assertTrue(resident.getTarget() == monster,
@@ -679,8 +698,63 @@ public final class ResidentGameTests {
         patient.setHealth(5);
         var supplies = ResidentBehavior.of(nurse).inventory();
         supplies.addItem(PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.HEALING));
-        test.succeedWhen(() -> test.assertTrue(patient.getHealth() == 9 && supplies.countItem(Items.POTION) == 0,
-                "An ant did not give its injured nestmate a healing potion"));
+        test.succeedWhen(() -> test.assertTrue(patient.getHealth() == 9 && supplies.countItem(Items.POTION) == 0
+                        && new ResidentMind(patient).colleague(nurse.getUUID(), "AID") < 0
+                        && new ResidentMind(patient).social.bond(nurse.getUUID()) >= 2
+                        && new ResidentMind(nurse).social.bond(patient.getUUID()) >= 1,
+                "An ant did not give or remember its nestmate's healing potion"));
+    }
+
+    @GameTest(template = "drift_empty", batch = "alien_social")
+    public static void antsComfortFriendsWithoutBefriendingEnemies(GameTestHelper test) {
+        if (warmingUp(test,ResidentGameTests::antsComfortFriendsWithoutBefriendingEnemies)) return;
+        floor(test);
+        // Test social preference during visiting hours, not during a private hobby or rest.
+        test.getLevel().setDayTime(10400);
+        var pos = new BlockPos(5, 3, 5);
+        var home = test.absolutePos(pos);
+        test.getLevel().setBlockAndUpdate(home, Civilization.HOOFPRINTS.get().defaultBlockState());
+        var carer = spawn(test, "proxima_ant_grower", pos.west(2));
+        var friend = spawn(test, "proxima_ant_scout", pos.east(2));
+        var stranger = spawn(test, "proxima_fungal_guard", pos.south());
+        for (var resident : java.util.List.of(carer, friend, stranger)) resident.restrictTo(home, 8);
+        var a = new ResidentMind(carer);
+        var b = new ResidentMind(friend);
+        var enemy = new ResidentMind(stranger);
+        face(carer, friend.position());
+        // At the first idle opportunity the closer faction enemy must not be chosen.
+        carer.tickCount = 120 - Math.floorMod(carer.getId(), 40);
+        ResidentBehavior.tick(new net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent(carer));
+        test.assertTrue(a.social.bond(friend.getUUID()) == 1 && b.social.bond(carer.getUUID()) == 1
+                && enemy.social.bond(carer.getUUID()) == 0, "Idle introductions crossed faction boundaries or never ran"
+                + " at="+carer.blockPosition()+" friend="+friend.blockPosition()
+                + " visible="+carer.hasLineOfSight(friend)+" found="+(test.getLevel().getEntity(friend.getUUID())==friend)
+                + " ally="+a.social.bond(friend.getUUID())+" enemy="+enemy.social.bond(carer.getUUID())
+                + " state="+carer.getPersistentData());
+        for (int i = 0; i < 2; i++) a.social.receipt(b.social, true);
+        test.assertTrue(a.social.friend(friend.getUUID()), "No friendship from shared work");
+        var attacker = test.spawnWithNoFreeWill(EntityType.HUSK, pos.east(3));
+        test.assertTrue(friend.hurt(test.getLevel().damageSources().mobAttack(attacker), 4), "Hit failed");
+        test.assertTrue(b.social.bond(attacker.getUUID()) < 0 && a.social.bond(attacker.getUUID()) < 0
+                && enemy.social.bond(attacker.getUUID()) == 0, "A bystander learned an unwitnessed event or missed a hit");
+        attacker.discard();
+        friend.hurtTime = 0;
+        friend.setTarget(null);
+        int sad = b.social.mood();
+        a.social.idle(test.getLevel(), PathfinderMob.class, peer -> peer == friend ? b.social : null);
+        test.assertTrue(b.social.mood() == sad, "Conversation cooldown bypassed");
+        for (var resident : java.util.List.of(carer, friend)) {
+            var book = resident.getPersistentData().getCompound("AstraResidentLessons");
+            book.remove("NextTalk");
+            var other = resident == carer ? friend : carer;
+            book.getCompound("Bonds").getCompound(other.getUUID().toString()).remove("Talked");
+        }
+        face(carer, friend.position());
+        new ResidentMind(carer).social.idle(test.getLevel(), PathfinderMob.class, peer -> peer == friend ? b.social : null);
+        test.assertTrue(sad <= -10 && b.social.mood() == sad + 16, "Distressed friend was not comforted");
+        friend.kill();
+        test.assertTrue(a.social.feeling().equals("悲伤"), "Visible friend's death was forgotten");
+        test.succeed();
     }
 
     @GameTest(template = "drift_empty", batch = "civilization_combat_parity")
@@ -709,6 +783,7 @@ public final class ResidentGameTests {
 
     @GameTest(template = "drift_empty", batch = "civilization_risk_judgment")
     public static void civiliansJudgeHostileStrengthAndNearbyAllies(GameTestHelper test) {
+        if (warmingUp(test,ResidentGameTests::civiliansJudgeHostileStrengthAndNearbyAllies)) return;
         floor(test);
         var post = test.absolutePos(new BlockPos(5, 3, 5));
         var porter = test.spawn(Civilization.PORTER.get(), new BlockPos(5, 3, 5));
@@ -729,7 +804,10 @@ public final class ResidentGameTests {
         test.assertTrue(mind.shouldRetreat(foe, false), "An unrelated resident counted as combat support");
         var ally = test.spawn(Civilization.ENGINEER.get(), new BlockPos(7, 3, 4));
         ally.restrictTo(post, 10);
-        test.assertTrue(!mind.shouldRetreat(foe, false), "A visible, armed ally did not improve the worker's chances");
+        test.assertTrue(!mind.shouldRetreat(foe, false), "A visible, armed ally did not improve the worker's chances"
+                + " found="+(test.getLevel().getEntity(ally.getUUID())==ally)
+                + " visible="+NpcCombat.canNotice(porter,ally)+" target="+ally.hasLineOfSight(foe)
+                + " armed="+ally.getMainHandItem()+" damage="+ally.getAttributeValue(Attributes.ATTACK_DAMAGE));
         ally.setPos(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(3, 3, 5))));
         test.assertTrue(mind.shouldRetreat(foe, false), "An ally behind the worker counted as visible support");
         ally.setPos(Vec3.atBottomCenterOf(test.absolutePos(new BlockPos(7, 3, 4))));
@@ -739,6 +817,260 @@ public final class ResidentGameTests {
         queen.setHealth(4);
         test.assertTrue(!ResidentBehavior.of(queen).shouldRetreat(foe, false), "The ant queen lost her role's resolve");
         test.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "resident_production")
+    public static void localProductionOnDemand(GameTestHelper test) {
+        if (warmingUp(test,ResidentGameTests::localProductionOnDemand)) return;
+        floor(test);
+        var level = test.getLevel();
+        level.setDayTime(3000);
+        var pos = new BlockPos(5, 3, 5);
+        var post = test.absolutePos(pos);
+        level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
+        level.setBlockAndUpdate(post.west().north(), Blocks.CRAFTING_TABLE.defaultBlockState());
+        for (var type : java.util.List.of("venus_resident", "lunar_villager", "pump_engineer", "europa_medusan",
+                "proxima_ant_grower", "mercury_solar_clerk")) {
+            boolean machine = type.equals("mercury_solar_clerk");
+            var a = spawn(test,type,pos.west());
+            var b = spawn(test,type,pos.east());
+            a.restrictTo(post,8);
+            b.restrictTo(post,8);
+            var maker = ResidentBehavior.of(a).inventory();
+            var buyer = ResidentBehavior.of(b).inventory();
+            maker.clearContent();
+            buyer.clearContent();
+            var one = new ResidentMind(a).social;
+            var two = new ResidentMind(b).social;
+            for (int i=0;i<3;i++) one.receipt(two,true);
+            var raw = new ItemStack(Items.WHEAT, 3);
+            if (machine) {
+                // Some packs disable unpacking copper blocks, but allow a full grid of copper nuggets.
+                raw = level.getRecipeManager().getAllRecipesFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING)
+                        .stream().filter(r -> r.getResultItem(level.registryAccess()).is(Items.COPPER_INGOT)
+                                && r.getIngredients().size()==9 && r.getIngredients().get(0).getItems().length>0)
+                        .map(r -> r.getIngredients().get(0).getItems()[0].copyWithCount(9)).findFirst()
+                        .orElse(new ItemStack(Items.COPPER_BLOCK));
+            }
+            var material=raw.getItem();
+            int excess=raw.is(Items.COPPER_BLOCK) ? 8 : 0;
+            while (!raw.isEmpty()) test.assertTrue(ResidentBehavior.sponsor(a,raw),"Could not donate "+type);
+            face(a,b.position());
+            a.tickCount = 120 - Math.floorMod(a.getId(),40);
+            ResidentBehavior.tick(new net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent(a));
+            var result = machine ? Items.COPPER_INGOT : Items.BREAD;
+            test.assertTrue(buyer.countItem(result)==1 && maker.countItem(result)==excess
+                    && maker.countItem(material)==0,
+                    "Unbalanced "+type+" "+maker+" "+buyer);
+            a.discard();
+            b.discard();
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "resident_market")
+    public static void barterUsesLocalPocketsAndMechanicalSpares(GameTestHelper test) {
+        if (warmingUp(test,ResidentGameTests::barterUsesLocalPocketsAndMechanicalSpares)) return;
+        floor(test);
+        var level = test.getLevel();
+        level.setDayTime(3000);
+        var pos = new BlockPos(5, 3, 5);
+        var post = test.absolutePos(pos);
+        level.setBlockAndUpdate(post, Civilization.HOOFPRINTS.get().defaultBlockState());
+        for (var type : java.util.List.of("venus_resident", "lunar_villager", "pump_engineer", "europa_medusan",
+                "proxima_ant_grower", "mercury_solar_clerk")) {
+            boolean machine = type.equals("mercury_solar_clerk");
+            var a = spawn(test, type, pos.west());
+            var b = spawn(test, type, pos.east());
+            a.restrictTo(post, 8);
+            b.restrictTo(post, 8);
+            var giver = ResidentBehavior.of(a).inventory();
+            var receiver = ResidentBehavior.of(b).inventory();
+            giver.clearContent();
+            receiver.clearContent();
+            if (machine) {
+                giver.setItem(0, new ItemStack(Items.COPPER_INGOT, 3));
+                var one = new ResidentMind(a).social;
+                var two = new ResidentMind(b).social;
+                for (int i = 0; i < 3; i++) one.receipt(two, true);
+            } else giver.setItem(0, new ItemStack(Items.BREAD, 3));
+            receiver.setItem(0, new ItemStack(Items.CARROT, 4));
+            face(a, b.position());
+            a.tickCount = 120 - Math.floorMod(a.getId(), 40);
+            ResidentBehavior.tick(new net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent(a));
+            var item = machine ? Items.COPPER_INGOT : Items.BREAD;
+            test.assertTrue(receiver.countItem(item) == 1 && giver.countItem(item) == 2
+                    && giver.countItem(Items.CARROT) == (machine ? 0 : 1)
+                    && receiver.countItem(Items.CARROT) == (machine ? 4 : 3),
+                    "Invalid personal exchange " + type + " " + giver + " " + receiver);
+            a.discard();
+            b.discard();
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "resident_night")
+    public static void exchangeWatchKeepsPostAndStock(GameTestHelper test) {
+        floor(test);
+        var level = test.getLevel();
+        var guard = spawn(test, "exchange_guard", new BlockPos(4,3,5));
+        var trader = spawn(test, "interstellar_trader", new BlockPos(6,3,5));
+        var seller = (net.minecraft.world.item.trading.Merchant)trader;
+        var stock = seller.getOffers().createTag();
+        var before = guard.position();
+        level.setDayTime(15000);
+        face(guard, trader.position());
+        guard.tickCount = 120 - Math.floorMod(guard.getId(), 40);
+        ResidentBehavior.tick(new net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent(guard));
+        test.assertTrue(new ResidentMind(guard).social.bond(trader.getUUID()) > 0 && !guard.isSleeping()
+                && guard.position().equals(before) && stock.equals(seller.getOffers().createTag()),
+                "Night staff moved, slept or used listings as payment");
+        level.setDayTime(3000);
+        test.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "resident_save")
+    public static void alienLessonsArePrivateBoundedAndSurviveSaving(GameTestHelper test) {
+        var level = test.getLevel();
+        var start = test.absolutePos(new BlockPos(5, 3, 6));
+        var store = start.east(4);
+        for (var id : java.util.List.of("lunar_villager", "ice_porter", "pump_engineer", "mars_city_grower",
+                "mercury_solar_clerk", "proxima_grove_tender", "proxima_ant_scout", "proxima_ant_queen",
+                "proxima_fungal_guard", "proxima_fungal_king", "europa_medusan", "venus_resident",
+                "well_patrol", "silent_priest", "interstellar_banker")) {
+            var type = ForgeRegistries.ENTITY_TYPES.getValue(ResourceLocation.fromNamespaceAndPath(IA.MODID, id));
+            var original = (PathfinderMob)type.create(level);
+            var copy = (PathfinderMob)type.create(level);
+            test.assertTrue(ResidentBehavior.of(original) != null, "No resident mind for " + id);
+            var mind = new ResidentMind(original);
+            for (int n = 1; n <= 42; n++) mind.route(start, store.south(n), false, 26);
+            mind.route(start, store, false, 30);
+            mind.injury();
+            test.assertTrue(new ResidentMind(copy).stress() == 0, "Shared a personal record: " + id);
+            copy.load(original.saveWithoutId(new CompoundTag()));
+            var saved = new ResidentMind(copy);
+            test.assertTrue(saved.routeCost(start, store) > 0 && saved.stress() == 18
+                            && saved.routeCost(start.above(8), store) == 0
+                            && copy.getPersistentData().getCompound("AstraResidentLessons").getCompound("Road").size() == 32,
+                    "Invalid saved route or scope: " + id);
+            saved.route(start, store, true, 8);
+            test.assertTrue(saved.routeCost(start, store) <= 0, "Reopened route remained penalized: " + id);
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "resident_reroute", timeoutTicks = 460)
+    public static void porterRemembersBlockedBarrelAndTriesItAgain(GameTestHelper t) {
+        floor(t);
+        var level = t.getLevel();
+        var home = t.absolutePos(new BlockPos(6, 3, 6));
+        var start = home.south();
+        var blocked = start.west(4);
+        var alternative = start.east(5);
+        level.setBlockAndUpdate(home, Civilization.HOOFPRINTS.get().defaultBlockState());
+        level.setBlockAndUpdate(blocked, Blocks.BARREL.defaultBlockState());
+        level.setBlockAndUpdate(alternative, Blocks.BARREL.defaultBlockState());
+        var first = (Container) level.getBlockEntity(blocked);
+        var second = (Container) level.getBlockEntity(alternative);
+        var worker = t.spawn(Civilization.PORTER.get(), new BlockPos(6, 3, 7));
+        worker.restrictTo(home, 12);
+        var bag = worker.residentBehavior().inventory();
+        var mind = new ResidentMind(worker);
+        // Compare choices from the SAME 8-block cell. During the cooldown a free stroll can cross
+        // that boundary, making the previous observation legitimately irrelevant to this trip.
+        boolean[] awaitingChoice = {false};
+        t.onEachTick(() -> {
+            if (worker.residentBehavior().busy()) awaitingChoice[0] = false;
+            if (awaitingChoice[0] && worker.getNavigation().isInProgress()) worker.getNavigation().stop();
+        });
+        for (var dir : Direction.Plane.HORIZONTAL)
+            for (int i = 0; i < 3; i++) level.setBlockAndUpdate(blocked.relative(dir).above(i), Blocks.BARRIER.defaultBlockState());
+        Runnable reset = () -> {
+            awaitingChoice[0] = true;
+            worker.getNavigation().stop();
+            worker.setPos(Vec3.atBottomCenterOf(start));
+            worker.setDeltaMovement(Vec3.ZERO);
+            worker.setOnGround(true);
+            bag.addItem(new ItemStack(Items.DIAMOND));
+        };
+        t.startSequence().thenIdle(6).thenExecute(reset)
+                .thenWaitUntil(() -> t.assertTrue(second.countItem(Items.DIAMOND) == 1 && mind.routeCost(start, blocked) > 0,
+                        "Did not record blocked near barrel and reach the alternative, stored=" + second.countItem(Items.DIAMOND)
+                                + " worker=" + worker.position() + " start=" + start + " bag=" + bag
+                                + " target=" + worker.getTarget() + " ticks=" + worker.tickCount + " hp=" + worker.getHealth()
+                                + " district=" + worker.residentBehavior().district(level) + " ground=" + worker.onGround()
+                                + " memory=" + worker.getPersistentData().getCompound("AstraResidentLessons")))
+                .thenExecute(() -> {
+                    for (var dir : Direction.Plane.HORIZONTAL)
+                        for (int i = 0; i < 3; i++) level.setBlockAndUpdate(blocked.relative(dir).above(i), Blocks.AIR.defaultBlockState());
+                    reset.run();
+                })
+                .thenWaitUntil(() -> t.assertTrue(second.countItem(Items.DIAMOND) == 2 && first.isEmpty(),
+                        "Ignored the previous failed route"))
+                .thenExecute(() -> {
+                    for (int i = 0; i < second.getContainerSize(); i++) second.setItem(i, new ItemStack(Items.DIRT, 64));
+                    reset.run();
+                })
+                .thenWaitUntil(() -> t.assertTrue(first.countItem(Items.DIAMOND) == 1
+                                && bag.countItem(Items.DIAMOND) == 0 && mind.routeCost(start, blocked) < 6,
+                        "Did not try the restored route when the other store filled, stored=" + first.countItem(Items.DIAMOND)
+                                + " remaining=" + bag.countItem(Items.DIAMOND) + " pos=" + worker.position()
+                                + " barrel=" + level.getBlockState(blocked) + " access=" + level.getBlockState(blocked.east())
+                                + " floor=" + level.getBlockState(blocked.east().below()) + " goals=" + worker.getPersistentData().getCompound(NpcTask.KEY)
+                                + " roads="
+                                + worker.getPersistentData().getCompound("AstraResidentLessons").getCompound("Road")))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "drift_empty", batch = "resident_team", timeoutTicks = 380)
+    public static void returningCraftsmanGetsFirstChanceButBusyOneDoesNotBlockRepair(GameTestHelper t) {
+        floor(t);
+        var level = t.getLevel();
+        var site = t.absolutePos(new BlockPos(6, 3, 5));
+        var owner = t.spawn(Civilization.PORTER.get(), new BlockPos(6, 3, 6));
+        var expert = t.spawn(Civilization.ENGINEER.get(), new BlockPos(7, 3, 6));
+        var spare = t.spawn(Civilization.PORTER.get(), new BlockPos(5, 3, 6));
+        var people = java.util.List.of(owner, expert, spare);
+        // Explicitly drive the real workshop in a fixed order, without random goal-selector races.
+        var jobs = people.stream().map(m -> new NpcEmergency(m, () -> java.util.List.of(m.residentBehavior().inventory()))
+                .woodworking(w -> people.contains(w) ? ResidentBehavior.of(w).inventory() : null, (l, p) -> null, () -> true)
+                .learn(new ResidentMind(m))).toList();
+        var contacts = new ResidentMind(owner);
+        var wood = expert.residentBehavior().inventory();
+        var reserve = spare.residentBehavior().inventory();
+        var stairs = Blocks.SPRUCE_STAIRS.defaultBlockState();
+        var sequence = t.startSequence();
+        for (int round = 0; round < 3; round++) {
+            int attempt = round;
+            sequence.thenExecute(() -> {
+                level.setBlockAndUpdate(site, Blocks.AIR.defaultBlockState());
+                NpcEmergency.trackRepair(level, site, stairs);
+                for (var m : people) m.residentBehavior().inventory().clearContent();
+                wood.addItem(new ItemStack(Items.SPRUCE_PLANKS, 6));
+                reserve.addItem(new ItemStack(Items.SPRUCE_PLANKS, 6));
+            }).thenIdle(22).thenWaitUntil(() -> {
+                // First task teaches the recipient. Thereafter the novice volunteers FIRST.
+                // On the third job the preferred worker is absent from the queue.
+                for (int i : attempt == 0 ? new int[]{0, 1} : attempt == 1 ? new int[]{0, 2, 1} : new int[]{0, 2}) {
+                    var worker = people.get(i);
+                    worker.setPos(Vec3.atBottomCenterOf(site.south().offset(i == 2 ? -1 : i, 0, 0)));
+                    worker.setDeltaMovement(Vec3.ZERO);
+                    var job = jobs.get(i);
+                    boolean ready = i == 0 ? !level.getBlockState(site).is(stairs.getBlock()) : jobs.get(0).isWorking();
+                    if (job.isWorking() || ready && job.begin(level, site::equals, site.asLong()))
+                        job.advance(level, site::equals);
+                }
+                t.assertTrue(level.getBlockState(site).is(stairs.getBlock()), "Waiting for repair #" + attempt
+                        + " " + people.stream().map(m -> m.getPersistentData().getCompound(NpcTask.KEY).toString()).toList());
+            }).thenExecute(() -> {
+                boolean fallback = attempt == 2;
+                t.assertTrue((fallback ? reserve : wood).countItem(Items.SPRUCE_STAIRS) == 3
+                                && (fallback ? wood : reserve).countItem(Items.SPRUCE_PLANKS) == 6
+                                && contacts.colleague((fallback ? spare : expert).getUUID(), "MAKE") < 0,
+                        "Wrong helper, duplicate work or missing craft feedback in round " + attempt);
+            });
+        }
+        sequence.thenSucceed();
     }
 
     private static void face(PathfinderMob resident, Vec3 point) {
@@ -756,6 +1088,18 @@ public final class ResidentGameTests {
 
     private static BlockHitResult hit(BlockPos pos) {
         return new BlockHitResult(Vec3.atCenterOf(pos).add(0, .5, 0), Direction.UP, pos, false);
+    }
+
+    // Across a chunk boundary blocks can be readable before the entity lookup is populated.
+    private static boolean warmingUp(GameTestHelper test, java.util.function.Consumer<GameTestHelper> retry) {
+        for (int x : new int[]{1,13}) for (int z : new int[]{1,12}) {
+            var at=test.absolutePos(new BlockPos(x,3,z));
+            if (test.getTick()>=3 && test.getLevel().isPositionEntityTicking(at)) continue;
+            test.assertTrue(test.getTick()<30,"Test settlement not ticking "+at);
+            test.runAfterDelay(1,() -> retry.accept(test));
+            return true;
+        }
+        return false;
     }
 
     private static void floor(GameTestHelper test) {

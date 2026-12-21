@@ -345,7 +345,7 @@ public final class ElevatorRegression {
             char kind = (Character) cells.invoke(null, x, y, z);
             var block = switch (kind) {
                 case 'S' -> registeredBlock("immersiveastra:heavy_elevator_drive_mk_1", Blocks.AIR);
-                case 'F' -> registeredBlock("gtca:ultra_high_strength_concrete_floor", Blocks.POLISHED_DEEPSLATE);
+                case 'F' -> registeredBlock("gtca:ultra_high_strength_concrete_floor", GTBlocks.CASING_HSSE_STURDY.get());
                 case 'B' -> registeredBlock("gtca:space_elevator_internal_structure", GTBlocks.CASING_STEEL_SOLID.get());
                 case 'M' -> registeredBlock("gtca:space_elevator_motor_mk_1", GTBlocks.CASING_TUNGSTENSTEEL_GEARBOX.get());
                 case 'C' -> registeredBlock("gtca:space_elevator_base_casing", GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.get());

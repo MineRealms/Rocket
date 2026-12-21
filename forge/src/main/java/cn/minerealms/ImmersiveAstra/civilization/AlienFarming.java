@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.storage.NpcFarm;
+import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -24,7 +25,7 @@ final class AlienFarming extends Goal {
     AlienFarming(PathfinderMob mob, ResidentBehavior resident) {
         this.mob = mob;
         this.resident = resident;
-        farm = new NpcFarm(mob);
+        farm = new NpcFarm(mob, new ResidentMind(mob));
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -45,12 +46,15 @@ final class AlienFarming extends Goal {
             var mind = ResidentBehavior.of(candidate);
             return mind != null && !candidate.isBaby() && !cultivator(candidate) && mind.canBecomeCultivator();
         }, actor -> actor.getPersistentData().putBoolean(DUTY, true),
-                actor -> actor.getPersistentData().getBoolean(DUTY), actor -> actor.getPersistentData().remove(DUTY));
+                actor -> actor.getPersistentData().getBoolean(DUTY), actor -> actor.getPersistentData().remove(DUTY),
+                actor -> new ResidentMind(actor).workCost("FARM", actor.getRestrictCenter()));
     }
 
     private static long key(AlienSettlementLaw.District district) {
         return district.claim().min().asLong() ^ ((long) (district.community().ordinal() + 1) << 48);
     }
+
+    boolean working() { return farm.isWorking(); }
 
     private boolean available() {
         return cultivator(mob) && resident.availableForFarming() && !mob.isSleeping() && mob.getTarget() == null;
@@ -87,7 +91,7 @@ final class AlienFarming extends Goal {
         var home = mob.hasRestriction() ? mob.getRestrictCenter() : mob.blockPosition();
         var plots = new ArrayList<BlockPos>();
         for (var pos : BlockPos.withinManhattan(home, 16, 5, 16)) {
-            if (!level.hasChunkAt(pos) || !district.contains(pos)) continue;
+            if (!district.contains(pos) || !level.hasChunkAt(pos)) continue;
             if (NpcFarm.cultivable(level, pos, fixed)) plots.add(pos.immutable());
         }
         if (!raised.raisedBeds()) return plots;
@@ -95,7 +99,7 @@ final class AlienFarming extends Goal {
         // Spare planter rows leave a clear aisle between them and stay away from the post.
         for (var pos : BlockPos.withinManhattan(home, 11, 2, 11)) {
             if (Math.floorMod(pos.getX() - home.getX(), 4) != 2 || pos.distSqr(home) < 16
-                    || !level.hasChunkAt(pos) || !district.contains(pos)
+                    || !district.contains(pos) || !level.hasChunkAt(pos)
                     || !level.isEmptyBlock(pos.below()) || !NpcFarm.cultivable(level, pos, raised)) continue;
             if (cleanAisle(level, pos.west()) && cleanAisle(level, pos.east())) plots.add(pos.immutable());
         }

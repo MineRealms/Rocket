@@ -12,9 +12,19 @@ public final class LineConstructionTests {
         if (ModList.get().isLoaded("gtceu")) LineChecks.build(t,false); else t.succeed();
     }
 
+    @GameTest(template="hand_meadow",batch="line_restock",timeoutTicks=1600)
+    public static void restock(GameTestHelper t) {
+        if (ModList.get().isLoaded("gtceu")) LineChecks.build(t,false,true); else t.succeed();
+    }
+
     @GameTest(template="hand_meadow",batch="line_tech",timeoutTicks=1800)
     public static void technology(GameTestHelper t) {
         if (ModList.get().isLoaded("gtceu")) LineChecks.technology(t); else t.succeed();
+    }
+
+    @GameTest(template="hand_meadow",batch="line_detour",timeoutTicks=2100)
+    public static void cutterDetour(GameTestHelper t) {
+        if (ModList.get().isLoaded("gtceu")) LineChecks.technology(t,true); else t.succeed();
     }
 
     @GameTest(template="hand_meadow",batch="line_copy",timeoutTicks=1300)

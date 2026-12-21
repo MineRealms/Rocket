@@ -88,6 +88,12 @@ public final class Bandfolk {
         MinecraftForge.EVENT_BUS.addListener(ZombieRaidGoal::keepCurrentTarget);
         MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, HandFollow::onDamage);
         MinecraftForge.EVENT_BUS.addListener(ModCommands::register);
+        MinecraftForge.EVENT_BUS.addListener(WorkshopRecipes::reload);
+        MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST,
+                (net.minecraftforge.event.entity.EntityMobGriefingEvent e) -> {
+                    if (e.getEntity() instanceof HandEntity resident && resident.protectedResident())
+                        e.setResult(net.minecraftforge.eventbus.api.Event.Result.DENY);
+                });
         MinecraftForge.EVENT_BUS.addListener(CrewRecall::tick);
         MinecraftForge.EVENT_BUS.addListener(CrewRecall::stopped);
     }

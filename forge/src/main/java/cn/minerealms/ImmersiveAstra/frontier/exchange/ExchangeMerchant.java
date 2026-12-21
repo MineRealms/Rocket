@@ -1,6 +1,7 @@
 package cn.minerealms.ImmersiveAstra.frontier.exchange;
 
 import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -38,6 +39,12 @@ import java.util.List;
 @Mod.EventBusSubscriber(modid = IA.MODID)
 public final class ExchangeMerchant extends PathfinderMob implements Merchant {
     static final int CYCLE = 6000;
+    private final ResidentMind learning = new ResidentMind(this);
+
+    public cn.minerealms.ImmersiveAstra.storage.NpcSocial social() {
+        learning.social.life.duty(true);
+        return learning.social;
+    }
     // Explicit catalogue only. Optional integrations never enumerate a whole mod or ore tag.
     private record Lot(String id, int amount, int price) {}
     private static final List<Lot> STOCK = List.of(
@@ -138,7 +145,13 @@ public final class ExchangeMerchant extends PathfinderMob implements Merchant {
             refreshAt = level().getGameTime() + CYCLE;
             var pool = new ArrayList<>(broker() ? ORES : STOCK);
             while (offers.size() < (broker() ? 5 : 8) && !pool.isEmpty()) {
-                var lot = pool.remove(random.nextInt(pool.size()));
+                int pick = random.nextInt(pool.size());
+                // One extra draw for ONE slot only. No change to the whitelist, prices or refresh interval.
+                if (offers.isEmpty()) {
+                    int alternate = random.nextInt(pool.size());
+                    if (learning.demand(pool.get(alternate).id) > learning.demand(pool.get(pick).id)) pick = alternate;
+                }
+                var lot = pool.remove(pick);
                 var item = ForgeRegistries.ITEMS.getValue(ResourceLocation.parse(lot.id));
                 if (item == null || item == Items.AIR) continue;
                 var cost = new ItemStack(Items.EMERALD, lot.price);
@@ -169,7 +182,10 @@ public final class ExchangeMerchant extends PathfinderMob implements Merchant {
     @Override public void setTradingPlayer(Player player) { customer = player; }
     @Override public Player getTradingPlayer() { return customer; }
     @Override public void overrideOffers(MerchantOffers value) { offers = value; }
-    @Override public void notifyTrade(MerchantOffer offer) { offer.increaseUses(); }
+    @Override public void notifyTrade(MerchantOffer offer) {
+        offer.increaseUses();
+        if (!level().isClientSide) learning.sale(offer.getResult().getItem());
+    }
     @Override public void notifyTradeUpdated(ItemStack stack) {}
     @Override public int getVillagerXp() { return 0; }
     @Override public void overrideXp(int xp) {}

@@ -6,7 +6,7 @@ import cn.minerealms.ImmersiveAstra.storage.NpcLoot;
 import cn.minerealms.ImmersiveAstra.storage.NpcStoragePath;
 import cn.minerealms.ImmersiveAstra.storage.NpcStorageLids;
 import java.util.ArrayList;
-import java.util.Comparator;
+import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
 import java.util.EnumSet;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -43,12 +43,15 @@ final class VenusResidentSupplies {
     private static final int STORAGE_RADIUS = NpcLoot.STORAGE_RADIUS;
     private final VenusResident resident;
     private final NpcAid<VenusResident> aid;
+    private final ResidentMind learning;
     private int nextMeal;
     private int nextEmergencySupplies;
     private int restingTicks;
+    boolean running;
 
     VenusResidentSupplies(VenusResident resident) {
         this.resident = resident;
+        learning = new ResidentMind(resident);
         aid = new NpcAid<>(resident, VenusResident.class, other -> other.supplies().aid);
     }
 
@@ -167,7 +170,7 @@ final class VenusResidentSupplies {
                 });
             }
         }
-        result.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(resident.position())));
+        learning.rankStores(result);
         return result;
     }
 
@@ -266,7 +269,7 @@ final class VenusResidentSupplies {
             boolean urgent = resident.getHealth() <= resident.getMaxHealth() * 0.4F;
             if (urgent && needsTreatment() && findStore(level, boxes, candidate -> mealSlot(candidate) >= 0)) return true;
             if (!urgent) {
-                patient = aid.select(level, true, other -> eligiblePatient(level, other));
+                patient = aid.select(level, true, other -> eligiblePatient(level, other), learning::careCost);
                 if (patient != null) {
                     if (patient.supplies().mealSlot(resident.getInventory()) >= 0
                             || findStore(level, boxes, candidate -> medicineSlot(candidate) >= 0)) return true;
@@ -324,21 +327,27 @@ final class VenusResidentSupplies {
                     path = route;
                     return true;
                 }
+                learning.blocked(candidate);
             }
             return false;
         }
 
         @Override public void start() {
+            running = true;
             finished = false;
             deadline = resident.tickCount + 145;
             if (drop != null) NpcLoot.reserve(drop, resident);
-            if (path != null && !resident.getNavigation().moveTo(path, 0.85)) finished = true;
+            if (store != null) learning.depart(store);
+            if (path != null && !resident.getNavigation().moveTo(path, 0.85)) {
+                learning.arrive(false);
+                finished = true;
+            }
         }
 
         @Override public boolean canContinueToUse() {
             return !finished && calm() && resident.tickCount < deadline
                     && (drop != null && validDrop(drop) || patient != null
-                        || store != null && (!resident.getNavigation().isDone() || canReach(resident, store, 2.75)));
+                        || store != null);
         }
 
         @Override public void tick() {
@@ -358,8 +367,10 @@ final class VenusResidentSupplies {
             if (store != null) {
                 if (!canReach(resident, store, 2.75)) {
                     finished = resident.getNavigation().isDone();
+                    if (finished && level.hasChunkAt(store)) learning.arrive(false);
                     return;
                 }
+                learning.arrive(true);
                 var container = availableStore(level, store);
                 if (container == null || !ForgeEventFactory.getMobGriefingEvent(level, resident)) {
                     finished = true;
@@ -388,6 +399,7 @@ final class VenusResidentSupplies {
                         resident.getLookControl().setLookAt(patient, 30, 30);
                         resident.swing(InteractionHand.MAIN_HAND);
                         patient.supplies().consume(dose);
+                        learning.aided(patient, resident.tickCount + 145 - deadline);
                     }
                     finished = true;
                 } else if (!aid.approach(level, patient, true)) finished = true;
@@ -395,6 +407,10 @@ final class VenusResidentSupplies {
         }
 
         @Override public void stop() {
+            running = false;
+            if (store != null && resident.tickCount >= deadline && calm() && resident.level().hasChunkAt(store))
+                learning.arrive(false);
+            else learning.interrupt();
             stopStorePath();
             if (drop != null) NpcLoot.release(drop, resident);
             drop = null;

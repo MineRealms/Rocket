@@ -30,9 +30,10 @@ final class CrewOrder {
         this.level = level;
         this.hand = hand;
         this.band = band;
-        book = band.workOrder;
-        job = book.getCompound("Job");
-        role = matches(job, "A", hand.getUUID()) ? "A" : "B";
+        job = FactoryFleet.forHand(band.workOrder.getCompound("Job"),hand.getUUID());
+        book = PlanetSupply.view(band.workOrder,job);
+        var selected = Workshop.role(job,hand.getUUID());
+        role = selected!=null ? selected : matches(job,"A",hand.getUUID()) ? "A" : "B";
         actor = job.getCompound(role);
         bag = hand.jobs.freight;
         product = ItemStack.of(job.getCompound("Product"));
@@ -48,7 +49,7 @@ final class CrewOrder {
         Band band = BandData.get(level).forHand(hand.getUUID());
         if (band == null || !band.workOrder.contains("Job")) return false;
         var job = band.workOrder.getCompound("Job");
-        return job.getBoolean("Active") && (matches(job, "A", hand.getUUID()) || matches(job, "B", hand.getUUID()));
+        return Workshop.role(FactoryFleet.forHand(job,hand.getUUID()),hand.getUUID())!=null;
     }
 
     static boolean latePower(ServerLevel level, HandEntity hand, Band band) {
@@ -82,6 +83,7 @@ final class CrewOrder {
             work.advance();
         } finally {
             work.receipt();
+            FactoryFleet.refresh(work.book.getCompound("Job"));
             BandData.get(level).setDirty();
         }
     }
@@ -97,9 +99,13 @@ final class CrewOrder {
     }
 
     void pause(String why) {
-        if (!why.equals(actor.getString("Message"))) {
+        // Route updates overwrite Message while rechecking stock. Keep the last
+        // alert separate so an unchanged shortage doesn't spam the issuer.
+        if (!why.equals(actor.getString("LastAlert")) || now - actor.getLong("AlertAt") >= 1200) {
             var player = level.getServer().getPlayerList().getPlayer(job.getUUID("Issuer"));
             if (player != null) player.sendSystemMessage(Component.literal(hand.getName().getString() + "  " + why));
+            actor.putString("LastAlert",why);
+            actor.putLong("AlertAt",now);
         }
         actor.putString("Message", why);
         hand.jobs.dispatchAfter = now + 30;
@@ -113,20 +119,29 @@ final class CrewOrder {
         hand.jobs.routeTicks = 0;
     }
 
+    String machineKey() {
+        String key=job.getString("Mill");
+        return FactoryFleet.machine(key) ? key : "机器";
+    }
+
     BlockPos site(String key) {
-        var place = book.getCompound(key);
+        var place = job.contains("Freight") && key.equals("交付箱") ? job.getCompound("Freight")
+                : book.getCompound(key.equals("机器") ? machineKey() : key);
         if (!level.dimension().location().toString().equals(place.getString("World"))) return null;
         return BlockPos.of(place.getLong("At"));
     }
 
-    Direction face(String key) { return Direction.from3DDataValue(book.getCompound(key).getInt("Face")); }
+    Direction face(String key) { return Direction.from3DDataValue(book.getCompound(key.equals("机器") ? machineKey() : key).getInt("Face")); }
 
     boolean reach(String key) {
         var pos = site(key);
         return reach(key,pos);
     }
 
+    boolean blockedRoute;
+
     boolean reach(String key,BlockPos pos) {
+        blockedRoute=false;
         if (pos == null) { pause("请在当前维度指定 " + key); return false; }
         if (!level.hasChunkAt(pos)) { pause(key + " 区块暂未加载 " + pos.toShortString()); return false; }
         if (HandStorage.inReach(level, hand, pos)) {
@@ -140,6 +155,7 @@ final class CrewOrder {
         }
         if (hand.brain.routeDeferred(pos) || ++hand.jobs.routeTicks > 48 || !pos.closerToCenterThan(hand.position(),48)) {
             hand.jobs.routeTicks = 0;
+            blockedRoute=true;
             pause(key + " 无安全通道，请玩家清障或打开通道 " + pos.toShortString());
             return false;
         }
@@ -170,7 +186,13 @@ final class CrewOrder {
         return n;
     }
 
-    int reserve(String key, ItemStack sample) { return reserve(book,key,sample); }
+    int reserve(String key, ItemStack sample) {
+        int protectedStock=reserve(book,key,sample);
+        if (!job.contains("Depot")) return protectedStock;
+        if (job.contains("Line") && key.equals(LineOrders.BOX)) protectedStock=Math.max(protectedStock,reserve(book,"仓库",sample));
+        else if (!key.equals("仓库")) return protectedStock;
+        return Math.max(protectedStock,PlanetSupply.keep(book,job,sample));
+    }
 
     static int reserve(CompoundTag book,String key,ItemStack sample) {
         int keep = 0;
@@ -193,7 +215,7 @@ final class CrewOrder {
         // Removing the last unit mutates the source stack. Keep the matching key stable across slots.
         kind = kind.copyWithCount(1);
         int before = count(box, kind);
-        int want = Math.min(Math.min(max, before - reserve(key, kind)), kind.getMaxStackSize() - held.getCount());
+        int want = Math.min(Math.min(max, before - reserve(key, kind) - FactoryFleet.reserved(this,key,kind)), kind.getMaxStackSize() - held.getCount());
         int moved = 0;
         for (int i = 0; i < box.getContainerSize() && moved < want; i++) {
             if (!same(box.getItem(i), kind)) continue;
@@ -225,6 +247,21 @@ final class CrewOrder {
     }
 
     void advance() {
+        if (job.hasUUID("Rule")) {
+            if (!ModList.get().isLoaded("gtceu")) { pause("格雷未加载，保留工厂订单"); return; }
+            if (job.contains("Depot") && PlanetSupply.advance(this)) return;
+            if (!job.getBoolean("Surveyed")) { FactoryOffice.service(this); job.putBoolean("Surveyed",true); }
+            if (job.contains("Freight") && FactoryOffice.freight(this)) return;
+        }
+        if (job.contains("Tank")) {
+            if (ModList.get().isLoaded("gtceu")) FluidDelivery.tick(this);
+            else pause("未安装 GTCEu，保留流体订单");
+            return;
+        }
+        if (job.contains("Workshop") && !role.equals("B")) {
+            Workshop.tick(this);
+            return;
+        }
         if (stage().equals("施工") || stage().equals("接电") || stage().equals("还钳")) {
             if (ModList.get().isLoaded("gtceu")) LineWork.tick(this);
             else pause("未安装 GTCEu，保留施工进度");
@@ -236,25 +273,43 @@ final class CrewOrder {
             return;
         }
         if (role.equals("B")) { pack(); return; }
+        if (stage().equals("转补")) {
+            var key=job.getString("ReturnSupply");
+            var dest=box(key);
+            if (dest==null) return;
+            put(dest,7,64);
+            if (!bag.getItem(7).isEmpty()) { pause(key+" 放不下代制补给"); return; }
+            job.remove("ReturnSupply");
+            job.remove("PackHelp");
+            stage("装货");
+            return;
+        }
         switch (stage()) {
             case "清点" -> {
                 var dest = box("交付箱");
                 if (dest == null) return;
-                int missing = Math.max(0, job.getInt("Count") - count(dest, product));
+                int have=count(dest,product);
+                if (job.hasUUID("Rule") && FactoryOffice.check(this,have)) return;
+                int missing = Math.max(0, job.getInt("Count") - have);
                 job.putInt("Need", missing);
-                job.putInt("Stock", 0);
+                if (job.contains("Threshold") && !job.getBoolean("Triggered")) {
+                    if (job.getInt("Count") - missing >= job.getInt("Threshold")) {
+                        job.putInt("Need",0);
+                        stage("库存充足");
+                        job.putBoolean("Active",false);
+                        return;
+                    }
+                    job.putBoolean("Triggered",true);
+                }
                 if (missing == 0) ready();
-                else stage("现货");
+                else if (job.getBoolean("Cooperate")) {
+                    if (!Workshop.begin(this,product,missing,"交货")) pause("请检查协作箱和目标样品");
+                } else stage("现货");
             }
             case "现货" -> {
-                int index = job.getInt("Stock");
-                String source = index == 0 ? "仓库" : "仓库" + (index + 1);
-                if (index >= 3) { stage("巡检"); return; }
-                if (!book.contains(source)) { job.putInt("Stock", index + 1); return; }
-                var store = box(source);
-                if (store == null) return;
-                if (take(source, store, product, job.getInt("Need"), 0) > 0) stage("交货");
-                else job.putInt("Stock", index + 1);
+                String from = fetch(SupplyPlan.Need.STOCK,"现货",new String[]{"仓库","仓库2","仓库3"},
+                        "交付箱", item -> same(item,product),job.getInt("Need"),0,true);
+                if (from != null) stage(from.isEmpty() ? "巡检" : "交货");
             }
             case "交货" -> {
                 var dest = box("交付箱");
@@ -294,17 +349,84 @@ final class CrewOrder {
         }
     }
 
+    // Returns the supplying key, "" when all accessible stores lack stock, or null
+    // while travelling / waiting. No change of stage authorizes a second withdrawal.
+    String fetch(SupplyPlan.Need need, String purpose, String[] sources, String destination,
+                 java.util.function.Predicate<ItemStack> accepts, int quantity, int slot, boolean partial) {
+        var planner = new SupplyPlan(level, hand, need, job.getUUID("Id")+"/"+purpose, site(destination));
+        for (var key : sources) planner.add(key,site(key));
+        var held = bag.getItem(slot);
+        if (!held.isEmpty()) {
+            if (!accepts.test(held) || held.getCount() > quantity && !partial) {
+                pause("原货仍在身上，请核对 " + held.getHoverName().getString());
+                return null;
+            }
+            if (partial || held.getCount() == quantity) return actor.getString("LastSupply");
+        }
+        var choice = planner.choose();
+        if (choice != null) {
+            var pos = choice.pos();
+            String key = choice.key();
+            if (!HandStorage.inReach(level,hand,pos)) {
+                if (planner.stalled(choice)) {
+                    planner.fail(choice,SupplyPlan.Failure.BLOCKED);
+                    hand.getNavigation().stop();
+                } else {
+                    actor.putString("Message","前往"+key+" "+pos.toShortString());
+                    hand.brain.walkToStorage(pos,1.0);
+                    return null;
+                }
+            } else {
+                hand.getNavigation().stop();
+                var box = HandStorage.forOrder(level,band,pos);
+                if (box == null || !HandStorage.unlocks(level,pos,hand) || !CrewSpace.mayUse(level,pos,band.commander)
+                        || job.contains("Line") && (!(level.getPlayerByUUID(job.getUUID("Issuer")) instanceof net.minecraft.server.level.ServerPlayer builder)
+                        || !level.mayInteract(builder,pos) || HandStorage.locked(level,pos))
+                        || HandStorage.streetBin(level,pos)) planner.fail(choice,SupplyPlan.Failure.DENIED);
+                else if (!HandJobs.availableTo(level,pos,hand)) planner.fail(choice,SupplyPlan.Failure.BUSY);
+                else {
+                    NpcStorageLids.open(level,pos,hand);
+                    ZombieChestOwnership.recordUse(level,pos);
+                    int missing = quantity - held.getCount();
+                    for (int i=0; i<box.getContainerSize(); i++) {
+                        var item = box.getItem(i);
+                        if (item.isEmpty() || !accepts.test(item) || !held.isEmpty() && !same(held,item)) continue;
+                        int available = count(box,item) - reserve(key,item);
+                        if (available < (partial ? 1 : missing)) continue;
+                        int moved = take(key,box,item,missing,slot);
+                        if (moved <= 0) continue;
+                        actor.putString("LastSupply",key);
+                        planner.success(choice);
+                        if (partial || moved == missing) return key;
+                        pause("实领数量发生变化，保留已领物资并复查");
+                        return null;
+                    }
+                    planner.fail(choice,SupplyPlan.Failure.EMPTY);
+                }
+            }
+            if (planner.hasAlternative()) return null;
+        }
+        planner.endSweep();
+        // Don't order another batch when stock in an inaccessible store is unverified.
+        if (planner.unknown()!=null) {
+            pause(planner.report()+"，保留原单等候复查");
+            return null;
+        }
+        return "";
+    }
+
     void ready() {
         if (job.getBoolean("Moon")) stage("装货");
         else complete();
     }
 
     void complete() {
+        if (job.hasUUID("Rule")) FactoryOffice.finish(this);
         stage("完成");
         receipt();
         job.putBoolean("Active", false);
         var player = level.getServer().getPlayerList().getPlayer(job.getUUID("Issuer"));
-        if (player != null) player.sendSystemMessage(Component.literal("订单完成  " + CrewOrders.summary(book)));
+        if (player != null) player.sendSystemMessage(Component.literal("订单完成  " + CrewOrders.describe(job)));
     }
 
     void pack() {
@@ -320,6 +442,21 @@ final class CrewOrder {
             actor.putBoolean("Packed", true);
         }
         var list = job.getCompound("Supplies");
+        if (job.contains("PackHelp")) {
+            String key = job.getString("PackHelp");
+            var row = list.getCompound(key);
+            if (role.equals("A") && stage().equals("装货")) {
+                if (!bag.getItem(7).isEmpty()) { pause("转补槽占用，请核对原料"); return; }
+                var store = box(row.getString("Box"));
+                if (store==null) return;
+                var sample = ItemStack.of(row);
+                int need = row.getInt("Short") - Math.max(0,count(store,sample)-reserve(row.getString("Box"),sample));
+                if (need <= 0) { job.remove("PackHelp"); return; }
+                if (Workshop.begin(this,sample,need,"转补")) job.putString("ReturnSupply",row.getString("Box"));
+                else { job.remove("PackHelp"); pause("缺少可制作补给或协作箱"); }
+            } else actor.putString("Message","等待同伴补齐 "+row.getString("Box"));
+            return;
+        }
         for (int i = 1; i <= 6; i++) {
             var row = list.getCompound("S"+i);
             if (!row.getString("Carrier").equals(role)) continue;
@@ -330,7 +467,12 @@ final class CrewOrder {
             if (store == null) return;
             var sample = ItemStack.of(row);
             int moved = take(from, store, sample, need, i);
-            if (moved < need) pause(from + " 缺 " + sample.getHoverName().getString() + "×" + (need-moved)
+            if (moved < need && book.contains(Workshop.BOX) && WorkshopRecipes.plain(sample)) {
+                row.putInt("Short",need-moved);
+                job.putString("PackHelp","S"+i);
+                job.getCompound("A").remove("Ready");
+                actor.putString("Message","求助补给 "+sample.getHoverName().getString()+" ×"+(need-moved));
+            } else if (moved < need) pause(from + " 缺 " + sample.getHoverName().getString() + "×" + (need-moved)
                     + "，另保留 " + reserve(from,sample));
             return;
         }

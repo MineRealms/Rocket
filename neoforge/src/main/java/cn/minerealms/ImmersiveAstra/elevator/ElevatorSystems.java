@@ -30,6 +30,8 @@ public final class ElevatorSystems {
                     .sized(2, 4).noSave().noSummon().fireImmune().clientTrackingRange(14).updateInterval(1)
                     .build("immersiveastra:elevator_cabin"));
 
+    static final DeferredBlock<Block> SERVICE_LADDER = Astra.BLOCKS.register("elevator_service_ladder",
+            ElevatorServiceLadder::new);
     static final DeferredBlock<Block> PANEL = Astra.BLOCKS.registerSimpleBlock("elevator_cabin_panel",
             BlockBehaviour.Properties.of().strength(4, 12).lightLevel(state -> 8));
     static final DeferredItem<BlockItem> PANEL_ITEM = Astra.ITEMS.registerSimpleBlockItem(PANEL);

@@ -14,6 +14,7 @@ import cn.minerealms.ImmersiveAstra.station.StationCustodyHatch;
 import cn.minerealms.ImmersiveAstra.station.StationService;
 import cn.minerealms.ImmersiveAstra.telemetry.TelemetryAssets;
 import com.gregtechceu.gtceu.api.machine.MetaMachine;
+import cn.minerealms.ImmersiveAstra.workflow.FreightWiring;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -188,6 +189,7 @@ public final class FreightData extends SavedData {
         int windowStart = -1, windowEnd = -1;
         boolean enabled, replenishing, requireSignal;
         String status = "paused";
+        UUID automatic;
         UUID lastOrder;
 
         Route(UUID destination, UUID owner) {
@@ -198,6 +200,7 @@ public final class FreightData extends SavedData {
         CompoundTag save() {
             var n = new CompoundTag();
             n.putUUID("Destination", destination);
+            if (automatic!=null) n.putUUID("Automatic",automatic);
             n.putUUID("Owner", owner);
             var list = new ListTag();
             for (var id : sources) {
@@ -318,6 +321,172 @@ public final class FreightData extends SavedData {
                 "immersiveastra_freight");
     }
 
+    /** Opt-in team network. Only bind cargo to an idle, commissioned freighter.
+     * A human route, a changed binding, a queued request and an active flight always take precedence. */
+    public static CompoundTag factoryNetwork(ServerLevel level, BlockPos at, UUID actor, ItemStack sample, CompoundTag request) {
+        var reply=new CompoundTag();
+        if (sample.isEmpty() || sample.hasTag() || !level.hasChunkAt(at)
+                || !(level.getBlockEntity(at) instanceof FreightPortBlockEntity tile)) return reply;
+        var port=tile.port();
+        if (port==null || !port.publicAccess() || !actor.equals(port.owner)
+                || port.filter!=null && (port.filter.tag() || port.filter.fluid() || !port.filter.matches(sample))) return reply;
+        if (request.hasUUID("Port") && !port.id.equals(request.getUUID("Port"))) return reply;
+        var server=level.getServer();
+        var data=get(server);
+        var route=data.routes.get(port.id);
+        var filter=FreightFilter.parse(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(sample.getItem()).toString());
+        if (filter==null) return reply;
+        reply.putUUID("Port",port.id);
+        reply.putBoolean("Sending",port.sending);
+        reply.putInt("Available",Math.max(0,port.count(filter)-port.keep));
+        if (port.sending) {
+            for (var other:data.routes.values()) if (other.sources.contains(port.id)) {
+                if (other.automatic==null || !request.hasUUID("Id") || !other.automatic.equals(request.getUUID("Id")))
+                    reply.putBoolean("Occupied",true);
+            }
+            return reply;
+        }
+        if (!request.hasUUID("Id")) return reply;
+        UUID id=request.getUUID("Id");
+        if (route!=null) {
+            boolean idle=route.automatic!=null && route.freighter==null && route.sources.isEmpty()
+                    && route.carrier==null && !route.enabled;
+            if (!actor.equals(route.owner) || !idle && !id.equals(route.automatic) || route.freighter!=null && (
+                    !route.enabled || route.filter==null || !route.filter.equals(filter) || route.sources.size()!=1
+                    || !request.hasUUID("Sender") || !route.sources.contains(request.getUUID("Sender"))
+                    || !request.hasUUID("Ship") || !route.freighter.ship().equals(request.getUUID("Ship"))
+                    || route.low!=1 || route.target!=request.getInt("Target"))) {
+                reply.putBoolean("Occupied",true);
+                return reply;
+            }
+            reply.putLong("Signed",route.delivered);
+            reply.putString("Status",route.status);
+            if (data.orders.containsKey(port.id) || data.requestedRoute.containsKey(port.id)) {
+                reply.putBoolean("Busy",true); return reply;
+            }
+            if (request.getBoolean("Release")) {
+                if (data.unbindFreighter(port.id,actor)) {
+                    route.automatic=id;
+                    reply.putBoolean("Released",true);
+                }
+                return reply;
+            }
+        }
+        if (!request.hasUUID("Pick") || request.getInt("Amount")<1) return reply;
+        var source=data.port(request.getUUID("Pick"));
+        if (source==null || !actor.equals(source.owner) || !source.publicAccess() || !source.sending
+                || !online(server,source) || !online(server,port) || source.filter!=null && !source.filter.equals(filter)) return reply;
+        for (var other:data.routes.values()) if (other!=route && other.sources.contains(source.id)) return reply;
+        var from=InterplanetaryFreight.endpoint(server,source.address,actor);
+        var to=InterplanetaryFreight.endpoint(server,port.address,actor);
+        if (from==null || to==null || from.body().equals(to.body())) return reply;
+        var ships=cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.inService(server.overworld()).stream()
+                .filter(v->InterplanetaryFreight.eligible(v,actor) && (v.station().equals(from.station()) || v.station().equals(to.station())))
+                .sorted(java.util.Comparator.comparingInt(v->-cn.minerealms.ImmersiveAstra.shipyard.OrbitalVessels.bank(server.overworld(),v.id())))
+                .toList();
+        for (var v:ships) {
+            if (request.hasUUID("Avoid") && request.getUUID("Avoid").equals(v.id())) continue;
+            if (!data.linkFreighter(server,source,port,actor,v.id())) continue;
+            var linked=data.route(port.id);
+            linked.filter=filter;
+            linked.automatic=id;
+            linked.low=1;
+            linked.target=Math.min(128,request.getInt("Amount"))+Math.max(0,port.keep);
+            linked.minimum=Math.min(linked.target,linked.maxBatch);
+            linked.waitSeconds=90;
+            linked.enabled=true;
+            data.setDirty();
+            reply.putUUID("Ship",v.id());
+            reply.putUUID("Sender",source.id);
+            reply.putUUID("Route",port.id);
+            reply.putInt("Target",linked.target);
+            reply.putInt("Low",1);
+            return reply;
+        }
+        return reply;
+    }
+
+    /** Read-only Bandfolk quote. Loading is through the public sender capability.
+     * The original route remains solely responsible for permissions, launch costs and signed receipts. */
+    public static CompoundTag factoryRoute(ServerLevel level,BlockPos at,UUID actor,ItemStack sample,CompoundTag bound) {
+        var reply=new CompoundTag();
+        reply.putString("Status","发货口、航线或授权已变");
+        if (!level.hasChunkAt(at) || !(level.getBlockEntity(at) instanceof FreightPortBlockEntity tile)) return reply;
+        var source=tile.port();
+        if (source==null || !source.publicAccess() || !source.sending || !source.owner.equals(actor)
+                || sample.isEmpty() || sample.hasTag()) return reply;
+        var server=level.getServer();
+        var data=get(server);
+        Route route=null;
+        for (var r:data.routes.values()) {
+            if (!r.enabled || !r.sources.contains(source.id)) continue;
+            // An ambiguous sender could divert stock to a second destination.
+            if (route!=null || r.sources.size()!=1 || !r.owner.equals(actor) || r.carrier==null
+                    || r.filter==null || r.filter.tag() || r.filter.fluid() || !r.filter.matches(sample)) return reply;
+            route=r;
+        }
+        if (route==null || route.low<1 || route.target<route.low) return reply;
+        var destination=data.port(route.destination);
+        if (destination==null || !destination.present || !destination.owner.equals(actor)
+                || destination.address.dimension().equals(level.dimension())) return reply;
+        if (!bound.isEmpty() && (!source.id.equals(bound.getUUID("Sender")) || !route.destination.equals(bound.getUUID("Route"))
+                || bound.getInt("Low")!=route.low || bound.getInt("Target")!=route.target)) return reply;
+        reply.putUUID("Route",route.destination);
+        reply.putUUID("Sender",source.id);
+        reply.putString("World",level.dimension().location().toString());
+        reply.putLong("At",at.asLong());
+        reply.putInt("Low",route.low);
+        reply.putInt("Target",route.target);
+        reply.putLong("Signed",route.delivered);
+        reply.putLong("Trips",route.trips);
+        reply.putString("Remote",destination.address.dimension().location().toString());
+        reply.putString("Status",destination.address.dimension().location()+" "+route.status+" 累计签收 "+route.delivered);
+        if (data.orders.containsKey(route.destination) || data.requestedRoute.containsKey(route.destination)) {
+            reply.putBoolean("Valid",true);
+            return reply;
+        }
+        var remote=destination.address.level(server);
+        if (remote==null || !remote.hasChunkAt(destination.address.pos()) || !online(server,destination)
+                || route.transport!=Transport.SHUTTLE && (!FreightIntegration.available(server,destination) || !FreightIntegration.available(server,source))) {
+            reply.putString("Status","等待两端货运网络上线");
+            return reply;
+        }
+        reply.putBoolean("Valid",true);
+        boolean network=route.transport!=Transport.SHUTTLE;
+        long stock=(long)destination.count(route.filter)+(network?FreightIntegration.stock(server,destination,route.filter):0);
+        long staged=(long)source.count(route.filter)+(network?FreightIntegration.stock(server,source,route.filter):0);
+        int need=(int)Math.min(Integer.MAX_VALUE,Math.max(0,route.target-stock-staged+source.keep));
+        reply.putInt("Stock",(int)Math.min(Integer.MAX_VALUE,stock));
+        reply.putInt("Need",need);
+        reply.putBoolean("Ready",need>0 && (stock<route.low || route.replenishing));
+        return reply;
+    }
+
+    /** Only on-site stock is withdrawable. Never turn a flight manifest or a network estimate into items. */
+    public static CompoundTag factoryReceipt(ServerLevel level, BlockPos at, UUID actor, ItemStack sample, CompoundTag bound) {
+        var reply=new CompoundTag();
+        if (!level.hasChunkAt(at) || !(level.getBlockEntity(at) instanceof FreightPortBlockEntity tile)) return reply;
+        var destination=tile.port();
+        if (destination==null || !destination.publicAccess() || destination.sending || !destination.owner.equals(actor)
+                || sample.isEmpty() || sample.hasTag()) return reply;
+        var data=get(level.getServer());
+        var route=data.routes.get(destination.id);
+        if (route==null || !route.enabled || !route.owner.equals(actor) || route.sources.size()!=1 || route.filter==null
+                || route.filter.tag() || route.filter.fluid() || !route.filter.matches(sample)) return reply;
+        var source=data.port(route.sources.iterator().next());
+        if (source==null || !source.present || !source.owner.equals(actor) || source.address.dimension().equals(level.dimension())
+                || !source.publicAccess() || !routePortsMatch(source,destination)) return reply;
+        if (!bound.isEmpty() && (!bound.hasUUID("Route") || !destination.id.equals(bound.getUUID("Route"))
+                || !bound.hasUUID("Sender") || !source.id.equals(bound.getUUID("Sender")))) return reply;
+        reply.putUUID("Route",destination.id);
+        reply.putUUID("Sender",source.id);
+        reply.putLong("Signed",route.delivered);
+        reply.putLong("Trips",route.trips);
+        reply.putInt("Available",Math.max(0,destination.count(route.filter)-Math.max(0,destination.keep)));
+        reply.putString("Status",route.status+" 累计签收 "+route.delivered);
+        return reply;
+    }
+
     FreightPort port(FreightAddress address) {
         return ports.get(byAddress.get(address));
     }
@@ -364,6 +533,7 @@ public final class FreightData extends SavedData {
 
     private void detach(ServerLevel level, FreightPort port, boolean verified) {
         var address = port.address;
+        FreightWiring.forget(level, port.owner, port.id);
         byAddress.remove(address, port.id);
         port.present = false;
         port.accessEpoch++;
@@ -474,8 +644,9 @@ public final class FreightData extends SavedData {
 
     public void inspectSignalWires(ServerLevel level, UUID center, UUID owner, BlockPos origin,
                                    java.util.function.BiConsumer<BlockPos, String> mark) {
-        var red = new java.util.LinkedHashSet<BlockPos>();
-        var green = new java.util.LinkedHashSet<BlockPos>();
+        java.util.function.Consumer<BlockPos> post = pos -> {
+            if (pos.closerThan(origin, 96)) mark.accept(pos, "wire_relay");
+        };
         java.util.function.Consumer<BlockPos> endpoint = pos -> {
             if (!pos.closerThan(origin, 96)) return;
             if (level.getBlockEntity(pos) instanceof FreightPortBlockEntity tile && owner.equals(tile.owner())) {
@@ -486,11 +657,9 @@ public final class FreightData extends SavedData {
         for (var bus : ports.values()) {
             if (!center.equals(bus.center) || !bus.owner.equals(owner) || !bus.address.dimension().equals(level.dimension())
                     || !bus.address.pos().closerThan(origin, 96) || !online(level.getServer(), bus)) continue;
-            FreightSignal.inspect(level, bus.address.pos(), FreightBlocks.RED_WIRE.get(), red, endpoint);
-            if (!bus.sending) FreightSignal.inspect(level, bus.address.pos(), FreightBlocks.GREEN_WIRE.get(), green, endpoint);
+            FreightWiring.trace(level, bus.address.pos(), owner, false, endpoint, post);
+            if (!bus.sending) FreightWiring.trace(level, bus.address.pos(), owner, true, endpoint, post);
         }
-        red.stream().filter(pos -> pos.closerThan(origin, 96)).forEach(pos -> mark.accept(pos, "red"));
-        green.stream().filter(pos -> pos.closerThan(origin, 96)).forEach(pos -> mark.accept(pos, "green"));
     }
 
     public boolean workflowRouteAccess(UUID center, UUID receiver) {
@@ -606,6 +775,7 @@ public final class FreightData extends SavedData {
         route.sources.clear();
         route.sources.add(source.id);
         route.transport = Transport.FREIGHTER;
+        route.automatic = null;
         route.freighter = plan;
         route.shuttleToken = null;
         shuttlePermits.remove(route.destination);
@@ -625,6 +795,7 @@ public final class FreightData extends SavedData {
         if (route == null || route.transport != Transport.FREIGHTER || !route.owner.equals(owner)
                 || orders.containsKey(receiver) || requestedRoute.containsKey(receiver)) return false;
         route.freighter = null;
+        route.automatic = null;
         route.replaceCarriers(List.of());
         route.sources.clear();
         route.enabled = false;
@@ -1507,7 +1678,7 @@ public final class FreightData extends SavedData {
                 int signed = unloadPartial(order, target);
                 if (signed > 0) {
                     flight.signed += signed;
-                    route.delivered += signed;
+                    signed(route, target, signed);
                     var receipt = shipments.get(order.id);
                     if (receipt != null) {
                         receipt.signedAmount = flight.signed;
@@ -1701,7 +1872,7 @@ public final class FreightData extends SavedData {
                 int signed = unloadPartial(order, destination);
                 if (signed > 0) {
                     shuttle.signed += signed;
-                    route.delivered += signed;
+                    signed(route, destination, signed);
                     var receipt = shipments.get(order.id);
                     if (receipt != null) {
                         receipt.signedAmount = shuttle.signed;
@@ -2070,6 +2241,16 @@ public final class FreightData extends SavedData {
     }
 
     /** Buffer mutations and the amount still in custody are committed by the same ledger. */
+    // Observe the high watermark at deposit. A receiver can consume the delivery
+    // during the return flight, before dispatch gets its next stock sample.
+    private static void signed(Route route, FreightPort port, int amount) {
+        route.delivered += amount;
+        if (route.replenishing && port.count(route.filter) >= route.target) {
+            route.replenishing = false;
+            route.shortageSince = -1;
+        }
+    }
+
     private boolean liftUnload(MinecraftServer server, Route route, Order order) {
         var destination = ports.get(order.route);
         if (!online(server, destination)) {
@@ -2079,7 +2260,7 @@ public final class FreightData extends SavedData {
         int moved = unloadPartial(order, destination);
         if (moved > 0) {
             order.elevatorSigned += moved;
-            route.delivered += moved;
+            signed(route, destination, moved);
             var request = shipments.get(order.id);
             if (request != null) {
                 request.signedAmount = order.elevatorSigned;
@@ -2357,7 +2538,7 @@ public final class FreightData extends SavedData {
         if (mission != null) cn.minerealms.ImmersiveAstra.hv.HvProgramData.get(server).signCargo(mission);
         var request = shipments.get(order.id);
         if (request != null) { request.received = true; request.signedAmount = request.amount; }
-        route.delivered += signed;
+        signed(route, destination, signed);
         route.trips++;
         order.phase = Phase.DELIVERED;
         state(route, "received");
@@ -2453,6 +2634,7 @@ public final class FreightData extends SavedData {
             var node = (CompoundTag) entry;
             if (!node.hasUUID("Destination") || !node.hasUUID("Owner")) continue;
             var route = new Route(node.getUUID("Destination"), node.getUUID("Owner"));
+            if (node.hasUUID("Automatic")) route.automatic=node.getUUID("Automatic");
             for (Tag source : node.getList("Sources", Tag.TAG_COMPOUND)) {
                 var ref = (CompoundTag) source;
                 if (ref.hasUUID("Port")) route.sources.add(ref.getUUID("Port"));

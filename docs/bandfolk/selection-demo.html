@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bandfolk · 伙计选点实验</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#f4f4ee;color:#203139;font:16px/1.8 system-ui,'Microsoft YaHei',sans-serif}main{max-width:1100px;padding:4vw 5vw 7vw;margin:auto}h1,h2,h3,strong,b{line-height:1.4;color:#153b3b}h1{font-size:clamp(28px,4vw,42px);margin:0 0 1em;border-top:6px solid #156a59;padding-top:24px}h2{margin:1.9em 0 .6em;font-size:1.52em}h3{margin:1.7em 0 .3em}p{margin:.7em 0}a{color:#126958;text-underline-offset:4px}code{font: .9em ui-monospace,monospace;background:#e5ece7;border-radius:5px;padding:3px 5px;overflow-wrap:anywhere}ul,ol{padding-left:1.4em}li{margin:.7em 0}blockquote{background:#e5ece7;padding:16px;margin:1em 0;border-left:4px solid #166754}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;min-width:640px;font-size:.92em;background:white}th,td{border:1px solid #d5dfda;padding:.75em .8em;text-align:left;vertical-align:top}th{background:#1d4b47;color:white;line-height:1.35}tr:nth-child(even){background:#f6f9f6}.demo{background:white;border:1px solid #d5dfda;border-radius:20px;padding:clamp(16px,3.5vw,36px);margin:2em 0;box-shadow:0 8px 22px #183e3810}.demo h2{margin:.5em 0}.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:1em 0}.eyebrow{font-size:13px;letter-spacing:.12em;color:#356656;font-weight:bold}button{cursor:pointer;background:#eff6f0;border:1px solid #cee1d8;color:#075c4a;margin:.25em .35em .25em 0;border-radius:6px;padding:.65em .85em;font-size:.92em}button:hover,button:focus-visible{background:#16584f;color:white}label{display:block;font-weight:550;font-size:.95em}input{width:100%;display:block;accent-color:#13705e;margin:4px 0 14px}output{float:right;font-variant-numeric:tabular-nums;font-weight:bold;color:#1a6655}.result{padding:1.2em;background:#133f40;border-radius:12px;color:#e3eeec}.result .eyebrow{color:#aed1c7}.result strong{display:block;color:white;font-size:1.5em;margin:.35em 0}.result p{font-size:.9em;margin:.7em 0 0}.steps,.numbers{display:flex;align-items:center;justify-content:space-between;gap:.45em}.steps{margin:1.4em 0}.steps i{flex:1;height:1px;background:#84aca2}.steps span{display:block;text-align:center;padding:.4em;width:2.8em;border:1px solid #63918a;border-radius:6px}.steps .chosen{color:#172e2d;background:#ffc465;border-color:#ffc465;font-weight:700}.numbers{flex-wrap:wrap}.numbers b{color:#ffce81;font-variant-numeric:tabular-nums}summary{cursor:pointer;color:#156554}details p{font-size:14px} @media(max-width:700px){.cols{grid-template-columns:1fr}body{font-size:15px}}@media print{body{background:white;font-size:11pt}main{max-width:none;padding:0}table{min-width:auto;font-size:.75em}tr,.demo{break-inside:avoid}.demo,.scroll{overflow:visible}.cases{display:none}}</style></head>
+<body><main><section class="demo" id="demo" aria-label="同一片矿的选点演示">
+<div class="eyebrow">BANDFOLK　/　决策演示</div>
+<h2>先挖煤，还是多走两格找钻石？</h2>
+<p>两块矿都在授权范围内，已经勘察，铁镐合用。煤矿在前方两格，钻石在前方四格。试着切换经历或调节性格，看看下一次选点如何变化。</p>
+<div class="cases"><button data-case="0">爱探索的新手</button><button data-case="1">谨慎的老手</button><button data-case="2">刚刚遇险</button><button data-case="3">钻石那条路被堵过</button></div>
+<div class="cols">
+<div id="sliders"></div>
+<div class="result" aria-live="polite">
+<div class="eyebrow">下次准备开工时</div><strong id="decision"></strong>
+<div class="steps" aria-hidden="true"><span title="伙计">人</span><i></i><span id="coal">煤</span><i></i><span id="gem">钻</span></div>
+<div class="numbers"><div>煤矿成本 <b>2.00</b></div><div>钻石成本 <b id="price"></b></div></div>
+<p id="why"></p>
+</div></div>
+<details><summary>展开计算规则与适用范围</summary><p>选点比较成本，数值越小越优先。这里的煤矿等级为 0，钻石矿为 3，假定两者与伙计同高、工具匹配且煤先列入。钻石成本 = 4 + 3 ×（1.5 + 谨慎和阅历之和 ÷ 100 + 压力 ÷ 50 − 4 × 好奇 ÷ 100）+ 路线惩罚。刚受阻时惩罚为 18，每过 1 秒衰减 0.3，60 秒归零。成本单位用于排序，不能当成作业时间。</p><p>这是 HandMind.cost 在固定布局下的计算演示，不连接存档。实际游戏还检查高差、工具、可到达性、方块是否变化、权限和当前任务。正在开采的目标不会因拖动参数中途切换。玩家也不能通过这个页面修改人物属性。</p></details></section></main><script>
+const labels=['好奇','谨慎','阅历带来的谨慎','压力','钻石处受阻至今（秒）'];
+const limits=[100,100,20,100,60];
+const presets=[[90,20,0,0,60],[30,90,10,0,60],[90,20,5,70,60],[90,20,0,0,0]];
+const get=id=>document.getElementById(id);
+function rank(curious,cautious,learned,stress,elapsed) {
+  return 4 + 3 * (1.5 + (cautious + learned)/100 + stress/50 - 4 * curious/100)
+      + 18 * Math.max(0, 1 - elapsed/60);
+}
+function render() {
+  const values=limits.map((max,i)=>Number(get('slider'+i).value));
+  values.forEach((v,i)=>get('val'+i).textContent=v);
+  const price=rank(...values);
+  const diamond=price<2;
+  get('decision').textContent=diamond?'优先开采钻石':'优先开采煤矿';
+  get('price').textContent=price.toFixed(2);
+  get('coal').classList.toggle('chosen',!diamond);
+  get('gem').classList.toggle('chosen',diamond);
+  const withoutBlock=rank(...values.slice(0,4),60);
+  const withoutStress=rank(...values.slice(0,3),0,values[4]);
+  get('why').textContent=diamond?'好奇带来的偏好足以抵消多走两格的成本。':
+        withoutBlock<2?'这次绕开刚受阻的目标。把时间拖到 60 秒，再看他会不会重新考虑钻石。':
+        withoutStress<2?'压力改变了选择。等压力降低，原本偏爱稀有矿的伙计还会再去。':
+        '钻石的吸引力还不足以让他多走两格。增加好奇，或降低谨慎和压力试试。';
+}
+limits.forEach((max,i)=>{
+  const label=document.createElement('label');
+  label.innerHTML=labels[i]+'<output id="val'+i+'"></output><input id="slider'+i+'" type="range" min="0" max="'+max+'">';
+  get('sliders').appendChild(label);
+  get('slider'+i).addEventListener('input',render);
+});
+function choose(n) {presets[n].forEach((v,i)=>get('slider'+i).value=v);render()}
+document.querySelectorAll('[data-case]').forEach(el=>el.addEventListener('click',()=>choose(Number(el.dataset.case))));
+choose(0);
+
+</script></body></html>

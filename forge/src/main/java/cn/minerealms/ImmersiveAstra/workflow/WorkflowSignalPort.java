@@ -135,13 +135,15 @@ public final class WorkflowSignalPort extends BaseEntityBlock {
                     || center != null && !center.equals(target.id())) return false;
             var store = WorkflowStore.get(world.getServer());
             if (!store.bind(target.id(), id, world, worldPosition)) return false;
+            if (center == null) FreightWiring.forget(world, owner, id);
             this.center = target.id();
             setChanged();
             return true;
         }
 
         @Override public boolean detach(UUID actor) {
-            if (!(level instanceof ServerLevel world) || actor == null || !actor.equals(owner) || center == null) return false;
+            if (!(level instanceof ServerLevel world) || actor == null || !actor.equals(owner)) return false;
+            if (center == null) return FreightWiring.forget(world, owner, id);
             if (WorkflowStore.matchesAddress(WorkflowStore.get(world.getServer()).endpoints(center).get(id), world, worldPosition)) {
                 SignalLinks.get(world.getServer()).forget(center, id);
                 WorkflowStore.get(world.getServer()).unbind(center, id);
@@ -153,7 +155,8 @@ public final class WorkflowSignalPort extends BaseEntityBlock {
         }
 
         boolean connected() {
-            if (!(level instanceof ServerLevel world) || center == null || isRemoved()) return false;
+            if (!(level instanceof ServerLevel world) || isRemoved()) return false;
+            if (center == null) return FreightWiring.connected(world, owner, id);
             var core = TelemetryAssets.get(world.getServer()).registered(center);
             return core != null && registered(world, core) && SignalLinks.get(world.getServer()).reachable(world, core).contains(id);
         }

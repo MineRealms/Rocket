@@ -60,6 +60,16 @@ final class BandMenu extends AbstractContainerMenu {
             data.putString("project", key(band.project.kind));
             data.putInt("projectCursor", band.project.completed());
             data.putInt("projectSize", band.project.size());
+            var survey = band.project.gather;
+            if (survey != null) {
+                var target = survey.targets.get(band.project.cursor);
+                data.putString("resource", target.block().getDescriptionId());
+                data.putString("at", target.pos().toShortString());
+                var grade = GatherPlan.grade(target.block().defaultBlockState());
+                if (grade != null) data.putString("grade", key(grade));
+                if (survey.duration > 0) data.putInt("percent", (int)Math.min(100, 100L * survey.worked / survey.duration));
+                if (!survey.status.isEmpty()) data.putString("gatherStatus", survey.status);
+            }
         }
         List<CompoundTag> entries = new ArrayList<>();
         if (view.page() == Page.PEOPLE) {

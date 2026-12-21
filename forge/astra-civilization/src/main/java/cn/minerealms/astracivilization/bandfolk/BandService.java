@@ -502,6 +502,7 @@ public final class BandService {
     @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event) {
         if (event.phase!=TickEvent.Phase.END) return;
         ServerLevel world=event.getServer().overworld();
+        Response.tick(world);
         if (world.getGameTime() % 20 != 0) return;
         var data = BandData.get(world);
         if (data.beginPayrollDay(day(world))) {

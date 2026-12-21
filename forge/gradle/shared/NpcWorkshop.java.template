@@ -39,6 +39,7 @@ final class NpcWorkshop {
         boolean delivered;
         long until;
         Order input;
+        UUID preferred;
 
         Order(long settlement, Need need, @Nullable UUID recipient, long now) {
             this.settlement = settlement;
@@ -60,12 +61,32 @@ final class NpcWorkshop {
     private Reason failure;
     private ItemEntity claimed;
     private boolean delivering;
+    private long accepted;
+    private boolean crafted;
+    private ResidentMind mind;
+
+    void learn(ResidentMind mind) {
+        this.mind = mind;
+        experience.mind = mind;
+    }
+
+    private void review(boolean ok) {
+        if (mind == null || !assisting() || !(mob.level() instanceof ServerLevel level)) return;
+        if (!(level.getEntity(order.recipient) instanceof PathfinderMob peer) || inventory.apply(peer) == null) return;
+        int effort = (int) Math.max(1, level.getGameTime() - accepted);
+        String skill = crafted ? "MAKE" : "HAUL";
+        var recipient = new ResidentMind(peer);
+        recipient.peer(mob, skill, ok, effort);
+        if (ok) recipient.social.receipt(mind.social, true);
+        mind.result(skill, ok, effort);
+    }
 
     Reason failure() { return failure; }
 
     private Result blocked(Reason reason) {
         if (reason == Reason.UNREACHABLE || reason == Reason.RESULT_MISMATCH) experience.finish(false);
         else experience.cancel();
+        if (reason == Reason.UNREACHABLE || reason == Reason.RESULT_MISMATCH) review(false);
         failure = reason;
         return Result.BLOCKED;
     }
@@ -98,6 +119,14 @@ final class NpcWorkshop {
         var request = root.input;
         while (request != null && request.staffed(now)) request = request.input;
         if (request == null || request.delivered || mob.getUUID().equals(request.recipient)) return null;
+        if (mind != null) {
+            if (!(mob.level() instanceof ServerLevel level)
+                    || !(level.getEntity(request.recipient) instanceof PathfinderMob peer)
+                    || inventory.apply(peer) == null) return null;
+            // One short head start. An absent or busy expert cannot block the fallback.
+            if (request.preferred != null && !request.preferred.equals(mob.getUUID()) && now - request.posted < 18)
+                return null;
+        }
         if (request == root.input && craftable(request.need.item())
                 && (carpenter.getAsBoolean() || now - request.posted >= 20)) return request;
         var bag = inventory.apply(mob);
@@ -106,6 +135,8 @@ final class NpcWorkshop {
 
     void accept(Order order, long now) {
         this.order = order;
+        accepted = now;
+        crafted = false;
         commitment = order.need;
         // A neighbor may be able to contribute only part of the requested raw stock.
         // The recipient replans from its actual inventory after each hand-off.
@@ -178,6 +209,7 @@ final class NpcWorkshop {
                     return retry(inspecting, now, Reason.UNREACHABLE);
                 return Result.WORKING;
             }
+            if (mind != null) mind.arrive(true);
             // Reobserve through the normal permission checks as soon as the view opens up.
             cancelRoute();
             nextPlan = now;
@@ -202,6 +234,7 @@ final class NpcWorkshop {
         if (step instanceof Request && manufacture && state.unseenStore() != null && inspections < MAX_INSPECTIONS) {
             order.input = null;
             inspecting = state.unseenStore();
+            if (mind != null) mind.depart(inspecting);
             inspections++;
             task.action(NpcTask.Action.INSPECT);
             travelUntil = now + 70;
@@ -215,6 +248,13 @@ final class NpcWorkshop {
             if (assisting() && request.need().item() == commitment.item()) return blocked(Reason.RECIPE);
             if (order.input == null || !order.input.need.equals(request.need())) {
                 order.input = new Order(order.settlement, request.need(), mob.getUUID(), now);
+                if (mind != null) {
+                    boolean make = !assisting() && craftable(request.need().item());
+                    order.input.preferred = mind.preferred(make ? "MAKE" : "HAUL", worker -> {
+                        var available = inventory.apply(worker);
+                        return available != null && (make || count(available, request.need().item()) > 0);
+                    });
+                }
                 waitingSince = now;
             }
             nextPlan = now + request.ticks();
@@ -224,6 +264,7 @@ final class NpcWorkshop {
         order.input = null;
         if (step instanceof Fetch fetch) {
             fetching = fetch;
+            if (mind != null) mind.depart(fetch.source().pos());
             experience.start(fetch.action(), fetch.source().item(), fetch.source().pos());
             if (fetch.source().drop() != null) {
                 if (!(level.getEntity(fetch.source().drop()) instanceof ItemEntity drop) || !NpcLoot.available(drop, mob))
@@ -252,6 +293,7 @@ final class NpcWorkshop {
             if (count(bag, make.output().item()) != result + make.output().count())
                 return blocked(Reason.RESULT_MISMATCH);
             experience.finish(true);
+            crafted = true;
             task.progress();
             mob.swing(InteractionHand.MAIN_HAND);
             nextPlan = now + make.ticks();
@@ -323,6 +365,7 @@ final class NpcWorkshop {
         put(bag, need);
         if (count(bag, need.item()) - before != need.count()) return blocked(Reason.RESULT_MISMATCH);
         experience.finish(true);
+        if (mind != null) mind.arrive(true);
         task.progress();
         nextPlan = now + fetching.ticks();
         cancelRoute();
@@ -332,6 +375,10 @@ final class NpcWorkshop {
     private Result retry(BlockPos pos, long now, Reason reason) {
         if (reason == Reason.UNREACHABLE || reason == Reason.TIMEOUT) experience.finish(false);
         else experience.cancel(); // A disappearing stack says nothing about the quality of the route.
+        if (mind != null) {
+            if (reason == Reason.UNREACHABLE || reason == Reason.TIMEOUT) mind.arrive(false);
+            else mind.interrupt();
+        }
         task.failure(reason, pos);
         memory.forget(pos);
         if (reason != Reason.SOURCE_CHANGED) unreachable.put(pos, now + 100);
@@ -356,6 +403,7 @@ final class NpcWorkshop {
         if (sourceCount - count(bag, need.item()) != need.count() || count(target, need.item()) - targetCount != need.count())
             return blocked(Reason.RESULT_MISMATCH);
         experience.finish(true);
+        review(true);
         order.delivered = true;
         mob.swing(InteractionHand.MAIN_HAND);
         return Result.DELIVERED;
@@ -376,6 +424,7 @@ final class NpcWorkshop {
     }
 
     private void cancelRoute() {
+        if (mind != null) mind.interrupt();
         if (claimed != null) NpcLoot.release(claimed, mob);
         claimed = null;
         if (path != null && mob.getNavigation().getPath() == path) mob.getNavigation().stop();

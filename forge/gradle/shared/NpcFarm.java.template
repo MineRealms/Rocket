@@ -53,13 +53,21 @@ public final class NpcFarm {
     public static <T extends PathfinderMob> void census(ServerLevel level, long key, Supplier<List<T>> roster,
                                                         Predicate<T> farmer, Predicate<T> candidate, Consumer<T> train,
                                                         Predicate<T> retiree, Consumer<T> retire) {
+        census(level, key, roster, farmer, candidate, train, retiree, retire, ignored -> 0);
+    }
+
+    public static <T extends PathfinderMob> void census(ServerLevel level, long key, Supplier<List<T>> roster,
+                                                        Predicate<T> farmer, Predicate<T> candidate, Consumer<T> train,
+                                                        Predicate<T> retiree, Consumer<T> retire,
+                                                        java.util.function.ToDoubleFunction<T> cost) {
         census(level, key, roster, people -> {
             long farmers = people.stream().filter(farmer).count();
             int wanted = (people.size() + 5) / 6;
             if (farmers >= wanted && farmers <= wanted + 1) return null;
             boolean recruit = farmers < wanted;
             var resident = people.stream().filter(recruit ? candidate : retiree)
-                    .min(Comparator.comparing(PathfinderMob::getUUID)).orElse(null);
+                    .min(Comparator.<T>comparingDouble(person -> (recruit ? 1 : -1) * cost.applyAsDouble(person))
+                            .thenComparing(PathfinderMob::getUUID)).orElse(null);
             if (resident != null) (recruit ? train : retire).accept(resident);
             return resident;
         });
@@ -93,7 +101,14 @@ public final class NpcFarm {
     private long deadline;
     private long group;
 
-    public NpcFarm(PathfinderMob mob) { this.mob = mob; }
+    private final ResidentMind learning;
+
+    public NpcFarm(PathfinderMob mob) { this(mob, null); }
+
+    public NpcFarm(PathfinderMob mob, ResidentMind learning) {
+        this.mob = mob;
+        this.learning = learning;
+    }
 
     public boolean work(ServerLevel level, long key, Supplier<List<BlockPos>> grounds, Profile profile) {
         long now = level.getGameTime();
@@ -104,8 +119,13 @@ public final class NpcFarm {
             return false;
         }
         if (target != null) {
-            if (now >= deadline || !needsWork(level, target, profile)) stop(level);
+            if (!level.hasChunkAt(target) || !needsWork(level, target, profile)) stop(level);
+            else if (now >= deadline) {
+                if (learning != null) learning.arrive(false);
+                stop(level);
+            }
             else if (reaches(level, target)) {
+                if (learning != null) learning.arrive(true);
                 cultivate(level, target, profile);
                 stop(level);
                 nextTask = now + 8;
@@ -113,6 +133,7 @@ public final class NpcFarm {
             } else if (path != null && mob.getNavigation().getPath() == path && !path.isDone()) return true;
             else {
                 if (path == null && approach(level, target)) return true;
+                if (learning != null) learning.arrive(false);
                 stop(level);
             }
         }
@@ -130,14 +151,18 @@ public final class NpcFarm {
         var ready = settlement.plots.stream().filter(pos -> level.hasChunkAt(pos)
                         && pos.closerToCenterThan(mob.position(), 28) && needsWork(level, pos, profile)
                         && !settlement.claims.containsKey(pos))
-                .sorted(Comparator.comparingDouble(pos -> pos.distToCenterSqr(mob.position()))).limit(3).toList();
+                .sorted(Comparator.comparingDouble(pos -> learning == null
+                        ? pos.distToCenterSqr(mob.position()) : learning.storeCost(pos))).limit(3).toList();
         for (var pos : ready) {
             if (reaches(level, pos)) {
                 cultivate(level, pos, profile);
                 nextTask = now + 8;
                 return true;
             }
-            if (!approach(level, pos)) continue;
+            if (!approach(level, pos)) {
+                if (learning != null) learning.blocked(pos);
+                continue;
+            }
             target = pos;
             deadline = now + 120;
             settlement.claims.put(pos, new WorkClaim(mob.getUUID(), deadline));
@@ -150,12 +175,14 @@ public final class NpcFarm {
         var approach = NpcStoragePath.approach(level, mob, pos);
         if (approach == null || !approach.canReach() || approach.isDone() || !mob.getNavigation().moveTo(approach, .95))
             return false;
+        if (learning != null) learning.depart(pos);
         path = mob.getNavigation().getPath();
         return true;
     }
 
     // Preserve the plot reservation only until its original deadline.
     public void pause() {
+        if (learning != null) learning.interrupt();
         if (path != null && mob.getNavigation().getPath() == path) mob.getNavigation().stop();
         path = null;
     }
@@ -197,6 +224,12 @@ public final class NpcFarm {
     }
 
     private void cultivate(ServerLevel level, BlockPos pos, Profile profile) {
+        var before = level.getBlockState(pos);
+        tend(level, pos, profile);
+        if (learning != null) learning.result("FARM", before != level.getBlockState(pos), 1);
+    }
+
+    private void tend(ServerLevel level, BlockPos pos, Profile profile) {
         if (!needsWork(level, pos, profile)) return;
         var crop = level.getBlockState(pos);
         if (!crop.isAir()) {

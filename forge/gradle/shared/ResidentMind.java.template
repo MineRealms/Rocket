@@ -1,0 +1,147 @@
+package @PACKAGE@;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.item.Item;
+import net.minecraft.core.registries.BuiltInRegistries;
+
+/** Personal experience only. Never stores inventories, grants access, or claims work on behalf of a peer. */
+public final class ResidentMind extends NpcLessons<PathfinderMob> {
+    private static final String KEY = "AstraResidentLessons";
+    private BlockPos from, goal;
+    private long started;
+
+    public final NpcSocial social;
+
+    public ResidentMind(PathfinderMob self) {
+        super(self);
+        social = new NpcSocial(self, () -> journal(true));
+    }
+
+    @Override protected CompoundTag journal(boolean write) {
+        var root = self.getPersistentData();
+        if (!root.contains(KEY)) {
+            if (!write) return null;
+            root.put(KEY, new CompoundTag());
+        }
+        return root.getCompound(KEY);
+    }
+
+    // Deterministic, including for older saves. Never use the combat RNG to make work decisions.
+    private double trait(int shift) {
+        return ((self.getUUID().hashCode() >>> shift) & 255) / 255.0;
+    }
+
+    public void injury() {
+        var book = journal(true);
+        book.putInt("Stress", Math.min(100, stress() + 18));
+        book.putLong("HurtAt", now());
+    }
+
+    public int stress() {
+        var book = journal(false);
+        if (book == null) return 0;
+        return (int) Mth.clamp(book.getInt("Stress") - Math.max(0, now() - book.getLong("HurtAt")) / 120, 0, 100);
+    }
+
+    public double workCost(String job, BlockPos site) {
+        double distance = Math.sqrt(self.blockPosition().distSqr(site));
+        return estimate("Plan", job) + (trait(0) + stress() / 100.0 + social.risk() * .45) * Math.min(5, distance / 6)
+                - 2 * trait(job.hashCode() & 15);
+    }
+
+    public void result(String job, boolean success, int elapsed) {
+        record("Plan", 32, job, job, success, Math.max(1, elapsed),
+                success ? Mth.clamp(elapsed / 30.0 - 4, -4, 3) : 8);
+    }
+
+    public void peer(PathfinderMob helper, String job, boolean ok, int ticks) {
+        if (self == helper || self.level() != helper.level()) return;
+        String key = helper.getUUID() + "/" + job;
+        record("Peer", 36, key, job, ok, Math.max(1, ticks), ok ? Mth.clamp(ticks / 30.0 - 5, -5, 2) : 7);
+        read("Peer", key).putUUID("Worker", helper.getUUID());
+    }
+
+    public double colleague(UUID id, String job) {
+        return estimate("Peer", id + "/" + job);
+    }
+
+    // Bounded personal history, no roster scan and no tickets for unloaded friends.
+    UUID preferred(String job, java.util.function.Predicate<PathfinderMob> eligible) {
+        var book = journal(false);
+        if (book == null || !book.contains("Peer") || !(self.level() instanceof net.minecraft.server.level.ServerLevel level))
+            return null;
+        UUID best = null;
+        double cost = -.4;
+        var peers = book.getCompound("Peer");
+        for (var key : peers.getAllKeys()) {
+            if (!key.endsWith("/" + job)) continue;
+            var row = peers.getCompound(key);
+            if (!row.hasUUID("Worker")) continue;
+            double score = estimate(row) - social.bond(row.getUUID("Worker")) * .45;
+            if (score >= cost) continue;
+            if (level.getEntity(row.getUUID("Worker")) instanceof PathfinderMob worker && worker.isAlive()
+                    && !worker.isNoAi() && !worker.isSleeping() && worker.getTarget() == null && self.distanceToSqr(worker) <= 256
+                    && eligible.test(worker)) {
+                cost = score;
+                best = worker.getUUID();
+            }
+        }
+        return best;
+    }
+
+    // Aid.select sorts by medical urgency FIRST. Familiarity only breaks ties.
+    public double careCost(PathfinderMob patient) {
+        return self.distanceTo(patient) + colleague(patient.getUUID(), "AID") * (.5 + trait(8))
+                + social.careCost(patient);
+    }
+
+    public void aided(PathfinderMob patient, int ticks) {
+        result("AID", true, ticks);
+        var recipient = new ResidentMind(patient);
+        recipient.peer(self, "AID", true, ticks);
+        social.helped(recipient.social);
+    }
+
+    public double storeCost(BlockPos pos) {
+        double distance = Math.sqrt(pos.distToCenterSqr(self.position()));
+        if (distance < 2.75) return distance;
+        double road = routeCost(self.blockPosition(), pos);
+        return road == 0 ? distance : Math.max(2.75, distance + road * (.8 + trait(16) * .4 + social.risk() * .2));
+    }
+
+    public void rankStores(List<BlockPos> stores) {
+        if (stores.size() > 1) stores.sort(Comparator.comparingDouble(this::storeCost));
+    }
+
+    public void blocked(BlockPos pos) {
+        if (self.onGround() || self.isInWater()) route(self.blockPosition(), pos, false, 1);
+    }
+
+    public void depart(BlockPos destination) {
+        goal = destination;
+        from = self.blockPosition().immutable();
+        started = now();
+    }
+
+    public void arrive(boolean reached) {
+        if (goal != null) route(from, goal, reached, (int)Math.max(1, now() - started));
+        goal = null;
+    }
+
+    public void interrupt() { goal = null; }
+
+    public void sale(Item item) {
+        String id = BuiltInRegistries.ITEM.getKey(item).toString();
+        record("Sales", 24, id, id, true, 1, -1);
+    }
+
+    public double demand(String item) {
+        return -estimate("Sales", item);
+    }
+}

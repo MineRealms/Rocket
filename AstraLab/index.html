@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>沉浸式火箭 · 玩法调试台</title>
+<link rel="icon" href="assets/mark.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="frame bar">
+<a class="brand" href="#home"><img src="assets/mark.svg" alt=""><span>沉浸式火箭<small>ASTRA LAB</small></span></a>
+<nav><a href="#home">玩法总览</a><a href="#group/all">系统目录</a><a href="#items">物品库</a><a href="#checks">场景自检</a><a href="#saves">我的快照</a></nav>
+<span class="persist" id="saved"></span>
+</div></header>
+<main class="frame" id="app"></main>
+<footer class="frame"><span>Immersive Astra　 /　Forge 1.20.1　 /　<span id="rev"></span></span><span>本地规则推演　·　独立于 Minecraft 存档</span></footer>
+<dialog id="dialog"></dialog><div id="toast" role="status"></div>
+<script src="assets/catalog.js"></script><script src="assets/flight.js"></script>
+<script src="engine.js"></script>
+<script src="systems/flight.js"></script><script src="systems/program.js"></script>
+<script src="systems/orbit.js"></script><script src="systems/logistics.js"></script>
+<script src="systems/planets.js"></script><script src="systems/belt.js"></script>
+<script src="systems/arcane.js"></script><script src="systems/society.js"></script>
+<script src="systems/services.js"></script><script src="systems/graph.js"></script>
+<script src="visuals.js"></script><script src="app.js"></script>
+</body></html>

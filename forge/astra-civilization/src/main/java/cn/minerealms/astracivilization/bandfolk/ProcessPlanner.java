@@ -1,0 +1,364 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import com.gregtechceu.gtceu.api.machine.SimpleTieredMachine;
+import com.gregtechceu.gtceu.api.recipe.GTRecipe;
+import com.gregtechceu.gtceu.api.recipe.ingredient.FluidIngredient;
+import com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidUtil;
+import net.minecraftforge.fluids.capability.IFluidHandler;
+import java.util.*;
+
+import com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability;
+import com.gregtechceu.gtceu.api.capability.recipe.FluidRecipeCapability;
+
+/** Bounded backward search. A quote is never a stack of freight. Replan after every physical cycle. */
+final class ProcessPlanner {
+    private static final ItemRecipeCapability ITEM=ItemRecipeCapability.CAP;
+    private static final FluidRecipeCapability FLUID=FluidRecipeCapability.CAP;
+    private final CrewOrder w;
+    private final List<IndustryPort> ports=new ArrayList<>();
+    private final List<Stock> stock=new ArrayList<>();
+    // Only immutable recipe indexes are shared. No position, container or available amount is cached.
+    private static final Map<net.minecraft.world.item.crafting.RecipeManager,Map<Object,Map<Object,List<GTRecipe>>>>
+            INDEX=new WeakHashMap<>();
+    private final Map<Object,Map<Object,List<GTRecipe>>> recipes;
+
+    static void invalidate() { INDEX.clear(); }
+    private final Map<String,Double> bids=new HashMap<>();
+    private final Map<String,String> names=new HashMap<>();
+    private final Set<String> faults=new LinkedHashSet<>();
+    private int budget=192;
+    private final FluidStack liquid;
+    private record Shortfall(Ingredient input,int amount) {}
+    private record Reagent(FluidStack kind,int amount) {}
+    private final List<Ingredient> shortages=new ArrayList<>();
+    private IndustryPort starved;
+    record Stock(String key,ItemStack kind,int amount) {}
+    record Option(CompoundTag lot,double cost,String steps) {}
+
+    ProcessPlanner(CrewOrder w,ListTag observed) {
+        this.w=w;
+        recipes=INDEX.computeIfAbsent(w.level.getRecipeManager(),key->new HashMap<>());
+        liquid=FluidDelivery.target(w);
+        for (var row:observed) {
+            var n=(CompoundTag)row;
+            var kind=ItemStack.of(n);
+            if (kind.isEmpty()) continue;
+            // Survey visits can span several ticks. Commit the quote against other lines' current reservations.
+            String source=n.getString("From");
+            int available=n.getInt("Qty")-FactoryFleet.reserved(w,source,kind);
+            if (available>0) stock.add(new Stock(source,kind,available));
+        }
+        var brain=new CrewBrain(w.job,w.now);
+        for (var offer:CrewBrain.offers(w)) {
+            var actor=offer.actor();
+            if (actor==w.hand || actor instanceof HandEntity h && CrewOrder.assigned(w.level,h) || !w.hand.blockPosition().closerToCenterThan(actor.position(),32)) continue;
+            double bid=brain.cost(actor,w.hand.blockPosition(),"联产备料",null);
+            if (!Double.isFinite(bid)) continue;
+            String key="@"+actor.getUUID();
+            bids.put(key,Math.max(0,bid)+10);
+            names.put(key,actor.getName().getString());
+            int n=offer.stock().getCount()-FactoryFleet.reserved(w,key,offer.stock());
+            if (n>0) stock.add(new Stock(key,offer.stock().copyWithCount(1),n));
+        }
+        stock.sort(Comparator.comparingDouble(s->bids.getOrDefault(s.key(),0.0)));
+        for (var key:FactoryFleet.machines(w.book)) {
+            if (!w.book.contains(key)) continue;
+            var p=IndustryPort.open(w,key);
+            if (p==null) { faults.add(key+" 未加载、未授权或设备不支持"); continue; }
+            var reason=p.blocked();
+            if (!reason.isEmpty()) faults.add(key+" "+reason);
+            else if (FactoryFleet.claimed(w,p) || !CycleReceipt.read(p).isEmpty()) faults.add(key+" 已有订单占用");
+            else ports.add(p);
+        }
+    }
+
+    Option choose() {
+        if (!liquid.isEmpty()) {
+            for (var src:stock) {
+                if (src.key().startsWith("@")) continue;
+                var stored=FluidUtil.getFluidContained(src.kind()).orElse(FluidStack.EMPTY);
+                if (!liquid.isFluidEqual(stored)) continue;
+                int amount=Math.min(w.job.getInt("Need"),stored.getAmount());
+                var cell=FluidUtil.getFluidHandler(src.kind().copy()).orElse(null);
+                if (cell==null || cell.drain(new FluidStack(liquid,amount),IFluidHandler.FluidAction.SIMULATE).getAmount()!=amount) continue;
+                var lot=new CompoundTag();
+                var rows=new ListTag();
+                rows.add(row(src,1));
+                lot.put("Rows",rows);
+                lot.putBoolean("Direct",true);
+                lot.putInt("Carrier",1);
+                lot.putInt("CollectedMB",amount);
+                return new Option(lot,0,src.key()+" 现货转运 "+amount+" mB");
+            }
+        }
+        var result=find(w.product,liquid,new ArrayList<>());
+        if (result==null) {
+            if (starved==null) ColonyCycle.request(w,shortages);
+            if (starved!=null) { inspect(w,starved.key,FactoryOffice.minimum(w,starved,128)); w.job.putBoolean("Blackout",true); }
+            String detail=faults.stream().limit(4).collect(java.util.stream.Collectors.joining("，"));
+            w.pause("联产等待 "+(detail.isEmpty()?"未找到匹配规格的可执行配方，检查机器、电路与原料":detail));
+        }
+        return result;
+    }
+
+    static void inspect(CrewOrder w,String key,long minimum) {
+        w.job.putString("Mill",key);
+        w.job.putString("Inspecting",key);
+        w.job.putLong("MinEU",minimum);
+    }
+
+    private Option find(ItemStack target,FluidStack wanted,List<Object> path) {
+        boolean fluid=!wanted.isEmpty();
+        Object key=fluid?wanted.getFluid():target.getItem();
+        if (path.size()>=FactoryFleet.DEPTH || path.contains(key) || --budget<0) return null;
+        path.add(key);
+        Option best=null;
+        for (var p:ports) {
+            var type=p.machine.getRecipeType();
+            var index=recipes.computeIfAbsent(type,k->catalog(w.level.getRecipeManager().getAllRecipesFor(type)));
+            for (var recipe:index.getOrDefault(key,List.of())) {
+                double yield=fluid?fluidYield(recipe,wanted):yieldOf(recipe,target);
+                if (yield<=0) continue;
+                var option=quote(p,recipe,target,yield,path,wanted);
+                if (option!=null && (best==null || option.cost()<best.cost())) best=option;
+            }
+        }
+        path.remove(path.size()-1);
+        return best;
+    }
+
+    // The server datapack-sync event invalidates the index before the next survey.
+    private static Map<Object,List<GTRecipe>> catalog(List<GTRecipe> recipes) {
+        var index=new HashMap<Object,List<GTRecipe>>();
+        for (var recipe:recipes) for (var out:recipe.getOutputContents(FLUID)) {
+            if (out.chance<=0 || !(out.content instanceof FluidIngredient f) || f.getStacks().length!=1) continue;
+            index.computeIfAbsent(f.getStacks()[0].getFluid(),k->new ArrayList<>()).add(recipe);
+        }
+        for (var recipe:recipes) for (var out:recipe.getOutputContents(ITEM)) {
+            if (out.chance<=0 || !(out.content instanceof Ingredient ingredient)) continue;
+            var values=ingredient.getItems();
+            if (values.length!=1) continue;
+            var list=index.computeIfAbsent(values[0].getItem(),k->new ArrayList<>());
+            if (list.isEmpty() || list.get(list.size()-1)!=recipe) list.add(recipe);
+        }
+        return index;
+    }
+
+    private double fluidYield(GTRecipe recipe,FluidStack liquid) {
+        double n=0;
+        for (var out:recipe.getOutputContents(FLUID)) {
+            if (out.chance<=0 || out.maxChance<=0 || !(out.content instanceof FluidIngredient f)) continue;
+            if (f.getStacks().length==1 && liquid.isFluidEqual(f.getStacks()[0]))
+                n+=f.getAmount()*(double)out.chance/out.maxChance;
+        }
+        return n;
+    }
+
+    private static double yieldOf(GTRecipe recipe,ItemStack target) {
+        double expected=0;
+        for (var out:recipe.getOutputContents(ITEM)) {
+            if (out.chance<=0 || out.maxChance<=0 || !(out.content instanceof Ingredient i)) continue;
+            var stacks=i.getItems();
+            if (stacks.length==1 && CrewOrder.same(stacks[0],target))
+                expected+=stacks[0].getCount()*(double)out.chance/out.maxChance;
+        }
+        return expected;
+    }
+
+    private Option quote(IndustryPort p,GTRecipe r,ItemStack target,double expected,List<Object> path,FluidStack liquid) {
+        boolean fluid=!liquid.isEmpty();
+        long eu=r.getInputEUt().getTotalEU();
+        if (eu<=0 || r.getInputEUt().voltage()>p.voltage || !r.conditions.isEmpty() || r.tickInputs.size()!=1 || !r.tickOutputs.isEmpty()
+                || r.inputs.keySet().stream().anyMatch(k->k!=ITEM && k!=FLUID)
+                || r.outputs.keySet().stream().anyMatch(k->k!=ITEM && k!=FLUID)) return null;
+        if (p.energy<FactoryOffice.minimum(w,p,eu)) { starved=p; faults.add(p.key+" 缺电 "+p.energy+"/"+FactoryOffice.minimum(w,p,eu)+" EU"); return null; }
+        if (r.getOutputContents(ITEM).size()>p.itemOutputs() || !drainReady(p,r)) {
+            faults.add(p.key+" 输出槽或流体输出空间不足"); return null;
+        }
+        var ingredients=new ArrayList<Ingredient>();
+        for (var entry:r.getInputContents(ITEM)) {
+            if (!(entry.content instanceof Ingredient ingredient)) return null;
+            if (entry.chance==0) {
+                if (p.circuit.isEmpty() || !ingredient.test(p.circuit)) return null;
+            } else if (entry.chance!=entry.maxChance || p.inputs.isEmpty()) return null;
+            else ingredients.add(ingredient);
+        }
+        // Constrained inputs first so that a broad tag doesn't take a unique material.
+        ingredients.sort(Comparator.comparingInt(i->i.getItems().length));
+        var free=stock.stream().mapToInt(Stock::amount).toArray();
+        var rows=new ListTag();
+        var reagents=new ArrayList<Reagent>();
+        if (!liquids(p,r,rows,free,reagents)) return null;
+        var missing=new ArrayList<Shortfall>();
+        double scarcity=0;
+        for (var ingredient:ingredients) {
+            int need=ingredient instanceof SizedIngredient s?s.getAmount():1;
+            if (need<=0 || need>64) return null;
+            int remaining=need;
+            for (int i=0;i<free.length && remaining>0;i++) {
+                var src=stock.get(i);
+                if (free[i]<=0 || !ingredient.test(src.kind().copyWithCount(need))) continue;
+                int n=Math.min(free[i],remaining);
+                if (p.itemDock(src.kind().copyWithCount(n))==null) continue;
+                scarcity+=40.0*n/free[i]+bids.getOrDefault(src.key(),0.0);
+                free[i]-=n;
+                remaining-=n;
+                rows.add(row(src,n));
+            }
+            if (remaining>0) missing.add(new Shortfall(ingredient,remaining));
+        }
+        double base=eu*(double)r.duration;
+        double cost=(r.duration+FactoryOffice.delay(w,p,r.duration)+base/64+Math.max(0,base-p.energy)/8+scarcity+rows.size()*12
+                +CrewBrain.route(w.hand,p.at))/expected;
+        StringJoiner partners=new StringJoiner("、");
+        for (var raw:rows) {
+            var row=(CompoundTag)raw;
+            String from=row.getString("From");
+            if (names.containsKey(from)) partners.add(names.get(from)+"供"+row.getInt("Qty")+"×"+ItemStack.of(row).getHoverName().getString());
+        }
+        var name=(partners.length()==0?"":partners+" → ")+p.key+" "+r.id;
+        if (!missing.isEmpty() || !reagents.isEmpty()) {
+            Option next=null;
+            for (var part:missing) {
+                if (w.job.contains("Depot") && shortages.size()<32) shortages.add(part.input());
+                var variants=part.input().getItems();
+                if (variants.length==0) return null;
+                if (path.size()==1) faults.add("缺 "+variants[0].getHoverName().getString()+" 或输入面拒收");
+                Option leaf=null;
+                for (int i=0;i<Math.min(8,variants.length) && budget>0;i++) {
+                    var plan=find(variants[i],FluidStack.EMPTY,path);
+                    var buy=FactoryOffice.purchase(w,variants[i],part.amount());
+                    if (buy!=null && (plan==null || buy.cost()<plan.cost())) plan=buy;
+                    if (plan!=null && (leaf==null || leaf.cost()>plan.cost())) leaf=plan;
+                }
+                if (leaf==null) return null;
+                if (next==null) next=leaf;
+                cost+=leaf.cost()+100;
+            }
+            for (var reagent:reagents) {
+                var upstream=find(ItemStack.EMPTY,reagent.kind(),path);
+                if (upstream==null) return null;
+                if (next==null) next=upstream;
+                cost+=upstream.cost()+100;
+            }
+            next.lot().putInt("Depth",Math.max(path.size()+1,next.lot().getInt("Depth")));
+            return new Option(next.lot(),cost,next.steps()+" → "+name);
+        }
+        if (rows.isEmpty() || rows.size()>7) return null;
+        var lot=new CompoundTag();
+        if (fluid) {
+            if (rows.size()>=7) return null;
+            int max=0;
+            for (var out:r.getOutputContents(FLUID)) if (out.content instanceof FluidIngredient f
+                    && f.getStacks().length==1 && liquid.isFluidEqual(f.getStacks()[0])) {
+                max+=f.getAmount();
+                if (out.chance==out.maxChance) lot.putBoolean("Guaranteed",true);
+            }
+            int carry=path.size()==1?Math.min(max,w.job.getInt("Need")):max;
+            lot.putInt("CarryMB",carry);
+            if (path.size()>1) lot.put("Reagent",liquid.writeToNBT(new CompoundTag()));
+            for (int i=0;i<free.length;i++) {
+                var src=stock.get(i);
+                if (free[i]<=0 || src.key().startsWith("@") || !FluidDelivery.canCarry(src.kind(),liquid,carry)) continue;
+                var carrier=row(src,1);
+                carrier.putBoolean("Carrier",true);
+                rows.add(carrier);
+                lot.putInt("Carrier",rows.size());
+                break;
+            }
+            if (!lot.contains("Carrier")) { faults.add("缺能装 "+carry+" mB 的空桶或储液单元"); return null; }
+        }
+        lot.putLongArray("Locks",p.locks.stream().mapToLong(Long::longValue).toArray());
+        lot.putInt("Depth",path.size());
+        lot.putString("Key",p.key);
+        lot.putLong("At",p.at.asLong());
+        lot.putString("World",w.level.dimension().location().toString());
+        lot.putString("Ports",p.fingerprint());
+        lot.putString("Recipe",r.id.toString());
+        lot.putLong("EU",eu);
+        if (p.machine instanceof SimpleTieredMachine mill) {
+            // A volunteer can walk away between offers. A long cycle needs time to call them back
+            // before GT loses progress. Leave a little headroom for a real network packet.
+            long capacity=mill.energyContainer.getEnergyCapacity();
+            long low=Math.min(capacity*4/5,eu*Math.min(100L,Math.max(20,r.duration)));
+            lot.putLong("ReserveEU",low);
+            lot.putLong("StopEU",Math.min(capacity,Math.max(1024L,low*2)));
+        }
+        lot.put("Goal",target.copyWithCount(1).save(new CompoundTag()));
+        lot.put("Rows",rows);
+        return new Option(lot,cost,name+" 预计每批 "+String.format(Locale.ROOT,"%.2f",expected)
+                +(fluid?" mB，基础 ":" 件，基础 ")+eu+" EU/t，储能 "+p.energy+" EU");
+    }
+
+    private static CompoundTag row(Stock src,int amount) {
+        var n=src.kind().save(new CompoundTag());
+        n.putString("From",src.key());
+        n.putInt("Qty",amount);
+        return n;
+    }
+
+    private boolean liquids(IndustryPort p,GTRecipe r,ListTag rows,int[] free,List<Reagent> missing) {
+        if (r.getInputContents(FLUID).isEmpty()) return true;
+        if (p.sources.isEmpty()) { faults.add(p.key+" 无流体输入面"); return false; }
+        var contents=new ArrayList<FluidStack>();
+        for (var tank:p.tanks(true)) for (int i=0;i<tank.getTanks();i++) contents.add(tank.getFluidInTank(i).copy());
+        for (var entry:r.getInputContents(FLUID)) {
+            if (entry.chance<=0 || entry.chance!=entry.maxChance || !(entry.content instanceof FluidIngredient fluid)) return false;
+            int need=fluid.getAmount();
+            for (var stack:contents) {
+                if (stack.isEmpty() || !fluid.test(stack)) continue;
+                int n=Math.min(need,stack.getAmount());
+                stack.shrink(n);
+                need-=n;
+            }
+            for (int i=0;i<free.length && need>0;i++) {
+                var src=stock.get(i);
+                if (free[i]<=0) continue;
+                var liquid=FluidUtil.getFluidContained(src.kind()).orElse(FluidStack.EMPTY);
+                if (liquid.isEmpty() || !fluid.test(liquid) || p.fluidDock(src.kind(),liquid.getAmount())==null) continue;
+                while (free[i]>0 && need>0 && rows.size()<7) {
+                    var n=row(src,1);
+                    n.putInt("mB",liquid.getAmount());
+                    rows.add(n);
+                    free[i]--;
+                    need-=liquid.getAmount();
+                }
+            }
+            if (need>0) {
+                var kinds=fluid.getStacks();
+                faults.add("缺 "+(kinds.length==0?"流体":kinds[0].getDisplayName().getString())+" "+need+" mB 或容器不匹配");
+                if (kinds.length!=1 || kinds[0].isEmpty()) return false;
+                missing.add(new Reagent(kinds[0],need));
+            }
+        }
+        return true;
+    }
+
+    private static boolean drainReady(IndustryPort p,GTRecipe r) {
+        if (r.getOutputContents(FLUID).isEmpty()) return true;
+        if (p.drains.isEmpty()) return false;
+        var assigned=new BitSet();
+        for (var entry:r.getOutputContents(FLUID)) {
+            if (!(entry.content instanceof FluidIngredient f) || f.getStacks().length==0) return false;
+            int slot=0;
+            boolean found=false;
+            scan: for (var tank:p.tanks(false)) for (int i=0;i<tank.getTanks();i++,slot++) {
+                var here=tank.getFluidInTank(i);
+                if (!assigned.get(slot) && (here.isEmpty() || here.isFluidEqual(f.getStacks()[0]))
+                        && tank.getTankCapacity(i)-here.getAmount()>=f.getAmount()) {
+                    assigned.set(slot);
+                    found=true;
+                    break scan;
+                }
+            }
+            if (!found) return false;
+        }
+        return true;
+    }
+}

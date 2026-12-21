@@ -1,0 +1,106 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import cn.minerealms.astracivilization.storage.NpcLessons;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Mth;
+
+/**
+ * Evidence from completed work, separate from the short-lived inventory and reservation data.
+ * These scores are estimates, never permission to claim an item, enter a site or change an order.
+ */
+final class WorkLessons extends NpcLessons<HandEntity> {
+    enum Job {
+        HAUL("搬运"), MAKE("制作"), SMELT("熔炼");
+        final String label;
+        Job(String label) { this.label=label; }
+    }
+
+    private static final String KEY="WorkLessons";
+    WorkLessons(HandEntity self) { super(self); }
+
+    @Override protected CompoundTag journal(boolean write) {
+        var team=self.commander();
+        if (team==null) return null;
+        var root=self.getPersistentData();
+        if (!write && !root.contains(KEY)) return null;
+        var book=root.getCompound(KEY);
+        if (book.hasUUID("Team") && team.equals(book.getUUID("Team"))) return book;
+        if (!write) return null;
+        book=new CompoundTag();
+        book.putUUID("Team",team);
+        root.put(KEY,book);
+        return book;
+    }
+
+    // Count only intervals during active execution. Time offline, on standby, in combat or
+    // waiting for a missing chunk must not be charged as work done by the carrier.
+    static int pulse(CompoundTag task,long now) {
+        long gap=now-task.getLong("Pulse");
+        int delta=task.contains("Pulse") && gap>0 && gap<=20 ? (int)gap : 0;
+        task.putLong("Pulse",now);
+        return delta;
+    }
+
+    static void advance(CompoundTag task,int elapsed) {
+        task.putInt("Effort",Math.min(24000,task.getInt("Effort")+elapsed));
+    }
+
+    double colleague(UUID worker,Job work) {
+        return estimate("Peer",worker+"/"+work);
+    }
+
+    void feedback(HandEntity worker,Job work,boolean success,int ticks,double expected) {
+        if (self.commander()==null || !self.commander().equals(worker.commander()) || ticks<=0) return;
+        double relative=ticks/Math.max(5,expected);
+        double delta=success ? Mth.clamp(3*(relative-1)-3,-5,4) : 7;
+        String key=worker.getUUID()+"/"+work;
+        record("Peer",36,key,worker.getName().getString()+" "+work.label,success,ticks,delta);
+        var row=read("Peer",key);
+        row.putUUID("Worker",worker.getUUID());
+        row.putString("Work",work.name());
+    }
+
+    double method(String recipe) { return estimate("Plan",recipe); }
+
+    void production(String recipe,boolean ok,int ticks) {
+        if (ticks<=0 || recipe.isEmpty()) return;
+        record("Plan",32,recipe,recipe,ok,ticks,ok ? Mth.clamp((ticks-25)/10.0-1.2,-2,5) : 8);
+    }
+
+    String report() {
+        var d=journal(false);
+        if (d==null) return "";
+        var out=new StringBuilder();
+        // Only show suitable teammates from this band. Resolve their current names on request.
+        if (self.level() instanceof net.minecraft.server.level.ServerLevel level && d.contains("Peer")) {
+            var band=BandData.get(level).forHand(self.getUUID());
+            if (band!=null && band.commander.equals(self.commander())) {
+                var peers=d.getCompound("Peer");
+                var line=new java.util.StringJoiner("，");
+                for (var work:Job.values()) {
+                    double best=-.4;
+                    String name=null;
+                    for (var key:peers.getAllKeys()) {
+                        var row=peers.getCompound(key);
+                        if (!row.hasUUID("Worker") || !work.name().equals(row.getString("Work"))) continue;
+                        var who=row.getUUID("Worker");
+                        var member=band.hands.get(who);
+                        if (who.equals(self.getUUID()) || member==null) continue;
+                        double cost=estimate(row);
+                        if (cost<best) { best=cost; name=member.name; }
+                    }
+                    if (name!=null) line.add(work.label+"找"+name);
+                }
+                if (line.length()>0) out.append("\n熟悉的搭档  ").append(line);
+            }
+        }
+        for (var key:new String[]{"Peer","Road","Plan"}) {
+            if (!d.contains(key) || now()-d.getLong(key+"At")>=HORIZON
+                    || key.equals("Road") && !world().equals(d.getString("RoadWorld"))) continue;
+            out.append("\n").append(switch(key) { case "Peer" -> "分工"; case "Road" -> "路线"; default -> "工序"; })
+                    .append("  ").append(d.getString(key+"Last"));
+        }
+        return out.toString();
+    }
+}

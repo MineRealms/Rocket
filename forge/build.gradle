@@ -225,8 +225,12 @@ def dynamicsMetadata = tasks.register('dynamicsMetadata', DynamicsMetadata) {
 tasks.named('processResources', ProcessResources) {
     from(rootProject.file('../art/branding/immersiveastra-dark.png'))
     // The elevator's editable OBJ inputs are packed separately as merged GLB sectors.
-    ['standard_station', 'standard_modules', 'heavy_station', 'heavy_modules'].each { source ->
-        exclude "assets/${mod_id}/spacecraft/elevator/${source}/**"
+    def elevator = "assets/${mod_id}/spacecraft/elevator/"
+    def sources = ['standard_station', 'standard_modules', 'heavy_station', 'heavy_modules'].collect { elevator + it + '/' }
+    // The animated guide lights still sample this standalone palette swatch.
+    exclude { file ->
+        !file.directory && file.path != elevator + 'standard_station/palette/sm_cold_white.png' &&
+                sources.any { prefix -> file.path.startsWith(prefix) }
     }
     from(configurations.spaceDynamics) { into 'META-INF/jarjar' }
     from(dynamicsMetadata.flatMap { it.outputFile }) { into 'META-INF/jarjar' }

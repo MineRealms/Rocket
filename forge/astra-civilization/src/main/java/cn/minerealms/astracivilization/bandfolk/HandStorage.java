@@ -57,6 +57,7 @@ final class HandStorage {
         for (var owner : BandData.get(level).bands()) {
             if (owner != team && (key.equals(owner.strongbox) || owner.marks.containsKey(key))) return null;
             if (!owner.workOrder.isEmpty() && (owner != team || !order)) {
+                if (PlanetSupply.claimed(owner,level,key.pos())) return null;
                 for (String role : CrewOrders.SITES)
                     if (owner.workOrder.contains(role) && CrewOrders.samePlace(owner.workOrder.getCompound(role), level, key.pos()))
                         return null;
@@ -71,6 +72,30 @@ final class HandStorage {
     }
 
     static Path approach(ServerLevel level, HandEntity hand, BlockPos container) {
+        // Construction targets are empty cells. The top corners can be reached
+        // from ground two blocks below, even with both adjoining walls in place.
+        if (level.hasChunkAt(container) && level.isEmptyBlock(container) && CrewOrder.assigned(level,hand)) {
+            // A diagonal cell can look clear from its centre but leave the worker
+            // just behind the previous machine. Prefer a face and avoid planning
+            // back to the same obstructed feet over and over.
+            var near = NpcStoragePath.approach(level,hand,container);
+            if (near!=null && near.canReach() && !hand.blockPosition().equals(near.getTarget())) return near;
+            var sites = new java.util.LinkedHashSet<BlockPos>();
+            for (int dy=-2;dy<=1;dy++) for (int dx=-2;dx<=2;dx++) for (int dz=-2;dz<=2;dz++) {
+                if (dx==0 && dz==0) continue;
+                var feet=container.offset(dx,dy,dz);
+                if (feet.equals(hand.blockPosition())) continue;
+                var standing=net.minecraft.world.phys.Vec3.atBottomCenterOf(feet);
+                if (!container.closerToCenterThan(standing,2.75) || !level.hasChunkAt(feet)
+                        || !level.getFluidState(feet).isEmpty() || !level.getFluidState(feet.above()).isEmpty()
+                        || !level.getBlockState(feet.below()).isFaceSturdy(level,feet.below(),net.minecraft.core.Direction.UP))
+                    continue;
+                if (level.noCollision(hand,hand.getBoundingBox().move(standing.subtract(hand.position())))
+                        && NpcStoragePath.canReachFrom(level,hand,container,standing.add(0,hand.getEyeHeight(),0)))
+                    sites.add(feet);
+            }
+            if (!sites.isEmpty()) return hand.getNavigation().createPath(sites,0);
+        }
         var adjacent = NpcStoragePath.approach(level, hand, container);
         if (adjacent != null && adjacent.canReach() || !hand.jobs.delivery.active() && !CrewOrder.assigned(level, hand)) return adjacent;
         // At a recessed hatch, standing in the opening may be impossible. A clear view from

@@ -3,7 +3,9 @@ package cn.minerealms.ImmersiveAstra.elevator;
 import cn.minerealms.ImmersiveAstra.command.IaCommands;
 import cn.minerealms.ImmersiveAstra.space.SpaceRuntime;
 import cn.minerealms.ImmersiveAstra.core.station.StationRegions;
+import com.gregtechceu.gtceu.data.block.GTBlocks;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.GameProfileArgument;
 import net.minecraft.commands.arguments.UuidArgument;
@@ -116,7 +118,7 @@ public final class ElevatorRoutes extends SavedData {
     public static boolean guestControl(ServerPlayer player, BlockPos pos) {
         var state = player.level().getBlockState(pos);
         return state.is(ElevatorSystems.PANEL.get()) || state.is(Blocks.IRON_DOOR)
-                || state.is(Blocks.STONE_BUTTON)
+                || state.is(Blocks.STONE_BUTTON) || isWaitingHatch(player.serverLevel(), pos)
                 || MetaMachine.getMachine(player.level(),pos) instanceof ElevatorTerminalMachine;
     }
 
@@ -423,6 +425,14 @@ public final class ElevatorRoutes extends SavedData {
     }
 
     static void interact(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getHand() == InteractionHand.MAIN_HAND && event.getItemStack().isEmpty()
+                && event.getEntity() instanceof ServerPlayer user && user.isAlive() && !user.isSpectator()
+                && isWaitingHatch(user.serverLevel(), event.getPos())) {
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.SUCCESS);
+            toggleWaitingHatch(user, event.getPos());
+            return;
+        }
         if (event.getHand() == InteractionHand.MAIN_HAND && event.getItemStack().isEmpty()
                 && event.getLevel().getBlockState(event.getPos()).is(ElevatorSystems.PANEL.get())
                 && !event.getEntity().isSpectator()) {
@@ -894,7 +904,8 @@ public final class ElevatorRoutes extends SavedData {
             for (var pos : BlockPos.betweenClosed(room.offset(-2,-1,-2),room.offset(2,3,2))) {
                 if (!shell(room,pos)) continue;
                 space.setBlockAndUpdate(pos,pos.getY() == room.getY()-1
-                        ? Blocks.SMOOTH_STONE.defaultBlockState() : Blocks.GLASS.defaultBlockState());
+                        ? GTBlocks.CASING_STAINLESS_CLEAN.get().defaultBlockState()
+                        : StationSystems.WINDOW.get().defaultBlockState());
             }
             installWaitingRoomControls(space,site);
             add(route);
@@ -910,18 +921,33 @@ public final class ElevatorRoutes extends SavedData {
 
     private static void installWaitingRoomControls(ServerLevel space, BlockPos site) {
         var room = waitingRoom(site);
-        var door = Blocks.IRON_DOOR.defaultBlockState().setValue(net.minecraft.world.level.block.DoorBlock.FACING, Direction.NORTH);
-        space.setBlock(room.north(2),door,net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
-        space.setBlockAndUpdate(room.north(2).above(),door.setValue(net.minecraft.world.level.block.DoorBlock.HALF,
-                net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
-        var button = Blocks.STONE_BUTTON.defaultBlockState().setValue(net.minecraft.world.level.block.ButtonBlock.FACING,
-                Direction.WEST);
-        space.setBlockAndUpdate(room.east().north(2).above(),Blocks.SMOOTH_STONE.defaultBlockState());
-        space.setBlockAndUpdate(room.east(1).north(3).above(),button.setValue(
-                net.minecraft.world.level.block.ButtonBlock.FACING,Direction.NORTH));
-        space.setBlockAndUpdate(room.east(1).north(1).above(),button.setValue(
-                net.minecraft.world.level.block.ButtonBlock.FACING,Direction.SOUTH));
+        var door = StationSystems.LOCK.get().defaultBlockState().setValue(BlockStateProperties.AXIS, Direction.Axis.Z);
+        space.setBlockAndUpdate(room.north(2), door);
+        space.setBlockAndUpdate(room.north(2).above(), door);
         space.setBlockAndUpdate(returnPanel(site),ElevatorSystems.PANEL.get().defaultBlockState());
+    }
+
+    private static boolean isWaitingHatch(ServerLevel level, BlockPos pos) {
+        if (!level.getBlockState(pos).is(StationSystems.LOCK.get())) return false;
+        var site = siteAt(level, pos.getX(), pos.getZ());
+        if (site == null) return false;
+        var bottom = waitingRoom(site.anchor).north(2);
+        return pos.equals(bottom) || pos.equals(bottom.above());
+    }
+
+    private static void toggleWaitingHatch(ServerPlayer player, BlockPos pos) {
+        var level = player.serverLevel();
+        var site = siteAt(level, pos.getX(), pos.getZ());
+        if (site == null || !canVisit(level, site, player.getUUID())) return;
+        var bottom = waitingRoom(site.anchor).north(2);
+        var lower = level.getBlockState(bottom);
+        var upper = level.getBlockState(bottom.above());
+        if (!lower.is(StationSystems.LOCK.get()) || lower != upper) return;
+        if (lower.getValue(BlockStateProperties.OPEN)
+                && !level.getEntities(null, new net.minecraft.world.phys.AABB(bottom).expandTowards(0, 1, 0)).isEmpty()) return;
+        var next = lower.cycle(BlockStateProperties.OPEN);
+        level.setBlockAndUpdate(bottom, next);
+        level.setBlockAndUpdate(bottom.above(), next);
     }
 
     private static boolean shell(BlockPos room, BlockPos pos) {
@@ -954,6 +980,9 @@ public final class ElevatorRoutes extends SavedData {
         for (var cell : BlockPos.betweenClosed(room.offset(-2,-1,-2),room.offset(2,3,2))) {
             if (shell(room,cell)) {
                 var state = space.getBlockState(cell);
+                if (state.is(StationSystems.WINDOW.get()) || state.is(GTBlocks.CASING_STAINLESS_CLEAN.get())
+                        || state.is(StationSystems.LOCK.get()) && !state.getValue(BlockStateProperties.OPEN)) continue;
+                // Retain pressure checks for independent sites created before the bulkhead upgrade.
                 boolean closedDoor = state.is(Blocks.IRON_DOOR)
                         && !state.getValue(net.minecraft.world.level.block.DoorBlock.OPEN);
                 if (!state.is(Blocks.GLASS) && !state.is(Blocks.SMOOTH_STONE) && !closedDoor

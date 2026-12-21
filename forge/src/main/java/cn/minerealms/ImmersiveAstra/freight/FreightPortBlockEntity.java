@@ -19,6 +19,9 @@ import java.util.UUID;
 
 public final class FreightPortBlockEntity extends BlockEntity implements IUIHolder {
     private UUID owner;
+    private UUID socketId = UUID.randomUUID();
+
+    UUID socketId() { return socketId; }
     FreightSignal.Metric metric = FreightSignal.Metric.STOCK;
     FreightSignal.Operation operation = FreightSignal.Operation.AT_LEAST;
     int operand = 1;
@@ -138,6 +141,7 @@ public final class FreightPortBlockEntity extends BlockEntity implements IUIHold
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
+        if (tag.hasUUID("SocketId")) socketId = tag.getUUID("SocketId");
         if (tag.hasUUID("Owner")) owner = tag.getUUID("Owner");
         if (tag.contains("SignalMetric")) {
             metric = FreightSignal.Metric.values()[Math.floorMod(tag.getInt("SignalMetric"), FreightSignal.Metric.values().length)];
@@ -152,6 +156,7 @@ public final class FreightPortBlockEntity extends BlockEntity implements IUIHold
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
+        tag.putUUID("SocketId", socketId);
         if (owner != null) tag.putUUID("Owner", owner);
         if (role() == FreightBlocks.Role.PROCESSOR || role() == FreightBlocks.Role.RELAY) {
             tag.putInt("SignalMetric", metric.ordinal());

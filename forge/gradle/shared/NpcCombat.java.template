@@ -464,13 +464,19 @@ public final class NpcCombat {
     }
 
     @Nullable public LivingEntity supportTarget(Predicate<PathfinderMob> ally, Predicate<LivingEntity> eligible) {
+        var area = mob.getBoundingBox().inflate(NpcSight.VIEW_RANGE);
+        return supportTarget(mob.level().getEntitiesOfClass(PathfinderMob.class, area,
+                candidate -> candidate.getTarget() != null), ally, eligible);
+    }
+
+    @Nullable public LivingEntity supportTarget(List<? extends Mob> nearby, Predicate<PathfinderMob> ally,
+                                               Predicate<LivingEntity> eligible) {
         LivingEntity best = null;
         double bestDistance = Double.POSITIVE_INFINITY;
         int bestPriority = Integer.MAX_VALUE;
-        var area = mob.getBoundingBox().inflate(NpcSight.VIEW_RANGE);
-        for (var other : mob.level().getEntitiesOfClass(PathfinderMob.class, area,
-                candidate -> candidate != mob && candidate.isAlive() && !candidate.isSleeping()
-                        && candidate.getTarget() != null && ally.test(candidate))) {
+        for (var candidate : nearby) {
+            if (!(candidate instanceof PathfinderMob other) || other == mob || other.getTarget() == null
+                    || !other.isAlive() || other.isSleeping() || !ally.test(other)) continue;
             var target = other.getTarget();
             boolean beingAttacked = target instanceof Mob attacker && attacker.getTarget() == other;
             int priority = beingAttacked ? (other.getHealth() <= other.getMaxHealth() * .4f ? 0 : 1) : 2;
@@ -584,10 +590,7 @@ public final class NpcCombat {
     /** Last resort for a nearby ledge after ordinary navigation failed. */
     public boolean climbTo(ServerLevel level, LivingEntity target, Predicate<BlockPos> allowed) {
         if (!isRaised(mob, target) || !mob.onGround() || !canDig(level)) return false;
-        // Stationary entities do not always update onGround. Verify physical support
-        // directly while still ignoring flying, jumping or falling targets.
-        if (!target.onGround() && (Math.abs(target.getDeltaMovement().y) > .01
-                || !level.getBlockCollisions(target, target.getBoundingBox().move(0, -.04, 0)).iterator().hasNext())) return false;
+        if (!supported(level, target)) return false;
         // Choose a column immediately touching the ledge. A distance-only
         // check can start one tile early and strand the worker across a gap.
         int adjacent = Math.abs(mob.getBlockX() - target.getBlockX()) + Math.abs(mob.getBlockZ() - target.getBlockZ());
@@ -645,12 +648,19 @@ public final class NpcCombat {
         return digBlock(level, target, footing);
     }
 
+    // Stationary targets may have a stale onGround flag. Never chase the support of a flying target.
+    private static boolean supported(ServerLevel level, LivingEntity target) {
+        return target.onGround() || Math.abs(target.getDeltaMovement().y) <= .01
+                && level.getBlockCollisions(target, target.getBoundingBox().move(0, -.04, 0)).iterator().hasNext();
+    }
+
     public boolean digRaisedSupport(ServerLevel level, LivingEntity target) {
-        if (!isRaised(mob, target) || !target.onGround() || !canDig(level)) return false;
+        if (!isRaised(mob, target) || !canDig(level) || !supported(level, target)) return false;
         var feet = target.blockPosition();
         int highest = Math.min(feet.getY() - 2, mob.getBlockY() + 3);
-        for (int y = highest; y >= mob.getBlockY() - 1; y--) {
-            var support = feet.atY(y);
+        // Start at street level. Cutting at head height leaves a new obstacle in the street.
+        for (int y = mob.getBlockY(); y <= highest + 1; y++) {
+            var support = feet.atY(y > highest ? mob.getBlockY() - 1 : y);
             if (!reservedForOther(level, support) && canReachBlock(level, target, support)
                     && !isolatedPillarAbove(level, target, support).isEmpty()) {
                 stopBow();
@@ -661,7 +671,7 @@ public final class NpcCombat {
     }
 
     @Nullable private BlockPos reachableFooting(ServerLevel level, LivingEntity target) {
-        if (!isRaised(mob, target) || !target.onGround()) return null;
+        if (!isRaised(mob, target) || !supported(level, target)) return null;
         var footing = target.getOnPos();
         return canReachBlock(level, target, footing) && !reservedForOther(level, footing) ? footing : null;
     }

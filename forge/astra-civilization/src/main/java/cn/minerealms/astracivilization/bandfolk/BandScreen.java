@@ -59,7 +59,9 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
         }
         if (page == BandMenu.Page.GUIDE) return;
         if (page == BandMenu.Page.TERRAIN) {
-            enumButtons("terrain", HandTerrain.Kind.values(), 11, 64);
+            var kinds = HandTerrain.Kind.values();
+            for (int i = 0; i < kinds.length; i++)
+                button(11, 60 + 14 * i, 140, 13, term("terrain", kinds[i].name()), 20 + i, false);
             button(11, 159, 130, 17, tr("cancel_terrain"), BandMenu.CANCEL_TERRAIN_BUTTON, false);
             return;
         }
@@ -177,7 +179,18 @@ public final class BandScreen extends AbstractContainerScreen<BandMenu> {
             if (menu.data.contains("project"))
                 g.drawString(font, tr("project_progress", term("terrain", menu.data.getString("project")),
                         menu.data.getInt("projectCursor"), menu.data.getInt("projectSize")), 167, 49, INK, false);
-            g.drawWordWrap(font, tr("terrain_guide"), 167, 64, 126, MUTED);
+            var data = menu.data;
+            if (data.contains("resource")) {
+                var report = Component.empty().append(Component.translatable(data.getString("resource")))
+                        .append("\n").append(data.getString("at"));
+                if (data.contains("grade"))
+                    report.append("\n").append(term("rarity", data.getString("grade")));
+                if (data.contains("percent")) report.append("  " + data.getInt("percent") + "%");
+                if (data.contains("gatherStatus"))
+                    report.append("\n").append(Component.translatable("bandfolk.terrain." + data.getString("gatherStatus"),
+                            tr("worker"), data.getString("at")));
+                g.drawWordWrap(font, report, 167, 64, 126, MUTED);
+            } else g.drawWordWrap(font, tr("terrain_guide"), 167, 64, 126, MUTED);
         } else if (page == BandMenu.Page.ORDERS) {
             g.drawString(font,tr("current_order",term("order",menu.data.getString("order"))),11,49,INK,false);
             g.drawString(font,tr("marks",menu.data.getInt("marks")),167,49,MUTED,false);

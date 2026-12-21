@@ -62,16 +62,16 @@ final class ErrandCommand {
         if (player.isSpectator() || !player.isAlive()) return 0;
         String text = message.strip();
         if (text.length() > 160 || text.isEmpty() || text.equals("帮助"))
-            return reply(player, "找附近处于干活状态的搬运伙计。示例 /ia errand 天黑前把8份小麦送到厨房。也可输入 进度、取消、确认、住所、取消住所。");
+            return reply(player, "找附近处于干活状态的受雇伙计。示例 /ia errand 天黑前把8份小麦送到厨房。也可输入 进度、取消、确认、住所、取消住所。");
         var level = player.serverLevel();
         var data = BandData.get(level);
         var workers = level.getEntitiesOfClass(HandEntity.class, player.getBoundingBox().inflate(12), h -> {
             var band = data.forHand(h.getUUID());
             return h.isAlive() && h.distanceToSqr(player) <= 144 && player.hasLineOfSight(h)
-                    && band != null && band.canManage(player.getUUID()) && h.profession() == BandData.Profession.HAULER;
+                    && band != null && band.canManage(player.getUUID()) && band.commander.equals(h.commander());
         });
         workers.sort(Comparator.comparingDouble(h -> h.distanceToSqr(player)));
-        if (workers.isEmpty()) return reply(player, "12 格内没看到你有权指挥的搬运伙计。");
+        if (workers.isEmpty()) return reply(player, "12 格内没看到你有权指挥的受雇伙计。");
         if (text.equals("住所") || text.equals("取消住所")) return quarters(player, workers.get(0), text.equals("取消住所"));
         if (text.equals("进度") || text.equals("取消")) {
             boolean cancel = text.equals("取消");
@@ -85,7 +85,7 @@ final class ErrandCommand {
                 else reply(player, hand.getName().getString() + "  " + job.status());
                 if (cancel) return 1;
             }
-            if (!found) return reply(player, cancel ? "附近没有可取消的任务。" : "附近的搬运伙计没有送货记录。");
+            if (!found) return reply(player, cancel ? "附近没有可取消的任务。" : "附近的伙计没有送货记录。");
             return 1;
         }
         var pending = PENDING.get(player);
@@ -104,6 +104,8 @@ final class ErrandCommand {
             return interpret(player, workers.get(0).getUUID(), text);
         }
         PENDING.remove(player);
+        workers.sort(Comparator.comparingDouble(h -> h.distanceTo(player) + h.mind.assignmentCost(HandMind.Skill.DELIVER)
+                - (h.profession() == BandData.Profession.HAULER ? 1.5 : 0)));
         Reason failure = Reason.WRONG_ORDER;
         for (var hand : workers) {
             var band = data.forHand(hand.getUUID());

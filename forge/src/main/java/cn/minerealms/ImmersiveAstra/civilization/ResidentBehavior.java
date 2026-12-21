@@ -2,6 +2,10 @@ package cn.minerealms.ImmersiveAstra.civilization;
 
 import cn.minerealms.ImmersiveAstra.IA;
 import cn.minerealms.ImmersiveAstra.storage.NpcAid;
+import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
+import cn.minerealms.ImmersiveAstra.storage.NpcSocial;
+import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeGuard;
+import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeMerchant;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeLaw;
 import cn.minerealms.ImmersiveAstra.frontier.exchange.ExchangeSecurity;
 import cn.minerealms.ImmersiveAstra.storage.NpcCombat;
@@ -85,6 +89,7 @@ public final class ResidentBehavior {
     public interface Resident {
         @Nullable ResidentBehavior residentBehavior();
         default int territoryLeaderPriority() { return 0; }
+        default boolean onPersonalErrand() { return false; }
         @Nullable default Species leadershipSpecies() {
             var behavior = residentBehavior();
             if (behavior == null || behavior.role == Role.MACHINE || behavior.role == Role.GUARD) return null;
@@ -121,10 +126,13 @@ public final class ResidentBehavior {
     private final NpcRescue rescue;
     private SimpleContainer supplies;
     private int useAgain, recoveredAfter, lastInjury;
+    private final ResidentMind learning;
     private AlienTerritory.Claim claim;
+    private AlienSettlementLaw.District district;
     private long nextClaim;
     private BlockPos claimCenter;
     private boolean busy;
+    private AlienFarming farming;
 
     public ResidentBehavior(PathfinderMob mob, Community community, Role role) {
         this(mob, community, role, () -> true);
@@ -135,11 +143,14 @@ public final class ResidentBehavior {
         this.community = community;
         this.role = role;
         this.active = active;
+        learning = new ResidentMind(mob);
+        learning.social.life.supplies(this::inventory, !biological());
+        learning.social.life.duty(role == Role.GUARD || role == Role.MACHINE);
         aid = new NpcAid<>(mob, PathfinderMob.class, other -> of(other).aid);
         combat = new NpcCombat(mob, () -> List.of(inventory()), this::mayClearObstruction);
         emergency = new NpcEmergency(mob, () -> List.of(inventory())).woodworking(
                 worker -> worker == mob ? inventory() : belongsToMyGroup(worker) ? of(worker).inventory() : null,
-                ResidentBehavior::storage, this::canDoCivilianWork);
+                ResidentBehavior::storage, this::canDoCivilianWork).learn(new ResidentMind(mob));
         rescue = new NpcRescue(mob, () -> List.of(inventory()), () -> true, pos -> {
             var level = (ServerLevel) mob.level();
             return AlienTerritory.permitsRescue(level, district(level), pos);
@@ -150,11 +161,23 @@ public final class ResidentBehavior {
         goals.addGoal(-2, new AvoidBlast());
         goals.addGoal(-1, new EmergencyResponse(true));
         goals.addGoal(0, new TerritoryDefense());
+        // The server-side coordinator owns navigation only for a short, renewable emergency shift.
+        goals.addGoal(0, new Goal() {
+            { setFlags(EnumSet.of(Flag.MOVE)); }
+            @Override public boolean canUse() {
+                return mob.getPersistentData().contains("BandfolkResponse") && mob.getTarget()==null
+                        && mob.getPersistentData().getCompound("BandfolkResponse").getLong("Until")>mob.level().getGameTime();
+            }
+        });
         if (role == Role.CASTER || role == Role.GUARD || role == Role.TERRITORY_ONLY)
             goals.addGoal(0, new RaisedTargetDefense());
         goals.addGoal(1, new Defend(!hasGeneralDefense()));
         goals.addGoal(1, new TerrainRecovery());
-        goals.addGoal(3, new AlienFarming(mob, this));
+        farming = new AlienFarming(mob, this);
+        goals.addGoal(3, farming);
+        if (role == Role.CIVILIAN || role == Role.TERRITORY_ONLY)
+            goals.addGoal(9, learning.social.life.stroll(() -> active() && !mob.isBaby() && mob.hasRestriction()
+                    && available(mob, this) && !needsCare() && !ResidentRest.night(mob.level())));
         if (role == Role.TERRITORY_ONLY) {
             goals.addGoal(1, new EmergencyResponse(false));
             return;
@@ -268,13 +291,14 @@ public final class ResidentBehavior {
             nextClaim = level.getGameTime() + 100 + (mob.getId() & 31);
             claimCenter = mob.getRestrictCenter().immutable();
             claim = AlienTerritory.choose(level, mob);
+            district = claim == null ? null : new AlienSettlementLaw.District(community, claim);
         }
         return claim;
     }
 
     @Nullable AlienSettlementLaw.District district(ServerLevel level) {
         var territory = !mob.isNoAi() && mob.level() == level ? claim(level) : null;
-        return territory == null ? null : new AlienSettlementLaw.District(community, territory);
+        return territory == null ? null : district;
     }
 
     public boolean wantsToDefend(Player player) {
@@ -309,12 +333,22 @@ public final class ResidentBehavior {
 
     public static class TallEnemyTargetGoal<T extends LivingEntity> extends NearestAttackableTargetGoal<T> {
         private final TargetingConditions raisedConditions;
+        private final int interval;
+        private int nextScan;
 
         public TallEnemyTargetGoal(PathfinderMob mob, Class<T> type, int interval, Predicate<LivingEntity> hostile) {
-            super(mob, type, interval, true, false, target ->
+            super(mob, type, 0, true, false, target ->
                     hostile.test(target) && (!(target instanceof NeutralMob neutral) || neutral.isAngryAt(mob))
                             && NpcCombat.canNotice(mob, target));
+            this.interval = Math.max(1, interval);
             raisedConditions = targetConditions.copy().range(-1).ignoreLineOfSight();
+        }
+
+        @Override public boolean canUse() {
+            if (mob.tickCount < nextScan) return false;
+            // Bound the delay for a visible enemy. Keep the average scan rate and stagger later checks.
+            nextScan = mob.tickCount + interval + (mob.getId() & 3);
+            return super.canUse();
         }
 
         @Override protected double getFollowDistance() { return NpcSight.VIEW_RANGE; }
@@ -388,6 +422,20 @@ public final class ResidentBehavior {
         combat.stopBow();
         combat.stopDig();
         combat.clearMovement();
+    }
+
+    // Local volunteers can share supplies and operate an authorized interface. This never hires them.
+    public static boolean volunteer(PathfinderMob mob) {
+        var mind=of(mob);
+        return mind!=null && mind.community!=Community.PROXIMA_FUNGI && mind.active()
+                && !mob.isBaby() && mob.isAlive() && !mob.isSleeping() && mob.getTarget()==null
+                && available(mob,mind);
+    }
+
+    public static boolean sponsor(PathfinderMob mob, ItemStack sample) {
+        var mind = of(mob);
+        return mind != null && mind.active() && available(mob,mind) && mob.isAlive() && mob.getTarget()==null
+                && mind.learning.social.life.sponsor(sample);
     }
 
     SimpleContainer inventory() {
@@ -491,16 +539,81 @@ public final class ResidentBehavior {
         return true;
     }
 
+    @Nullable private static NpcSocial social(PathfinderMob mob) {
+        if (mob instanceof ExchangeGuard guard) return guard.social();
+        if (mob instanceof ExchangeMerchant trader) return trader.social();
+        var behavior = of(mob);
+        if (behavior == null) return null;
+        behavior.learning.social.life.duty(behavior.role == Role.GUARD || behavior.role == Role.MACHINE
+                || ExchangeSecurity.staff(mob));
+        return behavior.learning.social;
+    }
+
+    @Nullable private static NpcSocial companion(PathfinderMob self, PathfinderMob other, boolean leisure) {
+        var peer = social(other);
+        if (peer == null) return null;
+        var b = of(other);
+        if (leisure && !available(other, b)) return null;
+        if (ExchangeSecurity.staff(self) || ExchangeSecurity.staff(other))
+            return ExchangeSecurity.staff(self) && ExchangeSecurity.staff(other) ? peer : null;
+        if (self instanceof ExchangeMerchant || other instanceof ExchangeMerchant)
+            return self instanceof ExchangeMerchant && other instanceof ExchangeMerchant ? peer : null;
+        var a = of(self);
+        return a != null && a.active() && a.sameGroup(b) && b.active() ? peer : null;
+    }
+
+    private static boolean available(PathfinderMob mob, @Nullable ResidentBehavior mind) {
+        if (mob instanceof net.minecraft.world.item.trading.Merchant trader && trader.getTradingPlayer() != null)
+            return false;
+        if (mob instanceof Resident r && r.onPersonalErrand()) return false;
+        return mind == null || (mind.active() || ExchangeSecurity.staff(mob)) && !mind.busy
+                && (mind.farming == null || !mind.farming.working()) && !mind.aid.assigned()
+                && !mind.emergency.hasLiveFuse() && !mind.emergency.isWorking() && !mind.emergency.isEvading()
+                && !mind.rescue.isRecovering();
+    }
+
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void rememberAttack(net.minecraftforge.event.entity.living.LivingDamageEvent event) {
+        if (event.getAmount() <= 0 || !(event.getEntity() instanceof PathfinderMob mob)
+                || !(mob.level() instanceof ServerLevel level) || !(event.getSource().getEntity() instanceof LivingEntity attacker)
+                || event.getSource().is(net.minecraft.world.damagesource.DamageTypes.THORNS)) return;
+        var memory = social(mob);
+        if (memory != null && memory.offended(attacker, false))
+            memory.witnesses(level, PathfinderMob.class, attacker, peer -> companion(mob, peer, false));
+    }
+
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public static void rememberLoss(net.minecraftforge.event.entity.living.LivingDeathEvent event) {
+        if (!(event.getEntity() instanceof PathfinderMob lost) || !(lost.level() instanceof ServerLevel level)
+                || social(lost) == null) return;
+        for (var peer : level.getEntitiesOfClass(PathfinderMob.class, lost.getBoundingBox().inflate(12),
+                e -> e != lost && e.isAlive() && !e.isNoAi() && !e.isSleeping())) {
+            var memory = companion(lost, peer, false);
+            if (memory != null && memory.bond(lost.getUUID()) > 0 && NpcCombat.canNotice(peer, lost))
+                memory.mourn(lost);
+        }
+    }
+
     @SubscribeEvent
     public static void tick(LivingEvent.LivingTickEvent event) {
-        if (!(event.getEntity() instanceof PathfinderMob mob) || !(mob instanceof Resident)
+        if (!(event.getEntity() instanceof PathfinderMob mob) || !(mob instanceof Resident
+                || mob instanceof ExchangeGuard || mob instanceof ExchangeMerchant)
                 || !(mob.level() instanceof ServerLevel level) || mob.isNoAi() || !mob.isAlive()) return;
         var mind = of(mob);
+        if (mob.tickCount >= 80 && (mob.tickCount + mob.getId()) % 40 == 0 && available(mob, mind)) {
+            var memory = social(mob);
+            if (memory != null) memory.idle(level, PathfinderMob.class, peer -> companion(mob, peer, true));
+        }
         if (mind == null) return;
         var target = mob.getTarget();
         boolean defending = target != null && target.isAlive() && !mob.isSleeping();
         if (mob.isAggressive() != defending) mob.setAggressive(defending);
         if (mob.tickCount % 20 != (mob.getId() & 15)) return;
+        if (mind.lastInjury != mob.getLastHurtByMobTimestamp()) {
+            mind.learning.injury();
+            mind.recoveredAfter = 0;
+            mind.lastInjury = mob.getLastHurtByMobTimestamp();
+        }
 
         equipResident(mob);
         var district = mind.district(level);
@@ -513,12 +626,11 @@ public final class ResidentBehavior {
 
     private void tickSupplies(ServerLevel level) {
         if (role == Role.TERRITORY_ONLY) return;
-        if (lastInjury != mob.getLastHurtByMobTimestamp() || mob.getTarget() != null || !needsCare()) recoveredAfter = 0;
+        if (mob.getTarget() != null || !needsCare()) recoveredAfter = 0;
         else if ((recoveredAfter += 20) >= 600) {
             mob.heal(1);
             recoveredAfter = 0;
         }
-        lastInjury = mob.getLastHurtByMobTimestamp();
         if (mob.isSleeping() || trading()) return;
         boolean critical = mob.getHealth() <= mob.getMaxHealth() * .4f;
         boolean treated = (!aid.assigned() || critical) && treat(inventory());
@@ -567,7 +679,7 @@ public final class ResidentBehavior {
                 });
             }
         }
-        found.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(mob.position())));
+        learning.rankStores(found);
         return found;
     }
 
@@ -646,8 +758,8 @@ public final class ResidentBehavior {
         private boolean eligible(PathfinderMob other) {
             var mind = of(other);
             return mind != null && mind.active() && mind.role != Role.TERRITORY_ONLY && mind.biological() == biological()
-                    && sameGroup(mind) && !other.isSleeping() && !mind.trading() && other.getTarget() == null
-                    && mind.needsCare() && mob.getHealth() / mob.getMaxHealth() > other.getHealth() / other.getMaxHealth();
+                    && !other.isSleeping() && !mind.trading() && other.getTarget() == null && mind.needsCare()
+                    && mob.getHealth() / mob.getMaxHealth() > other.getHealth() / other.getMaxHealth() && sameGroup(mind);
         }
 
         @Override public boolean canUse() {
@@ -661,7 +773,7 @@ public final class ResidentBehavior {
                 if (findBox(level, stores, candidate -> medicine(candidate) >= 0)) return true;
             }
             if (!urgent) {
-                patient = aid.select(level, true, this::eligible);
+                patient = aid.select(level, true, this::eligible, learning::careCost);
                 if (patient != null) {
                     var care = of(patient);
                     if (care.medicine(inventory()) >= 0) return true;
@@ -711,6 +823,7 @@ public final class ResidentBehavior {
                     box = pos;
                     return true;
                 }
+                learning.blocked(pos);
             }
             return false;
         }
@@ -729,7 +842,11 @@ public final class ResidentBehavior {
             busy = true;
             if (drop != null) NpcLoot.reserve(drop, mob);
             deadline = mob.tickCount + 145;
-            if (route != null && !mob.getNavigation().moveTo(route, .85)) done = true;
+            if (box != null) learning.depart(box);
+            if (route != null && !mob.getNavigation().moveTo(route, .85)) {
+                learning.arrive(false);
+                done = true;
+            }
         }
 
         @Override public boolean canContinueToUse() {
@@ -740,7 +857,12 @@ public final class ResidentBehavior {
             var level = (ServerLevel) mob.level();
             if (patient != null && aid.select(level, true, this::eligible) != patient) { done = true; return; }
             if (box != null) {
-                if (!reaches(level, box)) { done = mob.getNavigation().isDone(); return; }
+                if (!reaches(level, box)) {
+                    done = mob.getNavigation().isDone();
+                    if (done && level.hasChunkAt(box)) learning.arrive(false);
+                    return;
+                }
+                learning.arrive(true);
                 var container = storage(level, box);
                 if (container == null || !ForgeEventFactory.getMobGriefingEvent(level, mob)) { done = true; return; }
                 boolean used;
@@ -763,6 +885,7 @@ public final class ResidentBehavior {
             } else if (patient != null) {
                 if (aid.inReach(patient)) {
                     if (of(patient).treat(inventory())) {
+                        learning.aided(patient, mob.tickCount + 145 - deadline);
                         mob.getLookControl().setLookAt(patient);
                         mob.swing(InteractionHand.MAIN_HAND);
                     }
@@ -786,6 +909,9 @@ public final class ResidentBehavior {
 
         @Override public void stop() {
             busy = false;
+            if (box != null && mob.tickCount >= deadline && calm() && mob.level().hasChunkAt(box))
+                learning.arrive(false);
+            else learning.interrupt();
             releaseRoute();
             aid.stop();
             box = null;
@@ -1065,12 +1191,22 @@ public final class ResidentBehavior {
                 boolean resting = role == Role.CIVILIAN && ResidentRest.night(level);
                 boolean armedAtRange = !respondToThreatsOnly && !resting && combat.hasUsableBow();
                 var area = mob.getBoundingBox().inflate(NpcSight.VIEW_RANGE);
-                target = combat.supportTarget(ResidentBehavior.this::belongsToMyGroup, other -> legalTarget(other)
+                // A single spatial query for both ally distress and direct threats.
+                var nearby = level.getEntitiesOfClass(Mob.class, area, other -> other != mob
+                        && (other.getTarget() != null || threatening(other, armedAtRange, resting)));
+                if (nearby.isEmpty()) return false;
+                target = combat.supportTarget(nearby, ResidentBehavior.this::belongsToMyGroup, other -> legalTarget(other)
                         && (other instanceof Enemy || other instanceof ServerPlayer player && wantsToDefend(player)));
-                if (target == null) target = level.getEntitiesOfClass(Mob.class, area,
-                                other -> other != mob && threatening(other, armedAtRange, resting)
-                                        && legalTarget(other) && NpcCombat.canNotice(mob, other))
-                        .stream().min(Comparator.comparingDouble(mob::distanceToSqr)).orElse(null);
+                if (target == null) {
+                    double best = Double.POSITIVE_INFINITY;
+                    for (var other : nearby) {
+                        double distance = mob.distanceToSqr(other);
+                        if (distance >= best || other.getTarget() != null && !threatening(other, armedAtRange, resting)
+                                || !legalTarget(other) || !NpcCombat.canNotice(mob, other)) continue;
+                        target = other;
+                        best = distance;
+                    }
+                }
             }
             return target != null;
         }

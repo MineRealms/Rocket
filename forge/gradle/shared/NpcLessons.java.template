@@ -1,0 +1,102 @@
+package @PACKAGE@;
+
+import java.util.Comparator;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.PathfinderMob;
+
+/** Same bounded, expiring estimates in both mods. The owner defines the scope of the journal. */
+public abstract class NpcLessons<T extends PathfinderMob> {
+    protected static final int HORIZON=48000;
+    protected final T self;
+
+    protected NpcLessons(T self) { this.self=self; }
+
+    protected long now() { return self.level().getGameTime(); }
+    protected String world() { return self.level().dimension().location().toString(); }
+    protected abstract CompoundTag journal(boolean write);
+
+    protected CompoundTag read(String group,String key) {
+        var book=journal(false);
+        if (book==null || !book.contains(group)) return null;
+        var rows=book.getCompound(group);
+        return rows.contains(key) ? rows.getCompound(key) : null;
+    }
+
+    private double freshness(CompoundTag row) {
+        return row==null ? 0 : Mth.clamp(1-(now()-row.getLong("When"))/(double)HORIZON,0,1);
+    }
+
+    // A recent result can reverse an old trend. Retain totals for inspection, but don't let a
+    // veteran with thousands of old successes drown out a change in the world.
+    protected void record(String group,int limit,String key,String label,boolean ok,int ticks,double delta) {
+        var book=journal(true);
+        if (book==null) return;
+        var rows=book.getCompound(group);
+        if (!book.contains(group)) book.put(group,rows);
+        if (!rows.contains(key) && rows.size()>=limit)
+            rows.getAllKeys().stream().min(Comparator.comparingLong(k -> rows.getCompound(k).getLong("When")))
+                    .ifPresent(rows::remove);
+        var row=rows.getCompound(key);
+        double old=freshness(row);
+        if (old==0) row=new CompoundTag();
+        int n=row.getInt("Count");
+        double inertia=n==0 ? 0 : .52*old;
+        row.putDouble("Cost",inertia*row.getDouble("Cost")+(1-inertia)*delta);
+        row.putInt("Count",Math.min(1000000,n+1));
+        if (ok) row.putInt("Success",Math.min(1000000,row.getInt("Success")+1));
+        row.putInt("Ticks",(int)Math.round((row.getInt("Ticks")*(double)n+ticks)/(n+1)));
+        row.putLong("When",now());
+        rows.put(key,row);
+        book.putString(group+"Last",label+"  成功 "+row.getInt("Success")+"/"+row.getInt("Count")
+                +"  平均 "+row.getInt("Ticks")+" 刻"+(ok ? "" : "  上次受阻"));
+        book.putLong(group+"At",now());
+    }
+
+    protected double estimate(String group,String key) {
+        return estimate(read(group,key));
+    }
+
+    protected double estimate(CompoundTag row) {
+        if (row==null) return 0;
+        double confidence=1-1.0/(1+row.getInt("Count"));
+        return row.getDouble("Cost")*confidence*freshness(row);
+    }
+
+    private String path(BlockPos from,BlockPos to) {
+        return world()+"/"+(from.getX()>>3)+"/"+(from.getY()>>3)+"/"+(from.getZ()>>3)+"/"+to.asLong();
+    }
+
+    public boolean sameLeg(BlockPos a,BlockPos b,BlockPos to) {
+        return path(a,to).equals(path(b,to));
+    }
+
+    // A receipt proves the store is reachable from somewhere. If the worker started
+    // elsewhere, retire the veto without inventing an outbound travel time.
+    public void reconsider(BlockPos bench,BlockPos store) {
+        var old=read("Road",path(bench,store));
+        if (old!=null && !old.getBoolean("Open")) old.putDouble("Cost",0);
+    }
+
+    public double routeCost(BlockPos from,BlockPos to) {
+        var key=path(from,to);
+        var row=read("Road",key);
+        if (row==null) return 0;
+        return estimate(row)*Mth.clamp(1-(now()-row.getLong("When"))/6000.0,0,1);
+    }
+
+    public void route(BlockPos from,BlockPos to,boolean reached,int ticks) {
+        if (ticks<=0 || journal(true)==null) return;
+        String key=path(from,to);
+        var last=read("Road",key);
+        if (!reached && last!=null && !last.getBoolean("Open") && now()-last.getLong("When")<100) return;
+        double travel=Math.max(5,(Math.sqrt(from.distSqr(to))-2)*5);
+        // Evidence that a closed route has reopened supersedes the old obstruction.
+        if (reached && last!=null && !last.getBoolean("Open")) last.putDouble("Cost",0);
+        record("Road",32,key,to.toShortString(),reached,ticks,
+                reached ? Mth.clamp((ticks-travel)/5,-3,10) : 21);
+        read("Road",key).putBoolean("Open",reached);
+        journal(true).putString("RoadWorld",world());
+    }
+}

@@ -20,6 +20,13 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
 public final class ExchangeGuard extends PathfinderMob {
+    private final cn.minerealms.ImmersiveAstra.storage.ResidentMind learning =
+            new cn.minerealms.ImmersiveAstra.storage.ResidentMind(this);
+
+    public cn.minerealms.ImmersiveAstra.storage.NpcSocial social() {
+        learning.social.life.duty(true);
+        return learning.social;
+    }
     private int rating, nextRoute, stuckTicks;
     private BlockPos post;
     private double bestDistance = Double.MAX_VALUE;
@@ -91,12 +98,14 @@ public final class ExchangeGuard extends PathfinderMob {
         super.aiStep();
         if (level().isClientSide || post == null || isNoAi() || !isAlive()) return;
         if (getTarget() != null || isPassenger() || isLeashed()) {
+            learning.interrupt();
             resetReturn();
             return;
         }
         var home = Vec3.atBottomCenterOf(post);
         double distance = distanceToSqr(home);
         if (distance <= .25) {
+            learning.arrive(true);
             if (!getNavigation().isDone()) getNavigation().stop();
             resetReturn();
             return;
@@ -111,14 +120,18 @@ public final class ExchangeGuard extends PathfinderMob {
                 && level().noCollision(this, getBoundingBox().move(home.subtract(position())))
                 && level().getEntities(this, getBoundingBox().move(home.subtract(position()))).isEmpty()) {
             getNavigation().stop();
+            learning.arrive(false);
             teleportTo(home.x, home.y, home.z);
             resetReturn();
         } else if (distance < 2.25 && Math.abs(home.y - getY()) < .5) {
             getNavigation().stop();
             getMoveControl().setWantedPosition(home.x, home.y, home.z, .7);
         } else if (tickCount >= nextRoute && getNavigation().isDone()) {
-            nextRoute = tickCount + 15;
-            getNavigation().moveTo(home.x, home.y, home.z, 1);
+            learning.arrive(false);
+            // Back off only the failed path search. Never move the post or expand the patrol floor.
+            nextRoute = tickCount + 15 + (int) Math.max(0, learning.routeCost(blockPosition(), post));
+            learning.depart(post);
+            if (!getNavigation().moveTo(home.x, home.y, home.z, 1)) learning.arrive(false);
         }
     }
 

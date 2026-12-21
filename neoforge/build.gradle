@@ -108,7 +108,7 @@ def translations = tasks.register('translations') {
 tasks.named('processResources') {
     from(rootProject.file('../art/branding/immersiveastra-dark.png'))
     from translations
-    from(new File(legacy, 'src/main/resources')) { include 'data/immersiveastra/**/asteroid_belt.json', 'data/immersiveastra/damage_type/expedition_*.json', 'data/immersiveastra/celestial/**', 'data/immersiveastra/heavy_ground_structure.json' }
+    from(new File(legacy, 'src/main/resources')) { include 'data/immersiveastra/**/asteroid_belt.json', 'data/immersiveastra/damage_type/expedition_*.json', 'data/immersiveastra/celestial/**', 'data/immersiveastra/heavy_ground_structure.json', 'data/immersiveastra/heavy_titan_fitout.json', 'data/immersiveastra/heavy_kepler.json' }
     from(new File(legacy, 'src/main/resources')) {
         ['ceres', 'jupiter_orbit', 'io', 'europa', 'ganymede', 'saturn_rings',
          'enceladus', 'titan', 'pluto', 'barnarda_c'].each { target ->
@@ -132,6 +132,8 @@ tasks.named('processResources') {
         include 'blockstates/*whiteboard.json', 'models/block/*whiteboard.json', 'models/item/*whiteboard.json', 'textures/block/*whiteboard*.png'
         include 'textures/item/frontier/spring*.png', 'textures/item/frontier/hull*.png', 'textures/item/frontier/track*.png'
         include 'models/block/belt_*.json', 'textures/block/belt_*.png', 'textures/item/belt_*.png'
+        include 'blockstates/elevator_service_ladder.json', 'models/block/elevator_service_ladder.json',
+                'textures/block/elevator_service_ladder*.png'
         include 'shipyard/*.glb','shipyard/*.png','mining/*.glb','spacecraft/elevator/compiled/**','spacecraft/elevator/*_station/palette/*.png'
         include 'spacecraft/elevator/*_modules/*_pod_*.obj', 'shaders/**', 'textures/environment/**',
                 'textures/effect/**','textures/item/orbital_magic/**','sounds/**','sounds.json'

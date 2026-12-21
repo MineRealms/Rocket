@@ -21,6 +21,18 @@ import static cn.minerealms.astracivilization.bandfolk.CrewOrderTests.*;
 /** A real GT line, not a mocked recipe or a timer that creates output. */
 final class FactoryChecks {
     static void factory(GameTestHelper t,boolean moon,boolean flight) {
+        factory(t,moon,flight,false);
+    }
+
+    static void factory(GameTestHelper t,boolean moon,boolean flight,boolean fallback) {
+        factory(t,moon,flight,fallback,false);
+    }
+
+    static void factory(GameTestHelper t,boolean moon,boolean flight,boolean fallback,boolean cooperate) {
+        factory(t,moon,flight,fallback,cooperate,false);
+    }
+
+    static void factory(GameTestHelper t,boolean moon,boolean flight,boolean fallback,boolean cooperate,boolean economy) {
         var level = t.getLevel();
         level.setDayTime(2000);
         var base = t.absolutePos(new BlockPos(2,1,3)).atY(230);
@@ -37,8 +49,42 @@ final class FactoryChecks {
         var wire = new ItemStack(ForgeRegistries.ITEMS.getValue(ResourceLocation.parse("gtceu:copper_single_wire")));
         var dest = box(level,band,"交付箱",base.west(),wire.copyWithCount(4));
         var store = box(level,band,"仓库",base.east(4),wire.copyWithCount(6));
-        store.setItem(1,new ItemStack(Items.COPPER_INGOT,5));
-        var tools = box(level,band,"工具箱",base.east(6).north(2),ItemStack.EMPTY);
+        var raw = fallback ? box(level,band,"仓库2",base.east(3).north(2),ItemStack.EMPTY) : store;
+        raw.setItem(1,new ItemStack(Items.COPPER_INGOT,cooperate?2:5));
+        var bench=cooperate ? box(level,band,Workshop.BOX,base.east().south(2),ItemStack.EMPTY) : null;
+        var helper=cooperate ? hand(level,band,base.east(2),Profession.WARDEN) : null;
+        if (cooperate) {
+            level.setBlockAndUpdate(base.east().south(3),Blocks.CRAFTING_TABLE.defaultBlockState());
+            var furnace=base.south(2);
+            level.setBlockAndUpdate(furnace,Blocks.FURNACE.defaultBlockState());
+            CrewOrders.bind(book,WorkshopFurnace.KEY,level,furnace,Direction.UP);
+            store.setItem(2,new ItemStack(Items.RAW_COPPER,3));
+            store.setItem(3,new ItemStack(Items.COAL));
+            var row=new ItemStack(Items.COPPER_INGOT).save(new net.minecraft.nbt.CompoundTag());
+            row.putString("Box","仓库");
+            row.putInt("Min",2);
+            var keep=new net.minecraft.nbt.CompoundTag();
+            keep.put("S1",row);
+            book.put("Keep",keep);
+        }
+        var counter=economy ? box(level,band,Demand.MARKET,base.east(2).south(2),FactoryGT.tape().copyWithCount(2)) : null;
+        if (economy) {
+            box(level,band,Workshop.BOX,base.east().south(2),new ItemStack(Items.EMERALD,2));
+            Demand.configure(band,band.commander,new String[]{"采购","2","1"},FactoryGT.tape());
+            store.setItem(2,new ItemStack(Items.TORCH,3));
+        }
+        var primary = box(level,band,"工具箱",base.east(6).north(2),ItemStack.EMPTY);
+        var tools = fallback ? box(level,band,"备件箱",base.east(7).south(3),ItemStack.EMPTY) : primary;
+        if (fallback) {
+            var stock=new ItemStack(Items.COPPER_INGOT);
+            box(level,band,"原料箱",base.east(7).north(2),stock.copy());
+            var limit=stock.save(new net.minecraft.nbt.CompoundTag());
+            limit.putString("Box","原料箱");
+            limit.putInt("Min",1);
+            var keep=new net.minecraft.nbt.CompoundTag();
+            keep.put("S1",limit);
+            book.put("Keep",keep);
+        }
         var station = base.east(8);
         var hatch = base.east(6).south(2);
         level.setBlockAndUpdate(station,GTMachines.WIREMILL[1].defaultBlockState());
@@ -64,9 +110,9 @@ final class FactoryChecks {
             var row=pump.save(new net.minecraft.nbt.CompoundTag());
             row.putString("Box","备件箱");row.putInt("Amount",1);list.put("S1",row);
             if (flight) {
-                tools.setItem(1,new ItemStack(Items.WATER_BUCKET));
+                if (!economy) tools.setItem(1,new ItemStack(Items.WATER_BUCKET));
                 tools.setItem(2,new ItemStack(Items.IRON_PICKAXE));
-                var fluid = new ItemStack(Items.WATER_BUCKET).save(new net.minecraft.nbt.CompoundTag());
+                var fluid = new ItemStack(economy ? Items.TORCH : Items.WATER_BUCKET).save(new net.minecraft.nbt.CompoundTag());
                 fluid.putString("Box","工具箱");fluid.putInt("Amount",1);list.put("S2",fluid);
                 var kit = new ItemStack(Items.IRON_PICKAXE).save(new net.minecraft.nbt.CompoundTag());
                 kit.putString("Box","工具箱");kit.putInt("Amount",1);list.put("S3",kit);
@@ -96,7 +142,7 @@ final class FactoryChecks {
             }
             if (events[0]>0 && events[1]==0 && job.getCompound("A").getString("Message").contains("缺格雷胶带")) {
                 events[1]=level.getGameTime();
-                tools.setItem(0,FactoryGT.tape().copyWithCount(2));
+                if (!economy) tools.setItem(0,FactoryGT.tape().copyWithCount(2));
             }
             if (events[1]>0 && !repair.hasMaintenanceProblems() && job.getBoolean("Checked") && events[2]==0) {
                 events[2]=level.getGameTime();
@@ -123,17 +169,29 @@ final class FactoryChecks {
                     "Pending " + CrewOrders.summary(book)+" ticks "+Arrays.toString(events)+" mill="+mill.recipeLogic.getStatus()
                             +" fault="+repair.getMaintenanceProblems()+" in="+mill.importItems.getStackInSlot(0)+" out="+mill.exportItems.getStackInSlot(0));
             t.assertTrue(Arrays.stream(events).allMatch(x->x>0) && dest.countItem(wire.getItem())==(moon?0:16)
-                    && store.countItem(Items.COPPER_INGOT)==2 && store.countItem(wire.getItem())==0
-                    && tools.countItem(FactoryGT.tape().getItem())==1 && job.getInt("TapeUsed")==1
+                    && raw.countItem(Items.COPPER_INGOT)==2 && store.countItem(wire.getItem())==0
+                    && (!fallback || primary.isEmpty() && ((Container)level.getBlockEntity(base.east(7).north(2)))
+                            .countItem(Items.COPPER_INGOT)==1)
+                    && (economy ? counter.countItem(FactoryGT.tape().getItem())==1 && counter.countItem(Items.EMERALD)==2
+                    && job.getInt("Spent")==2 && store.countItem(Items.TORCH)==2
+                    : tools.countItem(FactoryGT.tape().getItem())==1) && job.getInt("TapeUsed")==1
                     && job.getInt("Cycles")==3 && job.getInt("Batches")==3 && !repair.hasMaintenanceProblems(),
                     "Ledger mismatch "+CrewOrders.summary(book)+" events="+Arrays.toString(events));
+            if (cooperate) {
+                t.assertTrue(job.getInt("Crafted")==3 && job.getInt("Hauled")==4 && job.getInt("Assists")>=2
+                        && job.getInt("Fuel")==1 && store.countItem(Items.RAW_COPPER)==0 && store.countItem(Items.COAL)==0
+                        && bench.isEmpty() && ((Container)level.getBlockEntity(base.south(2))).isEmpty()
+                        && helper.jobs.freight.isEmpty(),"Incorrect workshop transfer "+CrewOrders.summary(book));
+                data.removeHand(band,helper.getUUID());
+                helper.discard();
+            }
             if (moon) t.assertTrue(h.jobs.freight.countItem(wire.getItem())==16
                     && h.jobs.freight.getItem(1).getCount()+b.jobs.freight.getItem(1).getCount()==1
                     && ((Container)level.getBlockEntity(base.north(3))).getItem(0).getCount()==1,
                     "Wrong manifest");
             com.mojang.logging.LogUtils.getLogger().info("ORDER_FACTORY_OK moon={} copper=3 wire=16 tape=1 events={}",moon,Arrays.toString(events));
             if (flight) {
-                try { trip[0]=new MoonOrderCheck(t,band,h,b,base,wire); }
+                try { trip[0]=new MoonOrderCheck(t,band,h,b,base,wire,economy); }
                 catch (ReflectiveOperationException ex) { throw new IllegalStateException(ex); }
                 t.assertTrue(false,"Waiting on lunar delivery");
             }

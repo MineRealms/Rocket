@@ -127,7 +127,7 @@ final class HandDelivery {
 
     private static boolean willing(HandEntity hand, Band band) {
         return hand.isAlive() && band.commander.equals(hand.commander()) && band.hands.containsKey(hand.getUUID())
-                && hand.profession() == Profession.HAULER && band.effectiveOrder(hand.getUUID()) == Order.WORK
+                && band.effectiveOrder(hand.getUUID()) == Order.WORK
                 && hand.loyalty() >= 20 && !hand.recovery.critical() && hand.getTarget() == null
                 && !hand.isOnFire() && !hand.isTrading() && !hand.isSleeping();
     }
@@ -137,7 +137,8 @@ final class HandDelivery {
         if (!band.canManage(issuer) || type == null || count < 1 || count > 64
                 || !ForgeEventFactory.getMobGriefingEvent(level, hand)) return Reason.DENIED;
         if (!willing(hand, band)) return Reason.WRONG_ORDER;
-        if (active() || hand.jobs.isCarrying() || CrewOrder.assigned(level, hand)) return Reason.BAG_FULL;
+        if (active() || hand.jobs.isCarrying() || !hand.jobs.freight.isEmpty()
+                || CrewOrder.assigned(level, hand)) return Reason.BAG_FULL;
         if (day >= 12000) return Reason.TIMEOUT;
         var sources = marks(hand, band, ChestMode.INTAKE);
         if (sources.isEmpty() || marks(hand, band, type.target()).isEmpty()) return Reason.GONE;
@@ -191,10 +192,18 @@ final class HandDelivery {
         task.putLong("Finished", level.getGameTime());
         if (why == Reason.CANCELLED) task.putInt("Interventions", task.getInt("Interventions") + 1);
         if (why != Reason.NONE) task.putString("Reason", why.name());
+        if (why==Reason.NONE && remaining()==0)
+            hand.mind.lessons.feedback(hand,WorkLessons.Job.HAUL,true,task.getInt("Effort"),task.getDouble("Estimate")+20);
         if (task.hasUUID("Sender") && level.getEntity(task.getUUID("Sender")) instanceof HandEntity sender) {
             var parent = sender.jobs.delivery;
             if (parent.task.hasUUID("Id") && parent.task.getUUID("Id").equals(task.getUUID("Id"))) {
-                parent.memory.rate(hand.getUUID(), "Promises", remaining() == 0, level.getGameTime());
+                if (why != Reason.CANCELLED && why != Reason.WRONG_ORDER) {
+                    parent.memory.rate(hand.getUUID(), "Promises", remaining() == 0, level.getGameTime());
+                    sender.mind.receipt(hand, remaining() == 0);
+                    if (remaining()==0)
+                        sender.mind.lessons.feedback(hand,WorkLessons.Job.HAUL,true,
+                                task.getInt("Effort"),task.getDouble("Estimate")+20);
+                }
                 parent.task.remove("Assigned");
                 parent.task.putInt("Remaining", remaining());
                 parent.task.putString("Reason", why.name());
@@ -232,7 +241,9 @@ final class HandDelivery {
     private boolean delegate(ServerLevel level, HandEntity hand, Band band, BlockPos locked) {
         if (task.hasUUID("Sender") || hand.jobs.isCarrying()) return false;
         var helpers = colleagues(level, hand, band);
-        helpers.sort(Comparator.comparingInt(h -> -memory.rating(h.getUUID(), "Promises")));
+        helpers.sort(Comparator.comparingDouble(h -> h.mind.assignmentCost(HandMind.Skill.DELIVER)
+                + hand.mind.lessons.colleague(h.getUUID(),WorkLessons.Job.HAUL)
+                - 2 * memory.rating(h.getUUID(), "Promises") - hand.mind.bond(h.getUUID())));
         for (var other : helpers) {
             if (locked != null && !HandStorage.unlocks(level, locked, other)) continue;
             var child = other.jobs.delivery;
@@ -265,7 +276,8 @@ final class HandDelivery {
             if (!carrying && (!HandJobs.availableTo(level, source, hand) || memory.deferred(source, goods.name(), now)
                     || hand.brain.routeDeferred(source))) continue;
             boolean close = !carrying && HandStorage.inReach(level, hand, source);
-            double walk = carrying || close ? 0 : memory.cost(here, source, now);
+            double walk = carrying || close ? 0 : memory.cost(here, source, now)
+                    + hand.mind.lessons.routeCost(here,source);
             double doubt = carrying ? 0 : memory.risk(source, goods.name(), now)
                     + (close ? 0 : memory.uncertainty(source, goods.name(), now));
             for (var target : targets) {
@@ -289,6 +301,7 @@ final class HandDelivery {
             walking = goal;
             origin = hand.blockPosition();
             startedWalk = now;
+            task.putDouble("Estimate",task.getDouble("Estimate")+5*Math.sqrt(origin.distSqr(goal)));
         }
         if (now - startedWalk < 200 && level.hasChunkAt(goal)) {
             if (hand.brain.walkToStorage(goal, 1.05) || !hand.brain.routeDeferred(goal))
@@ -299,6 +312,7 @@ final class HandDelivery {
         boolean door = hit.getBlockPos().closerToCenterThan(hand.position(), 8)
                 && level.getBlockState(hit.getBlockPos()).is(Blocks.IRON_DOOR);
         memory.travelled(origin, goal, false, now - startedWalk, now);
+        if (level.hasChunkAt(goal)) hand.mind.lessons.route(origin,goal,false,(int)(now-startedWalk));
         return Result.fail(action, door ? Reason.DOOR : Reason.BLOCKED);
     }
 
@@ -325,6 +339,7 @@ final class HandDelivery {
         if (!HandStorage.inReach(level, hand, pos)) return Result.fail(action, Reason.BLOCKED);
         if (walking != null && walking.equals(pos)) {
             memory.travelled(origin, pos, true, now - startedWalk, now);
+            hand.mind.lessons.route(origin,pos,true,(int)(now-startedWalk));
             walking = null;
         }
         hand.getNavigation().stop();
@@ -344,6 +359,7 @@ final class HandDelivery {
             int moved = box.countItem(goods.item) - before;
             if (moved <= 0 || moved != amount - stack.getCount()) return Result.fail(action, Reason.MISMATCH);
             task.putInt("Remaining", remaining() - moved);
+            if (remaining() == 0) hand.mind.success(HandMind.Skill.DELIVER, pos);
             memory.witness(pos, goods.name(), before + moved, hand.getUUID(), now);
             if (!hand.jobs.isCarrying()) hand.jobs.returnCargo(hand);
             HandJobs.release(level, hand);
@@ -419,8 +435,8 @@ final class HandDelivery {
         if (!active()) return false;
         if (band == null || !belongsTo(band) || !band.canManage(task.getUUID("Issuer"))
                 || !task.getString("World").equals(level.dimension().location().toString())
-                || !band.hands.containsKey(hand.getUUID()) || band.effectiveOrder(hand.getUUID()) != Order.WORK
-                || hand.profession() != Profession.HAULER) finish(level, hand, Reason.WRONG_ORDER);
+                || !band.hands.containsKey(hand.getUUID()) || band.effectiveOrder(hand.getUUID()) != Order.WORK)
+            finish(level, hand, Reason.WRONG_ORDER);
         else if (level.getGameTime() >= task.getLong("Deadline") || level.getDayTime() >= task.getLong("Night"))
             finish(level, hand, Reason.TIMEOUT);
         else if (level.getGameTime() - task.getLong("Progress") > 600)
@@ -454,6 +470,8 @@ final class HandDelivery {
                 HandJobs.release(level, hand);
                 walking = null;
             }
+            int elapsed=WorkLessons.pulse(task,now);
+            if (plan.first()!=Action.WAIT) WorkLessons.advance(task,elapsed);
             var result = execute(level, hand, band, plan, pos);
             if (!active()) return;
             if (result.action() == Action.WAIT) {

@@ -1,0 +1,297 @@
+package audit;
+
+import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.civilization.Civilization;
+import cn.minerealms.ImmersiveAstra.civilization.ResidentBehavior;
+import cn.minerealms.ImmersiveAstra.storage.ResidentMind;
+import com.mojang.authlib.GameProfile;
+import com.mojang.logging.LogUtils;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.registries.ForgeRegistries;
+
+/** Run on a fresh flat dedicated server only. Keep every subject loaded with normal AI. */
+@Mod.EventBusSubscriber(modid = IA.MODID)
+public final class AlienLoad {
+    private static final String[] TYPES = {"lunar_villager", "pump_engineer", "ice_porter", "mars_city_grower",
+            "venus_resident", "mercury_solar_clerk", "europa_medusan", "proxima_grove_tender",
+            "proxima_ant_scout", "proxima_ant_grower"};
+    private static final int[] TIERS = {0, 20, 80, 200};
+    private static final long[] samples = new long[Integer.getInteger("astra.residentTicks", 400)];
+    private static final List<PathfinderMob> crowd = new ArrayList<>();
+    private static int tier, tick = -1;
+    private static long start, wall;
+    private static int[] ages;
+    private static int walking, routes;
+    private static Object drill, cascade, industry, fleet, office;
+    private static cn.minerealms.ImmersiveAstra.freight.FactorySupplyTrial export;
+    private static boolean responseDone, cascadeDone, industryDone, fleetDone, officeDone;
+    private static int responseTicks;
+    private static boolean verified;
+    private static boolean planetDone;
+
+    private static void emergency(ServerLevel level) {
+        try {
+            if (drill==null) {
+                String pkg="cn.minerealms.astracivilization.bandfolk.";
+                drill=Class.forName(pkg+"ResponseChecks").getConstructor(ServerLevel.class).newInstance(level);
+                cascade=Class.forName(pkg+"CascadeChecks").getConstructor(ServerLevel.class).newInstance(level);
+                industry=Class.forName(pkg+"IndustrialChecks").getConstructor(ServerLevel.class).newInstance(level);
+                fleet=Class.forName(pkg+"FactoryScaleChecks").getConstructor(ServerLevel.class).newInstance(level);
+                office=Class.forName(pkg+"OfficeChecks").getConstructor(ServerLevel.class).newInstance(level);
+                export=new cn.minerealms.ImmersiveAstra.freight.FactorySupplyTrial(level,office);
+            }
+            responseTicks++;
+            if (!responseDone) responseDone=step(drill);
+            if (!cascadeDone) cascadeDone=step(cascade);
+            if (!industryDone) industryDone=step(industry);
+            if (!fleetDone) fleetDone=step(fleet);
+            if (!officeDone && step(office)) {
+                export.verify();
+                officeDone=true;
+            }
+            if (Boolean.getBoolean("astra.planetTrial") && !planetDone) {
+                if (planet==null) planet=new cn.minerealms.ImmersiveAstra.freight.PlanetTrial(level);
+                planetDone=planet.step();
+            }
+            if (responseDone && cascadeDone && industryDone && fleetDone && officeDone
+                    && (!Boolean.getBoolean("astra.planetTrial") || planetDone)) {
+                verified=true;
+                LogUtils.getLogger().info("ALIEN_RESPONSE_OK elapsed={} players={}",responseTicks,level.players().size());
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Emergency fixture failed",e);
+        }
+    }
+    private static boolean step(Object test) throws ReflectiveOperationException {
+        var type=test.getClass();
+        if ((boolean)type.getMethod("finished").invoke(test)) {
+            type.getMethod("close").invoke(test);
+            return true;
+        }
+        if (responseTicks%200==0 || responseTicks==10 || responseTicks==55)
+            LogUtils.getLogger().info("ALIEN_RESPONSE_PENDING {} {}",type.getSimpleName(),type.getMethod("status").invoke(test));
+        return false;
+    }
+
+    private static cn.minerealms.ImmersiveAstra.freight.PlanetTrial planet;
+    private static final Object[] paths = new Object[TIERS[TIERS.length - 1]];
+    private static BlockPos center(int group) {
+        return new BlockPos((group % 4) * 24, -60, (group / 4) * 24);
+    }
+
+    @SubscribeEvent
+    public static void measure(TickEvent.ServerTickEvent event) {
+        if (!Boolean.getBoolean("astra.residentTrial") || tier == TIERS.length) return;
+        if (event.phase == TickEvent.Phase.START) {
+            start = System.nanoTime();
+            if (tick == 0) wall = start;
+            return;
+        }
+        long elapsed = System.nanoTime() - start;
+        ServerLevel level = event.getServer().overworld();
+        if (Boolean.getBoolean("astra.flightOnly")) {
+            try {
+                if (++tick<35) return;
+                boolean resume=Boolean.getBoolean("astra.colonyTrial") && Boolean.getBoolean("astra.verifyResidents");
+                if (!resume && planet==null) planet=new cn.minerealms.ImmersiveAstra.freight.PlanetTrial(level);
+                if (resume?cn.minerealms.ImmersiveAstra.freight.PlanetTrial.resume(level,tick):planet.step()) {
+                    LogUtils.getLogger().info("ALIEN_TRIAL_END");
+                    tier=TIERS.length;
+                }
+            } catch (ReflectiveOperationException ex) { throw new IllegalStateException(ex); }
+            return;
+        }
+        if (Boolean.getBoolean("astra.verifyResidents")) {
+            if (++tick < 120) return;
+            if (Boolean.getBoolean("astra.planetTrial")) cn.minerealms.ImmersiveAstra.freight.PlanetTrial.reloaded(level);
+            int restored = 0, records = 0, oldTies = 0, hobbies = 0, ledgers = 0;
+            boolean remembered = false;
+            for (int i = 0; i < TIERS[TIERS.length - 1]; i++) {
+                var entity = level.getEntity(new UUID(54321, i + 300));
+                if (entity instanceof PathfinderMob mob && mob.isAlive() && mob.tickCount > 0) {
+                    restored++;
+                    var book = mob.getPersistentData().getCompound("AstraResidentLessons");
+                    if (!book.isEmpty()) records++;
+                    if (mob.getPersistentData().contains("TrialMoney")) {
+                        var life=book.getCompound("Life");
+                        if (life.getInt("Purse")+life.getInt("Bought")!=mob.getPersistentData().getInt("TrialMoney"))
+                            throw new AssertionError("Incorrect personal allowance after reload "+mob.getUUID());
+                        ledgers++;
+                    }
+                    if (mob.getPersistentData().contains("TrialHobby")) {
+                        if (!mob.getPersistentData().getString("TrialHobby").equals(book.getCompound("Life").getString("Hobby")))
+                            throw new AssertionError("Personality changed for " + mob.getUUID());
+                        hobbies++;
+                    }
+                    var ties = book.getCompound("Bonds");
+                    if (mob.getPersistentData().hasUUID("TrialContact")) {
+                        var known = mob.getPersistentData().getUUID("TrialContact");
+                        if (!ties.contains(known.toString())) throw new AssertionError("Forgot " + known);
+                        oldTies++;
+                    }
+                    if (i == 0) {
+                        var other = new UUID(54321, 301);
+                        var history = book.getList("SocialHistory", net.minecraft.nbt.Tag.TAG_COMPOUND);
+                        for (int n = 0; n < history.size(); n++) {
+                            var eventRecord = history.getCompound(n);
+                            if (eventRecord.getString("Event").equals("HURT") && other.equals(eventRecord.getUUID("Other"))
+                                    && new ResidentMind(mob).social.bond(other) < 0) remembered = true;
+                        }
+                    }
+                }
+            }
+            if (!remembered) throw new AssertionError("Lost saved grudge or its source");
+            LogUtils.getLogger().info("ALIEN_RELOADED active={} memories={} oldContacts={} grudge={} hobbies={}",
+                    restored, records, oldTies, remembered, hobbies);
+            LogUtils.getLogger().info("ALIEN_LEDGER_RELOAD count={}",ledgers);
+            if (restored != TIERS[TIERS.length - 1] || records == 0) throw new AssertionError("Missing saved residents");
+            tier = TIERS.length;
+            LogUtils.getLogger().info("ALIEN_TRIAL_END");
+            return;
+        }
+        if (Boolean.getBoolean("astra.responseDrill") && !verified && tier>=1) emergency(level);
+        if (tick == -1) {
+            level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, event.getServer());
+            level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, event.getServer());
+            level.setDayTime(2000);
+            for (int x = -2; x <= 6; x++) for (int z = -2; z <= 5; z++)
+                level.setChunkForced(x, z, true);
+            if (Boolean.getBoolean("astra.residentPlayers")) {
+                for (int i = 0; i < 2; i++) {
+                    var player = new FakePlayer(level, new GameProfile(new UUID(54321, 50 + i), "Observer" + i));
+                    player.setPos(9.5 + i * 38, -60, 13.5);
+                    level.addNewPlayer(player);
+                }
+                LogUtils.getLogger().info("ALIEN_SIMULATED_PLAYERS count={}", level.players().size());
+            }
+            begin(level);
+            return;
+        }
+        if (tick == -2) {
+            ages = crowd.stream().mapToInt(mob -> mob.tickCount).toArray();
+            tick = 0;
+            return;
+        }
+        if (tick < 0) { tick++; return; }
+        if (tick % 80 == 0) for (int i = 0; i < crowd.size() / 20; i++) {
+            BlockPos p = center(i);
+            level.addFreshEntity(new ItemEntity(level, p.getX() + 4.5, p.getY(), p.getZ(), new ItemStack(Items.EMERALD, 2)));
+            var patient = crowd.get(i * 20 + (tick / 80) % 20);
+            patient.setHealth(patient.getMaxHealth() * .5f);
+        }
+        for (int i = 0; i < crowd.size(); i++) {
+            var nav = crowd.get(i).getNavigation();
+            if (tick % 20 == 0 && !nav.isDone()) walking++;
+            if (paths[i] != nav.getPath()) {
+                paths[i] = nav.getPath();
+                if (!nav.isDone()) routes++;
+            }
+        }
+        samples[tick++] = elapsed;
+        if (tick < samples.length) return;
+        double seconds = (System.nanoTime() - wall) * 1e-9;
+        Arrays.sort(samples);
+        int active = 0;
+        for (int i = 0; i < crowd.size(); i++) {
+            var mob = crowd.get(i);
+            if (mob.isAlive() && !mob.isNoAi() && mob.tickCount - ages[i] == samples.length) active++;
+        }
+        LogUtils.getLogger().info("ALIEN_TRIAL count={} active={} ticks={} TPS={} avg={} p50={} p95={} p99={} max={} slow={} movingSamples={}",
+                crowd.size(), active, tick, Math.round(100.0 * (tick - 1) / seconds) / 100.0,
+                Arrays.stream(samples).average().orElseThrow() / 1e6, samples[tick / 2 - 1] / 1e6, samples[tick * 95 / 100 - 1] / 1e6,
+                samples[tick * 99 / 100 - 1] / 1e6, samples[tick - 1] / 1e6, Arrays.stream(samples).filter(n -> n > 50000000).count(), walking);
+        var vm = Runtime.getRuntime();
+        LogUtils.getLogger().info("ALIEN_ACTIVITY routes={} usedHeapMiB={}", routes, (vm.totalMemory() - vm.freeMemory()) >> 20);
+        var experienced = crowd.stream().filter(m -> m.getPersistentData().contains("AstraResidentLessons")).toList();
+        if (!experienced.isEmpty()) {
+            var first = experienced.get(0);
+            LogUtils.getLogger().info("ALIEN_MEMORY count={} sample={} keys={}", experienced.size(),
+                    first.getUUID(), first.getPersistentData().getCompound("AstraResidentLessons").getAllKeys());
+        }
+        if (active != crowd.size()) throw new AssertionError("Inactive NPCs: " + (crowd.size() - active));
+        int connected = 0, stories = 0, hobbies = 0, activeLives = 0;
+        int purses=0, trades=0, supplied=0;
+        var interests = new java.util.HashSet<String>();
+        for (var mob : crowd) {
+            var book = mob.getPersistentData().getCompound("AstraResidentLessons");
+            var life = book.getCompound("Life");
+            if (life.contains("Purse")) {
+                purses++;
+                trades+=life.getInt("Bought");
+                if (life.getInt("Purse")+life.getInt("Bought")!=1) throw new AssertionError("Duplicate budget");
+                mob.getPersistentData().putInt("TrialMoney",1);
+            }
+            supplied+=life.getInt("Supplied");
+            if (life.contains("Hobby")) {
+                hobbies++;
+                interests.add(life.getString("Hobby"));
+                mob.getPersistentData().putString("TrialHobby", life.getString("Hobby"));
+                if (life.contains("Last")) activeLives++;
+            }
+            var ties = book.getCompound("Bonds");
+            if (!ties.isEmpty()) {
+                connected++;
+                var tie = ties.getCompound(ties.getAllKeys().iterator().next());
+                mob.getPersistentData().putUUID("TrialContact", tie.getUUID("Who"));
+            }
+            if (!book.getList("SocialHistory", net.minecraft.nbt.Tag.TAG_COMPOUND).isEmpty()) stories++;
+        }
+        LogUtils.getLogger().info("ALIEN_SOCIAL connected={} histories={} hobbies={} types={} activities={}",
+                connected, stories, hobbies, interests.size(), activeLives);
+        LogUtils.getLogger().info("ALIEN_MARKET purses={} purchases={} supplied={}",purses,trades,supplied);
+        if (++tier == TIERS.length) {
+            if (Boolean.getBoolean("astra.responseDrill") && !verified)
+                throw new AssertionError("Factory and habitat drills not completed within sampling time");
+            // Synthetic event after measurement. No guaranteed natural attack in a peaceful arena.
+            var subject = new ResidentMind(crowd.get(0)).social;
+            if (!subject.offended(crowd.get(1), false) || subject.offended(crowd.get(1), false))
+                throw new AssertionError("Attack did not register exactly once");
+            LogUtils.getLogger().info("ALIEN_TRIAL_END");
+        } else begin(level);
+    }
+
+    private static void begin(ServerLevel level) {
+        for (int i = crowd.size(); i < TIERS[tier]; i++) {
+            BlockPos p = center(i / 20);
+            if (i % 20 == 0) {
+                level.setBlockAndUpdate(p.west(), Civilization.HOOFPRINTS.get().defaultBlockState());
+                level.setBlockAndUpdate(p, Blocks.BARREL.defaultBlockState());
+                ((BarrelBlockEntity) level.getBlockEntity(p)).setItem(0, new ItemStack(Items.BREAD, 64));
+            }
+            var id = new ResourceLocation(IA.MODID, TYPES[i % TYPES.length]);
+            var mob = (PathfinderMob) ForgeRegistries.ENTITY_TYPES.getValue(id).create(level);
+            mob.setUUID(new UUID(54321, i + 300));
+            mob.setPersistenceRequired();
+            mob.restrictTo(p.west(), 10);
+            mob.moveTo(p.getX() + (i % 5) * 3 - 5.5, p.getY(), p.getZ() + (i / 5 % 4) * 3 - 4.5, 0, 0);
+            if (!(mob instanceof ResidentBehavior.Resident r) || r.residentBehavior() == null || !level.addFreshEntity(mob))
+                throw new AssertionError(id);
+            // Real private supplies, with no world inventory access granted by the trial.
+            if (i%20 < 10 && i%10 != 5) {
+                var bunch=new ItemStack(Items.WHEAT,3);
+                level.setBlockAndUpdate(mob.blockPosition().north(),Blocks.CRAFTING_TABLE.defaultBlockState());
+                for (int n=0;n<3;n++) ResidentBehavior.sponsor(mob,bunch);
+            } else ResidentBehavior.sponsor(mob,new ItemStack(Items.EMERALD));
+            crowd.add(mob);
+        }
+        walking = routes = 0;
+        tick = -101;
+    }
+}

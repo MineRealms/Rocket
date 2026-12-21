@@ -4,6 +4,7 @@ import cn.minerealms.astracivilization.storage.NpcCombat;
 import cn.minerealms.astracivilization.storage.NpcGroundNavigation;
 import cn.minerealms.astracivilization.storage.NpcLoot;
 import cn.minerealms.astracivilization.storage.NpcSight;
+import cn.minerealms.astracivilization.storage.NpcStoragePath;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -87,6 +88,8 @@ final class HandBrain {
         var village = VillageTerritories.at(level, pos);
         return village == null || village == home;
     }
+
+    boolean atRest() { return order == Order.STAY || order == Order.WORK && threat == null && anger == null; }
 
     boolean isWorkingHauler() {
         if (hand.commander() == null || hand.profession() != Profession.HAULER || order != Order.WORK
@@ -249,9 +252,10 @@ final class HandBrain {
         if (hand.tickCount < nextDecision) return;
         nextDecision=hand.tickCount + (long)BandConfig.get().brainInterval * (hand.loyalty()<20 ? 2 : 1);
         boolean carryingOrder = CrewOrder.assigned(level, hand);
-        if (hand.jobs.delivery.active() || carryingOrder)
+        if (hand.jobs.delivery.active() || carryingOrder || hand.jobs.gatherId != null)
             nextDecision = Math.min(nextDecision, hand.tickCount + 5);
         if (carryingOrder && LunarService.evacuate(level, hand, band)) return;
+        if (Response.onDuty(hand) && hand.getTarget()==null) return;
         updateOrder(band.effectiveOrder(hand.getUUID()));
         var leader = follow.leader(level, band);
         hand.swimFollowing(leader != null && leader.isInWater() && hand.isInWater());
@@ -325,16 +329,9 @@ final class HandBrain {
             return;
         }
         chaseOrigin = null;
-        if (order == Order.WORK && !carryingOrder && !hand.jobs.delivery.active())
-            carryingOrder = CrewOrder.latePower(level, hand, band);
-        if (order == Order.WORK && carryingOrder) {
+        if (order == Order.WORK && CrewBrain.committed(level,hand,band,carryingOrder)) {
             stopScavenging();
-            if (hand.recovery.hungry() && !hand.recovery.urgent()) hand.recovery.feedOnDuty(level,band);
-            else if (hand.recovery.critical()) hand.recovery.seek(level, band, true);
-            else {
-                hand.recovery.stopSeeking();
-                CrewOrder.tick(level, hand, band);
-            }
+            CrewBrain.advance(level,hand,band);
             return;
         }
         if (order == Order.WORK && hand.jobs.delivery.active()) {
@@ -641,10 +638,10 @@ final class HandBrain {
         hand.setCombatReady(true);
         if (!hand.rangedStance() && !hand.isUsingItem()) hand.readyMeleeWeapon();
         var level = (ServerLevel)hand.level();
-        boolean hired = hand.commander() != null;
-        if (!hired && canAdvance && combat.finishAscentStep(level, target)) return;
-        if (!hired && combat.continueDescent()) return;
-        if (!hired && canAdvance && (combat.digUnderTarget(level, target) || combat.digRaisedSupport(level, target))) {
+        boolean mayExcavate = hand.commander() == null && !hand.protectedResident();
+        if (mayExcavate && canAdvance && combat.finishAscentStep(level, target)) return;
+        if (mayExcavate && combat.continueDescent()) return;
+        if (mayExcavate && canAdvance && (combat.digUnderTarget(level, target) || combat.digRaisedSupport(level, target))) {
             stopRangedAttack();
             hand.readyMeleeWeapon();
             return;
@@ -681,7 +678,7 @@ final class HandBrain {
                 combat.stopDig();
                 return;
             }
-            if (hired) {
+            if (!mayExcavate) {
                 if (target.getY() - hand.getY() >= 1.4) {
                     if (!combat.inBowRange(target) && combat.hasUsableBow() && combat.approachPillar(target, 1.15)) return;
                     hand.getNavigation().stop();
@@ -820,18 +817,22 @@ final class HandBrain {
     }
 
     boolean walk(BlockPos pos,double speed) {
-        return walk(pos, speed, false);
+        return walk(pos, speed, false, null);
     }
 
     boolean walkToStorage(BlockPos pos, double speed) {
-        return walk(pos, speed, true);
+        return walk(pos, speed, true, null);
+    }
+
+    boolean walkToMarket(BlockPos bench, BlockPos market) {
+        return walk(bench, 1.0, true, market);
     }
 
     boolean routeDeferred(BlockPos pos) {
         return hand.tickCount < blockedDestinations.getOrDefault(pos, 0);
     }
 
-    private boolean walk(BlockPos pos, double speed, boolean storage) {
+    private boolean walk(BlockPos pos, double speed, boolean storage, @Nullable BlockPos other) {
         if (pos == null || !hand.blockPosition().closerThan(pos, 48.01) || !hand.level().hasChunkAt(pos)) return false;
         var navigation = hand.getNavigation();
         if (!navigation.isDone() && navigation.getPath() == directedPath && pos.equals(destination)) return true;
@@ -839,7 +840,8 @@ final class HandBrain {
         // A hop over a machine can leave the worker airborne at the next pickup.
         // A missing path on this tick says nothing about the route from the landing.
         if (storage && navigation instanceof NpcGroundNavigation ground && !ground.readyForWorkPath()) return false;
-        var path = storage ? HandStorage.approach((ServerLevel) hand.level(), hand, pos) : navigation.createPath(pos, 1);
+        var path = other != null ? NpcStoragePath.approach((ServerLevel) hand.level(), hand, pos, other)
+                : storage ? HandStorage.approach((ServerLevel) hand.level(), hand, pos) : navigation.createPath(pos, 1);
         if (path == null || !path.canReach() || !navigation.moveTo(path, speed)) {
             if (blockedDestinations.size() >= 8) blockedDestinations.remove(blockedDestinations.keySet().iterator().next());
             blockedDestinations.put(pos.immutable(), hand.tickCount + 100);

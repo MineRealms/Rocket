@@ -1,20 +1,19 @@
 package cn.minerealms.ImmersiveAstra.elevator;
 
+import com.gregtechceu.gtceu.data.block.GTBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** The walkable floors, maintenance shafts and boarding panels below the cable. */
+/** The walkable floors, maintenance shafts and boarding panels below the guideway. */
 final class ElevatorGroundAccess {
-    private static final BlockState DECK = com.gregtechceu.gtceu.data.block.GTBlocks.CASING_STAINLESS_CLEAN.get().defaultBlockState();
-    private static final BlockState STEEL = com.gregtechceu.gtceu.data.block.GTBlocks.CASING_STEEL_SOLID.get().defaultBlockState();
+    private static final BlockState DECK = GTBlocks.CASING_STAINLESS_CLEAN.get().defaultBlockState();
+    private static final BlockState STEEL = GTBlocks.CASING_TUNGSTENSTEEL_ROBUST.get().defaultBlockState();
 
     private ElevatorGroundAccess() {}
 
@@ -46,21 +45,7 @@ final class ElevatorGroundAccess {
         }
         for (int lane = 0; lane < 8; lane++) plan.put(panel(terminal, lane), ElevatorSystems.PANEL.get().defaultBlockState());
 
-        // Never overwrite player blocks, machine parts, or Hatch ports.
-        for (var entry : plan.entrySet()) {
-            var pos = entry.getKey();
-            var existing = level.getBlockState(pos);
-            if (existing.isAir() && level.players().stream().anyMatch(player ->
-                    player.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(pos)))) return false;
-            if (level.isOutsideBuildHeight(pos) || (!existing.isAir() && !existing.equals(entry.getValue())
-                    && (entry.getValue().is(Blocks.LADDER) || entry.getValue().equals(ElevatorSystems.PANEL.get().defaultBlockState())))) {
-                return false;
-            }
-        }
-        plan.forEach((pos, state) -> {
-            if (level.getBlockState(pos).isAir()) level.setBlock(pos, state, Block.UPDATE_CLIENTS);
-        });
-        return true;
+        return ElevatorAccessPlan.apply(level, plan, DECK, STEEL, ElevatorSystems.PANEL.get().defaultBlockState());
     }
 
     private static void heavy(ElevatorTerminalMachine terminal, Map<BlockPos, BlockState> plan, Direction out) {
@@ -74,7 +59,7 @@ final class ElevatorGroundAccess {
     private static void shaft(ElevatorTerminalMachine terminal, Map<BlockPos, BlockState> plan,
                               int x, int z, int upperFloor, Direction face) {
         var backing = new BlockPos(x, 0, z).relative(face.getOpposite());
-        var ladder = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, facing(terminal, face));
+        var ladder = ElevatorSystems.SERVICE_LADDER.get().defaultBlockState().setValue(LadderBlock.FACING, facing(terminal, face));
         for (int y = terminal.layout.heavy ? 0 : 1; y <= upperFloor; y++) {
             plan.put(world(terminal, backing.getX(), y, backing.getZ()), STEEL);
             plan.put(world(terminal, x, y, z), ladder);

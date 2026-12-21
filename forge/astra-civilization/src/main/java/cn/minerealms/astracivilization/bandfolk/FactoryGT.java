@@ -20,7 +20,7 @@ import net.minecraftforge.items.*;
 final class FactoryGT {
     private FactoryGT() {}
 
-    record Batch(Ingredient input, int amount, int produced, String id, long voltage) {}
+    record Batch(Ingredient input, int amount, int produced, String id, long voltage, int ticks) {}
     record Line(Batch batch, IItemHandler input, IItemHandler output, boolean busy, String problem) {}
 
     static boolean allowed(ServerLevel level, BlockPos pos, UUID owner) {
@@ -106,7 +106,7 @@ final class FactoryGT {
             if (content.chance != content.maxChance || batch != null) return null;
             int count = ingredient instanceof SizedIngredient sized ? sized.getAmount() : 1;
             if (count < 1 || count > 64) return null;
-            batch = new Batch(ingredient, count, products[0].getCount(), recipe.id.toString(), recipe.getInputEUt().voltage());
+            batch = new Batch(ingredient, count, products[0].getCount(), recipe.id.toString(), recipe.getInputEUt().voltage(), Math.max(1,recipe.duration));
         }
         return batch;
     }

@@ -1,0 +1,23 @@
+# 外星居民专用服压测
+
+只在一次性的 Forge 开发服上运行。脚本会修改时间和刷怪规则、强制加载一片区块、布置据点并加入带有固定 UUID 的真实居民实体。它不会检查或备份已有玩家存档。不要用生产世界。
+
+从 `forge` 目录运行。每轮用全新的 `build/resident-trials/<编号>` 目录，准备已接受许可的测试服配置。测试采用原版平坦世界，草方块在 Y=-61，固定种子 532593，关结构生成，模拟和视距各 4，服务器仅监听本机。不要把这份关结构生成的配置用于自然建筑 GameTest。
+
+```powershell
+.\gradlew.bat --no-daemon --no-configuration-cache --max-workers=2 :runServer -I ../tools/server_fixtures/alien_load/forge.gradle -PresidentTrial=sample01 -PdevThief=false -PdevShaders=false -PdevBundledMods=true
+```
+
+- 只在显式指定该初始化脚本时编译测量代码。每档先预热 100 刻，默认正式记录 400 刻，可加 `-PresidentTicks=800`。加 `-PresidentPlayers=true` 会加入两个服务器端模拟玩家，不产生实际网络连接。
+- 每组 20 人，10 种居民，固定据点、面包桶和活动范围。每 80 刻投放绿宝石并让一名居民受伤。不开无 AI，不改生物移动速度。采样从服务端 START 到 END 事件，不计等待下一刻的休眠。TPS 单独使用墙钟测量。检查每个实体实际经历的刻数。记录 50 毫秒以上的刻数、每秒抽样的行走人数总和、导航实际切换到新路径的次数、采样结束时 JVM 已用堆。路经计数不含未采用的寻路尝试，已用堆包括其他模组和待回收对象。
+- 看到 `ALIEN_TRIAL_END` 后用控制台执行 `save-all flush` 和 `stop`。使用同一目录和命令追加 `-PverifyResidents=true` 重启，不会再次生成人群。检查 `ALIEN_RELOADED`、确认保存的居民重新活动并保有个人记录，再正常停服。
+- 可加 `-PresponseDrill=true -PresidentPlayers=true -PresidentTicks=900`，在空服基线之后同时布置三段铜箔线、两台拉丝机、独立联产区、一个故障供氧站和一座独立避难基地。需要 Forge、Bandfolk、Immersive Astra 和 GTCEu。仅限全新测试世界，强制加载及布置演练区可能造成一次性停顿。先核对 `CASCADE_OK` 的三批实产、改道两次、人员交接、带料重载和余料回库，再核对 `RESPONSE_OK` 中的电量、16 根铜线、一次外星协产、补液、救援、步行撤离和气压，以及 `ALIEN_RESPONSE_OK` 的模拟玩家数。仅出现 `ALIEN_TRIAL_END` 或构建成功不足以确认事故处理通过。重复加载验证不再生成演练场地。
+- 同一轮还须出现 `INDUSTRY_ALLOY_OK`、`INDUSTRY_WASH_OK`、`INDUSTRY_MULTI_OK` 和 `INDUSTRY_COOLANT_OK`。依次核对两步合金合成和换机、洗矿概率实收和空桶、独占总线交货、哈氏合金冷冻前后的两个流体仓。输入原料、模拟电网和断电由测试场提供。加工、抽取、产率与实际耗电交给格雷。测试场适配本仓库整合包的物品和配方，调整魔改配方后可能需要更新样品与断言。
+- 多线演练须出现 `FACTORY12_LINES_OK` 和 `FACTORY12_SHARED_OK`。前者验证四道工序加工青铜箔、提取水并行运行，订单序列化回读，250 mB 底量和 1000 mB 净增量，余料、空桶与货袋对账。后者要求两座成型冷冻机共用输入总线、每座有两个输出口，未经授权拒绝执行，授权后分批交付，月球居民实际交出唯一的热红钢锭，最后解除互锁。两者都通过才会记录 `ALIEN_RESPONSE_OK`。
+- 加入工厂托管演练后建议每档至少 `-PresidentTicks=1180`。检查 `FACTORY13_CONTROL_OK`、`FACTORY13_RESTOCK_OK`、`FACTORY13_CHEM_OK`、`FACTORY13_FREIGHT_OK` 和 `ALIEN_RESPONSE_OK`。维护仓设在检查前 10 个工作刻，预算只够一轮。实物核对包括补货两轮、装罐、退回空桶和月球库存。货运测试故意留空发射位，断言备货后没有假签收或再次发货。需要另测真实飞船的全航程。
+- 验证多星球殖民地时，在下方联运和扩建参数基础上，两次启动都加 `-PcolonyTrial=true`。轨道仓库初始无铁锭，独立采收桶提供 9 锭，施工后的压缩机从零电量开始，互助居民从应急箱取电池。主世界另一条线只有 8 份煤，等待压缩订单唤醒矿工，核对相邻未授权矿石、铁镐磨损和成品。月面供氧机断电缺水，先空箱等候，再补入电池和水桶。必须看到 `COLONY16_POWER_OK`、`COLONY16_MINE_OK`、`COLONY16_OUTAGE_OK`、`COLONY16_AIR_OK` 及下方联运和重载结果。
+- 单独复测飞行中断时，用全新目录，两次启动都加 `-PflightOnly=true -PexpansionTrial=true -PcolonyTrial=true -PresidentPlayers=true`。首轮等到 `COLONY16_SAVE_IN_FLIGHT` 和 `ALIEN_TRIAL_END` 后执行 `save-all flush` 和 `stop`。第二次追加 `-PverifyResidents=true`，检查 `COLONY16_RESTART_OK` 的签收、航次、燃料、月面施工和仓库余量。这组不运行主世界矿区、供氧事故和分档压测。
+- 验证自主扩建时，在下方联运参数基础上，首轮和重启都加 `-PexpansionTrial=true`。首轮同时检验两个授权厂址、延迟提供双股锡线、真实 LV 压缩机施工及接单、两人到岗自动选月面工地、主发货口装货前封闭、备用口接手。测试设施提供初始物资、机器电量和重力装置供电。月球居民参与调度和公共卸货，受雇伙计施工。受阻退料后，脚本暂停施工伙计的实体更新，检查没有提前派工或扣料，再恢复更新核对最后一格。必须看到 `COLONY15_SHORTAGE_OK`、`COLONY15_EXPANSION_OK`、`COLONY15_SETTLE_OK`、`COLONY15_SWITCH_OK`、`COLONY15_RESUME_OK`、`PLANET14_BASE_OK` 和 `PLANET14_FLIGHT_OK`，重启先独立核对登记，再模拟回访并检查压缩机实体，应看到 `COLONY15_MACHINE_OK`、`PLANET14_CLAIM_OK` 和 `PLANET14_RELOAD_OK`。若只复现航次，可在新世界首轮加 `-PflightOnly=true`，不用于居民分档或重启测试。
+- 验证跨星球联运时，在同一条压测命令及重启命令追加 `-PresponseDrill=true -PplanetTrial=true -PresidentPlayers=true -PresidentTicks=1180`。首次启动会额外布置地球轨道模板站、已登记的货船、满电压缩机、供电中的重力装置、月面收货点和测试队伍。仅测试脚本会准备这些资源、保持试验区块加载并模拟玩家清理障碍。货船建造过程不在测试范围内。
+- 首轮检查 `PLANET14_DEBIT`、`PLANET14_BASE_OK`、`PLANET14_FLIGHT_OK`。先消耗 9 锭，保留源仓 1 块及发货口 1 块。货船实际签收 10 块，月球居民入库 9 块，施工遇到黑曜石退料，障碍清除后平台完成，收货口余 1 块。返航后应进入 stocked，不能重复开工。重启确认 `PLANET14_RELOAD_OK` 与一趟货运记录。普通 `-PflightOnly=true` 首轮仅限新测试目录，第十六阶段航行重启按上方单独参数操作。
+- 压测完毕后去掉 `-I` 和压测参数再构建发行包，检查包里没有 `audit/AlienLoad`。两次对照需使用相同配置、人数、堆大小和模组。

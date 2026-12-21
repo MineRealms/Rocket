@@ -404,6 +404,28 @@ public final class StationTemplate {
         return merged.entrySet().stream().map(entry -> new Cell(entry.getKey(),entry.getValue())).toList();
     }
 
+    // These are the finite, shared blueprint lists. Cache one probe per actual
+    // chunk, not a station reference. A cargo ticket may cover only half a hull.
+    private static final java.util.Map<List<Cell>,java.util.Map<Integer,List<BlockPos>>> INSPECTION =
+            new java.util.IdentityHashMap<>();
+
+    static boolean readyForInspection(ServerLevel level,StationData.Station station) {
+        var origin=station.anchor();
+        int alignment=(origin.getX()&15)<<4 | (origin.getZ()&15);
+        var layout=cells(station);
+        var probes=INSPECTION.computeIfAbsent(layout,k->new java.util.HashMap<>())
+                .computeIfAbsent(alignment,k->{
+                    var chunks=new java.util.HashMap<Long,BlockPos>();
+                    for (var cell:layout) {
+                        var pos=origin.offset(cell.local());
+                        chunks.putIfAbsent(net.minecraft.world.level.ChunkPos.asLong(pos),cell.local());
+                    }
+                    return List.copyOf(chunks.values());
+                });
+        for (var offset:probes) if (!level.hasChunkAt(origin.offset(offset))) return false;
+        return !station.lunarCollar || StationLunarPort.loaded(level,station);
+    }
+
     static boolean structureIntact(ServerLevel level,StationData.Station station){
         if (station.lunarCollar && !StationLunarPort.intact(level,station)) return false;
         for(Cell c:cells(station)){

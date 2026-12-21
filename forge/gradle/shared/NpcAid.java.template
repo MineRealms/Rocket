@@ -44,6 +44,11 @@ public final class NpcAid<T extends Mob> {
     }
 
     public T select(ServerLevel level, boolean canWalk, Predicate<T> eligible) {
+        return select(level, canWalk, eligible, carer::distanceToSqr);
+    }
+
+    public T select(ServerLevel level, boolean canWalk, Predicate<T> eligible,
+                    java.util.function.ToDoubleFunction<T> tieBreak) {
         long now = level.getGameTime();
         double radius = canWalk ? WALKING_SEARCH_RADIUS : TREATMENT_REACH;
         if (patient != null) {
@@ -66,7 +71,7 @@ public final class NpcAid<T extends Mob> {
         var chosen = candidates.stream()
                 .filter(other -> inReach(other) || canPlan && !wasUnreachable(other))
                 .sorted(Comparator.comparingDouble((T other) -> other.getHealth() / other.getMaxHealth())
-                        .thenComparingDouble(carer::distanceToSqr))
+                        .thenComparingDouble(tieBreak))
                 .limit(ROUTE_BUDGET)
                 .filter(other -> canReachPatient(level, other))
                 .findFirst().orElse(null);
