@@ -162,7 +162,7 @@ public final class ResponseChecks {
             throw new IllegalStateException(actor.getType()+" "+result);
     }
 
-    private static ItemStack cell() {
+    static ItemStack cell() {
         var stack=GTItems.BATTERY_MV_LITHIUM.asStack();
         var cap=stack.getCapability(GTCapability.CAPABILITY_ELECTRIC_ITEM).orElseThrow(IllegalStateException::new);
         if (cap.charge(40000,cap.getTier(),true,false)!=40000) throw new IllegalStateException("Cell not charged");

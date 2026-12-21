@@ -11,5 +11,5 @@
 - 只在显式指定该初始化脚本时编译测量代码。每档先预热 100 刻，默认正式记录 400 刻，可加 `-PresidentTicks=800`。加 `-PresidentPlayers=true` 会加入两个服务器端模拟玩家，不产生实际网络连接。
 - 每组 20 人，10 种居民，固定据点、面包桶和活动范围。每 80 刻投放绿宝石并让一名居民受伤。不开无 AI，不改生物移动速度。采样从服务端 START 到 END 事件，不计等待下一刻的休眠。TPS 单独使用墙钟测量。检查每个实体实际经历的刻数。记录 50 毫秒以上的刻数、每秒抽样的行走人数总和、导航实际切换到新路径的次数、采样结束时 JVM 已用堆。路经计数不含未采用的寻路尝试，已用堆包括其他模组和待回收对象。
 - 看到 `ALIEN_TRIAL_END` 后用控制台执行 `save-all flush` 和 `stop`。使用同一目录和命令追加 `-PverifyResidents=true` 重启，不会再次生成人群。检查 `ALIEN_RELOADED`、确认保存的居民重新活动并保有个人记录，再正常停服。
-- 可加 `-PresponseDrill=true` 和 `-PresidentPlayers=true`，在空服基线之后同时布置两台拉丝机、一个故障供氧站和一座独立避难基地。需要 Forge、Bandfolk、Immersive Astra 和 GTCEu。仅限全新测试世界，强制加载及布置演练区可能造成一次性停顿。必须核对 `RESPONSE_OK` 中的电量、16 根铜线、一次外星协产、补液、救援、步行撤离和气压，以及 `ALIEN_RESPONSE_OK` 的模拟玩家数。仅出现 `ALIEN_TRIAL_END` 或构建成功不足以确认事故处理通过。重复加载验证不再生成演练场地。
+- 可加 `-PresponseDrill=true -PresidentPlayers=true -PresidentTicks=900`，在空服基线之后同时布置三段铜箔线、两台拉丝机、一个故障供氧站和一座独立避难基地。需要 Forge、Bandfolk、Immersive Astra 和 GTCEu。仅限全新测试世界，强制加载及布置演练区可能造成一次性停顿。先核对 `CASCADE_OK` 的三批实产、改道两次、人员交接、带料重载和余料回库，再核对 `RESPONSE_OK` 中的电量、16 根铜线、一次外星协产、补液、救援、步行撤离和气压，以及 `ALIEN_RESPONSE_OK` 的模拟玩家数。仅出现 `ALIEN_TRIAL_END` 或构建成功不足以确认事故处理通过。重复加载验证不再生成演练场地。
 - 压测完毕后去掉 `-I` 和压测参数再构建发行包，检查包里没有 `audit/AlienLoad`。两次对照需使用相同配置、人数、堆大小和模组。

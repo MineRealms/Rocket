@@ -109,10 +109,9 @@ final class Demand {
                 (!book.hasUUID("First") || book.getUUID("First").equals(h.getUUID()))
                 && CrewOrders.eligible(h,band) && !h.isSleeping() && !h.isNoAi() && !h.recovery.hungry()
                 && h.getTarget()==null && !h.combatReady() && !h.jobs.pursuingWork() && !h.jobs.storingSupplies()
-                && h.jobs.gatherId==null && h.jobs.buildId==null && !HandTerrain.committed(band,h)
+                && h.jobs.gatherId==null && !CrewBrain.building(h,old) && !HandTerrain.committed(band,h)
                 && ForgeEventFactory.getMobGriefingEvent(level,h)).stream().min(Comparator.comparingDouble(h ->
-                        Math.sqrt(at.distToCenterSqr(h.position())) + h.mind.assignmentCost(HandMind.Skill.FACTORY)
-                                + h.mind.lessons.routeCost(h.blockPosition(),at))).orElse(null);
+                        CrewBrain.leader(h,at,false))).orElse(null);
         if (pick == null) return false;
         CrewOrders.start(band,r.getUUID("Issuer"),pick,null,ItemStack.of(r),r.getInt("Amount"));
         var job = book.getCompound("Job");

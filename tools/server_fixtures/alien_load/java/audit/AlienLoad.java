@@ -39,28 +39,40 @@ public final class AlienLoad {
     private static long start, wall;
     private static int[] ages;
     private static int walking, routes;
-    private static Object drill;
+    private static Object drill, cascade;
+    private static boolean responseDone, cascadeDone;
     private static int responseTicks;
     private static boolean verified;
 
     private static void emergency(ServerLevel level) {
         try {
             if (drill==null) {
-                var type=Class.forName("cn.minerealms.astracivilization.bandfolk.ResponseChecks");
-                drill=type.getConstructor(ServerLevel.class).newInstance(level);
+                String pkg="cn.minerealms.astracivilization.bandfolk.";
+                drill=Class.forName(pkg+"ResponseChecks").getConstructor(ServerLevel.class).newInstance(level);
+                cascade=Class.forName(pkg+"CascadeChecks").getConstructor(ServerLevel.class).newInstance(level);
             }
-            var drillType=drill.getClass();
-            if ((boolean)drillType.getMethod("finished").invoke(drill)) {
-                drillType.getMethod("close").invoke(drill);
+            responseTicks++;
+            if (!responseDone) responseDone=step(drill);
+            if (!cascadeDone) cascadeDone=step(cascade);
+            if (responseDone && cascadeDone) {
                 verified=true;
                 LogUtils.getLogger().info("ALIEN_RESPONSE_OK elapsed={} players={}",responseTicks,level.players().size());
-            } else if (++responseTicks%200==0 || responseTicks==10 || responseTicks==55) {
-                LogUtils.getLogger().info("ALIEN_RESPONSE_PENDING {}",drillType.getMethod("status").invoke(drill));
             }
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Emergency fixture failed",e);
         }
     }
+    private static boolean step(Object test) throws ReflectiveOperationException {
+        var type=test.getClass();
+        if ((boolean)type.getMethod("finished").invoke(test)) {
+            type.getMethod("close").invoke(test);
+            return true;
+        }
+        if (responseTicks%200==0 || responseTicks==10 || responseTicks==55)
+            LogUtils.getLogger().info("ALIEN_RESPONSE_PENDING {} {}",type.getSimpleName(),type.getMethod("status").invoke(test));
+        return false;
+    }
+
     private static final Object[] paths = new Object[TIERS[TIERS.length - 1]];
     private static BlockPos center(int group) {
         return new BlockPos((group % 4) * 24, -60, (group / 4) * 24);
@@ -214,6 +226,8 @@ public final class AlienLoad {
                 connected, stories, hobbies, interests.size(), activeLives);
         LogUtils.getLogger().info("ALIEN_MARKET purses={} purchases={} supplied={}",purses,trades,supplied);
         if (++tier == TIERS.length) {
+            if (Boolean.getBoolean("astra.responseDrill") && !verified)
+                throw new AssertionError("Factory and habitat drills not completed within sampling time");
             // Synthetic event after measurement. No guaranteed natural attack in a peaceful arena.
             var subject = new ResidentMind(crowd.get(0)).social;
             if (!subject.offended(crowd.get(1), false) || subject.offended(crowd.get(1), false))

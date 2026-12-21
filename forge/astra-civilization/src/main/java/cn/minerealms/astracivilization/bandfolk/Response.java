@@ -186,6 +186,10 @@ final class Response {
         var data=BandData.get(world);
         for (var band:data.bands()) {
             if (!band.workOrder.contains("Responders")) continue;
+            if (world.getGameTime()%5!=0) {
+                if (band.workOrder.contains("Job")) Watch.sustain(world,band,band.workOrder.getCompound("Job"));
+                continue;
+            }
             var board=band.workOrder.getCompound("Responders");
             if (board.isEmpty()) continue;
             var byLevel=new HashMap<ServerLevel,List<PathfinderMob>>();

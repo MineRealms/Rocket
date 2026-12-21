@@ -114,6 +114,8 @@ final class CrewOrders {
                 return reply(p,"请对准紧贴协作箱水平侧面的专用普通熔炉，确保未上锁");
             boolean local = text.startsWith("月面") || Set.of("基地仓","供氧机","安全点","月球维修箱").contains(text);
             if (local && !CrewSpace.moon(level)) return reply(p,"请在月球基地登记");
+            if (job.getBoolean("Active") && (text.equals("输入箱") || text.equals("输出箱"))
+                    && ProductionChain.depth(job)>0) return reply(p,"多级转运中，暂不能更改外接箱");
             if (job.getBoolean("Active") && !local && !Set.of("输入箱","输出箱","工具箱","备件箱","食物箱").contains(text))
                 return reply(p,"本单进行中，不能改绑生产地点");
             if (!CrewSpace.mayUse(level,pos,band.commander)) return reply(p,"基地未授权");
@@ -241,9 +243,7 @@ final class CrewOrders {
 
     private static double score(HandEntity h,CompoundTag book,boolean moon) {
         var target = book.getCompound(book.contains("交付箱")?"交付箱":"集合点");
-        return Math.sqrt(h.blockPosition().distSqr(BlockPos.of(target.getLong("At"))))
-                + h.hunger()/10.0 - h.loyalty()/10.0 - (moon && CrewSpace.air(h)>90 ? 40 : 0)
-                + h.mind.assignmentCost(moon ? HandMind.Skill.MOON : HandMind.Skill.FACTORY);
+        return CrewBrain.leader(h,BlockPos.of(target.getLong("At")),moon);
     }
 
     private static HandEntity select(List<HandEntity> workers,CompoundTag book,String key) {
@@ -341,7 +341,7 @@ final class CrewOrders {
         if (j.contains("Partner")) result+="\n协产成员 "+j.getString("Partner");
         if (j.contains("Spent")) result+="  采购支出 "+j.getInt("Spent")+" 绿宝石";
         if (j.contains("BaseTaken")) result+="  基地领用 "+j.getInt("BaseTaken")+" 件";
-        return result+Workshop.summary(j);
+        return result+Workshop.summary(j)+ProductionChain.report(j);
     }
 
     private CrewOrders() {}
