@@ -26,7 +26,7 @@ final class IndustryPort {
     final String key;
     final BlockPos at;
     final IRecipeLogicMachine machine;
-    final long voltage,energy;
+    final long voltage,energy,capacity;
     final ServerLevel level;
     ItemStack circuit=ItemStack.EMPTY;
     final Map<BlockPos,IItemHandler> inputs=new TreeMap<>(), outputs=new TreeMap<>();
@@ -85,6 +85,7 @@ final class IndustryPort {
         locks.add(pos.asLong());
         voltage=m.getOverclockVoltage();
         energy=m.energyContainer.getEnergyStored();
+        capacity=m.energyContainer.getEnergyCapacity();
         if (side!=m.getOutputFacingItems() || m.isAllowInputFromOutputSideItems())
             add(inputs,pos,FactoryGT.port(level,pos,side));
         if (side!=m.getOutputFacingFluids() || m.isAllowInputFromOutputSideFluids())
@@ -102,6 +103,7 @@ final class IndustryPort {
         locks.add(pos.asLong());
         voltage=m.isFormed()?m.getOverclockVoltage():0;
         energy=m.isFormed()?m.getEnergyContainer().getEnergyStored():0;
+        capacity=m.isFormed()?m.getEnergyContainer().getEnergyCapacity():0;
         if (!m.isFormed()) { error="多方块未成型，请玩家检查结构"; return; }
         for (var part:m.getParts()) {
             if (part instanceof IMaintenanceMachine maintenance && maintenance.hasMaintenanceProblems())

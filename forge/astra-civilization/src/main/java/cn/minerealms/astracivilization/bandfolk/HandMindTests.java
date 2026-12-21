@@ -237,6 +237,15 @@ public final class HandMindTests {
     public static void neighboursBarterOnlyRealSurplus(GameTestHelper t) {
         t.getLevel().setDayTime(3000);
         var pos = site(t);
+        // A new GameTest chunk can accept spawns before its entities appear in proximity queries.
+        // Wait only for the site. Run the exchange once, without retrying a failed action.
+        t.startSequence().thenWaitUntil(() -> t.assertTrue(
+                t.getLevel().isPositionEntityTicking(t.absolutePos(pos))
+                && t.getLevel().isPositionEntityTicking(t.absolutePos(pos.east(2))), "Barter site not ticking"))
+                .thenExecute(() -> barterAt(t, pos)).thenSucceed();
+    }
+
+    private static void barterAt(GameTestHelper t, BlockPos pos) {
         var a = person(t, pos);
         var b = person(t, pos.east(2));
         a.getInventory().setItem(0, new ItemStack(Items.BREAD, 3));
@@ -244,9 +253,10 @@ public final class HandMindTests {
         a.jobs.freight.setItem(0, new ItemStack(Items.APPLE, 64));
         meet(t, a, b);
         t.assertTrue(a.getInventory().countItem(Items.BREAD) == 2 && b.getInventory().countItem(Items.BREAD) == 1
-                && a.getInventory().countItem(Items.CARROT) == 1 && b.getInventory().countItem(Items.CARROT) == 3
-                && a.jobs.freight.countItem(Items.APPLE) == 64 && b.mind.report().contains("互换口粮"),
-                "Exchange did not conserve the two stacks or used freight");
+                && a.getInventory().countItem(Items.CARROT) == 1 && b.getInventory().countItem(Items.CARROT) == 3,
+                "Unexpected barter balance " + a.getInventory() + " / " + b.getInventory());
+        t.assertTrue(a.jobs.freight.countItem(Items.APPLE) == 64, "Barter used freight");
+        t.assertTrue(b.mind.report().contains("互换口粮"), "Missing barter activity " + b.mind.report());
         var saved = new CompoundTag();
         b.saveWithoutId(saved);
         var copy = (HandEntity) EntityType.VILLAGER.create(t.getLevel());
@@ -254,7 +264,6 @@ public final class HandMindTests {
         t.assertTrue(copy.getInventory().countItem(Items.CARROT) == 3 && copy.getInventory().countItem(Items.BREAD) == 1
                 && copy.getPersistentData().getCompound(HandMind.KEY).getCompound("Life").getLong("NextSwap")
                 > t.getLevel().getGameTime(), "Reload forgot payment or cooldown");
-        t.succeed();
     }
 
     @GameTest(template="hand_meadow", batch="life_limits")

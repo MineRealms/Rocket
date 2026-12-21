@@ -318,6 +318,59 @@ public final class FreightData extends SavedData {
                 "immersiveastra_freight");
     }
 
+    /** Read-only Bandfolk quote. Loading is through the public sender capability.
+     * The original route remains solely responsible for permissions, launch costs and signed receipts. */
+    public static CompoundTag factoryRoute(ServerLevel level,BlockPos at,UUID actor,ItemStack sample,CompoundTag bound) {
+        var reply=new CompoundTag();
+        reply.putString("Status","发货口、航线或授权已变");
+        if (!level.hasChunkAt(at) || !(level.getBlockEntity(at) instanceof FreightPortBlockEntity tile)) return reply;
+        var source=tile.port();
+        if (source==null || !source.publicAccess() || !source.sending || !source.owner.equals(actor)
+                || sample.isEmpty() || sample.hasTag()) return reply;
+        var server=level.getServer();
+        var data=get(server);
+        Route route=null;
+        for (var r:data.routes.values()) {
+            if (!r.enabled || !r.sources.contains(source.id)) continue;
+            // An ambiguous sender could divert stock to a second destination.
+            if (route!=null || r.sources.size()!=1 || !r.owner.equals(actor) || r.carrier==null
+                    || r.filter==null || r.filter.tag() || r.filter.fluid() || !r.filter.matches(sample)) return reply;
+            route=r;
+        }
+        if (route==null || route.low<1 || route.target<route.low) return reply;
+        var destination=data.port(route.destination);
+        if (destination==null || !destination.present || !destination.owner.equals(actor)
+                || destination.address.dimension().equals(level.dimension())) return reply;
+        if (!bound.isEmpty() && (!source.id.equals(bound.getUUID("Sender")) || !route.destination.equals(bound.getUUID("Route"))
+                || bound.getInt("Low")!=route.low || bound.getInt("Target")!=route.target)) return reply;
+        reply.putUUID("Route",route.destination);
+        reply.putUUID("Sender",source.id);
+        reply.putString("World",level.dimension().location().toString());
+        reply.putLong("At",at.asLong());
+        reply.putInt("Low",route.low);
+        reply.putInt("Target",route.target);
+        reply.putString("Status",destination.address.dimension().location()+" "+route.status+" 累计签收 "+route.delivered);
+        if (data.orders.containsKey(route.destination) || data.requestedRoute.containsKey(route.destination)) {
+            reply.putBoolean("Valid",true);
+            return reply;
+        }
+        var remote=destination.address.level(server);
+        if (remote==null || !remote.hasChunkAt(destination.address.pos()) || !online(server,destination)
+                || route.transport!=Transport.SHUTTLE && (!FreightIntegration.available(server,destination) || !FreightIntegration.available(server,source))) {
+            reply.putString("Status","等待两端货运网络上线");
+            return reply;
+        }
+        reply.putBoolean("Valid",true);
+        boolean network=route.transport!=Transport.SHUTTLE;
+        long stock=(long)destination.count(route.filter)+(network?FreightIntegration.stock(server,destination,route.filter):0);
+        long staged=(long)source.count(route.filter)+(network?FreightIntegration.stock(server,source,route.filter):0);
+        int need=(int)Math.min(Integer.MAX_VALUE,Math.max(0,route.target-stock-staged+source.keep));
+        reply.putInt("Stock",(int)Math.min(Integer.MAX_VALUE,stock));
+        reply.putInt("Need",need);
+        reply.putBoolean("Ready",need>0 && (stock<route.low || route.replenishing));
+        return reply;
+    }
+
     FreightPort port(FreightAddress address) {
         return ports.get(byAddress.get(address));
     }

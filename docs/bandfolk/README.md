@@ -1,6 +1,6 @@
 # 文明 NPC 玩家说明书
 
-**伙计智能试验版**　[多线工厂、纯流体订单与共享仓口](factory-scale.md) · [多原料、流体和多方块联产](industry-process.md) · [多级格雷生产与应急调度](production-chain.md) · [格雷选机与基地抢险](response.md) · [常备库存、寄售与基地领用](economy.md) · [作息、口粮和消息](life.md) · [性格、交友和心结](social.md) · [外星居民与专用服实测](residents.md) · [从经历中学习](learning.md) · [分工与多级生产](workshop.md) · [缺料、堵路与工具补给](supply.md) · [人物、学习和协作设计](mind.md) · [送货与意外处理](errands.md)
+**伙计智能试验版**　[工厂托管、化工与跨星球备货](factory-office.md) · [多线工厂、纯流体订单与共享仓口](factory-scale.md) · [多原料、流体和多方块联产](industry-process.md) · [多级格雷生产与应急调度](production-chain.md) · [格雷选机与基地抢险](response.md) · [常备库存、寄售与基地领用](economy.md) · [作息、口粮和消息](life.md) · [性格、交友和心结](social.md) · [外星居民与专用服实测](residents.md) · [从经历中学习](learning.md) · [分工与多级生产](workshop.md) · [缺料、堵路与工具补给](supply.md) · [人物、学习和协作设计](mind.md) · [送货与意外处理](errands.md)
 
 本版默认启用严格居民规则。未雇佣的地球伙计可以自卫、救人、交易，仍能移动、休息和避险。不会因警报主动攻击、取用箱中物资、耕地、拆建、扫雪或参与公共检修。下文中相冲突的旧自治行为只在服务器 `config/bandfolk.json` 明确设置 `"legacyVillageAutonomy": true` 并重启后适用。旧存档缺少该字段也按严格模式处理。其他模组单独注册的生物不受这个开关控制。
 

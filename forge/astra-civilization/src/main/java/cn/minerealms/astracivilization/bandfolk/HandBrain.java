@@ -4,6 +4,7 @@ import cn.minerealms.astracivilization.storage.NpcCombat;
 import cn.minerealms.astracivilization.storage.NpcGroundNavigation;
 import cn.minerealms.astracivilization.storage.NpcLoot;
 import cn.minerealms.astracivilization.storage.NpcSight;
+import cn.minerealms.astracivilization.storage.NpcStoragePath;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -816,18 +817,22 @@ final class HandBrain {
     }
 
     boolean walk(BlockPos pos,double speed) {
-        return walk(pos, speed, false);
+        return walk(pos, speed, false, null);
     }
 
     boolean walkToStorage(BlockPos pos, double speed) {
-        return walk(pos, speed, true);
+        return walk(pos, speed, true, null);
+    }
+
+    boolean walkToMarket(BlockPos bench, BlockPos market) {
+        return walk(bench, 1.0, true, market);
     }
 
     boolean routeDeferred(BlockPos pos) {
         return hand.tickCount < blockedDestinations.getOrDefault(pos, 0);
     }
 
-    private boolean walk(BlockPos pos, double speed, boolean storage) {
+    private boolean walk(BlockPos pos, double speed, boolean storage, @Nullable BlockPos other) {
         if (pos == null || !hand.blockPosition().closerThan(pos, 48.01) || !hand.level().hasChunkAt(pos)) return false;
         var navigation = hand.getNavigation();
         if (!navigation.isDone() && navigation.getPath() == directedPath && pos.equals(destination)) return true;
@@ -835,7 +840,8 @@ final class HandBrain {
         // A hop over a machine can leave the worker airborne at the next pickup.
         // A missing path on this tick says nothing about the route from the landing.
         if (storage && navigation instanceof NpcGroundNavigation ground && !ground.readyForWorkPath()) return false;
-        var path = storage ? HandStorage.approach((ServerLevel) hand.level(), hand, pos) : navigation.createPath(pos, 1);
+        var path = other != null ? NpcStoragePath.approach((ServerLevel) hand.level(), hand, pos, other)
+                : storage ? HandStorage.approach((ServerLevel) hand.level(), hand, pos) : navigation.createPath(pos, 1);
         if (path == null || !path.canReach() || !navigation.moveTo(path, speed)) {
             if (blockedDestinations.size() >= 8) blockedDestinations.remove(blockedDestinations.keySet().iterator().next());
             blockedDestinations.put(pos.immutable(), hand.tickCount + 100);

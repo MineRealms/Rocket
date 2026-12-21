@@ -125,7 +125,8 @@ final class CrewOrder {
     }
 
     BlockPos site(String key) {
-        var place = book.getCompound(key.equals("机器") ? machineKey() : key);
+        var place = job.contains("Freight") && key.equals("交付箱") ? job.getCompound("Freight")
+                : book.getCompound(key.equals("机器") ? machineKey() : key);
         if (!level.dimension().location().toString().equals(place.getString("World"))) return null;
         return BlockPos.of(place.getLong("At"));
     }
@@ -236,6 +237,11 @@ final class CrewOrder {
     }
 
     void advance() {
+        if (job.hasUUID("Rule")) {
+            if (!ModList.get().isLoaded("gtceu")) { pause("格雷未加载，保留工厂订单"); return; }
+            if (!job.getBoolean("Surveyed")) { FactoryOffice.service(this); job.putBoolean("Surveyed",true); }
+            if (job.contains("Freight") && FactoryOffice.freight(this)) return;
+        }
         if (job.contains("Tank")) {
             if (ModList.get().isLoaded("gtceu")) FluidDelivery.tick(this);
             else pause("未安装 GTCEu，保留流体订单");
@@ -271,7 +277,9 @@ final class CrewOrder {
             case "清点" -> {
                 var dest = box("交付箱");
                 if (dest == null) return;
-                int missing = Math.max(0, job.getInt("Count") - count(dest, product));
+                int have=count(dest,product);
+                if (job.hasUUID("Rule") && FactoryOffice.check(this,have)) return;
+                int missing = Math.max(0, job.getInt("Count") - have);
                 job.putInt("Need", missing);
                 if (job.contains("Threshold") && !job.getBoolean("Triggered")) {
                     if (job.getInt("Count") - missing >= job.getInt("Threshold")) {
@@ -402,6 +410,7 @@ final class CrewOrder {
     }
 
     void complete() {
+        if (job.hasUUID("Rule")) FactoryOffice.finish(this);
         stage("完成");
         receipt();
         job.putBoolean("Active", false);

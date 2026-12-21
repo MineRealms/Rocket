@@ -31,6 +31,7 @@ final class FactoryProcess {
         var state=job.getCompound("Industrial");
         if (!state.contains("Lot")) { survey(w,state); return; }
         var lot=state.getCompound("Lot");
+        if (lot.contains("Buy")) { FactoryOffice.buy(w,lot); return; }
         if (state.getBoolean("Return")) { unload(w,lot,true); return; }
         if (lot.getBoolean("Direct")) {
             if (!lot.getBoolean("Picked") && !load(w,state,lot)) return;
@@ -57,7 +58,7 @@ final class FactoryProcess {
             }
         } else {
             var reason=p.blocked();
-            if (!reason.isEmpty() || p.energy<lot.getLong("EU") || !CycleReceipt.read(p).isEmpty()) {
+            if (!reason.isEmpty() || p.energy<FactoryOffice.minimum(w,p,lot.getLong("EU")) || !CycleReceipt.read(p).isEmpty()) {
                 issue(w,state,lot,reason.isEmpty()?"电源或占用情况变动":reason);
                 return;
             }
@@ -68,14 +69,15 @@ final class FactoryProcess {
 
     private static void survey(CrewOrder w,CompoundTag state) {
         var seen=state.getList("Seen",10);
-        for (int index=state.getInt("Next");index<SOURCES.size();index++) {
-            var key=SOURCES.get(index);
+        boolean market=w.job.hasUUID("Rule") && w.book.contains("Prices") && w.book.contains(Workshop.BOX);
+        for (int index=state.getInt("Next");index<SOURCES.size()+(market?1:0);index++) {
+            var key=index==SOURCES.size()?Workshop.BOX:SOURCES.get(index);
             if (!ProductionChain.permitted(w,key)) continue;
             var box=w.box(key);
             if (box==null) return;
             for (int i=0;i<box.getContainerSize();i++) {
                 var item=box.getItem(i);
-                if (item.isEmpty()) continue;
+                if (item.isEmpty() || key.equals(Workshop.BOX) && Demand.allowance(w,false,item)==null) continue;
                 boolean duplicate=false;
                 for (int j=0;j<i;j++) if (CrewOrder.same(item,box.getItem(j))) { duplicate=true; break; }
                 if (duplicate) continue;
@@ -96,12 +98,13 @@ final class FactoryProcess {
         if (plan==null) {
             w.job.remove("Industrial");
             w.job.putString("Stage","清点");
+            if (w.job.hasUUID("Rule")) FactoryOffice.defer(w);
             return;
         }
         var lot=plan.lot();
         state.put("Lot",lot);
         w.job.putInt("MaxDepth",Math.max(w.job.getInt("MaxDepth"),lot.getInt("Depth")));
-        if (!lot.getBoolean("Direct")) ProcessPlanner.inspect(w,lot.getString("Key"),lot.contains("ReserveEU")?lot.getLong("ReserveEU"):lot.getLong("EU")*20);
+        if (!lot.getBoolean("Direct") && !lot.contains("Buy")) ProcessPlanner.inspect(w,lot.getString("Key"),lot.contains("ReserveEU")?lot.getLong("ReserveEU"):lot.getLong("EU")*20);
         w.job.putString("Plan",plan.steps());
         w.stage("联产备料");
     }
@@ -166,7 +169,7 @@ final class FactoryProcess {
             }
             if (!lot.hasUUID("Ticket")) {
                 lot.putLong("Before",p.fluidOutput());
-                if (lot.contains("Carrier")) lot.putInt("PriorMB",FluidDelivery.output(p,FluidDelivery.target(w)));
+                if (lot.contains("Carrier")) lot.putInt("PriorMB",FluidDelivery.output(p,FluidDelivery.outputKind(w,lot)));
                 if (!CycleReceipt.arm(p,lot)) { issue(w,state,lot,"设备正被占用"); return; }
                 w.stage("联产投料");
             }
@@ -212,7 +215,7 @@ final class FactoryProcess {
             var job=w.job;
             job.putInt("Cycles",job.getInt("Cycles")+1);
             if (lot.getInt("Actual")==0) job.putInt("Misses",job.getInt("Misses")+1);
-            if (CrewOrder.same(goal,w.product)) job.putInt("ProcessMade",job.getInt("ProcessMade")+lot.getInt("Actual"));
+            if (!lot.contains("Reagent") && CrewOrder.same(goal,w.product)) job.putInt("ProcessMade",job.getInt("ProcessMade")+lot.getInt("Actual"));
             job.putLong("LiquidOut",job.getLong("LiquidOut")+produced);
             lot.putBoolean("Checked",true);
             w.stage("联产归库");
@@ -235,7 +238,7 @@ final class FactoryProcess {
             var rows=lot.getList("Rows",10);
             if (i>0 && i<=rows.size()) {
                 var row=rows.getCompound(i-1);
-                if ((rollback || row.contains("mB") || i==lot.getInt("Carrier")) && !row.getString("From").startsWith("@")) store=row.getString("From");
+                if ((rollback || row.contains("mB") || i==lot.getInt("Carrier") && !lot.contains("Reagent")) && !row.getString("From").startsWith("@")) store=row.getString("From");
             }
             var box=w.box(store);
             if (box==null) return;
@@ -244,6 +247,7 @@ final class FactoryProcess {
             return;
         }
         if (!CycleReceipt.release(w.level,lot)) { w.pause("等待共享控制器加载完成"); return; }
+        if (!rollback && lot.getBoolean("Checked")) FactoryOffice.record(w,lot);
         for (var key:List.of("Industrial","Mill","Inspecting","Blackout","MinEU")) w.job.remove(key);
         w.stage(deliver?"交货":"清点");
     }

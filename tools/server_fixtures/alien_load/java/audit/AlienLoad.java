@@ -39,8 +39,9 @@ public final class AlienLoad {
     private static long start, wall;
     private static int[] ages;
     private static int walking, routes;
-    private static Object drill, cascade, industry, fleet;
-    private static boolean responseDone, cascadeDone, industryDone, fleetDone;
+    private static Object drill, cascade, industry, fleet, office;
+    private static cn.minerealms.ImmersiveAstra.freight.FactorySupplyTrial export;
+    private static boolean responseDone, cascadeDone, industryDone, fleetDone, officeDone;
     private static int responseTicks;
     private static boolean verified;
 
@@ -52,13 +53,19 @@ public final class AlienLoad {
                 cascade=Class.forName(pkg+"CascadeChecks").getConstructor(ServerLevel.class).newInstance(level);
                 industry=Class.forName(pkg+"IndustrialChecks").getConstructor(ServerLevel.class).newInstance(level);
                 fleet=Class.forName(pkg+"FactoryScaleChecks").getConstructor(ServerLevel.class).newInstance(level);
+                office=Class.forName(pkg+"OfficeChecks").getConstructor(ServerLevel.class).newInstance(level);
+                export=new cn.minerealms.ImmersiveAstra.freight.FactorySupplyTrial(level,office);
             }
             responseTicks++;
             if (!responseDone) responseDone=step(drill);
             if (!cascadeDone) cascadeDone=step(cascade);
             if (!industryDone) industryDone=step(industry);
             if (!fleetDone) fleetDone=step(fleet);
-            if (responseDone && cascadeDone && industryDone && fleetDone) {
+            if (!officeDone && step(office)) {
+                export.verify();
+                officeDone=true;
+            }
+            if (responseDone && cascadeDone && industryDone && fleetDone && officeDone) {
                 verified=true;
                 LogUtils.getLogger().info("ALIEN_RESPONSE_OK elapsed={} players={}",responseTicks,level.players().size());
             }

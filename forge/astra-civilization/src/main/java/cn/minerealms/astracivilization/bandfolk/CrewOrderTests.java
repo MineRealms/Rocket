@@ -35,6 +35,16 @@ public final class CrewOrderTests {
     }
 
 
+    @GameTest(template="hand_meadow",batch="factory_office",timeoutTicks=4800)
+    public static void factoryOffice(GameTestHelper t) {
+        if (!ModList.get().isLoaded("gtceu")) { t.succeed(); return; }
+        var trial=new OfficeChecks(t.getLevel());
+        t.succeedWhen(()->{
+            t.assertTrue(trial.finished(),trial.status());
+            trial.close();
+        });
+    }
+
     @GameTest(template="hand_meadow",batch="factory_scale",timeoutTicks=4200)
     public static void factoryScale(GameTestHelper t) {
         if (!ModList.get().isLoaded("gtceu")) { t.succeed(); return; }

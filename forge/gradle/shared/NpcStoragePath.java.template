@@ -16,7 +16,22 @@ public final class NpcStoragePath {
     private NpcStoragePath() {}
 
     public static @Nullable Path approach(ServerLevel level, PathfinderMob mob, BlockPos container) {
+        return approach(level, mob, container, null);
+    }
+
+    // Trading has to touch both inventories from a single safe standing position.
+    public static @Nullable Path approach(ServerLevel level, PathfinderMob mob, BlockPos container, @Nullable BlockPos other) {
         var approaches = new LinkedHashSet<BlockPos>();
+        collect(level, mob, container, other, approaches);
+        if (other != null) collect(level, mob, other, container, approaches);
+        if (approaches.isEmpty()) return null;
+        if (mob.getNavigation() instanceof NpcGroundNavigation ground
+                && !container.closerToCenterThan(mob.position(), 8)) return ground.workPath(approaches);
+        return mob.getNavigation().createPath(approaches, 0);
+    }
+
+    private static void collect(ServerLevel level, PathfinderMob mob, BlockPos container,
+                                @Nullable BlockPos other, LinkedHashSet<BlockPos> approaches) {
         for (var direction : Direction.Plane.HORIZONTAL) {
             var side = container.relative(direction);
             for (int height = -1; height <= 1; height++) {
@@ -26,13 +41,12 @@ public final class NpcStoragePath {
                 var standing = Vec3.atBottomCenterOf(feet).with(Direction.Axis.Y, WalkNodeEvaluator.getFloorLevel(level, feet));
                 var body = mob.getBoundingBox().move(standing.subtract(mob.position()));
                 if (level.getBlockCollisions(mob, body).iterator().hasNext()) continue;
-                if (canReachFrom(level, mob, container, standing.add(0, mob.getEyeHeight(), 0))) approaches.add(feet);
+                var eyes = standing.add(0, mob.getEyeHeight(), 0);
+                if (other != null && (!other.closerToCenterThan(standing, 2.75)
+                        || !canReachFrom(level, mob, other, eyes))) continue;
+                if (canReachFrom(level, mob, container, eyes)) approaches.add(feet);
             }
         }
-        if (approaches.isEmpty()) return null;
-        if (mob.getNavigation() instanceof NpcGroundNavigation ground
-                && !container.closerToCenterThan(mob.position(), 8)) return ground.workPath(approaches);
-        return mob.getNavigation().createPath(approaches, 0);
     }
 
     public static boolean canReachFrom(ServerLevel level, PathfinderMob mob, BlockPos pos, Vec3 eyes) {

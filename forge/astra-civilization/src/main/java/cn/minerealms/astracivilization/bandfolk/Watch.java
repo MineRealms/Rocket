@@ -95,7 +95,10 @@ final class Watch {
             var lanes=FactoryFleet.jobs(job);
             if (!lanes.isEmpty()) {
                 // Rotate equal-priority work. Rescue and life support are still proposed exactly once.
-                for (int i=0;i<lanes.size();i++) new Watch(this,lanes.get((int)((now/80+i)%lanes.size()))).industrial();
+                java.util.Collections.rotate(lanes,-(int)((now/80)%lanes.size()));
+                lanes.sort(java.util.Comparator.<CompoundTag>comparingInt(l->l.getCompound("Industrial")
+                        .getCompound("Lot").hasUUID("Ticket")?10:l.contains("Rank")?l.getInt("Rank"):5).reversed());
+                for (var lane:lanes) new Watch(this,lane).industrial();
             }
         } else industrial();
     }

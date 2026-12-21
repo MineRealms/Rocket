@@ -58,7 +58,9 @@ final class FluidDelivery {
         if (tank==null) return;
         var kind=target(w);
         if (kind.isEmpty()) { w.pause("流体样品已失效"); return; }
-        int missing=Math.max(0,w.job.getInt("Count")-count(tank,kind));
+        int have=count(tank,kind);
+        if (w.job.hasUUID("Rule") && FactoryOffice.check(w,have)) return;
+        int missing=Math.max(0,w.job.getInt("Count")-have);
         w.job.putInt("Need",missing);
         if (missing==0) { w.complete(); return; }
         kind.setAmount(missing);
@@ -74,11 +76,15 @@ final class FluidDelivery {
         return carrier!=null && carrier.fill(new FluidStack(kind,amount),IFluidHandler.FluidAction.SIMULATE)==amount;
     }
 
+    static FluidStack outputKind(CrewOrder w,CompoundTag lot) {
+        return lot.contains("Reagent")?FluidStack.loadFluidStackFromNBT(lot.getCompound("Reagent")):target(w);
+    }
+
     static boolean harvest(CrewOrder w,CompoundTag lot,IndustryPort port) {
         if (!lot.contains("Carrier") || lot.contains("CollectedMB")) return true;
-        var goal=target(w);
+        var goal=outputKind(w,lot);
         int delta=output(port,goal)-lot.getInt("PriorMB");
-        int amount=Math.min(w.job.getInt("Need"),delta);
+        int amount=lot.contains("Reagent")?Math.min(delta,lot.getInt("CarryMB")):Math.min(w.job.getInt("Need"),delta);
         if (amount<=0) {
             if (lot.getBoolean("Guaranteed")) {
                 w.pause("格雷已完工但目标液未到仓，请检查管道和输出仓"); return false;
@@ -108,7 +114,7 @@ final class FluidDelivery {
     }
 
     static boolean deliver(CrewOrder w,CompoundTag lot) {
-        if (!lot.contains("Carrier") || lot.getBoolean("Deposited") || lot.getInt("CollectedMB")==0) return true;
+        if (lot.contains("Reagent") || !lot.contains("Carrier") || lot.getBoolean("Deposited") || lot.getInt("CollectedMB")==0) return true;
         var tank=visit(w);
         if (tank==null) return false;
         int slot=lot.getInt("Carrier");

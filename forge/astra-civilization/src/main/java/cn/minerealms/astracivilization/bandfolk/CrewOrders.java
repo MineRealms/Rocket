@@ -48,6 +48,8 @@ final class CrewOrders {
         var job = book.getCompound("Job");
         String text = message.strip();
         var words = text.split("\\s+");
+        if (words[0].equals("工厂")) return reply(p,ModList.get().isLoaded("gtceu")
+                ?FactoryOffice.configure(p,band,words):"工厂调度需要 GTCEu");
         if (LineOrders.handles(words[0])) return LineOrders.command(p,band,words);
         if (words[0].equals("并线") || words[0].equals("流体")
                 || words[0].equals("联产") && job.getBoolean("Active")) return reply(p,FactoryFleet.order(p,band,words));
@@ -106,6 +108,11 @@ final class CrewOrders {
                 if (!ModList.get().isLoaded("gtceu") || !level.dimension().location().toString().equals(lot.getString("World"))
                         || !level.hasChunkAt(BlockPos.of(lot.getLong("At")))) return reply(p,"请在机器所在维度加载设备后再取消");
                 if (!CycleReceipt.release(level,lot)) return reply(p,"请加载相关的共享仓口和控制器后再取消");
+            }
+            if (job.hasUUID("Rule")) {
+                var rows=book.getCompound("Office").getList("Rules",10);
+                var id=job.getUUID("Rule");
+                rows.removeIf(r->((CompoundTag)r).getUUID("Id").equals(id));
             }
             if (job.contains("Threshold")) book.remove("StockRules");
             job.putBoolean("Active",false);

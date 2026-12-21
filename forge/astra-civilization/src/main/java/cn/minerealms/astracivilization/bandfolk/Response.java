@@ -193,6 +193,7 @@ final class Response {
     static void tick(ServerLevel world) {
         var data=BandData.get(world);
         for (var band:data.bands()) {
+            if (band.workOrder.contains("Office") && gt()) FactoryOffice.tick(world,band);
             if (!band.workOrder.contains("Responders")) continue;
             if (world.getGameTime()%5!=0) {
                 if (band.workOrder.contains("Job")) for (var duty:FactoryFleet.jobs(band.workOrder.getCompound("Job")))
