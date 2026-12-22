@@ -11,7 +11,21 @@ import net.minecraft.world.entity.PathfinderMob;
  * passed consent checks. Scores rank them; only the executor can spend a resource. */
 final class CrewBrain {
     enum Goal { RESCUE, LIFE_SUPPORT, REPAIR, RESTART, MAKE, RESERVE }
-    private record Intent(Goal goal,int deadline,Runnable action) {}
+    private record Intent(Goal goal,int deadline,String slot,Runnable action) {}
+    private final Map<String,Integer> remaining=new HashMap<>();
+    // Snapshot only for scoring this round. The chosen worker is removed from
+    // the pool. Execution always re-reads the kit and the live machine interface.
+    private final Map<String,Set<UUID>> readyBySlot=new HashMap<>();
+    private int paths=4;
+
+    // A fresh decision round shares its path budget across concurrent lanes. Evacuation
+    // and rescue do not queue behind ordinary freight. Never charge for an existing path.
+    boolean canSearch(String task) {
+        if ("撤离".equals(task) || "救援".equals(task)) return true;
+        if (paths==0) return false;
+        paths--;
+        return true;
+    }
     private final List<Intent> choices=new ArrayList<>();
     private final Map<UUID,ResidentMind> minds=new HashMap<>();
     private final CompoundTag job;
@@ -22,16 +36,43 @@ final class CrewBrain {
         this.now=now;
     }
 
-    void propose(Goal goal,Runnable task) { choices.add(new Intent(goal,0,task)); }
+    void propose(Goal goal,String slot,Runnable task) {
+        choices.add(new Intent(goal,0,slot,task));
+        remaining.merge(slot,1,Integer::sum);
+    }
+
+    // When several requests compete for one versatile worker prefer a specialist.
+    // This is a tie breaker, never a reason to defer a life-critical task.
+    double opportunity(PathfinderMob actor,List<PathfinderMob> pool,String current) {
+        double penalty=0;
+        for (var entry:remaining.entrySet()) {
+            String key=entry.getKey();
+            if (current.equals(key)) continue;
+            var carriers=readyBySlot.computeIfAbsent(key,k->{
+                var ids=new HashSet<UUID>();
+                for (var member:pool) if (Response.ready(member.getPersistentData().getCompound(Response.KEY),k))
+                    ids.add(member.getUUID());
+                return ids;
+            });
+            if (!carriers.contains(actor.getUUID())) continue;
+            int spares=0;
+            for (var other:pool) if (actor!=other && carriers.contains(other.getUUID())) spares++;
+            if (spares<entry.getValue()) penalty+=24.0/(1+spares);
+        }
+        return penalty;
+    }
 
     void danger(PathfinderMob victim,int air,Runnable rescue) {
         int priority=air*100+Math.round(40*victim.getHealth()/victim.getMaxHealth());
-        choices.add(new Intent(Goal.RESCUE,priority,rescue));
+        choices.add(new Intent(Goal.RESCUE,priority,"Suit",rescue));
     }
 
     void run() {
         choices.sort(Comparator.comparing(Intent::goal).thenComparingInt(Intent::deadline));
-        for (var choice:choices) choice.action.run();
+        for (var choice:choices) {
+            remaining.computeIfPresent(choice.slot,(k,n)->n<=1?null:n-1);
+            choice.action.run();
+        }
     }
 
     // Both manual dispatch and unattended stock checks use the same ranking.
@@ -105,8 +146,8 @@ final class CrewBrain {
         if (rescue) {
             value+=social(mob).careCost(patient);
         }
-        if (kit.getLong("RejectedUntil")>now && task.equals(kit.getString("RejectedTask"))
-                && kit.getLong("RejectedSite")==pos.asLong()) return Double.POSITIVE_INFINITY;
+        if (!rescue && WorkFault.waiting(kit,(net.minecraft.server.level.ServerLevel)mob.level(),task,pos))
+            return Double.POSITIVE_INFINITY;
         if (mob instanceof HandEntity h) {
             var skill=rescue?HandMind.Skill.AID:factory?HandMind.Skill.FACTORY:HandMind.Skill.MOON;
             value+=h.mind.lessons.routeCost(h.blockPosition(),pos)+h.mind.assignmentCost(skill)
@@ -120,22 +161,25 @@ final class CrewBrain {
             var id=job.getCompound("A").getUUID("Worker");
             value-=social(mob).bond(id)*.06;
         }
-        // Preserve a sole water carrier during a simultaneous power and water failure.
-        if (task.equals("供氧抢电") && Response.ready(kit,"Supply")) value+=18;
         return value+(1-mob.getHealth()/mob.getMaxHealth())*10;
     }
 
     void feedback(PathfinderMob mob,BlockPos pos,String task,boolean ok) {
+        feedback(mob,pos,task,ok,WorkFault.Cause.PORT);
+    }
+
+    void feedback(PathfinderMob mob,BlockPos pos,String task,boolean ok,WorkFault.Cause reason) {
         var kit=mob.getPersistentData().getCompound(Response.KEY);
-        if (!ok) {
-            kit.putLong("RejectedSite",pos.asLong());
-            kit.putString("RejectedTask",task);
-            kit.putLong("RejectedUntil",now+40);
+        var world=(net.minecraft.server.level.ServerLevel)mob.level();
+        if (ok) WorkFault.clear(kit,world,task,pos);
+        else {
+            WorkFault.record(kit,world,task,pos,reason);
             kit.remove("Until");
         }
         // Many voltage packets or path polls still represent one decision.
-        if (task.equals(kit.getString("Learned")) && kit.getBoolean("Success")==ok && kit.getLong("Review")>now) return;
+        if (task.equals(kit.getString("Learned")) && pos.asLong()==kit.getLong("LearnedAt") && kit.getBoolean("Success")==ok && kit.getLong("Review")>now) return;
         kit.putString("Learned",task);
+        kit.putLong("LearnedAt",pos.asLong());
         kit.putBoolean("Success",ok);
         kit.putLong("Review",now+120);
         int ticks=(int)Math.max(5,Math.min(1200,now-kit.getLong("Started")));

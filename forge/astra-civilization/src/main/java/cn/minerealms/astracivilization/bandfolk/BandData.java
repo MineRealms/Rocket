@@ -24,6 +24,24 @@ public final class BandData extends SavedData {
         public Order personalOrder;
         UUID followPlayer;
         GlobalPos lastSeen, quarters;
+        // Joining the team and becoming visible to ServerLevel's section queries
+        // need not happen on the same tick. No reference is serialized or retained strongly.
+        private java.lang.ref.WeakReference<HandEntity> joining;
+        private long joinedAt;
+
+        void joined(HandEntity worker) {
+            joinedAt=worker.level().getGameTime();
+            joining=new java.lang.ref.WeakReference<>(worker);
+        }
+
+        HandEntity newcomer(ServerLevel level,UUID id,UUID owner) {
+            if (joining==null) return null;
+            long age=level.getGameTime()-joinedAt;
+            var hand=joining.get();
+            if (age<0 || age>2 || hand==null || hand.isRemoved()) { joining=null; return null; }
+            return hand.level()==level && hand.isAddedToWorld() && hand.isAlive() && id.equals(hand.getUUID())
+                    && owner.equals(hand.commander()) && level.hasChunkAt(hand.blockPosition()) ? hand : null;
+        }
         public int loyalty = 60;
         public long professionDay = -1, themeDay = -1;
         public Member(String name, Profession profession, TradeTheme theme) {

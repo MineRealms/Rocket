@@ -39,6 +39,7 @@ public final class HandGuard {
         if (!(event.getEntity() instanceof ServerPlayer player) || player.isSpectator()
                 || !(event.getContainer() instanceof ChestMenu menu)) return;
         var level = player.serverLevel();
+        HaulLesson.observe(player,menu,false);
         var opened = menu.getContainer();
         if (!(opened instanceof BlockEntity || opened instanceof CompoundContainer)) return;
         for (var band : BandData.get(level).manageable(player.getUUID())) {
@@ -71,6 +72,7 @@ public final class HandGuard {
 
     @SubscribeEvent public static void opened(PlayerContainerEvent.Open event) {
         if (!(event.getEntity() instanceof ServerPlayer player) || player.isSpectator()) return;
+        if (event.getContainer() instanceof ChestMenu observed) HaulLesson.observe(player,observed,true);
         var click = LAST_CLICK.remove(player);
         ServerLevel level = player.serverLevel();
         if (!(event.getContainer() instanceof ChestMenu menu)) {

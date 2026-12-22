@@ -609,6 +609,7 @@ public final class ResidentBehavior {
         boolean defending = target != null && target.isAlive() && !mob.isSleeping();
         if (mob.isAggressive() != defending) mob.setAggressive(defending);
         if (mob.tickCount % 20 != (mob.getId() & 15)) return;
+        if (mob.tickCount%80==(mob.getId()&15)) mind.learning.social.life.surroundings(level);
         if (mind.lastInjury != mob.getLastHurtByMobTimestamp()) {
             mind.learning.injury();
             mind.recoveredAfter = 0;

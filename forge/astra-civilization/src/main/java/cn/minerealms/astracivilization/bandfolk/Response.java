@@ -109,8 +109,8 @@ final class Response {
         if (!willing(level,mob,band)) return "对方忙碌、未获授权或不愿参与互助";
         if (!board.contains(id) && board.size()>=12) return "每队最多登记 12 位互助成员";
         ItemStack held=player.getMainHandItem();
-        if (count>0 && (!gt() || !WorkshopRecipes.plain(held) || count>held.getCount() || count>64))
-            return "请手持足量普通格雷加工原料，每次最多一组";
+        if (count>0 && (!WorkshopRecipes.plain(held) || count>held.getCount() || count>64))
+            return "请手持足量普通协作或格雷加工原料，每次最多一组";
         String slot=count>0 ? "Stock" : slot(held);
         if (!held.isEmpty() && slot==null) return "空手登记，或提供可放电电池、流体容器、充足的宇航服、维护胶带";
         if (slot!=null) {

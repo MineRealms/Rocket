@@ -575,7 +575,7 @@ final class HandTerrain {
     }
 
     static boolean editable(ServerLevel level, BlockPos pos) {
-        return level.hasChunkAt(pos) && level.getWorldBorder().isWithinBounds(pos) && VillageTerritories.at(level, pos) == null;
+        return level.hasChunkAt(pos) && level.getWorldBorder().isWithinBounds(pos) && !VillageTerritories.protectsTerrain(level, pos);
     }
 
     private static void tell(ServerPlayer player, String key) {

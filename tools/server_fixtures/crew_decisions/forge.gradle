@@ -1,0 +1,17 @@
+// Independent Forge GameTest world. Test classes and template aliases stay out of normal builds.
+gradle.beforeProject { p ->
+    if (p.path == ':astra-civilization') p.afterEvaluate {
+        def id = p.providers.gradleProperty('gameTestInstance').orNull
+        if (!id || !(id ==~ /[a-zA-Z0-9_-]+/)) throw new GradleException("Supply a fresh gameTestInstance")
+        p.sourceSets.main.java.srcDir(new File(p.rootDir.parentFile,'tools/server_fixtures/crew_decisions/java'))
+        p.tasks.named('processResources') {
+            from(p.file('src/main/resources/data/bandfolk/structures/hand_meadow.nbt')) {
+                into('data/gather_check/structures')
+            }
+        }
+        p.extensions.getByName('minecraft').runs.named('gameTestServer') {
+            systemProperty 'forge.enabledGameTestNamespaces', 'gather_check'
+            jvmArgs '-Xms256m','-Xmx1800m','-XX:ActiveProcessorCount=3'
+        }
+    }
+}

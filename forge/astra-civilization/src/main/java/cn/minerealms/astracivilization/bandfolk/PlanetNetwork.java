@@ -105,6 +105,25 @@ final class PlanetNetwork {
         }
     }
 
+    // A signed receipt is evidence of real movement. Quarantine only the
+    // reverse edge for the same team, physical depots and exact product.
+    static boolean reversed(CompoundTag office,CompoundTag from,CompoundTag to,ItemStack sample,long now) {
+        for (var raw:office.getList("Rules",10)) {
+            var other=(CompoundTag)raw;
+            if (!"需求".equals(other.getString("Mode")) || !other.contains("ReceivedAt")) continue;
+            long elapsed=now-other.getLong("ReceivedAt");
+            if (elapsed>=0 && elapsed<1200 && sameDepot(other.getCompound("Depot"),from)
+                    && sameDepot(other.getCompound("ReceivedFrom"),to)
+                    && CrewOrder.same(sample,ItemStack.of(other.getCompound("Sample")))) return true;
+        }
+        return false;
+    }
+
+    private static boolean sameDepot(CompoundTag a,CompoundTag b) {
+        return a.contains("At") && b.contains("At") && a.getLong("At")==b.getLong("At")
+                && a.getString("World").equals(b.getString("World"));
+    }
+
     private static void balance(ServerLevel context,Band band,CompoundTag office,CompoundTag r,long now) {
         var dest=r.getCompound("Depot");
         var level=world(context,dest);
@@ -123,6 +142,8 @@ final class PlanetNetwork {
         if (bag.getLong("Signed")>r.getLong("Evaluated")) {
             if (old!=null) {
                 feedback(level,r,true);
+                r.putLong("ReceivedAt",now);
+                r.put("ReceivedFrom",old.getCompound("Depot").copy());
                 var depot=PlanetSupply.pos(dest);
                 if (office.getBoolean("Network") && band.canManage(r.getUUID("Issuer"))
                         && band.canManage(dest.getUUID("Issuer")) && level.hasChunkAt(depot)
@@ -163,6 +184,7 @@ final class PlanetNetwork {
                     && !job.contains("Freight")) return;
         var candidates=new ArrayList<Offer>();
         CompoundTag upstream=null;
+        String reverse=null;
         int bestRank=-1;
         var dock=PlanetSupply.pos(r.getCompound("Destination"));
         var adviser=adviser(level,band,r,dock);
@@ -176,6 +198,11 @@ final class PlanetNetwork {
                     || mark.getString("World").equals(dest.getString("World")) || busy(band,s)
                     || !band.canManage(s.getUUID("Issuer")) || !band.canManage(mark.getUUID("Issuer"))
                     || !CrewOrder.same(item,ItemStack.of(s.getCompound("Sample")))) continue;
+            if (s!=old && reversed(office,mark,dest,item,now)) {
+                reverse="刚签收同种物资，暂缓反向运输 "+mark.getString("World")+" "+PlanetSupply.pos(mark).toShortString()
+                        +" → "+dest.getString("World")+" "+PlanetSupply.pos(dest).toShortString()+"，请核对两地保留量";
+                continue;
+            }
             var from=world(context,mark);
             if (from==null) continue;
             var stock=PlanetSupply.store(from,band,PlanetSupply.pos(mark));
@@ -243,7 +270,7 @@ final class PlanetNetwork {
             r.putString("Note","已配货船，等待装运");
             return;
         }
-        r.putString("Note","等待可用货源、已服役货船和港口，缺 "+requested);
+        r.putString("Note",reverse!=null && candidates.isEmpty()?reverse:"等待可用货源、已服役货船和港口，缺 "+requested);
     }
 
     private static void detach(CompoundTag offer) {

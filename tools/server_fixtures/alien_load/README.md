@@ -1,5 +1,15 @@
 # 外星居民专用服压测
 
+## 跨任务协作与重启
+
+沿用下面的独立专用服配置。加入 `-PresidentPlayers=true -PresidentPlayerCount=8` 可在原有测区内布置 8 个模拟玩家，数量支持 1 到 8，默认 2。它们是 Forge FakePlayer，没有网络客户端。
+
+```powershell
+.\gradlew.bat --no-daemon --no-configuration-cache --max-workers=2 :runServer -I ../tools/server_fixtures/alien_load/forge.gradle -PdevThief=false -PdevShaders=false -PdevBundledMods=true -PresidentTrial=decision01 -PresidentTicks=1180 -PresponseDrill=true -PdecisionTrial=true -PplanetTrial=true -PexpansionTrial=true -PcolonyTrial=true -PgrowthTrial=true -PsettlementTrial=true -PresidentPlayers=true -PresidentPlayerCount=8
+```
+
+检查 `DECISION20_AID_OK`、`RESPONSE_OK`、`ALIEN_RESPONSE_OK`、四档 `ALIEN_TRIAL count` 和 `ALIEN_TRIAL_END`。输入 `save-all flush`，再用 `stop` 正常退出。同一命令增加 `-PverifyResidents=true` 从同一世界启动，检查 `DECISION20_RELOAD_OK`、`PLANET14_RELOAD_OK`、`ALIEN_RELOADED`。主办背包应为空，交付箱是 8，月球居民仍有 3。检查后照常保存停服。
+
 ## 城市实测
 
 - 在下方专用服命令上加 `-PcityTrial=true`。单独选一个新的测试世界，不要和人群压测共用同一存档。保留相同参数，再带 `-PverifyResidents=true` 重启同一世界。夹具使用实际 GTCEu 和货运口，需要启用测试整合包。

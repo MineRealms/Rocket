@@ -307,9 +307,12 @@ final class CrewOrder {
                 } else stage("现货");
             }
             case "现货" -> {
-                String from = fetch(SupplyPlan.Need.STOCK,"现货",new String[]{"仓库","仓库2","仓库3"},
+                String from = fetch(SupplyPlan.Need.STOCK,"现货",job.getBoolean("HaulOnly")?new String[]{"仓库"}:new String[]{"仓库","仓库2","仓库3"},
                         "交付箱", item -> same(item,product),job.getInt("Need"),0,true);
-                if (from != null) stage(from.isEmpty() ? "巡检" : "交货");
+                if ("".equals(from) && job.getBoolean("HaulOnly")) {
+                    stage("清点");
+                    pause("示范搬运的仓库现货不足，保留原单等候补货");
+                } else if (from != null) stage(from.isEmpty() ? "巡检" : "交货");
             }
             case "交货" -> {
                 var dest = box("交付箱");
@@ -326,7 +329,7 @@ final class CrewOrder {
                 else stage("清点");
             }
             case "余料" -> {
-                String store = book.contains("成品仓") ? "成品仓" : "仓库";
+                String store = !job.getBoolean("HaulOnly") && book.contains("成品仓") ? "成品仓" : "仓库";
                 var dest = box(store);
                 if (dest == null) return;
                 put(dest, 0, 64);

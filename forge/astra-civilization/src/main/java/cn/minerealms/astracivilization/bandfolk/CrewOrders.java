@@ -48,6 +48,7 @@ final class CrewOrders {
         var job = book.getCompound("Job");
         String text = message.strip();
         var words = text.split("\\s+");
+        if (words[0].equals("教学")) return reply(p,HaulLesson.command(p,band,words));
         if (words[0].equals("基地")) return reply(p,ModList.get().isLoaded("gtceu") && ModList.get().isLoaded("immersiveastra")
                 ?PlanetSupply.configure(p,band,words):"基地联运需要 GTCEu 和 Immersive Astra");
         if (words[0].equals("工厂")) return reply(p,ModList.get().isLoaded("gtceu")
@@ -64,6 +65,8 @@ final class CrewOrders {
         }
         if (words.length==2 && words[0].equals("进度")) return reply(p,describe(FactoryFleet.lane(job,words[1])));
         if (text.equals("进度")) return reply(p,summary(book)+Demand.report(book)+Response.report(book));
+        if (words[0].equals("协作借料"))
+            return reply(p,WorkshopRelief.grant(p,band,words.length==2?words[1]:""));
         if (text.equals("互助") || text.equals("收回互助")) return reply(p,Response.register(p,band,text.equals("互助"),0));
         if (words.length==2 && words[0].equals("互助供料") && words[1].matches("[1-9][0-9]?"))
             return reply(p,Response.register(p,band,true,Integer.parseInt(words[1])));
@@ -98,7 +101,7 @@ final class CrewOrders {
                 if (!actor.hasUUID("Worker")) continue;
                 boolean present=false;
                 for (var world : level.getServer().getAllLevels())
-                    if (world.getEntity(actor.getUUID("Worker")) instanceof HandEntity h) {
+                    if (resolve(world,band,actor.getUUID("Worker")) instanceof HandEntity h) {
                         present=true;
                         if (h.isPassenger()) return reply(p,"请先安排乘员安全离舱");
                     }
@@ -126,7 +129,7 @@ final class CrewOrders {
             for (String slot : Workshop.ACTORS) {
                 var actor = job.getCompound(slot);
                 if (actor.hasUUID("Worker")) for (var world : level.getServer().getAllLevels())
-                    if (world.getEntity(actor.getUUID("Worker")) instanceof HandEntity h) h.jobs.releaseFreight(h);
+                    if (resolve(world,band,actor.getUUID("Worker")) instanceof HandEntity h) h.jobs.releaseFreight(h);
             }
             job.remove("Workshop");
             job.getCompound("A").remove("Claim");
@@ -274,9 +277,9 @@ final class CrewOrders {
         if (moon && book.getCompound("Supplies").isEmpty() && (freightOnly || text.contains("维修工具")))
             return reply(p,"请先手持维修器材登记 /ia crew 补给 工具箱 1");
 
-        var hands = level.getEntitiesOfClass(HandEntity.class,p.getBoundingBox().inflate(32),h -> eligible(h,band));
+        var hands = nearby(p,band);
         hands.sort(Comparator.comparing((HandEntity h) -> h.recovery.hungry())
-                .thenComparingDouble(h -> score(h, book, moon)));
+                .thenComparingDouble(h -> score(h, book, moon)).thenComparing(HandEntity::getUUID));
         if ((moon || cooperate) && book.hasUUID("Second") && !book.hasUUID("First"))
             hands.sort(Comparator.comparing(h -> h.getUUID().equals(book.getUUID("Second"))));
         var a = select(hands,book,"First");
@@ -291,6 +294,29 @@ final class CrewOrders {
         if (cooperate) book.getCompound("Job").putBoolean("Cooperate",true);
         data.setDirty();
         return reply(p,summary(book));
+    }
+
+    static net.minecraft.world.entity.Entity resolve(ServerLevel level,Band band,UUID id) {
+        var entity=level.getEntity(id);
+        if (entity!=null) return entity;
+        var member=band.hands.get(id);
+        return member==null?null:member.newcomer(level,id,band.commander);
+    }
+
+    // For explicit assignments use the UUID index as well. A freshly added entity
+    // can be in the level before its section joins nearby queries. Do not load chunks
+    // or substitute another worker if the chosen worker is absent or unavailable.
+    static List<HandEntity> nearby(ServerPlayer player,Band band) {
+        var level=player.serverLevel();
+        var bounds=player.getBoundingBox().inflate(32);
+        var hands=level.getEntitiesOfClass(HandEntity.class,bounds,h->eligible(h,band));
+        for (var slot:List.of("First","Second")) {
+            var book=band.workOrder;
+            if (book.hasUUID(slot) && resolve(level,band,book.getUUID(slot)) instanceof HandEntity hand
+                    && !hands.contains(hand) && hand.getBoundingBox().intersects(bounds)
+                    && level.hasChunkAt(hand.blockPosition()) && eligible(hand,band)) hands.add(hand);
+        }
+        return hands;
     }
 
     static boolean eligible(HandEntity h,Band band) {

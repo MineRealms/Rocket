@@ -18,6 +18,7 @@ final class AlienFarming extends Goal {
     private final PathfinderMob mob;
     private final ResidentBehavior resident;
     private final NpcFarm farm;
+    private final boolean bornCultivator;
     private long nextSearch;
     private NpcFarm.Profile fixed;
     private NpcFarm.Profile raised;
@@ -25,18 +26,24 @@ final class AlienFarming extends Goal {
     AlienFarming(PathfinderMob mob, ResidentBehavior resident) {
         this.mob = mob;
         this.resident = resident;
+        bornCultivator = growerType(mob);
         farm = new NpcFarm(mob, new ResidentMind(mob));
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
     static boolean cultivator(PathfinderMob actor) {
+        return growerType(actor) || actor.getPersistentData().getBoolean(DUTY);
+    }
+
+    private static boolean growerType(PathfinderMob actor) {
         var type = ForgeRegistries.ENTITY_TYPES.getKey(actor.getType());
         if (type == null) return false;
         var id = type.getPath();
-        return id.endsWith("_grower") || id.equals("grove_tender") || actor.getPersistentData().getBoolean(DUTY);
+        return id.endsWith("_grower") || id.equals("grove_tender");
     }
 
     static void census(ServerLevel level, AlienSettlementLaw.District district) {
+        if (!NpcFarm.censusDue(level,key(district))) return;
         var limits = district.claim();
         var area = new AABB(limits.min(), limits.max().offset(1, 1, 1)).inflate(5);
         NpcFarm.census(level, key(district), () -> level.getEntitiesOfClass(PathfinderMob.class, area, entity -> {
@@ -57,11 +64,11 @@ final class AlienFarming extends Goal {
     boolean working() { return farm.isWorking(); }
 
     private boolean available() {
-        return cultivator(mob) && resident.availableForFarming() && !mob.isSleeping() && mob.getTarget() == null;
+        return (bornCultivator || mob.getPersistentData().getBoolean(DUTY)) && resident.availableForFarming() && !mob.isSleeping() && mob.getTarget() == null;
     }
 
     @Override public boolean canUse() {
-        if (!(mob.level() instanceof ServerLevel level) || !available() || level.getGameTime() < nextSearch) return false;
+        if (!(mob.level() instanceof ServerLevel level) || level.getGameTime() < nextSearch || !available()) return false;
         nextSearch = level.getGameTime() + 10 + (mob.getId() & 7);
         return work(level);
     }

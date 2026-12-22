@@ -208,6 +208,11 @@ public final class NpcSocial {
         return -trust * (.35 + data().getInt("Care") / 160.0);
     }
 
+    void nightsRest(int score) {
+        if (score<50) remember("REST",self,-3,false);
+        else if (score>=80) relax(4);
+    }
+
     void relax(int amount) {
         if (mood() < 20) remember("REST", self, amount, false);
     }

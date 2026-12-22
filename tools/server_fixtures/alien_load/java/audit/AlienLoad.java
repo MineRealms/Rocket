@@ -47,7 +47,8 @@ public final class AlienLoad {
     private static boolean planetDone;
     private static Object growth;
     private static boolean growthDone,settled;
-    private static Object settlement,city;
+    private static Object settlement,city,decision;
+    private static boolean decisionDone;
 
     private static void emergency(ServerLevel level) {
         try {
@@ -73,6 +74,10 @@ public final class AlienLoad {
                         .getConstructor(ServerLevel.class).newInstance(level);
                 settled=step(settlement);
             }
+            if (Boolean.getBoolean("astra.decisionTrial") && !decisionDone && responseTicks>=55) {
+                if (decision==null) decision=Class.forName(pkg+"DecisionTrial").getConstructor(ServerLevel.class).newInstance(level);
+                decisionDone=step(decision);
+            }
             if (!responseDone) responseDone=step(drill);
             if (cascade!=null && !cascadeDone) cascadeDone=step(cascade);
             if (industry!=null && !industryDone) industryDone=step(industry);
@@ -85,7 +90,7 @@ public final class AlienLoad {
                 if (planet==null) planet=new cn.minerealms.ImmersiveAstra.freight.PlanetTrial(level);
                 planetDone=planet.step();
             }
-            if (responseDone && cascadeDone && industryDone && fleetDone && officeDone
+            if ((!Boolean.getBoolean("astra.decisionTrial") || decisionDone) && responseDone && cascadeDone && industryDone && fleetDone && officeDone
                     && (!Boolean.getBoolean("astra.growthTrial") || growthDone)
                     && (!Boolean.getBoolean("astra.settlementTrial") || settled)
                     && (!Boolean.getBoolean("astra.planetTrial") || planetDone)) {
@@ -218,6 +223,12 @@ public final class AlienLoad {
                             .getMethod("reloaded",ServerLevel.class).invoke(null,level);
                 } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
             }
+            if (Boolean.getBoolean("astra.decisionTrial")) {
+                try {
+                    Class.forName("cn.minerealms.astracivilization.bandfolk.DecisionTrial")
+                            .getMethod("reloaded",ServerLevel.class).invoke(null,level);
+                } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+            }
             int restored = 0, records = 0, oldTies = 0, hobbies = 0, ledgers = 0;
             boolean remembered = false;
             for (int i = 0; i < TIERS[TIERS.length - 1]; i++) {
@@ -274,9 +285,10 @@ public final class AlienLoad {
             for (int x = -2; x <= 6; x++) for (int z = -2; z <= 5; z++)
                 level.setChunkForced(x, z, true);
             if (Boolean.getBoolean("astra.residentPlayers")) {
-                for (int i = 0; i < 2; i++) {
+                int observers=Integer.getInteger("astra.residentPlayerCount",2);
+                for (int i = 0; i < observers; i++) {
                     var player = new FakePlayer(level, new GameProfile(new UUID(54321, 50 + i), "Observer" + i));
-                    player.setPos(9.5 + i * 38, -60, 13.5);
+                    player.setPos(9.5 + (i % 2) * 38, -60, 13.5 + (i / 2) * 12);
                     level.addNewPlayer(player);
                 }
                 LogUtils.getLogger().info("ALIEN_SIMULATED_PLAYERS count={}", level.players().size());

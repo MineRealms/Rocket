@@ -26,6 +26,7 @@ public final class WorkshopTests {
         final FakePlayer owner;
         final BlockPos pad;
         final Container bench,store,second,sink;
+        private String reply="";
         final HandEntity lead,one,two;
         final Set<ChunkPos> forced=new HashSet<>();
 
@@ -41,7 +42,11 @@ public final class WorkshopTests {
             }
             level.setDayTime(2000);
             BandData.get(level).add(band);
-            owner=new FakePlayer(level,new GameProfile(band.commander,"Shopkeeper"));
+            owner=new FakePlayer(level,new GameProfile(band.commander,"Shopkeeper")) {
+                @Override public void sendSystemMessage(net.minecraft.network.chat.Component msg) {
+                    reply=msg.getString();
+                }
+            };
             owner.moveTo(pad.south(4),0,0);
             bench=box(level,band,Workshop.BOX,pad,ItemStack.EMPTY);
             level.setBlockAndUpdate(pad.north(),Blocks.CRAFTING_TABLE.defaultBlockState());
@@ -61,7 +66,12 @@ public final class WorkshopTests {
 
         void order(Item kind,int amount) {
             owner.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(kind));
-            level.getServer().getCommands().performPrefixedCommand(owner.createCommandSourceStack(),"ia crew 协作 "+amount);
+            reply="";
+            int result=level.getServer().getCommands().performPrefixedCommand(owner.createCommandSourceStack(),"ia crew 协作 "+amount);
+            if (result==0 || !job().getBoolean("Cooperate") || !CrewOrder.matches(job(),"A",lead.getUUID()))
+                com.mojang.logging.LogUtils.getLogger().error("Dispatch failed result={} reply={} anchor={} owner={} ready={} uuid={} tracked={} query={} alive={} selected={} job={}",
+                        result,reply,pad,owner.position(),CrewOrders.eligible(lead,band),lead.getUUID(),level.getEntity(lead.getUUID())==lead,
+                        CrewOrders.nearby(owner,band).contains(lead),lead.isAlive(),band.workOrder.getUUID("First"),job());
             test.assertTrue(job().getBoolean("Cooperate") && CrewOrder.matches(job(),"A",lead.getUUID()),"Command did not start");
         }
 

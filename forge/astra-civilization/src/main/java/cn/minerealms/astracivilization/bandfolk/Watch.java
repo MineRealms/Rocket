@@ -95,6 +95,7 @@ final class Watch {
         boolean active=job.getBoolean("Active") && job.hasUUID("Issuer") && band.canManage(job.getUUID("Issuer"));
         String base=colony.contains("值守站") || book.contains("值守站") ? "值守站" : active && job.getBoolean("Moon") ? "供氧机" : null;
         if (base!=null && location(base)!=null) habitat(base,location(base));
+        if (active && job.contains("Workshop")) WorkshopRelief.propose(level,band,job,brain,this::relieve);
         if (!gt()) return;
         if (job.contains("Lanes")) {
             available.removeIf(mob->mob instanceof HandEntity h && CrewOrder.assigned(level,h));
@@ -126,26 +127,26 @@ final class Watch {
             if (job.getBoolean("Blackout") && stored>=(stop>0?stop:Math.max(1024,job.getLong("MinEU")*2)))
                 job.remove("Blackout");
             if (job.getBoolean("Blackout") && stored>=0 && GridPlan.enabled(level,pos))
-                brain.propose(CrewBrain.Goal.RESTART,()->power(mill,pos,"产线补电"));
+                brain.propose(CrewBrain.Goal.RESTART,"Cell",()->power(mill,pos,"产线补电"));
             if (!moon && job.getCompound("Industrial").contains("Help") && job.getCompound("A").hasUUID("Worker")
                     && level.getEntity(job.getCompound("A").getUUID("Worker")) instanceof HandEntity lead
                     && band.commander.equals(lead.commander()) && band.effectiveOrder(lead.getUUID())==BandData.Order.WORK
                     && lead.getTarget()==null && lead.isAlive() && ForgeEventFactory.getMobGriefingEvent(level,lead))
-                brain.propose(CrewBrain.Goal.MAKE,()->handover(lead));
+                brain.propose(CrewBrain.Goal.MAKE,"Stock",()->handover(lead));
             if (!moon && job.getLong("RequestUntil")>now && job.getString("Stage").equals("备料")
                     && job.getInt("Pending")==0 && job.getInt("Need")>0 && job.hasUUID("Team")
                     && band.commander.equals(job.getUUID("Team")) && job.getCompound("A").hasUUID("Worker")
                     && level.getEntity(job.getCompound("A").getUUID("Worker")) instanceof HandEntity lead
                     && band.commander.equals(lead.commander()) && band.effectiveOrder(lead.getUUID())==BandData.Order.WORK
                     && lead.getTarget()==null && lead.isAlive() && lead.jobs.freight.getItem(7).isEmpty())
-                brain.propose(CrewBrain.Goal.MAKE,()->produce(new CrewOrder(level,lead,band),pos));
+                brain.propose(CrewBrain.Goal.MAKE,"Stock",()->produce(new CrewOrder(level,lead,band),pos));
         }
         String hatch=moon?"月面维护仓":"维护仓";
         var at=location(hatch);
         if ((moon || job.getString("Stage").equals("巡检") || job.getString("Stage").equals("领胶带")
                 || job.getInt("Pending")>0) && at!=null && FactoryGT.allowed(level,at,band.commander) && FactoryGT.hatch(level,at)
                 && FactoryGT.broken(level,at) && !job.contains("Workshop") && !job.contains("TapeFrom"))
-            brain.propose(CrewBrain.Goal.REPAIR,()->patch(hatch,at));
+            brain.propose(CrewBrain.Goal.REPAIR,"Tape",()->patch(hatch,at));
     }
 
     private void habitat(String name,BlockPos pos) {
@@ -178,9 +179,9 @@ final class Watch {
         if (energy<minimum*3) record.putBoolean("ChargingStation",true);
         if (energy>=minimum*8) record.remove("ChargingStation");
         if (record.getBoolean("ChargingStation"))
-            brain.propose(crisis?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,()->power(name,pos,"供氧抢电"));
+            brain.propose(crisis?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,"Cell",()->power(name,pos,"供氧抢电"));
         if (!need.isEmpty() && !job.contains("BaseRun"))
-            brain.propose(CrewBrain.Goal.LIFE_SUPPORT,()->fluid(name,pos,need));
+            brain.propose(CrewBrain.Goal.LIFE_SUPPORT,"Supply",()->fluid(name,pos,need));
         if (now-history.getLong("Sample")<20 && history.contains("Sample")) return;
         int earlier=history.contains("Pressure")?history.getInt("Pressure"):pressure;
         if (active && pressure<earlier) status.add("设备运行但气压下降 "+earlier+"→"+pressure);
@@ -191,6 +192,16 @@ final class Watch {
         history.putInt("Pressure",pressure);
         history.putLong("Sample",now);
         changed();
+    }
+
+    private void relieve(HandEntity lead,ItemStack needed) {
+        var pos=lead.blockPosition();
+        var courier=assign("Stock","协作补缺",pos,stack->CrewOrder.same(stack,needed));
+        if (courier!=null) {
+            boolean ok=WorkshopRelief.transfer(level,band,lead,courier,needed);
+            brain.feedback(courier,pos,"协作补缺",ok);
+            if (ok) changed();
+        }
     }
 
     private void produce(CrewOrder order,BlockPos pos) {
@@ -266,7 +277,7 @@ final class Watch {
 
     private boolean approach(PathfinderMob mob,BlockPos pos,String task,boolean feet) {
         var kit=kit(mob);
-        if (kit.contains("Blocked") && kit.getLong("Blocked")==pos.asLong() && kit.getLong("Retry")>now) return false;
+        if (!feet && !"救援".equals(task) && WorkFault.waiting(kit,level,task,pos)) return false;
         boolean continuing=kit.getLong("Until")>now && kit.getLong("At")==pos.asLong() && task.equals(kit.getString("Task"));
         if (!continuing) kit.putLong("Started",now);
         boolean there=feet ? mob.blockPosition().equals(pos)
@@ -274,6 +285,10 @@ final class Watch {
         var nav=mob.getNavigation();
         if (there) nav.stop();
         else if (!continuing || nav.isDone() || Math.floorMod(now+band.commander.hashCode(),40)==0) {
+            if (!brain.canSearch(task)) {
+                if (continuing) kit.putLong("Until",now+9);
+                return continuing;
+            }
             var path=feet ? nav.createPath(pos,0) : NpcStoragePath.approach(level,mob,pos);
             if (!feet && (path==null || !path.canReach())) {
                 // A sealed controller may only have one reachable face. Also consider standing
@@ -292,11 +307,7 @@ final class Watch {
             }
             if (path==null || !path.canReach() || !nav.moveTo(path,1.15)
                     || continuing && now-kit.getLong("Since")>180) {
-                kit.putLong("Blocked",pos.asLong());
-                if (!feet && mob.onGround()) brain.feedback(mob,pos,task,false);
-                // Navigation can return no path during the first tick after disembarking.
-                // A worker exposed to vacuum cannot wait the five-second logistics cooldown.
-                kit.putLong("Retry",now+(feet || !mob.onGround()?5:100));
+                if (!feet && mob.onGround()) brain.feedback(mob,pos,task,false,WorkFault.Cause.ROUTE);
                 kit.remove("Until");
                 return false;
             }
@@ -320,11 +331,21 @@ final class Watch {
     private PathfinderMob assign(String item,String task,BlockPos pos,java.util.function.Predicate<ItemStack> check,
                                  PathfinderMob patient,String supplier) {
         record Option(PathfinderMob mob,double cost) {}
-        var options=available.stream().filter(m -> supplier.isEmpty() || supplier.equals("@"+m.getUUID()))
-                .filter(m -> pos.closerToCenterThan(m.position(),32) && ready(kit(m),item)
-                && (check==null || check.test(ItemStack.of(kit(m).getCompound(item)))))
-                .map(m->new Option(m,brain.cost(m,pos,task,patient))).filter(o->Double.isFinite(o.cost()))
-                .sorted(Comparator.comparingDouble(Option::cost)).toList();
+        var options=new ArrayList<Option>();
+        boolean nearby=false, supplied=false, deferred=false;
+        for (var mob:available) {
+            if (!supplier.isEmpty() && !supplier.equals("@"+mob.getUUID())) continue;
+            if (!pos.closerToCenterThan(mob.position(),32)) continue;
+            if (task.equals("协作补缺") && mob instanceof HandEntity h && CrewOrder.assigned(level,h)) continue;
+            nearby=true;
+            var bag=kit(mob);
+            if (!ready(bag,item) || check!=null && !check.test(ItemStack.of(bag.getCompound(item)))) continue;
+            supplied=true;
+            double cost=brain.cost(mob,pos,task,patient);
+            if (!Double.isFinite(cost)) { deferred=true; continue; }
+            options.add(new Option(mob,cost+brain.opportunity(mob,available,item)));
+        }
+        options.sort(Comparator.comparingDouble(Option::cost).thenComparing(o->o.mob.getUUID()));
         for (var option:options) {
             var m=option.mob();
             if (!approach(m,pos,task,false)) continue;
@@ -333,8 +354,10 @@ final class Watch {
             if (pos.closerToCenterThan(m.position(),2.75) && NpcStoragePath.canReachFrom(level,m,pos,m.getEyePosition())) return m;
             return null;
         }
-        if (supplier.isEmpty() && options.isEmpty() && replenish(item,check,pos)) return null;
-        status.add(task+" 缺人、物资或安全通路");
+        if (supplier.isEmpty() && !supplied && replenish(item,check,pos)) return null;
+        String reason=!nearby?"没有空闲且获准的近邻":!supplied?"未携带匹配物资":
+                deferred && options.isEmpty()?"此前尝试失败，稍后复查":"当前未能抵达，改派或复查路线";
+        status.add(task+" "+pos.toShortString()+" "+reason);
         return null;
     }
 
@@ -468,6 +491,7 @@ final class Watch {
         if (port==null || !ItemHandlerHelper.insertItem(port,tape.copy(),true).isEmpty()
                 || !ItemHandlerHelper.insertItem(port,tape,false).isEmpty()) {
             brain.feedback(actor,pos,"抢修维护仓",false);
+            status.add("维护仓未接收胶带，请核对接口方向及剩余容量 "+pos.toShortString());
             return;
         }
         brain.feedback(actor,pos,"抢修维护仓",true);
