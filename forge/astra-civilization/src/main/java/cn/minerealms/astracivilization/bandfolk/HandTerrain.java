@@ -136,7 +136,12 @@ final class HandTerrain {
         }
     }
 
+    static void forgetSelection(ServerPlayer player) {
+        drafts.remove(player);
+    }
+
     static void select(ServerPlayer player, BandData.Band band, Kind kind) {
+        LineOrders.hide(player);
         if (kind == Kind.INSPECT && !ModList.get().isLoaded("gtceu")) {
             drafts.remove(player);
             tell(player, "inspect_unavailable");

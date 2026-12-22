@@ -1,6 +1,8 @@
 package @PACKAGE@;
 
 import java.util.Set;
+import java.util.function.Predicate;
+import net.minecraft.world.level.block.Block;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Mob;
@@ -21,8 +23,15 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
     private BlockPos failedTo;
     private long retryStepAt;
 
+    private final @Nullable Predicate<Block> avoid;
+
     public NpcGroundNavigation(Mob mob, Level level) {
+        this(mob, level, null);
+    }
+
+    public NpcGroundNavigation(Mob mob, Level level, @Nullable Predicate<Block> avoid) {
         super(mob, level);
+        this.avoid = avoid;
     }
 
     public boolean readyForWorkPath() {
@@ -44,6 +53,9 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
                 for (int i = 0; i < found; i++) {
                     var candidate = neighbors[i];
                     var destination = candidate.asBlockPos();
+                    // Some partial blocks are classified as a step, but leave no usable foothold.
+                    if (avoid != null && (avoid.test(level.getBlockState(destination).getBlock())
+                            || avoid.test(level.getBlockState(destination.below()).getBlock()))) continue;
                     if (from.y > candidate.y) {
                         if (Double.isNaN(floor)) floor = getFloorLevel(from.asBlockPos());
                         if (floor - getFloorLevel(destination) > MAX_STEP_DOWN) continue;

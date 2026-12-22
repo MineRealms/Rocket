@@ -10,9 +10,49 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraftforge.common.util.BlockSnapshot;
 
-/** A construction order uses slot zero of the existing durable freight bag. */
+/** Slots 0–5 hold the next construction runs. 6–8 remain available for restock, crafting and tools. */
 final class LineWork {
+    static final int MATERIAL_SLOTS = 6;
     private LineWork() {}
+
+    private static int materialSlot(CrewOrder w, ItemStack item) {
+        int result = -1;
+        for (int slot=0; slot<MATERIAL_SLOTS; slot++) {
+            var cargo=w.bag.getItem(slot);
+            if (CrewOrder.same(cargo,item)) return slot;
+            if (!cargo.isEmpty()) result=-2;
+        }
+        return result;
+    }
+
+    // Take just a prefix of the remaining layout. If another order depleted a stack,
+    // finish the already supplied prefix before requesting more. There is no virtual stock.
+    private static void loadRuns(CrewOrder w, LinePlan plan, int at, net.minecraft.world.Container inventory) {
+        int slots = !w.job.contains("Depot") && plan.cells().size()>10 ? MATERIAL_SLOTS : 1;
+        while (at<plan.cells().size()) {
+            var block=plan.cells().get(at).block();
+            var item=new ItemStack(block);
+            int slot=0;
+            // Merge recurring barrels/machines into their earlier stack. Never
+            // take a later station if we can't supply the one immediately before it.
+            for (; slot<slots; slot++) {
+                var held=w.bag.getItem(slot);
+                if (held.isEmpty() || CrewOrder.same(held,item) && held.getCount()<held.getMaxStackSize()) break;
+            }
+            if (slot==slots) return;
+            int run=1;
+            while (run<item.getMaxStackSize() && at+run<plan.cells().size()
+                    && plan.cells().get(at+run).block()==block) run++;
+            int loaded=w.take(LineOrders.BOX,inventory,item,run,slot);
+            if (loaded==0 && w.bag.getItem(0).isEmpty()) {
+                request(w,item,run);
+                return;
+            }
+            w.actor.remove("Message");
+            if (loaded<run || slots==1) return;
+            at+=run;
+        }
+    }
 
     static Map<BlockPos,String> obstacles(ServerLevel level,BandData.Band band,ServerPlayer issuer,LinePlan plan) {
         var result = new LinkedHashMap<BlockPos,String>();
@@ -129,7 +169,8 @@ final class LineWork {
             return;
         }
         var item = new ItemStack(cell.block());
-        if (w.bag.getItem(0).isEmpty()) {
+        int slot = materialSlot(w,item);
+        if (slot == -1) {
             var chest = LineOrders.boxPos(w.level,w.book);
             if (chest==null || !w.level.hasChunkAt(chest) || !w.level.mayInteract(player,chest)
                     || HandStorage.locked(w.level,chest) || HandStorage.streetBin(w.level,chest)) {
@@ -145,17 +186,10 @@ final class LineWork {
                     return;
                 }
             }
-            int run=1;
-            while (run<item.getMaxStackSize() && index+run<plan.cells().size()
-                    && plan.cells().get(index+run).block()==cell.block()) run++;
-            if (w.take(LineOrders.BOX,inventory,item,run,0)==0) {
-                request(w,item,run);
-                return;
-            }
-            w.actor.remove("Message");
+            loadRuns(w,plan,index,inventory);
             return;
         }
-        if (!CrewOrder.same(w.bag.getItem(0),item)) { w.pause("携带的物资与蓝图不符，暂停核对"); return; }
+        if (slot<0) { w.pause("携带的物资与蓝图不符，暂停核对"); return; }
         if (!pos.equals(tools.routeTarget)) { tools.routeTarget=pos; tools.routeTicks=0; }
         if (!HandStorage.inReach(w.level,w.hand,pos) || new AABB(pos).intersects(w.hand.getBoundingBox())) {
             if (++tools.routeTicks>45 || w.hand.brain.routeDeferred(pos)) {
@@ -184,7 +218,7 @@ final class LineWork {
             w.pause("请让开施工点或检查支撑 "+pos.toShortString()); return;
         }
         if (!place(w,cell)) { w.pause("放置被拒绝，建材仍在伙计身上 "+pos.toShortString()); return; }
-        w.bag.removeItem(0,1);
+        w.bag.removeItem(slot,1);
         w.job.putInt("Placed",index+1);
         if (w.job.contains("Depot")) FactoryOffice.rule(w.book,w.job).putInt("Placed",index+1);
         w.actor.remove("Message");

@@ -18,12 +18,14 @@ import net.minecraftforge.registries.ForgeRegistries;
 final class LineGT {
     private LineGT() {}
 
+    static boolean isPipe(Block block) { return block instanceof PipeBlock; }
+
     static LinePlan capture(ServerLevel level, UUID owner, String name, BlockPos a, BlockPos b) {
         var lo = new BlockPos(Math.min(a.getX(),b.getX()),Math.min(a.getY(),b.getY()),Math.min(a.getZ(),b.getZ()));
         var hi = new BlockPos(Math.max(a.getX(),b.getX()),Math.max(a.getY(),b.getY()),Math.max(a.getZ(),b.getZ()));
         var delta = hi.subtract(lo);
-        if (delta.getX()>=12 || delta.getZ()>=12 || delta.getY()>=4)
-            throw new IllegalArgumentException("框选范围最大 12×4×12");
+        if (delta.getX()>=20 || delta.getZ()>=20 || delta.getY()>=4)
+            throw new IllegalArgumentException("框选范围最大 20×4×20");
         List<LinePlan.Cell> cells = new ArrayList<>();
         boolean gt = false;
         for (var at : BlockPos.betweenClosed(lo,hi)) {

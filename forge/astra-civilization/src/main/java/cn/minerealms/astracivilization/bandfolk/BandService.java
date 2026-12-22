@@ -241,7 +241,7 @@ public final class BandService {
             case "personal" -> {
                 Order order=value(Order.class,value,null);
                 if (m==null || (order==null && !"band".equalsIgnoreCase(value))) return false;
-                m.personalOrder=order; m.followPlayer=null;
+                m.personalOrder=order; m.followPlayer=order == Order.FOLLOW ? player.getUUID() : null;
                 b.stopCombatWithoutFollowers();
                 sync(level,b,target);
             }

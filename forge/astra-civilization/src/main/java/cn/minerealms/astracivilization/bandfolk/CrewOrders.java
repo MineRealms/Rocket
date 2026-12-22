@@ -22,6 +22,14 @@ final class CrewOrders {
     }
 
     static int command(ServerPlayer p,String message) {
+        return command(p,message,null);
+    }
+
+    static int bindMaterials(ServerPlayer p,Band band) {
+        return command(p,LineOrders.BOX,band.commander);
+    }
+
+    private static int command(ServerPlayer p,String message,UUID commander) {
         if (p.isSpectator() || !p.isAlive()) return 0;
         var level = p.serverLevel();
         if (message.equals("公共维护仓") || message.equals("捐胶带"))
@@ -42,7 +50,7 @@ final class CrewOrders {
             return reply(p,ok ? "已资助一件私人生产或采购物资" : "请检查权限、背包和普通小麦、铜粒、铜块或绿宝石样品");
         }
         var data = BandData.get(level);
-        var band = data.managed(p.getUUID(),null);
+        var band = data.managed(p.getUUID(),commander);
         if (band == null) return reply(p,"仅队长或已授权的管理员能派单");
         var book = band.workOrder;
         var job = book.getCompound("Job");

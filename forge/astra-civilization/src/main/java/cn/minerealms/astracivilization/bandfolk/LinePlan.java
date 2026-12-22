@@ -18,7 +18,9 @@ import net.minecraftforge.registries.ForgeRegistries;
 /** Geometry and configuration only. Block entity data and source inventories are never serialized. */
 record LinePlan(String name, List<Cell> cells) {
     static final int LIMIT = 96;
-    static final List<String> PRESETS = List.of("拉丝线", "压板线", "压缩线", "粉碎冶炼线", "元件技术线");
+    static final int FIRST_LARGE_PLAN = 5;
+    static final List<String> PRESETS = List.of("拉丝线", "压板线", "压缩线", "粉碎冶炼线", "元件技术线",
+            "六路矿冶厂", "八路金属厂", "元件制造中心", "综合技术园");
 
     record Cell(BlockPos pos, Block block, Direction front, Direction out, boolean auto, int circuit, int links) {
         BlockState state() {
@@ -76,6 +78,7 @@ record LinePlan(String name, List<Cell> cells) {
             case "hv" -> "gold";
             default -> throw new IllegalArgumentException("可选电压 LV / MV / HV");
         };
+        if (PRESETS.indexOf(name) >= FIRST_LARGE_PLAN) return FactoryLayout.create(name,tier,cable);
         var machines = switch (name) {
             case "拉丝线" -> List.of("wiremill");
             case "压板线" -> List.of("bender");
