@@ -182,6 +182,7 @@ final class FactoryOffice {
         long now=world.getGameTime();
         if (Math.floorMod(now+band.commander.hashCode(),40)!=0) return;
         ColonyGrowth.tick(world,band,o,now);
+        ColonyCharter.tick(world,band,o,now);
         PlanetNetwork.tick(world,band,o,now);
         if (!o.getBoolean("Run")) return;
         var board=book.getCompound("Job");
@@ -231,7 +232,12 @@ final class FactoryOffice {
                 && !h.jobs.pursuingWork() && !h.jobs.storingSupplies() && h.getTarget()==null && h.jobs.gatherId==null
                 && !HandTerrain.committed(band,h) && ForgeEventFactory.getMobGriefingEvent(level,h)).stream()
                 .min(Comparator.comparingDouble(h->CrewBrain.leader(h,at,false))).orElse(null);
-        if (worker==null) { r.putString("Note",r.contains("Depot")?"等工区恢复活动或空闲伙计":"等空闲伙计"); return; }
+        if (worker==null) {
+            // Allow a returning worker to finish a partially placed charter before its receipt lease expires.
+            if (r.getBoolean("Charter") && r.getInt("Placed")>0) r.putLong("After",now+80);
+            r.putString("Note",r.contains("Depot")?"等工区恢复活动或空闲伙计":"等空闲伙计");
+            return;
+        }
         var job=CrewOrders.build(band,r.getUUID("Issuer"),worker,null,ItemStack.of(r.getCompound("Sample")),r.getInt("Target"));
         job.putUUID("Rule",r.getUUID("Id"));
         job.putInt("Rank",r.getInt("Rank"));

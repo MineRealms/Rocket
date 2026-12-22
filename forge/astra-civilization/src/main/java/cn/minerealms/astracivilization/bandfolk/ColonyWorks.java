@@ -53,7 +53,7 @@ public final class ColonyWorks {
         plots.add(point);
         base.put("Plots",plots);
         BandData.get(player.serverLevel()).setDirty();
-        return "基地已登记 厂址 "+plots.size()+" "+ground.above().toShortString()+"，可向四周各延伸两格";
+        return "基地已登记 厂址 "+plots.size()+" "+ground.above().toShortString()+"，聚落向东西各延伸三格";
     }
 
     static String authorize(CompoundTag base,CompoundTag r,ItemStack product,String[] args) {
@@ -129,8 +129,8 @@ public final class ColonyWorks {
                     || !CrewSpace.call("depot",level,at,null,band.commander).getBoolean("Gravity")) continue;
             var plan=new CompoundTag();
             if (BaseWorks.validate(level,issuer,band,plan,material,at,r.getString("Design"))!=null) continue;
-            int cost=at.distManhattan(depot)*2+(adviser==null?0:adviser.cost(at,"建站"));
-            if (cost<best) { chosen=plan;best=cost; }
+            int cost=at.distManhattan(depot)*2+ColonyCharter.siteCost(level,band,r,at)+(adviser==null?0:adviser.cost(at,"建站"));
+            if (cost<100000 && cost<best) { chosen=plan;best=cost; }
         }
         if (chosen==null) { r.putString("Note","等待空闲厂址，请核对平地、重力和建材");return false; }
         r.putLong("Center",chosen.getLong("Center"));

@@ -46,7 +46,8 @@ public final class AlienLoad {
     private static boolean verified;
     private static boolean planetDone;
     private static Object growth;
-    private static boolean growthDone;
+    private static boolean growthDone,settled;
+    private static Object settlement;
 
     private static void emergency(ServerLevel level) {
         try {
@@ -65,6 +66,11 @@ public final class AlienLoad {
                         .getConstructor(ServerLevel.class).newInstance(level);
                 growthDone=step(growth);
             }
+            if (Boolean.getBoolean("astra.settlementTrial") && !settled) {
+                if (settlement==null) settlement=Class.forName("cn.minerealms.astracivilization.bandfolk.SettlementTrial")
+                        .getConstructor(ServerLevel.class).newInstance(level);
+                settled=step(settlement);
+            }
             if (!responseDone) responseDone=step(drill);
             if (!cascadeDone) cascadeDone=step(cascade);
             if (!industryDone) industryDone=step(industry);
@@ -79,6 +85,7 @@ public final class AlienLoad {
             }
             if (responseDone && cascadeDone && industryDone && fleetDone && officeDone
                     && (!Boolean.getBoolean("astra.growthTrial") || growthDone)
+                    && (!Boolean.getBoolean("astra.settlementTrial") || settled)
                     && (!Boolean.getBoolean("astra.planetTrial") || planetDone)) {
                 verified=true;
                 LogUtils.getLogger().info("ALIEN_RESPONSE_OK elapsed={} players={}",responseTicks,level.players().size());
@@ -131,6 +138,9 @@ public final class AlienLoad {
             if (Boolean.getBoolean("astra.planetTrial")) cn.minerealms.ImmersiveAstra.freight.PlanetTrial.reloaded(level);
             if (Boolean.getBoolean("astra.growthTrial")) {
                 try {
+                    if (Boolean.getBoolean("astra.settlementTrial"))
+                        Class.forName("cn.minerealms.astracivilization.bandfolk.SettlementTrial")
+                                .getMethod("reloaded",ServerLevel.class).invoke(null,level);
                     Class.forName("cn.minerealms.astracivilization.bandfolk.GrowthTrial")
                             .getMethod("reloaded",ServerLevel.class).invoke(null,level);
                 } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }

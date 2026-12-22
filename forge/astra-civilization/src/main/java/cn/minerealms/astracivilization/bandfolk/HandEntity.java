@@ -491,6 +491,10 @@ public final class HandEntity extends Villager implements HandTrades.Host {
             brain.usePathDoors();
             return;
         }
+        if (commander != null && ColonyMigration.stayAtDock(this,level)) {
+            getNavigation().stop();
+            return;
+        }
         if (commander != null && CrewOrder.assigned(level, this)) {
             endEscape();
             if (!isPassenger()) brain.tick();

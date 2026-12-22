@@ -96,6 +96,8 @@ public final class PlanetTrial {
         LogUtils.getLogger().info("PLANET14_RELOAD_OK trips=1 signed=10 retained=1 port=1 built=9");
     }
 
+    private static int revisit=-1;
+
     // Second JVM, same save. No respawning crew, restoring stock, issuing orders or topping up the ship.
     public static boolean resume(ServerLevel level,int tick) {
         var server=level.getServer();
@@ -123,7 +125,21 @@ public final class PlanetTrial {
         if (route.delivered!=10 || route.freighter!=null || receiver.count(route.filter)!=1) return false;
         for (var p:BlockPos.betweenClosed(b.south(4).west(),b.south(6).east()))
             if (!lunar.getBlockState(p).is(net.minecraft.world.level.block.Blocks.IRON_BLOCK)) return false;
-        reloaded(level);
+        if (Boolean.getBoolean("astra.settlementTrial")) {
+            // An empty orbit unloads when the freighter returns. Visit both sides of
+            // the chunk boundary *after* the build and wait for asynchronous entity IO.
+            var home=server.getLevel(StationService.host(server));
+            var dock=new ChunkPos(station.anchor().offset(45,18,0));
+            if (revisit<0) {
+                revisit=tick;
+                LogUtils.getLogger().info("SETTLEMENT18_VISIT afterBuild=true loaded={}",home.hasChunk(dock.x,dock.z));
+                for (int z=dock.z-1;z<=dock.z;z++) home.setChunkForced(dock.x,z,true);
+                return false;
+            }
+            if (tick-revisit<80) return false;
+            reloaded(level);
+            for (int z=dock.z-1;z<=dock.z;z++) home.setChunkForced(dock.x,z,false);
+        } else reloaded(level);
         LogUtils.getLogger().info("COLONY16_RESTART_OK trips=1 signed=10 retained=1 built=9");
         return true;
     }

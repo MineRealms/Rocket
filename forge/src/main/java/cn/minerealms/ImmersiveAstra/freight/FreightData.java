@@ -191,6 +191,7 @@ public final class FreightData extends SavedData {
         String status = "paused";
         UUID automatic;
         UUID lastOrder;
+        UUID lastLanded;
 
         Route(UUID destination, UUID owner) {
             this.destination = destination;
@@ -235,6 +236,7 @@ public final class FreightData extends SavedData {
             n.putBoolean("RequireSignal", requireSignal);
             n.putString("Status", status);
             if (lastOrder != null) n.putUUID("LastOrder", lastOrder);
+            if (lastLanded != null) n.putUUID("LastLanded", lastLanded);
             return n;
         }
     }
@@ -361,6 +363,17 @@ public final class FreightData extends SavedData {
             }
             reply.putLong("Signed",route.delivered);
             reply.putString("Status",route.status);
+            // Export evidence only after validating the matching automatic route, ship and source.
+            if (!idle && route.freighter!=null) {
+                if (route.lastLanded!=null) reply.putUUID("Landed",route.lastLanded);
+                var order=data.orders.get(port.id);
+                if (order!=null && order.freighter!=null) {
+                    reply.putUUID("Flight",order.id);
+                    var stage=order.freighter.stage;
+                    reply.putBoolean("Boarding",stage==InterplanetaryFreight.Stage.LOADING && route.freighter.startsAtHome()
+                            || stage==InterplanetaryFreight.Stage.LOADING_REMOTE);
+                }
+            }
             if (data.orders.containsKey(port.id) || data.requestedRoute.containsKey(port.id)) {
                 reply.putBoolean("Busy",true); return reply;
             }
@@ -1688,6 +1701,7 @@ public final class FreightData extends SavedData {
                 }
                 if (order.amount() != 0) return;
                 route.trips++;
+                if (flight.signed>0 && flight.signed==flight.loaded) route.lastLanded=order.id;
                 if (plan.startsAtHome()) {
                     order.phase = Phase.DELIVERED;
                     moveFreighter(route, order, InterplanetaryFreight.Stage.RETURNING, now + flight.travel, "freighter_returning");
@@ -2671,6 +2685,7 @@ public final class FreightData extends SavedData {
             route.enabled = node.getBoolean("Enabled");
             route.status = node.getString("Status");
             if (node.hasUUID("LastOrder")) route.lastOrder = node.getUUID("LastOrder");
+            if (node.hasUUID("LastLanded")) route.lastLanded = node.getUUID("LastLanded");
             data.routes.put(route.destination, route);
         }
         for (Tag entry : tag.getList("Orders", Tag.TAG_COMPOUND)) {

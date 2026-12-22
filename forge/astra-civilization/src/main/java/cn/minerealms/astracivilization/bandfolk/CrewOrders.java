@@ -294,6 +294,10 @@ final class CrewOrders {
     }
 
     static boolean eligible(HandEntity h,Band band) {
+        return !ColonyMigration.waiting(h) && free(h,band);
+    }
+
+    static boolean free(HandEntity h,Band band) {
         return h.isAlive() && !Response.onDuty(h) && !h.isPassenger() && !h.isLeashed() && !h.isTrading() && !h.recovery.urgent()
                 && band.commander.equals(h.commander()) && band.hands.containsKey(h.getUUID())
                 && band.effectiveOrder(h.getUUID()) == Order.WORK && !h.jobs.delivery.active()

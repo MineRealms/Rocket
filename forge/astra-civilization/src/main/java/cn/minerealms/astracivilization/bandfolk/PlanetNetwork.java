@@ -19,6 +19,19 @@ final class PlanetNetwork {
             net.minecraft.server.level.TicketType.create("bandfolk_unload",
                     Comparator.comparingLong(net.minecraft.world.level.ChunkPos::toLong),1200);
 
+    // A newly arrived crew can outlive the ordinary unloading window while
+    // a blocked cell is being refunded. Grant one finite handover per landing.
+    private static final int HANDOVER_TICKS=2000;
+    private static final net.minecraft.server.level.TicketType<net.minecraft.world.level.ChunkPos> HANDOVER =
+            net.minecraft.server.level.TicketType.create("bandfolk_handover",
+                    Comparator.comparingLong(net.minecraft.world.level.ChunkPos::toLong),HANDOVER_TICKS);
+
+    static void handover(ServerLevel level,CompoundTag request,long now) {
+        var chunk=new net.minecraft.world.level.ChunkPos(PlanetSupply.pos(request.getCompound("Depot")));
+        level.getChunkSource().addRegionTicket(HANDOVER,chunk,2,chunk);
+        request.putLong("UnloadUntil",now+HANDOVER_TICKS);
+    }
+
     private record Offer(CompoundTag rule,int score) {}
 
     // Residents may advise and handle public deliveries, never withdraw from
@@ -106,6 +119,7 @@ final class PlanetNetwork {
         if (!bag.hasUUID("Port") || bag.getBoolean("Occupied")) {
             r.putString("Note","等待收货口上线或人工核对航线"); return;
         }
+        if (old!=null) ColonyMigration.reconcile(level,band,office,r,old,bag,now);
         if (bag.getLong("Signed")>r.getLong("Evaluated")) {
             if (old!=null) {
                 feedback(level,r,true);
@@ -115,7 +129,7 @@ final class PlanetNetwork {
                         && PlanetSupply.store(level,band,depot)!=null) {
                     var chunk=new net.minecraft.world.level.ChunkPos(depot);
                     level.getChunkSource().addRegionTicket(UNLOAD,chunk,2,chunk);
-                    r.putLong("UnloadUntil",now+1200);
+                    r.putLong("UnloadUntil",Math.max(r.getLong("UnloadUntil"),now+1200));
                 }
             }
             r.putLong("Evaluated",bag.getLong("Signed"));
@@ -128,6 +142,9 @@ final class PlanetNetwork {
             if (old!=null) release(level,band,r,old);
             r.putString("Note","自动联运已关"); return;
         }
+        var town=ColonyCharter.town(office,dest);
+        if (town!=null && (town.getCompound("Passengers").hasUUID("Demand")
+                && r.getUUID("Id").equals(town.getCompound("Passengers").getUUID("Demand")) || ColonyCare.hold(level,band))) return;
         if (ColonyGrowth.paused(r) || !band.canManage(r.getUUID("Issuer")) || !band.canManage(dest.getUUID("Issuer"))) return;
         var local=PlanetSupply.store(level,band,PlanetSupply.pos(dest));
         if (local==null) { r.putString("Note","收货仓库未就绪"); return; }

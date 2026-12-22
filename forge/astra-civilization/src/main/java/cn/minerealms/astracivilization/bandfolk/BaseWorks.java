@@ -18,7 +18,26 @@ final class BaseWorks {
     private static final Set<Block> MATERIALS=Set.of(Blocks.STONE,Blocks.STONE_BRICKS,Blocks.SMOOTH_STONE,Blocks.IRON_BLOCK,
             Blocks.COBBLESTONE,Blocks.POLISHED_ANDESITE,Blocks.DEEPSLATE_BRICKS,Blocks.WHITE_CONCRETE,Blocks.QUARTZ_BLOCK);
     private static final List<BlockPos> PAD=offsets(1), OUTPOST=offsets(2);
-    private static List<BlockPos> cells(String design) { return design.equals("平台")?PAD:OUTPOST; }
+    private static final List<BlockPos> VILLAGE=village();
+    private static List<BlockPos> cells(String design) {
+        return switch (design) { case "平台" -> PAD; case "聚落" -> VILLAGE; default -> OUTPOST; };
+    }
+
+    // Two 3x3 open courts facing the street. Fits the existing 64-bit progress mask.
+    private static List<BlockPos> village() {
+        var plan=new ArrayList<BlockPos>();
+        for (int x=-3;x<=3;x++) for (int z=-2;z<=2;z++) {
+            if (x==0 || Math.abs(z)<=1) plan.add(new BlockPos(x,0,z));
+            if (Math.abs(z)>1 || Math.abs(x)!=3 && Math.abs(z)!=1 || x==0) continue;
+            for (int y=1;y<=2;y++) plan.add(new BlockPos(x,y,z));
+        }
+        return List.copyOf(plan);
+    }
+
+    static int materials(String design,ItemStack sample) {
+        return Set.of("平台","前哨","聚落").contains(design) && MATERIALS.contains(Block.byItem(sample.getItem()))
+                ?cells(design).size():0;
+    }
     private static List<BlockPos> offsets(int n) {
         var plan=new ArrayList<BlockPos>();
         for (int y=0;y<=(n==1?0:2);y++) for(int z=-n;z<=n;z++) for(int x=-n;x<=n;x++) {
@@ -34,7 +53,7 @@ final class BaseWorks {
 
     static String validate(net.minecraft.server.level.ServerLevel level,ServerPlayer p,BandData.Band band,
                            CompoundTag rule,ItemStack sample,BlockPos center,String design) {
-        if (!design.equals("平台") && !design.equals("前哨")) return "请选择 平台 或 前哨";
+        if (!Set.of("平台","前哨","聚落").contains(design)) return "请选择 平台、前哨或聚落";
         if (!MATERIALS.contains(Block.byItem(sample.getItem()))) return "请用铁块、石砖等普通结构材料";
         var plan=cells(design);
         for(var offset:plan) {

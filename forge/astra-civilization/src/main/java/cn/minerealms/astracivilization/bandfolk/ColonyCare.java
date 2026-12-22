@@ -10,6 +10,7 @@ final class ColonyCare {
 
     static boolean hold(ServerLevel level,BandData.Band band) {
         var base=ColonyCycle.local(band.workOrder,level);
+        if (ColonyCharter.hold(level,band,base)) return true;
         if (!base.contains("值守站")) return false;
         var mark=base.getCompound("值守站");
         if (!mark.hasUUID("Issuer") || !band.canManage(mark.getUUID("Issuer")) || !level.hasChunkAt(pos(mark))) return true;
