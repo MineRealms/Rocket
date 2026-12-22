@@ -175,7 +175,14 @@ public final class ColonyWorks {
         var warehouse=PlanetSupply.pos(r.getCompound("Depot"));
         var adviser=PlanetNetwork.adviser(level,band,r,warehouse);
         if (adviser!=null) r.putString("Planner",adviser.mob().getName().getString());
-        for (var raw:base.getList("Plots",10)) {
+        var plots=base.getList("Plots",10);
+        if (r.contains("CityLines")) {
+            var city=CityPlan.find(book.getCompound("Office"),r.getCompound("Depot"));
+            if (city==null || (plots=CityPlan.plants(city)).isEmpty()) {
+                r.putString("Note","等待工业区通路和厂房地基");return false;
+            }
+        }
+        for (var raw:plots) {
             var plot=(CompoundTag)raw;
             var origin=PlanetSupply.pos(plot);
             if (!band.canManage(plot.getUUID("Issuer")) || !level.hasChunkAt(origin)
@@ -209,6 +216,7 @@ public final class ColonyWorks {
             }
         }
         if (best==null) { r.putString("Note","厂址受阻、失重或未授权，等待复查");return false; }
+        if (r.contains("CityLines")) r.putLong("Plant",best.pos.asLong());
         r.put("Layout",best.plan.save());
         r.putString("Chosen",best.pos.toShortString()+" 矿 "+best.ore+(best.power?" 邻近电源":" 需供电"));
         return true;
@@ -222,6 +230,7 @@ public final class ColonyWorks {
     }
 
     static void finish(CrewOrder w,CompoundTag rule) {
+        if (w.job.getBoolean("MunicipalInstalled")) return;
         var local=base(w.band.workOrder,rule);
         int index=1;
         for (var c:LinePlan.read(w.job.getCompound("Line")).cells()) {
@@ -235,5 +244,6 @@ public final class ColonyWorks {
         rule.putBoolean("Done",true);
         rule.putInt("Placed",w.job.getInt("Placed"));
         rule.putString("Note",w.job.getBoolean("PowerDone")?"验收并接电":"已验收并登记，检查外部供电");
+        CityPlan.commissioned(w,rule);
     }
 }

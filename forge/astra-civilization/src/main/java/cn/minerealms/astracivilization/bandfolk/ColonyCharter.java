@@ -64,7 +64,9 @@ final class ColonyCharter {
                 return false;
             }
             base.putLong("Inspect",now+40);
-            if (hazard(level,pos(base.getCompound("仓库")),2)
+            var city=CityPlan.find(band.workOrder.getCompound("Office"),base.getCompound("仓库"));
+            if (city!=null && city.contains("Center") && hazard(level,BlockPos.of(city.getLong("Center")),3)
+                    || hazard(level,pos(base.getCompound("仓库")),2)
                     || town.contains("Center") && hazard(level,BlockPos.of(town.getLong("Center")),3)) {
                 if (town.getInt("Placed")==0 && !active(band,town)) {
                     town.remove("Center");
@@ -127,6 +129,7 @@ final class ColonyCharter {
             if (people>=town.getInt("Population") && before<town.getInt("Population")) town.putLong("After",now);
             town.putString("TownState",town.getBoolean("Done")?"已建成，按需求扩产及联运":
                     people<town.getInt("Population")?"筹料并等待移民":"选址及施工");
+            CityPlan.review(level,band,office,town,people,now);
             redirect(band,office,town,box,now);
             return;
         }
@@ -186,6 +189,7 @@ final class ColonyCharter {
                     .append(" 已迁 ").append(t.getInt("Moved")).append(" 建材 ").append(t.getInt("Placed")).append("/").append(t.getInt("Target"))
                     .append(" ").append(t.getString("TownState")).append(" ").append(t.getString("Transit"))
                     .append(" ").append(t.getString("Shortage"));
+            CityPlan.describe(out,office,t);
         }
         return out.toString();
     }

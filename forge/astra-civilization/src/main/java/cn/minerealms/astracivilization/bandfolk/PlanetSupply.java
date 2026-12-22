@@ -18,7 +18,7 @@ import static cn.minerealms.astracivilization.bandfolk.BandData.Band;
 /** A depot is an explicit local inventory, never a virtual pool shared across worlds. */
 final class PlanetSupply {
     private PlanetSupply() {}
-    private static final String HELP="基地 开拓 聚落/前哨/平台 到岗人数、移民 留守人数/关、城务、发展、规划、仓库、机器[编号]、应急箱、值守站、避难点、采区、采集/采收/生产 下限 目标 [优先级]、厂址、拓建 平台/前哨 到岗人数、扩产 线名 电压 缺货线、联运 开/关、供给 保留 [优先级]、需求 下限 目标 [优先级]、解绑、入库 下限 目标 [优先级]、外运 保留 [优先级]、建设 平台/前哨 [优先级]、状态。管理规则用 工厂 开/关/撤销 编号";
+    private static final String HELP="基地 城市 半径 街区上限、市产 线名 电压 下限 线数、市贸 人均 目标上限、开拓 聚落/前哨/平台 到岗人数、移民 留守人数/关、城务、发展、规划、仓库、机器[编号]、应急箱、值守站、避难点、采区、采集/采收/生产 下限 目标 [优先级]、厂址、拓建 平台/前哨 到岗人数、扩产 线名 电压 缺货线、联运 开/关、供给 保留 [优先级]、需求 下限 目标 [优先级]、解绑、入库 下限 目标 [优先级]、外运 保留 [优先级]、建设 平台/前哨 [优先级]、状态。管理规则用 工厂 开/关/撤销 编号";
     static String configure(ServerPlayer player, Band band, String[] args) {
         if (args.length<2) return HELP;
         if (args[1].equals("发展") || args[1].equals("规划")) return ColonyGrowth.configure(player,band,args);
@@ -92,6 +92,17 @@ final class PlanetSupply {
         var depot=base.getCompound("仓库");
         if (depot.isEmpty() || !band.canManage(depot.getUUID("Issuer")) || !pos(depot).closerThan(at,32))
             return "请先在本维度 32 格内登记 基地 仓库";
+        if (op.equals("城市")) return pos(depot).equals(at)?CityPlan.enable(player,band,o,depot,args):"请对准开拓仓库";
+        boolean industry=op.equals("市产"),trade=op.equals("市贸");
+        if (industry || trade) {
+            if (!issuer.equals(band.commander) || CityPlan.find(o,depot)==null) return "请由队长先登记 基地 城市";
+            if (industry && (!pos(depot).equals(at) || args.length<6 || !args[5].matches("[1-8]")))
+                return "请对准仓库，基地 市产 线名 电压 下限 线数(1-8) [优先级]";
+            if (trade && (args.length<4 || !amount(args[2]) || !amount(args[3]) || Integer.parseInt(args[2])<1
+                    || Integer.parseInt(args[2])>64 || Integer.parseInt(args[2])>Integer.parseInt(args[3])))
+                return "请对准收货口，基地 市贸 人均(1-64) 目标上限 [优先级]";
+            op=industry?"扩产":"需求";
+        }
         if (op.equals("移民")) return ColonyCharter.permit(player,band,base,at,args);
         if (args.length==2 && ColonyCycle.FACILITIES.contains(op)) {
             if (at.equals(pos(depot)) || !band.commander.equals(player.getUUID())) return "请由队长登记独立设备";
@@ -121,7 +132,7 @@ final class PlanetSupply {
         if (op.equals("厂址") && args.length==2) return ColonyWorks.mark(player,band,base,at);
         var sample=player.getMainHandItem().copyWithCount(1);
         if (!WorkshopRecipes.plain(sample)) return "请手持普通、可堆叠的实物样品";
-        int priority=op.equals("扩产")?5:(Set.of("入库","需求","拓建","开拓").contains(op) || ColonyCycle.MODES.contains(op))?4:3;
+        int priority=industry?6:op.equals("扩产")?5:(Set.of("入库","需求","拓建","开拓").contains(op) || ColonyCycle.MODES.contains(op))?4:3;
         if (args.length<priority || args.length>priority+1 || args.length>priority && !args[priority].matches("[1-9]"))
             return HELP;
         var rule=new CompoundTag();
@@ -154,6 +165,7 @@ final class PlanetSupply {
             op="建设";
         } else if (op.equals("扩产")) {
             if (!amount(args[4]) || Integer.parseInt(args[4])<1) return HELP;
+            if (industry) rule.putInt("CityLines",Integer.parseInt(args[5]));
             var reason=ColonyWorks.authorize(base,rule,sample,args);
             if (reason!=null) return reason;
         } else if (op.equals("供给") || op.equals("需求")) {
@@ -170,8 +182,13 @@ final class PlanetSupply {
                 if (!amount(args[3]) || Integer.parseInt(args[2])>Integer.parseInt(args[3])
                         || Integer.parseInt(args[2])==0 && Integer.parseInt(args[3])!=0) return HELP;
                 rule.put("Receipt",new CompoundTag());
-                rule.putInt("Min",Integer.parseInt(args[2]));
-                rule.putInt("Target",Integer.parseInt(args[3]));
+                if (trade) {
+                    rule.putInt("PerResident",Integer.parseInt(args[2]));
+                    rule.putInt("MarketCap",Integer.parseInt(args[3]));
+                } else {
+                    rule.putInt("Min",Integer.parseInt(args[2]));
+                    rule.putInt("Target",Integer.parseInt(args[3]));
+                }
                 rule.putString("Note","等待调度");
             }
         } else if (op.equals("建设")) {
@@ -285,7 +302,8 @@ final class PlanetSupply {
             if (build.contains("Blueprint") && !build.getBoolean("Done") && build.getBoolean("Requested")
                     && r.getCompound("Depot").equals(build.getCompound("Depot")))
                 n+=ColonyWorks.need(build,sample);
-            if ("建设".equals(build.getString("Mode")) && (build.contains("Center") || build.getBoolean("Charter") || ColonyGrowth.staging(build))
+            if (("建设".equals(build.getString("Mode")) || build.hasUUID("City") && build.contains("Cells"))
+                    && (build.contains("Center") || build.getBoolean("Charter") || ColonyGrowth.staging(build))
                     && !build.getBoolean("Done")
                     && r.getCompound("Depot").equals(build.getCompound("Depot"))
                     && CrewOrder.same(sample,ItemStack.of(build.getCompound("Sample"))))
@@ -336,6 +354,7 @@ final class PlanetSupply {
             }
             return true;
         }
+        if (rule.hasUUID("City") && (!rule.contains("Cells") || rule.getInt("Residents")==0)) return false;
         if (rule.contains("Population") && !rule.contains("Center") && !ColonyWorks.settle(level,band,rule,item)) return false;
         if (rule.contains("Blueprint")) {
             if (ColonyCharter.waitForTown(band,rule)) return false;
@@ -378,6 +397,13 @@ final class PlanetSupply {
         var book=band.workOrder;
         int build=demand(band,book.getCompound("Office"),r,sample);
         int floor=Math.max(keep(book,r,sample),CrewOrder.reserve(book,"仓库",sample));
+        if (r.contains("PerResident")) {
+            var city=CityPlan.find(book.getCompound("Office"),r.getCompound("Depot"));
+            int goal=city==null || CityPlan.count(city,CityPlan.MARKET)==0 || CityPlan.count(city,CityPlan.PORT)==0?0:
+                    Math.min(r.getInt("MarketCap"),city.getInt("Residents")*r.getInt("PerResident"));
+            r.putInt("MarketGoal",goal);
+            return Math.max(0,Math.max(floor,goal)+build-stored);
+        }
         if (!r.getBoolean("Restocking") && stored>=ColonyGrowth.trigger(r,floor)+build) return 0;
         return Math.max(0,Math.max(floor,r.getInt("Target"))+build-stored);
     }

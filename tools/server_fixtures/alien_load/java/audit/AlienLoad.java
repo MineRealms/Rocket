@@ -47,39 +47,41 @@ public final class AlienLoad {
     private static boolean planetDone;
     private static Object growth;
     private static boolean growthDone,settled;
-    private static Object settlement;
+    private static Object settlement,city;
 
     private static void emergency(ServerLevel level) {
         try {
-            if (drill==null) {
-                String pkg="cn.minerealms.astracivilization.bandfolk.";
-                drill=Class.forName(pkg+"ResponseChecks").getConstructor(ServerLevel.class).newInstance(level);
-                cascade=Class.forName(pkg+"CascadeChecks").getConstructor(ServerLevel.class).newInstance(level);
-                industry=Class.forName(pkg+"IndustrialChecks").getConstructor(ServerLevel.class).newInstance(level);
-                fleet=Class.forName(pkg+"FactoryScaleChecks").getConstructor(ServerLevel.class).newInstance(level);
-                office=Class.forName(pkg+"OfficeChecks").getConstructor(ServerLevel.class).newInstance(level);
-                export=new cn.minerealms.ImmersiveAstra.freight.FactorySupplyTrial(level,office);
+            String pkg="cn.minerealms.astracivilization.bandfolk.";
+            switch (++responseTicks) {
+                case 1 -> drill=Class.forName(pkg+"ResponseChecks").getConstructor(ServerLevel.class).newInstance(level);
+                case 6 -> cascade=Class.forName(pkg+"CascadeChecks").getConstructor(ServerLevel.class).newInstance(level);
+                case 11 -> industry=Class.forName(pkg+"IndustrialChecks").getConstructor(ServerLevel.class).newInstance(level);
+                case 16 -> fleet=Class.forName(pkg+"FactoryScaleChecks").getConstructor(ServerLevel.class).newInstance(level);
+                case 21 -> {
+                    office=Class.forName(pkg+"OfficeChecks").getConstructor(ServerLevel.class).newInstance(level);
+                    export=new cn.minerealms.ImmersiveAstra.freight.FactorySupplyTrial(level,office);
+                }
+                case 50 -> TrialAreas.release();
             }
-            responseTicks++;
-            if (Boolean.getBoolean("astra.growthTrial") && !growthDone) {
+            if (Boolean.getBoolean("astra.growthTrial") && !growthDone && responseTicks>=26) {
                 if (growth==null) growth=Class.forName("cn.minerealms.astracivilization.bandfolk.GrowthTrial")
                         .getConstructor(ServerLevel.class).newInstance(level);
                 growthDone=step(growth);
             }
-            if (Boolean.getBoolean("astra.settlementTrial") && !settled) {
+            if (Boolean.getBoolean("astra.settlementTrial") && !settled && responseTicks>=31) {
                 if (settlement==null) settlement=Class.forName("cn.minerealms.astracivilization.bandfolk.SettlementTrial")
                         .getConstructor(ServerLevel.class).newInstance(level);
                 settled=step(settlement);
             }
             if (!responseDone) responseDone=step(drill);
-            if (!cascadeDone) cascadeDone=step(cascade);
-            if (!industryDone) industryDone=step(industry);
-            if (!fleetDone) fleetDone=step(fleet);
-            if (!officeDone && step(office)) {
+            if (cascade!=null && !cascadeDone) cascadeDone=step(cascade);
+            if (industry!=null && !industryDone) industryDone=step(industry);
+            if (fleet!=null && !fleetDone) fleetDone=step(fleet);
+            if (office!=null && !officeDone && step(office)) {
                 export.verify();
                 officeDone=true;
             }
-            if (Boolean.getBoolean("astra.planetTrial") && !planetDone) {
+            if (Boolean.getBoolean("astra.planetTrial") && !planetDone && responseTicks>=36) {
                 if (planet==null) planet=new cn.minerealms.ImmersiveAstra.freight.PlanetTrial(level);
                 planetDone=planet.step();
             }
@@ -111,8 +113,58 @@ public final class AlienLoad {
         return new BlockPos((group % 4) * 24, -60, (group / 4) * 24);
     }
 
+    // Opt-in fixture profiler. Sample slow ticks off the server thread, and include
+    // the cost of fixture initialization (normally outside the gameplay sample).
+    private static volatile long started;
+    private static volatile String part;
+    private static Thread monitor;
+    private static void profile() {
+        var server=Thread.currentThread();
+        monitor=new Thread(()->{
+            long reported=0;
+            while (server.isAlive()) {
+                java.util.concurrent.locks.LockSupport.parkNanos(12000000);
+                long mark=started,now=System.nanoTime();
+                if (mark==0 || now-mark<40000000 || now-reported<100000000) continue;
+                var stack=server.getStackTrace();
+                if (started!=mark) continue;
+                reported=now;
+                StringBuilder frames=new StringBuilder();
+                int n=0;
+                for (var f:stack) {
+                    if (n++>4 && !f.getClassName().startsWith("cn.minerealms")
+                            && !f.getClassName().startsWith("audit.")) continue;
+                    frames.append(f.getClassName()).append(".").append(f.getMethodName()).append(":").append(f.getLineNumber()).append(" ");
+                }
+                LogUtils.getLogger().info("TICK19_SAMPLE section={} ms={} {}",part,(now-mark)/1000000,frames);
+            }
+        },"Resident fixture sampler");
+        monitor.setDaemon(true);
+        monitor.start();
+    }
+
     @SubscribeEvent
     public static void measure(TickEvent.ServerTickEvent event) {
+        if (!Boolean.getBoolean("astra.residentTrial") || tier==TIERS.length) return;
+        if (event.phase==TickEvent.Phase.START) {
+            if (monitor==null) profile();
+            part="engine";
+            started=System.nanoTime();
+            sample(event);
+            return;
+        }
+        part="fixture";
+        long before=System.nanoTime();
+        try { sample(event); }
+        finally {
+            long end=System.nanoTime(),mark=started;
+            started=0;
+            if (end-mark>50000000) LogUtils.getLogger().info("TICK19_SLOW tier={} tick={} engineMs={} fixtureMs={}",
+                    tier,tick,(before-mark)/1000000,(end-before)/1000000);
+        }
+    }
+
+    private static void sample(TickEvent.ServerTickEvent event) {
         if (!Boolean.getBoolean("astra.residentTrial") || tier == TIERS.length) return;
         if (event.phase == TickEvent.Phase.START) {
             start = System.nanoTime();
@@ -121,6 +173,27 @@ public final class AlienLoad {
         }
         long elapsed = System.nanoTime() - start;
         ServerLevel level = event.getServer().overworld();
+        if (Boolean.getBoolean("astra.cityTrial")) {
+            try {
+                var type=Class.forName("cn.minerealms.astracivilization.bandfolk.CityTrial");
+                if (Boolean.getBoolean("astra.verifyResidents")) {
+                    if (++tick<100) return;
+                    type.getMethod("reloaded",ServerLevel.class).invoke(null,level);
+                } else {
+                    if (city==null) {
+                        level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false,event.getServer());
+                        level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false,event.getServer());
+                        level.setDayTime(2000);
+                        city=type.getConstructor(ServerLevel.class).newInstance(level);
+                    }
+                    if (!(boolean)type.getMethod("finished").invoke(city)) return;
+                    type.getMethod("close").invoke(city);
+                }
+                LogUtils.getLogger().info("ALIEN_TRIAL_END");
+                tier=TIERS.length;
+            } catch (ReflectiveOperationException ex) { throw new IllegalStateException(ex); }
+            return;
+        }
         if (Boolean.getBoolean("astra.flightOnly")) {
             try {
                 if (++tick<35) return;
@@ -190,7 +263,10 @@ public final class AlienLoad {
             LogUtils.getLogger().info("ALIEN_TRIAL_END");
             return;
         }
-        if (Boolean.getBoolean("astra.responseDrill") && !verified && tier>=1) emergency(level);
+        if (Boolean.getBoolean("astra.responseDrill") && !verified) {
+            if (tier>=1) emergency(level);
+            else if (tick>=1 && tick%12==1) TrialAreas.warm(level);
+        }
         if (tick == -1) {
             level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, event.getServer());
             level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, event.getServer());

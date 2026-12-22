@@ -14,6 +14,7 @@ gradle.afterProject { p ->
             if (samples < 100 || samples > 12000) throw new GradleException("Use 100-12000 ticks per tier")
             systemProperty 'astra.residentTrial', 'true'
             systemProperty 'astra.settlementTrial', p.providers.gradleProperty('settlementTrial').getOrElse('false')
+            systemProperty 'astra.cityTrial', p.providers.gradleProperty('cityTrial').getOrElse('false')
             systemProperty 'astra.growthTrial', p.providers.gradleProperty('growthTrial').getOrElse('false')
             systemProperty 'astra.colonyTrial', p.providers.gradleProperty('colonyTrial').getOrElse('false')
             systemProperty 'astra.expansionTrial', p.providers.gradleProperty('expansionTrial').getOrElse('false')

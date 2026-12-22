@@ -79,7 +79,7 @@ final class Watch {
             boolean mission=mob instanceof HandEntity h && CrewOrder.assigned(level,h)
                     && job.getBoolean("Moon") && CrewSpace.moon(level);
             if (!nativeAir) {
-                String mode=!mission && now%20==0 ? "consume" : "suit";
+                String mode=!mission && Math.floorMod(now+band.commander.hashCode(),20)==0 ? "consume" : "suit";
                 int air=CrewSpace.call(mode,level,mob.blockPosition(),mob,band.commander).getInt("Seconds");
                 if (air<40) {
                     exposed.add(mob);
@@ -273,7 +273,7 @@ final class Watch {
                 : pos.closerToCenterThan(mob.position(),2.75) && NpcStoragePath.canReachFrom(level,mob,pos,mob.getEyePosition());
         var nav=mob.getNavigation();
         if (there) nav.stop();
-        else if (!continuing || nav.isDone() || now%40==0) {
+        else if (!continuing || nav.isDone() || Math.floorMod(now+band.commander.hashCode(),40)==0) {
             var path=feet ? nav.createPath(pos,0) : NpcStoragePath.approach(level,mob,pos);
             if (!feet && (path==null || !path.canReach())) {
                 // A sealed controller may only have one reachable face. Also consider standing

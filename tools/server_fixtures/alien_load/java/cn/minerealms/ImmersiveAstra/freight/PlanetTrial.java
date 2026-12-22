@@ -67,6 +67,11 @@ public final class PlanetTrial {
         LogUtils.getLogger().info("PLANET14_SETUP source={} destination={} travel={}",space.dimension(),moon.dimension(),expand?0:route.freighter.travelTicks(server));
     }
 
+    public static void cityDock(ServerLevel level,BlockPos pos,UUID owner) {
+        level.setBlockAndUpdate(pos,FreightBlocks.RECEIVE.get().defaultBlockState());
+        ((FreightPortBlockEntity)level.getBlockEntity(pos)).claim(owner);
+    }
+
     private FreightPort bus(ServerLevel level,BlockPos pos,boolean send) {
         var chunk=new ChunkPos(pos);
         for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)level.setChunkForced(chunk.x+x,chunk.z+z,true);

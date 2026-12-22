@@ -208,7 +208,7 @@ final class ShuttleVisual {
             var min = BlockPos.containing(hull.minX, hull.minY, hull.minZ);
             var max = BlockPos.containing(hull.maxX, hull.maxY, hull.maxZ);
             if (min.getY() < level.getMinBuildHeight() || max.getY() >= level.getMaxBuildHeight()
-                    || !level.hasChunksAt(min, max) || !level.getWorldBorder().isWithinBounds(hull)
+                    || !collisionAreaReady(level,min,max) || !level.getWorldBorder().isWithinBounds(hull)
                     || level.getBlockCollisions(null, hull).iterator().hasNext()
                     || !level.getEntitiesOfClass(OrbitalFerry.class, hull, ship -> ship != visual && ship.isAlive()).isEmpty()) {
                 discard();
@@ -226,6 +226,17 @@ final class ShuttleVisual {
                 visual.setYRot(yaw);
             }
         }
+    }
+
+    // BlockCollisions probes one cell beyond the AABB, including either side
+    // of an exact chunk edge. A ticket may exist before a full chunk is ready.
+    // Never let a collision query synchronously generate a neighbouring chunk.
+    private static boolean collisionAreaReady(ServerLevel level, BlockPos min, BlockPos max) {
+        var source=level.getChunkSource();
+        for (int x=(min.getX()-2)>>4;x<=(max.getX()+2)>>4;x++)
+            for (int z=(min.getZ()-2)>>4;z<=(max.getZ()+2)>>4;z++)
+                if (source.getChunkNow(x,z)==null) return false;
+        return true;
     }
 
     static boolean placeFreighter(MinecraftServer server, UUID ship, FreightAddress yard, FreightAddress terminal,
