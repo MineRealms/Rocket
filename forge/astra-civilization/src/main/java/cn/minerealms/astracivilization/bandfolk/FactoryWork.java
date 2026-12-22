@@ -161,6 +161,8 @@ final class FactoryWork {
             }
         }
         if (!line.problem().isEmpty()) {
+            if (!GridPlan.enabled(w.level,pos)) w.job.putString("Reason","停机 → 工作开关关闭或设备不支持，等待玩家核实 "+pos.toShortString());
+            else PowerInquiry.inspect(w,pos,GridPlan.stored(w.level,pos),Math.max(1,w.job.getLong("MinEU")));
             if (held.isEmpty() && w.job.getInt("Pending")==0 && !line.busy()
                     && ProductionChain.depth(w.job)>0 && !GridPlan.enabled(w.level,pos)) {
                 ProductionChain.missing(w,line.problem()+" "+pos.toShortString()); return;

@@ -29,10 +29,19 @@ final class ProcessPlanner {
     private final Map<Object,Map<Object,List<GTRecipe>>> recipes;
 
     static void invalidate() { INDEX.clear(); }
+
+    // Single-step inspection shares the same per-reload index as multi-stage planning.
+    static List<GTRecipe> candidates(net.minecraft.server.level.ServerLevel level,com.gregtechceu.gtceu.api.recipe.GTRecipeType type,ItemStack output) {
+        var manager=level.getRecipeManager();
+        return INDEX.computeIfAbsent(manager,key->new HashMap<>())
+                .computeIfAbsent(type,key->catalog(manager.getAllRecipesFor(type)))
+                .getOrDefault(output.getItem(),List.of());
+    }
     private final Map<String,Double> bids=new HashMap<>();
     private final Map<String,String> names=new HashMap<>();
     private final Set<String> faults=new LinkedHashSet<>();
     private int budget=192;
+    private final String unknown;
     private final FluidStack liquid;
     private record Shortfall(Ingredient input,int amount) {}
     private record Reagent(FluidStack kind,int amount) {}
@@ -43,6 +52,7 @@ final class ProcessPlanner {
 
     ProcessPlanner(CrewOrder w,ListTag observed) {
         this.w=w;
+        unknown=w.job.getCompound("Industrial").getString("Unknown");
         recipes=INDEX.computeIfAbsent(w.level.getRecipeManager(),key->new HashMap<>());
         liquid=FluidDelivery.target(w);
         for (var row:observed) {
@@ -99,9 +109,14 @@ final class ProcessPlanner {
         }
         var result=find(w.product,liquid,new ArrayList<>());
         if (result==null) {
-            if (starved==null) ColonyCycle.request(w,shortages);
+            if (starved==null && unknown.isEmpty()) ColonyCycle.request(w,shortages);
             if (starved!=null) { inspect(w,starved.key,FactoryOffice.minimum(w,starved,128)); w.job.putBoolean("Blackout",true); }
             String detail=faults.stream().limit(4).collect(java.util.stream.Collectors.joining("，"));
+            String why=!unknown.isEmpty()?unknown+" → 库存未查清，暂停采购和跨星调货":
+                    starved!=null?starved.key+" 储能 "+starved.energy+" EU → 查供电和可用互助电池":detail;
+            if (starved!=null && starved.machine instanceof SimpleTieredMachine)
+                PowerInquiry.inspect(w,starved.at,starved.energy,FactoryOffice.minimum(w,starved,128));
+            else if (!why.isEmpty()) w.job.putString("Reason","生产未开始 → "+why);
             w.pause("联产等待 "+(detail.isEmpty()?"未找到匹配规格的可执行配方，检查机器、电路与原料":detail));
         }
         return result;
@@ -118,7 +133,8 @@ final class ProcessPlanner {
         Object key=fluid?wanted.getFluid():target.getItem();
         if (path.size()>=FactoryFleet.DEPTH || path.contains(key) || --budget<0) return null;
         path.add(key);
-        Option best=null;
+        Option best=null,second=null;
+        int count=0;
         for (var p:ports) {
             var type=p.machine.getRecipeType();
             var index=recipes.computeIfAbsent(type,k->catalog(w.level.getRecipeManager().getAllRecipesFor(type)));
@@ -126,9 +142,15 @@ final class ProcessPlanner {
                 double yield=fluid?fluidYield(recipe,wanted):yieldOf(recipe,target);
                 if (yield<=0) continue;
                 var option=quote(p,recipe,target,yield,path,wanted);
-                if (option!=null && (best==null || option.cost()<best.cost())) best=option;
+                if (option!=null) {
+                    count++;
+                    if (best==null || option.cost()<best.cost()) { second=best; best=option; }
+                    else if (second==null || option.cost()<second.cost()) second=option;
+                }
             }
         }
+        if (path.size()==1 && best!=null) FactoryReview.compare(w,count,best.cost(),best.steps(),
+                second==null?"":second.steps()+" 成本 "+Math.round(second.cost()));
         path.remove(path.size()-1);
         return best;
     }
@@ -214,7 +236,8 @@ final class ProcessPlanner {
             if (remaining>0) missing.add(new Shortfall(ingredient,remaining));
         }
         double base=eu*(double)r.duration;
-        double cost=(r.duration+FactoryOffice.delay(w,p,r.duration)+base/64+Math.max(0,base-p.energy)/8+scarcity+rows.size()*12
+        double risk=FactoryReview.risk(w.band.workOrder,w.level.dimension().location().toString(),p.at.asLong(),r.id.toString(),w.now,r.duration);
+        double cost=(r.duration+risk+FactoryOffice.delay(w,p,r.duration)+base/64+Math.max(0,base-p.energy)/8+scarcity+rows.size()*12
                 +CrewBrain.route(w.hand,p.at))/expected;
         StringJoiner partners=new StringJoiner("、");
         for (var raw:rows) {
@@ -233,7 +256,7 @@ final class ProcessPlanner {
                 Option leaf=null;
                 for (int i=0;i<Math.min(8,variants.length) && budget>0;i++) {
                     var plan=find(variants[i],FluidStack.EMPTY,path);
-                    var buy=FactoryOffice.purchase(w,variants[i],part.amount());
+                    var buy=unknown.isEmpty()?FactoryOffice.purchase(w,variants[i],part.amount()):null;
                     if (buy!=null && (plan==null || buy.cost()<plan.cost())) plan=buy;
                     if (plan!=null && (leaf==null || leaf.cost()>plan.cost())) leaf=plan;
                 }

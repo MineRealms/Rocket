@@ -30,7 +30,7 @@ final class HandMind {
     HandMind(HandEntity self) {
         this.self = self;
         lessons = new WorkLessons(self);
-        social = new NpcSocial(self, this::data);
+        social = new NpcSocial(self, this::data, lessons);
         social.life.supplies(() -> self.commander() == null ? self.getInventory() : self.provisions, false);
         social.life.hunger(() -> self.commander() == null ? -1 : self.hunger(),
                 amount -> self.setHunger(self.hunger() - amount));
@@ -121,7 +121,7 @@ final class HandMind {
         return self.getPersistentData().contains(KEY) ? social.bond(other) : 0;
     }
 
-    private boolean sameCommunity(HandEntity peer) {
+    boolean sameCommunity(HandEntity peer) {
         if (self.commander() != null) return self.commander().equals(peer.commander());
         return peer.commander() == null && !self.wasHired() && !peer.wasHired()
                 && self.homeVillage() != null && self.homeVillage().equals(peer.homeVillage());

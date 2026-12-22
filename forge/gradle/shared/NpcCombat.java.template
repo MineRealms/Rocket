@@ -113,7 +113,7 @@ public final class NpcCombat {
         boolean ranged = drawingAt == target || rangedTargetId == target.getId() && mob.tickCount < rangedUntil;
         var offset = target.position().subtract(mob.position());
         double approach = target.getDeltaMovement().dot(offset.normalize());
-        double limit = ranged ? 2.8 : 4.2;
+        double limit = (ranged ? 2.8 : 4.2) + NpcTactics.adjustment(mob, target, distance);
         if (approach < -.08) limit += .7;
         if (approach > .08 || mob.getHealth() < mob.getMaxHealth() * .5f) limit -= .75;
         if (distance > limit * limit) return false;

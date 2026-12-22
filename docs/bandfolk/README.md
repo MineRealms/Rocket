@@ -1,5 +1,7 @@
 # 文明 NPC 玩家说明书
 
+[第 21 至 30 阶段 · 中文委托、示范教学、按产量设计、双人施工和故障复盘](stages21-30.md)
+
 [第二十阶段 · 故障判断、互助借料与示范搬运](decisions.md)
 
 **伙计智能试验版**　[城市分区、工业区扩产和市贸](city-planning.md) · [开拓新殖民地、随货移民和灾后复工](colony-founding.md) · [人口和资源消耗驱动的殖民地发展](colony-growth.md) · [多星球采集、生产和应急补给](colony-cycle.md) · [自主选址、扩产和跨星球联运](planet-expansion.md) · [跨星球补货、签收与基地建设](planet-supply.md) · [工厂托管、化工与跨星球备货](factory-office.md) · [多线工厂、纯流体订单与共享仓口](factory-scale.md) · [多原料、流体和多方块联产](industry-process.md) · [多级格雷生产与应急调度](production-chain.md) · [格雷选机与基地抢险](response.md) · [常备库存、寄售与基地领用](economy.md) · [作息、口粮和消息](life.md) · [性格、交友和心结](social.md) · [外星居民与专用服实测](residents.md) · [从经历中学习](learning.md) · [分工与多级生产](workshop.md) · [缺料、堵路与工具补给](supply.md) · [人物、学习和协作设计](mind.md) · [送货与意外处理](errands.md)

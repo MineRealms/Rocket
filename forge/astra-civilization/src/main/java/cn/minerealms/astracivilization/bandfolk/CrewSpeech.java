@@ -1,0 +1,105 @@
+package cn.minerealms.astracivilization.bandfolk;
+
+import java.util.*;
+import java.util.regex.Pattern;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+
+/** Text is a request for a proposal. Only a second, authenticated action can submit it. */
+final class CrewSpeech {
+    private CrewSpeech() {}
+    private static final Pattern NUMBER=Pattern.compile("[0-9]+");
+    private static final Pattern GOODS=Pattern.compile("(铜|铁|锡|金|银|钢|铝|铅|镍|钨|铂|钛|青铜|黄铜|红铜|钴|锌)(线|杆|箔|板|块|粉)");
+    private static final Pattern ALLOWED=Pattern.compile("进度|复盘|(?:补货|联产|协作|月球) (?:[1-9]|[1-5][0-9]|6[0-4])|工厂 物品 [1-9][0-9]{0,3} [1-9][0-9]{0,3} [1-9]|设计 (?:手持|[一-鿿]{2,4}) [1-9][0-9]{0,6} (?:LV|MV|HV)");
+    private static final String TIP="主手拿样品。例：说 把这种补到16、说 长期低于8补到32、说 设计每分钟120根铜线MV、说 为什么停工";
+    private static final Map<ServerPlayer,Proposal> POOL=new WeakHashMap<>();
+    private static final Map<ServerPlayer,UUID> WAIT=new WeakHashMap<>();
+    private record Proposal(UUID team,String world,long until,String action,ItemStack sample) {}
+    static String parse(String phrase) {
+        String s=phrase.replaceAll("\\s+","").toUpperCase(Locale.ROOT);
+        if (s.isEmpty() || s.length()>160 || s.matches(".*(不要|取消|禁止|保留|留下|别|不许|不能|不准|先别|不用|拆|烧掉|负|[+./-]).*")) return "";
+        var digits=NUMBER.matcher(s);
+        if (!digits.find()) {
+            if (s.matches(".*(为什么|停工|故障|诊断|原因|复盘|缺什么|停线).*")) return "复盘";
+            if (s.matches(".*(进度|做完|还剩|完成了|谁在).*")) return "进度";
+            return "";
+        }
+        if (digits.group().length()>7 || digits.group().startsWith("0")) return "";
+        int a=Integer.parseInt(digits.group());
+        if (s.matches(".*(长期|库存|保持|维持|低于).*") && !s.contains("每分钟")) {
+            int b=a;
+            if (digits.find()) {
+                if (!s.matches(".*低于[0-9]+.*补到[0-9]+.*") || digits.group().length()>4) return "";
+                b=Integer.parseInt(digits.group());
+                if (digits.find()) return "";
+            }
+            if (b<a || b>4096) return "";
+            return "工厂 物品 "+a+" "+b+" "+(s.contains("优先")?"9":"5");
+        }
+        if (digits.find()) return "";
+        if (s.contains("每分钟") && a<=1000000) {
+            var goods=GOODS.matcher(s);
+            String target=goods.find()?goods.group():s.matches(".*(手持|这种|样品).*")?"手持":"";
+            var volts=Pattern.compile("LV|MV|HV").matcher(s);
+            String tier=volts.find()?volts.group():"LV";
+            if (target.isEmpty() || volts.find() || s.contains("EV") || s.contains("IV")) return "";
+            return "设计 "+target+" "+a+" "+tier;
+        }
+        if (a>64 || !s.matches(".*(补|生产|制作|合成|送|搬|加工|协作|联产).*")) return "";
+        return (s.contains("月球")?"月球 ":s.matches(".*(合成|协作|工作台).*")?"协作 ":
+                s.matches(".*(联产|化工|多级).*")?"联产 ":"补货 ")+a;
+    }
+
+    private static void say(ServerPlayer p,String s) { p.sendSystemMessage(Component.literal(s)); }
+
+    static void forget(ServerPlayer p) {
+        POOL.remove(p);
+        WAIT.remove(p);
+    }
+
+    static int request(ServerPlayer p,BandData.Band band,String text) {
+        var command=text.split("\\s+",2);
+        String s=command.length<2?"":command[1].strip();
+        var old=POOL.remove(p);
+        WAIT.remove(p);
+        if (command[0].equals("确认派工")) {
+            if (old==null || !old.team.equals(band.commander) || old.until<p.level().getGameTime()
+                    || !old.world.equals(p.level().dimension().location().toString())
+                    || !old.sample.isEmpty() && !CrewOrder.same(old.sample,p.getMainHandItem())) {
+                say(p,"提案已过期，或队伍、样品、维度已变化。请重说"); return 0;
+            }
+            return CrewOrders.command(p,old.action,band.commander);
+        }
+        if (command[0].equals("放弃提案")) { say(p,"已放弃本次提案，原订单保留"); return 1; }
+        if (command[0].equals("问模型") && !s.isEmpty()) {
+            UUID token=UUID.randomUUID(),team=band.commander;
+            var item=p.getMainHandItem().copy();
+            WAIT.put(p,token);
+            say(p,LocalIntent.request(p,s,result->{
+                if (!WAIT.remove(p,token)) return;
+                var current=BandData.get(p.serverLevel()).managed(p.getUUID(),team);
+                if (current==null || !p.isAlive() || p.isSpectator() || !ItemStack.matches(item,p.getMainHandItem())) {
+                    say(p,"队伍权限或样品已变化，未下单"); return;
+                }
+                propose(p,current,result);
+            }));
+            return 1;
+        }
+        return propose(p,band,parse(s));
+    }
+
+    private static int propose(ServerPlayer p,BandData.Band b,String action) {
+        if (action==null || !ALLOWED.matcher(action).matches()) { say(p,"未理解全部条件，未派工。"+TIP);return 0; }
+        if (action.equals("进度") || action.equals("复盘")) return CrewOrders.command(p,action,b.commander);
+        if (action.startsWith("设计 ")) return LineOrders.command(p,b,action.split(" "));
+        ItemStack sample=p.getMainHandItem();
+        if (sample.isEmpty()) { say(p,TIP);return 0; }
+        POOL.put(p,new Proposal(b.commander,p.level().dimension().location().toString(),p.level().getGameTime()+1200,
+                action,sample.copyWithCount(1)));
+        say(p,"提案 · "+sample.getHoverName().getString()+" · "+action+
+                (action.startsWith("工厂")?"（长期下限、目标、优先级）":"（按交付总数补足）")
+                +"。尚未执行，60 秒内 /ia crew 确认派工，或 /ia crew 放弃提案");
+        return 1;
+    }
+}

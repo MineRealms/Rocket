@@ -40,6 +40,8 @@ final class FactoryProcess {
             return;
         }
         var p=IndustryPort.open(w,lot.getString("Key"));
+        if (p!=null && p.error.isEmpty() && p.matches(lot) && lot.hasUUID("Ticket"))
+            PowerInquiry.inspect(w,p.at,p.energy,lot.getLong("EU"));
         if (p==null || !p.error.isEmpty() || !p.matches(lot)) {
             issue(w,state,lot,p==null?"机器未加载或未授权":p.error.isEmpty()?"结构、仓口或电路已变更":p.error);
             return;
@@ -73,8 +75,25 @@ final class FactoryProcess {
         for (int index=state.getInt("Next");index<SOURCES.size()+(market?1:0);index++) {
             var key=index==SOURCES.size()?Workshop.BOX:SOURCES.get(index);
             if (!ProductionChain.permitted(w,key)) continue;
+            var at=w.site(key);
+            if (at==null) continue;
+            if (WorkFault.waiting(w.job,w.level,FactoryReview.SCAN,at)) {
+                FactoryReview.skip(w,state,index,key,at,"等待复查");
+                return;
+            }
             var box=w.box(key);
-            if (box==null) return;
+            if (box==null) {
+                // Still walking is not a failed visit. Only a known blocked path or
+                // a failed interaction can advance the survey to the next warehouse.
+                var why=!w.level.hasChunkAt(at)?WorkFault.Cause.UNLOADED:w.blockedRoute?WorkFault.Cause.ROUTE:
+                        HandStorage.inReach(w.level,w.hand,at)?WorkFault.Cause.ACCESS:null;
+                if (why!=null) {
+                    WorkFault.record(w.job,w.level,FactoryReview.SCAN,at,why);
+                    FactoryReview.skip(w,state,index,key,at,why==WorkFault.Cause.ACCESS?"容器不可用":why.label);
+                }
+                return;
+            }
+            WorkFault.clear(w.job,w.level,FactoryReview.SCAN,at);
             for (int i=0;i<box.getContainerSize();i++) {
                 var item=box.getItem(i);
                 if (item.isEmpty() || key.equals(Workshop.BOX) && Demand.allowance(w,false,item)==null) continue;
@@ -110,7 +129,11 @@ final class FactoryProcess {
     }
 
     private static void issue(CrewOrder w,CompoundTag state,CompoundTag lot,String reason) {
+        w.job.putString("Reason","联产 → "+lot.getString("Key")+" → "+reason+(lot.hasUUID("Ticket")?" → 保留在机批次":" → 退料改选"));
         if (!lot.hasUUID("Ticket")) {
+            if (lot.contains("Recipe") && !reason.equals("机器未加载或未授权")
+                    && w.level.hasChunkAt(net.minecraft.core.BlockPos.of(lot.getLong("At"))))
+                FactoryReview.review(w.band.workOrder,lot,w.now,false);
             state.remove("Help");
             state.putBoolean("Return",true);
             w.stage("联产退料");
@@ -247,7 +270,10 @@ final class FactoryProcess {
             return;
         }
         if (!CycleReceipt.release(w.level,lot)) { w.pause("等待共享控制器加载完成"); return; }
-        if (!rollback && lot.getBoolean("Checked")) FactoryOffice.record(w,lot);
+        if (!rollback && lot.getBoolean("Checked")) {
+            FactoryReview.review(w.band.workOrder,lot,w.now,true);
+            FactoryOffice.record(w,lot);
+        }
         for (var key:List.of("Industrial","Mill","Inspecting","Blackout","MinEU")) w.job.remove(key);
         w.stage(deliver?"交货":"清点");
     }

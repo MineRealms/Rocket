@@ -182,7 +182,7 @@ final class FactoryOffice {
         int target=rule.getInt("Target");
         if (!rule.contains("Stock")) return target;
         long elapsed=Math.min(1728000,Math.max(0,now-rule.getLong("Observed")));
-        int loss=(int)Math.ceil((elapsed+1200)*rule.getDouble("Rate"));
+        int loss=(int)Math.ceil((elapsed+FactoryReview.horizon(rule))*rule.getDouble("Rate"));
         return Math.min(target,Math.max(0,target-rule.getInt("Stock")+loss));
     }
 
@@ -293,6 +293,7 @@ final class FactoryOffice {
             r.putLong("After",w.now+600);
             return true;
         }
+        w.job.putLong("LeadStart",w.now);
         w.job.putBoolean("Triggered",true);
         return false;
     }
@@ -301,7 +302,11 @@ final class FactoryOffice {
         var r=rule(w.book,w.job);
         if (r.isEmpty()) return;
         if (r.contains("Blueprint")) { ColonyWorks.finish(w,r);return; }
-        if (!w.job.contains("Freight")) observe(r,w.job.getInt("Count"),w.now);
+        if (!w.job.contains("Freight")) {
+            observe(r,w.job.getInt("Count"),w.now);
+            if (w.job.contains("LeadStart") && w.job.getInt("Count")>=r.getInt("Target"))
+                FactoryReview.delivered(r,w.now-w.job.getLong("LeadStart"));
+        }
         for (String key:List.of("Retries","Cycles","Misses","Spent","MaxDepth","ProcessMade","DeliveredMB","LiquidIn","LiquidOut"))
             r.remove(key);
         r.putString("Note",w.job.contains("Freight")?"已交发货口，等待航线签收":"完成");

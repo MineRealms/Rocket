@@ -126,7 +126,7 @@ public final class HandEntity extends Villager implements HandTrades.Host {
         return !isTrading() && !combatReady() && !escapingPit && !emergency.isWorking() && !emergency.isEvading()
                 && !recovery.critical() && !recovery.occupied() && !farming.isWorking() && !emergency.hasLiveFuse()
                 && !jobs.delivery.active() && !jobs.pursuingWork() && !jobs.storingSupplies() && !restoreMembership
-                && jobs.gatherId == null && jobs.buildId == null && jobs.freight.isEmpty()
+                && jobs.gatherId == null && jobs.freight.isEmpty()
                 && (commander == null ? !level.isNight() : brain.atRest() && !CrewOrder.assigned(level, this));
     }
 

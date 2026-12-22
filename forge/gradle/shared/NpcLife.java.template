@@ -356,9 +356,18 @@ public final class NpcLife {
         boolean heard = listen(peer);
         boolean told = peer.listen(this);
         if (!exchange(peer)) {
+            if (!comfortMe && !comfortPeer && (teach(peer) || peer.teach(this))) return;
             did(comfortMe ? "得到安慰" : comfortPeer ? "安慰同伴" : heard || told ? "交流消息" : "和同伴聊天");
             peer.did(comfortPeer ? "得到安慰" : comfortMe ? "安慰同伴" : heard || told ? "交流消息" : "和同伴聊天");
         }
+    }
+
+    private boolean teach(NpcLife peer) {
+        String topic = social.teach(peer.social);
+        if (topic == null) return false;
+        did("传授" + topic + "经验");
+        peer.did("请教" + topic + "经验");
+        return true;
     }
 
     private boolean tidy() {

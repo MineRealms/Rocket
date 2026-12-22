@@ -20,7 +20,7 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
 
     public ResidentMind(PathfinderMob self) {
         super(self);
-        social = new NpcSocial(self, () -> journal(true));
+        social = new NpcSocial(self, () -> journal(true), this);
     }
 
     @Override protected CompoundTag journal(boolean write) {

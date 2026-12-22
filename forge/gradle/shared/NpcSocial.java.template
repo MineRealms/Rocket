@@ -17,12 +17,18 @@ public final class NpcSocial {
     private static final int FRIEND = 3, LIMIT = 16;
     private final PathfinderMob self;
     private final Supplier<CompoundTag> journal;
+    private final NpcLessons<?> lessons;
     private long nextVisit;
     public final NpcLife life;
 
     public NpcSocial(PathfinderMob self, Supplier<CompoundTag> journal) {
+        this(self,journal,null);
+    }
+
+    public NpcSocial(PathfinderMob self, Supplier<CompoundTag> journal, NpcLessons<?> lessons) {
         this.self = self;
         this.journal = journal;
+        this.lessons = lessons;
         life = new NpcLife(self, this, this::data);
     }
 
@@ -76,7 +82,23 @@ public final class NpcSocial {
         var d = data();
         int caution = fade(d.getInt("Wariness"), now() - d.getLong("WaryAt"), 24000);
         return Mth.clamp((caution + d.getInt("Caution") * .08 - d.getInt("Curiosity") * .05
-                - mood() * .18) / 16.0 + life.warning(), -.5, 2);
+                - mood() * .18 + d.getInt("Guarded") * .35) / 16.0 + life.warning(), -.5, 2);
+    }
+
+    // Unlike mood, these small offsets change only with new evidence. Keep congenital traits intact.
+    // A rescue and the next delivery in one hurried exchange count once, as do hits in the same fight.
+    private void adapt(boolean setback, int openness, int guard) {
+        var d = data();
+        String stamp = setback ? "SetbackAt" : "SupportAt";
+        if (d.contains(stamp) && now() - d.getLong(stamp) < 600) return;
+        d.putLong(stamp, now());
+        d.putInt("Openness", Mth.clamp(d.getInt("Openness") + openness, -20, 20));
+        d.putInt("Guarded", Mth.clamp(d.getInt("Guarded") + guard, -12, 12));
+    }
+
+    private int outgoing() {
+        var d = data();
+        return Mth.clamp(d.getInt("Sociability") + d.getInt("Openness"), 0, 100);
     }
 
     private int resentment(CompoundTag tie) {
@@ -151,6 +173,8 @@ public final class NpcSocial {
         boolean madeFriend = !familiar && friend(other.getUUID());
         remember(madeFriend ? "FRIEND" : event, other, morale, madeFriend || significant);
         if (delta > 0 && significant) wary(-1);
+        if (event.equals("DELAY")) adapt(true, -2, 1);
+        else if (delta > 0 && (significant || madeFriend)) adapt(false, 2, -1);
     }
 
     private void wary(int delta) {
@@ -177,6 +201,7 @@ public final class NpcSocial {
         tie.putInt("Grudge", Math.min(6, resentment(tie) + (witnessed ? 2 : 4)));
         tie.putLong("OffendedAt", now());
         adjust(attacker, witnessed ? "WITNESS" : "HURT", -1, witnessed ? -16 : -30, true);
+        adapt(true, witnessed ? -2 : -4, witnessed ? 1 : 3);
         wary(witnessed ? 2 : 4);
         data().putUUID("Watch", attacker.getUUID());
         return true;
@@ -188,6 +213,7 @@ public final class NpcSocial {
         if (tie.getBoolean("Lost")) return;
         tie.putBoolean("Lost", true);
         remember("LOSS", lost, friend(lost.getUUID()) ? -55 : -30, true);
+        adapt(true, -4, 3);
         wary(6);
     }
 
@@ -237,11 +263,24 @@ public final class NpcSocial {
         self.getLookControl().setLookAt(other.self, 30, 30);
     }
 
+    // Both actors passed idle's community, availability, sight and conversation cooldown checks.
+    String teach(NpcSocial pupil) {
+        if (lessons == null || pupil.lessons == null || self.isBaby() || pupil.self.isBaby()
+                || self.distanceToSqr(pupil.self) > 9 || !friend(pupil.self.getUUID())
+                || !pupil.friend(self.getUUID())) return null;
+        String topic = lessons.teach(pupil.lessons);
+        if (topic != null) {
+            remember("TAUGHT", pupil.self, 2, true);
+            pupil.remember("LEARNED", self, 2, true);
+        }
+        return topic;
+    }
+
     /** Caller supplies only eligible members of the same group. At most one interaction per visit. */
     public <T extends PathfinderMob> void idle(ServerLevel level, Class<T> kind, Function<T, NpcSocial> neighbor) {
         if (now() < nextVisit || !free()) return;
         var d = data();
-        nextVisit = now() + 180 - d.getInt("Sociability") + (self.getId() & 15);
+        nextVisit = now() + 180 - outgoing() + (self.getId() & 15);
         // Recognize a former aggressor only on sight, without setting a target or interrupting work.
         if (d.hasUUID("Watch")) {
             UUID id = d.getUUID("Watch");
@@ -267,7 +306,9 @@ public final class NpcSocial {
             if (!NpcSight.isFacing(self, peer.getEyePosition()) || !self.hasLineOfSight(peer)
                     || !peer.hasLineOfSight(self)) continue;
             int trust = bond(peer.getUUID());
-            double score = -self.distanceTo(peer) + trust * .5 + life.priority(other.life);
+            // After setbacks prefer familiar partners. Good experiences make a newcomer easier to approach.
+            double score = -self.distanceTo(peer) + trust * .5 + life.priority(other.life)
+                    + (trust == 0 ? d.getInt("Openness") * .15 : 0);
             if (trust > 0 && other.mood() <= -10) score += 8 + d.getInt("Care") * .05;
             if (score > best) {
                 choice = other;
@@ -297,6 +338,8 @@ public final class NpcSocial {
             case "FRIEND" -> "结为朋友";
             case "HURT" -> "受到袭击";
             case "WITNESS" -> "目睹朋友受袭";
+            case "TAUGHT" -> "传授经验";
+            case "LEARNED" -> "向同伴请教";
             default -> "";
         };
         if (text.isEmpty()) return "";
@@ -314,7 +357,9 @@ public final class NpcSocial {
             if (tie.hasUUID("Who") && friend(tie.getUUID("Who")) && !tie.getBoolean("Lost")) friends++;
             if (resentment(tie) > 0) grudges++;
         }
-        return "心情 " + feeling() + "  合群 " + d.getInt("Sociability") + "  耐心 " + d.getInt("Patience")
-                + "  朋友 " + friends + "  心结 " + grudges + life.report() + lastMemory(d);
+        return "心情 " + feeling() + "  合群 " + outgoing() + "  耐心 " + d.getInt("Patience")
+                + "  朋友 " + friends + "  心结 " + grudges
+                + (d.contains("Guarded") ? "\n经历影响  合群 " + d.getInt("Openness") + "  戒备 " + d.getInt("Guarded") : "")
+                + life.report() + lastMemory(d) + (lessons == null ? "" : lessons.adviceReport());
     }
 }

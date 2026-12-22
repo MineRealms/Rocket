@@ -71,13 +71,17 @@ record LinePlan(String name, List<Cell> cells) {
         return block;
     }
 
-    static LinePlan preset(String name, String tier) {
-        String cable = switch (tier) {
+    static String cableMetal(String tier) {
+        return switch (tier) {
             case "lv" -> "tin";
             case "mv" -> "copper";
             case "hv" -> "gold";
             default -> throw new IllegalArgumentException("可选电压 LV / MV / HV");
         };
+    }
+
+    static LinePlan preset(String name, String tier) {
+        String cable = cableMetal(tier);
         if (PRESETS.indexOf(name) >= FIRST_LARGE_PLAN) return FactoryLayout.create(name,tier,cable);
         var machines = switch (name) {
             case "拉丝线" -> List.of("wiremill");

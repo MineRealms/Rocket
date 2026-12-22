@@ -29,7 +29,7 @@ final class CrewOrders {
         return command(p,LineOrders.BOX,band.commander);
     }
 
-    private static int command(ServerPlayer p,String message,UUID commander) {
+    static int command(ServerPlayer p,String message,UUID commander) {
         if (p.isSpectator() || !p.isAlive()) return 0;
         var level = p.serverLevel();
         if (message.equals("公共维护仓") || message.equals("捐胶带"))
@@ -51,12 +51,17 @@ final class CrewOrders {
         }
         var data = BandData.get(level);
         var band = data.managed(p.getUUID(),commander);
-        if (band == null) return reply(p,"仅队长或已授权的管理员能派单");
+        if (band == null) {
+            CrewSpeech.forget(p);
+            return reply(p,"仅队长或已授权的管理员能派单");
+        }
         var book = band.workOrder;
         var job = book.getCompound("Job");
         String text = message.strip();
         var words = text.split("\\s+");
-        if (words[0].equals("教学")) return reply(p,HaulLesson.command(p,band,words));
+        if (Set.of("说","问模型","确认派工","放弃提案").contains(words[0])) return CrewSpeech.request(p,band,text);
+        if (words[0].equals("复盘") || words[0].equals("诊断")) return reply(p,FactoryReview.report(book));
+        if (words[0].equals("教学")) return reply(p,FieldTeaching.command(p,band,words));
         if (words[0].equals("基地")) return reply(p,ModList.get().isLoaded("gtceu") && ModList.get().isLoaded("immersiveastra")
                 ?PlanetSupply.configure(p,band,words):"基地联运需要 GTCEu 和 Immersive Astra");
         if (words[0].equals("工厂")) return reply(p,ModList.get().isLoaded("gtceu")
@@ -432,7 +437,7 @@ final class CrewOrders {
             var worker=j.getCompound("A");
             return j.getString("Stage")+"  "+line.getString("Name")+"  已放置 "+j.getInt("Placed")+"/"
                     +line.getList("Cells",10).size()+"  "+worker.getString("Name")+" "+worker.getString("Location")
-                    +"  "+worker.getString("Load")+" "+worker.getString("Message")+" "+worker.getString("Meal")+Workshop.summary(j);
+                    +"  "+worker.getString("Load")+" "+worker.getString("Message")+" "+worker.getString("Meal")+LineSite.summary(j)+Workshop.summary(j);
         }
         String result = j.getString("Stage")+"  目标 "+j.getInt("Count")+"  待交 "+j.getInt("Need")
                 +"  完成批次 "+j.getInt("Cycles")+"/"+j.getInt("Batches")+"  基地实收 "+j.getInt("Delivered")+"  已投胶带 "+j.getInt("TapeUsed")

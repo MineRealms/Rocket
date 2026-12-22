@@ -176,7 +176,10 @@ final class Watch {
             log.putInt("Incidents",log.getInt("Incidents")+1);
             changed();
         }
-        if (energy<minimum*3) record.putBoolean("ChargingStation",true);
+        int runway=FactoryReview.remaining(history,now,energy,minimum);
+        boolean soon=runway>=0 && runway<=200 && energy<minimum*8;
+        if (soon) status.add("供氧电量按当前消耗约 "+runway+" 刻到下限，提前备电");
+        if (energy<minimum*3 || soon) record.putBoolean("ChargingStation",true);
         if (energy>=minimum*8) record.remove("ChargingStation");
         if (record.getBoolean("ChargingStation"))
             brain.propose(crisis?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,"Cell",()->power(name,pos,"供氧抢电"));
@@ -189,6 +192,7 @@ final class Watch {
             record.remove("Outage");
             log.putInt("Restored",log.getInt("Restored")+1);
         }
+        history.putInt("Power",energy);
         history.putInt("Pressure",pressure);
         history.putLong("Sample",now);
         changed();

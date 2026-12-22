@@ -26,6 +26,33 @@ final class FactoryLayout {
 
     private FactoryLayout(String tier) { this.tier = tier; }
 
+    // Four independent hopper -> machine -> barrel runs per bank, mirrored across the spine.
+    // Two clear aisles between banks keep the fronts accessible after construction.
+    static LinePlan parallel(String name, String tier, Block machine, int circuit, int lanes, Block cable) {
+        if (lanes < 1 || lanes > 16) throw new IllegalArgumentException("单厂支持 1 至 16 路");
+        var layout = new FactoryLayout(tier);
+        for (int i = lanes - 1; i >= 0; i--) {
+            int bank = i / 4;
+            int bus = -5 * bank - 1;
+            boolean east = i % 4 < 2;
+            var front = i % 2 == 0 ? Direction.SOUTH : Direction.NORTH;
+            var out = east ? Direction.EAST : Direction.WEST;
+            var at = new BlockPos(east ? 1 : -3, 0, bus + front.getStepZ());
+            layout.barrel(at.relative(out).getX(), at.getZ(), front);
+            layout.machines.add(new Cell(at, machine, front, out, true, circuit, 0));
+            layout.consumers.add(at);
+            layout.feed.add(new Cell(at.relative(out.getOpposite()), Blocks.HOPPER, out, Direction.UP, false, -1, 0));
+            layout.wires.add(new BlockPos(at.getX(), 0, bus));
+            if (lanes > 2) {
+                layout.wires.add(new BlockPos(east ? 0 : -2, 0, bus));
+                layout.wires.add(new BlockPos(-1, 0, bus));
+            }
+        }
+        for (int z = -5 * ((lanes - 1) / 4); z < -1; z++)
+            layout.wires.add(new BlockPos(-1, 0, z));
+        return layout.assemble(name, cable);
+    }
+
     static LinePlan create(String name, String tier, String metal) {
         var layout = new FactoryLayout(tier);
         int pairs = name.equals("六路矿冶厂") ? 3 : 4;

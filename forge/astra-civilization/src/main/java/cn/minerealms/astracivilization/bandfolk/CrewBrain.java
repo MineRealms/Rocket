@@ -93,7 +93,8 @@ final class CrewBrain {
     }
 
     static boolean building(HandEntity hand,CompoundTag job) {
-        return job.getBoolean("Active") && job.contains("Line") && CrewOrder.matches(job,"A",hand.getUUID());
+        return job.getBoolean("Active") && job.contains("Line")
+                && (CrewOrder.matches(job,"A",hand.getUUID()) || CrewOrder.matches(job,"B",hand.getUUID()));
     }
 
     static void advance(net.minecraft.server.level.ServerLevel level,HandEntity hand,BandData.Band band) {

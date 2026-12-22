@@ -22,7 +22,7 @@ final class LineOrders {
     }
     private static final Map<ServerPlayer,Draft> drafts = new WeakHashMap<>();
     private static final Map<ServerPlayer,GlobalPos> corners = new WeakHashMap<>();
-    private static final Set<String> COMMANDS = Set.of("蓝图","框选","记录","预览","旋转","材料","开工","收图","删除蓝图");
+    private static final Set<String> COMMANDS = Set.of("蓝图","设计","框选","记录","预览","旋转","材料","开工","收图","删除蓝图");
     private LineOrders() {}
 
     static boolean handles(String cmd) { return COMMANDS.contains(cmd); }
@@ -179,6 +179,7 @@ final class LineOrders {
                     for (String preset : LinePlan.PRESETS) menu.append(button(preset,"预览 "+preset));
                     for (String saved : new TreeSet<>(library.getAllKeys())) menu.append(button(saved,"预览 "+saved));
                     p.sendSystemMessage(menu);
+                    say(p,"按目标产量设计例子 /ia crew 设计 铜线 120 LV。单位为件/分钟。");
                     return say(p,"预设默认 LV，可用 /ia crew 预览 拉丝线 MV。复制设备请对准两角分别输入 /ia crew 框选 和 /ia crew 记录 名称");
                 }
                 case "收图" -> {
@@ -216,11 +217,31 @@ final class LineOrders {
                     BandData.get(level).setDirty();
                     return say(p,"已移除蓝图 "+name+"，不拆除任何设备");
                 }
-                case "预览" -> {
-                    var plan = library.contains(name) ? LinePlan.read(library.getCompound(name))
+                case "预览", "设计" -> {
+                    boolean designing = words[0].equals("设计");
+                    boolean saved = !designing && library.contains(name);
+                    LinePlan plan;
+                    if (designing) {
+                        // An invalid or over-budget request must not leave a different design ready to start.
+                        hide(p);
+                        var design = LineDesignGT.design(level,p.getMainHandItem(),words);
+                        design.describe(p);
+                        plan = design.plan();
+                        if (!design.problem().isEmpty() || !(p.pick(6,1,false) instanceof BlockHitResult hit)
+                                || hit.getType()!=HitResult.Type.BLOCK || hit.getDirection()!=Direction.UP) {
+                            if (plan != null) {
+                                var bill = bill(plan);
+                                report(p,bill,missing(book,bill,store(p,band)));
+                            }
+                            if (!design.problem().isEmpty()) return say(p,design.problem());
+                            p.sendSystemMessage(Component.literal("请对准 6 格内地面上表面，然后点击")
+                                    .append(button("生成预览",String.join(" ",words))));
+                            return 1;
+                        }
+                    } else plan = saved ? LinePlan.read(library.getCompound(name))
                             : LinePlan.preset(name,words.length>2 ? words[2].toLowerCase(Locale.ROOT) : "lv");
                     BlockPos pos = target(p,true).above();
-                    var rotation = library.contains(name) ? Rotation.NONE : switch (p.getDirection()) {
+                    var rotation = saved ? Rotation.NONE : switch (p.getDirection()) {
                         case EAST -> Rotation.CLOCKWISE_90;
                         case WEST -> Rotation.COUNTERCLOCKWISE_90;
                         case SOUTH -> Rotation.CLOCKWISE_180;
@@ -237,9 +258,12 @@ final class LineOrders {
                 var plan=LinePlan.read(active.getCompound("Line"));
                 int placed=active.getInt("Placed");
                 if (placed>=plan.cells().size()) return say(p,"设备已放完，正在复检");
-                var remaining=bill(new LinePlan(plan.name(),plan.cells().subList(placed,plan.cells().size())));
-                var a=active.getCompound("A");
-                if (a.hasUUID("Worker") && level.getEntity(a.getUUID("Worker")) instanceof HandEntity worker) {
+                var remaining=LineSite.remaining(active,plan);
+                for (String role:CrewOrder.ROLES) {
+                    var a=active.getCompound(role);
+                    if (!a.hasUUID("Worker")) continue;
+                    if (!(level.getEntity(a.getUUID("Worker")) instanceof HandEntity worker))
+                        return say(p,"伙计未加载，暂时无法核对所携材料");
                     for (int slot=0; slot<LineWork.MATERIAL_SLOTS; slot++) {
                         var cargo=worker.jobs.freight.getItem(slot);
                         if (cargo.isEmpty()) continue;
@@ -249,7 +273,7 @@ final class LineOrders {
                         remaining.computeIfPresent(next,(key,count)->count>carried?count-carried:null);
                         p.sendSystemMessage(Component.literal("伙计携带 ").append(next.getName()).append(" ×"+carried));
                     }
-                } else return say(p,"伙计未加载，暂时无法核对所携材料");
+                }
                 var inventory=store(p,band);
                 if (inventory==null) return say(p,"建材箱不可用，请检查区块、权限及箱锁");
                 say(p,"剩余待取材料");
@@ -289,7 +313,9 @@ final class LineOrders {
                 return say(p,"工地各处需在建材箱 32 格内");
             var workers = level.getEntitiesOfClass(HandEntity.class,p.getBoundingBox().inflate(32),
                     h -> CrewOrders.eligible(h,band) && (!book.hasUUID("First") || book.getUUID("First").equals(h.getUUID())));
-            var hand = workers.stream().min(Comparator.comparing((HandEntity h)->h.recovery.hungry())
+            boolean reserveSecond=plan.cells().size()>=24 && book.hasUUID("Second") && !book.hasUUID("First");
+            var hand = workers.stream().min(Comparator.comparing((HandEntity h)->reserveSecond && h.getUUID().equals(book.getUUID("Second")))
+                    .thenComparing(h->h.recovery.hungry())
                     .thenComparingDouble(h->boxPos.distToCenterSqr(h.position()))).orElse(null);
             if (hand==null) return say(p,"需要附近空闲且处于干活状态的雇佣伙计，请检查主办人");
             start(band,p.getUUID(),hand,plan);
@@ -335,6 +361,7 @@ final class LineOrders {
         hand.jobs.routeTicks=0;
         hand.jobs.dispatchAfter=0;
         band.workOrder.put("Job",job);
+        LineSite.start(band,hand,plan);
     }
 
     private static Container store(ServerPlayer p,Band band) {
