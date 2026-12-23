@@ -224,6 +224,42 @@ public final class ResponseChecks {
         return true;
     }
 
+    void twoStations(net.minecraft.gametest.framework.GameTestHelper t) {
+        var lessUrgent=moon.getBlockEntity(base);
+        var first=lessUrgent.saveWithoutMetadata();
+        first.putInt("Pressure",75);
+        first.putInt("Energy",0);
+        lessUrgent.load(first);
+        var second=base.south(3);
+        moon.setBlockAndUpdate(second,moon.getBlockState(base));
+        var critical=moon.getBlockEntity(second);
+        var other=first.copy();
+        other.putInt("Pressure",6);
+        critical.load(other);
+        CrewOrders.bind(book,"值守站2",moon,second,Direction.WEST);
+        book.putBoolean("AirFirst",true);
+        electric.moveTo(second.west().north().getX()+.5,second.getY(),second.getZ()-.5);
+        var status=new StringJoiner(" ");
+        var log=new CompoundTag();
+        long before=GridPower.available(carried(electric,"Cell"));
+        new Watch(moon,band,log,new ArrayList<>(List.of(electric)),status).run();
+        int got=CrewSpace.call("read",moon,second,null,band.commander).getInt("Power");
+        int low=CrewSpace.call("read",moon,base,null,band.commander).getInt("Power");
+        t.assertTrue(got>0 && low==0 && before>GridPower.available(carried(electric,"Cell")),
+                "First station stole the only battery or failed transfer "+got+" "+low+" "+status);
+        t.assertTrue(log.getInt("Incidents")==2 && book.getCompound("值守站2").contains("Outage")
+                && book.contains("Outage"),"Outage histories mixed");
+        t.assertTrue(!StationWatch.pause(book,moon,moon.getGameTime()).isEmpty()
+                && StationWatch.pause(book,ground,ground.getGameTime()).isEmpty(),"Wrong industrial safety scope");
+        var trend=new CompoundTag();
+        trend.putLong("Sample",20);
+        trend.putInt("Pressure",90);
+        t.assertTrue(StationWatch.deadline(trend,60,1,8,40)<StationWatch.deadline(new CompoundTag(),35,1,8,40),
+                "Rapid decompression overlooked");
+        moon.setBlockAndUpdate(second,Blocks.AIR.defaultBlockState());
+        com.mojang.logging.LogUtils.getLogger().info("DUAL_WATCH_OK criticalFE={} secondaryFE={} status={}",got,low,status);
+    }
+
     public void close() {
         if (closed) return;
         closed=true;

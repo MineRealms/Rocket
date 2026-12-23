@@ -33,6 +33,12 @@ final class HandMind {
         social = new NpcSocial(self, this::data, lessons);
         social.membership(() -> self.commander()!=null ? "Crew/"+self.commander()
                 : self.homeVillage()!=null && !self.wasHired() ? "Town/"+self.homeVillage() : "",true);
+        social.culture(()->"EARTH","CIVILIAN");
+        social.market(visitor -> visitor instanceof HandEntity other && self.commander()==null && other.commander()==null
+                && !self.wasHired() && !other.wasHired() && !sameCommunity(other)
+                && self.level() instanceof ServerLevel level && other.atLeisure(level)
+                && other.cityGuardPost()==null && other.profession()!=BandData.Profession.WARDEN
+                ? other.mind.social : null);
         social.life.supplies(() -> self.commander() == null ? self.getInventory() : self.provisions, false);
         social.life.hunger(() -> self.commander() == null ? -1 : self.hunger(),
                 amount -> self.setHunger(self.hunger() - amount));
@@ -102,6 +108,7 @@ final class HandMind {
         int n = Math.min(1000, practice(skill) + 1);
         var d = data();
         d.putInt(skill.name(), n);
+        social.review();
         if (learnedCaution() > 0 && (skill == Skill.MINE || skill == Skill.FELL || skill == Skill.DELIVER)
                 && now() - d.getLong("LessonAt") >= 1200) {
             int completed = d.getInt("SafeJobs") + 1;
@@ -183,7 +190,7 @@ final class HandMind {
             default -> 0;
         };
         double learned = skill==Skill.AID && social.medical() || skill==Skill.DELIVER && social.logistics() ? .6 : 0;
-        return stress() * .04 - Math.min(6, practice(skill) * .4) + own * .3 - social.mood() * .025 - learned;
+        return stress() * .04 - Math.min(6, practice(skill) * .4) + own * .3 - social.mood() * .025 - learned - social.workPreference(skill.name());
     }
 
     int duration(Skill skill, int base) {

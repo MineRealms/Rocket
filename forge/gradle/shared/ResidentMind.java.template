@@ -52,12 +52,13 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
     public double workCost(String job, BlockPos site) {
         double distance = Math.sqrt(self.blockPosition().distSqr(site));
         return estimate("Plan", job) + (trait(0) + stress() / 100.0 + social.risk() * .45) * Math.min(5, distance / 6)
-                - 2 * trait(job.hashCode() & 15);
+                - 2 * trait(job.hashCode() & 15) - social.workPreference(job);
     }
 
     public void result(String job, boolean success, int elapsed) {
         record("Plan", 32, job, job, success, Math.max(1, elapsed),
                 success ? Mth.clamp(elapsed / 30.0 - 4, -4, 3) : 8);
+        social.review();
     }
 
     public void peer(PathfinderMob helper, String job, boolean ok, int ticks) {

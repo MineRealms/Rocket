@@ -146,6 +146,13 @@ public final class ResidentBehavior {
         learning = new ResidentMind(mob);
         learning.social.membership(this::civilId, community!=Community.PROXIMA_FUNGI
                 && community!=Community.VENUS_CHOIR && role!=Role.GUARD && role!=Role.MACHINE);
+        learning.social.culture(this::civilCulture,role.name());
+        learning.social.market(visitor -> {
+            var other=of(visitor);
+            if (other==null || !active() || !other.active() || !available(visitor,other)
+                    || !civilian() || !other.civilian()) return null;
+            return other.learning.social;
+        });
         learning.social.life.supplies(this::inventory, !biological());
         learning.social.life.duty(role == Role.GUARD || role == Role.MACHINE);
         aid = new NpcAid<>(mob, PathfinderMob.class, other -> of(other).aid);
@@ -165,9 +172,12 @@ public final class ResidentBehavior {
         var pos=claim!=null && claim.structure()!=null ? claim.min()
                 : mob.hasRestriction() ? mob.getRestrictCenter() : null;
         if (pos==null) return "";
-        String kind=community==Community.PROXIMA && mob instanceof Resident resident && resident.leadershipSpecies()==Species.PROXIMA_ANT
+        return civilCulture()+"/"+pos.asLong();
+    }
+
+    private String civilCulture() {
+        return community==Community.PROXIMA && mob instanceof Resident resident && resident.leadershipSpecies()==Species.PROXIMA_ANT
                 ? "PROXIMA_ANT" : community.name();
-        return kind+"/"+pos.asLong();
     }
 
     public void install(GoalSelector goals, int carePriority) {
@@ -557,8 +567,14 @@ public final class ResidentBehavior {
     }
 
     @Nullable static NpcSocial social(PathfinderMob mob) {
-        if (mob instanceof ExchangeGuard guard) return guard.social();
-        if (mob instanceof ExchangeMerchant trader) return trader.social();
+        if (mob instanceof ExchangeGuard guard) {
+            guard.social().culture(()->"EXCHANGE","GUARD");
+            return guard.social();
+        }
+        if (mob instanceof ExchangeMerchant trader) {
+            trader.social().culture(()->"EXCHANGE","CLERK");
+            return trader.social();
+        }
         var behavior = of(mob);
         if (behavior == null) return null;
         behavior.learning.social.life.duty(behavior.role == Role.GUARD || behavior.role == Role.MACHINE
@@ -757,6 +773,7 @@ public final class ResidentBehavior {
         @Nullable private ItemEntity drop;
         @Nullable private PathfinderMob patient;
         @Nullable private Path route;
+        private final NpcStoragePath.Progress progress = new NpcStoragePath.Progress();
         private int nextSearch, deadline;
         private boolean done;
 
@@ -834,6 +851,7 @@ public final class ResidentBehavior {
                     box = pos;
                     return true;
                 }
+                if (progress.deferred(level,mob,pos)) continue;
                 if (routes++ >= 3) break;
                 var approach = NpcStoragePath.approach(level, mob, pos);
                 if (approach != null && approach.canReach() && !approach.isDone()) {
@@ -841,6 +859,7 @@ public final class ResidentBehavior {
                     box = pos;
                     return true;
                 }
+                progress.failed(level,mob,pos);
                 learning.blocked(pos);
             }
             return false;
@@ -876,13 +895,28 @@ public final class ResidentBehavior {
             if (patient != null && aid.select(level, true, this::eligible) != patient) { done = true; return; }
             if (box != null) {
                 if (!reaches(level, box)) {
+                    if (!level.hasChunkAt(box)) { done=true; return; }
+                    if (progress.repath(level,mob,box,route)) {
+                        if (progress.deferred(level,mob,box)) { done=true; return; }
+                        var next=progress.alternate(level,mob,box,null);
+                        if (next==null) next=NpcStoragePath.approach(level,mob,box);
+                        if (next!=null && next.canReach() && !next.isDone() && mob.getNavigation().moveTo(next,.85)) {
+                            route=mob.getNavigation().getPath();
+                            return;
+                        }
+                    }
                     done = mob.getNavigation().isDone();
-                    if (done && level.hasChunkAt(box)) learning.arrive(false);
+                    if (done) {
+                        progress.failed(level,mob,box);
+                        if (!progress.congested(box)) learning.arrive(false);
+                    }
                     return;
                 }
+                progress.clear();
                 learning.arrive(true);
                 var container = storage(level, box);
                 if (container == null || !ForgeEventFactory.getMobGriefingEvent(level, mob)) { done = true; return; }
+                if (!NpcStoragePath.turn(level,mob,box)) return;
                 boolean used;
                 if (patient == null) {
                     used = treat(container);

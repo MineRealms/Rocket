@@ -44,6 +44,21 @@ public final class NpcGroundNavigation extends GroundPathNavigation {
         return createPath(destinations, 4, false, 0, NpcLoot.STORAGE_RADIUS + 4);
     }
 
+    // The same short-lived edge veto as a failed step. Never penalise a whole
+    // corridor, another worker or a different order's unobstructed approach.
+    public void bypass(Path failed) {
+        if (failed == null || failed.isDone()) return;
+        var here = mob.blockPosition();
+        var next = failed.getNextNodePos();
+        if (here.equals(next) && failed.getNextNodeIndex()+1 < failed.getNodeCount())
+            next = failed.getNode(failed.getNextNodeIndex()+1).asBlockPos();
+        if (!here.equals(next) && here.closerThan(next,2.5)) {
+            failedFrom=here;
+            failedTo=next;
+            retryStepAt=level.getGameTime()+35;
+        }
+    }
+
     @Override protected PathFinder createPathFinder(int maxNodes) {
         nodeEvaluator = new WalkNodeEvaluator() {
             @Override public int getNeighbors(Node[] neighbors, Node from) {

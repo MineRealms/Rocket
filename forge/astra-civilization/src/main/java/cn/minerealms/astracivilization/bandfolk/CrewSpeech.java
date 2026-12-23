@@ -64,6 +64,7 @@ final class CrewSpeech {
 
     static void forget(ServerPlayer p) {
         POOL.remove(p);
+        LunarPact.forget(p);
         WAIT.remove(p);
     }
 
@@ -72,6 +73,30 @@ final class CrewSpeech {
         String s=command.length<2?"":command[1].strip();
         var old=POOL.remove(p);
         WAIT.remove(p);
+        if (LunarPact.handles(p,command[0],s)) {
+            if (command[0].equals("问模型")) {
+                LunarPact.forget(p);
+                var terms=LunarPact.parse(s);
+                if (terms==null) { say(p,"需要明确月球数量、地球保留量和缺电策略");return 0; }
+                UUID token=UUID.randomUUID(),team=band.commander;
+                var held=p.getMainHandItem().copy();
+                var world=p.level().dimension();
+                WAIT.put(p,token);
+                say(p,LocalIntent.request(p,s,result->{
+                    if (!WAIT.remove(p,token)) return;
+                    var current=BandData.get(p.serverLevel()).managed(p.getUUID(),team);
+                    if (current==null || !p.isAlive() || p.isSpectator() || !world.equals(p.level().dimension())
+                            || !ItemStack.matches(held,p.getMainHandItem()) || !LunarPact.model(terms).equals(result)) {
+                        say(p,"模型未核实全部条件或样品已变，未执行。可改用 说"); return;
+                    }
+                    say(p,LunarPact.request(p,current,"说",s));
+                }));
+                return 1;
+            }
+            say(p,LunarPact.request(p,band,command[0],s));
+            return 1;
+        }
+        LunarPact.forget(p);
         if (command[0].equals("确认派工")) {
             if (old==null || !old.valid(p,band)) {
                 say(p,"提案已过期，或队伍、样品、维度已变化。请重说"); return 0;

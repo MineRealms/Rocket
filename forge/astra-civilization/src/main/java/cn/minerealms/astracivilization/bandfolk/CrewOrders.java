@@ -13,8 +13,8 @@ import net.minecraftforge.fml.ModList;
 import static cn.minerealms.astracivilization.bandfolk.BandData.*;
 
 final class CrewOrders {
-    static final Set<String> SITES = FactoryFleet.sites(Set.of(Workshop.BOX,WorkshopFurnace.KEY,LineOrders.BOX,"仓库","仓库2","仓库3","食物箱","原料箱","成品仓","交付箱","机器","维护仓","工具箱",
-            "备件箱","输入箱","输出箱","集合点","基地仓","供氧机","安全点","月面维护仓","月面机器","月球维修箱","后备箱","后备箱2",Demand.MARKET,"机器2","机器3","值守站","避难点"));
+    static final Set<String> SITES = StationWatch.sites(FactoryFleet.sites(Set.of(Workshop.BOX,WorkshopFurnace.KEY,LineOrders.BOX,"仓库","仓库2","仓库3","食物箱","原料箱","成品仓","交付箱","机器","维护仓","工具箱",
+            "备件箱","输入箱","输出箱","集合点","基地仓","供氧机","安全点","月面维护仓","月面机器","月球维修箱","后备箱","后备箱2",Demand.MARKET,"机器2","机器3","值守站","避难点")));
     private static final Pattern TARGET = Pattern.compile("(?:补到|月球需要|生产|补货|月球|协作|联产)\\s*(\\d{1,2})(?!\\d)");
     private static int reply(ServerPlayer player,String msg) {
         player.sendSystemMessage(Component.literal(msg));
@@ -70,6 +70,22 @@ final class CrewOrders {
         String text = message.strip();
         var words = text.split("\\s+");
         if (Set.of("说","问模型","确认派工","放弃提案").contains(words[0])) return CrewSpeech.request(p,band,text);
+        if (words[0].equals("共仓")) return reply(p,DockPermit.command(p,band,words));
+        if (words[0].equals("合同")) {
+            String msg=FreightTerms.configure(band,p.getUUID(),words,level.getGameTime());
+            if (words.length==3 && words[1].equals("暂停") && msg.startsWith("合同暂停")) {
+                var rules=book.getCompound("Office").getList("Rules",10);
+                PlanetNetwork.freeze(level,band,rules.getCompound(Integer.parseInt(words[2])-1));
+            }
+            data.setDirty();
+            return reply(p,msg);
+        }
+        if (text.equals("供氧优先 开") || text.equals("供氧优先 关")) {
+            book.putBoolean("AirFirst",text.endsWith("开"));
+            BandData.get(level).setDirty();
+            return reply(p,"供氧优先已"+(text.endsWith("开")?"启用，告急时延后本维度新加工批次":"关闭"));
+        }
+        if (text.equals("为什么")) return reply(p,WorkEvidence.explain(band,level.getGameTime()));
         if (words[0].equals("复盘") || words[0].equals("诊断")) return reply(p,FactoryReview.report(book));
         if (words[0].equals("教学")) return reply(p,FieldTeaching.command(p,band,words));
         if (words[0].equals("基地")) return reply(p,ModList.get().isLoaded("gtceu") && ModList.get().isLoaded("immersiveastra")
@@ -93,7 +109,7 @@ final class CrewOrders {
         if (text.equals("互助") || text.equals("收回互助")) return reply(p,Response.register(p,band,text.equals("互助"),0));
         if (words.length==2 && words[0].equals("互助供料") && words[1].matches("[1-9][0-9]?"))
             return reply(p,Response.register(p,band,true,Integer.parseInt(words[1])));
-        if (text.equals("值守站") || text.equals("避难点") || (FactoryFleet.machine(text) && !text.equals("机器")) || text.startsWith("流体交付罐") && SITES.contains(text)) {
+        if (StationWatch.STATIONS.contains(text) || StationWatch.SHELTERS.contains(text) || (FactoryFleet.machine(text) && !text.equals("机器")) || text.startsWith("流体交付罐") && SITES.contains(text)) {
             if (!(p.pick(6,1,false) instanceof BlockHitResult hit) || hit.getType()!=HitResult.Type.BLOCK)
                 return reply(p,"请指向要登记的设备或避难点地板");
             return reply(p,Response.bind(p,band,text,hit));

@@ -74,6 +74,8 @@ public final class NpcLife {
 
     private long now() { return self.level().getGameTime(); }
 
+    String hobby() {return data().getString("Hobby");}
+
     private String period() {
         long t = Math.floorMod(self.level().getDayTime(), 24000L);
         if (t >= 12500 && t < 23500) return duty || machine ? "值夜" : "休息";
@@ -82,7 +84,7 @@ public final class NpcLife {
         if (t < 1500) return "早饭";
         if (t < 5200) return "理货";
         if (t < 6800) return "午饭";
-        if (t < 9700) return "闲趣";
+        if (t < 9700) return social.calling.daytime("闲趣");
         if (t < 11300) return "会友";
         return "晚饭";
     }
@@ -121,7 +123,14 @@ public final class NpcLife {
     }
 
     void survey() {
-        if (supplies!=null) social.civic.visit(machine,this::quantity);
+        if (supplies==null) return;
+        var d=data();
+        if (d.getBoolean("Recount")) {
+            d.remove("Recount");
+            d.putInt("Rechecked",quantity());
+            social.calling.decision(d.getInt("Rechecked")==0?"回来清点随身物资，缺补给":"回来核对过随身余量");
+        }
+        social.civic.visit(machine,this::quantity);
     }
 
     private String need() {
@@ -144,17 +153,31 @@ public final class NpcLife {
     // Sample the actual last daytime activity and occupied bed, never scan for
     // distant homes. Missing observations (including unloaded days) are neutral.
     public void surroundings(ServerLevel level) {
-        if (machine || self.isBaby()) return;
-        // Elapsed game days, not wall time. No invented encounters or inventory
-        // mutations while unloaded. Reconnect only after meeting a real friend.
+        if (self.isBaby()) return;
+        // Advance only unobserved game ticks. Time spent awake, at work or in combat
+        // stays accounted for by the entity's clock. No wall-time or per-missed-day loop.
         var rhythm=data();
-        long last=rhythm.getLong("Attended"), elapsed=now()-last;
-        if (last>0 && elapsed>=24000L) {
-            int days=(int)Math.min(28L,elapsed/24000L);
-            rhythm.putInt("Apart",days);
-            rhythm.putLong("Reconnect",now()+Math.min(24000,days*2400));
+        long elapsed=now()-rhythm.getLong("Attended");
+        long previous=rhythm.getLong("ActorTicks");
+        long active=self.tickCount>=previous ? self.tickCount-previous : Math.max(0,self.tickCount);
+        long absent=elapsed-active;
+        if (rhythm.contains("Attended") && absent>=1200) {
+            int days=(int)Math.min(28L,absent/24000L);
+            rhythm.putLong("AwayTicks",Math.min(28*24000L,absent));
+            rhythm.putLong("ReturnAt",now());
+            rhythm.remove("Heard");
+            rhythm.putBoolean("Recount",supplies!=null);
+            if (days>0 && !journal.get().getCompound("Bonds").isEmpty()) {
+                rhythm.putInt("Apart",days);
+                rhythm.putLong("Reconnect",now()+Math.min(24000,days*2400));
+            }
+            // Recheck per-owner evidence once. Offset market resampling on mass chunk reload.
+            social.review();
+            social.civic.wake();
         }
         rhythm.putLong("Attended",now());
+        rhythm.putInt("ActorTicks",self.tickCount);
+        if (machine) return;
         if (duty || self.isPassenger()) return;
         long time=Math.floorMod(level.getDayTime(),24000L);
         if (!self.isSleeping()) {
@@ -170,8 +193,11 @@ public final class NpcLife {
         if (d.contains("RestAt") && now()-d.getLong("RestAt")<12000) return;
         var bed=self.getSleepingPos().orElse(null);
         if (bed==null || !level.hasChunkAt(bed)) return;
-        int crowd=level.getEntitiesOfClass(PathfinderMob.class,self.getBoundingBox().inflate(3,1,3),
-                other->other!=self && other.isSleeping()).size();
+        // The penalty saturates at five. Don't materialise an entire dormitory.
+        var sleepers=new java.util.ArrayList<PathfinderMob>(5);
+        level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(PathfinderMob.class),
+                self.getBoundingBox().inflate(3,1,3),other->other!=self && other.isSleeping(),sleepers,5);
+        int crowd=sleepers.size();
         int commute=d.contains("AwayAt") && now()-d.getLong("AwayAt")<15000
                 && level.dimension().location().toString().equals(d.getString("AwayWorld"))
                 ?(int)Math.sqrt(bed.distSqr(BlockPos.of(d.getLong("Away")))):-1;
@@ -188,10 +214,19 @@ public final class NpcLife {
         social.nightsRest(score);
     }
 
-    boolean resting() { return period().equals("休息"); }
+    boolean resting() {
+        String phase=period();
+        return phase.equals("休息") || phase.equals("疗养");
+    }
 
     boolean begin() {
         var phase = period();
+        if (phase.equals("疗养")) {
+            interest=null;
+            did("暂缓会友，先养伤");
+            social.calling.decision("伤势还没好，等好转再会友");
+            return false;
+        }
         if (phase.equals("休息")) {
             interest = null;
             did("准备休息");
@@ -234,11 +269,22 @@ public final class NpcLife {
     private boolean generous(NpcLife peer) {
         return social.friend(peer.self.getUUID()) || social.kin(peer.self.getUUID())
                 || peer.self.getHealth()<peer.self.getMaxHealth() && social.medical()
+                || social.calling.shareWith(peer.self)
                 || journal.get().getInt("Care")+social.family.level("救助")*2 >= 65;
     }
 
+    private void account(NpcLife seller,int price) {
+        var from=data();
+        var to=seller.data();
+        from.putInt("Purse",from.getInt("Purse")-price);
+        to.putInt("Purse",to.getInt("Purse")+price);
+        from.putLong("CoinsPaid",from.getLong("CoinsPaid")+price);
+        to.putLong("CoinsEarned",to.getLong("CoinsEarned")+price);
+        from.putInt("Bought",from.getInt("Bought")+1);
+    }
+
     private boolean payable(NpcLife seller,int price,boolean needsSlot) {
-        if (data().getInt("Purse")<price || NpcEconomy.stock(supplies.get(),Items.EMERALD)<price) return false;
+        if (seller.data().getInt("Purse")>64-price || data().getInt("Purse")<price || NpcEconomy.stock(supplies.get(),Items.EMERALD)<price) return false;
         var bag=seller.supplies.get();
         int cap=Math.min(bag.getMaxStackSize(),Items.EMERALD.getMaxStackSize());
         for (int i=0;i<bag.getContainerSize();i++) {
@@ -250,6 +296,51 @@ public final class NpcLife {
             if (price<=0) return true;
         }
         return false;
+    }
+
+    // Actual face-to-face sale between two cooperating settlements. Never combine
+    // inputs, deliver on credit, or offer an employer's provisions to another group.
+    boolean market(NpcLife other,int confidence) {
+        if (confidence<2 || !canExchange(other) || self.distanceToSqr(other.self)>REACH_SQ
+                || duty || other.duty || supplies.get()==other.supplies.get()) return false;
+        return importOne(other,confidence) || other.importOne(this,confidence);
+    }
+
+    private boolean importOne(NpcLife seller,int confidence) {
+        if (quantity()!=0) return false;
+        var buyer=supplies.get();
+        var store=seller.supplies.get();
+        int slot=seller.offer(store,buyer);
+        if (slot<0) return false;
+        int keep=seller.social.civic.reserve(machine)+seller.social.calling.extraStock();
+        if (seller.quantity()<=keep || seller.data().getInt("Purse")>=64) {
+            seller.social.calling.decision("留作本地储备，暂不外卖");
+            return false;
+        }
+        int price=confidence>=3?1:seller.social.civic.price(machine);
+        if (!payable(seller,price,false) || seller.data().getInt("Purse")+price>64) {
+            social.calling.decision("交易条件不足，等补给再谈");
+            return false;
+        }
+        // Both are ordinary personal SimpleContainers. offer and payable checked room
+        // for the exact quantities on this server thread before either bag is touched.
+        buyer.addItem(store.removeItem(slot,1));
+        NpcEconomy.spend(buyer,Items.EMERALD,price);
+        store.addItem(new ItemStack(Items.EMERALD,price));
+        account(seller,price);
+        seller.data().putInt("Supplied",seller.data().getInt("Supplied")+1);
+        data().putLong("NextSwap",now()+2400);
+        seller.data().putLong("NextSwap",now()+2400);
+        data().putLong("NextActivity",now()+240);
+        seller.data().putLong("NextActivity",now()+240);
+        social.civic.supplied(machine);
+        seller.social.civic.survey(machine,seller.quantity());
+        seller.social.family.record("TRADE",self.getUUID());
+        did("互市买入"+(machine?"铜锭":"口粮"));
+        seller.did("互市卖出"+(machine?"铜锭":"口粮"));
+        social.calling.decision("自己短缺，向友好据点花"+price+"绿宝石补货");
+        seller.social.calling.decision("本地储备充足，卖给友好据点");
+        return true;
     }
 
     private boolean orderFrom(NpcLife maker, boolean commit) {
@@ -269,10 +360,8 @@ public final class NpcLife {
         else if (!NpcEconomy.make(maker.self, store, buyer, machine)) return false;
         if (buy) {
             NpcEconomy.spend(buyer, Items.EMERALD, price);
-            data().putInt("Purse", data().getInt("Purse") - price);
             store.addItem(new ItemStack(Items.EMERALD,price));
-            maker.data().putInt("Purse",Math.min(64,maker.data().getInt("Purse")+price));
-            data().putInt("Bought", data().getInt("Bought") + 1);
+            account(maker,price);
         }
         String what = machine ? "备用铜锭" : "口粮";
         if (lot<0) maker.made();
@@ -280,6 +369,8 @@ public final class NpcLife {
         maker.social.family.record("TRADE",self.getUUID());
         did((buy ? "花"+price+"绿宝石采购" : "求助得到") + what);
         maker.did((lot < 0 ? "应求制作" : "卖出") + what);
+        social.calling.decision(buy?"随身短缺，向同伴采购":"缺少"+what+"，向同伴求助");
+        maker.social.calling.decision(lot<0?"用材料现做"+what:"分出有余的"+what);
         maker.data().putInt("Supplied", maker.data().getInt("Supplied") + 1);
         data().putLong("NextSwap", now() + 2400);
         maker.data().putLong("NextSwap", now() + 2400);
@@ -306,6 +397,8 @@ public final class NpcLife {
         String goods = machine ? "备用铜锭" : "口粮";
         did(barter ? "互换口粮" : (x >= 0 ? "分出" : "收到") + goods);
         peer.did(barter ? "互换口粮" : (y >= 0 ? "分出" : "收到") + goods);
+        social.calling.decision(barter?"与同伴交换余粮":x>=0?"同伴缺"+goods+"，分出一份":"短缺时得到同伴帮助");
+        peer.social.calling.decision(barter?"与同伴交换余粮":y>=0?"同伴缺"+goods+"，分出一份":"短缺时得到同伴帮助");
         data().putLong("NextSwap", now() + 2400);
         peer.data().putLong("NextSwap", now() + 2400);
         return true;
@@ -366,9 +459,10 @@ public final class NpcLife {
         if (data().getString("Hobby").equals("交游")) bonus += 2;
         if (now()<data().getLong("Reconnect") && social.friend(peer.self.getUUID()))
             bonus+=Math.min(5,data().getInt("Apart"));
-        if (opportunity(peer)) bonus += (phase.equals("理货") ? 8 : 5) + (social.logistics()?2:0)
+        boolean trade=opportunity(peer);
+        if (trade) bonus += (phase.equals("理货") ? 8 : 5) + (social.logistics()?2:0)
                 + social.family.level("供货")*.35;
-        return bonus;
+        return bonus+social.calling.priority(peer.self,trade,phase);
     }
 
     double soloPriority() {
@@ -404,6 +498,8 @@ public final class NpcLife {
     private boolean teach(NpcLife peer) {
         String topic = social.teach(peer.social);
         if (topic == null) return false;
+        social.calling.decision("和熟悉的同伴分享亲身经历");
+        peer.social.calling.decision("当面请教了"+topic+"，还要亲自验证");
         did("传授" + topic + "经验");
         peer.did("请教" + topic + "经验");
         return true;
@@ -483,11 +579,13 @@ public final class NpcLife {
             }
         }
         if (phase.equals("理货") || phase.endsWith("饭") || phase.equals("值夜")
+                || phase.equals("顾家") || phase.equals("备勤")
                 || phase.equals("闲趣") && social.family.level("手艺")>=3) {
-            if (supplies != null && !self.isBaby() && quantity() < social.civic.reserve(machine)
+            if (supplies != null && !self.isBaby() && quantity() < social.civic.reserve(machine)+social.calling.extraStock()
                     && NpcEconomy.make(self, supplies.get(), null, machine)) {
                 made();
                 did(machine ? "制作铜锭备件" : "制作面包");
+                social.calling.decision(phase.equals("顾家")?"今天轮到我补家用":phase.equals("备勤")?"为下一班补足用量":"随身储备不足，已经补了一批");
                 return;
             }
             if (tidy()) { did("归整随身物资"); return; }
@@ -544,7 +642,7 @@ public final class NpcLife {
             private boolean clear() {
                 return self.level() instanceof ServerLevel level && now() < expires && !duty && !self.isPassenger()
                         && !self.isSleeping() && self.getTarget() == null && self.hurtTime == 0
-                        && allowed.getAsBoolean() && !period().equals("休息")
+                        && allowed.getAsBoolean() && !resting()
                         && (contact == null ? matches(level, destination, data().getString("Hobby")) && visible(level, destination)
                             : level.getEntity(contact) instanceof PathfinderMob other && other.isAlive()
                             && !other.isSleeping() && other.getTarget() == null && self.hasLineOfSight(other)
@@ -595,6 +693,8 @@ public final class NpcLife {
         return (d.contains("Room")?"\n居住 "+d.getInt("Room")+"/100  近邻 "+d.getInt("Neighbors")
                 +(d.getInt("Commute")>=0?"  白天活动点距床 "+d.getInt("Commute")+" 格":""):"")
                 + "\n作息 " + period() + "  爱好 " + d.getString("Hobby") + "  " + need()
+                + (d.contains("ReturnAt") && now()-d.getLong("ReturnAt")<24000 ?
+                    (d.getBoolean("Recount")?"  回来后待核对随身物资":supplies!=null?"  回来已复点随身物资":""):"")
                 + (now()<d.getLong("Reconnect") ? "  离开 "+d.getInt("Apart")+" 天，想见老友" : "")
                 + (d.contains("Last") ? "  近期 " + d.getString("Last") : "")
                 + (supplies != null && (d.contains("Purse") || d.contains("Supplied"))

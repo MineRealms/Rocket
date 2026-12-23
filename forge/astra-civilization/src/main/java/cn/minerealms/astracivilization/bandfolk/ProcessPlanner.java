@@ -37,6 +37,12 @@ final class ProcessPlanner {
                 .computeIfAbsent(type,key->catalog(manager.getAllRecipesFor(type)))
                 .getOrDefault(output.getItem(),List.of());
     }
+    static List<GTRecipe> candidates(net.minecraft.server.level.ServerLevel level,com.gregtechceu.gtceu.api.recipe.GTRecipeType type,FluidStack output) {
+        var manager=level.getRecipeManager();
+        return INDEX.computeIfAbsent(manager,key->new HashMap<>())
+                .computeIfAbsent(type,key->catalog(manager.getAllRecipesFor(type)))
+                .getOrDefault(output.getFluid(),List.of());
+    }
     private final Map<String,Double> bids=new HashMap<>();
     private final Map<String,String> names=new HashMap<>();
     private final Set<String> faults=new LinkedHashSet<>();
@@ -90,6 +96,25 @@ final class ProcessPlanner {
             else if (FactoryFleet.claimed(w,p) || !CycleReceipt.read(p).isEmpty()) faults.add(key+" 已有订单占用");
             else ports.add(p);
         }
+    }
+
+    // A commissioning run must never satisfy the request from stock, substitute a
+    // recipe or start an upstream job. The regular quote still checks every feed.
+    Option trial(String key,GTRecipe recipe) {
+        var p=ports.stream().filter(port->port.key.equals(key)).findFirst().orElse(null);
+        if (p!=null && recipe.getType()==p.machine.getRecipeType()) {
+            double yield=liquid.isEmpty()?yieldOf(recipe,w.product):fluidYield(recipe,liquid);
+            if (yield>0) {
+                var option=quote(p,recipe,w.product,yield,new ArrayList<>(List.of(
+                        liquid.isEmpty()?w.product.getItem():liquid.getFluid())),liquid);
+                if (option!=null && option.lot().getInt("Depth")==1 && key.equals(option.lot().getString("Key"))
+                        && recipe.id.toString().equals(option.lot().getString("Recipe"))) return option;
+            }
+        }
+        String issue=faults.stream().filter(s->s.startsWith(key+" ") || !s.startsWith("机器"))
+                .limit(3).collect(java.util.stream.Collectors.joining("，"));
+        w.pause("试车 "+key+" "+w.site(key).toShortString()+" "+(issue.isEmpty()?"仅限单批，请备齐全部启动原料和容器":issue));
+        return null;
     }
 
     Option choose() {
@@ -257,7 +282,7 @@ final class ProcessPlanner {
         }
         double base=eu*(double)r.duration;
         double risk=FactoryReview.risk(w.band.workOrder,w.level.dimension().location().toString(),p.at.asLong(),r.id.toString(),w.now,r.duration);
-        double learned=FieldTeaching.adjustment(w.hand,r.id.toString());
+        double learned=MethodTrial.preference(w,p,r.id.toString());
         double cost=(r.duration+risk+learned+FactoryOffice.delay(w,p,r.duration)+base/64+Math.max(0,base-p.energy)/8+scarcity+rows.size()*12
                 +CrewBrain.route(w.hand,p.at))/expected;
         StringJoiner partners=new StringJoiner("、");

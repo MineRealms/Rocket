@@ -35,6 +35,7 @@ final class NpcFamily {
             case "COOK" -> "手艺";
             case "TRADE" -> "供货";
             case "TAUGHT" -> "授业";
+            case "LEARNED" -> "求学";
             case "FRIEND" -> "挚友";
             case "HURT" -> "负伤";
             case "KIN" -> "成家";
@@ -147,7 +148,7 @@ final class NpcFamily {
         }
         String wish="结识伙伴";
         int best=0;
-        for (String field:new String[]{"救助","手艺","授业","供货","成家"}) {
+        for (String field:new String[]{"救助","手艺","授业","供货","成家","求学"}) {
             int count=b.getCompound(field).getInt("Total");
             if (count>best) {best=count;wish=field;}
         }

@@ -190,6 +190,8 @@ public final class FreightData extends SavedData {
         boolean enabled, replenishing, requireSignal;
         String status = "paused";
         UUID automatic;
+        // Bandfolk may authorize only one bounded lot. In-flight orders always finish.
+        long signedLimit, dispatchUntil;
         UUID lastOrder;
         UUID lastLanded;
 
@@ -201,7 +203,13 @@ public final class FreightData extends SavedData {
         CompoundTag save() {
             var n = new CompoundTag();
             n.putUUID("Destination", destination);
-            if (automatic!=null) n.putUUID("Automatic",automatic);
+            if (automatic!=null) {
+                n.putUUID("Automatic",automatic);
+                if (signedLimit>0) {
+                    n.putLong("SignedLimit",signedLimit);
+                    n.putLong("DispatchUntil",dispatchUntil);
+                }
+            }
             n.putUUID("Owner", owner);
             var list = new ListTag();
             for (var id : sources) {
@@ -341,6 +349,7 @@ public final class FreightData extends SavedData {
         reply.putUUID("Port",port.id);
         reply.putBoolean("Sending",port.sending);
         reply.putInt("Available",Math.max(0,port.count(filter)-port.keep));
+        reply.putInt("BufferGap",Math.max(0,port.keep-port.count(filter)));
         if (port.sending) {
             for (var other:data.routes.values()) if (other.sources.contains(port.id)) {
                 if (other.automatic==null || !request.hasUUID("Id") || !other.automatic.equals(request.getUUID("Id")))
@@ -357,12 +366,18 @@ public final class FreightData extends SavedData {
                     !route.enabled || route.filter==null || !route.filter.equals(filter) || route.sources.size()!=1
                     || !request.hasUUID("Sender") || !route.sources.contains(request.getUUID("Sender"))
                     || !request.hasUUID("Ship") || !route.freighter.ship().equals(request.getUUID("Ship"))
-                    || route.low!=1 || route.target!=request.getInt("Target"))) {
+                    || route.low!=(route.signedLimit>0?request.getInt("Low"):1) || route.target!=request.getInt("Target"))) {
                 reply.putBoolean("Occupied",true);
                 return reply;
             }
             reply.putLong("Signed",route.delivered);
             reply.putString("Status",route.status);
+            if (!idle && route.freighter!=null && request.getBoolean("StopNew")) {
+                // Editing a recurring order must not cancel or relaunch the cargo in flight.
+                route.signedLimit=Math.max(1,route.delivered);
+                route.dispatchUntil=server.overworld().getGameTime();
+                data.setDirty();
+            }
             // Export evidence only after validating the matching automatic route, ship and source.
             if (!idle && route.freighter!=null) {
                 if (route.lastLanded!=null) reply.putUUID("Landed",route.lastLanded);
@@ -403,8 +418,16 @@ public final class FreightData extends SavedData {
             var linked=data.route(port.id);
             linked.filter=filter;
             linked.automatic=id;
+            linked.signedLimit=request.getBoolean("BoundLot")
+                    ? linked.delivered+Math.min(128,request.getInt("Amount")) : 0;
+            linked.dispatchUntil=request.getLong("DispatchUntil");
+            reply.putLong("Signed",linked.delivered);
             linked.low=1;
             linked.target=Math.min(128,request.getInt("Amount"))+Math.max(0,port.keep);
+            if (linked.signedLimit>0) {
+                linked.target=(int)Math.min(Integer.MAX_VALUE,(long)port.count(filter)+Math.min(128,request.getInt("Amount")));
+                linked.low=linked.target;
+            }
             linked.minimum=Math.min(linked.target,linked.maxBatch);
             linked.waitSeconds=90;
             linked.enabled=true;
@@ -413,7 +436,7 @@ public final class FreightData extends SavedData {
             reply.putUUID("Sender",source.id);
             reply.putUUID("Route",port.id);
             reply.putInt("Target",linked.target);
-            reply.putInt("Low",1);
+            reply.putInt("Low",linked.low);
             return reply;
         }
         return reply;
@@ -1082,6 +1105,7 @@ public final class FreightData extends SavedData {
         }
         if (settledCabinRequests.contains(operation)) return false;
         var route = routes.get(receiver);
+        if (route!=null && route.automatic!=null && route.signedLimit>0) return false;
         var destination = ports.get(receiver);
         if (route != null && route.transport == Transport.FREIGHTER && route.sources.stream().map(ports::get)
                 .noneMatch(source -> freighterAuthorized(server, route, source, destination))) return false;
@@ -1405,6 +1429,11 @@ public final class FreightData extends SavedData {
         }
         long count = (long) destination.count(route.filter)
                 + (route.transport == Transport.SHUTTLE ? 0 : FreightIntegration.stock(server, destination, route.filter));
+        if (route.automatic!=null && route.signedLimit>0 && (route.delivered>=route.signedLimit
+                || server.overworld().getGameTime()>=route.dispatchUntil || request!=null)) {
+            state(route,"stocked");
+            return;
+        }
         if (request == null && (count >= route.target || !route.replenishing && count >= route.low)) {
             if (route.replenishing || route.shortageSince != -1) {
                 route.replenishing = false;
@@ -1469,6 +1498,8 @@ public final class FreightData extends SavedData {
             if (!freighter && station == null && shuttleTarget == null) continue;
             int wanted = request == null
                     ? (int) Math.min(capacity(server, route, candidates), Math.min(route.maxBatch, route.target - count)) : request.amount;
+            if (route.automatic!=null && route.signedLimit>0)
+                wanted=(int)Math.min(wanted,route.signedLimit-route.delivered);
             if (permit == null) FreightIntegration.supply(server, source, route.filter, wanted);
             long countAvailable = Math.max(0, (long) source.count(route.filter)
                     + (permit == null ? FreightIntegration.stock(server, source, route.filter) : 0) - source.keep);
@@ -1492,8 +1523,10 @@ public final class FreightData extends SavedData {
                         : availableItems == wanted && acceptableItems < wanted;
             }
             int amount = liquid.isEmpty() ? cargo.stream().mapToInt(ItemStack::getCount).sum() : liquid.getAmount();
+            // Only ordinary replenishment may leave short after its timeout. A signed
+            // shipment waits for the current lot (already capped by capacity and demand).
             if (request != null ? amount != request.amount : amount == 0 || amount < Math.min(route.minimum, wanted)
-                    && now - route.shortageSince < route.waitSeconds * 20L) continue;
+                    && (route.automatic != null && route.signedLimit > 0 || now - route.shortageSince < route.waitSeconds * 20L)) continue;
             FreightAddress selectedPad = candidates.get(0);
             HvRocketEntity assignedShip = null;
             if (route.transport == Transport.ROCKET) {
@@ -2648,7 +2681,11 @@ public final class FreightData extends SavedData {
             var node = (CompoundTag) entry;
             if (!node.hasUUID("Destination") || !node.hasUUID("Owner")) continue;
             var route = new Route(node.getUUID("Destination"), node.getUUID("Owner"));
-            if (node.hasUUID("Automatic")) route.automatic=node.getUUID("Automatic");
+            if (node.hasUUID("Automatic")) {
+                route.automatic=node.getUUID("Automatic");
+                route.signedLimit=node.getLong("SignedLimit");
+                route.dispatchUntil=node.getLong("DispatchUntil");
+            }
             for (Tag source : node.getList("Sources", Tag.TAG_COMPOUND)) {
                 var ref = (CompoundTag) source;
                 if (ref.hasUUID("Port")) route.sources.add(ref.getUUID("Port"));

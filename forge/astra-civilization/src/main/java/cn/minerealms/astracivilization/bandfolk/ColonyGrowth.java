@@ -96,7 +96,12 @@ final class ColonyGrowth {
                     continue;
                 }
                 if (box==null) {
-                    project(p,now);
+                    // Loaded depots are still checked above. Stagger repeated projections while asleep.
+                    if (!p.getBoolean("Offline") || now>=p.getLong("NextProjection")
+                            || p.getLong("NextProjection")>now+1200) {
+                        project(p,now);
+                        p.putLong("NextProjection",now+600+Math.floorMod(rule.getUUID("Id").hashCode(),600));
+                    }
                     continue;
                 }
                 if (people<0) people=population(level,band,at);
@@ -163,6 +168,7 @@ final class ColonyGrowth {
         p.remove("Backlog");
         p.remove("ElapsedDays");
         p.remove("Offline");
+        p.remove("NextProjection");
         p.remove("Pending");
         p.remove("Age");
         p.putDouble("Rate",rate);

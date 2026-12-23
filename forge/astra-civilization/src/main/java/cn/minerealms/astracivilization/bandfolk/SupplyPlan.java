@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerLevel;
  * one small set of observations per activity. A chosen route is sticky until it fails. */
 final class SupplyPlan {
     enum Need { STOCK, BATCH, TAPE, TOOL, MATERIAL, BUILD, CUTTER }
-    enum Failure { EMPTY, BLOCKED, DENIED, BUSY }
+    enum Failure { EMPTY, BLOCKED, DENIED, BUSY, UNLOADED, LOAN }
     record Site(String key, BlockPos pos) {}
     private final List<Site> sites = new ArrayList<>();
     private final HandEntity hand;
@@ -56,10 +56,19 @@ final class SupplyPlan {
         double low = Double.POSITIVE_INFINITY;
         for (var s : sites) {
             var n = note(s);
-            if (n.getBoolean("Visited") || n.getLong("Retry") > now) continue;
-            if (!level.hasChunkAt(s.pos) || !s.pos.closerToCenterThan(hand.position(),48)
+            if (n.getBoolean("Visited")) continue;
+            String reason=n.getString("Reason");
+            if (n.getLong("Retry")>now && !(reason.equals("UNLOADED") && level.hasChunkAt(s.pos))
+                    && !(reason.equals("BLOCKED") && n.getBoolean("Deferred") && !hand.brain.routeDeferred(s.pos))
+                    && !(reason.equals("LOAN") && level.hasChunkAt(s.pos) && HandStorage.inReach(level,hand,s.pos)
+                    && !ToolReturn.out(level,s.pos))) continue;
+            if (!level.hasChunkAt(s.pos)) {
+                fail(s,Failure.UNLOADED);
+                continue;
+            }
+            if (!s.pos.closerToCenterThan(hand.position(),48)
                     || hand.brain.routeDeferred(s.pos) && !HandStorage.inReach(level,hand,s.pos)) {
-                fail(s, Failure.BLOCKED);
+                fail(s, hand.brain.congested(s.pos) ? Failure.BUSY : Failure.BLOCKED);
                 continue;
             }
             if (state.getString("Choice").equals(s.key)) {
@@ -81,18 +90,19 @@ final class SupplyPlan {
             state.putLong("Origin",hand.blockPosition().asLong());
             state.putLong("Pulse",now);
             state.putInt("Effort",0);
-            state.putLong("At",hand.blockPosition().asLong());
+            state.putDouble("Best",best.pos.distToCenterSqr(hand.position()));
         }
         return best;
     }
 
     boolean stalled(Site site) {
         if (hand.brain.routeDeferred(site.pos)) return true;
-        if (hand.blockPosition().asLong() != state.getLong("At")) {
+        double distance=site.pos.distToCenterSqr(hand.position());
+        if (!state.contains("Best") || distance+.25<state.getDouble("Best")) {
             state.putLong("Start",now);
-            state.putLong("At",hand.blockPosition().asLong());
+            state.putDouble("Best",distance);
         }
-        return now - state.getLong("Start") >= 80;
+        return now - state.getLong("Start") >= 130;
     }
 
     // Unloaded destinations and rejected candidates have not actually been attempted.
@@ -104,14 +114,15 @@ final class SupplyPlan {
     }
 
     void fail(Site s, Failure why) {
-        trip(s,why!=Failure.BLOCKED);
+        if (why!=Failure.UNLOADED && why!=Failure.BUSY) trip(s,why!=Failure.BLOCKED);
         var n = note(s);
         int times = now - n.getLong("Last") > 600 ? 1 : Math.min(4, n.getInt("Misses")+1);
         n.putInt("Misses",times);
         n.putString("Reason",why.name());
+        n.putBoolean("Deferred",why==Failure.BLOCKED && hand.brain.routeDeferred(s.pos));
         n.putBoolean("Visited",true);
         n.putLong("Last",now);
-        n.putLong("Retry",now + (why == Failure.BUSY ? 20 : (40L << (times-1))));
+        n.putLong("Retry",now + (why == Failure.BUSY || why == Failure.LOAN ? 20 : (40L << (times-1))));
         n.remove("Success");
         if (s.key.equals(state.getString("Choice"))) state.remove("Choice");
         if (why == Failure.BLOCKED) {
@@ -128,6 +139,7 @@ final class SupplyPlan {
 
     void success(Site s) {
         trip(s,true);
+        hand.brain.arrived(s.pos);
         var n = note(s);
         endSweep();
         n.remove("Retry");
@@ -158,7 +170,9 @@ final class SupplyPlan {
         var lines = new java.util.StringJoiner("，");
         for (var s : sites) {
             String reason = switch (note(s).getString("Reason")) {
-                case "BLOCKED" -> "无安全通道或未加载";
+                case "BLOCKED" -> "无安全通道";
+                case "UNLOADED" -> "区块未加载";
+                case "LOAN" -> "剪线钳仍在外借，等实物归还";
                 case "DENIED" -> "未获准或已锁";
                 case "BUSY" -> "占用中";
                 case "EMPTY" -> "可用库存不足";

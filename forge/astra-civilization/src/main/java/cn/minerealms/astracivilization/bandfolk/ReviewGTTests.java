@@ -58,6 +58,27 @@ final class ReviewGTTests {
         var gold=new ItemStack(ForgeRegistries.ITEMS.getValue(ResourceLocation.parse("gtceu:gold_single_wire")));
         t.assertTrue(ProcessPlanner.candidates(l,machine.getRecipeType(),gold).stream()
                 .anyMatch(r->FieldTeaching.adjustment(h,r.id.toString())==-1),"Did not transfer wiremill setup to gold");
+        var w=new CrewOrder(l,h,b);
+        var port=IndustryPort.open(w,"机器");
+        var id=FactoryGT.line(l,at,Direction.UP,p.getMainHandItem()).batch().id();
+        t.assertTrue(port!=null && MethodTrial.preference(w,port,id)<0,"No demonstrated conditions");
+        double initial=MethodTrial.preference(w,port,id);
+        for (int i=0;i<3;i++) {
+            var task=new net.minecraft.nbt.CompoundTag();
+            task.putLong("At",at.asLong());
+            task.putString("Key","机器");
+            task.putString("Recipe",id);
+            MethodTrial.start(w,task);
+            MethodTrial.result(w,task,i<2);
+            MethodTrial.result(w,task,i<2);
+            double score=MethodTrial.preference(w,port,id);
+            t.assertTrue(i==0?score==initial:i==1?score<initial:score>initial,"Wrong result weight "+score);
+        }
+        machine.getCircuitInventory().setStackInSlot(0,IntCircuitIngredient.of(2).getItems()[0].copy());
+        t.assertTrue(MethodTrial.preference(w,port,id)==0,"Wrong circuit kept learned preference");
+        machine.getCircuitInventory().setStackInSlot(0,IntCircuitIngredient.of(1).getItems()[0].copy());
+        b.workOrder.getCompound("机器").putInt("Face",Direction.DOWN.get3DDataValue());
+        t.assertTrue(MethodTrial.preference(w,port,id)==0,"Changed face inherited stale demonstration");
         h.discard();data.removeHand(b,h.getUUID());data.removeEmptyBand(b);
         t.succeed();
     }

@@ -247,6 +247,7 @@ final class LineWork {
         if (slot<0) { w.pause("携带的物资与蓝图不符，暂停核对"); return; }
         if (!pos.equals(tools.routeTarget)) { tools.routeTarget=pos; tools.routeTicks=0; }
         if (!HandStorage.inReach(w.level,w.hand,pos) || new AABB(pos).intersects(w.hand.getBoundingBox())) {
+            if (w.hand.blockPosition().equals(pos) && w.hand.onGround() && LineAccess.leaveCell(w,pos)) return;
             if (++tools.routeTicks>45 || w.hand.brain.routeDeferred(pos)) {
                 tools.routeTicks=0;
                 w.pause("施工点无安全通路，请清障或搭脚手架 "+pos.toShortString()); return;
@@ -270,11 +271,15 @@ final class LineWork {
         }
         w.hand.getNavigation().stop();
         if (!cell.state().canSurvive(w.level,pos) || !w.level.isUnobstructed(cell.state(),pos,CollisionContext.empty())) {
-            if (!LineAccess.requestSpace(w,pos)) w.pause("请让开施工点或检查支撑 "+pos.toShortString());
+            if (!LineAccess.requestSpace(w,pos,plan)) {
+                var blocking=w.level.getEntities(w.hand,new AABB(pos),e->e.blocksBuilding && !e.isSpectator());
+                w.pause((blocking.isEmpty()?"请检查施工支撑 ":"请让"+blocking.get(0).getName().getString()+"离开工位 ")+pos.toShortString());
+            }
             return;
         }
         if (!LineAccess.clear(w,pos)) return;
         if (!place(w,cell)) { w.pause("放置被拒绝，建材仍在伙计身上 "+pos.toShortString()); return; }
+        w.hand.brain.arrived(pos);
         w.bag.removeItem(slot,1);
         if (shared) LineSite.commit(w,plan,cell);
         w.job.putInt("Placed",placed+1);

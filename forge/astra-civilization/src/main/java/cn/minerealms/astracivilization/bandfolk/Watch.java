@@ -53,11 +53,15 @@ final class Watch {
     }
 
     private CompoundTag mark(String name) {
+        if (name.startsWith("本队")) return book.getCompound(name.substring(2));
         return ColonyCycle.FACILITIES.contains(name) && colony.contains(name)?colony.getCompound(name):book.getCompound(name);
     }
 
     private BlockPos location(String name) {
-        var mark=mark(name);
+        return location(mark(name));
+    }
+
+    private BlockPos location(CompoundTag mark) {
         if (!level.dimension().location().toString().equals(mark.getString("World"))
                 || mark.hasUUID("Issuer") && !band.canManage(mark.getUUID("Issuer"))) return null;
         var pos=BlockPos.of(mark.getLong("At"));
@@ -93,8 +97,20 @@ final class Watch {
                 || mob instanceof HandEntity h && (h.recovery.urgent() || h.jobs.delivery.active()
                     || h.jobs.gatherId!=null || CrewBrain.building(h,job) || h.jobs.pursuingWork()));
         boolean active=job.getBoolean("Active") && job.hasUUID("Issuer") && band.canManage(job.getUUID("Issuer"));
-        String base=colony.contains("值守站") || book.contains("值守站") ? "值守站" : active && job.getBoolean("Moon") ? "供氧机" : null;
-        if (base!=null && location(base)!=null) habitat(base,location(base));
+        var checked=new HashSet<BlockPos>();
+        for (String station:StationWatch.STATIONS) {
+            if (colony.contains(station)) {
+                var at=location(station);
+                if (at!=null && checked.add(at)) habitat(station,at);
+            }
+            if (!book.contains(station)) continue;
+            var at=location(book.getCompound(station));
+            if (at!=null && checked.add(at)) habitat("本队"+station,at);
+        }
+        if (active && job.getBoolean("Moon") && book.contains("供氧机")) {
+            var at=location("供氧机");
+            if (at!=null && checked.add(at)) habitat("供氧机",at);
+        }
         if (active && job.contains("Workshop")) WorkshopRelief.propose(level,band,job,brain,this::relieve);
         if (!gt()) return;
         if (job.contains("Lanes")) {
@@ -151,9 +167,10 @@ final class Watch {
 
     private void habitat(String name,BlockPos pos) {
         boolean managed=colony.contains(name);
-        var record=managed?colony:book;
-        var history=managed?colony.getCompound("Watch"):log;
-        if (managed && !colony.contains("Watch")) colony.put("Watch",history);
+        boolean primary=name.equals("本队值守站");
+        var record=managed?colony:primary?book:mark(name);
+        var history=primary?log:record.getCompound("Watch");
+        if (!primary && !record.contains("Watch")) record.put("Watch",history);
         var state=CrewSpace.call("read",level,pos,null,band.commander);
         if (managed && (!record.contains("Checked") || now-record.getLong("Checked")>=20))
             ColonyCare.sample(record,state,now);
@@ -163,14 +180,21 @@ final class Watch {
         int pressure=state.getInt("Pressure");
         boolean active=state.getBoolean("Active");
         String need=state.getString("Need");
-        status.add("供氧 "+pos.toShortString()+" 电量 "+energy+" 气压 "+pressure);
+        status.add(name+" 供氧 "+pos.toShortString()+" 电量 "+energy+" 气压 "+pressure);
+        boolean falling=history.contains("Sample") && now-history.getLong("Sample")<=60
+                && pressure<history.getInt("Pressure");
+        boolean crisis=energy<minimum || !need.isEmpty() || !active || !state.getBoolean("Breathable")
+                || falling || state.contains("Breach");
+        if (falling) history.putLong("FallingUntil",now+20);
+        if (crisis || history.getLong("FallingUntil")>now)
+            StationWatch.hold(book,level,pos,now);
         if (!state.getBoolean("Enabled")) { status.add("手动关闭，等玩家开启"); return; }
         if (state.contains("Breach")) {
             status.add("请玩家修复破口 "+BlockPos.of(state.getLong("Breach")).toShortString());
             return;
         }
         // Recharging a low reserve is not another outage. Keep the two thresholds separate.
-        boolean crisis=energy<minimum || !need.isEmpty() || !active || !state.getBoolean("Breathable");
+        int deadline=StationWatch.deadline(history,pressure,energy,minimum,now);
         if (crisis && !record.contains("Outage")) {
             record.putLong("Outage",now);
             log.putInt("Incidents",log.getInt("Incidents")+1);
@@ -182,9 +206,9 @@ final class Watch {
         if (energy<minimum*3 || soon) record.putBoolean("ChargingStation",true);
         if (energy>=minimum*8) record.remove("ChargingStation");
         if (record.getBoolean("ChargingStation"))
-            brain.propose(crisis?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,"Cell",()->power(name,pos,"供氧抢电"));
+            brain.propose(crisis?CrewBrain.Goal.LIFE_SUPPORT:CrewBrain.Goal.RESERVE,deadline,"Cell",()->power(name,pos,"供氧抢电"));
         if (!need.isEmpty() && !job.contains("BaseRun"))
-            brain.propose(CrewBrain.Goal.LIFE_SUPPORT,"Supply",()->fluid(name,pos,need));
+            brain.propose(CrewBrain.Goal.LIFE_SUPPORT,deadline,"Supply",()->fluid(name,pos,need));
         if (now-history.getLong("Sample")<20 && history.contains("Sample")) return;
         int earlier=history.contains("Pressure")?history.getInt("Pressure"):pressure;
         if (active && pressure<earlier) status.add("设备运行但气压下降 "+earlier+"→"+pressure);
@@ -268,15 +292,24 @@ final class Watch {
                 return;
             }
         }
-        var safe=location("避难点");
-        if (safe==null || !safe.closerToCenterThan(victim.position(),32) || !safe(level,safe.above(),null)
-                || !safe(level,safe.above(2),null) || !level.isEmptyBlock(safe.above()) || !level.isEmptyBlock(safe.above(2))
-                || !level.getBlockState(safe).isFaceSturdy(level,safe,Direction.UP)) {
-            status.add(victim.getName().getString()+" 缺氧，无可用避难点 "+victim.blockPosition().toShortString());
+        var shelters=new LinkedHashSet<BlockPos>();
+        for (String key:StationWatch.SHELTERS) {
+            if (colony.contains(key)) shelters.add(location(key));
+            if (book.contains(key)) shelters.add(location(book.getCompound(key)));
+        }
+        shelters.removeIf(p -> p==null || !p.closerToCenterThan(victim.position(),32)
+                || !safe(level,p.above(),null) || !safe(level,p.above(2),null)
+                || !level.isEmptyBlock(p.above()) || !level.isEmptyBlock(p.above(2))
+                || !level.getBlockState(p).isFaceSturdy(level,p,Direction.UP));
+        var routes=new ArrayList<>(shelters);
+        routes.sort(Comparator.comparingDouble(p->p.distSqr(victim.blockPosition())));
+        for (var safe:routes) {
+            if (!approach(victim,safe.above(),"撤离",true)) continue;
+            status.add(victim.getName().getString()+" 撤往 "+safe.toShortString());
             return;
         }
-        if (approach(victim,safe.above(),"撤离",true)) status.add(victim.getName().getString()+" 撤往 "+safe.toShortString());
-        else status.add("撤离受阻 "+victim.blockPosition().toShortString());
+        status.add(victim.getName().getString()+(routes.isEmpty()?" 缺氧，无可用避难点 ":" 撤离受阻 ")
+                +victim.blockPosition().toShortString());
     }
 
     private boolean approach(PathfinderMob mob,BlockPos pos,String task,boolean feet) {
@@ -345,6 +378,12 @@ final class Watch {
             var bag=kit(mob);
             if (!ready(bag,item) || check!=null && !check.test(ItemStack.of(bag.getCompound(item)))) continue;
             supplied=true;
+            if ((task.equals("供氧抢电") || item.equals("Supply") || patient!=null)
+                    && !returnAir(mob,pos,patient!=null)) {
+                deferred=true;
+                status.add(mob.getName().getString()+" 预计往返氧气不足，留在安全处");
+                continue;
+            }
             double cost=brain.cost(mob,pos,task,patient);
             if (!Double.isFinite(cost)) { deferred=true; continue; }
             options.add(new Option(mob,cost+brain.opportunity(mob,available,item)));
@@ -410,6 +449,18 @@ final class Watch {
             }
         }
         return false;
+    }
+
+    // Only for an exposed trip. Never spend the last 20s of suit air on a job.
+    private boolean returnAir(PathfinderMob actor,BlockPos target,boolean rescue) {
+        if (target.closerToCenterThan(actor.position(),2.75)
+                || safe(level,target.above(),actor) && safe(level,BlockPos.containing(actor.getEyePosition()),actor)) return true;
+        var route=actor.getNavigation().getPath();
+        double blocks=Math.sqrt(target.distSqr(actor.blockPosition()));
+        if (route!=null && !route.isDone() && route.getTarget().closerThan(target,3))
+            blocks=Math.max(blocks,route.getNodeCount()-route.getNextNodeIndex());
+        int seconds=CrewSpace.call("suit",level,actor.blockPosition(),actor,band.commander).getInt("Seconds");
+        return seconds>=StationWatch.airFor(blocks,rescue);
     }
 
     private Direction face(String name) { return Direction.from3DDataValue(mark(name).getInt("Face")); }

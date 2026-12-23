@@ -87,11 +87,10 @@ final class LineAccess {
         return false;
     }
 
-    static boolean requestSpace(CrewOrder w,BlockPos pos) {
-        if (!LineSite.shared(w.job)) return false;
+    static boolean requestSpace(CrewOrder w,BlockPos pos,LinePlan plan) {
         var cell=new AABB(pos);
         boolean waiting=false;
-        for (var role:LineSite.slots(w.job)) {
+        if (LineSite.shared(w.job)) for (var role:LineSite.slots(w.job)) {
             if (role.equals(w.role)) continue;
             var a=w.job.getCompound(role);
             if (a.hasUUID("Worker") && w.band.hands.containsKey(a.getUUID("Worker"))
@@ -100,8 +99,73 @@ final class LineAccess {
                 waiting=true;
             }
         }
+        if (!waiting) for (var mob:w.level.getEntitiesOfClass(net.minecraft.world.entity.PathfinderMob.class,cell)) {
+            if (mob==w.hand || Response.onDuty(mob)) continue;
+            var kit=mob.getPersistentData().getCompound(Response.KEY);
+            if (mob instanceof HandEntity h) {
+                if (h.jobs.pursuingWork() || !h.jobs.freight.isEmpty() || h.jobs.buildId!=null || h.jobs.gatherId!=null
+                        || !h.getNavigation().isDone()) continue;
+            } else if (!kit.hasUUID("Team") || !w.band.commander.equals(kit.getUUID("Team"))
+                    || !kit.hasUUID("Issuer") || !w.band.canManage(kit.getUUID("Issuer"))) continue;
+            if (kit.contains("Stock") || !Response.willing(w.level,mob,w.band)) continue;
+            if (yieldToBuilder(w,mob,pos,plan)) {
+                if (kit.hasUUID("Team")) {
+                    kit.putLong("Until",w.level.getGameTime()+16);
+                    kit.putString("Task","让出工位");
+                    kit.putLong("At",pos.asLong());
+                }
+                waiting=true;
+                break;
+            }
+        }
         if (waiting) LineSite.waitFor(w,"等同伴让出工位 "+pos.toShortString());
         return waiting;
+    }
+
+    // Reaching a placement from inside its own cell is not a route failure.
+    // Finish the half-step onto supported ground before rechecking reach.
+    static boolean leaveCell(CrewOrder w,BlockPos cell) {
+        var hand=w.hand;
+        var feet=hand.position();
+        var nearby=new ArrayList<BlockPos>(4);
+        for (var dir:Direction.Plane.HORIZONTAL) {
+            var p=cell.relative(dir);
+            if (!stand(w.level,p,cell) || !hand.isWithinRestriction(p) || !w.level.getWorldBorder().isWithinBounds(p)) continue;
+            var delta=net.minecraft.world.phys.Vec3.atBottomCenterOf(p).subtract(feet);
+            if (w.level.noCollision(hand,hand.getBoundingBox().expandTowards(delta))) nearby.add(p);
+        }
+        var side=nearby.stream().min(Comparator.comparingDouble(p->p.distToCenterSqr(feet))).orElse(null);
+        if (side==null) return false;
+        hand.getNavigation().stop();
+        hand.brain.arrived(cell);
+        hand.getMoveControl().setWantedPosition(side.getX()+.5,side.getY(),side.getZ()+.5,.9);
+        return true;
+    }
+
+    // A volunteer outside the building roster can yield one safe tile, never
+    // through a sealed wall or across the edge of a pressure platform.
+    private static boolean yieldToBuilder(CrewOrder w,net.minecraft.world.entity.PathfinderMob mob,
+                                          BlockPos reserved,LinePlan plan) {
+        var level=w.level;
+        boolean suited=Response.suit(mob.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST))
+                && CrewSpace.call("suit",level,mob.blockPosition(),mob,w.band.commander)
+                    .getInt("Seconds")>=StationWatch.airFor(2,false);
+        var candidates=new LinkedHashSet<BlockPos>();
+        var here=mob.blockPosition();
+        for (var d:Direction.Plane.HORIZONTAL) {
+            var p=here.relative(d);
+            if (!mob.isWithinRestriction(p) || !stand(level,p,reserved)
+                    || plan.cells().stream().anyMatch(c->c.pos().equals(p) || c.pos().equals(p.above()))) continue;
+            var offset=net.minecraft.world.phys.Vec3.atBottomCenterOf(p).subtract(mob.position());
+            var box=mob.getBoundingBox().move(offset);
+            if (!level.noCollision(mob,mob.getBoundingBox().expandTowards(offset))
+                    || !level.isUnobstructed(mob,net.minecraft.world.phys.shapes.Shapes.create(box))
+                    || !suited && (!Response.safe(level,p,mob) || !Response.safe(level,p.above(),mob))) continue;
+            candidates.add(p);
+        }
+        var nav=mob.getNavigation();
+        var path=candidates.isEmpty()?null:nav.createPath(candidates,0);
+        return path!=null && path.canReach() && path.getNodeCount()<=3 && nav.moveTo(path,1);
     }
 
     static boolean stepAside(CrewOrder w,LinePlan plan) {

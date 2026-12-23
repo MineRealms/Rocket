@@ -22,6 +22,27 @@ public final class NpcSocial {
     public final NpcLife life;
     final NpcCivic civic;
     final NpcFamily family;
+    final NpcCalling calling;
+
+    public void culture(Supplier<String> origin,String role) {calling.culture(origin,role);}
+
+    /** Same-module resolver rechecks both residents' present duties and personal trade consent. */
+    public void market(Function<PathfinderMob,NpcSocial> resolve) {
+        civic.contact((visitor,confidence)->{
+            var guest=resolve.apply(visitor);
+            if (guest==null || guest==this || !guest.free() || guest.life.resting() || !willing(visitor)
+                    || !guest.willing(self) || !guest.civic.present() || !civic.present()
+                    || now()<data().getLong("NextTalk") || now()<guest.data().getLong("NextTalk")) return;
+            if (life.market(guest.life,confidence)) {
+                data().putLong("NextTalk",now()+400);
+                guest.data().putLong("NextTalk",now()+400);
+            }
+        });
+    }
+
+    public String outlook() {return calling.outlook(life.hobby());}
+    public double workPreference(String skill) {return calling.preference(skill);}
+    public void review() {calling.verify();}
 
     public void membership(Supplier<String> community,boolean canContact) {
         civic.membership(community,canContact);
@@ -45,6 +66,7 @@ public final class NpcSocial {
         this.lessons = lessons;
         civic=new NpcCivic(self);
         family=new NpcFamily(self,this::data);
+        calling=new NpcCalling(self,this,this::data,lessons);
         life = new NpcLife(self, this, this::data);
     }
 
@@ -297,6 +319,7 @@ public final class NpcSocial {
                 || !pupil.friend(self.getUUID())) return null;
         String topic = lessons.teach(pupil.lessons);
         if (topic != null) {
+            pupil.calling.studied(self.getUUID(),topic);
             remember("TAUGHT", pupil.self, 2, true);
             pupil.remember("LEARNED", self, 2, true);
         }
@@ -318,6 +341,7 @@ public final class NpcSocial {
                 return;
             }
         }
+        calling.verify();
         if (!life.begin()) return;
         life.survey();
         if (now() < d.getLong("NextTalk")) {
@@ -326,8 +350,16 @@ public final class NpcSocial {
         }
         NpcSocial choice = null;
         double best = life.soloPriority();
-        for (var peer : level.getEntitiesOfClass(kind, self.getBoundingBox().inflate(5, 2, 5),
-                m -> m != self && m.isAlive() && self.distanceToSqr(m) <= 25)) {
+        // Bound sight tests, bag comparisons and journal lookups even in a dense crowd.
+        var candidates=new java.util.ArrayList<T>(16);
+        level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(kind),
+                self.getBoundingBox().inflate(5,2,5),
+                m -> m!=self && m.isAlive() && !m.isSleeping() && self.distanceToSqr(m)<=25,
+                candidates,24);
+        int count=candidates.size();
+        int start=count>12?Math.floorMod(self.getId()+(int)(now()/80),count):0;
+        for (int i=0;i<Math.min(count,12);i++) {
+            var peer=candidates.get((i+start)%count);
             var other = neighbor.apply(peer);
             if (other == null || !other.free() || other.life.resting() || now() < other.data().getLong("NextTalk")
                     || !willing(peer) || !other.willing(self)) continue;
@@ -350,6 +382,8 @@ public final class NpcSocial {
             boolean comfortMe = mood() <= -10 && choice.bond(self.getUUID()) > 0;
             boolean comfortOther = choice.mood() <= -10 && bond(choice.self.getUUID()) > 0;
             if (!comfortMe && !comfortOther && life.approach(choice.life)) return;
+            calling.met(choice.self,comfortOther);
+            choice.calling.met(self,comfortMe);
             life.meet(choice.life, comfortMe, comfortOther);
             visit(choice, comfortMe);
             choice.visit(this, comfortOther);
@@ -396,6 +430,6 @@ public final class NpcSocial {
         return "心情 " + feeling() + "  合群 " + outgoing() + "  耐心 " + d.getInt("Patience")
                 + "  朋友 " + friends + "  心结 " + grudges
                 + (d.contains("Guarded") ? "\n经历影响  合群 " + d.getInt("Openness") + "  戒备 " + d.getInt("Guarded") : "")
-                + life.report() + family.report() + lastMemory(d) + (lessons == null ? "" : lessons.adviceReport());
+                + life.report() + family.report() + "\n"+outlook()+calling.report() + lastMemory(d) + (lessons == null ? "" : lessons.adviceReport());
     }
 }

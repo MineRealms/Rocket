@@ -17,6 +17,7 @@ gradle.afterProject { p ->
             systemProperty 'astra.residentPlayerCount', observers.toString()
             systemProperty 'astra.decisionTrial', p.providers.gradleProperty('decisionTrial').getOrElse('false')
             systemProperty 'astra.residentTrial', 'true'
+            systemProperty 'astra.contractTrial', p.providers.gradleProperty('contractTrial').getOrElse('false')
             systemProperty 'astra.settlementTrial', p.providers.gradleProperty('settlementTrial').getOrElse('false')
             systemProperty 'astra.cityTrial', p.providers.gradleProperty('cityTrial').getOrElse('false')
             systemProperty 'astra.growthTrial', p.providers.gradleProperty('growthTrial').getOrElse('false')
@@ -26,6 +27,8 @@ gradle.afterProject { p ->
             systemProperty 'astra.flightOnly', p.providers.gradleProperty('flightOnly').getOrElse('false')
             systemProperty 'astra.responseDrill', p.providers.gradleProperty('responseDrill').getOrElse('false')
             systemProperty 'astra.residentTicks', samples.toString()
+            systemProperty 'astra.residentScale', p.providers.gradleProperty('residentScale').getOrElse('200')
+            systemProperty 'astra.residentSoakSeconds', p.providers.gradleProperty('residentSoakSeconds').getOrElse('0')
             systemProperty 'astra.residentPlayers', p.providers.gradleProperty('residentPlayers').getOrElse('false')
             systemProperty 'astra.verifyResidents', p.providers.gradleProperty('verifyResidents').getOrElse('false')
             jvmArgs '-Xms512m', '-Xmx2600m', '-XX:ActiveProcessorCount=3'

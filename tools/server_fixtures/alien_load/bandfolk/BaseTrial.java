@@ -6,6 +6,7 @@ import com.gregtechceu.gtceu.common.data.GTMachines;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import java.util.UUID;
+import java.util.List;
 import net.minecraft.core.*;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -34,7 +35,7 @@ public final class BaseTrial {
     private ColonyTrial colonies;
     private final boolean expand=Boolean.getBoolean("astra.expansionTrial");
     private final BlockPos selected;
-    private boolean shorted,supplied,commissioned,obstacle;
+    private boolean shorted,supplied,commissioned,obstacle,yielded;
     private final Container stock,out;
     private final ServerLevel moon;
     private final BlockPos center;
@@ -134,6 +135,12 @@ public final class BaseTrial {
                 String joined=Response.enlist(issuer,band,electrician,true);
                 if (!electrician.getPersistentData().contains(Response.KEY)) throw new IllegalStateException(joined);
             }
+            if (Boolean.getBoolean("astra.contractTrial")) {
+                for (var words:List.of("合同 报价 1 2 1 45","合同 报价 4 2 2 60","合同 签订 2 10 40 5")) {
+                    String result=FreightTerms.configure(band,band.commander,words.split(" "),space.getGameTime());
+                    if (!result.startsWith("已报价") && !result.startsWith("合同有效")) throw new AssertionError(result);
+                }
+            }
             PlanetSupply.configure(player,band,new String[]{"基地","联运","开"});
         }
     }
@@ -175,6 +182,12 @@ public final class BaseTrial {
 
     public static void reloaded(ServerLevel moon,UUID owner,BlockPos b) {
         var rules=BandData.get(moon).owned(owner).workOrder.getCompound("Office").getList("Rules",10);
+        if (Boolean.getBoolean("astra.contractTrial")) {
+            var terms=rules.getCompound(1).getCompound("Terms");
+            if (terms.getLong("Accepted")!=10 || terms.getLong("Spent")!=40
+                    || rules.getCompound(3).getLong("Fulfilled")!=10) throw new AssertionError("Lost contract "+terms);
+            LogUtils.getLogger().info("CONTRACT50_RELOAD_OK signed=10 spent=40 oneRetained=1");
+        }
         if (BandData.get(moon).owned(owner).workOrder.getCompound("Job").getBoolean("Active") || !rules.getCompound(2).getBoolean("Done") || rules.getCompound(1).getLong("Stored")!=9)
             throw new IllegalStateException("lost work progress");
         var band=BandData.get(moon).owned(owner);
@@ -305,13 +318,28 @@ public final class BaseTrial {
             }
             if (shorted && !supplied && tick>=180) {
                 stock.setItem(3,new ItemStack(LinePlan.resolve("gtceu:tin_double_cable")));
+                if (electrician!=null && Boolean.getBoolean("astra.contractTrial")) {
+                    electrician.getNavigation().stop();
+                    electrician.moveTo(selected,0,0);
+                    LogUtils.getLogger().info("COLONY50_OCCUPIED worker={} cell={}",electrician.getUUID(),selected);
+                }
                 supplied=true;
+            }
+            if (electrician!=null && !yielded && supplied && !commissioned
+                    && "让出工位".equals(electrician.getPersistentData().getCompound(Response.KEY).getString("Task"))) {
+                yielded=true;
+                LogUtils.getLogger().info("COLONY50_YIELD tick={} worker={}",tick,electrician.getUUID());
             }
             if (!commissioned && expansion.getBoolean("Done")) {
                 var orbit=(ServerLevel)runner.level();
                 if (!shorted || !supplied || !PlanetSupply.claimed(band,orbit,selected)
                         || !(MetaMachine.getMachine(orbit,selected) instanceof SimpleTieredMachine result))
                     throw new IllegalStateException("selection or commissioning failed "+expansion);
+                if (electrician!=null && Boolean.getBoolean("astra.contractTrial")) {
+                    if (new net.minecraft.world.phys.AABB(selected).intersects(electrician.getBoundingBox()))
+                        throw new IllegalStateException("Machine installed on volunteer");
+                    LogUtils.getLogger().info("COLONY50_CLEAR_OK worker={} cell={} at={}",electrician.getUUID(),selected,electrician.position());
+                }
                 machine=result;
                 if (!cycle) machine.energyContainer.setEnergyStored(machine.energyContainer.getEnergyCapacity());
                 else if (machine.energyContainer.getEnergyStored()!=0) throw new IllegalStateException("test machine should start offline");

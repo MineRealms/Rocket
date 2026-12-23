@@ -54,12 +54,14 @@ final class HandStorage {
         var partner = otherHalf(level, pos);
         if (partner != null && (!level.hasChunkAt(partner) || restricted(level, partner))) return null;
         var key = BandService.canonical(level, pos);
+        if (order && team!=null && !DockPermit.valid(level,key.pos(),team)) return null;
         for (var owner : BandData.get(level).bands()) {
             if (owner != team && (key.equals(owner.strongbox) || owner.marks.containsKey(key))) return null;
             if (!owner.workOrder.isEmpty() && (owner != team || !order)) {
                 if (PlanetSupply.claimed(owner,level,key.pos())) return null;
                 for (String role : CrewOrders.SITES)
-                    if (owner.workOrder.contains(role) && CrewOrders.samePlace(owner.workOrder.getCompound(role), level, key.pos()))
+                    if (owner.workOrder.contains(role) && CrewOrders.samePlace(owner.workOrder.getCompound(role), level, key.pos())
+                            && !(order && team!=null && DockPermit.paired(level,key.pos(),role,team,owner)))
                         return null;
             }
         }

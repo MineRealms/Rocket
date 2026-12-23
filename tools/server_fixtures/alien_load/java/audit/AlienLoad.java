@@ -32,7 +32,53 @@ public final class AlienLoad {
     private static final String[] TYPES = {"lunar_villager", "pump_engineer", "ice_porter", "mars_city_grower",
             "venus_resident", "mercury_solar_clerk", "europa_medusan", "proxima_grove_tender",
             "proxima_ant_scout", "proxima_ant_grower"};
-    private static final int[] TIERS = {0, 20, 80, 200};
+    private static final int SCALE=Integer.getInteger("astra.residentScale",200);
+    private static final int[] TIERS = SCALE>=1000?new int[]{0,20,80,200,500,1000}:
+            SCALE>=500?new int[]{0,20,80,200,500}:new int[]{0,20,80,200};
+    private static final int WIDTH=SCALE>=1000?8:SCALE>=500?5:4;
+    private static final long SOAK=Math.min(86400,Math.max(0,Integer.getInteger("astra.residentSoakSeconds",0)));
+    private static long soakStart;
+    private static int windows;
+
+    private static long openingBalance(net.minecraft.nbt.CompoundTag life) {
+        // Paid and earned are measured in emeralds. Bought and supplied count items,
+        // including gifts and purchases whose prices are not necessarily one.
+        return life.getInt("Purse")+life.getLong("CoinsPaid")-life.getLong("CoinsEarned");
+    }
+    // Keep the contact drill outside the measured resident roster and factory pads.
+    private static PathfinderMob sentry, intruder;
+    private static boolean combat;
+    private static void contact(ServerLevel level) {
+        if (responseTicks==100) {
+            var at=new BlockPos(16,176,56);
+            for (var p:BlockPos.betweenClosed(at.offset(-5,-1,-5),at.offset(5,-1,5)))
+                level.setBlockAndUpdate(p,Blocks.STONE.defaultBlockState());
+            var id=ResourceLocation.parse(IA.MODID+":venus_resident");
+            sentry=(PathfinderMob)ForgeRegistries.ENTITY_TYPES.getValue(id).create(level);
+            intruder=net.minecraft.world.entity.EntityType.HUSK.create(level);
+            sentry.moveTo(at,0,0);
+            sentry.setPersistenceRequired();
+            sentry.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND,new ItemStack(Items.IRON_SWORD));
+            intruder.moveTo(at.east(),0,0);
+            intruder.setPersistenceRequired();
+            level.addFreshEntity(sentry);
+            level.addFreshEntity(intruder);
+        }
+        if (responseTicks==113 && intruder.isAlive() && sentry.isAlive()) {
+            intruder.setTarget(sentry);
+            intruder.doHurtTarget(sentry);
+        }
+        if (sentry!=null && !combat && intruder.getHealth()<intruder.getMaxHealth()
+                && (intruder.getLastHurtByMob()==sentry || sentry.getLastHurtMob()==intruder)) {
+            combat=true;
+            LogUtils.getLogger().info("ALIEN_CONTACT_OK world={} defender={} dealt={} ticks={}",
+                    level.dimension().location(),sentry.getType(),intruder.getMaxHealth()-intruder.getHealth(),responseTicks-100);
+        }
+        if (responseTicks==300) {
+            sentry.discard();intruder.discard();sentry=null;intruder=null;
+        }
+    }
+    private static final java.util.ArrayList<long[]> measured=new java.util.ArrayList<>();
     private static final long[] samples = new long[Integer.getInteger("astra.residentTicks", 400)];
     private static final List<PathfinderMob> crowd = new ArrayList<>();
     private static int tier, tick = -1;
@@ -64,6 +110,7 @@ public final class AlienLoad {
                 }
                 case 50 -> TrialAreas.release();
             }
+            if (SCALE>=500 && responseTicks>=100 && responseTicks<=300) contact(level);
             if (Boolean.getBoolean("astra.growthTrial") && !growthDone && responseTicks>=26) {
                 if (growth==null) growth=Class.forName("cn.minerealms.astracivilization.bandfolk.GrowthTrial")
                         .getConstructor(ServerLevel.class).newInstance(level);
@@ -115,7 +162,7 @@ public final class AlienLoad {
     private static cn.minerealms.ImmersiveAstra.freight.PlanetTrial planet;
     private static final Object[] paths = new Object[TIERS[TIERS.length - 1]];
     private static BlockPos center(int group) {
-        return new BlockPos((group % 4) * 24, -60, (group / 4) * 24);
+        return new BlockPos((group % WIDTH) * 24, -60, (group / WIDTH) * 24);
     }
 
     // Opt-in fixture profiler. Sample slow ticks off the server thread, and include
@@ -239,7 +286,7 @@ public final class AlienLoad {
                     if (!book.isEmpty()) records++;
                     if (mob.getPersistentData().contains("TrialMoney")) {
                         var life=book.getCompound("Life");
-                        if (life.getInt("Purse")+life.getInt("Bought")!=mob.getPersistentData().getInt("TrialMoney"))
+                        if (openingBalance(life)!=mob.getPersistentData().getInt("TrialMoney"))
                             throw new AssertionError("Incorrect personal allowance after reload "+mob.getUUID());
                         ledgers++;
                     }
@@ -260,7 +307,11 @@ public final class AlienLoad {
                         for (int n = 0; n < history.size(); n++) {
                             var eventRecord = history.getCompound(n);
                             if (eventRecord.getString("Event").equals("HURT") && other.equals(eventRecord.getUUID("Other"))
-                                    && new ResidentMind(mob).social.bond(other) < 0) remembered = true;
+                                    && ties.getCompound(other.toString()).getInt("Grudge")>0
+                                    && (SOAK==0 ? new ResidentMind(mob).social.bond(other)<0
+                                        : mob.getPersistentData().contains("TrialBond") &&
+                                          new ResidentMind(mob).social.bond(other)==mob.getPersistentData().getInt("TrialBond")))
+                                remembered = true;
                         }
                     }
                 }
@@ -282,7 +333,7 @@ public final class AlienLoad {
             level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, event.getServer());
             level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, event.getServer());
             level.setDayTime(2000);
-            for (int x = -2; x <= 6; x++) for (int z = -2; z <= 5; z++)
+            for (int x = -2; x <= WIDTH*3/2; x++) for (int z = -2; z <= (SCALE>=500?WIDTH*3/2:5); z++)
                 level.setChunkForced(x, z, true);
             if (Boolean.getBoolean("astra.residentPlayers")) {
                 int observers=Integer.getInteger("astra.residentPlayerCount",2);
@@ -347,8 +398,8 @@ public final class AlienLoad {
             if (life.contains("Purse")) {
                 purses++;
                 trades+=life.getInt("Bought");
-                if (life.getInt("Purse")+life.getInt("Bought")!=1) throw new AssertionError("Duplicate budget");
-                mob.getPersistentData().putInt("TrialMoney",1);
+                if (openingBalance(life)!=mob.getPersistentData().getInt("TrialMoney"))
+                    throw new AssertionError("Incorrect trading balance "+mob.getUUID());
             }
             supplied+=life.getInt("Supplied");
             if (life.contains("Hobby")) {
@@ -368,6 +419,26 @@ public final class AlienLoad {
         LogUtils.getLogger().info("ALIEN_SOCIAL connected={} histories={} hobbies={} types={} activities={}",
                 connected, stories, hobbies, interests.size(), activeLives);
         LogUtils.getLogger().info("ALIEN_MARKET purses={} purchases={} supplied={}",purses,trades,supplied);
+        if (SOAK>0 && tier==TIERS.length-1) {
+            if (soakStart==0) {
+                soakStart=wall;
+                level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(true,event.getServer());
+            }
+            measured.add(samples.clone());
+            long span=(System.nanoTime()-soakStart)/1_000_000_000L;
+            LogUtils.getLogger().info("ALIEN_SOAK window={} seconds={} target={} active={}",++windows,span,SOAK,active);
+            if (span<SOAK) {
+                walking=routes=0;
+                ages=crowd.stream().mapToInt(mob->mob.tickCount).toArray();
+                tick=0;
+                return;
+            }
+            long[] all=measured.stream().flatMapToLong(Arrays::stream).sorted().toArray();
+            LogUtils.getLogger().info("ALIEN_SOAK_END seconds={} ticks={} TPS={} avg={} p95={} p99={} max={} slow={}",
+                    span,all.length,all.length*1.0/span,Arrays.stream(all).average().orElseThrow()/1e6,
+                    all[all.length*95/100]/1e6,all[all.length*99/100]/1e6,all[all.length-1]/1e6,
+                    Arrays.stream(all).filter(n->n>50000000).count());
+        }
         if (++tier == TIERS.length) {
             if (Boolean.getBoolean("astra.responseDrill") && !verified)
                 throw new AssertionError("Factory and habitat drills not completed within sampling time");
@@ -375,6 +446,9 @@ public final class AlienLoad {
             var subject = new ResidentMind(crowd.get(0)).social;
             if (!subject.offended(crowd.get(1), false) || subject.offended(crowd.get(1), false))
                 throw new AssertionError("Attack did not register exactly once");
+            // Two hours of cooperation can leave a positive net bond even after
+            // an offence. Verify the real score as well as its grudge and cause.
+            crowd.get(0).getPersistentData().putInt("TrialBond",subject.bond(crowd.get(1).getUUID()));
             LogUtils.getLogger().info("ALIEN_TRIAL_END");
         } else begin(level);
     }
@@ -400,7 +474,9 @@ public final class AlienLoad {
                 var bunch=new ItemStack(Items.WHEAT,3);
                 level.setBlockAndUpdate(mob.blockPosition().north(),Blocks.CRAFTING_TABLE.defaultBlockState());
                 for (int n=0;n<3;n++) ResidentBehavior.sponsor(mob,bunch);
-            } else ResidentBehavior.sponsor(mob,new ItemStack(Items.EMERALD));
+            } else if (ResidentBehavior.sponsor(mob,new ItemStack(Items.EMERALD))) {
+                mob.getPersistentData().putInt("TrialMoney",1);
+            }
             crowd.add(mob);
         }
         walking = routes = 0;

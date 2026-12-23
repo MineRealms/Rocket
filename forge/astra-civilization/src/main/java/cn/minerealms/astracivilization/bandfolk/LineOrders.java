@@ -22,7 +22,7 @@ final class LineOrders {
     }
     private static final Map<ServerPlayer,Draft> drafts = new WeakHashMap<>();
     private static final Map<ServerPlayer,GlobalPos> corners = new WeakHashMap<>();
-    private static final Set<String> COMMANDS = Set.of("蓝图","设计","规划","框选","记录","预览","旋转","材料","开工","收图","删除蓝图");
+    private static final Set<String> COMMANDS = Set.of("蓝图","设计","规划","工艺","试车","联检","试车报告","框选","记录","预览","旋转","材料","开工","收图","删除蓝图");
     private LineOrders() {}
 
     static boolean handles(String cmd) { return COMMANDS.contains(cmd); }
@@ -174,6 +174,7 @@ final class LineOrders {
             var library = book.getCompound(LIBRARY);
             String name = words.length>1 ? words[1] : "";
             switch (words[0]) {
+                case "试车","联检","试车报告" -> { return say(p,CommissionGT.command(p,band,words)); }
                 case "蓝图" -> {
                     var menu = Component.literal("对准地面上表面，点击预览");
                     for (String preset : LinePlan.PRESETS) menu.append(button(preset,"预览 "+preset));
@@ -181,6 +182,7 @@ final class LineOrders {
                     p.sendSystemMessage(menu);
                     say(p,"从原料反推整条产线 /ia crew 规划 铜线 16 粗铜 LV。多种原料用 + 分开。");
                     say(p,"按目标产量设计例子 /ia crew 设计 铜线 120 LV。单位为件/分钟。");
+                    say(p,"带储罐的工位 /ia crew 工艺 配方ID LV。登记设备后 /ia crew 联检 机器 配方ID，持目标样品用 试车，结果用 试车报告。");
                     return say(p,"预设默认 LV，可用 /ia crew 预览 拉丝线 MV。复制设备请对准两角分别输入 /ia crew 框选 和 /ia crew 记录 名称");
                 }
                 case "收图" -> {
@@ -218,7 +220,7 @@ final class LineOrders {
                     BandData.get(level).setDirty();
                     return say(p,"已移除蓝图 "+name+"，不拆除任何设备");
                 }
-                case "预览", "设计", "规划" -> {
+                case "预览", "设计", "规划", "工艺" -> {
                     boolean designing = !words[0].equals("预览");
                     boolean saved = !designing && library.contains(name);
                     LinePlan plan;
@@ -226,7 +228,12 @@ final class LineOrders {
                         // An invalid or over-budget request must not leave a different design ready to start.
                         hide(p);
                         String problem;
-                        if (words[0].equals("规划")) {
+                        if (words[0].equals("工艺")) {
+                            var station=WetDesignGT.design(level,p.getMainHandItem(),words);
+                            station.describe(p);
+                            plan=station.plan();
+                            problem=station.problem();
+                        } else if (words[0].equals("规划")) {
                             var chain=ChainDesignGT.design(level,p.getMainHandItem(),words,band);
                             chain.describe(p);
                             plan=chain.plan();

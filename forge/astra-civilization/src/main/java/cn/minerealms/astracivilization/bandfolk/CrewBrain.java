@@ -37,7 +37,11 @@ final class CrewBrain {
     }
 
     void propose(Goal goal,String slot,Runnable task) {
-        choices.add(new Intent(goal,0,slot,task));
+        propose(goal,0,slot,task);
+    }
+
+    void propose(Goal goal,int deadline,String slot,Runnable task) {
+        choices.add(new Intent(goal,deadline,slot,task));
         remaining.merge(slot,1,Integer::sum);
     }
 

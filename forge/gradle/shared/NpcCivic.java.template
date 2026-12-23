@@ -28,6 +28,20 @@ final class NpcCivic {
     private final PathfinderMob self;
     private Supplier<String> community=()->"";
     private boolean diplomat;
+    private java.util.function.ObjIntConsumer<PathfinderMob> trade;
+
+    void contact(java.util.function.ObjIntConsumer<PathfinderMob> visit) { trade=visit; }
+    void wake() {next=now()+1+(self.getId()&127);}
+
+    // A last-visit badge cannot authorise trade after a move or a change of employer.
+    boolean present() {
+        if (!diplomat || !calm(self)) return false;
+        String home=community.get();
+        if (home.isEmpty() || home.startsWith("Crew/")) return false;
+        var pass=self.getPersistentData().getCompound(BADGE);
+        return home.equals(pass.getString("Town")) && now()>=pass.getLong("At") && now()-pass.getLong("At")<=800
+                && self.level().dimension().location().toString().equals(pass.getString("World"));
+    }
     private long next;
     private static final String[] TECHS={"烘焙","冶铜","救护","物流"};
 
@@ -201,7 +215,7 @@ final class NpcCivic {
     }
 
     // Called through the existing availability gate. Neighbours can only exchange
-    // advice after a mutual daytime visit. Never alter targets or touch their bags.
+    // advice after a mutual daytime visit. Cash sales require a second confirmation by both parties.
     void visit(boolean machine,java.util.function.IntSupplier quantity) {
         if (now()<next || !(self.level() instanceof ServerLevel level) || !calm(self)) return;
         next=now()+600+(self.getId() & 63);
@@ -236,6 +250,8 @@ final class NpcCivic {
                     || b.contains("At") && now()-b.getLong("At")<1200) continue;
             receive(local,foreign,peer,a,now());
             receive(foreign,local,code,b,now());
+            int confidence=Math.min(a.getInt("Trust"),b.getInt("Trust"));
+            if (confidence>=2 && trade!=null) trade.accept(other,confidence);
             return;
         }
     }
@@ -247,8 +263,8 @@ final class NpcCivic {
         String trade=contact.isEmpty()?"":now()<contact.getLong("Hold")?"暂停往来":
                 now()-contact.getLong("At")>=48000?"疏远":switch (contact.getInt("Trust")) {
                     case 1 -> "初识";
-                    case 2 -> "互通需求";
-                    case 3 -> "互授技艺";
+                    case 2 -> "互通需求，可议价";
+                    case 3 -> "互授技艺，优先互市";
                     default -> "冷淡";
                 };
         return "\n市况  "+(machine?"铜锭":"口粮")+"需求 "+pressure(t,topic(machine),now())

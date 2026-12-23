@@ -148,7 +148,13 @@ final class CrewOrder {
         if (HandStorage.inReach(level, hand, pos)) {
             hand.getNavigation().stop();
             hand.jobs.routeTicks = 0;
-            return true;
+            hand.brain.arrived(pos);
+            // Assembly points and merely inspecting a location never reserve it.
+            return switch(key) {
+                case "机器","流体输入仓","物品输入","输出总线","流体输出仓","供氧机","接电点","发货总线","收货口","维护仓" ->
+                        port(key,pos);
+                default -> true;
+            };
         }
         if (!pos.equals(hand.jobs.routeTarget)) {
             hand.jobs.routeTarget = pos;
@@ -156,6 +162,11 @@ final class CrewOrder {
         }
         if (hand.brain.routeDeferred(pos) || ++hand.jobs.routeTicks > 48 || !pos.closerToCenterThan(hand.position(),48)) {
             hand.jobs.routeTicks = 0;
+            if (hand.brain.congested(pos)) {
+                actor.putString("Message",key+" 通道拥挤，等候绕行 "+pos.toShortString());
+                hand.jobs.dispatchAfter=now+8;
+                return false;
+            }
             blockedRoute=true;
             pause(key + " 无安全通道，请玩家清障或打开通道 " + pos.toShortString());
             return false;
@@ -165,17 +176,26 @@ final class CrewOrder {
         return false;
     }
 
+    private boolean port(String key,BlockPos pos) {
+        if (HandJobs.turn(level,pos,hand)) return true;
+        actor.putString("Message",key+" 正在交接，原货保留 "+pos.toShortString());
+        hand.jobs.dispatchAfter=now+2;
+        return false;
+    }
+
     Container box(String key) {
         if (!reach(key)) return null;
         var pos = site(key);
         var inventory = HandStorage.forOrder(level, band, pos);
         if (inventory == null || !HandStorage.unlocks(level, pos, hand)
-                || !HandJobs.availableTo(level, pos, hand) || !CrewSpace.mayUse(level, pos, band.commander)) {
-            pause(key + " 被锁定、占用或未授权 " + pos.toShortString());
+                || !CrewSpace.mayUse(level, pos, band.commander)) {
+            pause(key + " 被锁定或未授权 " + pos.toShortString());
             return null;
         }
+        if (!port(key,pos)) return null;
         NpcStorageLids.open(level, pos, hand);
         ZombieChestOwnership.recordUse(level, pos);
+        WorkEvidence.see(this,key,pos,inventory);
         return inventory;
     }
 
@@ -188,7 +208,7 @@ final class CrewOrder {
     }
 
     int reserve(String key, ItemStack sample) {
-        int protectedStock=reserve(book,key,sample);
+        int protectedStock=Math.max(reserve(book,key,sample),DockPermit.reserve(this,key,sample));
         if (key.equals(job.getString("ProtectedSource")) && same(product,sample))
             protectedStock=Math.max(protectedStock,job.getInt("ProtectedQuantity"));
         if (!job.contains("Depot")) return protectedStock;
@@ -247,7 +267,10 @@ final class CrewOrder {
             return 0;
         }
         held.shrink(accepted);
-        if (accepted>0) TaskTrace.progress(this);
+        if (accepted>0) {
+            if (slot==8 && held.isEmpty()) ToolReturn.settled(this);
+            TaskTrace.progress(this);
+        }
         return accepted;
     }
 
@@ -324,13 +347,14 @@ final class CrewOrder {
                 if (dest == null) return;
                 int missing = Math.max(0, job.getInt("Count") - count(dest, product));
                 int moved = put(dest, 0, missing);
+                if (job.contains("Trial")) job.putInt("TrialStored",job.getInt("TrialStored")+moved);
                 missing -= moved;
                 job.putInt("Need", missing);
                 if (!bag.getItem(0).isEmpty()) {
                     if (missing == 0) stage("余料");
                     else pause("交付箱已满 " + site("交付箱").toShortString());
                 } else if (job.getInt("Pending") > 0) stage("收线");
-                else if (missing == 0) ready();
+                else if (missing == 0 || job.contains("Trial")) ready();
                 else stage("清点");
             }
             case "余料" -> {
@@ -339,6 +363,7 @@ final class CrewOrder {
                 if (dest == null) return;
                 put(dest, 0, 64);
                 if (!bag.getItem(0).isEmpty()) pause("成品仓已满，请腾出位置");
+                else if (job.contains("Trial")) complete();
                 else if (job.getInt("Pending") > 0) stage("收线");
                 else stage("清点");
             }
@@ -391,7 +416,14 @@ final class CrewOrder {
                         || job.contains("Line") && (!(level.getPlayerByUUID(job.getUUID("Issuer")) instanceof net.minecraft.server.level.ServerPlayer builder)
                         || !level.mayInteract(builder,pos) || HandStorage.locked(level,pos))
                         || HandStorage.streetBin(level,pos)) planner.fail(choice,SupplyPlan.Failure.DENIED);
-                else if (!HandJobs.availableTo(level,pos,hand)) planner.fail(choice,SupplyPlan.Failure.BUSY);
+                else if (!HandJobs.turn(level,pos,hand)) {
+                    if (!planner.hasAlternative()) {
+                        actor.putString("Message",key+" 正在交接，等待轮到取货 "+pos.toShortString());
+                        hand.jobs.dispatchAfter=now+2;
+                        return null;
+                    }
+                    planner.fail(choice,SupplyPlan.Failure.BUSY);
+                }
                 else {
                     NpcStorageLids.open(level,pos,hand);
                     ZombieChestOwnership.recordUse(level,pos);
@@ -403,13 +435,15 @@ final class CrewOrder {
                         if (available < (partial ? 1 : missing)) continue;
                         int moved = take(key,box,item,missing,slot);
                         if (moved <= 0) continue;
+                        if (need==SupplyPlan.Need.CUTTER) ToolReturn.borrowed(this,pos,slot);
                         actor.putString("LastSupply",key);
                         planner.success(choice);
                         if (partial || moved == missing) return key;
                         pause("实领数量发生变化，保留已领物资并复查");
                         return null;
                     }
-                    planner.fail(choice,SupplyPlan.Failure.EMPTY);
+                    planner.fail(choice,need==SupplyPlan.Need.CUTTER && ToolReturn.out(level,pos)
+                            ? SupplyPlan.Failure.LOAN : SupplyPlan.Failure.EMPTY);
                 }
             }
             if (planner.hasAlternative()) return null;
@@ -429,6 +463,7 @@ final class CrewOrder {
     }
 
     void complete() {
+        if (job.contains("Trial") && ModList.get().isLoaded("gtceu")) { CommissionGT.finish(this); return; }
         if (job.hasUUID("Rule")) FactoryOffice.finish(this);
         stage("完成");
         receipt();

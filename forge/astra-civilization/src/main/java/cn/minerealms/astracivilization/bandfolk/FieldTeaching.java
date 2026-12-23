@@ -20,7 +20,7 @@ import static cn.minerealms.astracivilization.bandfolk.BandData.Band;
 @Mod.EventBusSubscriber(modid="bandfolk")
 final class FieldTeaching {
     private static final Map<ServerPlayer,FieldTeaching> watching=new WeakHashMap<>();
-    private static final String SKILLS="BandfolkProcedures";
+    static final String SKILLS="BandfolkProcedures";
     private final UUID team,worker;
     private final String dimension,mode;
     private final long until;
@@ -136,7 +136,11 @@ final class FieldTeaching {
             methods.putUUID(id,p.getUUID());
         }
         skills.put("Methods",methods);
-        for (String id:lesson.recipes) ProcedureMemory.teach(p.serverLevel(),skills,id);
+        for (String id:lesson.recipes) {
+            ProcedureMemory.teach(p.serverLevel(),skills,id);
+            if (lesson.mode.equals("调机") && p.pick(6,1,false) instanceof net.minecraft.world.phys.BlockHitResult hit)
+                MethodTrial.teach(p.serverLevel(),b,skills,id,hit.getBlockPos(),p.getMainHandItem());
+        }
         h.getPersistentData().put(SKILLS,skills);
         watching.remove(p);
         return "已学会 "+lesson.recipes+"，协作或生产时会优先考虑，仍须备齐材料";

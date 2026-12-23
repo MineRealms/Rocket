@@ -360,6 +360,9 @@ final class Workshop {
                 continue;
             }
             boolean gone=w.now-claim.getLong("Heartbeat")>120 || w.band.effectiveOrder(id)!=BandData.Order.WORK;
+            if ("送回".equals(claim.getString("Task")) && w.level.getEntity(id) instanceof HandEntity carrier
+                    && (carrier.getHealth()<=.4f*carrier.getMaxHealth() || carrier.recovery.urgent() || Response.onDuty(carrier))
+                    && relay(key,carrier,claim)) return true;
             if (gone && !claim.getString("Task").equals("送回")) {
                 w.job.remove(key);
                 memories.remove(claim.getString("Site"));
@@ -369,6 +372,54 @@ final class Workshop {
         }
         if (waiting==null) return false;
         w.actor.putString("Message",waiting);
+        return true;
+    }
+
+    /** Relieve an injured runner. Only the existing leader may take over,
+     * and only the current, uncredited remainder moves. An unloaded or off-duty
+     * carrier keeps both the freight and the original reservation. */
+    private boolean relay(String role,HandEntity carrier,CompoundTag claim) {
+        if (!"A".equals(w.role) || carrier==w.hand || !carrier.isAlive() || carrier.isPassenger()
+                || carrier.isTrading() || w.hand.recovery.urgent() || !w.hand.isAlive()
+                || w.band.effectiveOrder(carrier.getUUID())!=BandData.Order.WORK
+                || w.band.effectiveOrder(w.hand.getUUID())!=BandData.Order.WORK
+                || !w.band.commander.equals(carrier.commander()) || !w.band.commander.equals(w.hand.commander())
+                || !w.job.hasUUID("Issuer") || !w.band.canManage(w.job.getUUID("Issuer"))
+                || !w.job.hasUUID("Team") || !w.band.commander.equals(w.job.getUUID("Team"))
+                || !w.job.getBoolean("Active") || !CrewOrder.matches(w.job,"A",w.hand.getUUID())
+                || !w.bag.getItem(slot).isEmpty() || claim.getBoolean("Done") || claim.contains("Relay")
+                || w.actor.contains("Claim") || !safe(BOX)
+                || !net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(w.level,w.hand)
+                || !net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(w.level,carrier)) return false;
+        var held=carrier.jobs.freight.getItem(5);
+        var expected=ItemStack.of(claim.getCompound("Item"));
+        var reserved=ItemStack.of(claim.getCompound("Reserved"));
+        if (held.isEmpty() || !CrewOrder.same(held,expected) || held.getCount()!=expected.getCount()
+                || !CrewOrder.same(reserved,held) || reserved.getCount()<held.getCount()) return false;
+        var point=carrier.blockPosition();
+        if (!w.level.hasChunkAt(point) || !CrewSpace.mayUse(w.level,point,w.band.commander)) return false;
+        if (w.hand.distanceToSqr(carrier)>9 || !w.hand.hasLineOfSight(carrier)) {
+            if (point.closerToCenterThan(w.hand.position(),24) && !w.hand.brain.routeDeferred(point)) {
+                w.actor.putString("Message","前往接应 "+carrier.getName().getString()+" "+point.toShortString());
+                w.hand.brain.walkToStorage(point,1.05);
+                return true;
+            }
+            return false;
+        }
+        // Server thread, no callbacks or parallel operations between debit and credit.
+        w.bag.setItem(slot,carrier.jobs.freight.removeItemNoUpdate(5));
+        claim.putUUID("Relay",carrier.getUUID());
+        claim.putLong("From",w.hand.blockPosition().asLong());
+        claim.putLong("Heartbeat",w.now);
+        claim.putLong("Pulse",w.now);
+        claim.remove("Leg");
+        w.actor.put("Claim",claim);
+        w.job.remove(role);
+        w.job.putInt("RelayCount",w.job.getInt("RelayCount")+1);
+        w.actor.putString("Message","已接手 "+label(held)+"，送回协作箱");
+        w.hand.getNavigation().stop();
+        w.hand.jobs.routeTicks=0;
+        w.receipt();
         return true;
     }
 

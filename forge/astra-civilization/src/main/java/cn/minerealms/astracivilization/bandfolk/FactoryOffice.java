@@ -189,13 +189,17 @@ final class FactoryOffice {
     static void tick(ServerLevel world,Band band) {
         var book=band.workOrder;
         var o=book.getCompound("Office");
-        if (!o.getBoolean("Run") && (!o.contains("Network") || o.getBoolean("Network"))) return;
+        if (!o.getBoolean("Run") && !o.contains("Network")) return;
         long now=world.getGameTime();
-        if (Math.floorMod(now+band.commander.hashCode(),40)!=0) return;
+        if (!OfficeClock.ready(world,band.commander,now)) return;
+        if (!o.getBoolean("Run")) {
+            // Reconcile cargo already in flight even if the owner paused production.
+            PlanetNetwork.tick(world,band,o,now);
+            return;
+        }
         ColonyGrowth.tick(world,band,o,now);
         ColonyCharter.tick(world,band,o,now);
         PlanetNetwork.tick(world,band,o,now);
-        if (!o.getBoolean("Run")) return;
         var board=book.getCompound("Job");
         var jobs=FactoryFleet.jobs(board);
         if (board.getBoolean("Active") && (jobs.stream().anyMatch(j->j.getBoolean("Active") && !FactoryFleet.parallel(j))
@@ -206,7 +210,7 @@ final class FactoryOffice {
         for (var raw:o.getList("Rules",10)) {
             var r=(CompoundTag)raw;
             if (ColonyGrowth.paused(r) || r.hasUUID("City") && !r.contains("Cells")) continue;
-            if (r.hasUUID("Port") && (!o.getBoolean("Network") || r.getBoolean("Hold") || !PlanetNetwork.bound(r))) continue;
+            if (r.hasUUID("Port") && (!o.getBoolean("Network") || r.getBoolean("Hold") || !PlanetNetwork.bound(r) && r.getInt("DockBalance")<=0)) continue;
             if (!r.contains("Depot") && !standard || r.getBoolean("Done") || !band.canManage(r.getUUID("Issuer"))
                     || r.getLong("After")>now) continue;
             if (jobs.stream().anyMatch(j->j.getBoolean("Active") && PlanetSupply.overlaps(r,j))) continue;

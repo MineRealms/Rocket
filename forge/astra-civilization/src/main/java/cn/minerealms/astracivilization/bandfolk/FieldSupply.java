@@ -64,7 +64,8 @@ final class FieldSupply {
             } else {
                 hand.getNavigation().stop();
                 var box = stock(level,hand,band,pos,backup);
-                if (box == null) plan.fail(s,Failure.DENIED);
+                if (box == null) plan.fail(s,HandJobs.availableTo(level,pos,hand)?Failure.DENIED:Failure.BUSY);
+                else if (!HandJobs.turn(level,pos,hand)) plan.fail(s,Failure.BUSY);
                 else {
                     NpcStorageLids.open(level,pos,hand);
                     ZombieChestOwnership.recordUse(level,pos);

@@ -65,6 +65,14 @@ final class HandBrain {
     private BlockPos destination, stay;
     private final LinkedHashMap<BlockPos, Integer> blockedDestinations = new LinkedHashMap<>();
     private Path directedPath;
+    private final NpcStoragePath.Progress errands = new NpcStoragePath.Progress();
+
+    boolean congested(BlockPos pos) { return errands.congested(pos); }
+
+    void arrived(BlockPos pos) {
+        blockedDestinations.remove(pos);
+        errands.clear();
+    }
     private ItemEntity supply;
     private Path supplyRoute;
     private LivingEntity lockedTarget;
@@ -809,7 +817,7 @@ final class HandBrain {
 
     void resumeAfterEscape() {
         // A route rejected from the pit floor may now be reachable. Keep the order and cargo.
-        blockedDestinations.clear();
+        blockedDestinations.clear(); errands.clear();
         destination = null;
         directedPath = null;
         nextDecision = nextPath = 0;
@@ -829,22 +837,29 @@ final class HandBrain {
     }
 
     boolean routeDeferred(BlockPos pos) {
-        return hand.tickCount < blockedDestinations.getOrDefault(pos, 0);
+        return hand.tickCount < blockedDestinations.getOrDefault(pos, 0)
+                || hand.level() instanceof ServerLevel level && errands.deferred(level,hand,pos);
     }
 
     private boolean walk(BlockPos pos, double speed, boolean storage, @Nullable BlockPos other) {
         if (pos == null || !hand.blockPosition().closerThan(pos, 48.01) || !hand.level().hasChunkAt(pos)) return false;
         var navigation = hand.getNavigation();
+        if (storage && hand.level() instanceof ServerLevel level && !routeDeferred(pos)
+                && errands.repath(level,hand,pos,pos.equals(destination) ? directedPath : null)) nextPath=hand.tickCount;
         if (!navigation.isDone() && navigation.getPath() == directedPath && pos.equals(destination)) return true;
         if (hand.tickCount < nextPath || routeDeferred(pos)) return false;
         // A hop over a machine can leave the worker airborne at the next pickup.
         // A missing path on this tick says nothing about the route from the landing.
         if (storage && navigation instanceof NpcGroundNavigation ground && !ground.readyForWorkPath()) return false;
-        var path = other != null ? NpcStoragePath.approach((ServerLevel) hand.level(), hand, pos, other)
+        Path path=storage ? errands.alternate((ServerLevel) hand.level(),hand,pos,other) : null;
+        if (path==null) path = other != null ? NpcStoragePath.approach((ServerLevel) hand.level(), hand, pos, other)
                 : storage ? HandStorage.approach((ServerLevel) hand.level(), hand, pos) : navigation.createPath(pos, 1);
         if (path == null || !path.canReach() || !navigation.moveTo(path, speed)) {
-            if (blockedDestinations.size() >= 8) blockedDestinations.remove(blockedDestinations.keySet().iterator().next());
-            blockedDestinations.put(pos.immutable(), hand.tickCount + 100);
+            if (storage) errands.failed((ServerLevel) hand.level(),hand,pos);
+            else {
+                if (blockedDestinations.size() >= 8) blockedDestinations.remove(blockedDestinations.keySet().iterator().next());
+                blockedDestinations.put(pos.immutable(), hand.tickCount + 100);
+            }
             nextPath = hand.tickCount + 2;
             return false;
         }
@@ -870,7 +885,7 @@ final class HandBrain {
             order=current; stay=current==Order.STAY?hand.blockPosition():null;
             chaseOrigin = null;
             if (current != Order.FOLLOW) stopAssisting();
-            blockedDestinations.clear();
+            blockedDestinations.clear(); errands.clear();
             hand.getNavigation().stop(); nextDecision=nextPath=0;
         }
     }
@@ -925,7 +940,7 @@ final class HandBrain {
         stay = null;
         destination = null;
         directedPath = null;
-        blockedDestinations.clear();
+        blockedDestinations.clear(); errands.clear();
         hand.getNavigation().stop();
         nextDecision = nextPath = 0;
     }

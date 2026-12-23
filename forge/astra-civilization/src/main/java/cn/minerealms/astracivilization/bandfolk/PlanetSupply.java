@@ -409,6 +409,12 @@ final class PlanetSupply {
     }
 
     private static CompoundTag receipt(ServerLevel level,Band band,CompoundTag rule,ItemStack item) {
+        if (!PlanetNetwork.bound(rule) && rule.getInt("DockBalance")>0) {
+            var live=PlanetNetwork.port(level,band,rule,new CompoundTag());
+            var result=new CompoundTag();
+            result.putInt("Available",FreightTerms.remaining(rule,live));
+            return result;
+        }
         var reply=FactoryOffice.query("factoryReceipt",level,pos(rule.getCompound("Destination")),band.commander,
                 item,rule.getCompound("Receipt"));
         if (reply.hasUUID("Route")) rule.putLong("Signed",reply.getLong("Signed"));
@@ -426,7 +432,15 @@ final class PlanetSupply {
         if (amount<=0 || tile==null) return ItemStack.EMPTY;
         var handler=tile.getCapability(ForgeCapabilities.ITEM_HANDLER).orElse(null);
         if (handler!=null) for (int i=0;i<handler.getSlots();i++)
-            if (CrewOrder.same(handler.getStackInSlot(i),sample)) return handler.extractItem(i,amount,false);
+            if (CrewOrder.same(handler.getStackInSlot(i),sample)) {
+                var cargo=handler.extractItem(i,amount,false);
+                if (r.contains("DockBalance")) {
+                    int left=r.getInt("DockBalance")-cargo.getCount();
+                    if (left>0) r.putInt("DockBalance",left);
+                    else r.remove("DockBalance");
+                }
+                return cargo;
+            }
         return ItemStack.EMPTY;
     }
 

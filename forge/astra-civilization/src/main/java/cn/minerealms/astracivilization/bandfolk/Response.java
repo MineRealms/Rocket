@@ -47,7 +47,7 @@ final class Response {
             if (book.getCompound("Job").getBoolean("Active")) return "开工后不能更换候选机器";
             if (!gt() || !GridPlan.supports(level,pos) || !FactoryGT.allowed(level,pos,band.commander))
                 return "请指向获授权的格雷单方块机器或电力多方块控制器";
-        } else if (key.equals("值守站")) {
+        } else if (StationWatch.STATIONS.contains(key)) {
             if (!CrewSpace.call("read",level,pos,player,band.commander).getBoolean("Known"))
                 return "请指向队长拥有的基地供氧设备";
         } else if (!safe(level,pos.above(),null) || !level.isEmptyBlock(pos.above()) || !level.isEmptyBlock(pos.above(2))
@@ -57,7 +57,7 @@ final class Response {
             for (var name:CrewOrders.SITES) {
                 var other=group.workOrder.getCompound(name);
                 if (CrewOrders.samePlace(other,level,pos) && (group!=band
-                        || (key.startsWith("机器") || key.startsWith("流体交付罐")) && !key.equals(name)))
+                        || (key.startsWith("机器") || key.startsWith("流体交付罐") || StationWatch.STATIONS.contains(key) && StationWatch.STATIONS.contains(name)) && !key.equals(name)))
                     return "该工位已登记";
             }
         }
