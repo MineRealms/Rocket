@@ -50,7 +50,8 @@ class RocketFlowVisuals(unittest.TestCase):
                 source = pack.read(f'shaders/program/{shader}.glsl')
                 self.assertEqual(source.count(b'ROCKET_VAPOR_SCATTERING'), 1)
             window = pack.read('shaders/program/deferred1.glsl')
-            self.assertLess(window.index(b'astraSkyRay(windowRay'), window.index(b'astraStationSky(windowRay)'))
+            self.assertNotIn(b'astraSkyRay', window)
+            self.assertIn(b'normalize(mat3(gbufferModelViewInverse) * nViewPos)', window)
 
     def context(self):
         try:
@@ -80,7 +81,7 @@ class RocketFlowVisuals(unittest.TestCase):
         """ + shared + """
         void main() {
             vec2 plane = (uv * 2.0 - 1.0) * vec2(16.0/9.0, 1.0) * .70;
-            vec3 ray = astraSkyRay(normalize(vec3(plane,1)), vec3(0,0,1));
+            vec3 ray = normalize(vec3(plane,1));
             result = float(astraBodyHit(ray, vec3(2.65,0,3.6)) > 0.0);
         }"""
         program = ctx.program(vertex_shader=vertex, fragment_shader=fragment)
@@ -94,7 +95,8 @@ class RocketFlowVisuals(unittest.TestCase):
         self.assertGreater(min(x), 400)
         self.assertLess(max(x), 799)
         self.assertGreater(max(y)-min(y), 120)
-        self.assertAlmostEqual(max(x)-min(x), max(y)-min(y), delta=1)
+        # A sphere away from the optical axis projects to an ellipse in a pinhole camera.
+        self.assertGreater(max(x)-min(x), max(y)-min(y))
 
     def test_ascent_diffuse_crossing(self):
         ctx = self.context()

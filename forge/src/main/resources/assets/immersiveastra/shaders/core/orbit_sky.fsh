@@ -1,6 +1,7 @@
 #version 150
 uniform mat4 SkyViewMat;
 uniform float AirHeight;
+uniform float EarthAltitudeKm;
 uniform vec3 SunDirection;
 uniform float SkyOpacity;
 uniform float MoonPhase;
@@ -22,10 +23,11 @@ out vec4 fragColor;
 #moj_import <immersiveastra:planet_sky.glsl>
 
 const float PI = 3.14159265359;
-const float EARTH = 25000.0;
-const float TOP = EARTH + 400.0;
-const vec3 BETA_R = vec3(0.0018, 0.0042, 0.0102);
-const vec3 BETA_M = vec3(0.0012);
+// All atmosphere distances are kilometres; station body centres use body radii.
+const float EARTH = 6371.0;
+const float TOP = EARTH + 100.0;
+const vec3 BETA_R = vec3(0.0058, 0.0135, 0.0331);
+const vec3 BETA_M = vec3(0.004);
 
 vec2 sphereHit(vec3 origin, vec3 direction, float radius) {
     float radial = length(origin), b = dot(origin, direction);
@@ -36,7 +38,7 @@ vec2 sphereHit(vec3 origin, vec3 direction, float radius) {
 }
 
 vec2 density(vec3 position) {
-    return exp(-max(length(position) - EARTH, 0.0) / vec2(34.0, 6.0));
+    return exp(-max(length(position) - EARTH, 0.0) / vec2(8.5, 1.2));
 }
 
 vec3 scatter(vec3 origin, vec3 view, vec3 sun, out vec3 transmission) {
@@ -127,10 +129,6 @@ vec3 groundScene(vec3 view, float hitDistance, float sceneHeight, vec3 sun) {
 void main() {
     vec3 view = normalize(worldDirection), sun = normalize(SunDirection);
     float orbitalView = AstraSceneActive > .5 ? 1.0 : smoothstep(720.0,1400.0,ReferenceAltitude);
-    if (orbitalView > 0.0 && (AstraPlanetActive == 0.0 || AstraSceneActive > .5)) {
-        vec3 forward = normalize(vec3(0,0,-1) * mat3(SkyViewMat));
-        view = normalize(mix(view,astraSkyRay(view,forward),orbitalView));
-    }
     if (AstraPlanetActive > .5 || AstraSceneActive > .5) {
         vec3 color = AstraPlanetActive > .5
                 ? astraPlanetSky(view, AstraSceneActive > .5)
@@ -139,8 +137,14 @@ void main() {
         fragColor = vec4(color, SkyOpacity);
         return;
     }
-    float progress = clamp((ReferenceAltitude - 64.0) / 1536.0, 0.0, 1.0);
-    float sceneHeight = 1536.0 * pow(progress, 2.05);
+    float orbitalSolution = smoothstep(1160.0, 1510.0, ReferenceAltitude);
+    if (orbitalSolution >= 1.0) {
+        vec3 color = astraStationSky(view);
+        color = pow(max(vec3(1.0) - exp(-color * 1.4), vec3(0.0)), vec3(1.0/2.2));
+        fragColor = vec4(color, SkyOpacity);
+        return;
+    }
+    float sceneHeight = EarthAltitudeKm;
     vec3 origin = vec3(0.0, EARTH + sceneHeight, 0.0), transmission;
     vec3 color = scatter(origin, view, sun, transmission) * (1.0 - .18*OrbitFade);
     vec2 groundHit = sphereHit(origin, view, EARTH);
@@ -173,6 +177,7 @@ void main() {
         if (orbitalView > 0.0) color += astraNebula(view) * visible * orbitalView * transmission * clearSky;
     }
     color = mix(color, vec3(dot(color,vec3(0.21,0.72,0.07))) * 0.72, weather);
+    if (orbitalSolution > 0.0) color = mix(color, astraStationSky(view), orbitalSolution);
     color = pow(max(vec3(1.0) - exp(-color * 1.4), vec3(0.0)), vec3(1.0/2.2));
     fragColor = vec4(color, SkyOpacity);
 }

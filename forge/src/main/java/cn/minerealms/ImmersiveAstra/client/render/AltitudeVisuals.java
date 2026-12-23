@@ -74,7 +74,7 @@ public final class AltitudeVisuals {
     private static double height(Camera camera) {
         var player = Minecraft.getInstance().player;
         if (player != null && player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity cabin)
-            return Math.max(0,cabin.distanceUp(cabin.getY()));
+            return EarthOrbitVisuals.elevatorAscentCoordinate();
         return ClientStationScene.active()||ShaderpackBridge.lunarSurface(Minecraft.getInstance().level.dimension())?ClientFlightState.transitionAltitude():EarthOrbitVisuals.altitude(camera.getPosition().y, Minecraft.getInstance().level.dimension());
     }
 
@@ -239,7 +239,7 @@ public final class AltitudeVisuals {
             if (ShaderpackBridge.vacuum(level.dimension())) return true;
             return (EarthOrbitVisuals.supported(level.dimension())||ShaderpackBridge.lunarSurface(level.dimension()))
                     && (EarthOrbitVisuals.orbit(level.dimension()) || ShaderpackBridge.lunarSurface(level.dimension())
-                    || AscentProfile.clouds(camY) <= 0.001f);
+                    || AscentProfile.clouds(EarthOrbitVisuals.weatherAltitude(camY)) <= 0.001f);
         }
 
         @Override
@@ -247,7 +247,7 @@ public final class AltitudeVisuals {
                                          double camX, double camY, double camZ) {
             if (ShaderpackBridge.vacuum(level.dimension())) return true;
             return (EarthOrbitVisuals.supported(level.dimension())||ShaderpackBridge.lunarSurface(level.dimension()))
-                    && (EarthOrbitVisuals.orbit(level.dimension()) || ShaderpackBridge.lunarSurface(level.dimension()) || camY > 256);
+                    && (EarthOrbitVisuals.orbit(level.dimension()) || ShaderpackBridge.lunarSurface(level.dimension()) || EarthOrbitVisuals.weatherAltitude(camY) > 256);
         }
 
         @Override
@@ -255,7 +255,7 @@ public final class AltitudeVisuals {
             if (ShaderpackBridge.vacuum(level.dimension())) return true;
             return (EarthOrbitVisuals.supported(level.dimension())||ShaderpackBridge.lunarSurface(level.dimension()))
                     && (EarthOrbitVisuals.orbit(level.dimension()) || ShaderpackBridge.lunarSurface(level.dimension())
-                    || camera.getPosition().y > 256);
+                    || EarthOrbitVisuals.weatherAltitude(camera.getPosition().y) > 256);
         }
 
     }

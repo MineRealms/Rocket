@@ -30,6 +30,12 @@ public final class StationService implements IEnergyContainer, IFluidHandler {
     final StationRisk.State risk = new StationRisk.State();
     final StationIndex index;
     public static cn.minerealms.ImmersiveAstra.core.celestial.CelestialView view(StationService s) {
+        if (s.attached != null && s.orbiting("earth")
+                && cn.minerealms.ImmersiveAstra.elevator.ElevatorRoutes.orbitalSiteAt(
+                        s.attached, s.center.getX(), s.center.getZ())) {
+            return cn.minerealms.ImmersiveAstra.platform.neo.CelestialService.surfaceView("immersiveastra:earth",
+                    cn.minerealms.ImmersiveAstra.core.celestial.EarthViewScale.GEO_ALTITUDE_METRES);
+        }
         return cn.minerealms.ImmersiveAstra.platform.neo.CelestialService.orbitalView(
                 s.orbit.body,s.orbit.destination,s.orbit.journey / 120d);
     }

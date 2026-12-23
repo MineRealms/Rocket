@@ -47,6 +47,49 @@ public final class CelestialAssertions {
                 "another provider with the same path cannot silently inherit Europa's model");
     }
 
+    private static void earthAltitudes(CelestialEngine engine) {
+        String earth = "immersiveastra:earth";
+        double radius = engine.definitions().body(earth).radius();
+        double[] heights = {100_000, 400_000, 2_000_000, 35_786_000, 50_000_000};
+        double[] diameters = {159.828, 140.415, 99.119, 17.384, 12.979};
+        for (double seconds : new double[]{0, 43200, 86400, 86400 * 59}) {
+            for (int i = 0; i < heights.length; i++) {
+                var view = engine.view(seconds, engine.surfaceObserver(earth, seconds, 0, 0, heights[i]));
+                near(view.earth().getNorm() * radius - radius, heights[i], .001,
+                        "Earth altitude in metres " + heights[i]);
+                near(Math.toDegrees(2 * Math.asin(1 / view.earth().getNorm())), diameters[i], .002,
+                        "Earth angular diameter " + heights[i]);
+                near(Vector3D.angle(view.earth(), Vector3D.MINUS_J), 0, 1e-8,
+                        "tethered observer retains Earth at nadir");
+            }
+        }
+        near(EarthViewScale.ISS_ALTITUDE_METRES, 400_000, 0, "ISS reference altitude");
+        near(EarthViewScale.GEO_ALTITUDE_METRES, 35_786_000, 0, "GEO reference altitude");
+    }
+
+    private static void passengerRanges(CelestialEngine engine) {
+        for (String destination : new String[]{"moon", "mars", "venus", "mercury", "europa", "proxima_centauri_b", "barnarda_c"}) {
+            for (double seconds : new double[]{0, 86400, 86400 * 59}) {
+                double previousEarthAngle = Math.PI;
+                for (int i = 0; i <= 50; i++) {
+                    double half = i / 100d;
+                    var leaving = StationEphemeris.passenger(engine, "earth", destination, seconds, half);
+                    var arriving = StationEphemeris.passenger(engine, destination, "earth", seconds, half);
+                    for (var sample : new CelestialView[]{leaving, arriving}) {
+                        for (var center : new Vector3D[]{sample.earth(), sample.moon(), sample.localBody()}) {
+                            check(!center.isNaN() && !center.isInfinite() && center.getNorm() >= 1,
+                                    "passenger stays outside each sky body " + destination);
+                        }
+                    }
+                    double angle = Math.asin(1 / leaving.earth().getNorm());
+                    if (half <= .1) check(angle <= previousEarthAngle + 1e-8,
+                            "Earth shrinks on initial departure " + destination);
+                    previousEarthAngle = angle;
+                }
+            }
+        }
+    }
+
     private static void checkViewsAndTransfers(CelestialEngine engine) {
         String earthId = "immersiveastra:earth", moonId = "immersiveastra:moon";
         double earthRadius = engine.definitions().body(earthId).radius();
@@ -209,12 +252,15 @@ public final class CelestialAssertions {
     }
 
     public static void main(String[] args) throws Exception {
+        SkyGeometryAssertions.main(args);
         var engine = CelestialEngine.bundled();
         var defs = engine.definitions();
         checkViewsAndTransfers(engine);
         checkEnvironments(engine);
         checkLocalDays(engine);
         stationOrbits(engine);
+        earthAltitudes(engine);
+        passengerRanges(engine);
         for (String destination : new String[]{"moon", "mars", "europa", "proxima_centauri_b", "barnarda_c"}) {
             for (double seconds : new double[]{0, 86400, 86400 * 59}) {
                 var a = StationEphemeris.passenger(engine, "earth", destination, seconds, .5);

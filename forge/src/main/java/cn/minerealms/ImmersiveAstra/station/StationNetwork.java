@@ -90,8 +90,10 @@ public final class StationNetwork {
             root.putLong("Revision",current.revision);
         }
         if(player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity cabin
-                && cabin.ground() && cabin.distanceUp(cabin.getY())>=7600){
-            putView(root,CelestialService.orbitalView("earth","earth",0),false,"earth");
+                && (!cabin.ground() || cabin.distanceUp(cabin.getY())>=7600)){
+            double altitude = cn.minerealms.ImmersiveAstra.core.celestial.EarthViewScale.elevatorAltitudeMetres(
+                    cabin.distanceUp(cabin.getY()), cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity.LENGTH);
+            putView(root,CelestialService.surfaceView("immersiveastra:earth",altitude),false,"earth");
         }else if(current!=null){
             putView(root,StationService.view(current),false,current.body);
         }else{
@@ -105,7 +107,8 @@ public final class StationNetwork {
                             player.blockPosition().getX(), player.blockPosition().getZ()));
                     putView(root, CelestialService.surfaceView(body, altitude), true, body);
                 } else {
-                    double reference = binding.body().id().equals(cn.minerealms.ImmersiveAstra.core.body.BodyId.EARTH) ? 400_000 : 100_000;
+                    double reference = binding.body().id().equals(cn.minerealms.ImmersiveAstra.core.body.BodyId.EARTH)
+                            ? cn.minerealms.ImmersiveAstra.core.celestial.EarthViewScale.ISS_ALTITUDE_METRES : 100_000;
                     putView(root, CelestialService.dimensionOrbitView(body, reference + player.getY() - binding.orbitEntryY()), false, body);
                 }
             }

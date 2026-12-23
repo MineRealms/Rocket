@@ -144,7 +144,7 @@ public final class ShaderpackBridge {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null) return 0;
         if (client.player != null && client.player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity cabin)
-            return Math.max(0, cabin.distanceUp(cabin.getY()));
+            return EarthOrbitVisuals.elevatorAscentCoordinate();
         if (CabinSky.inside() || ClientStationScene.active() || lunarSurface(client.level.dimension())) return ClientFlightState.transitionAltitude();
         return EarthOrbitVisuals.altitude(client.gameRenderer.getMainCamera().getPosition().y, client.level.dimension());
     }
@@ -162,6 +162,7 @@ public final class ShaderpackBridge {
             Method integer = type.getMethod("uniform1i", frequency, String.class, IntSupplier.class);
             Method vector = type.getMethod("uniform3f", frequency, String.class, Supplier.class);
             scalar.invoke(holder, perFrame, "rocketAltitude", (DoubleSupplier) ShaderpackBridge::altitude);
+            scalar.invoke(holder, perFrame, "rocketEarthAltitudeKm", (DoubleSupplier) () -> EarthOrbitVisuals.altitudeKm(altitude()));
             scalar.invoke(holder, perFrame, "rocketTransitionAltitude", (DoubleSupplier) ClientFlightState::transitionAltitude);
             scalar.invoke(holder, perFrame, "rocketReferenceAltitude", (DoubleSupplier) () ->
                     AscentProfile.referenceHeight(altitude(), ClientFlightState.transitionAltitude()));
@@ -223,11 +224,11 @@ public final class ShaderpackBridge {
             });
             vector.invoke(holder, perFrame, "AstraSun", (Supplier<Vector3f>) () -> {
                 var sky = cabinSky();
-                return sky == null ? ClientStationScene.sun() : sky.sun();
+                return sky == null ? AtmosphereRenderer.sunDirection(Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false), altitude()) : sky.sun();
             });
             vector.invoke(holder, perFrame, "AstraEarth", (Supplier<Vector3f>) () -> {
                 var sky = cabinSky();
-                return sky == null ? ClientStationScene.earth() : sky.earth();
+                return sky == null ? EarthOrbitVisuals.earth(altitude()) : sky.earth();
             });
             vector.invoke(holder, perFrame, "AstraMoon", (Supplier<Vector3f>) () -> {
                 var sky = cabinSky();

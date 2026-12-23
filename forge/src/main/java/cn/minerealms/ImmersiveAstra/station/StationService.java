@@ -223,6 +223,8 @@ public final class StationService {
         return false;
     }
     public static cn.minerealms.ImmersiveAstra.core.celestial.CelestialView view(StationData.Station s){
+        if (s.isElevator() && s.orbiting("earth")) return CelestialService.surfaceView("immersiveastra:earth",
+                cn.minerealms.ImmersiveAstra.core.celestial.EarthViewScale.GEO_ALTITUDE_METRES);
         return CelestialService.orbitalView(s.body,s.travel==StationData.Travel.IDLE?s.body:s.destination,s.journeySeconds/120);
     }
     private static boolean consumeBurn(StationData.Station s,double deltaV){

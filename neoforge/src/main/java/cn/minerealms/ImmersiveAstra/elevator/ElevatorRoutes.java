@@ -115,6 +115,15 @@ public final class ElevatorRoutes extends SavedData {
         return site.area().contains(x,z) ? site : null;
     }
 
+    public static boolean orbitalSiteAt(ServerLevel level, double x, double z) {
+        if (!SpaceRuntime.inSpace(level)) return false;
+        for (var route : get(level).routes) {
+            var anchor = route.independent() ? route.site : route.center;
+            if (new StationRegions.Area(anchor.getX(), anchor.getZ()).contains(x, z)) return true;
+        }
+        return false;
+    }
+
     public static boolean guestControl(ServerPlayer player, BlockPos pos) {
         var state = player.level().getBlockState(pos);
         return state.is(ElevatorSystems.PANEL.get()) || state.is(Blocks.IRON_DOOR)

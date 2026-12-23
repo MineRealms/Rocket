@@ -449,10 +449,8 @@ def patches(pack):
         } else {
 """ + anchor + "\n        }", "long cable fog")
     deferred = station_window_sky(deferred)
-    if "astraSkyRay(windowRay" not in deferred:
-        deferred = replace_once(deferred, "            color = astraStationSky(windowRay)",
-            "            windowRay = astraSkyRay(windowRay, normalize(-gbufferModelViewInverse[2].xyz));\n"
-            "            color = astraStationSky(windowRay)", "window sky projection")
+    deferred = deferred.replace(
+        "            windowRay = astraSkyRay(windowRay, normalize(-gbufferModelViewInverse[2].xyz));\n", "")
     changes = vacuum_patches(pack, {common_path: common, deferred_path: deferred, composite_path: composite,
             fog_path: fog, cave_path: cave, entities_path: entities, eyes_path: eyes, entity_ids_path: entity_ids,
             lighting_path: station_lighting_source(lighting_path.read_text(encoding="utf-8"))})

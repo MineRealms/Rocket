@@ -2,6 +2,7 @@
 uniform float rocketTransitionAltitude;
 uniform float rocketReferenceAltitude;
 uniform float rocketTerrainHeight;
+uniform float rocketEarthAltitudeKm;
 uniform vec3 rocketMapInfo;
 uniform vec3 rocketMapOrigin;
 uniform vec3 rocketWorldMapInfo;
@@ -46,8 +47,8 @@ float rocketLocalCoverage(vec2 uv) {
 }
 
 vec3 rocketViewRay(vec2 uv) {
-    vec2 plane = (uv * 2.0 - 1.0) / vec2(gbufferProjection[0][0], gbufferProjection[1][1]);
-    return normalize(rocketCameraForward + plane.x * rocketCameraRight + plane.y * rocketCameraUp);
+    vec4 view = gbufferProjectionInverse * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
+    return normalize(mat3(gbufferModelViewInverse) * view.xyz);
 }
 
 vec3 rocketClockSunVector() {
@@ -65,8 +66,7 @@ vec3 rocketSunVector() {
 }
 
 float rocketSceneHeight() {
-    float progress = clamp((rocketReferenceAltitude - 64.0) / 1536.0, 0.0, 1.0);
-    return 1536.0 * pow(progress, 2.05);
+    return rocketEarthAltitudeKm;
 }
 
 uint rocketStarHash(ivec3 p) {
@@ -88,17 +88,17 @@ vec2 rocketShell(vec3 origin, vec3 direction, float radius) {
 }
 
 vec2 rocketAirDensity(vec3 position) {
-    float altitude = max(length(position) - 25000.0, 0.0);
-    return exp(-altitude / vec2(34.0, 6.0));
+    float altitude = max(length(position) - 6371.0, 0.0);
+    return exp(-altitude / vec2(8.5, 1.2));
 }
 
 vec3 rocketScattering(vec3 ray, vec3 sun, out vec3 transmission) {
-    const float radius = 25000.0;
-    const vec3 betaRayleigh = vec3(0.0018, 0.0042, 0.0102);
-    const vec3 betaMie = vec3(0.0012);
+    const float radius = 6371.0;
+    const vec3 betaRayleigh = vec3(0.0058, 0.0135, 0.0331);
+    const vec3 betaMie = vec3(0.004);
     float sceneHeight = rocketSceneHeight();
     vec3 eye = vec3(0.0, radius + sceneHeight, 0.0);
-    vec2 shell = rocketShell(eye, ray, radius + 400.0);
+    vec2 shell = rocketShell(eye, ray, radius + 100.0);
     transmission = vec3(1.0);
     if (shell.y <= 0.0) return vec3(0.0);
     float start = max(shell.x, 0.0), finish = shell.y;
@@ -117,7 +117,7 @@ vec3 rocketScattering(vec3 ray, vec3 sun, out vec3 transmission) {
         viewDepth += segmentDepth * 0.5;
         vec2 shadow = rocketShell(position, sun, radius);
         if (shadow.x <= 0.0) {
-            float lightDistance = max(rocketShell(position, sun, radius + 400.0).y, 0.0);
+            float lightDistance = max(rocketShell(position, sun, radius + 100.0).y, 0.0);
             vec2 lightDepth = vec2(0.0);
             // Quadratic spacing resolves the dense air close to each sample.
             for (int j = 0; j < 4; j++) {
@@ -144,8 +144,6 @@ vec3 rocketScattering(vec3 ray, vec3 sun, out vec3 transmission) {
 vec3 rocketAtmosphere(vec3 original, vec3 ray, vec3 sun) {
     if (AstraPlanetActive < -.5) return original;
     float orbitalView = AstraSceneActive > .5 ? 1.0 : smoothstep(720.0,1400.0,rocketReferenceAltitude);
-    if (orbitalView > 0.0 && (AstraPlanetActive == 0.0 || AstraSceneActive > .5))
-        ray = normalize(mix(ray,astraSkyRay(ray,normalize(rocketCameraForward)),orbitalView));
     #ifdef ASTRA_PLANET_ENVIRONMENT
         if (AstraPlanetActive > .5 && isEyeInWater == 0)
             return astraPlanetSky(ray, AstraSceneActive > .5);
@@ -164,8 +162,8 @@ vec3 rocketAtmosphere(vec3 original, vec3 ray, vec3 sun) {
     vec3 transmission;
     vec3 sky = rocketScattering(ray, sun, transmission);
     float sceneHeight = rocketSceneHeight();
-    vec3 groundEye = vec3(0.0, 25000.0 + sceneHeight, 0.0);
-    vec2 groundShell = rocketShell(groundEye, ray, 25000.0);
+    vec3 groundEye = vec3(0.0, 6371.0 + sceneHeight, 0.0);
+    vec2 groundShell = rocketShell(groundEye, ray, 6371.0);
     bool hitsGround = ray.y < -0.0001 && groundShell.x > 0.0;
     // Keep native celestial detail below orbit, then use the independent orbital sun.
     float celestial = smoothstep(0.997, 0.9995, abs(dot(ray, sun)));

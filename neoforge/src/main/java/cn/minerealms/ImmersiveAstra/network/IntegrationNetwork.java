@@ -64,18 +64,30 @@ public final class IntegrationNetwork {
         if (!IntegrationService.ready(player)) return;
         var level = player.serverLevel();
         var binding = IntegrationService.serverCatalog().binding(level.dimension());
-        if (level.dimension() == net.minecraft.world.level.Level.OVERWORLD) return;
+        var cabin = player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity car ? car : null;
+        if (level.dimension() == net.minecraft.world.level.Level.OVERWORLD && cabin == null) return;
         var root = new CompoundTag();
         var id = level.dimension().location();
         root.putString("Dimension", id.toString());
         root.putString("Host", cn.minerealms.ImmersiveAstra.space.SpaceRuntime.host().location().toString());
         var scene = StationSystems.writeScene(player, root);
-        if (scene != null) {
+        if (cabin != null) {
+            if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD || cabin.distanceUp(cabin.getY()) >= 7600) {
+                double altitude = cn.minerealms.ImmersiveAstra.core.celestial.EarthViewScale.elevatorAltitudeMetres(
+                        cabin.distanceUp(cabin.getY()), cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity.LENGTH);
+                putView(root, CelestialService.surfaceView("immersiveastra:earth", altitude), false, "earth");
+            }
+        } else if (cn.minerealms.ImmersiveAstra.elevator.ElevatorRoutes.orbitalSiteAt(level, player.getX(), player.getZ())) {
+            putView(root, CelestialService.surfaceView("immersiveastra:earth",
+                    cn.minerealms.ImmersiveAstra.core.celestial.EarthViewScale.GEO_ALTITUDE_METRES), false, "earth");
+        } else if (scene != null) {
             putView(root, scene.view(), false, scene.body());
         } else if (binding != null) {
             String body = binding.body().id().toString();
+            double reference = binding.body().id().equals(cn.minerealms.ImmersiveAstra.core.body.BodyId.EARTH)
+                    ? cn.minerealms.ImmersiveAstra.core.celestial.EarthViewScale.ISS_ALTITUDE_METRES : 100_000;
             var view = binding.surface() ? CelestialService.surfaceView(body, player.getY())
-                    : CelestialService.dimensionOrbitView(body, 400_000);
+                    : CelestialService.dimensionOrbitView(body, reference + player.getY() - binding.orbitEntryY());
             putView(root, view, binding.surface(), body);
         }
         CelestialService.writeLighting(id, root);

@@ -30,6 +30,10 @@ public final class ClientStationScene {
     private static ResourceLocation host;
     private static int stationSlot=-1;
     private static long ticks,received;
+    private static final cn.minerealms.ImmersiveAstra.core.celestial.SunObservationBlend elevatorSun =
+            new cn.minerealms.ImmersiveAstra.core.celestial.SunObservationBlend();
+    private static boolean sunObserved;
+    private static double sunReceived;
     private ClientStationScene(){}
 
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.HIGHEST)
@@ -64,7 +68,11 @@ public final class ClientStationScene {
         Vec3 sun=vector(tag,"Sun"),earth=vector(tag,"Earth"),moon=vector(tag,"Moon");
         double radius=tag.getDouble("SunRadius");
         if(dimension==null||!finite(sun)||!finite(earth)||!finite(moon)||sun.lengthSqr()<.99
-                ||earth.lengthSqr()<1||moon.lengthSqr()<1||!Double.isFinite(radius)||radius<=0||radius>.1){clear();return;}
+                ||earth.lengthSqr()<1||moon.lengthSqr()<1||!Double.isFinite(radius)||radius<=0||radius>.1){
+            acceptElevatorSun(null);
+            clear();
+            return;
+        }
         Vec3 localBody = vector(tag, "LocalBody");
         double localRadius = tag.getDouble("LocalRadius");
         if (!finite(localBody) || localBody.lengthSqr() < 1 || !Double.isFinite(localRadius) || localRadius < 1) {
@@ -77,6 +85,8 @@ public final class ClientStationScene {
         if(!Double.isFinite(groundLight)){clear();return;}
         Frame next=new Frame(dimension,station,body.substring(separator+1),tag.getBoolean("Surface"),
                 sun.normalize(),earth,moon,radius,localBody,localRadius,Math.max(0,Math.min(1,groundLight)));
+        if ("earth".equals(next.body)) acceptElevatorSun(next.sun);
+        else elevatorSun.clear();
         previous=current!=null&&current.dimension.equals(next.dimension)&&(java.util.Objects.equals(current.station,next.station)
                 || packet.getBoolean("InShuttle"))?current:next;
         current=next;received=ticks;
@@ -91,7 +101,43 @@ public final class ClientStationScene {
         return -1;
     }
     private static void clear(){arrayOrigin=null;current=previous=null;}
-    public static void resourcesReloaded(){clear();}
+    public static void resourcesReloaded(){elevatorSun.clear();clear();}
+
+    private static boolean ridingElevator() {
+        var player = Minecraft.getInstance().player;
+        return player != null && player.getVehicle() instanceof cn.minerealms.ImmersiveAstra.elevator.ElevatorCabinEntity;
+    }
+    private static double sunTime() { return ticks + Minecraft.getInstance().getFrameTime(); }
+    private static void acceptElevatorSun(Vec3 observation) {
+        boolean riding = ridingElevator();
+        double now = sunTime();
+        if (now - sunReceived >= 80) elevatorSun.clear();
+        if (!elevatorSun.active() && (!riding || observation == null)) return;
+        if (!riding && observation == null) return;
+        Vector3f fallback = AtmosphereRenderer.ascentSunDirection((float)(now-ticks),
+                riding ? EarthOrbitVisuals.elevatorAscentCoordinate() :
+                        cn.minerealms.ImmersiveAstra.client.flight.ClientFlightState.transitionAltitude());
+        Vector3f displayed = !elevatorSun.active() && active() ? sun() : fallback;
+        var initial = new org.hipparchus.geometry.euclidean.threed.Vector3D(displayed.x, displayed.y, displayed.z);
+        var unobserved = new org.hipparchus.geometry.euclidean.threed.Vector3D(fallback.x, fallback.y, fallback.z);
+        var target = observation == null ? unobserved :
+                new org.hipparchus.geometry.euclidean.threed.Vector3D(observation.x, observation.y, observation.z);
+        boolean observed = observation != null;
+        // Preserve the displayed direction if a dimension packet arrives during this blend.
+        elevatorSun.observe(initial, target, now, observed != sunObserved);
+        sunObserved = observed;
+        sunReceived = now;
+    }
+    public static Vector3f elevatorSun() {
+        if (!elevatorSun.active() || !ridingElevator() || sunTime()-sunReceived >= 80) return null;
+        var value = elevatorSun.sample(sunTime());
+        return new Vector3f((float)value.getX(),(float)value.getY(),(float)value.getZ());
+    }
+    private static Vector3f observedElevatorSun() {
+        if (!elevatorSun.active() || !active() || !"earth".equals(current.body)) return null;
+        var value = elevatorSun.sample(sunTime());
+        return new Vector3f((float)value.getX(),(float)value.getY(),(float)value.getZ());
+    }
     private static boolean inCurrentRegion(){
         var player=Minecraft.getInstance().player;
         return player!=null&&stationSlot>=0&&StationRegions.slotAt(player.getX(),player.getZ())==stationSlot;
@@ -114,9 +160,16 @@ public final class ClientStationScene {
     }
     public static boolean surface(){return active()&&current.surface;}
     public static String body(){return active()?current.body:"";}
+    private static Vec3 interpolate(Vec3 from, Vec3 to, double fraction) {
+        var value = cn.minerealms.ImmersiveAstra.core.celestial.SkyInterpolation.body(
+                new org.hipparchus.geometry.euclidean.threed.Vector3D(from.x, from.y, from.z),
+                new org.hipparchus.geometry.euclidean.threed.Vector3D(to.x, to.y, to.z), fraction);
+        return new Vec3(value.getX(), value.getY(), value.getZ());
+    }
     private static double blend(){return Math.min(1,Math.max(0,(ticks-received+Minecraft.getInstance().getFrameTime())/20d));}
     private static final Vec3 ASCENT_SUN=new Vec3(-.22,.88,.42).normalize();
-    private static final Vec3 ASCENT_EARTH=new Vec3(0,-1.06144,0);
+    private static final Vec3 ASCENT_EARTH=new Vec3(0,-cn.minerealms.ImmersiveAstra.core.celestial.EarthViewScale
+            .earthDistanceRadii(cn.minerealms.ImmersiveAstra.core.celestial.EarthViewScale.ISS_ALTITUDE_METRES),0);
     private static long arrival=-1;
     static void arrivingFromEarth(){arrival=ticks;}
     private static double arrivalBlend(){
@@ -125,19 +178,21 @@ public final class ClientStationScene {
         return t*t*(3-2*t);
     }
     public static Vector3f sun(){
+        Vector3f elevator = observedElevatorSun();
+        if (elevator != null) return elevator;
         if(!active())return ASCENT_SUN.toVector3f();
-        return ASCENT_SUN.lerp(previous.sun.lerp(current.sun,blend()).normalize(),arrivalBlend()).normalize().toVector3f();
+        return interpolate(ASCENT_SUN,interpolate(previous.sun,current.sun,blend()),arrivalBlend()).normalize().toVector3f();
     }
     public static Vector3f earth(){
         if(!active())return ASCENT_EARTH.toVector3f();
-        return ASCENT_EARTH.lerp(previous.earth.lerp(current.earth,blend()),arrivalBlend()).toVector3f();
+        return interpolate(ASCENT_EARTH,interpolate(previous.earth,current.earth,blend()),arrivalBlend()).toVector3f();
     }
-    public static Vector3f moon(){return active()?previous.moon.lerp(current.moon,blend()).toVector3f():new Vector3f(0,1000,0);}
+    public static Vector3f moon(){return active()?interpolate(previous.moon,current.moon,blend()).toVector3f():new Vector3f(0,1000,0);}
     public static double sunRadius(){return active()?current.sunRadius:.00465;}
     public static Vector3f localBody() {
         if (!active()) return new Vector3f(0, -2, 0);
         return (previous.body.equals(current.body)
-                ? previous.localBody.lerp(current.localBody, blend()) : current.localBody).toVector3f();
+                ? interpolate(previous.localBody,current.localBody,blend()) : current.localBody).toVector3f();
     }
     public static double localRadius() {
         return !active() || surface() || body().equals("earth") || body().equals("moon") || body().equals("luna")
@@ -163,5 +218,5 @@ public final class ClientStationScene {
         return active()?(float)net.minecraft.util.Mth.lerp(blend(),previous.groundLight,current.groundLight):0;
     }
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){if(event.phase==TickEvent.Phase.END&&!Minecraft.getInstance().isPaused())ticks++;}
-    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){PlanetEnvironment.clearClient();clear();host=null;stationSlot=-1;ticks=received=0;arrival=-1;}
+    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){PlanetEnvironment.clearClient();elevatorSun.clear();clear();host=null;stationSlot=-1;ticks=received=0;arrival=-1;}
 }

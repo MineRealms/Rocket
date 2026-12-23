@@ -52,14 +52,6 @@ float astraField(vec3 p) {
     return mix(v.x, v.y, w.z);
 }
 
-// Inverse stereographic projection keeps the limb circular even away from the
-// optical axis. Match the perspective scale at the centre of the viewport.
-vec3 astraSkyRay(vec3 ray, vec3 forward) {
-    vec3 plane = ray / max(dot(ray, forward), .001) - forward;
-    float r2 = .25 * dot(plane, plane);
-    return (plane + forward * (1.0 - r2)) / (1.0 + r2);
-}
-
 // World-fixed galactic dust, with a dark central lane and localized emission.
 vec3 astraNebula(vec3 ray) {
     float d = dot(ray, normalize(vec3(.38,.86,-.34)));
@@ -86,7 +78,7 @@ vec3 astraOrbitEarth(vec3 n, vec3 sun, vec3 ray) {
                  + .13*astraField(p.zxy*4.5) + .06*astraField(p*10.2)
                  + .028*astraField(p*23.2) + .012*astraField(p*52.0);
     // Break up the coast, mountain ridges and ocean glint at low orbital altitudes.
-    float closeUp = AstraSceneActive < .5 ? 1.0 : 1.0-smoothstep(1.15,1.85,length(AstraEarth));
+    float closeUp = 1.0-smoothstep(1.15,1.85,length(AstraEarth));
     closeUp *= smoothstep(.04, .32, 1.0-grazing);
     vec3 detailPos = n*355.0;
     float detail = .5;

@@ -93,7 +93,13 @@ public final class AtmosphereRenderer {
     }
 
     public static Vector3f sunDirection(float partialTick, double height) {
+        Vector3f elevator = ClientStationScene.elevatorSun();
+        if (elevator != null) return elevator;
         if (ClientStationScene.active()) return ClientStationScene.sun();
+        return ascentSunDirection(partialTick, height);
+    }
+
+    static Vector3f ascentSunDirection(float partialTick, double height) {
         ClientLevel level = visualLevel();
         if (level != null) lastSunAngle = level.getSunAngle(partialTick);
         else if (Minecraft.getInstance().level != null
@@ -144,6 +150,7 @@ public final class AtmosphereRenderer {
         ClientLevel clock = visualLevel();
         shader.getUniform("SkyViewMat").set(pose.last().pose());
         shader.getUniform("AirHeight").set(airHeight(height));
+        shader.getUniform("EarthAltitudeKm").set(EarthOrbitVisuals.altitudeKm(height));
         shader.getUniform("SunDirection").set(sun.x, sun.y, sun.z);
         shader.getUniform("SkyOpacity").set(opacity);
         shader.getUniform("MoonPhase").set((float) visualMoonPhase());
@@ -153,9 +160,9 @@ public final class AtmosphereRenderer {
         shader.getUniform("ReferenceAltitude").set((float) AscentProfile.referenceHeight(height, ClientFlightState.transitionAltitude()));
         OrbitalTerrainRenderer.prepareSky(shader, client.gameRenderer.getMainCamera().getPosition(), height);
         shader.getUniform("AstraSceneActive").set(ClientStationScene.active()?1f:0f);
-        shader.getUniform("AstraSun").set(ClientStationScene.sun());
+        shader.getUniform("AstraSun").set(sun);
         shader.getUniform("AstraSunRadius").set((float)ClientStationScene.sunRadius());
-        shader.getUniform("AstraEarth").set(ClientStationScene.earth());
+        shader.getUniform("AstraEarth").set(EarthOrbitVisuals.earth(height));
         shader.getUniform("AstraMoon").set(ClientStationScene.moon());
         shader.getUniform("AstraLocalBody").set(ClientStationScene.localBody());
         shader.getUniform("AstraLocalRadius").set((float)ClientStationScene.localRadius());
