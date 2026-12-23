@@ -12,6 +12,24 @@ final class FactoryProcess {
     private static final List<String> SOURCES=List.of("原料箱","仓库","仓库2","仓库3");
     private FactoryProcess() {}
 
+    // Server thread only. Share the planning budget across dimensions. A deferred
+    // visit retains its survey, never a claim to any of the stock it observed.
+    private static final java.util.Map<net.minecraft.server.MinecraftServer, Window> WINDOWS = new java.util.WeakHashMap<>();
+    static final class Window {
+        private int tick, attempts;
+        private long start;
+        boolean admit(int current,long nanos) {
+            if (attempts==0 || current!=tick) {
+                tick=current;
+                start=nanos;
+                attempts=0;
+            }
+            if (attempts>=2 || nanos-start>=2_000_000L) return false;
+            attempts++;
+            return true;
+        }
+    }
+
     static void tick(CrewOrder w) {
         var job=w.job;
         if (w.book.contains("输入箱") || w.book.contains("输出箱")) { w.pause("联产需要直接接入机器"); return; }
@@ -71,13 +89,14 @@ final class FactoryProcess {
 
     private static void survey(CrewOrder w,CompoundTag state) {
         var seen=state.getList("Seen",10);
-        boolean market=w.job.hasUUID("Rule") && w.book.contains("Prices") && w.book.contains(Workshop.BOX);
+        boolean market=(w.job.getBoolean("Adaptive") || w.job.hasUUID("Rule") && w.book.contains("Prices")) && w.book.contains(Workshop.BOX);
         for (int index=state.getInt("Next");index<SOURCES.size()+(market?1:0);index++) {
             var key=index==SOURCES.size()?Workshop.BOX:SOURCES.get(index);
             if (!ProductionChain.permitted(w,key)) continue;
             var at=w.site(key);
             if (at==null) continue;
             if (WorkFault.waiting(w.job,w.level,FactoryReview.SCAN,at)) {
+                if (key.equals(Workshop.BOX)) state.putBoolean("BenchUnavailable",true);
                 FactoryReview.skip(w,state,index,key,at,"等待复查");
                 return;
             }
@@ -88,6 +107,7 @@ final class FactoryProcess {
                 var why=!w.level.hasChunkAt(at)?WorkFault.Cause.UNLOADED:w.blockedRoute?WorkFault.Cause.ROUTE:
                         HandStorage.inReach(w.level,w.hand,at)?WorkFault.Cause.ACCESS:null;
                 if (why!=null) {
+                    if (key.equals(Workshop.BOX)) state.putBoolean("BenchUnavailable",true);
                     WorkFault.record(w.job,w.level,FactoryReview.SCAN,at,why);
                     FactoryReview.skip(w,state,index,key,at,why==WorkFault.Cause.ACCESS?"容器不可用":why.label);
                 }
@@ -96,7 +116,7 @@ final class FactoryProcess {
             WorkFault.clear(w.job,w.level,FactoryReview.SCAN,at);
             for (int i=0;i<box.getContainerSize();i++) {
                 var item=box.getItem(i);
-                if (item.isEmpty() || key.equals(Workshop.BOX) && Demand.allowance(w,false,item)==null) continue;
+                if (item.isEmpty() || key.equals(Workshop.BOX) && !w.job.getBoolean("Adaptive") && Demand.allowance(w,false,item)==null) continue;
                 boolean duplicate=false;
                 for (int j=0;j<i;j++) if (CrewOrder.same(item,box.getItem(j))) { duplicate=true; break; }
                 if (duplicate) continue;
@@ -111,6 +131,11 @@ final class FactoryProcess {
             state.putInt("Next",index+1);
             return;
         }
+        var server=w.level.getServer();
+        if (!WINDOWS.computeIfAbsent(server,ignored->new Window()).admit(server.getTickCount(),System.nanoTime())) {
+            w.hand.jobs.dispatchAfter=w.now+1+Math.floorMod(w.hand.getUUID().hashCode(),4);
+            return;
+        }
         var plan=new ProcessPlanner(w,seen).choose();
         state.remove("Next");
         state.remove("Seen");
@@ -121,6 +146,11 @@ final class FactoryProcess {
             return;
         }
         var lot=plan.lot();
+        if (lot.contains("BenchItem")) {
+            AdaptiveMethods.start(w,lot,plan.steps());
+            return;
+        }
+        if (w.job.getBoolean("Adaptive")) TaskTrace.record(w,"采用",plan.steps());
         state.put("Lot",lot);
         w.job.putInt("MaxDepth",Math.max(w.job.getInt("MaxDepth"),lot.getInt("Depth")));
         if (!lot.getBoolean("Direct") && !lot.contains("Buy")) ProcessPlanner.inspect(w,lot.getString("Key"),lot.contains("ReserveEU")?lot.getLong("ReserveEU"):lot.getLong("EU")*20);
@@ -272,6 +302,7 @@ final class FactoryProcess {
         if (!CycleReceipt.release(w.level,lot)) { w.pause("等待共享控制器加载完成"); return; }
         if (!rollback && lot.getBoolean("Checked")) {
             FactoryReview.review(w.band.workOrder,lot,w.now,true);
+            if (w.job.getBoolean("Adaptive")) TaskTrace.record(w,"核实",lot.getString("Recipe")+" 实收 "+lot.getInt("Actual"));
             FactoryOffice.record(w,lot);
         }
         for (var key:List.of("Industrial","Mill","Inspecting","Blackout","MinEU")) w.job.remove(key);

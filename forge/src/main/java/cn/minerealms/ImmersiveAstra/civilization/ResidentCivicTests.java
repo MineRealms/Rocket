@@ -1,0 +1,93 @@
+package cn.minerealms.ImmersiveAstra.civilization;
+
+import cn.minerealms.ImmersiveAstra.IA;
+import cn.minerealms.ImmersiveAstra.lunar.village.LunarVillage;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder(IA.MODID)
+@PrefixGameTestTemplate(false)
+public final class ResidentCivicTests {
+    // Exercise the actual registry (including the two exchange-specific brains).
+    // Some classes also implement hostile fauna with a null resident profile.
+    @GameTest(template="drift_empty",batch="allCivilizations")
+    public static void residentRoster(GameTestHelper t) {
+        var level=t.getLevel();
+        var seen=new java.util.TreeSet<String>();
+        for (var entry:net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getEntries()) {
+            var id=entry.getKey().location();
+            if (!IA.MODID.equals(id.getNamespace())) continue;
+            var type=entry.getValue();
+            if (!net.minecraft.world.entity.ai.attributes.DefaultAttributes.hasSupplier(type)) continue;
+            if (!(type.create(level) instanceof PathfinderMob resident)) continue;
+            var mind=ResidentBehavior.social(resident);
+            if (mind==null) continue;
+            mind.helped(ResidentBehavior.social(Civilization.PORTER.get().create(level)));
+            var report=mind.report();
+            t.assertTrue(report.contains("心情") && report.contains("作息") && report.contains("生涯")
+                    && report.contains("亲属"),"Incomplete life record "+id);
+            var backup=resident.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+            var restored=(PathfinderMob)type.create(level);
+            restored.load(backup);
+            var next=ResidentBehavior.social(restored);
+            t.assertTrue(next!=null && next.report().equals(report),"Lost personal history "+id);
+            seen.add(id.getPath());
+        }
+        t.assertTrue(seen.containsAll(java.util.List.of("lunar_villager","pump_engineer","venus_resident",
+                "mercury_solar_clerk","europa_medusan","proxima_ant_grower","proxima_fungal_guard",
+                "mars_city_grower","interstellar_banker")),"Missing civilization "+seen);
+        com.mojang.logging.LogUtils.getLogger().info("RESIDENT40_PROFILES count={} types={}",seen.size(),seen);
+        t.succeed();
+    }
+
+    @GameTest(template="drift_empty",batch="foreign38")
+    public static void foreignRelations(GameTestHelper t) {
+        var level=t.getLevel();
+        level.setDayTime(3000);
+        var home=new BlockPos(4,3,4);
+        for (var p:BlockPos.betweenClosed(home.offset(-1,-1,-1),home.offset(4,-1,1)))
+            t.setBlock(p,Blocks.STONE);
+        var martian=t.spawn(Civilization.PORTER.get(),home);
+        var lunar=t.spawn(LunarVillage.VILLAGER.get(),home.east(2));
+        martian.restrictTo(t.absolutePos(home),12);
+        lunar.restrictTo(t.absolutePos(home.east(2)),12);
+        var a=ResidentBehavior.social(martian);
+        var b=ResidentBehavior.social(lunar);
+        t.assertTrue(a!=null && b!=null,"Missing resident social profiles");
+        a.idle(level,PathfinderMob.class,m->null);
+        b.idle(level,PathfinderMob.class,m->null);
+        t.assertTrue(a.report().contains("外交 初识") && b.report().contains("外交 初识")
+                && !a.friend(lunar.getUUID()) && !b.friend(martian.getUUID()),"Treaty without meeting or unauthorized friendship "+a.report()+" / "+b.report());
+        // Advance only contact/skill cooldowns, leaving the server clock and all other settlements untouched.
+        var ledger=level.getDataStorage().<net.minecraft.world.level.saveddata.SavedData>get(tag->null,"astra_civil_contacts_v1");
+        var store=(net.minecraft.nbt.CompoundTag)((java.util.function.Supplier<?>)ledger).get();
+        String left=martian.getPersistentData().getCompound("AstraCivicVisit").getString("Town");
+        String right=lunar.getPersistentData().getCompound("AstraCivicVisit").getString("Town");
+        var city=store.getCompound(left);
+        var town=store.getCompound(right);
+        for (int i=0;i<4;i++) {
+            city.remove("At救护");
+            a.helped(b);
+        }
+        t.assertTrue(a.medical() && !b.medical(),"Field practice did not stay local");
+        for (int i=2;i<=3;i++) {
+            city.getCompound("Links").getCompound(right).putLong("At",level.getGameTime()-1201);
+            town.getCompound("Links").getCompound(left).putLong("At",level.getGameTime()-1201);
+            var next=t.spawn(Civilization.PORTER.get(),home.south());
+            next.restrictTo(t.absolutePos(home),12);
+            ResidentBehavior.social(next).idle(level,PathfinderMob.class,m->null);
+            next.discard();
+            t.assertTrue(a.report().contains(i==2?"互通需求":"互授技艺"),"Unchanged relationship "+a.report());
+        }
+        t.assertTrue(town.getInt("救护")==1 && !b.medical(),"Invalid knowledge transfer");
+        b.offended(martian,false);
+        t.assertTrue(b.report().contains("暂停往来")
+                && lunar.getTarget()==null && martian.getTarget()==null,"Direct harm failed to freeze exchange");
+        t.succeed();
+    }
+}

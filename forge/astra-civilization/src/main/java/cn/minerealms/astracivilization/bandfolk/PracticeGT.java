@@ -8,6 +8,26 @@ import net.minecraft.core.Direction;
 
 /** Verified result of a player's setup. No arbitrary machine NBT or commands are recorded. */
 final class PracticeGT {
+    static String signature(net.minecraft.world.item.crafting.Recipe<?> recipe) {
+        if (!(recipe instanceof com.gregtechceu.gtceu.api.recipe.GTRecipe gt)) return "";
+        var item=com.gregtechceu.gtceu.api.capability.recipe.ItemRecipeCapability.CAP;
+        if (gt.inputs.size()!=1 || gt.outputs.size()!=1 || !gt.conditions.isEmpty()) return "";
+        var consumed=new java.util.ArrayList<Integer>();
+        for (var input:gt.getInputContents(item)) {
+            if (!(input.content instanceof net.minecraft.world.item.crafting.Ingredient in)) return "";
+            if (input.chance==0) {
+                if (in.getItems().length!=1) return "";
+                consumed.add(in.getItems()[0].save(new net.minecraft.nbt.CompoundTag()).hashCode());
+            } else if (input.chance==input.maxChance)
+                consumed.add(in instanceof com.gregtechceu.gtceu.api.recipe.ingredient.SizedIngredient s?s.getAmount():1);
+            else return "";
+        }
+        var products=gt.getOutputContents(item);
+        if (products.size()!=1 || !(products.get(0).content instanceof net.minecraft.world.item.crafting.Ingredient v)
+                || v.getItems().length!=1 || products.get(0).chance!=products.get(0).maxChance) return "";
+        return "gt/"+gt.getType()+"/"+consumed+"/"+v.getItems()[0].getCount();
+    }
+
     static String demonstrated(ServerPlayer p,BandData.Band b,HandEntity h) {
         if (!(p.pick(6,1,false) instanceof BlockHitResult hit) || hit.getType()!=HitResult.Type.BLOCK
                 || p.getMainHandItem().isEmpty()) return null;

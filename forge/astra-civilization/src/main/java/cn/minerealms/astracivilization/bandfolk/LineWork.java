@@ -46,7 +46,8 @@ final class LineWork {
             int loaded=w.take(LineOrders.BOX,inventory,item,run,slot);
             if (loaded==0 && w.bag.getItem(0).isEmpty()) {
                 // Only the foreman can issue a workshop request or carry slot 6.
-                if (w.role.equals("B")) {
+                if (!w.role.equals("A")) {
+                    w.job.putBoolean("SiteShort",true);
                     w.actor.put("Short",item.copyWithCount(run).save(new net.minecraft.nbt.CompoundTag()));
                     w.pause("等主办补料 "+item.getHoverName().getString()+" ×"+run);
                 } else request(w,item,run);
@@ -185,16 +186,14 @@ final class LineWork {
             restock(w,player);
             return;
         }
-        if (lead && shared && w.bag.isEmpty() && w.job.getCompound("B").contains("Short")) {
-            var b=w.job.getCompound("B");
-            var missing=ItemStack.of(b.getCompound("Short"));
-            b.remove("Short");
-            if (!missing.isEmpty() && b.hasUUID("Worker") && w.band.hands.containsKey(b.getUUID("Worker"))) {
+        if (lead && shared && w.bag.isEmpty()) {
+            var missing=LineSite.shortage(w);
+            if (!missing.isEmpty()) {
                 request(w,missing,missing.getCount());
                 return;
             }
         }
-        if (LineAccess.retreat(w)) return;
+        if (LineAccess.retreat(w) || LineAccess.stepAside(w,plan)) return;
         var run=shared ? LineSite.pending(w,plan) : plan;
         if (run==null) return;
         int index=shared ? 0 : placed;
@@ -237,7 +236,10 @@ final class LineWork {
                     request(w,new ItemStack(row.getKey()),row.getValue());
                     return;
                 }
-                if (shared) w.job.putBoolean("SiteReady",true);
+                if (shared) {
+                    w.job.putBoolean("SiteReady",true);
+                    w.job.putLong("SiteOpened",w.now);
+                }
             }
             loadRuns(w,run,index,inventory);
             return;
@@ -268,7 +270,8 @@ final class LineWork {
         }
         w.hand.getNavigation().stop();
         if (!cell.state().canSurvive(w.level,pos) || !w.level.isUnobstructed(cell.state(),pos,CollisionContext.empty())) {
-            w.pause("请让开施工点或检查支撑 "+pos.toShortString()); return;
+            if (!LineAccess.requestSpace(w,pos)) w.pause("请让开施工点或检查支撑 "+pos.toShortString());
+            return;
         }
         if (!LineAccess.clear(w,pos)) return;
         if (!place(w,cell)) { w.pause("放置被拒绝，建材仍在伙计身上 "+pos.toShortString()); return; }

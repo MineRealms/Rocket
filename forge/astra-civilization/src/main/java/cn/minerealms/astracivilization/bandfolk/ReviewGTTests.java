@@ -55,6 +55,9 @@ final class ReviewGTTests {
         var finish=FieldTeaching.command(p,b,new String[]{"教学","确认"});
         t.assertTrue(finish.startsWith("已学会"),start+" / "+finish);
         t.assertTrue(FieldTeaching.adjustment(h,FactoryGT.line(l,at,Direction.UP,p.getMainHandItem()).batch().id())<0,"Lost setup");
+        var gold=new ItemStack(ForgeRegistries.ITEMS.getValue(ResourceLocation.parse("gtceu:gold_single_wire")));
+        t.assertTrue(ProcessPlanner.candidates(l,machine.getRecipeType(),gold).stream()
+                .anyMatch(r->FieldTeaching.adjustment(h,r.id.toString())==-1),"Did not transfer wiremill setup to gold");
         h.discard();data.removeHand(b,h.getUUID());data.removeEmptyBand(b);
         t.succeed();
     }

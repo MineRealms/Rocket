@@ -20,6 +20,20 @@ public final class NpcSocial {
     private final NpcLessons<?> lessons;
     private long nextVisit;
     public final NpcLife life;
+    final NpcCivic civic;
+    final NpcFamily family;
+
+    public void membership(Supplier<String> community,boolean canContact) {
+        civic.membership(community,canContact);
+    }
+
+    public void parents(NpcSocial first,NpcSocial second) {
+        family.parents(first.family,second.family);
+    }
+
+    public boolean kin(UUID other) {return family.kin(other);}
+    public boolean logistics() {return civic.skilled("物流");}
+    public boolean medical() {return civic.skilled("救护");}
 
     public NpcSocial(PathfinderMob self, Supplier<CompoundTag> journal) {
         this(self,journal,null);
@@ -29,6 +43,8 @@ public final class NpcSocial {
         this.self = self;
         this.journal = journal;
         this.lessons = lessons;
+        civic=new NpcCivic(self);
+        family=new NpcFamily(self,this::data);
         life = new NpcLife(self, this, this::data);
     }
 
@@ -82,7 +98,7 @@ public final class NpcSocial {
         var d = data();
         int caution = fade(d.getInt("Wariness"), now() - d.getLong("WaryAt"), 24000);
         return Mth.clamp((caution + d.getInt("Caution") * .08 - d.getInt("Curiosity") * .05
-                - mood() * .18 + d.getInt("Guarded") * .35) / 16.0 + life.warning(), -.5, 2);
+                - mood() * .18 + d.getInt("Guarded") * .35) / 16.0 + life.warning() + family.caution(), -.5, 2);
     }
 
     // Unlike mood, these small offsets change only with new evidence. Keep congenital traits intact.
@@ -111,9 +127,9 @@ public final class NpcSocial {
 
     public int bond(UUID id) {
         var ties = data().getCompound("Bonds");
-        if (ties.isEmpty()) return 0;
+        if (ties.isEmpty()) return kin(id)?2:0;
         var tie = ties.getCompound(id.toString());
-        return Mth.clamp(trust(tie) - resentment(tie), -6, 6);
+        return Mth.clamp(trust(tie) - resentment(tie) + (kin(id)?2:0), -6, 6);
     }
 
     public boolean friend(UUID id) { return bond(id) >= FRIEND; }
@@ -126,13 +142,14 @@ public final class NpcSocial {
                 // Protect strong relationships from a stream of passing acquaintances.
                 String least = ties.getAllKeys().stream().min(Comparator.comparingLong(k -> {
                     var t = ties.getCompound(k);
-                    return t.getLong("When") + 24000L * (Math.abs(trust(t)) + resentment(t));
+                    return t.getLong("When") + (t.hasUUID("Who") && kin(t.getUUID("Who"))?480000L:0) + 24000L * (Math.abs(trust(t)) + resentment(t));
                 })).orElseThrow();
                 ties.remove(least);
             }
             ties.put(key, new CompoundTag());
         }
         var tie = ties.getCompound(key);
+        if (!tie.contains("Since")) tie.putLong("Since",now());
         tie.putUUID("Who", other.getUUID());
         return tie;
     }
@@ -144,6 +161,7 @@ public final class NpcSocial {
         d.putLong("MoodAt", now());
         if (change < 0) d.putString("Feeling", event);
         if (!lasting) return;
+        family.record(event,other.getUUID());
         var story = d.getList("SocialHistory", Tag.TAG_COMPOUND);
         while (story.size() >= 12) story.remove(0);
         var entry = new CompoundTag();
@@ -203,6 +221,7 @@ public final class NpcSocial {
         adjust(attacker, witnessed ? "WITNESS" : "HURT", -1, witnessed ? -16 : -30, true);
         adapt(true, witnessed ? -2 : -4, witnessed ? 1 : 3);
         wary(witnessed ? 2 : 4);
+        if (!witnessed && attacker instanceof PathfinderMob outsider) civic.incident(outsider);
         data().putUUID("Watch", attacker.getUUID());
         return true;
     }
@@ -212,13 +231,15 @@ public final class NpcSocial {
         var tie = link(lost);
         if (tie.getBoolean("Lost")) return;
         tie.putBoolean("Lost", true);
-        remember("LOSS", lost, friend(lost.getUUID()) ? -55 : -30, true);
+        family.loss(lost.getUUID());
+        remember("LOSS", lost, kin(lost.getUUID())?-75:friend(lost.getUUID()) ? -55 : -30, true);
         adapt(true, -4, 3);
         wary(6);
     }
 
     public void helped(NpcSocial patient) {
         if (patient.self == self || patient.self.level() != self.level()) return;
+        civic.practice("救护");
         adjust(patient.self, "HELP", 1, 8, true);
         patient.adjust(self, "RESCUE", 2, 18, true);
     }
@@ -226,12 +247,16 @@ public final class NpcSocial {
     public void receipt(NpcSocial worker, boolean delivered) {
         if (worker.self == self || worker.self.level() != self.level()) return;
         adjust(worker.self, delivered ? "DELIVERY" : "DELAY", delivered ? 1 : -1, delivered ? 6 : -4, delivered);
-        if (delivered) worker.adjust(self, "TOGETHER", 1, 6, true);
+        if (delivered) {
+            worker.civic.practice("物流");
+            worker.adjust(self, "TOGETHER", 1, 6, true);
+        }
     }
 
     public double careCost(LivingEntity other) {
         int trust = bond(other.getUUID());
-        return -trust * (.35 + data().getInt("Care") / 160.0);
+        return -trust * (.35 + data().getInt("Care") / 160.0)
+                - (kin(other.getUUID()) ? 1.5 : 0) - family.level("救助")*.08;
     }
 
     void nightsRest(int score) {
@@ -257,7 +282,9 @@ public final class NpcSocial {
     }
 
     private void visit(NpcSocial other, boolean comfort) {
-        link(other.self).putLong("Talked", now());
+        var tie=link(other.self);
+        tie.putLong("Talked",now());
+        tie.putInt("Meetings",Math.min(100,tie.getInt("Meetings")+1));
         data().putLong("NextTalk", now() + 400);
         adjust(other.self, comfort ? "COMFORT" : "TALK", 1, comfort ? 16 : 4, comfort);
         self.getLookControl().setLookAt(other.self, 30, 30);
@@ -292,6 +319,7 @@ public final class NpcSocial {
             }
         }
         if (!life.begin()) return;
+        life.survey();
         if (now() < d.getLong("NextTalk")) {
             life.solo(level);
             return;
@@ -305,10 +333,13 @@ public final class NpcSocial {
                     || !willing(peer) || !other.willing(self)) continue;
             if (!NpcSight.isFacing(self, peer.getEyePosition()) || !self.hasLineOfSight(peer)
                     || !peer.hasLineOfSight(self)) continue;
+            family.recognize(other.family);
+            other.family.recognize(family);
             int trust = bond(peer.getUUID());
             // After setbacks prefer familiar partners. Good experiences make a newcomer easier to approach.
             double score = -self.distanceTo(peer) + trust * .5 + life.priority(other.life)
                     + (trust == 0 ? d.getInt("Openness") * .15 : 0);
+            if (kin(peer.getUUID())) score+=1.5;
             if (trust > 0 && other.mood() <= -10) score += 8 + d.getInt("Care") * .05;
             if (score > best) {
                 choice = other;
@@ -322,6 +353,11 @@ public final class NpcSocial {
             life.meet(choice.life, comfortMe, comfortOther);
             visit(choice, comfortMe);
             choice.visit(this, comfortOther);
+            if (self.distanceToSqr(choice.self)<=9 && bond(choice.self.getUUID())>=5 && choice.bond(self.getUUID())>=5
+                    && family.household(choice.family)) {
+                adapt(false,3,-2);
+                choice.adapt(false,3,-2);
+            }
         } else life.solo(level);
     }
 
@@ -360,6 +396,6 @@ public final class NpcSocial {
         return "心情 " + feeling() + "  合群 " + outgoing() + "  耐心 " + d.getInt("Patience")
                 + "  朋友 " + friends + "  心结 " + grudges
                 + (d.contains("Guarded") ? "\n经历影响  合群 " + d.getInt("Openness") + "  戒备 " + d.getInt("Guarded") : "")
-                + life.report() + lastMemory(d) + (lessons == null ? "" : lessons.adviceReport());
+                + life.report() + family.report() + lastMemory(d) + (lessons == null ? "" : lessons.adviceReport());
     }
 }

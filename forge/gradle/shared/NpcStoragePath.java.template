@@ -24,29 +24,70 @@ public final class NpcStoragePath {
         var approaches = new LinkedHashSet<BlockPos>();
         collect(level, mob, container, other, approaches);
         if (other != null) collect(level, mob, other, container, approaches);
-        if (approaches.isEmpty()) return null;
+        Path first=path(mob,container,approaches);
+        if (first!=null && first.canReach()) return first;
+        // Try a second local ring only if a reachable neighbouring face did not
+        // exist. No distant scans, new chunks, inventory lookups or extra reach.
+        approaches.clear();
+        shelves(level,mob,container,other,approaches);
+        if (other!=null) shelves(level,mob,other,container,approaches);
+        Path second=path(mob,container,approaches);
+        return second!=null && second.canReach() ? second : first;
+    }
+
+    private static @Nullable Path path(PathfinderMob mob,BlockPos container,LinkedHashSet<BlockPos> sites) {
+        if (sites.isEmpty()) return null;
         if (mob.getNavigation() instanceof NpcGroundNavigation ground
-                && !container.closerToCenterThan(mob.position(), 8)) return ground.workPath(approaches);
-        return mob.getNavigation().createPath(approaches, 0);
+                && !container.closerToCenterThan(mob.position(),8)) return ground.workPath(sites);
+        return mob.getNavigation().createPath(sites,0);
     }
 
     private static void collect(ServerLevel level, PathfinderMob mob, BlockPos container,
                                 @Nullable BlockPos other, LinkedHashSet<BlockPos> approaches) {
         for (var direction : Direction.Plane.HORIZONTAL) {
             var side = container.relative(direction);
-            for (int height = -1; height <= 1; height++) {
-                var feet = side.above(height);
-                if (!level.hasChunkAt(feet) || !level.getFluidState(feet).isEmpty()
-                        || level.getBlockState(feet.below()).getCollisionShape(level, feet.below()).isEmpty()) continue;
-                var standing = Vec3.atBottomCenterOf(feet).with(Direction.Axis.Y, WalkNodeEvaluator.getFloorLevel(level, feet));
-                var body = mob.getBoundingBox().move(standing.subtract(mob.position()));
-                if (level.getBlockCollisions(mob, body).iterator().hasNext()) continue;
-                var eyes = standing.add(0, mob.getEyeHeight(), 0);
-                if (other != null && (!other.closerToCenterThan(standing, 2.75)
-                        || !canReachFrom(level, mob, other, eyes))) continue;
-                if (canReachFrom(level, mob, container, eyes)) approaches.add(feet);
+            for (int height = -1; height <= 1; height++)
+                offer(level,mob,container,other,approaches,side.above(height),false);
+        }
+    }
+
+    private static void shelves(ServerLevel level, PathfinderMob mob, BlockPos container,
+                                @Nullable BlockPos other, LinkedHashSet<BlockPos> approaches) {
+        if (!level.hasChunkAt(container)) return;
+        for (var dir:Direction.Plane.HORIZONTAL) {
+            var side=container.relative(dir);
+            offer(level,mob,container,other,approaches,side.below(2),true);
+            for (int y=-1;y<=1;y++) {
+                offer(level,mob,container,other,approaches,side.relative(dir.getClockWise()).above(y),true);
+                offer(level,mob,container,other,approaches,side.relative(dir).above(y),true);
             }
         }
+    }
+
+    private static boolean loaded(ServerLevel level,BlockPos a,BlockPos b) {
+        return level.hasChunksAt(Math.min(a.getX(),b.getX()),Math.min(a.getZ(),b.getZ()),
+                Math.max(a.getX(),b.getX()),Math.max(a.getZ(),b.getZ()));
+    }
+
+    private static void offer(ServerLevel level,PathfinderMob mob,BlockPos container,
+                              @Nullable BlockPos other,LinkedHashSet<BlockPos> sites,BlockPos feet,boolean extra) {
+        if (sites.contains(feet) || !level.hasChunkAt(feet) || !level.getFluidState(feet).isEmpty()
+                || level.getBlockState(feet.below()).getCollisionShape(level,feet.below()).isEmpty()) return;
+        if (extra && (!mob.isWithinRestriction(feet) || !level.getWorldBorder().isWithinBounds(feet)
+                || !level.getFluidState(feet.above()).isEmpty() || !loaded(level,feet,container)
+                || other!=null && !loaded(level,feet,other))) return;
+        var standing=Vec3.atBottomCenterOf(feet).with(Direction.Axis.Y,WalkNodeEvaluator.getFloorLevel(level,feet));
+        if (extra && (!container.closerToCenterThan(standing,2.75)
+                || level.getBlockState(feet.below()).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)
+                || level.getBlockState(feet.below()).is(net.minecraft.world.level.block.Blocks.CACTUS)
+                || level.getBlockState(feet).is(net.minecraft.tags.BlockTags.FIRE)
+                || level.getBlockState(feet).is(net.minecraft.world.level.block.Blocks.POWDER_SNOW))) return;
+        if (other!=null && !other.closerToCenterThan(standing,2.75)) return;
+        var body=mob.getBoundingBox().move(standing.subtract(mob.position()));
+        if (level.getBlockCollisions(mob,body).iterator().hasNext()) return;
+        var eyes=standing.add(0,mob.getEyeHeight(),0);
+        if (other!=null && !canReachFrom(level,mob,other,eyes)) return;
+        if (canReachFrom(level,mob,container,eyes)) sites.add(feet);
     }
 
     public static boolean canReachFrom(ServerLevel level, PathfinderMob mob, BlockPos pos, Vec3 eyes) {

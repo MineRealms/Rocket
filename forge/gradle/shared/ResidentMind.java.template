@@ -130,6 +130,7 @@ public final class ResidentMind extends NpcLessons<PathfinderMob> {
     }
 
     public void arrive(boolean reached) {
+        if (goal!=null && reached) social.civic.practice("物流");
         if (goal != null) route(from, goal, reached, (int)Math.max(1, now() - started));
         goal = null;
     }

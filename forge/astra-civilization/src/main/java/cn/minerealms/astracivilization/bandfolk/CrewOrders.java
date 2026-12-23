@@ -34,7 +34,7 @@ final class CrewOrders {
         var level = p.serverLevel();
         if (message.equals("公共维护仓") || message.equals("捐胶带"))
             return ModList.get().isLoaded("gtceu") ? reply(p,WorkshopCare.register(p,message)) : reply(p,"需要 GTCEu");
-        if (message.strip().equals("资助")) {
+        if (message.strip().equals("资助") || message.strip().equals("近况")) {
             var eye = p.getEyePosition();
             var ray = p.getViewVector(1).scale(3);
             var hit = ProjectileUtil.getEntityHitResult(p,eye,eye.add(ray),p.getBoundingBox().expandTowards(ray).inflate(1),
@@ -42,6 +42,16 @@ final class CrewOrders {
             if (hit == null || !(hit.getEntity() instanceof net.minecraft.world.entity.PathfinderMob mob)
                     || !mob.isAlive() || mob.getTarget()!=null || p.distanceToSqr(mob)>9)
                 return reply(p,"请靠近并对准空闲居民");
+            if (message.strip().equals("近况")) {
+                if (mob.isSleeping() || mob.isBaby()) return reply(p,"请等成年居民醒来再交谈");
+                String report;
+                if (mob instanceof HandEntity h) {
+                    if (h.commander()!=null && BandData.get(level).managed(p.getUUID(),h.commander())==null)
+                        return reply(p,"对方正在为其他队伍工作");
+                    report=h.mind.social.report();
+                } else report=CrewSpace.call("residentReport",level,mob.blockPosition(),mob,p.getUUID()).getString("Report");
+                return reply(p,report.isEmpty()?"对方现在不愿交谈":mob.getName().getString()+" · "+report);
+            }
             boolean ok = mob instanceof HandEntity h
                     ? (h.commander()==null || BandData.get(level).managed(p.getUUID(),h.commander())!=null)
                         && h.mind.social.life.sponsor(p.getMainHandItem())
@@ -109,7 +119,7 @@ final class CrewOrders {
         if (words[0].equals("取消") && (words.length==1 || board.contains("Lanes"))) {
             if (job.getString("Stage").equals("飞行")) return reply(p,"请先安全着陆");
             if (!job.getBoolean("Active")) return reply(p,"没有进行中的订单");
-            for (String slot : Workshop.ACTORS) {
+            for (String slot : LineSite.allActors(job)) {
                 var actor = job.getCompound(slot);
                 if (!actor.hasUUID("Worker")) continue;
                 boolean present=false;
@@ -139,7 +149,7 @@ final class CrewOrders {
             job.putBoolean("Active",false);
             job.putString("Stage","取消");
             FactoryFleet.refresh(board);
-            for (String slot : Workshop.ACTORS) {
+            for (String slot : LineSite.allActors(job)) {
                 var actor = job.getCompound(slot);
                 if (actor.hasUUID("Worker")) for (var world : level.getServer().getAllLevels())
                     if (resolve(world,band,actor.getUUID("Worker")) instanceof HandEntity h) h.jobs.releaseFreight(h);
@@ -264,6 +274,14 @@ final class CrewOrders {
             data.setDirty();
             return reply(p,words[0]+" "+words[1]+" "+sample.getHoverName().getString()+"×"+amount);
         }
+        boolean adaptive=words[0].equals("统筹");
+        if (adaptive) {
+            if (words.length!=2 || !words[1].matches("[1-9][0-9]?") || Integer.parseInt(words[1])>64)
+                return reply(p,"手持目标样品 /ia crew 统筹 目标数（1 至 64）");
+            boolean industrial=book.contains("机器") && ModList.get().isLoaded("gtceu");
+            if (!industrial && !book.contains(Workshop.BOX)) return reply(p,"请先登记协作箱或格雷机器");
+            text=(industrial?"联产 ":"协作 ")+words[1];
+        }
         boolean process=text.startsWith("联产");
         if (process && (!ModList.get().isLoaded("gtceu") || !book.contains("机器")
                 || book.contains("输入箱") || book.contains("输出箱")))
@@ -300,6 +318,7 @@ final class CrewOrders {
         if (a == null || moon && b == null) return reply(p,"需要附近空闲且处于干活指令的已雇佣伙计，请检查所选人员");
         if (text.contains("备用泵") && text.contains("留")) book.putBoolean("KeepPump",true);
         start(band,p.getUUID(),a,b,freightOnly ? ItemStack.EMPTY : sample,count);
+        if (adaptive) book.getCompound("Job").putBoolean("Adaptive",true);
         if (process) {
             book.getCompound("Job").putBoolean("Process",true);
             book.getCompound("Job").putInt("Batches",words.length==3 ? Integer.parseInt(words[2]) : 16);

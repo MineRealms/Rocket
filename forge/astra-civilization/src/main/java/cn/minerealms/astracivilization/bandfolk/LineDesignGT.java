@@ -29,9 +29,9 @@ final class LineDesignGT {
             Map.entry("青铜","bronze"), Map.entry("黄铜","brass"), Map.entry("红合金","red_alloy"),
             Map.entry("不锈钢","stainless_steel"), Map.entry("钛","titanium"), Map.entry("钨","tungsten"));
     private static final Map<String,String> FORMS = Map.of("线","single_wire", "板","plate",
-            "箔","foil", "杆","rod", "块","block", "粉","dust");
-    private record Mill(String name, GTRecipeType type) {}
-    private static final List<Mill> MILLS = List.of(
+            "箔","foil", "杆","rod", "块","block", "粉","dust", "锭","ingot", "矿","ore");
+    record Mill(String name, GTRecipeType type) {}
+    static final List<Mill> MILLS = List.of(
             new Mill("wiremill", GTRecipeTypes.WIREMILL_RECIPES), new Mill("bender", GTRecipeTypes.BENDER_RECIPES),
             new Mill("compressor", GTRecipeTypes.COMPRESSOR_RECIPES), new Mill("lathe", GTRecipeTypes.LATHE_RECIPES),
             new Mill("forge_hammer", GTRecipeTypes.FORGE_HAMMER_RECIPES), new Mill("polarizer", GTRecipeTypes.POLARIZER_RECIPES),
@@ -129,6 +129,14 @@ final class LineDesignGT {
     }
 
     private static Route quote(String machine, GTRecipe recipe, ItemStack target, long voltage) {
+        var spec=inspect(machine,recipe,target,voltage,false);
+        return spec==null?null:spec.route();
+    }
+
+    // Keep the ordinary single-machine designer and the chain planner on the same
+    // recipe, circuit, quantity and GT overclock semantics.
+    record Spec(Route route,List<ItemStack> primary,List<ItemStack> secondary) {}
+    static Spec inspect(String machine, GTRecipe recipe, ItemStack target, long voltage,boolean allowPair) {
         var cap = ItemRecipeCapability.CAP;
         var outputs = recipe.getOutputContents(cap);
         if (outputs.size() != 1 || recipe.inputs.size() != 1 || recipe.outputs.size() != 1
@@ -142,7 +150,7 @@ final class LineDesignGT {
         if (count < 1 || count > products[0].getMaxStackSize()) return null;
         var energy = recipe.getInputEUt();
         if (energy.amperage() != 1 || energy.voltage() <= 0 || energy.voltage() > voltage) return null;
-        ItemStack input = ItemStack.EMPTY;
+        var ingredients=new ArrayList<List<ItemStack>>(2);
         int circuit = -1;
         for (var part : recipe.getInputContents(cap)) {
             if (!(part.content instanceof Ingredient ingredient)) return null;
@@ -153,44 +161,54 @@ final class LineDesignGT {
                 }
                 if (circuit == -1) return null;
             } else {
-                if (!input.isEmpty() || part.chance != part.maxChance) return null;
+                if (ingredients.size()>=(allowPair?2:1) || part.chance != part.maxChance) return null;
                 var variants = ingredient.getItems();
                 if (variants.length == 0) return null;
                 int amount = ingredient instanceof SizedIngredient sized ? sized.getAmount() : variants[0].getCount();
-                if (amount < 1 || amount > variants[0].getMaxStackSize()) return null;
-                input = variants[0].copyWithCount(amount);
-                if (!ingredient.test(input)) return null;
+                if (amount < 1) return null;
+                var choices=new ArrayList<ItemStack>();
+                for (int i=0;i<variants.length && i<(allowPair?64:1);i++) {
+                    if (variants[i].isEmpty() || amount>variants[i].getMaxStackSize()) continue;
+                    var stack=variants[i].copyWithCount(amount);
+                    if (ingredient.test(stack)) choices.add(stack);
+                }
+                if (choices.isEmpty()) return null;
+                ingredients.add(List.copyOf(choices));
             }
         }
-        if (input.isEmpty()) return null;
+        if (ingredients.isEmpty()) return null;
         // Standard single-block OC. Disabling sub-tick parallels needs no live machine or inventory.
         var adjusted = OverclockingLogic.NON_PERFECT_OVERCLOCK.getModifier(null,recipe,voltage,false).apply(recipe.copy());
         if (adjusted == null || adjusted.duration <= 0) return null;
         long eut = adjusted.getInputEUt().getTotalEU();
         if (eut <= 0 || eut > voltage) return null;
-        return new Route(machine,recipe.id,input,count,circuit,recipe.duration,adjusted.duration,eut);
+        var route=new Route(machine,recipe.id,ingredients.get(0).get(0),count,circuit,recipe.duration,adjusted.duration,eut);
+        return new Spec(route,ingredients.get(0),ingredients.size()==2?ingredients.get(1):List.of());
     }
 
     private static long ceil(long amount, long unit) { return (amount + unit - 1) / unit; }
 
-    private static int number(String text, int min) {
+    static int number(String text, int min) {
         if (!text.matches("[0-9]{1,7}")) throw new IllegalArgumentException(USAGE);
         int n = Integer.parseInt(text);
         if (n < min || n > 1_000_000) throw new IllegalArgumentException("数量应在 " + min + " 至 1000000 之间");
         return n;
     }
 
-    private static ItemStack product(String text, ItemStack held) {
+    static ItemStack product(String text, ItemStack held) {
         if (text.equals("手持")) {
             if (held.isEmpty()) throw new IllegalArgumentException("请在主手拿一件目标产物");
             return held.copyWithCount(1);
         }
         String id = text.toLowerCase(Locale.ROOT);
-        if (text.length() > 1) {
+        if (text.startsWith("粗") && METALS.containsKey(text.substring(1))) {
+            String metal=METALS.get(text.substring(1));
+            id=(Set.of("gold","iron","copper").contains(metal)?"minecraft:":"gtceu:")+"raw_"+metal;
+        } else if (text.length() > 1) {
             String metal = METALS.get(text.substring(0,text.length()-1));
             String form = FORMS.get(text.substring(text.length()-1));
             if (metal != null && form != null) {
-                boolean vanilla = form.equals("block") && Set.of("copper","gold","iron").contains(metal);
+                boolean vanilla = Set.of("block","ore","ingot").contains(form) && Set.of("copper","gold","iron").contains(metal);
                 id = (vanilla ? "minecraft:" : "gtceu:") + metal + "_" + form;
             }
         }

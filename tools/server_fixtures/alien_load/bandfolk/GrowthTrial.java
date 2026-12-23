@@ -15,7 +15,9 @@ import net.minecraftforge.common.util.FakePlayer;
 /** A detached chunk with no player tickets. Exercise the real team scheduler and saved census. */
 public final class GrowthTrial {
     private static final UUID OWNER=new UUID(44117,1);
-    private static final BlockPos AT=new BlockPos(-1320,224,1256);
+    // Stay outside the neighbouring settlement captain's simulation distance.
+    // Otherwise a slower building job keeps this mine loaded after force(false).
+    private static final BlockPos AT=new BlockPos(-1800,224,1256);
     private final ServerLevel level;
     private final BandData.Band band=new BandData.Band(OWNER);
     private final CompoundTag rule;

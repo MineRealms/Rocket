@@ -19,7 +19,7 @@ import net.minecraftforge.gametest.*;
 @GameTestHolder("bandfolk")
 @PrefixGameTestTemplate(false)
 public final class SiteTeamTests {
-    private static final class Site {
+    static final class Site {
         final ServerLevel level;
         final BandData.Band band=new BandData.Band(UUID.randomUUID());
         final BlockPos base;

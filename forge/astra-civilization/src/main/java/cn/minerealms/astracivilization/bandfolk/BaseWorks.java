@@ -124,7 +124,11 @@ final class BaseWorks {
             var at=city?BlockPos.of(cells[i]):center.offset(plan.get(i));
             if (at.getY()>layer) break;
             var d=w.hand.distanceToSqr(at.getCenter());
-            if (city && at.equals(w.hand.jobs.routeTarget)) d-=20;
+            // Old village plans interleave paving and walls. Keep the saved bit
+            // order, but leave the sight lines and walkways open until the floor
+            // is finished. Do not veto another cell when standing on the last one.
+            if (!city) d+=400*(at.getY()-center.getY());
+            if (at.equals(w.hand.jobs.routeTarget)) d-=20;
             if (d>=distance || !level.hasChunkAt(at) || !level.isEmptyBlock(at)
                     || !supported(level,at,center,block,city,street,cells,mask)
                     || !level.getEntities((net.minecraft.world.entity.Entity)null,new AABB(at),e->e.isAlive() && !e.isSpectator()).isEmpty()) continue;
@@ -142,15 +146,16 @@ final class BaseWorks {
         // fraction of a block before the exact centre of a valid standing cell.
         var eyes=w.hand.getEyePosition();
         boolean overhead=city && at.getY()==center.getY()+3;
-        if (at.closerToCenterThan(eyes,overhead?4.5:2.75) && at.closerToCenterThan(w.hand.position(),overhead?5:3.75)
-                && (overhead?roofVisible(w,at,eyes):NpcStoragePath.canReachFrom(level,w.hand,at,eyes))) {
+        boolean extended=overhead || !city;
+        if (at.closerToCenterThan(eyes,extended?4.5:2.75) && at.closerToCenterThan(w.hand.position(),overhead?5:3.75)
+                && (extended?surfaceVisible(w,at,eyes):NpcStoragePath.canReachFrom(level,w.hand,at,eyes))) {
             w.hand.getNavigation().stop();
             w.hand.jobs.routeTicks=0;
         } else if (overhead) {
             if (!approachRoof(w,at)) blocked(w,rule,at);
             return;
         } else if (!w.reach("工地",at)) {
-            if (w.hand.brain.routeDeferred(at) || city && w.blockedRoute) blocked(w,rule,at);
+            if (w.hand.brain.routeDeferred(at) || w.blockedRoute) blocked(w,rule,at);
             return;
         }
         var before=BlockSnapshot.create(level.dimension(),level,at);
@@ -177,7 +182,7 @@ final class BaseWorks {
 
     // A completed neighbour can hide the *centre* of an empty cell from below.
     // Aim just inside its exposed face instead. Never place through a wall.
-    private static boolean roofVisible(CrewOrder w,BlockPos at,Vec3 eyes) {
+    private static boolean surfaceVisible(CrewOrder w,BlockPos at,Vec3 eyes) {
         var center=at.getCenter();
         if (eyes.distanceToSqr(center)>4.5*4.5) return false;
         if (NpcStoragePath.canReachFrom(w.level,w.hand,at,eyes)) return true;
@@ -207,7 +212,7 @@ final class BaseWorks {
             if (feet.equals(hand.blockPosition()) || !w.level.hasChunkAt(feet)
                     || !w.level.isEmptyBlock(feet) || !w.level.isEmptyBlock(feet.above())
                     || !w.level.getBlockState(feet.below()).isFaceSturdy(w.level,feet.below(),Direction.UP)) continue;
-            if (roofVisible(w,at,Vec3.atBottomCenterOf(feet).add(0,hand.getEyeHeight(),0))) sites.add(feet);
+            if (surfaceVisible(w,at,Vec3.atBottomCenterOf(feet).add(0,hand.getEyeHeight(),0))) sites.add(feet);
         }
         if (sites.isEmpty()) return false;
         var path=nav.createPath(sites,0);

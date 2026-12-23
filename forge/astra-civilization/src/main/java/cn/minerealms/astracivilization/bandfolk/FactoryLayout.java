@@ -53,6 +53,88 @@ final class FactoryLayout {
         return layout.assemble(name, cable);
     }
 
+    /** Each lane runs its own chain. Feeder and output faces are rotated with the plan. */
+    static LinePlan production(String name,String tier,ChainDesignGT.Node root,int lanes,Block cable) {
+        var layout=new FactoryLayout(tier);
+        if (root.forks()==0) layout.serial(root,lanes);
+        else layout.branches(root,lanes);
+        var plan=layout.assemble(name,cable);
+        if (plan.cells().stream().map(Cell::pos).distinct().count()!=plan.cells().size())
+            throw new IllegalArgumentException("分支与干线冲突");
+        return plan;
+    }
+
+    private void serial(ChainDesignGT.Node root,int lanes) {
+        for (int i=lanes-1;i>=0;i--) {
+            int bus=-(i/4)*5-1;
+            var front=i%2==0?Direction.SOUTH:Direction.NORTH;
+            var out=i%4<2?Direction.EAST:Direction.WEST;
+            int z=bus+front.getStepZ();
+            var start=new BlockPos(out==Direction.EAST?0:-2,0,z);
+            var end=start.relative(out,root.size()+1);
+            barrel(end.getX(),z,front);
+            branch(root,end.relative(out.getOpposite()),out,front);
+            for (int j=lanes>2?-1:1;j<=root.size();j++)
+                wires.add(new BlockPos(start.getX()+out.getStepX()*j,0,bus));
+        }
+        for (int z=-5*((lanes-1)/4);z< -1;z++) wires.add(new BlockPos(-1,0,z));
+    }
+
+    // Inputs meet at a T. One horizontal bus powers the two branches; a spur
+    // passes around the end of the shorter arm to feed the downstream stations.
+    private void branches(ChainDesignGT.Node root,int lanes) {
+        var junction=root;
+        int tail=0;
+        while (!junction.merge()) {
+            tail++;
+            junction=junction.main().node();
+        }
+        var left=junction.main().node();
+        var right=junction.extra().node();
+        int x=left.size()+1;
+        int last=x+right.size();
+        int spacing=tail+5;
+        for (int i=lanes-1;i>=0;i--) {
+            int z=-i*spacing;
+            barrel(x,z+tail+1,Direction.EAST);
+            var downstream=root;
+            for (int j=tail;j>0;j--) {
+                stage(downstream,new BlockPos(x,0,z+j),Direction.SOUTH,Direction.WEST);
+                downstream=downstream.main().node();
+            }
+            var at=new BlockPos(x,0,z);
+            stage(junction,at,Direction.SOUTH,Direction.NORTH);
+            branch(left,at.west(),Direction.EAST,Direction.SOUTH);
+            branch(right,at.east(),Direction.WEST,Direction.SOUTH);
+            for (int j=lanes>1?-1:1;j<=last;j++) wires.add(new BlockPos(j,0,z-1));
+            if (tail>0) {
+                for (int j=last+1;j<=last+2;j++) wires.add(new BlockPos(j,0,z-1));
+                wires.add(new BlockPos(last+2,0,z));
+                for (int j=x+1;j<=last+2;j++) wires.add(new BlockPos(j,0,z+1));
+                for (int j=2;j<=tail;j++) wires.add(new BlockPos(x+1,0,z+j));
+            }
+        }
+        for (int z=-spacing*(lanes-1);z< -1;z++) wires.add(new BlockPos(-1,0,z));
+    }
+
+    private void branch(ChainDesignGT.Node node,BlockPos at,Direction out,Direction front) {
+        while (!node.raw()) {
+            stage(node,at,out,front);
+            at=at.relative(out.getOpposite());
+            node=node.main().node();
+        }
+        feed.add(new Cell(at,Blocks.HOPPER,out,Direction.UP,false,-1,0));
+    }
+
+    private void stage(ChainDesignGT.Node node,BlockPos at,Direction out,Direction front) {
+        var step=node.recipe();
+        var block=LinePlan.resolve("gtceu:"+tier+"_"+step.machine());
+        consumers.add(at);
+        machines.add(new Cell(at,block,front,out,true,step.circuit(),0));
+        if (node.extra()!=null && !node.merge())
+            feed.add(new Cell(at.above(),Blocks.HOPPER,Direction.DOWN,Direction.UP,false,-1,0));
+    }
+
     static LinePlan create(String name, String tier, String metal) {
         var layout = new FactoryLayout(tier);
         int pairs = name.equals("六路矿冶厂") ? 3 : 4;

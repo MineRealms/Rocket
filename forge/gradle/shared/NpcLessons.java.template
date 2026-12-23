@@ -182,6 +182,7 @@ public abstract class NpcLessons<T extends PathfinderMob> {
     // A receipt proves the store is reachable from somewhere. If the worker started
     // elsewhere, retire the veto without inventing an outbound travel time.
     public void reconsider(BlockPos bench,BlockPos store) {
+        approach(bench,store,true);
         var key=path(bench,store);
         var old=read("Road",key);
         if (old!=null && !old.getBoolean("Open")) old.putDouble("Cost",0);
@@ -189,10 +190,45 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         if (book!=null && book.contains("Advice")) book.getCompound("Advice").remove("Road/"+key);
     }
 
+    // Two different unreachable shelves are evidence of a blocked approach,
+    // not proof that every nearby container is inaccessible. Never transfer to
+    // another floor, a different direction of approach, or over direct evidence.
+    private boolean comparable(CompoundTag clue,BlockPos from,BlockPos to) {
+        if (clue==null || !clue.getString("World").equals(world()) || now()<clue.getLong("When")
+                || now()-clue.getLong("When")>=600) return false;
+        var dst=BlockPos.of(clue.getLong("Dest"));
+        return dst.getY()==to.getY() && dst.distSqr(to)<=9 && sameLeg(BlockPos.of(clue.getLong("Start")),from,to);
+    }
+
+    private void approach(BlockPos from,BlockPos to,boolean open) {
+        var book=journal(true);
+        if (book==null) return;
+        var clue=book.getCompound("Approach");
+        boolean related=comparable(clue,from,to);
+        if (open) {
+            if (related) book.remove("Approach");
+            return;
+        }
+        boolean pattern=related && (clue.getBoolean("Repeated") || clue.getLong("Dest")!=to.asLong());
+        clue.putBoolean("Repeated",pattern);
+        clue.putLong("Dest",to.asLong());
+        clue.putLong("Start",from.asLong());
+        clue.putString("World",world());
+        clue.putLong("When",now());
+        book.put("Approach",clue);
+    }
+
     public double routeCost(BlockPos from,BlockPos to) {
         var key=path(from,to);
         var row=read("Road",key);
-        if (row==null) return advice("Road",key);
+        if (row==null) {
+            double heard=advice("Road",key);
+            var book=journal(false);
+            if (heard!=0 || book==null || !book.contains("Approach")) return heard;
+            var clue=book.getCompound("Approach");
+            return clue.getBoolean("Repeated") && comparable(clue,from,to)
+                    ? 3*(1-(now()-clue.getLong("When"))/600.0) : 0;
+        }
         return estimate(row)*Mth.clamp(1-(now()-row.getLong("When"))/(double)ROAD_LIFE,0,1);
     }
 
@@ -201,6 +237,7 @@ public abstract class NpcLessons<T extends PathfinderMob> {
         String key=path(from,to);
         var last=read("Road",key);
         if (!reached && last!=null && !last.getBoolean("Open") && now()-last.getLong("When")<100) return;
+        approach(from,to,reached);
         double travel=Math.max(5,(Math.sqrt(from.distSqr(to))-2)*5);
         // Evidence that a closed route has reopened supersedes the old obstruction.
         if (reached && last!=null && !last.getBoolean("Open")) last.putDouble("Cost",0);

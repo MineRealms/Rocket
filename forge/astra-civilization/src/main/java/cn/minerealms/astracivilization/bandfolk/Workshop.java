@@ -53,6 +53,10 @@ final class Workshop {
         if (!job.getBoolean("Active")) return null;
         if (CrewOrder.matches(job,"A",worker)) return "A";
         if (CrewOrder.matches(job,"B",worker)) return "B";
+        if (job.contains("SiteIndex")) {
+            String onSite=LineSite.extraRole(job,worker);
+            if (onSite!=null) return onSite;
+        }
         if (job.contains("Workshop")) for (String key : HELPERS)
             if (CrewOrder.matches(job,key,worker)) return key;
         return null;
@@ -599,6 +603,12 @@ final class Workshop {
 
     private void resume(Container box,int n) {
         String next=request.getString("Resume");
+        if ("联产复查".equals(next) && w.job.getBoolean("Adaptive")) {
+            TaskTrace.record(w,"复查",label(target)+" 已在协作箱，按实存重排下游");
+            w.job.remove("Workshop");
+            w.stage("清点");
+            return;
+        }
         int slot=switch(next) { case "投料","转补" -> 7; case "维护" -> 8; case "施工" -> 6; default -> 0; };
         if (!w.bag.getItem(slot).isEmpty() || w.take(BOX,box,target,n,slot)!=n) {
             w.pause("交接数量变化，请核对协作箱和背包"); return;

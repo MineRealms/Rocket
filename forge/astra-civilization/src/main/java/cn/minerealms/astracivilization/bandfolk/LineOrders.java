@@ -22,7 +22,7 @@ final class LineOrders {
     }
     private static final Map<ServerPlayer,Draft> drafts = new WeakHashMap<>();
     private static final Map<ServerPlayer,GlobalPos> corners = new WeakHashMap<>();
-    private static final Set<String> COMMANDS = Set.of("蓝图","设计","框选","记录","预览","旋转","材料","开工","收图","删除蓝图");
+    private static final Set<String> COMMANDS = Set.of("蓝图","设计","规划","框选","记录","预览","旋转","材料","开工","收图","删除蓝图");
     private LineOrders() {}
 
     static boolean handles(String cmd) { return COMMANDS.contains(cmd); }
@@ -179,6 +179,7 @@ final class LineOrders {
                     for (String preset : LinePlan.PRESETS) menu.append(button(preset,"预览 "+preset));
                     for (String saved : new TreeSet<>(library.getAllKeys())) menu.append(button(saved,"预览 "+saved));
                     p.sendSystemMessage(menu);
+                    say(p,"从原料反推整条产线 /ia crew 规划 铜线 16 粗铜 LV。多种原料用 + 分开。");
                     say(p,"按目标产量设计例子 /ia crew 设计 铜线 120 LV。单位为件/分钟。");
                     return say(p,"预设默认 LV，可用 /ia crew 预览 拉丝线 MV。复制设备请对准两角分别输入 /ia crew 框选 和 /ia crew 记录 名称");
                 }
@@ -217,23 +218,32 @@ final class LineOrders {
                     BandData.get(level).setDirty();
                     return say(p,"已移除蓝图 "+name+"，不拆除任何设备");
                 }
-                case "预览", "设计" -> {
-                    boolean designing = words[0].equals("设计");
+                case "预览", "设计", "规划" -> {
+                    boolean designing = !words[0].equals("预览");
                     boolean saved = !designing && library.contains(name);
                     LinePlan plan;
                     if (designing) {
                         // An invalid or over-budget request must not leave a different design ready to start.
                         hide(p);
-                        var design = LineDesignGT.design(level,p.getMainHandItem(),words);
-                        design.describe(p);
-                        plan = design.plan();
-                        if (!design.problem().isEmpty() || !(p.pick(6,1,false) instanceof BlockHitResult hit)
+                        String problem;
+                        if (words[0].equals("规划")) {
+                            var chain=ChainDesignGT.design(level,p.getMainHandItem(),words,band);
+                            chain.describe(p);
+                            plan=chain.plan();
+                            problem=chain.problem();
+                        } else {
+                            var design=LineDesignGT.design(level,p.getMainHandItem(),words);
+                            design.describe(p);
+                            plan=design.plan();
+                            problem=design.problem();
+                        }
+                        if (!problem.isEmpty() || !(p.pick(6,1,false) instanceof BlockHitResult hit)
                                 || hit.getType()!=HitResult.Type.BLOCK || hit.getDirection()!=Direction.UP) {
                             if (plan != null) {
                                 var bill = bill(plan);
                                 report(p,bill,missing(book,bill,store(p,band)));
                             }
-                            if (!design.problem().isEmpty()) return say(p,design.problem());
+                            if (!problem.isEmpty()) return say(p,problem);
                             p.sendSystemMessage(Component.literal("请对准 6 格内地面上表面，然后点击")
                                     .append(button("生成预览",String.join(" ",words))));
                             return 1;
@@ -259,7 +269,7 @@ final class LineOrders {
                 int placed=active.getInt("Placed");
                 if (placed>=plan.cells().size()) return say(p,"设备已放完，正在复检");
                 var remaining=LineSite.remaining(active,plan);
-                for (String role:CrewOrder.ROLES) {
+                for (String role:LineSite.slots(active)) {
                     var a=active.getCompound(role);
                     if (!a.hasUUID("Worker")) continue;
                     if (!(level.getEntity(a.getUUID("Worker")) instanceof HandEntity worker))
@@ -318,10 +328,13 @@ final class LineOrders {
                     .thenComparing(h->h.recovery.hungry())
                     .thenComparingDouble(h->boxPos.distToCenterSqr(h.position()))).orElse(null);
             if (hand==null) return say(p,"需要附近空闲且处于干活状态的雇佣伙计，请检查主办人");
-            start(band,p.getUUID(),hand,plan);
+            if (words.length>2 || words.length==2 && !words[1].matches("[1-9]|1[0-9]|2[0-4]"))
+                return say(p,"开工 [人数上限]，可选 1 到 24 人");
+            start(band,p.getUUID(),hand,plan,words.length==2 ? Integer.parseInt(words[1]) : 0);
             BandData.get(level).setDirty();
             hide(p);
-            return say(p,hand.getName().getString()+" 已接单 "+plan.name()+(missing.isEmpty()?"，正在取料":"，材料放齐将自动施工"));
+            int size=Math.max(1,book.getCompound("Job").getInt("SiteSize"));
+            return say(p,hand.getName().getString()+" 已接单 "+plan.name()+"，"+size+" 人施工"+(missing.isEmpty()?"，正在取料":"，材料放齐将自动施工"));
         } catch (IllegalArgumentException bad) {
             return say(p,bad.getMessage());
         }
@@ -345,6 +358,10 @@ final class LineOrders {
     }
 
     static void start(Band band, UUID issuer, HandEntity hand, LinePlan plan) {
+        start(band,issuer,hand,plan,0);
+    }
+
+    static void start(Band band, UUID issuer, HandEntity hand, LinePlan plan,int crewLimit) {
         var job = new CompoundTag();
         job.putUUID("Id",UUID.randomUUID());
         job.putUUID("Team",band.commander);
@@ -361,7 +378,7 @@ final class LineOrders {
         hand.jobs.routeTicks=0;
         hand.jobs.dispatchAfter=0;
         band.workOrder.put("Job",job);
-        LineSite.start(band,hand,plan);
+        LineSite.start(band,hand,plan,crewLimit);
     }
 
     private static Container store(ServerPlayer p,Band band) {

@@ -109,6 +109,7 @@ final class CrewOrder {
         }
         actor.putString("Message", why);
         hand.jobs.dispatchAfter = now + 30;
+        TaskTrace.waitFor(this,why);
         hand.getNavigation().stop();
     }
 
@@ -188,6 +189,8 @@ final class CrewOrder {
 
     int reserve(String key, ItemStack sample) {
         int protectedStock=reserve(book,key,sample);
+        if (key.equals(job.getString("ProtectedSource")) && same(product,sample))
+            protectedStock=Math.max(protectedStock,job.getInt("ProtectedQuantity"));
         if (!job.contains("Depot")) return protectedStock;
         if (job.contains("Line") && key.equals(LineOrders.BOX)) protectedStock=Math.max(protectedStock,reserve(book,"仓库",sample));
         else if (!key.equals("仓库")) return protectedStock;
@@ -227,6 +230,7 @@ final class CrewOrder {
             box.setChanged();
         }
         if (before - count(box, kind) != moved) pause("库存变动异常，请核对 " + key);
+        if (moved>0) TaskTrace.progress(this);
         return moved;
     }
 
@@ -243,6 +247,7 @@ final class CrewOrder {
             return 0;
         }
         held.shrink(accepted);
+        if (accepted>0) TaskTrace.progress(this);
         return accepted;
     }
 
@@ -258,7 +263,7 @@ final class CrewOrder {
             else pause("未安装 GTCEu，保留流体订单");
             return;
         }
-        if (job.contains("Workshop") && !role.equals("B")) {
+        if (job.contains("Workshop") && !LineSite.assistant(role)) {
             Workshop.tick(this);
             return;
         }

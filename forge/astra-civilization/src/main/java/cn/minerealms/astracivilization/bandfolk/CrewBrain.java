@@ -94,7 +94,8 @@ final class CrewBrain {
 
     static boolean building(HandEntity hand,CompoundTag job) {
         return job.getBoolean("Active") && job.contains("Line")
-                && (CrewOrder.matches(job,"A",hand.getUUID()) || CrewOrder.matches(job,"B",hand.getUUID()));
+                && (CrewOrder.matches(job,"A",hand.getUUID()) || CrewOrder.matches(job,"B",hand.getUUID())
+                || LineSite.extraRole(job,hand.getUUID())!=null);
     }
 
     static void advance(net.minecraft.server.level.ServerLevel level,HandEntity hand,BandData.Band band) {
@@ -153,7 +154,8 @@ final class CrewBrain {
             var skill=rescue?HandMind.Skill.AID:factory?HandMind.Skill.FACTORY:HandMind.Skill.MOON;
             value+=h.mind.lessons.routeCost(h.blockPosition(),pos)+h.mind.assignmentCost(skill)
                     +h.mind.lessons.method("crew/"+task)+h.hunger()*.08;
-            if (CrewOrder.matches(job,"A",h.getUUID()) || CrewOrder.matches(job,"B",h.getUUID())) value+=7;
+            if (CrewOrder.matches(job,"A",h.getUUID()) || CrewOrder.matches(job,"B",h.getUUID())
+                    || LineSite.extraRole(job,h.getUUID())!=null) value+=7;
         } else {
             var m=mind(mob);
             value+=m.routeCost(mob.blockPosition(),pos)+m.workCost("crew/"+task,pos)-m.social.mood()*.025;

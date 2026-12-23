@@ -94,6 +94,7 @@ final class FactoryReview {
             text.add((task.getBoolean("Active")?"正在":"上次")+stage+" · "+CrewOrders.describe(task));
             if (task.contains("Reason")) text.add("最近调查  "+task.getString("Reason"));
             if (task.contains("Alternatives")) text.add(task.getString("Alternatives"));
+            if (task.contains("Trail")) text.add(TaskTrace.summary(task));
         }
         var rows=book.getList("FactoryLessons",10);
         for (int i=rows.size()-1;i>=Math.max(0,rows.size()-3);i--) {

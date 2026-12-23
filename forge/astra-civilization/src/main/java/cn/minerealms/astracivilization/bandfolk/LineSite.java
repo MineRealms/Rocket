@@ -5,40 +5,76 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 
-/** The plan stays in its original order for hookup and audit. A signed byte per
- * cell records its sector (1 or 2) and whether placement was committed (<0).
- * The only actual stock is in the two workers' saved freight containers. */
+/** Keep plan and progress independently. Each signed byte is the worker number,
+ * negated on commit. Old A/B saves remain valid. Materials only exist in actual
+ * inventory slots, never in a reservation or construction progress record. */
 final class LineSite {
     private static final String ZONES = "SiteZones";
+    private static final String INDEX = "SiteIndex";
+    static final int MAX = 24;
+    private static final List<String> SLOTS;
+    static {
+        var slots=new ArrayList<>(List.of("A","B"));
+        for (int i=3;i<=MAX;i++) slots.add("S"+i);
+        SLOTS=List.copyOf(slots);
+    }
     private LineSite() {}
 
-    static void start(BandData.Band band, HandEntity lead, LinePlan plan) {
-        var job = band.workOrder.getCompound("Job");
-        var cells = plan.cells();
-        if (!(lead.level() instanceof ServerLevel level) || !job.getBoolean("Active") || cells.size()<24 || cells.size()>LinePlan.LIMIT
-                || job.contains("Depot") || job.contains("B") || !CrewOrder.matches(job,"A",lead.getUUID())) return;
-        // Keep multi-storey captures on the original support-first serial path.
-        int y=cells.get(0).pos().getY();
-        var positions=new HashSet<BlockPos>();
+    static List<String> slots(CompoundTag job) {
+        return SLOTS.subList(0,Math.max(2,Math.min(MAX,job.getInt("SiteSize"))));
+    }
+
+    static List<String> allActors(CompoundTag job) {
+        if (!job.contains(INDEX)) return Workshop.ACTORS;
+        var result=new ArrayList<>(slots(job));
+        result.addAll(Workshop.HELPERS);
+        return result;
+    }
+
+    static boolean assistant(String role) { return role.equals("B") || role.startsWith("S"); }
+
+    // Called by routine NPC scheduling. Never scan all workers for a single assignment.
+    static String extraRole(CompoundTag job,UUID id) {
+        if (!job.contains(INDEX)) return null;
+        String key=job.getCompound(INDEX).getString(id.toString());
+        return key.startsWith("S") && CrewOrder.matches(job,key,id) ? key : null;
+    }
+
+    static void start(BandData.Band band, HandEntity lead, LinePlan plan, int limit) {
+        var job=band.workOrder.getCompound("Job");
+        var cells=plan.cells();
+        if (!(lead.level() instanceof ServerLevel level) || !job.getBoolean("Active") || cells.size()<2
+                || cells.size()>LinePlan.LIMIT || job.contains("Depot") || job.contains("B")
+                || !CrewOrder.matches(job,"A",lead.getUUID())) return;
+        var book=band.workOrder;
+        UUID pin=book.hasUUID("Second") ? book.getUUID("Second") : null;
+        // A named companion alone preserves the two-person commission unless the
+        // player explicitly requests more. Small jobs stay serial by default.
+        if (limit==0) limit=cells.size()<24 ? 1 : pin!=null ? 2 : Math.max(2,cells.size()/5);
+        if (limit<2) return;
+        var depot=LineOrders.boxPos(level,book);
+        if (depot==null || !level.hasChunkAt(depot)) return;
+
+        var columns=new HashMap<BlockPos,List<Integer>>();
+        var unique=new HashSet<BlockPos>();
         var x=new IntSummaryStatistics();
         var z=new IntSummaryStatistics();
-        for (var cell:cells) {
-            var p=cell.pos();
-            if (p.getY()!=y || !positions.add(p)) return;
-            x.accept(p.getX());
-            z.accept(p.getZ());
+        for (int i=0;i<cells.size();i++) {
+            var pos=cells.get(i).pos();
+            if (!unique.add(pos)) return;
+            columns.computeIfAbsent(pos.atY(0),key->new ArrayList<>()).add(i);
+            x.accept(pos.getX());
+            z.accept(pos.getZ());
         }
-        var depot=LineOrders.boxPos(level,band.workOrder);
-        if (depot==null || !level.hasChunkAt(depot)) return;
-        // One roster pass on dispatch, no world population scan or path per
-        // candidate. A pinned assistant costs a single UUID lookup.
-        Collection<UUID> roster=band.workOrder.hasUUID("Second")
-                ? List.of(band.workOrder.getUUID("Second")) : band.hands.keySet();
+        limit=Math.min(MAX,Math.min(limit,columns.size()));
+        if (limit<2) return;
+        record Offer(HandEntity hand,double cost) {}
+        var pool=new ArrayList<Offer>();
         var bounds=new AABB(depot).inflate(32);
-        HandEntity helper=null;
-        double best=Double.POSITIVE_INFINITY;
+        Collection<UUID> roster=pin!=null && limit==2 ? List.of(pin) : band.hands.keySet();
         int inspected=0;
         for (UUID id:roster) {
             if (++inspected>BandConfig.MAX_HANDS) break;
@@ -46,35 +82,57 @@ final class LineSite {
                     || !bounds.intersects(h.getBoundingBox()) || !level.hasChunkAt(h.blockPosition())
                     || !CrewOrders.eligible(h,band) || CrewOrder.assigned(level,h) || h.jobs.gatherId!=null
                     || HandTerrain.committed(band,h) || h.isSleeping() || h.brain.routeDeferred(depot)) continue;
-            double score=CrewBrain.leader(h,depot,false);
-            if (score<best) { best=score; helper=h; }
+            pool.add(new Offer(h,CrewBrain.leader(h,depot,false)));
         }
-        if (helper==null) return;
+        pool.sort(Comparator.comparing((Offer o)->!o.hand().getUUID().equals(pin))
+                .thenComparingDouble(Offer::cost).thenComparing(o->o.hand().getUUID()));
+        if (pool.isEmpty() || pin!=null && !pool.get(0).hand().getUUID().equals(pin)) return;
+        int size=Math.min(limit,pool.size()+1);
+        var index=new CompoundTag();
+        for (int i=1;i<size;i++) {
+            var h=pool.get(i-1).hand();
+            var actor=new CompoundTag();
+            actor.putUUID("Worker",h.getUUID());
+            actor.putString("Name",h.getName().getString());
+            String slot=SLOTS.get(i);
+            job.put(slot,actor);
+            if (i>=2) index.putString(h.getUUID().toString(),slot);
+            h.getNavigation().stop();
+            h.jobs.routeTicks=0;
+            h.jobs.dispatchAfter=0;
+        }
+        // Keep each vertical stack together. Split along the long axis and
+        // process far sections first so the gate stays available for arrivals.
         boolean alongX=x.getMax()-x.getMin()>z.getMax()-z.getMin();
         var axis=alongX ? x : z;
-        int mid=Math.floorDiv(axis.getMin()+axis.getMax(),2);
+        boolean reverse=(alongX ? depot.getX() : depot.getZ())<axis.getAverage();
+        var order=new ArrayList<>(columns.keySet());
+        order.sort(Comparator.comparingInt((BlockPos p)->(alongX ? p.getX() : p.getZ())*(reverse ? -1 : 1))
+                .thenComparingInt(p->alongX ? p.getZ() : p.getX()));
         byte[] zones=new byte[cells.size()];
-        for (int i=0;i<zones.length;i++) {
-            var p=cells.get(i).pos();
-            zones[i]=(byte)((alongX ? p.getX() : p.getZ())<=mid ? 1 : 2);
+        for (int c=0;c<order.size();c++) {
+            int owner=1+c*size/order.size();
+            for (int i:columns.get(order.get(c))) zones[i]=(byte)owner;
         }
         job.putByteArray(ZONES,zones);
-        var actor=new CompoundTag();
-        actor.putUUID("Worker",helper.getUUID());
-        actor.putString("Name",helper.getName().getString());
-        job.put("B",actor);
-        helper.getNavigation().stop();
-        helper.jobs.routeTicks=0;
-        helper.jobs.dispatchAfter=0;
+        job.putInt("SiteSize",size);
+        if (size>2) job.put(INDEX,index);
     }
 
     static String summary(CompoundTag job) {
         if (!job.contains(ZONES)) return "";
-        var b=job.getCompound("B");
-        return "  主办施工 "+job.getCompound("A").getInt("Built")+" 格"
-                +(b.contains("Name") ? "\n协办 "+b.getString("Name")+" 施工 "+b.getInt("Built")+" 格  "
-                +b.getString("Location")+" "+b.getString("Load")+" "+b.getString("Message")+" "+b.getString("Meal")
-                : "  已接管协办余单");
+        var out=new StringBuilder("  主办施工 ").append(job.getCompound("A").getInt("Built")).append(" 格");
+        if (job.getInt("SiteSize")>2) out.append("，工班 ").append(job.getInt("SiteSize")).append(" 人");
+        for (var slot:slots(job)) {
+            if (slot.equals("A")) continue;
+            var a=job.getCompound(slot);
+            if (!a.contains("Name")) continue;
+            out.append("\n").append(slot.equals("B")?"协办":slot).append(" ").append(a.getString("Name"))
+                    .append(" 施工 ").append(a.getInt("Built")).append(" 格  ")
+                    .append(a.getString("Location")).append(" ").append(a.getString("Load")).append(" ")
+                    .append(a.getString("Message")).append(a.getString("Meal"));
+        }
+        return out.toString();
     }
 
     static Map<Block,Integer> remaining(CompoundTag job,LinePlan plan) {
@@ -89,38 +147,66 @@ final class LineSite {
 
     static boolean shared(CompoundTag job) { return job.contains(ZONES); }
 
-    // Never turn a chunk unload into a dismissal. Only after actual departure
-    // may A inherit unbuilt cells. Previously issued cargo is never recreated.
+    static ItemStack shortage(CrewOrder w) {
+        if (!w.job.getBoolean("SiteShort")) return ItemStack.EMPTY;
+        for (String role:slots(w.job)) {
+            var a=w.job.getCompound(role);
+            if (!a.contains("Short")) continue;
+            var missing=ItemStack.of(a.getCompound("Short"));
+            a.remove("Short");
+            if (!missing.isEmpty() && a.hasUUID("Worker") && w.band.hands.containsKey(a.getUUID("Worker")))
+                return missing;
+        }
+        w.job.remove("SiteShort");
+        return ItemStack.EMPTY;
+    }
+
+    // A chunk unload or a temporary change in personal orders never transfers a
+    // zone. Only an actual dismissal lets the lead take over the unbuilt part.
     static LinePlan pending(CrewOrder w,LinePlan plan) {
         byte[] zones=w.job.getByteArray(ZONES);
-        int done=0;
-        boolean valid=zones.length==plan.cells().size();
+        var keys=slots(w.job);
+        int owner=1+keys.indexOf(w.role),done=0;
+        boolean valid=owner>0 && zones.length==plan.cells().size() && w.job.getInt("SiteSize")<=MAX;
         for (byte state:zones) {
             if (state<0) done++;
-            if (Math.abs(state)!=1 && Math.abs(state)!=2) valid=false;
+            if (state==0 || Math.abs(state)>keys.size()) valid=false;
         }
         if (!valid || done!=w.job.getInt("Placed")) {
             w.pause("工区记录与施工进度不符，请核对订单");
             return null;
         }
-        boolean lead=w.role.equals("A");
-        var mate=w.job.getCompound("B");
-        if (lead && mate.hasUUID("Worker") && !w.band.hands.containsKey(mate.getUUID("Worker")) && w.bag.isEmpty()) {
-            for (int i=0;i<zones.length;i++) if (zones[i]==2) zones[i]=1;
-            w.job.putByteArray(ZONES,zones);
-            w.job.remove("B");
+        boolean lead=owner==1;
+        if (lead && w.bag.isEmpty()) {
+            for (int k=1;k<keys.size();k++) {
+                var mate=w.job.getCompound(keys.get(k));
+                if (!mate.hasUUID("Worker") || w.band.hands.containsKey(mate.getUUID("Worker"))) continue;
+                for (int i=0;i<zones.length;i++) if (zones[i]==k+1) zones[i]=1;
+                w.job.putByteArray(ZONES,zones);
+                w.job.getCompound(INDEX).remove(mate.getUUID("Worker").toString());
+                mate.remove("Worker");
+                mate.remove("Short");
+                mate.putString("Load","");
+                mate.putString("Message","已离队，主办接管剩余工位");
+            }
         }
         if (!lead && (!w.job.getBoolean("SiteReady") || w.job.contains("Workshop") || w.job.contains("Restock"))) {
             waitFor(w,"等主办备料");
             return null;
         }
+        // Let at most three new arrivals head for the same container per 10 ticks.
+        // Gating starts on the first successful survey, so shortages don't create a rush.
+        if (!lead && owner>3 && w.now-w.job.getLong("SiteOpened")<10L*((owner-1)/3)) {
+            waitFor(w,"按工区分批取料");
+            return null;
+        }
         var pending=new ArrayList<LinePlan.Cell>();
-        for (int i=0;i<zones.length;i++) if (zones[i]==(lead ? 1 : 2)) pending.add(plan.cells().get(i));
+        for (int i=0;i<zones.length;i++) if (zones[i]==owner) pending.add(plan.cells().get(i));
         if (pending.isEmpty() && (!lead || done<zones.length)) {
             if (!w.bag.isEmpty()) w.pause("工区余料待核对");
             else if (plan.cells().stream().anyMatch(c->new AABB(c.pos()).intersects(w.hand.getBoundingBox())))
                 w.reach(LineOrders.BOX);
-            else waitFor(w,lead ? "等协办完成另一工区" : "工区完工，等主办复检");
+            else waitFor(w,lead ? "等工班完成其余工区" : "工区完工，等主办复检");
             return null;
         }
         return new LinePlan(plan.name(),pending);
@@ -135,20 +221,31 @@ final class LineSite {
     // Do not re-enlist the assistant when a player installs an energy source
     // after completion. A later cancellation must not touch unrelated freight.
     static boolean release(CrewOrder w) {
-        var b=w.job.getCompound("B");
-        if (!shared(w.job) || !b.hasUUID("Worker")) return true;
-        var id=b.getUUID("Worker");
-        if (w.band.hands.containsKey(id)) {
-            if (!(CrewOrders.resolve(w.level,w.band,id) instanceof HandEntity h) || !h.jobs.freight.isEmpty()) {
-                w.pause("等待协办到场清点余料"); return false;
+        if (!shared(w.job)) return true;
+        // Verify every bag before releasing any actor. In particular a temporarily
+        // unloaded carpenter can never be re-hired into a different live order.
+        var hands=new ArrayList<HandEntity>();
+        for (var role:slots(w.job)) {
+            if (role.equals("A")) continue;
+            var a=w.job.getCompound(role);
+            if (!a.hasUUID("Worker") || !w.band.hands.containsKey(a.getUUID("Worker"))) continue;
+            if (!(CrewOrders.resolve(w.level,w.band,a.getUUID("Worker")) instanceof HandEntity h) || !h.jobs.freight.isEmpty()) {
+                w.pause("等待 "+a.getString("Name")+" 到场清点余料"); return false;
             }
-            if (w.job.getUUID("Id").equals(h.jobs.buildId)) {
-                h.jobs.buildId=null;
-                h.jobs.layout=null;
-            }
+            hands.add(h);
         }
-        b.remove("Worker");
-        b.putString("Message","工区已交接");
+        for (var h:hands) if (w.job.getUUID("Id").equals(h.jobs.buildId)) {
+            h.jobs.buildId=null;
+            h.jobs.layout=null;
+        }
+        for (var role:slots(w.job)) {
+            if (role.equals("A")) continue;
+            var a=w.job.getCompound(role);
+            if (!a.hasUUID("Worker")) continue;
+            a.remove("Worker");
+            a.putString("Message","工区已交接");
+        }
+        w.job.remove(INDEX);
         return true;
     }
 

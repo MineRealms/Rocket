@@ -91,6 +91,46 @@ public final class ResidentLearningTests {
         porter.setOnGround(true);
     }
 
+    @GameTest(template="drift_empty",batch="resident_reason")
+    public static void compareApproaches(GameTestHelper t) {
+        var actor=t.spawn(Civilization.PORTER.get(),new BlockPos(5,3,7));
+        var start=actor.blockPosition();
+        var shelf=start.east(6);
+        var lesson=new ResidentMind(actor);
+        lesson.route(start,shelf,false,14);
+        t.assertTrue(lesson.routeCost(start,shelf.north())==0,"A single failure biased other shelves");
+        lesson.route(start,shelf.south(),false,30);
+        t.assertTrue(new ResidentMind(actor).routeCost(start,shelf.north())>0
+                && lesson.routeCost(start,shelf.above())==0 && lesson.routeCost(start.west(12),shelf.north())==0,
+                "Failure transfer crossed levels or approaches");
+        lesson.route(start,shelf,true,17);
+        t.assertTrue(lesson.routeCost(start,shelf.north())==0,"Actual arrival did not correct a guess");
+        t.succeed();
+    }
+
+    @GameTest(template="drift_empty",batch="resident_shelf",timeoutTicks=640)
+    public static void elevatedStore(GameTestHelper t) {
+        var level=t.getLevel();
+        level.setDayTime(3000);
+        for (var p:BlockPos.betweenClosed(new BlockPos(1,2,1),new BlockPos(13,2,12))) t.setBlock(p,Blocks.STONE);
+        var home=t.absolutePos(new BlockPos(6,3,6));
+        var shelf=home.east(4).south().above(2);
+        level.setBlockAndUpdate(home,Civilization.HOOFPRINTS.get().defaultBlockState());
+        level.setBlockAndUpdate(shelf,Blocks.BARREL.defaultBlockState());
+        var box=(Container)level.getBlockEntity(shelf);
+        var porter=t.spawn(Civilization.PORTER.get(),new BlockPos(5,3,7));
+        porter.restrictTo(home,12);
+        var bag=porter.residentBehavior().inventory();
+        t.startSequence().thenIdle(5).thenExecute(()->{
+            reset(porter,home.south().west());
+            var approach=cn.minerealms.ImmersiveAstra.storage.NpcStoragePath.approach(level,porter,shelf);
+            t.assertTrue(approach!=null && approach.canReach()
+                    && approach.getTarget().getY()==shelf.getY()-2,"No safe shelf approach");
+            bag.addItem(new ItemStack(Items.DIAMOND));
+        }).thenWaitUntil(()->t.assertTrue(box.countItem(Items.DIAMOND)==1 && bag.isEmpty(),
+                "Porter could not use shelf "+porter.position())).thenSucceed();
+    }
+
     @GameTest(template="drift_empty",batch="resident_mentor",timeoutTicks=640)
     public static void learnerTriesDetour(GameTestHelper t) {
         var level=t.getLevel();

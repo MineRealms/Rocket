@@ -14,6 +14,20 @@ final class LineAccess {
     private LineAccess() {}
     private static final int LIMIT=384;
     private static final String EXIT="ClearPassage";
+    private static final String YIELD="YieldCell";
+
+    // Search data is discarded after one tentative block. A second worker can
+    // stop at the first verified segment, not at an arbitrary explored node.
+    private static final class Passage {
+        int left=1024;
+        final Set<BlockPos> exits=new HashSet<>();
+    }
+
+    private static BlockPos landing(ServerLevel level,BlockPos feet) {
+        if (level.hasChunkAt(feet) && level.getBlockState(feet).getBlock() instanceof net.minecraft.world.level.block.StairBlock)
+            return feet.above();
+        return feet;
+    }
 
     private static boolean open(ServerLevel level,BlockPos p,BlockPos future) {
         if (p.equals(future) || !level.hasChunkAt(p) || level.isOutsideBuildHeight(p)
@@ -27,36 +41,104 @@ final class LineAccess {
         if (!open(level,p,future) || !open(level,p.above(),future)) return false;
         var floor=p.below();
         var state=level.getBlockState(floor);
-        return state.getFluidState().isEmpty() && state.isFaceSturdy(level,floor,Direction.UP)
+        return !floor.equals(future) && state.getFluidState().isEmpty()
+                && (state.isFaceSturdy(level,floor,Direction.UP)
+                    || state.getBlock() instanceof net.minecraft.world.level.block.StairBlock)
                 && !state.is(Blocks.MAGMA_BLOCK) && !state.is(Blocks.CACTUS);
     }
 
     // Bounded best-first search. No arbitrary diagonal corner cutting, drops,
     // climbing on the hypothetical cell, or generation beyond loaded chunks.
     static boolean route(ServerLevel level,BlockPos from,BlockPos depot,BlockPos future) {
+        return route(level,from,depot,future,new Passage());
+    }
+
+    private static boolean route(ServerLevel level,BlockPos from,BlockPos depot,BlockPos future,Passage passage) {
+        if (from.equals(future)) return false;
+        from=landing(level,from);
         if (!level.hasChunkAt(depot) || !from.closerThan(depot,48) || !open(level,from,future)
                 || !open(level,from.above(),future)) return false;
         var frontier=new PriorityQueue<BlockPos>(Comparator.comparingDouble(depot::distSqr));
-        var seen=new HashSet<BlockPos>();
+        var parent=new HashMap<BlockPos,BlockPos>();
         frontier.add(from);
-        seen.add(from);
-        for (int n=0;n<LIMIT && !frontier.isEmpty();n++) {
+        parent.put(from,null);
+        for (int n=0;n<LIMIT && !frontier.isEmpty() && passage.left-->0;n++) {
             var p=frontier.poll();
             int dx=Math.abs(p.getX()-depot.getX()), dz=Math.abs(p.getZ()-depot.getZ());
-            if (dx+dz==1 && Math.abs(p.getY()-depot.getY())<=1) return true;
+            if (passage.exits.contains(p) || dx+dz==1 && Math.abs(p.getY()-depot.getY())<=1) {
+                for (var q=p;q!=null;q=parent.get(q)) passage.exits.add(q);
+                return true;
+            }
             for (var d:Direction.Plane.HORIZONTAL) {
                 var side=p.relative(d);
-                if (seen.contains(side)) continue;
+                if (parent.containsKey(side)) continue;
                 BlockPos next=side;
                 if (!stand(level,side,future)) {
                     if (open(level,p.above(2),future) && stand(level,side.above(),future)) next=side.above();
                     else if (open(level,side.above(),future) && stand(level,side.below(),future)) next=side.below();
                     else continue;
                 }
-                if (seen.add(next)) frontier.add(next);
+                if (!parent.containsKey(next)) {
+                    parent.put(next,p);
+                    frontier.add(next);
+                }
             }
         }
         return false;
+    }
+
+    static boolean requestSpace(CrewOrder w,BlockPos pos) {
+        if (!LineSite.shared(w.job)) return false;
+        var cell=new AABB(pos);
+        boolean waiting=false;
+        for (var role:LineSite.slots(w.job)) {
+            if (role.equals(w.role)) continue;
+            var a=w.job.getCompound(role);
+            if (a.hasUUID("Worker") && w.band.hands.containsKey(a.getUUID("Worker"))
+                    && w.level.getEntity(a.getUUID("Worker")) instanceof HandEntity h && cell.intersects(h.getBoundingBox())) {
+                if (!a.contains(YIELD)) a.putLong(YIELD,pos.asLong());
+                waiting=true;
+            }
+        }
+        if (waiting) LineSite.waitFor(w,"等同伴让出工位 "+pos.toShortString());
+        return waiting;
+    }
+
+    static boolean stepAside(CrewOrder w,LinePlan plan) {
+        if (!w.actor.contains(YIELD)) return false;
+        var worker=w.hand;
+        var reserved=BlockPos.of(w.actor.getLong(YIELD));
+        if (!new AABB(reserved).intersects(worker.getBoundingBox())) {
+            w.actor.remove(YIELD);
+            worker.getNavigation().stop();
+            worker.jobs.routeTicks=0;
+            return false;
+        }
+        // Prefer the nearest safe free cell outside the footprint. No teleport,
+        // no block change and no bypass of a map restriction or actual navigation.
+        var nav=worker.getNavigation();
+        if (!nav.isDone() && w.actor.getLong("MovingAside")>w.now) return true;
+        var exclude=new HashSet<BlockPos>();
+        for (var c:plan.cells()) exclude.add(c.pos());
+        var candidates=new LinkedHashSet<BlockPos>();
+        var here=landing(w.level,worker.blockPosition());
+        for (int r=1;r<=3 && candidates.size()<8;r++)
+            for (var d:Direction.Plane.HORIZONTAL) for (int dy=0;dy<=2;dy++) {
+                var p=here.relative(d,r).above(dy==2 ? -1 : dy);
+                if (!stand(w.level,p,reserved) || exclude.contains(p) || exclude.contains(p.above())) continue;
+                var box=worker.getBoundingBox().move(net.minecraft.world.phys.Vec3.atBottomCenterOf(p).subtract(worker.position()));
+                if (!w.level.noCollision(worker,box)) continue;
+                candidates.add(p);
+            }
+        var path=candidates.isEmpty() ? null : nav.createPath(candidates,0);
+        if (path!=null && path.canReach() && nav.moveTo(path,1)) {
+            w.actor.putLong("MovingAside",w.now+16);
+            w.actor.putString("Message","让出工位 "+reserved.toShortString());
+        } else {
+            w.actor.remove(YIELD);
+            w.reach(LineOrders.BOX);
+        }
+        return true;
     }
 
     static boolean retreat(CrewOrder w) {
@@ -96,20 +178,28 @@ final class LineAccess {
             if ((x!=0 || z!=0) && !stand(w.level,gate.offset(x,0,z),gate)) { bypass=false; break; }
         }
         if (bypass) return true;
-        if (!route(w.level,w.hand.blockPosition(),depot,gate)) {
+        // Spread expensive checks across ticks when a whole shift arrives
+        // together. Wide open accesses above already took the cheap path.
+        if (w.job.getInt("SiteSize")>4) {
+            if (w.job.getLong("PassageTick")==w.now) return false;
+            w.job.putLong("PassageTick",w.now);
+        }
+        var passage=new Passage();
+        if (!route(w.level,w.hand.blockPosition(),depot,gate,passage)) {
             w.actor.putLong(EXIT,gate.asLong());
             retreat(w);
             return false;
         }
-        if (LineSite.shared(w.job)) {
-            var mate=w.job.getCompound(w.role.equals("A") ? "B" : "A");
+        if (LineSite.shared(w.job)) for (var key:LineSite.slots(w.job)) {
+            if (key.equals(w.role)) continue;
+            var mate=w.job.getCompound(key);
             if (mate.hasUUID("Worker") && w.band.hands.containsKey(mate.getUUID("Worker"))) {
                 if (!(CrewOrders.resolve(w.level,w.band,mate.getUUID("Worker")) instanceof HandEntity other)) {
                     w.pause("同伴未加载，暂缓封口"); return false;
                 }
-                if (!route(w.level,other.blockPosition(),depot,gate)) {
+                if (!route(w.level,other.blockPosition(),depot,gate,passage)) {
                     if (!mate.contains(EXIT)) mate.putLong(EXIT,gate.asLong());
-                    LineSite.waitFor(w,"等同伴退出通道 "+gate.toShortString());
+                    LineSite.waitFor(w,"等 "+other.getName().getString()+" 退出通道 "+gate.toShortString());
                     return false;
                 }
             }

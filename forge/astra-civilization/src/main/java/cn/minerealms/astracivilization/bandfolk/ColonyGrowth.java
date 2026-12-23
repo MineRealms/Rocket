@@ -119,6 +119,13 @@ final class ColonyGrowth {
         p.putInt("Projection",estimate);
         p.putInt("Pending",Math.max(0,p.getInt("Trigger")-estimate));
         p.putInt("Age",(int)age);
+        // Keep the conservative one-day stock estimate for existing saves. The strategic
+        // queue looks up to four weeks ahead without loading chunks or minting products.
+        long span=Math.min(28L*24000,Math.max(0,now-p.getLong("Seen")));
+        int future=Math.max(0,p.getInt("Stock")-(int)Math.min(Integer.MAX_VALUE,span*Math.max(0,p.getDouble("Rate"))));
+        p.putInt("Outlook",future);
+        p.putInt("Backlog",Math.max(0,p.getInt("Trigger")-future));
+        p.putInt("ElapsedDays",(int)(span/24000));
     }
 
     static void observe(CompoundTag r,CompoundTag p,int people,int stock,long now) {
@@ -143,6 +150,18 @@ final class ColonyGrowth {
             p.remove("Newcomers");
         }
         if (now>=p.getLong("Until")) p.remove("Newcomers");
+        if (resumed) {
+            // An estimate may move the next inspection forward. Only a confirmed
+            // physical shortage can increase dispatch priority.
+            int shortage=Math.min(p.getInt("Backlog"),Math.max(0,p.getInt("Trigger")-stock));
+            if (shortage>0) {
+                p.putLong("FirstResponse",now+Math.min(1200,p.getInt("ElapsedDays")*100L));
+                r.putLong("After",now);
+            } else p.remove("FirstResponse");
+        }
+        p.remove("Outlook");
+        p.remove("Backlog");
+        p.remove("ElapsedDays");
         p.remove("Offline");
         p.remove("Pending");
         p.remove("Age");
@@ -165,6 +184,7 @@ final class ColonyGrowth {
         boolean urgent=stock<trigger;
         if (urgent && (!p.getBoolean("Urgent") || resumed)) r.putLong("After",now);
         p.putBoolean("Urgent",urgent);
+        if (!urgent || now>=p.getLong("FirstResponse")) p.remove("FirstResponse");
     }
 
     static boolean paused(CompoundTag r) {
@@ -181,7 +201,7 @@ final class ColonyGrowth {
         if (!r.contains(KEY) || paused(r)) return 0;
         var p=r.getCompound(KEY);
         int goal=p.getInt("Trigger");
-        return goal<=0?0:Math.max(0,goal-p.getInt("Stock"))*180/goal;
+        return goal<=0?0:Math.max(0,goal-p.getInt("Stock"))*180/goal+(p.contains("FirstResponse")?120:0);
     }
 
     static boolean staging(CompoundTag r) {
@@ -235,7 +255,8 @@ final class ColonyGrowth {
                     .append(" 实存 ").append(p.getInt("Stock")).append(" 预耗 ").append(p.getInt("Use"))
                     .append("/").append(p.getInt("Lead")/20).append("秒 备货线 ").append(p.getInt("Trigger"));
             if (p.getBoolean("Offline")) out.append(" 离线估存 ").append(p.getInt("Projection"))
-                    .append(" 待核缺口 ").append(p.getInt("Pending"));
+                    .append(" 待核缺口 ").append(p.getInt("Pending"))
+                    .append(" 长期推算 ").append(p.getInt("ElapsedDays")).append(" 天，待核积压 ").append(p.getInt("Backlog"));
             else if (staging(r)) out.append(" 提前筹备，等待人员到岗");
             else if (p.getInt("Reconciled")>0) out.append(" 已重新清点 ").append(p.getInt("Reconciled")).append(" 次");
         }

@@ -109,6 +109,13 @@ public final class HandEntity extends Villager implements HandTrades.Host {
                 && cityGuardPost() == null && !isVillageLord() && level() instanceof ServerLevel server
                 && atLeisure(server)));
     }
+    @Override public Villager getBreedOffspring(ServerLevel level, net.minecraft.world.entity.AgeableMob partner) {
+        var child=super.getBreedOffspring(level,partner);
+        if (child instanceof HandEntity newborn && partner instanceof HandEntity other && other!=this)
+            newborn.mind.social.parents(mind.social,other.mind.social);
+        return child;
+    }
+
     public HandTrades handTrades() { return trades; }
     public Profession profession() { return Profession.values()[entityData.get(JOB)]; }
     public TradeTheme theme() { return theme; }

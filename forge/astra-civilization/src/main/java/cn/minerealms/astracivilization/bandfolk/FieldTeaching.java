@@ -136,6 +136,7 @@ final class FieldTeaching {
             methods.putUUID(id,p.getUUID());
         }
         skills.put("Methods",methods);
+        for (String id:lesson.recipes) ProcedureMemory.teach(p.serverLevel(),skills,id);
         h.getPersistentData().put(SKILLS,skills);
         watching.remove(p);
         return "已学会 "+lesson.recipes+"，协作或生产时会优先考虑，仍须备齐材料";
@@ -168,6 +169,8 @@ final class FieldTeaching {
         var b=BandData.get(l).forHand(h.getUUID());
         if (b==null) return 0;
         var methods=known(h,b);
-        return methods.hasUUID(id) && b.canManage(methods.getUUID(id))?-3:0;
+        if (methods.hasUUID(id)) return b.canManage(methods.getUUID(id))?-3:0;
+        var skills=h.getPersistentData().getCompound(SKILLS);
+        return skills.hasUUID("Team") && b.commander.equals(skills.getUUID("Team")) ? ProcedureMemory.adjustment(h,id,skills,b):0;
     }
 }

@@ -144,6 +144,8 @@ public final class ResidentBehavior {
         this.role = role;
         this.active = active;
         learning = new ResidentMind(mob);
+        learning.social.membership(this::civilId, community!=Community.PROXIMA_FUNGI
+                && community!=Community.VENUS_CHOIR && role!=Role.GUARD && role!=Role.MACHINE);
         learning.social.life.supplies(this::inventory, !biological());
         learning.social.life.duty(role == Role.GUARD || role == Role.MACHINE);
         aid = new NpcAid<>(mob, PathfinderMob.class, other -> of(other).aid);
@@ -155,6 +157,17 @@ public final class ResidentBehavior {
             var level = (ServerLevel) mob.level();
             return AlienTerritory.permitsRescue(level, district(level), pos);
         });
+    }
+
+    // Reuse known boundaries only. Do not ask structure management to load a district for a chat.
+    private String civilId() {
+        if (!active()) return "";
+        var pos=claim!=null && claim.structure()!=null ? claim.min()
+                : mob.hasRestriction() ? mob.getRestrictCenter() : null;
+        if (pos==null) return "";
+        String kind=community==Community.PROXIMA && mob instanceof Resident resident && resident.leadershipSpecies()==Species.PROXIMA_ANT
+                ? "PROXIMA_ANT" : community.name();
+        return kind+"/"+pos.asLong();
     }
 
     public void install(GoalSelector goals, int carePriority) {
@@ -432,6 +445,10 @@ public final class ResidentBehavior {
                 && available(mob,mind);
     }
 
+    public static String interview(PathfinderMob mob) {
+        return volunteer(mob) ? of(mob).learning.social.report() : "";
+    }
+
     public static boolean sponsor(PathfinderMob mob, ItemStack sample) {
         var mind = of(mob);
         return mind != null && mind.active() && available(mob,mind) && mob.isAlive() && mob.getTarget()==null
@@ -539,7 +556,7 @@ public final class ResidentBehavior {
         return true;
     }
 
-    @Nullable private static NpcSocial social(PathfinderMob mob) {
+    @Nullable static NpcSocial social(PathfinderMob mob) {
         if (mob instanceof ExchangeGuard guard) return guard.social();
         if (mob instanceof ExchangeMerchant trader) return trader.social();
         var behavior = of(mob);
